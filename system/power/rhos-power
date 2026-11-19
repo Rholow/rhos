@@ -33,17 +33,24 @@ F_CPU=1020000                 # kHz
 F_GPU_P=460800000; F_GPU_D=768000000   # Hz
 F_EMC=1600000000              # Hz
 # ---- teto absoluto do OC seguro (ADR 0003; nenhuma validação passa disto) ------------
-A_CPU_P=1581000; A_CPU_D=1963000       # perfis Handheld/Console do L4S (T210B01)
+A_CPU_P=1581000; A_CPU_D=1963500       # perfis Handheld/Console do L4S (T210B01); "1963 MHz" é o degrau
+                                       # 1963500 kHz nas tabelas dos dois kernels (4.9 e linux-nx)
 A_GPU_P=537600000; A_GPU_D=844800000
 A_EMC=2133000000                       # maior OPP de EMC do T210B01 no DT do linux-nx
 # ---- economia ------------------------------------------------------------------------
 E_CPU=714000; E_GPU_P=307200000; E_GPU_D=460800000
 
-# ---- caminhos (L4T 4.9; confirmados no nvpmodel_t210b01.conf e nas regras udev do L4S) --
+# ---- caminhos: os dois kernels, detectados sozinhos (o aparelho e os tetos são os mesmos) --
+#   CPU  : cpufreq nos dois
+#   GPU  : 4.9 = /sys/devices/gpu.0/devfreq/57000000.gpu · linux-nx = /sys/class/devfreq/57000000.gpu (nouveau)
+#   RAM  : 4.9 = EMC_CAP_FILE em power.conf (a descobrir na coleta) · linux-nx = debugfs do tegra210-emc
+#   dock : 4.9 = classe switch "dp" · linux-nx = conector DRM DP-* (a tela interna é DSI)
 CPU_GLOB="$SYS/devices/system/cpu/cpu[0-9]*/cpufreq"
 CPU_OC="$SYS/kernel/tegra_cpufreq/overclock"
 GPU_DEVFREQ_DEFAULT="$SYS/devices/gpu.0/devfreq/57000000.gpu"
 DOCK_STATE="$SYS/class/switch/dp/state"
+DRM_DP_GLOB="$SYS/class/drm/card*-DP-*/status"
+EMC_DEBUGFS="$SYS/kernel/debug/emc"
 PROFILE_FILE="$STATE_DIR/power-profile"
 VALID_FILE="$ETC/oc-validado.conf"
 CONF_FILE="$ETC/power.conf"
@@ -75,6 +82,10 @@ VOLTA_APOS=$(conf_get "$CONF_FILE" VOLTA_APOS_S 30)
 BATERIA_BAIXA=$(conf_get "$CONF_FILE" BATERIA_BAIXA 20)
 EMC_CAP_FILE=$(conf_get "$CONF_FILE" EMC_CAP_FILE "")
 EMC_TABLE_FILE=$(conf_get "$CONF_FILE" EMC_TABLE_FILE "")
+# linux-nx: o tegra210-emc já oferece teto (max_rate) e tabela (available_rates), em Hz
+if [ -z "$EMC_CAP_FILE" ] && [ -e "$EMC_DEBUGFS/max_rate" ]; then
+  EMC_CAP_FILE="$EMC_DEBUGFS/max_rate"; EMC_TABLE_FILE="${EMC_TABLE_FILE:-$EMC_DEBUGFS/available_rates}"
+fi
 
 write() {
   if [ "$DRY" = 1 ]; then echo "[dry-run] $1 <- $2"; return 0; fi
@@ -101,7 +112,11 @@ gpu_dir() {
   done
 }
 
-is_docked() { [ -r "$DOCK_STATE" ] && [ "$(cat "$DOCK_STATE")" = "1" ]; }
+is_docked() {
+  if [ -r "$DOCK_STATE" ]; then [ "$(cat "$DOCK_STATE")" = "1" ]; return; fi
+  local c; for c in $DRM_DP_GLOB; do [ "$(cat "$c" 2>/dev/null)" = connected ] && return 0; done
+  return 1
+}
 
 valid_profile() { case "$1" in economia|nintendo|equilibrado|desempenho) return 0 ;; *) return 1 ;; esac; }
 current_profile() {

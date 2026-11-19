@@ -1,4 +1,6 @@
 # RhOS: ao entrar ou sair do dock, reaplica o perfil (troca o teto da GPU 460,8 <-> 768 MHz).
-# O kernel L4T 4.9 expõe o estado do dock como a classe "switch", dispositivo "dp"
+# Kernel 4.9 (L4T): o dock aparece como a classe "switch", dispositivo "dp"
 # (o mesmo evento usado pelas regras 92-dp-switch.rules do L4S).
 SUBSYSTEM=="switch", KERNEL=="dp", ACTION=="change", RUN+="/usr/bin/systemctl restart --no-block rhos-power.service"
+# Kernel linux-nx (trilha B): o dock aparece como hotplug do conector DisplayPort do tegra-drm.
+SUBSYSTEM=="drm", ACTION=="change", ENV{HOTPLUG}=="1", RUN+="/usr/bin/systemctl restart --no-block rhos-power.service"

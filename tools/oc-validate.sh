@@ -36,7 +36,7 @@ EMC_STRESS="${EMC_STRESS:-memtester 1024M 1}"
 
 # Mesmos números do rhos-power (ADR 0003)
 F_CPU=1020000; F_GPU_P=460800000; F_GPU_D=768000000; F_EMC=1600000000
-A_CPU_P=1581000; A_CPU_D=1963000; A_GPU_P=537600000; A_GPU_D=844800000; A_EMC=2133000000
+A_CPU_P=1581000; A_CPU_D=1963500; A_GPU_P=537600000; A_GPU_D=844800000; A_EMC=2133000000
 
 MARK="$STATE_DIR/oc-em-teste"; FAIL_LOG="$STATE_DIR/oc-reprovado.log"
 LOCK="$RUN/oc-validate.lock"; VALID="$ETC/oc-validado.conf"
@@ -47,7 +47,10 @@ say() { echo "oc-validate: $*" | tee -a "$REL" >&2; }
 case "$DOM" in cpu|gpu|emc) ;; *) sed -n '2,24p' "$0"; exit 2 ;; esac
 [ -e "$LOCK" ] && { say "outra validação já está rodando ($LOCK)"; exit 1; }
 
-docked() { [ "$(cat "$SYS/class/switch/dp/state" 2>/dev/null || echo 0)" = 1 ]; }
+docked() { # 4.9: classe switch "dp" · linux-nx: conector DRM DP-*
+  if [ -r "$SYS/class/switch/dp/state" ]; then [ "$(cat "$SYS/class/switch/dp/state")" = 1 ]; return; fi
+  local c; for c in "$SYS"/class/drm/card*-DP-*/status; do [ "$(cat "$c" 2>/dev/null)" = connected ] && return 0; done; return 1
+}
 if docked; then MODO=dock; else MODO=portatil; fi
 charging() {
   local d; for d in "$SYS"/class/power_supply/*; do
@@ -70,10 +73,14 @@ max_temp() {
 }
 
 # Domínio -> arquivos e limites
-gpu_dir="$SYS/devices/gpu.0/devfreq/57000000.gpu"
+gpu_dir="$SYS/devices/gpu.0/devfreq/57000000.gpu"           # 4.9 (nvgpu)
+[ -d "$gpu_dir" ] || gpu_dir="$SYS/class/devfreq/57000000.gpu"  # linux-nx (nouveau)
 conf_path() { [ -r "$ETC/power.conf" ] || return 0; sed -n -E "s/^$1=(\/sys\/[^[:space:]]+).*/\1/p" "$ETC/power.conf" | tail -1; }
 emc_cap="$(conf_path EMC_CAP_FILE)"
 emc_tab="$(conf_path EMC_TABLE_FILE)"
+if [ -z "$emc_cap" ] && [ -e "$SYS/kernel/debug/emc/max_rate" ]; then   # linux-nx: tegra210-emc
+  emc_cap="/sys/kernel/debug/emc/max_rate"; emc_tab="${emc_tab:-/sys/kernel/debug/emc/available_rates}"
+fi
 case "$DOM:$MODO" in
   cpu:portatil) TAB="$SYS/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies"; PISO=$F_CPU; TETO=$A_CPU_P; KEY=CPU_PORTATIL_KHZ; STRESS="$CPU_STRESS" ;;
   cpu:dock)     TAB="$SYS/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies"; PISO=$F_CPU; TETO=$A_CPU_D; KEY=CPU_DOCK_KHZ; STRESS="$CPU_STRESS" ;;
@@ -136,7 +143,7 @@ for f in $DEGRAUS; do
   if [ "$quente" = 1 ]; then motivo="temperatura $pico m°C"
   elif [ "$rc" = 0 ] || [ "$rc" = 124 ]; then motivo=""
   else motivo="estresse falhou (rc=$rc)"; fi
-  if dmesg 2>/dev/null | tail -n 50 | grep -q -i -E 'nvgpu.*(error|timeout|fault)|mmu fault|kernel bug|oops'; then motivo="${motivo:+$motivo; }erro no dmesg"; fi
+  if dmesg 2>/dev/null | tail -n 50 | grep -q -i -E 'nvgpu.*(error|timeout|fault)|nouveau.*(error|timeout|fault)|mmu fault|kernel bug|oops'; then motivo="${motivo:+$motivo; }erro no dmesg"; fi
   rm -f "$MARK"; sync
   if [ -n "$motivo" ]; then
     echo "$(date -Iseconds 2>/dev/null || date) reprovado: $DOM $MODO $f ($motivo)" >> "$FAIL_LOG"
