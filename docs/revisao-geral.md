@@ -70,7 +70,7 @@ A coluna "Ref." aponta para `docs/pendente-pc-local.md`.
 
 | # | Pendência | Onde | Ref. |
 |---|---|---|---|
-| P1.1 | ✅ Cliente Steam fixado (build 1776387948) | 🎮 baixar | 4.1, 3.15 |
+| P1.1 | ✅ Cliente Steam fixado (build 1776387948); **avaliar depois** o método do RhOS × o do Switchdeck | 🎮 baixar + 👤 | 4.1, 3.15, 4.13 |
 | P1.2 | Ligar o cliente à aba Steam (Big Picture) na interface | 🖥️ | — |
 | P1.3 | ✅ Saves do Cloud nas pastas reais do jogo | 🎮 conferir | 4.2, 3.8 |
 | P1.4 | Capas e consulta de conquistas no `rhos-steam` (a UI do PC já tem a grade com capas) | ☁️ | 4.9 |
