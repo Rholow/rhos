@@ -25,6 +25,12 @@ pub struct Config {
     pub waydroid_gpu: String,
     /// Onde a imagem Android pode estar (a 1ª com system.img + vendor.img serve). ADR 0005.
     pub waydroid_imagens: Vec<PathBuf>,
+    /// Raiz do /sys (testes trocam): usada para saber se está no dock.
+    pub sysfs: PathBuf,
+    /// Pasta de configuração do mpv do RhOS (system/video/mpv.conf).
+    pub mpv_config: String,
+    /// Perfil de energia durante vídeo (nunca passa do teto validado: quem garante é o rhos-power).
+    pub perfil_video: String,
 }
 
 /// Pasta de cada Proton conhecido pelo RhOS dentro de compatibilitytools.d.
@@ -50,6 +56,9 @@ impl Default for Config {
                 "/usr/share/waydroid-extra/images".into(),
                 "/var/lib/waydroid/images".into(),
             ],
+            sysfs: "/sys".into(),
+            mpv_config: "/usr/share/rhos/mpv".into(),
+            perfil_video: "equilibrado".into(),
             compat_dir: std::env::var_os("HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| "/root".into())
@@ -191,6 +200,39 @@ impl<'a, R: Runner> Runtime<'a, R> {
     /// Roda o jogo em modo jogo e restaura tudo ao sair (mesmo se o jogo falhar):
     /// congela o Android, aplica o perfil de energia do plano (OC só se validado: ADR 0003),
     /// executa na slice de jogo com o ambiente resolvido, depois volta ao perfil anterior.
+    /// No dock? Trilha B: conector DRM DP conectado; trilha A: classe switch "dp" = 1.
+    pub fn no_dock(&self) -> bool {
+        if let Ok(v) = std::fs::read_to_string(self.cfg.sysfs.join("class/switch/dp/state")) {
+            return v.trim() == "1";
+        }
+        std::fs::read_dir(self.cfg.sysfs.join("class/drm"))
+            .map(|it| {
+                it.flatten().any(|e| {
+                    let n = e.file_name().to_string_lossy().to_string();
+                    n.contains("-DP-")
+                        && std::fs::read_to_string(e.path().join("status")).map(|s| s.trim() == "connected").unwrap_or(false)
+                })
+            })
+            .unwrap_or(false)
+    }
+
+    /// Vídeo (YouTube e afins) em modo jogo: Android congelado, perfil de vídeo, mpv em tela cheia.
+    pub fn video(&self, endereco: &str) -> io::Result<bool> {
+        let ok_url = endereco.starts_with("https://") || endereco.starts_with("http://");
+        let ok_arquivo = endereco.starts_with('/') && std::path::Path::new(endereco).is_file();
+        if !(ok_url || ok_arquivo) || endereco.chars().any(char::is_control) {
+            return Err(erro(format!("endereço de vídeo inválido (use https://... ou um arquivo): {endereco}")));
+        }
+        let mut cmd = vec!["mpv".to_string(), format!("--config-dir={}", self.cfg.mpv_config)];
+        if self.no_dock() {
+            cmd.push("--profile=rhos-dock".into());
+        }
+        cmd.push("--".into()); // o endereço nunca vira opção do mpv
+        cmd.push(endereco.into());
+        let plano = Plano { rota: Rota::Nativo, proton: None, perfil_energia: self.cfg.perfil_video.clone(), env: vec![], avisos: vec![] };
+        self.jogar(&plano, &cmd)
+    }
+
     pub fn jogar(&self, plano: &Plano, comando: &[String]) -> io::Result<bool> {
         if comando.is_empty() {
             return Err(erro("comando do jogo vazio"));
@@ -253,6 +295,44 @@ mod tests {
         std::fs::write(img.join("vendor.img"), "").unwrap();
         let cfg = Config { power_state: root.join("power-profile"), waydroid_imagens: vec![img], ..Default::default() };
         Runtime { run: r, cg: Cgroups::new(root), cfg }
+    }
+
+    #[test]
+    fn video_em_modo_jogo_sem_av1_e_com_perfil_de_video() {
+        let d = tmp("v1");
+        let r = FakeRunner::default();
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.sysfs = d.join("sys");
+        runtime.video("https://www.youtube.com/watch?v=x").unwrap();
+        assert!(r.has("--slice=rhos-jogo.slice"));
+        assert!(r.has("mpv --config-dir=/usr/share/rhos/mpv -- https://www.youtube.com/watch?v=x"));
+        assert!(r.has("rhos-power set equilibrado"));
+        assert!(!r.has("--profile=rhos-dock"), "portátil: perfil padrão (720p)");
+    }
+
+    #[test]
+    fn video_no_dock_usa_1080p() {
+        let d = tmp("v2");
+        let dp = d.join("sys/class/drm/card0-DP-1");
+        std::fs::create_dir_all(&dp).unwrap();
+        std::fs::write(dp.join("status"), "connected\n").unwrap();
+        let r = FakeRunner::default();
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.sysfs = d.join("sys");
+        runtime.video("https://exemplo.com/v.mp4").unwrap();
+        assert!(r.has("--profile=rhos-dock"));
+    }
+
+    #[test]
+    fn video_recusa_endereco_que_viraria_opcao() {
+        let d = tmp("v3");
+        let r = FakeRunner::default();
+        let runtime = rt(&r, &d);
+        for e in ["--script=/tmp/x.lua", "ftp://x", "relativo.mp4", "https://x\nmal"] {
+            assert!(runtime.video(e).is_err(), "{e}");
+        }
+        assert!(!r.has("mpv"), "nada executado");
+        assert!(!r.has("rhos-power"), "energia intocada");
     }
 
     #[test]
