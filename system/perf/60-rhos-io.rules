@@ -1,7 +1,5 @@
-# RhOS: E/S do microSD (mmcblk). O kernel L4T 4.9 usa a camada de bloco antiga
-# (noop/deadline/cfq); o mainline usa blk-mq (none/mq-deadline/bfq/kyber).
-# deadline/mq-deadline: latência previsível para o cartão. Valores iniciais, a medir.
-ACTION=="add|change", KERNEL=="mmcblk[0-9]", SUBSYSTEM=="block", \
-  RUN+="/bin/sh -c 's=/sys/block/%k/queue/scheduler; for x in mq-deadline deadline; do grep -qw $x $s && { echo $x > $s; break; }; done; echo 512 > /sys/block/%k/queue/read_ahead_kb'"
+# RhOS: E/S do microSD (mmcblk). Trilha B (blk-mq): BFQ; trilha A (4.9): deadline.
+# A lógica fica em /usr/libexec/rhos/rhos-io-escalonador (testável). Valores iniciais, a medir.
+ACTION=="add|change", KERNEL=="mmcblk[0-9]", SUBSYSTEM=="block", RUN+="/usr/libexec/rhos/rhos-io-escalonador %k"
 # zram: sem escalonador e sem readahead (é RAM)
 ACTION=="add|change", KERNEL=="zram[0-9]*", SUBSYSTEM=="block", ATTR{queue/read_ahead_kb}="0"

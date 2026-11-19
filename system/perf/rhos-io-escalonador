@@ -1,0 +1,21 @@
+#!/bin/sh
+# rhos-io-escalonador <disco>: escalonador de E/S do microSD (chamado pela regra 60-rhos-io.rules).
+#   kernel novo (trilha B, blk-mq): BFQ, que prioriza quem está interagindo (o jogo carregando)
+#     sobre E/S de fundo (swap, gravação, atualização). O Kyber é para SSD/NVMe rápidos.
+#   kernel 4.9 (trilha A): deadline (o BFQ não existe lá).
+# Ordem de preferência: RHOS_IO_ESCALONADOR (ou /etc/rhos/io.conf ESCALONADOR=) > bfq > mq-deadline > deadline.
+# Testes: RHOS_SYSFS troca /sys; RHOS_ETC troca /etc/rhos. Rollback: apagar a regra 60-rhos-io.rules.
+set -eu
+d="${1:?disco}"
+case "$d" in mmcblk[0-9]|mmcblk[0-9][0-9]) ;; *) exit 0 ;; esac
+q="${RHOS_SYSFS:-}/sys/block/$d/queue"
+[ -w "$q/scheduler" ] || exit 0
+pref="${RHOS_IO_ESCALONADOR:-}"
+[ -z "$pref" ] && [ -r "${RHOS_ETC:-/etc/rhos}/io.conf" ] && \
+  pref="$(sed -n 's/^ESCALONADOR=\([a-z-]*\).*/\1/p' "${RHOS_ETC:-/etc/rhos}/io.conf" | tail -1)"
+for x in $pref bfq mq-deadline deadline; do
+  if grep -qw -- "$x" "$q/scheduler"; then echo "$x" > "$q/scheduler"; break; fi
+done
+# BFQ: modo de baixa latência ligado (padrão do kernel; garante caso alguém tenha mudado)
+[ -w "$q/iosched/low_latency" ] && echo 1 > "$q/iosched/low_latency"
+echo 512 > "$q/read_ahead_kb"
