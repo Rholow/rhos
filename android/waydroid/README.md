@@ -1,3 +1,22 @@
+# Android (Waydroid) no RhOS
+
+## Imagem (ADR 0005)
+
+`rhos-waydroid-imagem` instala a **LineageOS 20 GAPPS** (Android 13, arm64, vendor MAINLINE) dos canais OTA oficiais do Waydroid.
+
+- Confere o SHA-256 que o próprio canal publica.
+- Fixa a escolha em `/etc/rhos/waydroid-imagem.conf`.
+- Instala em `/etc/waydroid-extra/images`. Com as imagens ali, o `waydroid init` desliga o OTA automático.
+
+```bash
+rhos-waydroid-imagem instalar      # 1ª vez (no aparelho, com rede)
+rhos-waydroid-imagem atualizar     # pega a mais nova da LineageOS 20 e fixa ela
+rhos-waydroid-imagem restaurar     # rollback para a anterior
+rhos-waydroid-imagem android-id    # ID para registrar o aparelho no Google (Play Store), uma vez
+```
+
+Teste sem rede: `tools/tests/test-waydroid-imagem.sh` (canais falsos `file://`). Não foi baixada na nuvem: o `ota.waydro.id` está bloqueado aqui (pendência 3.14).
+
 # GPU do Android (Waydroid) no RhOS
 
 `rhos-waydroid-gpu` ajusta o `/var/lib/waydroid/waydroid.cfg` **antes** de o contêiner subir.

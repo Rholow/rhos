@@ -307,12 +307,12 @@
   layer: wifi
   track: both
   type: proprietary
-  url: linux-firmware (brcm/brcmfmac4356-pcie.*) + NVRAM do OLED; BT BCM4356A3 .hcd
+  url: kernel L4S 4.9 (firmware/brcm/*.ihex) + NVRAM do OLED em l4s-pipeline (switch-l4t-configs)
   ref: n/a
   commit: n/a
-  license: Broadcom (redistribuível no linux-firmware; o NVRAM do OLED tem origem a confirmar)
-  role: firmware de Wi-Fi e BT do OLED (baixar com SHA-256 fixado; nunca no Git)
-  status: pendente-decisao
+  license: Broadcom (firmware redistribuível que vem na árvore do kernel L4S; NVRAM das configs do L4S)
+  role: firmware de Wi-Fi e BT do OLED; trilha B: firmware/firmware-b.lista (SHA-256 por arquivo; nunca no Git)
+  status: escolhido
 
 - id: waydroid
   layer: container
@@ -322,8 +322,8 @@
   ref: "1.6.3"
   commit: 5b7e2e71be3f6bfaaaab3b461251dacaf1ce4991
   license: GPL-3.0-only
-  role: contêiner Android (a imagem padrão é LineageOS / Android 13: ver android-gpu.md seção 5)
-  status: pendente-decisao
+  role: contêiner Android; imagem LineageOS 20 GAPPS fixada (ADR 0005, android/waydroid/rhos-waydroid-imagem)
+  status: escolhido
 
 - id: atl
   layer: container
@@ -631,4 +631,15 @@
   commit: a2dcb924f0897368b0b4f305cbf9808cdda90ce0
   license: redistribuível, por arquivo (LICENCE.nvidia para nvidia/*; ver WHENCE)
   role: firmware da GPU GM20B (nouveau), VIC e NVDEC do Tegra210 para a trilha B (firmware/firmware-b.lista)
+  status: escolhido
+
+- id: waydroid-imagem-lineage20-gapps
+  layer: container
+  track: both
+  type: proprietary
+  url: https://ota.waydro.id/system/lineage/waydroid_arm64/GAPPS.json + https://ota.waydro.id/vendor/waydroid_arm64/MAINLINE.json
+  ref: "20"
+  commit: n/a
+  license: Apache-2.0 e outras (AOSP/LineageOS) + Google Play/GApps (proprietário; não redistribuir)
+  role: imagem Android do Waydroid (Android 13); baixada no aparelho, SHA-256 do canal conferido e escolha fixada em /etc/rhos/waydroid-imagem.conf (ADR 0005)
   status: escolhido
