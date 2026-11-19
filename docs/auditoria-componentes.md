@@ -44,8 +44,8 @@
 | Wi-Fi `brcm/brcmfmac4356A3-pcie.bin` | idem | ✅ idem |
 | Wi-Fi NVRAM `brcmfmac4356A3-pcie.txt` | `switch-l4t-configs` (L4S) | ✅ vem no pacote de configs do L4S |
 | USB `tegra210b01_xusb_firmware`, `tegra21x/nvhost_tsec.fw` | BSP NVIDIA / configs do L4S | ✅ via pacotes do L4S (proprietário: nunca no Git) |
-| Firmwares na trilha B (mainline) | o mainline não traz firmware na árvore; os nomes pedidos pelo `brcmfmac` podem ser outros | ❓ conferir no `dmesg` do aparelho; usar os mesmos arquivos do L4S |
-| GPU nouveau (GM20B) | `linux-firmware` (nvidia/gm20b) | 🟡 confirmar o pacote na imagem da B |
+| Firmwares na trilha B (mainline) | `firmware/rhos-firmware-b.sh`: BT, Wi-Fi e NVRAM do L4S com os nomes que o mainline pede (`*.nvidia,fric.*`), USB `tegra210b01/xusb.bin` | ✅ 21 arquivos baixados das fontes fixadas, hashes conferidos; ❓ `dmesg` e MAC no aparelho |
+| GPU nouveau (GM20B), VIC, NVDEC | `linux-firmware` `20261019` | ✅ no `rhos-firmware-b.sh`, com hash |
 
 ## 3. Gráficos
 

@@ -161,8 +161,8 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P0.1 | Junção: trazer o RhOS 2.5.0 do PC para `legado/` | a interface e o que já funciona estão só no PC | 🖥️ | — | 1.1 |
 | P0.2 | **Decisão:** compositor da interface console (na B, o natural é Wayland com GBM) | define como a UI, o Android e os jogos dividem a tela | 👤 | P0.1 | 1.3 |
 | P0.3 | **Decisão:** imagem Android (LineageOS do Waydroid × AOSP) | define a base do Android e da Play Store | 👤 | — | 1.4 |
-| P0.4 | **Firmware de Bluetooth e Wi-Fi da B**, com hash | sem ele a B não tem rede nem controle por Bluetooth | ☁️ | — | 4.6 |
-| P0.5 | Firmware da GPU `nvidia/gm20b` na imagem | o nouveau não sobe sem ele | 🖥️ | P0.8 | 3.4 |
+| P0.4 | ✅ **Firmware de Bluetooth e Wi-Fi da B**, com hash (`firmware/rhos-firmware-b.sh`) | sem ele a B não tem rede nem controle por Bluetooth | ☁️ feito; 🎮 conferir | — | 4.6, 3.11 |
+| P0.5 | ✅ Firmware da GPU `nvidia/gm20b` (e USB, VIC, NVDEC) no mesmo script | o nouveau não sobe sem ele | ☁️ feito; a imagem (P0.8) só chama o script | — | 3.4 |
 | P0.6 | Detectar o Vulkan do NVK no boot (`plataforma.toml`) | sem isso a B usa as camadas DX antigas, feitas para a A | ☁️ | — | 4.7 |
 | P0.7 | UCM do áudio para o kernel novo | sem ele pode não haver som (nem no dock) | ☁️ + 🎮 | — | 4.10 |
 | P0.8 | **Imagem bootc do RhOS** (B + entrada de compatibilidade A) | é o que vai para o cartão | 🖥️ | P0.1–P0.7 | 2.1 |
@@ -184,7 +184,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P1.10 | **Vídeo V0:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android | YouTube funcionando já, em software | ☁️ | — | 4.11 |
 | P1.11 | **Decisão:** codecs H.264/HEVC (FFmpeg próprio ou RPM Fusion) | o Fedora tira esses codecs; sem eles, só VP9 | 👤 | — | — |
 | P1.12 | **Vídeo V1:** patch do DT ligando o NVDEC + porte do FFmpeg nvtegra para a UAPI do TegraDRM | vídeo por hardware (H.264, HEVC, VP9) | ☁️ | P1.11 | 4.11 |
-| P1.13 | Firmware do NVDEC tirado do BSP NVIDIA, com hash | o NVDEC não roda sem ele | 🖥️ | — | 2.6 |
+| P1.13 | ✅ Firmware do NVDEC: está no linux-firmware, entra pelo `rhos-firmware-b.sh` | o NVDEC não roda sem ele | ☁️ feito | — | 2.6 |
 | P1.14 | Ganchos de suspend (congelar Android e Steam antes) | suspender no meio do jogo sem perder nada | ☁️ | — | 4.4 |
 | P1.15 | E/S e memória no nível do kernel novo: **BFQ no microSD** (pedido seu), swappiness acima de 100, THP `defer+madvise` | menos travadas ao carregar jogos | ☁️ | — | 4.8 |
 
@@ -204,6 +204,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P2.10 | Recompilar o Proton A57 (o publicado já foi verificado) | 🖥️ | 2.3 |
 | P2.11 | ATL (apps leves sem contêiner, experimental) | ☁️ | — |
 | P2.12 | Merge dos PRs na `main` e versão 2.5.x / 2.6.0 | 👤 | — |
+| P2.13 | **Depois da junção:** revisar tudo o que estiver no repositório (o código do PC incluído) e otimizar desempenho e o resto | ☁️ + 🖥️ | 1.2 |
 
 ### Testes no aparelho, na ordem (depois do P0)
 
