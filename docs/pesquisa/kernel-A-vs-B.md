@@ -48,7 +48,7 @@ Arquivos lidos: `arch/arm64/configs/tegra_android_defconfig` (A1), `tegra_linux_
 | # | Requisito | Quem depende | A1 (atual) | A2 (L4S 4.9) | B (linux-nx 7.4) |
 |---|---|---|---|---|---|
 | 1 | `binder` | Android no contêiner | ✅ `ANDROID_BINDER_IPC=y` | ✅ `=y` | ❌ no defconfig. No mainline 7.4 só existe `ANDROID_BINDER_IPC_RUST` (exige `CONFIG_RUST`) ✅ lido no `drivers/android/Kconfig` |
-| 2 | `binderfs` | Waydroid | ❌ (`binderfs.c` não existe) | ✅ `ANDROID_BINDERFS=y` | ❌ desligado (depende do item 1) |
+| 2 | `binderfs` | Waydroid | ❌ (`binderfs.c` não existe) | ❌ **corrigido em 2026-11-19:** o defconfig cita `ANDROID_BINDERFS=y`, mas a opção não existe no Kconfig do L4S (verificado ao compilar). O Waydroid usa os nós clássicos `binder,hwbinder,vndbinder` | ❌ desligado (depende do item 1) |
 | 3 | `ashmem` / `memfd` | Android | ✅ ashmem + memfd | ✅ ashmem | 🟡 memfd (ashmem saiu do mainline) |
 | 4 | cgroup freezer | Runtime Manager | ✅ v1 | ✅ v1 + **freezer v2 (backport)** | ✅ |
 | 5 | overlayfs, veth, bridge, netfilter | contêiner | ✅ | ✅ (veth=m) | ✅ |
@@ -59,7 +59,7 @@ Arquivos lidos: `arch/arm64/configs/tegra_android_defconfig` (A1), `tegra_linux_
 | 10 | VA de 48 bits | FEX | ❌ 39 bits (padrão do 4.9) | ✅ `ARM64_VA_BITS_48=y` | 🟡 padrão do mainline (confirmar no `.config`) |
 | 11 | Emulação de `MRS` em EL0 (CPUID) | FEX, Proton ARM64 | ❌ `emulate_mrs` ausente | ✅ backport | ✅ upstream |
 | 12 | MGLRU | memória de 4 GB | ❌ | ✅ `LRU_GEN=y` (backport experimental) | 🟡 existe no mainline, desligado no defconfig |
-| 13 | PSI | Runtime Manager e OOM | ✅ | ❌ | ❌ desligado |
+| 13 | PSI | Runtime Manager e OOM | ✅ | ❌ no original; ✅ **com o backport do RhOS** (`kernel/patches/psi/`, compilado em 2026-11-19) | ❌ desligado |
 | 14 | zram | memória | ✅ (lz4) | ✅ + writeback | ✅ lz4 + zstd + writeback |
 | 15 | Joy-Con nos trilhos (`joycon-serdev`) | entrada | ✅ | ✅ | ✅ |
 | 16 | Joy-Con/Pro por Bluetooth (`hid-nintendo`) | entrada BT | ✅ | ✅ | ❌ desligado no defconfig (fácil de ligar) |
@@ -77,7 +77,7 @@ Arquivos lidos: `arch/arm64/configs/tegra_android_defconfig` (A1), `tegra_linux_
 | | ✅ | 🟡 | ❌/❓ | Pontuação |
 |---|---|---|---|---|
 | A1 (atual) | 14 | 1 | 9 | **14,5 / 24** |
-| A2 (L4S 4.9) | 21 | 1 | 2 | **21,5 / 24** |
+| A2 (L4S 4.9) | 20 | 1 | 3 | **20,5 / 24** (antes da correção do binderfs: 21,5) |
 | B (linux-nx) | 13 | 6 | 5 | **16 / 24** |
 
 \* No B, quatro itens existem no código mas estão desligados no defconfig: ntsync, MGLRU, PSI e hid-nintendo. Ligá-los é mudança de config, não porte, e levaria o B a **19/24**. Ligar o binder em Rust (exige toolchain Rust no build) cobriria os itens 1 e 2 e levaria a **21/24**, quase empatando com o A2. A pontuação mede **cobertura de requisitos**, não qualidade nem desempenho, e cada item pesa igual. Os pesos reais dependem das prioridades que você definir.
@@ -122,7 +122,7 @@ Leitura: o **A1 está praticamente parado**. O LineageOS mantém o kernel só pa
 
 | | A1 (ficar) | A2 (trocar para L4S 4.9) | B (mainline linux-nx) |
 |---|---|---|---|
-| Ganha | nada de novo; já é a ponta da linha | binderfs, binfmt_misc, BT BCM e hid-nintendo **nativos** (os 2 módulos RhOS deixam de existir); futex_waitv, openat2, VA 48, MRS (FEX e Proton ARM64 completos); MGLRU; freezer v2; kernel e BSP casados | pilha aberta; Vulkan 1.4 (DXVK 3, VKD3D/D3D12); GBM/dma-buf padrão (**caminho natural para GPU no Waydroid**); ntsync; kernel mantido upstream |
+| Ganha | nada de novo; já é a ponta da linha | binfmt_misc, BT BCM e hid-nintendo **nativos** (os 2 módulos RhOS deixam de existir); futex_waitv, openat2, VA 48, MRS (FEX e Proton ARM64 completos); MGLRU; freezer v2; kernel e BSP casados | pilha aberta; Vulkan 1.4 (DXVK 3, VKD3D/D3D12); GBM/dma-buf padrão (**caminho natural para GPU no Waydroid**); ntsync; kernel mantido upstream |
 | Perde | — | PSI (religar ou portar); bcmdhd → brcmfmac (exige firmware/NVRAM certos) | maturidade: suspend no OLED não confirmado; DP muito recente; binder só em Rust; desempenho do nouveau/NVK **a medir** (os mantenedores do DXVK dizem que o NVK "não está no nível do driver proprietário"); Vulkan não conformante no Tegra |
 | Joy-Con | ✅ | ✅ | ✅ (serdev); hid-nintendo precisa ser ligado |
 | Esforço | baixo, mas o erro de GPU fica | **médio**: trocar kernel + nvgpu + BSP, refazer módulos, testar BT/Wi-Fi/suspend | **alto**: kernel + Mesa + Rust binder + validação completa de energia/suspend/dock; pilha gráfica nova |
@@ -132,7 +132,7 @@ Leitura: o **A1 está praticamente parado**. O LineageOS mantém o kernel só pa
 
 **Recomendo trabalhar em duas trilhas, sem abandonar a atual de uma vez:**
 
-1. **Trilha principal: A2 (L4S 4.9 `fedora-dev` + BSP r32.7.6), base do RhOS 2.5.x/2.6.** Tem a maior cobertura medida sem mudanças (21,5/24), elimina os dois módulos próprios, traz o que Proton/FEX exigem e casa kernel e userspace gráfico. Isso ataca diretamente a hipótese nº 1 do erro de GPU.
+1. **Trilha principal: A2 (L4S 4.9 `fedora-dev` + BSP r32.7.6), base do RhOS 2.5.x/2.6.** Tem a maior cobertura medida sem mudanças (20,5/24, já com a correção do binderfs), elimina os dois módulos próprios, traz o que Proton/FEX exigem e casa kernel e userspace gráfico. Isso ataca diretamente a hipótese nº 1 do erro de GPU.
 2. **Trilha experimental: B (linux-nx 7.4 + Mesa NVK) como uma segunda entrada no Hekate,** para medir suspend, dock, desempenho e Waydroid com GPU. Se ela amadurecer, o RhOS 3.0 migra.
 3. Não ficar em A1: ele está parado (2 commits em 12 meses), foi feito para Android e é a origem provável dos erros de GPU e Bluetooth.
 
