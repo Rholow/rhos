@@ -24,11 +24,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `services/steam-runtime/rhos-steam.env`: ambiente Proton/Box64/Steam afinado para o Switch.
 - zram passa a 2x a RAM; MGLRU com todos os componentes; khugepaged afinado com THP=always.
 
+- **Kernel trilha B com binder em Rust + binderfs** (`CONFIG_RUST`, rustc 1.97, bindgen 0.73.2): compila; tem tudo que o Waydroid exige no kernel.
+- `services/runtime-manager` (`rhos-runtime`, Rust): Android/Steam sob demanda, freezer, modo jogo, perfil por jogo (Proton, DXVK, VKD3D, energia) com travas de Vulkan. 16 testes.
+- `services/app-center` (`rhos-loja`, Rust): busca unificada Play/F-Droid/Aurora com origem de cada app e índice F-Droid v2. 7 testes.
+- `services/steam-services` (`rhos-steam`, .NET 8 + SteamKit2 3.5.0): login por QR, sessão 0600, biblioteca com plataformas, Cloud com detecção de conflito e backup. 10 testes.
+- `tools/build-a57/box64.sh` + `tools/tests/test-box64.sh`: Box64 TEGRAX1 rodando x86_64 num Cortex-A57 emulado.
+- `tools/tests/test-lse-emu.sh` + `tools/device/teste-lse-emu.sh` (teste 0002 no aparelho).
+- CI no GitHub (`.github/workflows/testes.yml`).
+
+### Mudado
+- LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
+
 ### Corrigido
 - O kernel L4S 4.9 **não** tem binderfs (a linha do defconfig não corresponde a nenhuma opção); matriz de requisitos corrigida (A2: 20,5/24).
 - nvgpu do L4S: a branch certa é `linux-3.4.0-r32.5` (manifesto).
 
-Tudo acima foi testado só com sysfs simulado (62 testes); **nada foi testado no aparelho ainda**.
+Tudo acima foi testado só com sysfs simulado (62 testes de scripts + 16 Rust do runtime + 7 Rust da Loja + 10 .NET + testes no A57 emulado); **nada foi testado no aparelho ainda**.
 
 ## [2.5.0]
 - Versão em campo antes deste repositório (kernel `4.9.141-g29d4f3430fe5`, LineageOS 22.2 nx). O código ainda não foi trazido para cá.

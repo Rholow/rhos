@@ -27,7 +27,7 @@
 | `kernel-l4s-4.9` | **Backport de PSI** (13 patches, `kernel/patches/psi/`) + `rhos.config` (MGLRU por padrão, z3fold, BBR, fq_codel, BT BCM, hid-nintendo) + flags do A57; build reproduzível `kernel/build.sh` | `/proc/pressure`, `systemd-analyze` | P1 | ✅ **compila** (cruzado, GCC 13.3); ❓ boot no aparelho |
 | `kernel-l4s-4.9` | Tirar drivers que o OLED não usa (menos módulos, boot mais rápido) | tamanho dos módulos, boot | P2 | ⏳ |
 | `kernel-l4s-4.9` | Conferir se a correção de scanout do MithraUI (`tegra_dc_ext_set_windowattr` com INVERT_V) está no `fedora-dev`; se não estiver, portar como patch | tela cheia e na orientação certa com Wayland | P1 (erro nº 1) | ⏳ |
-| `kernel-linux-nx` (B) | `rhos-nx.config`: **ntsync, sched_ext (scx_lavd), Kyber/BFQ, PSI, MGLRU, hid-nintendo, BBR**; build `kernel/build-nx.sh` | matriz de requisitos e testes no aparelho | P1 (trilha B) | 🔧 config pronta; binder em Rust pendente |
+| `kernel-linux-nx` (B) | `rhos-nx.config`: **ntsync, sched_ext (scx_lavd), Kyber/BFQ, PSI, MGLRU, hid-nintendo, BBR, binder em Rust + binderfs**; build `kernel/build-nx.sh` | matriz de requisitos e testes no aparelho | P1 (trilha B) | ✅ **compila** (com Rust); ❓ boot no aparelho |
 | `nvgpu-switchroot` | Confirmar qual nvgpu o L4S usa; manter casado com o BSP r32.7.6 | `dmesg` sem erros de ioctl ou ABI | **P0** (erro nº 1) | ⏳ |
 | `l4s-platform-t210-nx` (DT) | Revisar painel, toque, ventoinha e Joy-Con do OLED | coleta `gpu`/`base` | P2 | ⏳ |
 | `l4t-initramfs` | Compressão e conteúdo mínimos para o boot | tempo até a interface | P1 | ⏳ |
@@ -46,7 +46,7 @@
 | systemd-oomd | Config + slices (`rhos-jogo`, `rhos-ui`, `rhos-android`). **Exige PSI**, que o L4S 4.9 não tem: ativado automaticamente quando houver | — | P1 | ✅ config; ⏳ backport de PSI |
 | earlyoom | Fallback sem PSI: mata primeiro Android e navegador da Steam, nunca a UI e o áudio | testes de pressão | P1 | ✅ |
 | Escrita suja | `dirty_background_bytes=16M`, `dirty_bytes=64M`: menos travadas ao gravar no microSD | latência de E/S | P1 | ✅ |
-| Runtime Manager (nosso, Rust) | Android e Steam sob demanda; freezer do cgroup v2 ao sair; usa as slices | RAM em repouso com e sem Android | P1 | ⏳ |
+| Runtime Manager (`services/runtime-manager`, Rust) | Android e Steam sob demanda; freezer do cgroup v2; modo jogo (congela o Android, perfil de energia, restaura ao sair); perfil por jogo com travas de Vulkan | RAM em repouso com e sem Android | P1 | ✅ 16 testes; binário aarch64 de 517 KB testado no A57 emulado |
 
 ## 4. Gráficos e tela (erro nº 1)
 
@@ -81,23 +81,23 @@
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
 | Cliente Steam | Fixar a build **1776387948** (sem LSE) e bloquear a autoatualização; só sobe quando uma função exigir | inicia sem SIGILL; RAM do cliente | **P0** | ⏳ |
-| `lse-emu` | Só no processo do Steam (nunca global); `LSE_EMU_PATCH=1`; teste de estresse de atômicos multithread antes de usar | `LSE_EMU_STATS`; teste próprio | P1 | ⏳ |
-| `box64` | Compilar com **`-DTEGRAX1=ON`** (perfil oficial: `-mcpu=cortex-a57+crypto`, dynarec ARM) | jogos de referência **a medir** | P1 | ⏳ |
-| `fex` | Compilar para A57; avaliar **thunks** (`BUILD_THUNKS`) para GL/Vulkan nativos; exige o kernel A2 | jogos de referência **a medir** | P1 | ⏳ |
+| `lse-emu` | Só no processo do Steam (nunca global); **modo trap por padrão**; estresse de atômicos multithread (`tools/tests/lse-emu`) | teste 0002 no aparelho | P1 | ✅ trap 20/20 no A57 emulado; ⚠️ patch 10/20 com 4 threads (a confirmar no aparelho) |
+| `box64` | Compilar com **`-DTEGRAX1=ON`** (perfil oficial: `-mcpu=cortex-a57+crypto`, dynarec ARM) — `tools/build-a57/box64.sh` | jogos de referência **a medir** | P1 | ✅ programa x86_64 com 4 threads deu resultado idêntico ao nativo no A57 emulado |
+| `fex` | Compilar para A57; avaliar **thunks** (`BUILD_THUNKS`) para GL/Vulkan nativos; exige o kernel A2 | jogos de referência **a medir** | P1 | ⏳ build cruzado não feito (o FEX é compilado em máquina ARM64; fazer no CI ARM64 ou no aparelho) |
 | `proton-arm64-a57` | Recompilar nós mesmos, de forma reproduzível (mesmas flags `-march=armv8-a -mtune=cortex-a57`), com varredura de LSE no CI | 0 instruções LSE; `wineboot` rc=0 | P1 | ⏳ |
 | `dxvk-sarek` | `dxvk.conf` por jogo; cache de shaders persistente | stutter e FPS **a medir** | P1 | ⏳ |
 | **DX12 (trilha A2)** | **VKD3D-Proton 2.3.1** (Vulkan 1.1+) + DXVK-Sarek no Proton, como o Switchdeck; camadas de extensão Khronos para lacunas do ICD 1.2 | `vulkaninfo` completo (descritores UpdateAfterBind), jogos DX12 leves | P1 | 🔧 doc `docs/pesquisa/dx12.md`; coleta grava o vulkaninfo completo |
 | `dxvk` 3 / `vkd3d-proton` 3 (B) | DX12 "completo" com NVK 1.4 | `vulkaninfo`, jogos D3D12 | P1 (B) | ⏳ |
 | **GE-Proton** (GE-Proton11-12) | Opção x86_64 via Box64 (o Switchdeck suporta); comparar com o Proton ARM64 recompilado para A57 | FPS e compatibilidade **a medir** | P2 | ⏳ |
 | Ambiente Steam/Proton/Box64 | `services/steam-runtime/rhos-steam.env`: WOW64, fsync ligado, esync desligado, Box64 `default`+BIGBLOCK 3, cache de shaders, cliente em Big Picture com CEF enxuto | RAM do cliente; stutter | P1 | ✅ arquivo; ⏳ uso pelo Runtime |
-| `steamkit2` / `depotdownloader` | Steam Services em .NET com **NativeAOT** e trimming (menos RAM e boot rápido), rodando só sob demanda | RAM e tempo de início do serviço | P1 | ⏳ |
+| `steamkit2` / `depotdownloader` | Steam Services (`services/steam-services`, .NET 8 + SteamKit2 3.5.0): login por QR, sessão 0600, biblioteca com plataformas, decisão de Cloud com backup. **NativeAOT descartado** (SteamKit2/protobuf-net não são seguros para AOT); ReadyToRun no lugar | RAM e tempo de início do serviço | P1 | ✅ 10 testes; roda no A57 emulado; ❓ login real |
 | Steam Runtime (nosso) | Escolha automática da rota: nativo ARM64 → Box64/FEX → Proton | taxa de jogos que abrem | P1 | ⏳ |
 
 ## 8. Loja
 
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| App Center (nosso) | Busca unificada Play + F-Droid + Aurora, com cache local do índice F-Droid (sem abrir o Android para buscar) | tempo de busca; RAM | P1 | ⏳ |
+| App Center (`services/app-center`, Rust) | Busca unificada Play + F-Droid + Aurora mostrando a origem de cada app; índice F-Droid v2 em cache; descarta apps só x86 e acima do SDK do contêiner | tempo de busca; RAM | P1 | ✅ 7 testes com os índices oficiais do F-Droid; ⏳ ponte Play/Aurora no Android |
 | `aurora-store` / `fdroidclient` | Instalar só quando a fonte for usada; Aurora marcada como experimental | — | P2 | ⏳ |
 
 ## 9. Imagem, build e diagnóstico
@@ -106,6 +106,7 @@
 |---|---|---|---|---|
 | Imagem RhOS (bootc) | Sem KDE nem anaconda: só a UI RhOS + serviços; `/var` limpo; validação `bootc container lint` | tamanho da imagem; RAM em repouso; boot | P1 | ⏳ |
 | `fetch-sources.sh` | Fontes fixadas por commit e conferidas | — | P0 | ✅ testado |
+| CI (`.github/workflows/testes.yml`) | A cada commit: scripts, shellcheck, Rust, .NET, LSE-Emu no A57 emulado, manifesto e licenças; semanal: Box64 e kernel | — | P1 | ✅ todos os passos rodados localmente |
 | `collect-logs.sh` | Coleta só de leitura das 7 áreas, sem credenciais | roda no aparelho | **P0** | ✅ testado fora do aparelho |
 | `l4s-pipeline` / `jet-factory` / `switch-bootc` | Só referência: o build do RhOS é próprio | — | — | referência |
 
