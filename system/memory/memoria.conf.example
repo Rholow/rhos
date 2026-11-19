@@ -1,0 +1,31 @@
+# /etc/rhos/memoria.conf: ajustes do rhos-memory. Valores iniciais; ajustar só com medição.
+
+# zram (padrão) ou zswap. Ver o cabeçalho de /usr/libexec/rhos/rhos-memory.
+MODO=zram
+
+# Padrões por modo: zram -> SWAPPINESS=100, PAGE_CLUSTER=0; zswap -> 60 e 3.
+#SWAPPINESS=100
+#PAGE_CLUSTER=0
+WATERMARK_SCALE_FACTOR=125
+
+# Transparent HugePages: madvise (só quem pede). always pode estourar 4 GB.
+THP=madvise
+THP_DEFRAG=madvise
+
+# MGLRU: não despeja páginas usadas há menos de N ms (evita thrashing).
+MGLRU_MIN_TTL_MS=1000
+
+# Escrita suja: limites menores = menos travadas ao gravar no microSD.
+DIRTY_BACKGROUND_BYTES=16777216
+DIRTY_BYTES=67108864
+
+# zswap (só no MODO=zswap)
+ZSWAP_MAX_POOL_PERCENT=25
+
+# Swapfile no cartão. Modo zram: transbordo (prioridade 10). Modo zswap: swap principal.
+# Atenção: swap no microSD desgasta o cartão; 0 desliga.
+SWAPFILE=/var/swap/rhos.swap
+# auto = o maior possível até SWAPFILE_MAX_MB, sempre deixando SWAPFILE_FOLGA_MB livres.
+SWAPFILE_MB=auto
+SWAPFILE_MAX_MB=8192
+SWAPFILE_FOLGA_MB=5120

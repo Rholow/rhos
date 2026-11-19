@@ -1,0 +1,4 @@
+# /etc/default/earlyoom: OOM do RhOS enquanto o kernel não tem PSI (L4S 4.9).
+# Age com RAM livre < 5 % E swap livre < 10 %. Mata primeiro o que está ocioso
+# (Android, navegador embutido do Steam) e evita a interface, o áudio e o próprio sistema.
+EARLYOOM_ARGS="-m 5 -s 10 -r 0 --prefer '(^|/)(waydroid|lxc-start|steamwebhelper|chromium)$' --avoid '(^|/)(rhos-ui|Xorg|systemd|pipewire|wireplumber|sshd|dbus-broker)$'"

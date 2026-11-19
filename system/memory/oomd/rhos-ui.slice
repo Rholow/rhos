@@ -1,0 +1,9 @@
+[Unit]
+Description=RhOS: interface (abas, painel Y) e serviços do sistema RhOS
+
+[Slice]
+CPUWeight=400
+IOWeight=400
+# A interface nunca deve ser escolhida pelo OOM.
+MemoryLow=256M
+ManagedOOMPreference=avoid
