@@ -1,0 +1,13 @@
+[Unit]
+Description=RhOS: travas de OC seguro (temperatura e bateria)
+After=rhos-power.service
+Requires=rhos-power.service
+
+[Service]
+ExecStart=/usr/libexec/rhos/rhos-power guard
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# /etc/rhos/power.conf: ajustes das travas do rhos-power (ADR 0003).
+# Valores iniciais CONSERVADORES; ajustar só com medição (docs/benchmarks/).
+
+# Trava térmica (mili-graus Celsius): cai para "nintendo" em TEMP_CORTE,
+# volta depois de ficar <= TEMP_VOLTA por VOLTA_APOS_S segundos.
+TEMP_CORTE_MC=75000
+TEMP_VOLTA_MC=65000
+VOLTA_APOS_S=30
+
+# Trava de bateria: no portátil, sem carregar, com <= BATERIA_BAIXA % -> "nintendo".
+BATERIA_BAIXA=20
+
+# Controle da RAM (EMC). Fica vazio até a coleta no aparelho identificar o caminho certo
+# no kernel L4T 4.9. Sem isso, a RAM fica no padrão do kernel (sem OC de RAM).
+#EMC_CAP_FILE=/sys/...
+#EMC_TABLE_FILE=/sys/...

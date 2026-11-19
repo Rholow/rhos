@@ -1,65 +1,102 @@
 #!/usr/bin/env bash
-# Testa system/power/rhos-power contra um /sys falso, com tabelas que incluem
-# frequências de overclock (1963 MHz de CPU, 844,8 MHz de GPU) para provar que os tetos seguram.
+# Testa system/power/rhos-power (ADR 0003, OC seguro) contra um /sys falso.
+# As tabelas incluem frequências acima do teto absoluto (CPU 2091 MHz, GPU 921,6 MHz)
+# para provar que nenhuma validação, perfil ou arquivo adulterado passa delas.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 P="$ROOT/system/power/rhos-power"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state"
+export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run"
 fail=0
-check() { # descrição esperado obtido
-  if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado $2, obtido $3"; fail=1; fi
-}
+check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado $2, obtido $3"; fail=1; fi; }
 
-mk() {
-  rm -rf "$T/fs" "$T/state"
+mk() { # dock(0/1) temp(m°C) bateria(%) status
+  rm -rf "$T/fs" "$T/state" "$T/etc" "$T/run"; mkdir -p "$T/etc" "$T/run"
   for c in 0 1 2 3; do
     d="$T/fs/sys/devices/system/cpu/cpu$c/cpufreq"; mkdir -p "$d"
-    echo "204000 408000 714000 918000 1020000 1224000 1581000 1963000" > "$d/scaling_available_frequencies"
-    echo 1963000 > "$d/scaling_max_freq"; echo 1020000 > "$d/scaling_cur_freq"
+    echo "204000 714000 918000 1020000 1224000 1428000 1581000 1785000 1963000 2091000" > "$d/scaling_available_frequencies"
+    echo 2091000 > "$d/scaling_max_freq"; echo 204000 > "$d/scaling_min_freq"; echo 1020000 > "$d/scaling_cur_freq"
   done
   g="$T/fs/sys/devices/gpu.0/devfreq/57000000.gpu"; mkdir -p "$g"
-  echo "76800000 153600000 307200000 384000000 460800000 537600000 614400000 768000000 844800000" > "$g/available_frequencies"
-  echo 844800000 > "$g/max_freq"; echo 0 > "$g/min_freq"; echo 0 > "$g/cur_freq"
+  echo "76800000 307200000 384000000 460800000 537600000 614400000 691200000 768000000 844800000 921600000" > "$g/available_frequencies"
+  echo 921600000 > "$g/max_freq"; echo 0 > "$g/min_freq"; echo 0 > "$g/cur_freq"
   mkdir -p "$T/fs/sys/kernel/tegra_cpufreq"; echo 1 > "$T/fs/sys/kernel/tegra_cpufreq/overclock"
   mkdir -p "$T/fs/sys/class/switch/dp"; echo "${1:-0}" > "$T/fs/sys/class/switch/dp/state"
+  for z in 0:CPU-therm 1:GPU-therm 2:PMIC-Die; do
+    n=${z%%:*}; mkdir -p "$T/fs/sys/class/thermal/thermal_zone$n"; echo "${z#*:}" > "$T/fs/sys/class/thermal/thermal_zone$n/type"
+    echo "${2:-50000}" > "$T/fs/sys/class/thermal/thermal_zone$n/temp"
+  done
+  echo 100000 > "$T/fs/sys/class/thermal/thermal_zone2/temp"   # PMIC-Die "falso" a 100 °C: deve ser ignorado
+  b="$T/fs/sys/class/power_supply/battery"; mkdir -p "$b"; echo Battery > "$b/type"
+  echo "${3:-80}" > "$b/capacity"; echo "${4:-Discharging}" > "$b/status"
 }
 cpu() { cat "$T/fs/sys/devices/system/cpu/cpu${1:-0}/cpufreq/scaling_max_freq"; }
 gpu() { cat "$T/fs/sys/devices/gpu.0/devfreq/57000000.gpu/max_freq"; }
+validar() { printf 'CPU_PORTATIL_KHZ=%s\nCPU_DOCK_KHZ=%s\nGPU_PORTATIL_HZ=%s\nGPU_DOCK_HZ=%s\n' "$@" > "$T/etc/oc-validado.conf"; }
+temp() { for n in 0 1; do echo "$1" > "$T/fs/sys/class/thermal/thermal_zone$n/temp"; done; }
+q() { "$P" "$@" 2>/dev/null; }
 
-mk 0; "$P" apply desempenho 2>/dev/null
-check "desempenho portátil: CPU no teto"   1020000   "$(cpu 3)"
-check "desempenho portátil: GPU no teto"   460800000 "$(gpu)"
-check "overclock do kernel desligado"      0         "$(cat "$T/fs/sys/kernel/tegra_cpufreq/overclock")"
+echo "== fábrica e ausência de validação"
+mk 0; q apply
+check "padrão é nintendo: CPU"                   1020000   "$(cpu)"
+check "padrão é nintendo: GPU portátil"          460800000 "$(gpu)"
+check "modo overclock do kernel desligado"       0         "$(cat "$T/fs/sys/kernel/tegra_cpufreq/overclock")"
+mk 0; q set desempenho
+check "desempenho SEM validação = fábrica (CPU)" 1020000   "$(cpu)"
+check "desempenho SEM validação = fábrica (GPU)" 460800000 "$(gpu)"
+mk 1; q set desempenho
+check "desempenho SEM validação, dock: GPU 768"  768000000 "$(gpu)"
 
-mk 1; "$P" apply desempenho 2>/dev/null
-check "desempenho no dock: GPU 768"        768000000 "$(gpu)"
-check "desempenho no dock: CPU no teto"    1020000   "$(cpu 0)"
+echo "== com validação"
+mk 0; validar 1428000 1785000 537600000 844800000; q set desempenho
+check "desempenho portátil validado: CPU"        1428000   "$(cpu 2)"
+check "desempenho portátil validado: GPU"        537600000 "$(gpu)"
+mk 1; validar 1428000 1785000 537600000 844800000; q set desempenho
+check "desempenho dock validado: CPU"            1785000   "$(cpu)"
+check "desempenho dock validado: GPU"            844800000 "$(gpu)"
+mk 1; validar 1428000 1785000 537600000 844800000; q set equilibrado
+check "equilibrado dock: CPU (meio, p/ baixo)"   1224000   "$(cpu)"     # (1020+1785)/2=1402,5 -> 1224
+check "equilibrado dock: GPU (meio, p/ baixo)"   768000000 "$(gpu)"     # (768+844,8)/2=806,4 -> 768
+mk 0; validar 1428000 1785000 537600000 844800000; q set nintendo
+check "nintendo ignora validação"                1020000   "$(cpu)"
+mk 0; validar 1428000 1785000 537600000 844800000; q set economia
+check "economia: CPU"                            714000    "$(cpu)"
+check "economia: GPU"                            307200000 "$(gpu)"
 
-mk 0; "$P" set economia 2>/dev/null
-check "economia portátil: CPU"             714000    "$(cpu 1)"
-check "economia portátil: GPU"             307200000 "$(gpu)"
-check "perfil salvo"                       economia  "$(cat "$T/state/power-profile")"
-"$P" apply 2>/dev/null
-check "apply sem argumento usa o salvo"    307200000 "$(gpu)"
+echo "== teto absoluto (validação adulterada)"
+mk 0; validar 3000000 3000000 2000000000 2000000000; q set desempenho
+check "portátil: CPU presa em 1581"              1581000   "$(cpu)"
+check "portátil: GPU presa em 537,6"             537600000 "$(gpu)"
+mk 1; validar 3000000 3000000 2000000000 2000000000; q set desempenho
+check "dock: CPU presa em 1963"                  1963000   "$(cpu)"
+check "dock: GPU presa em 844,8"                 844800000 "$(gpu)"
+mk 0; printf 'CPU_PORTATIL_KHZ=$(reboot)\nGPU_PORTATIL_HZ=abc\n' > "$T/etc/oc-validado.conf"; q set desempenho
+check "valor não numérico é ignorado"            1020000   "$(cpu)"
 
-mk 0; "$P" apply equilibrado 2>/dev/null
-check "equilibrado portátil: GPU"          384000000 "$(gpu)"
+echo "== travas"
+mk 1 80000; validar 1428000 1785000 537600000 844800000; q set desempenho; q guard --once
+check "trava térmica: cai para nintendo (CPU)"   1020000   "$(cpu)"
+check "trava térmica: dock GPU 768"              768000000 "$(gpu)"
+check "PMIC-Die a 100 °C não dispara sozinho"    sim       "$(mk 1 50000; q guard --once; [ -e "$T/run/guard-termica" ] && echo não || echo sim)"
+mk 1 80000; validar 1428000 1785000 537600000 844800000; q set desempenho; q guard --once
+temp 60000; RHOS_NOW=1000 q guard --once; RHOS_NOW=1010 q guard --once
+check "esfriou só 10 s: trava continua"          1020000   "$(cpu)"
+RHOS_NOW=1031 q guard --once
+check "esfriou 31 s: volta ao desempenho"        1785000   "$(cpu)"
+mk 0 50000 15 Discharging; validar 1428000 1785000 537600000 844800000; q set desempenho; q guard --once
+check "bateria 15 % sem carregar: nintendo"      1020000   "$(cpu)"
+mk 0 50000 15 Charging; validar 1428000 1785000 537600000 844800000; q set desempenho; q guard --once
+check "bateria 15 % carregando: OC permitido"    1428000   "$(cpu)"
 
-# perfil adulterado no arquivo de estado cai para o padrão seguro
-mk 0; mkdir -p "$T/state"; echo "overclock" > "$T/state/power-profile"; "$P" apply 2>/dev/null
-check "estado inválido -> equilibrado"     918000    "$(cpu 0)"
-
-# perfil desconhecido é recusado
-mk 0; if "$P" set turbo 2>/dev/null; then check "perfil desconhecido recusado" recusado aceito; else check "perfil desconhecido recusado" recusado recusado; fi
-
-# tabela sem o degrau exato: arredonda para baixo, nunca para cima
-mk 0; echo "204000 1000000 1100000" > "$T/fs/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies"
-"$P" apply desempenho 2>/dev/null
-check "arredonda para baixo"               1000000   "$(cpu 0)"
-
-# dry-run não escreve
+echo "== validação travada e outros"
+mk 0; mkdir -p "$T/state"; echo "cpu portatil 1581000" > "$T/state/oc-em-teste"; q apply
+check "degrau travado vira reprovado"            1         "$(grep -c 'travou: cpu portatil 1581000' "$T/state/oc-reprovado.log")"
+check "marcador removido"                        nao       "$([ -e "$T/state/oc-em-teste" ] && echo sim || echo nao)"
+mk 0; mkdir -p "$T/state"; echo "turbo" > "$T/state/power-profile"; q apply
+check "perfil salvo inválido -> nintendo"        1020000   "$(cpu)"
+mk 0; if q set turbo; then r=aceito; else r=recusado; fi
+check "perfil desconhecido recusado"             recusado  "$r"
 mk 0; "$P" --dry-run apply desempenho >/dev/null 2>&1
-check "dry-run não escreve"                844800000 "$(gpu)"
+check "dry-run não escreve"                      921600000 "$(gpu)"
 
 exit $fail
