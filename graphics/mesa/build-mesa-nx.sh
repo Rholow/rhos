@@ -16,10 +16,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 W="${WORK:-$ROOT/build/mesa-nx}"; mkdir -p "$W"
-MESA_URL=https://gitlab.com/freedesktop-sdk/mirrors/freedesktop/mesa/mesa.git
-MESA_COMMIT=8e87a503ebd91408c88596d1b9eeb5f4c0b2088d   # tag mesa-26.2.6 (conferido no clone)
-L4S_URL=https://gitlab.com/l4t-community/gnu-linux/fedora-copr/mesa.git
-L4S_COMMIT="$(awk '/^- id: mesa-l4s$/{f=1} f&&/^  commit:/{print $2; exit}' "$ROOT/manifest/components.yaml")"
+campo() { awk -v id="$1" -v k="$2" '$0=="- id: "id{f=1;next} /^- id:/{f=0} f&&$1==k":"{print $2; exit}' "$ROOT/manifest/components.yaml"; }
+MESA_URL="$(campo mesa-26.2.6 url)"
+MESA_COMMIT="$(campo mesa-26.2.6 commit)"   # tag mesa-26.2.6
+L4S_URL="$(campo mesa-l4s url)"
+L4S_COMMIT="$(campo mesa-l4s commit)"
+[ -n "$MESA_COMMIT" ] && [ -n "$L4S_COMMIT" ] || { echo "[mesa-nx] manifesto sem mesa-26.2.6/mesa-l4s" >&2; exit 1; }
 
 pega() { # url commit dir
   if [ "$(git -C "$3" rev-parse HEAD 2>/dev/null)" != "$2" ]; then
