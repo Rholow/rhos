@@ -44,6 +44,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `rhos-runtime` liga o ntsync sozinho quando o kernel tem `/dev/ntsync`.
 - `docs/revisao-geral.md`: tudo o que foi pedido desde o início × estado atual.
 - `docs/pesquisa/video.md`: plano de vídeo (YouTube) na trilha B: software agora, NVDEC por hardware com o FFmpeg nvtegra portado para a UAPI do TegraDRM.
+- `firmware/rhos-firmware-b.sh`: firmware da trilha B (Bluetooth, Wi-Fi com NVRAM do OLED, USB do Mariko, GPU GM20B, VIC, NVDEC) de fontes fixadas, com SHA-256; 21 arquivos conferidos.
 
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.

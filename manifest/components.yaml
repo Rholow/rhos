@@ -621,3 +621,14 @@
   license: MIT
   role: referência de como usar o NVDEC pela UAPI do TegraDRM no kernel mainline (do autor do driver nvdec); experimental, só MPEG-2 e H.264
   status: referencia
+
+- id: linux-firmware
+  layer: firmware
+  track: B
+  type: git
+  url: https://gitlab.com/kernel-firmware/linux-firmware.git
+  ref: "20261019"
+  commit: a2dcb924f0897368b0b4f305cbf9808cdda90ce0
+  license: redistribuível, por arquivo (LICENCE.nvidia para nvidia/*; ver WHENCE)
+  role: firmware da GPU GM20B (nouveau), VIC e NVDEC do Tegra210 para a trilha B (firmware/firmware-b.lista)
+  status: escolhido

@@ -9,7 +9,7 @@
 |---|---|
 | Driver NVDEC no kernel (`drivers/gpu/drm/tegra/nvdec.c`, compatível `nvidia,tegra210-nvdec`) | ✅ compilado no nosso kernel |
 | Nó NVDEC no device tree do Switch | ❌ **desligado de propósito** em `tegra210b01-nx.dtsi` (`status = "disabled"`) ✅ lido no código |
-| Firmware `nvidia/tegra210/nvdec.bin` | ❌ não vem com o kernel; o do BSP NVIDIA é proprietário 🟡 (só por script com hash) |
+| Firmware `nvidia/tegra210/nvdec.bin` | ✅ **está no linux-firmware** (versão l4t-r32.7.6, redistribuível) e entra pelo `firmware/rhos-firmware-b.sh` com hash |
 | Programa que use o NVDEC pela UAPI do TegraDRM (mainline) | ❌ nada pronto para uso |
 | Decodificação em software (CPU) | ✅ funciona (FFmpeg/dav1d/libvpx), limitada pelos 4 núcleos A57 ❓ |
 
@@ -35,7 +35,7 @@ O vaapi-tegra-driver é experimental e só tem MPEG-2 e H.264 (com problemas con
 
 ### V1: vídeo por hardware na B
 1. **Kernel:** patch no DT ligando o `nvdec@54480000` (hoje `disabled`). Compila na nuvem; boot no aparelho ❓.
-2. **Firmware:** script de fetch com hash do firmware NVDEC do BSP NVIDIA r32.7.6, renomeado para `nvidia/tegra210/nvdec.bin`. ❓ Se carrega no Mariko com o driver mainline (o driver foi testado no T186).
+2. **Firmware:** ✅ resolvido: o `nvidia/tegra210/nvdec.bin` do linux-firmware entra pelo `firmware/rhos-firmware-b.sh`. ❓ Se carrega no Mariko com o driver mainline (o driver foi testado no T186).
 3. **FFmpeg nvtegra portado para a UAPI do TegraDRM:** trocar a camada de memória e de envio (`nvmap` + canais `nvhost`) pela do TegraDRM (`GEM`, `CHANNEL_OPEN/MAP/SUBMIT`, syncpoints), usando o vaapi-tegra-driver como referência. Os decodificadores por codec ficam iguais. Compila e roda nos testes da nuvem; decodificação só no aparelho.
 4. **Player:** mpv com `--hwdec=nvtegra` + yt-dlp, aberto em tela cheia pela interface console (bloco "YouTube/Vídeo").
 5. Depois: VA-API a partir disso (navegador com hardware) e, se der, um Codec2 para o Android.

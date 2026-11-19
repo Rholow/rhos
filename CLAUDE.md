@@ -36,6 +36,7 @@ services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora
 services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud (envio e download)
 tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1, Proton A57, verificar-lse.sh)
 graphics/mesa/             Mesa 26.2.6 + patches L4S com NVK para a trilha B (build cruzado A57)
+firmware/                  rhos-firmware-b.sh + firmware-b.lista: firmware da trilha B (BT, Wi-Fi, USB, GPU, NVDEC) com hash
 android/waydroid/          rhos-waydroid-gpu: GPU do Android (nouveau na B, software explícito no A2)
 tools/device/              testes para rodar NO SWITCH (ex.: teste 0002 do LSE-Emu)
 .github/workflows/         CI: todos os testes a cada commit
