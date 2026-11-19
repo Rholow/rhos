@@ -100,7 +100,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
             return Err(erro(format!("nome de pacote inválido: {pacote}")));
         }
         self.android_iniciar()?;
-        self.ok("waydroid", &["prop", "set", "persist.waydroid.multi_windows", "false"])?;
+        // o modo console (multi_windows=true: o app sozinho em tela cheia) já vem do rhos-waydroid-gpu
         self.ok("waydroid", &["app", "launch", pacote])
     }
 
@@ -276,6 +276,7 @@ mod tests {
         assert!(r.index_of("rhos-waydroid-gpu") < r.index_of("waydroid-container"), "GPU configurada antes do contêiner");
         assert!(r.has("--slice=rhos-android.slice"));
         assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
+        assert!(!r.has("multi_windows false"), "nunca o Android inteiro numa janela só");
     }
 
     #[test]

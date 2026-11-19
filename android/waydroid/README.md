@@ -17,6 +17,14 @@ rhos-waydroid-imagem android-id    # ID para registrar o aparelho no Google (Pla
 
 Teste sem rede: `tools/tests/test-waydroid-imagem.sh` (canais falsos `file://`). Não foi baixada na nuvem: o `ota.waydro.id` está bloqueado aqui (pendência 3.14).
 
+## Integrado, não "um Android inteiro"
+
+O `rhos-waydroid-gpu` grava `persist.waydroid.multi_windows=true` antes de o contêiner subir. ✅ No código do Waydroid (`app_manager.py`):
+- com `false`, o Android aparece inteiro numa janela só, com a tela inicial e a barra de navegação;
+- com `true`, **cada app vira uma janela própria em tela cheia** (`immersive.full`), sem a tela inicial do Android.
+
+O `rhos-runtime android abrir <pacote>` abre só o app. Ao fechar, a janela some e a interface do RhOS volta. A volta pela tecla Home (congelar o Android e mostrar a Biblioteca) depende do compositor da interface (decisão P0.2).
+
 # GPU do Android (Waydroid) no RhOS
 
 `rhos-waydroid-gpu` ajusta o `/var/lib/waydroid/waydroid.cfg` **antes** de o contêiner subir.

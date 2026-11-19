@@ -57,7 +57,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 4.6 | ~~Firmware de Bluetooth e Wi-Fi para a trilha B~~ ✅ feito: `firmware/rhos-firmware-b.sh` (BT, Wi-Fi, USB, GPU, VIC, NVDEC; 21 arquivos com hash) |
 | 4.7 | ~~Detectar o Vulkan do NVK no boot~~ ✅ feito: `system/platform/rhos-plataforma` grava `/run/rhos/plataforma.toml`; `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1` ligado (sem isso o NVK recusa o Tegra); DXVK do Proton na B |
 | 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
-| 4.9 | Script do GE-Proton com hash; Waydroid em tela cheia sem launcher e com Joy-Con; capas e conquistas no `rhos-steam` |
+| 4.9 | Script do GE-Proton com hash; Joy-Con no Android; capas e conquistas no `rhos-steam`. (Waydroid em tela cheia sem launcher ✅ feito: `multi_windows=true`; falta a tecla Home voltar para a Biblioteca, que depende do compositor) |
 | 4.10 | ~~UCM do áudio para o kernel novo~~ ✅ feito: `system/audio/` (UCM + WirePlumber) e patch de DT (HDA da TV + detecção de fone). Falta: `REQUIREMENTS.md` único |
 | 4.11 | **Vídeo:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android; patch do DT ligando o NVDEC; porte do FFmpeg nvtegra para a UAPI do TegraDRM (`docs/pesquisa/video.md`) |
 

@@ -177,7 +177,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P1.3 | Mapear os saves do Cloud para as pastas do Proton | o `rhos-steam` sincroniza a pasta certa, com backup | ☁️ | — | 4.2 |
 | P1.4 | Capas e consulta de conquistas no `rhos-steam` | grade da Biblioteca e conquistas na aba Steam | ☁️ | — | 4.9 |
 | P1.5 | Script do GE-Proton com hash | rota x86 alternativa (já prevista no `rhos-runtime`) | ☁️ | — | 4.9 |
-| P1.6 | Waydroid: app em tela cheia, sem launcher, voltando para a Biblioteca | "APK nativo" no estilo console | ☁️ + 🖥️ | P0.2 | 4.9 |
+| P1.6 | 🔧 Waydroid: app em tela cheia, sem launcher ✅ (`multi_windows=true`; antes abria o Android inteiro); falta a volta para a Biblioteca pela tecla Home, que depende do compositor | "APK nativo" no estilo console | ☁️ feito em parte; 🖥️ UI | P0.2 | 4.9 |
 | P1.7 | Joy-Con e toque como controle dentro do Android | jogos Android jogáveis | ☁️ | — | 4.9 |
 | P1.8 | **Mesa para o Android (NDK)**: Vulkan acelerado no Android | jogos Android que usam Vulkan | 🖥️ | — | 2.4 |
 | P1.9 | Registro do aparelho no Google (exigido pelo Waydroid com Play Store): `rhos-waydroid-imagem android-id` já mostra o ID; falta a tela na interface | login "1 vez" na Play Store sem bloqueio | 👤 + 🎮 | P0.3 | 3.14 |

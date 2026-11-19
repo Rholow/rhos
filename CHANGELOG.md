@@ -54,6 +54,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
 
 ### Corrigido
+- Waydroid abria o Android inteiro numa janela (`multi_windows=false` no `rhos-runtime`); agora cada app abre sozinho em tela cheia (`multi_windows=true`, gravado pelo `rhos-waydroid-gpu`).
 - O NVK recusava o GM20B (Tegra) sem `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1`: a trilha B ficaria sem Vulkan.
 - `rhos-runtime`: DXVK atual exige Vulkan 1.3 (não 1.4). Na B o padrão passa a ser o DXVK/VKD3D do próprio Proton (ARM64X, nativos).
 - `rhos-proton-camadas`: no Proton ARM64 os jogos x64 usam `aarch64-windows`; as camadas da trilha A agora também vão para lá.
