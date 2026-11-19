@@ -37,7 +37,7 @@ pub struct Config {
 pub fn pasta_proton(nome: &str) -> Option<&'static str> {
     match nome {
         "arm64-a57" => Some("Proton11-ARM64-A57-v80"),
-        "ge" => Some("GE-Proton11-12"),
+        "ge" => Some("GE-Proton11-12-x86_64"), // pasta de dentro do pacote oficial
         _ => None, // "experimental" é gerenciado pelo próprio Steam
     }
 }

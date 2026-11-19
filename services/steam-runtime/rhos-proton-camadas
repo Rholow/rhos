@@ -10,6 +10,7 @@
 #
 #   rhos-proton-camadas baixar                         baixa e confere (SHA-256) para $CAMADAS
 #   rhos-proton-camadas baixar-proton-a57              baixa o Proton 11 ARM64 para A57 (406 MB)
+#   rhos-proton-camadas baixar-ge                      baixa o GE-Proton 11-12 (x86_64, roda via Box64/FEX)
 #   rhos-proton-camadas aplicar <proton> [opções]      aplica (faz backup dos originais uma vez)
 #       --vkd3d 2.3.1|original   (padrão 2.3.1)   --dxvk sarek|original   (padrão sarek)
 #       --correcao-vertices      desliga VK_EXT_external_memory_host no win32u.so (jogos 32 bits)
@@ -27,14 +28,18 @@ SAREK_URL=https://github.com/pythonlover02/DXVK-Sarek/releases/download/v1.14.1/
 SAREK_SHA=07a6d5d889e9810ce856511e853cd72d2f547ec12c0dc5d7049b32e4bfa05c25
 PA57_URL=https://github.com/Azkali/proton-arm64-a57/releases/download/11.0-1-beta5-v80-standalone1/Proton11-ARM64-A57-v80.tar.zst
 PA57_SHA=f0bc2ea29f792b25724786c6be27967ea23b82e3a1779245550b43fda0dda9dc
+# GE-Proton: SHA-512 publicado pelo próprio projeto (GE-Proton11-12-x86_64.sha512sum)
+GE_URL=https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/GE-Proton11-12-x86_64.tar.gz
+GE_SHA512=2e37447902529c9fc39138dc0b3f24aed3513b59a190b825e6b4a668e49e2033bdf6b8a7998e8686e067bbb3f61f3a6633e2408f0cc96f6dad983bd18e2db31e
 
 log() { echo "rhos-proton-camadas: $*" >&2; }
 die() { log "$*"; exit 1; }
 
-baixar_um() { # url sha destino
-  local tmp; tmp="$(mktemp "$3.XXXX")"
-  curl -fsSL --retry 3 -o "$tmp" "$1" || { rm -f "$tmp"; die "falha ao baixar $1"; }
-  echo "$2  $tmp" | sha256sum -c --quiet - || { rm -f "$tmp"; die "SHA-256 não confere: $1"; }
+baixar_um() { # url sha destino   (sha de 64 dígitos = SHA-256; de 128 = SHA-512)
+  local tmp soma; tmp="$(mktemp "$3.XXXX")"
+  case "${#2}" in 64) soma=sha256sum ;; 128) soma=sha512sum ;; *) rm -f "$tmp"; die "hash inválido para $1" ;; esac
+  curl -fsSL --proto '=https' --retry 3 -o "$tmp" "$1" || { rm -f "$tmp"; die "falha ao baixar $1"; }
+  echo "$2  $tmp" | "$soma" -c --quiet - || { rm -f "$tmp"; die "hash não confere: $1"; }
   mv "$tmp" "$3"
 }
 
@@ -57,6 +62,16 @@ baixar_proton_a57() {
   baixar_um "$PA57_URL" "$PA57_SHA" "$t/pa57.tar.zst"
   tar --zstd -xf "$t/pa57.tar.zst" -C "$dest"
   log "Proton 11 ARM64 (ARMv8.0/A57) em $dest/Proton11-ARM64-A57-v80"
+}
+
+baixar_ge() {
+  local dest="${1:-$HOME/.local/share/Steam/compatibilitytools.d}"
+  mkdir -p "$dest"
+  local t; t="$(mktemp -d)"; trap 'rm -rf "$t"' RETURN
+  baixar_um "$GE_URL" "$GE_SHA512" "$t/ge.tar.gz"
+  tar -tzf "$t/ge.tar.gz" | grep -qv '^GE-Proton11-12-x86_64/' && die "o pacote do GE-Proton tem arquivos fora de GE-Proton11-12-x86_64/"
+  tar -xzf "$t/ge.tar.gz" -C "$dest"
+  log "GE-Proton 11-12 (x86_64; no A57 roda via Box64/FEX) em $dest/GE-Proton11-12-x86_64"
 }
 
 files_de() { [ -d "$1/files/lib/wine" ] || die "não parece um Proton: $1 (falta files/lib/wine)"; echo "$1/files"; }
@@ -174,8 +189,9 @@ estado() {
 case "${1:-}" in
   baixar) baixar ;;
   baixar-proton-a57) baixar_proton_a57 "${2:-}" ;;
+  baixar-ge) baixar_ge "${2:-}" ;;
   aplicar) [ -n "${2:-}" ] || die "uso: aplicar <proton> [opções]"; p="$2"; shift 2; aplicar "$p" "$@" ;;
   restaurar) [ -n "${2:-}" ] || die "uso: restaurar <proton>"; restaurar "$2" ;;
   estado) [ -n "${2:-}" ] || die "uso: estado <proton>"; estado "$2" ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;;
 esac
