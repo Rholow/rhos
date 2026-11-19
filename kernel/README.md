@@ -54,6 +54,14 @@ Como testar no aparelho (depois de bootar): `cat /proc/pressure/memory` mostra `
 **ntsync** (Proton), **sched_ext** (escalonadores BPF como `scx_lavd`), **Kyber/BFQ** (E/S), **PSI/MGLRU**, **hid-nintendo**, **BBR**.
 Pendente: binder em Rust (Waydroid), que exige toolchain Rust compatível.
 
+### Resultado do build (2026-11-19, nesta sessão na nuvem)
+
+- `make Image modules dtbs` com `rc=0` em 22 min (4 núcleos, GCC 13.3 cruzado), kernel **`7.4.0-rc1-rhos-nx`**.
+- `Image` com 48 MB, 42 módulos e `nvidia/tegra210b01-fric.dtb` (OLED).
+- Conferido no `vmlinux`: **ntsync** (`ntsync_misc_init`), **sched_ext** (362 símbolos `scx_`), **BFQ** e **Kyber** (`bfq_init`, `kyber_init`) e **PSI** (`psi_memstall_enter`).
+- Requer `libelf-dev` e `pahole` no host (BTF para o sched_ext).
+- ❓ **Boot no aparelho: não testado.**
+
 ```bash
 kernel/build-nx.sh         # saída em build/kernel-nx/saida/
 ```
