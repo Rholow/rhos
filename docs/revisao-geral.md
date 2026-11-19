@@ -163,7 +163,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P0.3 | **Decisão:** imagem Android (LineageOS do Waydroid × AOSP) | define a base do Android e da Play Store | 👤 | — | 1.4 |
 | P0.4 | ✅ **Firmware de Bluetooth e Wi-Fi da B**, com hash (`firmware/rhos-firmware-b.sh`) | sem ele a B não tem rede nem controle por Bluetooth | ☁️ feito; 🎮 conferir | — | 4.6, 3.11 |
 | P0.5 | ✅ Firmware da GPU `nvidia/gm20b` (e USB, VIC, NVDEC) no mesmo script | o nouveau não sobe sem ele | ☁️ feito; a imagem (P0.8) só chama o script | — | 3.4 |
-| P0.6 | Detectar o Vulkan do NVK no boot (`plataforma.toml`) | sem isso a B usa as camadas DX antigas, feitas para a A | ☁️ | — | 4.7 |
+| P0.6 | ✅ Detectar o Vulkan do NVK no boot (`rhos-plataforma`) + ligar o NVK no Tegra (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) + DXVK do Proton na B | sem isso a B ficava sem Vulkan e com as camadas DX da A | ☁️ feito; 🎮 conferir | — | 4.7, 3.12 |
 | P0.7 | UCM do áudio para o kernel novo | sem ele pode não haver som (nem no dock) | ☁️ + 🎮 | — | 4.10 |
 | P0.8 | **Imagem bootc do RhOS** (B + entrada de compatibilidade A) | é o que vai para o cartão | 🖥️ | P0.1–P0.7 | 2.1 |
 | P0.9 | Entrada do Hekate para a B | grava em `bootloader/ini/`: **só com a sua confirmação** | 👤 + 🖥️ | P0.8 | 3.3 |
