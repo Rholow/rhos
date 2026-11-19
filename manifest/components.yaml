@@ -599,3 +599,25 @@
   license: a confirmar (Proton © Valve; Wine LGPL-2.1; componentes de terceiros)
   role: Proton 11 ARM64 completo para ARMv8.0; verificado pelo RhOS (849 binários, 0 LSE sem guarda)
   status: escolhido
+
+- id: ffmpeg-nvtegra
+  layer: graphics
+  track: B
+  type: git
+  url: https://github.com/averne/FFmpeg.git
+  ref: nvtegra
+  commit: caeec83b791be08ed43468a2ef426d6901d51c78
+  license: GPL-2.0-or-later
+  role: decodificação de vídeo no NVDEC do X1 (H.264, HEVC, VP8, VP9, MPEG, VC-1, MJPEG); hoje usa /dev/nvhost e /dev/nvmap (kernel 4.9); a portar para a UAPI do TegraDRM (linux-nx)
+  status: candidato
+
+- id: vaapi-tegra-driver
+  layer: graphics
+  track: B
+  type: git
+  url: https://github.com/cyndis/vaapi-tegra-driver.git
+  ref: master
+  commit: 49a56d392a21ef3ff9ed848b6b98293572d14eba
+  license: MIT
+  role: referência de como usar o NVDEC pela UAPI do TegraDRM no kernel mainline (do autor do driver nvdec); experimental, só MPEG-2 e H.264
+  status: referencia

@@ -39,11 +39,17 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - **Trilha B:** Mesa 26.2.6 + 47 patches do L4S com NVK, compilada para o A57 (`graphics/mesa/`); `android/waydroid/rhos-waydroid-gpu` põe o Android na GPU (nouveau) e deixa o software explícito na trilha principal. O `rhos-runtime` chama ele antes de subir o Waydroid.
 - `docs/auditoria-componentes.md` (hardware → driver → firmware → userspace, nas duas trilhas) e `docs/pendente-pc-local.md` (o que precisa do PC ou do aparelho).
 - CI: testes das camadas do Proton e da GPU do Waydroid; shellcheck dos scripts novos.
+- ADR 0004: a trilha B (linux-nx + nouveau/Mesa) vira o RhOS principal; a A fica como entrada de compatibilidade.
+- `rhos-power` e `oc-validate.sh` também na trilha B, com o mesmo teto (GPU do nouveau, RAM pelo debugfs do tegra210-emc, dock pelo conector DP).
+- `rhos-runtime` liga o ntsync sozinho quando o kernel tem `/dev/ntsync`.
+- `docs/revisao-geral.md`: tudo o que foi pedido desde o início × estado atual.
+- `docs/pesquisa/video.md`: plano de vídeo (YouTube) na trilha B: software agora, NVDEC por hardware com o FFmpeg nvtegra portado para a UAPI do TegraDRM.
 
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
 
 ### Corrigido
+- Teto da CPU no dock: o degrau "1963 MHz" é 1963500 kHz nos dois kernels; com 1963000, o perfil Desempenho caía para 1785 MHz.
 - `kernel/build.sh` não instalava os firmwares da árvore do kernel: o Bluetooth (`BCM4356A3.hcd`) e o Wi-Fi (`brcmfmac4356A3-pcie.bin`) ficariam sem firmware. Agora roda `firmware_install` e confere os dois.
 - O kernel L4S 4.9 **não** tem binderfs (a linha do defconfig não corresponde a nenhuma opção); matriz de requisitos corrigida (A2: 20,5/24).
 - nvgpu do L4S: a branch certa é `linux-3.4.0-r32.5` (manifesto).

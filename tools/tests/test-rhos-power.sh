@@ -14,7 +14,7 @@ mk() { # dock(0/1) temp(m°C) bateria(%) status
   rm -rf "${T:?}/fs" "${T:?}/state" "${T:?}/etc" "${T:?}/run"; mkdir -p "$T/etc" "$T/run"
   for c in 0 1 2 3; do
     d="$T/fs/sys/devices/system/cpu/cpu$c/cpufreq"; mkdir -p "$d"
-    echo "204000 714000 918000 1020000 1224000 1428000 1581000 1785000 1963000 2091000" > "$d/scaling_available_frequencies"
+    echo "204000 714000 918000 1020000 1224000 1428000 1581000 1785000 1963500 2091000" > "$d/scaling_available_frequencies"
     echo 2091000 > "$d/scaling_max_freq"; echo 204000 > "$d/scaling_min_freq"; echo 1020000 > "$d/scaling_cur_freq"
   done
   g="$T/fs/sys/devices/gpu.0/devfreq/57000000.gpu"; mkdir -p "$g"
@@ -68,7 +68,7 @@ mk 0; validar 3000000 3000000 2000000000 2000000000; q set desempenho
 check "portátil: CPU presa em 1581"              1581000   "$(cpu)"
 check "portátil: GPU presa em 537,6"             537600000 "$(gpu)"
 mk 1; validar 3000000 3000000 2000000000 2000000000; q set desempenho
-check "dock: CPU presa em 1963"                  1963000   "$(cpu)"
+check "dock: CPU presa em 1963 (degrau 1963500)" 1963500   "$(cpu)"
 check "dock: GPU presa em 844,8"                 844800000 "$(gpu)"
 mk 0; printf 'CPU_PORTATIL_KHZ=$(reboot)\nGPU_PORTATIL_HZ=abc\n' > "$T/etc/oc-validado.conf"; q set desempenho
 check "valor não numérico é ignorado"            1020000   "$(cpu)"
@@ -98,5 +98,45 @@ mk 0; if q set turbo; then r=aceito; else r=recusado; fi
 check "perfil desconhecido recusado"             recusado  "$r"
 mk 0; "$P" --dry-run apply desempenho >/dev/null 2>&1
 check "dry-run não escreve"                      921600000 "$(gpu)"
+
+echo "== trilha B (linux-nx: nouveau, tegra210-emc, dock pelo DRM)"
+mkb() { # dock(0/1)
+  rm -rf "${T:?}/fs" "${T:?}/state" "${T:?}/etc" "${T:?}/run"; mkdir -p "$T/etc" "$T/run"
+  for c in 0 1 2 3; do
+    d="$T/fs/sys/devices/system/cpu/cpu$c/cpufreq"; mkdir -p "$d"
+    echo "204000 714000 1020000 1224000 1428000 1581000 1785000 1963500 2091000" > "$d/scaling_available_frequencies"
+    echo 2091000 > "$d/scaling_max_freq"; echo 204000 > "$d/scaling_min_freq"
+  done
+  g="$T/fs/sys/class/devfreq/57000000.gpu"; mkdir -p "$g" "$T/fs/sys/class/devfreq/6000c800.actmon"
+  echo "76800000 153600000 230400000 307200000 384000000 460800000 537600000 614400000 691200000 768000000 844800000 921600000" > "$g/available_frequencies"
+  echo 921600000 > "$g/max_freq"; echo 0 > "$g/min_freq"
+  e="$T/fs/sys/kernel/debug/emc"; mkdir -p "$e"
+  echo "204000000 1331200000 1600000000 1866000000 2133000000 2400000000" > "$e/available_rates"; echo 2400000000 > "$e/max_rate"
+  mkdir -p "$T/fs/sys/class/drm/card0-DSI-1" "$T/fs/sys/class/drm/card0-DP-1"
+  echo connected > "$T/fs/sys/class/drm/card0-DSI-1/status"
+  if [ "${1:-0}" = 1 ]; then echo connected; else echo disconnected; fi > "$T/fs/sys/class/drm/card0-DP-1/status"
+  mkdir -p "$T/fs/sys/class/thermal/thermal_zone0"; echo cpu-thermal > "$T/fs/sys/class/thermal/thermal_zone0/type"; echo 50000 > "$T/fs/sys/class/thermal/thermal_zone0/temp"
+  b="$T/fs/sys/class/power_supply/max170xx_battery"; mkdir -p "$b"; echo Battery > "$b/type"; echo 80 > "$b/capacity"; echo Discharging > "$b/status"
+}
+gpub() { cat "$T/fs/sys/class/devfreq/57000000.gpu/max_freq"; }
+emcb() { cat "$T/fs/sys/kernel/debug/emc/max_rate"; }
+mkb 0; q apply
+check "B nintendo portátil: CPU"                 1020000    "$(cpu)"
+check "B nintendo portátil: GPU (nouveau)"       460800000  "$(gpub)"
+check "B nintendo: RAM presa na fábrica (1600)"  1600000000 "$(emcb)"
+mkb 1; q apply
+check "B dock pelo conector DP: GPU 768"         768000000  "$(gpub)"
+mkb 1; validar 3000000 3000000 2000000000 2000000000; echo "EMC_HZ=9999999999" >> "$T/etc/oc-validado.conf"; q set desempenho
+check "B dock adulterado: CPU presa em 1963,5"   1963500    "$(cpu)"
+check "B dock adulterado: GPU presa em 844,8"    844800000  "$(gpub)"
+check "B adulterado: RAM presa em 2133"          2133000000 "$(emcb)"
+mkb 0; validar 3000000 3000000 2000000000 2000000000; q set desempenho
+check "B portátil adulterado: CPU presa em 1581" 1581000    "$(cpu)"
+check "B portátil adulterado: GPU presa em 537,6" 537600000 "$(gpub)"
+mkb 0; printf 'EMC_HZ=1866000000\n' > "$T/etc/oc-validado.conf"; q set equilibrado
+check "B equilibrado: RAM no meio, p/ baixo"     1600000000 "$(emcb)"   # (1600+1866)/2=1733 -> 1600
+q set desempenho
+check "B desempenho: RAM no validado"            1866000000 "$(emcb)"
+mkb 0; check "B sem modo overclock do kernel: nada criado" nao "$(q apply; [ -e "$T/fs/sys/kernel/tegra_cpufreq/overclock" ] && echo sim || echo nao)"
 
 exit $fail

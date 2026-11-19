@@ -10,7 +10,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esp
 mk() {
   rm -rf "${T:?}/fs" "${T:?}/state" "${T:?}/etc" "${T:?}/run"
   for c in 0 1; do d="$T/fs/sys/devices/system/cpu/cpu$c/cpufreq"; mkdir -p "$d"
-    echo "204000 1020000 1224000 1428000 1581000 1785000 1963000 2091000" > "$d/scaling_available_frequencies"
+    echo "204000 1020000 1224000 1428000 1581000 1785000 1963500 2091000" > "$d/scaling_available_frequencies"
     echo 1020000 > "$d/scaling_max_freq"; echo 204000 > "$d/scaling_min_freq"; done
   mkdir -p "$T/fs/sys/class/switch/dp"; echo "${1:-1}" > "$T/fs/sys/class/switch/dp/state"
   mkdir -p "$T/fs/sys/class/thermal/thermal_zone0"; echo CPU-therm > "$T/fs/sys/class/thermal/thermal_zone0/type"; echo 50000 > "$T/fs/sys/class/thermal/thermal_zone0/temp"
@@ -18,9 +18,10 @@ mk() {
 }
 key() { sed -n "s/^$1=//p" "$T/etc/oc-validado.conf" 2>/dev/null; }
 
-# dock: tudo passa até o teto 1963 -> teto = 1785 (margem de 1 degrau); 2091 nem é testado
+# dock: tudo passa até o teto 1963,5 -> teto = 1785 (margem de 1 degrau); 2091 nem é testado
 mk 1; CPU_STRESS="true" "$V" cpu 2>/dev/null
 check "dock, tudo aprovado: teto com margem" 1785000 "$(key CPU_DOCK_KHZ)"
+check "1963,5 testado, 2091 nunca"           "1963500 -" "$(grep -q 'testando 1963500' "$T"/state/oc-validacao/*.log && echo 1963500 || echo falta) $(grep -q 'testando 2091000' "$T"/state/oc-validacao/*.log && echo 2091000 || echo -)"
 check "lock removido ao final"               nao     "$([ -e "$T/run/oc-validate.lock" ] && echo sim || echo nao)"
 
 # estresse falha a partir de 1581: aprovados 1224,1428 -> teto 1224
@@ -48,4 +49,16 @@ check "rhos-power aplica o validado"         1428000 "$(cat "$T/fs/sys/devices/s
 # EMC sem controle configurado: recusa
 mk 1; if "$V" emc 2>/dev/null; then r=rodou; else r=recusou; fi
 check "EMC sem controle configurado recusa"  recusou "$r"
+# trilha B: dock pelo conector DP do DRM, RAM pelo debugfs do tegra210-emc
+mkb() {
+  mk 0 Charging; rm -rf "$T/fs/sys/class/switch"
+  mkdir -p "$T/fs/sys/class/drm/card0-DP-1"; echo "$1" > "$T/fs/sys/class/drm/card0-DP-1/status"
+  e="$T/fs/sys/kernel/debug/emc"; mkdir -p "$e"; echo "204000000 1600000000 1866000000 2133000000 2400000000" > "$e/available_rates"; echo 1600000000 > "$e/max_rate"
+}
+mkb connected; CPU_STRESS=true "$V" cpu 2>/dev/null
+check "B: dock detectado pelo DRM"           1785000 "$(key CPU_DOCK_KHZ)"
+mkb connected; EMC_STRESS=true "$V" emc 2>/dev/null
+check "B: RAM validada sem power.conf, margem" 1866000000 "$(key EMC_HZ)"   # aprovados 1866, 2133 -> margem 1866; 2400 nunca
+check "B: 2400 nunca testado"                nao "$(grep -q 'testando 2400000000' "$T"/state/oc-validacao/*.log && echo sim || echo nao)"
+
 exit $fail
