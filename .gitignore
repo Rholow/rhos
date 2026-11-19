@@ -1,0 +1,57 @@
+# Fontes de terceiros baixadas por tools/fetch-sources.sh (ficam fixadas em manifest/components.yaml)
+/sources/
+
+# Builds e saídas
+/build/
+/out/
+/dist/
+*.o
+*.ko
+*.dtb
+*.dtbo
+Image
+Image.gz
+uImage
+*.img
+*.dtimg
+
+# Imagens, blobs e pacotes binários (proprietários: só via script com hash)
+*.tbz2
+*.tar.*
+*.zip
+*.7z
+*.deb
+*.rpm
+*.apk
+*.hcd
+*.bin
+*.flatpak
+
+# Logs e diagnóstico do aparelho
+/logs/
+rhos/logs/
+*.log
+
+# Credenciais (Steam, Google, Wi-Fi), nunca no Git
+*.key
+*.pem
+*.p12
+.env
+.env.*
+*credentials*
+*token*
+*secret*
+config.vdf
+loginusers.vdf
+ssfn*
+wpa_supplicant*.conf
+*.nmconnection
+
+# Caches e editores
+__pycache__/
+*.pyc
+.cache/
+.vscode/
+.idea/
+*.swp
+.DS_Store

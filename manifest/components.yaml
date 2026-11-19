@@ -1,0 +1,447 @@
+# RhOS: manifesto de componentes-base
+#
+# Cada entrada fixa um repositório aberto num commit exato, verificado em 2026-11-19.
+# `tools/fetch-sources.sh` lê este arquivo e baixa cada fonte em sources/<id> (ignorado pelo Git).
+#
+# Formato deliberadamente plano (uma chave por linha) para ser lido com awk, sem dependências.
+#   id         nome curto e único (vira o nome da pasta em sources/)
+#   layer      kernel | boot | graphics | input | audio | bluetooth | wifi | container | steam | store | ui | build
+#   track      A2 | B | both | ref   (A2 = L4S 4.9, B = mainline linux-nx, ref = só referência de estudo)
+#   type       git | proprietary      (proprietary = nunca vai para o Git nem é baixado por este script)
+#   url        origem
+#   ref        branch ou tag lida
+#   commit     hash completo fixado (o script confere depois de baixar)
+#   license    licença declarada pelo projeto ("a confirmar" quando não achei arquivo de licença)
+#   role       papel no RhOS
+#   status     candidato | escolhido | referencia | pendente-decisao
+#
+# Nenhum componente está "escolhido" ainda: a escolha do kernel (A2 x B) é decisão do dono do projeto.
+
+- id: kernel-l4s-4.9
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9.git
+  ref: fedora-dev
+  commit: 8698702252c4752759bc85d11237aed3cd52c821
+  license: GPL-2.0-only
+  role: kernel 4.9 L4T com backports (binderfs, futex_waitv, openat2, VA48, MRS, MGLRU, cgroup v2 freezer)
+  status: pendente-decisao
+
+- id: kernel-linux-nx
+  layer: kernel
+  track: B
+  type: git
+  url: https://gitlab.com/l4t-community/kernel/linux-nx.git
+  ref: nx/v7.4
+  commit: 07e0c419b9f53fd74c82cf918dab939e45484f73
+  license: GPL-2.0-only
+  role: kernel mainline 7.4 para o Switch (DTS do OLED tegra210b01-fric, nouveau, tegra-drm)
+  status: pendente-decisao
+
+- id: kernel-lineage-nx
+  layer: kernel
+  track: ref
+  type: git
+  url: https://github.com/LineageOS/android_kernel_nvidia_kernel-nx.git
+  ref: lineage-22.2
+  commit: 29d4f3430fe56344fc2f178a7b3788bbdc76b3e6
+  license: GPL-2.0-only
+  role: kernel atual do RhOS 2.5.0 (4.9.141-g29d4f3430fe5); só para comparação e rollback
+  status: referencia
+
+- id: nvgpu-lineage
+  layer: kernel
+  track: ref
+  type: git
+  url: https://github.com/LineageOS/android_kernel_nvidia_nvgpu.git
+  ref: lineage-22.2
+  commit: 245403fa9edf2fde1ff47ca8cb56f10bfea52590
+  license: GPL-2.0-only
+  role: nvgpu usado pelo kernel atual (segue NVIDIA linux-nvgpu jetson_35.5)
+  status: referencia
+
+- id: nvgpu-switchroot
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu.git
+  ref: l4t/l4t-r32.5
+  commit: 7bf2833f340f87ea643d3ef66b0e4c22ffb1e891
+  license: GPL-2.0-only
+  role: nvgpu da linha L4T r32 (a confirmar qual nvgpu o build do L4S 4.9 usa)
+  status: candidato
+
+- id: l4s-kernel-nvidia
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/l4t-community/kernel/switch-l4t-kernel-nvidia.git
+  ref: linux-6.0.0
+  commit: 54e79a487dc76fdcf09b98bfe4191ca7688ea021
+  license: GPL-2.0-only
+  role: overlay NVIDIA (tegra_dc, nvmap, host1x) do L4S
+  status: candidato
+
+- id: l4s-platform-t210-nx
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/l4t-community/kernel/switch-l4t-platform-t210-nx.git
+  ref: linux-6.0.0
+  commit: 0eec94ae2bcfecc54d9dcaa1a0d6e71c1c88daf2
+  license: GPL-2.0-only
+  role: device tree da plataforma T210/Switch para o kernel 4.9
+  status: candidato
+
+- id: l4t-initramfs
+  layer: boot
+  track: both
+  type: git
+  url: https://gitlab.com/l4t-community/kernel/l4t-initramfs.git
+  ref: master
+  commit: a7e5f3c596244982eb2d0f03e15e3e134965852a
+  license: a confirmar
+  role: initramfs (montagem do rootfs no microSD, atualização de kernel e módulos)
+  status: candidato
+
+- id: switch-uboot
+  layer: boot
+  track: both
+  type: git
+  url: https://gitlab.com/switchroot/bootstack/switch-uboot.git
+  ref: linux-hekatf
+  commit: 722e2b86be9ab1ae073335585c5997093e05f4f2
+  license: GPL-2.0-or-later
+  role: U-Boot chamado pelo Hekate (o Hekate em si NÃO é modificado)
+  status: candidato
+
+- id: mesa-l4s
+  layer: graphics
+  track: B
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/fedora-copr/mesa.git
+  ref: f44-testing
+  commit: 6db4edff6038e508b8957170809645a72d265cd6
+  license: MIT
+  role: spec + 47 patches de Mesa 26.2.6 para Tegra/Maxwell (NVK, NAK, nouveau, zink)
+  status: candidato
+
+- id: l4s-bsp
+  layer: graphics
+  track: A2
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/fedora-copr/l4s-bsp.git
+  ref: f44-testing
+  commit: d511d01eeb6b9dd4f3b12b5fbb8af2e5b44fd700
+  license: GPL-3.0-only (spec); o BSP NVIDIA referenciado é LicenseRef-NVIDIA-Tegra
+  role: receita do userspace NVIDIA L4T r32.7.6 (o BSP em si é proprietário: ver nvidia-l4t-bsp)
+  status: candidato
+
+- id: nvidia-l4t-bsp
+  layer: graphics
+  track: A2
+  type: proprietary
+  url: https://developer.nvidia.com/downloads/embedded/l4t/r32_release_v7.6/t210/jetson-210_linux_r32.7.6_aarch64.tbz2
+  ref: r32.7.6
+  commit: n/a
+  license: LicenseRef-NVIDIA-Tegra (proprietário; não redistribuir)
+  role: EGL/GLES/Vulkan/nvdc da NVIDIA para T210 (baixar no build com SHA-256 fixado; hash a registrar)
+  status: candidato
+
+- id: gpu-bridge
+  layer: graphics
+  track: A2
+  type: git
+  url: https://github.com/theofficialgman/gpu-bridge.git
+  ref: master
+  commit: 9cf834b87ecb85579b8cf3cf0184b8869946fd7f
+  license: MIT
+  role: GL para processos armhf (32 bits) sobre o driver NVIDIA (só X11/Xwayland)
+  status: candidato
+
+- id: mithraui
+  layer: ui
+  track: ref
+  type: git
+  url: https://gitlab.com/l4t-community/mithraui.git
+  ref: master
+  commit: 583ffb4c4b828af3e030d535591ae54760b590d1
+  license: a confirmar
+  role: referência de shell Qt/QML e das correções de scanout Wayland no BSP 32.7.6 (a UI do RhOS continua própria)
+  status: referencia
+
+- id: switch-l4t-configs
+  layer: audio
+  track: both
+  type: git
+  url: https://gitlab.com/switchroot/switch-l4t-configs.git
+  ref: master
+  commit: bead5330ef2ae2e37d9f321bf6063cee8f2082f5
+  license: a confirmar
+  role: ALSA UCM, udev, configs de dock e energia do Switch
+  status: candidato
+
+- id: l4s-pipeline
+  layer: build
+  track: both
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/l4s-pipeline.git
+  ref: master
+  commit: d4b5857969f044f421d52cce3143aa31adbd7c0d
+  license: a confirmar
+  role: pipeline de build do L4S (referência para o build reproduzível do RhOS)
+  status: referencia
+
+- id: jet-factory
+  layer: build
+  track: both
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/jet-factory.git
+  ref: main
+  commit: 809d8e0eb57287f24d459283affb8dfebf7a8e83
+  license: a confirmar
+  role: gerador de imagens rootfs do L4S (referência)
+  status: referencia
+
+- id: joycond
+  layer: input
+  track: both
+  type: git
+  url: https://github.com/DanielOgorchock/joycond.git
+  ref: master
+  commit: 4fe23eed61965e951402520d872ab497c8c93703
+  license: GPL-3.0-only
+  role: junta os Joy-Con L+R num controle só (hid-nintendo / joycon-serdev)
+  status: candidato
+
+- id: joycond-switchroot
+  layer: input
+  track: ref
+  type: git
+  url: https://gitlab.com/switchroot/userspace/joycond.git
+  ref: linux
+  commit: c83539a8995040e8daf6912dab32a11082e75acf
+  license: GPL-3.0-only
+  role: fork do Switchroot (comparar com o upstream)
+  status: referencia
+
+- id: pipewire
+  layer: audio
+  track: both
+  type: git
+  url: https://github.com/PipeWire/pipewire.git
+  ref: 1.6.11
+  commit: 4287f31510771fc999f8a58a024c81ca10b8d55f
+  license: MIT
+  role: servidor de áudio (o L4S usa pipewire-alsa, pipewire-pulseaudio e alsa-ucm)
+  status: candidato
+
+- id: bluez
+  layer: bluetooth
+  track: both
+  type: git
+  url: https://github.com/bluez/bluez.git
+  ref: "5.88"
+  commit: 34b6f8e0e998728ce9e8e64e280d9d390c511804
+  license: GPL-2.0-or-later / LGPL-2.1-or-later
+  role: pilha Bluetooth em userspace (hci_uart BCM no kernel)
+  status: candidato
+
+- id: firmware-bcm4356
+  layer: wifi
+  track: both
+  type: proprietary
+  url: linux-firmware (brcm/brcmfmac4356-pcie.*) + NVRAM do OLED; BT BCM4356A3 .hcd
+  ref: n/a
+  commit: n/a
+  license: Broadcom (redistribuível no linux-firmware; o NVRAM do OLED tem origem a confirmar)
+  role: firmware de Wi-Fi e BT do OLED (baixar com SHA-256 fixado; nunca no Git)
+  status: pendente-decisao
+
+- id: waydroid
+  layer: container
+  track: both
+  type: git
+  url: https://github.com/waydroid/waydroid.git
+  ref: "1.6.3"
+  commit: 5b7e2e71be3f6bfaaaab3b461251dacaf1ce4991
+  license: GPL-3.0-only
+  role: contêiner Android (a imagem padrão é LineageOS / Android 13: ver android-gpu.md seção 5)
+  status: pendente-decisao
+
+- id: atl
+  layer: container
+  track: ref
+  type: git
+  url: https://gitlab.com/android_translation_layer/android_translation_layer.git
+  ref: master
+  commit: 22a96b28ee007d610f610c6f37aa81509195e288
+  license: a confirmar
+  role: frente experimental para APKs leves sem contêiner
+  status: referencia
+
+- id: switchdeck
+  layer: steam
+  track: A2
+  type: git
+  url: https://github.com/SildurFX/Switchdeck.git
+  ref: main
+  commit: d9891477d8cef87feea5df0789215dedf551bd24
+  license: GPL-3.0-only (scripts); os binários Valve em files/downgrade NÃO são livres e não serão copiados
+  role: referência de instalação do Steam ARM64 no Switch (downgrade, Proton, Box64, zram)
+  status: referencia
+
+- id: lse-emu
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/SildurFX/LSE-Emu.git
+  ref: v0.1.0
+  commit: 8bc9548ac6fd24a8d506b266b17ba8d0e71a9b01
+  license: GPL-3.0-only
+  role: emulação de atômicos LSE no A57 (só no processo do Steam, nunca global)
+  status: candidato
+
+- id: proton-arm64-a57
+  layer: steam
+  track: A2
+  type: git
+  url: https://github.com/Azkali/proton-arm64-a57.git
+  ref: 11.0-1-beta5-v80-standalone1
+  commit: a9fb25506a8ed5aae85ad21467431bafa5b88d2e
+  license: a confirmar (Proton © Valve; componentes LGPL/MIT)
+  role: Proton 11 ARM64 recompilado para ARMv8.0 (exige kernel A2 ou B)
+  status: candidato
+
+- id: box64
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/ptitSeb/box64.git
+  ref: v0.4.4
+  commit: 2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a
+  license: MIT
+  role: tradução x86_64 → ARM64 (Linux x86 e Proton x86_64)
+  status: candidato
+
+- id: fex
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/FEX-Emu/FEX.git
+  ref: FEX-2611.1
+  commit: 4f9c1f1e36443d22d7655477e34f51b95b685bf1
+  license: MIT
+  role: tradução x86/x86_64 (exige MRS/openat2/VA48/futex_waitv)
+  status: candidato
+
+- id: dxvk-sarek
+  layer: steam
+  track: A2
+  type: git
+  url: https://github.com/pythonlover02/DXVK-Sarek.git
+  ref: v1.14.1
+  commit: 0c0e8f6f62c7cb37dbf5d38413517efa00c08fef
+  license: Zlib
+  role: D3D8-11 → Vulkan 1.1/1.2 (compatível com o driver NVIDIA L4T)
+  status: candidato
+
+- id: dxvk
+  layer: steam
+  track: B
+  type: git
+  url: https://github.com/doitsujin/dxvk.git
+  ref: v3.1.1
+  commit: b1a1c99ab52b687cf950d62c88bc2fa316b41663
+  license: Zlib
+  role: D3D8-11 → Vulkan 1.4 (só se o NVK no GM20B cumprir os requisitos)
+  status: candidato
+
+- id: vkd3d-proton
+  layer: steam
+  track: B
+  type: git
+  url: https://github.com/HansKristian-Work/vkd3d-proton.git
+  ref: v3.1
+  commit: 4522cc1a8b1347f1ab1b0f7b14a23ed9444d95d1
+  license: LGPL-2.1-or-later
+  role: D3D12 → Vulkan 1.3 (impossível com Vulkan 1.2; só na trilha B)
+  status: candidato
+
+- id: steamkit2
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/SteamRE/SteamKit.git
+  ref: master
+  commit: 7c6e2f0309aa2d33c0769d18cf799450c0d02f91
+  license: LGPL-2.1-only
+  role: base dos RhOS Steam Services (login, biblioteca, Cloud, conquistas)
+  status: candidato
+
+- id: depotdownloader
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/SteamRE/DepotDownloader.git
+  ref: DepotDownloader_3.4.0
+  commit: c553ef4d60c00a4f5fd16c9fe017f569001589ff
+  license: GPL-2.0-only
+  role: downloads de depots/manifestos (estudo e possível uso)
+  status: candidato
+
+- id: gamenative
+  layer: steam
+  track: ref
+  type: git
+  url: https://github.com/utkarshdalal/GameNative.git
+  ref: master
+  commit: 7e69209ae951e4b509c7ddf4d778be6185544cef
+  license: GPL-3.0-only
+  role: só referência de arquitetura (Steam Services + runtime)
+  status: referencia
+
+- id: steam-arm
+  layer: steam
+  track: ref
+  type: git
+  url: https://github.com/Scrumpper/Steam-ARM.git
+  ref: steam-arm-v3.1
+  commit: 85cddd1757b6ef851a71930f00e5c76a4cc25210
+  license: MIT
+  role: referência do fallback "cliente x86 via FEX" em ARMv8.0
+  status: referencia
+
+- id: steam-client
+  layer: steam
+  track: both
+  type: proprietary
+  url: CDN da Valve (cliente ARM64 build 1776387948, de 15/04/2026, a última sem LSE)
+  ref: "1776387948"
+  commit: n/a
+  license: Steam Subscriber Agreement (proprietário; nunca no Git)
+  role: cliente Steam completo, só quando uma função exigir
+  status: candidato
+
+- id: aurora-store
+  layer: store
+  track: both
+  type: git
+  url: https://gitlab.com/AuroraOSS/AuroraStore.git
+  ref: "4.8.4"
+  commit: ad3d349edce82e119ba239f3a07b3afe028abd19
+  license: GPL-3.0-only
+  role: fonte experimental da Loja quando a Play falhar
+  status: candidato
+
+- id: fdroidclient
+  layer: store
+  track: both
+  type: git
+  url: https://gitlab.com/fdroid/fdroidclient.git
+  ref: master
+  commit: 9dd8b2f94e03f0ffe4d9238461caa128fef094e0
+  license: GPL-3.0-or-later
+  role: referência do índice e dos repositórios F-Droid para a busca unificada da Loja
+  status: candidato
