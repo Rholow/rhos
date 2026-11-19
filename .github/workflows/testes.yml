@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: sintaxe e shellcheck
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          for f in system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh; do bash -n "$f"; done
-          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck alsa-utils
+          for f in system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh; do bash -n "$f"; done
+          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh
       - name: rhos-power, oc-validate, rhos-memory
         run: |
           tools/tests/test-rhos-power.sh
@@ -36,6 +36,7 @@ jobs:
           tools/tests/test-waydroid-gpu.sh
           tools/tests/test-firmware-b.sh
           tools/tests/test-rhos-plataforma.sh
+          tools/tests/test-ucm-audio.sh
       - name: manifesto e THIRD_PARTY.md em dia
         run: |
           tools/fetch-sources.sh --list > /dev/null
