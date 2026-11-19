@@ -63,8 +63,18 @@ apply() {
   w "$P/sys/kernel/mm/transparent_hugepage/enabled" "$THP"
   w "$P/sys/kernel/mm/transparent_hugepage/defrag" "$THP_DEFRAG"
   # MGLRU (backport do L4S 4.9) + proteção contra thrashing
-  w "$P/sys/kernel/mm/lru_gen/enabled" y
+  # 0x0007 = todos os componentes do MGLRU (o mesmo valor do SDWEAK); alguns backports só aceitam "y"
+  if [ -e "$P/sys/kernel/mm/lru_gen/enabled" ]; then
+    if [ "$DRY" = 1 ]; then echo "[dry-run] /sys/kernel/mm/lru_gen/enabled <- 0x0007"
+    else echo 0x0007 > "$P/sys/kernel/mm/lru_gen/enabled" 2>/dev/null || echo y > "$P/sys/kernel/mm/lru_gen/enabled" 2>/dev/null || log "aviso: MGLRU não aceitou 0x0007 nem y"; fi
+  fi
   w "$P/sys/kernel/mm/lru_gen/min_ttl_ms" "$MGLRU_TTL"
+  # khugepaged mais calmo quando THP=always (valores do SDWEAK, a medir no Switch)
+  if [ "$THP" = always ]; then
+    local k="$P/sys/kernel/mm/transparent_hugepage/khugepaged"
+    w "$k/defrag" 1; w "$k/max_ptes_none" 409; w "$k/pages_to_scan" 2048
+    w "$k/scan_sleep_millisecs" 8000; w "$k/alloc_sleep_millisecs" 30000
+  fi
 
   # zswap x zram
   local z="$P/sys/module/zswap/parameters"

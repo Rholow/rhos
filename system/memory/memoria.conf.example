@@ -8,11 +8,13 @@ MODO=zram
 #PAGE_CLUSTER=0
 WATERMARK_SCALE_FACTOR=125
 
-# Transparent HugePages: madvise (só quem pede). always pode estourar 4 GB.
+# Transparent HugePages: madvise (só quem pede). always pode estourar 4 GB; com always,
+# o rhos-memory também acalma o khugepaged (valores do SDWEAK). Testar always em jogo.
 THP=madvise
 THP_DEFRAG=madvise
 
 # MGLRU: não despeja páginas usadas há menos de N ms (evita thrashing).
+# 1000 protege mais contra thrashing em 4 GB; o SDWEAK usa 200 no Deck (16 GB).
 MGLRU_MIN_TTL_MS=1000
 
 # Escrita suja: limites menores = menos travadas ao gravar no microSD.
