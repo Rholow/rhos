@@ -1,0 +1,19 @@
+diff --git a/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts b/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
+index e6707126a..bdaa27d10 100644
+--- a/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
++++ b/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
+@@ -1432,3 +1432,14 @@ &panel {
+ &backlight {
+ 	status = "disabled";
+ };
++
++/* RhOS: áudio pela TV no dock (HDMI/DisplayPort via HDA), como o tegra210-nx.dtsi já faz no Switch V1 */
++&{/hda@70030000} {
++	status = "okay";
++};
++
++/* RhOS: detecção de fone (PV6, ativo em nível baixo, igual ao DT do L4S 4.9: realtek,jack-detect-gpios).
++ * O tegra_audio_graph_card lê "hp-det-gpios" e cria o controle "Headphones Jack" para o UCM. */
++&{/sound} {
++	hp-det-gpios = <&gpio TEGRA_GPIO(V, 6) GPIO_ACTIVE_LOW>;
++};

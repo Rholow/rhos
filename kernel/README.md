@@ -60,6 +60,7 @@ Como testar no aparelho (depois de bootar): `cat /proc/pressure/memory` mostra `
 - Conferido no `vmlinux`: **ntsync** (`ntsync_misc_init`), **sched_ext** (362 símbolos `scx_`), **BFQ** e **Kyber** (`bfq_init`, `kyber_init`) e **PSI** (`psi_memstall_enter`).
 - Requer `libelf-dev` e `pahole` no host (BTF para o sched_ext).
 - **Binder em Rust (segundo build, 28 min, `rc=0`):** `CONFIG_RUST` + `CONFIG_ANDROID_BINDER_IPC_RUST` com rustc 1.97, bindgen 0.73.2 e rust-src. `MODVERSIONS` exige `GENDWARFKSYMS`, ligado no fragmento. Saíram `rust_binder_main.o` (6,5 MB) e **`rust_binderfs.o`** (o binderfs vem junto, coisa que o 4.9 não tem), com 396 símbolos `rust_binder` no `vmlinux` e os nós `binder,hwbinder,vndbinder`. Com isso, **o kernel da trilha B tem tudo que o Waydroid exige no kernel**.
+- **Patches do RhOS (`patches/nx/`)**, aplicados pelo `build-nx.sh` (idempotente): `0001` liga o HDA (som na TV no dock) e a detecção de fone (`hp-det-gpios` PV6) no DT do OLED. ✅ DTB compilado e conferido com `dtc`.
 - ❓ **Boot no aparelho: não testado.**
 
 ```bash
