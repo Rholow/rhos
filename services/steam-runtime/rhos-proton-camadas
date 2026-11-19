@@ -3,6 +3,10 @@
 # Switch (Vulkan 1.2.131): VKD3D-Proton 2.3.1 (DX12, Vulkan 1.1+) e DXVK-Sarek 1.14.1 (D3D8-11,
 # Vulkan 1.1/1.2). Mesmo método do Switchdeck (estudado e reescrito): links simbólicos nas pastas
 # x86_64-windows e i386-windows; o d3d12.dll do 2.3.1 também responde como d3d12core.dll.
+# No Proton ARM64 os jogos x64 recebem os DLLs de aarch64-windows (ARM64X, ver host_pe_arch no
+# script "proton"): por isso a versão x64 da camada também vai para lá (🟡 x64 emulado em ARM64EC).
+# Só serve para a TRILHA A (Vulkan 1.2). Na trilha B (NVK, Vulkan 1.3) use "original": o DXVK e o
+# VKD3D do próprio Proton são ARM64X (nativos) e pedem Vulkan 1.3, que o NVK oferece ao GM20B.
 #
 #   rhos-proton-camadas baixar                         baixa e confere (SHA-256) para $CAMADAS
 #   rhos-proton-camadas baixar-proton-a57              baixa o Proton 11 ARM64 para A57 (406 MB)
@@ -104,11 +108,12 @@ aplicar() {
   if [ "$dx" = sarek ]; then
     local s="$CAMADAS/dxvk-sarek-1.14.1/build"
     [ -d "$s/x64" ] || die "DXVK-Sarek não baixado (rode: rhos-proton-camadas baixar)"
-    local d; for d in x64:x86_64-windows x32:i386-windows; do
+    local d; for d in x64:x86_64-windows x64:aarch64-windows x32:i386-windows; do
       local fonte="${d%%:*}" alvo="${d#*:}" dll
+      [ "$alvo" = aarch64-windows ] && [ ! -d "$f/lib/wine/dxvk/$alvo" ] && continue
       for dll in "$s/$fonte"/*.dll; do ligar "$f" "lib/wine/dxvk/$alvo/${dll##*/}" "$dll"; done
     done
-    log "DXVK-Sarek 1.14.1 aplicado (x86_64 e i386)"
+    log "DXVK-Sarek 1.14.1 aplicado (x86_64, i386 e, se houver, aarch64-windows)"
   else
     voltar_dir "$f" lib/wine/dxvk; log "DXVK original"
   fi
@@ -120,7 +125,11 @@ aplicar() {
     ligar "$f" lib/wine/vkd3d-proton/x86_64-windows/d3d12core.dll "$v/x64/d3d12.dll"
     ligar "$f" lib/wine/vkd3d-proton/i386-windows/d3d12.dll "$v/x86/d3d12.dll"
     ligar "$f" lib/wine/vkd3d-proton/i386-windows/d3d12core.dll "$v/x86/d3d12.dll"
-    log "VKD3D-Proton 2.3.1 aplicado (x86_64 e i386)"
+    if [ -d "$f/lib/wine/vkd3d-proton/aarch64-windows" ]; then
+      ligar "$f" lib/wine/vkd3d-proton/aarch64-windows/d3d12.dll "$v/x64/d3d12.dll"
+      ligar "$f" lib/wine/vkd3d-proton/aarch64-windows/d3d12core.dll "$v/x64/d3d12.dll"
+    fi
+    log "VKD3D-Proton 2.3.1 aplicado (x86_64, i386 e, se houver, aarch64-windows)"
   else
     voltar_dir "$f" lib/wine/vkd3d-proton; log "VKD3D original"
   fi
@@ -150,7 +159,9 @@ restaurar() {
 
 estado() {
   local f x; f="$(files_de "$1")"
-  for x in dxvk/x86_64-windows/d3d11.dll vkd3d-proton/x86_64-windows/d3d12.dll vkd3d-proton/x86_64-windows/d3d12core.dll; do
+  for x in dxvk/x86_64-windows/d3d11.dll dxvk/aarch64-windows/d3d11.dll vkd3d-proton/x86_64-windows/d3d12.dll \
+           vkd3d-proton/aarch64-windows/d3d12.dll vkd3d-proton/x86_64-windows/d3d12core.dll; do
+    [ -e "$f/lib/wine/$x" ] || [ -L "$f/lib/wine/$x" ] || continue
     if [ -L "$f/lib/wine/$x" ]; then echo "$x -> $(readlink "$f/lib/wine/$x")"; else echo "$x: original"; fi
   done
   local w; for w in i386-unix x86_64-unix aarch64-unix; do

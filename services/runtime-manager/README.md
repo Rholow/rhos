@@ -6,7 +6,7 @@ Binário Rust pequeno (517 KB para aarch64) que orquestra o que pesa no Switch d
 - **Steam só quando necessário:** cliente em modo console (Big Picture, `-gamepadui -720p`) na `rhos-jogo.slice`, com o ambiente de `services/steam-runtime/rhos-steam.env`.
 - **Modo jogo:** congela o Android, aplica o perfil de energia do jogo pelo `rhos-power` (OC só se validado, ADR 0003), roda na `rhos-jogo.slice` e **restaura tudo ao sair, mesmo se o jogo falhar**.
 - **Perfil por jogo** (`/etc/rhos/jogos/padrao.toml` + `<id>.toml`): rota nativo ARM64 → Box64 → Proton; Proton `arm64-a57` | `ge` | `experimental`; DXVK `sarek` | `dxvk`; VKD3D `2.3.1` | `atual` | `nenhum`; LSE-Emu só no processo; variáveis extras.
-  - **Travas da plataforma** (`/etc/rhos/plataforma.toml`): com Vulkan < 1.3, VKD3D "atual" vira 2.3.1; com Vulkan < 1.4, DXVK 3.x vira Sarek. ntsync só quando o kernel tem.
+  - **Travas da plataforma** (detectadas no boot em `/run/rhos/plataforma.toml`; `/etc/rhos/plataforma.toml` tem a palavra final): com Vulkan >= 1.3 (trilha B, NVK) o padrão é o DXVK e o VKD3D do próprio Proton (ARM64X, nativos); com Vulkan < 1.3 (trilha A) eles viram DXVK-Sarek e VKD3D 2.3.1. ntsync só quando o kernel tem.
 
 ```toml
 # /etc/rhos/jogos/hollow-knight.toml (exemplo)

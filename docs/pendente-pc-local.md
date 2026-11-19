@@ -22,7 +22,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 2.1 | **Imagem bootc do RhOS** (Fedora 44 imutável, só interface console) | build de contêiner ARM64 (podman + binfmt privilegiado) | `image/` ainda a escrever; base: `switch-bootc` |
 | 2.2 | **FEX** compilado para o A57 (+ thunks GL/Vulkan) | o build oficial é feito em ARM64 e usa clang + muitos submódulos | `cmake -DTUNE_CPU=cortex-a57 -DBUILD_THUNKS=ON` num ARM64 |
 | 2.3 | **Recompilar o Proton 11 ARM64 para A57** (opcional: o publicado já foi verificado, 0 LSE sem guarda) | contêiner steamrt4 arm64, ~40 GB, 10+ h emulado | `tools/build-a57/proton-a57.sh <pasta>` |
-| 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/` |
+| 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/`. **Atenção:** o NVK também recusa o Tegra no Android, e lá a opção `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER` **não funciona**: ✅ a Mesa converte o nome em propriedade (`mesa.nvk.i.want.a.broken.vulkan.driver`, 38 caracteres) e corta no limite de 32 (`PROP_NAME_MAX`, em `src/util/os_misc.c`), e os apps não herdam o ambiente (zygote). **Solução:** no build Android, um patch que libera o Tegra só nessa trava de `nvk_create_drm_physical_device` (`nvk_physical_device.c`) |
 | 2.5 | Montar o pacote do BSP NVIDIA r32.7.6 (driver gráfico da trilha principal) com SHA-256 | `developer.nvidia.com` bloqueado aqui | baixar `jetson-210_linux_r32.7.6_aarch64.tbz2`, registrar o hash no manifesto (ou usar o pacote `nvidia-l4t-bsp-32.7.6` da COPR do L4S) |
 | 2.6 | ~~Firmware do NVDEC~~ ✅ feito: está no linux-firmware e entra pelo `firmware/rhos-firmware-b.sh` | — | — |
 
@@ -39,6 +39,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
 | 3.8 | Login real na Steam por QR, biblioteca, Cloud com um jogo de teste | 🎮 | `rhos-steam login-qr`, `rhos-steam cloud sincronizar` |
 | 3.9 | Waydroid com GPU na trilha B (nouveau): `rhos-waydroid-gpu --status`, app de teste | 🎮 | depois da 3.4 |
+| 3.12 | DXVK/VKD3D na B: `cat /run/rhos/plataforma.toml` (esperado vulkan 1.3, driver NVK); `vulkaninfo --summary`; um jogo DX11 e um DX12 com o DXVK/VKD3D do Proton; trilha A: Sarek em jogo x64 (DLL x64 carregado em processo ARM64EC 🟡) | 🎮 | `docs/pesquisa/dx12.md` |
 | 3.11 | Firmware da B: o `dmesg` pede os nomes de `firmware/firmware-b.lista`? BT e Wi-Fi sobem? **O MAC do Wi-Fi é o do console** (a NVRAM do L4S tem um MAC fixo)? | 🎮 | `firmware/README.md` |
 | 3.10 | Vídeo: 720p/1080p H.264 e VP9 em software; depois o NVDEC (firmware carrega? `ffmpeg -hwaccel nvtegra`) | 🎮 | `docs/pesquisa/video.md` |
 
@@ -52,7 +53,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 4.4 | Curva da ventoinha, brilho adaptativo (sensor bh1730) e ganchos de suspend (congelar Android/Steam antes) |
 | 4.5 | Aba Atualizações ligada ao `bootc upgrade` / `bootc rollback` |
 | 4.6 | ~~Firmware de Bluetooth e Wi-Fi para a trilha B~~ ✅ feito: `firmware/rhos-firmware-b.sh` (BT, Wi-Fi, USB, GPU, VIC, NVDEC; 21 arquivos com hash) |
-| 4.7 | Detectar a versão do Vulkan do NVK no boot e gravar `/etc/rhos/plataforma.toml` (sem isso a B usa as camadas DX da A) |
+| 4.7 | ~~Detectar o Vulkan do NVK no boot~~ ✅ feito: `system/platform/rhos-plataforma` grava `/run/rhos/plataforma.toml`; `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1` ligado (sem isso o NVK recusa o Tegra); DXVK do Proton na B |
 | 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
 | 4.9 | Script do GE-Proton com hash; Waydroid em tela cheia sem launcher e com Joy-Con; capas e conquistas no `rhos-steam` |
 | 4.10 | UCM do áudio para o kernel novo; `REQUIREMENTS.md` único |

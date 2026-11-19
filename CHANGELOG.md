@@ -45,11 +45,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `docs/revisao-geral.md`: tudo o que foi pedido desde o início × estado atual.
 - `docs/pesquisa/video.md`: plano de vídeo (YouTube) na trilha B: software agora, NVDEC por hardware com o FFmpeg nvtegra portado para a UAPI do TegraDRM.
 - `firmware/rhos-firmware-b.sh`: firmware da trilha B (Bluetooth, Wi-Fi com NVRAM do OLED, USB do Mariko, GPU GM20B, VIC, NVDEC) de fontes fixadas, com SHA-256; 21 arquivos conferidos.
+- `system/platform/rhos-plataforma`: detecta no boot a trilha, a versão de Vulkan da GPU real e o ntsync (`/run/rhos/plataforma.toml`); `90-rhos-nvk.conf` liga o NVK no Tegra.
 
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
 
 ### Corrigido
+- O NVK recusava o GM20B (Tegra) sem `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1`: a trilha B ficaria sem Vulkan.
+- `rhos-runtime`: DXVK atual exige Vulkan 1.3 (não 1.4). Na B o padrão passa a ser o DXVK/VKD3D do próprio Proton (ARM64X, nativos).
+- `rhos-proton-camadas`: no Proton ARM64 os jogos x64 usam `aarch64-windows`; as camadas da trilha A agora também vão para lá.
 - Teto da CPU no dock: o degrau "1963 MHz" é 1963500 kHz nos dois kernels; com 1963000, o perfil Desempenho caía para 1785 MHz.
 - `kernel/build.sh` não instalava os firmwares da árvore do kernel: o Bluetooth (`BCM4356A3.hcd`) e o Wi-Fi (`brcmfmac4356A3-pcie.bin`) ficariam sem firmware. Agora roda `firmware_install` e confere os dois.
 - O kernel L4S 4.9 **não** tem binderfs (a linha do defconfig não corresponde a nenhuma opção); matriz de requisitos corrigida (A2: 20,5/24).

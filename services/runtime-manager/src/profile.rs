@@ -1,8 +1,10 @@
 //! Perfil por jogo: rota de execução, Proton, DXVK, VKD3D, energia e variáveis extras.
 //!
 //! Arquivos: /etc/rhos/jogos/padrao.toml (padrões) e /etc/rhos/jogos/<id>.toml (por jogo).
-//! A resolução aplica travas da plataforma: com Vulkan < 1.3 (driver NVIDIA 1.2.131 da trilha
-//! principal) o VKD3D "atual" vira 2.3.1 e o DXVK 3.x vira DXVK-Sarek (docs/pesquisa/dx12.md).
+//! A resolução aplica travas da plataforma (docs/pesquisa/dx12.md):
+//! - Vulkan >= 1.3 (trilha B: NVK expõe 1.3 no GM20B): DXVK e VKD3D do próprio Proton, que são
+//!   ARM64X (nativos no A57) e pedem Vulkan 1.3 (DXVK 2.7/3.1: `DxvkVulkanApiVersion = 1.3`).
+//! - Vulkan < 1.3 (trilha A: driver NVIDIA 1.2.131): DXVK-Sarek e VKD3D-Proton 2.3.1.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -173,10 +175,13 @@ pub fn resolver(perfil: &Perfil, plat: Plataforma, cap: &Capacidades, base_env: 
         proton = Some(p.to_string());
 
         let vk13 = cap.vulkan >= (1, 3);
-        let vk14 = cap.vulkan >= (1, 4);
-        let mut dxvk = perfil.dxvk.clone().unwrap_or_else(|| "sarek".into());
-        if dxvk == "dxvk" && !vk14 {
-            avisos.push("DXVK 3.x exige Vulkan 1.4; usando DXVK-Sarek".into());
+        let mut dxvk = perfil.dxvk.clone().unwrap_or_else(|| if vk13 { "dxvk".into() } else { "sarek".into() });
+        if dxvk != "dxvk" && dxvk != "sarek" {
+            avisos.push(format!("dxvk '{dxvk}' desconhecido; usando o padrão da plataforma"));
+            dxvk = if vk13 { "dxvk".into() } else { "sarek".into() };
+        }
+        if dxvk == "dxvk" && !vk13 {
+            avisos.push("DXVK do Proton exige Vulkan 1.3; usando DXVK-Sarek".into());
             dxvk = "sarek".into();
         }
         set(&mut env, "PROTON_DXVK_SAREK", if dxvk == "sarek" { "1" } else { "0" });
@@ -247,14 +252,34 @@ mod tests {
     }
 
     #[test]
-    fn trilha_b_com_vulkan_1_4_libera_vkd3d_atual_dxvk3_e_ntsync() {
-        let cap = Capacidades { vulkan: (1, 4), ntsync: true, fsync: true };
-        let p = Perfil { dxvk: Some("dxvk".into()), ..Default::default() };
+    fn trilha_b_com_vulkan_1_3_usa_dxvk_e_vkd3d_do_proton_e_ntsync() {
+        // NVK no GM20B (Maxwell B): Vulkan 1.3; perfil sem escolha explícita
+        let cap = Capacidades { vulkan: (1, 3), ntsync: true, fsync: true };
+        let p = Perfil::default();
         let plano = resolver(&p, Plataforma::Windows, &cap, &[]);
         assert_eq!(get(&plano, "RHOS_VKD3D_VERSAO"), Some("atual"));
         assert_eq!(get(&plano, "PROTON_DXVK_SAREK"), Some("0"));
         assert_eq!(get(&plano, "PROTON_NO_NTSYNC"), Some("0"));
         assert!(plano.avisos.is_empty());
+    }
+
+    #[test]
+    fn sarek_continua_escolhivel_por_jogo_na_trilha_b() {
+        let cap = Capacidades { vulkan: (1, 3), ntsync: true, fsync: true };
+        let p = Perfil { dxvk: Some("sarek".into()), ..Default::default() };
+        let plano = resolver(&p, Plataforma::Windows, &cap, &[]);
+        assert_eq!(get(&plano, "PROTON_DXVK_SAREK"), Some("1"));
+        assert!(plano.avisos.is_empty());
+    }
+
+    #[test]
+    fn dxvk_desconhecido_cai_no_padrao_com_aviso() {
+        let p = Perfil { dxvk: Some("turbo".into()), ..Default::default() };
+        let b = resolver(&p, Plataforma::Windows, &Capacidades { vulkan: (1, 3), ntsync: true, fsync: true }, &[]);
+        assert_eq!(get(&b, "PROTON_DXVK_SAREK"), Some("0"));
+        let a = resolver(&p, Plataforma::Windows, &Capacidades::default(), &[]);
+        assert_eq!(get(&a, "PROTON_DXVK_SAREK"), Some("1"));
+        assert_eq!(b.avisos.len(), 1);
     }
 
     #[test]

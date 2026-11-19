@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# rhos-plataforma: detecta no boot o que a plataforma oferece e grava /run/rhos/plataforma.toml,
+# que o rhos-runtime usa para escolher DXVK/VKD3D e a sincronização do Proton.
+#
+#   trilha : B se houver render node do nouveau, A se houver o nvgpu (driver NVIDIA), senão "?"
+#   vulkan : maior apiVersion entre as GPUs reais do vulkaninfo (CPU/llvmpipe/lavapipe não contam)
+#   ntsync : /dev/ntsync existe
+#
+# Na trilha B o NVK recusa GPUs Tegra se NVK_I_WANT_A_BROKEN_VULKAN_DRIVER não estiver ligado
+# (nvk_is_conformant: "Tegra is not currently supported"). A variável vem de
+# /usr/lib/environment.d/90-rhos-nvk.conf; aqui ela é ligada só para a consulta.
+#
+# Uso: rhos-plataforma [--stdout]
+# Testes: RHOS_SYSFS troca /sys e /dev; RHOS_RUN troca /run/rhos; RHOS_VULKANINFO troca o comando.
+# Rollback: apagar /run/rhos/plataforma.toml (é recriado a cada boot); ajuste manual em /etc/rhos/plataforma.toml.
+set -euo pipefail
+P="${RHOS_SYSFS:-}"
+RUN="${RHOS_RUN:-/run/rhos}"
+VULKANINFO="${RHOS_VULKANINFO:-vulkaninfo}"
+log() { echo "rhos-plataforma: $*" >&2; }
+
+driver_de() { sed -n 's/^DRIVER=//p' "$P/sys/class/drm/$1/device/uevent" 2>/dev/null | head -1; }
+trilha=""
+for no in "$P"/dev/dri/renderD*; do
+  [ -e "$no" ] || continue
+  case "$(driver_de "$(basename "$no")")" in nouveau) trilha=B ;; esac
+done
+if [ -z "$trilha" ]; then
+  if [ -e "$P/dev/nvhost-ctrl-gpu" ] || [ -d "$P/sys/devices/gpu.0" ]; then trilha=A; else trilha="?"; fi
+fi
+
+# vulkaninfo --summary: um bloco por GPU com "apiVersion = 1.3.335" (ou "= 4202627 (1.2.131)")
+# e "deviceType = PHYSICAL_DEVICE_TYPE_...". Fica com a maior versão entre as GPUs que não são CPU.
+vulkan=""; driver=""
+if saida="$(NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1 timeout 20 "$VULKANINFO" --summary 2>/dev/null)"; then
+  read -r vulkan driver < <(awk '
+    /^GPU[0-9]+:/ { if (v != "" && t != "CPU") print v, d; v=""; t=""; d="" }
+    /apiVersion/ { if (match($0, /[0-9]+\.[0-9]+\.[0-9]+/)) { split(substr($0, RSTART, RLENGTH), a, "."); v=a[1] "." a[2] } }
+    /deviceType/ { t = ($0 ~ /TYPE_CPU/) ? "CPU" : "GPU" }
+    /driverName/ { sub(/.*= */, ""); d=$0 }
+    END { if (v != "" && t != "CPU") print v, d }
+  ' <<<"$saida" | sort -t. -k1,1n -k2,2n | tail -1) || true
+fi
+ntsync=false; [ -e "$P/dev/ntsync" ] && ntsync=true
+
+conteudo="# gerado pelo rhos-plataforma no boot; ajuste manual: /etc/rhos/plataforma.toml
+trilha = \"$trilha\"
+ntsync = $ntsync
+fsync = true"
+if [ -n "$vulkan" ]; then
+  conteudo+=$'\n'"vulkan = \"$vulkan\""$'\n'"vulkan_driver = \"${driver:-?}\""
+else
+  log "nenhuma GPU Vulkan encontrada: o rhos-runtime fica no mínimo (Vulkan 1.2, Sarek e VKD3D 2.3.1)"
+fi
+
+if [ "${1:-}" = --stdout ]; then echo "$conteudo"; exit 0; fi
+mkdir -p "$RUN"
+printf '%s\n' "$conteudo" > "$RUN/plataforma.toml.tmp"
+mv "$RUN/plataforma.toml.tmp" "$RUN/plataforma.toml"
+log "trilha=$trilha vulkan=${vulkan:-nenhum} (${driver:-sem driver}) ntsync=$ntsync"

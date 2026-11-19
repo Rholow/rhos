@@ -1,0 +1,13 @@
+[Unit]
+Description=RhOS: detecta trilha, Vulkan e ntsync para o rhos-runtime
+# Depois que os drivers de GPU carregaram (nouveau na trilha B, nvgpu na A).
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rhos/rhos-plataforma
+
+[Install]
+WantedBy=multi-user.target

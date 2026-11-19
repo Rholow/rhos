@@ -27,7 +27,8 @@ antes="$(hash_arvore "$P")"
 check "Sarek x64 no lugar do DXVK"        "sarek-x64-d3d11"   "$(cat "$W/dxvk/x86_64-windows/d3d11.dll")"
 check "Sarek x32 no i386"                 "sarek-x32-dxgi"    "$(cat "$W/dxvk/i386-windows/dxgi.dll")"
 check "openvr do Proton intacto"          "orig-x86_64-windows-openvr_api_dxvk" "$(cat "$W/dxvk/x86_64-windows/openvr_api_dxvk.dll")"
-check "aarch64-windows intacto"           "orig-aarch64-windows-d3d11" "$(cat "$W/dxvk/aarch64-windows/d3d11.dll")"
+check "Sarek x64 também no aarch64-windows (jogos x64 no Proton ARM64)" "sarek-x64-d3d11" "$(cat "$W/dxvk/aarch64-windows/d3d11.dll")"
+check "VKD3D 2.3.1 também no aarch64-windows" "vkd3d231-x64" "$(cat "$W/vkd3d-proton/aarch64-windows/d3d12core.dll")"
 check "VKD3D 2.3.1 como d3d12"            "vkd3d231-x64"      "$(cat "$W/vkd3d-proton/x86_64-windows/d3d12.dll")"
 check "VKD3D 2.3.1 também como d3d12core" "vkd3d231-x86"      "$(cat "$W/vkd3d-proton/i386-windows/d3d12core.dll")"
 check "correção de vértices"              "0"                 "$(grep -c -a 'memory_host' "$W/aarch64-unix/win32u.so" || true)"
@@ -37,7 +38,7 @@ check "tamanho do win32u.so preservado"   "$(printf 'abc VK_EXT_external_memory_
 "$C" aplicar "$P" --vkd3d original 2>/dev/null
 check "voltar só o VKD3D"                 "orig-x86_64-windows-d3d12" "$(cat "$W/vkd3d-proton/x86_64-windows/d3d12.dll")"
 check "Sarek continua"                    "sarek-x64-d3d11"   "$(cat "$W/dxvk/x86_64-windows/d3d11.dll")"
-check "estado mostra Sarek"               "1"                 "$("$C" estado "$P" | grep -c 'dxvk-sarek-1.14.1')"
+check "estado mostra Sarek (x86_64 e aarch64)" "2"              "$("$C" estado "$P" | grep -c 'dxvk-sarek-1.14.1')"
 
 "$C" restaurar "$P" 2>/dev/null
 check "restauração bit a bit"             "$antes"            "$(hash_arvore "$P")"
