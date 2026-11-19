@@ -472,12 +472,12 @@
   layer: steam
   track: both
   type: proprietary
-  url: CDN da Valve (cliente ARM64 build 1776387948, de 15/04/2026, a última sem LSE)
+  url: https://client-update.steamstatic.com/<pacote> (35 pacotes do manifesto oficial steam_client_publicbeta_linuxarm64, build 1776387948; lista em services/steam-runtime/cliente-steam-1776387948.lista)
   ref: "1776387948"
   commit: n/a
   license: Steam Subscriber Agreement (proprietário; nunca no Git)
-  role: cliente Steam completo, só quando uma função exigir
-  status: candidato
+  role: cliente Steam ARM64 fixado (a última build sem LSE); instalado e conferido por SHA-256 pelo rhos-steam-cliente, com atualização bloqueada. Hashes do manifesto assinado pela Valve (SteamDatabase/SteamTracking f58aaa973df1)
+  status: escolhido
 
 - id: aurora-store
   layer: store
@@ -553,8 +553,8 @@
   ref: GE-Proton11-12
   commit: e97db7ce519529d968e2b3b65a583ed0f395bfed
   license: a confirmar (scripts do Proton + Wine LGPL-2.1 e componentes de terceiros)
-  role: Proton alternativo (x86_64, roda via Box64); comparar com o proton-arm64-a57 por medição
-  status: candidato
+  role: Proton alternativo (x86_64, roda via Box64/FEX); comparar com o proton-arm64-a57 por medição
+  status: escolhido
 
 - id: sdweak
   layer: build
@@ -642,4 +642,15 @@
   commit: n/a
   license: Apache-2.0 e outras (AOSP/LineageOS) + Google Play/GApps (proprietário; não redistribuir)
   role: imagem Android do Waydroid (Android 13); baixada no aparelho, SHA-256 do canal conferido e escolha fixada em /etc/rhos/waydroid-imagem.conf (ADR 0005)
+  status: escolhido
+
+- id: ge-proton-11-12-release
+  layer: steam
+  track: both
+  type: release
+  url: https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/GE-Proton11-12-x86_64.tar.gz
+  ref: GE-Proton11-12
+  commit: sha512:2e37447902529c9fc39138dc0b3f24aed3513b59a190b825e6b4a668e49e2033bdf6b8a7998e8686e067bbb3f61f3a6633e2408f0cc96f6dad983bd18e2db31e
+  license: a confirmar (scripts do Proton + Wine LGPL-2.1 e componentes de terceiros)
+  role: GE-Proton pronto (pasta GE-Proton11-12-x86_64), instalado por rhos-proton-camadas baixar-ge; SHA-512 publicado pelo projeto
   status: escolhido

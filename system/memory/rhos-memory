@@ -35,13 +35,29 @@ w() { # arquivo valor
 }
 cmd() { if [ "$DRY" = 1 ] || [ "$SIMULADO" = 1 ]; then echo "[cmd] $*"; else "$@"; fi; }
 
+# Kernel novo (trilha B, linux-nx): swappiness até 200 (>= 5.8), THP "defer+madvise" e zswap só com
+# zsmalloc (zbud/z3fold saíram). O 4.9 (trilha A) fica com os valores antigos.
+kver_ge() { # maior menor -> 0 se o kernel rodando for >= maior.menor
+  local v; v="$(cat "$P/proc/sys/kernel/osrelease" 2>/dev/null || uname -r)"
+  local a="${v%%.*}" b="${v#*.}"; b="${b%%.*}"
+  case "$a$b" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$a" -gt "$1" ] || { [ "$a" -eq "$1" ] && [ "$b" -ge "$2" ]; }
+}
+NOVO=0; kver_ge 5 8 && NOVO=1
+
 MODO="$(get MODO zram)"; case "$MODO" in zram|zswap) ;; *) log "MODO inválido '$MODO', usando zram"; MODO=zram ;; esac
-if [ "$MODO" = zram ]; then def_swp=100; def_pc=0; else def_swp=60; def_pc=3; fi
-SWAPPINESS="$(get SWAPPINESS $def_swp)"         # 4.9 aceita 0..100
+if [ "$MODO" = zram ]; then
+  # zram é RAM comprimida, bem mais rápida que o cartão: a doc do kernel (vm.rst) indica passar de 100
+  # quando o swap é muito mais rápido que o disco. 150 = valor do SDWEAK; a medir no Switch.
+  if [ "$NOVO" = 1 ]; then def_swp=150; else def_swp=100; fi; def_pc=0
+else def_swp=60; def_pc=3; fi
+SWAPPINESS="$(get SWAPPINESS $def_swp)"         # 4.9 aceita 0..100; kernel novo 0..200
 PAGE_CLUSTER="$(get PAGE_CLUSTER $def_pc)"
 WSF="$(get WATERMARK_SCALE_FACTOR 125)"          # mesmo valor do L4S
 THP="$(get THP madvise)"                          # always|madvise|never
-THP_DEFRAG="$(get THP_DEFRAG madvise)"            # 4.9: always|defer|madvise|never
+def_defrag=madvise   # 4.9: always|defer|madvise|never
+grep -q 'defer+madvise' "$P/sys/kernel/mm/transparent_hugepage/defrag" 2>/dev/null && def_defrag=defer+madvise
+THP_DEFRAG="$(get THP_DEFRAG $def_defrag)"        # defer+madvise: quem pediu compacta sem travar quem não pediu
 MGLRU_TTL="$(get MGLRU_MIN_TTL_MS 1000)"
 DIRTY_BG="$(get DIRTY_BACKGROUND_BYTES 16777216)" # 16 MiB
 DIRTY="$(get DIRTY_BYTES 67108864)"               # 64 MiB
@@ -52,7 +68,7 @@ SWAPFILE_MAX_MB="$(get SWAPFILE_MAX_MB 8192)"
 FOLGA_MB="$(get SWAPFILE_FOLGA_MB 5120)"          # só cria se sobrar isso de espaço livre
 
 apply() {
-  log "modo=$MODO swappiness=$SWAPPINESS thp=$THP"
+  log "modo=$MODO swappiness=$SWAPPINESS thp=$THP defrag=$THP_DEFRAG kernel=$([ "$NOVO" = 1 ] && echo novo || echo 4.9)"
   # sysctl de memória
   w "$P/proc/sys/vm/swappiness" "$SWAPPINESS"
   w "$P/proc/sys/vm/page-cluster" "$PAGE_CLUSTER"
@@ -79,7 +95,8 @@ apply() {
   # zswap x zram
   local z="$P/sys/module/zswap/parameters"
   if [ "$MODO" = zswap ]; then
-    w "$z/compressor" lz4; w "$z/zpool" zbud; w "$z/max_pool_percent" "$ZSWAP_POOL"; w "$z/enabled" Y
+    local zp=zbud; [ "$NOVO" = 1 ] && zp=zsmalloc   # no kernel novo só existe o zsmalloc
+    w "$z/compressor" lz4; w "$z/zpool" "$zp"; w "$z/max_pool_percent" "$ZSWAP_POOL"; w "$z/enabled" Y
     if [ -e "$P/sys/block/zram0" ] && grep -q '^/dev/zram0' "$P/proc/swaps" 2>/dev/null; then
       cmd swapoff /dev/zram0; w "$P/sys/block/zram0/reset" 1
     fi
@@ -141,4 +158,4 @@ status() {
   return 0
 }
 
-case "${1:-status}" in apply) apply ;; status) status ;; *) sed -n '2,20p' "$0"; exit 2 ;; esac
+case "${1:-status}" in apply) apply ;; status) status ;; *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;; esac

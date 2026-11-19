@@ -12,10 +12,17 @@ Serviço .NET 8 com **SteamKit2 3.5.0** (LGPL-2.1), sem o cliente Steam da Valve
   - **conflitos e exclusões**: nunca automáticos; só reportados (código de saída 4 se houver conflito);
   - nomes vindos da nuvem com `..` ou caminho absoluto são **recusados antes de qualquer escrita**;
   - arquivos criptografados no Cloud: não suportados (erro claro);
-  - 🟡 o mapeamento dos prefixos da Steam (`%GameInstall%`, `%WinAppDataLocal%`...) para a pasta real do jogo no prefixo do Proton ainda é pendente: hoje a sincronização usa uma pasta do RhOS com os prefixos como subpastas.
+  - **raízes do Cloud nas pastas reais do jogo** (`--proton <compatdata/appid>`, `RaizesCloud`):
+    - `%WinAppDataLocal%`, `%WinAppDataLocalLow%`, `%WinAppDataRoaming%`, `%WinMyDocuments%` e `%WinSavedGames%` vão para `pfx/drive_c/users/steamuser/...`;
+    - `%GameInstall%` vai para `--instalacao`; as raízes `Linux*` vão para a home;
+    - sem raiz, o arquivo fica na pasta `remote`;
+    - **raiz desconhecida é recusada** antes de qualquer escrita;
+    - o backup é feito por arquivo, mantendo a raiz no caminho;
+    - 🟡 nomes das raízes conforme o Steam Auto-Cloud; conferir com um jogo real (pendência 3.8).
+  - 🟡 Com o **cliente Steam oficial** aberto, ele mesmo sincroniza o Cloud. O `rhos-steam cloud` é para backup e conferência antes de abrir o jogo; não rodar os dois ao mesmo tempo no mesmo jogo.
 
 ```bash
-dotnet test -c Release                                               # 18 testes (token, Cloud com nuvem simulada, plataformas)
+dotnet test -c Release                                               # 31 testes (token, Cloud com nuvem simulada, raízes do Cloud, plataformas)
 dotnet publish src/RhOS.SteamServices.Cli -c Release -r linux-arm64  # ReadyToRun, usa dotnet-runtime-8.0 do Fedora
 ```
 

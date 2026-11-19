@@ -59,11 +59,14 @@ public static class CloudArquivos
 
     /// Estado de uma pasta de saves (nome lógico -> hash/tamanho/data), para comparar com a nuvem.
     public static IReadOnlyList<ArquivoSave> LerLocal(string raiz, IEnumerable<string> nomesConhecidos)
+        => LerLocal(RaizesCloud.PastaUnica(raiz), nomesConhecidos);
+
+    public static IReadOnlyList<ArquivoSave> LerLocal(RaizesCloud raizes, IEnumerable<string> nomesConhecidos)
     {
         var lista = new List<ArquivoSave>();
         foreach (var nome in nomesConhecidos)
         {
-            var p = CaminhoLocal(raiz, nome);
+            var p = raizes.Caminho(nome);
             if (!File.Exists(p)) continue;
             var dados = File.ReadAllBytes(p);
             lista.Add(new ArquivoSave(nome, Sha1Hex(dados), dados.LongLength, File.GetLastWriteTimeUtc(p)));
@@ -75,7 +78,10 @@ public static class CloudArquivos
 /// Sincronização segura de uma pasta de saves com o Steam Cloud.
 public sealed class CloudSincronizador(ICloudRemoto remoto)
 {
-    public async Task<Relatorio> Sincronizar(uint appId, string dirSaves, string dirBackup, string arquivoBase, bool permitirEnvio)
+    public Task<Relatorio> Sincronizar(uint appId, string dirSaves, string dirBackup, string arquivoBase, bool permitirEnvio)
+        => Sincronizar(appId, RaizesCloud.PastaUnica(dirSaves), dirBackup, arquivoBase, permitirEnvio);
+
+    public async Task<Relatorio> Sincronizar(uint appId, RaizesCloud raizes, string dirBackup, string arquivoBase, bool permitirEnvio)
     {
         var nuvem = await remoto.Listar(appId);
         var base_ = File.Exists(arquivoBase)
@@ -83,15 +89,26 @@ public sealed class CloudSincronizador(ICloudRemoto remoto)
             : new List<ArquivoSave>();
         var nomes = nuvem.Select(n => n.Nome).Union(base_.Select(b => b.Nome)).Distinct().ToList();
         // valida TODOS os nomes antes de qualquer escrita
-        foreach (var n in nomes) CloudArquivos.CaminhoLocal(dirSaves, n);
+        foreach (var n in nomes) raizes.Caminho(n);
 
-        var local = CloudArquivos.LerLocal(dirSaves, nomes);
+        var local = CloudArquivos.LerLocal(raizes, nomes);
         var nuvemSave = nuvem.Select(n => new ArquivoSave(n.Nome, n.Sha1.ToLowerInvariant(), n.Tamanho, n.Modificado)).ToList();
         var decisoes = CloudSync.Decidir(local, nuvemSave, base_);
 
+        // backup de cada arquivo local que vai ser sobrescrito (os saves podem estar em várias raízes)
         string? backup = null;
-        if (decisoes.Any(d => d.PrecisaBackupLocal && d.Acao == Acao.Baixar) && Directory.Exists(dirSaves))
-            backup = CloudSync.Backup(dirSaves, dirBackup, appId, DateTimeOffset.UtcNow);
+        var aSobrescrever = decisoes.Where(d => d.PrecisaBackupLocal && d.Acao == Acao.Baixar)
+                                    .Select(d => d.Nome).Where(n => File.Exists(raizes.Caminho(n))).ToList();
+        if (aSobrescrever.Count > 0)
+        {
+            backup = Path.Combine(dirBackup, appId.ToString(), DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss"));
+            foreach (var n in aSobrescrever)
+            {
+                var alvo = CloudArquivos.CaminhoLocal(backup, RaizesCloud.NomeDeBackup(n));
+                Directory.CreateDirectory(Path.GetDirectoryName(alvo)!);
+                File.Copy(raizes.Caminho(n), alvo, overwrite: false);
+            }
+        }
 
         var baixados = new List<string>(); var enviados = new List<string>();
         var conflitos = new List<string>(); var pendentes = new List<string>();
@@ -105,7 +122,7 @@ public sealed class CloudSincronizador(ICloudRemoto remoto)
                     var dados = await remoto.Baixar(appId, d.Nome);
                     if (CloudArquivos.Sha1Hex(dados) != n.Sha1.ToLowerInvariant())
                         throw new InvalidDataException($"SHA-1 do download não confere: {d.Nome}");
-                    var destino = CloudArquivos.CaminhoLocal(dirSaves, d.Nome);
+                    var destino = raizes.Caminho(d.Nome);
                     Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
                     var tmp = destino + ".rhos-tmp";
                     await File.WriteAllBytesAsync(tmp, dados);
@@ -116,7 +133,7 @@ public sealed class CloudSincronizador(ICloudRemoto remoto)
                 }
                 case Acao.Enviar when permitirEnvio:
                 {
-                    var p = CloudArquivos.CaminhoLocal(dirSaves, d.Nome);
+                    var p = raizes.Caminho(d.Nome);
                     await remoto.Enviar(appId, d.Nome, await File.ReadAllBytesAsync(p), File.GetLastWriteTimeUtc(p));
                     enviados.Add(d.Nome);
                     break;
@@ -135,7 +152,7 @@ public sealed class CloudSincronizador(ICloudRemoto remoto)
         // nova base: arquivo igual dos dois lados agora -> estado atual; não resolvido (pendente ou
         // conflito) -> MANTÉM a base anterior, senão a próxima rodada veria "os dois mudaram"
         var nuvemDepois = enviados.Count > 0 ? await remoto.Listar(appId) : nuvem;
-        var localDepois = CloudArquivos.LerLocal(dirSaves, nomes);
+        var localDepois = CloudArquivos.LerLocal(raizes, nomes);
         var iguais = new List<ArquivoSave>();
         foreach (var nome in nomes)
         {

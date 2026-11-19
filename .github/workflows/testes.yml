@@ -22,8 +22,8 @@ jobs:
       - name: sintaxe e shellcheck
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck alsa-utils
-          for f in system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh; do bash -n "$f"; done
-          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh
+          for f in system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma system/perf/rhos-io-escalonador tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh; do bash -n "$f"; done
+          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma system/perf/rhos-io-escalonador tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh
       - name: rhos-power, oc-validate, rhos-memory
         run: |
           tools/tests/test-rhos-power.sh
@@ -31,13 +31,15 @@ jobs:
           tools/tests/test-rhos-memory.sh
       - name: camadas do Proton (VKD3D/Sarek) e GPU do Waydroid
         run: |
-          python3 -m py_compile android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem
+          python3 -m py_compile android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem services/steam-runtime/rhos-steam-cliente
           tools/tests/test-proton-camadas.sh
           tools/tests/test-waydroid-gpu.sh
           tools/tests/test-firmware-b.sh
           tools/tests/test-rhos-plataforma.sh
           tools/tests/test-ucm-audio.sh
           tools/tests/test-waydroid-imagem.sh
+          tools/tests/test-io-escalonador.sh
+          tools/tests/test-steam-cliente.sh
       - name: manifesto e THIRD_PARTY.md em dia
         run: |
           tools/fetch-sources.sh --list > /dev/null

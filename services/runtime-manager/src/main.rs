@@ -5,6 +5,7 @@
 //!   rhos-runtime steam iniciar | parar
 //!   rhos-runtime jogo resolver <id> <plataforma>            mostra rota, energia e ambiente
 //!   rhos-runtime jogo jogar <id> <plataforma> -- <comando>  roda em modo jogo
+//!   rhos-runtime video <https://... | /arquivo>              vídeo em modo jogo (mpv, sem AV1)
 //!
 //! <plataforma>: linux-arm64 | linux-x86 | windows
 //! Perfis: /etc/rhos/jogos/padrao.toml + /etc/rhos/jogos/<id>.toml
@@ -80,7 +81,7 @@ fn env_base() -> Vec<(String, String)> {
 }
 
 fn uso() -> ExitCode {
-    eprintln!("{}", include_str!("main.rs").lines().take(11).skip(1).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
+    eprintln!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).skip(1).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
     ExitCode::from(2)
 }
 
@@ -108,6 +109,7 @@ fn main() -> ExitCode {
         ["android", "abrir", pacote] => rt.android_abrir(pacote).map_err(|e| e.to_string()),
         ["steam", "iniciar"] => rt.steam_iniciar(&base).map_err(|e| e.to_string()),
         ["steam", "parar"] => rt.steam_parar().map_err(|e| e.to_string()),
+        ["video", endereco] => rt.video(endereco).map(|_| ()).map_err(|e| e.to_string()),
         ["jogo", "resolver", id, plat] | ["jogo", "jogar", id, plat, "--", ..] => {
             let Some(plat) = Plataforma::parse(plat) else { return uso() };
             match perfil(id) {

@@ -14,13 +14,16 @@ mk() {
            sys/module/zswap/parameters/enabled sys/module/zswap/parameters/compressor sys/module/zswap/parameters/zpool sys/module/zswap/parameters/max_pool_percent; do
     mkdir -p "$T/fs/$(dirname "$f")"; echo x > "$T/fs/$f"; done
   printf 'Filename Type Size Used Priority\n' > "$T/fs/proc/swaps"
+  mkdir -p "$T/fs/proc/sys/kernel"; echo "${KVER:-4.9.140-l4t}" > "$T/fs/proc/sys/kernel/osrelease"
+  echo "always defer [madvise] never${DEFRAG_EXTRA:-}" > "$T/fs/sys/kernel/mm/transparent_hugepage/defrag"
   [ "${1:-}" = psi ] && { mkdir -p "$T/fs/proc/pressure"; echo "some avg10=0.00" > "$T/fs/proc/pressure/memory"; }
   return 0
 }
 r() { cat "$T/fs/$1"; }
 
 mk; out="$("$M" apply 2>&1)"
-check "zram: swappiness 100"        100     "$(r proc/sys/vm/swappiness)"
+check "zram no 4.9: swappiness 100" 100     "$(r proc/sys/vm/swappiness)"
+check "4.9: THP defrag madvise"     madvise "$(r sys/kernel/mm/transparent_hugepage/defrag)"
 check "zram: page-cluster 0"        0       "$(r proc/sys/vm/page-cluster)"
 check "zram: zswap desligado"       N       "$(r sys/module/zswap/parameters/enabled)"
 check "THP madvise"                 madvise "$(r sys/kernel/mm/transparent_hugepage/enabled)"
@@ -46,4 +49,14 @@ mk; "$M" --dry-run apply >/dev/null 2>&1
 mk; printf 'SWAPFILE_MB=auto\nSWAPFILE_MAX_MB=64\n' >> "$T/etc/memoria.conf"; out="$("$M" apply 2>&1)"
 check "auto respeita SWAPFILE_MAX_MB"  1  "$(echo "$out" | grep -c 'criando swapfile de 64 MiB')"
 mk; check "dry-run não escreve"         x       "$(r proc/sys/vm/swappiness)"
+echo "== trilha B (kernel novo)"
+KVER=7.4.0-rc1-rhos-nx DEFRAG_EXTRA=" defer+madvise" mk psi; "$M" apply >/dev/null 2>&1
+check "B zram: swappiness 150"      150     "$(r proc/sys/vm/swappiness)"
+check "B: THP defrag defer+madvise" defer+madvise "$(r sys/kernel/mm/transparent_hugepage/defrag)"
+KVER=7.4.0 mk psi; echo "MODO=zswap" >> "$T/etc/memoria.conf"; "$M" apply >/dev/null 2>&1
+check "B zswap: zsmalloc (zbud saiu do kernel)" zsmalloc "$(r sys/module/zswap/parameters/zpool)"
+KVER=4.9.140 mk; echo "MODO=zswap" >> "$T/etc/memoria.conf"; "$M" apply >/dev/null 2>&1
+check "4.9 zswap: zbud"             zbud    "$(r sys/module/zswap/parameters/zpool)"
+KVER=7.4.0 mk; echo "SWAPPINESS=90" >> "$T/etc/memoria.conf"; "$M" apply >/dev/null 2>&1
+check "B: valor do memoria.conf manda" 90  "$(r proc/sys/vm/swappiness)"
 exit $fail

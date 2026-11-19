@@ -49,11 +49,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `system/audio/`: UCM do áudio da trilha B (alto-falante, fone, microfone do fone) e regra do WirePlumber; `tools/audio/verificar-ucm.sh` confere cada controle no código do kernel.
 - `kernel/patches/nx/0001`: liga o HDA (som na TV no dock) e a detecção de fone no DT do OLED.
 - ADR 0005 e `android/waydroid/rhos-waydroid-imagem`: LineageOS 20 GAPPS do Waydroid, conferida pelo SHA-256 do canal, fixada e com rollback; `android-id` para o registro no Google.
+- `services/steam-runtime/rhos-steam-cliente`: cliente Steam ARM64 fixado na build 1776387948 (35 pacotes com SHA-256 do manifesto oficial assinado da Valve), autoatualização bloqueada.
+- `rhos-runtime video`: YouTube e afins no mpv em modo jogo (sem AV1, 720p no portátil, 1080p no dock); `system/video/mpv.conf`.
+- `rhos-steam cloud sincronizar --proton`: saves do Cloud nas pastas reais do jogo no prefixo do Proton (`RaizesCloud`).
+- `rhos-proton-camadas baixar-ge`: GE-Proton 11-12 com o SHA-512 do projeto.
+- `system/perf/rhos-io-escalonador`: BFQ no microSD na trilha B.
+- `REQUIREMENTS.md`: matriz única de requisitos (Fase 1).
 
 ### Mudado
+- Memória na trilha B: swappiness 150 com zram, THP `defer+madvise`, zswap com zsmalloc.
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
 
 ### Corrigido
+- GE-Proton: a pasta do pacote é `GE-Proton11-12-x86_64` (o `rhos-runtime` procurava `GE-Proton11-12`).
+- zswap na trilha B tentava `zbud`, que saiu do kernel novo.
+- `rhos-runtime`: o caminho do cliente Steam apontava para onde ele nunca é instalado; agora explica quando falta o cliente ou a imagem Android.
+- Ajudas de 5 scripts cortavam texto ou mostravam código (faixa fixa de linhas).
 - Waydroid abria o Android inteiro numa janela (`multi_windows=false` no `rhos-runtime`); agora cada app abre sozinho em tela cheia (`multi_windows=true`, gravado pelo `rhos-waydroid-gpu`).
 - O NVK recusava o GM20B (Tegra) sem `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1`: a trilha B ficaria sem Vulkan.
 - `rhos-runtime`: DXVK atual exige Vulkan 1.3 (não 1.4). Na B o padrão passa a ser o DXVK/VKD3D do próprio Proton (ARM64X, nativos).
