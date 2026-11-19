@@ -50,6 +50,7 @@ docs/testes/               roteiros de teste para rodar no Switch
 docs/benchmarks/           medições antes/depois (só dados medidos)
 docs/auditoria-componentes.md  hardware → driver → firmware → userspace, A2 × B
 docs/pendente-pc-local.md  lista viva do que precisa do PC local ou do aparelho
+docs/revisao-geral.md      tudo o que foi pedido desde o início × estado atual
 ```
 
 Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `ui/` (código atual do RhOS, a ser trazido pela sessão local).

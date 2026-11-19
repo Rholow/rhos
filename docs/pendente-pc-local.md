@@ -2,7 +2,7 @@
 
 Lista viva do que **não deu para fazer na nuvem**, com o motivo e o comando para fazer aí.
 Regra combinada: **nenhum teste no Switch antes de juntar os dois projetos** (o RhOS 2.5.0 do PC + este repositório).
-Atualizar esta lista sempre que algo for feito ou surgir algo novo.
+Atualizar esta lista sempre que algo for feito ou surgir algo novo. Visão completa (tudo o que foi pedido × estado): `docs/revisao-geral.md`.
 
 Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 no Switch (depois da junção) · 🌐 precisa liberar rede/acesso
 
@@ -48,6 +48,11 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 4.3 | Portar a correção de orientação/scanout do MithraUI (`tegra_dc_ext_set_windowattr`) para o kernel principal, se a UI usar Wayland |
 | 4.4 | Curva da ventoinha, brilho adaptativo (sensor bh1730) e ganchos de suspend (congelar Android/Steam antes) |
 | 4.5 | Aba Atualizações ligada ao `bootc upgrade` / `bootc rollback` |
+| 4.6 | **Firmware de Bluetooth e Wi-Fi para a trilha B** (o kernel novo não traz firmware na árvore) |
+| 4.7 | Detectar a versão do Vulkan do NVK no boot e gravar `/etc/rhos/plataforma.toml` (sem isso a B usa as camadas DX da A) |
+| 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
+| 4.9 | Script do GE-Proton com hash; Waydroid em tela cheia sem launcher e com Joy-Con; capas e conquistas no `rhos-steam` |
+| 4.10 | UCM do áudio para o kernel novo; `REQUIREMENTS.md` único |
 
 ## 5. Rede que, se liberada, destrava pesquisa e builds na nuvem 🌐
 
