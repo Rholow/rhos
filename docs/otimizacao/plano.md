@@ -56,7 +56,7 @@
 | Xorg 1.20.14 (ABI 24) | Config mínima para o DSI 720p e o dock; vsync / anti-tearing | tearing, latência | P1 | ⏳ |
 | Compositor da UI | Se Wayland/EGLStream: aplicar o adaptador de modo NVDC e a correção de orientação (MithraUI); se X11: `xrandr` dock/portátil como no `dock-hotplug` | coleta `gpu`; tela cheia e na orientação certa | **P0** (erro nº 1) | ⏳ |
 | `gpu-bridge` | Só instalar se houver app/jogo armhf de 32 bits | RAM e tamanho | P2 | ⏳ |
-| `mesa-l4s` (B) | Compilar só os drivers do GM20B (nouveau, NVK, zink, swrast); acompanhar os 47 patches do L4S | `vulkaninfo`, testes de jogo | P1 (B) | ⏳ |
+| `mesa-l4s` (B) | Compilar só os drivers do GM20B (nouveau, NVK, zink, swrast); acompanhar os 47 patches do L4S | `vulkaninfo`, testes de jogo | P1 (B) | ✅ Mesa 26.2.6 + 47 patches compilada para A57 (`graphics/mesa/`), NVK carrega no A57 emulado; ❓ no aparelho |
 
 ## 5. Entrada, áudio, rede, Bluetooth
 
@@ -73,7 +73,7 @@
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
 | Waydroid | binderfs (A2 tem); start sob demanda e freezer ao sair; app direto em tela cheia sem launcher; imagem enxuta | tempo até abrir o app; RAM ociosa | P1 | ⏳ |
-| GPU do Android | P1 "modo exclusivo" com blobs NVIDIA (A2) ou P3 Mesa nouveau/NVK (B), ver `android-gpu.md`; P2 Venus (o l4s-debian tem Venus no Vulkan do L4T) | `getprop ro.hardware.egl`, FPS de app teste **a medir** | **P0** (erro nº 4) | ⏳ |
+| GPU do Android | P1 "modo exclusivo" com blobs NVIDIA (A2) ou P3 Mesa nouveau/NVK (B), ver `android-gpu.md`; P2 Venus (o l4s-debian tem Venus no Vulkan do L4T) | `getprop ro.hardware.egl`, FPS de app teste **a medir** | **P0** (erro nº 4) | 🔧 B: `rhos-waydroid-gpu` (GLES na GPU com a imagem oficial, render node do nouveau fixado); Vulkan no Android depende da Mesa NDK (pendência 2.4); A2: software explícito |
 | ATL | Só para apps leves; medir RAM contra o Waydroid | RAM e tempo de abertura | P2 | ⏳ |
 
 ## 7. Steam (erro nº 3)
@@ -86,18 +86,18 @@
 | `fex` | Compilar para A57; avaliar **thunks** (`BUILD_THUNKS`) para GL/Vulkan nativos; exige o kernel A2 | jogos de referência **a medir** | P1 | ⏳ build cruzado não feito (o FEX é compilado em máquina ARM64; fazer no CI ARM64 ou no aparelho) |
 | `proton-arm64-a57` | Recompilar nós mesmos, de forma reproduzível (mesmas flags `-march=armv8-a -mtune=cortex-a57`), com varredura de LSE no CI | 0 instruções LSE; `wineboot` rc=0 | P1 | ⏳ |
 | `dxvk-sarek` | `dxvk.conf` por jogo; cache de shaders persistente | stutter e FPS **a medir** | P1 | ⏳ |
-| **DX12 (trilha A2)** | **VKD3D-Proton 2.3.1** (Vulkan 1.1+) + DXVK-Sarek no Proton, como o Switchdeck; camadas de extensão Khronos para lacunas do ICD 1.2 | `vulkaninfo` completo (descritores UpdateAfterBind), jogos DX12 leves | P1 | 🔧 doc `docs/pesquisa/dx12.md`; coleta grava o vulkaninfo completo |
+| **DX12 (trilha A2)** | **VKD3D-Proton 2.3.1** (Vulkan 1.1+) + DXVK-Sarek no Proton, como o Switchdeck; camadas de extensão Khronos para lacunas do ICD 1.2 | `vulkaninfo` completo (descritores UpdateAfterBind), jogos DX12 leves | P1 | ✅ `rhos-proton-camadas` aplica VKD3D-Proton 2.3.1 + Sarek com SHA-256 e restauração bit a bit; ❓ jogos no aparelho |
 | `dxvk` 3 / `vkd3d-proton` 3 (B) | DX12 "completo" com NVK 1.4 | `vulkaninfo`, jogos D3D12 | P1 (B) | ⏳ |
 | **GE-Proton** (GE-Proton11-12) | Opção x86_64 via Box64 (o Switchdeck suporta); comparar com o Proton ARM64 recompilado para A57 | FPS e compatibilidade **a medir** | P2 | ⏳ |
 | Ambiente Steam/Proton/Box64 | `services/steam-runtime/rhos-steam.env`: WOW64, fsync ligado, esync desligado, Box64 `default`+BIGBLOCK 3, cache de shaders, cliente em Big Picture com CEF enxuto | RAM do cliente; stutter | P1 | ✅ arquivo; ⏳ uso pelo Runtime |
-| `steamkit2` / `depotdownloader` | Steam Services (`services/steam-services`, .NET 8 + SteamKit2 3.5.0): login por QR, sessão 0600, biblioteca com plataformas, decisão de Cloud com backup. **NativeAOT descartado** (SteamKit2/protobuf-net não são seguros para AOT); ReadyToRun no lugar | RAM e tempo de início do serviço | P1 | ✅ 10 testes; roda no A57 emulado; ❓ login real |
+| `steamkit2` / `depotdownloader` | Steam Services (`services/steam-services`, .NET 8 + SteamKit2 3.5.0): login por QR, sessão 0600, biblioteca com plataformas, decisão de Cloud com backup. **NativeAOT descartado** (SteamKit2/protobuf-net não são seguros para AOT); ReadyToRun no lugar | RAM e tempo de início do serviço | P1 | ✅ 18 testes; Cloud com envio e download (`cloud sincronizar`); ❓ login real |
 | Steam Runtime (nosso) | Escolha automática da rota: nativo ARM64 → Box64/FEX → Proton | taxa de jogos que abrem | P1 | ⏳ |
 
 ## 8. Loja
 
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| App Center (`services/app-center`, Rust) | Busca unificada Play + F-Droid + Aurora mostrando a origem de cada app; índice F-Droid v2 em cache; descarta apps só x86 e acima do SDK do contêiner | tempo de busca; RAM | P1 | ✅ 7 testes com os índices oficiais do F-Droid; ⏳ ponte Play/Aurora no Android |
+| App Center (`services/app-center`, Rust) | Busca unificada Play + F-Droid + Aurora mostrando a origem de cada app; índice F-Droid v2 em cache; descarta apps só x86 e acima do SDK do contêiner | tempo de busca; RAM | P1 | ✅ 15 testes; ponte Play/Aurora (intents `market://`) e instalação F-Droid com SHA-256 (`rhos-loja instalar`, `abrir`, `buscar-na-loja`) |
 | `aurora-store` / `fdroidclient` | Instalar só quando a fonte for usada; Aurora marcada como experimental | — | P2 | ⏳ |
 
 ## 9. Imagem, build e diagnóstico

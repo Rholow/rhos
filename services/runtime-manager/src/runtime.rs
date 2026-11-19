@@ -17,6 +17,21 @@ pub struct Config {
     pub steam_bin: String,
     /// Flags do cliente (RHOS_STEAM_FLAGS do rhos-steam.env).
     pub steam_flags: Vec<String>,
+    /// Aplicador de camadas (VKD3D 2.3.1 / DXVK-Sarek) no Proton.
+    pub proton_camadas: String,
+    /// Pasta das ferramentas de compatibilidade do Steam (compatibilitytools.d).
+    pub compat_dir: PathBuf,
+    /// Configura a GPU do Waydroid (trilha B: nouveau; principal: software) antes de subir.
+    pub waydroid_gpu: String,
+}
+
+/// Pasta de cada Proton conhecido pelo RhOS dentro de compatibilitytools.d.
+pub fn pasta_proton(nome: &str) -> Option<&'static str> {
+    match nome {
+        "arm64-a57" => Some("Proton11-ARM64-A57-v80"),
+        "ge" => Some("GE-Proton11-12"),
+        _ => None, // "experimental" é gerenciado pelo próprio Steam
+    }
 }
 
 impl Default for Config {
@@ -26,6 +41,12 @@ impl Default for Config {
             rhos_power: "/usr/libexec/rhos/rhos-power".into(),
             steam_bin: "/usr/lib/rhos/steam/steam".into(),
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
+            proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
+            waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
+            compat_dir: std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| "/root".into())
+                .join(".local/share/Steam/compatibilitytools.d"),
         }
     }
 }
@@ -53,6 +74,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID) {
             return self.android_descongelar();
         }
+        self.ok(&self.cfg.waydroid_gpu, &[])?;
         self.ok("systemctl", &["start", "waydroid-container.service"])?;
         // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
         self.ok(
@@ -129,6 +151,22 @@ impl<'a, R: Runner> Runtime<'a, R> {
         }
     }
 
+    /// Aplica no Proton escolhido a combinação de DXVK/VKD3D resolvida no plano (idempotente,
+    /// com backup dos originais feito pelo rhos-proton-camadas).
+    fn aplicar_camadas(&self, plano: &Plano) -> io::Result<()> {
+        let Some(nome) = plano.proton.as_deref().and_then(pasta_proton) else { return Ok(()) };
+        let var = |k: &str| plano.env.iter().find(|(ek, _)| ek == k).map(|(_, v)| v.as_str());
+        let vkd3d = if var("RHOS_VKD3D_VERSAO") == Some("2.3.1") { "2.3.1" } else { "original" };
+        let dxvk = if var("PROTON_DXVK_SAREK") == Some("1") { "sarek" } else { "original" };
+        let dir = self.cfg.compat_dir.join(nome);
+        let dir = dir.to_string_lossy().into_owned();
+        let mut a = vec!["aplicar", dir.as_str(), "--vkd3d", vkd3d, "--dxvk", dxvk];
+        if var("RHOS_CORRECAO_VERTICES") != Some("0") {
+            a.push("--correcao-vertices");
+        }
+        self.ok(&self.cfg.proton_camadas, &a)
+    }
+
     // ---------------- Modo jogo ----------------
 
     fn perfil_energia_atual(&self) -> String {
@@ -145,6 +183,10 @@ impl<'a, R: Runner> Runtime<'a, R> {
     pub fn jogar(&self, plano: &Plano, comando: &[String]) -> io::Result<bool> {
         if comando.is_empty() {
             return Err(erro("comando do jogo vazio"));
+        }
+        // camadas primeiro: se falharem, nada (Android, energia) foi alterado ainda
+        if plano.rota == Rota::Proton {
+            self.aplicar_camadas(plano)?;
         }
         let anterior = self.perfil_energia_atual();
         let android_estava_rodando = self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID);
@@ -204,6 +246,7 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_abrir("org.fdroid.fdroid").unwrap();
         assert!(r.has("systemctl start waydroid-container.service"));
+        assert!(r.index_of("rhos-waydroid-gpu") < r.index_of("waydroid-container"), "GPU configurada antes do contêiner");
         assert!(r.has("--slice=rhos-android.slice"));
         assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
     }
@@ -216,6 +259,7 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
+        assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
         assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n");
     }
 
@@ -243,6 +287,45 @@ mod tests {
         assert!(r.has("RHOS_VKD3D_VERSAO=2.3.1"), "ambiente resolvido vai para o jogo");
         // terminou descongelado
         assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n");
+    }
+
+    #[test]
+    fn proton_recebe_as_camadas_do_plano() {
+        let d = tmp("c1");
+        let r = FakeRunner::default();
+        let plano = resolver(&Perfil::default(), Plataforma::Windows, &Capacidades::default(), &[]);
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.compat_dir = "/c".into();
+        runtime.jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()]).unwrap();
+        assert!(r.has("rhos-proton-camadas aplicar /c/Proton11-ARM64-A57-v80 --vkd3d 2.3.1 --dxvk sarek --correcao-vertices"));
+        assert!(r.index_of("rhos-proton-camadas") < r.index_of("x.exe"), "camadas antes do jogo");
+    }
+
+    #[test]
+    fn trilha_b_usa_as_camadas_originais_do_proton() {
+        let d = tmp("c2");
+        let r = FakeRunner::default();
+        let cap = Capacidades { vulkan: (1, 4), ntsync: true, fsync: true };
+        let p = Perfil { dxvk: Some("dxvk".into()), env: [("RHOS_CORRECAO_VERTICES".to_string(), "0".to_string())].into(), ..Default::default() };
+        let plano = resolver(&p, Plataforma::Windows, &cap, &[]);
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.compat_dir = "/c".into();
+        runtime.jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()]).unwrap();
+        assert!(r.has("aplicar /c/Proton11-ARM64-A57-v80 --vkd3d original --dxvk original"));
+        assert!(!r.has("--correcao-vertices"));
+    }
+
+    #[test]
+    fn camadas_falhando_nao_abrem_o_jogo_nem_mexem_em_nada() {
+        let d = tmp("c3");
+        fs::write(d.join("power-profile"), "nintendo\n").unwrap();
+        let r = FakeRunner { fail: vec!["rhos-proton-camadas".into()], ..Default::default() };
+        let plano = resolver(&Perfil::default(), Plataforma::Windows, &Capacidades::default(), &[]);
+        slice(&d, true);
+        assert!(rt(&r, &d).jogar(&plano, &["proton".into(), "x.exe".into()]).is_err());
+        assert!(!r.has("x.exe"), "o jogo não abre");
+        assert!(!r.has("rhos-power set"), "a energia não foi mexida");
+        assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n", "o Android não ficou congelado");
     }
 
     #[test]

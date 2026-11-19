@@ -90,6 +90,11 @@ if command -v mkimage >/dev/null; then
   mkimage -A arm64 -O linux -T kernel -C gzip -a 0x80200000 -e 0x80200000 -n "RhOS-$KVER" -d "$OUT/Image.gz" "$OUT/uImage" >/dev/null
 fi
 make -s modules_install INSTALL_MOD_PATH="$OUT/mods" INSTALL_MOD_STRIP=1 tegra-dtstree="../hardware/nvidia"
+# firmware que vem na árvore do 4.9 (como no CI do L4S): BT BCM4356A3.hcd e Wi-Fi brcmfmac4356A3-pcie.bin
+make -s firmware_install INSTALL_MOD_PATH="$OUT/mods" INSTALL_FW_PATH="$OUT/mods/lib/firmware" tegra-dtstree="../hardware/nvidia"
+for fw in brcm/BCM4356A3.hcd brcm/brcmfmac4356A3-pcie.bin; do
+  [ -f "$OUT/mods/lib/firmware/$fw" ] || { echo "firmware ausente: $fw (sem Bluetooth/Wi-Fi)" >&2; exit 1; }
+done
 tar -C "$OUT/mods" --owner=0 --group=0 -czf "$OUT/modules-$KVER.tar.gz" . && rm -rf "$OUT/mods"
 ( cd "$OUT" && arq=(Image "modules-$KVER.tar.gz" dtb/*.dtb); [ -e uImage ] && arq+=(uImage); sha256sum "${arq[@]}" > SHA256SUMS )
 log "pronto: $OUT (kernel $KVER)"

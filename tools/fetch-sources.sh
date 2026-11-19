@@ -64,6 +64,10 @@ while IFS='|' read -r id tr ty url ref cm; do
     echo "[proprietário] $id: não baixado. Origem: $url (ref $ref)"
     continue
   fi
+  if [ "$ty" = "release" ]; then
+    echo "[release] $id: binário redistribuível com hash ($cm); baixado pelo componente que o usa. Origem: $url"
+    continue
+  fi
   if [ "$LIST" = 1 ]; then echo "$id [$tr] $url @ $ref ($cm)"; continue; fi
 
   dir="$DEST/$id"

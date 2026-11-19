@@ -9,7 +9,14 @@ type Loc = BTreeMap<String, String>;
 #[derive(Deserialize)]
 struct Indice {
     #[serde(default)]
+    repo: Option<Repo>,
+    #[serde(default)]
     packages: BTreeMap<String, Pacote>,
+}
+
+#[derive(Deserialize)]
+struct Repo {
+    address: String,
 }
 
 #[derive(Deserialize)]
@@ -31,6 +38,15 @@ struct Metadados {
 #[derive(Deserialize)]
 struct Versao {
     manifest: Manifesto,
+    file: Option<Arquivo>,
+}
+
+#[derive(Deserialize)]
+struct Arquivo {
+    name: String,
+    sha256: String,
+    #[serde(default)]
+    size: u64,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +75,15 @@ pub struct App {
     pub categorias: Vec<String>,
     pub versao: Option<String>,
     pub versao_codigo: u64,
+    /// De onde baixar o APK (só F-Droid): URL completa, SHA-256 e tamanho do índice.
+    pub apk: Option<Apk>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Apk {
+    pub url: String,
+    pub sha256: String,
+    pub tamanho: u64,
 }
 
 /// ABIs que o Android do RhOS (Waydroid ARM64 no Tegra X1) executa.
@@ -81,6 +106,7 @@ pub fn localizado(m: &Loc) -> String {
 /// (sem código nativo, ou com arm64-v8a/armeabi-v7a) e no Android do contêiner (`sdk_android`).
 pub fn ler(json: &str, sdk_android: u32) -> Result<Vec<App>, String> {
     let idx: Indice = serde_json::from_str(json).map_err(|e| format!("índice F-Droid inválido: {e}"))?;
+    let endereco = idx.repo.as_ref().map(|r| r.address.trim_end_matches('/').to_string());
     let mut out = Vec::new();
     for (id, p) in idx.packages {
         let melhor = p
@@ -98,6 +124,18 @@ pub fn ler(json: &str, sdk_android: u32) -> Result<Vec<App>, String> {
             categorias: p.metadata.categories.clone(),
             versao: v.manifest.version_name.clone(),
             versao_codigo: v.manifest.version_code,
+            apk: match (&endereco, &v.file) {
+                // só https, hash de 64 hex e caminho sem ".." (o índice vem da rede)
+                (Some(base), Some(f))
+                    if base.starts_with("https://")
+                        && f.sha256.len() == 64
+                        && f.sha256.chars().all(|c| c.is_ascii_hexdigit())
+                        && !f.name.contains("..") =>
+                {
+                    Some(Apk { url: format!("{base}{}", f.name), sha256: f.sha256.to_lowercase(), tamanho: f.size })
+                }
+                _ => None,
+            },
             id,
         });
     }
