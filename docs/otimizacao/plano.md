@@ -1,6 +1,6 @@
 # Plano de otimização e melhoria: TODOS os componentes do RhOS
 
-> Base: ADR 0001 (Fedora 44 bootc) e ADR 0002 (kernel L4S 4.9, com linux-nx como experimental).
+> Base: ADR 0001 (Fedora 44 bootc), ADR 0002 (kernel L4S 4.9, com linux-nx como experimental) e ADR 0003 (OC seguro).
 > Cada linha é **uma mudança pequena, numa branch própria, com rollback**. Nenhum ganho é declarado sem medição de antes e depois no Switch OLED (`docs/benchmarks/`). Até lá, o efeito é **a medir**.
 > Prioridade: **P0** cumpre as regras do projeto ou bloqueia algo · **P1** alto impacto em RAM, bateria, desempenho ou erros conhecidos · **P2** refinamento.
 > Status: ✅ feito (código no repositório e testado fora do aparelho) · 🔧 em andamento · ⏳ planejado.
@@ -10,9 +10,10 @@
 
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| `rhos-power` (nosso) | Perfis Economia / Equilibrado / Desempenho com **tetos de fábrica como trava rígida** (CPU 1020, GPU 460,8/768); troca automática de teto pelo dock (`/sys/class/switch/dp/state`); força `tegra_cpufreq/overclock=0` | `rhos-power status`; `power/*.txt` da coleta | **P0** | ✅ 14 testes com sysfs simulado (`tools/tests/test-rhos-power.sh`) |
+| `rhos-power` (nosso) | 4 perfis (Economia · **Nintendo**, o padrão · Equilibrado · Desempenho). Acima da fábrica, só o teto **validado no aparelho**, com teto absoluto no código (CPU 1581/1963, GPU 537,6/844,8, RAM 2133 MHz). Troca de teto pelo dock; `tegra_cpufreq/overclock=0`; travas térmica e de bateria (`rhos-power guard`) | `rhos-power status`; `power/*.txt` da coleta | **P0** | ✅ 32 testes com sysfs simulado |
+| `oc-validate.sh` (nosso) | Validação de OC seguro degrau por degrau (stress-ng, glmark2, memtester), com margem de 1 degrau, aborto térmico e registro de degrau travado | relatório em `/var/lib/rhos/oc-validacao/` | **P0** | ✅ 11 testes com estresse simulado |
 | `nvpmodel` do BSP/L4S | **Mascarar.** O perfil padrão do L4S no Mariko ("Console": CPU 1963 / GPU 844,8 MHz) está acima da fábrica (lido em `nvpmodel_t210b01.conf`) | `nvpmodel -q` deve falhar ou ficar inativo; `cpufreq` ≤ 1020 | **P0** | ⏳ na imagem |
-| EMC (RAM) | Garantir ≤ 1600 MHz. Na trilha B, remover a OPP de 2133 MHz do DT | `power/emc.txt` | **P0** | 🔧 o `rhos-power` alerta; o limite ativo depende do caminho no 4.9 (a confirmar) |
+| EMC (RAM) | OC de RAM só com validação (`oc-validate.sh emc` + memtester). Antes, a coleta precisa achar o controle de EMC no 4.9 (`EMC_CAP_FILE`) | `power/emc.txt` | P1 | 🔧 código pronto; falta o caminho no aparelho |
 | Governor | `schedutil` para CPU (já é o padrão no L4S e no linux-nx); avaliar `wmark_active` / `pod_scaling` para a GPU | consumo da bateria em repouso e em jogo | P1 | ⏳ |
 | Ventoinha / térmico | Curva própria dentro dos limites; ler as trips do DT | `thermal_zone*/temp`, ruído, throttling | P1 | ⏳ |
 | GPU railgating | Conferir `/sys/devices/gpu.0/power/control=auto` e o atraso de railgate em repouso | consumo em repouso | P1 | ⏳ |
@@ -31,14 +32,20 @@
 | `l4t-initramfs` | Compressão e conteúdo mínimos para o boot | tempo até a interface | P1 | ⏳ |
 | `switch-uboot` | `bootdelay=0`, só o necessário para ler o ext4 do ostree | tempo até a interface | P2 | ⏳ |
 
-## 3. Memória (4 GB)
+## 3. Memória (4 GB) e OOM
 
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| zram | Tamanho e algoritmo por medição. O L4S usa `vm.swappiness=100`, `watermark_scale_factor=125`, `page-cluster=0` e writeback periódico (lido em `switch-l4t-configs`) | `zramctl`, `/proc/pressure/memory`, travadas | P1 | ⏳ |
-| MGLRU | Garantir `/sys/kernel/mm/lru_gen/enabled` ativo no boot | `lru_gen`, refaults | P1 | ⏳ |
-| OOM | `systemd-oomd` (com PSI) ou earlyoom (o L4S usa `switch-earlyoom`): prioridades jogo > UI > Android ocioso | testes de pressão | P1 | ⏳ |
-| Runtime Manager (nosso, Rust) | Iniciar Android e Steam sob demanda; **congelar com cgroup freezer v2** (backport presente no L4S 4.9) ao sair; encerrar depois de N minutos | RAM em repouso com e sem Android | P1 | ⏳ |
+| `rhos-memory` (nosso) | Dois modos comparáveis: **zram (lz4, do tamanho da RAM) + swapfile de transbordo** ou **zswap (lz4/zbud) + swapfile**; nunca os dois comprimindo ao mesmo tempo | `zramctl`, `/proc/swaps`, travadas, RAM livre | P1 | ✅ 18 testes com sysfs simulado |
+| Swapfile | `/var/swap/rhos.swap`, **automático até 8 GiB** (sempre deixando 5 GiB livres no cartão); prioridade 10 no modo zram, 100 no modo zswap. ⚠️ desgaste do microSD | uso do swap no cartão | P1 | ✅ |
+| zswap | lz4 + zbud, `max_pool_percent=25`; z3fold no fragmento do kernel | comparação com o zram | P1 | ✅ (modo opcional) |
+| Swappiness | 100 no modo zram (o 4.9 aceita no máximo 100), 60 no zswap; `page-cluster` 0/3; `watermark_scale_factor=125` (o mesmo do L4S) | PSI/travadas | P1 | ✅ |
+| Transparent HugePages | `madvise` (enabled e defrag): só para quem pede (JITs do Box64/FEX), sem inflar a RAM do resto | RAM e desempenho em jogo | P1 | ✅ |
+| MGLRU | ligado + `min_ttl_ms=1000` (anti-thrashing; backport do L4S) | refaults | P1 | ✅ |
+| systemd-oomd | Config + slices (`rhos-jogo`, `rhos-ui`, `rhos-android`). **Exige PSI**, que o L4S 4.9 não tem: ativado automaticamente quando houver | — | P1 | ✅ config; ⏳ backport de PSI |
+| earlyoom | Fallback sem PSI: mata primeiro Android e navegador da Steam, nunca a UI e o áudio | testes de pressão | P1 | ✅ |
+| Escrita suja | `dirty_background_bytes=16M`, `dirty_bytes=64M`: menos travadas ao gravar no microSD | latência de E/S | P1 | ✅ |
+| Runtime Manager (nosso, Rust) | Android e Steam sob demanda; freezer do cgroup v2 ao sair; usa as slices | RAM em repouso com e sem Android | P1 | ⏳ |
 
 ## 4. Gráficos e tela (erro nº 1)
 
@@ -98,9 +105,27 @@
 | `collect-logs.sh` | Coleta só de leitura das 7 áreas, sem credenciais | roda no aparelho | **P0** | ✅ testado fora do aparelho |
 | `l4s-pipeline` / `jet-factory` / `switch-bootc` | Só referência: o build do RhOS é próprio | — | — | referência |
 
+## 10. Desempenho e melhorias gerais
+
+| Item | Otimização / melhoria | Como medir | Prioridade | Status |
+|---|---|---|---|---|
+| E/S do microSD | `deadline`/`mq-deadline` + `read_ahead_kb=512`; zram sem readahead (`system/perf/60-rhos-io.rules`) | tempo de carregamento de jogo; `iostat` | P1 | ✅ |
+| Rede | `fq_codel`, `tcp_fastopen`, BBR (`system/perf/60-rhos-rede.conf` + `kernel/rhos.config`) | velocidade de download da Steam | P1 | ✅ sysctl; ⏳ kernel |
+| Logs | journald com limite de 64 MiB, compressão e sync a cada 5 min | escrita no cartão | P2 | ✅ |
+| Prioridade de CPU/E/S | slices `rhos-jogo` (800) > `rhos-ui` (400) > `rhos-android` (100) | FPS e travadas com Android em segundo plano | P1 | ✅ units; ⏳ Runtime Manager |
+| PSI no kernel | Backport do PSI (base: o do kernel LineageOS 4.9) para ativar o systemd-oomd e medir pressão | `/proc/pressure/*` | P1 | ⏳ |
+| Modo jogo | Ao abrir um jogo: perfil Desempenho (se validado), slice `rhos-jogo` e congelamento do Android | FPS **a medir** | P1 | ⏳ |
+| Cache de shaders | Cache persistente em `/var` para DXVK, Mesa e driver NVIDIA (`__GL_SHADER_DISK_CACHE`) | stutter na 2ª execução | P1 | ⏳ |
+| Builds próprios | Nossos binários com `-mcpu=cortex-a57`, LTO; Box64 `TEGRAX1`; FEX para A57 | benchmarks por componente | P1 | ⏳ |
+| ext4 do cartão | `noatime`/`lazytime`; `fstrim.timer` semanal | escrita e longevidade do cartão | P2 | ⏳ |
+| Boot | `systemd-analyze critical-chain`; mascarar o que o RhOS não usa (PackageKit, ModemManager, abrt, cups etc.) | tempo até a interface | P1 | ⏳ |
+| Timers em segundo plano | Atualizações e makecache só na tomada | consumo e travadas | P2 | ⏳ |
+| Ociosidade da CPU | Conferir se os estados de cpuidle profundos estão ativos | consumo em repouso | P2 | ⏳ |
+| Tela | vsync e anti-tearing; jogo em tela cheia sem composição | tearing e latência | P1 | ⏳ |
+
 ## Ordem de execução proposta
 
 1. **P0 de diagnóstico:** você roda o `collect-logs.sh` no RhOS 2.5.0 atual e me devolve o `.tar.gz`. Isso confirma ou derruba as hipóteses dos 4 erros.
-2. **P0 de regras:** `rhos-power` + mascarar o `nvpmodel` (sem overclock), na imagem nova.
+2. **P0 de energia:** `rhos-power` + mascarar o `nvpmodel` do L4S (perfis fora das travas) + `oc-validate.sh` para liberar o OC seguro do seu chip.
 3. **Kernel A2 + BSP casados** (erros nº 1 e nº 2) → primeira imagem RhOS bootc numa entrada Hekate separada.
 4. **Steam** (cliente fixado, Box64 TEGRAX1, Proton A57) → **Android** (GPU) → **Memória/Runtime Manager** → resto do P1 → P2.
