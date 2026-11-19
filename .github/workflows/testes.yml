@@ -40,6 +40,7 @@ jobs:
           tools/tests/test-waydroid-imagem.sh
           tools/tests/test-io-escalonador.sh
           tools/tests/test-steam-cliente.sh
+          tools/tests/test-importar-legado.sh
       - name: manifesto e THIRD_PARTY.md em dia
         run: |
           tools/fetch-sources.sh --list > /dev/null
