@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\RhOS.SteamServices\RhOS.SteamServices.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>rhos-steam</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- NativeAOT foi testado e DESCARTADO: SteamKit2 e protobuf-net usam reflexão e o compilador
+         AOT avisa (IL2104/IL3053) que podem quebrar em tempo de execução. Usamos ReadyToRun:
+         código ARM64 pré-compilado (início rápido) sobre o runtime .NET 8 do Fedora (dotnet-runtime-8.0). -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <SelfContained>false</SelfContained>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

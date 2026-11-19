@@ -41,7 +41,7 @@ Componentes marcados como proprietários nunca entram no Git; são baixados no b
 | dxvk-sarek | steam | A2 | git | Zlib | D3D8-11 → Vulkan 1.1/1.2 (compatível com o driver NVIDIA L4T) | https://github.com/pythonlover02/DXVK-Sarek.git | `0c0e8f6f62c7` (v1.14.1) |
 | dxvk | steam | B | git | Zlib | D3D8-11 → Vulkan 1.4 (só se o NVK no GM20B cumprir os requisitos) | https://github.com/doitsujin/dxvk.git | `b1a1c99ab52b` (v3.1.1) |
 | vkd3d-proton | steam | B | git | LGPL-2.1-or-later | D3D12 → Vulkan 1.3 (impossível com Vulkan 1.2; só na trilha B) | https://github.com/HansKristian-Work/vkd3d-proton.git | `4522cc1a8b13` (v3.1) |
-| steamkit2 | steam | both | git | LGPL-2.1-only | base dos RhOS Steam Services (login, biblioteca, Cloud, conquistas) | https://github.com/SteamRE/SteamKit.git | `7c6e2f0309aa` (master) |
+| steamkit2 | steam | both | git | LGPL-2.1-only | base dos RhOS Steam Services (login, biblioteca, Cloud, conquistas); usado via NuGet SteamKit2 3.5.0 (services/steam-services) | https://github.com/SteamRE/SteamKit.git | `7c6e2f0309aa` (master) |
 | depotdownloader | steam | both | git | GPL-2.0-only | downloads de depots/manifestos (estudo e possível uso) | https://github.com/SteamRE/DepotDownloader.git | `c553ef4d60c0` (DepotDownloader_3.4.0) |
 | gamenative | steam | ref | git | GPL-3.0-only | só referência de arquitetura (Steam Services + runtime) | https://github.com/utkarshdalal/GameNative.git | `7e69209ae951` (master) |
 | steam-arm | steam | ref | git | MIT | referência do fallback "cliente x86 via FEX" em ARMv8.0 | https://github.com/Scrumpper/Steam-ARM.git | `85cddd1757b6` (steam-arm-v3.1) |

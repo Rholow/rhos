@@ -421,7 +421,7 @@
   ref: master
   commit: 7c6e2f0309aa2d33c0769d18cf799450c0d02f91
   license: LGPL-2.1-only
-  role: base dos RhOS Steam Services (login, biblioteca, Cloud, conquistas)
+  role: base dos RhOS Steam Services (login, biblioteca, Cloud, conquistas); usado via NuGet SteamKit2 3.5.0 (services/steam-services)
   status: candidato
 
 - id: depotdownloader

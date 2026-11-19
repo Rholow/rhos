@@ -1,0 +1,93 @@
+# RhOS: testes automáticos a cada push e pull request.
+# Nada aqui toca no aparelho: são os testes com sysfs simulado, os serviços (Rust/.NET),
+# a emulação de Cortex-A57 (qemu) e a checagem do manifesto/licenças.
+name: testes
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"   # semanal: inclui os testes pesados (Box64 e kernel)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: scripts do sistema (sysfs simulado)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: sintaxe e shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          for f in system/power/rhos-power system/memory/rhos-memory tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh; do bash -n "$f"; done
+          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh
+      - name: rhos-power, oc-validate, rhos-memory
+        run: |
+          tools/tests/test-rhos-power.sh
+          tools/tests/test-oc-validate.sh
+          tools/tests/test-rhos-memory.sh
+      - name: manifesto e THIRD_PARTY.md em dia
+        run: |
+          tools/fetch-sources.sh --list > /dev/null
+          tools/gen-third-party.sh > /tmp/tp.md
+          diff -u THIRD_PARTY.md /tmp/tp.md
+
+  rust:
+    name: rhos-runtime e rhos-loja
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain e alvo aarch64
+        run: |
+          rustup target add aarch64-unknown-linux-gnu
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-aarch64-linux-gnu qemu-user
+      - name: testes
+        run: |
+          (cd services/runtime-manager && cargo test --release && cargo clippy --release --all-targets -- -D warnings)
+          (cd services/app-center && cargo test --release && cargo clippy --release --all-targets -- -D warnings)
+      - name: binários para o Switch rodando num Cortex-A57 emulado
+        run: |
+          (cd services/runtime-manager && cargo build --release --target aarch64-unknown-linux-gnu)
+          (cd services/app-center && cargo build --release --target aarch64-unknown-linux-gnu)
+          Q="qemu-aarch64 -cpu cortex-a57 -L /usr/aarch64-linux-gnu"
+          $Q services/runtime-manager/target/aarch64-unknown-linux-gnu/release/rhos-runtime jogo resolver teste windows
+          $Q services/app-center/target/aarch64-unknown-linux-gnu/release/rhos-loja buscar droid --fdroid services/app-center/tests/fixtures/index-mid-v2.json
+
+  dotnet:
+    name: rhos-steam (.NET 8 + SteamKit2)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test services/steam-services -c Release
+      - run: dotnet publish services/steam-services/src/RhOS.SteamServices.Cli -c Release -r linux-arm64 -o out/rhos-steam
+
+  a57:
+    name: LSE-Emu no Cortex-A57 emulado
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-aarch64-linux-gnu qemu-user
+      - run: tools/tests/test-lse-emu.sh
+
+  pesados:
+    name: Box64 (TEGRAX1) e kernel RhOS (semanal)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: ferramentas
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu g++-aarch64-linux-gnu qemu-user cmake ninja-build \
+            bc bison flex libssl-dev libelf-dev u-boot-tools device-tree-compiler
+      - name: Box64 TEGRAX1 rodando x86_64 num Cortex-A57 emulado
+        run: RHOS_TESTE_PESADO=1 tools/tests/test-box64.sh
+      - name: kernel RhOS (L4S 4.9 + PSI)
+        run: JOBS=$(nproc) kernel/build.sh

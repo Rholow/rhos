@@ -8,7 +8,7 @@ export RHOS_SYSFS="$T/fs" RHOS_ETC="$T/etc"
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }
 mk() {
-  rm -rf "$T/fs" "$T/etc"; mkdir -p "$T/etc"; printf 'SWAPFILE_MB=16\nSWAPFILE_FOLGA_MB=0\n' > "$T/etc/memoria.conf"
+  rm -rf "${T:?}/fs" "${T:?}/etc"; mkdir -p "$T/etc"; printf 'SWAPFILE_MB=16\nSWAPFILE_FOLGA_MB=0\n' > "$T/etc/memoria.conf"
   for f in proc/sys/vm/swappiness proc/sys/vm/page-cluster proc/sys/vm/watermark_scale_factor proc/sys/vm/dirty_bytes proc/sys/vm/dirty_background_bytes \
            sys/kernel/mm/transparent_hugepage/enabled sys/kernel/mm/transparent_hugepage/defrag sys/kernel/mm/lru_gen/enabled sys/kernel/mm/lru_gen/min_ttl_ms \
            sys/module/zswap/parameters/enabled sys/module/zswap/parameters/compressor sys/module/zswap/parameters/zpool sys/module/zswap/parameters/max_pool_percent; do

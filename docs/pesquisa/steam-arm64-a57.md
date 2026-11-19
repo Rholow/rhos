@@ -61,7 +61,8 @@ O README do proton-arm64-a57 diz que o FEX completo exige: **emulação de MRS e
 Ordem de preferência para **o cliente Steam**, que só sobe quando necessário (regra da Fase 4):
 
 1. **Cliente ARM64 fixado em `1776387948` + atualização bloqueada**, baixado da CDN da Valve por script com hash verificado. Nunca vai para o Git (regra nº 4).
-2. **Cliente ARM64 atual + LSE-Emu (`LSE_EMU=1 LSE_EMU_PATCH=1`), aplicado só ao processo do Steam**, nunca em `/etc/ld.so.preload` global. Fica como fallback quando a Valve exigir uma versão mínima.
+2. **Cliente ARM64 atual + LSE-Emu (`LSE_EMU=1`, modo trap), aplicado só ao processo do Steam**, nunca em `/etc/ld.so.preload` global. Fica como fallback quando a Valve exigir uma versão mínima.
+   - ✅ **Testado em 2026-11-19 num Cortex-A57 emulado (qemu)** com um estresse de atômicos LSE em 4 threads (`tools/tests/lse-emu/`). **Modo trap: 20/20 corretos. Modo patch (`LSE_EMU_PATCH=1`): 10/20 quebraram com SIGSEGV** (com 1 thread, 20/20). Não dá para separar bug do LSE-Emu de artefato do qemu sem o aparelho. Por isso o RhOS usa **trap por padrão** e o patch só por jogo, depois do teste 0002 no Switch.
 3. **Cliente x86 via FEX** (estilo Steam-ARM). É o último recurso, por custar CPU e RAM ❓.
 
 Para **jogos**: port nativo ARM64 → Linux x86 via Box64/FEX → Windows via **Proton 11 ARM64 recompilado para A57** (Azkali) + **DXVK-Sarek**. Isso exige o kernel A2 ou B.

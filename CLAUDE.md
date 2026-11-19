@@ -30,6 +30,12 @@ kernel/rhos.config         fragmento de config sobre o defconfig do L4S 4.9
 kernel/patches/psi/        backport de PSI (13 patches) para o L4S 4.9 (compila; ver kernel/README.md)
 kernel/build.sh            build reproduzível do kernel RhOS (árvore mesclada fixada por commit)
 services/steam-runtime/    ambiente Proton/Box64/Steam do RhOS (rhos-steam.env)
+services/runtime-manager/  rhos-runtime (Rust): Android/Steam sob demanda, freezer, modo jogo, perfil por jogo
+services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora
+services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud
+tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1)
+tools/device/              testes para rodar NO SWITCH (ex.: teste 0002 do LSE-Emu)
+.github/workflows/         CI: todos os testes a cada commit
 tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
 tools/fetch-sources.sh     baixa as fontes do manifesto em sources/ (ignorado pelo Git) e confere os commits
 tools/collect-logs.sh      coleta de diagnóstico SÓ LEITURA no aparelho -> rhos/logs/ no cartão
@@ -41,7 +47,7 @@ docs/testes/               roteiros de teste para rodar no Switch
 docs/benchmarks/           medições antes/depois (só dados medidos)
 ```
 
-Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `services/` (runtime-manager, app-center, steam-services, steam-runtime), `android/`, `ui/` (código atual do RhOS, a ser trazido pela sessão local).
+Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `android/` (ponte Play/Aurora), `ui/` (código atual do RhOS, a ser trazido pela sessão local).
 
 ## Comandos
 
@@ -49,7 +55,10 @@ Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `services
 tools/fetch-sources.sh --list            # lista as fontes
 tools/fetch-sources.sh --track A2        # baixa a trilha principal (+ comuns)
 tools/fetch-sources.sh --only box64      # uma fonte
-for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado)
+for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado, A57 emulado)
+(cd services/runtime-manager && cargo test --release)
+(cd services/app-center && cargo test --release)
+dotnet test services/steam-services -c Release
 tools/gen-third-party.sh > THIRD_PARTY.md
 kernel/build.sh                          # compila o kernel RhOS (cruzado, GCC aarch64)
 sudo tools/collect-logs.sh               # NO SWITCH: coleta só leitura

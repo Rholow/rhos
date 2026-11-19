@@ -91,5 +91,5 @@ if command -v mkimage >/dev/null; then
 fi
 make -s modules_install INSTALL_MOD_PATH="$OUT/mods" INSTALL_MOD_STRIP=1 tegra-dtstree="../hardware/nvidia"
 tar -C "$OUT/mods" --owner=0 --group=0 -czf "$OUT/modules-$KVER.tar.gz" . && rm -rf "$OUT/mods"
-( cd "$OUT" && sha256sum Image $(ls uImage 2>/dev/null) "modules-$KVER.tar.gz" dtb/*.dtb > SHA256SUMS )
+( cd "$OUT" && arq=(Image "modules-$KVER.tar.gz" dtb/*.dtb); [ -e uImage ] && arq+=(uImage); sha256sum "${arq[@]}" > SHA256SUMS )
 log "pronto: $OUT (kernel $KVER)"
