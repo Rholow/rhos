@@ -160,7 +160,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 |---|---|---|---|---|---|
 | P0.1 | Junção: trazer o RhOS 2.5.0 do PC para `legado/` | a interface e o que já funciona estão só no PC | 🖥️ | — | 1.1 |
 | P0.2 | **Decisão:** compositor da interface console (na B, o natural é Wayland com GBM) | define como a UI, o Android e os jogos dividem a tela | 👤 | P0.1 | 1.3 |
-| P0.3 | **Decisão:** imagem Android (LineageOS do Waydroid × AOSP) | define a base do Android e da Play Store | 👤 | — | 1.4 |
+| P0.3 | ✅ **Decidido (ADR 0005):** LineageOS 20 GAPPS do Waydroid, instalada e fixada com hash (`rhos-waydroid-imagem`) | define a base do Android e da Play Store | ☁️ feito; 🎮 baixar no aparelho | — | 1.4, 3.14 |
 | P0.4 | ✅ **Firmware de Bluetooth e Wi-Fi da B**, com hash (`firmware/rhos-firmware-b.sh`) | sem ele a B não tem rede nem controle por Bluetooth | ☁️ feito; 🎮 conferir | — | 4.6, 3.11 |
 | P0.5 | ✅ Firmware da GPU `nvidia/gm20b` (e USB, VIC, NVDEC) no mesmo script | o nouveau não sobe sem ele | ☁️ feito; a imagem (P0.8) só chama o script | — | 3.4 |
 | P0.6 | ✅ Detectar o Vulkan do NVK no boot (`rhos-plataforma`) + ligar o NVK no Tegra (`NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`) + DXVK do Proton na B | sem isso a B ficava sem Vulkan e com as camadas DX da A | ☁️ feito; 🎮 conferir | — | 4.7, 3.12 |
@@ -180,7 +180,7 @@ A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 | P1.6 | Waydroid: app em tela cheia, sem launcher, voltando para a Biblioteca | "APK nativo" no estilo console | ☁️ + 🖥️ | P0.2 | 4.9 |
 | P1.7 | Joy-Con e toque como controle dentro do Android | jogos Android jogáveis | ☁️ | — | 4.9 |
 | P1.8 | **Mesa para o Android (NDK)**: Vulkan acelerado no Android | jogos Android que usam Vulkan | 🖥️ | — | 2.4 |
-| P1.9 | Registro do aparelho no Google (exigido pelo Waydroid com Play Store) | login "1 vez" na Play Store sem bloqueio | 👤 + 🎮 | P0.3 | — |
+| P1.9 | Registro do aparelho no Google (exigido pelo Waydroid com Play Store): `rhos-waydroid-imagem android-id` já mostra o ID; falta a tela na interface | login "1 vez" na Play Store sem bloqueio | 👤 + 🎮 | P0.3 | 3.14 |
 | P1.10 | **Vídeo V0:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android | YouTube funcionando já, em software | ☁️ | — | 4.11 |
 | P1.11 | **Decisão:** codecs H.264/HEVC (FFmpeg próprio ou RPM Fusion) | o Fedora tira esses codecs; sem eles, só VP9 | 👤 | — | — |
 | P1.12 | **Vídeo V1:** patch do DT ligando o NVDEC + porte do FFmpeg nvtegra para a UAPI do TegraDRM | vídeo por hardware (H.264, HEVC, VP9) | ☁️ | P1.11 | 4.11 |

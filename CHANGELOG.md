@@ -48,6 +48,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `system/platform/rhos-plataforma`: detecta no boot a trilha, a versão de Vulkan da GPU real e o ntsync (`/run/rhos/plataforma.toml`); `90-rhos-nvk.conf` liga o NVK no Tegra.
 - `system/audio/`: UCM do áudio da trilha B (alto-falante, fone, microfone do fone) e regra do WirePlumber; `tools/audio/verificar-ucm.sh` confere cada controle no código do kernel.
 - `kernel/patches/nx/0001`: liga o HDA (som na TV no dock) e a detecção de fone no DT do OLED.
+- ADR 0005 e `android/waydroid/rhos-waydroid-imagem`: LineageOS 20 GAPPS do Waydroid, conferida pelo SHA-256 do canal, fixada e com rollback; `android-id` para o registro no Google.
 
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
