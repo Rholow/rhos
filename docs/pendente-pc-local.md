@@ -70,10 +70,17 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 
 ## Como juntar o projeto do PC com este repositório
 
+No seu PC (Linux, macOS ou Windows com WSL/Git Bash), na ordem:
+
 ```bash
-git clone https://github.com/Rholow/rhos rhos-repo
-cd rhos-repo && git checkout -b importa/rhos-2.5.0
-rsync -a --exclude='*.img' --exclude='*.apk' --exclude='logs/' /caminho/do/RhOS/ legado/
-git add -n .          # conferir: nada de senha, token, imagem Android, APK, firmware ou blob
-git add . && git commit -m "importa RhOS 2.5.0 (legado)" && git push -u origin importa/rhos-2.5.0
+git clone https://github.com/Rholow/rhos rhos-repo && cd rhos-repo
+git checkout cloud/importar-legado
+tools/importar-legado.sh /caminho/do/RhOS-2.5.0 --conversa /caminho/conversa-chatgpt.md
+git show --stat HEAD | head -50
+git push -u origin importa/rhos-2.5.0
 ```
+
+- O script copia para `legado/` **sem** imagens, APKs, firmwares, builds, logs e arquivos de credencial.
+- Ele **para** se achar senha ou token em texto, chave privada, binário ELF/Windows, APK disfarçado, imagem Android, arquivo maior que 20 MB ou e-mail nas conversas. Revise, apague o que não pode subir e faça o commit.
+- `--conversa` (pode repetir) traz conversas exportadas (ChatGPT, Claude do PC...) para `legado/conversas/`, para a sessão da nuvem aproveitar o que foi decidido lá.
+- O push é sempre seu. Depois dele, a sessão da nuvem faz a pendência 1.2: distribui o `legado/` em `ui/`, `system/` e `android/` sem quebrar o que existe.

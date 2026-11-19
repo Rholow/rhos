@@ -55,6 +55,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `rhos-proton-camadas baixar-ge`: GE-Proton 11-12 com o SHA-512 do projeto.
 - `system/perf/rhos-io-escalonador`: BFQ no microSD na trilha B.
 - `REQUIREMENTS.md`: matriz única de requisitos (Fase 1).
+- `tools/importar-legado.sh`: junta o RhOS 2.5.0 do PC (e conversas exportadas) em `legado/`, parando se achar credencial, binário proprietário ou dado pessoal.
 
 ### Mudado
 - Memória na trilha B: swappiness 150 com zram, THP `defer+madvise`, zswap com zsmalloc.
