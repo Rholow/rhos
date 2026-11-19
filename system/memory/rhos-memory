@@ -158,4 +158,4 @@ status() {
   return 0
 }
 
-case "${1:-status}" in apply) apply ;; status) status ;; *) sed -n '2,20p' "$0"; exit 2 ;; esac
+case "${1:-status}" in apply) apply ;; status) status ;; *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;; esac

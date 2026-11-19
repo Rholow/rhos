@@ -266,6 +266,6 @@ case "${1:-status}" in
   set)    valid_profile "${2:-}" || { log "uso: rhos-power set economia|nintendo|equilibrado|desempenho"; exit 2; }
           apply "$2" ;;
   guard)  if [ "${2:-}" = --once ]; then guard_once; else while :; do guard_once; sleep 2; done; fi ;;
-  -h|--help) sed -n '2,26p' "$0" ;;
+  -h|--help) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0" ;;
   *) log "comando desconhecido: $1"; exit 2 ;;
 esac

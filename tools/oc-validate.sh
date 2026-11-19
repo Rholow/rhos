@@ -44,7 +44,7 @@ OUTDIR="$STATE_DIR/oc-validacao"; mkdir -p "$OUTDIR" "$RUN" "$ETC"
 REL="$OUTDIR/$(date +%Y%m%d-%H%M%S)-$DOM.log"
 say() { echo "oc-validate: $*" | tee -a "$REL" >&2; }
 
-case "$DOM" in cpu|gpu|emc) ;; *) sed -n '2,24p' "$0"; exit 2 ;; esac
+case "$DOM" in cpu|gpu|emc) ;; *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;; esac
 [ -e "$LOCK" ] && { say "outra validação já está rodando ($LOCK)"; exit 1; }
 
 docked() { # 4.9: classe switch "dp" · linux-nx: conector DRM DP-*
