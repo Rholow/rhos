@@ -71,3 +71,12 @@ A imagem padrão do Waydroid **é** LineageOS (Android 13). Se o RhOS não deve 
 - 🟡 Wiki do Switchroot (Android 14/15): https://wiki.switchroot.org/wiki/android/android-14-15
 - 🟡 Documentação do Waydroid (software rendering): https://docs.waydro.id/faq/get-waydroid-to-work-through-a-vm
 - 🟡 Projetos Waydroid + NVIDIA de desktop: https://github.com/quinovax/waydroid-nvidia, https://github.com/Shiro836/waydroid-nvidia/issues/16
+
+## 8. Atualização (2026-11-19): o que já foi feito para o P3 (trilha B)
+
+- ✅ A imagem oficial do Waydroid (lineage-20) **já traz** o gallium nouveau e o gralloc `minigbm_gbm_mesa`: o OpenGL ES na GPU não precisa de imagem própria.
+- ✅ Ela **não** traz o NVK (a Mesa mais nova do Waydroid é a 25.3.2, sem NVK no Android).
+- ✅ Armadilha encontrada no Waydroid 1.6.3 (`tools/helpers/gpu.py`): ele pega o **primeiro** render node "não nvidia", que no Switch pode ser o do tegra-drm (só tela). Resolvido pelo `android/waydroid/rhos-waydroid-gpu`, que fixa `drm_device` no nó do nouveau e põe o Vulkan em lavapipe enquanto não houver NVK.
+- ✅ Mesa 26.2.6 + patches do L4S compilada para A57 no host (`graphics/mesa/`): é o Vulkan/GL da interface e do Steam na trilha B.
+- ❌ Vulkan acelerado **dentro** do Android: precisa de uma Mesa bionic (NDK) no overlay `/var/lib/waydroid/overlay/vendor/lib64/hw/`. Bloqueado na nuvem (NDK inacessível): pendência 2.4.
+- ❓ Desempenho e estabilidade: só no aparelho (pendência 3.9).

@@ -171,6 +171,17 @@
   role: spec + 47 patches de Mesa 26.2.6 para Tegra/Maxwell (NVK, NAK, nouveau, zink)
   status: candidato
 
+- id: mesa-26.2.6
+  layer: graphics
+  track: B
+  type: git
+  url: https://gitlab.com/freedesktop-sdk/mirrors/freedesktop/mesa/mesa.git
+  ref: mesa-26.2.6
+  commit: 8e87a503ebd91408c88596d1b9eeb5f4c0b2088d
+  license: MIT
+  role: Mesa do host da trilha B (NVK, gallium nouveau/tegra/zink) com os patches de mesa-l4s, compilada para A57 por graphics/mesa/build-mesa-nx.sh
+  status: escolhido
+
 - id: l4s-bsp
   layer: graphics
   track: A2
