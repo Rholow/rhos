@@ -1,0 +1,18 @@
+[package]
+name = "rhos-runtime"
+version = "0.1.0"
+edition = "2021"
+description = "RhOS Runtime Manager: Android (Waydroid) e Steam sob demanda, freezer de cgroup, modo jogo e perfis por jogo"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+
+[profile.release]
+opt-level = "s"     # binário pequeno: roda residente num aparelho de 4 GB
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
