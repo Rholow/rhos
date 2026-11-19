@@ -555,3 +555,36 @@
   license: MIT
   role: referência de tuning (Steam Deck); o que se aplica ao Tegra foi adotado no rhos-memory
   status: referencia
+
+- id: vkd3d-proton-2.3.1-release
+  layer: steam
+  track: A2
+  type: release
+  url: https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v2.3.1/vkd3d-proton-2.3.1.tar.zst
+  ref: v2.3.1
+  commit: sha256:cc16085c2f9a579eb5a6f5caf99837d2f78606fd078dfab487f121bd1d14cc93
+  license: LGPL-2.1-or-later
+  role: d3d12.dll (x64/x86) aplicado no Proton por services/steam-runtime/rhos-proton-camadas
+  status: escolhido
+
+- id: dxvk-sarek-1.14.1-release
+  layer: steam
+  track: A2
+  type: release
+  url: https://github.com/pythonlover02/DXVK-Sarek/releases/download/v1.14.1/dxvk-sarek-1.14.1.tar.gz
+  ref: v1.14.1
+  commit: sha256:07a6d5d889e9810ce856511e853cd72d2f547ec12c0dc5d7049b32e4bfa05c25
+  license: Zlib
+  role: DLLs D3D8-11 (x64/x32) aplicadas no Proton por rhos-proton-camadas
+  status: escolhido
+
+- id: proton-arm64-a57-release
+  layer: steam
+  track: both
+  type: release
+  url: https://github.com/Azkali/proton-arm64-a57/releases/download/11.0-1-beta5-v80-standalone1/Proton11-ARM64-A57-v80.tar.zst
+  ref: 11.0-1-beta5-v80-standalone1
+  commit: sha256:f0bc2ea29f792b25724786c6be27967ea23b82e3a1779245550b43fda0dda9dc
+  license: a confirmar (Proton © Valve; Wine LGPL-2.1; componentes de terceiros)
+  role: Proton 11 ARM64 completo para ARMv8.0; verificado pelo RhOS (849 binários, 0 LSE sem guarda)
+  status: escolhido
