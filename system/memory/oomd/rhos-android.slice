@@ -1,0 +1,10 @@
+[Unit]
+Description=RhOS: Android (Waydroid), primeiro a ceder memória
+
+[Slice]
+# O Runtime Manager coloca o contêiner aqui e o congela (freezer do cgroup v2) quando ocioso.
+CPUWeight=100
+IOWeight=100
+ManagedOOMMemoryPressure=kill
+ManagedOOMMemoryPressureLimit=50%
+ManagedOOMSwap=kill

@@ -5,7 +5,7 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 ## Regras invioláveis
 
 1. **Não tocar** em Horizon OS, NAND, emuMMC, Atmosphère nem Hekate. O RhOS vive no microSD. Qualquer script que grave fora da partição/pasta do RhOS (inclusive `bootloader/ini/` do Hekate) precisa de **confirmação explícita** do dono.
-2. **Sem overclock.** Tetos: CPU 1020 MHz; GPU 460,8 MHz portátil / 768 MHz dock; EMC 1600 MHz. Perfis abaixo disso são permitidos. Os perfis padrão do `nvpmodel` do L4S passam desses tetos e **não** podem ser usados.
+2. **Só OC seguro** (ADR 0003, revisa a regra original). Perfis: Economia · **Nintendo** (padrão: CPU 1020; GPU 460,8 portátil / 768 dock; RAM 1600 MHz) · Equilibrado · Desempenho. Acima da fábrica, **só o teto validado no aparelho** por `tools/oc-validate.sh`, nunca acima do teto absoluto (CPU 1581/1963, GPU 537,6/844,8, RAM 2133 MHz). Voltagem nunca é alterada; `tegra_cpufreq/overclock` sempre 0; travas térmica e de bateria obrigatórias. Os perfis do `nvpmodel` do L4S **não** são usados.
 3. Nada de credenciais, tokens ou chaves no repositório.
 4. Binários proprietários (cliente Steam, BSP NVIDIA, firmware Broadcom, GApps, imagens Android) **nunca** entram no Git: só por script de fetch com hash, documentando origem e licença.
 5. Respeitar licenças; manter `THIRD_PARTY.md` (gerado de `manifest/components.yaml`).
@@ -15,13 +15,18 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 ## Decisões aceitas
 
 - `docs/adr/0001-base-fedora-bootc.md`: userspace Fedora 44 imutável (bootc/rpm-ostree), pacotes do Switch da COPR `linux4switch/l4s`.
+- `docs/adr/0003-oc-seguro.md`: OC seguro em CPU, GPU e RAM, só com validação no aparelho.
 - `docs/adr/0002-kernel-l4s-4.9.md`: kernel `l4t-community/kernel/l4t-kernel-4.9` (fedora-dev) + BSP NVIDIA r32.7.6; `linux-nx` 7.4 como trilha experimental.
 
 ## Estrutura
 
 ```
 manifest/components.yaml   fontes-base fixadas por commit (+ licença, papel, status)
-system/power/              rhos-power (perfis de energia com tetos de fábrica) + unit + regra udev do dock
+system/power/              rhos-power (4 perfis, OC seguro validado, travas) + units + regra udev do dock
+system/memory/             rhos-memory (zram/zswap, swapfile, swappiness, THP, MGLRU, oomd/earlyoom) + slices
+system/perf/               E/S do microSD, rede, journald
+kernel/rhos.config         fragmento de config sobre o defconfig do L4S 4.9
+tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
 tools/fetch-sources.sh     baixa as fontes do manifesto em sources/ (ignorado pelo Git) e confere os commits
 tools/collect-logs.sh      coleta de diagnóstico SÓ LEITURA no aparelho -> rhos/logs/ no cartão
 tools/tests/               testes que rodam fora do aparelho (ex.: test-rhos-power.sh com sysfs simulado)
@@ -32,7 +37,7 @@ docs/testes/               roteiros de teste para rodar no Switch
 docs/benchmarks/           medições antes/depois (só dados medidos)
 ```
 
-Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `kernel/` (fragmento de config + patches), `services/` (runtime-manager, app-center, steam-services, steam-runtime), `android/`, `ui/` (código atual do RhOS, a ser trazido pela sessão local).
+Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `kernel/patches/` (backports, ex.: PSI), `services/` (runtime-manager, app-center, steam-services, steam-runtime), `android/`, `ui/` (código atual do RhOS, a ser trazido pela sessão local).
 
 ## Comandos
 
@@ -40,7 +45,7 @@ Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `kernel/`
 tools/fetch-sources.sh --list            # lista as fontes
 tools/fetch-sources.sh --track A2        # baixa a trilha principal (+ comuns)
 tools/fetch-sources.sh --only box64      # uma fonte
-tools/tests/test-rhos-power.sh           # testes do rhos-power
+for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado)
 tools/gen-third-party.sh > THIRD_PARTY.md
 sudo tools/collect-logs.sh               # NO SWITCH: coleta só leitura
 ```

@@ -1,0 +1,9 @@
+[Unit]
+Description=RhOS: jogo em primeiro plano (Steam, Proton, Box64/FEX, apps)
+
+[Slice]
+# Prioridade de CPU e de E/S para o jogo aberto; protege um piso de memória.
+CPUWeight=800
+IOWeight=800
+MemoryLow=512M
+ManagedOOMMemoryPressure=auto

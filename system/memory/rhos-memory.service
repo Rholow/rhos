@@ -1,0 +1,14 @@
+[Unit]
+Description=RhOS: memória (zram/zswap, swapfile, swappiness, THP, MGLRU, OOM)
+DefaultDependencies=no
+After=local-fs.target systemd-zram-setup@zram0.service
+Before=swap.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rhos/rhos-memory apply
+
+[Install]
+WantedBy=sysinit.target
