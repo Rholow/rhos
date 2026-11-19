@@ -32,7 +32,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 3.1 | Coleta de diagnóstico (caminhos do sysfs, Vulkan completo para o DX12, os 4 erros) | 🎮 | `docs/testes/0001-coleta-inicial.md` |
 | 3.2 | LSE-Emu em 4 núcleos A57 reais (o modo patch quebrou no emulador) | 🎮 | `docs/testes/0002-lse-emu-no-a57.md` |
 | 3.3 | Bootar o kernel RhOS (L4S 4.9 + PSI) numa entrada Hekate separada; conferir `/proc/pressure` e o systemd-oomd | 🎮 + **confirmação sua** (grava em `bootloader/ini/`) | a escrever com a imagem |
-| 3.4 | Bootar o kernel novo (linux-nx 7.4): suspend, dock, Wi-Fi/BT, nomes dos firmwares no mainline | 🎮 | a escrever |
+| 3.4 | Bootar o kernel novo (linux-nx 7.4): suspend, dock (BM92T + DP alt mode), Wi-Fi/BT, nomes dos firmwares pedidos no `dmesg`, firmware `nvidia/gm20b` do nouveau, UCM do áudio, escala da RAM (ACTMON) | 🎮 | a escrever; itens vindos de `docs/auditoria-componentes.md` |
 | 3.5 | Caminho do controle de EMC (RAM) no 4.9 para o OC de RAM (`EMC_CAP_FILE`) | 🎮 | sai da coleta 3.1 |
 | 3.6 | Validação do OC seguro, degrau por degrau (CPU → GPU → RAM) | 🎮 | `tools/oc-validate.sh` |
 | 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
