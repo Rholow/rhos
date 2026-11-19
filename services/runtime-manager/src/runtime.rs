@@ -23,6 +23,8 @@ pub struct Config {
     pub compat_dir: PathBuf,
     /// Configura a GPU do Waydroid (trilha B: nouveau; principal: software) antes de subir.
     pub waydroid_gpu: String,
+    /// Onde a imagem Android pode estar (a 1ª com system.img + vendor.img serve). ADR 0005.
+    pub waydroid_imagens: Vec<PathBuf>,
 }
 
 /// Pasta de cada Proton conhecido pelo RhOS dentro de compatibilitytools.d.
@@ -43,6 +45,11 @@ impl Default for Config {
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
             proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
             waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
+            waydroid_imagens: vec![
+                "/etc/waydroid-extra/images".into(),
+                "/usr/share/waydroid-extra/images".into(),
+                "/var/lib/waydroid/images".into(),
+            ],
             compat_dir: std::env::var_os("HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| "/root".into())
@@ -74,6 +81,10 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID) {
             return self.android_descongelar();
         }
+        let tem_imagem = self.cfg.waydroid_imagens.iter().any(|d| d.join("system.img").exists() && d.join("vendor.img").exists());
+        if !tem_imagem {
+            return Err(io::Error::other("Android ainda não instalado: rode 'rhos-waydroid-imagem instalar' (precisa de rede)"));
+        }
         self.ok(&self.cfg.waydroid_gpu, &[])?;
         self.ok("systemctl", &["start", "waydroid-container.service"])?;
         // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
@@ -89,7 +100,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
             return Err(erro(format!("nome de pacote inválido: {pacote}")));
         }
         self.android_iniciar()?;
-        self.ok("waydroid", &["prop", "set", "persist.waydroid.multi_windows", "false"])?;
+        // o modo console (multi_windows=true: o app sozinho em tela cheia) já vem do rhos-waydroid-gpu
         self.ok("waydroid", &["app", "launch", pacote])
     }
 
@@ -236,8 +247,24 @@ mod tests {
     }
 
     fn rt<'a>(r: &'a FakeRunner, root: &Path) -> Runtime<'a, FakeRunner> {
-        let cfg = Config { power_state: root.join("power-profile"), ..Default::default() };
+        let img = root.join("imagens");
+        std::fs::create_dir_all(&img).unwrap();
+        std::fs::write(img.join("system.img"), "").unwrap();
+        std::fs::write(img.join("vendor.img"), "").unwrap();
+        let cfg = Config { power_state: root.join("power-profile"), waydroid_imagens: vec![img], ..Default::default() };
         Runtime { run: r, cg: Cgroups::new(root), cfg }
+    }
+
+    #[test]
+    fn sem_imagem_android_nao_mexe_em_nada_e_explica() {
+        let d = tmp("a0");
+        let r = FakeRunner::default();
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.waydroid_imagens = vec![d.join("nao-existe")];
+        let e = runtime.android_iniciar().unwrap_err();
+        assert!(e.to_string().contains("rhos-waydroid-imagem instalar"));
+        assert!(!r.has("waydroid-container"), "não tenta subir o contêiner");
+        assert!(!r.has("rhos-waydroid-gpu"), "não mexe na configuração");
     }
 
     #[test]
@@ -249,6 +276,7 @@ mod tests {
         assert!(r.index_of("rhos-waydroid-gpu") < r.index_of("waydroid-container"), "GPU configurada antes do contêiner");
         assert!(r.has("--slice=rhos-android.slice"));
         assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
+        assert!(!r.has("multi_windows false"), "nunca o Android inteiro numa janela só");
     }
 
     #[test]

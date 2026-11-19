@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
-"""rhos-waydroid-gpu: configura a GPU do Android (Waydroid) no RhOS antes de iniciar o contêiner.
+"""rhos-waydroid-gpu: configura a GPU do Android (Waydroid) no RhOS antes de iniciar o contêiner,
+e o modo console (cada app em tela cheia, sem o Android inteiro).
 
 Trilha B (kernel linux-nx, driver nouveau):
   - fixa drm_device no render node do NOUVEAU. O Waydroid 1.6.3 pega o primeiro render node
@@ -26,6 +27,12 @@ P = os.environ.get("RHOS_SYSFS", "")
 WD = os.environ.get("RHOS_WAYDROID", "/var/lib/waydroid")
 CFG = os.path.join(WD, "waydroid.cfg")
 NVK_OVERLAY = os.path.join(WD, "overlay", "vendor", "lib64", "hw", "vulkan.nouveau.so")
+
+
+# Estilo console (regra 7): cada app numa janela própria em tela cheia, sem a tela inicial nem a
+# barra do Android. Com multi_windows=false o Waydroid mostra o Android inteiro numa janela só
+# (app_manager.py: "immersive.status"); com true usa "immersive.full". Vale a partir do boot do Android.
+CONSOLE = {"persist.waydroid.multi_windows": "true"}
 
 
 def driver_de(render):
@@ -59,6 +66,7 @@ def plano():
                 "ro.hardware.egl": "mesa",
                 "ro.hardware.vulkan": vulkan,
                 "gralloc.gbm.device": rn,
+                **CONSOLE,
             },
         }
     return {
@@ -68,6 +76,7 @@ def plano():
             "ro.hardware.gralloc": "default",
             "ro.hardware.egl": "swiftshader",
             "ro.hardware.vulkan": "",
+            **CONSOLE,
         },
     }
 

@@ -51,7 +51,7 @@ A imagem padrão do Waydroid **é** LineageOS (Android 13). Se o RhOS não deve 
 - compilar uma imagem **AOSP** com os patches do Waydroid (o manifesto do Waydroid usa a árvore Lineage, então isso é trabalho extra e precisa ser auditado);
 - ou aceitar LineageOS **só como imagem do contêiner**, sem que ele seja a base do sistema.
 
-➡️ **Decisão sua.** Ver a pergunta no PR.
+➡️ **Decidido (ADR 0005):** LineageOS 20 GAPPS do Waydroid, só como imagem do contêiner, instalada e fixada pelo `rhos-waydroid-imagem`.
 
 ## 6. Recomendação (para aprovação)
 

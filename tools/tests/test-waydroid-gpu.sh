@@ -9,7 +9,7 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }
 val() { python3 -I -c "import configparser,sys; c=configparser.ConfigParser(); c.optionxform=str; c.read(sys.argv[1]); print(c.get(sys.argv[2], sys.argv[3], fallback=''))" "$T/wd/waydroid.cfg" "$1" "$2"; }
 no() { mkdir -p "$T/fs/dev/dri" "$T/fs/sys/class/drm/$1/device"; : > "$T/fs/dev/dri/$1"; echo "DRIVER=$2" > "$T/fs/sys/class/drm/$1/device/uevent"; }
-reset() { rm -rf "${T:?}/fs" "${T:?}/wd"; mkdir -p "$T/wd"; printf '[waydroid]\narch = arm64\nimages_path = /var/lib/waydroid/images\n\n[properties]\npersist.waydroid.multi_windows = false\n' > "$T/wd/waydroid.cfg"; }
+reset() { rm -rf "${T:?}/fs" "${T:?}/wd"; mkdir -p "$T/wd"; printf '[waydroid]\narch = arm64\nimages_path = /var/lib/waydroid/images\n\n[properties]\npersist.waydroid.multi_windows = false\npersist.waydroid.width = 1280\n' > "$T/wd/waydroid.cfg"; }
 
 # trilha B: tegra vem ANTES do nouveau (o Waydroid pegaria o errado)
 reset; no renderD128 tegra; no renderD129 nouveau
@@ -19,7 +19,8 @@ check "B: EGL da Mesa"                                   "mesa"                "
 check "B: gralloc gbm da Mesa"                           "minigbm_gbm_mesa"    "$(val properties ro.hardware.gralloc)"
 check "B: sem NVK no overlay, Vulkan = lavapipe"         "lvp"                 "$(val properties ro.hardware.vulkan)"
 check "config original preservada (arch)"                "arm64"               "$(val waydroid arch)"
-check "propriedade existente preservada"                 "false"               "$(val properties persist.waydroid.multi_windows)"
+check "modo console: cada app em tela cheia (multi_windows)" "true"         "$(val properties persist.waydroid.multi_windows)"
+check "propriedade existente preservada"                 "1280"                "$(val properties persist.waydroid.width)"
 check "backup do original"                               "sim"                 "$([ -f "$T/wd/waydroid.cfg.rhos-original" ] && echo sim)"
 mkdir -p "$T/wd/overlay/vendor/lib64/hw"; : > "$T/wd/overlay/vendor/lib64/hw/vulkan.nouveau.so"; "$G" 2>/dev/null
 check "B: com overlay NVK, Vulkan = nouveau"             "nouveau"             "$(val properties ro.hardware.vulkan)"

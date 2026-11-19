@@ -18,6 +18,7 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 - `docs/adr/0001-base-fedora-bootc.md`: userspace Fedora 44 imutável (bootc/rpm-ostree), pacotes do Switch da COPR `linux4switch/l4s`.
 - `docs/adr/0003-oc-seguro.md`: OC seguro em CPU, GPU e RAM, só com validação no aparelho.
 - `docs/adr/0004-trilha-b-principal.md`: **trilha B é o RhOS principal**: `linux-nx` 7.4 (`kernel/rhos-nx.config`) + nouveau + Mesa NVK + Waydroid com GPU.
+- `docs/adr/0005-imagem-android-waydroid.md`: imagem Android = **LineageOS 20 GAPPS do Waydroid** (só motor dos apps), fixada com hash por `rhos-waydroid-imagem`.
 - `docs/adr/0002-kernel-l4s-4.9.md` (substituída em parte): L4S 4.9 + BSP NVIDIA r32.7.6 vira a **trilha A, entrada de compatibilidade** (mesma interface e serviços).
 
 ## Estrutura
@@ -40,7 +41,7 @@ services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca
 tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1, Proton A57, verificar-lse.sh)
 graphics/mesa/             Mesa 26.2.6 + patches L4S com NVK para a trilha B (build cruzado A57)
 firmware/                  rhos-firmware-b.sh + firmware-b.lista: firmware da trilha B (BT, Wi-Fi, USB, GPU, NVDEC) com hash
-android/waydroid/          rhos-waydroid-gpu: GPU do Android (nouveau na B, software explícito no A2)
+android/waydroid/          rhos-waydroid-gpu (GPU do Android) e rhos-waydroid-imagem (LineageOS 20 GAPPS com hash, ADR 0005)
 tools/device/              testes para rodar NO SWITCH (ex.: teste 0002 do LSE-Emu)
 .github/workflows/         CI: todos os testes a cada commit
 tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
