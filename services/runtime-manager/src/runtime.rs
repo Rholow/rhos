@@ -305,8 +305,8 @@ mod tests {
     fn trilha_b_usa_as_camadas_originais_do_proton() {
         let d = tmp("c2");
         let r = FakeRunner::default();
-        let cap = Capacidades { vulkan: (1, 4), ntsync: true, fsync: true };
-        let p = Perfil { dxvk: Some("dxvk".into()), env: [("RHOS_CORRECAO_VERTICES".to_string(), "0".to_string())].into(), ..Default::default() };
+        let cap = Capacidades { vulkan: (1, 3), ntsync: true, fsync: true };
+        let p = Perfil { env: [("RHOS_CORRECAO_VERTICES".to_string(), "0".to_string())].into(), ..Default::default() };
         let plano = resolver(&p, Plataforma::Windows, &cap, &[]);
         let mut runtime = rt(&r, &d);
         runtime.cfg.compat_dir = "/c".into();
