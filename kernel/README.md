@@ -19,6 +19,14 @@ sudo apt install gcc-aarch64-linux-gnu bc bison flex libssl-dev u-boot-tools dev
 kernel/build.sh            # saída em build/kernel/saida/ (Image, uImage, DTBs, módulos, SHA256SUMS)
 ```
 
+### Resultado do build (2026-11-19, nesta sessão na nuvem)
+
+- `make Image modules dtbs` com `rc=0` em 10 min (4 núcleos, GCC 13.3 cruzado), kernel **`4.9.140-rhos+`**.
+- `Image` com 30,8 MB, **264 módulos** e `tegra210b01-fric.dtb` (OLED) gerados.
+- Símbolos do PSI presentes no `vmlinux` (`psi_memstall_enter`, `psi_task_change`, `psi_cgroup_alloc`, `cgroup_move_task`, `psi_show`); `cpu.pressure`, `memory.pressure` e `io.pressure` no cgroup v2.
+- A série de patches do repositório aplica numa árvore limpa e gera **exatamente** a mesma árvore que foi compilada.
+- ❓ **Boot no aparelho: não testado.**
+
 ### Backport de PSI (`patches/psi/`)
 
 O L4S 4.9 não tem PSI (`/proc/pressure`), que é exigido pelo **systemd-oomd** e usado pelo Runtime Manager.
