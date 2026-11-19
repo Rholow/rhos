@@ -149,19 +149,73 @@
 13. Boot: tempo até a interface.
 14. Benchmarks antes/depois em `docs/benchmarks/`.
 
-## 10. Ordem que proponho
+## 10. Todas as pendências em ordem de prioridade
 
-**Agora, na nuvem (☁️), por impacto:**
-0. **Vídeo:** V0 (YouTube sem AV1, modo vídeo, codecs do Android) e começo da V1 (patch do DT + porte do FFmpeg nvtegra), ver `docs/pesquisa/video.md`.
-1. Firmware de Bluetooth e Wi-Fi para a B (8.1): sem isso a B não tem rede nem controle por Bluetooth.
-2. Detectar o Vulkan do NVK no boot (`plataforma.toml`): sem isso a B usa as camadas DX antigas.
-3. BFQ no microSD, swappiness e THP no nível do kernel novo.
-4. Cliente Steam fixado (build 1776387948) e o script do GE-Proton.
-5. Waydroid: tela cheia sem launcher e entrada dos Joy-Con.
-6. Steam: capas, conquistas (consulta), mapeamento dos saves.
-7. Ventoinha, brilho adaptativo, governors, ganchos de suspend, aba Atualizações.
-8. `REQUIREMENTS.md` único e UCM do áudio.
+Critério: você só testa depois de juntar os dois projetos. Então vem primeiro o que **impede o RhOS (trilha B) de bootar e ser testado** (P0), depois o que **entrega os seus objetivos** (Steam com Cloud e conquistas, APK e jogos Android, vídeo) (P1), e por último as **melhorias** (P2).
+A coluna "Ref." aponta para o item em `docs/pendente-pc-local.md`.
 
-**No PC (🖥️):** junção do projeto 2.5.0, decisão do compositor e da imagem Android (👤), imagem bootc, FEX, Mesa NDK, pacote `scx`.
+### P0: sem isso o RhOS não sobe para o primeiro teste
 
-**No Switch (🎮):** a lista da seção 9, depois da junção.
+| # | Pendência | Por que importa | Onde | Depende de | Ref. |
+|---|---|---|---|---|---|
+| P0.1 | Junção: trazer o RhOS 2.5.0 do PC para `legado/` | a interface e o que já funciona estão só no PC | 🖥️ | — | 1.1 |
+| P0.2 | **Decisão:** compositor da interface console (na B, o natural é Wayland com GBM) | define como a UI, o Android e os jogos dividem a tela | 👤 | P0.1 | 1.3 |
+| P0.3 | **Decisão:** imagem Android (LineageOS do Waydroid × AOSP) | define a base do Android e da Play Store | 👤 | — | 1.4 |
+| P0.4 | **Firmware de Bluetooth e Wi-Fi da B**, com hash | sem ele a B não tem rede nem controle por Bluetooth | ☁️ | — | 4.6 |
+| P0.5 | Firmware da GPU `nvidia/gm20b` na imagem | o nouveau não sobe sem ele | 🖥️ | P0.8 | 3.4 |
+| P0.6 | Detectar o Vulkan do NVK no boot (`plataforma.toml`) | sem isso a B usa as camadas DX antigas, feitas para a A | ☁️ | — | 4.7 |
+| P0.7 | UCM do áudio para o kernel novo | sem ele pode não haver som (nem no dock) | ☁️ + 🎮 | — | 4.10 |
+| P0.8 | **Imagem bootc do RhOS** (B + entrada de compatibilidade A) | é o que vai para o cartão | 🖥️ | P0.1–P0.7 | 2.1 |
+| P0.9 | Entrada do Hekate para a B | grava em `bootloader/ini/`: **só com a sua confirmação** | 👤 + 🖥️ | P0.8 | 3.3 |
+
+### P1: os seus objetivos (Steam, APK e jogos Android, vídeo)
+
+| # | Pendência | Por que importa | Onde | Depende de | Ref. |
+|---|---|---|---|---|---|
+| P1.1 | **Cliente Steam ARM64 fixado na build 1776387948**, com hash | sem ele não há Steam no A57; é ele que faz as **conquistas** e o Cloud automático | ☁️ | — | 4.1 |
+| P1.2 | Ligar o cliente à aba Steam (Big Picture) e ao `rhos-runtime` | a Steam abre como console | ☁️ | P1.1, P0.2 | — |
+| P1.3 | Mapear os saves do Cloud para as pastas do Proton | o `rhos-steam` sincroniza a pasta certa, com backup | ☁️ | — | 4.2 |
+| P1.4 | Capas e consulta de conquistas no `rhos-steam` | grade da Biblioteca e conquistas na aba Steam | ☁️ | — | 4.9 |
+| P1.5 | Script do GE-Proton com hash | rota x86 alternativa (já prevista no `rhos-runtime`) | ☁️ | — | 4.9 |
+| P1.6 | Waydroid: app em tela cheia, sem launcher, voltando para a Biblioteca | "APK nativo" no estilo console | ☁️ + 🖥️ | P0.2 | 4.9 |
+| P1.7 | Joy-Con e toque como controle dentro do Android | jogos Android jogáveis | ☁️ | — | 4.9 |
+| P1.8 | **Mesa para o Android (NDK)**: Vulkan acelerado no Android | jogos Android que usam Vulkan | 🖥️ | — | 2.4 |
+| P1.9 | Registro do aparelho no Google (exigido pelo Waydroid com Play Store) | login "1 vez" na Play Store sem bloqueio | 👤 + 🎮 | P0.3 | — |
+| P1.10 | **Vídeo V0:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android | YouTube funcionando já, em software | ☁️ | — | 4.11 |
+| P1.11 | **Decisão:** codecs H.264/HEVC (FFmpeg próprio ou RPM Fusion) | o Fedora tira esses codecs; sem eles, só VP9 | 👤 | — | — |
+| P1.12 | **Vídeo V1:** patch do DT ligando o NVDEC + porte do FFmpeg nvtegra para a UAPI do TegraDRM | vídeo por hardware (H.264, HEVC, VP9) | ☁️ | P1.11 | 4.11 |
+| P1.13 | Firmware do NVDEC tirado do BSP NVIDIA, com hash | o NVDEC não roda sem ele | 🖥️ | — | 2.6 |
+| P1.14 | Ganchos de suspend (congelar Android e Steam antes) | suspender no meio do jogo sem perder nada | ☁️ | — | 4.4 |
+| P1.15 | E/S e memória no nível do kernel novo: **BFQ no microSD** (pedido seu), swappiness acima de 100, THP `defer+madvise` | menos travadas ao carregar jogos | ☁️ | — | 4.8 |
+
+### P2: melhorias
+
+| # | Pendência | Onde | Ref. |
+|---|---|---|---|
+| P2.1 | Curva da ventoinha e brilho adaptativo (sensor BH1730) | ☁️ | 4.4 |
+| P2.2 | Governors da CPU/GPU por perfil | ☁️ | — |
+| P2.3 | Aba Atualizações (`bootc upgrade`/`rollback`) | ☁️ | 4.5 |
+| P2.4 | sched_ext (`scx_lavd`) ligado só no modo jogo | ☁️ + 🖥️ | — |
+| P2.5 | FEX (segunda rota x86) | 🖥️ | 2.2 |
+| P2.6 | Downloads de jogos sem abrir o cliente (depots) | ☁️ | — |
+| P2.7 | VA-API pelo NVDEC (vídeo por hardware no navegador) e Codec2 no Android | ☁️ | — |
+| P2.8 | `REQUIREMENTS.md` único e pasta `firmware/` | ☁️ | 4.10 |
+| P2.9 | Trilha A: BSP NVIDIA com hash e a correção de tela do MithraUI | 🖥️ / ☁️ | 2.5, 4.3 |
+| P2.10 | Recompilar o Proton A57 (o publicado já foi verificado) | 🖥️ | 2.3 |
+| P2.11 | ATL (apps leves sem contêiner, experimental) | ☁️ | — |
+| P2.12 | Merge dos PRs na `main` e versão 2.5.x / 2.6.0 | 👤 | — |
+
+### Testes no aparelho, na ordem (depois do P0)
+
+1. Boot da B pelo Hekate; coleta inicial (`docs/testes/0001`): tela, toque, Joy-Con, botões, bateria, ventoinha.
+2. Wi-Fi e Bluetooth (P0.4); áudio (P0.7); dock; suspend.
+3. LSE-Emu em 4 núcleos reais (`docs/testes/0002`).
+4. Validação do OC seguro: CPU → GPU → RAM (`oc-validate.sh`).
+5. Steam: login QR, cliente fixado, um jogo de cada rota, Cloud e conquistas.
+6. Android: GPU, Play Store, F-Droid, Aurora, Joy-Con, um jogo Android.
+7. Vídeo: 720p e 1080p em software; depois o NVDEC.
+8. Memória, E/S, boot e benchmarks antes/depois (`docs/benchmarks/`).
+
+### O que dá para começar já, na nuvem
+
+P0.4 → P0.6 → P1.1 → P1.10 → P1.3 → P1.15 → P1.7 → P1.4 → P1.5 → P1.14 → P1.12, em paralelo à junção no PC (P0.1).

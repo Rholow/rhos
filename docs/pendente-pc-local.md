@@ -2,7 +2,7 @@
 
 Lista viva do que **não deu para fazer na nuvem**, com o motivo e o comando para fazer aí.
 Regra combinada: **nenhum teste no Switch antes de juntar os dois projetos** (o RhOS 2.5.0 do PC + este repositório).
-Atualizar esta lista sempre que algo for feito ou surgir algo novo. Visão completa (tudo o que foi pedido × estado): `docs/revisao-geral.md`.
+Atualizar esta lista sempre que algo for feito ou surgir algo novo. Visão completa (tudo o que foi pedido × estado) e **a ordem de prioridade de todas as pendências**: `docs/revisao-geral.md`, seção 10.
 
 Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 no Switch (depois da junção) · 🌐 precisa liberar rede/acesso
 
