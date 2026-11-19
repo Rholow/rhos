@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Suren Baghdasaryan <surenb@google.com>
+Date: Thu, 31 Jan 2019 10:41:54 +1100
+Subject: [PATCH 08/13] FROMLIST: psi: make psi_enable static
+
+psi_enable is not used outside of psi.c, make it static.
+
+Suggested-by: Andrew Morton <akpm@linux-foundation.org>
+Signed-off-by: Suren Baghdasaryan <surenb@google.com>
+
+(not upstream yet, latest version published at: https://lore.kernel.org/patchwork/patch/1052415/)
+
+Bug: 127712811
+Bug: 129157727
+Test: lmkd in PSI mode
+Change-Id: I3c422d6c0c4299095c6ba05cfe942a2b00705f29
+Signed-off-by: Suren Baghdasaryan <surenb@google.com>
+---
+ kernel/sched/psi.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/kernel/sched/psi.c b/kernel/sched/psi.c
+index 22c1505a..281702de 100644
+--- a/kernel/sched/psi.c
++++ b/kernel/sched/psi.c
+@@ -140,9 +140,9 @@ static int psi_bug __read_mostly;
+ DEFINE_STATIC_KEY_FALSE(psi_disabled);
+ 
+ #ifdef CONFIG_PSI_DEFAULT_DISABLED
+-bool psi_enable;
++static bool psi_enable;
+ #else
+-bool psi_enable = true;
++static bool psi_enable = true;
+ #endif
+ static int __init setup_psi(char *str)
+ {
