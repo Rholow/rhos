@@ -11,7 +11,7 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado $2, obtido $3"; fail=1; fi; }
 
 mk() { # dock(0/1) temp(m°C) bateria(%) status
-  rm -rf "$T/fs" "$T/state" "$T/etc" "$T/run"; mkdir -p "$T/etc" "$T/run"
+  rm -rf "${T:?}/fs" "${T:?}/state" "${T:?}/etc" "${T:?}/run"; mkdir -p "$T/etc" "$T/run"
   for c in 0 1 2 3; do
     d="$T/fs/sys/devices/system/cpu/cpu$c/cpufreq"; mkdir -p "$d"
     echo "204000 714000 918000 1020000 1224000 1428000 1581000 1785000 1963000 2091000" > "$d/scaling_available_frequencies"
