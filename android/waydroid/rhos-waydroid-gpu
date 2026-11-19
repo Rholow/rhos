@@ -1,0 +1,127 @@
+#!/usr/bin/python3 -I
+"""rhos-waydroid-gpu: configura a GPU do Android (Waydroid) no RhOS antes de iniciar o contêiner.
+
+Trilha B (kernel linux-nx, driver nouveau):
+  - fixa drm_device no render node do NOUVEAU. O Waydroid 1.6.3 pega o primeiro render node
+    "não nvidia", que no Switch pode ser o do tegra-drm (só tela; a imagem do Waydroid não tem
+    o gallium "tegra" e cairia em software);
+  - OpenGL ES: Mesa gallium nouveau + gralloc minigbm_gbm_mesa (já vêm na imagem oficial);
+  - Vulkan: NVK se o overlay do RhOS existir (vendor/lib64/hw/vulkan.nouveau.so); senão
+    lavapipe (CPU), para apps Vulkan não falharem.
+Trilha principal (L4S 4.9, driver NVIDIA proprietário, sem render node utilizável):
+  - renderização por software (SwiftShader), explícita, até existir o caminho P1/P2
+    de docs/pesquisa/android-gpu.md.
+
+Uso: rhos-waydroid-gpu [--dry-run] [--status]
+Testes: RHOS_SYSFS troca /sys e /dev; RHOS_WAYDROID troca /var/lib/waydroid.
+Rollback: o original fica em waydroid.cfg.rhos-original (restaure com --restaurar).
+"""
+import configparser
+import glob
+import os
+import shutil
+import sys
+
+P = os.environ.get("RHOS_SYSFS", "")
+WD = os.environ.get("RHOS_WAYDROID", "/var/lib/waydroid")
+CFG = os.path.join(WD, "waydroid.cfg")
+NVK_OVERLAY = os.path.join(WD, "overlay", "vendor", "lib64", "hw", "vulkan.nouveau.so")
+
+
+def driver_de(render):
+    try:
+        with open(f"{P}/sys/class/drm/{render}/device/uevent") as f:
+            for linha in f:
+                if linha.startswith("DRIVER="):
+                    return linha.strip().split("=", 1)[1]
+    except OSError:
+        pass
+    return ""
+
+
+def render_nouveau():
+    for no in sorted(glob.glob(f"{P}/dev/dri/renderD*")):
+        nome = os.path.basename(no)
+        if driver_de(nome) == "nouveau":
+            return "/dev/dri/" + nome
+    return None
+
+
+def plano():
+    rn = render_nouveau()
+    if rn:
+        vulkan = "nouveau" if os.path.exists(NVK_OVERLAY) else "lvp"
+        return {
+            "trilha": "B (nouveau)",
+            "waydroid": {"drm_device": rn, "mount_overlays": "True"},
+            "properties": {
+                "ro.hardware.gralloc": "minigbm_gbm_mesa",
+                "ro.hardware.egl": "mesa",
+                "ro.hardware.vulkan": vulkan,
+                "gralloc.gbm.device": rn,
+            },
+        }
+    return {
+        "trilha": "principal (NVIDIA proprietário: Android em software)",
+        "waydroid": {"mount_overlays": "True"},
+        "properties": {
+            "ro.hardware.gralloc": "default",
+            "ro.hardware.egl": "swiftshader",
+            "ro.hardware.vulkan": "",
+        },
+    }
+
+
+def aplicar(dry):
+    p = plano()
+    cfg = configparser.ConfigParser()
+    cfg.optionxform = str  # propriedades do Android diferenciam maiúsculas
+    if os.path.exists(CFG):
+        try:
+            cfg.read(CFG)
+        except configparser.Error as e:
+            print(f"rhos-waydroid-gpu: {CFG} inválido, nada foi alterado: {e}", file=sys.stderr)
+            return 1
+    for secao in ("waydroid", "properties"):
+        if not cfg.has_section(secao):
+            cfg.add_section(secao)
+        for k, v in p[secao].items():
+            cfg.set(secao, k, v)
+    # drm_device antigo apontando para outro nó não pode ficar na trilha principal
+    if "drm_device" not in p["waydroid"] and cfg.has_option("waydroid", "drm_device"):
+        cfg.remove_option("waydroid", "drm_device")
+    print(f"rhos-waydroid-gpu: trilha {p['trilha']}", file=sys.stderr)
+    for s in ("waydroid", "properties"):
+        for k, v in p[s].items():
+            print(f"  [{s}] {k} = {v}", file=sys.stderr)
+    if dry:
+        return 0
+    os.makedirs(WD, exist_ok=True)
+    if os.path.exists(CFG) and not os.path.exists(CFG + ".rhos-original"):
+        shutil.copy2(CFG, CFG + ".rhos-original")
+    tmp = CFG + ".tmp"
+    with open(tmp, "w") as f:
+        cfg.write(f)
+    os.replace(tmp, CFG)
+    return 0
+
+
+def restaurar():
+    if os.path.exists(CFG + ".rhos-original"):
+        os.replace(CFG + ".rhos-original", CFG)
+        print("rhos-waydroid-gpu: waydroid.cfg restaurado", file=sys.stderr)
+    return 0
+
+
+def main(argv):
+    if "--restaurar" in argv:
+        return restaurar()
+    if "--status" in argv:
+        p = plano()
+        print(f"trilha={p['trilha']} vulkan={p['properties'].get('ro.hardware.vulkan') or '-'} drm={p['waydroid'].get('drm_device', '-')}")
+        return 0
+    return aplicar("--dry-run" in argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

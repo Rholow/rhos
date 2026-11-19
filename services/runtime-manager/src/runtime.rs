@@ -21,6 +21,8 @@ pub struct Config {
     pub proton_camadas: String,
     /// Pasta das ferramentas de compatibilidade do Steam (compatibilitytools.d).
     pub compat_dir: PathBuf,
+    /// Configura a GPU do Waydroid (trilha B: nouveau; principal: software) antes de subir.
+    pub waydroid_gpu: String,
 }
 
 /// Pasta de cada Proton conhecido pelo RhOS dentro de compatibilitytools.d.
@@ -40,6 +42,7 @@ impl Default for Config {
             steam_bin: "/usr/lib/rhos/steam/steam".into(),
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
             proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
+            waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
             compat_dir: std::env::var_os("HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| "/root".into())
@@ -71,6 +74,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID) {
             return self.android_descongelar();
         }
+        self.ok(&self.cfg.waydroid_gpu, &[])?;
         self.ok("systemctl", &["start", "waydroid-container.service"])?;
         // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
         self.ok(
@@ -242,6 +246,7 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_abrir("org.fdroid.fdroid").unwrap();
         assert!(r.has("systemctl start waydroid-container.service"));
+        assert!(r.index_of("rhos-waydroid-gpu") < r.index_of("waydroid-container"), "GPU configurada antes do contêiner");
         assert!(r.has("--slice=rhos-android.slice"));
         assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
     }
@@ -254,6 +259,7 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
+        assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
         assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n");
     }
 
