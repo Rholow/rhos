@@ -1,0 +1,171 @@
+#!/usr/bin/python3 -I
+"""rhos-steam-cliente: instala o cliente Steam ARM64 FIXADO na build 1776387948 (a última que roda
+no Cortex-A57: as seguintes usam instruções LSE e dão SIGILL; docs/pesquisa/steam-arm64-a57.md).
+
+- Lista dos 35 pacotes e SHA-256: cliente-steam-1776387948.lista (do manifesto oficial assinado
+  pela Valve). Cada pacote vem do CDN oficial (client-update.steamstatic.com), é conferido pelo
+  SHA-256 e pelo tamanho e extraído sem deixar nada sair da pasta da Steam.
+- A autoatualização fica bloqueada (steam.cfg: BootStrapperInhibitAll=enable) e o canal fixado
+  em publicbeta: o cliente não pula para uma versão que dá SIGILL.
+- Nada disso vai para o Git: o cliente é proprietário da Valve.
+
+Uso:
+  rhos-steam-cliente instalar      baixa, confere e instala em ~/.local/share/Steam
+  rhos-steam-cliente estado        mostra a build instalada e se a atualização está bloqueada
+  rhos-steam-cliente conferir      confere o cache de downloads contra a lista (sem rede)
+
+Testes: RHOS_STEAM_CDN (aceita file://), RHOS_STEAM_ROOT, RHOS_CACHE, RHOS_STEAM_LISTA.
+Rollback: apagar ~/.local/share/Steam (a biblioteca de jogos fica em steamapps: mova antes).
+"""
+import hashlib
+import os
+import shutil
+import sys
+import urllib.request
+import zipfile
+
+AQUI = os.path.dirname(os.path.realpath(__file__))
+BUILD = "1776387948"
+LISTA = os.environ.get("RHOS_STEAM_LISTA") or next(
+    (p for p in (os.path.join(AQUI, f"cliente-steam-{BUILD}.lista"), f"/usr/share/rhos/cliente-steam-{BUILD}.lista")
+     if os.path.exists(p)), f"/usr/share/rhos/cliente-steam-{BUILD}.lista")
+CDN = os.environ.get("RHOS_STEAM_CDN", "https://client-update.steamstatic.com")
+ROOT = os.environ.get("RHOS_STEAM_ROOT", os.path.expanduser("~/.local/share/Steam"))
+CACHE = os.environ.get("RHOS_CACHE", os.path.expanduser("~/.cache/rhos/steam-cliente"))
+
+
+class Erro(Exception):
+    pass
+
+
+def log(m):
+    print(f"rhos-steam-cliente: {m}", file=sys.stderr)
+
+
+def pacotes():
+    out = []
+    with open(LISTA) as f:
+        for linha in f:
+            linha = linha.strip()
+            if not linha or linha.startswith("#"):
+                continue
+            nome, arq, sha, tam = (c.strip() for c in linha.split("|"))
+            if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha) or not tam.isdigit():
+                raise Erro(f"linha inválida na lista: {nome}")
+            if "/" in arq or ".." in arq:
+                raise Erro(f"nome de arquivo inválido na lista: {arq}")
+            out.append((nome, arq, sha, int(tam)))
+    if not out:
+        raise Erro("lista vazia")
+    return out
+
+
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def baixar(arq, sha, tam):
+    destino = os.path.join(CACHE, arq)
+    if os.path.exists(destino) and os.path.getsize(destino) == tam and sha256(destino) == sha:
+        return destino
+    url = f"{CDN}/{arq}"
+    if not (url.startswith("https://") or ("RHOS_STEAM_CDN" in os.environ and url.startswith("file://"))):
+        raise Erro(f"URL recusada (só https): {url}")
+    os.makedirs(CACHE, exist_ok=True)
+    tmp = destino + ".parcial"
+    with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    if os.path.getsize(tmp) != tam or sha256(tmp) != sha:
+        os.remove(tmp)
+        raise Erro(f"SHA-256/tamanho NÃO CONFERE: {arq}")
+    os.replace(tmp, destino)
+    return destino
+
+
+def extrair(zip_path, raiz):
+    raiz_real = os.path.realpath(raiz)
+    with zipfile.ZipFile(zip_path) as z:
+        for info in z.infolist():
+            n = info.filename
+            alvo = os.path.realpath(os.path.join(raiz_real, n))
+            if n.startswith("/") or ".." in n.replace("\\", "/").split("/") or \
+               not (alvo == raiz_real or alvo.startswith(raiz_real + os.sep)):
+                raise Erro(f"caminho perigoso em {os.path.basename(zip_path)}: {n}")
+        for info in z.infolist():
+            z.extract(info, raiz_real)
+            modo = (info.external_attr >> 16) & 0o777
+            if modo and not info.is_dir():
+                os.chmod(os.path.join(raiz_real, info.filename), modo)
+
+
+def bloquear_atualizacao():
+    os.makedirs(os.path.join(ROOT, "package"), exist_ok=True)
+    with open(os.path.join(ROOT, "steam.cfg"), "w") as f:
+        f.write("# RhOS: build 1776387948 fixada (as seguintes dão SIGILL no Cortex-A57)\nBootStrapperInhibitAll=enable\n")
+    beta = os.path.join(ROOT, "package", "beta")
+    if os.path.exists(beta):
+        os.chmod(beta, 0o644)
+    with open(beta, "w") as f:
+        f.write("publicbeta\n")
+    os.chmod(beta, 0o444)
+    with open(os.path.join(ROOT, "package", "rhos-build"), "w") as f:
+        f.write(BUILD + "\n")
+
+
+def instalar():
+    lista = pacotes()
+    # 1) baixa e confere TUDO antes de escrever na pasta da Steam
+    zips = [baixar(arq, sha, tam) for _, arq, sha, tam in lista]
+    os.makedirs(ROOT, exist_ok=True)
+    for z in zips:
+        extrair(z, ROOT)
+    entrada = os.path.join(ROOT, "steamrtarm64", "steam")
+    if os.path.exists(entrada):
+        os.chmod(entrada, 0o755)
+    bloquear_atualizacao()
+    log(f"cliente Steam {BUILD} instalado em {ROOT} ({len(lista)} pacotes conferidos); atualização bloqueada")
+
+
+def estado():
+    b = os.path.join(ROOT, "package", "rhos-build")
+    print(f"build: {open(b).read().strip() if os.path.exists(b) else 'não instalada pelo RhOS'}")
+    cfg = os.path.join(ROOT, "steam.cfg")
+    bloq = os.path.exists(cfg) and "BootStrapperInhibitAll=enable" in open(cfg).read()
+    print(f"atualização bloqueada: {'sim' if bloq else 'NÃO (o cliente pode pular para uma build que dá SIGILL)'}")
+    return 0 if bloq else 1
+
+
+def conferir():
+    ruins = 0
+    for _, arq, sha, tam in pacotes():
+        p = os.path.join(CACHE, arq)
+        if not os.path.exists(p) or os.path.getsize(p) != tam or sha256(p) != sha:
+            print(f"falta ou difere: {arq}")
+            ruins += 1
+    print(f"{'ok' if ruins == 0 else 'incompleto'}: cache em {CACHE}")
+    return 1 if ruins else 0
+
+
+def main(argv):
+    try:
+        cmd = argv[0] if argv else ""
+        if cmd == "instalar":
+            instalar()
+            return 0
+        if cmd == "estado":
+            return estado()
+        if cmd == "conferir":
+            return conferir()
+        print(__doc__, file=sys.stderr)
+        return 2
+    except (Erro, OSError, ValueError, zipfile.BadZipFile) as e:
+        log(f"erro: {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

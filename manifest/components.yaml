@@ -472,12 +472,12 @@
   layer: steam
   track: both
   type: proprietary
-  url: CDN da Valve (cliente ARM64 build 1776387948, de 15/04/2026, a última sem LSE)
+  url: https://client-update.steamstatic.com/<pacote> (35 pacotes do manifesto oficial steam_client_publicbeta_linuxarm64, build 1776387948; lista em services/steam-runtime/cliente-steam-1776387948.lista)
   ref: "1776387948"
   commit: n/a
   license: Steam Subscriber Agreement (proprietário; nunca no Git)
-  role: cliente Steam completo, só quando uma função exigir
-  status: candidato
+  role: cliente Steam ARM64 fixado (a última build sem LSE); instalado e conferido por SHA-256 pelo rhos-steam-cliente, com atualização bloqueada. Hashes do manifesto assinado pela Valve (SteamDatabase/SteamTracking f58aaa973df1)
+  status: escolhido
 
 - id: aurora-store
   layer: store

@@ -47,7 +47,13 @@ impl Default for Config {
         Self {
             power_state: "/var/lib/rhos/power-profile".into(),
             rhos_power: "/usr/libexec/rhos/rhos-power".into(),
-            steam_bin: "/usr/lib/rhos/steam/steam".into(),
+            // instalado pelo rhos-steam-cliente (build 1776387948 fixada), na pasta do usuário
+            steam_bin: std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| "/root".into())
+                .join(".local/share/Steam/steamrtarm64/steam")
+                .to_string_lossy()
+                .into_owned(),
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
             proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
             waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
@@ -138,6 +144,9 @@ impl<'a, R: Runner> Runtime<'a, R> {
 
     /// Cliente Steam só quando necessário, em modo console, na slice de jogo.
     pub fn steam_iniciar(&self, env: &[(String, String)]) -> io::Result<()> {
+        if !std::path::Path::new(&self.cfg.steam_bin).exists() {
+            return Err(io::Error::other("cliente Steam ainda não instalado: rode 'rhos-steam-cliente instalar' (precisa de rede)"));
+        }
         let mut args: Vec<String> = vec![
             "--user".into(),
             "--unit=rhos-steam".into(),
@@ -293,7 +302,14 @@ mod tests {
         std::fs::create_dir_all(&img).unwrap();
         std::fs::write(img.join("system.img"), "").unwrap();
         std::fs::write(img.join("vendor.img"), "").unwrap();
-        let cfg = Config { power_state: root.join("power-profile"), waydroid_imagens: vec![img], ..Default::default() };
+        let steam = root.join("steam");
+        std::fs::write(&steam, "").unwrap();
+        let cfg = Config {
+            power_state: root.join("power-profile"),
+            waydroid_imagens: vec![img],
+            steam_bin: steam.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
         Runtime { run: r, cg: Cgroups::new(root), cfg }
     }
 
@@ -333,6 +349,17 @@ mod tests {
         }
         assert!(!r.has("mpv"), "nada executado");
         assert!(!r.has("rhos-power"), "energia intocada");
+    }
+
+    #[test]
+    fn sem_cliente_steam_explica_o_que_fazer() {
+        let d = tmp("s0");
+        let r = FakeRunner::default();
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.steam_bin = d.join("nao-existe").to_string_lossy().into_owned();
+        let e = runtime.steam_iniciar(&[]).unwrap_err();
+        assert!(e.to_string().contains("rhos-steam-cliente instalar"));
+        assert!(!r.has("systemd-run"));
     }
 
     #[test]
@@ -462,7 +489,9 @@ mod tests {
         let r = FakeRunner::default();
         let env = vec![("PROTON_USE_WOW64".to_string(), "1".to_string()), ("RHOS_STEAM_FLAGS".to_string(), "x".to_string())];
         rt(&r, &d).steam_iniciar(&env).unwrap();
-        assert!(r.has("--slice=rhos-jogo.slice --collect --setenv=PROTON_USE_WOW64=1 /usr/lib/rhos/steam/steam -gamepadui -720p"));
+        assert!(r.has("--slice=rhos-jogo.slice --collect --setenv=PROTON_USE_WOW64=1 "));
+        assert!(r.has("/steam -gamepadui -720p"));
+        assert!(Config::default().steam_bin.ends_with(".local/share/Steam/steamrtarm64/steam"), "cliente fixado pelo rhos-steam-cliente");
         assert!(!r.has("RHOS_STEAM_FLAGS"));
     }
 }

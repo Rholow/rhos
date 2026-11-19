@@ -31,7 +31,7 @@ jobs:
           tools/tests/test-rhos-memory.sh
       - name: camadas do Proton (VKD3D/Sarek) e GPU do Waydroid
         run: |
-          python3 -m py_compile android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem
+          python3 -m py_compile android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem services/steam-runtime/rhos-steam-cliente
           tools/tests/test-proton-camadas.sh
           tools/tests/test-waydroid-gpu.sh
           tools/tests/test-firmware-b.sh
@@ -39,6 +39,7 @@ jobs:
           tools/tests/test-ucm-audio.sh
           tools/tests/test-waydroid-imagem.sh
           tools/tests/test-io-escalonador.sh
+          tools/tests/test-steam-cliente.sh
       - name: manifesto e THIRD_PARTY.md em dia
         run: |
           tools/fetch-sources.sh --list > /dev/null

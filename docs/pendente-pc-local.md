@@ -39,6 +39,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
 | 3.8 | Login real na Steam por QR, biblioteca, Cloud com um jogo de teste | 🎮 | `rhos-steam login-qr`, `rhos-steam cloud sincronizar` |
 | 3.9 | Waydroid com GPU na trilha B (nouveau): `rhos-waydroid-gpu --status`, app de teste | 🎮 | depois da 3.4 |
+| 3.15 | Cliente Steam: `rhos-steam-cliente instalar` (o CDN da Valve está bloqueado na nuvem; ❓ os pacotes de abril/2026 ainda estão no CDN pelo nome com hash), `rhos-steam-cliente estado`, login, Big Picture. ❓ Se o runtime `pv-runtime` (steamrt arm64) precisa de download à parte, como o Switchdeck faz, ou se vem no pacote `runtime_steamrt_linuxarm64` | 🎮 | `services/steam-runtime/` |
 | 3.14 | Imagem Android: `rhos-waydroid-imagem instalar` (o `ota.waydro.id` está bloqueado na nuvem; ❓ o canal ainda oferece a LineageOS 20 com vendor da mesma versão), `waydroid status`, Play Store com login e `rhos-waydroid-imagem android-id` para o registro no Google | 🎮 | `android/waydroid/README.md` |
 | 3.13 | Áudio na B: alto-falante, fone, microfone do fone, som na TV (dock) e troca automática ao plugar o fone (`Headphones Jack`; se a troca vier invertida, a polaridade do PV6 está errada) | 🎮 | `system/audio/README.md` |
 | 3.12 | DXVK/VKD3D na B: `cat /run/rhos/plataforma.toml` (esperado vulkan 1.3, driver NVK); `vulkaninfo --summary`; um jogo DX11 e um DX12 com o DXVK/VKD3D do Proton; trilha A: Sarek em jogo x64 (DLL x64 carregado em processo ARM64EC 🟡) | 🎮 | `docs/pesquisa/dx12.md` |
@@ -49,7 +50,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 
 | # | O que |
 |---|---|
-| 4.1 | Script de download do **cliente Steam ARM64 fixado na build 1776387948** (CDN da Valve, com hash) |
+| 4.1 | ~~Cliente Steam fixado~~ ✅ feito: `services/steam-runtime/rhos-steam-cliente` + lista dos 35 pacotes com SHA-256 (manifesto oficial assinado da Valve, via SteamTracking); atualização bloqueada |
 | 4.2 | Mapear os prefixos do Steam Cloud (`%GameInstall%`, `%WinAppDataLocal%`...) para as pastas reais do jogo no prefixo do Proton |
 | 4.3 | Portar a correção de orientação/scanout do MithraUI (`tegra_dc_ext_set_windowattr`) para o kernel principal, se a UI usar Wayland |
 | 4.4 | Curva da ventoinha, brilho adaptativo (sensor bh1730) e ganchos de suspend (congelar Android/Steam antes) |
