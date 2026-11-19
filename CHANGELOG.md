@@ -32,10 +32,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `tools/tests/test-lse-emu.sh` + `tools/device/teste-lse-emu.sh` (teste 0002 no aparelho).
 - CI no GitHub (`.github/workflows/testes.yml`).
 
+- **Proton para o A57:** `services/steam-runtime/rhos-proton-camadas` baixa (com SHA-256) e aplica VKD3D-Proton 2.3.1 e DXVK-Sarek 1.14.1 no Proton, com backup e restauração bit a bit; correção de vértices opcional. O `rhos-runtime` aplica as camadas do perfil antes de abrir o jogo.
+- `tools/build-a57/verificar-lse.sh` (acha LSE sem guarda em ELF e PE arm64) e `tools/build-a57/proton-a57.sh` (recompilação do Proton 11 ARM64 para A57, em host ARM64). O Proton A57 publicado foi verificado: 849 binários, 0 LSE sem guarda.
+- **Loja:** ponte com Play Store e Aurora dentro do Android (abrir e buscar por intent `market://`), instalação do F-Droid com SHA-256 conferido, lista de apps instalados (`rhos-loja instalar|abrir|buscar-na-loja|instalados`).
+- **Steam Cloud:** `rhos-steam cloud sincronizar <appid> <pasta> [--permitir-envio]` baixa e envia saves pelo serviço Cloud do SteamKit2, com backup antes de sobrescrever e parada em conflito (saída 4).
+- **Trilha B:** Mesa 26.2.6 + 47 patches do L4S com NVK, compilada para o A57 (`graphics/mesa/`); `android/waydroid/rhos-waydroid-gpu` põe o Android na GPU (nouveau) e deixa o software explícito na trilha principal. O `rhos-runtime` chama ele antes de subir o Waydroid.
+- `docs/auditoria-componentes.md` (hardware → driver → firmware → userspace, nas duas trilhas) e `docs/pendente-pc-local.md` (o que precisa do PC ou do aparelho).
+- CI: testes das camadas do Proton e da GPU do Waydroid; shellcheck dos scripts novos.
+
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.
 
 ### Corrigido
+- `kernel/build.sh` não instalava os firmwares da árvore do kernel: o Bluetooth (`BCM4356A3.hcd`) e o Wi-Fi (`brcmfmac4356A3-pcie.bin`) ficariam sem firmware. Agora roda `firmware_install` e confere os dois.
 - O kernel L4S 4.9 **não** tem binderfs (a linha do defconfig não corresponde a nenhuma opção); matriz de requisitos corrigida (A2: 20,5/24).
 - nvgpu do L4S: a branch certa é `linux-3.4.0-r32.5` (manifesto).
 

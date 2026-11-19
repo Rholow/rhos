@@ -29,11 +29,13 @@ system/perf/               E/S do microSD, rede, journald
 kernel/rhos.config         fragmento de config sobre o defconfig do L4S 4.9
 kernel/patches/psi/        backport de PSI (13 patches) para o L4S 4.9 (compila; ver kernel/README.md)
 kernel/build.sh            build reproduzível do kernel RhOS (árvore mesclada fixada por commit)
-services/steam-runtime/    ambiente Proton/Box64/Steam do RhOS (rhos-steam.env)
+services/steam-runtime/    ambiente Proton/Box64/Steam (rhos-steam.env) e rhos-proton-camadas (VKD3D 2.3.1, Sarek)
 services/runtime-manager/  rhos-runtime (Rust): Android/Steam sob demanda, freezer, modo jogo, perfil por jogo
-services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora
-services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud
-tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1)
+services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora + ponte para instalar/abrir no Android
+services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud (envio e download)
+tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1, Proton A57, verificar-lse.sh)
+graphics/mesa/             Mesa 26.2.6 + patches L4S com NVK para a trilha B (build cruzado A57)
+android/waydroid/          rhos-waydroid-gpu: GPU do Android (nouveau na B, software explícito no A2)
 tools/device/              testes para rodar NO SWITCH (ex.: teste 0002 do LSE-Emu)
 .github/workflows/         CI: todos os testes a cada commit
 tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
@@ -45,9 +47,11 @@ docs/adr/                  decisões
 docs/otimizacao/plano.md   plano de otimização de TODOS os componentes (P0/P1/P2)
 docs/testes/               roteiros de teste para rodar no Switch
 docs/benchmarks/           medições antes/depois (só dados medidos)
+docs/auditoria-componentes.md  hardware → driver → firmware → userspace, A2 × B
+docs/pendente-pc-local.md  lista viva do que precisa do PC local ou do aparelho
 ```
 
-Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `android/` (ponte Play/Aurora), `ui/` (código atual do RhOS, a ser trazido pela sessão local).
+Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `ui/` (código atual do RhOS, a ser trazido pela sessão local).
 
 ## Comandos
 
@@ -61,6 +65,7 @@ for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado, A57 emul
 dotnet test services/steam-services -c Release
 tools/gen-third-party.sh > THIRD_PARTY.md
 kernel/build.sh                          # compila o kernel RhOS (cruzado, GCC aarch64)
+graphics/mesa/build-mesa-nx.sh           # Mesa NVK da trilha B (cruzado, A57)
 sudo tools/collect-logs.sh               # NO SWITCH: coleta só leitura
 ```
 

@@ -1,0 +1,64 @@
+# Pendências para o PC local e para o aparelho
+
+Lista viva do que **não deu para fazer na nuvem**, com o motivo e o comando para fazer aí.
+Regra combinada: **nenhum teste no Switch antes de juntar os dois projetos** (o RhOS 2.5.0 do PC + este repositório).
+Atualizar esta lista sempre que algo for feito ou surgir algo novo.
+
+Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 no Switch (depois da junção) · 🌐 precisa liberar rede/acesso
+
+## 1. Junção dos projetos (primeiro de tudo)
+
+| # | O que | Onde | Como |
+|---|---|---|---|
+| 1.1 | Trazer o código do RhOS 2.5.0 (interface, serviços, scripts) para `legado/` numa branch | 🖥️ | passos em "Como juntar" no fim deste arquivo |
+| 1.2 | Revisar o `legado/` e distribuir em `ui/`, `system/`, `android/`, sem quebrar o build atual | 🖥️ ou nuvem | depois do push, a sessão na nuvem faz |
+| 1.3 | Decidir o compositor da interface console (X11 kiosk × Wayland: cage/weston kiosk/Qt eglfs) olhando o código atual da UI | 🖥️ + decisão sua | o driver NVIDIA (trilha principal) exige Xorg 1.20.14 ou EGLStream; o MithraUI já resolveu o Wayland no BSP 32.7.6 |
+| 1.4 | **Pergunta ainda aberta:** imagem Android do Waydroid = LineageOS (padrão do Waydroid) dentro do contêiner, ou AOSP próprio? | decisão sua | `docs/pesquisa/android-gpu.md` seção 5 |
+
+## 2. Builds que precisam de máquina ARM64 ou de privilégios
+
+| # | O que | Por que não na nuvem | Comando |
+|---|---|---|---|
+| 2.1 | **Imagem bootc do RhOS** (Fedora 44 imutável, só interface console) | build de contêiner ARM64 (podman + binfmt privilegiado) | `image/` ainda a escrever; base: `switch-bootc` |
+| 2.2 | **FEX** compilado para o A57 (+ thunks GL/Vulkan) | o build oficial é feito em ARM64 e usa clang + muitos submódulos | `cmake -DTUNE_CPU=cortex-a57 -DBUILD_THUNKS=ON` num ARM64 |
+| 2.3 | **Recompilar o Proton 11 ARM64 para A57** (opcional: o publicado já foi verificado, 0 LSE sem guarda) | contêiner steamrt4 arm64, ~40 GB, 10+ h emulado | `tools/build-a57/proton-a57.sh <pasta>` |
+| 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/` |
+| 2.5 | Montar o pacote do BSP NVIDIA r32.7.6 (driver gráfico da trilha principal) com SHA-256 | `developer.nvidia.com` bloqueado aqui | baixar `jetson-210_linux_r32.7.6_aarch64.tbz2`, registrar o hash no manifesto (ou usar o pacote `nvidia-l4t-bsp-32.7.6` da COPR do L4S) |
+
+## 3. Verificações que só o aparelho responde (depois da junção)
+
+| # | O que | Onde | Roteiro |
+|---|---|---|---|
+| 3.1 | Coleta de diagnóstico (caminhos do sysfs, Vulkan completo para o DX12, os 4 erros) | 🎮 | `docs/testes/0001-coleta-inicial.md` |
+| 3.2 | LSE-Emu em 4 núcleos A57 reais (o modo patch quebrou no emulador) | 🎮 | `docs/testes/0002-lse-emu-no-a57.md` |
+| 3.3 | Bootar o kernel RhOS (L4S 4.9 + PSI) numa entrada Hekate separada; conferir `/proc/pressure` e o systemd-oomd | 🎮 + **confirmação sua** (grava em `bootloader/ini/`) | a escrever com a imagem |
+| 3.4 | Bootar o kernel novo (linux-nx 7.4): suspend, dock, Wi-Fi/BT, nomes dos firmwares no mainline | 🎮 | a escrever |
+| 3.5 | Caminho do controle de EMC (RAM) no 4.9 para o OC de RAM (`EMC_CAP_FILE`) | 🎮 | sai da coleta 3.1 |
+| 3.6 | Validação do OC seguro, degrau por degrau (CPU → GPU → RAM) | 🎮 | `tools/oc-validate.sh` |
+| 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
+| 3.8 | Login real na Steam por QR, biblioteca, Cloud com um jogo de teste | 🎮 | `rhos-steam login-qr`, `rhos-steam cloud sincronizar` |
+| 3.9 | Waydroid com GPU na trilha B (nouveau): `rhos-waydroid-gpu --status`, app de teste | 🎮 | depois da 3.4 |
+
+## 4. Coisas que ainda faltam escrever (podem ser feitas na nuvem)
+
+| # | O que |
+|---|---|
+| 4.1 | Script de download do **cliente Steam ARM64 fixado na build 1776387948** (CDN da Valve, com hash) |
+| 4.2 | Mapear os prefixos do Steam Cloud (`%GameInstall%`, `%WinAppDataLocal%`...) para as pastas reais do jogo no prefixo do Proton |
+| 4.3 | Portar a correção de orientação/scanout do MithraUI (`tegra_dc_ext_set_windowattr`) para o kernel principal, se a UI usar Wayland |
+| 4.4 | Curva da ventoinha, brilho adaptativo (sensor bh1730) e ganchos de suspend (congelar Android/Steam antes) |
+| 4.5 | Aba Atualizações ligada ao `bootc upgrade` / `bootc rollback` |
+
+## 5. Rede que, se liberada, destrava pesquisa e builds na nuvem 🌐
+
+`dl.google.com` (Android NDK), `developer.nvidia.com` (BSP), `archive.mesa3d.org`, `gitlab.freedesktop.org`, `wiki.switchroot.org`, `azka.li`, `lore.kernel.org`, `f-droid.org` (índice real da Loja).
+
+## Como juntar o projeto do PC com este repositório
+
+```bash
+git clone https://github.com/Rholow/rhos rhos-repo
+cd rhos-repo && git checkout -b importa/rhos-2.5.0
+rsync -a --exclude='*.img' --exclude='*.apk' --exclude='logs/' /caminho/do/RhOS/ legado/
+git add -n .          # conferir: nada de senha, token, imagem Android, APK, firmware ou blob
+git add . && git commit -m "importa RhOS 2.5.0 (legado)" && git push -u origin importa/rhos-2.5.0
+```
