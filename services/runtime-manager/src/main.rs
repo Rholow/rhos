@@ -8,8 +8,8 @@
 //!
 //! <plataforma>: linux-arm64 | linux-x86 | windows
 //! Perfis: /etc/rhos/jogos/padrao.toml + /etc/rhos/jogos/<id>.toml
-//! Capacidades: /etc/rhos/plataforma.toml (vulkan = "1.2", ntsync = false, fsync = true);
-//! sem o arquivo, o ntsync vem de /dev/ntsync (trilha B) e o Vulkan fica no mínimo (1.2)
+//! Capacidades: /run/rhos/plataforma.toml (detectado no boot pelo rhos-plataforma) e
+//! /etc/rhos/plataforma.toml (ajuste manual, palavra final): vulkan = "1.3", ntsync, fsync
 //! Ambiente base: /usr/share/rhos/rhos-steam.env
 
 mod cgroup;
@@ -27,12 +27,14 @@ fn etc() -> PathBuf {
 
 fn capacidades() -> Capacidades {
     let dev = std::env::var_os("RHOS_DEV").map(PathBuf::from).unwrap_or_else(|| "/dev".into());
-    capacidades_em(&etc(), &dev)
+    let run = std::env::var_os("RHOS_RUN").map(PathBuf::from).unwrap_or_else(|| "/run/rhos".into());
+    capacidades_em(&etc(), &run, &dev)
 }
 
-/// Capacidades da plataforma. O ntsync é detectado pelo próprio kernel (/dev/ntsync existe na
-/// trilha B); o plataforma.toml, se existir, tem a palavra final em tudo.
-fn capacidades_em(etc: &std::path::Path, dev: &std::path::Path) -> Capacidades {
+/// Capacidades da plataforma, em camadas: padrão (trilha A, Vulkan 1.2) → ntsync do kernel
+/// (/dev/ntsync) → o que o rhos-plataforma detectou no boot (/run/rhos/plataforma.toml) →
+/// ajuste manual (/etc/rhos/plataforma.toml), que tem a palavra final.
+fn capacidades_em(etc: &std::path::Path, run: &std::path::Path, dev: &std::path::Path) -> Capacidades {
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct C {
@@ -41,16 +43,19 @@ fn capacidades_em(etc: &std::path::Path, dev: &std::path::Path) -> Capacidades {
         fsync: Option<bool>,
     }
     let mut cap = Capacidades { ntsync: dev.join("ntsync").exists(), ..Capacidades::default() };
-    if let Ok(t) = std::fs::read_to_string(etc.join("plataforma.toml")) {
-        if let Ok(c) = toml::from_str::<C>(&t) {
-            if let Some((a, b)) = c.vulkan.as_deref().and_then(|v| v.split_once('.')) {
-                if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
-                    cap.vulkan = (a, b);
-                }
+    for arquivo in [run.join("plataforma.toml"), etc.join("plataforma.toml")] {
+        let Ok(t) = std::fs::read_to_string(&arquivo) else { continue };
+        let Ok(c) = toml::from_str::<C>(&t) else {
+            eprintln!("rhos-runtime: {} inválido; ignorado", arquivo.display());
+            continue;
+        };
+        if let Some((a, b)) = c.vulkan.as_deref().and_then(|v| v.split_once('.')) {
+            if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
+                cap.vulkan = (a, b);
             }
-            cap.ntsync = c.ntsync.unwrap_or(cap.ntsync);
-            cap.fsync = c.fsync.unwrap_or(cap.fsync);
         }
+        cap.ntsync = c.ntsync.unwrap_or(cap.ntsync);
+        cap.fsync = c.fsync.unwrap_or(cap.fsync);
     }
     cap
 }
@@ -150,20 +155,25 @@ mod testes {
     use super::capacidades_em;
 
     #[test]
-    fn ntsync_vem_do_kernel_e_o_arquivo_manda() {
+    fn camadas_padrao_kernel_detectado_e_manual() {
         let t = std::env::temp_dir().join(format!("rhos-cap-{}", std::process::id()));
-        let (etc, dev) = (t.join("etc"), t.join("dev"));
-        std::fs::create_dir_all(&etc).unwrap();
-        std::fs::create_dir_all(&dev).unwrap();
-        assert!(!capacidades_em(&etc, &dev).ntsync, "sem /dev/ntsync (trilha A)");
+        let (etc, run, dev) = (t.join("etc"), t.join("run"), t.join("dev"));
+        for d in [&etc, &run, &dev] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let c = capacidades_em(&etc, &run, &dev);
+        assert!(!c.ntsync, "sem /dev/ntsync (trilha A)");
+        assert_eq!(c.vulkan, (1, 2), "sem detecção, Vulkan fica no mínimo");
         std::fs::write(dev.join("ntsync"), "").unwrap();
-        let c = capacidades_em(&etc, &dev);
-        assert!(c.ntsync, "com /dev/ntsync (trilha B)");
-        assert_eq!(c.vulkan, (1, 2), "Vulkan fica no mínimo sem o arquivo");
-        std::fs::write(etc.join("plataforma.toml"), "vulkan = \"1.3\"\nntsync = false\n").unwrap();
-        let c = capacidades_em(&etc, &dev);
-        assert!(!c.ntsync, "o arquivo tem a palavra final");
-        assert_eq!(c.vulkan, (1, 3));
+        assert!(capacidades_em(&etc, &run, &dev).ntsync, "com /dev/ntsync (trilha B)");
+        std::fs::write(run.join("plataforma.toml"), "vulkan = \"1.3\"\n").unwrap();
+        assert_eq!(capacidades_em(&etc, &run, &dev).vulkan, (1, 3), "detectado no boot");
+        std::fs::write(etc.join("plataforma.toml"), "vulkan = \"1.2\"\nntsync = false\n").unwrap();
+        let c = capacidades_em(&etc, &run, &dev);
+        assert_eq!(c.vulkan, (1, 2), "o manual tem a palavra final");
+        assert!(!c.ntsync);
+        std::fs::write(etc.join("plataforma.toml"), "isto não é toml = = =").unwrap();
+        assert_eq!(capacidades_em(&etc, &run, &dev).vulkan, (1, 3), "manual inválido é ignorado");
         std::fs::remove_dir_all(&t).unwrap();
     }
 }
