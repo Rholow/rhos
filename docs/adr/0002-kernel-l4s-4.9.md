@@ -1,6 +1,6 @@
 # ADR 0002: kernel = L4S 4.9 (principal) + linux-nx mainline (experimental)
 
-- **Status:** aceita
+- **Status:** substituída em parte pela ADR 0004 (a trilha B virou a principal; a A virou a entrada de compatibilidade)
 - **Data:** 2026-11-19
 - **Decisão de:** dono do projeto (Rholow), com base em `docs/pesquisa/kernel-A-vs-B.md`
 

@@ -5,7 +5,7 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 ## Regras invioláveis
 
 1. **Não tocar** em Horizon OS, NAND, emuMMC, Atmosphère nem Hekate. O RhOS vive no microSD. Qualquer script que grave fora da partição/pasta do RhOS (inclusive `bootloader/ini/` do Hekate) precisa de **confirmação explícita** do dono.
-2. **Só OC seguro** (ADR 0003, revisa a regra original). Perfis: Economia · **Nintendo** (padrão: CPU 1020; GPU 460,8 portátil / 768 dock; RAM 1600 MHz) · Equilibrado · Desempenho. Acima da fábrica, **só o teto validado no aparelho** por `tools/oc-validate.sh`, nunca acima do teto absoluto (CPU 1581/1963, GPU 537,6/844,8, RAM 2133 MHz). Voltagem nunca é alterada; `tegra_cpufreq/overclock` sempre 0; travas térmica e de bateria obrigatórias. Os perfis do `nvpmodel` do L4S **não** são usados.
+2. **Só OC seguro** (ADR 0003, revisa a regra original; mesmo teto nas duas trilhas, ADR 0004). Perfis: Economia · **Nintendo** (padrão: CPU 1020; GPU 460,8 portátil / 768 dock; RAM 1600 MHz) · Equilibrado · Desempenho. Acima da fábrica, **só o teto validado no aparelho** por `tools/oc-validate.sh`, nunca acima do teto absoluto (CPU 1581/1963 [degrau 1963500 kHz], GPU 537,6/844,8, RAM 2133 MHz). Voltagem nunca é alterada; `tegra_cpufreq/overclock` sempre 0; travas térmica e de bateria obrigatórias. Os perfis do `nvpmodel` do L4S **não** são usados.
 3. Nada de credenciais, tokens ou chaves no repositório.
 4. Binários proprietários (cliente Steam, BSP NVIDIA, firmware Broadcom, GApps, imagens Android) **nunca** entram no Git: só por script de fetch com hash, documentando origem e licença.
 5. Respeitar licenças; manter `THIRD_PARTY.md` (gerado de `manifest/components.yaml`).
@@ -17,7 +17,8 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 
 - `docs/adr/0001-base-fedora-bootc.md`: userspace Fedora 44 imutável (bootc/rpm-ostree), pacotes do Switch da COPR `linux4switch/l4s`.
 - `docs/adr/0003-oc-seguro.md`: OC seguro em CPU, GPU e RAM, só com validação no aparelho.
-- `docs/adr/0002-kernel-l4s-4.9.md`: kernel `l4t-community/kernel/l4t-kernel-4.9` (fedora-dev) + BSP NVIDIA r32.7.6; `linux-nx` 7.4 como trilha experimental.
+- `docs/adr/0004-trilha-b-principal.md`: **trilha B é o RhOS principal**: `linux-nx` 7.4 (`kernel/rhos-nx.config`) + nouveau + Mesa NVK + Waydroid com GPU.
+- `docs/adr/0002-kernel-l4s-4.9.md` (substituída em parte): L4S 4.9 + BSP NVIDIA r32.7.6 vira a **trilha A, entrada de compatibilidade** (mesma interface e serviços).
 
 ## Estrutura
 

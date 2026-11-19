@@ -23,7 +23,7 @@ O RhOS passa a ter quatro perfis de energia:
 
    | | Portátil | Dock | Origem |
    |---|---|---|---|
-   | CPU | 1581 MHz | 1963 MHz | perfis "Handheld" e "Console" do L4S para o T210B01 (`nvpmodel_t210b01.conf`) |
+   | CPU | 1581 MHz | 1963 MHz (degrau 1963500 kHz; ver ADR 0004) | perfis "Handheld" e "Console" do L4S para o T210B01 (`nvpmodel_t210b01.conf`) |
    | GPU | 537,6 MHz | 844,8 MHz | idem |
    | RAM (EMC) | 2133 MHz | 2133 MHz | maior OPP de EMC do Mariko no device tree do `linux-nx` (`tegra210b01`) |
 
