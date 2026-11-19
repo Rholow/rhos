@@ -43,6 +43,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `rhos-power` e `oc-validate.sh` também na trilha B, com o mesmo teto (GPU do nouveau, RAM pelo debugfs do tegra210-emc, dock pelo conector DP).
 - `rhos-runtime` liga o ntsync sozinho quando o kernel tem `/dev/ntsync`.
 - `docs/revisao-geral.md`: tudo o que foi pedido desde o início × estado atual.
+- `docs/pesquisa/video.md`: plano de vídeo (YouTube) na trilha B: software agora, NVDEC por hardware com o FFmpeg nvtegra portado para a UAPI do TegraDRM.
 
 ### Mudado
 - LSE-Emu em **modo trap por padrão**: o modo patch quebrou 10/20 com 4 threads no A57 emulado.

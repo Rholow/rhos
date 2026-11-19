@@ -24,6 +24,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 2.3 | **Recompilar o Proton 11 ARM64 para A57** (opcional: o publicado já foi verificado, 0 LSE sem guarda) | contêiner steamrt4 arm64, ~40 GB, 10+ h emulado | `tools/build-a57/proton-a57.sh <pasta>` |
 | 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/` |
 | 2.5 | Montar o pacote do BSP NVIDIA r32.7.6 (driver gráfico da trilha principal) com SHA-256 | `developer.nvidia.com` bloqueado aqui | baixar `jetson-210_linux_r32.7.6_aarch64.tbz2`, registrar o hash no manifesto (ou usar o pacote `nvidia-l4t-bsp-32.7.6` da COPR do L4S) |
+| 2.6 | Firmware do NVDEC (`nvidia/tegra210/nvdec.bin`) tirado do BSP NVIDIA r32.7.6, com hash | proprietário e `developer.nvidia.com` bloqueado aqui | script de fetch; nunca no Git |
 
 ## 3. Verificações que só o aparelho responde (depois da junção)
 
@@ -38,6 +39,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
 | 3.8 | Login real na Steam por QR, biblioteca, Cloud com um jogo de teste | 🎮 | `rhos-steam login-qr`, `rhos-steam cloud sincronizar` |
 | 3.9 | Waydroid com GPU na trilha B (nouveau): `rhos-waydroid-gpu --status`, app de teste | 🎮 | depois da 3.4 |
+| 3.10 | Vídeo: 720p/1080p H.264 e VP9 em software; depois o NVDEC (firmware carrega? `ffmpeg -hwaccel nvtegra`) | 🎮 | `docs/pesquisa/video.md` |
 
 ## 4. Coisas que ainda faltam escrever (podem ser feitas na nuvem)
 
@@ -53,6 +55,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
 | 4.9 | Script do GE-Proton com hash; Waydroid em tela cheia sem launcher e com Joy-Con; capas e conquistas no `rhos-steam` |
 | 4.10 | UCM do áudio para o kernel novo; `REQUIREMENTS.md` único |
+| 4.11 | **Vídeo:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android; patch do DT ligando o NVDEC; porte do FFmpeg nvtegra para a UAPI do TegraDRM (`docs/pesquisa/video.md`) |
 
 ## 5. Rede que, se liberada, destrava pesquisa e builds na nuvem 🌐
 

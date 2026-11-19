@@ -97,6 +97,8 @@
 | Busca unificada mostrando a origem | ✅ | | |
 | GPU no Android | 🔧 | 🖥️ | B: OpenGL ES na GPU ✅; Vulkan precisa da Mesa NDK |
 | Imagem Android: LineageOS do Waydroid × AOSP | ❌ | 👤 | **decisão pendente** |
+| Vídeo no Android (YouTube app) | 🔧 | ☁️ + 🎮 | em software; limitar AV1/VP9 nos `media_codecs` para o A57 aguentar (`video.md`) |
+| Jogos Android | 🔧 | 🖥️ + 🎮 | GLES na GPU ✅; Vulkan (Mesa NDK), Joy-Con no Android e FPS pendentes |
 | ATL (experimental) | ❌ | ☁️ | prioridade baixa |
 | Documentar o que nunca vai funcionar | ✅ | | `android-gpu.md` seção 4 |
 
@@ -128,7 +130,7 @@
 | 8.8 | Pacote `scx` (sched_ext) | | 🖥️ |
 | 8.9 | Mesa para o Android (NDK) | Vulkan acelerado dentro do Android | 🖥️ |
 | 8.10 | FEX | segunda rota x86 | 🖥️ |
-| 8.11 | Vídeo por hardware na B | não existe no Linux para o NVDEC do X1 | limitação: vídeo em software; a trilha A tem |
+| 8.11 | **Vídeo por hardware na B (YouTube e afins)** | o kernel tem o driver, mas o NVDEC está desligado no DT, falta firmware e o FFmpeg nvtegra fala a interface do kernel antigo | ☁️ portar o FFmpeg nvtegra para a UAPI do TegraDRM + patch de DT; 🖥️ firmware do BSP com hash; 🎮 teste. Plano V0/V1 em `docs/pesquisa/video.md` |
 
 ## 9. O que vai precisar de teste no aparelho (depois da junção)
 
@@ -150,6 +152,7 @@
 ## 10. Ordem que proponho
 
 **Agora, na nuvem (☁️), por impacto:**
+0. **Vídeo:** V0 (YouTube sem AV1, modo vídeo, codecs do Android) e começo da V1 (patch do DT + porte do FFmpeg nvtegra), ver `docs/pesquisa/video.md`.
 1. Firmware de Bluetooth e Wi-Fi para a B (8.1): sem isso a B não tem rede nem controle por Bluetooth.
 2. Detectar o Vulkan do NVK no boot (`plataforma.toml`): sem isso a B usa as camadas DX antigas.
 3. BFQ no microSD, swappiness e THP no nível do kernel novo.

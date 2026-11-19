@@ -32,7 +32,7 @@
 | microSD (SDHCI Tegra) | ✅ | ✅ | |
 | Escala dinâmica da RAM (EMC/ACTMON) | ✅ (nvgpu/BSP) | 🟡 `ARM_TEGRA_DEVFREQ` + ACTMON (nov/2026) | controle de teto: ❓ (pendência 3.5) |
 | Suspend (SC7) | ✅ (usado há anos no L4S) | ❓ | |
-| Decodificação de vídeo por hardware (NVDEC) | ✅ via BSP NVIDIA (`chromium-nvdec`, gstreamer) | ❌ o kernel tem o driver `tegra-drm/nvdec` (compilado, compatível `nvidia,tegra210-nvdec`), mas falta o firmware `nvidia/tegra210/nvdec.bin` e não existe programa no Linux que use esse motor (sem VA-API nem V4L2 para ele): vídeo em software | o NVDEC é um motor do host1x, separado da GPU; o nouveau não tem relação com ele |
+| Decodificação de vídeo por hardware (NVDEC) | ✅ via BSP NVIDIA (`chromium-nvdec`, gstreamer) | ❌ o kernel tem o driver `tegra-drm/nvdec` (compilado, compatível `nvidia,tegra210-nvdec`), mas o nó está `disabled` no DT do Switch, falta o firmware `nvidia/tegra210/nvdec.bin` e não existe programa no Linux que use esse motor (sem VA-API nem V4L2 para ele): vídeo em software | o NVDEC é um motor do host1x, separado da GPU. Plano para ter vídeo por hardware: `docs/pesquisa/video.md` |
 
 **Resultado:** nenhum driver de hardware do OLED falta nas duas trilhas. Na B, o que falta é **maturidade** (dock, EMC, suspend, NVDEC), não driver.
 
