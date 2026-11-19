@@ -3,7 +3,9 @@
 #
 #   kernel/build-nx.sh            # saída em build/kernel-nx/saida/
 #
-# Requer: aarch64-linux-gnu-gcc, bc, bison, flex, libssl-dev, libelf-dev, pahole >= 1.22 (dwarves, para BTF/sched_ext).
+# Requer: aarch64-linux-gnu-gcc, bc, bison, flex, libssl-dev, libelf-dev, libdw-dev, pahole >= 1.24 (dwarves),
+# e para o binder em Rust: rustc >= 1.85 + rust-src (rustup component add rust-src), bindgen-cli >= 0.71.1
+# (cargo install --locked bindgen-cli) e libclang-dev. `make rustavailable` confere tudo.
 # Nada é gravado no Switch. Instalar = entrada Hekate separada (docs/testes/).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,7 +28,8 @@ make -s nintendo_switch_defconfig
 scripts/kconfig/merge_config.sh -m .config "$ROOT/kernel/rhos-nx.config" >/dev/null
 sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-rhos-nx"/' .config
 make -s olddefconfig
-for k in PSI LRU_GEN_ENABLED NTSYNC SCHED_CLASS_EXT MQ_IOSCHED_KYBER IOSCHED_BFQ HID_NINTENDO DRM_NOUVEAU; do
+make -s rustavailable
+for k in PSI LRU_GEN_ENABLED NTSYNC SCHED_CLASS_EXT MQ_IOSCHED_KYBER IOSCHED_BFQ HID_NINTENDO DRM_NOUVEAU RUST ANDROID_BINDER_IPC_RUST; do
   grep -q "^CONFIG_$k=" .config || { echo "CONFIG_$k caiu no olddefconfig" >&2; exit 1; }
 done
 make -j"$JOBS" Image modules dtbs KCFLAGS="$CPUFLAGS"

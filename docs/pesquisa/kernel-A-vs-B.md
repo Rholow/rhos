@@ -82,6 +82,12 @@ Arquivos lidos: `arch/arm64/configs/tegra_android_defconfig` (A1), `tegra_linux_
 
 \* No B, quatro itens existem no código mas estão desligados no defconfig: ntsync, MGLRU, PSI e hid-nintendo. Ligá-los é mudança de config, não porte, e levaria o B a **19/24**. Ligar o binder em Rust (exige toolchain Rust no build) cobriria os itens 1 e 2 e levaria a **21/24**, quase empatando com o A2. A pontuação mede **cobertura de requisitos**, não qualidade nem desempenho, e cada item pesa igual. Os pesos reais dependem das prioridades que você definir.
 
+### Atualização de 2026-11-19, depois do trabalho do RhOS nos dois kernels
+
+- **A2 + PSI do RhOS** (`kernel/patches/psi/`, compilado): o item 13 passa a ✅ → **21,5/24**. Faltam binderfs e ntsync.
+- **B + `rhos-nx.config`** (compilado duas vezes): binder em Rust **com binderfs** (itens 1 e 2 ✅), memfd (3 ✅), ntsync (8 ✅), MGLRU (12 ✅), PSI (13 ✅), hid-nintendo (16 ✅) → **21,5/24**. Pendentes: VA de 52 bits configurada (no A57 o kernel cai para 48 bits em tempo de execução, 🟡 a confirmar), EMC/ACTMON e DP recentes (🟡) e suspend no OLED (❓).
+- **Empate em cobertura.** A diferença agora é **maturidade**: suspend, dock e energia no A2 são usados há anos; na B, ainda nada foi testado no aparelho.
+
 ## 4. Atividade dos projetos (medida em 2026-11-19)
 
 | Medida | A1 | A2 | B |
