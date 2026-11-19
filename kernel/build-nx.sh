@@ -3,7 +3,7 @@
 #
 #   kernel/build-nx.sh            # saída em build/kernel-nx/saida/
 #
-# Requer: aarch64-linux-gnu-gcc, bc, bison, flex, libssl-dev, pahole >= 1.22 (dwarves, para BTF/sched_ext).
+# Requer: aarch64-linux-gnu-gcc, bc, bison, flex, libssl-dev, libelf-dev, pahole >= 1.22 (dwarves, para BTF/sched_ext).
 # Nada é gravado no Switch. Instalar = entrada Hekate separada (docs/testes/).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
