@@ -19,7 +19,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 
 | # | O que | Por que não na nuvem | Comando |
 |---|---|---|---|
-| 2.1 | **Imagem bootc do RhOS** (Fedora 44 imutável, só interface console) | build de contêiner ARM64 (podman + binfmt privilegiado) | `image/` ainda a escrever; base: `switch-bootc`. A imagem deve trazer: `firmware/rhos-firmware-b.sh <raiz>`, `system/platform` (unit + `environment.d`), `system/audio` (UCM + WirePlumber) e, no 1º boot com rede, `rhos-waydroid-imagem instalar` (a imagem Android não vai na imagem do sistema: é proprietária e grande) |
+| 2.1 | **Imagem bootc do RhOS** (Fedora 44 imutável, só interface console) | build de contêiner ARM64 (podman + binfmt privilegiado) | `image/` ainda a escrever; base: `switch-bootc`. A imagem deve trazer: `firmware/rhos-firmware-b.sh <raiz>`, `system/platform` (unit + `environment.d`), `system/audio` (UCM + WirePlumber) e, no 1º boot com rede, `rhos-waydroid-imagem instalar` e `rhos-steam-cliente instalar` (proprietários e grandes: não vão na imagem do sistema). **Pacotes que os scripts do RhOS usam:** `vulkan-tools` (vulkaninfo, para o `rhos-plataforma`), `mpv` + `yt-dlp` (vídeo), `python3`, `unzip`, `alsa-ucm-conf`, `wireplumber`, `waydroid`, `curl`, `binutils` (objcopy), `systemd-oomd` |
 | 2.2 | **FEX** compilado para o A57 (+ thunks GL/Vulkan) | o build oficial é feito em ARM64 e usa clang + muitos submódulos | `cmake -DTUNE_CPU=cortex-a57 -DBUILD_THUNKS=ON` num ARM64 |
 | 2.3 | **Recompilar o Proton 11 ARM64 para A57** (opcional: o publicado já foi verificado, 0 LSE sem guarda) | contêiner steamrt4 arm64, ~40 GB, 10+ h emulado | `tools/build-a57/proton-a57.sh <pasta>` |
 | 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/`. **Atenção:** o NVK também recusa o Tegra no Android, e lá a opção `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER` **não funciona**: ✅ a Mesa converte o nome em propriedade (`mesa.nvk.i.want.a.broken.vulkan.driver`, 38 caracteres) e corta no limite de 32 (`PROP_NAME_MAX`, em `src/util/os_misc.c`), e os apps não herdam o ambiente (zygote). **Solução:** no build Android, um patch que libera o Tegra só nessa trava de `nvk_create_drm_physical_device` (`nvk_physical_device.c`) |
@@ -51,16 +51,17 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | # | O que |
 |---|---|
 | 4.1 | ~~Cliente Steam fixado~~ ✅ feito: `services/steam-runtime/rhos-steam-cliente` + lista dos 35 pacotes com SHA-256 (manifesto oficial assinado da Valve, via SteamTracking); atualização bloqueada |
-| 4.2 | Mapear os prefixos do Steam Cloud (`%GameInstall%`, `%WinAppDataLocal%`...) para as pastas reais do jogo no prefixo do Proton |
+| 4.2 | ~~Mapear as raízes do Steam Cloud~~ ✅ feito: `RaizesCloud` (`rhos-steam cloud sincronizar <appid> --proton <compatdata/appid>`); 🟡 nomes das raízes a conferir com um jogo real (3.8) |
 | 4.3 | Portar a correção de orientação/scanout do MithraUI (`tegra_dc_ext_set_windowattr`) para o kernel principal, se a UI usar Wayland |
 | 4.4 | Curva da ventoinha, brilho adaptativo (sensor bh1730) e ganchos de suspend (congelar Android/Steam antes) |
 | 4.5 | Aba Atualizações ligada ao `bootc upgrade` / `bootc rollback` |
 | 4.6 | ~~Firmware de Bluetooth e Wi-Fi para a trilha B~~ ✅ feito: `firmware/rhos-firmware-b.sh` (BT, Wi-Fi, USB, GPU, VIC, NVDEC; 21 arquivos com hash) |
 | 4.7 | ~~Detectar o Vulkan do NVK no boot~~ ✅ feito: `system/platform/rhos-plataforma` grava `/run/rhos/plataforma.toml`; `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1` ligado (sem isso o NVK recusa o Tegra); DXVK do Proton na B |
-| 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
-| 4.9 | Script do GE-Proton com hash; Joy-Con no Android; capas e conquistas no `rhos-steam`. (Waydroid em tela cheia sem launcher ✅ feito: `multi_windows=true`; falta a tecla Home voltar para a Biblioteca, que depende do compositor) |
-| 4.10 | ~~UCM do áudio para o kernel novo~~ ✅ feito: `system/audio/` (UCM + WirePlumber) e patch de DT (HDA da TV + detecção de fone). Falta: `REQUIREMENTS.md` único |
-| 4.11 | **Vídeo:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android; patch do DT ligando o NVDEC; porte do FFmpeg nvtegra para a UAPI do TegraDRM (`docs/pesquisa/video.md`) |
+| 4.8 | ~~Ajustar para o kernel novo~~ ✅ feito: BFQ no microSD, swappiness 150 com zram, THP `defer+madvise`, zswap com zsmalloc |
+| 4.9 | ~~Script do GE-Proton com hash~~ ✅ feito (`baixar-ge`, SHA-512 do projeto); Joy-Con no Android (4.12); capas e conquistas no `rhos-steam`. (Waydroid em tela cheia sem launcher ✅ feito: `multi_windows=true`; falta a tecla Home voltar para a Biblioteca, que depende do compositor) |
+| 4.10 | ~~UCM do áudio para o kernel novo~~ ✅ feito: `system/audio/` (UCM + WirePlumber) e patch de DT (HDA da TV + detecção de fone). ~~`REQUIREMENTS.md` único~~ ✅ feito |
+| 4.12 | Joy-Con como controle dentro do Android: no Waydroid 1.6.3 só o `/dev/uhid` entra no contêiner (conferido no `lxc.py`); caminho provável: repassar os eventos dos Joy-Con por uhid. Investigar antes de implementar (nada de chute) |
+| 4.11 | **Vídeo:** ~~YouTube sem AV1 e modo vídeo~~ ✅ feito (`rhos-runtime video`, `system/video/mpv.conf`). Falta: `media_codecs` do Android, patch do DT ligando o NVDEC e porte do FFmpeg nvtegra para a UAPI do TegraDRM (`docs/pesquisa/video.md`) |
 
 ## 5. Rede que, se liberada, destrava pesquisa e builds na nuvem 🌐
 

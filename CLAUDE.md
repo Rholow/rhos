@@ -25,16 +25,18 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 
 ```
 manifest/components.yaml   fontes-base fixadas por commit (+ licença, papel, status)
+REQUIREMENTS.md            matriz única de requisitos (kernel → driver → userspace), trilha B × A
 system/power/              rhos-power (4 perfis, OC seguro validado, travas) + units + regra udev do dock
 system/memory/             rhos-memory (zram/zswap, swapfile, swappiness, THP, MGLRU, oomd/earlyoom) + slices
 system/perf/               E/S do microSD, rede, journald
 system/audio/              UCM (ALSA) e WirePlumber do áudio da trilha B
+system/video/               mpv.conf do rhos-runtime video (sem AV1, 720p/1080p)
 system/platform/           rhos-plataforma (detecta trilha, Vulkan, ntsync no boot) + NVK no Tegra (environment.d)
 kernel/rhos.config         fragmento de config sobre o defconfig do L4S 4.9
 kernel/patches/psi/        backport de PSI (13 patches) para o L4S 4.9 (compila; ver kernel/README.md)
 kernel/patches/nx/         patches do RhOS sobre o linux-nx (aplicados pelo build-nx.sh), ex.: áudio do OLED no DT
 kernel/build.sh            build reproduzível do kernel RhOS (árvore mesclada fixada por commit)
-services/steam-runtime/    ambiente Proton/Box64/Steam (rhos-steam.env) e rhos-proton-camadas (VKD3D 2.3.1, Sarek)
+services/steam-runtime/    rhos-steam.env, rhos-proton-camadas (VKD3D 2.3.1, Sarek, GE-Proton) e rhos-steam-cliente (cliente fixado 1776387948)
 services/runtime-manager/  rhos-runtime (Rust): Android/Steam sob demanda, freezer, modo jogo, perfil por jogo
 services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora + ponte para instalar/abrir no Android
 services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud (envio e download)
