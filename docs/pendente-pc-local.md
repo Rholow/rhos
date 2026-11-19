@@ -39,6 +39,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 3.7 | Medições antes/depois (RAM, boot, FPS, temperatura, bateria) | 🎮 | `docs/benchmarks/` |
 | 3.8 | Login real na Steam por QR, biblioteca, Cloud com um jogo de teste | 🎮 | `rhos-steam login-qr`, `rhos-steam cloud sincronizar` |
 | 3.9 | Waydroid com GPU na trilha B (nouveau): `rhos-waydroid-gpu --status`, app de teste | 🎮 | depois da 3.4 |
+| 3.13 | Áudio na B: alto-falante, fone, microfone do fone, som na TV (dock) e troca automática ao plugar o fone (`Headphones Jack`; se a troca vier invertida, a polaridade do PV6 está errada) | 🎮 | `system/audio/README.md` |
 | 3.12 | DXVK/VKD3D na B: `cat /run/rhos/plataforma.toml` (esperado vulkan 1.3, driver NVK); `vulkaninfo --summary`; um jogo DX11 e um DX12 com o DXVK/VKD3D do Proton; trilha A: Sarek em jogo x64 (DLL x64 carregado em processo ARM64EC 🟡) | 🎮 | `docs/pesquisa/dx12.md` |
 | 3.11 | Firmware da B: o `dmesg` pede os nomes de `firmware/firmware-b.lista`? BT e Wi-Fi sobem? **O MAC do Wi-Fi é o do console** (a NVRAM do L4S tem um MAC fixo)? | 🎮 | `firmware/README.md` |
 | 3.10 | Vídeo: 720p/1080p H.264 e VP9 em software; depois o NVDEC (firmware carrega? `ffmpeg -hwaccel nvtegra`) | 🎮 | `docs/pesquisa/video.md` |
@@ -56,7 +57,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 4.7 | ~~Detectar o Vulkan do NVK no boot~~ ✅ feito: `system/platform/rhos-plataforma` grava `/run/rhos/plataforma.toml`; `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER=1` ligado (sem isso o NVK recusa o Tegra); DXVK do Proton na B |
 | 4.8 | Ajustar para o kernel novo: BFQ no microSD, swappiness acima de 100, THP `defer+madvise` |
 | 4.9 | Script do GE-Proton com hash; Waydroid em tela cheia sem launcher e com Joy-Con; capas e conquistas no `rhos-steam` |
-| 4.10 | UCM do áudio para o kernel novo; `REQUIREMENTS.md` único |
+| 4.10 | ~~UCM do áudio para o kernel novo~~ ✅ feito: `system/audio/` (UCM + WirePlumber) e patch de DT (HDA da TV + detecção de fone). Falta: `REQUIREMENTS.md` único |
 | 4.11 | **Vídeo:** YouTube sem AV1 (mpv + yt-dlp), modo vídeo, `media_codecs` do Android; patch do DT ligando o NVDEC; porte do FFmpeg nvtegra para a UAPI do TegraDRM (`docs/pesquisa/video.md`) |
 
 ## 5. Rede que, se liberada, destrava pesquisa e builds na nuvem 🌐

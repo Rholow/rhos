@@ -24,6 +24,12 @@ if [ "$(git -C "$S" rev-parse HEAD 2>/dev/null)" != "$COMMIT" ]; then
   git -C "$S" checkout -q --detach "$COMMIT"
 fi
 cd "$S"
+# patches do RhOS (kernel/patches/nx/): aplica cada um uma vez (idempotente)
+for p in "$ROOT"/kernel/patches/nx/*.patch; do
+  [ -e "$p" ] || continue
+  git apply --reverse --check "$p" 2>/dev/null && continue   # já aplicado
+  git apply "$p" || { echo "patch não aplica: $p" >&2; exit 1; }
+done
 make -s nintendo_switch_defconfig
 scripts/kconfig/merge_config.sh -m .config "$ROOT/kernel/rhos-nx.config" >/dev/null
 sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-rhos-nx"/' .config

@@ -18,7 +18,7 @@
 | Vibração (HD Rumble) | ✅ `NINTENDO_FF`, `JOYCON_SERDEV_FF` | ✅ | |
 | Bluetooth BCM4356 (UART) | ✅ `BT_HCIUART_BCM` (ligado pelo RhOS) | ✅ | firmware: ver seção 2 |
 | Wi-Fi BCM4356A3 (PCIe) | ✅ `BRCMFMAC_PCIE` | ✅ | firmware: ver seção 2 |
-| Áudio (codec RT5640/ALC5639, AHUB) | ✅ `SND_SOC_RT5640`, `SND_SOC_TEGRA_ALT` + UCM do L4S | ✅ `SND_SOC_TEGRA210_AHUB` + `TEGRA_MACHINE_DRV` | ❓ UCM do áudio no mainline |
+| Áudio (codec RT5640/ALC5639, AHUB) | ✅ `SND_SOC_RT5640`, `SND_SOC_TEGRA_ALT` + UCM do L4S | ✅ `SND_SOC_TEGRA210_AHUB` + `TEGRA_MACHINE_DRV`; UCM próprio (`system/audio/`) | ✅ UCM com os 27 controles conferidos no código; ✅ patch de DT: HDA (som na TV) estava desligado no OLED e faltava a detecção de fone; ❓ som no aparelho |
 | Bateria (MAX17050) | ✅ `BATTERY_MAX17042` | ✅ | |
 | Carregador (BQ24193) | ✅ `CHARGER_BQ2419X` | ✅ `CHARGER_BQ24190` | |
 | PMIC / reguladores (MAX77620, MAX77812) | ✅ | ✅ | |
