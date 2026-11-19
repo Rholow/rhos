@@ -100,6 +100,8 @@ if area gpu; then
   ls -la /dev/dri /dev/nvhost* /dev/nvmap /dev/tegra_dc_* /dev/fb* > "$OUT/gpu-devnodes.txt" 2>&1 || true
   dump gpu-modes.txt /sys/class/graphics/fb*/{modes,mode,virtual_size,rotate,name} /sys/class/drm/*/status /sys/class/drm/*/modes
   have vulkaninfo && run gpu-vulkaninfo.txt vulkaninfo --summary
+  # completo: limites de descritores e features do Vulkan 1.2 decidem o DX12 (docs/pesquisa/dx12.md)
+  have vulkaninfo && run gpu-vulkaninfo-completo.txt vulkaninfo
   have eglinfo && run gpu-eglinfo.txt eglinfo -B
   have glxinfo && DISPLAY="${DISPLAY:-:0}" run gpu-glxinfo.txt glxinfo -B
   have xrandr && DISPLAY="${DISPLAY:-:0}" run gpu-xrandr.txt xrandr --verbose

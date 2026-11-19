@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rholow <53315633+Rholow@users.noreply.github.com>
+Date: Thu, 19 Nov 2026 14:06:04 +0000
+Subject: [PATCH 13/13] RhOS: adapt the PSI backport to the L4S 4.9 scheduler
+ and cgroup code
+
+- move psi_ttwu_dequeue() after struct rq_flags/__task_rq_lock() in sched.h
+  (this tree includes stats.h before they are defined)
+- add this_rq_lock_irq()/rq_unlock_irq() with the 4.9 lockdep pin cookie
+  (upstream added the rq_lock family in 4.13)
+- add a minimal <linux/sched/loadavg.h> and make calc_load_n() public
+  (upstream 5c54f5b9edb1), since the 4.11 header split is not in this tree
+- make cgroup_parent() public in <linux/cgroup.h> (was in cgroup-internal.h)
+
+Not included: 'psi: introduce psi monitor' (triggers). It needs kernfs poll and
+cgroup file release callbacks this tree does not have; systemd-oomd only reads
+the PSI averages, which the series above provides.
+---
+ include/linux/cgroup.h        |  6 ++++
+ include/linux/sched/loadavg.h | 33 ++++++++++++++++++++
+ kernel/cgroup-internal.h      |  5 +--
+ kernel/sched/loadavg.c        |  3 +-
+ kernel/sched/sched.h          | 58 +++++++++++++++++++++++++++++++++++
+ kernel/sched/stats.h          | 27 ----------------
+ 6 files changed, 100 insertions(+), 32 deletions(-)
+ create mode 100644 include/linux/sched/loadavg.h
+
+diff --git a/include/linux/cgroup.h b/include/linux/cgroup.h
+index ea040349..6e04da31 100644
+--- a/include/linux/cgroup.h
++++ b/include/linux/cgroup.h
+@@ -597,6 +597,12 @@ static inline void pr_cont_cgroup_path(struct cgroup *cgrp)
+ 	pr_cont_kernfs_path(cgrp->kn);
+ }
+ 
++/* RhOS: public for the PSI backport (was private in kernel/cgroup-internal.h). */
++static inline struct cgroup *cgroup_parent(struct cgroup *cgrp)
++{
++	return cgrp->self.parent ? cgrp->self.parent->cgroup : NULL;
++}
++
+ static inline struct psi_group *cgroup_psi(struct cgroup *cgrp)
+ {
+ 	return &cgrp->psi;
+diff --git a/include/linux/sched/loadavg.h b/include/linux/sched/loadavg.h
+new file mode 100644
+index 00000000..e75c0346
+--- /dev/null
++++ b/include/linux/sched/loadavg.h
+@@ -0,0 +1,33 @@
++#ifndef _LINUX_SCHED_LOADAVG_H
++#define _LINUX_SCHED_LOADAVG_H
++
++/*
++ * RhOS: minimal <linux/sched/loadavg.h> for the L4S 4.9 tree, needed by the PSI
++ * backport (kernel/sched/psi.c). Upstream split this header out of <linux/sched.h>
++ * in 4.11; here FSHIFT/FIXED_1/LOAD_FREQ/EXP_* still live in <linux/sched.h>, so
++ * only the pieces PSI uses are added (upstream 5c54f5b9edb1 made calc_load_n() public).
++ */
++#include <linux/sched.h>
++
++static inline unsigned long
++psi_calc_load(unsigned long load, unsigned long exp, unsigned long active)
++{
++	unsigned long newload;
++
++	newload = load * exp + active * (FIXED_1 - exp);
++	if (active >= load)
++		newload += FIXED_1-1;
++
++	return newload / FIXED_1;
++}
++#define calc_load psi_calc_load
++
++extern unsigned long calc_load_n(unsigned long load, unsigned long exp,
++				 unsigned long active, unsigned int n);
++
++#ifndef LOAD_INT
++#define LOAD_INT(x) ((x) >> FSHIFT)
++#define LOAD_FRAC(x) LOAD_INT(((x) & (FIXED_1-1)) * 100)
++#endif
++
++#endif /* _LINUX_SCHED_LOADAVG_H */
+diff --git a/kernel/cgroup-internal.h b/kernel/cgroup-internal.h
+index 875fd897..b21eda55 100644
+--- a/kernel/cgroup-internal.h
++++ b/kernel/cgroup-internal.h
+@@ -4,10 +4,7 @@
+ #include <linux/cgroup.h>
+ #include <linux/kernel_stat.h>
+ 
+-static inline struct cgroup *cgroup_parent(struct cgroup *cgrp)
+-{
+-	return cgrp->self.parent ? cgrp->self.parent->cgroup : NULL;
+-}
++/* RhOS: cgroup_parent() moved to <linux/cgroup.h> for the PSI backport. */
+ 
+ static inline bool cgroup_on_dfl(const struct cgroup *cgrp)
+ {
+diff --git a/kernel/sched/loadavg.c b/kernel/sched/loadavg.c
+index ec91fcc0..32559ece 100644
+--- a/kernel/sched/loadavg.c
++++ b/kernel/sched/loadavg.c
+@@ -289,7 +289,8 @@ fixed_power_int(unsigned long x, unsigned int frac_bits, unsigned int n)
+  *     S_n := \Sum x^i = -------------
+  *             i=0          1 - x
+  */
+-static unsigned long
++/* RhOS: public for the PSI backport (upstream 5c54f5b9edb1). */
++unsigned long
+ calc_load_n(unsigned long load, unsigned long exp,
+ 	    unsigned long active, unsigned int n)
+ {
+diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
+index 9ea66dbd..e4c107ca 100644
+--- a/kernel/sched/sched.h
++++ b/kernel/sched/sched.h
+@@ -1728,6 +1728,64 @@ static inline void __task_rq_unlock(struct rq *rq, struct rq_flags *rf)
+ 	raw_spin_unlock(&rq->lock);
+ }
+ 
++/*
++ * RhOS: this_rq_lock_irq()/rq_unlock_irq() for the PSI backport. Upstream added
++ * them in 4.13 (rq_lock family); this is the same logic with the 4.9 lockdep
++ * pin cookie used by __task_rq_lock()/__task_rq_unlock() above.
++ */
++static inline struct rq *this_rq_lock_irq(struct rq_flags *rf)
++	__acquires(rq->lock)
++{
++	struct rq *rq;
++
++	local_irq_disable();
++	rq = this_rq();
++	raw_spin_lock(&rq->lock);
++	rf->cookie = lockdep_pin_lock(&rq->lock);
++	return rq;
++}
++
++static inline void rq_unlock_irq(struct rq *rq, struct rq_flags *rf)
++	__releases(rq->lock)
++{
++	lockdep_unpin_lock(&rq->lock, rf->cookie);
++	raw_spin_unlock_irq(&rq->lock);
++}
++
++/*
++ * RhOS: psi_ttwu_dequeue() needs struct rq_flags and __task_rq_lock(), which this
++ * 4.9 tree defines after the #include "stats.h" above, so it lives here instead.
++ */
++#ifdef CONFIG_PSI
++static inline void psi_ttwu_dequeue(struct task_struct *p)
++{
++	if (static_branch_likely(&psi_disabled))
++		return;
++	/*
++	 * Is the task being migrated during a wakeup? Make sure to
++	 * deregister its sleep-persistent psi states from the old
++	 * queue, and let psi_enqueue() know it has to requeue.
++	 */
++	if (unlikely(p->in_iowait || (p->flags & PF_MEMSTALL))) {
++		struct rq_flags rf;
++		struct rq *rq;
++		int clear = 0;
++
++		if (p->in_iowait)
++			clear |= TSK_IOWAIT;
++		if (p->flags & PF_MEMSTALL)
++			clear |= TSK_MEMSTALL;
++
++		rq = __task_rq_lock(p, &rf);
++		psi_task_change(p, clear, 0);
++		p->sched_psi_wake_requeue = 1;
++		__task_rq_unlock(rq, &rf);
++	}
++}
++#else /* CONFIG_PSI */
++static inline void psi_ttwu_dequeue(struct task_struct *p) {}
++#endif /* CONFIG_PSI */
++
+ static inline void
+ task_rq_unlock(struct rq *rq, struct task_struct *p, struct rq_flags *rf)
+ 	__releases(rq->lock)
+diff --git a/kernel/sched/stats.h b/kernel/sched/stats.h
+index 3c0d8f13..865fcd4f 100644
+--- a/kernel/sched/stats.h
++++ b/kernel/sched/stats.h
+@@ -99,32 +99,6 @@ static inline void psi_dequeue(struct task_struct *p, bool sleep)
+ 	psi_task_change(p, clear, set);
+ }
+ 
+-static inline void psi_ttwu_dequeue(struct task_struct *p)
+-{
+-	if (static_branch_likely(&psi_disabled))
+-		return;
+-	/*
+-	 * Is the task being migrated during a wakeup? Make sure to
+-	 * deregister its sleep-persistent psi states from the old
+-	 * queue, and let psi_enqueue() know it has to requeue.
+-	 */
+-	if (unlikely(p->in_iowait || (p->flags & PF_MEMSTALL))) {
+-		struct rq_flags rf;
+-		struct rq *rq;
+-		int clear = 0;
+-
+-		if (p->in_iowait)
+-			clear |= TSK_IOWAIT;
+-		if (p->flags & PF_MEMSTALL)
+-			clear |= TSK_MEMSTALL;
+-
+-		rq = __task_rq_lock(p, &rf);
+-		psi_task_change(p, clear, 0);
+-		p->sched_psi_wake_requeue = 1;
+-		__task_rq_unlock(rq, &rf);
+-	}
+-}
+-
+ static inline void psi_task_tick(struct rq *rq)
+ {
+ 	if (static_branch_likely(&psi_disabled))
+@@ -136,7 +110,6 @@ static inline void psi_task_tick(struct rq *rq)
+ #else /* CONFIG_PSI */
+ static inline void psi_enqueue(struct task_struct *p, bool wakeup) {}
+ static inline void psi_dequeue(struct task_struct *p, bool sleep) {}
+-static inline void psi_ttwu_dequeue(struct task_struct *p) {}
+ static inline void psi_task_tick(struct rq *rq) {}
+ #endif /* CONFIG_PSI */
+ 

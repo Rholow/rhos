@@ -10,7 +10,8 @@ Sistema operacional próprio para o **Nintendo Switch OLED** (HEG-001, Tegra X1+
 4. Binários proprietários (cliente Steam, BSP NVIDIA, firmware Broadcom, GApps, imagens Android) **nunca** entram no Git: só por script de fetch com hash, documentando origem e licença.
 5. Respeitar licenças; manter `THIRD_PARTY.md` (gerado de `manifest/components.yaml`).
 6. Mudanças pequenas e reversíveis: um problema por branch e por commit, sempre com rollback documentado.
-7. **Não inventar números.** FPS, RAM, temperatura e boot só valem medidos no aparelho; até lá, escrever "a medir".
+7. **Interface só no estilo console:** abas Início · Biblioteca · Loja · Steam · Sistema · Configurações · Energia, painel rápido no Y, navegação por LR/A/B e toque. **Nada de modo área de trabalho** (sem KDE/GNOME/janelas). Steam abre em Big Picture (`-gamepadui`) e apps Android em tela cheia.
+8. **Não inventar números.** FPS, RAM, temperatura e boot só valem medidos no aparelho; até lá, escrever "a medir".
 
 ## Decisões aceitas
 
@@ -26,6 +27,9 @@ system/power/              rhos-power (4 perfis, OC seguro validado, travas) + u
 system/memory/             rhos-memory (zram/zswap, swapfile, swappiness, THP, MGLRU, oomd/earlyoom) + slices
 system/perf/               E/S do microSD, rede, journald
 kernel/rhos.config         fragmento de config sobre o defconfig do L4S 4.9
+kernel/patches/psi/        backport de PSI (13 patches) para o L4S 4.9 (compila; ver kernel/README.md)
+kernel/build.sh            build reproduzível do kernel RhOS (árvore mesclada fixada por commit)
+services/steam-runtime/    ambiente Proton/Box64/Steam do RhOS (rhos-steam.env)
 tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
 tools/fetch-sources.sh     baixa as fontes do manifesto em sources/ (ignorado pelo Git) e confere os commits
 tools/collect-logs.sh      coleta de diagnóstico SÓ LEITURA no aparelho -> rhos/logs/ no cartão
@@ -37,7 +41,7 @@ docs/testes/               roteiros de teste para rodar no Switch
 docs/benchmarks/           medições antes/depois (só dados medidos)
 ```
 
-Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `kernel/patches/` (backports, ex.: PSI), `services/` (runtime-manager, app-center, steam-services, steam-runtime), `android/`, `ui/` (código atual do RhOS, a ser trazido pela sessão local).
+Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `services/` (runtime-manager, app-center, steam-services, steam-runtime), `android/`, `ui/` (código atual do RhOS, a ser trazido pela sessão local).
 
 ## Comandos
 
@@ -47,6 +51,7 @@ tools/fetch-sources.sh --track A2        # baixa a trilha principal (+ comuns)
 tools/fetch-sources.sh --only box64      # uma fonte
 for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado)
 tools/gen-third-party.sh > THIRD_PARTY.md
+kernel/build.sh                          # compila o kernel RhOS (cruzado, GCC aarch64)
 sudo tools/collect-logs.sh               # NO SWITCH: coleta só leitura
 ```
 

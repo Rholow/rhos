@@ -25,8 +25,8 @@
   ref: fedora-dev
   commit: 8698702252c4752759bc85d11237aed3cd52c821
   license: GPL-2.0-only
-  role: kernel 4.9 L4T com backports (binderfs, futex_waitv, openat2, VA48, MRS, MGLRU, cgroup v2 freezer)
-  status: pendente-decisao
+  role: kernel 4.9 L4T com backports (futex_waitv, openat2, VA48, MRS, MGLRU, cgroup v2 freezer) + PSI do RhOS (kernel/patches/psi)
+  status: escolhido
 
 - id: kernel-linux-nx
   layer: kernel
@@ -66,11 +66,55 @@
   track: A2
   type: git
   url: https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu.git
-  ref: l4t/l4t-r32.5
-  commit: 7bf2833f340f87ea643d3ef66b0e4c22ffb1e891
+  ref: linux-3.4.0-r32.5
+  commit: 1ae0167d360287ca78f5a2572f0de42594140312
   license: GPL-2.0-only
-  role: nvgpu da linha L4T r32 (a confirmar qual nvgpu o build do L4S 4.9 usa)
-  status: candidato
+  role: nvgpu usado pelo CI do L4S para o kernel 4.9 (branch corrigida; compilado pelo kernel/build.sh)
+  status: escolhido
+
+- id: l4t-soc-t210
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/switchroot/kernel/l4t-soc-t210.git
+  ref: l4t/l4t-r32.5
+  commit: 0d7816046cb06b637a3b70381a5e4994fd897c35
+  license: GPL-2.0-only
+  role: DT do SoC T210 (árvore mesclada do kernel)
+  status: escolhido
+
+- id: l4t-soc-tegra
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/switchroot/kernel/l4t-soc-tegra.git
+  ref: l4t/l4t-r32.5
+  commit: d2692b96d3a89e26d3bad94eb7e6bc4caccbdbdb
+  license: GPL-2.0-only
+  role: DT comum Tegra (árvore mesclada do kernel)
+  status: escolhido
+
+- id: l4t-platform-tegra-common
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/switchroot/kernel/l4t-platform-tegra-common.git
+  ref: l4t/l4t-r32.5
+  commit: 1677f40a0b1bfa7c7273143b0f4944de28b73444
+  license: GPL-2.0-only
+  role: DT de plataforma Tegra (árvore mesclada do kernel)
+  status: escolhido
+
+- id: l4t-platform-t210-common
+  layer: kernel
+  track: A2
+  type: git
+  url: https://gitlab.com/switchroot/kernel/l4t-platform-t210-common.git
+  ref: l4t/l4t-r32.5
+  commit: 846ce66ee941b49ff32bc721e4c8cc99eea2e979
+  license: GPL-2.0-only
+  role: DT de plataforma T210 (árvore mesclada do kernel)
+  status: escolhido
 
 - id: l4s-kernel-nvidia
   layer: kernel
@@ -81,7 +125,7 @@
   commit: 54e79a487dc76fdcf09b98bfe4191ca7688ea021
   license: GPL-2.0-only
   role: overlay NVIDIA (tegra_dc, nvmap, host1x) do L4S
-  status: candidato
+  status: escolhido
 
 - id: l4s-platform-t210-nx
   layer: kernel
@@ -92,7 +136,7 @@
   commit: 0eec94ae2bcfecc54d9dcaa1a0d6e71c1c88daf2
   license: GPL-2.0-only
   role: device tree da plataforma T210/Switch para o kernel 4.9
-  status: candidato
+  status: escolhido
 
 - id: l4t-initramfs
   layer: boot
@@ -467,3 +511,47 @@
   license: a confirmar
   role: segunda opção de base (Debian trixie); traz virglrenderer com Venus no Vulkan do L4T
   status: candidato
+
+- id: vkd3d-proton-2.3.1
+  layer: steam
+  track: A2
+  type: git
+  url: https://github.com/HansKristian-Work/vkd3d-proton.git
+  ref: v2.3.1
+  commit: 3ed3526332f53d7d35cf1b685fa8096b01f26ff0
+  license: LGPL-2.1-or-later
+  role: DX12 -> Vulkan 1.1+ (caminho DX12 com o driver NVIDIA 1.2.131; docs/pesquisa/dx12.md)
+  status: candidato
+
+- id: vulkan-extensionlayer
+  layer: graphics
+  track: A2
+  type: git
+  url: https://github.com/KhronosGroup/Vulkan-ExtensionLayer.git
+  ref: vulkan-sdk-1.4.363.0
+  commit: 38ced57f063a288ecd4f401523638b7bdb3ac9d2
+  license: Apache-2.0
+  role: emula synchronization2/shader_object/timeline_semaphore sobre o ICD Vulkan 1.2 da NVIDIA (validar no aparelho)
+  status: candidato
+
+- id: ge-proton
+  layer: steam
+  track: both
+  type: git
+  url: https://github.com/GloriousEggroll/proton-ge-custom.git
+  ref: GE-Proton11-12
+  commit: e97db7ce519529d968e2b3b65a583ed0f395bfed
+  license: a confirmar (scripts do Proton + Wine LGPL-2.1 e componentes de terceiros)
+  role: Proton alternativo (x86_64, roda via Box64); comparar com o proton-arm64-a57 por medição
+  status: candidato
+
+- id: sdweak
+  layer: build
+  track: ref
+  type: git
+  url: https://github.com/Taskerer/SDWEAK.git
+  ref: main
+  commit: 67fa69cb8dee3b8a2f7a50731e49985e19ea6d19
+  license: MIT
+  role: referência de tuning (Steam Deck); o que se aplica ao Tegra foi adotado no rhos-memory
+  status: referencia

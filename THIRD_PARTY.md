@@ -5,11 +5,15 @@ Componentes marcados como proprietários nunca entram no Git; são baixados no b
 
 | Componente | Camada | Trilha | Tipo | Licença | Uso no RhOS | Origem | Commit / ref |
 |---|---|---|---|---|---|---|---|
-| kernel-l4s-4.9 | kernel | A2 | git | GPL-2.0-only | kernel 4.9 L4T com backports (binderfs, futex_waitv, openat2, VA48, MRS, MGLRU, cgroup v2 freezer) | https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9.git | `8698702252c4` (fedora-dev) |
+| kernel-l4s-4.9 | kernel | A2 | git | GPL-2.0-only | kernel 4.9 L4T com backports (futex_waitv, openat2, VA48, MRS, MGLRU, cgroup v2 freezer) + PSI do RhOS (kernel/patches/psi) | https://gitlab.com/l4t-community/kernel/l4t-kernel-4.9.git | `8698702252c4` (fedora-dev) |
 | kernel-linux-nx | kernel | B | git | GPL-2.0-only | kernel mainline 7.4 para o Switch (DTS do OLED tegra210b01-fric, nouveau, tegra-drm) | https://gitlab.com/l4t-community/kernel/linux-nx.git | `07e0c419b9f5` (nx/v7.4) |
 | kernel-lineage-nx | kernel | ref | git | GPL-2.0-only | kernel atual do RhOS 2.5.0 (4.9.141-g29d4f3430fe5); só para comparação e rollback | https://github.com/LineageOS/android_kernel_nvidia_kernel-nx.git | `29d4f3430fe5` (lineage-22.2) |
 | nvgpu-lineage | kernel | ref | git | GPL-2.0-only | nvgpu usado pelo kernel atual (segue NVIDIA linux-nvgpu jetson_35.5) | https://github.com/LineageOS/android_kernel_nvidia_nvgpu.git | `245403fa9edf` (lineage-22.2) |
-| nvgpu-switchroot | kernel | A2 | git | GPL-2.0-only | nvgpu da linha L4T r32 (a confirmar qual nvgpu o build do L4S 4.9 usa) | https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu.git | `7bf2833f340f` (l4t/l4t-r32.5) |
+| nvgpu-switchroot | kernel | A2 | git | GPL-2.0-only | nvgpu usado pelo CI do L4S para o kernel 4.9 (branch corrigida; compilado pelo kernel/build.sh) | https://gitlab.com/switchroot/kernel/l4t-kernel-nvgpu.git | `1ae0167d3602` (linux-3.4.0-r32.5) |
+| l4t-soc-t210 | kernel | A2 | git | GPL-2.0-only | DT do SoC T210 (árvore mesclada do kernel) | https://gitlab.com/switchroot/kernel/l4t-soc-t210.git | `0d7816046cb0` (l4t/l4t-r32.5) |
+| l4t-soc-tegra | kernel | A2 | git | GPL-2.0-only | DT comum Tegra (árvore mesclada do kernel) | https://gitlab.com/switchroot/kernel/l4t-soc-tegra.git | `d2692b96d3a8` (l4t/l4t-r32.5) |
+| l4t-platform-tegra-common | kernel | A2 | git | GPL-2.0-only | DT de plataforma Tegra (árvore mesclada do kernel) | https://gitlab.com/switchroot/kernel/l4t-platform-tegra-common.git | `1677f40a0b1b` (l4t/l4t-r32.5) |
+| l4t-platform-t210-common | kernel | A2 | git | GPL-2.0-only | DT de plataforma T210 (árvore mesclada do kernel) | https://gitlab.com/switchroot/kernel/l4t-platform-t210-common.git | `846ce66ee941` (l4t/l4t-r32.5) |
 | l4s-kernel-nvidia | kernel | A2 | git | GPL-2.0-only | overlay NVIDIA (tegra_dc, nvmap, host1x) do L4S | https://gitlab.com/l4t-community/kernel/switch-l4t-kernel-nvidia.git | `54e79a487dc7` (linux-6.0.0) |
 | l4s-platform-t210-nx | kernel | A2 | git | GPL-2.0-only | device tree da plataforma T210/Switch para o kernel 4.9 | https://gitlab.com/l4t-community/kernel/switch-l4t-platform-t210-nx.git | `0eec94ae2bcf` (linux-6.0.0) |
 | l4t-initramfs | boot | both | git | a confirmar | initramfs (montagem do rootfs no microSD, atualização de kernel e módulos) | https://gitlab.com/l4t-community/kernel/l4t-initramfs.git | `a7e5f3c59624` (master) |
@@ -46,3 +50,7 @@ Componentes marcados como proprietários nunca entram no Git; são baixados no b
 | fdroidclient | store | both | git | GPL-3.0-or-later | referência do índice e dos repositórios F-Droid para a busca unificada da Loja | https://gitlab.com/fdroid/fdroidclient.git | `9dd8b2f94e03` (master) |
 | switch-bootc | build | both | git | a confirmar | base proposta da imagem RhOS (Fedora 44 bootc/rpm-ostree, atualização atômica com rollback) | https://gitlab.com/l4t-community/gnu-linux/switch-bootc.git | `7bf32260a29d` (main) |
 | l4s-debian | build | both | git | a confirmar | segunda opção de base (Debian trixie); traz virglrenderer com Venus no Vulkan do L4T | https://gitlab.com/l4t-community/gnu-linux/l4s-debian.git | `9d3b93c815fc` (testing) |
+| vkd3d-proton-2.3.1 | steam | A2 | git | LGPL-2.1-or-later | DX12 -> Vulkan 1.1+ (caminho DX12 com o driver NVIDIA 1.2.131; docs/pesquisa/dx12.md) | https://github.com/HansKristian-Work/vkd3d-proton.git | `3ed3526332f5` (v2.3.1) |
+| vulkan-extensionlayer | graphics | A2 | git | Apache-2.0 | emula synchronization2/shader_object/timeline_semaphore sobre o ICD Vulkan 1.2 da NVIDIA (validar no aparelho) | https://github.com/KhronosGroup/Vulkan-ExtensionLayer.git | `38ced57f063a` (vulkan-sdk-1.4.363.0) |
+| ge-proton | steam | both | git | a confirmar (scripts do Proton + Wine LGPL-2.1 e componentes de terceiros) | Proton alternativo (x86_64, roda via Box64); comparar com o proton-arm64-a57 por medição | https://github.com/GloriousEggroll/proton-ge-custom.git | `e97db7ce5195` (GE-Proton11-12) |
+| sdweak | build | ref | git | MIT | referência de tuning (Steam Deck); o que se aplica ao Tegra foi adotado no rhos-memory | https://github.com/Taskerer/SDWEAK.git | `67fa69cb8dee` (main) |

@@ -24,9 +24,10 @@
 
 | Componente | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| `kernel-l4s-4.9` | Fragmento `rhos.config` sobre o `tegra_linux_defconfig`: **ligar PSI** (desligado no L4S), manter MGLRU, zram lz4 + writeback; desligar opções de debug; tirar drivers que o OLED não usa (menos módulos, boot mais rápido) | `systemd-analyze`, `/proc/pressure`, tamanho dos módulos | P1 | ⏳ |
+| `kernel-l4s-4.9` | **Backport de PSI** (13 patches, `kernel/patches/psi/`) + `rhos.config` (MGLRU por padrão, z3fold, BBR, fq_codel, BT BCM, hid-nintendo) + flags do A57; build reproduzível `kernel/build.sh` | `/proc/pressure`, `systemd-analyze` | P1 | ✅ **compila** (cruzado, GCC 13.3); ❓ boot no aparelho |
+| `kernel-l4s-4.9` | Tirar drivers que o OLED não usa (menos módulos, boot mais rápido) | tamanho dos módulos, boot | P2 | ⏳ |
 | `kernel-l4s-4.9` | Conferir se a correção de scanout do MithraUI (`tegra_dc_ext_set_windowattr` com INVERT_V) está no `fedora-dev`; se não estiver, portar como patch | tela cheia e na orientação certa com Wayland | P1 (erro nº 1) | ⏳ |
-| `kernel-linux-nx` (B) | Ligar binder em Rust, ntsync, hid-nintendo, PSI e MGLRU; limitar a EMC a 1600 | matriz de requisitos e testes no aparelho | P1 (trilha B) | ⏳ |
+| `kernel-linux-nx` (B) | `rhos-nx.config`: **ntsync, sched_ext (scx_lavd), Kyber/BFQ, PSI, MGLRU, hid-nintendo, BBR**; build `kernel/build-nx.sh` | matriz de requisitos e testes no aparelho | P1 (trilha B) | 🔧 config pronta; binder em Rust pendente |
 | `nvgpu-switchroot` | Confirmar qual nvgpu o L4S usa; manter casado com o BSP r32.7.6 | `dmesg` sem erros de ioctl ou ABI | **P0** (erro nº 1) | ⏳ |
 | `l4s-platform-t210-nx` (DT) | Revisar painel, toque, ventoinha e Joy-Con do OLED | coleta `gpu`/`base` | P2 | ⏳ |
 | `l4t-initramfs` | Compressão e conteúdo mínimos para o boot | tempo até a interface | P1 | ⏳ |
@@ -85,7 +86,10 @@
 | `fex` | Compilar para A57; avaliar **thunks** (`BUILD_THUNKS`) para GL/Vulkan nativos; exige o kernel A2 | jogos de referência **a medir** | P1 | ⏳ |
 | `proton-arm64-a57` | Recompilar nós mesmos, de forma reproduzível (mesmas flags `-march=armv8-a -mtune=cortex-a57`), com varredura de LSE no CI | 0 instruções LSE; `wineboot` rc=0 | P1 | ⏳ |
 | `dxvk-sarek` | `dxvk.conf` por jogo; cache de shaders persistente | stutter e FPS **a medir** | P1 | ⏳ |
-| `dxvk` 3 / `vkd3d-proton` (B) | Viabilidade com NVK 1.4 | `vulkaninfo`, jogos D3D12 | P2 (B) | ⏳ |
+| **DX12 (trilha A2)** | **VKD3D-Proton 2.3.1** (Vulkan 1.1+) + DXVK-Sarek no Proton, como o Switchdeck; camadas de extensão Khronos para lacunas do ICD 1.2 | `vulkaninfo` completo (descritores UpdateAfterBind), jogos DX12 leves | P1 | 🔧 doc `docs/pesquisa/dx12.md`; coleta grava o vulkaninfo completo |
+| `dxvk` 3 / `vkd3d-proton` 3 (B) | DX12 "completo" com NVK 1.4 | `vulkaninfo`, jogos D3D12 | P1 (B) | ⏳ |
+| **GE-Proton** (GE-Proton11-12) | Opção x86_64 via Box64 (o Switchdeck suporta); comparar com o Proton ARM64 recompilado para A57 | FPS e compatibilidade **a medir** | P2 | ⏳ |
+| Ambiente Steam/Proton/Box64 | `services/steam-runtime/rhos-steam.env`: WOW64, fsync ligado, esync desligado, Box64 `default`+BIGBLOCK 3, cache de shaders, cliente em Big Picture com CEF enxuto | RAM do cliente; stutter | P1 | ✅ arquivo; ⏳ uso pelo Runtime |
 | `steamkit2` / `depotdownloader` | Steam Services em .NET com **NativeAOT** e trimming (menos RAM e boot rápido), rodando só sob demanda | RAM e tempo de início do serviço | P1 | ⏳ |
 | Steam Runtime (nosso) | Escolha automática da rota: nativo ARM64 → Box64/FEX → Proton | taxa de jogos que abrem | P1 | ⏳ |
 
@@ -109,7 +113,9 @@
 
 | Item | Otimização / melhoria | Como medir | Prioridade | Status |
 |---|---|---|---|---|
-| E/S do microSD | `deadline`/`mq-deadline` + `read_ahead_kb=512`; zram sem readahead (`system/perf/60-rhos-io.rules`) | tempo de carregamento de jogo; `iostat` | P1 | ✅ |
+| E/S do microSD | `deadline` no 4.9 (camada de bloco antiga; Kyber/BFQ não existem nela); na trilha B, comparar `mq-deadline` × **Kyber** × **BFQ**; `read_ahead_kb=512`; zram sem readahead | tempo de carregamento de jogo; `iostat` | P1 | ✅ regra udev; ⏳ comparação na B |
+| sched_ext (B) | `scx_lavd` (o escalonador citado pelo SDWEAK) ou `scx_bpfland` para jogos | frametime **a medir** | P2 (B) | 🔧 kernel com SCHED_CLASS_EXT |
+| SDWEAK (referência) | Adotado o que serve ao Tegra: MGLRU 0x0007, zram 2x RAM, khugepaged quando THP=always. Fora: swappiness 150 e `defer+madvise` (exigem kernel novo) e ajustes de GPU AMD. `mitigations=off`: só opcional, nunca padrão (segurança) | — | P2 | ✅ |
 | Rede | `fq_codel`, `tcp_fastopen`, BBR (`system/perf/60-rhos-rede.conf` + `kernel/rhos.config`) | velocidade de download da Steam | P1 | ✅ sysctl; ⏳ kernel |
 | Logs | journald com limite de 64 MiB, compressão e sync a cada 5 min | escrita no cartão | P2 | ✅ |
 | Prioridade de CPU/E/S | slices `rhos-jogo` (800) > `rhos-ui` (400) > `rhos-android` (100) | FPS e travadas com Android em segundo plano | P1 | ✅ units; ⏳ Runtime Manager |
