@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# rhos-power: perfis de energia do RhOS para o Switch OLED (Tegra X1+ / T210B01).
+#
+# Regra nº 2 do projeto: SEM overclock. Os tetos de fábrica abaixo são travas rígidas;
+# nenhum perfil, argumento ou arquivo de config consegue passar deles.
+#
+#   CPU: 1020 MHz            GPU: 460,8 MHz portátil / 768 MHz no dock
+#   EMC (RAM): 1600 MHz      só verificado e registrado, ver "emc" abaixo
+#
+# Uso:
+#   rhos-power status                     mostra o estado atual (só leitura)
+#   rhos-power apply [perfil]             aplica o perfil (padrão: o salvo, ou "equilibrado")
+#   rhos-power set <perfil>               salva e aplica: economia | equilibrado | desempenho
+#   rhos-power --dry-run apply [perfil]   mostra o que faria, sem escrever nada
+#
+# Variáveis (para testes): RHOS_SYSFS=/raiz/falsa troca o prefixo de /sys;
+# RHOS_STATE_DIR troca /var/lib/rhos.
+#
+# Rollback: `systemctl disable --now rhos-power.service` desfaz o serviço. Os clocks voltam
+# ao padrão do kernel no próximo boot. Este script só escreve em /sys e em $RHOS_STATE_DIR.
+set -euo pipefail
+
+SYS="${RHOS_SYSFS:-}/sys"
+STATE_DIR="${RHOS_STATE_DIR:-/var/lib/rhos}"
+STATE_FILE="$STATE_DIR/power-profile"
+DRY=0
+
+# ---- tetos de fábrica (kHz para CPU, Hz para GPU e EMC) ----------------------------
+CAP_CPU_KHZ=1020000
+CAP_GPU_HANDHELD_HZ=460800000
+CAP_GPU_DOCK_HZ=768000000
+CAP_EMC_HZ=1600000000
+
+# ---- perfis: fração do teto, sempre <= teto ------------------------------------------
+# Valores iniciais, a ajustar com medição (docs/benchmarks/). GPU portátil usa os
+# degraus de fábrica 307,2 / 384 / 460,8 MHz.
+profile_targets() { # perfil -> "cpu_khz gpu_handheld_hz gpu_dock_hz"
+  case "$1" in
+    economia)    echo "714000 307200000 460800000" ;;
+    equilibrado) echo "918000 384000000 614400000" ;;
+    desempenho)  echo "$CAP_CPU_KHZ $CAP_GPU_HANDHELD_HZ $CAP_GPU_DOCK_HZ" ;;
+    *) return 1 ;;
+  esac
+}
+
+# ---- caminhos (confirmados no nvpmodel_t210b01.conf e nas regras udev do L4S 4.9) ----
+CPU_GLOB="$SYS/devices/system/cpu/cpu[0-9]*/cpufreq"
+CPU_OC="$SYS/kernel/tegra_cpufreq/overclock"
+GPU_DEVFREQ_DEFAULT="$SYS/devices/gpu.0/devfreq/57000000.gpu"
+DOCK_STATE="$SYS/class/switch/dp/state"
+
+log() { echo "rhos-power: $*" >&2; }
+
+write() { # arquivo valor
+  if [ "$DRY" = 1 ]; then echo "[dry-run] $1 <- $2"; return 0; fi
+  if [ ! -w "$1" ]; then log "aviso: não consigo escrever em $1"; return 1; fi
+  echo "$2" > "$1"
+}
+
+# Maior frequência disponível <= alvo. Se não houver tabela, usa o próprio alvo.
+snap_down() { # arquivo_tabela alvo
+  local table="$1" target="$2" best=""
+  if [ -r "$table" ]; then
+    for f in $(cat "$table"); do
+      if [ "$f" -le "$target" ] && { [ -z "$best" ] || [ "$f" -gt "$best" ]; }; then best="$f"; fi
+    done
+  fi
+  echo "${best:-$target}"
+}
+
+min() { if [ "$1" -lt "$2" ]; then echo "$1"; else echo "$2"; fi; }
+
+gpu_dir() {
+  if [ -d "$GPU_DEVFREQ_DEFAULT" ]; then echo "$GPU_DEVFREQ_DEFAULT"; return; fi
+  # fallback: qualquer devfreq cujo nome contenha "gpu" (ex.: nouveau na trilha B)
+  local d; for d in "$SYS"/class/devfreq/*; do
+    case "$(basename "$d")" in *gpu*) echo "$d"; return ;; esac
+  done
+}
+
+is_docked() { [ -r "$DOCK_STATE" ] && [ "$(cat "$DOCK_STATE")" = "1" ]; }
+
+current_profile() {
+  if [ -r "$STATE_FILE" ]; then
+    local p; p="$(cat "$STATE_FILE")"
+    if profile_targets "$p" >/dev/null; then echo "$p"; return; fi
+  fi
+  echo equilibrado
+}
+
+apply() {
+  local profile="${1:-$(current_profile)}" targets cpu_t gpu_h gpu_d
+  targets="$(profile_targets "$profile")" || { log "perfil desconhecido: $profile"; exit 2; }
+  read -r cpu_t gpu_h gpu_d <<<"$targets"
+  local rc=0
+
+  # 1) overclock do kernel sempre desligado
+  if [ -e "$CPU_OC" ]; then write "$CPU_OC" 0 || rc=1; fi
+
+  # 2) CPU: teto em todos os núcleos
+  local cpu_target d f
+  cpu_target="$(min "$cpu_t" "$CAP_CPU_KHZ")"
+  for d in $CPU_GLOB; do
+    [ -d "$d" ] || continue
+    f="$(snap_down "$d/scaling_available_frequencies" "$cpu_target")"
+    f="$(min "$f" "$CAP_CPU_KHZ")"
+    write "$d/scaling_max_freq" "$f" || rc=1
+  done
+
+  # 3) GPU: teto conforme dock/portátil
+  local gd gpu_target cap
+  gd="$(gpu_dir || true)"
+  if is_docked; then gpu_target="$gpu_d"; cap="$CAP_GPU_DOCK_HZ"; else gpu_target="$gpu_h"; cap="$CAP_GPU_HANDHELD_HZ"; fi
+  gpu_target="$(min "$gpu_target" "$cap")"
+  if [ -n "$gd" ]; then
+    f="$(snap_down "$gd/available_frequencies" "$gpu_target")"
+    f="$(min "$f" "$cap")"
+    # min_freq nunca acima do novo max
+    if [ -r "$gd/min_freq" ] && [ "$(cat "$gd/min_freq")" -gt "$f" ]; then write "$gd/min_freq" "$f" || rc=1; fi
+    write "$gd/max_freq" "$f" || rc=1
+  else
+    log "aviso: devfreq da GPU não encontrado (a confirmar no aparelho)"; rc=1
+  fi
+
+  [ "$DRY" = 1 ] || { mkdir -p "$STATE_DIR"; echo "$profile" > "$STATE_FILE"; }
+  log "perfil=$profile dock=$(is_docked && echo sim || echo não) cpu<=$cpu_target kHz gpu<=$gpu_target Hz"
+  check_emc
+  return $rc
+}
+
+# EMC: no 4.9 L4T não há (ainda) um teto documentado por sysfs neste projeto.
+# Só lê a taxa atual via debugfs e avisa se passar do valor de fábrica.
+check_emc() {
+  local f="${RHOS_SYSFS:-}/sys/kernel/debug/clk/emc/clk_rate"
+  if [ -r "$f" ]; then
+    local r; r="$(cat "$f")"
+    if [ "$r" -gt "$CAP_EMC_HZ" ]; then log "ALERTA: EMC em $r Hz, acima do teto de fábrica $CAP_EMC_HZ Hz"; return 1; fi
+    log "emc=$r Hz (teto $CAP_EMC_HZ)"
+  else
+    log "emc: taxa não legível (debugfs ausente?) - a confirmar no aparelho"
+  fi
+}
+
+status() {
+  echo "perfil salvo: $(current_profile)"
+  echo "dock: $(is_docked && echo sim || echo não) ($DOCK_STATE)"
+  local d; for d in $CPU_GLOB; do [ -d "$d" ] && echo "$(basename "$(dirname "$d")"): max=$(cat "$d/scaling_max_freq" 2>/dev/null) cur=$(cat "$d/scaling_cur_freq" 2>/dev/null) kHz"; done
+  local gd; gd="$(gpu_dir || true)"
+  [ -n "$gd" ] && echo "gpu: max=$(cat "$gd/max_freq" 2>/dev/null) cur=$(cat "$gd/cur_freq" 2>/dev/null) Hz ($gd)"
+  [ -e "$CPU_OC" ] && echo "overclock do kernel: $(cat "$CPU_OC")"
+  check_emc || true
+}
+
+[ "${1:-}" = "--dry-run" ] && { DRY=1; shift; }
+case "${1:-status}" in
+  status) status ;;
+  apply)  apply "${2:-}" ;;
+  set)    [ -n "${2:-}" ] || { log "uso: rhos-power set <perfil>"; exit 2; }
+          profile_targets "$2" >/dev/null || { log "perfil desconhecido: $2"; exit 2; }
+          apply "$2" ;;
+  -h|--help) sed -n '2,22p' "$0" ;;
+  *) log "comando desconhecido: $1"; exit 2 ;;
+esac

@@ -1,0 +1,15 @@
+[Unit]
+Description=RhOS: perfis de energia dentro dos limites de fábrica do Switch OLED
+# Roda depois do nvpmodel do BSP NVIDIA (se existir), para que os tetos do RhOS prevaleçam.
+# O perfil padrão do nvpmodel do L4S ("Console": CPU 1963 MHz / GPU 844,8 MHz) está ACIMA
+# dos limites de fábrica; por isso a imagem RhOS também mascara o nvpmodel.service.
+After=sysinit.target nvpmodel.service
+ConditionPathExists=/sys/devices/system/cpu/cpu0/cpufreq
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rhos/rhos-power apply
+
+[Install]
+WantedBy=multi-user.target
