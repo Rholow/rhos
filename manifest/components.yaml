@@ -445,3 +445,25 @@
   license: GPL-3.0-or-later
   role: referência do índice e dos repositórios F-Droid para a busca unificada da Loja
   status: candidato
+
+- id: switch-bootc
+  layer: build
+  track: both
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/switch-bootc.git
+  ref: main
+  commit: 7bf32260a29d6b86697ce831679662550637c528
+  license: a confirmar
+  role: base proposta da imagem RhOS (Fedora 44 bootc/rpm-ostree, atualização atômica com rollback)
+  status: pendente-decisao
+
+- id: l4s-debian
+  layer: build
+  track: both
+  type: git
+  url: https://gitlab.com/l4t-community/gnu-linux/l4s-debian.git
+  ref: testing
+  commit: 9d3b93c815fc584c83cd47520ada21c34a61f75d
+  license: a confirmar
+  role: segunda opção de base (Debian trixie); traz virglrenderer com Venus no Vulkan do L4T
+  status: candidato

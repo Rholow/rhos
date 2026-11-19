@@ -37,7 +37,7 @@
 | **Steam (cliente)** | cliente ARM64 **build 1776387948** fixado | + **LSE-Emu** só no processo; cliente x86 via FEX | ✅ última build sem LSE (issue #13288) | Script de fetch da CDN Valve com hash; bloquear autoatualização |
 | **Steam (jogos)** | **Proton 11 ARM64 recompilado para A57** + **Box64 v0.4.4** + **FEX-2611.1** + **DXVK-Sarek v1.14.1** | B: DXVK 3.1.1 + VKD3D-Proton 3.1 | Vulkan 1.2 no A2 limita a D3D8-11 | Rotas nativo → Box64/FEX → Proton. Ver [`steam-arm64-a57.md`](steam-arm64-a57.md) |
 | **Steam Services** | **SteamKit2** (LGPL-2.1) + **DepotDownloader 3.4.0** (GPL-2.0) | GameNative (só referência) | Biblioteca, downloads e Cloud sem o cliente | Serviço .NET separado; o resto em Rust (Fase 4) |
-| **Build da imagem** | referências: `l4s-pipeline`, `jet-factory` | — | É como o L4S produz kernel, BSP e rootfs | Build reproduzível do RhOS em `tools/` |
+| **Base / build da imagem** | **`switch-bootc`** (Fedora 44 imutável, rollback atômico) | `l4s-debian` (Debian trixie); referências `l4s-pipeline`, `jet-factory` | Ver [`base-do-sistema.md`](base-do-sistema.md) | Containerfile do RhOS como camada própria sobre a COPR L4S |
 
 ## Perguntas que dependem de você
 
