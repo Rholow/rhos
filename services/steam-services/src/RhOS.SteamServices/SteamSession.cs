@@ -21,6 +21,9 @@ public sealed class SteamSession : IDisposable
     private TaskCompletionSource<EResult> _logon = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<IReadOnlyList<uint>> _licencas = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// Serviços unificados (ex.: Cloud) da sessão logada.
+    public SteamUnifiedMessages Mensagens => _client.GetHandler<SteamUnifiedMessages>()!;
+
     public SteamSession(TokenStore tokens)
     {
         _tokens = tokens;

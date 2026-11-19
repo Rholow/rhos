@@ -68,3 +68,19 @@ fn cache_com_id_malicioso_e_ignorado() {
     assert_eq!(p.apps.len(), 1);
     assert_eq!(p.buscar("bom").len(), 1);
 }
+
+#[test]
+fn indice_traz_url_e_hash_do_apk() {
+    let apps = fdroid::ler(&fx("index-mid-v2.json"), 33).unwrap();
+    let f = apps.iter().find(|a| a.id == "org.fdroid.fdroid").unwrap();
+    let apk = f.apk.as_ref().expect("APK com URL e hash");
+    assert_eq!(apk.url, "https://mid-v1.org/repo/org.fdroid.fdroid_1014050.apk");
+    assert_eq!(apk.sha256, "8c89ce2f42f4a89af8ca6e1ea220f9dfdee220724d8a9cc067d510ac6f3e0d06");
+}
+
+#[test]
+fn repo_sem_https_nao_gera_apk() {
+    let json = fx("index-mid-v2.json").replace("https://mid-v1.org/repo", "http://inseguro.org/repo");
+    let apps = fdroid::ler(&json, 33).unwrap();
+    assert!(apps.iter().all(|a| a.apk.is_none()), "download só por https");
+}

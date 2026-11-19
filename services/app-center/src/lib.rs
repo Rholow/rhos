@@ -1,6 +1,7 @@
 //! RhOS App Center (aba Loja): índice F-Droid v2 + busca unificada com origem de cada app.
 pub mod busca;
 pub mod fdroid;
+pub mod ponte;
 
 use busca::{Fonte, Provedor};
 use fdroid::App;
@@ -29,7 +30,7 @@ impl ProvedorCache {
         let apps = v
             .into_iter()
             .filter(|a| a.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_'))
-            .map(|a| App { id: a.id, nome: a.nome, resumo: a.resumo, licenca: None, categorias: vec![], versao: a.versao, versao_codigo: 0 })
+            .map(|a| App { id: a.id, nome: a.nome, resumo: a.resumo, licenca: None, categorias: vec![], versao: a.versao, versao_codigo: 0, apk: None })
             .collect();
         Ok(Self { fonte, apps })
     }
