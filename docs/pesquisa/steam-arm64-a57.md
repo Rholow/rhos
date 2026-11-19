@@ -52,7 +52,7 @@ O README do proton-arm64-a57 diz que o FEX completo exige: **emulação de MRS e
 
 ## 5. Gráficos para Proton
 
-- DXVK 3.x exige Vulkan 1.4. O DXVK 1.10.x e o **DXVK-Sarek (v1.14.1)** funcionam com Vulkan 1.1/1.2 ✅ (wiki do DXVK e README do Sarek). Com o driver NVIDIA L4T (Vulkan 1.2 🟡), o caminho é o **Sarek**, e é isso que o Switchdeck usa.
+- DXVK 3.x exige Vulkan 1.4. O DXVK 1.10.x e o **DXVK-Sarek (v1.14.1)** funcionam com Vulkan 1.1/1.2 ✅ (wiki do DXVK e README do Sarek). Com o driver NVIDIA L4T (Vulkan 1.2.131 ✅, ICD do BSP r32.7.6), o caminho é o **Sarek**, e é isso que o Switchdeck usa.
 - O VKD3D-Proton (D3D12) exige Vulkan 1.3 ✅. Com o NVIDIA L4T, **não há D3D12**. Com NVK (trilha B), talvez seja possível ❓.
 - O Switchdeck desliga o `wineesync` porque ele derruba o DXVK, e diz que o FSync "só funciona no Fedora 44" ✅ (README). Isso é coerente com o `futex_waitv` presente só no kernel L4S.
 

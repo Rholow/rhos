@@ -70,17 +70,17 @@ Arquivos lidos: `arch/arm64/configs/tegra_android_defconfig` (A1), `tegra_linux_
 | 21 | EMC / RAM com escala dinâmica | energia | ✅ | ✅ | 🟡 "Scale the Tegra210B01 EMC with ACTMON" (2026-11-05) |
 | 22 | Suspend (SC7) | aba Energia | ✅ (usado pelo Android) | 🟡 o MithraUI afirma que "sobrevive a suspend/resume" | ❓ nenhum commit afirma suspend completo no OLED |
 | 23 | Saída para o dock (DP) | dock | ✅ | ✅ | 🟡 "enable DisplayPort for the docked Mariko output" (2026-11-05), recente |
-| 24 | Vulkan exposto | DXVK/VKD3D | 🟡 blobs Shield (versão a medir) | 🟡 **1.2** (NVIDIA mapeia Vulkan 1.2 para L4T 32.4+; não confirmado especificamente no T210) | ✅ o código do NVK retorna **1.4** para GPU SoC Maxwell, mas `nvk_is_conformant()` diz "Tegra is not currently supported" |
+| 24 | Vulkan exposto | DXVK/VKD3D | 🟡 blobs Shield (versão a medir) | ✅ **1.2.131** (ICD NVIDIA do BSP r32.7.6, segundo o `Containerfile` do `switch-bootc`) | ✅ o código do NVK retorna **1.4** para GPU SoC Maxwell, mas `nvk_is_conformant()` diz "Tegra is not currently supported" |
 
 **Contagem** (itens 1 a 24; ✅ vale 1, 🟡 vale ½):
 
 | | ✅ | 🟡 | ❌/❓ | Pontuação |
 |---|---|---|---|---|
 | A1 (atual) | 14 | 1 | 9 | **14,5 / 24** |
-| A2 (L4S 4.9) | 20 | 2 | 2 | **21 / 24** |
+| A2 (L4S 4.9) | 21 | 1 | 2 | **21,5 / 24** |
 | B (linux-nx) | 13 | 6 | 5 | **16 / 24** |
 
-\* No B, quatro itens existem no código mas estão desligados no defconfig: ntsync, MGLRU, PSI e hid-nintendo. Ligá-los é mudança de config, não porte, e levaria o B a **19/24**. Ligar o binder em Rust (exige toolchain Rust no build) cobriria os itens 1 e 2 e levaria a **21/24**, empatando com o A2. A pontuação mede **cobertura de requisitos**, não qualidade nem desempenho, e cada item pesa igual. Os pesos reais dependem das prioridades que você definir.
+\* No B, quatro itens existem no código mas estão desligados no defconfig: ntsync, MGLRU, PSI e hid-nintendo. Ligá-los é mudança de config, não porte, e levaria o B a **19/24**. Ligar o binder em Rust (exige toolchain Rust no build) cobriria os itens 1 e 2 e levaria a **21/24**, quase empatando com o A2. A pontuação mede **cobertura de requisitos**, não qualidade nem desempenho, e cada item pesa igual. Os pesos reais dependem das prioridades que você definir.
 
 ## 4. Atividade dos projetos (medida em 2026-11-19)
 
@@ -102,7 +102,7 @@ Leitura: o **A1 está praticamente parado**. O LineageOS mantém o kernel só pa
 
 **O que DXVK/VKD3D exigem (confirmado nos READMEs e wikis oficiais):**
 
-| Camada | Exige | A1/A2 (Vulkan 1.2 NVIDIA) | B (NVK 1.4 anunciado) |
+| Camada | Exige | A1/A2 (Vulkan 1.2.131 NVIDIA) | B (NVK 1.4 anunciado) |
 |---|---|---|---|
 | DXVK 3.x (v3.1.1) | Vulkan **1.4** + Wine 10.1 | ❌ | 🟡 possível, a medir |
 | DXVK 1.10.3 / **DXVK-Sarek** v1.14.1 | Vulkan **1.1/1.2** | ✅ (é o que o Switchdeck usa) | ✅ |
@@ -132,7 +132,7 @@ Leitura: o **A1 está praticamente parado**. O LineageOS mantém o kernel só pa
 
 **Recomendo trabalhar em duas trilhas, sem abandonar a atual de uma vez:**
 
-1. **Trilha principal: A2 (L4S 4.9 `fedora-dev` + BSP r32.7.6), base do RhOS 2.5.x/2.6.** Tem a maior cobertura medida sem mudanças (21/24), elimina os dois módulos próprios, traz o que Proton/FEX exigem e casa kernel e userspace gráfico. Isso ataca diretamente a hipótese nº 1 do erro de GPU.
+1. **Trilha principal: A2 (L4S 4.9 `fedora-dev` + BSP r32.7.6), base do RhOS 2.5.x/2.6.** Tem a maior cobertura medida sem mudanças (21,5/24), elimina os dois módulos próprios, traz o que Proton/FEX exigem e casa kernel e userspace gráfico. Isso ataca diretamente a hipótese nº 1 do erro de GPU.
 2. **Trilha experimental: B (linux-nx 7.4 + Mesa NVK) como uma segunda entrada no Hekate,** para medir suspend, dock, desempenho e Waydroid com GPU. Se ela amadurecer, o RhOS 3.0 migra.
 3. Não ficar em A1: ele está parado (2 commits em 12 meses), foi feito para Android e é a origem provável dos erros de GPU e Bluetooth.
 
@@ -154,6 +154,7 @@ Lidas diretamente (código, configs, commits):
 - BSP L4S: https://gitlab.com/l4t-community/gnu-linux/fedora-copr/l4s-bsp (`l4s-bsp-32.7.6.spec`, `display-server.conf`)
 - Mesa L4S: https://gitlab.com/l4t-community/gnu-linux/fedora-copr/mesa (`mesa.spec`: 26.2.6 + 47 patches)
 - MithraUI (scanout Wayland): https://gitlab.com/l4t-community/mithraui (`docs/tegra-wayland-scanout.md`)
+- switch-bootc (ICD Vulkan 1.2.131, Xorg 1.20.14 fixado): https://gitlab.com/l4t-community/gnu-linux/switch-bootc @ `7bf32260a29d`
 - Mainline: https://github.com/torvalds/linux (7.4-rc3: `drivers/android/Kconfig`, nouveau `gk20a_devfreq.c`, `drivers/misc/ntsync.c`)
 - NVK (fork 26.2.4): https://github.com/danfromtico/mesa-switch, `src/nouveau/vulkan/nvk_physical_device.c`
 - DXVK, requisitos: https://github.com/doitsujin/dxvk/wiki/Driver-support
