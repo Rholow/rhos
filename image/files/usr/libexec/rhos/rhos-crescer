@@ -1,13 +1,26 @@
 #!/bin/sh
-# rhos-crescer: no 1º boot, faz o ext4 da raiz (criado com 16 GB pelo image/sd.sh) ocupar a partição
+# rhos-crescer: no 1º boot, faz o ext4 da raiz (criado com 6 GB pelo image/sd.sh) ocupar a partição
 # inteira do cartão. Online (resize2fs com a raiz montada), uma vez só (marca em /var/lib/rhos).
+# O ostree monta /sysroot SOMENTE LEITURA (sysroot.readonly=1 no journal do 1º boot) e o resize2fs online
+# pede escrita no ponto de montagem (EROFS): ele roda num namespace de montagem só dele, com /sysroot
+# reaberto para escrita (como o próprio ostree faz para gravar); o resto do sistema não vê nada.
+# Em Rust: "rhos crescer" (system/rhos/src/sessao.rs), mesmos casos de tools/tests/test-rhos-sessao.sh.
+# Testes: RHOS_VAR, RHOS_FINDMNT e RHOS_RESIZE2FS trocam a pasta da marca e os programas.
 # Rollback: não há o que desfazer (só aumenta o sistema de arquivos dentro da própria partição).
 set -eu
-MARCA=/var/lib/rhos/raiz-crescida
+VAR="${RHOS_VAR:-/var/lib/rhos}"
+FINDMNT="${RHOS_FINDMNT:-findmnt}"
+RESIZE2FS="${RHOS_RESIZE2FS:-resize2fs}"
+MARCA="$VAR/raiz-crescida"
 [ -e "$MARCA" ] && exit 0
-dev="$(findmnt -no SOURCE /sysroot 2>/dev/null || findmnt -no SOURCE /)"
+dev="$("$FINDMNT" -no SOURCE /sysroot 2>/dev/null || "$FINDMNT" -no SOURCE /)" || dev=""
 case "$dev" in /dev/*) ;; *) echo "rhos-crescer: raiz não é um dispositivo ($dev)" >&2; exit 0 ;; esac
 echo "rhos-crescer: aumentando $dev até o fim da partição"
-resize2fs "$dev"
-mkdir -p /var/lib/rhos
+if [ "$(id -u)" = 0 ] && [ -d /sysroot ] && command -v unshare >/dev/null 2>&1; then
+  # shellcheck disable=SC2016 # $0/$1 são do sh de dentro
+  unshare -m --propagation private sh -c 'mount -o remount,bind,rw /sysroot 2>/dev/null || echo "rhos-crescer: não reabri /sysroot para escrita" >&2; exec "$0" "$1"' "$RESIZE2FS" "$dev"
+else
+  "$RESIZE2FS" "$dev"
+fi
+mkdir -p "$VAR"
 date -Iseconds > "$MARCA"

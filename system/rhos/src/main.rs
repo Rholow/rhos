@@ -10,6 +10,9 @@
 //!   rhos power ...                (= rhos-power)            perfis de energia e OC seguro (ADR 0003)
 //!   rhos preparar                                           baixa Steam, Proton e Android na 1ª vez com rede
 //!   rhos wifi-cartao                                        importa rhos/wifi.conf da FAT para o NetworkManager
+//!   rhos cage                     (= rhos-cage)             abre o cage com a sessão (2 quedas → software)
+//!   rhos sessao                   (= rhos-sessao)           dentro do cage: gira o painel e abre a rhos-ui
+//!   rhos crescer                  (= rhos-crescer)          1º boot: a raiz ocupa o cartão inteiro
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
@@ -23,6 +26,7 @@ mod proton;
 mod steam_cliente;
 mod waydroid_imagem;
 mod preparar;
+mod sessao;
 mod wifi;
 
 use std::process::ExitCode;
@@ -40,6 +44,9 @@ fn main() -> ExitCode {
         "rhos-steam-cliente" => "steam-cliente".to_string(),
         "rhos-waydroid-imagem" => "waydroid-imagem".to_string(),
         "rhos-proton-camadas" => "proton".to_string(),
+        "rhos-cage" => "cage".to_string(),
+        "rhos-sessao" => "sessao".to_string(),
+        "rhos-crescer" => "crescer".to_string(),
         _ if args.len() > 1 => args.remove(1),
         _ => String::new(),
     };
@@ -55,8 +62,11 @@ fn main() -> ExitCode {
         "steam-cliente" => steam_cliente::rodar(&resto),
         "waydroid-imagem" => waydroid_imagem::rodar(&resto),
         "proton" => proton::rodar(&resto),
+        "cage" => sessao::cage(&resto),
+        "sessao" => sessao::sessao(&resto),
+        "crescer" => sessao::crescer(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer");
             return ExitCode::from(2);
         }
     };

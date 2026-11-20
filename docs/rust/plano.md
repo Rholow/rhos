@@ -52,8 +52,9 @@ antigos (links), e cada um passa nos MESMOS casos do teste do script:
 | 8 | rhos-proton-camadas | `rhos proton` | 18/18 | Proton A57 real: aplicar/restaurar idêntico (o real achou o win32u.so 0444) |
 | novo | Wi-Fi do cartão | `rhos wifi-cartao` | 4 testes | |
 | novo | preparo da 1ª vez | `rhos preparar` | 2 testes | |
+| 9 | rhos-cage, rhos-sessao, rhos-crescer | `rhos cage`, `rhos sessao`, `rhos crescer` | 33/33 (`test-rhos-sessao.sh`, novo) | o `crescer` achou o `/sysroot` só leitura do ostree (EROFS no resize2fs): corrigido nos dois |
 
-Falta: trocar os scripts pelos links na imagem depois da conferência no aparelho (critério abaixo), itens 9-12.
+Falta: trocar os scripts pelos links na imagem depois da conferência no aparelho (critério abaixo), itens 10-12.
 
 ## Steam opção B (item 11)
 
