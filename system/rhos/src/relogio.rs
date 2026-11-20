@@ -191,6 +191,9 @@ mod testes {
 
     #[test]
     fn salvar_e_boot_com_arquivos_falsos() {
+        let _trava = crate::TRAVA_PROGRAMAS_FALSOS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("rhos-relogio-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         let rtc = d.join("rtc");

@@ -17,6 +17,7 @@
 //!   rhos coleta [áreas]           (= rhos-collect-logs)     coleta de diagnóstico, só leitura
 //!   rhos coleta-cartao            (= rhos-coleta-cartao)    coleta direto em rhos/logs na FAT do cartão
 //!   rhos oc-validar cpu|gpu|emc   (= rhos-oc-validar)       validação de OC seguro degrau por degrau (ADR 0003)
+//!   rhos apk instalar|instalar-novos|listar|abrir|remover   apps Android nativos (ATL, sem Android por baixo)
 //!   rhos apks-cartao                                        traz os .apk de rhos/apks no cartão para instalar
 //!   rhos relogio boot|salvar|status                         hora pelo RTC + diferença salva (sem gravar no RTC)
 //!
@@ -24,6 +25,7 @@
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
 mod android;
+mod apk;
 mod apks;
 mod coleta;
 mod io;
@@ -43,6 +45,12 @@ mod waydroid_imagem;
 mod wifi;
 
 use std::process::ExitCode;
+
+/// Testes que criam programas falsos e os executam não podem correr juntos: outra thread que faz fork
+/// herda o arquivo ainda aberto para escrita e o exec falha ("text file busy"), o que deixava o teste do
+/// Wi-Fi intermitente.
+#[cfg(test)]
+pub static TRAVA_PROGRAMAS_FALSOS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().collect();
@@ -92,6 +100,7 @@ fn main() -> ExitCode {
         "coleta-cartao" => coleta::cartao(&resto),
         "oc-validar" => oc::rodar(&resto),
         "apks-cartao" => apks::rodar(&resto),
+        "apk" => apk::rodar(&resto),
         _ => {
             eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status | rhos steam-abrir | rhos coleta [áreas] | rhos coleta-cartao | rhos oc-validar cpu|gpu|emc");
             return ExitCode::from(2);

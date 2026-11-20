@@ -254,6 +254,9 @@ mod testes {
 
     #[test]
     fn importa_e_apaga_o_arquivo() {
+        let _trava = crate::TRAVA_PROGRAMAS_FALSOS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("rhos-wifi-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         let log = d.join("chamadas");

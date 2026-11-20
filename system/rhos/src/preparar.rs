@@ -150,6 +150,9 @@ mod testes {
     // um teste só: as variáveis de ambiente são do processo inteiro (testes em paralelo brigariam)
     #[test]
     fn etapas_padrao_marca_e_nova_tentativa() {
+        let _trava = crate::TRAVA_PROGRAMAS_FALSOS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("RHOS_PREPARO_ETAPAS");
         let n: Vec<String> = etapas().into_iter().map(|e| e.nome).collect();
         assert_eq!(n, ["steam-cliente", "proton", "camadas", "android"]);
