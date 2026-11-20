@@ -21,6 +21,7 @@ for a in x86_64-windows i386-windows aarch64-windows; do
   for d in d3d12 d3d12core; do echo "orig-$a-$d" > "$W/vkd3d-proton/$a/$d.dll"; done
 done
 mkdir -p "$W/aarch64-unix"; printf 'abc VK_EXT_external_memory_host xyz VK_EXT_external_memory_host\n' > "$W/aarch64-unix/win32u.so"
+chmod 444 "$W/aarch64-unix/win32u.so"   # como no Proton real: somente leitura
 antes="$(hash_arvore "$P")"
 
 "$C" aplicar "$P" --correcao-vertices 2>/dev/null
@@ -32,6 +33,7 @@ check "VKD3D 2.3.1 também no aarch64-windows" "vkd3d231-x64" "$(cat "$W/vkd3d-p
 check "VKD3D 2.3.1 como d3d12"            "vkd3d231-x64"      "$(cat "$W/vkd3d-proton/x86_64-windows/d3d12.dll")"
 check "VKD3D 2.3.1 também como d3d12core" "vkd3d231-x86"      "$(cat "$W/vkd3d-proton/i386-windows/d3d12core.dll")"
 check "correção de vértices"              "0"                 "$(grep -c -a 'memory_host' "$W/aarch64-unix/win32u.so" || true)"
+check "win32u.so continua somente leitura" "444" "$(stat -c %a "$W/aarch64-unix/win32u.so")"
 check "tamanho do win32u.so preservado"   "$(printf 'abc VK_EXT_external_memory_host xyz VK_EXT_external_memory_host\n' | wc -c)" "$(wc -c < "$W/aarch64-unix/win32u.so")"
 
 "$C" aplicar "$P" --correcao-vertices 2>/dev/null   # idempotente: o backup não pode virar o patch

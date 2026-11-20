@@ -329,7 +329,13 @@ fn aplicar(p: &Path, opts: &[String]) -> Result<(), String> {
             if contem(&dados, EXT) {
                 guardar(&f, w)?;
                 trocar_bytes(&mut dados, EXT, EXT_OFF);
-                fs::write(&p, &dados).map_err(|e| e.to_string())?;
+                // o win32u.so do Proton é somente leitura: grava ao lado e troca (como o sed -i),
+                // mantendo as permissões originais
+                let modo = fs::metadata(&p).map_err(|e| e.to_string())?.permissions();
+                let tmp = p.with_extension("so.rhos-tmp");
+                fs::write(&tmp, &dados).map_err(|e| e.to_string())?;
+                fs::set_permissions(&tmp, modo).map_err(|e| e.to_string())?;
+                fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
                 log(&format!("correção de vértices aplicada em {w}"));
             }
         } else if existe(&f.join(".rhos-original").join(w)) {
