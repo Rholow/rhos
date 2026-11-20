@@ -149,18 +149,22 @@ aplicar() {
     voltar_dir "$f" lib/wine/vkd3d-proton; log "VKD3D original"
   fi
 
-  if [ "$vert" = 1 ]; then
-    local w
-    for w in lib/wine/i386-unix/win32u.so lib/wine/x86_64-unix/win32u.so lib/wine/aarch64-unix/win32u.so; do
-      [ -f "$f/$w" ] || continue
+  local w
+  for w in lib/wine/i386-unix/win32u.so lib/wine/x86_64-unix/win32u.so lib/wine/aarch64-unix/win32u.so; do
+    [ -f "$f/$w" ] || continue
+    if [ "$vert" = 1 ]; then
       if grep -q -a VK_EXT_external_memory_host "$f/$w"; then
         guardar "$f" "$w"
         # mesmo tamanho: a extensão some da lista e o driver não a usa
         sed -i 's/VK_EXT_external_memory_host/VK_EXT_external_memory_Xost/g' "$f/$w"
         log "correção de vértices aplicada em $w"
       fi
-    done
-  fi
+    elif [ -e "$f/.rhos-original/$w" ]; then
+      # o jogo anterior pediu a correção e este não: volta o original (a escolha é por jogo)
+      voltar_arquivo "$f" "$w"
+      log "correção de vértices desfeita em $w"
+    fi
+  done
   date -Iseconds > "$f/.rhos-original/aplicado-em" 2>/dev/null || true
 }
 

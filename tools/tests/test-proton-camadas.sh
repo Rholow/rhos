@@ -36,6 +36,7 @@ check "tamanho do win32u.so preservado"   "$(printf 'abc VK_EXT_external_memory_
 
 "$C" aplicar "$P" --correcao-vertices 2>/dev/null   # idempotente: o backup não pode virar o patch
 "$C" aplicar "$P" --vkd3d original 2>/dev/null
+check "sem --correcao-vertices: win32u.so volta ao original" "2" "$(grep -a -o memory_host "$W/aarch64-unix/win32u.so" | wc -l)"
 check "voltar só o VKD3D"                 "orig-x86_64-windows-d3d12" "$(cat "$W/vkd3d-proton/x86_64-windows/d3d12.dll")"
 check "Sarek continua"                    "sarek-x64-d3d11"   "$(cat "$W/dxvk/x86_64-windows/d3d11.dll")"
 check "estado mostra Sarek (x86_64 e aarch64)" "2"              "$("$C" estado "$P" | grep -c 'dxvk-sarek-1.14.1')"
