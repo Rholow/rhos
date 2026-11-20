@@ -214,6 +214,7 @@ impl Tela {
         if !p.procurando {
             d.push(("X", "Procurar de novo"));
         }
+        d.push(("Y", "Pular"));
         d.push(("B", "Voltar"));
         self.dicas_lista(&d);
     }

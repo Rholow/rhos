@@ -392,6 +392,8 @@ impl Primeiro {
                         return vec![Pedido::Procurar];
                     }
                     Entrada::B => self.fase = Fase::BoasVindas,
+                    // sem rede: segue (Steam, Proton e Android já vêm na imagem; a rede fica para depois)
+                    Entrada::Y => return self.ir_atualizando(),
                     Entrada::Toque(x, y) => {
                         for (v, i) in (self.rolagem()..itens.len()).take(VISIVEIS).enumerate() {
                             if dentro(x, y, caixa_item(v)) {
@@ -903,6 +905,13 @@ mod testes {
         );
         assert!(r[0].em_uso && r[0].sinal == 72 && r[0].segura);
         assert!(!r[2].segura && !r[3].segura, "-- e vazio = aberta");
+    }
+
+    #[test]
+    fn y_pula_o_wifi_e_vai_para_a_atualizacao() {
+        let mut p = na_lista();
+        assert_eq!(p.entrada(Entrada::Y), vec![Pedido::IniciarPreparo]);
+        assert_eq!(p.fase, Fase::Atualizando);
     }
 
     #[test]
