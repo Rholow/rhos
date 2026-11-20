@@ -36,6 +36,21 @@ continua ❓.
 | 10 | `graphics/mesa/build-mesa-nx.sh` | instalava em `/usr/lib` com `libEGL.so.1` própria: no Fedora (lib64 + libglvnd) não carregaria ou colidiria; mudar opções não reconfigurava; faltava `llvm` nos requisitos | build real |
 | 11 | `tools/collect-logs.sh` | não coletava o EMC da trilha B, os Joy-Con nem o cgroup real do Android | revisão |
 
+### Segunda rodada (20/11/2026): revisão pensando no 1º boot de verdade
+
+| # | Onde | Bug | Correção |
+|---|---|---|---|
+| 12 | `tools/oc-validate.sh` | reprovava degrau por erro **antigo** do dmesg (últimas 50 linhas) e o dmesg sem permissão derrubava o script (pipefail) | só as linhas novas do degrau; 3 testes novos |
+| 13 | `rhos-steam` | qualquer recusa de logon (até `TryAnotherCM`) **apagava a sessão**; timeout virava stack trace; `.tmp` antigo 0644 podia expor o token | só apaga com token inválido; saída 5 = tentar de novo; 8 testes |
+| 14 | `rhos-proton-camadas` | a correção de vértices **nunca era desfeita** (ficava para todos os jogos) | volta o original quando o jogo não pede |
+| 15 | imagem imutável | camadas do Proton em `/usr` (só leitura) e ~3 GB de imagem Android em `/etc` (copiados a cada `bootc upgrade`) | tudo em `/var/lib/rhos`; `/etc/waydroid-extra` vira link |
+| 16 | 1º boot | **sem Wi-Fi** (a UI ainda não tem a tela) | `rhos wifi-cartao` (Rust): `rhos/wifi.conf` na FAT → NetworkManager, e o arquivo é apagado |
+| 17 | 1º boot | **ninguém instalava Steam, Proton e Android** (só por terminal) | `rhos preparar` (Rust) + serviço com nova tentativa; andamento na UI |
+| 18 | `rhos-ui` | ação que falhava não aparecia na tela | faixa de aviso com a mensagem do comando |
+| 19 | sessão | Steam e Waydroid (via `systemd-run --user`) **não achariam a tela** (sem `WAYLAND_DISPLAY`/`DISPLAY`) | `import-environment` na `rhos-sessao` |
+| 20 | logs | a coleta não ia na imagem e exigia terminal | `rhos-coleta.timer`: 3 min após o boot, `.tar.gz` em `rhos/logs` na FAT, com o boot anterior |
+| 21 | imagem | o pacote waydroid liga o contêiner no boot; cliente Steam (X11) sem Xwayland; `bootc container lint` caía sob qemu-user (ENOSYS) | contêiner desligado; Xwayland; lint tolerado só por ENOSYS |
+
 ## 3. Achados que ficam como pendência (não dá para fechar sem o aparelho ou sem a imagem)
 
 | Achado | Por quê | Próximo passo |
@@ -44,6 +59,7 @@ continua ❓.
 | Regras de memória/CPU da `rhos-android.slice` não cobrem o contêiner (`lxc.payload.waydroid` fora da slice) | depende de como o LXC cria o cgroup no aparelho | coletar `android-cgroup.txt` (coleta nova) e decidir entre `lxc.cgroup.relative = 1` + drop-in ou limites no próprio payload |
 | Índice do F-Droid sem download nem conferência de assinatura (`rhos-loja` só lê um `index-v2.json` local) | o SHA-256 do APK só vale se o índice for autêntico | `rhos-loja atualizar-indice`: `entry.jar` assinado com a impressão digital fixada do repositório |
 | `zram-size = ram * 2` (lz4) + swapfile de até 8 GiB no cartão | valores sem medição; a 2.x usava 0,5× RAM e 1 GiB | medir no aparelho (`docs/benchmarks/`) antes de mudar |
+| `liblse_emu.so` não vai na imagem (perfil com `lse_emu = true` apontaria para nada) | desligado por padrão; o cliente fixado não precisa | build do LSE-Emu para a imagem quando um jogo pedir |
 | `nvidia/tegra210/nvenc.bin` e `nvjpg.bin` não estão no linux-firmware | o driver pode pedir e esperar | ver no `dmesg` da 1ª coleta se atrasam o boot |
 | Joy-Con direito (patch 0002) | sem log serial na UART-B depois do patch | confirmar na 1ª coleta (`power/joycon-dmesg.txt`) |
 
