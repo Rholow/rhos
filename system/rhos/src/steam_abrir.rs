@@ -122,6 +122,38 @@ pub fn com_proton_padrao(vdf: Option<&str>) -> Option<String> {
     Some(v.join("\n") + "\n")
 }
 
+/// Tira do toolmanifest.vdf a exigência de um runtime da Valve ("require_tool_appid"). O Proton A57
+/// "standalone" pede o 4185400 (contêiner ARM64), que o cliente Steam fixado (build de abril, a última que
+/// roda no A57) nem conhece: "Tool 4185400 is unknown ... dependent tool cmdline wrap failed" e nenhum jogo
+/// abria (6º boot). Sem a exigência, a Steam chama o Proton direto, com as bibliotecas do sistema (Wine,
+/// DXVK/VKD3D e o FEX já vêm dentro dele).
+pub fn sem_runtime_obrigatorio(manifesto: &str) -> Option<String> {
+    if !manifesto.contains("require_tool_appid") {
+        return None;
+    }
+    let v: Vec<&str> = manifesto
+        .lines()
+        .filter(|l| !l.contains("require_tool_appid"))
+        .collect();
+    Some(v.join("\n") + "\n")
+}
+
+fn ajustar_manifesto(root: &Path) {
+    let f = root
+        .join("compatibilitytools.d")
+        .join(PROTON_PADRAO)
+        .join("toolmanifest.vdf");
+    if let Some(novo) = fs::read_to_string(&f)
+        .ok()
+        .and_then(|t| sem_runtime_obrigatorio(&t))
+    {
+        let tmp = f.with_extension("vdf.rhos");
+        if fs::write(&tmp, novo).is_ok() && fs::rename(&tmp, &f).is_ok() {
+            eprintln!("rhos-steam-abrir: {PROTON_PADRAO} sem o runtime 4185400 (o cliente fixado não o conhece)");
+        }
+    }
+}
+
 fn garantir_proton_padrao(root: &Path) {
     if !root
         .join("compatibilitytools.d")
@@ -181,6 +213,7 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     if !root.join("steamrtarm32").exists() {
         ligar(&root.join("steamrtarm64"), &root.join("steamrtarm32"));
     }
+    ajustar_manifesto(&root);
     garantir_proton_padrao(&root);
     let mut libs = bibliotecas(&root);
     if let Ok(v) = std::env::var("LD_LIBRARY_PATH") {
@@ -209,6 +242,21 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn manifesto_sem_o_runtime_obrigatorio() {
+        let m = "\"manifest\"\n{\n  \"version\" \"2\"\n  \"commandline\" \"/proton %verb%\"\n  \"require_tool_appid\" \"4185400\"\n  \"use_sessions\" \"1\"\n}\n";
+        let n = sem_runtime_obrigatorio(m).unwrap();
+        assert!(
+            !n.contains("require_tool_appid")
+                && n.contains("/proton %verb%")
+                && n.contains("use_sessions")
+        );
+        assert!(
+            sem_runtime_obrigatorio(&n).is_none(),
+            "já ajustado: não mexe"
+        );
+    }
 
     #[test]
     fn proton_padrao_sem_arquivo_com_arquivo_e_sem_trocar_escolha() {
