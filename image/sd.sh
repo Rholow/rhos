@@ -3,7 +3,7 @@
 #
 #   sudo image/sd.sh            # saída em build/sd/: fat/ (arquivos da FAT32) + raiz.ext4 (partição 2)
 #
-# Layout do cartão (gravado por image/gravar-cartao.ps1 no Windows, ou por dd no Linux):
+# Layout do cartão (gravado pelo Instalar RhOS.exe no Windows, tools/instalador, ou por dd no Linux):
 #   p1 FAT32  "RHOS"      Hekate + bootloader/ini/RhOS-B.ini + switchroot/rhos-b/ (bl31, bl33, boot.scr, oled.dtb)
 #   p2 ext4   "RHOS-RAIZ" ostree (bootc), /boot com syslinux.cfg lido pelo sysboot do U-Boot
 # O ext4 é criado pequeno (TAMANHO, padrão 11G: com Steam, Proton e Android dentro o sistema ocupa ~8 GB) e cresce até o fim da partição no 1º boot (rhos-crescer).

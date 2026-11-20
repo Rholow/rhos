@@ -1,4 +1,4 @@
-//! Gravação do microSD (a mesma lógica do image/gravar-cartao.ps1, já conferida em 6 gravações):
+//! Gravação do microSD (lógica herdada do antigo gravar-cartao.ps1, conferida em 6 gravações):
 //!   p1 FAT32 "RHOS" (2 GB): Hekate + bootloader\ini\RhOS-B.ini + switchroot\rhos-b\ + rhos\logs e rhos\apks
 //!   p2 Linux (0x83, o resto): raiz.ext4 (o sistema), gravada direto e conferida por SHA-256 lendo de volta
 //! Travas: só disco USB/SD/MMC, de 8 GB a 2 TB, que não seja o disco do Windows (boot/sistema); o disco é
