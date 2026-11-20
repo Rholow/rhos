@@ -27,9 +27,5 @@ polkit.addRule(function (action, subject) {
     if (unit === "rhos-preparar.service" && verb === "start") {
         return polkit.Result.YES;
     }
-    // Android sob demanda (rhos-runtime android iniciar/parar)
-    if (unit === "waydroid-container.service" && (verb === "start" || verb === "stop")) {
-        return polkit.Result.YES;
-    }
     return polkit.Result.NOT_HANDLED;
 });

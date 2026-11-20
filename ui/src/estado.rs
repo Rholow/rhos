@@ -45,8 +45,10 @@ pub enum Entrada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Acao {
     AbrirSteam,
-    /// Abre um app Android direto em tela cheia (o Android em si fica escondido).
+    /// Abre um app Android NATIVO (ATL, sem Android por baixo) pelo id do rhos apk.
     AbrirApp(String),
+    /// Muda para uma aba (atalhos do Início).
+    IrAba(usize),
     /// Instala os APKs copiados de rhos/apks no cartão (já trazidos para /var/lib/rhos/apks/novos).
     InstalarApks,
     /// Atualiza a lista dos apps Android (liga o Android escondido se precisar).
@@ -54,7 +56,6 @@ pub enum Acao {
     /// Telas das Configurações.
     AbrirWifi,
     AbrirBluetooth,
-    BuscarNaLoja(String),
     Suspender,
     Desligar,
     Reiniciar,
@@ -91,9 +92,9 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
                 Some(Acao::AbrirSteam),
             ),
             c(
-                "Play Store",
-                "apps Android em tela cheia",
-                Some(Acao::AbrirApp(PLAY_STORE.into())),
+                "Apps Android",
+                "rodam nativos, sem Android por baixo",
+                Some(Acao::IrAba(ABA_ANDROID)),
             ),
             c("Wi-Fi", "redes e senha", Some(Acao::AbrirWifi)),
         ],
@@ -106,16 +107,6 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
             c("Para voltar ao RhOS", "segure HOME por 2 segundos", None),
         ],
         ABA_ANDROID => vec![
-            c(
-                "Play Store",
-                "instalar e atualizar apps",
-                Some(Acao::AbrirApp(PLAY_STORE.into())),
-            ),
-            c(
-                "Buscar na Play Store",
-                "procurar um app pelo nome",
-                Some(Acao::BuscarNaLoja(String::new())),
-            ),
             c(
                 "APKs do cartão",
                 "copie .apk para rhos/apks no microSD",
@@ -165,6 +156,7 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
     }
 }
 
+/// (Play Store não existe no modo nativo; mantido para os testes antigos não quebrarem.)
 pub const PLAY_STORE: &str = "com.android.vending";
 
 /// Geometria da tela lógica (a mesma da 2.x: 1280x720, margem 48).
@@ -249,7 +241,14 @@ impl Estado {
             Entrada::Direita if self.foco + 1 < n => self.foco += 1,
             Entrada::Cima if self.foco >= 3 => self.foco -= 3,
             Entrada::Baixo if self.foco + 3 < n => self.foco += 3,
-            Entrada::A => return self.cartoes().get(self.foco).and_then(|c| c.acao.clone()),
+            Entrada::A => {
+                let a = self.cartoes().get(self.foco).and_then(|c| c.acao.clone());
+                if let Some(Acao::IrAba(n)) = a {
+                    self.mudar_aba(n);
+                    return None;
+                }
+                return a;
+            }
             Entrada::B | Entrada::Home => self.mudar_aba(0),
             Entrada::Y => self.painel = true,
             Entrada::Toque(x, y) => return self.toque(x, y),
@@ -320,10 +319,8 @@ mod testes {
         let mut e = Estado::default();
         assert_eq!(e.entrada(Entrada::A), Some(Acao::AbrirSteam));
         e.entrada(Entrada::Direita);
-        assert_eq!(
-            e.entrada(Entrada::A),
-            Some(Acao::AbrirApp(PLAY_STORE.into()))
-        );
+        assert_eq!(e.entrada(Entrada::A), None, "atalho: muda de aba");
+        assert_eq!(e.aba, ABA_ANDROID);
     }
 
     #[test]
@@ -352,7 +349,7 @@ mod testes {
         assert_eq!(e.foco, 1);
         assert_eq!(
             e.entrada(Entrada::Toque(x + w / 2, y + h / 2)),
-            Some(Acao::AbrirApp(PLAY_STORE.into()))
+            Some(Acao::IrAba(ABA_ANDROID))
         );
     }
 
@@ -398,7 +395,8 @@ mod testes {
             c.iter()
                 .filter(|c| c.acao == Some(Acao::AbrirApp(PLAY_STORE.into())))
                 .count(),
-            1
+            0,
+            "modo nativo: sem Play Store"
         );
         assert!(c.iter().any(
             |c| c.titulo == "VLC" && c.acao == Some(Acao::AbrirApp("org.videolan.vlc".into()))

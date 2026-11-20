@@ -78,11 +78,10 @@ pub struct Preparo {
 }
 
 /// Etapas do `rhos preparar` (system/rhos/src/preparar.rs), na mesma ordem, com o nome mostrado.
-pub const ETAPAS: [(&str, &str); 4] = [
+pub const ETAPAS: [(&str, &str); 3] = [
     ("steam-cliente", "Steam"),
     ("proton", "Proton (jogos de Windows)"),
     ("camadas", "Camadas de DirectX (DXVK e VKD3D)"),
-    ("android", "Android (apps e Play Store)"),
 ];
 
 impl Preparo {
@@ -912,7 +911,7 @@ mod testes {
         };
         assert!(p.entrada(Entrada::Y).is_empty(), "sem falha não pula");
         p.atualizar_preparo(Preparo {
-            feitas: vec![true, false, false, false],
+            feitas: vec![true, false, false],
             linha: Some("Sem internet para terminar: proton".into()),
             tudo: false,
             progresso: vec![],
@@ -942,7 +941,7 @@ mod testes {
         )
         .unwrap();
         let p = Preparo::ler(&m, &d.join("preparo"));
-        assert_eq!(p.feitas, vec![true, false, false, false]);
+        assert_eq!(p.feitas, vec![true, false, false]);
         assert_eq!(p.quantas_feitas(), 1);
         assert_eq!(p.atual(), Some(1));
         assert!(!p.tudo && !p.falhou());

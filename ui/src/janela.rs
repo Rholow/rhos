@@ -166,7 +166,7 @@ impl App {
                     sistema::executar(&a);
                     self.ir_para_tras("steam");
                 }
-                crate::estado::Acao::AbrirApp(_) | crate::estado::Acao::BuscarNaLoja(_) => {
+                crate::estado::Acao::AbrirApp(_) => {
                     sistema::executar(&a);
                     self.ir_para_tras("android");
                 }
@@ -205,15 +205,22 @@ impl App {
         if desde.elapsed() < Duration::from_secs(20) {
             return; // dá tempo de o app subir
         }
+        // a Steam é uma unidade só; os apps Android nativos, uma por app (rhos-apk-<id>)
         let unidade = if de == "steam" {
             "rhos-steam.service"
         } else {
-            "rhos-android-sessao.service"
+            "rhos-apk-*"
         };
         let ativo = std::process::Command::new("systemctl")
-            .args(["--user", "is-active", "--quiet", unidade])
-            .status()
-            .map(|s| s.success())
+            .args([
+                "--user",
+                "list-units",
+                "--state=active",
+                "--no-legend",
+                unidade,
+            ])
+            .output()
+            .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
             .unwrap_or(true);
         if !ativo {
             self.voltar_a_frente(&format!("{unidade} terminou"));

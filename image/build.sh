@@ -52,12 +52,12 @@ inst() { install -D -m "$1" "$2" "$R$3"; }   # modo origem destino
 # bash/python (pedido do dono, 20/11/2026: "tudo em Rust"). Cada um passa nos mesmos casos de tools/tests
 # que o script (docs/rust/plano.md); os scripts continuam no repositório como referência e rollback
 # (RHOS_SCRIPTS=1 volta a instalá-los).
-RUST_NOMES="rhos-memory rhos-power rhos-plataforma rhos-io-escalonador rhos-waydroid-gpu rhos-waydroid-imagem
+RUST_NOMES="rhos-memory rhos-power rhos-plataforma rhos-io-escalonador
             rhos-proton-camadas rhos-steam-cliente rhos-cage rhos-sessao rhos-crescer
             rhos-steam-abrir rhos-collect-logs rhos-coleta-cartao rhos-oc-validar"
 if [ "${RHOS_SCRIPTS:-0}" = 1 ]; then
   for s in system/memory/rhos-memory system/power/rhos-power system/platform/rhos-plataforma \
-           system/perf/rhos-io-escalonador android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem \
+           system/perf/rhos-io-escalonador \
            services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente; do
     inst 755 "$ROOT/$s" "/usr/libexec/rhos/$(basename "$s")"
   done
@@ -109,23 +109,26 @@ if [ "${RHOS_SCRIPTS:-0}" != 1 ]; then
   for n in $RUST_NOMES; do rm -f "$R/usr/libexec/rhos/$n"; ln -s rhos "$R/usr/libexec/rhos/$n"; done
 fi
 
+# Apps Android nativos: a caixa do ATL (image/atl.sh) em /usr/lib/rhos/atl, usada pelo rhos apk (bubblewrap)
+ATL="${ATL:-$UH/rhos-build/atl/atl-rootfs.tar.zst}"
+[ -s "$ATL" ] || die "falta a caixa do ATL ($ATL): rode image/atl.sh"
+mkdir -p "$R/usr/lib/rhos/atl"
+tar --zstd -xf "$ATL" -C "$R/usr/lib/rhos/atl" --exclude='./dev/*' --exclude='dev/*'
+[ -x "$R/usr/lib/rhos/atl/usr/bin/android-translation-layer" ] || die "a caixa do ATL não tem o android-translation-layer"
+echo "image: caixa do ATL: $(du -sh "$R/usr/lib/rhos/atl" | cut -f1)"
+
 # Steam, Proton, camadas DirectX e Android JÁ DENTRO da imagem (image/pre.sh baixa e confere no PC):
 # o 1º boot só confere e extrai, sem internet. SEM_PRE=1 monta sem eles (o 1º boot baixa, como antes).
 PRE="${PRE:-$UH/rhos-build/pre}"
 if [ "${SEM_PRE:-0}" != 1 ]; then
-  [ -s "$PRE/waydroid-extra/images/system.img" ] && [ -s "$PRE/waydroid-extra/images/vendor.img" ] \
-    && [ -d "$PRE/steam" ] && [ -d "$PRE/proton" ] || die "faltam os arquivos do 1º boot em $PRE: rode image/pre.sh (ou SEM_PRE=1)"
+  [ -d "$PRE/steam" ] && [ -d "$PRE/proton" ] || die "faltam os arquivos do 1º boot em $PRE: rode image/pre.sh (ou SEM_PRE=1)"
   n_lista="$(grep -cv '^#' "$ROOT/services/steam-runtime/cliente-steam-1776387948.lista" || true)"
   n_steam="$(find "$PRE/steam" -maxdepth 1 -type f ! -name '*.parcial' | wc -l)"
   [ "$n_steam" -eq "$n_lista" ] || die "pre/steam tem $n_steam pacotes, a lista tem $n_lista: rode image/pre.sh"
-  mkdir -p "$R/usr/share/rhos/pre/steam" "$R/usr/share/rhos/pre/proton" "$R/usr/share/waydroid-extra/images" "$R/etc/rhos"
+  mkdir -p "$R/usr/share/rhos/pre/steam" "$R/usr/share/rhos/pre/proton"
   find "$PRE/steam" -maxdepth 1 -type f ! -name '*.parcial' -exec cp {} "$R/usr/share/rhos/pre/steam/" \;
   find "$PRE/proton" -maxdepth 1 -type f ! -name '*.parcial' -exec cp {} "$R/usr/share/rhos/pre/proton/" \;
-  cp "$PRE/waydroid-extra/images"/{system.img,vendor.img} "$R/usr/share/waydroid-extra/images/"
-  [ -s "$PRE/waydroid-extra/images/rhos-imagem.json" ] && cp "$PRE/waydroid-extra/images/rhos-imagem.json" "$R/usr/share/waydroid-extra/images/"
-  # a imagem do Android fica fixada: "atualizar" no aparelho é que escolhe uma mais nova
-  [ -s "$PRE/etc/waydroid-imagem.conf" ] && cp "$PRE/etc/waydroid-imagem.conf" "$R/etc/rhos/waydroid-imagem.conf"
-  echo "image: dentro da imagem: $(du -sh "$R/usr/share/rhos/pre" | cut -f1) de Steam/Proton + $(du -sh "$R/usr/share/waydroid-extra" | cut -f1) de Android"
+  echo "image: dentro da imagem: $(du -sh "$R/usr/share/rhos/pre" | cut -f1) de Steam/Proton"
 fi
 
 echo "image: contexto pronto em $CTX (kernel $KVER, $(find "$R" -type f | wc -l) arquivos do RhOS)"

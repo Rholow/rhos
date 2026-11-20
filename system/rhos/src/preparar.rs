@@ -68,11 +68,6 @@ fn etapas() -> Vec<Etapa> {
             titulo: "Instalando as camadas de DirectX".into(),
             cmd: s(&[&format!("{LIBEXEC}/rhos-proton-camadas"), "baixar"]),
         },
-        Etapa {
-            nome: "android".into(),
-            titulo: "Preparando o Android".into(),
-            cmd: s(&[&format!("{LIBEXEC}/rhos-waydroid-imagem"), "instalar"]),
-        },
     ]
 }
 
@@ -155,7 +150,7 @@ mod testes {
             .unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("RHOS_PREPARO_ETAPAS");
         let n: Vec<String> = etapas().into_iter().map(|e| e.nome).collect();
-        assert_eq!(n, ["steam-cliente", "proton", "camadas", "android"]);
+        assert_eq!(n, ["steam-cliente", "proton", "camadas"]);
 
         let d = std::env::temp_dir().join(format!("rhos-prep-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);

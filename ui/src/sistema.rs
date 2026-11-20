@@ -96,22 +96,23 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
             "--no-block",
             "rhos-oc-validar@cpu.service",
         ]),
-        Acao::AbrirApp(p) => Some(vec![
-            "rhos-runtime".into(),
-            "android".into(),
+        // cada app nativo numa unidade própria do systemd do usuário (o HOME segurado para todas)
+        Acao::AbrirApp(id) => Some(vec![
+            "systemd-run".into(),
+            "--user".into(),
+            format!("--unit=rhos-apk-{}", unidade_de(id)),
+            "--collect".into(),
+            "--slice=rhos-android.slice".into(),
+            "/usr/libexec/rhos/rhos".into(),
+            "apk".into(),
             "abrir".into(),
-            p.clone(),
+            id.clone(),
         ]),
-        Acao::InstalarApks => v(&["rhos-runtime", "android", "instalar-novos"]),
-        Acao::AtualizarApps => v(&["rhos-runtime", "android", "apps"]),
+        Acao::InstalarApks => v(&["/usr/libexec/rhos/rhos", "apk", "instalar-novos"]),
+        Acao::AtualizarApps => v(&["/usr/libexec/rhos/rhos", "apk", "listar"]),
+        Acao::IrAba(_) => None,
         // telas da própria interface (a janela abre): nada a executar
         Acao::AbrirWifi | Acao::AbrirBluetooth => None,
-        Acao::BuscarNaLoja(t) => Some(vec![
-            "rhos-loja".into(),
-            "buscar-na-loja".into(),
-            t.clone(),
-            "play".into(),
-        ]),
         Acao::Suspender => v(&["systemctl", "suspend"]),
         Acao::Desligar => v(&["systemctl", "poweroff"]),
         Acao::Reiniciar => v(&["systemctl", "reboot"]),
@@ -128,9 +129,7 @@ pub fn executar(a: &Acao) {
     let Some(cmd) = comando(a) else { return };
     eprintln!("rhos-ui: {}", cmd.join(" "));
     match a {
-        Acao::AbrirApp(_) => {
-            avisar("Abrindo o app: se o Android estiver desligado, leva um pouco".into())
-        }
+        Acao::AbrirApp(_) => avisar("Abrindo o app...".into()),
         Acao::InstalarApks => avisar("Instalando os APKs do cartão em segundo plano...".into()),
         Acao::AtualizarApps => avisar("Atualizando a lista de apps...".into()),
         Acao::ValidarOcCpu => {
@@ -367,6 +366,13 @@ pub fn bt_esquecer(mac: &str) -> Result<String, String> {
     } else {
         Err("Não consegui esquecer".into())
     }
+}
+
+/// Nome de unidade do systemd a partir do id do app (só letras, números e "-").
+pub fn unidade_de(id: &str) -> String {
+    id.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 /// Apps Android instalados, do cache que o `rhos-runtime android apps` grava (uma linha "nome\tpacote").

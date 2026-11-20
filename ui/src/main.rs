@@ -155,15 +155,15 @@ fn captura_primeiro(t: &mut tela::Tela, pasta: &str) -> Result<(), String> {
     p.entrada(E::Mais);
     p.resposta(Resposta::Conexao(Ok(())));
     p.preparo = Preparo {
-        feitas: vec![true, false, false, false],
+        feitas: vec![true, false, false],
         linha: Some("Baixando o Proton (jogos de Windows) (2/4)".into()),
         tudo: false,
-        progresso: vec![None, Some(37), None, None],
+        progresso: vec![None, Some(37), None],
     };
     salvar(t, &p, "7-atualizando")?;
     p.preparo = Preparo {
-        feitas: vec![true, true, false, false],
-        linha: Some("Sem internet para terminar: camadas, android (tenta de novo sozinho)".into()),
+        feitas: vec![true, true, false],
+        linha: Some("Sem internet para terminar: camadas (tenta de novo sozinho)".into()),
         tudo: false,
         progresso: vec![],
     };

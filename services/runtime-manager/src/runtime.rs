@@ -344,6 +344,10 @@ impl<'a, R: Runner> Runtime<'a, R> {
         let _ = self
             .run
             .run("systemctl", &["--user", "stop", "rhos-steam.service"], &[]);
+        // apps Android nativos (ATL): uma unidade por app, rhos-apk-<id>
+        let _ = self
+            .run
+            .run("systemctl", &["--user", "stop", "rhos-apk-*"], &[]);
         if self.cg.android_populado() {
             let _ = self.android_descongelar();
             let _ = self.run.run("waydroid", &["session", "stop"], &[]);

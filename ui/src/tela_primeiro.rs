@@ -636,7 +636,7 @@ mod testes {
         t.desenhar_primeiro(&p, &st); // senha comprida
         p.fase = crate::primeiro::Fase::Atualizando;
         p.preparo = Preparo {
-            feitas: vec![true, true, false, false],
+            feitas: vec![true, true, false],
             linha: Some("Baixando as camadas de DirectX (3/4)".into()),
             tudo: false,
             progresso: vec![],

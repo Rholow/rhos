@@ -1,7 +1,8 @@
 //! Ponte da aba Loja com o Android do RhOS (Waydroid), sem APK próprio:
-//! - F-Droid: baixa o APK do repositório, confere o SHA-256 do índice e instala (`waydroid app install`)
+//! - F-Droid: baixa o APK do repositório, confere o SHA-256 do índice e instala NATIVO (`rhos apk instalar`,
+//!   o ATL roda cada APK como programa, sem Android por baixo: decisão do dono, 20/11/2026)
 //! - Play Store / Aurora: abre a página do app na loja certa por intent; o usuário confirma lá
-//! - instalados: `pm list packages -3`
+//! - instalados: `rhos apk listar`
 //!
 //! A busca DENTRO da Play não tem API aberta: `buscar_na_loja` abre a própria busca da loja.
 
@@ -57,6 +58,9 @@ pub struct Ponte<'a, E: Executor> {
     pub iniciar_android: Vec<String>,
 }
 
+/// O binário de sistema do RhOS (rhos apk instala/lista os apps nativos).
+const RHOS: &str = "/usr/libexec/rhos/rhos";
+
 impl<'a, E: Executor> Ponte<'a, E> {
     fn ok(&self, prog: &str, args: &[&str]) -> io::Result<String> {
         match self.exec.rodar(prog, args)? {
@@ -73,7 +77,7 @@ impl<'a, E: Executor> Ponte<'a, E> {
         Ok(())
     }
 
-    /// Instala um app do F-Droid: download -> SHA-256 do índice -> waydroid app install.
+    /// Instala um app do F-Droid: download -> SHA-256 do índice -> rhos apk instalar (nativo, ATL).
     pub fn instalar_fdroid(&self, app: &App) -> io::Result<()> {
         let apk = app
             .apk
@@ -83,9 +87,8 @@ impl<'a, E: Executor> Ponte<'a, E> {
             return Err(erro(format!("pacote inválido: {}", app.id)));
         }
         fs::create_dir_all(&self.cache)?;
-        let destino = self
-            .cache
-            .join(format!("{}-{}.apk", app.id, app.versao_codigo));
+        // o nome do arquivo vira o id do app no rhos apk: o próprio pacote (org.exemplo.app)
+        let destino = self.cache.join(format!("{}.apk", app.id));
         let destino_s = destino.to_string_lossy().into_owned();
         self.ok(
             "curl",
@@ -101,8 +104,7 @@ impl<'a, E: Executor> Ponte<'a, E> {
                 app.id, apk.sha256
             )));
         }
-        self.android()?;
-        let r = self.ok("waydroid", &["app", "install", &destino_s]);
+        let r = self.ok(RHOS, &["apk", "instalar", &destino_s, &app.nome]);
         let _ = fs::remove_file(&destino);
         r.map(|_| ())
     }
@@ -153,10 +155,12 @@ impl<'a, E: Executor> Ponte<'a, E> {
 
     /// Pacotes instalados pelo usuário (para a Loja mostrar "Instalado").
     pub fn instalados(&self) -> io::Result<Vec<String>> {
-        let saida = self.ok("waydroid", &["shell", "--", "pm", "list", "packages", "-3"])?;
+        // "nome<TAB>id" do rhos apk listar; o id dos apps vindos do F-Droid é o pacote
+        let saida = self.ok(RHOS, &["apk", "listar"])?;
         Ok(saida
             .lines()
-            .filter_map(|l| l.trim().strip_prefix("package:"))
+            .filter_map(|l| l.split('\t').nth(1))
+            .map(str::trim)
             .filter(|p| pacote_valido(p))
             .map(String::from)
             .collect())
@@ -185,7 +189,7 @@ mod tests {
             }
             Ok((
                 true,
-                if args.contains(&"pm") {
+                if args.contains(&"pm") || args == ["apk", "listar"] {
                     self.saida_pm.clone()
                 } else {
                     String::new()
@@ -234,12 +238,18 @@ mod tests {
         p.instalar_fdroid(&app(SHA_ABC)).unwrap();
         let c = e.chamadas.borrow();
         assert!(c[0].starts_with("curl -fsSL --proto =https"));
-        assert_eq!(c[1], "rhos-runtime android iniciar");
         assert!(
-            c[2].starts_with("waydroid app install ") && c[2].ends_with("org.exemplo.app-7.apk")
+            c[1].starts_with("/usr/libexec/rhos/rhos apk instalar ")
+                && c[1].contains("org.exemplo.app.apk"),
+            "{}",
+            c[1]
         );
         assert!(
-            !p.cache.join("org.exemplo.app-7.apk").exists(),
+            !c.iter().any(|l| l.contains("waydroid")),
+            "nativo: nada de Waydroid"
+        );
+        assert!(
+            !p.cache.join("org.exemplo.app.apk").exists(),
             "APK apagado depois de instalar"
         );
     }
@@ -256,7 +266,7 @@ mod tests {
         assert!(r.unwrap_err().to_string().contains("SHA-256 não confere"));
         assert!(!e.chamadas.borrow().iter().any(|c| c.contains("install")));
         assert!(
-            !p.cache.join("org.exemplo.app-7.apk").exists(),
+            !p.cache.join("org.exemplo.app.apk").exists(),
             "o arquivo adulterado é apagado"
         );
     }
@@ -301,7 +311,7 @@ mod tests {
     #[test]
     fn lista_instalados() {
         let e = Falso {
-            saida_pm: "package:org.fdroid.fdroid\npackage:com.exemplo\nlixo\npackage:x;y\n".into(),
+            saida_pm: "F-Droid\torg.fdroid.fdroid\nExemplo\tcom.exemplo\nlixo\nRuim\tx;y\n".into(),
             ..falso(b"")
         };
         let p = Ponte {

@@ -37,7 +37,8 @@ RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
 # confere cada biblioteca da Mesa.
 RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
       gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt pciutils stress-ng \
-      xcb-util-keysyms libXxf86vm libxshmfence libX11-xcb libXext \
+      xcb-util-keysyms libXxf86vm libxshmfence libX11-xcb libXext bubblewrap \
+    && dnf -y remove waydroid lxc python3-gbinder \
     && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 
 ARG KVER
@@ -64,7 +65,8 @@ COPY ctx/mesa/ /
 COPY ctx/raiz/ /
 
 # 5) módulos, initramfs (com o firmware nvidia/ conferido), usuário e serviços.
-# Android sob demanda (rhos-runtime): o pacote waydroid do Fedora liga o contêiner no boot, aqui sai.
+# Apps Android NATIVOS pelo ATL (decisão do dono, 20/11/2026: "só nativo"): o Waydroid sai da imagem
+# (camada de cima: dnf remove) e o bubblewrap isola cada APK (rhos apk, caixa em /usr/lib/rhos/atl).
 # O tty1 é da sessão console (getty mascarado).
 # Fora do boot (console, não servidor): atualização automática que REINICIA o aparelho
 # (bootc-fetch-apply-updates; as atualizações vêm pela aba Configurações), contagem do Fedora,
@@ -124,7 +126,6 @@ RUN set -e; \
     ln -sf libbz2.so.1 /usr/lib64/libbz2.so.1.0; \
     test -e /usr/lib64/libbz2.so.1.0; \
     printf 'LANG=pt_BR.UTF-8\n' > /etc/locale.conf; \
-    systemctl disable waydroid-container.service; \
     systemctl disable bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
                       raid-check.timer mdmonitor.service lvm2-monitor.service lvm-devices-import.path \
                       lvm-devices-import.service dm-event.socket lvm2-lvmpolld.socket \
