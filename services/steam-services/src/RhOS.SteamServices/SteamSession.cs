@@ -71,14 +71,18 @@ public sealed class SteamSession : IDisposable
         return r.AccountName;
     }
 
-    /// Logon com a sessão salva (sem QR). Falso se não houver sessão ou se ela expirou.
+    /// Logon com a sessão salva (sem QR). Falso se não houver sessão ou se a Steam disse que ela não vale
+    /// mais (só então a sessão é apagada). Falha passageira (servidor, rede) lança SteamIndisponivel e
+    /// MANTÉM a sessão: apagar um token válido por um erro de servidor obrigaria a refazer o QR.
     public async Task<bool> LogonSalvo()
     {
         var s = _tokens.Carregar();
         if (s is null) return false;
         await Conectar(TimeSpan.FromSeconds(30));
         try { await Logon(s.Conta, s.RefreshToken); return true; }
-        catch (InvalidOperationException) { _tokens.Apagar(); return false; }
+        catch (LogonRecusado e) when (Sessoes.TokenInvalido(e.Resultado)) { _tokens.Apagar(); return false; }
+        catch (LogonRecusado e) { throw new SteamIndisponivel($"a Steam recusou o logon agora ({e.Resultado}); tente de novo"); }
+        catch (TimeoutException) { throw new SteamIndisponivel("a Steam não respondeu ao logon em 30 s; tente de novo"); }
     }
 
     private async Task Logon(string conta, string refreshToken)
@@ -86,7 +90,7 @@ public sealed class SteamSession : IDisposable
         _logon = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _user.LogOn(new SteamUser.LogOnDetails { Username = conta, AccessToken = refreshToken, ShouldRememberPassword = true });
         var r = await _logon.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        if (r != EResult.OK) throw new InvalidOperationException($"logon recusado: {r}");
+        if (r != EResult.OK) throw new LogonRecusado(r);
     }
 
     /// Biblioteca do usuário com as plataformas de cada jogo (para o rhos-runtime escolher a rota).

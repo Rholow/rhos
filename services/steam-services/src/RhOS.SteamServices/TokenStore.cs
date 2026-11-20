@@ -30,6 +30,8 @@ public sealed class TokenStore
         Directory.CreateDirectory(dir);
         File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var tmp = _arquivo + ".tmp";
+        // um .tmp antigo (ex.: 0644 de uma queda no meio) manteria o modo dele no FileMode.Create
+        File.Delete(tmp);
         // cria já com 0600 antes de escrever o conteúdo
         using (var fs = new FileStream(tmp, new FileStreamOptions
         {

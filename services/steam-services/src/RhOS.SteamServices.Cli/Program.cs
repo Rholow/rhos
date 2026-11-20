@@ -1,7 +1,8 @@
-﻿// rhos-steam: Steam Services do RhOS (sem o cliente da Valve).
+// rhos-steam: Steam Services do RhOS (sem o cliente da Valve).
 //   rhos-steam login-qr        mostra a URL do QR (a UI desenha) e salva a sessão no aparelho
 //   rhos-steam biblioteca      lista os jogos em JSON (uma linha por jogo) para a UI e o rhos-runtime
 //   rhos-steam sair            apaga a sessão salva
+// Saída: 0 ok, 2 uso, 3 sem sessão (fazer login-qr), 4 conflito no Cloud, 5 Steam indisponível (tentar de novo)
 //   rhos-steam cloud sincronizar <appid> <pasta-saves> [--permitir-envio]
 //   rhos-steam cloud sincronizar <appid> --proton <compatdata/appid> [--instalacao <dir>] [--remote <dir>] [--permitir-envio]
 //       com --proton, cada raiz do Cloud (%WinAppDataLocal%, %GameInstall%...) vai para a pasta real do jogo
@@ -11,6 +12,8 @@ using System.Text.Json;
 using RhOS.SteamServices;
 
 var tokens = new TokenStore();
+try
+{
 switch (args.FirstOrDefault())
 {
     case "login-qr":
@@ -60,4 +63,11 @@ switch (args.FirstOrDefault())
     default:
         Console.Error.WriteLine("uso: rhos-steam login-qr | biblioteca | sair | cloud sincronizar <appid> <pasta> [--permitir-envio]");
         return 2;
+}
+}
+catch (SteamIndisponivel e)
+{
+    // falha passageira da Steam: a sessão salva continua; a UI mostra a mensagem e oferece tentar de novo
+    Console.Error.WriteLine(e.Message);
+    return 5;
 }

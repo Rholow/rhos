@@ -130,3 +130,33 @@ public class LicencasTestes
         Assert.Equal(10, Enumerable.Range(0, 1866).Chunk(SteamSession.LotePics).Count());
     }
 }
+
+public class SessoesTestes : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "rhos-sess-" + Guid.NewGuid());
+    public void Dispose() { if (Directory.Exists(_dir)) Directory.Delete(_dir, true); }
+
+    [Theory]
+    [InlineData(SteamKit2.EResult.Expired, true)]
+    [InlineData(SteamKit2.EResult.Revoked, true)]
+    [InlineData(SteamKit2.EResult.AccessDenied, true)]
+    [InlineData(SteamKit2.EResult.TryAnotherCM, false)]
+    [InlineData(SteamKit2.EResult.ServiceUnavailable, false)]
+    [InlineData(SteamKit2.EResult.Busy, false)]
+    [InlineData(SteamKit2.EResult.Timeout, false)]
+    public void So_token_invalido_apaga_a_sessao(SteamKit2.EResult r, bool apaga)
+        => Assert.Equal(apaga, Sessoes.TokenInvalido(r));
+
+    [Fact]
+    public void Tmp_antigo_com_0644_nao_deixa_o_token_exposto()
+    {
+        var t = new TokenStore(_dir);
+        Directory.CreateDirectory(_dir);
+        var tmp = t.Caminho + ".tmp";
+        File.WriteAllText(tmp, "lixo");
+        File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        t.Salvar(new SessaoSalva("conta", "token-falso", DateTimeOffset.UnixEpoch));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(t.Caminho));
+        Assert.NotNull(t.Carregar());
+    }
+}
