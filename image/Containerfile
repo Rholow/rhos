@@ -30,9 +30,10 @@ RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
 # steamui.so: libgtk-x11-2.0.so.0"; lista completa por tools/steam-deps.sh, ldd de todo binário do cliente
 # dentro desta imagem): GTK 2 (steamui/vgui2), SM/ICE (vgui2), ibus (steamwebhelper), libssh2 (o libcurl
 # da Steam), os idiomas en/pt do glibc (a Steam pede en_US.UTF-8; a sessão usa pt_BR.UTF-8) e o lspci
-# (pciutils: a Steam identifica o hardware por ele; 4º boot: "lspci: comando não encontrado")
+# (pciutils: a Steam identifica o hardware por ele; 4º boot: "lspci: comando não encontrado"), e o
+# stress-ng do rhos oc-validar (validação do OC seguro no próprio aparelho, ADR 0003)
 RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
-      gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt pciutils \
+      gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt pciutils stress-ng \
     && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 
 ARG KVER

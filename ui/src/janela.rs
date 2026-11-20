@@ -60,6 +60,10 @@ struct App {
     ultima_hora: String,
     ultimo_aviso: Option<String>,
     sons: crate::som::Sons,
+    /// A janela da interface é a da frente (estado "activated" do compositor). O controle é lido direto
+    /// do evdev (funciona com outro app na frente): sem esta trava, navegar na Steam também apertava os
+    /// cartões da interface escondida atrás (5º boot: o Android abriu sozinho durante um download).
+    ativa: bool,
     /// Indicador de volume na tela até este instante (volume em %, None = sem saída de som).
     volume: Option<(std::time::Instant, Option<u8>)>,
     _laco: LoopHandle<'static, App>,
@@ -80,6 +84,10 @@ impl App {
             self.volume = Some((std::time::Instant::now() + Duration::from_millis(1500), v));
             self.sons.tocar(Som::Volume);
             self.sujo = true;
+            return;
+        }
+        // Steam, Android ou outro app na frente: o controle é dele (só o volume acima vale em qualquer tela)
+        if !self.ativa {
             return;
         }
         match e {
@@ -330,6 +338,7 @@ pub fn rodar() -> Result<(), String> {
         ultima_hora: String::new(),
         ultimo_aviso: None,
         sons: crate::som::Sons::iniciar(),
+        ativa: true,
         volume: None,
         _laco: laco.handle(),
     };
@@ -402,6 +411,11 @@ impl WindowHandler for App {
     ) {
         self.largura = c.new_size.0.map(|v| v.get()).unwrap_or(LARGURA as u32);
         self.altura = c.new_size.1.map(|v| v.get()).unwrap_or(ALTURA as u32);
+        let ativa = c.is_activated();
+        if ativa != self.ativa {
+            eprintln!("rhos-ui: janela {}", if ativa { "na frente" } else { "atrás de outro app" });
+        }
+        self.ativa = ativa;
         self.configurada = true;
         self.sujo = true;
     }
