@@ -9,8 +9,9 @@ ConditionPathExists=/dev/disk/by-label/RHOS
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/true
-ExecStop=/usr/libexec/rhos/rhos-coleta-cartao
-TimeoutStopSec=60
+# leve: sem o boot anterior inteiro nem o vulkaninfo completo (já vieram nas coletas anteriores)
+ExecStop=/usr/libexec/rhos/rhos-coleta-cartao desligando
+TimeoutStopSec=120
 
 [Install]
 WantedBy=multi-user.target

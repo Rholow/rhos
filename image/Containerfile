@@ -130,7 +130,8 @@ RUN set -e; \
                       raid-check.timer mdmonitor.service lvm2-monitor.service lvm-devices-import.path \
                       lvm-devices-import.service dm-event.socket lvm2-lvmpolld.socket \
                       sssd.service systemd-homed.service systemd-homed-activate.service \
-                      avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target; \
+                      avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target \
+                      irqbalance.service; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
     for f in /usr/lib64/libvulkan_nouveau.so /usr/lib64/libGLX_mesa.so.0 /usr/lib64/libEGL_mesa.so.0 \

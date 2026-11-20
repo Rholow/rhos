@@ -4,7 +4,11 @@
 # para provar que nenhuma validação, perfil ou arquivo adulterado passa delas.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-P="${RHOS_BIN_POWER:-$ROOT/system/power/rhos-power}"  # RHOS_BIN_POWER: testa outra implementação (o rhos em Rust)
+# padrão: o rhos em Rust (é o que vai na imagem), chamado pelo nome rhos-power; RHOS_BIN_POWER testa outro
+if [ -z "${RHOS_BIN_POWER:-}" ] && [ -x "$ROOT/system/rhos/target/release/rhos" ]; then
+  RHOS_BIN_POWER="$(mktemp -d)/rhos-power"; ln -s "$ROOT/system/rhos/target/release/rhos" "$RHOS_BIN_POWER"
+fi
+P="${RHOS_BIN_POWER:-$ROOT/system/power/rhos-power}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run"
 fail=0
@@ -42,7 +46,7 @@ check "padrão é nintendo: CPU"                   1020000   "$(cpu)"
 check "padrão é nintendo: GPU portátil"          460800000 "$(gpu)"
 check "modo overclock do kernel desligado"       0         "$(cat "$T/fs/sys/kernel/tegra_cpufreq/overclock")"
 mk 0; q set desempenho
-check "desempenho SEM validação = fábrica (CPU)" 1020000   "$(cpu)"
+check "desempenho SEM validação = boost de fábrica no teto do portátil (CPU)" 1581000 "$(cpu)"
 check "desempenho SEM validação = fábrica (GPU)" 460800000 "$(gpu)"
 mk 1; q set desempenho
 check "desempenho SEM validação, dock: GPU 768"  768000000 "$(gpu)"
@@ -71,7 +75,7 @@ mk 1; validar 3000000 3000000 2000000000 2000000000; q set desempenho
 check "dock: CPU presa em 1963 (degrau 1963500)" 1963500   "$(cpu)"
 check "dock: GPU presa em 844,8"                 844800000 "$(gpu)"
 mk 0; printf 'CPU_PORTATIL_KHZ=$(reboot)\nGPU_PORTATIL_HZ=abc\n' > "$T/etc/oc-validado.conf"; q set desempenho
-check "valor não numérico é ignorado"            1020000   "$(cpu)"
+check "valor não numérico é ignorado (fica o boost de fábrica)" 1581000 "$(cpu)"
 
 echo "== travas"
 mk 1 80000; validar 1428000 1785000 537600000 844800000; q set desempenho; q guard --once

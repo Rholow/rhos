@@ -170,6 +170,11 @@ impl Coleta {
     }
 }
 
+/// Coleta leve (desligamento): sem o que é pesado e já foi coletado antes. RHOS_COLETA_LEVE=1.
+fn leve() -> bool {
+    std::env::var("RHOS_COLETA_LEVE").is_ok_and(|v| v == "1")
+}
+
 fn pasta_logs() -> PathBuf {
     if let Ok(d) = std::env::var("LOGDIR") {
         if !d.is_empty() {
@@ -280,17 +285,6 @@ fn area_base(c: &Coleta) {
         // o boot anterior INTEIRO, com a parte do usuário (Steam, Android): no 5º boot a sessão da Steam
         // aconteceu depois da última coleta e só deu para ler copiando o cartão
         c.run(
-            "base/journal-anterior-completo.txt",
-            &[
-                "journalctl",
-                "-b",
-                "-1",
-                "--no-pager",
-                "-o",
-                "short-monotonic",
-            ],
-        );
-        c.run(
             "base/journal-usuario.txt",
             &[
                 "journalctl",
@@ -301,6 +295,20 @@ fn area_base(c: &Coleta) {
                 "short-monotonic",
             ],
         );
+        // no desligamento fica de fora: é pesado e a coleta do boot anterior já o pegou
+        if !leve() {
+            c.run(
+                "base/journal-anterior-completo.txt",
+                &[
+                    "journalctl",
+                    "-b",
+                    "-1",
+                    "--no-pager",
+                    "-o",
+                    "short-monotonic",
+                ],
+            );
+        }
     }
     // pstore (ramoops): registro de pânico/travamento do boot anterior, quando houver
     c.sh(
@@ -434,7 +442,9 @@ fn area_gpu(c: &Coleta) {
         &["vulkaninfo", "--summary"],
     );
     // completo: limites de descritores e features do Vulkan 1.2 decidem o DX12 (docs/pesquisa/dx12.md)
-    c.run_se("vulkaninfo", "gpu-vulkaninfo-completo.txt", &["vulkaninfo"]);
+    if !leve() {
+        c.run_se("vulkaninfo", "gpu-vulkaninfo-completo.txt", &["vulkaninfo"]);
+    }
     c.run_se("eglinfo", "gpu-eglinfo.txt", &["eglinfo", "-B"]);
     c.sh(
         "gpu-icds.txt",
@@ -814,7 +824,7 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
 }
 
 /// rhos coleta-cartao: coleta direto em rhos/logs na FAT do cartão e guarda as 9 mais novas.
-pub fn cartao(_args: &[String]) -> Result<(), String> {
+pub fn cartao(args: &[String]) -> Result<(), String> {
     let dev = Path::new("/dev/disk/by-label/RHOS");
     if !dev.exists() {
         eprintln!("rhos-coleta: sem a FAT do RhOS (LABEL=RHOS)");
@@ -834,9 +844,26 @@ pub fn cartao(_args: &[String]) -> Result<(), String> {
     }
     let logs = ponto.join("rhos/logs");
     let _ = fs::create_dir_all(&logs);
-    std::env::set_var("LOGDIR", &logs);
+    // junta tudo na RAM (/run) e grava UM .tar.gz na FAT: dezenas de arquivos pequenos direto na FAT do
+    // cartão estouravam os 60 s do desligamento e saíam com 0 bytes (1º teste da v8)
+    let tmp = PathBuf::from("/run/rhos/coleta-tmp");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    std::env::set_var("LOGDIR", &tmp);
+    if args.iter().any(|a| a == "desligando") {
+        std::env::set_var("RHOS_COLETA_LEVE", "1");
+    }
     let r = rodar(&[]);
-    // as pastas abertas ocupam espaço à toa (o .tar.gz tem tudo); mantém os 9 .tar.gz mais novos
+    for e in fs::read_dir(&tmp).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.ends_with(".tar.gz") {
+            if let Err(err) = fs::copy(e.path(), logs.join(&n)) {
+                eprintln!("rhos-coleta: não copiei {n} para o cartão: {err}");
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    // pastas abertas de coletas antigas ocupam espaço à toa (o .tar.gz tem tudo); mantém os 9 .tar.gz mais novos
     let mut tars = Vec::new();
     for e in fs::read_dir(&logs).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();

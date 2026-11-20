@@ -2,7 +2,9 @@
 //!   economia | nintendo (padrão) | equilibrado | desempenho
 //! - nintendo = limites de fábrica (CPU 1020 · GPU 460,8/768 · RAM 1600 MHz)
 //! - equilibrado e desempenho usam o teto VALIDADO no aparelho (tools/oc-validate.sh); sem
-//!   /etc/rhos/oc-validado.conf ficam iguais ao nintendo.
+//!   /etc/rhos/oc-validado.conf, a CPU vai até o boost DE FÁBRICA da Nintendo (1785 MHz, que ela mesma usa
+//!   em todo console nas telas de carregamento), limitado ao teto do modo: 1581 no portátil, 1785 no dock.
+//!   GPU e RAM sem validação ficam nos de fábrica. (1º teste da v8: CPU presa em 1020 MHz = Steam lenta.)
 //! - nada passa do TETO ABSOLUTO, venha de onde vier; o modo overclock do kernel fica sempre em 0.
 //! - travas: temperatura alta ou bateria baixa (portátil, sem carregar) -> nintendo.
 //!
@@ -17,6 +19,8 @@ const F_CPU: u64 = 1_020_000; // kHz
 const F_GPU_P: u64 = 460_800_000; // Hz
 const F_GPU_D: u64 = 768_000_000;
 const F_EMC: u64 = 1_600_000_000;
+/// Boost de fábrica da Nintendo (modo de carregamento, usado em todo console): não é OC.
+const F_CPU_BOOST: u64 = 1_785_000;
 // teto absoluto do OC seguro (ADR 0003): nenhuma validação passa disto
 const A_CPU_P: u64 = 1_581_000;
 const A_CPU_D: u64 = 1_963_500; // degrau 1963500 kHz nas tabelas dos dois kernels
@@ -297,8 +301,8 @@ impl Power {
                 .unwrap_or(d)
         };
         match (dom, m) {
-            ("cpu", Modo::Portatil) => clamp(v("CPU_PORTATIL_KHZ", F_CPU), F_CPU, A_CPU_P),
-            ("cpu", Modo::Dock) => clamp(v("CPU_DOCK_KHZ", F_CPU), F_CPU, A_CPU_D),
+            ("cpu", Modo::Portatil) => clamp(v("CPU_PORTATIL_KHZ", F_CPU_BOOST), F_CPU, A_CPU_P),
+            ("cpu", Modo::Dock) => clamp(v("CPU_DOCK_KHZ", F_CPU_BOOST), F_CPU, A_CPU_D),
             ("gpu", Modo::Portatil) => clamp(v("GPU_PORTATIL_HZ", F_GPU_P), F_GPU_P, A_GPU_P),
             ("gpu", Modo::Dock) => clamp(v("GPU_DOCK_HZ", F_GPU_D), F_GPU_D, A_GPU_D),
             _ => clamp(v("EMC_HZ", F_EMC), F_EMC, A_EMC),
