@@ -20,8 +20,10 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 
 FROM pacotes
 
-# pacotes da sessão console (separados da camada grande para não refazê-la): giro da tela e fonte da UI
-RUN dnf -y --setopt=install_weak_deps=False install wlr-randr google-noto-sans-fonts \
+# pacotes da sessão console (separados da camada grande para não refazê-la): giro da tela, fonte da UI e
+# Xwayland (o cliente Steam é X11: sem ele a Steam não abre dentro do cage)
+RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
+      wlr-randr google-noto-sans-fonts xorg-x11-server-Xwayland \
     && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 
 ARG KVER
