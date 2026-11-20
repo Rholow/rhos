@@ -2,6 +2,7 @@
 
 Lista viva do que **não deu para fazer na nuvem**, com o motivo e o comando para fazer aí.
 Regra combinada: **nenhum teste no Switch antes de juntar os dois projetos** (o RhOS 2.5.0 do PC + este repositório).
+**19/11/2026:** junção feita (`legado/` = RhOS 2.6.0, branch `importa/rhos-2.5.0`) e primeira revisão no PC: `docs/revisao-pc-2026-11-19.md` (o que rodou, 11 bugs corrigidos, pendências novas).
 Atualizar esta lista sempre que algo for feito ou surgir algo novo. Visão completa (tudo o que foi pedido × estado) e **a ordem de prioridade de todas as pendências**: `docs/revisao-geral.md`, seção 10.
 
 Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 no Switch (depois da junção) · 🌐 precisa liberar rede/acesso
@@ -10,7 +11,7 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 
 | # | O que | Onde | Como |
 |---|---|---|---|
-| 1.1 | Trazer o código do RhOS 2.5.0 (interface, serviços, scripts) para `legado/` numa branch | 🖥️ | passos em "Como juntar" no fim deste arquivo |
+| 1.1 | ~~Trazer o código do RhOS para `legado/`~~ ✅ feito em 19/11 com o RhOS **2.6.0** (`importa/rhos-2.5.0`, 266 arquivos, checagens das regras 3 e 4 limpas) | — | — |
 | 1.2 | Revisar o `legado/` e distribuir em `ui/`, `system/`, `android/`, sem quebrar o build atual | 🖥️ ou nuvem | depois do push, a sessão na nuvem faz |
 | 1.3 | Decidir o compositor da interface console (X11 kiosk × Wayland: cage/weston kiosk/Qt eglfs) olhando o código atual da UI | 🖥️ + decisão sua | o driver NVIDIA (trilha principal) exige Xorg 1.20.14 ou EGLStream; o MithraUI já resolveu o Wayland no BSP 32.7.6 |
 | 1.4 | ~~Imagem Android~~ ✅ decidido (ADR 0005): LineageOS 20 GAPPS do Waydroid, instalada pelo `android/waydroid/rhos-waydroid-imagem` | — | — |
@@ -22,8 +23,8 @@ Legenda: 🖥️ PC local (Linux, de preferência ARM64 ou com podman) · 🎮 n
 | 2.1 | **Imagem bootc do RhOS** (Fedora 44 imutável, só interface console) | build de contêiner ARM64 (podman + binfmt privilegiado) | `image/` ainda a escrever; base: `switch-bootc`. A imagem deve trazer: `firmware/rhos-firmware-b.sh <raiz>`, `system/platform` (unit + `environment.d`), `system/audio` (UCM + WirePlumber) e, no 1º boot com rede, `rhos-waydroid-imagem instalar` e `rhos-steam-cliente instalar` (proprietários e grandes: não vão na imagem do sistema). **Pacotes que os scripts do RhOS usam:** `vulkan-tools` (vulkaninfo, para o `rhos-plataforma`), `mpv` + `yt-dlp` (vídeo), `python3`, `unzip`, `alsa-ucm-conf`, `wireplumber`, `waydroid`, `curl`, `binutils` (objcopy), `systemd-oomd` |
 | 2.2 | **FEX** compilado para o A57 (+ thunks GL/Vulkan) | o build oficial é feito em ARM64 e usa clang + muitos submódulos | `cmake -DTUNE_CPU=cortex-a57 -DBUILD_THUNKS=ON` num ARM64 |
 | 2.3 | **Recompilar o Proton 11 ARM64 para A57** (opcional: o publicado já foi verificado, 0 LSE sem guarda) | contêiner steamrt4 arm64, ~40 GB, 10+ h emulado | `tools/build-a57/proton-a57.sh <pasta>` |
-| 2.4 | **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/`. **Atenção:** o NVK também recusa o Tegra no Android, e lá a opção `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER` **não funciona**: ✅ a Mesa converte o nome em propriedade (`mesa.nvk.i.want.a.broken.vulkan.driver`, 38 caracteres) e corta no limite de 32 (`PROP_NAME_MAX`, em `src/util/os_misc.c`), e os apps não herdam o ambiente (zygote). **Solução:** no build Android, um patch que libera o Tegra só nessa trava de `nvk_create_drm_physical_device` (`nvk_physical_device.c`) |
-| 2.5 | Montar o pacote do BSP NVIDIA r32.7.6 (driver gráfico da trilha principal) com SHA-256 | `developer.nvidia.com` bloqueado aqui | baixar `jetson-210_linux_r32.7.6_aarch64.tbz2`, registrar o hash no manifesto (ou usar o pacote `nvidia-l4t-bsp-32.7.6` da COPR do L4S) |
+| 2.4 | 🟡 NDK r27d baixado no PC (hash no manifesto, `android-ndk-r27d`); falta o build. **Mesa para Android (bionic) com NVK + nouveau + patches do L4S**, para o overlay do Waydroid (Vulkan acelerado no Android, trilha B) | o Android NDK (`dl.google.com`) está bloqueado nesta sessão | NDK r27+, `meson setup --cross-file android-aarch64 -Dplatforms=android -Dandroid-stub=true -Dgallium-drivers=nouveau -Dvulkan-drivers=nouveau -Dmesa-clc=system`; instalar em `/var/lib/waydroid/overlay/vendor/lib64/`. **Atenção:** o NVK também recusa o Tegra no Android, e lá a opção `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER` **não funciona**: ✅ a Mesa converte o nome em propriedade (`mesa.nvk.i.want.a.broken.vulkan.driver`, 38 caracteres) e corta no limite de 32 (`PROP_NAME_MAX`, em `src/util/os_misc.c`), e os apps não herdam o ambiente (zygote). **Solução:** no build Android, um patch que libera o Tegra só nessa trava de `nvk_create_drm_physical_device` (`nvk_physical_device.c`) |
+| 2.5 | ~~Pacote do BSP NVIDIA r32.7.6 com SHA-256~~ ✅ baixado no PC em 19/11; hash no manifesto (`nvidia-l4t-bsp`) | — | — |
 | 2.6 | ~~Firmware do NVDEC~~ ✅ feito: está no linux-firmware e entra pelo `firmware/rhos-firmware-b.sh` | — | — |
 
 ## 3. Verificações que só o aparelho responde (depois da junção)
