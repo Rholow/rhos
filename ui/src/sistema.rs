@@ -44,22 +44,35 @@ pub fn hora() -> String {
 }
 
 /// Primeira bateria em /sys/class/power_supply (no PC sem bateria: None).
+/// Bateria do CONSOLE em % e se está carregando. No Switch o power_supply tem também as baterias dos
+/// Joy-Con (scope=Device, "nintendo_switch_controller_battery_*", sem capacity): 3º boot, a interface pegava
+/// a de um Joy-Con e não mostrava nada. O max170xx diz status "Unknown" na tomada: carregando = status
+/// Charging/Full OU um carregador (USB/Mains) com online=1.
 pub fn bateria(raiz: &Path) -> Option<(u8, bool)> {
-    for e in std::fs::read_dir(raiz.join("class/power_supply"))
+    let mut itens: Vec<_> = std::fs::read_dir(raiz.join("class/power_supply"))
         .ok()?
         .flatten()
-    {
-        let ler = |n: &str| {
-            std::fs::read_to_string(e.path().join(n))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default()
-        };
-        if ler("type") == "Battery" {
-            let cap = ler("capacity").parse::<u8>().ok()?.min(100);
-            return Some((cap, ler("status") == "Charging" || ler("status") == "Full"));
+        .map(|e| e.path())
+        .collect();
+    itens.sort();
+    let ler = |p: &Path, n: &str| {
+        std::fs::read_to_string(p.join(n))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    let tomada = itens
+        .iter()
+        .any(|p| matches!(ler(p, "type").as_str(), "USB" | "Mains") && ler(p, "online") == "1");
+    itens.iter().find_map(|p| {
+        let nome = p.file_name()?.to_string_lossy().into_owned();
+        if ler(p, "type") != "Battery" || ler(p, "scope") == "Device" || nome.contains("controller")
+        {
+            return None;
         }
-    }
-    None
+        let cap = ler(p, "capacity").parse::<u8>().ok()?.min(100);
+        let st = ler(p, "status");
+        Some((cap, st == "Charging" || st == "Full" || tomada))
+    })
 }
 
 pub fn status() -> Status {
@@ -120,6 +133,7 @@ pub fn executar(a: &Acao) {
                             .find(|l| !l.trim().is_empty())
                             .unwrap_or("falhou")
                             .trim();
+                        eprintln!("rhos-ui: erro: {linha}");
                         avisar(
                             linha
                                 .split_once(": ")
@@ -300,6 +314,19 @@ mod testes {
         std::fs::write(b.join("capacity"), "57\n").unwrap();
         std::fs::write(b.join("status"), "Charging\n").unwrap();
         assert_eq!(bateria(&d), Some((57, true)));
+        // Switch: Joy-Con antes na ordem, sem capacity; o console com status Unknown e o carregador online
+        let j = d.join("class/power_supply/a_nintendo_switch_controller_battery_serial0-0");
+        std::fs::create_dir_all(&j).unwrap();
+        std::fs::write(j.join("type"), "Battery\n").unwrap();
+        std::fs::write(j.join("scope"), "Device\n").unwrap();
+        std::fs::write(b.join("status"), "Unknown\n").unwrap();
+        assert_eq!(bateria(&d), Some((57, false)), "ignora o Joy-Con");
+        std::fs::write(d.join("class/power_supply/usb/online"), "1\n").unwrap();
+        assert_eq!(
+            bateria(&d),
+            Some((57, true)),
+            "carregador online = carregando"
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 

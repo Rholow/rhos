@@ -10,6 +10,8 @@ use std::path::PathBuf;
 pub const SLICE_ANDROID: &str = "rhos-android.slice";
 /// Congelamento pelo próprio Waydroid (D-Bus do container manager, que chama lxc-freeze).
 /// A política do Waydroid (id.waydro.Container.conf) libera o envio para qualquer usuário.
+/// Espera a sessão do Waydroid ficar RUNNING (até 120 s).
+const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 120 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && exit 0; i=$((i+1)); sleep 1; done; exit 1";
 const WAYDROID_DBUS: [&str; 5] = ["call", "--system", "id.waydro.Container", "/ContainerManager", "id.waydro.ContainerManager"];
 pub const SLICE_JOGO: &str = "rhos-jogo.slice";
 
@@ -24,8 +26,6 @@ pub struct Config {
     pub proton_camadas: String,
     /// Pasta das ferramentas de compatibilidade do Steam (compatibilitytools.d).
     pub compat_dir: PathBuf,
-    /// Configura a GPU do Waydroid (trilha B: nouveau; principal: software) antes de subir.
-    pub waydroid_gpu: String,
     /// Onde a imagem Android pode estar (a 1ª com system.img + vendor.img serve). ADR 0005.
     pub waydroid_imagens: Vec<PathBuf>,
     /// Raiz do /sys (testes trocam): usada para saber se está no dock.
@@ -55,7 +55,6 @@ impl Default for Config {
             steam_bin: "/usr/libexec/rhos/rhos-steam-abrir".into(),
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
             proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
-            waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
             waydroid_imagens: vec![
                 "/etc/waydroid-extra/images".into(),
                 "/usr/share/waydroid-extra/images".into(),
@@ -89,9 +88,11 @@ impl<'a, R: Runner> Runtime<'a, R> {
 
     // ---------------- Android ----------------
 
-    /// Sobe o contêiner e a sessão do Waydroid dentro da slice do Android.
-    /// Se estava congelado, só descongela (instantâneo).
-    pub fn android_iniciar(&self) -> io::Result<()> {
+    /// Deixa o Android pronto: contêiner e sessão do Waydroid na slice do Android, esperando a sessão
+    /// responder. Se já estava rodando (ou congelado), só descongela (instantâneo).
+    /// O ajuste de GPU/modo console (rhos-waydroid-gpu) roda como root no ExecStartPre do
+    /// waydroid-container (drop-in 10-rhos.conf): daqui, como usuário, ele não grava /var/lib/waydroid.
+    fn android_subir(&self) -> io::Result<()> {
         if self.cg.android_populado() {
             return self.android_descongelar();
         }
@@ -99,13 +100,20 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if !tem_imagem {
             return Err(io::Error::other("Android ainda não instalado: rode 'rhos-waydroid-imagem instalar' (precisa de rede)"));
         }
-        self.ok(&self.cfg.waydroid_gpu, &[])?;
         self.ok("systemctl", &["start", "waydroid-container.service"])?;
         // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
         self.ok(
             "systemd-run",
             &["--user", "--unit=rhos-android-sessao", &format!("--slice={SLICE_ANDROID}"), "--collect", "waydroid", "session", "start"],
-        )
+        )?;
+        // o Android leva uns segundos para bootar: espera a sessão responder (até 2 min) antes de pedir a tela
+        self.ok("sh", &["-c", ESPERA_SESSAO]).map_err(|_| io::Error::other("o Android não terminou de iniciar em 2 minutos"))
+    }
+
+    /// Abre o Android na tela (o launcher em tela cheia).
+    pub fn android_iniciar(&self) -> io::Result<()> {
+        self.android_subir()?;
+        self.ok("waydroid", &["show-full-ui"])
     }
 
     /// Abre um app direto em tela cheia (sem o launcher do Android aparecer).
@@ -113,7 +121,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if !pacote.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') {
             return Err(erro(format!("nome de pacote inválido: {pacote}")));
         }
-        self.android_iniciar()?;
+        self.android_subir()?;
         // o modo console (multi_windows=true: o app sozinho em tela cheia) já vem do rhos-waydroid-gpu
         self.ok("waydroid", &["app", "launch", pacote])
     }
@@ -388,9 +396,19 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_abrir("org.fdroid.fdroid").unwrap();
         assert!(r.has("systemctl start waydroid-container.service"));
-        assert!(r.index_of("rhos-waydroid-gpu") < r.index_of("waydroid-container"), "GPU configurada antes do contêiner");
+        assert!(!r.has("rhos-waydroid-gpu"), "o ajuste de GPU é do ExecStartPre (root), não do usuário");
         assert!(r.has("--slice=rhos-android.slice"));
         assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
+        assert!(r.index_of("waydroid status") > r.index_of("waydroid session start"), "espera a sessão antes de abrir o app");
+        assert!(!r.has("show-full-ui"), "abrir um app não mostra o launcher antes");
+    }
+
+    #[test]
+    fn android_iniciar_mostra_a_tela() {
+        let d = tmp("a5");
+        let r = FakeRunner::default();
+        rt(&r, &d).android_iniciar().unwrap();
+        assert!(r.index_of("waydroid show-full-ui") > r.index_of("waydroid status"), "a tela só depois de a sessão responder");
         assert!(!r.has("multi_windows false"), "nunca o Android inteiro numa janela só");
     }
 
@@ -402,6 +420,7 @@ mod tests {
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
         assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
+        assert!(r.has("waydroid show-full-ui"), "e traz o Android de volta para a tela");
         assert!(r.has("busctl call --system id.waydro.Container /ContainerManager id.waydro.ContainerManager Unfreeze"));
     }
 
