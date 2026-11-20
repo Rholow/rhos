@@ -82,8 +82,9 @@ if [ -x "$DOTNET" ]; then
   sudo -u "$U" env DOTNET_ROOT="$(dirname "$DOTNET")" DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" publish \
     "$ROOT/services/steam-services/src/RhOS.SteamServices.Cli" -c Release -r linux-arm64 --self-contained false \
     -o "$CTX/rhos-steam" >/dev/null
-  mkdir -p "$R/usr/lib/rhos-steam"; cp -a "$CTX/rhos-steam"/. "$R/usr/lib/rhos-steam/"
-  printf '#!/bin/sh\nexec /usr/bin/dotnet /usr/lib/rhos-steam/RhOS.SteamServices.Cli.dll "$@"\n' > "$R/usr/bin/rhos-steam"
+  [ -s "$CTX/rhos-steam/rhos-steam.dll" ] || die "o publish do rhos-steam não gerou rhos-steam.dll"
+  mkdir -p "$R/usr/lib/rhos-steam"; cp -a "$CTX/rhos-steam"/. "$R/usr/lib/rhos-steam/"; rm -f "$R/usr/lib/rhos-steam/"*.pdb
+  printf '#!/bin/sh\nexec /usr/bin/dotnet /usr/lib/rhos-steam/rhos-steam.dll "$@"\n' > "$R/usr/bin/rhos-steam"
   chmod 755 "$R/usr/bin/rhos-steam"
 else
   echo "image: aviso: sem .NET SDK ($DOTNET); a imagem sai sem o rhos-steam" >&2
