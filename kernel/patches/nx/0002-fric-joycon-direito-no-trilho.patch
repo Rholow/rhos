@@ -1,0 +1,27 @@
+diff --git a/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts b/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
+--- a/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
++++ b/arch/arm64/boot/dts/nvidia/tegra210b01-fric.dts
+@@ -1443,3 +1443,23 @@
+ &{/sound} {
+ 	hp-det-gpios = <&gpio TEGRA_GPIO(V, 6) GPIO_ACTIVE_LOW>;
+ };
++
++/* RhOS: Joy-Con direito no trilho. No Mariko o linux-nx deixa a UART-B como console de depuração
++ * e o joyconr desligado; o Switch V1 (tegra210-nx.dtsi) e o kernel do LineageOS usam os dois trilhos.
++ * Mesma configuração do V1: hsuart com TX/RTS invertidos. O console sai da UART-B (sem stdout-path);
++ * quem precisar de log serial usa o uart_port=1 (UART-A) do boot. A confirmar no aparelho. */
++&{/chosen} {
++	/delete-property/ stdout-path;
++};
++
++&{/serial@70006040} {
++	status = "okay";
++	compatible = "nvidia,tegra124-hsuart", "nvidia,tegra30-hsuart";
++	nvidia,invert-txd;
++	nvidia,invert-rts;
++	reset-names = "serial";
++
++	joyconr {
++		status = "okay";
++	};
++};
