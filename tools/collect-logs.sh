@@ -88,6 +88,10 @@ if area power; then
   dump power/devfreq.txt /sys/class/devfreq/*/{name,governor,cur_freq,max_freq,min_freq,available_frequencies}
   dump power/gpu0.txt /sys/devices/gpu.0/devfreq/57000000.gpu/{cur_freq,max_freq,min_freq,available_frequencies,governor}
   dump power/emc.txt /sys/kernel/debug/clk/emc/{clk_rate,clk_max_rate,clk_min_rate} /sys/kernel/nvpmodel_emc_cap/*
+  # trilha B (tegra210-emc): controle da RAM usado pelo rhos-power (EMC_DEBUGFS)
+  dump power/emc-b.txt /sys/kernel/debug/emc/{min_rate,max_rate,available_rates}
+  # trilha B: Joy-Con nos trilhos (joycon-serdev; o direito depende do patch 0002 do DT)
+  dmesg 2>/dev/null | grep -i -E 'joycon|serdev|70006040|70006200|hid-nintendo|nintendo' > "$OUT/power/joycon-dmesg.txt" 2>/dev/null || true
   dump power/thermal.txt /sys/class/thermal/thermal_zone*/{type,temp} /sys/class/hwmon/hwmon*/{name,pwm1,fan1_input}
   dump power/battery.txt /sys/class/power_supply/*/{type,status,capacity,current_now,voltage_now,online}
   dump power/dock.txt /sys/class/switch/*/state /sys/class/switch/*/name
@@ -167,6 +171,8 @@ if area android; then
     run android-surfaceflinger.txt waydroid shell -- dumpsys SurfaceFlinger
   fi
   have lxc-ls && run android-lxc.txt lxc-ls -f
+  # onde o LXC pôs o cgroup do contêiner (o rhos-runtime lê o estado daí; pendência das slices)
+  find /sys/fs/cgroup -maxdepth 5 -name 'lxc.payload.waydroid' -exec sh -c 'for d; do echo "== $d"; cat "$d/cgroup.events" "$d/memory.current" 2>/dev/null; done' sh {} + > "$OUT/android-cgroup.txt" 2>&1 || true
   have systemctl && run android-servicos.txt sh -c 'systemctl list-units --all --no-pager | grep -i -E "waydroid|lxc|android|anbox|rhos"'
   dmesg 2>/dev/null | grep -i -E 'binder|ashmem|lxc|waydroid|anbox' > "$OUT/android-dmesg.txt" 2>/dev/null || true
 fi
