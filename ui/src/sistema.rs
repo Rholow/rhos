@@ -112,7 +112,7 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
         Acao::AtualizarApps => v(&["/usr/libexec/rhos/rhos", "apk", "listar"]),
         Acao::IrAba(_) => None,
         // telas da própria interface (a janela abre): nada a executar
-        Acao::AbrirWifi | Acao::AbrirBluetooth => None,
+        Acao::AbrirWifi | Acao::AbrirBluetooth | Acao::AbrirLoja => None,
         Acao::Suspender => v(&["systemctl", "suspend"]),
         Acao::Desligar => v(&["systemctl", "poweroff"]),
         Acao::Reiniciar => v(&["systemctl", "reboot"]),
@@ -366,6 +366,60 @@ pub fn bt_esquecer(mac: &str) -> Result<String, String> {
     } else {
         Err("Não consegui esquecer".into())
     }
+}
+
+/// Roda o `rhos-loja` (loja de apps) e devolve o stdout, ou a última linha do erro.
+fn loja(args: &[&str]) -> Result<String, String> {
+    let o = Command::new("rhos-loja")
+        .args(args)
+        .output()
+        .map_err(|e| format!("rhos-loja: {e}"))?;
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        let e = String::from_utf8_lossy(&o.stderr);
+        let l = e
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("falhou");
+        Err(l.trim().trim_start_matches("rhos-loja: ").to_string())
+    }
+}
+
+pub fn loja_atualizar() -> Result<String, String> {
+    loja(&["atualizar"]).map(|s| {
+        let n = s
+            .lines()
+            .last()
+            .unwrap_or("")
+            .trim_start_matches("pronto: ")
+            .to_string();
+        format!("Catálogo atualizado: {n}.")
+    })
+}
+
+pub fn loja_buscar(termo: &str) -> Result<Vec<crate::loja::ItemLoja>, String> {
+    loja(&["buscar", termo]).map(|s| crate::loja::ler_resultados(&s))
+}
+
+pub fn loja_instalar(id: &str, nome: &str) -> Result<String, String> {
+    loja(&["instalar", id])
+        .map(|_| id.to_string())
+        .map_err(|e| format!("Não deu para instalar {nome}: {e}"))
+}
+
+/// O catálogo local da loja existe e tem menos de 7 dias (senão a loja atualiza ao abrir).
+pub fn loja_catalogo_ok() -> bool {
+    let f = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "/var/home/rhos".into())
+        .join(".cache/rhos/loja/catalogo.tsv");
+    std::fs::metadata(f)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|d| d < std::time::Duration::from_secs(7 * 24 * 3600))
 }
 
 /// Nome de unidade do systemd a partir do id do app (só letras, números e "-").

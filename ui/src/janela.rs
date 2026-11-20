@@ -59,6 +59,9 @@ struct App {
     wifi_cfg: Option<Primeiro>,
     /// Tela de Bluetooth das Configurações.
     bt: Option<crate::bt::Bt>,
+    /// Loja de apps (aba Android).
+    loja: Option<crate::loja::Loja>,
+    respostas_loja: channel::Sender<crate::loja::RespostaLoja>,
     respostas: channel::Sender<Resposta>,
     respostas_bt: channel::Sender<crate::bt::RespostaBt>,
     /// Data do cache dos apps Android já lido (recarrega quando o rhos-runtime grava de novo).
@@ -150,12 +153,25 @@ impl App {
             self.sujo = true;
             return;
         }
+        if let Some(l) = self.loja.as_mut() {
+            let pedidos = l.entrada(e);
+            self.executar_loja(pedidos);
+            self.sujo = true;
+            return;
+        }
         if let Some(a) = self.estado.entrada(e) {
             match a {
                 crate::estado::Acao::AbrirWifi => {
                     let (p, pedidos) = Primeiro::config_wifi();
                     self.wifi_cfg = Some(p);
                     self.executar(pedidos);
+                }
+                crate::estado::Acao::AbrirLoja => {
+                    let instalados = self.estado.apps.iter().map(|(_, id)| id.clone()).collect();
+                    let (l, pedidos) =
+                        crate::loja::Loja::abrir(sistema::loja_catalogo_ok(), instalados);
+                    self.loja = Some(l);
+                    self.executar_loja(pedidos);
                 }
                 crate::estado::Acao::AbrirBluetooth => {
                     let (b, pedidos) = crate::bt::Bt::abrir();
@@ -265,6 +281,48 @@ impl App {
         self.sujo = true;
     }
 
+    /// Pedidos da loja: baixar catálogo e APK demora, então numa thread (como o Bluetooth).
+    fn executar_loja(&mut self, pedidos: Vec<crate::loja::PedidoLoja>) {
+        use crate::loja::{PedidoLoja, RespostaLoja};
+        for p in pedidos {
+            eprintln!("rhos-ui: loja: {p:?}");
+            let tx = self.respostas_loja.clone();
+            match p {
+                PedidoLoja::Fechar => self.loja = None,
+                PedidoLoja::AtualizarCatalogo => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaLoja::Catalogo(sistema::loja_atualizar()));
+                    });
+                }
+                PedidoLoja::Buscar(t) => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaLoja::Resultados(sistema::loja_buscar(&t)));
+                    });
+                }
+                PedidoLoja::Instalar { id, nome } => {
+                    std::thread::spawn(move || {
+                        let _ =
+                            tx.send(RespostaLoja::Instalado(sistema::loja_instalar(&id, &nome)));
+                    });
+                }
+                PedidoLoja::Abrir(id) => {
+                    // fecha a loja: ao voltar do app, cai na aba Android
+                    self.loja = None;
+                    sistema::executar(&crate::estado::Acao::AbrirApp(id));
+                    self.ir_para_tras("android");
+                }
+            }
+        }
+        self.sujo = true;
+    }
+
+    fn resposta_loja(&mut self, r: crate::loja::RespostaLoja) {
+        if let Some(l) = self.loja.as_mut() {
+            let pedidos = l.resposta(r);
+            self.executar_loja(pedidos);
+        }
+    }
+
     fn resposta_bt(&mut self, r: crate::bt::RespostaBt) {
         if let Some(b) = self.bt.as_mut() {
             let pedidos = b.resposta(r);
@@ -324,7 +382,8 @@ impl App {
             || self
                 .bt
                 .as_ref()
-                .is_some_and(|b| b.procurando || b.ocupado.is_some());
+                .is_some_and(|b| b.procurando || b.ocupado.is_some())
+            || self.loja.as_ref().is_some_and(|l| l.ocupado.is_some());
         if animando {
             self.sujo = true;
         }
@@ -371,6 +430,10 @@ impl App {
             .as_ref()
             .or(self.wifi_cfg.as_ref())
             .is_some_and(|p| p.fase == Fase::Wifi && matches!(p.wifi, FaseWifi::Senha { .. }))
+            || self
+                .loja
+                .as_ref()
+                .is_some_and(|l| l.fase == crate::loja::FaseLoja::Teclado)
     }
 
     fn desenhar(&mut self, qh: &QueueHandle<Self>) {
@@ -388,6 +451,8 @@ impl App {
             self.tela.desenhar_primeiro(w, &st);
         } else if let Some(b) = &self.bt {
             self.tela.desenhar_bt(b, &st);
+        } else if let Some(l) = &self.loja {
+            self.tela.desenhar_loja(l, &st);
         } else {
             self.tela.desenhar(&mut self.estado, &st);
         }
@@ -485,6 +550,14 @@ pub fn rodar() -> Result<(), String> {
     // respostas do sistema (nmcli) para a primeira inicialização
     let (respostas, recebe_resp) = channel::channel::<Resposta>();
     let (respostas_bt, recebe_bt) = channel::channel::<crate::bt::RespostaBt>();
+    let (respostas_loja, recebe_loja) = channel::channel::<crate::loja::RespostaLoja>();
+    laco.handle()
+        .insert_source(recebe_loja, |ev, _, app: &mut App| {
+            if let channel::Event::Msg(r) = ev {
+                app.resposta_loja(r);
+            }
+        })
+        .map_err(|e| e.to_string())?;
     laco.handle()
         .insert_source(recebe_bt, |ev, _, app: &mut App| {
             if let channel::Event::Msg(r) = ev {
@@ -546,6 +619,8 @@ pub fn rodar() -> Result<(), String> {
         }),
         wifi_cfg: None,
         bt: None,
+        loja: None,
+        respostas_loja,
         respostas,
         respostas_bt,
         apps_lidos: None,

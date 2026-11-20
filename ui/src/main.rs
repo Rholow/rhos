@@ -11,6 +11,7 @@
 mod bt;
 mod estado;
 mod janela;
+mod loja;
 mod pad;
 mod primeiro;
 mod sistema;

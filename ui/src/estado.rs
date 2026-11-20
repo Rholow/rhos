@@ -56,6 +56,8 @@ pub enum Acao {
     /// Telas das Configurações.
     AbrirWifi,
     AbrirBluetooth,
+    /// Loja de apps (F-Droid, instala nativo).
+    AbrirLoja,
     Suspender,
     Desligar,
     Reiniciar,
@@ -107,6 +109,11 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
             c("Para voltar ao RhOS", "segure HOME por 2 segundos", None),
         ],
         ABA_ANDROID => vec![
+            c(
+                "Loja de apps",
+                "buscar e instalar apps do F-Droid",
+                Some(Acao::AbrirLoja),
+            ),
             c(
                 "APKs do cartão",
                 "copie .apk para rhos/apks no microSD",

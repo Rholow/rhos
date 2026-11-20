@@ -1,5 +1,6 @@
 //! RhOS App Center (aba Loja): índice F-Droid v2 + busca unificada com origem de cada app.
 pub mod busca;
+pub mod catalogo;
 pub mod fdroid;
 pub mod ponte;
 

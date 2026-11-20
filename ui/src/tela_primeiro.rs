@@ -273,78 +273,8 @@ impl Tela {
             255,
             &cont,
         );
-        // teclado
-        for (li, linha) in t.linhas().iter().enumerate() {
-            for (ci, tecla) in linha.iter().enumerate() {
-                let (kx, ky, kw, kh) = caixa_tecla(li, ci);
-                let focado = li == t.lin && ci == t.col.min(linha.len() - 1);
-                let ligado = matches!(tecla, Tecla::Maiusculas) && t.maiusculas
-                    || matches!(tecla, Tecla::Simbolos) && t.simbolos
-                    || matches!(tecla, Tecla::Ver) && ver;
-                let fundo_alfa = if focado {
-                    255
-                } else if ligado {
-                    70
-                } else {
-                    22
-                };
-                let especial_ok = matches!(tecla, Tecla::Ok);
-                let fundo = if focado {
-                    TURQUESA
-                } else if especial_ok && n >= 8 {
-                    BOM
-                } else if ligado {
-                    TURQUESA
-                } else {
-                    VIDRO
-                };
-                self.preencher(
-                    kx as f32,
-                    ky as f32,
-                    kw as f32,
-                    kh as f32,
-                    12.0,
-                    fundo,
-                    if especial_ok && n >= 8 && !focado {
-                        200
-                    } else {
-                        fundo_alfa
-                    },
-                );
-                let rotulo: String = match tecla {
-                    Tecla::Letra(c) => c.to_string(),
-                    Tecla::Maiusculas => "Aa".into(),
-                    Tecla::Simbolos => {
-                        if t.simbolos {
-                            "abc".into()
-                        } else {
-                            "&123".into()
-                        }
-                    }
-                    Tecla::Espaco => "espaço".into(),
-                    Tecla::Apagar => "apagar".into(),
-                    Tecla::Ver => {
-                        if ver {
-                            "ocultar".into()
-                        } else {
-                            "mostrar".into()
-                        }
-                    }
-                    Tecla::Ok => "Conectar".into(),
-                };
-                let px = if matches!(tecla, Tecla::Letra(_)) {
-                    28
-                } else {
-                    20
-                };
-                let cor_t = if focado || (especial_ok && n >= 8) {
-                    ESCURO_FOCO
-                } else {
-                    TEXTO
-                };
-                self.texto_centro(kx, ky + (kh - px as i32) / 2 - 3, kw, px, cor_t, &rotulo);
-            }
-        }
+        let rot_ver = if ver { "ocultar" } else { "mostrar" };
+        self.teclado_na_tela(t, ver, rot_ver, "Conectar", n >= 8);
         self.dicas_lista(&[
             ("A", "Tecla"),
             ("X", "Apagar"),
@@ -567,6 +497,201 @@ impl Tela {
         self.dicas_lista(&d);
     }
 
+    /// Teclado na tela (senha do Wi-Fi e busca da loja): `rot_ver`/`rot_ok` são os rótulos das teclas
+    /// "ver" e "Ok"; com `ok_pronto` a tecla Ok fica verde.
+    pub(crate) fn teclado_na_tela(
+        &mut self,
+        t: &crate::primeiro::Teclado,
+        ver_ligado: bool,
+        rot_ver: &str,
+        rot_ok: &str,
+        ok_pronto: bool,
+    ) {
+        for (li, linha) in t.linhas().iter().enumerate() {
+            for (ci, tecla) in linha.iter().enumerate() {
+                let (kx, ky, kw, kh) = caixa_tecla(li, ci);
+                let focado = li == t.lin && ci == t.col.min(linha.len() - 1);
+                let ligado = matches!(tecla, Tecla::Maiusculas) && t.maiusculas
+                    || matches!(tecla, Tecla::Simbolos) && t.simbolos
+                    || matches!(tecla, Tecla::Ver) && ver_ligado;
+                let especial_ok = matches!(tecla, Tecla::Ok);
+                let (fundo, alfa) = if focado {
+                    (TURQUESA, 255)
+                } else if especial_ok && ok_pronto {
+                    (BOM, 200)
+                } else if ligado {
+                    (TURQUESA, 70)
+                } else {
+                    (VIDRO, 22)
+                };
+                self.preencher(
+                    kx as f32, ky as f32, kw as f32, kh as f32, 12.0, fundo, alfa,
+                );
+                let rotulo: String = match tecla {
+                    Tecla::Letra(c) => c.to_string(),
+                    Tecla::Maiusculas => "Aa".into(),
+                    Tecla::Simbolos => if t.simbolos { "abc" } else { "&123" }.into(),
+                    Tecla::Espaco => "espaço".into(),
+                    Tecla::Apagar => "apagar".into(),
+                    Tecla::Ver => rot_ver.into(),
+                    Tecla::Ok => rot_ok.into(),
+                };
+                let px = if matches!(tecla, Tecla::Letra(_)) {
+                    28
+                } else {
+                    20
+                };
+                let cor_t = if focado || (especial_ok && ok_pronto) {
+                    ESCURO_FOCO
+                } else {
+                    TEXTO
+                };
+                self.texto_centro(kx, ky + (kh - px as i32) / 2 - 3, kw, px, cor_t, &rotulo);
+            }
+        }
+    }
+
+    /// Loja de apps: teclado de busca ou a lista de resultados.
+    pub fn desenhar_loja(&mut self, l: &crate::loja::Loja, st: &Status) {
+        use crate::loja::{caixa_item as caixa_loja, FaseLoja, VISIVEIS as VIS_LOJA};
+        self.limpar();
+        self.relogio(st);
+        match l.fase {
+            FaseLoja::Teclado => {
+                self.texto(190, 96, 32, TEXTO, 255, "Loja de apps");
+                self.texto(
+                    470,
+                    106,
+                    18,
+                    APAGADO,
+                    255,
+                    "F-Droid, rodando nativo no RhOS",
+                );
+                let (x, y, w, h) = (190, 160, 900, 76);
+                self.preencher(x as f32, y as f32, w as f32, h as f32, 18.0, CAMPO, 255);
+                self.preencher(
+                    x as f32,
+                    (y + h - 3) as f32,
+                    w as f32,
+                    3.0,
+                    1.0,
+                    TURQUESA,
+                    255,
+                );
+                if l.texto.is_empty() {
+                    self.texto(
+                        x + 24,
+                        y + 22,
+                        26,
+                        FRACO,
+                        255,
+                        "nome do app (ex.: newpipe, vlc)",
+                    );
+                } else {
+                    let mut s = l.texto.clone();
+                    while self.fonte.largura(&s, 30) > w - 60 {
+                        s.remove(0);
+                    }
+                    let tw = self.texto(x + 24, y + 20, 30, TEXTO, 255, &s);
+                    self.preencher(
+                        (x + 28 + tw) as f32,
+                        (y + 18) as f32,
+                        3.0,
+                        40.0,
+                        1.0,
+                        TURQUESA,
+                        255,
+                    );
+                }
+                let pronto = !l.texto.trim().is_empty() && l.ocupado.is_none();
+                self.teclado_na_tela(&l.teclado, false, "limpar", "Buscar", pronto);
+                self.rodape_loja(l, 248);
+                self.dicas_lista(&[
+                    ("A", "Tecla"),
+                    ("X", "Apagar"),
+                    ("B", "Sair"),
+                    ("+", "Buscar"),
+                ]);
+            }
+            FaseLoja::Resultados => {
+                self.texto(190, 96, 32, TEXTO, 255, &format!("\"{}\"", l.buscado));
+                let r0 = l.rolagem();
+                for (v, i) in (r0..l.resultados.len()).take(VIS_LOJA).enumerate() {
+                    let (x, y, w, h) = caixa_loja(v);
+                    let focado = i == l.foco;
+                    self.preencher(
+                        x as f32,
+                        y as f32,
+                        w as f32,
+                        h as f32,
+                        18.0,
+                        if focado { TURQUESA } else { VIDRO },
+                        if focado { 255 } else { 16 },
+                    );
+                    let (ct, cd) = if focado {
+                        (ESCURO_FOCO, 0x0A3A36)
+                    } else {
+                        (TEXTO, APAGADO)
+                    };
+                    let it = &l.resultados[i];
+                    self.texto(x + 24, y + 10, 24, ct, 255, &it.nome);
+                    let mut resumo = it.resumo.clone();
+                    while !resumo.is_empty() && self.fonte.largura(&resumo, 17) > w - 220 {
+                        resumo.pop();
+                    }
+                    if resumo.len() < it.resumo.len() {
+                        resumo.push('…');
+                    }
+                    self.texto(x + 24, y + 44, 17, cd, 255, &resumo);
+                    let instalado = l.instalado(&it.id);
+                    let estado = if instalado {
+                        "instalado".to_string()
+                    } else {
+                        format!("{} MB", it.mb)
+                    };
+                    let tw = self.fonte.largura(&estado, 18);
+                    self.texto(
+                        x + w - 24 - tw,
+                        y + 26,
+                        18,
+                        if instalado && !focado { BOM } else { cd },
+                        255,
+                        &estado,
+                    );
+                }
+                self.rodape_loja(l, 600);
+                let a = match l.resultados.get(l.foco) {
+                    Some(it) if l.instalado(&it.id) => "Abrir",
+                    _ => "Instalar",
+                };
+                self.dicas_lista(&[
+                    ("A", a),
+                    ("Y", "Buscar"),
+                    ("X", "Atualizar"),
+                    ("B", "Voltar"),
+                ]);
+            }
+        }
+    }
+
+    /// Linha de andamento/mensagem da loja.
+    fn rodape_loja(&mut self, l: &crate::loja::Loja, y: i32) {
+        let Some(m) = l.ocupado.as_deref().or(l.mensagem.as_deref()) else {
+            return;
+        };
+        let mut x = 190;
+        if l.ocupado.is_some() {
+            self.girando(202.0, y as f32 + 12.0, 10.0, crate::sistema::quadro());
+            x = 222;
+        }
+        let cor = if l.erro && l.ocupado.is_none() {
+            RUIM
+        } else {
+            APAGADO
+        };
+        self.texto(x, y, 20, cor, 255, m);
+    }
+
     /// Tela inteira da primeira inicialização.
     pub fn desenhar_primeiro(&mut self, p: &Primeiro, st: &Status) {
         self.limpar();
@@ -642,5 +767,42 @@ mod testes {
             progresso: vec![],
         };
         t.desenhar_primeiro(&p, &st);
+    }
+
+    #[test]
+    fn desenha_a_loja() {
+        use crate::loja::{ItemLoja, Loja, RespostaLoja};
+        let Ok(mut t) = Tela::nova() else { return };
+        let st = Status {
+            hora: "12:34".into(),
+            bateria: None,
+            aviso: None,
+        };
+        let (mut l, _) = Loja::abrir(false, vec!["b.0".into()]);
+        t.desenhar_loja(&l, &st); // baixando o catálogo
+        l.resposta(RespostaLoja::Catalogo(Ok("pronto".into())));
+        for c in "um termo de busca bem comprido que passa do campo".chars() {
+            l.entrada(Entrada::Caractere(c));
+        }
+        t.desenhar_loja(&l, &st);
+        l.entrada(Entrada::Mais);
+        let v = (0..8)
+            .map(|i| ItemLoja {
+                nome: format!("App {i}"),
+                id: format!("b.{i}"),
+                versao: "1".into(),
+                mb: "3.4".into(),
+                resumo: "resumo bem comprido ".repeat(12),
+            })
+            .collect();
+        l.resposta(RespostaLoja::Resultados(Ok(v)));
+        for _ in 0..7 {
+            l.entrada(Entrada::Baixo);
+        }
+        t.desenhar_loja(&l, &st); // rolada
+        l.entrada(Entrada::A);
+        t.desenhar_loja(&l, &st); // instalando
+        l.resposta(RespostaLoja::Instalado(Err("sem internet".into())));
+        t.desenhar_loja(&l, &st);
     }
 }
