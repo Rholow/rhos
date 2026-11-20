@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# RhOS (trilha B): prepara o conteúdo do microSD a partir da imagem bootc e dos arquivos de boot.
+#
+#   sudo image/sd.sh            # saída em build/sd/: fat/ (arquivos da FAT32) + raiz.ext4 (partição 2)
+#
+# Layout do cartão (gravado por image/gravar-cartao.ps1 no Windows, ou por dd no Linux):
+#   p1 FAT32  "RHOS"      Hekate + bootloader/ini/RhOS-B.ini + switchroot/rhos-b/ (bl31, bl33, boot.scr, oled.dtb)
+#   p2 ext4   "RHOS-RAIZ" ostree (bootc), /boot com syslinux.cfg lido pelo sysboot do U-Boot
+# O ext4 é criado pequeno (TAMANHO, padrão 16G) e cresce até o fim da partição no 1º boot (rhos-crescer).
+# Requer: podman com a imagem (image/build.sh), build/boot (image/boot/build-boot.sh), e2fsprogs, root.
+# Nada é gravado em disco físico aqui. Rollback: apagar build/sd.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TAG="${TAG:-localhost/rhos:b}"
+TAMANHO="${TAMANHO:-16G}"
+OUT="$ROOT/build/sd"
+die() { echo "sd: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "precisa de root (sudo)"
+[ -d "$ROOT/build/boot/switchroot/rhos-b" ] || die "rode image/boot/build-boot.sh antes"
+podman image exists "$TAG" || die "imagem $TAG não existe (image/build.sh)"
+
+rm -rf "$OUT"; mkdir -p "$OUT/fat"
+cp -a "$ROOT/build/boot/." "$OUT/fat/"
+rm -f "$OUT/fat/SHA256SUMS"
+
+# --- partição 2: ext4 com o ostree ----------------------------------------------------------
+# Recursos conservadores: o U-Boot do Switch (base 2019) lê ext4 com extents/64bit, mas não conhece
+# metadata_csum_seed nem orphan_file (lição da 2.x: mkfs sem recursos novos).
+IMG="$OUT/raiz.ext4"
+truncate -s "$TAMANHO" "$IMG"
+mkfs.ext4 -q -L RHOS-RAIZ -O ^metadata_csum_seed,^orphan_file,^large_dir -E lazy_itable_init=0,lazy_journal_init=0 "$IMG"
+MNT="$(mktemp -d)"
+trap 'umount -R "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
+mount -o loop "$IMG" "$MNT"
+podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --arch arm64 \
+  -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "$MNT":/alvo "$TAG" \
+  bootc install to-filesystem --bootloader none --skip-fetch-check --disable-selinux \
+    --source-imgref "containers-storage:$TAG" --target-imgref ghcr.io/rholow/rhos:b \
+    --root-mount-spec LABEL=RHOS-RAIZ --skip-finalize /alvo
+
+# --- syslinux.cfg para o sysboot do U-Boot (a partir da entrada BLS que o ostree escreveu) ----
+# Daqui para a frente o próprio ostree regenera o arquivo a cada bootc upgrade/rollback.
+ostree config --repo="$MNT/ostree/repo" set sysroot.bootloader syslinux
+ostree config --repo="$MNT/ostree/repo" set sysroot.bootprefix true
+ENT="$(ls "$MNT"/boot/loader/entries/*.conf | head -1)"
+[ -n "$ENT" ] || die "o ostree não escreveu entrada em /boot/loader/entries"
+campo() { sed -n "s/^$1 //p" "$ENT" | head -1; }
+LINUX="$(campo linux)"; INITRD="$(campo initrd)"; OPTS="$(campo options)"
+case "$LINUX" in /boot/*) ;; *) LINUX="/boot$LINUX"; INITRD="/boot$INITRD" ;; esac
+mkdir -p "$MNT/boot/loader"
+cat > "$MNT/boot/loader/syslinux.cfg" <<EOF
+# gerado por image/sd.sh; o ostree regenera a cada atualização (sysroot.bootloader=syslinux)
+DEFAULT rhos
+TIMEOUT 0
+LABEL rhos
+	MENU LABEL RhOS
+	KERNEL $LINUX
+	INITRD $INITRD
+	APPEND $OPTS
+EOF
+echo "sd: syslinux.cfg:"; cat "$MNT/boot/loader/syslinux.cfg"
+grep -q 'ostree=' "$MNT/boot/loader/syslinux.cfg" || die "syslinux.cfg sem ostree="
+grep -qF '${rhos_bootargs}' "$MNT/boot/loader/syslinux.cfg" || die "syslinux.cfg sem \${rhos_bootargs}"
+[ -s "$MNT$LINUX" ] && [ -s "$MNT$INITRD" ] || die "kernel/initramfs do syslinux.cfg não existem"
+
+sync; umount -R "$MNT"
+e2fsck -fy "$IMG" >/dev/null || true
+e2fsck -fn "$IMG" >/dev/null || die "ext4 com erro depois da instalação"
+( cd "$OUT" && sha256sum raiz.ext4 > raiz.ext4.sha256 )
+echo "sd: pronto em $OUT ($(du -h --apparent-size "$IMG" | cut -f1) de ext4, $(du -sh "$OUT/fat" | cut -f1) de FAT)"

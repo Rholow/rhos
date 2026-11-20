@@ -1,0 +1,13 @@
+#!/bin/sh
+# rhos-crescer: no 1º boot, faz o ext4 da raiz (criado com 16 GB pelo image/sd.sh) ocupar a partição
+# inteira do cartão. Online (resize2fs com a raiz montada), uma vez só (marca em /var/lib/rhos).
+# Rollback: não há o que desfazer (só aumenta o sistema de arquivos dentro da própria partição).
+set -eu
+MARCA=/var/lib/rhos/raiz-crescida
+[ -e "$MARCA" ] && exit 0
+dev="$(findmnt -no SOURCE /sysroot 2>/dev/null || findmnt -no SOURCE /)"
+case "$dev" in /dev/*) ;; *) echo "rhos-crescer: raiz não é um dispositivo ($dev)" >&2; exit 0 ;; esac
+echo "rhos-crescer: aumentando $dev até o fim da partição"
+resize2fs "$dev"
+mkdir -p /var/lib/rhos
+date -Iseconds > "$MARCA"

@@ -1,0 +1,13 @@
+[Unit]
+Description=RhOS: ocupa o cartão inteiro com a raiz (1º boot)
+After=local-fs.target
+ConditionPathExists=!/var/lib/rhos/raiz-crescida
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos-crescer
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

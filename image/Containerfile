@@ -49,6 +49,6 @@ RUN set -e; \
     lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
     systemd-sysusers; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
-                     rhos-sessao.service bluetooth.service NetworkManager.service systemd-oomd.service; \
+                     rhos-sessao.service rhos-crescer.service bluetooth.service NetworkManager.service systemd-oomd.service; \
     systemctl set-default graphical.target; \
     bootc container lint
