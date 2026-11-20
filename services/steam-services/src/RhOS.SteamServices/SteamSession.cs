@@ -19,7 +19,12 @@ public sealed class SteamSession : IDisposable
     private readonly CancellationTokenSource _pump = new();
     private TaskCompletionSource<bool> _conectado = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource<EResult> _logon = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private TaskCompletionSource<IReadOnlyList<uint>> _licencas = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// Pacote -> token de acesso da licença (sem o token, o PICS não devolve a maioria dos pacotes).
+    private TaskCompletionSource<IReadOnlyDictionary<uint, ulong>> _licencas = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// Itens por pedido PICS. Um pedido único com ~2000 licenças estoura o tempo (visto na 2.0.3:
+    /// em lotes, 1069 jogos em 38 s).
+    public const int LotePics = 200;
 
     /// Serviços unificados (ex.: Cloud) da sessão logada.
     public SteamUnifiedMessages Mensagens => _client.GetHandler<SteamUnifiedMessages>()!;
@@ -34,7 +39,7 @@ public sealed class SteamSession : IDisposable
         _cb.Subscribe<SteamClient.DisconnectedCallback>(_ => _conectado.TrySetResult(false));
         _cb.Subscribe<SteamUser.LoggedOnCallback>(c => _logon.TrySetResult(c.Result));
         _cb.Subscribe<SteamApps.LicenseListCallback>(c =>
-            _licencas.TrySetResult(c.LicenseList.Select(l => l.PackageID).Distinct().ToList()));
+            _licencas.TrySetResult(Licencas.Tokens(c.LicenseList.Select(l => (l.PackageID, l.AccessToken)))));
         Task.Run(() =>
         {
             while (!_pump.IsCancellationRequested) _cb.RunWaitCallbacks(TimeSpan.FromMilliseconds(250));
@@ -88,19 +93,24 @@ public sealed class SteamSession : IDisposable
     public async Task<IReadOnlyList<JogoDaBiblioteca>> Biblioteca()
     {
         var pacotes = await _licencas.Task.WaitAsync(TimeSpan.FromSeconds(60));
-        var infoPac = await _apps.PICSGetProductInfo(Enumerable.Empty<SteamApps.PICSRequest>(), pacotes.Select(p => new SteamApps.PICSRequest(p)));
         var appIds = new HashSet<uint>();
-        foreach (var res in infoPac.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
-            foreach (var p in res.Packages.Values)
-                foreach (var a in p.KeyValues["appids"].Children)
-                    if (uint.TryParse(a.Value, out var id)) appIds.Add(id);
-
-        var tokens = await _apps.PICSGetAccessTokens(appIds, Enumerable.Empty<uint>());
-        var pedidos = appIds.Select(id => new SteamApps.PICSRequest(id, tokens.AppTokens.GetValueOrDefault(id)));
-        var infoApps = await _apps.PICSGetProductInfo(pedidos, Enumerable.Empty<SteamApps.PICSRequest>());
+        foreach (var lote in pacotes.Chunk(LotePics))
+        {
+            var infoPac = await _apps.PICSGetProductInfo(Enumerable.Empty<SteamApps.PICSRequest>(),
+                lote.Select(p => new SteamApps.PICSRequest(p.Key, p.Value)));
+            foreach (var res in infoPac.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
+                foreach (var p in res.Packages.Values)
+                    foreach (var a in p.KeyValues["appids"].Children)
+                        if (uint.TryParse(a.Value, out var id)) appIds.Add(id);
+        }
 
         var jogos = new List<JogoDaBiblioteca>();
-        foreach (var res in infoApps.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
+        foreach (var lote in appIds.Chunk(LotePics))
+        {
+            var tokens = await _apps.PICSGetAccessTokens(lote, Enumerable.Empty<uint>());
+            var pedidos = lote.Select(id => new SteamApps.PICSRequest(id, tokens.AppTokens.GetValueOrDefault(id)));
+            var infoApps = await _apps.PICSGetProductInfo(pedidos, Enumerable.Empty<SteamApps.PICSRequest>());
+            foreach (var res in infoApps.Results ?? Enumerable.Empty<SteamApps.PICSProductInfoCallback>())
             foreach (var app in res.Apps.Values)
             {
                 var kv = app.KeyValues;
@@ -112,6 +122,7 @@ public sealed class SteamSession : IDisposable
                 jogos.Add(new JogoDaBiblioteca(app.ID, kv["common"]["name"].Value ?? app.ID.ToString(),
                     Plataformas.Disponiveis(kv["common"]["oslist"].Value, depots), tipo));
             }
+        }
         return jogos.OrderBy(j => j.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 

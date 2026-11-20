@@ -110,3 +110,23 @@ public class PlataformasTestes
         Assert.Equal(new[] { "linux-x86" }, Plataformas.Disponiveis("linux", Array.Empty<Plataformas.Depot>()));
     }
 }
+
+public class LicencasTestes
+{
+    [Fact]
+    public void Token_de_cada_pacote_vai_para_o_PICS_e_o_nao_zero_vence()
+    {
+        var t = Licencas.Tokens(new (uint, ulong)[] { (10, 0), (10, 555), (20, 7), (20, 0), (30, 0) });
+        Assert.Equal(555ul, t[10]);
+        Assert.Equal(7ul, t[20]);
+        Assert.Equal(0ul, t[30]);
+        Assert.Equal(3, t.Count);
+    }
+
+    [Fact]
+    public void Lote_do_PICS_e_menor_que_a_biblioteca_grande()
+    {
+        Assert.InRange(SteamSession.LotePics, 50, 500);
+        Assert.Equal(10, Enumerable.Range(0, 1866).Chunk(SteamSession.LotePics).Count());
+    }
+}
