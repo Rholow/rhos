@@ -10,4 +10,10 @@ if command -v wlr-randr >/dev/null 2>&1; then
     wlr-randr --output "$saida" --transform "$RHOS_GIRO" || echo "rhos-sessao: não girou $saida" >&2
   done
 fi
+# O rhos-runtime abre a Steam e o Android com "systemd-run --user": o gerenciador do usuário não herda o
+# ambiente do cage. Sem WAYLAND_DISPLAY/DISPLAY (Xwayland) lá, nem o Waydroid nem a Steam acham a tela.
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_RUNTIME_DIR XDG_SESSION_TYPE 2>/dev/null \
+  || echo "rhos-sessao: não exportei o ambiente para o systemd do usuário" >&2
+command -v dbus-update-activation-environment >/dev/null 2>&1 \
+  && dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_SESSION_TYPE 2>/dev/null
 exec /usr/bin/rhos-ui
