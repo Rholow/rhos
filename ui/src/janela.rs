@@ -433,17 +433,29 @@ impl App {
                 PedidoLogin::Cancelar => {
                     if let Some(mut c) = self.login_filho.take() {
                         let _ = c.kill();
-                        let _ = c.wait();
+                        std::thread::spawn(move || {
+                            let _ = c.wait();
+                        });
                     }
                     self.login = None;
                 }
-                PedidoLogin::Concluir => {
+                PedidoLogin::Biblioteca => {
+                    // o rhos-steam sai sozinho depois do OK: espera numa thread (sem travar a tela)
                     if let Some(mut c) = self.login_filho.take() {
-                        let _ = c.wait();
+                        std::thread::spawn(move || {
+                            let _ = c.wait();
+                        });
                     }
-                    self.login = None;
                     self.biblioteca_rede = None; // traz a biblioteca agora
                     self.jogos_lidos = None;
+                }
+                PedidoLogin::Concluir => {
+                    if let Some(mut c) = self.login_filho.take() {
+                        std::thread::spawn(move || {
+                            let _ = c.wait();
+                        });
+                    }
+                    self.login = None;
                 }
             }
         }

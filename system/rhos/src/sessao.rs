@@ -302,12 +302,8 @@ mod testes {
             plano_cage(1, false),
             (vec!["-s", "-d", "-m", "last", "-D"], false)
         );
-        assert_eq!(plano_cage(2, false).1, true);
-        assert_eq!(
-            plano_cage(0, true).1,
-            true,
-            "marca /etc/rhos/sessao-software"
-        );
+        assert!(plano_cage(2, false).1);
+        assert!(plano_cage(0, true).1, "marca /etc/rhos/sessao-software");
     }
 
     #[test]

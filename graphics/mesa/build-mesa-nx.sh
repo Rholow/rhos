@@ -56,6 +56,7 @@ printf "[binaries]\nllvm-config = '/usr/lib/llvm-18/bin/llvm-config'\n" > "$W/na
 export PATH="$W/host/bin:$HOME/.cargo/bin:$PATH" PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
 # Destino: Fedora 44 aarch64 (ADR 0001) -> bibliotecas em /usr/lib64 e EGL/GLES pelo libglvnd do Fedora
 # (a Mesa entrega libEGL_mesa; libEGL.so.1/libGLESv2.so.2 próprias colidiriam com o pacote libglvnd).
+# shellcheck disable=SC2054  # vírgulas são valores do meson (-Dplatforms=x11,wayland), não separadores
 OPCOES=(--buildtype=release --prefix=/usr --libdir=lib64 -Dplatforms=x11,wayland "-Dgallium-drivers=nouveau,tegra,zink"
   -Dvulkan-drivers=nouveau -Dglx=dri -Dglvnd=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled
   -Dllvm=disabled -Dmesa-clc=system -Dprecomp-compiler=system -Dvalgrind=disabled -Dlibunwind=disabled -Dzstd=enabled

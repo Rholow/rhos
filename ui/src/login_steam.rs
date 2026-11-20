@@ -21,6 +21,8 @@ pub enum PedidoLogin {
     Cancelar,
     /// Login feito: atualizar a biblioteca e fechar.
     Concluir,
+    /// O celular aprovou: trazer a biblioteca já (a tela "Pronto" fica até o A).
+    Biblioteca,
 }
 
 /// Linhas do `rhos-steam login-qr`: "QR <url>" e "OK conta=<nome>".
@@ -74,7 +76,7 @@ impl LoginSteam {
             RespostaLogin::Qr(u) => self.fase = FaseLogin::Qr(u),
             RespostaLogin::Ok(c) => {
                 self.fase = FaseLogin::Pronto(c);
-                return vec![PedidoLogin::Concluir];
+                return vec![PedidoLogin::Biblioteca];
             }
             RespostaLogin::Erro(m) if !matches!(self.fase, FaseLogin::Pronto(_)) => {
                 self.fase = FaseLogin::Erro(m)
@@ -123,8 +125,10 @@ mod testes {
         assert_eq!(l.fase, FaseLogin::Qr("https://s.team/q/1/123".into()));
         assert_eq!(
             l.resposta(ler_linha("OK conta=rho").unwrap()),
-            vec![PedidoLogin::Concluir]
+            vec![PedidoLogin::Biblioteca],
+            "a tela Pronto fica; a biblioteca já começa"
         );
+        assert_eq!(l.entrada(Entrada::A), vec![PedidoLogin::Concluir]);
         assert_eq!(l.fase, FaseLogin::Pronto("rho".into()));
         assert_eq!(ler_linha("QR javascript:x"), None, "só https");
         assert_eq!(ler_linha("lixo"), None);
