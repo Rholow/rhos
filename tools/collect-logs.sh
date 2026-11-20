@@ -76,6 +76,9 @@ if area base; then
   have journalctl && run base/journal-boot-anterior.txt journalctl -b -1 -p warning --no-pager
   have journalctl && run base/journal-sessao.txt journalctl -b -u rhos-sessao -u rhos-preparar -u rhos-wifi-cartao --no-pager
   have journalctl && run base/boots.txt journalctl --list-boots --no-pager
+  # pstore (ramoops): registro de pânico/travamento do boot anterior, quando houver
+  run base/pstore.txt sh -c 'ls -la /sys/fs/pstore /var/lib/systemd/pstore 2>&1; for f in /sys/fs/pstore/* /var/lib/systemd/pstore/*/*; do [ -f "$f" ] && { echo "== $f"; tail -c 65536 "$f"; }; done'
+  have journalctl && run base/journal-sessao-anterior.txt journalctl -b -1 -u rhos-sessao --no-pager
   have systemctl && run base/failed-units.txt systemctl --failed --no-pager
   have systemd-analyze && run base/boot-tempo.txt systemd-analyze
   have systemd-analyze && run base/boot-blame.txt systemd-analyze blame

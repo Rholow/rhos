@@ -116,6 +116,9 @@ fn processar(arquivo: &Path) -> Result<(), String> {
         return Ok(());
     }
     if importar(&redes) == redes.len() {
+        // grava as conexões no disco ANTES de apagar o arquivo: no 1º boot no Switch o aparelho foi
+        // desligado à força e o .nmconnection ficou com 0 bytes (a senha se perdeu nos dois lugares)
+        let _ = Command::new("sync").status();
         fs::remove_file(arquivo).map_err(|e| format!("não apaguei {}: {e}", arquivo.display()))?;
         eprintln!("rhos-wifi: {} apagado (a senha não fica no cartão)", arquivo.display());
     }

@@ -1,8 +1,12 @@
 [Unit]
-Description=RhOS: coleta de diagnóstico 3 min depois do boot
+Description=RhOS: coleta de diagnóstico logo depois do boot e de novo aos 3 e 10 min
 
 [Timer]
+# a 1ª coleta cedo (45 s) pega o boot mesmo se o aparelho for desligado à força logo depois
+OnBootSec=45s
 OnBootSec=3min
+OnBootSec=10min
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target

@@ -1,7 +1,7 @@
 #!/bin/sh
 # rhos-coleta-cartao: roda a coleta de diagnóstico (só leitura) e grava em rhos/logs na FAT do cartão,
-# para o dono ler no PC (como na 2.x). Guarda só as 5 coletas mais novas. Chamado pelo
-# rhos-coleta.timer 3 min depois de cada boot (dá tempo de a interface, o Wi-Fi e o preparo subirem).
+# para o dono ler no PC (como na 2.x). Guarda só as 9 coletas mais novas (3 boots). Chamado pelo
+# rhos-coleta.timer aos 45 s, 3 min e 10 min de cada boot, e pelo rhos-sessao se a interface desistir.
 # Rollback: systemctl disable rhos-coleta.timer.
 set -u
 DEV=/dev/disk/by-label/RHOS
@@ -11,9 +11,9 @@ mkdir -p "$PONTO"
 mount -t vfat -o rw,nosuid,nodev,noexec,umask=022 "$DEV" "$PONTO" || { echo "rhos-coleta: não montei a FAT" >&2; exit 1; }
 mkdir -p "$PONTO/rhos/logs"
 LOGDIR="$PONTO/rhos/logs" /usr/libexec/rhos/rhos-collect-logs >/dev/null 2>&1
-# as pastas abertas ocupam espaço à toa (o .tar.gz tem tudo); mantém as 5 mais novas
+# as pastas abertas ocupam espaço à toa (o .tar.gz tem tudo); mantém as 9 mais novas
 rm -rf "$PONTO"/rhos/logs/coleta-*/ 2>/dev/null
-ls -1t "$PONTO"/rhos/logs/coleta-*.tar.gz 2>/dev/null | tail -n +6 | while read -r velho; do rm -f "$velho"; done
+ls -1t "$PONTO"/rhos/logs/coleta-*.tar.gz 2>/dev/null | tail -n +10 | while read -r velho; do rm -f "$velho"; done
 sync
 umount "$PONTO"
 echo "rhos-coleta: coleta gravada em rhos/logs no cartão"
