@@ -7,7 +7,7 @@ Do repositório ao cartão, em ordem (WSL Ubuntu 24.04 ou Linux x86_64 com qemu-
 | 1. Kernel linux-nx 7.4 | `kernel/build-nx.sh` | `Image`, `tegra210b01-fric.dtb`, módulos |
 | 2. Mesa NVK (A57) | `graphics/mesa/build-mesa-nx.sh` | `/usr/lib64` + glvnd |
 | 3. Firmware da B | `firmware/rhos-firmware-b.sh <pasta>` | `lib/firmware` conferido |
-| 4. Binários em Rust (aarch64) | `cargo build --release --target aarch64-unknown-linux-gnu` em `services/runtime-manager`, `services/app-center` e `ui` | `rhos-runtime`, `rhos-loja`, `rhos-ui` |
+| 4. Binários em Rust (aarch64) | `cargo build --release --target aarch64-unknown-linux-gnu` em `services/runtime-manager`, `services/app-center`, `ui` e `system/rhos` | `rhos-runtime`, `rhos-loja`, `rhos-ui`, `rhos` |
 | 5. Imagem bootc | `sudo image/build.sh` | `localhost/rhos:b` |
 | 6. Boot da FAT | `image/boot/build-boot.sh` | `bl33.bin`, `bl31.bin`, `boot.scr`, `oled.dtb`, `RhOS-B.ini` |
 | 7. Conteúdo do cartão | `sudo image/sd.sh` | `build/sd/fat/` + `build/sd/raiz.ext4` |
@@ -26,6 +26,18 @@ Hekate (RhOS-B.ini, l4t=1, mainline=1)
 - O DTB fica na FAT (`switchroot/rhos-b/oled.dtb`), fora do ostree: o U-Boot do Switch não tem `fdtfile`.
 - Os argumentos que dependem do aparelho chegam por `${rhos_bootargs}` (karg literal, expandido pelo sysboot).
 - `bootc upgrade`/`bootc rollback` regeneram o `syslinux.cfg` (ostree `sysroot.bootloader=syslinux`).
+
+## Wi-Fi no 1º boot
+
+A interface ainda não tem a tela de Wi-Fi. Antes de ligar, crie na FAT do cartão o arquivo `rhos/wifi.conf`:
+
+```
+SSID=Nome da rede
+SENHA=senha da rede
+```
+
+(o formato `network={ ssid="..." psk="..." }` da 2.x também vale). No boot, `rhos-wifi-cartao` cria a rede no
+NetworkManager e **apaga o arquivo**, para a senha não ficar no cartão.
 
 ## A conferir no 1º boot (❓)
 

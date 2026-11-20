@@ -1,0 +1,12 @@
+[Unit]
+Description=RhOS: importa redes Wi-Fi de rhos/wifi.conf no cartão (e apaga o arquivo)
+After=NetworkManager.service
+Wants=NetworkManager.service
+ConditionPathExists=/dev/disk/by-label/RHOS
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos wifi-cartao
+
+[Install]
+WantedBy=multi-user.target

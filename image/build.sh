@@ -6,7 +6,7 @@
 #
 # Requer (feitos antes, sem root): kernel/build-nx.sh, graphics/mesa/build-mesa-nx.sh,
 # firmware/rhos-firmware-b.sh <pasta> (FIRMWARE=<pasta>), e os binários em Rust para aarch64
-# (services/*/target/aarch64-unknown-linux-gnu/release, ui/target/...). E o .NET 8 SDK para o
+# (services/*/target/aarch64-unknown-linux-gnu/release, ui/target/..., system/rhos/target/...). E o .NET 8 SDK para o
 # rhos-steam (opção A da Steam). Variáveis: KERNEL_OUT, MESA_OUT, FIRMWARE, DOTNET.
 # Nada de proprietário entra no Git; o contexto fica em build/ (ignorado).
 # Rollback: podman rmi localhost/rhos:b; apagar build/image-ctx.
@@ -33,6 +33,7 @@ bin_rust() { local b="$1/target/$A64/release/$2"; [ -x "$b" ] || die "falta $2 p
 RT="$(bin_rust "$ROOT/services/runtime-manager" rhos-runtime)"
 LOJA="$(bin_rust "$ROOT/services/app-center" rhos-loja)"
 UI="$(bin_rust "$ROOT/ui" rhos-ui)"
+RHOS="$(bin_rust "$ROOT/system/rhos" rhos)"
 
 # --- contexto ---------------------------------------------------------------------------
 rm -rf "$CTX"; mkdir -p "$CTX/ctx"/{kernel/modules,firmware,mesa,raiz}
@@ -77,6 +78,7 @@ inst 644 "$ROOT/system/audio/wireplumber/90-rhos-audio.conf" /usr/share/wireplum
 inst 755 "$RT" /usr/bin/rhos-runtime
 inst 755 "$LOJA" /usr/bin/rhos-loja
 inst 755 "$UI" /usr/bin/rhos-ui
+inst 755 "$RHOS" /usr/libexec/rhos/rhos   # ferramentas do sistema em Rust (docs/rust/plano.md)
 # rhos-steam (.NET 8, opção A da Steam): framework-dependent para linux-arm64 (o runtime vem do Fedora)
 if [ -x "$DOTNET" ]; then
   # o publish roda como o dono do repositório (os obj/ são dele); a saída precisa ser dele também
