@@ -447,15 +447,13 @@ impl Primeiro {
                     Entrada::Caractere(c) if c.is_ascii() && !c.is_ascii_control() => {
                         tecla(Tecla::Letra(c), &mut texto, &mut ver, &mut teclado)
                     }
-                    Entrada::X => tecla(Tecla::Maiusculas, &mut texto, &mut ver, &mut teclado),
+                    // botões como no teclado da tela da 2.x: X apaga, Y maiúsculas, + conecta, B volta
+                    Entrada::X => tecla(Tecla::Apagar, &mut texto, &mut ver, &mut teclado),
+                    Entrada::Y => tecla(Tecla::Maiusculas, &mut texto, &mut ver, &mut teclado),
                     Entrada::Mais => true,
-                    Entrada::B if texto.is_empty() => {
+                    Entrada::B => {
                         self.wifi = FaseWifi::Lista;
                         return vec![];
-                    }
-                    Entrada::B => {
-                        texto.pop();
-                        false
                     }
                     Entrada::Toque(x, y) => {
                         let mut ok = false;
@@ -734,7 +732,7 @@ mod testes {
     }
 
     #[test]
-    fn senha_curta_nao_conecta_e_b_apaga_e_volta() {
+    fn senha_curta_nao_conecta_x_apaga_e_b_volta() {
         let mut p = na_lista();
         p.entrada(Entrada::A);
         p.entrada(Entrada::Caractere('a'));
@@ -742,13 +740,13 @@ mod testes {
             p.entrada(Entrada::Mais).is_empty(),
             "WPA2 pede 8 caracteres"
         );
-        p.entrada(Entrada::B);
+        p.entrada(Entrada::X);
         let FaseWifi::Senha { texto, .. } = &p.wifi else {
             panic!()
         };
-        assert!(texto.is_empty(), "B apaga");
+        assert!(texto.is_empty(), "X apaga (como na 2.x)");
         p.entrada(Entrada::B);
-        assert_eq!(p.wifi, FaseWifi::Lista, "B com o campo vazio volta à lista");
+        assert_eq!(p.wifi, FaseWifi::Lista, "B volta à lista");
     }
 
     #[test]
@@ -786,9 +784,9 @@ mod testes {
     fn teclado_pelo_controle_digita_maiuscula_e_conecta() {
         let mut p = na_lista();
         p.entrada(Entrada::A);
-        // linha 1 = qwerty...; X liga as maiúsculas
+        // linha 1 = qwerty...; Y liga as maiúsculas (como na 2.x)
         p.entrada(Entrada::Baixo);
-        p.entrada(Entrada::X);
+        p.entrada(Entrada::Y);
         p.entrada(Entrada::A);
         let FaseWifi::Senha { texto, teclado, .. } = &p.wifi else {
             panic!()

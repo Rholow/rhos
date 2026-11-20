@@ -344,8 +344,9 @@ impl Tela {
         }
         self.dicas_lista(&[
             ("A", "Tecla"),
-            ("B", "Apagar"),
-            ("X", "Maiúsculas"),
+            ("X", "Apagar"),
+            ("Y", "Maiúsculas"),
+            ("B", "Voltar"),
             ("+", "Conectar"),
         ]);
     }
