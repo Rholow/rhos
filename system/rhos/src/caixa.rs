@@ -318,8 +318,72 @@ fn escrever(arq: &str, t: &str) -> Result<(), String> {
     fs::write(arq, t).map_err(|e| format!("{arq}: {e}"))
 }
 
-/// Entra na caixa e roda o comando. Não volta em caso de sucesso: sai do processo com o código do app.
+fn esperar(pid: libc::pid_t) -> i32 {
+    let mut st = 0;
+    loop {
+        let r = unsafe { libc::waitpid(pid, &mut st, 0) };
+        if r == pid {
+            break;
+        }
+        if r < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+            return 1;
+        }
+    }
+    if libc::WIFEXITED(st) {
+        libc::WEXITSTATUS(st)
+    } else {
+        128 + libc::WTERMSIG(st)
+    }
+}
+
+/// Avisa o processo de fora que a caixa falhou ANTES de o app começar (ele então usa o bubblewrap) e sai.
+fn falhar(aviso: libc::c_int, m: String) -> ! {
+    eprintln!("rhos-caixa: {m}");
+    let b = m.as_bytes();
+    unsafe {
+        libc::write(aviso, b.as_ptr() as *const libc::c_void, b.len());
+        libc::_exit(1)
+    }
+}
+
+/// Entra na caixa e roda o comando. Sucesso: não volta (sai com o código do app). Erro: a caixa não montou
+/// e o app nem começou; quem chamou pode tentar o bubblewrap.
+///
+/// Processos: este (fica FORA dos namespaces, só espera) → filho que cria os namespaces → PID 1 da caixa
+/// (monta tudo e recolhe os filhos) → o app (PID 2). Um pipe com CLOEXEC diz se deu certo: ele fecha sem
+/// nada quando o app faz o exec; qualquer falha antes disso escreve o motivo nele.
 pub fn executar(c: &Caixa) -> Result<std::convert::Infallible, String> {
+    let mut fds = [0 as libc::c_int; 2];
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(format!("pipe: {}", std::io::Error::last_os_error()));
+    }
+    let (ler_fd, aviso) = (fds[0], fds[1]);
+    let filho = unsafe { libc::fork() };
+    if filho < 0 {
+        return Err(format!("fork: {}", std::io::Error::last_os_error()));
+    }
+    if filho > 0 {
+        unsafe { libc::close(aviso) };
+        let mut motivo = Vec::new();
+        let mut buf = [0u8; 512];
+        loop {
+            let n = unsafe { libc::read(ler_fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
+            if n > 0 {
+                motivo.extend_from_slice(&buf[..n as usize]);
+            } else if n == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR)
+            {
+                break;
+            }
+        }
+        unsafe { libc::close(ler_fd) };
+        let codigo = esperar(filho);
+        if !motivo.is_empty() {
+            return Err(String::from_utf8_lossy(&motivo).into_owned());
+        }
+        std::process::exit(codigo);
+    }
+    // --- filho: cria os namespaces ---
+    unsafe { libc::close(ler_fd) };
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
     let mut flags = libc::CLONE_NEWUSER | libc::CLONE_NEWNS;
     if c.pid {
@@ -328,44 +392,39 @@ pub fn executar(c: &Caixa) -> Result<std::convert::Infallible, String> {
     if c.ipc {
         flags |= libc::CLONE_NEWIPC;
     }
+    if c.morrer_com_o_pai {
+        unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
+    }
     if unsafe { libc::unshare(flags) } != 0 {
-        return Err(format!(
-            "unshare (namespaces de usuário liberados?): {}",
-            std::io::Error::last_os_error()
-        ));
+        falhar(
+            aviso,
+            format!(
+                "unshare (namespaces de usuário liberados?): {}",
+                std::io::Error::last_os_error()
+            ),
+        );
     }
     // o mesmo uid/gid dentro e fora: os arquivos do app continuam do usuário do console
-    escrever("/proc/self/setgroups", "deny")?;
-    escrever("/proc/self/uid_map", &format!("{uid} {uid} 1"))?;
-    escrever("/proc/self/gid_map", &format!("{gid} {gid} 1"))?;
-    // com --unshare-pid só os filhos entram no PID novo: o de dentro vira o PID 1 da caixa
-    let filho = unsafe { libc::fork() };
-    if filho < 0 {
-        return Err(format!("fork: {}", std::io::Error::last_os_error()));
-    }
-    if filho > 0 {
-        let mut st = 0;
-        loop {
-            let r = unsafe { libc::waitpid(filho, &mut st, 0) };
-            if r == filho {
-                break;
-            }
-            if r < 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
-                return Err(format!("waitpid: {}", std::io::Error::last_os_error()));
-            }
+    for (arq, t) in [
+        ("/proc/self/setgroups", "deny".to_string()),
+        ("/proc/self/uid_map", format!("{uid} {uid} 1")),
+        ("/proc/self/gid_map", format!("{gid} {gid} 1")),
+    ] {
+        if let Err(e) = escrever(arq, &t) {
+            falhar(aviso, e);
         }
-        let codigo = if libc::WIFEXITED(st) {
-            libc::WEXITSTATUS(st)
-        } else {
-            128 + libc::WTERMSIG(st)
-        };
-        std::process::exit(codigo);
     }
-    // --- dentro da caixa ---
-    let falhar = |m: String| -> ! {
-        eprintln!("rhos-caixa: {m}");
-        unsafe { libc::_exit(1) }
-    };
+    // com --unshare-pid só os filhos entram no PID novo: o próximo vira o PID 1 da caixa
+    let init = unsafe { libc::fork() };
+    if init < 0 {
+        falhar(aviso, format!("fork: {}", std::io::Error::last_os_error()));
+    }
+    if init > 0 {
+        unsafe { libc::close(aviso) };
+        let codigo = esperar(init);
+        unsafe { libc::_exit(codigo) }
+    }
+    // --- PID 1 da caixa ---
     if c.morrer_com_o_pai {
         unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
     }
@@ -376,7 +435,7 @@ pub fn executar(c: &Caixa) -> Result<std::convert::Infallible, String> {
         libc::MS_REC | libc::MS_PRIVATE,
         None,
     ) {
-        falhar(e);
+        falhar(aviso, e);
     }
     // tmpfs de trabalho (montado em /tmp só neste namespace) vira a raiz; a de fora fica em /raiz-velha
     let base = Path::new("/tmp");
@@ -387,29 +446,31 @@ pub fn executar(c: &Caixa) -> Result<std::convert::Infallible, String> {
         libc::MS_NOSUID | libc::MS_NODEV,
         Some("mode=0755"),
     ) {
-        falhar(e);
+        falhar(aviso, e);
     }
     for d in [VELHA, NOVA] {
         if let Err(e) = fs::create_dir_all(dentro(base, d)) {
-            falhar(format!("{d}: {e}"));
+            falhar(aviso, format!("{d}: {e}"));
         }
     }
     if let Err(e) = std::env::set_current_dir(base) {
-        falhar(format!("cd /tmp: {e}"));
+        falhar(aviso, format!("cd /tmp: {e}"));
     }
     if let Err(e) = pivotar(".", VELHA.trim_start_matches('/')) {
-        falhar(e);
+        falhar(aviso, e);
     }
-    let raiz = PathBuf::from(NOVA);
-    if let Err(e) = montar_tudo(c, &raiz) {
-        falhar(e);
+    if let Err(e) = montar_tudo(c, Path::new(NOVA)) {
+        falhar(aviso, e);
     }
-    // mini-init (como o do bubblewrap): este processo é o PID 1 da caixa, só recolhe os filhos (o ATL abre
-    // dex2oat; órfãos sobem para o PID 1) e sai com o código do app. O app não pode ser o PID 1: o kernel
-    // ignora os sinais que o PID 1 manda a si mesmo e uma queda dele ficava pendurada (teste no PC).
+    // mini-init (como o do bubblewrap): recolhe os filhos (o ATL abre dex2oat; órfãos sobem para o PID 1) e
+    // sai com o código do app. O app não pode ser o PID 1: o kernel ignora os sinais que o PID 1 manda a si
+    // mesmo e uma queda dele ficava pendurada (teste no PC).
     let app = unsafe { libc::fork() };
     if app < 0 {
-        falhar(format!("fork do app: {}", std::io::Error::last_os_error()));
+        falhar(
+            aviso,
+            format!("fork do app: {}", std::io::Error::last_os_error()),
+        );
     }
     if app == 0 {
         if c.morrer_com_o_pai {
@@ -422,8 +483,9 @@ pub fn executar(c: &Caixa) -> Result<std::convert::Infallible, String> {
             .args(&c.comando[1..])
             .envs(c.env.iter().map(|(k, v)| (k, v)))
             .exec();
-        falhar(format!("{}: {e}", c.comando[0]));
+        falhar(aviso, format!("{}: {e}", c.comando[0]));
     }
+    unsafe { libc::close(aviso) };
     let mut codigo = 1;
     loop {
         let mut st = 0;

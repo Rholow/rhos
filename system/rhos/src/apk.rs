@@ -333,19 +333,20 @@ fn abrir(id: &str) -> Result<(), String> {
     let cache_art = casa().join(".cache/rhos/art");
     fs::create_dir_all(&cache_art).map_err(|e| e.to_string())?;
     let args = comando_bwrap(&atl, &apk, &dados, &runtime, &wayland, &cache_art);
-    // padrão: a caixa em Rust (rhos caixa); RHOS_CAIXA=bwrap usa o bubblewrap como reserva
-    if std::env::var("RHOS_CAIXA").as_deref() == Ok("bwrap") {
-        let bwrap = std::env::var("RHOS_BWRAP").unwrap_or_else(|_| "bwrap".into());
-        eprintln!("rhos-apk: abrindo {id} (bubblewrap)");
-        let e = Command::new(bwrap).args(&args).exec();
-        return Err(format!("bwrap: {e}"));
+    // padrão: a caixa em Rust (rhos caixa). Se ela não montar (o app nem começou), cai sozinha no
+    // bubblewrap, que vem na imagem; RHOS_CAIXA=bwrap usa o bubblewrap direto.
+    if std::env::var("RHOS_CAIXA").as_deref() != Ok("bwrap") {
+        eprintln!("rhos-apk: abrindo {id}");
+        let caixa = crate::caixa::ler(&args)?;
+        match crate::caixa::executar(&caixa) {
+            Ok(nunca) => match nunca {},
+            Err(e) => eprintln!("rhos-apk: a caixa em Rust não montou ({e}); usando o bubblewrap"),
+        }
     }
-    eprintln!("rhos-apk: abrindo {id}");
-    let caixa = crate::caixa::ler(&args)?;
-    match crate::caixa::executar(&caixa) {
-        Ok(nunca) => match nunca {},
-        Err(e) => Err(e),
-    }
+    let bwrap = std::env::var("RHOS_BWRAP").unwrap_or_else(|_| "bwrap".into());
+    eprintln!("rhos-apk: abrindo {id} (bubblewrap)");
+    let e = Command::new(bwrap).args(&args).exec();
+    Err(format!("bwrap: {e}"))
 }
 
 fn instalar_novos() -> Result<(), String> {
