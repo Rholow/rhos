@@ -49,6 +49,10 @@ continua ❓.
 | 18 | `rhos-ui` | ação que falhava não aparecia na tela | faixa de aviso com a mensagem do comando |
 | 19 | sessão | Steam e Waydroid (via `systemd-run --user`) **não achariam a tela** (sem `WAYLAND_DISPLAY`/`DISPLAY`) | `import-environment` na `rhos-sessao` |
 | 20 | logs | a coleta não ia na imagem e exigia terminal | `rhos-coleta.timer`: 3 min após o boot, `.tar.gz` em `rhos/logs` na FAT, com o boot anterior |
+| 22 | imagem | usuário `rhos` fora dos grupos `video`/`render`/`input`/`audio` (o `sysusers` não grava a filiação de grupos de `/usr/lib/group`) | linhas copiadas para `/etc/group` + `usermod`; o build confere |
+| 23 | imagem | initramfs de **145 MB** (módulos genéricos do bootc) e depois 124 MB (todo o firmware NVIDIA de PC) | sem módulos (tudo da raiz é interno ao kernel), só firmware do Tegra; trava de 60 MB no build |
+| 24 | PC de build | qemu-user 8.2 sem `openat2` (syscall 437): `bootc container lint` caía com ENOSYS | `tools/build-host/qemu-aarch64-novo.sh` (9.2.1 oficial); com ele o lint passa (12 verificações) |
+| 25 | `rhos proton` (Rust) | no Proton real o `win32u.so` é 0444: a porta abria para escrita e falhava | grava ao lado e renomeia, mantendo o modo (achado com o Proton de verdade) |
 | 21 | imagem | o pacote waydroid liga o contêiner no boot; cliente Steam (X11) sem Xwayland; `bootc container lint` caía sob qemu-user (ENOSYS) | contêiner desligado; Xwayland; lint tolerado só por ENOSYS |
 
 ## 3. Achados que ficam como pendência (não dá para fechar sem o aparelho ou sem a imagem)

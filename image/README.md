@@ -4,6 +4,7 @@ Do repositório ao cartão, em ordem (WSL Ubuntu 24.04 ou Linux x86_64 com qemu-
 
 | Passo | Comando | Saída |
 |---|---|---|
+| 0. qemu-user 9.2 (PC de build, 1 vez) | `sudo tools/build-host/qemu-aarch64-novo.sh` | o 8.2 do Ubuntu 24.04 não tem openat2 (bootc lint/install) |
 | 1. Kernel linux-nx 7.4 | `kernel/build-nx.sh` | `Image`, `tegra210b01-fric.dtb`, módulos |
 | 2. Mesa NVK (A57) | `graphics/mesa/build-mesa-nx.sh` | `/usr/lib64` + glvnd |
 | 3. Firmware da B | `firmware/rhos-firmware-b.sh <pasta>` | `lib/firmware` conferido |
