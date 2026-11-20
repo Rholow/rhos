@@ -551,7 +551,7 @@
   type: git
   url: https://github.com/GloriousEggroll/proton-ge-custom.git
   ref: GE-Proton11-12
-  commit: e97db7ce519529d968e2b3b65a583ed0f395bfed
+  commit: f85547f0ea51ac356ab42b4de57b927b0044cc85
   license: a confirmar (scripts do Proton + Wine LGPL-2.1 e componentes de terceiros)
   role: Proton alternativo (x86_64, roda via Box64/FEX); comparar com o proton-arm64-a57 por medição
   status: escolhido
