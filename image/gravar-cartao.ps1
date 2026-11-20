@@ -105,6 +105,13 @@ New-Item -ItemType Directory -Force "${letra}:\bootloader\ini" | Out-Null
 Copy-Item -Force (Join-Path $fat 'bootloader\ini\RhOS-B.ini') "${letra}:\bootloader\ini\RhOS-B.ini"
 Copy-Item -Recurse -Force (Join-Path $fat 'switchroot') "${letra}:\"
 New-Item -ItemType Directory -Force "${letra}:\rhos\logs" | Out-Null
+# APKs: o dono copia os .apk aqui pelo PC; no boot o RhOS instala sozinho (rhos apks-cartao + interface)
+New-Item -ItemType Directory -Force "${letra}:\rhos\apks" | Out-Null
+Set-Content -Encoding UTF8 "${letra}:\rhos\apks\LEIA-ME.txt" @(
+    'Copie aqui os arquivos .apk dos apps Android que quer instalar.',
+    'No proximo boot o RhOS instala sozinho, em segundo plano, e o app aparece na aba Android.',
+    'Os arquivos ja trazidos vao para a pasta copiados (pode apagar depois).'
+)
 foreach ($f in @('bootloader\ini\RhOS-B.ini', 'bootloader\sys\l4t', 'switchroot\rhos-b\bl31.bin', 'switchroot\rhos-b\bl33.bin', 'switchroot\rhos-b\boot.scr', 'switchroot\rhos-b\oled.dtb', $hekBin.Name)) {
     if (-not (Test-Path "${letra}:\$f")) { Morrer "faltou na FAT32: $f" }
 }

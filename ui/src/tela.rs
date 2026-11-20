@@ -2,7 +2,7 @@
 //! dither (sem faixas no OLED), turquesa de destaque, abas em texto com sublinhado, relógio e bateria.
 //! Tudo em software (tiny-skia + fontdue) numa tela lógica de 1280x720.
 
-use crate::estado::{caixa_cartao, cartoes, Estado, ABAS, ALTURA, LARGURA, MARGEM};
+use crate::estado::{Estado, ABAS, ALTURA, LARGURA, MARGEM};
 use std::collections::HashMap;
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
 
@@ -281,8 +281,13 @@ impl Tela {
     }
 
     fn cartoes(&mut self, est: &Estado) {
-        for (i, c) in cartoes(est.aba).iter().enumerate() {
-            let (x, y, w, h) = caixa_cartao(i);
+        let rol = est.rolagem();
+        for (i, c) in est.cartoes().iter().enumerate() {
+            let (x, y, w, h) = crate::estado::caixa_cartao_rolada(i, rol);
+            // fora da área dos cartões (rolado para cima ou abaixo da faixa de dicas): não desenha
+            if y < 100 || y + h > ALTURA - 70 {
+                continue;
+            }
             let focado = i == est.foco && !est.painel;
             // sombra, corpo de vidro e, no foco, a borda turquesa
             self.preencher(
@@ -308,8 +313,8 @@ impl Tela {
             } else {
                 (TEXTO, APAGADO)
             };
-            self.texto(x + 24, y + h - 78, 28, ct, 255, c.titulo);
-            self.texto(x + 24, y + h - 40, 18, cd, 255, c.detalhe);
+            self.texto(x + 24, y + h - 78, 28, ct, 255, &c.titulo);
+            self.texto(x + 24, y + h - 40, 18, cd, 255, &c.detalhe);
             if c.acao.is_none() {
                 self.texto(
                     x + w - 110,
@@ -503,7 +508,7 @@ mod testes {
                 aviso: None,
             },
         );
-        let (x, y, _, _) = caixa_cartao(0);
+        let (x, y, _, _) = crate::estado::caixa_cartao(0);
         let i = (((y + 10) * LARGURA + x + 30) * 4) as usize;
         let d = t.pix.data();
         assert_eq!(

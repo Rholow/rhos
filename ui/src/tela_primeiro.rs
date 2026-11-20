@@ -214,7 +214,9 @@ impl Tela {
         if !p.procurando {
             d.push(("X", "Procurar de novo"));
         }
-        d.push(("Y", "Pular"));
+        if !p.modo_config {
+            d.push(("Y", "Pular"));
+        }
         d.push(("B", "Voltar"));
         self.dicas_lista(&d);
     }
@@ -490,6 +492,81 @@ impl Tela {
         }
     }
 
+    /// Tela de Bluetooth das Configurações (mesmo visual da lista de redes).
+    pub fn desenhar_bt(&mut self, b: &crate::bt::Bt, st: &Status) {
+        use crate::bt::{caixa_item as caixa_bt, VISIVEIS as VIS_BT};
+        self.limpar();
+        self.relogio(st);
+        self.texto(240, 96, 36, TEXTO, 255, "Bluetooth");
+        if b.dispositivos.is_empty() {
+            let msg = if b.procurando {
+                "Procurando aparelhos... (controles: segure o botão de sincronização)"
+            } else {
+                "Nenhum aparelho. Deixe-o em modo de pareamento e aperte X."
+            };
+            if b.procurando {
+                self.girando(LARGURA as f32 / 2.0, 330.0, 22.0, crate::sistema::quadro());
+            }
+            self.texto_centro(0, 380, LARGURA, 22, APAGADO, msg);
+        }
+        let r0 = b.rolagem();
+        for (v, i) in (r0..b.dispositivos.len()).take(VIS_BT).enumerate() {
+            let (x, y, w, h) = caixa_bt(v);
+            let focado = i == b.foco;
+            self.preencher(
+                x as f32,
+                y as f32,
+                w as f32,
+                h as f32,
+                18.0,
+                if focado { TURQUESA } else { VIDRO },
+                if focado { 255 } else { 16 },
+            );
+            let (ct, cd) = if focado {
+                (ESCURO_FOCO, 0x0A3A36)
+            } else {
+                (TEXTO, APAGADO)
+            };
+            let d = &b.dispositivos[i];
+            self.texto(x + 24, y + 16, 24, ct, 255, &d.nome);
+            let estado = if d.conectado {
+                "conectado"
+            } else if d.pareado {
+                "pareado"
+            } else {
+                "novo"
+            };
+            let tw = self.fonte.largura(estado, 18);
+            self.texto(
+                x + w - 24 - tw,
+                y + 21,
+                18,
+                if d.conectado && !focado { BOM } else { cd },
+                255,
+                estado,
+            );
+        }
+        let rodape = b.ocupado.as_deref().or(b.mensagem.as_deref());
+        if let Some(m) = rodape {
+            if b.ocupado.is_some() {
+                self.girando(252.0, 620.0, 10.0, crate::sistema::quadro());
+            }
+            let cor = if b.erro && b.ocupado.is_none() {
+                RUIM
+            } else {
+                APAGADO
+            };
+            self.texto(272, 608, 20, cor, 255, m);
+        }
+        let mut d = vec![("A", "Conectar")];
+        if !b.procurando {
+            d.push(("X", "Procurar"));
+        }
+        d.push(("Y", "Esquecer"));
+        d.push(("B", "Voltar"));
+        self.dicas_lista(&d);
+    }
+
     /// Tela inteira da primeira inicialização.
     pub fn desenhar_primeiro(&mut self, p: &Primeiro, st: &Status) {
         self.limpar();
@@ -498,7 +575,10 @@ impl Tela {
             Fase::Wifi => 1,
             Fase::Atualizando => 2,
         };
-        self.passos(passo);
+        // Wi-Fi das Configurações: sem os passos do 1º boot
+        if !p.modo_config {
+            self.passos(passo);
+        }
         self.relogio(st);
         match p.fase {
             Fase::BoasVindas => self.boas_vindas(),

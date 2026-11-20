@@ -55,7 +55,16 @@ struct App {
     estado: Estado,
     /// Primeira inicialização em andamento (boas-vindas, Wi-Fi, atualização); None = abas.
     primeiro: Option<Primeiro>,
+    /// Tela de Wi-Fi das Configurações (a mesma lógica do 1º boot, em modo_config).
+    wifi_cfg: Option<Primeiro>,
+    /// Tela de Bluetooth das Configurações.
+    bt: Option<crate::bt::Bt>,
     respostas: channel::Sender<Resposta>,
+    respostas_bt: channel::Sender<crate::bt::RespostaBt>,
+    /// Data do cache dos apps Android já lido (recarrega quando o rhos-runtime grava de novo).
+    apps_lidos: Option<std::time::SystemTime>,
+    /// Os APKs do cartão já foram conferidos neste boot (instala sozinho uma vez, em segundo plano).
+    apks_conferidos: bool,
     tela: Tela,
     ultima_hora: String,
     ultimo_aviso: Option<String>,
@@ -120,20 +129,86 @@ impl App {
             self.sujo = true;
             return;
         }
+        if let Some(w) = self.wifi_cfg.as_mut() {
+            let pedidos = w.entrada(e);
+            self.executar(pedidos);
+            self.sujo = true;
+            return;
+        }
+        if let Some(b) = self.bt.as_mut() {
+            let pedidos = b.entrada(e);
+            self.executar_bt(pedidos);
+            self.sujo = true;
+            return;
+        }
         if let Some(a) = self.estado.entrada(e) {
-            if a == crate::estado::Acao::Sair {
-                self.sair = true;
+            match a {
+                crate::estado::Acao::AbrirWifi => {
+                    let (p, pedidos) = Primeiro::config_wifi();
+                    self.wifi_cfg = Some(p);
+                    self.executar(pedidos);
+                }
+                crate::estado::Acao::AbrirBluetooth => {
+                    let (b, pedidos) = crate::bt::Bt::abrir();
+                    self.bt = Some(b);
+                    self.executar_bt(pedidos);
+                }
+                _ => sistema::executar(&a),
             }
-            sistema::executar(&a);
         }
         self.sujo = true;
+    }
+
+    /// Pedidos da tela de Bluetooth: o bluetoothctl demora (scan, pareamento), então numa thread.
+    fn executar_bt(&mut self, pedidos: Vec<crate::bt::PedidoBt>) {
+        use crate::bt::{PedidoBt, RespostaBt};
+        for p in pedidos {
+            eprintln!("rhos-ui: bluetooth: {p:?}");
+            let tx = self.respostas_bt.clone();
+            match p {
+                PedidoBt::Fechar => self.bt = None,
+                PedidoBt::Procurar => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaBt::Lista(sistema::bt_listar(true)));
+                    });
+                }
+                PedidoBt::Listar => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaBt::Lista(sistema::bt_listar(false)));
+                    });
+                }
+                PedidoBt::Conectar(m) => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaBt::Feito(sistema::bt_conectar(&m)));
+                    });
+                }
+                PedidoBt::Desconectar(m) => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaBt::Feito(sistema::bt_desconectar(&m)));
+                    });
+                }
+                PedidoBt::Esquecer(m) => {
+                    std::thread::spawn(move || {
+                        let _ = tx.send(RespostaBt::Feito(sistema::bt_esquecer(&m)));
+                    });
+                }
+            }
+        }
+        self.sujo = true;
+    }
+
+    fn resposta_bt(&mut self, r: crate::bt::RespostaBt) {
+        if let Some(b) = self.bt.as_mut() {
+            let pedidos = b.resposta(r);
+            self.executar_bt(pedidos);
+        }
     }
 
     /// Executa os pedidos da primeira inicialização; o que demora (nmcli) vai para uma thread e a
     /// resposta volta pelo canal `respostas`.
     fn executar(&mut self, pedidos: Vec<Pedido>) {
         for p in pedidos {
-            eprintln!("rhos-ui: 1º boot: {p:?}");
+            eprintln!("rhos-ui: wi-fi/1º boot: {p:?}");
             match p {
                 Pedido::Procurar => {
                     let tx = self.respostas.clone();
@@ -155,6 +230,7 @@ impl App {
                     sistema::marcar_primeiro_feito();
                     self.primeiro = None;
                 }
+                Pedido::Fechar => self.wifi_cfg = None,
             }
         }
         self.sujo = true;
@@ -164,6 +240,41 @@ impl App {
         if let Some(p) = self.primeiro.as_mut() {
             let pedidos = p.resposta(r);
             self.executar(pedidos);
+        } else if let Some(w) = self.wifi_cfg.as_mut() {
+            let pedidos = w.resposta(r);
+            self.executar(pedidos);
+        }
+    }
+
+    /// A cada segundo, fora do 1º boot: telas de Wi-Fi/Bluetooth animando, cache dos apps Android
+    /// recarregado quando muda, e os APKs do cartão instalados sozinhos uma vez por boot.
+    fn tique_config(&mut self) {
+        let animando = self
+            .wifi_cfg
+            .as_ref()
+            .is_some_and(|w| w.procurando || matches!(w.wifi, FaseWifi::Conectando { .. }))
+            || self
+                .bt
+                .as_ref()
+                .is_some_and(|b| b.procurando || b.ocupado.is_some());
+        if animando {
+            self.sujo = true;
+        }
+        let f = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| "/var/home/rhos".into())
+            .join(".cache/rhos/android-apps.tsv");
+        let m = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
+        if m != self.apps_lidos {
+            self.apps_lidos = m;
+            self.estado.apps = sistema::ler_apps();
+            self.sujo = true;
+        }
+        if !self.apks_conferidos && self.primeiro.is_none() {
+            self.apks_conferidos = true;
+            if sistema::apks_pendentes() > 0 {
+                sistema::executar(&crate::estado::Acao::InstalarApks);
+            }
         }
     }
 
@@ -190,6 +301,7 @@ impl App {
     fn digitando(&self) -> bool {
         self.primeiro
             .as_ref()
+            .or(self.wifi_cfg.as_ref())
             .is_some_and(|p| p.fase == Fase::Wifi && matches!(p.wifi, FaseWifi::Senha { .. }))
     }
 
@@ -199,9 +311,14 @@ impl App {
         }
         let st = sistema::status();
         self.ultima_hora = st.hora.clone();
-        match &self.primeiro {
-            Some(p) => self.tela.desenhar_primeiro(p, &st),
-            None => self.tela.desenhar(&mut self.estado, &st),
+        if let Some(p) = &self.primeiro {
+            self.tela.desenhar_primeiro(p, &st);
+        } else if let Some(w) = &self.wifi_cfg {
+            self.tela.desenhar_primeiro(w, &st);
+        } else if let Some(b) = &self.bt {
+            self.tela.desenhar_bt(b, &st);
+        } else {
+            self.tela.desenhar(&mut self.estado, &st);
         }
         match self.volume {
             Some((ate, v)) if std::time::Instant::now() < ate => self.tela.indicador_volume(v),
@@ -294,6 +411,14 @@ pub fn rodar() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     // respostas do sistema (nmcli) para a primeira inicialização
     let (respostas, recebe_resp) = channel::channel::<Resposta>();
+    let (respostas_bt, recebe_bt) = channel::channel::<crate::bt::RespostaBt>();
+    laco.handle()
+        .insert_source(recebe_bt, |ev, _, app: &mut App| {
+            if let channel::Event::Msg(r) = ev {
+                app.resposta_bt(r);
+            }
+        })
+        .map_err(|e| e.to_string())?;
     laco.handle()
         .insert_source(recebe_resp, |ev, _, app: &mut App| {
             if let channel::Event::Msg(r) = ev {
@@ -307,6 +432,7 @@ pub fn rodar() -> Result<(), String> {
             Timer::from_duration(Duration::from_secs(1)),
             |_, _, app: &mut App| {
                 app.tique_primeiro();
+                app.tique_config();
                 if app.volume.is_some() {
                     app.sujo = true; // apaga o indicador de volume quando passar o tempo
                 }
@@ -342,7 +468,12 @@ pub fn rodar() -> Result<(), String> {
             preparo: sistema::ler_preparo(),
             ..Default::default()
         }),
+        wifi_cfg: None,
+        bt: None,
         respostas,
+        respostas_bt,
+        apps_lidos: None,
+        apks_conferidos: false,
         tela: Tela::nova()?,
         ultima_hora: String::new(),
         ultimo_aviso: None,

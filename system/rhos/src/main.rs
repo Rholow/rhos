@@ -17,12 +17,14 @@
 //!   rhos coleta [áreas]           (= rhos-collect-logs)     coleta de diagnóstico, só leitura
 //!   rhos coleta-cartao            (= rhos-coleta-cartao)    coleta direto em rhos/logs na FAT do cartão
 //!   rhos oc-validar cpu|gpu|emc   (= rhos-oc-validar)       validação de OC seguro degrau por degrau (ADR 0003)
+//!   rhos apks-cartao                                        traz os .apk de rhos/apks no cartão para instalar
 //!   rhos relogio boot|salvar|status                         hora pelo RTC + diferença salva (sem gravar no RTC)
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
 mod android;
+mod apks;
 mod coleta;
 mod io;
 mod memoria;
@@ -89,6 +91,7 @@ fn main() -> ExitCode {
         "coleta" => coleta::rodar(&resto),
         "coleta-cartao" => coleta::cartao(&resto),
         "oc-validar" => oc::rodar(&resto),
+        "apks-cartao" => apks::rodar(&resto),
         _ => {
             eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status | rhos steam-abrir | rhos coleta [áreas] | rhos coleta-cartao | rhos oc-validar cpu|gpu|emc");
             return ExitCode::from(2);

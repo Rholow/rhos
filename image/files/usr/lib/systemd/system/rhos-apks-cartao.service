@@ -1,0 +1,15 @@
+[Unit]
+Description=RhOS: traz os APKs de rhos/apks no cartão para a interface instalar
+Documentation=file:///usr/share/doc/rhos
+# o dono copia os .apk no PC para rhos/apks na FAT; a interface instala sozinha (rhos-runtime android
+# instalar-novos), sem o Android aparecer na tela
+After=local-fs.target
+Before=rhos-sessao.service
+ConditionPathExists=/dev/disk/by-label/RHOS
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos apks-cartao
+
+[Install]
+WantedBy=multi-user.target

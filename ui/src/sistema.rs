@@ -90,7 +90,16 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
     match a {
         Acao::AbrirSteam => v(&["rhos-runtime", "steam", "iniciar"]),
         Acao::FecharApps => v(&["rhos-runtime", "fechar"]),
-        Acao::AbrirAndroid => v(&["rhos-runtime", "android", "iniciar"]),
+        Acao::AbrirApp(p) => Some(vec![
+            "rhos-runtime".into(),
+            "android".into(),
+            "abrir".into(),
+            p.clone(),
+        ]),
+        Acao::InstalarApks => v(&["rhos-runtime", "android", "instalar-novos"]),
+        Acao::AtualizarApps => v(&["rhos-runtime", "android", "apps"]),
+        // telas da própria interface (a janela abre): nada a executar
+        Acao::AbrirWifi | Acao::AbrirBluetooth => None,
         Acao::BuscarNaLoja(t) => Some(vec![
             "rhos-loja".into(),
             "buscar-na-loja".into(),
@@ -105,7 +114,6 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
             "start".into(),
             format!("rhos-power-perfil@{p}.service"),
         ]),
-        Acao::Sair => None,
     }
 }
 
@@ -114,7 +122,11 @@ pub fn executar(a: &Acao) {
     let Some(cmd) = comando(a) else { return };
     eprintln!("rhos-ui: {}", cmd.join(" "));
     match a {
-        Acao::AbrirAndroid => avisar("Abrindo o Android: na 1ª vez leva alguns minutos".into()),
+        Acao::AbrirApp(_) => {
+            avisar("Abrindo o app: se o Android estiver desligado, leva um pouco".into())
+        }
+        Acao::InstalarApks => avisar("Instalando os APKs do cartão em segundo plano...".into()),
+        Acao::AtualizarApps => avisar("Atualizando a lista de apps...".into()),
         Acao::AbrirSteam => avisar("Abrindo a Steam...".into()),
         _ => {}
     }
@@ -262,6 +274,125 @@ pub fn volume_do_wpctl(s: &str) -> Option<u8> {
     Some((v * 100.0).round().clamp(0.0, 100.0) as u8)
 }
 
+// --- Bluetooth (bluetoothctl) -----------------------------------------------------------------------
+
+fn btctl(args: &[&str]) -> (bool, String) {
+    let prog = std::env::var("RHOS_BLUETOOTHCTL").unwrap_or_else(|_| "bluetoothctl".into());
+    match Command::new(prog).args(args).stdin(Stdio::null()).output() {
+        Ok(o) => (
+            o.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        ),
+        Err(e) => (false, format!("bluetoothctl: {e}")),
+    }
+}
+
+fn bt_info(mac: &str) -> (bool, bool) {
+    crate::bt::ler_info(&btctl(&["info", mac]).1)
+}
+
+/// Lista os aparelhos (com `scan`, procura alguns segundos antes).
+pub fn bt_listar(scan: bool) -> Result<Vec<crate::bt::Dispositivo>, String> {
+    let (ok, saida) = btctl(&["power", "on"]);
+    if !ok && saida.contains("No default controller") {
+        return Err("Bluetooth do console indisponível (o chip não subiu)".into());
+    }
+    if scan {
+        let _ = btctl(&["--timeout", "8", "scan", "on"]);
+    }
+    let (_, saida) = btctl(&["devices"]);
+    let mut v: Vec<crate::bt::Dispositivo> = crate::bt::ler_devices(&saida)
+        .into_iter()
+        .map(|(mac, nome)| {
+            let (pareado, conectado) = bt_info(&mac);
+            crate::bt::Dispositivo {
+                mac,
+                nome,
+                pareado,
+                conectado,
+            }
+        })
+        .collect();
+    crate::bt::ordenar(&mut v);
+    Ok(v)
+}
+
+/// Pareia (se preciso, sem PIN), confia e conecta. Controles: segure o botão de sincronização antes.
+pub fn bt_conectar(mac: &str) -> Result<String, String> {
+    let _ = btctl(&["pairable", "on"]);
+    let (pareado, _) = bt_info(mac);
+    if !pareado {
+        let _ = btctl(&["--agent", "NoInputNoOutput", "--timeout", "25", "pair", mac]);
+        if !bt_info(mac).0 {
+            return Err(
+                "Não pareou: deixe o aparelho em modo de pareamento e tente de novo".into(),
+            );
+        }
+    }
+    let _ = btctl(&["trust", mac]);
+    let _ = btctl(&["--timeout", "15", "connect", mac]);
+    if bt_info(mac).1 {
+        Ok("Conectado".into())
+    } else {
+        Err("Pareado, mas não conectou: ligue o aparelho e aperte A de novo".into())
+    }
+}
+
+pub fn bt_desconectar(mac: &str) -> Result<String, String> {
+    let _ = btctl(&["disconnect", mac]);
+    if bt_info(mac).1 {
+        Err("Não desconectou".into())
+    } else {
+        Ok("Desconectado".into())
+    }
+}
+
+pub fn bt_esquecer(mac: &str) -> Result<String, String> {
+    let (ok, _) = btctl(&["remove", mac]);
+    if ok {
+        Ok("Esquecido".into())
+    } else {
+        Err("Não consegui esquecer".into())
+    }
+}
+
+/// Apps Android instalados, do cache que o `rhos-runtime android apps` grava (uma linha "nome\tpacote").
+pub fn ler_apps() -> Vec<crate::estado::AppAndroid> {
+    let f = std::env::var_os("RHOS_APPS_CACHE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            let casa = std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| "/var/home/rhos".into());
+            casa.join(".cache/rhos/android-apps.tsv")
+        });
+    std::fs::read_to_string(f)
+        .map(|t| {
+            t.lines()
+                .filter_map(|l| l.split_once('\t'))
+                .filter(|(n, p)| !n.trim().is_empty() && !p.trim().is_empty())
+                .map(|(n, p)| (n.trim().to_string(), p.trim().to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// APKs do cartão esperando instalação (o rhos apks-cartao copia para /var/lib/rhos/apks/novos no boot).
+pub fn apks_pendentes() -> usize {
+    let d = std::env::var("RHOS_APKS_NOVOS").unwrap_or_else(|_| "/var/lib/rhos/apks/novos".into());
+    std::fs::read_dir(d)
+        .map(|r| {
+            r.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "apk"))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 /// Começa (ou retoma já, sem esperar os 2 min do Restart) o rhos-preparar.
 pub fn iniciar_preparo() {
     if std::env::var_os("RHOS_UI_SECO").is_some() {
@@ -361,7 +492,6 @@ mod testes {
             comando(&Acao::AbrirSteam).unwrap(),
             ["rhos-runtime", "steam", "iniciar"]
         );
-        assert!(comando(&Acao::Sair).is_none());
     }
 
     #[test]

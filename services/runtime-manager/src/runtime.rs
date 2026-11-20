@@ -10,6 +10,49 @@ use std::path::PathBuf;
 pub const SLICE_ANDROID: &str = "rhos-android.slice";
 /// Congelamento pelo próprio Waydroid (D-Bus do container manager, que chama lxc-freeze).
 /// A política do Waydroid (id.waydro.Container.conf) libera o envio para qualquer usuário.
+/// Cache dos apps Android que a interface lê (RHOS_APPS_CACHE troca, nos testes).
+pub fn cache_apps() -> std::path::PathBuf {
+    std::env::var_os("RHOS_APPS_CACHE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(
+                std::env::var("HOME").unwrap_or_else(|_| "/var/home/rhos".into()),
+            )
+            .join(".cache/rhos/android-apps.tsv")
+        })
+}
+
+/// Lê o `waydroid app list` (blocos "Name: / packageName: / categories:") e devolve (nome, pacote) dos
+/// apps de launcher, em ordem alfabética.
+pub fn ler_apps_waydroid(saida: &str) -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    let (mut nome, mut pacote, mut launcher) = (String::new(), String::new(), false);
+    let fechar =
+        |n: &mut String, p: &mut String, l: &mut bool, v: &mut Vec<(String, String)>| {
+            if *l && !n.is_empty() && !p.is_empty() {
+                v.push((n.clone(), p.clone()));
+            }
+            n.clear();
+            p.clear();
+            *l = false;
+        };
+    for l in saida.lines() {
+        let t = l.trim();
+        if let Some(n) = t.strip_prefix("Name:") {
+            fechar(&mut nome, &mut pacote, &mut launcher, &mut v);
+            nome = n.trim().to_string();
+        } else if let Some(p) = t.strip_prefix("packageName:") {
+            pacote = p.trim().to_string();
+        } else if t == "android.intent.category.LAUNCHER" {
+            launcher = true;
+        }
+    }
+    fechar(&mut nome, &mut pacote, &mut launcher, &mut v);
+    v.sort_by_key(|(n, _)| n.to_lowercase());
+    v.dedup_by(|a, b| a.1 == b.1);
+    v
+}
+
 /// Espera a sessão do Waydroid ficar RUNNING (até 300 s: a 1ª vez o Android inicializa tudo).
 const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 300 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && exit 0; i=$((i+1)); sleep 1; done; exit 1";
 const WAYDROID_DBUS: [&str; 5] = [
@@ -169,6 +212,76 @@ impl<'a, R: Runner> Runtime<'a, R> {
         self.android_subir()?;
         // o modo console (multi_windows=true: o app sozinho em tela cheia) já vem do rhos-waydroid-gpu
         self.ok("waydroid", &["app", "launch", pacote])
+    }
+
+    /// Apps Android instalados (só os que aparecem no launcher), com o Android ligado escondido se
+    /// preciso. Grava o cache que a interface lê (aba Android): ~/.cache/rhos/android-apps.tsv.
+    pub fn android_apps(&self) -> io::Result<Vec<(String, String)>> {
+        self.android_subir()?;
+        let o = std::process::Command::new("waydroid")
+            .args(["app", "list"])
+            .output()?;
+        let apps = ler_apps_waydroid(&String::from_utf8_lossy(&o.stdout));
+        let cache = cache_apps();
+        if let Some(d) = cache.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        let txt: String = apps.iter().map(|(n, p)| format!("{n}\t{p}\n")).collect();
+        let tmp = cache.with_extension("tmp");
+        std::fs::write(&tmp, txt)?;
+        std::fs::rename(&tmp, &cache)?;
+        Ok(apps)
+    }
+
+    /// Instala um APK (o Android liga escondido se precisar; nada do Android aparece na tela).
+    pub fn android_instalar(&self, apk: &str) -> io::Result<()> {
+        if !apk.to_ascii_lowercase().ends_with(".apk") || !std::path::Path::new(apk).is_file() {
+            return Err(erro(format!("não é um arquivo .apk: {apk}")));
+        }
+        self.android_subir()?;
+        self.ok("waydroid", &["app", "install", apk])
+    }
+
+    /// Instala os APKs que o rhos apks-cartao trouxe de rhos/apks no microSD (/var/lib/rhos/apks/novos).
+    /// Cada um instalado sai da pasta; no fim a lista de apps é atualizada.
+    pub fn android_instalar_novos(&self) -> io::Result<()> {
+        let d = std::path::PathBuf::from(
+            std::env::var("RHOS_APKS_NOVOS").unwrap_or_else(|_| "/var/lib/rhos/apks/novos".into()),
+        );
+        let mut apks: Vec<std::path::PathBuf> = std::fs::read_dir(&d)
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("apk")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        apks.sort();
+        if apks.is_empty() {
+            return Ok(());
+        }
+        let mut falhas = Vec::new();
+        for a in &apks {
+            let s = a.to_string_lossy().into_owned();
+            match self.android_instalar(&s) {
+                Ok(()) => {
+                    eprintln!("rhos-runtime: instalado {}", a.display());
+                    let _ = std::fs::remove_file(a);
+                }
+                Err(e) => falhas.push(format!(
+                    "{}: {e}",
+                    a.file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                )),
+            }
+        }
+        let _ = self.android_apps();
+        if falhas.is_empty() {
+            Ok(())
+        } else {
+            Err(erro(format!("não instalei {}", falhas.join("; "))))
+        }
     }
 
     fn waydroid_dbus(&self, metodo: &str) -> io::Result<()> {
@@ -533,6 +646,27 @@ mod tests {
         rt(&r, &d).android_iniciar().unwrap();
         assert!(r.has("systemctl --user is-active --quiet rhos-android-sessao.service"));
         assert!(r.has("waydroid show-full-ui"));
+    }
+
+    #[test]
+    fn lista_de_apps_do_waydroid_so_launcher() {
+        let saida = "Name: Configurações\npackageName: com.android.settings\ncategories:\n\tandroid.intent.category.LAUNCHER\n\nName: Serviço\npackageName: com.android.servico\ncategories:\n\tandroid.intent.category.DEFAULT\nName: VLC\npackageName: org.videolan.vlc\ncategories:\n\tandroid.intent.category.LAUNCHER\n";
+        let a = ler_apps_waydroid(saida);
+        assert_eq!(
+            a,
+            vec![
+                ("Configurações".into(), "com.android.settings".into()),
+                ("VLC".into(), "org.videolan.vlc".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn instalar_recusa_o_que_nao_e_apk() {
+        let d = tmp("a7");
+        let r = FakeRunner::default();
+        assert!(rt(&r, &d).android_instalar("/etc/passwd").is_err());
+        assert!(!r.has("waydroid app install"));
     }
 
     #[test]

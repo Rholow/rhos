@@ -34,6 +34,8 @@ pub enum Pedido {
     IniciarPreparo,
     /// Tudo pronto: gravar a marca de "primeira vez feita" e ir para as abas.
     Concluir,
+    /// Sair da tela de Wi-Fi das Configurações (volta para as abas).
+    Fechar,
 }
 
 impl std::fmt::Debug for Pedido {
@@ -50,6 +52,7 @@ impl std::fmt::Debug for Pedido {
             }
             Pedido::IniciarPreparo => f.write_str("IniciarPreparo"),
             Pedido::Concluir => f.write_str("Concluir"),
+            Pedido::Fechar => f.write_str("Fechar"),
         }
     }
 }
@@ -283,6 +286,8 @@ pub struct Primeiro {
     pub preparo: Preparo,
     /// Pular a espera (só aparece depois de uma falha do preparo): o preparo segue em segundo plano.
     pub pulou: bool,
+    /// Tela de Wi-Fi das Configurações (não o 1º boot): B sai, e depois de conectar volta para a lista.
+    pub modo_config: bool,
 }
 
 pub const MAX_SENHA: usize = 63;
@@ -299,7 +304,21 @@ impl Default for Primeiro {
             foco: 0,
             preparo: Preparo::default(),
             pulou: false,
+            modo_config: false,
         }
+    }
+}
+
+impl Primeiro {
+    /// Tela de Wi-Fi das Configurações (já procurando redes).
+    pub fn config_wifi() -> (Self, Vec<Pedido>) {
+        let p = Self {
+            fase: Fase::Wifi,
+            procurando: true,
+            modo_config: true,
+            ..Default::default()
+        };
+        (p, vec![Pedido::Procurar])
     }
 }
 
@@ -420,9 +439,10 @@ impl Primeiro {
                         self.procurando = true;
                         return vec![Pedido::Procurar];
                     }
+                    Entrada::B if self.modo_config => return vec![Pedido::Fechar],
                     Entrada::B => self.fase = Fase::BoasVindas,
                     // sem rede: segue (Steam, Proton e Android já vêm na imagem; a rede fica para depois)
-                    Entrada::Y => return self.ir_atualizando(),
+                    Entrada::Y if !self.modo_config => return self.ir_atualizando(),
                     Entrada::Toque(x, y) => {
                         for (v, i) in (self.rolagem()..itens.len()).take(VISIVEIS).enumerate() {
                             if dentro(x, y, caixa_item(v)) {
@@ -580,6 +600,11 @@ impl Primeiro {
                     self.conectado = Some(ssid.clone());
                 }
                 self.wifi = FaseWifi::Lista;
+                if self.modo_config {
+                    // Configurações: fica na lista, já mostrando a rede conectada
+                    self.procurando = true;
+                    return vec![Pedido::Procurar];
+                }
                 self.ir_atualizando()
             }
             Resposta::Conexao(Err(msg)) => {
@@ -943,6 +968,31 @@ mod testes {
         let mut p = na_lista();
         assert_eq!(p.entrada(Entrada::Y), vec![Pedido::IniciarPreparo]);
         assert_eq!(p.fase, Fase::Atualizando);
+    }
+
+    #[test]
+    fn wifi_das_configuracoes_b_sai_e_conectar_volta_para_a_lista() {
+        let (mut p, ped) = Primeiro::config_wifi();
+        assert_eq!(ped, vec![Pedido::Procurar]);
+        p.resposta(Resposta::Redes(Ok(vec![rede("Aberta", 40, false)])));
+        assert_eq!(
+            p.entrada(Entrada::A),
+            vec![Pedido::Conectar {
+                ssid: "Aberta".into(),
+                senha: None
+            }]
+        );
+        assert_eq!(
+            p.resposta(Resposta::Conexao(Ok(()))),
+            vec![Pedido::Procurar],
+            "não vai para a atualização"
+        );
+        assert_eq!(p.fase, Fase::Wifi);
+        assert!(
+            p.entrada(Entrada::Y).is_empty(),
+            "sem o Pular das boas-vindas"
+        );
+        assert_eq!(p.entrada(Entrada::B), vec![Pedido::Fechar]);
     }
 
     #[test]

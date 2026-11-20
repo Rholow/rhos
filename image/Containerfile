@@ -114,7 +114,7 @@ RUN set -e; \
     id -nG rhos | grep -qw input; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
-                     rhos-coleta.timer rhos-coleta-desligar.service bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
+                     rhos-coleta.timer rhos-coleta-desligar.service rhos-apks-cartao.service bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
                      systemd-oomd.service rhos-relogio.service rhos-relogio-salvar.timer; \
     ln -sf ../usr/share/zoneinfo/America/Sao_Paulo /etc/localtime; \
     test -e /usr/share/zoneinfo/America/Sao_Paulo; \

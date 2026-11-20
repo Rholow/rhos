@@ -1,16 +1,15 @@
 //! Estado da interface console: abas, foco, painel rápido e o que cada botão faz.
 //! Lógica pura (sem Wayland nem desenho), para ser testada no PC.
 
-/// Abas do RhOS, na ordem da barra (regra 7 do CLAUDE.md).
-pub const ABAS: [&str; 7] = [
-    "Início",
-    "Biblioteca",
-    "Loja",
-    "Steam",
-    "Sistema",
-    "Configurações",
-    "Energia",
-];
+/// Abas do RhOS, na ordem da barra (regra 7 do CLAUDE.md). Pedido do dono (20/11/2026): tudo da Steam numa
+/// aba só, tudo do Android numa aba só (a lista dos apps, sem nunca mostrar o Android em si) e Wi-Fi e
+/// Bluetooth nas Configurações.
+pub const ABAS: [&str; 5] = ["Início", "Steam", "Android", "Configurações", "Energia"];
+pub const ABA_INICIO: usize = 0;
+pub const ABA_STEAM: usize = 1;
+pub const ABA_ANDROID: usize = 2;
+pub const ABA_CONFIG: usize = 3;
+pub const ABA_ENERGIA: usize = 4;
 
 /// Entrada já traduzida (controle, teclado ou toque).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +45,15 @@ pub enum Entrada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Acao {
     AbrirSteam,
-    AbrirAndroid,
+    /// Abre um app Android direto em tela cheia (o Android em si fica escondido).
+    AbrirApp(String),
+    /// Instala os APKs copiados de rhos/apks no cartão (já trazidos para /var/lib/rhos/apks/novos).
+    InstalarApks,
+    /// Atualiza a lista dos apps Android (liga o Android escondido se precisar).
+    AtualizarApps,
+    /// Telas das Configurações.
+    AbrirWifi,
+    AbrirBluetooth,
     BuscarNaLoja(String),
     Suspender,
     Desligar,
@@ -54,54 +61,83 @@ pub enum Acao {
     PerfilEnergia(&'static str),
     /// Fecha a Steam e os apps Android abertos (HOME segurado com outro app na frente).
     FecharApps,
-    Sair,
 }
 
 /// Um cartão (item focável) de uma aba.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cartao {
-    pub titulo: &'static str,
-    pub detalhe: &'static str,
+    pub titulo: String,
+    pub detalhe: String,
     pub acao: Option<Acao>,
 }
 
-/// Cartões de cada aba (a 1ª versão: atalhos; a biblioteca real vem do rhos-steam/rhos-loja).
+/// Um app Android instalado (nome mostrado, pacote).
+pub type AppAndroid = (String, String);
+
+/// Cartões fixos de cada aba. A aba Android acrescenta os apps instalados (`Estado::cartoes`).
 pub fn cartoes(aba: usize) -> Vec<Cartao> {
-    let c = |titulo, detalhe, acao| Cartao {
-        titulo,
-        detalhe,
+    let c = |titulo: &str, detalhe: &str, acao| Cartao {
+        titulo: titulo.to_string(),
+        detalhe: detalhe.to_string(),
         acao,
     };
     match aba {
-        0 => vec![
+        ABA_INICIO => vec![
             c(
                 "Steam",
                 "Big Picture: jogos, conquistas e nuvem",
                 Some(Acao::AbrirSteam),
             ),
-            c("Android", "apps em tela cheia", Some(Acao::AbrirAndroid)),
-            c("Loja", "Play Store, F-Droid e Aurora", None),
+            c(
+                "Play Store",
+                "apps Android em tela cheia",
+                Some(Acao::AbrirApp(PLAY_STORE.into())),
+            ),
+            c("Wi-Fi", "redes e senha", Some(Acao::AbrirWifi)),
         ],
-        1 => vec![c(
-            "Biblioteca",
-            "seus jogos aparecem aqui depois do login na Steam",
-            None,
-        )],
-        2 => vec![
+        ABA_STEAM => vec![
+            c(
+                "Abrir a Steam",
+                "biblioteca, loja e login por QR",
+                Some(Acao::AbrirSteam),
+            ),
+            c("Para voltar ao RhOS", "segure HOME por 2 segundos", None),
+        ],
+        ABA_ANDROID => vec![
+            c(
+                "Play Store",
+                "instalar e atualizar apps",
+                Some(Acao::AbrirApp(PLAY_STORE.into())),
+            ),
             c(
                 "Buscar na Play Store",
-                "abre a busca da própria loja",
+                "procurar um app pelo nome",
                 Some(Acao::BuscarNaLoja(String::new())),
             ),
-            c("Android", "abrir o Android", Some(Acao::AbrirAndroid)),
+            c(
+                "APKs do cartão",
+                "copie .apk para rhos/apks no microSD",
+                Some(Acao::InstalarApks),
+            ),
+            c(
+                "Atualizar a lista",
+                "mostra os apps instalados",
+                Some(Acao::AtualizarApps),
+            ),
         ],
-        3 => vec![c(
-            "Abrir a Steam",
-            "login por QR na primeira vez",
-            Some(Acao::AbrirSteam),
-        )],
-        4 => vec![c("Sistema", "RhOS trilha B (linux-nx 7.4, NVK)", None)],
-        5 => vec![
+        ABA_CONFIG => vec![
+            c("Wi-Fi", "procurar redes e conectar", Some(Acao::AbrirWifi)),
+            c(
+                "Bluetooth",
+                "controles, fones e teclados",
+                Some(Acao::AbrirBluetooth),
+            ),
+            c("Sistema", "RhOS trilha B (linux-nx 7.4, NVK)", None),
+        ],
+        ABA_ENERGIA => vec![
+            c("Suspender", "como no Switch", Some(Acao::Suspender)),
+            c("Reiniciar", "", Some(Acao::Reiniciar)),
+            c("Desligar", "", Some(Acao::Desligar)),
             c(
                 "Energia: Nintendo",
                 "limites de fábrica (padrão)",
@@ -118,14 +154,11 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
                 Some(Acao::PerfilEnergia("desempenho")),
             ),
         ],
-        6 => vec![
-            c("Suspender", "como no Switch", Some(Acao::Suspender)),
-            c("Reiniciar", "", Some(Acao::Reiniciar)),
-            c("Desligar", "", Some(Acao::Desligar)),
-        ],
         _ => vec![],
     }
 }
+
+pub const PLAY_STORE: &str = "com.android.vending";
 
 /// Geometria da tela lógica (a mesma da 2.x: 1280x720, margem 48).
 pub const LARGURA: i32 = 1280;
@@ -139,6 +172,8 @@ pub struct Estado {
     pub aba: usize,
     pub foco: usize,
     pub painel: bool,
+    /// Apps Android instalados (cache do rhos-runtime android apps), mostrados na aba Android.
+    pub apps: Vec<AppAndroid>,
     /// Faixas das abas na barra (preenchidas pelo desenho, usadas pelo toque).
     pub faixas_abas: Faixas,
 }
@@ -153,7 +188,18 @@ pub fn caixa_cartao(i: usize) -> (i32, i32, i32, i32) {
     (MARGEM + col * (w + gap), 130 + lin * (h + gap), w, h)
 }
 
+/// Cartão `i` na tela, com a grade rolada `rolagem` linhas para cima (cabem 2 linhas inteiras).
+pub fn caixa_cartao_rolada(i: usize, rolagem: usize) -> (i32, i32, i32, i32) {
+    let (x, y, w, h) = caixa_cartao(i);
+    (x, y - rolagem as i32 * (h + 24), w, h)
+}
+
 impl Estado {
+    /// Linhas roladas para o foco ficar visível (a aba Android pode ter muitos apps).
+    pub fn rolagem(&self) -> usize {
+        (self.foco / 3).saturating_sub(1)
+    }
+
     fn mudar_aba(&mut self, nova: usize) {
         if nova != self.aba {
             self.aba = nova;
@@ -161,9 +207,27 @@ impl Estado {
         }
     }
 
+    /// Cartões da aba atual: os fixos e, na aba Android, um por app instalado.
+    pub fn cartoes(&self) -> Vec<Cartao> {
+        let mut v = cartoes(self.aba);
+        if self.aba == ABA_ANDROID {
+            v.extend(
+                self.apps
+                    .iter()
+                    .filter(|(_, p)| p != PLAY_STORE)
+                    .map(|(nome, pacote)| Cartao {
+                        titulo: nome.clone(),
+                        detalhe: pacote.clone(),
+                        acao: Some(Acao::AbrirApp(pacote.clone())),
+                    }),
+            );
+        }
+        v
+    }
+
     /// Aplica uma entrada; devolve a ação pedida (se houver).
     pub fn entrada(&mut self, e: Entrada) -> Option<Acao> {
-        let n = cartoes(self.aba).len();
+        let n = self.cartoes().len();
         if self.painel {
             // painel rápido: B ou Y fecham; Home também
             if matches!(e, Entrada::B | Entrada::Y | Entrada::Home) {
@@ -178,11 +242,7 @@ impl Estado {
             Entrada::Direita if self.foco + 1 < n => self.foco += 1,
             Entrada::Cima if self.foco >= 3 => self.foco -= 3,
             Entrada::Baixo if self.foco + 3 < n => self.foco += 3,
-            Entrada::A => {
-                return cartoes(self.aba)
-                    .get(self.foco)
-                    .and_then(|c| c.acao.clone())
-            }
+            Entrada::A => return self.cartoes().get(self.foco).and_then(|c| c.acao.clone()),
             Entrada::B | Entrada::Home => self.mudar_aba(0),
             Entrada::Y => self.painel = true,
             Entrada::Toque(x, y) => return self.toque(x, y),
@@ -202,9 +262,12 @@ impl Estado {
             }
             return None;
         }
-        let lista = cartoes(self.aba);
+        let lista = self.cartoes();
         for (i, c) in lista.iter().enumerate() {
-            let (cx, cy, cw, ch) = caixa_cartao(i);
+            let (cx, cy, cw, ch) = caixa_cartao_rolada(i, self.rolagem());
+            if cy < 100 {
+                continue; // rolado para cima da área dos cartões
+            }
             if x >= cx && x < cx + cw && y >= cy && y < cy + ch {
                 // toque no cartão já focado executa; no outro, só foca (como no controle)
                 if self.foco == i {
@@ -250,7 +313,10 @@ mod testes {
         let mut e = Estado::default();
         assert_eq!(e.entrada(Entrada::A), Some(Acao::AbrirSteam));
         e.entrada(Entrada::Direita);
-        assert_eq!(e.entrada(Entrada::A), Some(Acao::AbrirAndroid));
+        assert_eq!(
+            e.entrada(Entrada::A),
+            Some(Acao::AbrirApp(PLAY_STORE.into()))
+        );
     }
 
     #[test]
@@ -279,14 +345,14 @@ mod testes {
         assert_eq!(e.foco, 1);
         assert_eq!(
             e.entrada(Entrada::Toque(x + w / 2, y + h / 2)),
-            Some(Acao::AbrirAndroid)
+            Some(Acao::AbrirApp(PLAY_STORE.into()))
         );
     }
 
     #[test]
     fn toque_na_barra_troca_de_aba() {
         let mut e = Estado {
-            faixas_abas: (0..7).map(|i| (100 + i * 150, 100)).collect(),
+            faixas_abas: (0..5).map(|i| (100 + i * 150, 100)).collect(),
             ..Default::default()
         };
         e.entrada(Entrada::Toque(100 + 4 * 150 + 20, 40));
@@ -294,11 +360,41 @@ mod testes {
     }
 
     #[test]
-    fn energia_tem_desligar_e_configuracoes_os_perfis() {
-        assert!(cartoes(6).iter().any(|c| c.acao == Some(Acao::Desligar)));
-        assert!(cartoes(5)
+    fn energia_tem_desligar_e_os_perfis_e_configuracoes_wifi_e_bluetooth() {
+        assert!(cartoes(ABA_ENERGIA)
+            .iter()
+            .any(|c| c.acao == Some(Acao::Desligar)));
+        assert!(cartoes(ABA_ENERGIA)
             .iter()
             .any(|c| c.acao == Some(Acao::PerfilEnergia("nintendo"))));
-        assert!(cartoes(7).is_empty());
+        assert!(cartoes(ABA_CONFIG)
+            .iter()
+            .any(|c| c.acao == Some(Acao::AbrirWifi)));
+        assert!(cartoes(ABA_CONFIG)
+            .iter()
+            .any(|c| c.acao == Some(Acao::AbrirBluetooth)));
+        assert!(cartoes(ABAS.len()).is_empty());
+    }
+
+    #[test]
+    fn aba_android_lista_os_apps_sem_repetir_a_play_store() {
+        let e = Estado {
+            aba: ABA_ANDROID,
+            apps: vec![
+                ("Play Store".into(), PLAY_STORE.into()),
+                ("VLC".into(), "org.videolan.vlc".into()),
+            ],
+            ..Default::default()
+        };
+        let c = e.cartoes();
+        assert_eq!(
+            c.iter()
+                .filter(|c| c.acao == Some(Acao::AbrirApp(PLAY_STORE.into())))
+                .count(),
+            1
+        );
+        assert!(c.iter().any(
+            |c| c.titulo == "VLC" && c.acao == Some(Acao::AbrirApp("org.videolan.vlc".into()))
+        ));
     }
 }

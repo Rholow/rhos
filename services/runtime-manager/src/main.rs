@@ -2,6 +2,7 @@
 //!
 //!   rhos-runtime status
 //!   rhos-runtime android iniciar | parar | congelar | descongelar | abrir <pacote>
+//!   rhos-runtime android apps | instalar <arquivo.apk> | instalar-novos   (o Android fica escondido)
 //!   rhos-runtime steam iniciar | parar
 //!   rhos-runtime fechar                                     fecha a Steam e o Android (HOME segurado)
 //!   rhos-runtime jogo resolver <id> <plataforma>            mostra rota, energia e ambiente
@@ -145,6 +146,12 @@ fn main() -> ExitCode {
         ["android", "congelar"] => rt.android_congelar().map_err(|e| e.to_string()),
         ["android", "descongelar"] => rt.android_descongelar().map_err(|e| e.to_string()),
         ["android", "abrir", pacote] => rt.android_abrir(pacote).map_err(|e| e.to_string()),
+        ["android", "apps"] => rt
+            .android_apps()
+            .map(|v| v.iter().for_each(|(n, p)| println!("{n}\t{p}")))
+            .map_err(|e| e.to_string()),
+        ["android", "instalar", apk] => rt.android_instalar(apk).map_err(|e| e.to_string()),
+        ["android", "instalar-novos"] => rt.android_instalar_novos().map_err(|e| e.to_string()),
         ["steam", "iniciar"] => rt.steam_iniciar(&base).map_err(|e| e.to_string()),
         ["steam", "parar"] => rt.steam_parar().map_err(|e| e.to_string()),
         ["fechar"] => rt.fechar_apps().map_err(|e| e.to_string()),

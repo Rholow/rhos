@@ -8,6 +8,7 @@
 // chunks_exact(4) com tamanho constante: mais claro que as_chunks para pixels e vale no Rust 1.85
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod bt;
 mod estado;
 mod janela;
 mod pad;
@@ -55,6 +56,47 @@ fn captura(pasta: &str) -> Result<(), String> {
     t.indicador_volume(Some(45));
     t.pix
         .save_png(format!("{pasta}/volume.png"))
+        .map_err(|e| e.to_string())?;
+    let mut e = estado::Estado {
+        aba: estado::ABA_ANDROID,
+        apps: vec![
+            ("VLC".into(), "org.videolan.vlc".into()),
+            ("Spotify".into(), "com.spotify.music".into()),
+            ("YouTube".into(), "com.google.android.youtube".into()),
+        ],
+        ..Default::default()
+    };
+    t.desenhar(&mut e, &st);
+    t.pix
+        .save_png(format!("{pasta}/android-com-apps.png"))
+        .map_err(|e| e.to_string())?;
+    let b = bt::Bt {
+        dispositivos: vec![
+            bt::Dispositivo {
+                mac: "98:B6:E9:00:00:01".into(),
+                nome: "Joy-Con (R)".into(),
+                pareado: true,
+                conectado: true,
+            },
+            bt::Dispositivo {
+                mac: "98:B6:E9:00:00:02".into(),
+                nome: "Pro Controller".into(),
+                pareado: true,
+                conectado: false,
+            },
+            bt::Dispositivo {
+                mac: "11:22:33:44:55:66".into(),
+                nome: "Fone JBL".into(),
+                pareado: false,
+                conectado: false,
+            },
+        ],
+        mensagem: Some("Conectado".into()),
+        ..Default::default()
+    };
+    t.desenhar_bt(&b, &st);
+    t.pix
+        .save_png(format!("{pasta}/bluetooth.png"))
         .map_err(|e| e.to_string())?;
     captura_primeiro(&mut t, pasta)?;
     println!("rhos-ui: capturas em {pasta}");
