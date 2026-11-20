@@ -6,13 +6,15 @@
 # Layout do cartão (gravado por image/gravar-cartao.ps1 no Windows, ou por dd no Linux):
 #   p1 FAT32  "RHOS"      Hekate + bootloader/ini/RhOS-B.ini + switchroot/rhos-b/ (bl31, bl33, boot.scr, oled.dtb)
 #   p2 ext4   "RHOS-RAIZ" ostree (bootc), /boot com syslinux.cfg lido pelo sysboot do U-Boot
-# O ext4 é criado pequeno (TAMANHO, padrão 16G) e cresce até o fim da partição no 1º boot (rhos-crescer).
+# O ext4 é criado pequeno (TAMANHO, padrão 6G) e cresce até o fim da partição no 1º boot (rhos-crescer).
 # Requer: podman com a imagem (image/build.sh), build/boot (image/boot/build-boot.sh), e2fsprogs, root.
 # Nada é gravado em disco físico aqui. Rollback: apagar build/sd.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TAG="${TAG:-localhost/rhos:b}"
-TAMANHO="${TAMANHO:-16G}"
+# 6G: o conteúdo tem ~3,3 GB; o resto do ext4 seria gravado como zeros no cartão (a gravação a ~10 MB/s
+# levava ~30 min com 16G). O rhos-crescer ocupa a partição inteira no 1º boot.
+TAMANHO="${TAMANHO:-6G}"
 OUT="$ROOT/build/sd"
 die() { echo "sd: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "precisa de root (sudo)"
