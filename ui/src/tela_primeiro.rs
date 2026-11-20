@@ -456,7 +456,7 @@ impl Tela {
             } else if agora && pr.falhou() {
                 "parou"
             } else if agora {
-                "baixando"
+                "instalando"
             } else {
                 "na fila"
             };
