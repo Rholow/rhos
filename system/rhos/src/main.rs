@@ -13,30 +13,41 @@
 //!   rhos cage                     (= rhos-cage)             abre o cage com a sessão (2 quedas → software)
 //!   rhos sessao                   (= rhos-sessao)           dentro do cage: gira o painel e abre a rhos-ui
 //!   rhos crescer                  (= rhos-crescer)          1º boot: a raiz ocupa o cartão inteiro
+//!   rhos steam-abrir [opções]     (= rhos-steam-abrir)      abre o cliente Steam ARM64 (reabre no código 42)
+//!   rhos coleta [áreas]           (= rhos-collect-logs)     coleta de diagnóstico, só leitura
+//!   rhos coleta-cartao            (= rhos-coleta-cartao)    coleta direto em rhos/logs na FAT do cartão
+//!   rhos oc-validar cpu|gpu|emc   (= rhos-oc-validar)       validação de OC seguro degrau por degrau (ADR 0003)
 //!   rhos relogio boot|salvar|status                         hora pelo RTC + diferença salva (sem gravar no RTC)
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
 mod android;
+mod coleta;
 mod io;
 mod memoria;
+mod oc;
 mod plataforma;
 mod power;
-mod proton;
-mod steam_cliente;
-mod waydroid_imagem;
 mod pre;
 mod preparar;
+mod proton;
 mod relogio;
 mod sessao;
+mod steam_abrir;
+mod steam_cliente;
+mod waydroid_imagem;
 mod wifi;
 
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().collect();
-    let nome = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("rhos").to_string();
+    let nome = std::path::Path::new(&args[0])
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("rhos")
+        .to_string();
     // chamado por link: o nome é o subcomando
     let sub = match nome.as_str() {
         "rhos-plataforma" => "plataforma".to_string(),
@@ -50,6 +61,10 @@ fn main() -> ExitCode {
         "rhos-cage" => "cage".to_string(),
         "rhos-sessao" => "sessao".to_string(),
         "rhos-crescer" => "crescer".to_string(),
+        "rhos-steam-abrir" => "steam-abrir".to_string(),
+        "rhos-collect-logs" => "coleta".to_string(),
+        "rhos-coleta-cartao" => "coleta-cartao".to_string(),
+        "rhos-oc-validar" => "oc-validar".to_string(),
         _ if args.len() > 1 => args.remove(1),
         _ => String::new(),
     };
@@ -69,8 +84,12 @@ fn main() -> ExitCode {
         "sessao" => sessao::sessao(&resto),
         "crescer" => sessao::crescer(&resto),
         "relogio" => relogio::rodar(&resto),
+        "steam-abrir" => steam_abrir::rodar(&resto),
+        "coleta" => coleta::rodar(&resto),
+        "coleta-cartao" => coleta::cartao(&resto),
+        "oc-validar" => oc::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status | rhos steam-abrir | rhos coleta [áreas] | rhos coleta-cartao | rhos oc-validar cpu|gpu|emc");
             return ExitCode::from(2);
         }
     };

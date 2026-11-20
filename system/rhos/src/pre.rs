@@ -35,7 +35,10 @@ mod testes {
 
     #[test]
     fn so_nomes_simples() {
-        assert_eq!(nome_da_url("https://github.com/a/b/v1/p.tar.zst"), "p.tar.zst");
+        assert_eq!(
+            nome_da_url("https://github.com/a/b/v1/p.tar.zst"),
+            "p.tar.zst"
+        );
         assert!(arquivo("steam", "../etc/passwd").is_none());
         assert!(arquivo("steam", "a/b").is_none());
         assert!(arquivo("steam", "").is_none());

@@ -53,16 +53,17 @@ inst() { install -D -m "$1" "$2" "$R$3"; }   # modo origem destino
 # que o script (docs/rust/plano.md); os scripts continuam no repositório como referência e rollback
 # (RHOS_SCRIPTS=1 volta a instalá-los).
 RUST_NOMES="rhos-memory rhos-power rhos-plataforma rhos-io-escalonador rhos-waydroid-gpu rhos-waydroid-imagem
-            rhos-proton-camadas rhos-steam-cliente rhos-cage rhos-sessao rhos-crescer"
+            rhos-proton-camadas rhos-steam-cliente rhos-cage rhos-sessao rhos-crescer
+            rhos-steam-abrir rhos-collect-logs rhos-coleta-cartao rhos-oc-validar"
 if [ "${RHOS_SCRIPTS:-0}" = 1 ]; then
   for s in system/memory/rhos-memory system/power/rhos-power system/platform/rhos-plataforma \
            system/perf/rhos-io-escalonador android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem \
            services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente; do
     inst 755 "$ROOT/$s" "/usr/libexec/rhos/$(basename "$s")"
   done
+  inst 755 "$ROOT/services/steam-runtime/rhos-steam-abrir" /usr/libexec/rhos/rhos-steam-abrir
+  inst 755 "$ROOT/tools/collect-logs.sh" /usr/libexec/rhos/rhos-collect-logs
 fi
-inst 755 "$ROOT/services/steam-runtime/rhos-steam-abrir" /usr/libexec/rhos/rhos-steam-abrir
-inst 755 "$ROOT/tools/collect-logs.sh" /usr/libexec/rhos/rhos-collect-logs   # coleta automática (rhos-coleta.timer)
 inst 644 "$ROOT/services/steam-runtime/cliente-steam-1776387948.lista" /usr/share/rhos/cliente-steam-1776387948.lista
 inst 644 "$ROOT/services/steam-runtime/rhos-steam.env" /usr/share/rhos/rhos-steam.env
 inst 644 "$ROOT/system/video/mpv.conf" /usr/share/rhos/mpv/mpv.conf

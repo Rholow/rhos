@@ -2,7 +2,7 @@
 # Testa tools/oc-validate.sh com /sys falso e estresse simulado.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-V="$ROOT/tools/oc-validate.sh"
+V="${RHOS_BIN_OC:-$ROOT/tools/oc-validate.sh}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run" RHOS_POLL=0.1 DURACAO=2
 fail=0

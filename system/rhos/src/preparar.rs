@@ -27,7 +27,11 @@ fn etapas() -> Vec<Etapa> {
         return e
             .split(';')
             .filter_map(|p| p.split_once('='))
-            .map(|(n, c)| Etapa { nome: n.into(), titulo: n.into(), cmd: c.split_whitespace().map(String::from).collect() })
+            .map(|(n, c)| Etapa {
+                nome: n.into(),
+                titulo: n.into(),
+                cmd: c.split_whitespace().map(String::from).collect(),
+            })
             .collect();
     }
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -37,14 +41,33 @@ fn etapas() -> Vec<Etapa> {
             nome: "steam-cliente".into(),
             titulo: "Instalando a Steam".into(),
             // na pasta do usuário da sessão (o cliente roda como ele)
-            cmd: s(&["runuser", "-u", "rhos", "--", &format!("{LIBEXEC}/rhos-steam-cliente"), "instalar"]),
+            cmd: s(&[
+                "runuser",
+                "-u",
+                "rhos",
+                "--",
+                &format!("{LIBEXEC}/rhos-steam-cliente"),
+                "instalar",
+            ]),
         },
         Etapa {
             nome: "proton".into(),
             titulo: "Instalando o Proton (jogos de Windows)".into(),
-            cmd: s(&["runuser", "-u", "rhos", "--", &format!("{LIBEXEC}/rhos-proton-camadas"), "baixar-proton-a57", compat]),
+            cmd: s(&[
+                "runuser",
+                "-u",
+                "rhos",
+                "--",
+                &format!("{LIBEXEC}/rhos-proton-camadas"),
+                "baixar-proton-a57",
+                compat,
+            ]),
         },
-        Etapa { nome: "camadas".into(), titulo: "Instalando as camadas de DirectX".into(), cmd: s(&[&format!("{LIBEXEC}/rhos-proton-camadas"), "baixar"]) },
+        Etapa {
+            nome: "camadas".into(),
+            titulo: "Instalando as camadas de DirectX".into(),
+            cmd: s(&[&format!("{LIBEXEC}/rhos-proton-camadas"), "baixar"]),
+        },
         Etapa {
             nome: "android".into(),
             titulo: "Preparando o Android".into(),
@@ -54,7 +77,9 @@ fn etapas() -> Vec<Etapa> {
 }
 
 fn dir_marcas() -> PathBuf {
-    PathBuf::from(std::env::var("RHOS_PREPARO_DIR").unwrap_or_else(|_| "/var/lib/rhos/preparado".into()))
+    PathBuf::from(
+        std::env::var("RHOS_PREPARO_DIR").unwrap_or_else(|_| "/var/lib/rhos/preparado".into()),
+    )
 }
 
 fn arquivo_status() -> PathBuf {
@@ -85,11 +110,18 @@ pub fn rodar(_args: &[String]) -> Result<(), String> {
         }
         status(&format!("{} ({}/{total})", e.titulo, i + 1));
         eprintln!("rhos-preparar: {}: {}", e.nome, e.cmd.join(" "));
-        let ok = Command::new(&e.cmd[0]).args(&e.cmd[1..]).status().map(|s| s.success()).unwrap_or(false);
+        let ok = Command::new(&e.cmd[0])
+            .args(&e.cmd[1..])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
         if ok {
             let _ = fs::write(&marca, "");
         } else {
-            eprintln!("rhos-preparar: {} falhou (sem rede?); tento de novo depois", e.nome);
+            eprintln!(
+                "rhos-preparar: {} falhou (sem rede?); tento de novo depois",
+                e.nome
+            );
             falhou.push(e.nome.clone());
         }
     }
@@ -99,7 +131,10 @@ pub fn rodar(_args: &[String]) -> Result<(), String> {
         eprintln!("rhos-preparar: tudo pronto");
         Ok(())
     } else {
-        status(&format!("Sem internet para terminar: {} (tenta de novo sozinho)", falhou.join(", ")));
+        status(&format!(
+            "Sem internet para terminar: {} (tenta de novo sozinho)",
+            falhou.join(", ")
+        ));
         Err(format!("faltou: {}", falhou.join(", ")))
     }
 }
@@ -121,13 +156,22 @@ mod testes {
         std::env::set_var("RHOS_RUN", d.join("run"));
         std::env::set_var("RHOS_PREPARO_ETAPAS", "a=true;b=false;c=true");
         assert!(rodar(&[]).is_err(), "b falhou");
-        assert!(d.join("marcas/a").exists() && d.join("marcas/c").exists() && !d.join("marcas/b").exists());
-        assert!(fs::read_to_string(d.join("run/preparo")).unwrap().contains("b"));
+        assert!(
+            d.join("marcas/a").exists()
+                && d.join("marcas/c").exists()
+                && !d.join("marcas/b").exists()
+        );
+        assert!(fs::read_to_string(d.join("run/preparo"))
+            .unwrap()
+            .contains("b"));
         // b passa a funcionar: só ela roda (a e c já estão marcadas)
         std::env::set_var("RHOS_PREPARO_ETAPAS", "a=false;b=true;c=false");
         assert!(rodar(&[]).is_ok());
         assert!(!d.join("run/preparo").exists(), "tudo pronto: o aviso some");
-        assert!(d.join("marcas/tudo").exists(), "marca final para o serviço não rodar mais");
+        assert!(
+            d.join("marcas/tudo").exists(),
+            "marca final para o serviço não rodar mais"
+        );
         fs::remove_dir_all(&d).unwrap();
         std::env::remove_var("RHOS_PREPARO_ETAPAS");
     }

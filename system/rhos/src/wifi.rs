@@ -20,7 +20,10 @@ pub struct Rede {
 
 fn sem_aspas(v: &str) -> String {
     let v = v.trim();
-    v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(v).to_string()
+    v.strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(v)
+        .to_string()
 }
 
 /// Lê os dois formatos. Redes sem SSID ou com senha WPA fora de 8..=63 caracteres são ignoradas.
@@ -28,18 +31,27 @@ pub fn ler(txt: &str) -> Vec<Rede> {
     let mut redes = Vec::new();
     let mut atual: Option<(String, Option<String>, bool)> = None; // (ssid, psk, aberta)
     let mut simples: Option<String> = None;
-    for l in txt.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for l in txt
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         if l.starts_with("network={") || l == "network={" {
             atual = Some((String::new(), None, false));
             continue;
         }
         if l == "}" {
             if let Some((s, p, aberta)) = atual.take() {
-                redes.push(Rede { ssid: s, senha: if aberta { None } else { p } });
+                redes.push(Rede {
+                    ssid: s,
+                    senha: if aberta { None } else { p },
+                });
             }
             continue;
         }
-        let Some((k, v)) = l.split_once('=') else { continue };
+        let Some((k, v)) = l.split_once('=') else {
+            continue;
+        };
         let (k, v) = (k.trim(), sem_aspas(v));
         if let Some(a) = atual.as_mut() {
             match k {
@@ -52,13 +64,19 @@ pub fn ler(txt: &str) -> Vec<Rede> {
             match k {
                 "SSID" => {
                     if let Some(s) = simples.take() {
-                        redes.push(Rede { ssid: s, senha: None });
+                        redes.push(Rede {
+                            ssid: s,
+                            senha: None,
+                        });
                     }
                     simples = Some(v);
                 }
                 "SENHA" => {
                     if let Some(s) = simples.take() {
-                        redes.push(Rede { ssid: s, senha: Some(v).filter(|x| !x.is_empty()) });
+                        redes.push(Rede {
+                            ssid: s,
+                            senha: Some(v).filter(|x| !x.is_empty()),
+                        });
                     }
                 }
                 _ => {}
@@ -66,9 +84,16 @@ pub fn ler(txt: &str) -> Vec<Rede> {
         }
     }
     if let Some(s) = simples {
-        redes.push(Rede { ssid: s, senha: None });
+        redes.push(Rede {
+            ssid: s,
+            senha: None,
+        });
     }
-    redes.retain(|r| !r.ssid.is_empty() && r.ssid.len() <= 32 && r.senha.as_ref().is_none_or(|p| (8..=63).contains(&p.len())));
+    redes.retain(|r| {
+        !r.ssid.is_empty()
+            && r.ssid.len() <= 32
+            && r.senha.as_ref().is_none_or(|p| (8..=63).contains(&p.len()))
+    });
     redes
 }
 
@@ -80,7 +105,12 @@ fn importar(redes: &[Rede]) -> usize {
     let existentes = Command::new(nmcli())
         .args(["-t", "-f", "NAME", "connection", "show"])
         .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect::<Vec<_>>())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
         .unwrap_or_default();
     let mut ok = 0;
     for r in redes {
@@ -89,12 +119,27 @@ fn importar(redes: &[Rede]) -> usize {
             ok += 1;
             continue;
         }
-        let mut a: Vec<String> = ["connection", "add", "type", "wifi", "con-name", &r.ssid, "ssid", &r.ssid, "connection.autoconnect", "yes"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let mut a: Vec<String> = [
+            "connection",
+            "add",
+            "type",
+            "wifi",
+            "con-name",
+            &r.ssid,
+            "ssid",
+            &r.ssid,
+            "connection.autoconnect",
+            "yes",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         if let Some(p) = &r.senha {
-            a.extend(["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", p].iter().map(|s| s.to_string()));
+            a.extend(
+                ["wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", p]
+                    .iter()
+                    .map(|s| s.to_string()),
+            );
         }
         match Command::new(nmcli()).args(&a).status() {
             Ok(s) if s.success() => {
@@ -109,10 +154,15 @@ fn importar(redes: &[Rede]) -> usize {
 
 /// Lê e importa; só apaga o arquivo se todas as redes entraram (senão, tenta de novo no próximo boot).
 fn processar(arquivo: &Path) -> Result<(), String> {
-    let Ok(txt) = fs::read_to_string(arquivo) else { return Ok(()) };
+    let Ok(txt) = fs::read_to_string(arquivo) else {
+        return Ok(());
+    };
     let redes = ler(&txt);
     if redes.is_empty() {
-        eprintln!("rhos-wifi: {} sem rede válida (formato: SSID=... e SENHA=...)", arquivo.display());
+        eprintln!(
+            "rhos-wifi: {} sem rede válida (formato: SSID=... e SENHA=...)",
+            arquivo.display()
+        );
         return Ok(());
     }
     if importar(&redes) == redes.len() {
@@ -120,7 +170,10 @@ fn processar(arquivo: &Path) -> Result<(), String> {
         // desligado à força e o .nmconnection ficou com 0 bytes (a senha se perdeu nos dois lugares)
         let _ = Command::new("sync").status();
         fs::remove_file(arquivo).map_err(|e| format!("não apaguei {}: {e}", arquivo.display()))?;
-        eprintln!("rhos-wifi: {} apagado (a senha não fica no cartão)", arquivo.display());
+        eprintln!(
+            "rhos-wifi: {} apagado (a senha não fica no cartão)",
+            arquivo.display()
+        );
     }
     Ok(())
 }
@@ -159,19 +212,43 @@ mod testes {
         let t = "ctrl_interface=/run/wpa_supplicant\nnetwork={\n  ssid=\"Casa 5G\"\n  psk=\"segredo123\"\n}\nnetwork={\n ssid=\"Cafe\"\n key_mgmt=NONE\n}\n";
         assert_eq!(
             ler(t),
-            vec![Rede { ssid: "Casa 5G".into(), senha: Some("segredo123".into()) }, Rede { ssid: "Cafe".into(), senha: None }]
+            vec![
+                Rede {
+                    ssid: "Casa 5G".into(),
+                    senha: Some("segredo123".into())
+                },
+                Rede {
+                    ssid: "Cafe".into(),
+                    senha: None
+                }
+            ]
         );
     }
 
     #[test]
     fn formato_simples() {
         let t = "# minha rede\nSSID=Casa\nSENHA=segredo123\nSSID=Aberta\n";
-        assert_eq!(ler(t), vec![Rede { ssid: "Casa".into(), senha: Some("segredo123".into()) }, Rede { ssid: "Aberta".into(), senha: None }]);
+        assert_eq!(
+            ler(t),
+            vec![
+                Rede {
+                    ssid: "Casa".into(),
+                    senha: Some("segredo123".into())
+                },
+                Rede {
+                    ssid: "Aberta".into(),
+                    senha: None
+                }
+            ]
+        );
     }
 
     #[test]
     fn senha_wpa_invalida_e_ssid_vazio_sao_ignorados() {
-        assert!(ler("SSID=Casa\nSENHA=curta\n").is_empty(), "WPA exige 8 a 63 caracteres");
+        assert!(
+            ler("SSID=Casa\nSENHA=curta\n").is_empty(),
+            "WPA exige 8 a 63 caracteres"
+        );
         assert!(ler("network={\npsk=\"segredo123\"\n}\n").is_empty());
     }
 
@@ -181,7 +258,11 @@ mod testes {
         fs::create_dir_all(&d).unwrap();
         let log = d.join("chamadas");
         let nm = d.join("nmcli");
-        fs::write(&nm, format!("#!/bin/sh\necho \"$*\" >> {}\n", log.display())).unwrap();
+        fs::write(
+            &nm,
+            format!("#!/bin/sh\necho \"$*\" >> {}\n", log.display()),
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&nm, fs::Permissions::from_mode(0o755)).unwrap();
         std::env::set_var("RHOS_NMCLI", &nm);

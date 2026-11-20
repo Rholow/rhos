@@ -79,8 +79,17 @@ fn conf_get(arquivo: &Path, chave: &str, sysfs: &str) -> Option<String> {
     let v = txt
         .lines()
         .rev()
-        .filter_map(|l| l.trim_start().strip_prefix(chave).and_then(|r| r.strip_prefix('=')))
-        .map(|r| r.split(|c: char| c.is_whitespace() || c == '#').next().unwrap_or("").to_string())
+        .filter_map(|l| {
+            l.trim_start()
+                .strip_prefix(chave)
+                .and_then(|r| r.strip_prefix('='))
+        })
+        .map(|r| {
+            r.split(|c: char| c.is_whitespace() || c == '#')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
         .find(|v| !v.is_empty())?;
     if chave.ends_with("_FILE") {
         v.starts_with("/sys/").then(|| format!("{sysfs}{v}"))
@@ -93,7 +102,12 @@ fn conf_get(arquivo: &Path, chave: &str, sysfs: &str) -> Option<String> {
 pub fn snap_down(tabela: Option<&Path>, alvo: u64) -> u64 {
     tabela
         .and_then(|t| fs::read_to_string(t).ok())
-        .and_then(|s| s.split_whitespace().filter_map(|x| x.parse::<u64>().ok()).filter(|&f| f <= alvo).max())
+        .and_then(|s| {
+            s.split_whitespace()
+                .filter_map(|x| x.parse::<u64>().ok())
+                .filter(|&f| f <= alvo)
+                .max()
+        })
         .unwrap_or(alvo)
 }
 
@@ -102,16 +116,30 @@ fn clamp(v: u64, piso: u64, teto: u64) -> u64 {
 }
 
 fn agora() -> u64 {
-    std::env::var("RHOS_NOW").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-    })
+    std::env::var("RHOS_NOW")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        })
 }
 
 fn data_iso() -> String {
     let t = unsafe { libc::time(std::ptr::null_mut()) };
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&t, &mut tm) };
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
 }
 
 impl Power {
@@ -120,7 +148,11 @@ impl Power {
         let sys = PathBuf::from(format!("{sysfs}/sys"));
         let etc = PathBuf::from(std::env::var("RHOS_ETC").unwrap_or_else(|_| "/etc/rhos".into()));
         let conf = etc.join("power.conf");
-        let n = |k: &str, d: u64| conf_get(&conf, k, &sysfs).and_then(|v| v.parse().ok()).unwrap_or(d);
+        let n = |k: &str, d: u64| {
+            conf_get(&conf, k, &sysfs)
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(d)
+        };
         let mut emc_cap = conf_get(&conf, "EMC_CAP_FILE", &sysfs).map(PathBuf::from);
         let mut emc_tab = conf_get(&conf, "EMC_TABLE_FILE", &sysfs).map(PathBuf::from);
         // linux-nx: o tegra210-emc já oferece teto (max_rate) e tabela (available_rates), em Hz
@@ -136,7 +168,9 @@ impl Power {
             bateria_baixa: n("BATERIA_BAIXA", 20),
             sysfs,
             sys,
-            state: PathBuf::from(std::env::var("RHOS_STATE_DIR").unwrap_or_else(|_| "/var/lib/rhos".into())),
+            state: PathBuf::from(
+                std::env::var("RHOS_STATE_DIR").unwrap_or_else(|_| "/var/lib/rhos".into()),
+            ),
             etc,
             run: PathBuf::from(std::env::var("RHOS_RUN").unwrap_or_else(|_| "/run/rhos".into())),
             dry,
@@ -175,7 +209,9 @@ impl Power {
             println!("[dry-run] {} <- {v}", f.display());
             return true;
         }
-        let gravavel = fs::metadata(f).map(|m| !m.permissions().readonly()).unwrap_or(false);
+        let gravavel = fs::metadata(f)
+            .map(|m| !m.permissions().readonly())
+            .unwrap_or(false);
         if !gravavel || fs::write(f, format!("{v}\n")).is_err() {
             log(&format!("aviso: não consigo escrever em {}", f.display()));
             return false;
@@ -187,7 +223,12 @@ impl Power {
         let mut v: Vec<PathBuf> = fs::read_dir(self.sys.join("devices/system/cpu"))
             .map(|it| {
                 it.flatten()
-                    .filter(|e| e.file_name().to_str().and_then(|n| n.strip_prefix("cpu")).is_some_and(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit())))
+                    .filter(|e| {
+                        e.file_name()
+                            .to_str()
+                            .and_then(|n| n.strip_prefix("cpu"))
+                            .is_some_and(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_digit()))
+                    })
                     .map(|e| e.path().join("cpufreq"))
                     .filter(|p| p.is_dir())
                     .collect()
@@ -203,9 +244,17 @@ impl Power {
         if d.is_dir() {
             return Some(d);
         }
-        let mut v: Vec<PathBuf> = fs::read_dir(self.sys.join("class/devfreq")).ok()?.flatten().map(|e| e.path()).collect();
+        let mut v: Vec<PathBuf> = fs::read_dir(self.sys.join("class/devfreq"))
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
         v.sort();
-        v.into_iter().find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("gpu")))
+        v.into_iter().find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.contains("gpu"))
+        })
     }
 
     /// 4.9 = classe switch "dp" · linux-nx = conector DRM DP-* (a tela interna é DSI)
@@ -217,7 +266,9 @@ impl Power {
             .map(|it| {
                 it.flatten().any(|e| {
                     let n = e.file_name().to_string_lossy().into_owned();
-                    n.starts_with("card") && n.contains("-DP-") && ler(&e.path().join("status")).as_deref() == Some("connected")
+                    n.starts_with("card")
+                        && n.contains("-DP-")
+                        && ler(&e.path().join("status")).as_deref() == Some("connected")
                 })
             })
             .unwrap_or(false)
@@ -232,13 +283,19 @@ impl Power {
     }
 
     pub fn perfil_atual(&self) -> String {
-        ler(&self.perfil_arq()).filter(|p| PERFIS.contains(&p.as_str())).unwrap_or_else(|| "nintendo".into())
+        ler(&self.perfil_arq())
+            .filter(|p| PERFIS.contains(&p.as_str()))
+            .unwrap_or_else(|| "nintendo".into())
     }
 
     /// Teto validado, sempre entre a fábrica e o teto absoluto.
     fn validado(&self, dom: &str, m: Modo) -> u64 {
         let f = self.validado_arq();
-        let v = |k: &str, d: u64| conf_get(&f, k, &self.sysfs).and_then(|x| x.parse().ok()).unwrap_or(d);
+        let v = |k: &str, d: u64| {
+            conf_get(&f, k, &self.sysfs)
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(d)
+        };
         match (dom, m) {
             ("cpu", Modo::Portatil) => clamp(v("CPU_PORTATIL_KHZ", F_CPU), F_CPU, A_CPU_P),
             ("cpu", Modo::Dock) => clamp(v("CPU_DOCK_KHZ", F_CPU), F_CPU, A_CPU_D),
@@ -255,10 +312,22 @@ impl Power {
     /// Alvos (cpu kHz, gpu Hz, emc Hz) para perfil + modo, já com as travas.
     fn alvos(&self, perfil: &str, m: Modo) -> (u64, u64, u64) {
         let fg = if m == Modo::Dock { F_GPU_D } else { F_GPU_P };
-        let (vc, vg, ve) = (self.validado("cpu", m), self.validado("gpu", m), self.validado("emc", m));
-        let p = if self.trava_ativa() && perfil != "economia" { "nintendo" } else { perfil };
+        let (vc, vg, ve) = (
+            self.validado("cpu", m),
+            self.validado("gpu", m),
+            self.validado("emc", m),
+        );
+        let p = if self.trava_ativa() && perfil != "economia" {
+            "nintendo"
+        } else {
+            perfil
+        };
         match p {
-            "economia" => (E_CPU, if m == Modo::Dock { E_GPU_D } else { E_GPU_P }, F_EMC),
+            "economia" => (
+                E_CPU,
+                if m == Modo::Dock { E_GPU_D } else { E_GPU_P },
+                F_EMC,
+            ),
             "equilibrado" => ((F_CPU + vc) / 2, (fg + vg) / 2, (F_EMC + ve) / 2),
             "desempenho" => (vc, vg, ve),
             _ => (F_CPU, fg, F_EMC),
@@ -266,9 +335,14 @@ impl Power {
     }
 
     fn bateria_dir(&self) -> Option<PathBuf> {
-        let mut v: Vec<PathBuf> = fs::read_dir(self.sys.join("class/power_supply")).ok()?.flatten().map(|e| e.path()).collect();
+        let mut v: Vec<PathBuf> = fs::read_dir(self.sys.join("class/power_supply"))
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
         v.sort();
-        v.into_iter().find(|d| ler(&d.join("type")).as_deref() == Some("Battery"))
+        v.into_iter()
+            .find(|d| ler(&d.join("type")).as_deref() == Some("Battery"))
     }
 
     /// Bateria baixa, no portátil, descarregando.
@@ -276,8 +350,12 @@ impl Power {
         if self.no_dock() {
             return false;
         }
-        let Some(b) = self.bateria_dir() else { return false };
-        let Some(cap) = num(&b.join("capacity")) else { return false };
+        let Some(b) = self.bateria_dir() else {
+            return false;
+        };
+        let Some(cap) = num(&b.join("capacity")) else {
+            return false;
+        };
         ler(&b.join("status")).as_deref() == Some("Discharging") && cap <= self.bateria_baixa
     }
 
@@ -289,7 +367,11 @@ impl Power {
                     .filter(|e| e.file_name().to_string_lossy().starts_with("thermal_zone"))
                     .filter(|e| {
                         let t = ler(&e.path().join("type")).unwrap_or_default();
-                        !["PMIC", "pmic", "fan", "Fan", "battery", "Battery", "charger"].iter().any(|x| t.contains(x))
+                        ![
+                            "PMIC", "pmic", "fan", "Fan", "battery", "Battery", "charger",
+                        ]
+                        .iter()
+                        .any(|x| t.contains(x))
                     })
                     .filter_map(|e| num(&e.path().join("temp")))
                     .max()
@@ -309,16 +391,25 @@ impl Power {
             return;
         }
         use std::io::Write;
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(self.reprovados()) {
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.reprovados())
+        {
             let _ = writeln!(f, "{} travou: {m}", data_iso());
         }
         let _ = fs::remove_file(self.marca());
-        log(&format!("a validação anterior travou; degrau registrado como reprovado em {}", self.reprovados().display()));
+        log(&format!(
+            "a validação anterior travou; degrau registrado como reprovado em {}",
+            self.reprovados().display()
+        ));
     }
 
     /// Aplica o perfil; Ok(false) se alguma escrita falhou (o shell saía com 1).
     pub fn aplicar(&self, perfil: Option<&str>) -> Result<bool, String> {
-        let perfil = perfil.map(str::to_string).unwrap_or_else(|| self.perfil_atual());
+        let perfil = perfil
+            .map(str::to_string)
+            .unwrap_or_else(|| self.perfil_atual());
         if !PERFIS.contains(&perfil.as_str()) {
             return Err(format!("perfil desconhecido: {perfil}"));
         }
@@ -328,7 +419,11 @@ impl Power {
             return Ok(true);
         }
         let m = self.modo();
-        let (cpu_abs, gpu_abs) = if m == Modo::Dock { (A_CPU_D, A_GPU_D) } else { (A_CPU_P, A_GPU_P) };
+        let (cpu_abs, gpu_abs) = if m == Modo::Dock {
+            (A_CPU_D, A_GPU_D)
+        } else {
+            (A_CPU_P, A_GPU_P)
+        };
         let (c, g, e) = self.alvos(&perfil, m);
         // última barreira: nunca acima do teto absoluto
         let (cpu_t, gpu_t, emc_t) = (c.min(cpu_abs), g.min(gpu_abs), e.min(A_EMC));
@@ -367,7 +462,9 @@ impl Power {
                 let f = snap_down(self.emc_tab.as_deref(), emc_t).min(emc_t);
                 ok &= self.escrever(cap, f);
             }
-            _ if emc_t > F_EMC => log("EMC: controle não configurado (EMC_CAP_FILE); RAM fica no padrão do kernel"),
+            _ if emc_t > F_EMC => {
+                log("EMC: controle não configurado (EMC_CAP_FILE); RAM fica no padrão do kernel")
+            }
             _ => {}
         }
         if !self.dry {
@@ -430,18 +527,53 @@ impl Power {
 
     pub fn status(&self) {
         let m = self.modo();
-        println!("perfil salvo: {} · modo: {} · trava ativa: {}", self.perfil_atual(), m.nome(), if self.trava_ativa() { "sim" } else { "não" });
+        println!(
+            "perfil salvo: {} · modo: {} · trava ativa: {}",
+            self.perfil_atual(),
+            m.nome(),
+            if self.trava_ativa() { "sim" } else { "não" }
+        );
         let vf = self.validado_arq();
-        println!("validação: {}", if vf.exists() { vf.display().to_string() } else { "nenhuma (sem OC)".into() });
-        println!("teto validado ({}): cpu={} kHz gpu={} Hz emc={} Hz", m.nome(), self.validado("cpu", m), self.validado("gpu", m), self.validado("emc", m));
+        println!(
+            "validação: {}",
+            if vf.exists() {
+                vf.display().to_string()
+            } else {
+                "nenhuma (sem OC)".into()
+            }
+        );
+        println!(
+            "teto validado ({}): cpu={} kHz gpu={} Hz emc={} Hz",
+            m.nome(),
+            self.validado("cpu", m),
+            self.validado("gpu", m),
+            self.validado("emc", m)
+        );
         for d in self.cpus() {
-            let n = d.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            println!("{n}: max={} cur={} kHz", ler(&d.join("scaling_max_freq")).unwrap_or_default(), ler(&d.join("scaling_cur_freq")).unwrap_or_default());
+            let n = d
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            println!(
+                "{n}: max={} cur={} kHz",
+                ler(&d.join("scaling_max_freq")).unwrap_or_default(),
+                ler(&d.join("scaling_cur_freq")).unwrap_or_default()
+            );
         }
         if let Some(gd) = self.gpu_dir() {
-            println!("gpu: max={} cur={} Hz", ler(&gd.join("max_freq")).unwrap_or_default(), ler(&gd.join("cur_freq")).unwrap_or_default());
+            println!(
+                "gpu: max={} cur={} Hz",
+                ler(&gd.join("max_freq")).unwrap_or_default(),
+                ler(&gd.join("cur_freq")).unwrap_or_default()
+            );
         }
-        println!("temperatura máx. do SoC: {} m°C (corte {}, volta {})", self.temp_max(), self.temp_corte, self.temp_volta);
+        println!(
+            "temperatura máx. do SoC: {} m°C (corte {}, volta {})",
+            self.temp_max(),
+            self.temp_corte,
+            self.temp_volta
+        );
         if let Some(oc) = ler(&self.sys.join("kernel/tegra_cpufreq/overclock")) {
             println!("modo overclock do kernel: {oc} (deve ser 0)");
         }
@@ -475,7 +607,10 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
             }
             std::thread::sleep(std::time::Duration::from_secs(2));
         },
-        _ => Err("uso: rhos power [--dry-run] status | apply [perfil] | set <perfil> | guard [--once]".into()),
+        _ => Err(
+            "uso: rhos power [--dry-run] status | apply [perfil] | set <perfil> | guard [--once]"
+                .into(),
+        ),
     };
     match r {
         Ok(true) => Ok(()),
@@ -510,9 +645,19 @@ mod testes {
         let f = d.join("c");
         fs::write(&f, "CPU_DOCK_KHZ=$(reboot)\nGPU_DOCK_HZ=768000000 # nota\nEMC_CAP_FILE=/etc/passwd\nEMC_TABLE_FILE=/sys/x\n").unwrap();
         assert_eq!(conf_get(&f, "CPU_DOCK_KHZ", ""), None);
-        assert_eq!(conf_get(&f, "GPU_DOCK_HZ", "").as_deref(), Some("768000000"));
-        assert_eq!(conf_get(&f, "EMC_CAP_FILE", ""), None, "fora do /sys: recusado");
-        assert_eq!(conf_get(&f, "EMC_TABLE_FILE", "/t").as_deref(), Some("/t/sys/x"));
+        assert_eq!(
+            conf_get(&f, "GPU_DOCK_HZ", "").as_deref(),
+            Some("768000000")
+        );
+        assert_eq!(
+            conf_get(&f, "EMC_CAP_FILE", ""),
+            None,
+            "fora do /sys: recusado"
+        );
+        assert_eq!(
+            conf_get(&f, "EMC_TABLE_FILE", "/t").as_deref(),
+            Some("/t/sys/x")
+        );
         fs::remove_dir_all(&d).unwrap();
     }
 

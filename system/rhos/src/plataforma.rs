@@ -14,13 +14,26 @@ use std::time::{Duration, Instant};
 fn driver_de(p: &Path, no: &str) -> String {
     fs::read_to_string(p.join(format!("sys/class/drm/{no}/device/uevent")))
         .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("DRIVER=").map(str::to_string)))
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("DRIVER=").map(str::to_string))
+        })
         .unwrap_or_default()
 }
 
 pub fn trilha(p: &Path) -> &'static str {
-    let nos = fs::read_dir(p.join("dev/dri")).map(|it| it.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>()).unwrap_or_default();
-    if nos.iter().filter(|n| n.starts_with("renderD")).any(|n| driver_de(p, n) == "nouveau") {
+    let nos = fs::read_dir(p.join("dev/dri"))
+        .map(|it| {
+            it.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if nos
+        .iter()
+        .filter(|n| n.starts_with("renderD"))
+        .any(|n| driver_de(p, n) == "nouveau")
+    {
         "B"
     } else if p.join("dev/nvhost-ctrl-gpu").exists() || p.join("sys/devices/gpu.0").is_dir() {
         "A"
@@ -34,14 +47,18 @@ pub fn trilha(p: &Path) -> &'static str {
 pub fn melhor_vulkan(saida: &str) -> Option<(String, String)> {
     let mut gpus: Vec<(u32, u32, String, bool)> = Vec::new(); // (maior, menor, driver, é CPU)
     let mut atual: Option<(u32, u32, String, bool)> = None;
-    let fechar = |a: &mut Option<(u32, u32, String, bool)>, g: &mut Vec<(u32, u32, String, bool)>| {
+    let fechar = |a: &mut Option<(u32, u32, String, bool)>,
+                  g: &mut Vec<(u32, u32, String, bool)>| {
         if let Some(x) = a.take() {
             g.push(x);
         }
     };
     for l in saida.lines() {
         let t = l.trim();
-        if t.starts_with("GPU") && t.ends_with(':') && t[3..t.len() - 1].chars().all(|c| c.is_ascii_digit()) {
+        if t.starts_with("GPU")
+            && t.ends_with(':')
+            && t[3..t.len() - 1].chars().all(|c| c.is_ascii_digit())
+        {
             fechar(&mut atual, &mut gpus);
             atual = Some((0, 0, String::new(), false));
             continue;
@@ -49,7 +66,11 @@ pub fn melhor_vulkan(saida: &str) -> Option<(String, String)> {
         let Some(a) = atual.as_mut() else { continue };
         if let Some(v) = t.strip_prefix("apiVersion") {
             // a última sequência a.b.c da linha (no formato antigo ela vem entre parênteses)
-            if let Some(ver) = v.split(|c: char| !(c.is_ascii_digit() || c == '.')).rev().find(|s| s.matches('.').count() == 2) {
+            if let Some(ver) = v
+                .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .rev()
+                .find(|s| s.matches('.').count() == 2)
+            {
                 let mut it = ver.split('.');
                 a.0 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
                 a.1 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
@@ -61,7 +82,10 @@ pub fn melhor_vulkan(saida: &str) -> Option<(String, String)> {
         }
     }
     fechar(&mut atual, &mut gpus);
-    gpus.into_iter().filter(|g| !g.3 && (g.0, g.1) > (0, 0)).max_by_key(|g| (g.0, g.1)).map(|g| (format!("{}.{}", g.0, g.1), g.2))
+    gpus.into_iter()
+        .filter(|g| !g.3 && (g.0, g.1) > (0, 0))
+        .max_by_key(|g| (g.0, g.1))
+        .map(|g| (format!("{}.{}", g.0, g.1), g.2))
 }
 
 /// vulkaninfo --summary com o NVK liberado e limite de 20 s (o boot não pode travar aqui).
@@ -86,7 +110,9 @@ fn rodar_vulkaninfo() -> Option<String> {
                 filho.stdout.take()?.read_to_string(&mut s).ok()?;
                 return Some(s);
             }
-            Ok(None) if inicio.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) if inicio.elapsed() < Duration::from_secs(20) => {
+                std::thread::sleep(Duration::from_millis(50))
+            }
             _ => {
                 let _ = filho.kill();
                 return None;
@@ -119,7 +145,10 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     let tmp = run.join("plataforma.toml.tmp");
     fs::write(&tmp, format!("{c}\n")).map_err(|e| e.to_string())?;
     fs::rename(&tmp, run.join("plataforma.toml")).map_err(|e| e.to_string())?;
-    eprintln!("rhos-plataforma: {}", c.lines().skip(1).collect::<Vec<_>>().join(" "));
+    eprintln!(
+        "rhos-plataforma: {}",
+        c.lines().skip(1).collect::<Vec<_>>().join(" ")
+    );
     Ok(())
 }
 

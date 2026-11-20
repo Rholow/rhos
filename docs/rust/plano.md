@@ -54,7 +54,12 @@ antigos (links), e cada um passa nos MESMOS casos do teste do script:
 | novo | preparo da 1ª vez | `rhos preparar` | 2 testes | |
 | 9 | rhos-cage, rhos-sessao, rhos-crescer | `rhos cage`, `rhos sessao`, `rhos crescer` | 33/33 (`test-rhos-sessao.sh`, novo) | o `crescer` achou o `/sysroot` só leitura do ostree (EROFS no resize2fs): corrigido nos dois |
 
-Falta: trocar os scripts pelos links na imagem depois da conferência no aparelho (critério abaixo), itens 10-12.
+**20/11/2026 (2º boot no Switch):** a pedido do dono ("tudo já pronto e otimizado em Rust"), a imagem passou a
+usar o `rhos` no lugar dos scripts (links com os nomes antigos, `image/build.sh`); os scripts ficam no repositório
+como referência e rollback (`RHOS_SCRIPTS=1`). Também novos: `rhos relogio` (hora pelo RTC + diferença, sem gravar
+no RTC do Horizon) e os arquivos do 1º boot dentro da imagem (`/usr/share/rhos/pre`, `image/pre.sh`).
+
+Falta: conferir no aparelho (coleta) cada componente trocado, itens 10-12, `rhos-steam-abrir` (sh).
 
 ## Steam opção B (item 11)
 

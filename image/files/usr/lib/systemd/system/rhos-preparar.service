@@ -2,7 +2,8 @@
 Description=RhOS: instala Steam, Proton e Android na 1ª vez (já vêm na imagem; conferidos por hash)
 # tudo vem dentro da imagem (/usr/share/rhos/pre, image/pre.sh): não espera a rede. Se algum arquivo faltar
 # ou não conferir, a etapa baixa da internet e, sem rede, tenta de novo pelo Restart.
-After=rhos-wifi-cartao.service
+# depois de a raiz ocupar o cartão inteiro (rhos-crescer): a extração precisa de uns 3 GB livres
+After=rhos-wifi-cartao.service rhos-crescer.service
 # tudo feito (marca gravada só quando TODAS as etapas passaram): não roda mais
 ConditionPathExists=!/var/lib/rhos/preparado/tudo
 

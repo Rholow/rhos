@@ -32,7 +32,11 @@ const GE: (&str, &str) = (
 );
 const EXT: &[u8] = b"VK_EXT_external_memory_host";
 const EXT_OFF: &[u8] = b"VK_EXT_external_memory_Xost"; // mesmo tamanho: a extensão some da lista
-const WIN32U: [&str; 3] = ["lib/wine/i386-unix/win32u.so", "lib/wine/x86_64-unix/win32u.so", "lib/wine/aarch64-unix/win32u.so"];
+const WIN32U: [&str; 3] = [
+    "lib/wine/i386-unix/win32u.so",
+    "lib/wine/x86_64-unix/win32u.so",
+    "lib/wine/aarch64-unix/win32u.so",
+];
 
 fn log(m: &str) {
     eprintln!("rhos-proton-camadas: {m}");
@@ -58,7 +62,11 @@ fn hash(p: &Path, longo: bool) -> std::io::Result<String> {
             h256.update(&buf[..n]);
         }
     }
-    let b: Vec<u8> = if longo { h512.finalize().to_vec() } else { h256.finalize().to_vec() };
+    let b: Vec<u8> = if longo {
+        h512.finalize().to_vec()
+    } else {
+        h256.finalize().to_vec()
+    };
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
@@ -71,12 +79,24 @@ fn baixar_um(url: &str, sha: &str, destino: &Path) -> Result<PathBuf, String> {
     };
     if let Some(p) = crate::pre::arquivo("proton", crate::pre::nome_da_url(url)) {
         if hash(&p, longo).ok().as_deref() == Some(sha) {
-            log(&format!("{} já veio na imagem", crate::pre::nome_da_url(url)));
+            log(&format!(
+                "{} já veio na imagem",
+                crate::pre::nome_da_url(url)
+            ));
             return Ok(p);
         }
-        log(&format!("{} da imagem não confere; baixando", crate::pre::nome_da_url(url)));
+        log(&format!(
+            "{} da imagem não confere; baixando",
+            crate::pre::nome_da_url(url)
+        ));
     }
-    let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--retry", "3", "-o"]).arg(destino).arg(url).status().map(|s| s.success()).unwrap_or(false);
+    let ok = Command::new("curl")
+        .args(["-fsSL", "--proto", "=https", "--retry", "3", "-o"])
+        .arg(destino)
+        .arg(url)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
     if !ok {
         let _ = fs::remove_file(destino);
         return Err(format!("falha ao baixar {url}"));
@@ -101,13 +121,23 @@ fn pre(dir: &Path) -> Result<(), String> {
         let veio = baixar_um(url, sha, &tmp)?;
         fs::rename(&veio, &alvo).map_err(|e| e.to_string())?;
     }
-    log(&format!("Proton A57, VKD3D e DXVK-Sarek conferidos em {}", dir.display()));
+    log(&format!(
+        "Proton A57, VKD3D e DXVK-Sarek conferidos em {}",
+        dir.display()
+    ));
     Ok(())
 }
 
 fn tar(args: &[&str], arq: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    let ok = Command::new("tar").args(args).arg(arq).arg("-C").arg(dest).status().map(|s| s.success()).unwrap_or(false);
+    let ok = Command::new("tar")
+        .args(args)
+        .arg(arq)
+        .arg("-C")
+        .arg(dest)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
     if ok {
         Ok(())
     } else {
@@ -132,7 +162,10 @@ fn baixar() -> Result<(), String> {
         let _ = fs::remove_dir_all(&s);
         tar(&["--zstd", "-x", "--strip-components=1", "-f"], &vk, &v)?;
         tar(&["-xz", "--strip-components=1", "-f"], &sk, &s)?;
-        log(&format!("camadas em {} (VKD3D 2.3.1, DXVK-Sarek 1.14.1)", c.display()));
+        log(&format!(
+            "camadas em {} (VKD3D 2.3.1, DXVK-Sarek 1.14.1)",
+            c.display()
+        ));
         Ok(())
     })();
     let _ = fs::remove_dir_all(&t);
@@ -140,19 +173,38 @@ fn baixar() -> Result<(), String> {
 }
 
 fn destino_padrao(a: Option<&String>) -> PathBuf {
-    a.map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".into())).join(".local/share/Steam/compatibilitytools.d"))
+    a.map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".into()))
+            .join(".local/share/Steam/compatibilitytools.d")
+    })
 }
 
-fn baixar_proton(dest: &Path, (url, sha): (&str, &str), nome: &str, pasta_unica: Option<&str>) -> Result<(), String> {
+fn baixar_proton(
+    dest: &Path,
+    (url, sha): (&str, &str),
+    nome: &str,
+    pasta_unica: Option<&str>,
+) -> Result<(), String> {
     let t = temp()?;
-    let arq = t.join(if url.ends_with(".zst") { "p.tar.zst" } else { "p.tar.gz" });
+    let arq = t.join(if url.ends_with(".zst") {
+        "p.tar.zst"
+    } else {
+        "p.tar.gz"
+    });
     let r = (|| {
         let arq = baixar_um(url, sha, &arq)?;
         let zst = url.ends_with(".zst");
         if let Some(p) = pasta_unica {
             // tudo do pacote tem de estar dentro da pasta esperada (nada espalhado em compatibilitytools.d)
-            let o = Command::new("tar").args([if zst { "--zstd" } else { "-z" }, "-tf"]).arg(&arq).output().map_err(|e| e.to_string())?;
-            if String::from_utf8_lossy(&o.stdout).lines().any(|l| !l.starts_with(&format!("{p}/"))) {
+            let o = Command::new("tar")
+                .args([if zst { "--zstd" } else { "-z" }, "-tf"])
+                .arg(&arq)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .any(|l| !l.starts_with(&format!("{p}/")))
+            {
                 return Err(format!("o pacote tem arquivos fora de {p}/"));
             }
         }
@@ -169,7 +221,10 @@ fn files_de(p: &Path) -> Result<PathBuf, String> {
     if f.join("lib/wine").is_dir() {
         Ok(f)
     } else {
-        Err(format!("não parece um Proton: {} (falta files/lib/wine)", p.display()))
+        Err(format!(
+            "não parece um Proton: {} (falta files/lib/wine)",
+            p.display()
+        ))
     }
 }
 
@@ -309,14 +364,26 @@ fn aplicar(p: &Path, opts: &[String]) -> Result<(), String> {
         if !s.join("x64").is_dir() {
             return Err("DXVK-Sarek não baixado (rode: rhos-proton-camadas baixar)".into());
         }
-        for (fonte, alvo) in [("x64", "x86_64-windows"), ("x64", "aarch64-windows"), ("x32", "i386-windows")] {
+        for (fonte, alvo) in [
+            ("x64", "x86_64-windows"),
+            ("x64", "aarch64-windows"),
+            ("x32", "i386-windows"),
+        ] {
             if alvo == "aarch64-windows" && !f.join(format!("lib/wine/dxvk/{alvo}")).is_dir() {
                 continue;
             }
-            let mut dlls: Vec<PathBuf> = fs::read_dir(s.join(fonte)).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "dll")).collect();
+            let mut dlls: Vec<PathBuf> = fs::read_dir(s.join(fonte))
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "dll"))
+                .collect();
             dlls.sort();
             for d in dlls {
-                let nome = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let nome = d
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 ligar(&f, &format!("lib/wine/dxvk/{alvo}/{nome}"), &d)?;
             }
         }
@@ -336,7 +403,11 @@ fn aplicar(p: &Path, opts: &[String]) -> Result<(), String> {
         }
         for (alvo, fonte) in pares {
             for nome in ["d3d12.dll", "d3d12core.dll"] {
-                ligar(&f, &format!("lib/wine/vkd3d-proton/{alvo}/{nome}"), &v.join(fonte).join("d3d12.dll"))?;
+                ligar(
+                    &f,
+                    &format!("lib/wine/vkd3d-proton/{alvo}/{nome}"),
+                    &v.join(fonte).join("d3d12.dll"),
+                )?;
             }
         }
         log("VKD3D-Proton 2.3.1 aplicado (x86_64, i386 e, se houver, aarch64-windows)");
@@ -387,7 +458,13 @@ fn restaurar(p: &Path) -> Result<(), String> {
 
 fn estado(p: &Path) -> Result<(), String> {
     let f = files_de(p)?;
-    for x in ["dxvk/x86_64-windows/d3d11.dll", "dxvk/aarch64-windows/d3d11.dll", "vkd3d-proton/x86_64-windows/d3d12.dll", "vkd3d-proton/aarch64-windows/d3d12.dll", "vkd3d-proton/x86_64-windows/d3d12core.dll"] {
+    for x in [
+        "dxvk/x86_64-windows/d3d11.dll",
+        "dxvk/aarch64-windows/d3d11.dll",
+        "vkd3d-proton/x86_64-windows/d3d12.dll",
+        "vkd3d-proton/aarch64-windows/d3d12.dll",
+        "vkd3d-proton/x86_64-windows/d3d12core.dll",
+    ] {
         let q = f.join("lib/wine").join(x);
         if !existe(&q) {
             continue;
@@ -398,7 +475,10 @@ fn estado(p: &Path) -> Result<(), String> {
         }
     }
     for w in ["i386-unix", "x86_64-unix", "aarch64-unix"] {
-        if fs::read(f.join(format!("lib/wine/{w}/win32u.so"))).map(|d| contem(&d, EXT_OFF)).unwrap_or(false) {
+        if fs::read(f.join(format!("lib/wine/{w}/win32u.so")))
+            .map(|d| contem(&d, EXT_OFF))
+            .unwrap_or(false)
+        {
             println!("{w}/win32u.so: correção de vértices ATIVA");
         }
     }

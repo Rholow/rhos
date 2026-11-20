@@ -24,7 +24,10 @@ const MINIMO: i64 = 1_735_689_600;
 const MAXIMO: i64 = 4_102_444_800;
 
 fn var(nome: &str, padrao: &str) -> String {
-    std::env::var(nome).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| padrao.to_string())
+    std::env::var(nome)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| padrao.to_string())
 }
 
 fn arquivo_rtc() -> PathBuf {
@@ -36,7 +39,12 @@ fn arquivo_diferenca() -> PathBuf {
 }
 
 fn ler_i64(p: &PathBuf) -> Option<i64> {
-    fs::read_to_string(p).ok()?.split_whitespace().next()?.parse().ok()
+    fs::read_to_string(p)
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
 }
 
 fn agora() -> i64 {
@@ -63,20 +71,31 @@ fn acertar(alvo: i64) -> Result<(), String> {
         println!("rhos-relogio: (seco) acertaria para {alvo}");
         return Ok(());
     }
-    let ts = libc::timespec { tv_sec: alvo as libc::time_t, tv_nsec: 0 };
+    let ts = libc::timespec {
+        tv_sec: alvo as libc::time_t,
+        tv_nsec: 0,
+    };
     if unsafe { libc::clock_settime(libc::CLOCK_REALTIME, &ts) } != 0 {
-        return Err(format!("clock_settime: {}", std::io::Error::last_os_error()));
+        return Err(format!(
+            "clock_settime: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     Ok(())
 }
 
 fn boot() -> Result<(), String> {
     let Some(contador) = ler_i64(&arquivo_rtc()) else {
-        eprintln!("rhos-relogio: sem o RTC ({}); fica a hora do systemd", arquivo_rtc().display());
+        eprintln!(
+            "rhos-relogio: sem o RTC ({}); fica a hora do systemd",
+            arquivo_rtc().display()
+        );
         return Ok(());
     };
     let Some(dif) = ler_i64(&arquivo_diferenca()) else {
-        eprintln!("rhos-relogio: ainda sem diferença salva (1º boot): o chrony acerta quando houver rede");
+        eprintln!(
+            "rhos-relogio: ainda sem diferença salva (1º boot): o chrony acerta quando houver rede"
+        );
         return Ok(());
     };
     let Some(alvo) = calcular(contador, dif) else {
@@ -101,7 +120,8 @@ fn salvar() -> Result<(), String> {
         println!("rhos-relogio: chrony ainda não sincronizou; nada salvo");
         return Ok(());
     }
-    let contador = ler_i64(&arquivo_rtc()).ok_or_else(|| format!("sem o RTC ({})", arquivo_rtc().display()))?;
+    let contador = ler_i64(&arquivo_rtc())
+        .ok_or_else(|| format!("sem o RTC ({})", arquivo_rtc().display()))?;
     let dif = agora() - contador;
     let destino = arquivo_diferenca();
     let anterior = ler_i64(&destino);
@@ -136,7 +156,9 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
         Some("boot") => boot(),
         Some("salvar") => salvar(),
         Some("status") | None => status(),
-        Some(o) => Err(format!("relogio: comando desconhecido {o:?} (boot | salvar | status)")),
+        Some(o) => Err(format!(
+            "relogio: comando desconhecido {o:?} (boot | salvar | status)"
+        )),
     }
 }
 
@@ -150,7 +172,11 @@ mod testes {
         let contador = 952_627_644;
         let dif = 1_795_179_945 - contador;
         assert_eq!(calcular(contador, dif), Some(1_795_179_945));
-        assert_eq!(calcular(contador, 0), None, "sem diferença o ano 2000 não vale");
+        assert_eq!(
+            calcular(contador, 0),
+            None,
+            "sem diferença o ano 2000 não vale"
+        );
         assert_eq!(calcular(i64::MAX, 1), None);
     }
 
@@ -178,7 +204,11 @@ mod testes {
         std::env::set_var("RHOS_CHRONYC", &ch);
         std::env::set_var("RHOS_RELOGIO_SECO", "1");
         salvar().unwrap();
-        let dif: i64 = fs::read_to_string(d.join("var/relogio")).unwrap().trim().parse().unwrap();
+        let dif: i64 = fs::read_to_string(d.join("var/relogio"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
         assert!((agora() - 952_627_644 - dif).abs() <= 1);
         boot().unwrap();
         fs::remove_dir_all(&d).unwrap();

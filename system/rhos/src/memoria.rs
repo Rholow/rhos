@@ -31,8 +31,16 @@ impl Ctx {
         self.conf
             .lines()
             .rev()
-            .filter_map(|l| l.trim_start().strip_prefix(chave).and_then(|r| r.strip_prefix('=')))
-            .map(|v| v.chars().take_while(|c| c.is_ascii_alphanumeric() || "_./-".contains(*c)).collect::<String>())
+            .filter_map(|l| {
+                l.trim_start()
+                    .strip_prefix(chave)
+                    .and_then(|r| r.strip_prefix('='))
+            })
+            .map(|v| {
+                v.chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || "_./-".contains(*c))
+                    .collect::<String>()
+            })
             .find(|v| !v.is_empty())
             .unwrap_or_else(|| padrao.to_string())
     }
@@ -58,20 +66,29 @@ impl Ctx {
             println!("[cmd] {}", args.join(" "));
             return true;
         }
-        Command::new(args[0]).args(&args[1..]).status().map(|s| s.success()).unwrap_or(false)
+        Command::new(args[0])
+            .args(&args[1..])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
     }
 
     fn kernel_novo(&self) -> bool {
         let v = fs::read_to_string(self.caminho("/proc/sys/kernel/osrelease")).unwrap_or_default();
         let mut it = v.trim().split(|c: char| !c.is_ascii_digit());
-        let (a, b) = (it.next().and_then(|x| x.parse::<u32>().ok()), it.next().and_then(|x| x.parse::<u32>().ok()));
+        let (a, b) = (
+            it.next().and_then(|x| x.parse::<u32>().ok()),
+            it.next().and_then(|x| x.parse::<u32>().ok()),
+        );
         matches!((a, b), (Some(a), Some(b)) if (a, b) >= (5, 8))
     }
 }
 
 fn livre_mb(dir: &Path) -> u64 {
     use std::ffi::CString;
-    let Ok(c) = CString::new(dir.as_os_str().to_string_lossy().as_bytes()) else { return 0 };
+    let Ok(c) = CString::new(dir.as_os_str().to_string_lossy().as_bytes()) else {
+        return 0;
+    };
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return 0;
@@ -83,7 +100,10 @@ fn livre_mb(dir: &Path) -> u64 {
 fn criar_arquivo(f: &Path, mb: u64) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::io::AsRawFd;
-    let arq = fs::OpenOptions::new().write(true).create_new(true).open(f)?;
+    let arq = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(f)?;
     let tam = (mb * 1024 * 1024) as libc::off_t;
     if unsafe { libc::fallocate(arq.as_raw_fd(), 0, 0, tam) } != 0 {
         let zeros = vec![0u8; 1024 * 1024];
@@ -106,7 +126,11 @@ fn swapfile_up(c: &Ctx, prioridade: &str) {
         return;
     }
     let f = c.caminho(&swapfile);
-    if fs::read_to_string(c.caminho("/proc/swaps")).unwrap_or_default().lines().any(|l| l.starts_with(&format!("{swapfile} "))) {
+    if fs::read_to_string(c.caminho("/proc/swaps"))
+        .unwrap_or_default()
+        .lines()
+        .any(|l| l.starts_with(&format!("{swapfile} ")))
+    {
         log("swapfile já ativo");
         return;
     }
@@ -127,7 +151,10 @@ fn swapfile_up(c: &Ctx, prioridade: &str) {
             return;
         };
         if livre < n + folga {
-            log(&format!("sem espaço para o swapfile ({livre} MiB livres; precisa de {})", n + folga));
+            log(&format!(
+                "sem espaço para o swapfile ({livre} MiB livres; precisa de {})",
+                n + folga
+            ));
             return;
         }
         log(&format!("criando swapfile de {n} MiB"));
@@ -153,7 +180,13 @@ fn oom(c: &Ctx) {
         c.cmd(&["systemctl", "enable", "--now", "systemd-oomd.service"]);
     } else {
         log("sem PSI no kernel: earlyoom (systemd-oomd exige PSI)");
-        c.cmd(&["systemctl", "disable", "--now", "systemd-oomd.service", "systemd-oomd.socket"]);
+        c.cmd(&[
+            "systemctl",
+            "disable",
+            "--now",
+            "systemd-oomd.service",
+            "systemd-oomd.socket",
+        ]);
         c.cmd(&["systemctl", "enable", "--now", "earlyoom.service"]);
     }
 }
@@ -173,14 +206,35 @@ fn apply(c: &Ctx) {
     };
     let swappiness = c.get("SWAPPINESS", def_swp);
     let thp = c.get("THP", "madvise");
-    let defrag_oferecido = fs::read_to_string(c.caminho("/sys/kernel/mm/transparent_hugepage/defrag")).unwrap_or_default();
-    let thp_defrag = c.get("THP_DEFRAG", if defrag_oferecido.contains("defer+madvise") { "defer+madvise" } else { "madvise" });
-    log(&format!("modo={modo} swappiness={swappiness} thp={thp} defrag={thp_defrag} kernel={}", if novo { "novo" } else { "4.9" }));
+    let defrag_oferecido =
+        fs::read_to_string(c.caminho("/sys/kernel/mm/transparent_hugepage/defrag"))
+            .unwrap_or_default();
+    let thp_defrag = c.get(
+        "THP_DEFRAG",
+        if defrag_oferecido.contains("defer+madvise") {
+            "defer+madvise"
+        } else {
+            "madvise"
+        },
+    );
+    log(&format!(
+        "modo={modo} swappiness={swappiness} thp={thp} defrag={thp_defrag} kernel={}",
+        if novo { "novo" } else { "4.9" }
+    ));
     c.w("/proc/sys/vm/swappiness", &swappiness);
     c.w("/proc/sys/vm/page-cluster", &c.get("PAGE_CLUSTER", def_pc));
-    c.w("/proc/sys/vm/watermark_scale_factor", &c.get("WATERMARK_SCALE_FACTOR", "125"));
-    c.w("/proc/sys/vm/dirty_background_bytes", &c.get("DIRTY_BACKGROUND_BYTES", "16777216"));
-    c.w("/proc/sys/vm/dirty_bytes", &c.get("DIRTY_BYTES", "67108864"));
+    c.w(
+        "/proc/sys/vm/watermark_scale_factor",
+        &c.get("WATERMARK_SCALE_FACTOR", "125"),
+    );
+    c.w(
+        "/proc/sys/vm/dirty_background_bytes",
+        &c.get("DIRTY_BACKGROUND_BYTES", "16777216"),
+    );
+    c.w(
+        "/proc/sys/vm/dirty_bytes",
+        &c.get("DIRTY_BYTES", "67108864"),
+    );
     c.w("/sys/kernel/mm/transparent_hugepage/enabled", &thp);
     c.w("/sys/kernel/mm/transparent_hugepage/defrag", &thp_defrag);
     // MGLRU: 0x0007 = todos os componentes; alguns backports só aceitam "y"
@@ -192,21 +246,38 @@ fn apply(c: &Ctx) {
             log("aviso: MGLRU não aceitou 0x0007 nem y");
         }
     }
-    c.w("/sys/kernel/mm/lru_gen/min_ttl_ms", &c.get("MGLRU_MIN_TTL_MS", "1000"));
+    c.w(
+        "/sys/kernel/mm/lru_gen/min_ttl_ms",
+        &c.get("MGLRU_MIN_TTL_MS", "1000"),
+    );
     if thp == "always" {
         let k = "/sys/kernel/mm/transparent_hugepage/khugepaged";
-        for (f, v) in [("defrag", "1"), ("max_ptes_none", "409"), ("pages_to_scan", "2048"), ("scan_sleep_millisecs", "8000"), ("alloc_sleep_millisecs", "30000")] {
+        for (f, v) in [
+            ("defrag", "1"),
+            ("max_ptes_none", "409"),
+            ("pages_to_scan", "2048"),
+            ("scan_sleep_millisecs", "8000"),
+            ("alloc_sleep_millisecs", "30000"),
+        ] {
             c.w(&format!("{k}/{f}"), v);
         }
     }
     let z = "/sys/module/zswap/parameters";
     if modo == "zswap" {
         c.w(&format!("{z}/compressor"), "lz4");
-        c.w(&format!("{z}/zpool"), if novo { "zsmalloc" } else { "zbud" }); // no kernel novo só existe o zsmalloc
-        c.w(&format!("{z}/max_pool_percent"), &c.get("ZSWAP_MAX_POOL_PERCENT", "25"));
+        c.w(
+            &format!("{z}/zpool"),
+            if novo { "zsmalloc" } else { "zbud" },
+        ); // no kernel novo só existe o zsmalloc
+        c.w(
+            &format!("{z}/max_pool_percent"),
+            &c.get("ZSWAP_MAX_POOL_PERCENT", "25"),
+        );
         c.w(&format!("{z}/enabled"), "Y");
         let swaps = fs::read_to_string(c.caminho("/proc/swaps")).unwrap_or_default();
-        if c.caminho("/sys/block/zram0").exists() && swaps.lines().any(|l| l.starts_with("/dev/zram0")) {
+        if c.caminho("/sys/block/zram0").exists()
+            && swaps.lines().any(|l| l.starts_with("/dev/zram0"))
+        {
             c.cmd(&["swapoff", "/dev/zram0"]);
             c.w("/sys/block/zram0/reset", "1");
         }
@@ -221,9 +292,14 @@ fn apply(c: &Ctx) {
 fn status(c: &Ctx) {
     println!("modo: {}", c.get("MODO", "zram"));
     for f in [
-        "/proc/sys/vm/swappiness", "/proc/sys/vm/page-cluster", "/proc/sys/vm/watermark_scale_factor",
-        "/sys/kernel/mm/transparent_hugepage/enabled", "/sys/kernel/mm/transparent_hugepage/defrag",
-        "/sys/kernel/mm/lru_gen/enabled", "/sys/kernel/mm/lru_gen/min_ttl_ms", "/sys/module/zswap/parameters/enabled",
+        "/proc/sys/vm/swappiness",
+        "/proc/sys/vm/page-cluster",
+        "/proc/sys/vm/watermark_scale_factor",
+        "/sys/kernel/mm/transparent_hugepage/enabled",
+        "/sys/kernel/mm/transparent_hugepage/defrag",
+        "/sys/kernel/mm/lru_gen/enabled",
+        "/sys/kernel/mm/lru_gen/min_ttl_ms",
+        "/sys/module/zswap/parameters/enabled",
     ] {
         if let Ok(v) = fs::read_to_string(c.caminho(f)) {
             println!("{} = {}", &f[1..], v.trim());
@@ -246,7 +322,12 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     }
     let p = std::env::var("RHOS_SYSFS").unwrap_or_default();
     let etc = std::env::var("RHOS_ETC").unwrap_or_else(|_| "/etc/rhos".into());
-    let c = Ctx { simulado: !p.is_empty(), p, dry, conf: fs::read_to_string(PathBuf::from(etc).join("memoria.conf")).unwrap_or_default() };
+    let c = Ctx {
+        simulado: !p.is_empty(),
+        p,
+        dry,
+        conf: fs::read_to_string(PathBuf::from(etc).join("memoria.conf")).unwrap_or_default(),
+    };
     match a.first().copied().unwrap_or("status") {
         "apply" => apply(&c),
         "status" => status(&c),
@@ -260,7 +341,12 @@ mod testes {
     use super::*;
 
     fn ctx(conf: &str) -> Ctx {
-        Ctx { p: String::new(), dry: true, simulado: true, conf: conf.into() }
+        Ctx {
+            p: String::new(),
+            dry: true,
+            simulado: true,
+            conf: conf.into(),
+        }
     }
 
     #[test]

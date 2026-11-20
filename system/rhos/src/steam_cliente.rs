@@ -28,16 +28,33 @@ pub struct Pacote {
 
 pub fn ler_lista(txt: &str) -> Result<Vec<Pacote>, String> {
     let mut v = Vec::new();
-    for l in txt.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for l in txt
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         let c: Vec<&str> = l.split('|').map(str::trim).collect();
-        let [nome, arq, sha, tam] = c.as_slice() else { return Err(format!("linha inválida na lista: {l}")) };
-        if sha.len() != 64 || !sha.chars().all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase()) || !tam.chars().all(|x| x.is_ascii_digit()) || tam.is_empty() {
+        let [nome, arq, sha, tam] = c.as_slice() else {
+            return Err(format!("linha inválida na lista: {l}"));
+        };
+        if sha.len() != 64
+            || !sha
+                .chars()
+                .all(|x| x.is_ascii_hexdigit() && !x.is_ascii_uppercase())
+            || !tam.chars().all(|x| x.is_ascii_digit())
+            || tam.is_empty()
+        {
             return Err(format!("linha inválida na lista: {nome}"));
         }
         if arq.contains('/') || arq.contains("..") {
             return Err(format!("nome de arquivo inválido na lista: {arq}"));
         }
-        v.push(Pacote { nome: nome.to_string(), arquivo: arq.to_string(), sha256: sha.to_string(), tamanho: tam.parse().map_err(|_| "tamanho inválido")? });
+        v.push(Pacote {
+            nome: nome.to_string(),
+            arquivo: arq.to_string(),
+            sha256: sha.to_string(),
+            tamanho: tam.parse().map_err(|_| "tamanho inválido")?,
+        });
     }
     if v.is_empty() {
         return Err("lista vazia".into());
@@ -60,7 +77,10 @@ fn sha256(p: &Path) -> std::io::Result<String> {
 }
 
 fn confere(p: &Path, pk: &Pacote) -> bool {
-    fs::metadata(p).map(|m| m.len() == pk.tamanho).unwrap_or(false) && sha256(p).map(|s| s == pk.sha256).unwrap_or(false)
+    fs::metadata(p)
+        .map(|m| m.len() == pk.tamanho)
+        .unwrap_or(false)
+        && sha256(p).map(|s| s == pk.sha256).unwrap_or(false)
 }
 
 struct Ctx {
@@ -76,15 +96,27 @@ impl Ctx {
         let home = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".into()));
         Self {
             teste: std::env::var_os("RHOS_STEAM_CDN").is_some(),
-            cdn: std::env::var("RHOS_STEAM_CDN").unwrap_or_else(|_| "https://client-update.steamstatic.com".into()),
-            root: std::env::var_os("RHOS_STEAM_ROOT").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share/Steam")),
-            cache: std::env::var_os("RHOS_CACHE").map(PathBuf::from).unwrap_or_else(|| home.join(".cache/rhos/steam-cliente")),
-            lista: std::env::var_os("RHOS_STEAM_LISTA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("/usr/share/rhos/cliente-steam-{BUILD}.lista"))),
+            cdn: std::env::var("RHOS_STEAM_CDN")
+                .unwrap_or_else(|_| "https://client-update.steamstatic.com".into()),
+            root: std::env::var_os("RHOS_STEAM_ROOT")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".local/share/Steam")),
+            cache: std::env::var_os("RHOS_CACHE")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".cache/rhos/steam-cliente")),
+            lista: std::env::var_os("RHOS_STEAM_LISTA")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(format!("/usr/share/rhos/cliente-steam-{BUILD}.lista"))
+                }),
         }
     }
 
     fn pacotes(&self) -> Result<Vec<Pacote>, String> {
-        ler_lista(&fs::read_to_string(&self.lista).map_err(|e| format!("{}: {e}", self.lista.display()))?)
+        ler_lista(
+            &fs::read_to_string(&self.lista)
+                .map_err(|e| format!("{}: {e}", self.lista.display()))?,
+        )
     }
 
     fn baixar(&self, pk: &Pacote) -> Result<PathBuf, String> {
@@ -93,7 +125,10 @@ impl Ctx {
             if confere(&p, pk) {
                 return Ok(p);
             }
-            eprintln!("rhos-steam-cliente: {} da imagem não confere; baixando", pk.arquivo);
+            eprintln!(
+                "rhos-steam-cliente: {} da imagem não confere; baixando",
+                pk.arquivo
+            );
         }
         let destino = self.cache.join(&pk.arquivo);
         if confere(&destino, pk) {
@@ -107,7 +142,16 @@ impl Ctx {
         let tmp = destino.with_extension("parcial");
         let protos = if self.teste { "=https,file" } else { "=https" };
         let ok = Command::new("curl")
-            .args(["-fsSL", "--proto", protos, "--retry", "3", "--connect-timeout", "30", "-o"])
+            .args([
+                "-fsSL",
+                "--proto",
+                protos,
+                "--retry",
+                "3",
+                "--connect-timeout",
+                "30",
+                "-o",
+            ])
             .arg(&tmp)
             .arg(&url)
             .status()
@@ -115,7 +159,10 @@ impl Ctx {
             .unwrap_or(false);
         if !ok || !confere(&tmp, pk) {
             let _ = fs::remove_file(&tmp);
-            return Err(format!("download falhou ou SHA-256/tamanho NÃO CONFERE: {}", pk.arquivo));
+            return Err(format!(
+                "download falhou ou SHA-256/tamanho NÃO CONFERE: {}",
+                pk.arquivo
+            ));
         }
         fs::rename(&tmp, &destino).map_err(|e| e.to_string())?;
         Ok(destino)
@@ -155,8 +202,13 @@ fn extrair(zip_path: &Path, raiz: &Path) -> Result<(), String> {
     // confere TODOS os nomes antes de escrever qualquer coisa
     let mut itens = Vec::new();
     for i in 0..z.len() {
-        let nome = z.by_index_raw(i).map_err(|e| e.to_string())?.name().to_string();
-        let (p, pasta) = caminho_seguro(raiz, &nome).map_err(|e| format!("{} em {}", e, zip_path.display()))?;
+        let nome = z
+            .by_index_raw(i)
+            .map_err(|e| e.to_string())?
+            .name()
+            .to_string();
+        let (p, pasta) =
+            caminho_seguro(raiz, &nome).map_err(|e| format!("{} em {}", e, zip_path.display()))?;
         itens.push((i, p, pasta));
     }
     for (i, p, pasta) in itens {
@@ -168,10 +220,14 @@ fn extrair(zip_path: &Path, raiz: &Path) -> Result<(), String> {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let mut dados = Vec::new();
-        z.by_index(i).map_err(|e| e.to_string())?.read_to_end(&mut dados).map_err(|e| e.to_string())?;
+        z.by_index(i)
+            .map_err(|e| e.to_string())?
+            .read_to_end(&mut dados)
+            .map_err(|e| e.to_string())?;
         let tmp = p.with_extension("rhos-tmp");
         fs::write(&tmp, &dados).map_err(|e| e.to_string())?;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(modo_para(&dados))).map_err(|e| e.to_string())?;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(modo_para(&dados)))
+            .map_err(|e| e.to_string())?;
         fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -193,15 +249,23 @@ fn bloquear_atualizacao(root: &Path) -> Result<(), String> {
 fn instalar(c: &Ctx) -> Result<(), String> {
     let lista = c.pacotes()?;
     // 1) baixa e confere TUDO antes de escrever na pasta da Steam
-    let zips = lista.iter().map(|p| c.baixar(p)).collect::<Result<Vec<_>, _>>()?;
+    let zips = lista
+        .iter()
+        .map(|p| c.baixar(p))
+        .collect::<Result<Vec<_>, _>>()?;
     fs::create_dir_all(&c.root).map_err(|e| e.to_string())?;
     for z in &zips {
         extrair(z, &c.root)?;
     }
     let entrada = c.root.join("steamrtarm64/steam");
-    let exec = fs::metadata(&entrada).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false);
+    let exec = fs::metadata(&entrada)
+        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false);
     if !exec {
-        return Err(format!("instalação incompleta: {} não existe ou não é executável", entrada.display()));
+        return Err(format!(
+            "instalação incompleta: {} não existe ou não é executável",
+            entrada.display()
+        ));
     }
     bloquear_atualizacao(&c.root)?;
     eprintln!("rhos-steam-cliente: cliente Steam {BUILD} instalado em {} ({} pacotes conferidos); atualização bloqueada", c.root.display(), lista.len());
@@ -218,14 +282,29 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
             for p in &lista {
                 c.baixar(p)?;
             }
-            println!("rhos-steam-cliente: {} pacotes conferidos em {}", lista.len(), c.cache.display());
+            println!(
+                "rhos-steam-cliente: {} pacotes conferidos em {}",
+                lista.len(),
+                c.cache.display()
+            );
             Ok(())
         }
         Some("estado") => {
-            let b = fs::read_to_string(c.root.join("package/rhos-build")).map(|s| s.trim().to_string()).unwrap_or_else(|_| "não instalada pelo RhOS".into());
+            let b = fs::read_to_string(c.root.join("package/rhos-build"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_else(|_| "não instalada pelo RhOS".into());
             println!("build: {b}");
-            let bloq = fs::read_to_string(c.root.join("steam.cfg")).map(|s| s.contains("BootStrapperInhibitAll=enable")).unwrap_or(false);
-            println!("atualização bloqueada: {}", if bloq { "sim" } else { "NÃO (o cliente pode pular para uma build que dá SIGILL)" });
+            let bloq = fs::read_to_string(c.root.join("steam.cfg"))
+                .map(|s| s.contains("BootStrapperInhibitAll=enable"))
+                .unwrap_or(false);
+            println!(
+                "atualização bloqueada: {}",
+                if bloq {
+                    "sim"
+                } else {
+                    "NÃO (o cliente pode pular para uma build que dá SIGILL)"
+                }
+            );
             if bloq {
                 Ok(())
             } else {
@@ -233,8 +312,17 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
             }
         }
         Some("conferir") => {
-            let ruins = c.pacotes()?.iter().filter(|p| !confere(&c.cache.join(&p.arquivo), p)).inspect(|p| println!("falta ou difere: {}", p.arquivo)).count();
-            println!("{}: cache em {}", if ruins == 0 { "ok" } else { "incompleto" }, c.cache.display());
+            let ruins = c
+                .pacotes()?
+                .iter()
+                .filter(|p| !confere(&c.cache.join(&p.arquivo), p))
+                .inspect(|p| println!("falta ou difere: {}", p.arquivo))
+                .count();
+            println!(
+                "{}: cache em {}",
+                if ruins == 0 { "ok" } else { "incompleto" },
+                c.cache.display()
+            );
             if ruins == 0 {
                 Ok(())
             } else {
@@ -252,9 +340,21 @@ mod testes {
     #[test]
     fn caminho_seguro_normaliza_e_recusa() {
         let r = Path::new("/s");
-        assert_eq!(caminho_seguro(r, "steamrtarm64\\libs\\libcurl.so").unwrap(), (PathBuf::from("/s/steamrtarm64/libs/libcurl.so"), false));
-        assert_eq!(caminho_seguro(r, "steamrtarm64\\libs/").unwrap(), (PathBuf::from("/s/steamrtarm64/libs"), true));
-        for mau in ["../fora", "a/../../b", "/etc/passwd", "c:\\x", "a\\..\\..\\b"] {
+        assert_eq!(
+            caminho_seguro(r, "steamrtarm64\\libs\\libcurl.so").unwrap(),
+            (PathBuf::from("/s/steamrtarm64/libs/libcurl.so"), false)
+        );
+        assert_eq!(
+            caminho_seguro(r, "steamrtarm64\\libs/").unwrap(),
+            (PathBuf::from("/s/steamrtarm64/libs"), true)
+        );
+        for mau in [
+            "../fora",
+            "a/../../b",
+            "/etc/passwd",
+            "c:\\x",
+            "a\\..\\..\\b",
+        ] {
             assert!(caminho_seguro(r, mau).is_err(), "{mau}");
         }
     }
@@ -268,7 +368,10 @@ mod testes {
 
     #[test]
     fn lista_valida_e_invalida() {
-        let ok = format!("# x\nsteam | steam_linuxarm64.zip.aaa | {} | 3\n", "a".repeat(64));
+        let ok = format!(
+            "# x\nsteam | steam_linuxarm64.zip.aaa | {} | 3\n",
+            "a".repeat(64)
+        );
         assert_eq!(ler_lista(&ok).unwrap().len(), 1);
         assert!(ler_lista(&format!("s | ../x | {} | 3\n", "a".repeat(64))).is_err());
         assert!(ler_lista("s | x | curto | 3\n").is_err());

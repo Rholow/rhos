@@ -49,14 +49,25 @@ impl Ini {
 
     #[cfg(test)]
     pub fn get(&self, s: &str, k: &str) -> Option<&str> {
-        self.secoes.iter().find(|(n, _)| n == s)?.1.iter().find(|(ck, _)| ck == k).map(|(_, v)| v.as_str())
+        self.secoes
+            .iter()
+            .find(|(n, _)| n == s)?
+            .1
+            .iter()
+            .find(|(ck, _)| ck == k)
+            .map(|(_, v)| v.as_str())
     }
 
     pub fn set(&mut self, s: &str, k: &str, v: &str) {
         if !self.secoes.iter().any(|(n, _)| n == s) {
             self.secoes.push((s.to_string(), Vec::new()));
         }
-        let sec = &mut self.secoes.iter_mut().find(|(n, _)| n == s).expect("seção criada acima").1;
+        let sec = &mut self
+            .secoes
+            .iter_mut()
+            .find(|(n, _)| n == s)
+            .expect("seção criada acima")
+            .1;
         match sec.iter_mut().find(|(ck, _)| ck == k) {
             Some(e) => e.1 = v.to_string(),
             None => sec.push((k.to_string(), v.to_string())),
@@ -93,7 +104,9 @@ impl Ctx {
     fn novo() -> Self {
         Self {
             p: std::env::var("RHOS_SYSFS").unwrap_or_default(),
-            wd: PathBuf::from(std::env::var("RHOS_WAYDROID").unwrap_or_else(|_| "/var/lib/waydroid".into())),
+            wd: PathBuf::from(
+                std::env::var("RHOS_WAYDROID").unwrap_or_else(|_| "/var/lib/waydroid".into()),
+            ),
             cmd: std::env::var("RHOS_WAYDROID_CMD").unwrap_or_else(|_| "waydroid".into()),
         }
     }
@@ -122,12 +135,18 @@ impl Ctx {
     }
 
     fn nvk_overlay(&self) -> bool {
-        self.wd.join("overlay/vendor/lib64/hw/vulkan.nouveau.so").exists()
+        self.wd
+            .join("overlay/vendor/lib64/hw/vulkan.nouveau.so")
+            .exists()
     }
 }
 
 /// (trilha, chaves de [waydroid], chaves de [properties])
-type Plano = (&'static str, Vec<(&'static str, String)>, Vec<(&'static str, String)>);
+type Plano = (
+    &'static str,
+    Vec<(&'static str, String)>,
+    Vec<(&'static str, String)>,
+);
 
 fn plano(c: &Ctx) -> Plano {
     // modo console: cada app em tela cheia, sem o Android inteiro (multi_windows=true)
@@ -135,11 +154,17 @@ fn plano(c: &Ctx) -> Plano {
     match c.render_nouveau() {
         Some(rn) => (
             "B (nouveau)",
-            vec![("drm_device", rn.clone()), ("mount_overlays", "True".into())],
+            vec![
+                ("drm_device", rn.clone()),
+                ("mount_overlays", "True".into()),
+            ],
             vec![
                 ("ro.hardware.gralloc", "minigbm_gbm_mesa".into()),
                 ("ro.hardware.egl", "mesa".into()),
-                ("ro.hardware.vulkan", if c.nvk_overlay() { "nouveau" } else { "lvp" }.into()),
+                (
+                    "ro.hardware.vulkan",
+                    if c.nvk_overlay() { "nouveau" } else { "lvp" }.into(),
+                ),
                 ("gralloc.gbm.device", rn),
                 console,
             ],
@@ -147,17 +172,30 @@ fn plano(c: &Ctx) -> Plano {
         None => (
             "principal (NVIDIA proprietário: Android em software)",
             vec![("mount_overlays", "True".into())],
-            vec![("ro.hardware.gralloc", "default".into()), ("ro.hardware.egl", "swiftshader".into()), ("ro.hardware.vulkan", String::new()), console],
+            vec![
+                ("ro.hardware.gralloc", "default".into()),
+                ("ro.hardware.egl", "swiftshader".into()),
+                ("ro.hardware.vulkan", String::new()),
+                console,
+            ],
         ),
     }
 }
 
 /// Aplica as [properties] novas no Android (regera o waydroid_base.prop, sem rede).
 fn regerar(c: &Ctx) -> Result<(), String> {
-    match Command::new(&c.cmd).args(["upgrade", "--offline"]).stdout(Stdio::null()).status() {
+    match Command::new(&c.cmd)
+        .args(["upgrade", "--offline"])
+        .stdout(Stdio::null())
+        .status()
+    {
         Ok(s) if s.success() => Ok(()),
-        Ok(_) => Err("'waydroid upgrade --offline' falhou: as propriedades novas ainda não valem".into()),
-        Err(e) => Err(format!("não consegui rodar 'waydroid upgrade --offline': {e}")),
+        Ok(_) => {
+            Err("'waydroid upgrade --offline' falhou: as propriedades novas ainda não valem".into())
+        }
+        Err(e) => Err(format!(
+            "não consegui rodar 'waydroid upgrade --offline': {e}"
+        )),
     }
 }
 
@@ -165,7 +203,8 @@ fn aplicar(c: &Ctx, dry: bool) -> Result<(), String> {
     let (trilha, wd, props) = plano(c);
     let antes = fs::read_to_string(c.cfg()).ok();
     let mut ini = match &antes {
-        Some(t) => Ini::ler(t).map_err(|e| format!("{} inválido, nada foi alterado: {e}", c.cfg().display()))?,
+        Some(t) => Ini::ler(t)
+            .map_err(|e| format!("{} inválido, nada foi alterado: {e}", c.cfg().display()))?,
         None => Ini::default(),
     };
     for (k, v) in &wd {
@@ -179,7 +218,11 @@ fn aplicar(c: &Ctx, dry: bool) -> Result<(), String> {
         ini.remover("waydroid", "drm_device");
     }
     eprintln!("rhos-waydroid-gpu: trilha {trilha}");
-    for (secao, k, v) in wd.iter().map(|(k, v)| ("waydroid", k, v)).chain(props.iter().map(|(k, v)| ("properties", k, v))) {
+    for (secao, k, v) in wd
+        .iter()
+        .map(|(k, v)| ("waydroid", k, v))
+        .chain(props.iter().map(|(k, v)| ("properties", k, v)))
+    {
         eprintln!("  [{secao}] {k} = {v}");
     }
     if dry {
@@ -212,8 +255,17 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     }
     if a.contains(&"--status") {
         let (trilha, wd, props) = plano(&c);
-        let vk = props.iter().find(|(k, _)| *k == "ro.hardware.vulkan").map(|(_, v)| v.as_str()).filter(|v| !v.is_empty()).unwrap_or("-");
-        let drm = wd.iter().find(|(k, _)| *k == "drm_device").map(|(_, v)| v.as_str()).unwrap_or("-");
+        let vk = props
+            .iter()
+            .find(|(k, _)| *k == "ro.hardware.vulkan")
+            .map(|(_, v)| v.as_str())
+            .filter(|v| !v.is_empty())
+            .unwrap_or("-");
+        let drm = wd
+            .iter()
+            .find(|(k, _)| *k == "drm_device")
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("-");
         println!("trilha={trilha} vulkan={vk} drm={drm}");
         return Ok(());
     }
@@ -229,18 +281,28 @@ mod testes {
         let i = Ini::ler("[waydroid]\narch = arm64\n\n[properties]\npersist.x=1\n").unwrap();
         assert_eq!(i.get("waydroid", "arch"), Some("arm64"));
         assert_eq!(i.get("properties", "persist.x"), Some("1"));
-        assert_eq!(i.escrever(), "[waydroid]\narch = arm64\n\n[properties]\npersist.x = 1\n\n");
-        assert!(Ini::ler("[waydroid]\na=1\n[waydroid]\nb=2\n").is_err(), "seção repetida");
+        assert_eq!(
+            i.escrever(),
+            "[waydroid]\narch = arm64\n\n[properties]\npersist.x = 1\n\n"
+        );
+        assert!(
+            Ini::ler("[waydroid]\na=1\n[waydroid]\nb=2\n").is_err(),
+            "seção repetida"
+        );
         assert!(Ini::ler("[w]\na=1\na=2\n").is_err(), "chave repetida");
         assert!(Ini::ler("a=1\n").is_err(), "chave fora de seção");
     }
 
     #[test]
     fn set_mantem_a_ordem_e_remover_tira_so_a_chave() {
-        let mut i = Ini::ler("[waydroid]\narch = arm64\ndrm_device = /dev/dri/renderD128\n").unwrap();
+        let mut i =
+            Ini::ler("[waydroid]\narch = arm64\ndrm_device = /dev/dri/renderD128\n").unwrap();
         i.set("waydroid", "arch", "arm64");
         i.set("properties", "a", "b");
         i.remover("waydroid", "drm_device");
-        assert_eq!(i.escrever(), "[waydroid]\narch = arm64\n\n[properties]\na = b\n\n");
+        assert_eq!(
+            i.escrever(),
+            "[waydroid]\narch = arm64\n\n[properties]\na = b\n\n"
+        );
     }
 }
