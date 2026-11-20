@@ -1,0 +1,113 @@
+#!/bin/sh
+# Runs one graphical program full screen on Xorg. Exits when the program exits.
+#  1) NVIDIA L4T 32.3.1 driver (tegradc + GPU: OpenGL 4.6 / Vulkan through the console GPU);
+#  2) if it cannot bring up a screen: fbdev driver on /dev/fb0 (Mesa: OpenGL llvmpipe, Vulkan lavapipe - slower,
+#     but the program opens) and the reason is written to the session log (rhos/logs/linux-session.log).
+# Xorg must never hold the console: every wait has a limit and ends with SIGKILL (HOME held 2 s also closes it).
+# Display rotation follows RhOS (SGO_ROTATE, 3 = Switch handheld).
+export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/0 __GL_SYNC_TO_VBLANK=1
+# L4T libraries (also in ld.so.cache since 2.3.0; RhOS <= 2.2.0 pointed the loader at a missing /usr/lib/tegra)
+export LD_LIBRARY_PATH=/usr/lib/aarch64-linux-gnu/tegra:/usr/lib/aarch64-linux-gnu/tegra-egl${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+rm -f /root/.rhos-l4t323            # 2.2.0 fallback flag (L4T 32.7 is gone)
+# the LineageOS kernel has no virtual terminals: vtshim gives Xorg a stand-in for /dev/tty1 (see vtshim.c)
+SHIM=""; [ -f /usr/lib/sgo/vtshim.so ] && SHIM=/usr/lib/sgo/vtshim.so
+XP=""
+stopx() {   # TERM, then KILL after 3 s: a stuck driver call never blocks the way back to RhOS
+  [ -n "$XP" ] || return 0
+  kill -TERM $XP 2>/dev/null
+  i=0; while kill -0 $XP 2>/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+  kill -KILL $XP 2>/dev/null
+  rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock
+  XP=""
+}
+trap 'stopx; exit 130' INT TERM HUP
+startx() {   # $1 = name (log), rest = extra Xorg arguments
+  n=$1; shift
+  rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock
+  LD_PRELOAD=$SHIM Xorg :0 vt1 -nolisten tcp -keeptty -novtswitch -background none -logverbose 4 \
+      -logfile /root/.sgo-xorg-$n.log "$@" > /dev/null 2>&1 &
+  XP=$!
+  # 10 s for the display to come up; a server that hangs instead of failing is killed too
+  i=0; while [ ! -S /tmp/.X11-unix/X0 ] && [ $i -lt ${XWAIT:-100} ] && kill -0 $XP 2>/dev/null; do sleep 0.1; i=$((i+1)); done
+  [ -S /tmp/.X11-unix/X0 ] && timeout 5 xrandr --display :0 --current > /dev/null 2>&1 && return 0
+  echo "Xorg ($n) não iniciou; erros:"
+  grep -E '\(EE\)|Failed|failed|NVIDIA\(' /root/.sgo-xorg-$n.log 2>/dev/null | grep -vE 'dbus-core|warning, \(EE\) error|^\[ *[0-9.]*\] \(EE\) *$' | head -15 | sed 's/^/  /'
+  stopx; return 1
+}
+# Why the NVIDIA driver could not start (once per boot, ~12 s): device nodes, missing libraries and every failing
+# open/ioctl of the X server traced with strace -> /root/.sgo-xorg-nvidia-diag.txt (rhos/logs/xorg-nvidia-diagnostico.txt)
+nvdiag() {
+  F=/root/.sgo-xorg-nvidia-diag.txt; B=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+  [ -n "$B" ] && head -1 "$F" 2>/dev/null | grep -q "$B" && return 0
+  {
+    echo "boot $B"; echo "== $(date)"; echo "-- nós de dispositivo"
+    ls -l /dev/nvhost* /dev/nvmap /dev/nvgpu* /dev/tegra* /dev/fb* /dev/dri 2>&1
+    echo "-- usuário"; id
+    echo "-- bibliotecas ausentes"
+    for l in /usr/lib/xorg/modules/drivers/nvidia_drv.so /usr/lib/xorg/modules/extensions/libglxserver_nvidia.so* /usr/lib/aarch64-linux-gnu/tegra/libnvrm*.so /usr/lib/aarch64-linux-gnu/tegra/libnvidia-rmapi-tegra.so*; do
+      [ -e "$l" ] && ldd "$l" 2>&1 | grep -i 'not found' | sed "s#^#$l: #"
+    done
+    echo "-- GPU no sysfs"; ls /sys/devices/57000000.gpu 2>&1 | head -20
+    cat /sys/devices/57000000.gpu/railgate_enable /sys/devices/57000000.gpu/devfreq/57000000.gpu/cur_freq 2>&1
+    if command -v strace > /dev/null; then
+      rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock /tmp/xs
+      timeout -s KILL 12 strace -f -tt -s 120 -e trace=openat,open,ioctl,mmap,access,readlinkat -o /tmp/xs -E LD_PRELOAD=$SHIM \
+          Xorg :0 vt1 -nolisten tcp -keeptty -novtswitch -background none -logverbose 6 -logfile /tmp/xorg-diag.log > /dev/null 2>&1
+      rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock
+      echo "-- chamadas que falharam (últimas 60)"
+      grep ' = -1 ' /tmp/xs | grep -vE 'locale|\.mo"|/fonts|gconv|xkb' | tail -60
+      echo "-- dispositivos abertos"; grep -E 'open(at)?\(.*"/dev/' /tmp/xs | sed 's/^[0-9]* //' | tail -40
+      echo "-- ioctls nos dispositivos NVIDIA (últimos 40)"; grep 'ioctl(' /tmp/xs | tail -40
+      echo "-- Xorg (verboso)"; grep -E 'NVIDIA|\(EE\)|\(WW\) NV' /tmp/xorg-diag.log | tail -30
+      rm -f /tmp/xs /tmp/xorg-diag.log
+    else echo "(strace ausente no runtime)"; fi
+    echo "-- kernel (últimas linhas)"; dmesg 2>/dev/null | tail -30
+  } > "$F" 2>&1
+  echo "diagnóstico do NVIDIA gravado (rhos/logs/xorg-nvidia-diagnostico.txt)"
+}
+case "${SGO_ROTATE:-3}" in 1) R=right; FR=CW;; 2) R=inverted; FR=UD;; 3) R=left; FR=CCW;; *) R=normal; FR="";; esac
+MODE=nvidia
+if ! startx nvidia; then
+  nvdiag
+  MODE=fbdev
+  ROT=""; [ -n "$FR" ] && ROT="    Option     \"Rotate\" \"$FR\""
+  cat > /run/rhos-xorg-fbdev.conf <<EOF
+Section "ServerFlags"
+    Option "AutoAddGPU" "false"
+EndSection
+Section "Device"
+    Identifier "RhOSfb"
+    Driver     "fbdev"
+    Option     "fbdev" "/dev/fb0"
+    Option     "ShadowFB" "on"
+$ROT
+EndSection
+Section "Screen"
+    Identifier   "RhOSscreen"
+    Device       "RhOSfb"
+    DefaultDepth 24
+EndSection
+EOF
+  startx fbdev -config /run/rhos-xorg-fbdev.conf || { echo "Xorg não iniciou (nem NVIDIA nem fbdev); veja /root/.sgo-xorg-*.log"; exit 70; }
+  echo "vídeo em modo de reserva (fbdev + Mesa por software): o driver NVIDIA não abriu a tela"
+  export __GLX_VENDOR_LIBRARY_NAME=mesa VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1
+  # Mesa's GLX needs a thread-safe Xlib (the runtime's L4T libX11 does not enable it by itself)
+  [ -f /usr/lib/sgo/xthreads.so ] && export LD_PRELOAD=/usr/lib/sgo/xthreads.so${LD_PRELOAD:+:$LD_PRELOAD}
+fi
+echo "$MODE" > /run/rhos-x-mode
+cp /root/.sgo-xorg-$MODE.log /root/.sgo-xorg.log 2>/dev/null
+if [ $MODE = nvidia ]; then
+  # the panel may report portrait; rotate only if X sees it taller than wide (xrandr limited to 5 s)
+  G=$(timeout 5 xrandr --current 2>/dev/null | sed -n 's/.* connected[^0-9]*\([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1)
+  W=${G% *}; H=${G#* }
+  [ -n "$W" ] && [ -n "$H" ] && [ "$W" -lt "$H" ] && timeout 5 xrandr -o $R
+fi
+# (touch: the Switch panel driver already reports upright landscape coordinates - sgo_input.c - so no matrix)
+echo "Xorg pronto ($MODE)"
+matchbox-window-manager -use_titlebar no -use_cursor no &
+# the two rail Joy-Cons become one standard (Xbox layout) gamepad for the program; released when it exits
+[ -x /usr/lib/sgo/sgo-padd ] && /usr/lib/sgo/sgo-padd 2>> /root/.sgo-session.log &
+"$@"
+rc=$?
+stopx
+exit $rc

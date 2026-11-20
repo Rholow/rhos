@@ -1,0 +1,192 @@
+#!/bin/bash
+# RhOS Steam backend (runs inside the Linux runtime). State for the RhOS interface lives in /root/.sgo-steam:
+#   state, qr.txt, account, library.tsv, installed/<appid>, progress/<appid>
+# Games: /root/games/<appid>. Linux builds run through Box64; Windows builds through Wine (x86-64) on Box64 + DXVK.
+set -u
+D=/root/.sgo-steam; DL=/opt/sgo-steam/DepotDownloader; G=/root/games
+# components: the version activated by rhos-update, else the one shipped with RhOS
+comp() { [ -e "/var/lib/rhos/active/$1" ] && echo "/var/lib/rhos/active/$1" || echo "/opt/$1"; }
+PARM=$(comp proton-arm); PX86=$(comp proton-x86); WINE=$(comp wine)
+mkdir -p "$D/installed" "$D/progress" "$G"
+cd "$D"
+acct() { head -n1 "$D/account" 2>/dev/null; }
+# DepotDownloader with the .NET settings for the Switch's 39-bit address space (dotnet_env; only for it, games keep
+# their own .NET defaults)
+dlrun() { ( . /usr/lib/sgo/dotnet_env; exec "$DL" "$@" ); }
+# ... and up to 3 tries when .NET itself cannot start (address-space layout changes on every start)
+dl() {
+  for t in 1 2 3; do
+    dlrun "$@" 2> "$D/.dl-err"; rc=$?
+    cat "$D/.dl-err" >&2
+    grep -q "GC heap initialization failed\|Failed to create CoreCLR" "$D/.dl-err" || return $rc
+    echo "steam-cli: .NET não iniciou (tentativa $t/3), repetindo" >&2; sleep 1
+  done
+  return $rc
+}
+# one library/login job at a time: a second request while one runs just waits for it (no pile of .NET processes)
+case "${1:-}" in login|library)
+  exec 9> "$D/.lock-$1"
+  flock -w 120 9 || { echo "steam-cli: outro '$1' em andamento" >&2; exit 75; } ;;
+esac
+field() { awk -F'\t' -v id="$1" -v c="$2" '$1==id {print $c; exit}' "$D/library.tsv"; }
+# Steam uses TLS: the console clock must be right (the Tegra RTC restarts in 2000 when the console is off)
+case "${1:-}" in login|library|install)
+    if ! /usr/lib/sgo/clock-sync --if-needed; then
+        echo "sem-internet" > "$D/state"; echo "Sem internet: conecte o Wi-Fi (Configurações > Wi-Fi)." >&2
+        [ "$1" = login ] && exit 3
+        [ "$1" = install ] && echo 1 > "$D/.clock-fail"
+    fi ;;
+esac
+# Why a download stopped, in words the interface can show (from DepotDownloader's output)
+dl_reason() {
+  f=$1
+  if grep -qiE 'No space left|not enough (disk )?space|disk full' "$f"; then echo "sem espaço no cartão"
+  elif grep -qiE 'GC heap initialization failed|Failed to create CoreCLR' "$f"; then echo "o downloader não iniciou (memória); toque em Retomar"
+  elif grep -qiE 'RateLimit|TryAnotherCM|ServiceUnavailable' "$f"; then echo "a Steam pediu para esperar; tente em alguns minutos"
+  elif grep -qiE 'InvalidPassword|AccessDenied.*log|Expired|RefreshToken|LoggedInElsewhere|LogOnDetails|Unable to authenticate' "$f"; then echo "o login da Steam expirou; entre de novo na aba Steam"
+  elif grep -qiE 'not available from this account|no (valid )?license|does not have access|Access token was rejected|is not owned|Access ?Denied' "$f"; then echo "a sua conta não tem acesso a este jogo"
+  elif grep -qiE 'Unable to (connect|resolve)|No such host|Name or service not known|Network is unreachable|Connection (refused|reset|timed out)|timed out|HttpRequestException|SocketException|Disconnected from Steam' "$f"; then echo "a conexão com a Steam caiu; toque em Retomar"
+  else
+    l=$(grep -iE 'error|failed|exception' "$f" | tail -1 | tr -d '\r' | cut -c1-110)
+    [ -n "$l" ] && echo "$l" || echo "o download parou (detalhes em rhos/logs/steam-ultimo-download.log)"
+  fi
+}
+# Why a game closed (from its output, kept in last-run.log): shown by the interface when it returns
+run_reason() {   # rc seconds
+  f=$D/last-run.log
+  if [ "$1" = 0 ]; then echo "fechado normalmente"
+  elif grep -q 'err:module:import_dll' "$f" 2>/dev/null; then echo "falta a biblioteca $(grep -m1 -o 'Library [^ ]*' "$f" | cut -d' ' -f2) do Windows"
+  elif grep -qE 'Bad EXE format|could not load .*\.exe|is not a valid Win32' "$f" 2>/dev/null; then echo "o executável do jogo não é suportado"
+  elif grep -qiE 'vkCreateInstance|VK_ERROR|No Vulkan' "$f" 2>/dev/null; then echo "o Vulkan não abriu para este jogo (driver gráfico)"
+  elif grep -qiE 'wglCreateContext|GLX|err:d3d|No suitable pixel format|Failed to create .*device' "$f" 2>/dev/null; then echo "o vídeo do jogo não iniciou (driver gráfico)"
+  elif grep -qiE 'Unhandled (exception|page fault)|page fault on|SIGSEGV|Segmentation fault|Illegal instruction' "$f" 2>/dev/null; then echo "o jogo travou dentro do emulador"
+  elif grep -q 'X connection to :0 broken' "$f" 2>/dev/null; then echo "a tela do jogo foi fechada"
+  else echo "o jogo fechou com o código $1 depois de $2 s"; fi
+}
+result() {       # rc seconds -> last-result (appid, rc, seconds, reason) for the interface
+  sleep 0.5      # the log writer (tail behind the game's output) finishes a moment after the game
+  printf '%s\t%s\t%s\t%s\n' "$id" "$1" "$2" "$(run_reason "$1" "$2")" > "$D/last-result"
+}
+case "${1:-}" in
+login)
+    rm -f "$D/qr.txt" "$D/account"
+    dl sgo-login "$D"; exit $? ;;
+library)
+    dl sgo-library "$D" "$(acct)"; rc=$?
+    # official artwork for the tiles (Steam's public CDN), after the list is on screen
+    [ -s "$D/library.tsv" ] && python3 /usr/lib/sgo/steam-covers "$D"
+    exit $rc ;;
+install)
+    # 2.6: resuming keeps the last percentage (DepotDownloader continues from the files already on the card);
+    # status/<appid> = "baixando" | "pausado" (written by the interface) | "erro: <reason in Portuguese>"
+    id=$2; os=${3:-windows}; dir=$G/$id; mkdir -p "$dir" "$D/status"
+    [ -s "$D/progress/$id" ] || echo 0 > "$D/progress/$id"
+    echo "$os" > "$D/status/$id.os"
+    if [ -s "$D/.clock-fail" ]; then rm -f "$D/.clock-fail"; echo "erro: sem internet (conecte o Wi-Fi e toque em Retomar)" > "$D/status/$id"; exit 3; fi
+    echo baixando > "$D/status/$id"
+    for t in 1 2 3; do
+      dlrun -app "$id" -os "$os" -osarch 64 -username "$(acct)" -remember-password -dir "$dir" -max-downloads 8 2>&1 \
+        | tee "$D/install-$id.log" | while IFS= read -r l; do
+            p=$(printf '%s' "$l" | sed -n 's/^ *\([0-9][0-9]*\)\.[0-9]*%.*/\1/p')
+            # the bar never goes backwards (a resumed download counts again from the files it still needs)
+            [ -n "$p" ] && [ "$p" -ge "$(cat "$D/progress/$id" 2>/dev/null || echo 0)" ] && echo "$p" > "$D/progress/$id"
+          done
+      grep -q "GC heap initialization failed\|Failed to create CoreCLR" "$D/install-$id.log" || break
+      echo "steam-cli: .NET não iniciou (tentativa $t/3), repetindo" >&2; sleep 1
+    done
+    cp "$D/install-$id.log" "$D/last-install.log"
+    if grep -q "Total downloaded" "$D/install-$id.log"; then
+      echo 100 > "$D/progress/$id"; echo "$os" > "$D/installed/$id"; rm -f "$D/status/$id" "$D/status/$id.os"; exit 0
+    fi
+    echo "erro: $(dl_reason "$D/install-$id.log")" > "$D/status/$id"
+    exit 1 ;;
+uninstall)
+    id=$2; rm -rf "${G:?}/$id" "$D/installed/$id" "$D/progress/$id" "$D/install-$id.log" "$D/status/$id" "$D/status/$id.os"; exit 0 ;;
+details)
+    # store page data for the game page of the interface (public Steam store API, Portuguese texts)
+    python3 /usr/lib/sgo/steam-details "$D" "$2"; exit $? ;;
+run)
+    id=$2; dir=$G/$id; os=$(cat "$D/installed/$id" 2>/dev/null)
+    mkdir -p "$D/profile" /root/.cache/nv /root/.cache/dxvk
+    # Performance profiles (remembered per game in $D/profile/<appid>):
+    #   rapido : Box64 big blocks + call/ret optimisation, weak memory ordering (fastest; most games)
+    #   seguro : strong memory ordering + safe flags (multithreaded engines that crash with "rapido")
+    # A game that dies within 20 s with "rapido" is retried once with "seguro" and the result is kept.
+    prof=$(cat "$D/profile/$id" 2>/dev/null); [ -n "$prof" ] || prof=rapido
+    setprof() {
+        export BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_DYNAREC=1 BOX64_DYNAREC_FASTNAN=1 BOX64_DYNAREC_FASTROUND=1 BOX64_DYNAREC_X87DOUBLE=0
+        if [ "$1" = seguro ]; then
+            export BOX64_DYNAREC_BIGBLOCK=1 BOX64_DYNAREC_STRONGMEM=2 BOX64_DYNAREC_SAFEFLAGS=2 BOX64_DYNAREC_CALLRET=0
+            export FEX_TSOENABLED=1 FEX_VECTORTSOENABLED=1 FEX_MEMCPYSETTSOENABLED=1 FEX_MULTIBLOCK=0
+        else
+            export BOX64_DYNAREC_BIGBLOCK=2 BOX64_DYNAREC_STRONGMEM=0 BOX64_DYNAREC_SAFEFLAGS=1 BOX64_DYNAREC_CALLRET=1
+            export FEX_TSOENABLED=1 FEX_VECTORTSOENABLED=0 FEX_MEMCPYSETTSOENABLED=0 FEX_HALFBARRIERTSOENABLED=1 FEX_MULTIBLOCK=1
+        fi
+    }
+    setprof "$prof"
+    # NVIDIA L4T driver: persistent shader cache on the data volume, threaded GL for WineD3D/OpenGL games, vsync on
+    export __GL_SHADER_DISK_CACHE=1 __GL_SHADER_DISK_CACHE_PATH=/root/.cache/nv __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1 \
+           __GL_SHADER_DISK_CACHE_SIZE=1073741824 __GL_SYNC_TO_VBLANK=1 __GL_THREADED_OPTIMIZATIONS=1
+    ulimit -n 524288 2>/dev/null || ulimit -n 65536 2>/dev/null      # esync needs many eventfds (kernel 4.9 has no futex_waitv/fsync)
+    rm -f "$D/last-result"; : > "$D/last-run.log"
+    cd "$dir" || { result 66 0; exit 66; }
+    if [ "$os" = linux ]; then
+        exe=$(field "$id" 5); [ -n "$exe" ] || { result 65 0; exit 65; }
+        chmod +x "./$exe" 2>/dev/null
+        t0=$(date +%s)
+        case "$(head -c 4 "./$exe" | od -An -c | tr -d ' ')" in
+            *ELF*) box64 "./$exe" > >(tail -c 2000000 > "$D/last-run.log") 2>&1 ;;   # x86/x86-64 ELF through Box64
+            *)     /bin/sh "./$exe" > >(tail -c 2000000 > "$D/last-run.log") 2>&1 ;;  # launcher script; its x86 children go through Box64
+        esac
+        rc=$?; result $rc $(( $(date +%s) - t0 )); exit $rc
+    fi
+    exe=$(field "$id" 4); [ -n "$exe" ] || { result 65 0; exit 65; }
+    # Windows games. Runners, tried in this order the first time and remembered per game in $D/runner/<appid>:
+    #   proton-arm : GE-Proton 11 aarch64 (native ARM64 Wine, x86 code translated in-process by FEX), WineD3D on OpenGL 4.6
+    #   proton-x86 : GE-Proton 11 x86-64 through Box64 (WoW64), DXVK 1.10.3
+    #   wine       : Wine 11.22 x86-64 through Box64, DXVK 1.10.3
+    mkdir -p "$D/runner" /root/.proton
+    # dxvk.conf: one frame of latency (less input lag), 3 shader-compiler threads (one core stays free for the game)
+    [ -f /root/.config/dxvk.conf ] || { mkdir -p /root/.config; cp /usr/share/sgo/dxvk.conf /root/.config/dxvk.conf 2>/dev/null; }
+    # WINEDEBUG: Wine's own errors stay on (err:...), for the reason shown when a game closes; no fixme flood
+    export WINEDEBUG=fixme-all WINEESYNC=1 WINEFSYNC=0 DXVK_LOG_LEVEL=none DXVK_HUD=0 DXVK_STATE_CACHE_PATH=/root/.cache/dxvk DXVK_CONFIG_FILE=/root/.config/dxvk.conf \
+           STEAM_COMPAT_CLIENT_INSTALL_PATH=/opt/sgo-steam STEAM_COMPAT_DATA_PATH=/root/.proton/$id SteamAppId=$id SteamGameId=$id \
+           PROTON_NO_STEAMINPUT=1 PROTON_LOG=0
+    mkdir -p "$STEAM_COMPAT_DATA_PATH"
+    try() { echo "== $(date) $1 perfil=$prof" >> "$D/last-run.log"; try_run "$@" > >(tail -c 1000000 >> "$D/last-run.log") 2>&1; }
+    try_run() {   # runner -> runs the game; returns the game's exit status
+        case "$1" in
+        proton-arm) PROTON_USE_WINED3D=1 python3 "$PARM/proton" run "$dir/$exe" ;;
+        proton-x86) PROTON_USE_WOW64=1 PROTON_USE_WINED3D=0 python3 "$PX86/proton" run "$dir/$exe" ;;
+        wine)
+            export WINEPREFIX=/root/.wine-rhos WINEDLLOVERRIDES="d3d9,d3d10core,d3d11,dxgi=n,b"
+            if [ ! -f "$WINEPREFIX/.rhos-ready" ]; then
+                box64 "$WINE/bin/wine" wineboot -i >/dev/null 2>&1
+                for d in d3d9 d3d10core d3d11 dxgi; do cp -f "/opt/dxvk/x64/$d.dll" "$WINEPREFIX/drive_c/windows/system32/"; cp -f "/opt/dxvk/x32/$d.dll" "$WINEPREFIX/drive_c/windows/syswow64/" 2>/dev/null; done
+                touch "$WINEPREFIX/.rhos-ready"
+            fi
+            box64 "$WINE/bin/wine" "$exe" ;;
+        esac
+    }
+    run1() {   # runner -> 0 if the game ran for real (clean exit or played >= 20 s); retries "seguro" once
+        t0=$(date +%s); try "$1"; rc=$?; t=$(( $(date +%s) - t0 ))
+        echo "$(date) $id $1 perfil=$prof rc=$rc ${t}s" >> "$D/runner.log"
+        if [ $rc -ne 0 ] && [ $t -lt 20 ] && [ "$prof" = rapido ]; then
+            prof=seguro; setprof seguro
+            t0=$(date +%s); try "$1"; rc=$?; t=$(( $(date +%s) - t0 ))
+            echo "$(date) $id $1 perfil=seguro rc=$rc ${t}s" >> "$D/runner.log"
+            [ $rc -eq 0 ] || [ $t -ge 20 ] && echo seguro > "$D/profile/$id"
+        fi
+        [ $rc -eq 0 ] || [ $t -ge 20 ]
+    }
+    known=$(cat "$D/runner/$id" 2>/dev/null)
+    if [ -n "$known" ]; then run1 "$known"; result $rc $t; exit $rc; fi
+    for r in proton-arm proton-x86 wine; do
+        prof=$(cat "$D/profile/$id" 2>/dev/null); [ -n "$prof" ] || prof=rapido; setprof "$prof"
+        if run1 "$r"; then echo "$r" > "$D/runner/$id"; result $rc $t; exit $rc; fi   # ran for real: keep it
+    done
+    result $rc $t
+    exit 1 ;;
+*)
+    echo "uso: steam-cli login|library|install <appid> [windows|linux]|uninstall <appid>|run <appid>|details <appid>" >&2; exit 64 ;;
+esac

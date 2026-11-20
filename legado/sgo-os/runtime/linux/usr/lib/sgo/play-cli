@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""RhOS native store backend (the RhOS "Loja" tab; RhOS 2.5).
+
+No spoofing and no web login: it uses the Google account the user signed into ONCE in the Play Store of the RhOS
+Android container, and that container's own device ID (GSF ID, the one registered at google.com/android/uncertified).
+The account's master token is read from the container's AccountManager database (accounts_ce.db), exchanged for a
+Play token at android.clients.google.com/auth (what the Play Store itself does), and the Play API (fdfe) is called
+with the container's own build properties.
+
+  play-cli selftest                       token -> auth -> details/delivery of one free app (no download); log
+  play-cli status                         -> STATE/state: "ok<TAB>email" | "sem-conta" | "sem-id" | "sem-internet" | "recusado<TAB>msg"
+  play-cli search <text>                  -> STATE/search.tsv (pkg, title, developer, icon url, versionCode, price,
+                                             version, size, rating, downloads) + STATE/icons/<pkg>.bgra (256x256 BGRA)
+  play-cli details <pkg>                  -> STATE/details/<pkg>.tsv
+  play-cli download <pkg>                 -> STATE/apk/<pkg>/{base.apk,split*.apk}, STATE/progress/<pkg> (0..100),
+                                             STATE/meta/<pkg>.tsv (title, developer), STATE/pending/<pkg> (sgo-android installs)
+Any failure also writes STATE/last_error (one line, shown by the interface).
+STATE = /root/.rhos-play.  Input (copied by sgo-android into RAM, read-only here): /sgo-run/rhos-play/
+{accounts.db, gsf_id, build.prop} or $RHOS_PLAY_SRC.
+Protocol field numbers: googleplay.proto (googleplay-api / gplayapi)."""
+import hashlib, os, sqlite3, sys, time, urllib.parse, urllib.request
+
+STATE = os.environ.get("RHOS_PLAY_STATE", "/root/.rhos-play")
+SRC = os.environ.get("RHOS_PLAY_SRC", "/sgo-run/rhos-play")
+AUTH_URL = os.environ.get("RHOS_PLAY_AUTH_URL", "https://android.clients.google.com/auth")
+FDFE = os.environ.get("RHOS_PLAY_FDFE", "https://android.clients.google.com/fdfe")
+PLAY_SIG = "38918a453d07199354f8b19af05ec6562ced5788"     # signature digest of com.android.vending (public)
+LOG = None
+
+
+def log(msg):
+    line = time.strftime("%Y-%m-%d %H:%M:%S ") + msg
+    print(line, file=sys.stderr)
+    if LOG:
+        LOG.write(line + "\n"); LOG.flush()
+
+
+# ---------------- minimal protobuf reader ----------------
+def varint(b, i):
+    r = s = 0
+    while True:
+        c = b[i]; i += 1
+        r |= (c & 0x7F) << s; s += 7
+        if c < 0x80:
+            return r, i
+
+
+def fields(b):
+    """yields (field_number, wire_type, value) of one message; value = int or bytes"""
+    i, n = 0, len(b)
+    while i < n:
+        k, i = varint(b, i)
+        f, w = k >> 3, k & 7
+        if w == 0:
+            v, i = varint(b, i)
+        elif w == 1:
+            v = int.from_bytes(b[i:i + 8], "little"); i += 8
+        elif w == 2:
+            ln, i = varint(b, i); v = b[i:i + ln]; i += ln
+        elif w == 5:
+            v = int.from_bytes(b[i:i + 4], "little"); i += 4
+        else:
+            raise ValueError("wire type %d" % w)
+        yield f, w, v
+
+
+def msg(b):
+    d = {}
+    for f, w, v in fields(b):
+        d.setdefault(f, []).append(v)
+    return d
+
+
+def one(d, f, default=None):
+    v = d.get(f)
+    return v[0] if v else default
+
+
+def s(d, f):
+    v = one(d, f, b"")
+    return v.decode("utf-8", "replace") if isinstance(v, bytes) else str(v)
+
+
+# ---------------- account and device of the Android container ----------------
+def build_props():
+    p = {}
+    for path in (os.path.join(SRC, "build.prop"),):
+        try:
+            for l in open(path, encoding="utf-8", errors="replace"):
+                if "=" in l and not l.startswith("#"):
+                    k, v = l.strip().split("=", 1); p[k] = v
+        except OSError:
+            pass
+    return p
+
+
+def account():
+    """(email, master_token) of the Google account signed in in the container's Play Store"""
+    db = os.path.join(SRC, "accounts.db")
+    if not os.path.exists(db):
+        raise RuntimeError("contas do Android não disponíveis (abra o Android uma vez com a conta Google)")
+    # the source is read-only and may be in WAL mode: work on a private copy (db + -wal), deleted right after
+    import shutil, tempfile
+    tmp = tempfile.mkdtemp(dir=STATE)
+    for sfx in ("", "-wal"):
+        if os.path.exists(db + sfx):
+            shutil.copyfile(db + sfx, os.path.join(tmp, "a.db" + sfx))
+    con = sqlite3.connect(os.path.join(tmp, "a.db"))
+    try:
+        row = con.execute("SELECT name, password FROM accounts WHERE type='com.google' AND password IS NOT NULL AND password != '' LIMIT 1").fetchone()
+    finally:
+        con.close(); shutil.rmtree(tmp, ignore_errors=True)
+    if not row:
+        raise RuntimeError("nenhuma conta Google com token no Android (entre uma vez na Play Store do Android)")
+    return row[0], row[1]
+
+
+def gsf_id():
+    for path in (os.path.join(SRC, "gsf_id"),):
+        try:
+            v = open(path).read().strip()
+            if v.isdigit() and v != "0":
+                return int(v)
+        except OSError:
+            pass
+    raise RuntimeError("ID do dispositivo (GSF) ainda não lido: abra o Android uma vez")
+
+
+def auth():
+    os.makedirs(STATE, exist_ok=True)
+    cache = os.path.join(STATE, "auth")
+    try:
+        email, tok, exp = open(cache).read().split("\n")[:3]
+        if float(exp) > time.time() + 300:
+            return email, tok
+    except (OSError, ValueError):
+        pass
+    email, master = account()
+    form = {"Email": email, "Token": master, "service": "oauth2:https://www.googleapis.com/auth/googleplay",
+            "app": "com.android.vending", "client_sig": PLAY_SIG, "androidId": "%x" % gsf_id(),
+            "check_email": "1", "token_request_options": "CAA4AQ==", "system_partition": "1",
+            "_opt_is_called_from_account_manager": "1", "google_play_services_version": "240913000",
+            "callerPkg": "com.google.android.gms", "callerSig": PLAY_SIG, "lang": "pt_BR", "sdk_version": "35"}
+    req = urllib.request.Request(AUTH_URL, data=urllib.parse.urlencode(form).encode(),
+                                 headers={"User-Agent": "GoogleAuth/1.4", "app": "com.android.vending",
+                                          "device": "%x" % gsf_id(), "Content-Type": "application/x-www-form-urlencoded"})
+    body = urllib.request.urlopen(req, timeout=30).read().decode()
+    kv = dict(l.split("=", 1) for l in body.splitlines() if "=" in l)
+    if "Auth" not in kv:
+        raise RuntimeError("Google recusou o token: " + body[:200])
+    exp = time.time() + int(kv.get("ExpiresInDurationSec", "3600"))
+    with open(cache + ".tmp", "w") as f:
+        f.write("%s\n%s\n%f\n" % (email, kv["Auth"], exp))
+    os.chmod(cache + ".tmp", 0o600); os.replace(cache + ".tmp", cache)
+    return email, kv["Auth"]
+
+
+def headers(tok):
+    p = build_props()
+    ua = ("Android-Finsky/41.2.21-31 (api=3,versionCode=84122130,sdk=%s,device=%s,hardware=%s,product=%s,"
+          "platformVersionRelease=%s,model=%s,buildId=%s,isWideScreen=1,supportedAbis=arm64-v8a;armeabi-v7a;armeabi)") % (
+        p.get("ro.build.version.sdk", "35"), p.get("ro.product.device", "nx"), p.get("ro.hardware", "nx"),
+        p.get("ro.product.name", "nx_tab"), p.get("ro.build.version.release", "15"),
+        p.get("ro.product.model", "Switch"), p.get("ro.build.id", "AP4A"))
+    return {"Authorization": "Bearer " + tok, "User-Agent": ua, "X-DFE-Device-Id": "%x" % gsf_id(),
+            "Accept-Language": "pt-BR", "X-DFE-Client-Id": "am-android-google", "X-DFE-Network-Type": "4",
+            "X-DFE-Content-Filters": "", "X-DFE-UserLanguages": "pt_BR", "X-DFE-Request-Params": "timeoutMs=4000"}
+
+
+def fdfe(path, tok, post=None):
+    req = urllib.request.Request(FDFE + "/" + path, data=urllib.parse.urlencode(post).encode() if post is not None else None,
+                                 headers=headers(tok))
+    if post is not None:
+        req.add_header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+    wrapper = msg(urllib.request.urlopen(req, timeout=30).read())
+    return msg(one(wrapper, 1, b""))                     # ResponseWrapper.payload
+
+
+# ---------------- documents ----------------
+def docs(d, depth=0):
+    """every app DocV2 inside a search/list payload (apps may come nested in clusters: DocV2.child = 11)"""
+    out = []
+    for raw in d.get(5, []) + d.get(2, []) + d.get(11, []):
+        if not isinstance(raw, bytes):
+            continue
+        try:
+            doc = msg(raw)
+        except (ValueError, IndexError):
+            continue
+        if one(doc, 3) == 1 and one(doc, 1):              # docType 1 = Android app
+            out.append(doc)
+        if depth < 3:
+            out += docs(doc, depth + 1)
+    return out
+
+
+def doc_row(doc):
+    app = msg(one(msg(one(doc, 13, b"")), 1, b""))       # DocV2.details -> DocumentDetails.appDetails
+    icon = ""
+    for im in doc.get(10, []):
+        im = msg(im)
+        if one(im, 1) == 4:                               # imageType 4 = icon
+            icon = s(im, 5); break
+    price = ""
+    for of in doc.get(8, []):
+        of = msg(of)
+        price = s(of, 3) if one(of, 1, 0) else "Grátis"
+        break
+    rating = ""
+    ar = one(doc, 14)                                     # DocV2.aggregateRating -> starRating (float)
+    if isinstance(ar, bytes):
+        try:
+            st = one(msg(ar), 2)
+            if isinstance(st, int):
+                import struct
+                rating = "%.1f" % struct.unpack("<f", st.to_bytes(4, "little"))[0]
+        except (ValueError, IndexError):
+            pass
+    if rating in ("0.0", "nan"):
+        rating = ""
+    return [s(doc, 1), s(doc, 5), s(doc, 6), icon, str(one(app, 3, 0)), price, s(app, 4), str(one(app, 9, 0)),
+            rating, s(app, 13)]                           # AppDetails.numDownloads ("100.000.000+")
+
+
+def fetch_icons(rows):
+    """app icons for the Loja tiles: STATE/icons/<pkg>.bgra, 256x256 BGRA over the tile colour (kept once fetched)"""
+    try:
+        from PIL import Image
+    except ImportError:
+        return 0
+    import concurrent.futures, io
+    d = os.path.join(STATE, "icons"); os.makedirs(d, exist_ok=True)
+
+    def one_icon(r):
+        out = os.path.join(d, r[0] + ".bgra")
+        if not r[3] or os.path.exists(out):
+            return 0
+        for u in (r[3] + "=s256", r[3]):
+            try:
+                data = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "RhOS"}), timeout=12).read()
+                im = Image.open(io.BytesIO(data)).convert("RGBA").resize((256, 256), Image.LANCZOS)
+                bg = Image.new("RGBA", (256, 256), (26, 40, 43, 255)); bg.alpha_composite(im)
+                with open(out + ".tmp", "wb") as f:
+                    f.write(bg.tobytes("raw", "BGRA"))
+                os.replace(out + ".tmp", out)
+                return 1
+            except Exception:
+                continue
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(6) as ex:
+        return sum(ex.map(one_icon, rows))
+
+
+def set_state(*cols):
+    with open(os.path.join(STATE, "state.tmp"), "w", encoding="utf-8") as f:
+        f.write("\t".join(c.replace("\t", " ").replace("\n", " ") for c in cols) + "\n")
+    os.replace(os.path.join(STATE, "state.tmp"), os.path.join(STATE, "state"))
+
+
+def classify(e):
+    """state for an exception: no account / no device id / no internet / refused by Google"""
+    import urllib.error
+    t = str(e)
+    if isinstance(e, RuntimeError) and "conta" in t:
+        return "sem-conta", t
+    if isinstance(e, RuntimeError) and "GSF" in t:
+        return "sem-id", t
+    if isinstance(e, urllib.error.HTTPError):
+        body = ""
+        try:
+            body = e.read().decode("utf-8", "replace")[:160]
+        except Exception:
+            pass
+        return "recusado", "HTTP %d %s" % (e.code, body.strip())
+    if isinstance(e, (urllib.error.URLError, OSError)):
+        return "sem-internet", t
+    return "recusado", t
+
+
+def write_tsv(path, rows):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        for r in rows:
+            f.write("\t".join(c.replace("\t", " ").replace("\n", " ") for c in r) + "\n")
+    os.replace(path + ".tmp", path)
+
+
+def details(pkg, tok):
+    p = fdfe("details?doc=" + urllib.parse.quote(pkg), tok)
+    doc = msg(one(msg(one(p, 2, b"")), 4, b""))          # payload.detailsResponse.docV2
+    if not one(doc, 1):
+        raise RuntimeError("app não encontrado: " + pkg)
+    return doc
+
+
+def delivery(pkg, vc, tok):
+    """purchase (free apps: 'acquire', idempotent) + delivery -> [(name, url, size, sha256 or sha1 hex, kind)]"""
+    try:
+        fdfe("purchase", tok, {"doc": pkg, "ot": "1", "vc": str(vc)})
+    except Exception as e:                                 # already owned: the Play API may answer with an error
+        log("purchase %s: %s (seguindo para a entrega)" % (pkg, e))
+    p = fdfe("delivery?doc=%s&ot=1&vc=%d" % (urllib.parse.quote(pkg), vc), tok)
+    dd = msg(one(msg(one(p, 21, b"")), 2, b""))          # deliveryResponse.appDeliveryData
+    url = s(dd, 3)
+    if not url:
+        raise RuntimeError("o Google não liberou o download de %s (app pago, incompatível ou conta sem acesso)" % pkg)
+    files = [("base.apk", url, one(dd, 1, 0), s(dd, 19) or s(dd, 2))]
+    for sp in dd.get(15, []):
+        sp = msg(sp)
+        files.append(("split_%s.apk" % s(sp, 1), s(sp, 5), one(sp, 2, 0), s(sp, 9) or s(sp, 4)))
+    return files
+
+
+def b64hash_hex(h):
+    """the Play API gives sha1/sha256 as URL-safe base64 (sometimes hex)"""
+    import base64
+    if len(h) in (40, 64) and all(c in "0123456789abcdef" for c in h.lower()):
+        return h.lower()
+    try:
+        return base64.urlsafe_b64decode(h + "=" * (-len(h) % 4)).hex()
+    except Exception:
+        return ""
+
+
+def download(pkg, tok):
+    doc = details(pkg, tok)
+    vc = int(one(msg(one(msg(one(doc, 13, b"")), 1, b"")), 3, 0))
+    r = doc_row(doc)
+    write_tsv(os.path.join(STATE, "meta", pkg + ".tsv"), [[pkg, r[1], r[2]]])   # name of the app in the Loja tab
+    fetch_icons([r])
+    files = delivery(pkg, vc, tok)
+    out = os.path.join(STATE, "apk", pkg); os.makedirs(out, exist_ok=True)
+    prog = os.path.join(STATE, "progress", pkg); os.makedirs(os.path.dirname(prog), exist_ok=True)
+    total = sum(f[2] for f in files) or 1; done = 0
+    for name, url, size, h in files:
+        hx = b64hash_hex(h); hs = hashlib.sha256() if len(hx) == 64 else hashlib.sha1()
+        with urllib.request.urlopen(url, timeout=60) as r, open(os.path.join(out, name + ".part"), "wb") as f:
+            while True:
+                c = r.read(1 << 17)
+                if not c:
+                    break
+                f.write(c); hs.update(c); done += len(c)
+                open(prog, "w").write("%d\n" % min(99, done * 100 // total))
+        if hx and hs.hexdigest() != hx:
+            raise RuntimeError("arquivo corrompido: %s (%s)" % (name, hs.hexdigest()[:12]))
+        os.replace(os.path.join(out, name + ".part"), os.path.join(out, name))
+    write_tsv(os.path.join(STATE, "pending", pkg), [[pkg, str(vc), str(len(files))]])   # sgo-android installs it
+    open(prog, "w").write("100\n")
+    log("baixado %s versão %d: %d arquivo(s), %d bytes" % (pkg, vc, len(files), done))
+
+
+def main():
+    global LOG
+    a = sys.argv[1:]
+    if not a:
+        print(__doc__); return 64
+    os.makedirs(STATE, exist_ok=True)
+    LOG = open(os.path.join(STATE, "play.log"), "a")
+    import re
+    if len(a) > 1 and a[0] in ("details", "download") and not re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+", a[1]):
+        log("nome de pacote inválido: %r" % a[1]); return 64
+    if a[0] == "status":
+        try:
+            email, _ = account(); gsf_id(); auth()
+            set_state("ok", email); log("conta pronta: %s***" % email[:3]); return 0
+        except Exception as e:
+            st, why = classify(e); set_state(st, why); log("estado: %s (%s)" % (st, why)); return 1
+    try:
+        if a[0] == "selftest":
+            try:
+                email, _ = account(); log("conta do Android encontrada: %s***" % email[:3])
+                log("ID do dispositivo (GSF): %x" % gsf_id())
+                _, tok = auth(); log("token do Play obtido")
+                doc = details(a[1] if len(a) > 1 else "org.mozilla.firefox", tok)
+                r = doc_row(doc); log("detalhes ok: %s (%s), versão %s" % (r[1], r[0], r[6]))
+                files = delivery(r[0], int(r[4]), tok); log("entrega ok: %d arquivo(s), %d bytes" % (len(files), sum(f[2] for f in files)))
+                log("SELFTEST OK"); return 0
+            except Exception as e:
+                log("SELFTEST FALHOU: %s: %s" % (type(e).__name__, e)); return 1
+        try:
+            email, tok = auth()
+        except Exception as e:
+            st, why = classify(e); set_state(st, why); raise
+        set_state("ok", email)
+        if a[0] == "search" and len(a) > 1:
+            p = fdfe("search?c=3&q=" + urllib.parse.quote(" ".join(a[1:])), tok)
+            rows = [doc_row(d) for d in docs(msg(one(p, 5, b""))) + docs(msg(one(p, 1, b"")))]
+            seen = set(); rows = [r for r in rows if not (r[0] in seen or seen.add(r[0]))][:40]
+            write_tsv(os.path.join(STATE, "search.tsv"), rows)
+            log("busca '%s': %d apps, %d ícones novos" % (" ".join(a[1:]), len(rows), fetch_icons(rows))); return 0
+        if a[0] == "details" and len(a) > 1:
+            write_tsv(os.path.join(STATE, "details", a[1] + ".tsv"), [doc_row(details(a[1], tok))]); return 0
+        if a[0] == "download" and len(a) > 1:
+            try:
+                download(a[1], tok); return 0
+            except Exception:
+                try:
+                    os.remove(os.path.join(STATE, "progress", a[1]))
+                except OSError:
+                    pass
+                raise
+        print(__doc__); return 64
+    except Exception as e:
+        log("erro: %s: %s" % (type(e).__name__, e))
+        st, why = classify(e)
+        msgs = {"sem-conta": "Entre com a sua conta Google na Loja primeiro", "sem-id": "Abra a Loja uma vez para registrar o aparelho",
+                "sem-internet": "Sem internet: conecte o Wi-Fi e tente de novo"}
+        with open(os.path.join(STATE, "last_error"), "w", encoding="utf-8") as f:
+            f.write((msgs.get(st) or str(e))[:180].replace("\n", " ") + "\n")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

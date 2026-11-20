@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# Store page data for the RhOS game page (Steam tab): public Steam store API, texts in Brazilian Portuguese.
+#   steam-details <dir> <appid>  ->  <dir>/details/<appid>.tsv, one line:
+#   description, genres, release date, publishers, metacritic score, required disk (MB, from the PC requirements)
+# No login involved. A game the store does not describe gets an empty line (not asked again for a day).
+import html, json, os, re, sys, urllib.request
+D, A = sys.argv[1], sys.argv[2]
+if not A.isdigit():
+    sys.exit(64)
+URL = os.environ.get("RHOS_STEAM_STORE", "https://store.steampowered.com/api/appdetails")
+out = os.path.join(D, "details", A + ".tsv"); os.makedirs(os.path.dirname(out), exist_ok=True)
+
+
+def clean(s):
+    s = re.sub(r"<br\s*/?>", " ", s or "", flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+
+
+def write(cols):
+    with open(out + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\t".join(c.replace("\t", " ") for c in cols) + "\n")
+    os.replace(out + ".tmp", out)
+
+
+try:
+    req = urllib.request.Request("%s?appids=%s&l=brazilian&cc=br" % (URL, A), headers={"User-Agent": "RhOS"})
+    j = json.load(urllib.request.urlopen(req, timeout=15)).get(A, {})
+except Exception as e:
+    print("steam-details: %s" % e, file=sys.stderr); sys.exit(1)
+if not j.get("success"):
+    write(["", "", "", "", "", ""]); sys.exit(0)
+d = j.get("data", {})
+desc = clean(d.get("short_description"))[:600]
+genres = ", ".join(g.get("description", "") for g in d.get("genres", []) if g.get("description"))
+date = clean((d.get("release_date") or {}).get("date", ""))
+pubs = ", ".join(d.get("publishers") or [])
+meta = str((d.get("metacritic") or {}).get("score", "") or "")
+disk = ""
+req_txt = clean((d.get("pc_requirements") or {}).get("minimum", "") if isinstance(d.get("pc_requirements"), dict) else "")
+m = re.search(r"(?:Armazenamento|Storage|Espaço em disco|Hard Drive)[^0-9]*([0-9]+(?:[.,][0-9]+)?)\s*(GB|MB)", req_txt, re.I)
+if m:
+    v = float(m.group(1).replace(",", ".")); disk = str(int(v * 1024 if m.group(2).upper() == "GB" else v))
+write([desc, genres, date, pubs, meta, disk])
+print("detalhes de %s: %s" % (A, d.get("name", "?")))

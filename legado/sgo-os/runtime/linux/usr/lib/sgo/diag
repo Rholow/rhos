@@ -1,0 +1,17 @@
+#!/bin/sh
+# Writes a report of what the Linux runtime sees (GPU, OpenGL, Vulkan, audio, network, input) and shows it.
+O=/root/diagnostico.txt
+{
+  echo "Diagnóstico do runtime Linux do SGO - $(date)"
+  echo; echo "## Kernel"; uname -a
+  echo; echo "## Módulos"; lsmod 2>&1 | head -30
+  echo; echo "## GPU (dispositivos)"; ls -l /dev/nvhost-gpu /dev/nvhost-ctrl-gpu /dev/nvmap /dev/tegra_dc_* 2>&1
+  echo; echo "## Mensagens do kernel sobre a GPU"; dmesg 2>&1 | grep -iE 'nvgpu|gk20a|gm20b|firmware' | tail -25
+  echo; echo "## OpenGL"; DISPLAY=:0 glxinfo -B 2>&1 | head -25
+  echo; echo "## Vulkan"; DISPLAY=:0 vulkaninfo --summary 2>&1 | head -40
+  echo; echo "## Áudio"; aplay -l 2>&1
+  echo; echo "## Rede"; ip -br addr 2>&1
+  echo; echo "## Entrada"; grep -E '^N:' /proc/bus/input/devices
+  echo; echo "## Box64"; /usr/local/bin/box64 --version 2>&1 | head -3
+} > $O 2>&1
+xterm -fa Monospace -fs 11 -geometry 200x60 -e sh -c "cat $O; echo; echo 'Relatório salvo em /sgo/data/home/linux/diagnostico.txt (no volume de dados do RhOS).'; echo 'Feche com o botão B / Ctrl+C ou aguarde 5 minutos.'; sleep 300"

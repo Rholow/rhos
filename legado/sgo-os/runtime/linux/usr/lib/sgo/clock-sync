@@ -1,0 +1,21 @@
+#!/bin/sh
+# Sets the console clock from the internet (HTTP "Date" header: plain HTTP, so it works even while the clock is
+# wrong and TLS would refuse every certificate). Needed by Steam, the Play Store and HTTPS in general: the Tegra RTC
+# the kernel reads at boot is not battery backed. On success writes /root/.rhos-net/clock-synced; RhOS init then
+# remembers the offset to the battery-backed PMIC clock (read-only, Horizon's clock is never touched).
+# Usage: clock-sync [--if-needed]   (--if-needed: skip when synced in the last 6 hours)
+N=/root/.rhos-net; mkdir -p $N
+if [ "$1" = "--if-needed" ] && [ -f $N/clock-synced ] && [ -n "$(find $N/clock-synced -mmin -360 2>/dev/null)" ] && [ "$(date +%s)" -gt 1794960000 ]; then exit 0; fi
+for u in http://connectivitycheck.gstatic.com/generate_204 http://www.google.com/ http://www.msftconnecttest.com/connecttest.txt http://detectportal.firefox.com/success.txt http://captive.apple.com/; do
+  d=$(curl -sI -m 6 "$u" 2>/dev/null | tr -d '\r' | sed -n 's/^[Dd][Aa][Tt][Ee]: *//p' | head -n 1)
+  [ -n "$d" ] || continue
+  e=$(date -u -d "$d" +%s 2>/dev/null) || continue
+  [ "$e" -gt 1794960000 ] || continue
+  if date -u -s "@$e" > /dev/null 2>&1; then
+    echo "$e $u" > $N/clock-synced.tmp && mv -f $N/clock-synced.tmp $N/clock-synced
+    echo "$(date '+%F %T') relógio ajustado pela internet ($u)" >> $N/netd.log
+    exit 0
+  fi
+done
+echo "$(date '+%F %T') relógio: não foi possível ajustar pela internet" >> $N/netd.log
+exit 1

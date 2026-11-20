@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# Official Steam artwork for the RhOS library tiles: downloads each game's library capsule (600x900, or the store
+# header as fallback) from Steam's public CDN, crops a square and stores it as raw 256x256 BGRA in <dir>/covers/
+# (<appid>.bgra) - the format the RhOS interface draws directly. Already present covers are kept.
+import io, os, sys, concurrent.futures, urllib.request
+from PIL import Image
+D = sys.argv[1] if len(sys.argv) > 1 else "/root/.sgo-steam"
+C = os.path.join(D, "covers"); os.makedirs(C, exist_ok=True)
+S = 256
+def urls(a):
+    yield f"https://cdn.cloudflare.steamstatic.com/steam/apps/{a}/library_600x900.jpg", "tall"
+    yield f"https://cdn.cloudflare.steamstatic.com/steam/apps/{a}/header.jpg", "wide"
+def one(a):
+    out = os.path.join(C, f"{a}.bgra")
+    if os.path.exists(out): return 0
+    for u, kind in urls(a):
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "RhOS"}), timeout=12).read()
+            im = Image.open(io.BytesIO(data)).convert("RGB")
+            w, h = im.size
+            if kind == "tall":   # portrait capsule: the square around the upper-middle part (key art, title)
+                side = w; top = max(0, int(h * 0.12)); im = im.crop((0, top, side, top + side))
+            else:                # wide header: centre square
+                side = h; left = (w - side) // 2; im = im.crop((left, 0, left + side, side))
+            im = im.resize((S, S), Image.LANCZOS).convert("RGBA")
+            tmp = out + ".tmp"
+            with open(tmp, "wb") as f: f.write(im.tobytes("raw", "BGRA"))
+            os.replace(tmp, out)
+            return 1
+        except Exception:
+            continue
+    open(os.path.join(C, f"{a}.none"), "w").close()     # no art published: do not retry every time
+    return 0
+ids = []
+try:
+    for line in open(os.path.join(D, "library.tsv"), encoding="utf-8", errors="replace"):
+        p = line.split("\t")
+        if p and p[0].isdigit() and not os.path.exists(os.path.join(C, p[0] + ".none")): ids.append(p[0])
+except FileNotFoundError:
+    sys.exit(0)
+n = 0
+with concurrent.futures.ThreadPoolExecutor(8) as ex:
+    for r in ex.map(one, ids): n += r
+print(f"capas novas: {n} de {len(ids)} jogos")

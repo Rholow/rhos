@@ -1,0 +1,94 @@
+#!/bin/sh
+# RhOS Bluetooth service (Linux runtime, started and supervised by init). Needs hci0, created by /sgo/bin/sgo-bthci
+# (BCM4356 on /dev/ttyTHS3 bridged through /dev/vhci).
+#  - one system D-Bus + one bluetoothd for the whole console; the bus socket lives in /root/.rhos-bus, which every
+#    runtime session shares, so games/apps (PulseAudio -> Bluetooth headphones) talk to this same bluetoothd
+#  - agent "NoInputNoOutput": controllers (Joy-Con, Pro Controller, DualShock/DualSense, Xbox, 8BitDo...) pair
+#    with no PIN; while searching, controllers in pairing mode are paired, trusted and connected automatically
+#    (Joy-Con: hold the small sync button - no Hekate dump needed)
+#  - joycond: joins a left + right Joy-Con into one controller (press L + R on them)
+# Files in /root/.rhos-bt (written by the RhOS interface): scan (search for 30 s), pair/connect/disconnect/remove
+# (one address per line). Written here: devices.tsv (addr, name, paired, connected, kind), status (state, name).
+B=/root/.rhos-bt; BUS=/root/.rhos-bus; LOG=$B/btd.log
+mkdir -p $B $BUS /run/dbus /var/lib/bluetooth
+[ -s $LOG ] && [ "$(wc -c < $LOG)" -gt 65536 ] && mv -f $LOG $LOG.1
+log() { echo "$(date '+%F %T') $*" >> $LOG; }
+st() { printf '%s\t%s\n' "$1" "$2" > $B/status.tmp; mv -f $B/status.tmp $B/status; }
+# pairing keys survive reboots: keep BlueZ's database on the data volume
+[ -L /var/lib/bluetooth ] || { rm -rf /var/lib/bluetooth; mkdir -p $B/lib; ln -s $B/lib /var/lib/bluetooth; }
+cat > /run/rhos-dbus.conf <<'EOF'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>system</type>
+  <listen>unix:path=/root/.rhos-bus/system_bus_socket</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow user="*"/>
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+  <includedir>/usr/share/dbus-1/system.d</includedir>
+</busconfig>
+EOF
+rm -f $BUS/system_bus_socket
+dbus-daemon --config-file=/run/rhos-dbus.conf --fork --nopidfile >> $LOG 2>&1
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$BUS/system_bus_socket
+ln -sf $BUS/system_bus_socket /run/dbus/system_bus_socket
+st iniciando ""
+while [ ! -d /sys/class/bluetooth/hci0 ]; do
+  if [ -e /sgo-run/bt-off ]; then st desligado ""; else st sem-bt ""; fi
+  sleep 3
+done
+/usr/libexec/bluetooth/bluetoothd -n --noplugin=sap,network >> $LOG 2>&1 &
+sleep 1
+[ -x /usr/bin/joycond ] && { /usr/bin/joycond >> $LOG 2>&1 & }
+# persistent bluetoothctl with our agent; commands go through a FIFO
+rm -f /run/btctl.in; mkfifo /run/btctl.in
+bluetoothctl < /run/btctl.in > /run/btctl.out 2>&1 &
+exec 3> /run/btctl.in
+c() { echo "$*" >&3; }
+c "agent NoInputNoOutput"; c "default-agent"; c "power on"; c "pairable on"
+log "bluetoothd pronto"
+is_pad() { echo "$1" | grep -qiE 'joy-con|pro controller|wireless controller|dualsense|xbox|8bitdo|gamepad|controller|nintendo'; }
+kind() {   # icon reported by BlueZ -> kind for the interface
+  case "$1" in *gaming*|*joystick*) echo controle;; *headset*|*headphone*|*audio*) echo fone;; *keyboard*) echo teclado;; *mouse*) echo mouse;; *) echo outro;; esac
+}
+# search time counted in loop turns (2 s each), not with the wall clock: the clock jumps when it is set from the
+# internet (the console boots in 2000 until then), which would end a search at once or never
+scan_until=0; tick=0
+while :; do
+  if [ ! -d /sys/class/bluetooth/hci0 ]; then
+    if [ -e /sgo-run/bt-off ]; then st desligado ""; else st sem-bt ""; fi
+    sleep 2; continue
+  fi
+  if [ -e $B/scan ]; then rm -f $B/scan; c "scan on"; scan_until=15; log "procurando dispositivos"; fi
+  if [ $scan_until -gt 0 ]; then scan_until=$((scan_until - 1)); [ $scan_until = 0 ] && c "scan off"; fi
+  for op in pair connect disconnect remove; do
+    [ -r $B/$op ] || continue
+    a=$(sed -n 1p $B/$op | tr -cd '0-9A-Fa-f:'); rm -f $B/$op
+    [ -n "$a" ] || continue
+    case $op in
+      pair) c "pair $a"; sleep 4; c "trust $a"; c "connect $a" ;;
+      *) c "$op $a" ;;
+    esac
+    log "$op $a"
+  done
+  # device list (and automatic pairing of controllers while searching)
+  if [ $scan_until -gt 0 ] || [ $((tick % 5)) = 0 ] || [ -e $B/watch ]; then
+    bluetoothctl devices 2>/dev/null | sed -n 's/^Device \([0-9A-F:]*\) \(.*\)$/\1\t\2/p' > $B/devs.raw
+    : > $B/devices.tmp; conn=""
+    while IFS="$(printf '\t')" read -r a name; do
+      info=$(bluetoothctl info "$a" 2>/dev/null)
+      p=$(echo "$info" | sed -n 's/^[[:space:]]*Paired: //p'); k=$(echo "$info" | sed -n 's/^[[:space:]]*Connected: //p'); ic=$(echo "$info" | sed -n 's/^[[:space:]]*Icon: //p')
+      [ "$p" = yes ] && p=1 || p=0; [ "$k" = yes ] && k=1 || k=0
+      if [ $p = 0 ] && [ $scan_until -gt 0 ] && is_pad "$name"; then c "pair $a"; sleep 3; c "trust $a"; c "connect $a"; log "controle pareado automaticamente: $name ($a)"; fi
+      [ $k = 1 ] && conn="$name"
+      # unpaired devices only show while searching
+      if [ $p = 1 ] || [ $scan_until -gt 0 ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$a" "$name" "$p" "$k" "$(kind "$ic")" >> $B/devices.tmp; fi
+    done < $B/devs.raw
+    mv -f $B/devices.tmp $B/devices.tsv
+    if [ $scan_until -gt 0 ]; then st procurando "$conn"; else st ligado "$conn"; fi
+  fi
+  tick=$((tick + 1)); sleep 2
+done

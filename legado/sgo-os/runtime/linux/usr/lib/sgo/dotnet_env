@@ -1,0 +1,12 @@
+# Sourced by steam-cli before any .NET program (DepotDownloader).
+# The Switch kernel (4.9, arm64) has a 39-bit address space (512 GiB). .NET's GC reserves 256 GiB up front for
+# its regions; when ASLR leaves no hole that big the program dies at once with
+# "GC heap initialization failed with error 0x8007000E" (RhOS 2.0.3 and 2.2.0 logs). 32 GiB of reserve is plenty
+# for DepotDownloader; the heap itself is capped at 1.5 GiB (console has 4 GiB) and starts small.
+export DOTNET_GCRegionRange=0x800000000
+export DOTNET_GCHeapHardLimit=0x60000000
+export DOTNET_GCgen0size=0x2000000
+# fewer GC threads/heaps: workstation GC, the interface and the download share 4 cores
+export DOTNET_gcServer=0
+export DOTNET_TieredPGO=0
+export DOTNET_CLI_TELEMETRY_OPTOUT=1

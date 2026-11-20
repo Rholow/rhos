@@ -1,0 +1,100 @@
+#!/bin/bash
+# RhOS component updater (runs inside the Linux runtime; state shown by the RhOS interface).
+#   rhos-update check            -> look for newer versions (GitHub releases)
+#   rhos-update apply <comp>     -> download, verify SHA-256, install side by side, smoke-test, then activate
+#   rhos-update rollback <comp>  -> previous version; with no previous one, back to the version shipped with RhOS
+# Never replaces files in place: every version lives in its own folder; "active/<comp>" points to the one in use.
+# Components: proton-arm (GE-Proton aarch64), proton-x86 (GE-Proton x86_64 via Box64), wine (Wine staging WoW64).
+# Pinned on purpose: DXVK 1.10.3 (newer needs Vulkan 1.3), Box64 and DepotDownloader (RhOS builds).
+set -u
+C=/var/lib/rhos/components; A=/var/lib/rhos/active; S=/root/.rhos-update; T=/var/lib/rhos/tmp
+mkdir -p "$C" "$A" "$S" "$T"
+status() { printf '%s\n' "$*" > "$S/state"; }
+api() { curl -fsSL --max-time 60 -H "Accept: application/vnd.github+json" "$1"; }
+installed() {   # version in use
+    local c=$1
+    if [ -L "$A/$c" ]; then basename "$(readlink "$A/$c")"; return; fi
+    case $c in
+        proton-arm) cat /opt/proton-arm/version 2>/dev/null | awk '{print $NF}' ;;
+        proton-x86) cat /opt/proton-x86/version 2>/dev/null | awk '{print $NF}' ;;
+        wine) /usr/local/bin/box64 /opt/wine/bin/wine --version 2>/dev/null | head -n1 | sed 's/ (Staging)/-staging/' ;;
+    esac
+}
+latest() {      # prints: tag url sha256   (newest release asset for the component)
+    case $1 in
+        proton-arm|proton-x86)
+            local arch=aarch64; [ "$1" = proton-x86 ] && arch=x86_64
+            api "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest" | python3 -I -c "
+import json,sys
+r=json.load(sys.stdin)
+for a in r['assets']:
+    if a['name'].endswith('-$arch.tar.gz'): print(r['tag_name'], a['browser_download_url'], (a.get('digest') or '').replace('sha256:',''))" ;;
+        wine)
+            api "https://api.github.com/repos/Kron4ek/Wine-Builds/releases/latest" | python3 -I -c "
+import json,sys
+r=json.load(sys.stdin)
+for a in r['assets']:
+    if a['name'].endswith('-staging-amd64-wow64.tar.xz'): print('wine-'+r['tag_name']+'-staging', a['browser_download_url'], (a.get('digest') or '').replace('sha256:',''))" ;;
+    esac
+}
+smoke() {       # component dir -> 0 if the new version actually runs
+    local c=$1 d=$2
+    case $c in
+        proton-arm) timeout 120 "$d/files/bin/wine" --version 2>/dev/null | grep -q wine ;;
+        proton-x86) timeout 180 /usr/local/bin/box64 "$d/files/bin/wine.x86" --version 2>/dev/null | grep -q wine ;;
+        wine)       timeout 180 /usr/local/bin/box64 "$d/bin/wine" --version 2>/dev/null | grep -q wine ;;
+    esac
+}
+prepare() {     # adapt a freshly unpacked component to this console
+    local c=$1 d=$2
+    if [ "$c" = proton-x86 ]; then
+        for b in wine wine64 wineserver wine-preloader wine64-preloader; do
+            f=$d/files/bin/$b
+            [ -f "$f" ] && file "$f" | grep -q x86-64 && { mv "$f" "$f.x86"; printf '#!/bin/sh\nexec /usr/local/bin/box64 "$0.x86" "$@"\n' > "$f"; chmod 755 "$f"; }
+        done
+        for a in x86_64-windows:x64 i386-windows:x32; do
+            for dll in d3d9 d3d10core d3d11 dxgi; do [ -d "$d/files/lib/wine/dxvk/${a%%:*}" ] && cp -f "/opt/dxvk/${a##*:}/$dll.dll" "$d/files/lib/wine/dxvk/${a%%:*}/$dll.dll"; done
+        done
+    fi
+    return 0
+}
+case "${1:-}" in
+check)
+    status "buscando"
+    : > "$S/available.tsv"
+    for c in proton-arm proton-x86 wine; do
+        cur=$(installed "$c"); read -r tag url sha < <(latest "$c")
+        [ -n "${tag:-}" ] || { printf '%s\t%s\t-\terro\n' "$c" "${cur:--}" >> "$S/available.tsv"; continue; }
+        st=disponivel; [ "$tag" = "$cur" ] && st=atual
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "${cur:--}" "$tag" "$st" "$url" "$sha" >> "$S/available.tsv"
+    done
+    status "ok $(date +%s)"; exit 0 ;;
+apply)
+    c=$2; line=$(awk -F'\t' -v c="$c" '$1==c' "$S/available.tsv"); tag=$(echo "$line" | cut -f3); url=$(echo "$line" | cut -f5); sha=$(echo "$line" | cut -f6)
+    [ -n "$tag" ] && [ -n "$url" ] || { status "erro: busque atualizações primeiro"; exit 1; }
+    dst=$C/$c/$tag; f=$T/$(basename "$url")
+    status "baixando $c $tag"
+    curl -fL --retry 3 --max-time 7200 -o "$f" "$url" || { rm -f "$f"; status "erro: download de $c falhou"; exit 1; }
+    if [ -n "$sha" ]; then echo "$sha  $f" | sha256sum -c --quiet - || { rm -f "$f"; status "erro: arquivo de $c corrompido (SHA-256)"; exit 1; }; fi
+    status "instalando $c $tag"
+    rm -rf "$dst.part"; mkdir -p "$dst.part"
+    tar -xf "$f" -C "$dst.part" --strip-components=1 || { rm -rf "$dst.part" "$f"; status "erro: pacote de $c inválido"; exit 1; }
+    rm -f "$f"
+    prepare "$c" "$dst.part"
+    status "testando $c $tag"
+    smoke "$c" "$dst.part" || { rm -rf "$dst.part"; status "erro: $c $tag não executou; versão atual mantida"; exit 1; }
+    rm -rf "$dst"; mv "$dst.part" "$dst"
+    [ -L "$A/$c" ] && ln -sfn "$(readlink "$A/$c")" "$A/$c.prev"
+    ln -sfn "$dst" "$A/$c.new" && mv -Tf "$A/$c.new" "$A/$c"     # atomic switch
+    rm -f /root/.sgo-steam/runner/* 2>/dev/null                    # games re-pick the best runner once
+    # keep only the active and the previous version
+    for v in "$C/$c"/*; do [ "$v" = "$(readlink "$A/$c")" ] || [ "$v" = "$(readlink "$A/$c.prev" 2>/dev/null)" ] || rm -rf "$v"; done
+    status "ok $c $tag ativo"; exit 0 ;;
+rollback)
+    c=$2
+    if [ -L "$A/$c.prev" ]; then mv -Tf "$A/$c.prev" "$A/$c"; status "ok $c: versão anterior restaurada"
+    else rm -f "$A/$c"; status "ok $c: versão original do RhOS restaurada"; fi
+    rm -f /root/.sgo-steam/runner/* 2>/dev/null
+    exit 0 ;;
+*) echo "uso: rhos-update check | apply <componente> | rollback <componente>" >&2; exit 64 ;;
+esac

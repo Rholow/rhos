@@ -1,0 +1,46 @@
+#!/bin/sh
+# Android's own network (RhOS 2.4, "Parte 2", only with rhos/android-fundo on the card): sgo-android puts the
+# container in its own network namespace with a veth pair (RhOS side rhos-and0 = 10.77.0.1/30, Android side eth0).
+# This script gives that link DHCP + DNS (dnsmasq) and NAT through whatever uplink RhOS has (Wi-Fi), so the
+# Wi-Fi never has to be handed over to Android.   android-net run | up | down | status
+# "run" (what sgo-android uses): rules + dnsmasq in the foreground for as long as Android lives - every sgo-rt
+# session is its own PID namespace and its processes die with it, so a daemonized dnsmasq would not survive.
+IF=rhos-and0; NET=10.77.0.0/30; PID=/run/rhos-android-dnsmasq.pid
+case "${1:-}" in
+run)
+  sh "$0" up-rules || exit $?
+  # every start is a new veth with a new MAC: an old lease would block the single address ("no address available")
+  : > /run/rhos-android.leases
+  exec dnsmasq --keep-in-foreground --dhcp-authoritative --interface=$IF --bind-interfaces --except-interface=lo --no-hosts \
+       --dhcp-range=10.77.0.2,10.77.0.2,255.255.255.252,12h --dhcp-option=option:router,10.77.0.1 \
+       --dhcp-option=option:dns-server,10.77.0.1 --dhcp-leasefile=/run/rhos-android.leases ${DNSMASQ_EXTRA:-} ;;
+up-rules)
+  ip link show $IF > /dev/null 2>&1 || { echo "android-net: $IF ausente" >&2; exit 1; }
+  echo 1 > /proc/sys/net/ipv4/ip_forward
+  iptables -t nat -C POSTROUTING -s $NET ! -o $IF -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s $NET ! -o $IF -j MASQUERADE || exit 2
+  iptables -C FORWARD -i $IF -j ACCEPT 2>/dev/null || iptables -A FORWARD -i $IF -j ACCEPT
+  iptables -C FORWARD -o $IF -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -A FORWARD -o $IF -m state --state RELATED,ESTABLISHED -j ACCEPT
+  echo "android-net: regras NAT ativas" ;;
+up)
+  ip link show $IF > /dev/null 2>&1 || { echo "android-net: $IF ausente" >&2; exit 1; }
+  echo 1 > /proc/sys/net/ipv4/ip_forward
+  iptables -t nat -C POSTROUTING -s $NET ! -o $IF -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s $NET ! -o $IF -j MASQUERADE || exit 2
+  iptables -C FORWARD -i $IF -j ACCEPT 2>/dev/null || iptables -A FORWARD -i $IF -j ACCEPT
+  iptables -C FORWARD -o $IF -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -A FORWARD -o $IF -m state --state RELATED,ESTABLISHED -j ACCEPT
+  [ -r $PID ] && kill "$(cat $PID)" 2>/dev/null
+  : > /run/rhos-android.leases
+  dnsmasq --dhcp-authoritative --interface=$IF --bind-interfaces --except-interface=lo --no-hosts --pid-file=$PID \
+          --dhcp-range=10.77.0.2,10.77.0.2,255.255.255.252,12h --dhcp-option=option:router,10.77.0.1 \
+          --dhcp-option=option:dns-server,10.77.0.1 --dhcp-leasefile=/run/rhos-android.leases ${DNSMASQ_EXTRA:-} || exit 3
+  echo "android-net: rede do Android ativa (DHCP 10.77.0.2, NAT pela conexão do RhOS)" ;;
+down)
+  [ -r $PID ] && kill "$(cat $PID)" 2>/dev/null; rm -f $PID
+  iptables -t nat -D POSTROUTING -s $NET ! -o $IF -j MASQUERADE 2>/dev/null
+  iptables -D FORWARD -i $IF -j ACCEPT 2>/dev/null
+  iptables -D FORWARD -o $IF -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null
+  ip link del $IF 2>/dev/null
+  echo "android-net: rede do Android removida" ;;
+status)
+  ip -br addr show $IF 2>/dev/null; cat /run/rhos-android.leases 2>/dev/null ;;
+*) echo "uso: android-net up|down|status" >&2; exit 64 ;;
+esac

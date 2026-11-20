@@ -1,0 +1,57 @@
+#!/bin/bash
+# RhOS <-> official Steam client (Valve's x86 client through Box64/Box86): cloud saves, achievements, Steam's own
+# downloads. Valve's launcher (steam-launcher) downloads the client into /root/.local/share/Steam on first start.
+#   steam-client ui                full Steam window (first login, store, settings); returns when Steam is closed
+#   steam-client install <appid>   Steam's install dialog for the game
+#   steam-client run <appid>       start the game through Steam (Steam Cloud sync + achievements); while the game
+#                                  runs, Steam's web UI (steamwebhelper, >1 GB) is stopped to free memory
+#   steam-client progress <appid>  prints the download percentage from Steam's app manifest (or "instalado")
+#   steam-client status            "ausente" | "sem-login" | "pronto"
+set -u
+S=/root/.local/share/Steam
+LOG=/root/.rhos-steam-client.log
+export STEAMOS=1 STEAM_RUNTIME=1 DBUS_FATAL_WARNINGS=0 BOX64_EMULATED_LIBS=libmpg123.so.0
+export BOX64_LOG=0 BOX86_LOG=0 BOX64_NOBANNER=1 BOX86_NOBANNER=1
+# Box64 profile for Steam (from the Box64 project's Steam notes): conservative dynarec for the CEF helper
+export BOX64_DYNAREC_BIGBLOCK=1 BOX64_DYNAREC_STRONGMEM=1
+launcher() { [ -x /usr/lib/steam/bin_steam.sh ] && echo /usr/lib/steam/bin_steam.sh || echo /usr/games/steam; }
+prep() {   # first-launch crash fix used by the Pi-Apps installer; Steam updates may bring the file back
+  rm -f $S/ubuntu12_32/crashhandler.so 2>/dev/null
+  mkdir -p /root/.steam
+}
+manifest() { for lib in $S/steamapps $(sed -n 's/.*"path"[[:space:]]*"\(.*\)".*/\1\/steamapps/p' $S/steamapps/libraryfolders.vdf 2>/dev/null); do [ -f "$lib/appmanifest_$1.acf" ] && { echo "$lib/appmanifest_$1.acf"; return; }; done; }
+case "${1:-}" in
+status)
+    [ -x "$(launcher)" ] || { echo ausente; exit 0; }
+    grep -qs '"MostRecent"[[:space:]]*"1"' $S/config/loginusers.vdf && echo pronto || echo sem-login ;;
+ui)
+    prep; echo "== $(date) steam ui" >> $LOG
+    exec "$(launcher)" -no-cef-sandbox -gamepadui >> $LOG 2>&1 ;;
+install)
+    prep; echo "== $(date) install $2" >> $LOG
+    exec "$(launcher)" -no-cef-sandbox -gamepadui "steam://install/$2" >> $LOG 2>&1 ;;
+run)
+    prep; id=$2; echo "== $(date) run $id" >> $LOG
+    "$(launcher)" -no-cef-sandbox -silent -applaunch "$id" >> $LOG 2>&1 &
+    SP=$!
+    # once the game process shows up, stop the web UI (Steam keeps cloud/achievements in its core process)
+    for i in $(seq 1 120); do
+      sleep 2
+      pgrep -f "AppId=$id|SteamLaunch AppId=$id|reaper.*$id" > /dev/null && { pkill -STOP -f steamwebhelper; echo "jogo $id iniciado; interface da Steam pausada" >> $LOG; break; }
+      kill -0 $SP 2>/dev/null || break
+    done
+    # wait for the game to end, then let Steam finish the cloud upload and close
+    while pgrep -f "AppId=$id" > /dev/null; do sleep 3; done
+    pkill -CONT -f steamwebhelper
+    sleep 8                                   # cloud sync after the game
+    "$(launcher)" -shutdown >> $LOG 2>&1
+    wait $SP 2>/dev/null
+    exit 0 ;;
+progress)
+    m=$(manifest "$2"); [ -n "$m" ] || { echo -1; exit 0; }
+    st=$(sed -n 's/.*"StateFlags"[[:space:]]*"\([0-9]*\)".*/\1/p' "$m")
+    [ "$st" = 4 ] && { echo instalado; exit 0; }
+    d=$(sed -n 's/.*"BytesDownloaded"[[:space:]]*"\([0-9]*\)".*/\1/p' "$m"); t=$(sed -n 's/.*"BytesToDownload"[[:space:]]*"\([0-9]*\)".*/\1/p' "$m")
+    [ -n "$t" ] && [ "$t" -gt 0 ] && echo $(( d * 100 / t )) || echo 0 ;;
+*) echo "uso: steam-client ui|install <appid>|run <appid>|progress <appid>|status" >&2; exit 64 ;;
+esac

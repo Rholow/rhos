@@ -1,0 +1,53 @@
+#!/bin/sh
+# PID 1 of a RhOS runtime namespace (started by /sgo/bin/sgo-rt). Prepares devices and services, then runs "$@".
+# When this script ends, the kernel kills every process of the namespace and the RhOS interface takes the screen back.
+# SGO_BG=1: background task or service (Steam login/library/download, netd, btd) - no display, audio or input services.
+mkdir -p /run/user/0 /run/udev /run/dbus /tmp/.X11-unix /root/.cache && chmod 700 /run/user/0 && chmod 1777 /tmp/.X11-unix
+LOG=/root/.sgo-session.log
+[ -s $LOG ] && [ "$(wc -c < $LOG)" -gt 262144 ] && mv -f $LOG $LOG.1
+echo "== $(date) session: $*" >> $LOG
+# the console-wide system bus of the Bluetooth service (btd): same bluetoothd for every app (headphones, controllers)
+if [ -S /root/.rhos-bus/system_bus_socket ]; then
+  export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/root/.rhos-bus/system_bus_socket
+  ln -sf /root/.rhos-bus/system_bus_socket /run/dbus/system_bus_socket
+fi
+if [ -z "${SGO_BG:-}" ]; then
+  if [ -x /usr/lib/systemd/systemd-udevd ]; then
+    /usr/lib/systemd/systemd-udevd --daemon >> $LOG 2>&1
+    # only what Xorg/SDL/PulseAudio need (a full trigger re-announces every device of the console and costs seconds)
+    udevadm trigger --action=add --subsystem-match=input --subsystem-match=sound --subsystem-match=hidraw >> $LOG 2>&1
+    udevadm settle -t 3 >> $LOG 2>&1
+  fi
+  [ -n "${DBUS_SYSTEM_BUS_ADDRESS:-}" ] || dbus-daemon --system --fork >> $LOG 2>&1 || true
+  # audio: PulseAudio on the console codec (and the TV through the dock), Bluetooth headphones through btd's bluetoothd.
+  # Sinks stay at 100%: the console volume (VOL +/-) is the codec's own digital volume, set by RhOS.
+  ape=$(sed -n 's/^ *\([0-9]*\) \[.*\]: .*APE.*/\1/p' /proc/asound/cards | head -1)
+  hda=$(sed -n 's/^ *\([0-9]*\) \[.*\]: .*[Hh][Dd][Aa].*/\1/p' /proc/asound/cards | head -1)
+  dock=0; grep -qsE '^(DP|DISP-DP|HDMI)=1' /sys/class/extcon/*/state && dock=1
+  {
+    echo "load-module module-native-protocol-unix auth-anonymous=1"
+    [ -n "$ape" ] && echo "load-module module-alsa-sink device=hw:$ape,0 sink_name=console sink_properties=device.description=Console tsched=0 fragments=4 fragment_size=4096 rate=48000 channels=2"
+    [ -n "$hda" ] && [ $dock = 1 ] && echo "load-module module-alsa-sink device=hw:$hda,3 sink_name=tv sink_properties=device.description=TV tsched=0 fragments=4 fragment_size=4096 rate=48000 channels=2"
+    if [ -n "${DBUS_SYSTEM_BUS_ADDRESS:-}" ]; then echo "load-module module-bluetooth-policy"; echo "load-module module-bluetooth-discover"; echo "load-module module-switch-on-connect"; fi
+    echo "load-module module-always-sink"
+    echo "load-module module-suspend-on-idle timeout=3"
+    if [ -n "$hda" ] && [ $dock = 1 ]; then echo "set-default-sink tv"; elif [ -n "$ape" ]; then echo "set-default-sink console"; fi
+  } > /run/rhos-pulse.pa
+  pulseaudio --system --disallow-exit --exit-idle-time=-1 --daemonize=yes -nF /run/rhos-pulse.pa >> $LOG 2>&1 || true
+  export PULSE_SERVER=unix:/var/run/pulse/native
+fi
+# x86 / x86-64 programs through Box64 when the kernel has binfmt_misc (RhOS loads binfmt_misc.ko built from the same
+# kernel sources); registration is global and idempotent
+if [ -x /usr/local/bin/box64 ] && [ -d /proc/sys/fs/binfmt_misc ]; then
+  [ -e /proc/sys/fs/binfmt_misc/register ] || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>> $LOG
+  [ -e /proc/sys/fs/binfmt_misc/box64 ] || echo ':box64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00:\xff\xff\xff\xff\xff\xfe\xfe\x00\x00\x00\x00\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/local/bin/box64:' > /proc/sys/fs/binfmt_misc/register 2>> $LOG
+  # 32-bit x86 (Steam client parts): Box64's own 32-bit mode (BOX32: uses the native 64-bit libraries; the
+  # runtime's L4T-patched libX11 has no 32-bit twin for Box86). Box86 only if /root/.rhos-box86 exists.
+  B86=""; [ -e /root/.rhos-box86 ] && B86=$(command -v box86 2>/dev/null)
+  if [ -n "$B86" ] && [ -e /proc/sys/fs/binfmt_misc/box32 ] && ! grep -q "$B86" /proc/sys/fs/binfmt_misc/box32; then echo -1 > /proc/sys/fs/binfmt_misc/box32; fi
+  [ -e /proc/sys/fs/binfmt_misc/box32 ] || echo ":box32:M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x03\x00:\xff\xff\xff\xff\xff\xfe\xfe\x00\x00\x00\x00\xff\xff\xff\xff\xff\xfe\xff\xff\xff:${B86:-/usr/local/bin/box64}:" > /proc/sys/fs/binfmt_misc/register 2>> $LOG
+fi
+"$@" >> $LOG 2>&1
+rc=$?
+echo "== fim rc=$rc" >> $LOG
+exit $rc

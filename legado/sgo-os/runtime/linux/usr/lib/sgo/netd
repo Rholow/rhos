@@ -1,0 +1,112 @@
+#!/bin/sh
+# RhOS network service (Linux runtime, started and supervised by init at every boot): Wi-Fi with wpa_supplicant + dhcpcd.
+# Shares the console's network with the RhOS interface and every runtime app.
+# Talks to the RhOS interface through files in /root/.rhos-net (the data volume):
+#   request       written by the UI: line 1 = network name, line 2 = password (empty = open network)
+#   scan-request  written by the UI: search for networks now
+#   forget        written by the UI: line 1 = network name to forget
+#   select        written by the UI: line 1 = saved network to connect to now
+#   off           present = Wi-Fi switched off by the user (quick panel / settings)
+#   scan.tsv      signal_dBm<TAB>secure(0/1)<TAB>name, strongest first
+#   saved.tsv     one saved network name per line
+#   status        state<TAB>name<TAB>ip<TAB>signal_dBm   (conectado, conectando, desconectado, desligado, pausado, sem-wifi)
+#   pause         created by sgo-android while Android drives the Wi-Fi chip itself
+# Saved networks: /root/.rhos-net/wpa.conf (an old rhos/wifi.conf on the card is imported once).
+N=/root/.rhos-net; CONF=$N/wpa.conf; W="wpa_cli -p /run/wpa_supplicant -i wlan0"
+LOG=$N/netd.log
+mkdir -p $N; chmod 700 $N
+[ -s $LOG ] && [ "$(wc -c < $LOG)" -gt 65536 ] && mv -f $LOG $LOG.1
+log() { echo "$(date '+%F %T') $*" >> $LOG; }
+if [ ! -s $CONF ]; then
+  printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\ncountry=BR\np2p_disabled=1\n' > $CONF
+  [ -r /sgo-sd/rhos/wifi.conf ] && grep -vE '^[[:space:]]*(ctrl_interface|update_config)' /sgo-sd/rhos/wifi.conf >> $CONF && log "rhos/wifi.conf importado"
+fi
+chmod 600 $CONF
+st() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" > $N/status.tmp; mv -f $N/status.tmp $N/status; }
+running=0
+start() {
+  ip link set wlan0 up 2>>$LOG
+  iw dev wlan0 set power_save off 2>/dev/null          # lower latency for games and streaming
+  wpa_supplicant -B -i wlan0 -c $CONF -P /run/wpa.pid -C /run/wpa_supplicant >>$LOG 2>&1 && running=1
+  dhcpcd -q -b wlan0 >>$LOG 2>&1
+  touch $N/scan-request
+  log "wi-fi ligado (wpa_supplicant=$running)"
+}
+stop() {
+  [ -r /run/wpa.pid ] && kill "$(cat /run/wpa.pid)" 2>/dev/null; rm -f /run/wpa.pid
+  dhcpcd -x wlan0 >/dev/null 2>&1; ip addr flush dev wlan0 2>/dev/null; ip link set wlan0 down 2>/dev/null
+  running=0
+  log "wi-fi parado"
+}
+# after Android ran in the same network namespace: drop its policy-routing rules and firewall chains
+reset_net() {
+  ip rule flush 2>/dev/null; ip rule add from all lookup main pref 32766 2>/dev/null; ip rule add from all lookup default pref 32767 2>/dev/null
+  ip -6 rule flush 2>/dev/null; ip -6 rule add from all lookup main pref 32766 2>/dev/null
+  for t in iptables ip6tables; do command -v $t >/dev/null && for tb in filter nat mangle raw; do $t -t $tb -F 2>/dev/null; $t -t $tb -X 2>/dev/null; done; done
+  log "regras de rede do Android removidas"
+}
+hex() { printf %s "$1" | od -An -tx1 | tr -d ' \n'; }
+forget() {   # remove every saved network with this name
+  $W list_networks | awk -F'\t' -v s="$1" 'NR > 1 && $2 == s { print $1 }' | sort -rn | while read -r id; do $W remove_network "$id" >/dev/null; done
+}
+saved() { $W list_networks 2>/dev/null | awk -F'\t' 'NR > 1 && $2 != "" { print $2 }' > $N/saved.tmp && mv -f $N/saved.tmp $N/saved.tsv; }
+was_paused=0
+while [ ! -d /sys/class/net/wlan0 ]; do st sem-wifi "" "" ""; sleep 5; done
+log "wlan0 presente"
+tick=0; scanning=0; clock_ok=""; clock_try=-1
+while :; do
+  if [ ! -d /sys/class/net/wlan0 ]; then [ $running = 1 ] && stop; st sem-wifi "" "" ""; sleep 5; continue; fi
+  if [ -e $N/pause ]; then [ $running = 1 ] && stop; was_paused=1; st pausado "" "" ""; sleep 1; continue; fi
+  [ $was_paused = 1 ] && { reset_net; was_paused=0; }
+  if [ -e $N/off ]; then [ $running = 1 ] && stop; st desligado "" "" ""; rm -f $N/scan-request $N/request; sleep 1; continue; fi
+  [ $running = 1 ] || { start; saved; }
+  if ! { [ -r /run/wpa.pid ] && kill -0 "$(cat /run/wpa.pid)" 2>/dev/null; }; then log "wpa_supplicant ausente; reiniciando"; stop; sleep 2; continue; fi
+  if [ -r $N/select ]; then     # a saved network chosen in the interface
+    name=$(sed -n 1p $N/select); rm -f $N/select
+    id=$($W list_networks | awk -F'\t' -v s="$name" 'NR > 1 && $2 == s { print $1; exit }')
+    if [ -n "$id" ]; then $W select_network "$id" >/dev/null; $W enable_network all >/dev/null; log "selecionada: $name"; fi
+  fi
+  if [ -r $N/forget ]; then name=$(sed -n 1p $N/forget); rm -f $N/forget; forget "$name"; $W save_config >/dev/null; saved; log "esquecida: $name"; fi
+  if [ -r $N/request ]; then
+    name=$(sed -n 1p $N/request); pass=$(sed -n 2p $N/request); rm -f $N/request
+    forget "$name"
+    id=$($W add_network | tail -n 1)
+    $W set_network "$id" ssid "$(hex "$name")" >/dev/null
+    if [ -z "$pass" ]; then $W set_network "$id" key_mgmt NONE >/dev/null
+    else
+      psk=$(wpa_passphrase "$name" "$pass" 2>/dev/null | sed -n 's/^[[:space:]]*psk=\([0-9a-f]\{64\}\)$/\1/p')
+      if [ -n "$psk" ]; then $W set_network "$id" psk "$psk" >/dev/null
+      else $W set_network "$id" psk "\"$pass\"" >/dev/null; fi
+      $W set_network "$id" ieee80211w 1 >/dev/null 2>&1
+    fi
+    $W enable_network "$id" >/dev/null; $W select_network "$id" >/dev/null; $W save_config >/dev/null
+    $W enable_network all >/dev/null      # select_network disables the others; keep them as fallbacks
+    saved; log "conectando a: $name"
+  fi
+  # network list: on request, and every ~40 s while not connected
+  state=$($W status 2>/dev/null | sed -n 's/^wpa_state=//p')
+  if [ -e $N/scan-request ] || { [ "$state" != COMPLETED ] && [ $((tick % 20)) = 0 ]; }; then
+    rm -f $N/scan-request; $W scan >/dev/null 2>&1; scanning=2
+  elif [ $scanning -gt 0 ]; then
+    scanning=$((scanning - 1))
+    if [ $scanning = 0 ]; then
+      $W scan_results 2>/dev/null | awk -F'\t' 'NR > 1 && $5 != "" { print $3 "\t" ($4 ~ /WPA|RSN|WEP|SAE/ ? 1 : 0) "\t" $5 }' |
+        sort -t "$(printf '\t')" -k1,1nr | awk -F'\t' '!seen[$3]++' | head -n 20 > $N/scan.tmp && mv -f $N/scan.tmp $N/scan.tsv
+    fi
+  fi
+  s=$($W status 2>/dev/null)
+  ssid=$(printf '%s\n' "$s" | sed -n 's/^ssid=//p'); ip=$(printf '%s\n' "$s" | sed -n 's/^ip_address=//p')
+  case "$state" in
+    COMPLETED) rssi=$($W signal_poll 2>/dev/null | sed -n 's/^RSSI=//p')
+               if [ -n "$ip" ]; then
+                 st conectado "$ssid" "$ip" "$rssi"
+                 # real clock from the internet right after connecting (and again every ~30 min if it failed)
+                 if [ "$clock_ok" != "$ssid" ] && [ $((tick - clock_try)) -ge 900 -o "$clock_try" = -1 ]; then
+                   clock_try=$tick; /usr/lib/sgo/clock-sync && clock_ok=$ssid
+                 fi
+               else st conectando "$ssid" "" "$rssi"; fi ;;
+    ASSOCIATING|ASSOCIATED|AUTHENTICATING|4WAY_HANDSHAKE|GROUP_HANDSHAKE) st conectando "$ssid" "" "" ;;
+    *) st desconectado "" "" "" ;;
+  esac
+  tick=$((tick + 1)); sleep 2
+done
