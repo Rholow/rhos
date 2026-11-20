@@ -24,10 +24,13 @@ if [ "$(git -C "$S" rev-parse HEAD 2>/dev/null)" != "$COMMIT" ]; then
   git -C "$S" checkout -q --detach "$COMMIT"
 fi
 cd "$S"
-# patches do RhOS (kernel/patches/nx/): aplica cada um uma vez (idempotente)
+# patches do RhOS (kernel/patches/nx/), em série e sempre a partir do commit fixado: volta só os
+# arquivos rastreados (os objetos compilados ficam; recompila só o que mudou) e aplica todos.
+# Conferir patch por patch com --reverse não serve: dois patches no fim do mesmo arquivo mudam o
+# contexto um do outro (0001 e 0002 no tegra210b01-fric.dts).
+git checkout -q -- .
 for p in "$ROOT"/kernel/patches/nx/*.patch; do
   [ -e "$p" ] || continue
-  git apply --reverse --check "$p" 2>/dev/null && continue   # já aplicado
   git apply "$p" || { echo "patch não aplica: $p" >&2; exit 1; }
 done
 make -s nintendo_switch_defconfig
@@ -35,7 +38,7 @@ scripts/kconfig/merge_config.sh -m .config "$ROOT/kernel/rhos-nx.config" >/dev/n
 sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-rhos-nx"/' .config
 make -s olddefconfig
 make -s rustavailable
-for k in PSI LRU_GEN_ENABLED NTSYNC SCHED_CLASS_EXT MQ_IOSCHED_KYBER IOSCHED_BFQ HID_NINTENDO DRM_NOUVEAU RUST ANDROID_BINDER_IPC_RUST; do
+for k in EROFS_FS PSI LRU_GEN_ENABLED NTSYNC SCHED_CLASS_EXT MQ_IOSCHED_KYBER IOSCHED_BFQ HID_NINTENDO DRM_NOUVEAU RUST ANDROID_BINDER_IPC_RUST; do
   grep -q "^CONFIG_$k=" .config || { echo "CONFIG_$k caiu no olddefconfig" >&2; exit 1; }
 done
 make -j"$JOBS" Image modules dtbs KCFLAGS="$CPUFLAGS"
