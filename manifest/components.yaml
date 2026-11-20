@@ -199,10 +199,21 @@
   type: proprietary
   url: https://developer.nvidia.com/downloads/embedded/l4t/r32_release_v7.6/t210/jetson-210_linux_r32.7.6_aarch64.tbz2
   ref: r32.7.6
-  commit: n/a
+  commit: sha256:865717eed7076babd3c193fc39bc7df41cc457b554059d374c624c42bcde0212
   license: LicenseRef-NVIDIA-Tegra (proprietário; não redistribuir)
-  role: EGL/GLES/Vulkan/nvdc da NVIDIA para T210 (baixar no build com SHA-256 fixado; hash a registrar)
+  role: EGL/GLES/Vulkan/nvdc da NVIDIA para T210 (hash medido no download por HTTPS em 2026-11-19, 279353831 bytes; a NVIDIA não publica hash)
   status: candidato
+
+- id: android-ndk-r27d
+  layer: android
+  track: B
+  type: proprietary
+  url: https://dl.google.com/android/repository/android-ndk-r27d-linux.zip
+  ref: r27d
+  commit: sha256:601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9
+  license: LicenseRef-Android-SDK (termos do Android SDK; não redistribuir)
+  role: ferramenta de build da Mesa NVK para o Android do Waydroid (pendência 2.4); hash medido no download por HTTPS em 2026-11-19 (663956036 bytes)
+  status: escolhido
 
 - id: gpu-bridge
   layer: graphics
