@@ -8,6 +8,9 @@ use std::io;
 use std::path::PathBuf;
 
 pub const SLICE_ANDROID: &str = "rhos-android.slice";
+/// Congelamento pelo próprio Waydroid (D-Bus do container manager, que chama lxc-freeze).
+/// A política do Waydroid (id.waydro.Container.conf) libera o envio para qualquer usuário.
+const WAYDROID_DBUS: [&str; 5] = ["call", "--system", "id.waydro.Container", "/ContainerManager", "id.waydro.ContainerManager"];
 pub const SLICE_JOGO: &str = "rhos-jogo.slice";
 
 pub struct Config {
@@ -93,7 +96,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
     /// Sobe o contêiner e a sessão do Waydroid dentro da slice do Android.
     /// Se estava congelado, só descongela (instantâneo).
     pub fn android_iniciar(&self) -> io::Result<()> {
-        if self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID) {
+        if self.cg.android_populado() {
             return self.android_descongelar();
         }
         let tem_imagem = self.cfg.waydroid_imagens.iter().any(|d| d.join("system.img").exists() && d.join("vendor.img").exists());
@@ -105,7 +108,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
         // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
         self.ok(
             "systemd-run",
-            &["--user", "--unit=rhos-android-sessao", "--slice=rhos-android.slice", "--collect", "waydroid", "session", "start"],
+            &["--user", "--unit=rhos-android-sessao", &format!("--slice={SLICE_ANDROID}"), "--collect", "waydroid", "session", "start"],
         )
     }
 
@@ -119,18 +122,24 @@ impl<'a, R: Runner> Runtime<'a, R> {
         self.ok("waydroid", &["app", "launch", pacote])
     }
 
+    fn waydroid_dbus(&self, metodo: &str) -> io::Result<()> {
+        let mut a = WAYDROID_DBUS.to_vec();
+        a.push(metodo);
+        self.ok("busctl", &a)
+    }
+
     pub fn android_congelar(&self) -> io::Result<()> {
-        if !self.cg.exists(SLICE_ANDROID) {
-            return Ok(()); // não está rodando: nada a congelar
+        if !self.cg.android_populado() || self.cg.android_congelado() {
+            return Ok(()); // parado ou já congelado: nada a fazer
         }
-        self.cg.set_frozen(SLICE_ANDROID, true)
+        self.waydroid_dbus("Freeze")
     }
 
     pub fn android_descongelar(&self) -> io::Result<()> {
-        if !self.cg.exists(SLICE_ANDROID) {
+        if !self.cg.android_congelado() {
             return Ok(());
         }
-        self.cg.set_frozen(SLICE_ANDROID, false)
+        self.waydroid_dbus("Unfreeze")
     }
 
     /// Encerra de vez (libera toda a RAM do Android).
@@ -171,9 +180,9 @@ impl<'a, R: Runner> Runtime<'a, R> {
 
     /// Estado para a aba Sistema: "parado", "rodando" ou "congelado".
     pub fn android_estado(&self) -> &'static str {
-        if !self.cg.exists(SLICE_ANDROID) || !self.cg.is_populated(SLICE_ANDROID) {
+        if !self.cg.android_populado() {
             "parado"
-        } else if self.cg.is_frozen(SLICE_ANDROID).unwrap_or(false) {
+        } else if self.cg.android_congelado() {
             "congelado"
         } else {
             "rodando"
@@ -251,7 +260,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
             self.aplicar_camadas(plano)?;
         }
         let anterior = self.perfil_energia_atual();
-        let android_estava_rodando = self.cg.exists(SLICE_ANDROID) && self.cg.is_populated(SLICE_ANDROID);
+        let android_estava_rodando = self.cg.android_populado() && !self.cg.android_congelado();
         if android_estava_rodando {
             self.android_congelar()?;
         }
@@ -290,11 +299,14 @@ mod tests {
         d
     }
 
+    /// Contêiner Android rodando, onde o LXC o cria (lxc.payload.waydroid).
     fn slice(root: &Path, populada: bool) {
-        let d = root.join("rhos.slice/rhos-android.slice");
+        conteiner(root, populada, false)
+    }
+    fn conteiner(root: &Path, populado: bool, congelado: bool) {
+        let d = root.join("lxc.payload.waydroid");
         fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("cgroup.freeze"), "0\n").unwrap();
-        fs::write(d.join("cgroup.events"), format!("populated {}\nfrozen 0\n", populada as u8)).unwrap();
+        fs::write(d.join("cgroup.events"), format!("populated {}\nfrozen {}\n", populado as u8, congelado as u8)).unwrap();
     }
 
     fn rt<'a>(r: &'a FakeRunner, root: &Path) -> Runtime<'a, FakeRunner> {
@@ -389,13 +401,30 @@ mod tests {
     #[test]
     fn android_ja_rodando_so_descongela() {
         let d = tmp("a2");
-        slice(&d, true);
-        fs::write(d.join("rhos.slice/rhos-android.slice/cgroup.freeze"), "1\n").unwrap();
+        conteiner(&d, true, true);
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
         assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
-        assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n");
+        assert!(r.has("busctl call --system id.waydro.Container /ContainerManager id.waydro.ContainerManager Unfreeze"));
+    }
+
+    #[test]
+    fn congelar_pede_ao_waydroid_e_so_se_estiver_rodando() {
+        let d = tmp("a4");
+        let r = FakeRunner::default();
+        let runtime = rt(&r, &d);
+        runtime.android_congelar().unwrap();
+        assert!(!r.has("Freeze"), "parado: nada a congelar");
+        assert_eq!(runtime.android_estado(), "parado");
+        conteiner(&d, true, false);
+        assert_eq!(runtime.android_estado(), "rodando");
+        runtime.android_congelar().unwrap();
+        assert!(r.has("id.waydro.ContainerManager Freeze"));
+        conteiner(&d, true, true);
+        assert_eq!(runtime.android_estado(), "congelado");
+        runtime.android_congelar().unwrap();
+        assert_eq!(r.calls.borrow().iter().filter(|c| c.ends_with(" Freeze")).count(), 1, "já congelado: não pede de novo");
     }
 
     #[test]
@@ -420,8 +449,7 @@ mod tests {
         let i_rest = r.index_of("rhos-power set nintendo").unwrap();
         assert!(i_set < i_jogo && i_jogo < i_rest, "energia -> jogo -> restauração");
         assert!(r.has("RHOS_VKD3D_VERSAO=2.3.1"), "ambiente resolvido vai para o jogo");
-        // terminou descongelado
-        assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n");
+        assert!(r.index_of("ContainerManager Freeze").unwrap() < i_jogo, "Android congelado antes do jogo");
     }
 
     #[test]
@@ -460,7 +488,7 @@ mod tests {
         assert!(rt(&r, &d).jogar(&plano, &["proton".into(), "x.exe".into()]).is_err());
         assert!(!r.has("x.exe"), "o jogo não abre");
         assert!(!r.has("rhos-power set"), "a energia não foi mexida");
-        assert_eq!(fs::read_to_string(d.join("rhos.slice/rhos-android.slice/cgroup.freeze")).unwrap(), "0\n", "o Android não ficou congelado");
+        assert!(!r.has("Freeze"), "o Android não foi congelado");
     }
 
     #[test]

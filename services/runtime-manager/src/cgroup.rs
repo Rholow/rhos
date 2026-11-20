@@ -1,58 +1,55 @@
-//! Freezer do cgroup v2 (`cgroup.freeze`). O kernel L4S 4.9 tem o backport
-//! "cgroup: backport the v2 freezer"; o linux-nx 7.4 tem o original.
+//! Estado do contêiner Android pelo cgroup v2 (`cgroup.events`: populated/frozen). O kernel
+//! L4S 4.9 tem o backport "cgroup: backport the v2 freezer"; o linux-nx 7.4 tem o original.
 //!
 //! As slices do RhOS (system/memory/oomd/) ficam em /sys/fs/cgroup/rhos.slice/<slice>/:
 //! no systemd, o traço do nome é hierarquia ("rhos-android.slice" é filha de "rhos.slice").
+//!
+//! O Android NÃO fica na slice: o LXC do Waydroid cria o cgroup do contêiner como
+//! "lxc.payload.waydroid" (por padrão relativo à raiz, fora do waydroid-container.service).
+//! Por isso o estado do Android é lido em `CONTAINER_ANDROID` e o congelamento é pedido ao
+//! próprio Waydroid (lxc-freeze, pelo D-Bus), não escrito na slice.
 
 use std::fs;
-use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Cgroups {
     root: PathBuf,
 }
 
+/// Onde o cgroup do contêiner Android pode estar, em ordem (o 1º que existir vale): o padrão do
+/// LXC (raiz) e, com lxc.cgroup.relative=1, dentro da unidade (na slice do RhOS ou na do sistema).
+pub const CONTAINER_ANDROID: [&str; 3] = [
+    "lxc.payload.waydroid",
+    "rhos.slice/rhos-android.slice/waydroid-container.service/lxc.payload.waydroid",
+    "system.slice/waydroid-container.service/lxc.payload.waydroid",
+];
+
+fn evento(dir: &Path, chave: &str) -> bool {
+    fs::read_to_string(dir.join("cgroup.events"))
+        .map(|ev| ev.lines().any(|l| l.trim() == format!("{chave} 1")))
+        .unwrap_or(false)
+}
+
 impl Cgroups {
+    /// Caminho do cgroup do contêiner Android, se ele existir agora.
+    pub fn container_android(&self) -> Option<PathBuf> {
+        CONTAINER_ANDROID.iter().map(|c| self.root.join(c)).find(|p| p.join("cgroup.events").exists())
+    }
+
+    /// Há processos no contêiner Android?
+    pub fn android_populado(&self) -> bool {
+        self.container_android().is_some_and(|p| evento(&p, "populated"))
+    }
+
+    /// O contêiner Android está congelado (estado efetivo do kernel, não só o pedido)?
+    pub fn android_congelado(&self) -> bool {
+        self.container_android().is_some_and(|p| evento(&p, "frozen"))
+    }
+
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
 
-    /// Caminho do cgroup de uma slice do systemd (ex.: "rhos-android.slice").
-    pub fn slice_path(&self, slice: &str) -> PathBuf {
-        let name = slice.trim_end_matches(".slice");
-        let mut p = self.root.clone();
-        let mut acc = String::new();
-        for part in name.split('-') {
-            if !acc.is_empty() {
-                acc.push('-');
-            }
-            acc.push_str(part);
-            p.push(format!("{acc}.slice"));
-        }
-        p
-    }
-
-    pub fn exists(&self, slice: &str) -> bool {
-        self.slice_path(slice).join("cgroup.freeze").exists()
-    }
-
-    pub fn set_frozen(&self, slice: &str, frozen: bool) -> io::Result<()> {
-        let f = self.slice_path(slice).join("cgroup.freeze");
-        fs::write(f, if frozen { "1\n" } else { "0\n" })
-    }
-
-    /// Lê "frozen 0|1" de cgroup.events (estado efetivo, não só o pedido).
-    pub fn is_frozen(&self, slice: &str) -> io::Result<bool> {
-        let ev = fs::read_to_string(self.slice_path(slice).join("cgroup.events"))?;
-        Ok(ev.lines().any(|l| l.trim() == "frozen 1"))
-    }
-
-    /// Há processos na slice? (cgroup.events: "populated 1")
-    pub fn is_populated(&self, slice: &str) -> bool {
-        fs::read_to_string(self.slice_path(slice).join("cgroup.events"))
-            .map(|ev| ev.lines().any(|l| l.trim() == "populated 1"))
-            .unwrap_or(false)
-    }
 }
 
 #[cfg(test)]
@@ -60,12 +57,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn caminho_da_slice_segue_a_hierarquia_do_systemd() {
-        let c = Cgroups::new("/sys/fs/cgroup");
-        assert_eq!(
-            c.slice_path("rhos-android.slice"),
-            PathBuf::from("/sys/fs/cgroup/rhos.slice/rhos-android.slice")
-        );
-        assert_eq!(c.slice_path("rhos.slice"), PathBuf::from("/sys/fs/cgroup/rhos.slice"));
+    fn acha_o_conteiner_android_onde_o_lxc_o_criou() {
+        let d = std::env::temp_dir().join(format!("rhos-cg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let c = Cgroups::new(&d);
+        assert!(c.container_android().is_none());
+        assert!(!c.android_populado());
+        let p = d.join("lxc.payload.waydroid");
+        fs::create_dir_all(&p).unwrap();
+        fs::write(p.join("cgroup.events"), "populated 1\nfrozen 1\n").unwrap();
+        assert_eq!(c.container_android(), Some(p));
+        assert!(c.android_populado() && c.android_congelado());
+        fs::remove_dir_all(&d).unwrap();
     }
 }
