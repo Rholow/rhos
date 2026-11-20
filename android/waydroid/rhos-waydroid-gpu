@@ -13,20 +13,28 @@ Trilha principal (L4S 4.9, driver NVIDIA proprietário, sem render node utilizá
   - renderização por software (SwiftShader), explícita, até existir o caminho P1/P2
     de docs/pesquisa/android-gpu.md.
 
+O Waydroid só lê a seção [properties] do waydroid.cfg ao gerar o waydroid_base.prop, o que acontece
+no `waydroid init` e no `waydroid upgrade` (tools/helpers/lxc.py, make_base_props), e não ao subir o
+contêiner. Por isso, quando a configuração muda, este script roda `waydroid upgrade --offline`
+(regera o waydroid_base.prop sem baixar nada). Sem mudança, nada é rodado (o boot fica rápido).
+
 Uso: rhos-waydroid-gpu [--dry-run] [--status]
-Testes: RHOS_SYSFS troca /sys e /dev; RHOS_WAYDROID troca /var/lib/waydroid.
+Testes: RHOS_SYSFS troca /sys e /dev; RHOS_WAYDROID troca /var/lib/waydroid;
+RHOS_WAYDROID_CMD troca o comando waydroid.
 Rollback: o original fica em waydroid.cfg.rhos-original (restaure com --restaurar).
 """
 import configparser
 import glob
 import os
 import shutil
+import subprocess
 import sys
 
 P = os.environ.get("RHOS_SYSFS", "")
 WD = os.environ.get("RHOS_WAYDROID", "/var/lib/waydroid")
 CFG = os.path.join(WD, "waydroid.cfg")
 NVK_OVERLAY = os.path.join(WD, "overlay", "vendor", "lib64", "hw", "vulkan.nouveau.so")
+WAYDROID_CMD = os.environ.get("RHOS_WAYDROID_CMD", "waydroid")
 
 
 # Estilo console (regra 7): cada app numa janela própria em tela cheia, sem a tela inicial nem a
@@ -106,12 +114,33 @@ def aplicar(dry):
     if dry:
         return 0
     os.makedirs(WD, exist_ok=True)
-    if os.path.exists(CFG) and not os.path.exists(CFG + ".rhos-original"):
-        shutil.copy2(CFG, CFG + ".rhos-original")
+    antes = None
+    if os.path.exists(CFG):
+        with open(CFG) as f:
+            antes = f.read()
+        if not os.path.exists(CFG + ".rhos-original"):
+            shutil.copy2(CFG, CFG + ".rhos-original")
     tmp = CFG + ".tmp"
     with open(tmp, "w") as f:
         cfg.write(f)
+    with open(tmp) as f:
+        depois = f.read()
     os.replace(tmp, CFG)
+    if depois == antes:
+        return 0
+    return regerar_props()
+
+
+def regerar_props():
+    """Aplica as [properties] novas no Android (waydroid_base.prop), sem baixar nada."""
+    try:
+        r = subprocess.run([WAYDROID_CMD, "upgrade", "--offline"], stdout=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"rhos-waydroid-gpu: não consegui rodar 'waydroid upgrade --offline': {e}", file=sys.stderr)
+        return 1
+    if r.returncode != 0:
+        print("rhos-waydroid-gpu: 'waydroid upgrade --offline' falhou: as propriedades novas ainda não valem", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -119,6 +148,7 @@ def restaurar():
     if os.path.exists(CFG + ".rhos-original"):
         os.replace(CFG + ".rhos-original", CFG)
         print("rhos-waydroid-gpu: waydroid.cfg restaurado", file=sys.stderr)
+        return regerar_props()
     return 0
 
 
