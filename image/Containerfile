@@ -55,6 +55,8 @@ COPY ctx/raiz/ /
 # pela continuação, um "#" ali comentaria todo o resto do comando.
 # O initramfs não pode passar de 60 MB (o U-Boot lê do cartão e o A57 descomprime a cada boot). O firmware
 # de GPUs de PC (NVIDIA de desktop, AMD, Intel) do linux-firmware nunca serve no Switch e sai da imagem.
+# Na imagem bootc o /var só é semeado na 1ª instalação: as pastas que os pacotes deixaram lá ganham
+# entradas do tmpfiles (rhos-var.conf) e as sobras do dnf em /run e /var saem (avisos do bootc lint).
 # Grupos do usuário rhos: no Fedora video/render/input/audio ficam em /usr/lib/group, e o "m" do
 # sysusers não grava a filiação no /etc/group nesse caso; as linhas vão para o /etc/group e o usermod põe
 # o rhos nelas (a interface lê o controle pelo evdev e usa a GPU).
@@ -89,6 +91,8 @@ RUN set -e; \
                       avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
+    rm -rf /run/dnf /run/selinux-policy /var/lib/dnf /var/cache/libdnf5 /var/cache/ldconfig /var/log/dnf*; \
+    find /var -mindepth 1 -type d ! -path '/var/tmp*' -printf 'd /var/%P %m %u %g - -\n' | sort > /usr/lib/tmpfiles.d/rhos-var.conf; \
     if ! lint="$(bootc container lint 2>&1)"; then \
       case "$lint" in \
         *"os error 38"*) echo "AVISO: bootc container lint não roda sob qemu-user (ENOSYS); rode num aarch64 real" ;; \
