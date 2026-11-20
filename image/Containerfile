@@ -45,6 +45,10 @@ COPY ctx/mesa/ /
 # 4) arquivos do sistema RhOS (system/, android/, services/) e binários em Rust
 COPY ctx/raiz/ /
 
+# 5) módulos, initramfs (com o firmware nvidia/ conferido), usuário e serviços.
+# Android sob demanda (rhos-runtime): o pacote waydroid do Fedora liga o contêiner no boot, aqui sai.
+# O tty1 é da sessão console (getty mascarado). Sem comentários DENTRO do RUN: com as linhas juntadas
+# pela continuação, um "#" ali comentaria todo o resto do comando.
 RUN set -e; \
     depmod -a "${KVER}"; \
     dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
@@ -52,7 +56,6 @@ RUN set -e; \
     systemd-sysusers; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service bluetooth.service NetworkManager.service systemd-oomd.service; \
-    # Android sob demanda (rhos-runtime): o pacote waydroid do Fedora liga o contêiner no boot
     systemctl disable waydroid-container.service; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
