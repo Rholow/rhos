@@ -2,7 +2,8 @@
 # Testa tools/oc-validate.sh com /sys falso e estresse simulado.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-V="${RHOS_BIN_OC:-$ROOT/tools/oc-validate.sh}"
+. "$ROOT/tools/tests/lib-rhos.sh"
+V="${RHOS_BIN_OC:-$(rhos_link rhos-oc-validar)}"  # o rhos em Rust (RHOS_BIN_OC: outro)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run" RHOS_POLL=0.1 DURACAO=2
 fail=0
@@ -46,7 +47,7 @@ check "portátil sem carregador recusa"       recusou "$r"
 mk 0 Charging; CPU_STRESS=true "$V" cpu 2>/dev/null
 check "portátil: respeita teto 1581, margem" 1428000 "$(key CPU_PORTATIL_KHZ)"
 # o rhos-power usa o valor validado
-"$ROOT/system/power/rhos-power" set desempenho >/dev/null 2>&1 || true   # sem GPU no /sys falso: aviso esperado
+"$(rhos_link rhos-power)" set desempenho >/dev/null 2>&1 || true   # sem GPU no /sys falso: aviso esperado
 check "rhos-power aplica o validado"         1428000 "$(cat "$T/fs/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq")"
 # EMC sem controle configurado: recusa
 mk 1; if "$V" emc 2>/dev/null; then r=rodou; else r=recusou; fi

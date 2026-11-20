@@ -3,12 +3,10 @@
 //!   rhos plataforma [--stdout]    (= rhos-plataforma)       detecta trilha, Vulkan e ntsync no boot
 //!   rhos io <disco>               (= rhos-io-escalonador)   escalonador de E/S do microSD
 //!   rhos memoria apply|status     (= rhos-memory)           zram/zswap, swapfile, THP, MGLRU, OOM
-//!   rhos android-gpu [...]        (= rhos-waydroid-gpu)     GPU do Android (Waydroid) e modo console
 //!   rhos steam-cliente ...        (= rhos-steam-cliente)    cliente Steam ARM64 fixado (1776387948)
-//!   rhos waydroid-imagem ...      (= rhos-waydroid-imagem)  imagem Android LineageOS 20 (ADR 0005)
 //!   rhos proton ...               (= rhos-proton-camadas)   camadas DXVK/VKD3D e correção de vértices
 //!   rhos power ...                (= rhos-power)            perfis de energia e OC seguro (ADR 0003)
-//!   rhos preparar                                           baixa Steam, Proton e Android na 1ª vez com rede
+//!   rhos preparar                                           instala Steam, Proton e camadas na 1ª vez
 //!   rhos wifi-cartao                                        importa rhos/wifi.conf da FAT para o NetworkManager
 //!   rhos cage                     (= rhos-cage)             abre o cage com a sessão (2 quedas → software)
 //!   rhos sessao                   (= rhos-sessao)           dentro do cage: gira o painel e abre a rhos-ui
@@ -24,7 +22,6 @@
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
-mod android;
 mod apk;
 mod apks;
 mod coleta;
@@ -41,7 +38,6 @@ mod relogio;
 mod sessao;
 mod steam_abrir;
 mod steam_cliente;
-mod waydroid_imagem;
 mod wifi;
 
 use std::process::ExitCode;
@@ -65,9 +61,7 @@ fn main() -> ExitCode {
         "rhos-io-escalonador" => "io".to_string(),
         "rhos-memory" => "memoria".to_string(),
         "rhos-power" => "power".to_string(),
-        "rhos-waydroid-gpu" => "android-gpu".to_string(),
         "rhos-steam-cliente" => "steam-cliente".to_string(),
-        "rhos-waydroid-imagem" => "waydroid-imagem".to_string(),
         "rhos-proton-camadas" => "proton".to_string(),
         "rhos-cage" => "cage".to_string(),
         "rhos-sessao" => "sessao".to_string(),
@@ -87,9 +81,7 @@ fn main() -> ExitCode {
         "wifi-cartao" => wifi::rodar(&resto),
         "preparar" => preparar::rodar(&resto),
         "power" => power::rodar(&resto),
-        "android-gpu" => android::rodar(&resto),
         "steam-cliente" => steam_cliente::rodar(&resto),
-        "waydroid-imagem" => waydroid_imagem::rodar(&resto),
         "proton" => proton::rodar(&resto),
         "cage" => sessao::cage(&resto),
         "sessao" => sessao::sessao(&resto),
@@ -102,7 +94,7 @@ fn main() -> ExitCode {
         "apks-cartao" => apks::rodar(&resto),
         "apk" => apk::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status | rhos steam-abrir | rhos coleta [áreas] | rhos coleta-cartao | rhos oc-validar cpu|gpu|emc");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos steam-cliente ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status | rhos steam-abrir | rhos coleta [áreas] | rhos coleta-cartao | rhos oc-validar cpu|gpu|emc");
             return ExitCode::from(2);
         }
     };

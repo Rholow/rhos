@@ -2,7 +2,8 @@
 # Testa system/memory/rhos-memory com /sys e /proc falsos.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-M="${RHOS_BIN_MEMORIA:-$ROOT/system/memory/rhos-memory}"  # RHOS_BIN_MEMORIA: testa outra implementação (o rhos em Rust)
+. "$ROOT/tools/tests/lib-rhos.sh"
+M="${RHOS_BIN_MEMORIA:-$(rhos_link rhos-memory)}"  # o rhos em Rust (RHOS_BIN_MEMORIA: outro)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_ETC="$T/etc"
 fail=0

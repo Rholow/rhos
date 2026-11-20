@@ -2,7 +2,8 @@
 # Testa services/steam-runtime/rhos-steam-cliente com um CDN falso (file://) e lista falsa.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-C="${RHOS_BIN_STEAM_CLIENTE:-$ROOT/services/steam-runtime/rhos-steam-cliente}"  # outra implementação (o rhos em Rust)
+. "$ROOT/tools/tests/lib-rhos.sh"
+C="${RHOS_BIN_STEAM_CLIENTE:-$(rhos_link rhos-steam-cliente)}"  # o rhos em Rust
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }

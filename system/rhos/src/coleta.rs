@@ -703,46 +703,37 @@ fn area_steam(c: &Coleta) {
 }
 
 fn area_android(c: &Coleta) {
+    // apps Android NATIVOS (ATL + bubblewrap, rhos apk): o que está instalado, a caixa e o log de cada app
     c.sh(
-        "android-devnodes.txt",
-        "ls -la /dev/binder* /dev/binderfs /dev/hwbinder /dev/vndbinder /dev/ashmem 2>&1",
+        "android-apps.txt",
+        "ls -la /var/home/rhos/.local/share/rhos/apks 2>&1; echo; cat /var/home/rhos/.cache/rhos/android-apps.tsv 2>&1; echo; ls -la /var/lib/rhos/apks/novos 2>&1",
     );
     c.sh(
-        "android-fs.txt",
-        "grep -E 'binder|ashmem' /proc/filesystems /proc/mounts",
+        "android-caixa.txt",
+        "ls -la /usr/lib/rhos/atl /usr/lib/rhos/atl/data /usr/lib/rhos/atl/run/user 2>&1; grep ':1000:' /usr/lib/rhos/atl/etc/passwd; bwrap --version 2>&1; du -sh /var/home/rhos/.cache/rhos/art 2>&1",
     );
-    if tem("waydroid") {
-        c.run("android-waydroid-status.txt", &["waydroid", "status"]);
-        c.sh(
-            "android-waydroid-log.txt",
-            "tail -n 400 /var/lib/waydroid/waydroid.log 2>/dev/null || waydroid log",
-        );
-        c.dump(
-            "android-waydroid-cfg.txt",
-            &[
-                "/var/lib/waydroid/waydroid.cfg",
-                "/var/lib/waydroid/waydroid_base.prop",
-            ],
-        );
-        c.run("android-props.txt", &["waydroid", "shell", "--", "getprop"]);
-        c.run(
-            "android-surfaceflinger.txt",
-            &["waydroid", "shell", "--", "dumpsys", "SurfaceFlinger"],
-        );
-    }
-    c.run_se("lxc-ls", "android-lxc.txt", &["lxc-ls", "-f"]);
-    // onde o LXC pôs o cgroup do contêiner (o rhos-runtime lê o estado daí; pendência das slices)
-    c.sh(
-        "android-cgroup.txt",
-        r#"find /sys/fs/cgroup -maxdepth 5 -name 'lxc.payload.waydroid' -exec sh -c 'for d; do echo "== $d"; cat "$d/cgroup.events" "$d/memory.current" 2>/dev/null; done' sh {} +"#,
+    c.run(
+        "android-apps-log.txt",
+        &[
+            "journalctl",
+            "-b",
+            "_UID=1000",
+            "--no-pager",
+            "-o",
+            "short-monotonic",
+            "-n",
+            "3000",
+            "--grep",
+            "rhos-apk|android-translation|art|dex2oat|bwrap|Fatal signal|ATL",
+        ],
     );
     c.sh(
-        "android-servicos.txt",
-        r#"systemctl list-units --all --no-pager | grep -i -E "waydroid|lxc|android|anbox|rhos""#,
+        "android-unidades.txt",
+        r#"systemctl --user -M rhos@ list-units --all --no-pager 'rhos-apk-*' 2>&1; ls /sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/ 2>&1 | grep -i android"#,
     );
     c.dmesg(
         "android-dmesg.txt",
-        "binder|ashmem|lxc|waydroid|anbox",
+        "segfault|bwrap|android-transl|oom",
         None,
     );
 }

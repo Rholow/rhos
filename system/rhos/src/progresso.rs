@@ -2,7 +2,7 @@
 //! porcentagem real (pedido do dono, 20/11/2026: "mostrar o progresso de cada coisinha").
 //!
 //! O `rhos preparar` passa RHOS_ETAPA=<nome> para cada etapa; quem trabalha (steam-cliente, proton,
-//! waydroid-imagem) grava a porcentagem em /run/rhos/progresso/<nome> (uma linha, 0..100). A pasta é
+//! camadas) grava a porcentagem em /run/rhos/progresso/<nome> (uma linha, 0..100). A pasta é
 //! 0775 root:rhos (tmpfiles), porque Steam e Proton instalam como o usuário rhos.
 //! Sem RHOS_ETAPA (rodando à mão) nada é gravado. Testes: RHOS_PROGRESSO troca a pasta.
 

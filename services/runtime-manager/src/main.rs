@@ -1,10 +1,9 @@
 //! rhos-runtime: Runtime Manager do RhOS.
 //!
 //!   rhos-runtime status
-//!   rhos-runtime android iniciar | parar | congelar | descongelar | abrir <pacote>
-//!   rhos-runtime android apps | instalar <arquivo.apk> | instalar-novos   (o Android fica escondido)
+//!   rhos-runtime android congelar | descongelar             apps Android nativos (ATL) abertos
 //!   rhos-runtime steam iniciar | parar | jogar <appid> | instalar <appid>
-//!   rhos-runtime fechar                                     fecha a Steam e o Android (HOME segurado)
+//!   rhos-runtime fechar                                     fecha a Steam e os apps Android (HOME segurado)
 //!   rhos-runtime jogo resolver <id> <plataforma>            mostra rota, energia e ambiente
 //!   rhos-runtime jogo jogar <id> <plataforma> -- <comando>  roda em modo jogo
 //!   rhos-runtime video <https://... | /arquivo>              vídeo em modo jogo (mpv, sem AV1)
@@ -138,20 +137,20 @@ fn main() -> ExitCode {
 
     let r: Result<(), String> = match s.as_slice() {
         ["status"] => {
-            println!("android={}", rt.android_estado());
+            println!(
+                "apps-android={}",
+                if !rt.cg.android_populado() {
+                    "nenhum"
+                } else if rt.cg.android_congelado() {
+                    "congelados"
+                } else {
+                    "abertos"
+                }
+            );
             Ok(())
         }
-        ["android", "iniciar"] => rt.android_iniciar().map_err(|e| e.to_string()),
-        ["android", "parar"] => rt.android_parar().map_err(|e| e.to_string()),
         ["android", "congelar"] => rt.android_congelar().map_err(|e| e.to_string()),
         ["android", "descongelar"] => rt.android_descongelar().map_err(|e| e.to_string()),
-        ["android", "abrir", pacote] => rt.android_abrir(pacote).map_err(|e| e.to_string()),
-        ["android", "apps"] => rt
-            .android_apps()
-            .map(|v| v.iter().for_each(|(n, p)| println!("{n}\t{p}")))
-            .map_err(|e| e.to_string()),
-        ["android", "instalar", apk] => rt.android_instalar(apk).map_err(|e| e.to_string()),
-        ["android", "instalar-novos"] => rt.android_instalar_novos().map_err(|e| e.to_string()),
         ["steam", "iniciar"] => rt.steam_iniciar(&base).map_err(|e| e.to_string()),
         ["steam", "jogar", id] => match id.parse::<u32>() {
             Ok(id) => rt

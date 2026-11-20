@@ -2,7 +2,8 @@
 # Testa services/steam-runtime/rhos-steam-abrir com um cliente falso.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-A="${RHOS_BIN_STEAM_ABRIR:-$ROOT/services/steam-runtime/rhos-steam-abrir}"
+. "$ROOT/tools/tests/lib-rhos.sh"
+A="${RHOS_BIN_STEAM_ABRIR:-$(rhos_link rhos-steam-abrir)}"  # o rhos em Rust
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado $2, obtido $3"; fail=1; fi; }

@@ -2,7 +2,6 @@
 //! cada parte conferida por hash pelo próprio script que a baixa:
 //!   1. cliente Steam 1776387948 (rhos-steam-cliente, na pasta do usuário rhos)
 //!   2. Proton 11 ARM64 A57 + camadas DXVK-Sarek/VKD3D (rhos-proton-camadas)
-//!   3. imagem Android LineageOS 20 GAPPS (rhos-waydroid-imagem)
 //!
 //! Cada etapa feita fica marcada em /var/lib/rhos/preparado/<etapa> e não se repete. Sem rede, a etapa
 //! falha e o serviço tenta de novo depois (rhos-preparar.service, Restart=on-failure).

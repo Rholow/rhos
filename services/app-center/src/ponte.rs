@@ -1,12 +1,8 @@
-//! Ponte da aba Loja com o Android do RhOS (Waydroid), sem APK próprio:
+//! Ponte da Loja com o sistema:
 //! - F-Droid: baixa o APK do repositório, confere o SHA-256 do índice e instala NATIVO (`rhos apk instalar`,
 //!   o ATL roda cada APK como programa, sem Android por baixo: decisão do dono, 20/11/2026)
-//! - Play Store / Aurora: abre a página do app na loja certa por intent; o usuário confirma lá
 //! - instalados: `rhos apk listar`
-//!
-//! A busca DENTRO da Play não tem API aberta: `buscar_na_loja` abre a própria busca da loja.
 
-use crate::busca::Fonte;
 use crate::fdroid::App;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -54,8 +50,6 @@ pub struct Ponte<'a, E: Executor> {
     pub exec: &'a E,
     /// Onde os APKs baixados ficam até a instalação (apagados depois).
     pub cache: PathBuf,
-    /// Comando que garante o Android ligado (rhos-runtime android iniciar).
-    pub iniciar_android: Vec<String>,
 }
 
 /// O binário de sistema do RhOS (rhos apk instala/lista os apps nativos).
@@ -67,14 +61,6 @@ impl<'a, E: Executor> Ponte<'a, E> {
             (true, saida) => Ok(saida),
             (false, _) => Err(erro(format!("falhou: {prog} {}", args.join(" ")))),
         }
-    }
-
-    fn android(&self) -> io::Result<()> {
-        if let Some((p, a)) = self.iniciar_android.split_first() {
-            let a: Vec<&str> = a.iter().map(String::as_str).collect();
-            self.ok(p, &a)?;
-        }
-        Ok(())
     }
 
     /// Instala um app do F-Droid: download -> SHA-256 do índice -> rhos apk instalar (nativo, ATL).
@@ -107,50 +93,6 @@ impl<'a, E: Executor> Ponte<'a, E> {
         let r = self.ok(RHOS, &["apk", "instalar", &destino_s, &app.nome]);
         let _ = fs::remove_file(&destino);
         r.map(|_| ())
-    }
-
-    /// Abre a página do app na Play Store ou no Aurora (o usuário confirma a instalação lá).
-    pub fn abrir_na_loja(&self, fonte: Fonte, id: &str) -> io::Result<()> {
-        if !pacote_valido(id) {
-            return Err(erro(format!("pacote inválido: {id}")));
-        }
-        let pkg = match fonte {
-            Fonte::Play => "com.android.vending",
-            Fonte::Aurora => "com.aurora.store",
-            Fonte::FDroid => return Err(erro("F-Droid instala direto (instalar_fdroid)")),
-        };
-        self.android()?;
-        let uri = format!("market://details?id={id}");
-        // "waydroid app intent" roda como o usuário da sessão; o "waydroid shell" (am start) exige root e
-        // falhava pela interface (6º boot). O market:// abre na loja instalada (Play ou Aurora).
-        let _ = pkg;
-        self.ok(
-            "waydroid",
-            &["app", "intent", "android.intent.action.VIEW", &uri],
-        )
-        .map(|_| ())
-    }
-
-    /// Abre a busca da própria loja (a Play não tem API aberta de busca).
-    pub fn buscar_na_loja(&self, fonte: Fonte, termo: &str) -> io::Result<()> {
-        let pkg = match fonte {
-            Fonte::Play => "com.android.vending",
-            Fonte::Aurora => "com.aurora.store",
-            Fonte::FDroid => return Err(erro("a busca do F-Droid é local (rhos-loja buscar)")),
-        };
-        let termo: String = termo
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
-            .take(80)
-            .collect();
-        let uri = format!("market://search?q={}", termo.trim().replace(' ', "+"));
-        self.android()?;
-        let _ = pkg;
-        self.ok(
-            "waydroid",
-            &["app", "intent", "android.intent.action.VIEW", &uri],
-        )
-        .map(|_| ())
     }
 
     /// Pacotes instalados pelo usuário (para a Loja mostrar "Instalado").
@@ -233,7 +175,6 @@ mod tests {
         let p = Ponte {
             exec: &e,
             cache: cache("ok"),
-            iniciar_android: vec!["rhos-runtime".into(), "android".into(), "iniciar".into()],
         };
         p.instalar_fdroid(&app(SHA_ABC)).unwrap();
         let c = e.chamadas.borrow();
@@ -260,7 +201,6 @@ mod tests {
         let p = Ponte {
             exec: &e,
             cache: cache("mau"),
-            iniciar_android: vec![],
         };
         let r = p.instalar_fdroid(&app(SHA_ABC));
         assert!(r.unwrap_err().to_string().contains("SHA-256 não confere"));
@@ -272,43 +212,6 @@ mod tests {
     }
 
     #[test]
-    fn play_e_aurora_abrem_a_loja_certa() {
-        let e = falso(b"");
-        let p = Ponte {
-            exec: &e,
-            cache: cache("lojas"),
-            iniciar_android: vec![],
-        };
-        p.abrir_na_loja(Fonte::Play, "com.exemplo.jogo").unwrap();
-        p.abrir_na_loja(Fonte::Aurora, "com.exemplo.jogo").unwrap();
-        let c = e.chamadas.borrow();
-        assert_eq!(
-            c[0],
-            "waydroid app intent android.intent.action.VIEW market://details?id=com.exemplo.jogo"
-        );
-        assert!(
-            !c.iter().any(|l| l.contains("waydroid shell")),
-            "sem waydroid shell (exige root)"
-        );
-    }
-
-    #[test]
-    fn entradas_maliciosas_sao_recusadas_ou_limpas() {
-        let e = falso(b"");
-        let p = Ponte {
-            exec: &e,
-            cache: cache("mal"),
-            iniciar_android: vec![],
-        };
-        assert!(p.abrir_na_loja(Fonte::Play, "x; reboot").is_err());
-        assert!(p.abrir_na_loja(Fonte::Play, "semponto").is_err());
-        p.buscar_na_loja(Fonte::Play, "jogo de corrida; rm -rf /&q=")
-            .unwrap();
-        assert!(e.chamadas.borrow()[0].contains("market://search?q=jogo+de+corrida+rm+-rf"));
-        assert!(!e.chamadas.borrow()[0].contains(';'));
-    }
-
-    #[test]
     fn lista_instalados() {
         let e = Falso {
             saida_pm: "F-Droid\torg.fdroid.fdroid\nExemplo\tcom.exemplo\nlixo\nRuim\tx;y\n".into(),
@@ -317,7 +220,6 @@ mod tests {
         let p = Ponte {
             exec: &e,
             cache: cache("pm"),
-            iniciar_android: vec![],
         };
         assert_eq!(
             p.instalados().unwrap(),

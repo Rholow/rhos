@@ -48,22 +48,12 @@ cp -a "$FIRMWARE"/. "$CTX/ctx/firmware/"
 cp -a "$MESA_OUT"/. "$CTX/ctx/mesa/"
 
 inst() { install -D -m "$1" "$2" "$R$3"; }   # modo origem destino
-# Ferramentas do sistema: o binário rhos em Rust responde pelos nomes antigos (links), no lugar dos scripts
-# bash/python (pedido do dono, 20/11/2026: "tudo em Rust"). Cada um passa nos mesmos casos de tools/tests
-# que o script (docs/rust/plano.md); os scripts continuam no repositório como referência e rollback
-# (RHOS_SCRIPTS=1 volta a instalá-los).
+# Ferramentas do sistema: o binário rhos em Rust responde pelos nomes antigos (links). Os scripts bash/python
+# que vieram antes saíram do repositório (pedido do dono, 20/11/2026: "tudo em Rust"); os testes de
+# tools/tests rodam contra o Rust (tools/tests/lib-rhos.sh).
 RUST_NOMES="rhos-memory rhos-power rhos-plataforma rhos-io-escalonador
             rhos-proton-camadas rhos-steam-cliente rhos-cage rhos-sessao rhos-crescer
             rhos-steam-abrir rhos-collect-logs rhos-coleta-cartao rhos-oc-validar"
-if [ "${RHOS_SCRIPTS:-0}" = 1 ]; then
-  for s in system/memory/rhos-memory system/power/rhos-power system/platform/rhos-plataforma \
-           system/perf/rhos-io-escalonador \
-           services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente; do
-    inst 755 "$ROOT/$s" "/usr/libexec/rhos/$(basename "$s")"
-  done
-  inst 755 "$ROOT/services/steam-runtime/rhos-steam-abrir" /usr/libexec/rhos/rhos-steam-abrir
-  inst 755 "$ROOT/tools/collect-logs.sh" /usr/libexec/rhos/rhos-collect-logs
-fi
 inst 644 "$ROOT/services/steam-runtime/cliente-steam-1776387948.lista" /usr/share/rhos/cliente-steam-1776387948.lista
 inst 644 "$ROOT/services/steam-runtime/rhos-steam.env" /usr/share/rhos/rhos-steam.env
 inst 644 "$ROOT/system/video/mpv.conf" /usr/share/rhos/mpv/mpv.conf
@@ -105,9 +95,8 @@ else
 fi
 # arquivos próprios da imagem (sessão console, usuário, kargs, dracut)
 cp -a "$ROOT/image/files"/. "$R/"
-if [ "${RHOS_SCRIPTS:-0}" != 1 ]; then
-  for n in $RUST_NOMES; do rm -f "$R/usr/libexec/rhos/$n"; ln -s rhos "$R/usr/libexec/rhos/$n"; done
-fi
+mkdir -p "$R/usr/libexec/rhos"
+for n in $RUST_NOMES; do rm -f "$R/usr/libexec/rhos/$n"; ln -s rhos "$R/usr/libexec/rhos/$n"; done
 
 # Apps Android nativos: a caixa do ATL (image/atl.sh) em /usr/lib/rhos/atl, usada pelo rhos apk (bubblewrap)
 ATL="${ATL:-$UH/rhos-build/atl/atl-rootfs.tar.zst}"

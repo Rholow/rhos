@@ -4,11 +4,8 @@
 # para provar que nenhuma validação, perfil ou arquivo adulterado passa delas.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# padrão: o rhos em Rust (é o que vai na imagem), chamado pelo nome rhos-power; RHOS_BIN_POWER testa outro
-if [ -z "${RHOS_BIN_POWER:-}" ] && [ -x "$ROOT/system/rhos/target/release/rhos" ]; then
-  RHOS_BIN_POWER="$(mktemp -d)/rhos-power"; ln -s "$ROOT/system/rhos/target/release/rhos" "$RHOS_BIN_POWER"
-fi
-P="${RHOS_BIN_POWER:-$ROOT/system/power/rhos-power}"
+. "$ROOT/tools/tests/lib-rhos.sh"
+P="${RHOS_BIN_POWER:-$(rhos_link rhos-power)}"  # o rhos em Rust (RHOS_BIN_POWER: outro)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run"
 fail=0

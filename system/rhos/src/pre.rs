@@ -3,7 +3,6 @@
 //!
 //!   pre/steam/<pacote>.zip...   os 43 pacotes do cliente Steam ARM64 1776387948 (lista da Valve)
 //!   pre/proton/<arquivo>        Proton ARM64 A57, VKD3D-Proton e DXVK-Sarek
-//!   /usr/share/waydroid-extra/images/{system,vendor}.img   Android já extraído (pasta padrão do Waydroid)
 //!
 //! Quem instala (steam-cliente, proton) olha aqui antes de ir à internet e confere o hash do mesmo jeito:
 //! arquivo da imagem que não confere é ignorado e o download normal acontece.

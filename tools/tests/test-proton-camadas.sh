@@ -3,7 +3,8 @@
 # aplicar, idempotência, estado, troca de versão e restauração BIT A BIT ao original.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-C="${RHOS_BIN_PROTON:-$ROOT/services/steam-runtime/rhos-proton-camadas}"  # outra implementação (o rhos em Rust)
+. "$ROOT/tools/tests/lib-rhos.sh"
+C="${RHOS_BIN_PROTON:-$(rhos_link rhos-proton-camadas)}"  # o rhos em Rust (RHOS_BIN_PROTON: outro)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_CAMADAS="$T/camadas"
 fail=0

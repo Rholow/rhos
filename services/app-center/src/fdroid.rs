@@ -86,8 +86,9 @@ pub struct Apk {
     pub tamanho: u64,
 }
 
-/// ABIs que o Android do RhOS (Waydroid ARM64 no Tegra X1) executa.
-const ABIS_OK: [&str; 2] = ["arm64-v8a", "armeabi-v7a"];
+/// ABIs que a caixa do ATL executa: só ARM64 (não há bibliotecas de 32 bits na caixa; um app só com
+/// armeabi-v7a instalaria e nunca abriria). Apps sem código nativo rodam em qualquer uma.
+const ABIS_OK: [&str; 1] = ["arm64-v8a"];
 
 /// Escolhe o texto na língua do usuário: pt-BR > pt > en-US > en > qualquer.
 pub fn localizado(m: &Loc) -> String {

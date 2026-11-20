@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Testa rhos-cage, rhos-sessao e rhos-crescer (image/files/usr/libexec/rhos) com programas falsos.
-# RHOS_BIN_CAGE / RHOS_BIN_SESSAO / RHOS_BIN_CRESCER: testa outra implementação (o rhos em Rust, por
-# links com esses nomes).
+# Testa rhos-cage, rhos-sessao e rhos-crescer (o rhos em Rust, pelos links com esses nomes) com programas
+# falsos. RHOS_BIN_CAGE / RHOS_BIN_SESSAO / RHOS_BIN_CRESCER: testa outra implementação.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-L="$ROOT/image/files/usr/libexec/rhos"
-CAGE_BIN="${RHOS_BIN_CAGE:-$L/rhos-cage}"
-SESSAO_BIN="${RHOS_BIN_SESSAO:-$L/rhos-sessao}"
-CRESCER_BIN="${RHOS_BIN_CRESCER:-$L/rhos-crescer}"
+. "$ROOT/tools/tests/lib-rhos.sh"
+CAGE_BIN="${RHOS_BIN_CAGE:-$(rhos_link rhos-cage)}"
+SESSAO_BIN="${RHOS_BIN_SESSAO:-$(rhos_link rhos-sessao)}"
+CRESCER_BIN="${RHOS_BIN_CRESCER:-$(rhos_link rhos-crescer)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }

@@ -161,7 +161,7 @@ pub fn sessao(_args: &[String]) -> Result<(), String> {
         }
     }
     // o rhos-runtime abre a Steam e o Android com "systemd-run --user": o gerenciador do usuário não herda
-    // o ambiente do cage, e sem WAYLAND_DISPLAY/DISPLAY nem o Waydroid nem a Steam acham a tela
+    // o ambiente do cage, e sem WAYLAND_DISPLAY/DISPLAY nem os apps (ATL) nem a Steam acham a tela
     let ok = Command::new(var("RHOS_SYSTEMCTL", "systemctl"))
         .args([
             "--user",

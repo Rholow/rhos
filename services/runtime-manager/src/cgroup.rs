@@ -1,28 +1,16 @@
-//! Estado do contêiner Android pelo cgroup v2 (`cgroup.events`: populated/frozen). O kernel
-//! L4S 4.9 tem o backport "cgroup: backport the v2 freezer"; o linux-nx 7.4 tem o original.
-//!
-//! As slices do RhOS (system/memory/oomd/) ficam em /sys/fs/cgroup/rhos.slice/<slice>/:
-//! no systemd, o traço do nome é hierarquia ("rhos-android.slice" é filha de "rhos.slice").
-//!
-//! O Android NÃO fica na slice: o LXC do Waydroid cria o cgroup do contêiner como
-//! "lxc.payload.waydroid" (por padrão relativo à raiz, fora do waydroid-container.service).
-//! Por isso o estado do Android é lido em `CONTAINER_ANDROID` e o congelamento é pedido ao
-//! próprio Waydroid (lxc-freeze, pelo D-Bus), não escrito na slice.
+//! Estado dos apps Android NATIVOS (ATL, rhos apk) pelo cgroup v2 (`cgroup.events`: populated/frozen).
+//! Cada app roda numa unidade do systemd do usuário (rhos-apk-<id>) na slice rhos-android.slice, que no
+//! cgroup fica em user.slice/user-<uid>.slice/user@<uid>.service/rhos.slice/rhos-android.slice (o traço do
+//! nome é hierarquia). O usuário é dono dessa árvore (delegada pelo systemd), então congelar é só escrever
+//! "1" em cgroup.freeze: sem LXC, sem D-Bus (o Waydroid saiu da imagem).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub struct Cgroups {
     root: PathBuf,
+    uid: u32,
 }
-
-/// Onde o cgroup do contêiner Android pode estar, em ordem (o 1º que existir vale): o padrão do
-/// LXC (raiz) e, com lxc.cgroup.relative=1, dentro da unidade (na slice do RhOS ou na do sistema).
-pub const CONTAINER_ANDROID: [&str; 3] = [
-    "lxc.payload.waydroid",
-    "rhos.slice/rhos-android.slice/waydroid-container.service/lxc.payload.waydroid",
-    "system.slice/waydroid-container.service/lxc.payload.waydroid",
-];
 
 fn evento(dir: &Path, chave: &str) -> bool {
     fs::read_to_string(dir.join("cgroup.events"))
@@ -30,29 +18,54 @@ fn evento(dir: &Path, chave: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// uid deste processo (linha Uid: do /proc/self/status).
+fn uid_atual() -> u32 {
+    fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("Uid:"))
+                .and_then(|r| r.split_whitespace().next()?.parse().ok())
+        })
+        .unwrap_or(1000)
+}
+
 impl Cgroups {
-    /// Caminho do cgroup do contêiner Android, se ele existir agora.
-    pub fn container_android(&self) -> Option<PathBuf> {
-        CONTAINER_ANDROID
-            .iter()
-            .map(|c| self.root.join(c))
-            .find(|p| p.join("cgroup.events").exists())
-    }
-
-    /// Há processos no contêiner Android?
-    pub fn android_populado(&self) -> bool {
-        self.container_android()
-            .is_some_and(|p| evento(&p, "populated"))
-    }
-
-    /// O contêiner Android está congelado (estado efetivo do kernel, não só o pedido)?
-    pub fn android_congelado(&self) -> bool {
-        self.container_android()
-            .is_some_and(|p| evento(&p, "frozen"))
-    }
-
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self::com_uid(root, uid_atual())
+    }
+
+    pub fn com_uid(root: impl Into<PathBuf>, uid: u32) -> Self {
+        Self {
+            root: root.into(),
+            uid,
+        }
+    }
+
+    /// Cgroup da slice dos apps Android nativos.
+    pub fn apps_android(&self) -> PathBuf {
+        self.root.join(format!(
+            "user.slice/user-{0}.slice/user@{0}.service/rhos.slice/rhos-android.slice",
+            self.uid
+        ))
+    }
+
+    /// Algum app Android nativo aberto?
+    pub fn android_populado(&self) -> bool {
+        evento(&self.apps_android(), "populated")
+    }
+
+    /// Os apps estão congelados (estado efetivo do kernel, não só o pedido)?
+    pub fn android_congelado(&self) -> bool {
+        evento(&self.apps_android(), "frozen")
+    }
+
+    /// Congela (true) ou descongela (false) os apps nativos.
+    pub fn android_congelar(&self, sim: bool) -> std::io::Result<()> {
+        fs::write(
+            self.apps_android().join("cgroup.freeze"),
+            if sim { "1" } else { "0" },
+        )
     }
 }
 
@@ -61,17 +74,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn acha_o_conteiner_android_onde_o_lxc_o_criou() {
+    fn slice_dos_apps_nativos_do_usuario() {
         let d = std::env::temp_dir().join(format!("rhos-cg-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
-        let c = Cgroups::new(&d);
-        assert!(c.container_android().is_none());
+        let c = Cgroups::com_uid(&d, 1000);
         assert!(!c.android_populado());
-        let p = d.join("lxc.payload.waydroid");
+        let p =
+            d.join("user.slice/user-1000.slice/user@1000.service/rhos.slice/rhos-android.slice");
+        assert_eq!(c.apps_android(), p);
         fs::create_dir_all(&p).unwrap();
-        fs::write(p.join("cgroup.events"), "populated 1\nfrozen 1\n").unwrap();
-        assert_eq!(c.container_android(), Some(p));
-        assert!(c.android_populado() && c.android_congelado());
+        fs::write(p.join("cgroup.events"), "populated 1\nfrozen 0\n").unwrap();
+        assert!(c.android_populado() && !c.android_congelado());
+        c.android_congelar(true).unwrap();
+        assert_eq!(fs::read_to_string(p.join("cgroup.freeze")).unwrap(), "1");
         fs::remove_dir_all(&d).unwrap();
     }
 }
