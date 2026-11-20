@@ -12,7 +12,7 @@ Do repositório ao cartão, em ordem (WSL Ubuntu 24.04 ou Linux x86_64 com qemu-
 | 5. Imagem bootc | `sudo image/build.sh` | `localhost/rhos:b` |
 | 6. Boot da FAT | `image/boot/build-boot.sh` | `bl33.bin`, `bl31.bin`, `boot.scr`, `oled.dtb`, `RhOS-B.ini` |
 | 7. Conteúdo do cartão | `sudo image/sd.sh` | `build/sd/fat/` + `build/sd/raiz.ext4` |
-| 8. Gravar (Windows, admin) | `image\\gravar-cartao.ps1 -Disco N -Sd ... -Hekate ...` | cartão com p1 FAT32 + p2 ext4 |
+| 8. Pacote e gravação (Windows, admin) | `sudo image/pacote.sh`, depois `Instalar RhOS.exe` (tools/instalador) | cartão com p1 FAT32 + p2 ext4 |
 
 ## Boot
 
