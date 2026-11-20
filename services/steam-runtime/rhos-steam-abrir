@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# rhos-steam-abrir [opções da Steam]: abre o cliente Steam ARM64 fixado (rhos-steam-cliente) do jeito que ele
+# espera ser aberto pelo próprio steam.sh: links em ~/.steam, bibliotecas do steamrtarm64 (e do pv-runtime,
+# se a Steam o baixar) no LD_LIBRARY_PATH, e reinício quando a Steam pede (código 42).
+# Chamado pelo rhos-runtime ("steam iniciar"), já na slice de jogo e com o ambiente do rhos-steam.env.
+# Estudado a partir do launch-steam.sh do Switchdeck (GPL-3.0); escrito do zero aqui.
+# Saída 3 = cliente ainda não instalado (o rhos-preparar instala na 1ª vez com rede).
+set -u
+STEAMROOT="${RHOS_STEAM_ROOT:-$HOME/.local/share/Steam}"
+STEAMHOME="${RHOS_STEAM_HOME:-$HOME/.steam}"
+BIN="$STEAMROOT/steamrtarm64/steam"
+if [ ! -x "$BIN" ]; then
+  echo "rhos-steam-abrir: a Steam ainda está sendo baixada (ou falta internet): aguarde o aviso sumir" >&2
+  exit 3
+fi
+
+# links que o cliente procura (os mesmos que o bootstrap da Valve cria)
+mkdir -p "$STEAMHOME"
+ligar() { [ -e "$1" ] && ln -sfn "$1" "$2"; return 0; }
+ligar "$STEAMROOT" "$STEAMHOME/steam"
+ligar "$STEAMROOT" "$STEAMHOME/root"
+ligar "$STEAMROOT/linux32" "$STEAMHOME/sdk32"
+ligar "$STEAMROOT/linux64" "$STEAMHOME/sdk64"
+ligar "$STEAMROOT/linuxarm64" "$STEAMHOME/sdkarm64"
+ligar "$STEAMROOT/ubuntu12_32" "$STEAMHOME/bin32"
+ligar "$STEAMROOT/ubuntu12_64" "$STEAMHOME/bin64"
+[ -e "$STEAMHOME/bin32" ] && ln -sfn "$STEAMHOME/bin32" "$STEAMHOME/bin"
+[ -e "$STEAMROOT/steamrtarm32" ] || ln -sfn "$STEAMROOT/steamrtarm64" "$STEAMROOT/steamrtarm32"
+
+# bibliotecas: as do próprio cliente e, se existir, a plataforma do pv-runtime (arm64 e x86_64)
+rt_arm="$(ls -d "$STEAMROOT"/steamrtarm64/pv-runtime/steam-runtime-steamrt-arm64/steamrt*_platform_*/files 2>/dev/null | head -1)"
+rt_x64="$(ls -d "$STEAMROOT"/steamrt64/pv-runtime/steam-runtime-steamrt/steamrt*_platform_*/files 2>/dev/null | head -1)"
+LIBS="$STEAMROOT/steamrtarm64"
+[ -n "$rt_arm" ] && LIBS="$LIBS:$rt_arm/lib/aarch64-linux-gnu:$rt_arm/lib"
+LIBS="$LIBS:$STEAMROOT/steamrt64"
+[ -n "$rt_x64" ] && LIBS="$LIBS:$rt_x64/lib/x86_64-linux-gnu:$rt_x64/lib"
+export LD_LIBRARY_PATH="$LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export STEAM_RUNTIME_PREFER_HOST_LIBRARIES="${STEAM_RUNTIME_PREFER_HOST_LIBRARIES:-0}"
+
+# 42 = a Steam pediu para ser reaberta (ex.: depois de trocar de conta ou de idioma)
+while :; do
+  "$BIN" "$@"
+  rc=$?
+  [ "$rc" = 42 ] || exit "$rc"
+  echo "rhos-steam-abrir: a Steam pediu para reabrir" >&2
+done

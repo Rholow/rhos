@@ -51,7 +51,8 @@ inst() { install -D -m "$1" "$2" "$R$3"; }   # modo origem destino
 # scripts do RhOS
 for s in system/memory/rhos-memory system/power/rhos-power system/platform/rhos-plataforma \
          system/perf/rhos-io-escalonador android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem \
-         services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente; do
+         services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente \
+         services/steam-runtime/rhos-steam-abrir; do
   inst 755 "$ROOT/$s" "/usr/libexec/rhos/$(basename "$s")"
 done
 inst 755 "$ROOT/tools/collect-logs.sh" /usr/libexec/rhos/rhos-collect-logs   # coleta automática (rhos-coleta.timer)

@@ -50,13 +50,9 @@ impl Default for Config {
         Self {
             power_state: "/var/lib/rhos/power-profile".into(),
             rhos_power: "/usr/libexec/rhos/rhos-power".into(),
-            // instalado pelo rhos-steam-cliente (build 1776387948 fixada), na pasta do usuário
-            steam_bin: std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| "/root".into())
-                .join(".local/share/Steam/steamrtarm64/steam")
-                .to_string_lossy()
-                .into_owned(),
+            // lançador do RhOS: prepara links e bibliotecas do cliente fixado (rhos-steam-cliente,
+            // build 1776387948) e o reabre quando a Steam pede; sai com 3 se o cliente ainda não chegou
+            steam_bin: "/usr/libexec/rhos/rhos-steam-abrir".into(),
             steam_flags: vec!["-gamepadui".into(), "-720p".into()],
             proton_camadas: "/usr/libexec/rhos/rhos-proton-camadas".into(),
             waydroid_gpu: "/usr/libexec/rhos/rhos-waydroid-gpu".into(),
@@ -519,7 +515,7 @@ mod tests {
         rt(&r, &d).steam_iniciar(&env).unwrap();
         assert!(r.has("--slice=rhos-jogo.slice --collect --setenv=PROTON_USE_WOW64=1 "));
         assert!(r.has("/steam -gamepadui -720p"));
-        assert!(Config::default().steam_bin.ends_with(".local/share/Steam/steamrtarm64/steam"), "cliente fixado pelo rhos-steam-cliente");
+        assert_eq!(Config::default().steam_bin, "/usr/libexec/rhos/rhos-steam-abrir", "lançador do cliente fixado");
         assert!(!r.has("RHOS_STEAM_FLAGS"));
     }
 }
