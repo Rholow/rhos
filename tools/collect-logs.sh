@@ -118,7 +118,8 @@ if area gpu; then
   have xrandr && DISPLAY="${DISPLAY:-:0}" run gpu-xrandr.txt xrandr --verbose
   for f in /var/log/Xorg.0.log /var/log/Xorg.1.log; do [ -r "$f" ] && cp "$f" "$OUT/gpu-$(basename "$f")"; done
   ls -la /usr/share/vulkan/icd.d /etc/vulkan/icd.d /usr/share/glvnd/egl_vendor.d > "$OUT/gpu-icds.txt" 2>&1 || true
-  run gpu-compositor-processos.txt sh -c 'ps -eo pid,rss,comm,args | grep -i -E "Xorg|weston|kwin|mutter|sway|gamescope|cage|labwc|wayfire|rhos" | grep -v grep'
+  # senhas que passem por argumento (nmcli ... password X / wifi-sec.psk X) não vão para o cartão
+  run gpu-compositor-processos.txt sh -c 'ps -eo pid,rss,comm,args | grep -i -E "Xorg|weston|kwin|mutter|sway|gamescope|cage|labwc|wayfire|rhos" | grep -v grep | sed -E "s/(password|psk|passwd-file)([ =])[^ ]*/\1\2<oculta>/g"'
   env | grep -i -E '^(XDG_SESSION_TYPE|WAYLAND_DISPLAY|DISPLAY|__GLX|__EGL|VK_|MESA|GBM)' > "$OUT/gpu-env.txt" 2>/dev/null || true
 fi
 

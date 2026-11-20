@@ -20,7 +20,9 @@ pub struct RedeVista {
 }
 
 /// O que a interface pede ao sistema (executado fora daqui, em segundo plano).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// O Debug é escrito à mão: a janela registra os pedidos no journal, e a senha do Wi-Fi não pode ir
+/// para lá (a coleta copia o journal para rhos/logs na FAT do cartão).
+#[derive(Clone, PartialEq, Eq)]
 pub enum Pedido {
     /// Procurar redes (nmcli device wifi list --rescan yes).
     Procurar,
@@ -32,6 +34,24 @@ pub enum Pedido {
     IniciarPreparo,
     /// Tudo pronto: gravar a marca de "primeira vez feita" e ir para as abas.
     Concluir,
+}
+
+impl std::fmt::Debug for Pedido {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Pedido::Procurar => f.write_str("Procurar"),
+            Pedido::Conectar { ssid, senha } => {
+                let s = if senha.is_some() {
+                    "<oculta>"
+                } else {
+                    "nenhuma (rede aberta)"
+                };
+                write!(f, "Conectar {{ ssid: {ssid:?}, senha: {s} }}")
+            }
+            Pedido::IniciarPreparo => f.write_str("IniciarPreparo"),
+            Pedido::Concluir => f.write_str("Concluir"),
+        }
+    }
 }
 
 /// Resposta do sistema a um `Pedido`.
@@ -109,7 +129,8 @@ pub enum Tecla {
 }
 
 const LETRAS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.@"];
-const SIMBOLOS: [&str; 4] = ["1234567890", "!@#$%&*()?", "+=/\\:;'\"~^", "<>[]{},|`€"];
+// Senha WPA só tem ASCII visível (32 a 126): nada de acentos nem €, que o roteador nunca aceitaria.
+const SIMBOLOS: [&str; 4] = ["1234567890", "!@#$%&*()?", "+=/\\:;'\"~^", "<>[]{},|`-"];
 const ESPECIAIS: [Tecla; 6] = [
     Tecla::Maiusculas,
     Tecla::Simbolos,
@@ -422,7 +443,8 @@ impl Primeiro {
                         let t = teclado.tecla();
                         tecla(t, &mut texto, &mut ver, &mut teclado)
                     }
-                    Entrada::Caractere(c) if !c.is_control() => {
+                    // teclado de verdade: só o que cabe numa senha WPA (ASCII visível)
+                    Entrada::Caractere(c) if c.is_ascii() && !c.is_ascii_control() => {
                         tecla(Tecla::Letra(c), &mut texto, &mut ver, &mut teclado)
                     }
                     Entrada::X => tecla(Tecla::Maiusculas, &mut texto, &mut ver, &mut teclado),
@@ -472,6 +494,11 @@ impl Primeiro {
                 vec![]
             }
             FaseWifi::Erro { ssid, msg } => {
+                // o botão da tela de erro faz o mesmo que o A (rede aberta tenta de novo direto)
+                let e = match e {
+                    Entrada::Toque(x, y) if dentro(x, y, BOTAO) => Entrada::A,
+                    o => o,
+                };
                 match e {
                     // tentar de novo com outra senha
                     Entrada::A => {
@@ -491,14 +518,6 @@ impl Primeiro {
                             self.wifi = FaseWifi::Conectando { ssid: ssid.clone() };
                             return vec![Pedido::Conectar { ssid, senha: None }];
                         }
-                    }
-                    Entrada::Toque(x, y) if dentro(x, y, BOTAO) => {
-                        self.wifi = FaseWifi::Senha {
-                            ssid,
-                            texto: String::new(),
-                            ver: false,
-                            teclado: Teclado::default(),
-                        };
                     }
                     Entrada::B => {
                         self.procurando = true;
@@ -886,6 +905,42 @@ mod testes {
         );
         assert!(r[0].em_uso && r[0].sinal == 72 && r[0].segura);
         assert!(!r[2].segura && !r[3].segura, "-- e vazio = aberta");
+    }
+
+    #[test]
+    fn senha_nao_aparece_no_log_dos_pedidos() {
+        let p = Pedido::Conectar {
+            ssid: "Casa".into(),
+            senha: Some("segredo123".into()),
+        };
+        let log = format!("{p:?}");
+        assert!(!log.contains("segredo123"), "{log}");
+        assert!(log.contains("Casa") && log.contains("oculta"));
+    }
+
+    #[test]
+    fn teclado_so_tem_ascii_de_senha_wpa() {
+        for simbolos in [false, true] {
+            for maiusculas in [false, true] {
+                let t = Teclado {
+                    simbolos,
+                    maiusculas,
+                    ..Default::default()
+                };
+                for l in t.linhas() {
+                    for k in l {
+                        if let Tecla::Letra(c) = k {
+                            assert!((32..=126).contains(&(c as u32)), "{c:?}");
+                        }
+                    }
+                }
+            }
+        }
+        let mut p = na_lista();
+        p.entrada(Entrada::A);
+        p.entrada(Entrada::Caractere('ç'));
+        p.entrada(Entrada::Caractere('a'));
+        assert!(matches!(&p.wifi, FaseWifi::Senha { texto, .. } if texto == "a"));
     }
 
     #[test]

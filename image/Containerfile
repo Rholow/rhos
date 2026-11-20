@@ -63,6 +63,9 @@ COPY ctx/raiz/ /
 # Grupos do usuário rhos: no Fedora video/render/input/audio ficam em /usr/lib/group, e o "m" do
 # sysusers não grava a filiação no /etc/group nesse caso; as linhas vão para o /etc/group e o usermod põe
 # o rhos nelas (a interface lê o controle pelo evdev e usa a GPU).
+# Ciclo de ordem entre unidades derruba o build: no 1º boot no Switch o systemd quebrou um (rhos-memory ×
+# tmp.mount) apagando o tmp.mount, e o /tmp só leitura deixou a tela preta. O systemd-analyze verify da
+# graphical.target monta a mesma transação do boot e acusa o ciclo (conferido na imagem antiga).
 # O bootc container lint usa uma chamada que o qemu-user não implementa (os error 38): só essa falha é
 # tolerada (com aviso); qualquer outro problema de lint derruba o build.
 # O dracut avisa "installing '/root'" sob o WSL (o /root é link para var/roothome, que só existe no
@@ -97,6 +100,8 @@ RUN set -e; \
                       avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
+    ciclos="$(systemd-analyze verify graphical.target 2>&1 | grep -E 'ordering cycle|deleted to break' || true)"; \
+    if [ -n "$ciclos" ]; then echo "$ciclos"; echo "ERRO: ciclo de ordem entre unidades (1º boot: tela preta)"; exit 1; fi; \
     rm -rf /run/dnf /run/selinux-policy /var/lib/dnf /var/cache/libdnf5 /var/cache/ldconfig /var/log/dnf*; \
     find /var -mindepth 1 -type d ! -path '/var/tmp*' -printf 'd /var/%P %m %u %g - -\n' | sort > /usr/lib/tmpfiles.d/rhos-var.conf; \
     if ! lint="$(bootc container lint 2>&1)"; then \
