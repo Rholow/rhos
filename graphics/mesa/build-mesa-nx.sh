@@ -8,11 +8,12 @@
 #
 # Requer (Ubuntu 24.04 x86_64; testado assim nesta receita):
 #   multiarch arm64 (ports.ubuntu.com) com libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev
-#   libwayland-egl-backend-dev libzstd-dev libudev-dev libelf-dev libvulkan-dev (todos :arm64),
+#   libwayland-egl-backend-dev libzstd-dev libudev-dev libelf-dev libvulkan-dev libglvnd-dev (todos :arm64),
 #   gcc/g++-aarch64-linux-gnu, meson >= 1.4, ninja, glslang-tools, python3-mako/yaml/ply,
 #   wayland-protocols, libwayland-bin, rustc + target aarch64-unknown-linux-gnu, bindgen, cbindgen,
 #   e para as ferramentas do host (mesa_clc): llvm-18-dev libclang-18-dev libclang-cpp18-dev
-#   libclc-18-dev libllvmspirvlib-18-dev llvm-spirv-18 spirv-tools.
+#   libclc-18-dev libllvmspirvlib-18-dev llvm-spirv-18 spirv-tools e llvm (llvm-objdump, usado na
+#   conferência final: nenhuma instrução LSE nas bibliotecas para o Cortex-A57).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 W="${WORK:-$ROOT/build/mesa-nx}"; mkdir -p "$W"
@@ -49,10 +50,17 @@ printf "[binaries]\nllvm-config = '/usr/lib/llvm-18/bin/llvm-config'\n" > "$W/na
 
 # 2) Mesa aarch64 (Cortex-A57)
 export PATH="$W/host/bin:$HOME/.cargo/bin:$PATH" PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
-[ -f "$W/build/build.ninja" ] || (cd "$W/mesa" && meson setup "$W/build" --cross-file "$ROOT/graphics/mesa/aarch64-cortex-a57.cross" \
-  --buildtype=release --prefix=/usr -Dplatforms=wayland -Dgallium-drivers=nouveau,tegra,zink -Dvulkan-drivers=nouveau \
-  -Dglx=disabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled -Dllvm=disabled -Dmesa-clc=system \
-  -Dprecomp-compiler=system -Dvalgrind=disabled -Dlibunwind=disabled -Dzstd=enabled -Dvideo-codecs=)
+# Destino: Fedora 44 aarch64 (ADR 0001) -> bibliotecas em /usr/lib64 e EGL/GLES pelo libglvnd do Fedora
+# (a Mesa entrega libEGL_mesa; libEGL.so.1/libGLESv2.so.2 próprias colidiriam com o pacote libglvnd).
+OPCOES=(--buildtype=release --prefix=/usr --libdir=lib64 -Dplatforms=wayland "-Dgallium-drivers=nouveau,tegra,zink"
+  -Dvulkan-drivers=nouveau -Dglx=disabled -Dglvnd=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled
+  -Dllvm=disabled -Dmesa-clc=system -Dprecomp-compiler=system -Dvalgrind=disabled -Dlibunwind=disabled -Dzstd=enabled
+  -Dvideo-codecs=)
+if [ -f "$W/build/build.ninja" ]; then
+  meson setup --reconfigure "$W/build" "$W/mesa" "${OPCOES[@]}" >/dev/null   # opções novas valem sem apagar o build
+else
+  (cd "$W/mesa" && meson setup "$W/build" --cross-file "$ROOT/graphics/mesa/aarch64-cortex-a57.cross" "${OPCOES[@]}")
+fi
 ninja -C "$W/build"
 rm -rf "$W/instalado"; DESTDIR="$W/instalado" ninja -C "$W/build" install >/dev/null
 "$ROOT/tools/build-a57/verificar-lse.sh" "$W/instalado"
