@@ -1,7 +1,7 @@
 //! rhos power: perfis de energia do Switch OLED (porta de system/power/rhos-power; ADR 0003, OC seguro).
 //!   economia | nintendo (padrão) | equilibrado | desempenho
 //! - nintendo = limites de fábrica (CPU 1020 · GPU 460,8/768 · RAM 1600 MHz)
-//! - equilibrado e desempenho usam o teto VALIDADO no aparelho (tools/oc-validate.sh); sem
+//! - equilibrado e desempenho usam o teto VALIDADO no aparelho (rhos oc-validar); sem
 //!   /etc/rhos/oc-validado.conf, a CPU vai até o boost DE FÁBRICA da Nintendo (1785 MHz, que ela mesma usa
 //!   em todo console nas telas de carregamento), limitado ao teto do modo: 1581 no portátil, 1785 no dock.
 //!   GPU e RAM sem validação ficam nos de fábrica. (1º teste da v8: CPU presa em 1020 MHz = Steam lenta.)

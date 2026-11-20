@@ -212,8 +212,8 @@
   ref: r27d
   commit: sha256:601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9
   license: LicenseRef-Android-SDK (termos do Android SDK; não redistribuir)
-  role: ferramenta de build da Mesa NVK para o Android do Waydroid (pendência 2.4); hash medido no download por HTTPS em 2026-11-19 (663956036 bytes)
-  status: escolhido
+  role: ferramenta de build da Mesa NVK para o Android do Waydroid; sem uso desde que o Waydroid saiu (apps pelo ATL, 20/11/2026)
+  status: referencia
 
 - id: gpu-bridge
   layer: graphics
@@ -333,19 +333,19 @@
   ref: "1.6.3"
   commit: 5b7e2e71be3f6bfaaaab3b461251dacaf1ce4991
   license: GPL-3.0-only
-  role: contêiner Android; imagem LineageOS 20 GAPPS fixada (ADR 0005, android/waydroid/rhos-waydroid-imagem)
-  status: escolhido
+  role: contêiner Android (ADR 0005); saiu da imagem em 20/11/2026: o dono quer APKs nativos, sem Android por baixo (ver atl)
+  status: referencia
 
 - id: atl
   layer: container
   track: ref
   type: git
   url: https://gitlab.com/android_translation_layer/android_translation_layer.git
-  ref: master
+  ref: "pacotes Alpine edge/testing: android-translation-layer 0_git20261019-r1, art_standalone 0_git20261018-r0, bionic_translation 0_git20260927-r0"
   commit: 22a96b28ee007d610f610c6f37aa81509195e288
-  license: a confirmar
-  role: frente experimental para APKs leves sem contêiner
-  status: referencia
+  license: GPL-3.0-or-later (ATL); Apache-2.0 (art_standalone, do AOSP); demais conforme cada pacote Alpine (image/atl.sh grava pacotes.txt)
+  role: apps Android NATIVOS (rhos apk): caixa Alpine mínima em /usr/lib/rhos/atl, isolada pelo bubblewrap (image/atl.sh)
+  status: escolhido
 
 - id: switchdeck
   layer: steam
@@ -586,7 +586,7 @@
   ref: v2.3.1
   commit: sha256:cc16085c2f9a579eb5a6f5caf99837d2f78606fd078dfab487f121bd1d14cc93
   license: LGPL-2.1-or-later
-  role: d3d12.dll (x64/x86) aplicado no Proton por services/steam-runtime/rhos-proton-camadas
+  role: d3d12.dll (x64/x86) aplicado no Proton pelo rhos proton (system/rhos/src/proton.rs)
   status: escolhido
 
 - id: dxvk-sarek-1.14.1-release

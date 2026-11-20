@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa services/steam-runtime/rhos-proton-camadas num Proton simulado (sem rede):
+# Testa o rhos proton (Rust) num Proton simulado (sem rede):
 # aplicar, idempotência, estado, troca de versão e restauração BIT A BIT ao original.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

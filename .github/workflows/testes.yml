@@ -1,5 +1,5 @@
 # RhOS: testes automáticos a cada push e pull request.
-# Nada aqui toca no aparelho: são os testes com sysfs simulado, os serviços (Rust/.NET),
+# Nada aqui toca no aparelho: são os testes com sysfs simulado (contra o rhos em Rust), os serviços (Rust/.NET),
 # a emulação de Cortex-A57 (qemu) e a checagem do manifesto/licenças.
 name: testes
 
@@ -15,32 +15,22 @@ permissions:
 
 jobs:
   scripts:
-    name: scripts do sistema (sysfs simulado)
+    name: testes do sistema (sysfs simulado, contra o rhos em Rust)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: sintaxe e shellcheck
+      - name: sintaxe e shellcheck (código ativo; legado/ é histórico)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck alsa-utils
-          for f in system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma system/perf/rhos-io-escalonador tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh; do bash -n "$f"; done
-          shellcheck -S warning system/power/rhos-power system/memory/rhos-memory system/platform/rhos-plataforma system/perf/rhos-io-escalonador tools/*.sh tools/tests/*.sh tools/device/*.sh kernel/*.sh tools/build-a57/*.sh graphics/mesa/*.sh services/steam-runtime/rhos-proton-camadas firmware/*.sh tools/audio/*.sh
-      - name: rhos-power, oc-validate, rhos-memory
+          f="$(git ls-files '*.sh' | grep -v '^legado/')"
+          for x in $f; do bash -n "$x"; done
+          shellcheck -S warning $f
+      - name: testes de shell (tools/tests/lib-rhos.sh compila o rhos e chama pelos nomes antigos)
         run: |
-          tools/tests/test-rhos-power.sh
-          tools/tests/test-oc-validate.sh
-          tools/tests/test-rhos-memory.sh
-      - name: camadas do Proton (VKD3D/Sarek) e GPU do Waydroid
-        run: |
-          python3 -m py_compile android/waydroid/rhos-waydroid-gpu android/waydroid/rhos-waydroid-imagem services/steam-runtime/rhos-steam-cliente
-          tools/tests/test-proton-camadas.sh
-          tools/tests/test-waydroid-gpu.sh
-          tools/tests/test-firmware-b.sh
-          tools/tests/test-rhos-plataforma.sh
-          tools/tests/test-ucm-audio.sh
-          tools/tests/test-waydroid-imagem.sh
-          tools/tests/test-io-escalonador.sh
-          tools/tests/test-steam-cliente.sh
-          tools/tests/test-importar-legado.sh
+          for t in tools/tests/test-*.sh; do
+            case "$t" in *box64*|*lse-emu*) continue ;; esac
+            echo "== $t"; "$t"
+          done
       - name: manifesto e THIRD_PARTY.md em dia
         run: |
           tools/fetch-sources.sh --list > /dev/null
@@ -48,25 +38,30 @@ jobs:
           diff -u THIRD_PARTY.md /tmp/tp.md
 
   rust:
-    name: rhos-runtime e rhos-loja
+    name: rhos, rhos-runtime, rhos-loja, rhos-ui e instalador
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: toolchain e alvo aarch64
+      - name: toolchain, alvo aarch64 e bibliotecas da interface
         run: |
           rustup target add aarch64-unknown-linux-gnu
-          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-aarch64-linux-gnu qemu-user
-      - name: testes
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-aarch64-linux-gnu qemu-user \
+            libxkbcommon-dev libwayland-dev pkg-config fonts-dejavu-core
+      - name: testes e clippy sem avisos
         run: |
-          (cd services/runtime-manager && cargo test --release && cargo clippy --release --all-targets -- -D warnings)
-          (cd services/app-center && cargo test --release && cargo clippy --release --all-targets -- -D warnings)
+          for d in system/rhos services/runtime-manager services/app-center ui tools/instalador; do
+            (cd "$d" && cargo test --release && cargo clippy --release --all-targets -- -D warnings)
+          done
       - name: binários para o Switch rodando num Cortex-A57 emulado
         run: |
           (cd services/runtime-manager && cargo build --release --target aarch64-unknown-linux-gnu)
           (cd services/app-center && cargo build --release --target aarch64-unknown-linux-gnu)
+          (cd system/rhos && cargo build --release --target aarch64-unknown-linux-gnu)
           Q="qemu-aarch64 -cpu cortex-a57 -L /usr/aarch64-linux-gnu"
           $Q services/runtime-manager/target/aarch64-unknown-linux-gnu/release/rhos-runtime jogo resolver teste windows
-          $Q services/app-center/target/aarch64-unknown-linux-gnu/release/rhos-loja buscar droid --fdroid services/app-center/tests/fixtures/index-mid-v2.json
+          # sem argumentos: mostra o uso e sai com 2 (prova que roda no A57)
+          set +e; $Q services/app-center/target/aarch64-unknown-linux-gnu/release/rhos-loja; [ $? = 2 ] || exit 1
+          $Q system/rhos/target/aarch64-unknown-linux-gnu/release/rhos power status >/dev/null 2>&1; [ $? -le 1 ] || exit 1
 
   dotnet:
     name: rhos-steam (.NET 8 + SteamKit2)

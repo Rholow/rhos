@@ -37,19 +37,23 @@ kernel/patches/psi/        backport de PSI (13 patches) para o L4S 4.9 (compila;
 kernel/patches/nx/         patches do RhOS sobre o linux-nx (aplicados pelo build-nx.sh), ex.: áudio do OLED no DT
 kernel/build.sh            build reproduzível do kernel RhOS (árvore mesclada fixada por commit)
 services/steam-runtime/    rhos-steam.env, rhos-proton-camadas (VKD3D 2.3.1, Sarek, GE-Proton) e rhos-steam-cliente (cliente fixado 1776387948)
-services/runtime-manager/  rhos-runtime (Rust): Android/Steam sob demanda, freezer, modo jogo, perfil por jogo
-services/app-center/       rhos-loja (Rust): busca unificada Play/F-Droid/Aurora + ponte para instalar/abrir no Android
+services/runtime-manager/  rhos-runtime (Rust): Steam sob demanda (Big Picture ou motor escondido), freezer dos apps, modo jogo
+services/app-center/       rhos-loja (Rust): catálogo local do F-Droid (só ARM64) e instalação nativa pelo rhos apk
 services/steam-services/   rhos-steam (.NET 8 + SteamKit2): login QR, biblioteca, Cloud (envio e download)
 tools/build-a57/           builds para o Cortex-A57 (Box64 TEGRAX1, Proton A57, verificar-lse.sh)
 graphics/mesa/             Mesa 26.2.6 + patches L4S com NVK para a trilha B (build cruzado A57)
 firmware/                  rhos-firmware-b.sh + firmware-b.lista: firmware da trilha B (BT, Wi-Fi, USB, GPU, NVDEC) com hash
-android/waydroid/          rhos-waydroid-gpu (GPU do Android) e rhos-waydroid-imagem (LineageOS 20 GAPPS com hash, ADR 0005)
+system/rhos/               rhos (Rust): TODAS as ferramentas do sistema num binário (power, memória, sessão, coleta,
+                           apk/ATL, steam-abrir, oc-validar...), chamado pelos nomes antigos por links
+ui/                        rhos-ui (Rust, Wayland): abas, loja, login da Steam por QR, biblioteca Steam com capas
+image/                     Containerfile bootc, build.sh, sd.sh, atl.sh (caixa do ATL), pacote.sh (instalador .exe)
+tools/instalador/          Instalar RhOS.exe (Rust/egui): grava o cartão no Windows
 tools/device/              testes para rodar NO SWITCH (ex.: teste 0002 do LSE-Emu)
 .github/workflows/         CI: todos os testes a cada commit
-tools/oc-validate.sh       validação de OC seguro degrau por degrau, NO APARELHO
+rhos oc-validar            validação de OC seguro degrau por degrau, NO APARELHO (cartão na aba Energia)
 tools/fetch-sources.sh     baixa as fontes do manifesto em sources/ (ignorado pelo Git) e confere os commits
-tools/collect-logs.sh      coleta de diagnóstico SÓ LEITURA no aparelho -> rhos/logs/ no cartão
-tools/tests/               testes que rodam fora do aparelho (ex.: test-rhos-power.sh com sysfs simulado)
+rhos coleta[-cartao]       coleta de diagnóstico SÓ LEITURA no aparelho -> rhos/logs/ no cartão (sozinha no boot e ao desligar)
+tools/tests/               testes que rodam fora do aparelho, contra o rhos em Rust (lib-rhos.sh; sysfs simulado)
 docs/pesquisa/             pesquisas (kernel, Steam, GPU Android, componentes, base)
 docs/adr/                  decisões
 docs/otimizacao/plano.md   plano de otimização de TODOS os componentes (P0/P1/P2)
@@ -60,7 +64,7 @@ docs/pendente-pc-local.md  lista viva do que precisa do PC local ou do aparelho
 docs/revisao-geral.md      tudo o que foi pedido desde o início × estado atual
 ```
 
-Planejado (ainda não existe): `image/` (Containerfile bootc do RhOS), `ui/` (código atual do RhOS, a ser trazido pela sessão local).
+Apps Android: só nativos (ATL numa caixa Alpine + bubblewrap); o Waydroid saiu em 20/11/2026 (ADR 0005 substituída).
 
 ## Comandos
 
@@ -71,11 +75,13 @@ tools/fetch-sources.sh --only box64      # uma fonte
 for t in tools/tests/test-*.sh; do $t; done   # testes (sysfs simulado, A57 emulado)
 (cd services/runtime-manager && cargo test --release)
 (cd services/app-center && cargo test --release)
+(cd system/rhos && cargo test --release)
+(cd ui && cargo test --release)
 dotnet test services/steam-services -c Release
 tools/gen-third-party.sh > THIRD_PARTY.md
 kernel/build.sh                          # compila o kernel RhOS (cruzado, GCC aarch64)
 graphics/mesa/build-mesa-nx.sh           # Mesa NVK da trilha B (cruzado, A57)
-sudo tools/collect-logs.sh               # NO SWITCH: coleta só leitura
+sudo /usr/libexec/rhos/rhos coleta      # NO SWITCH: coleta só leitura
 ```
 
 ## Forma de trabalho

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa tools/oc-validate.sh com /sys falso e estresse simulado.
+# Testa o rhos oc-validar (Rust) com /sys falso e estresse simulado.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"

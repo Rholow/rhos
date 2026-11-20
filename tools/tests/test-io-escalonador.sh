@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa system/perf/rhos-io-escalonador com /sys falso.
+# Testa o rhos io (Rust) com /sys falso.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"

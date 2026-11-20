@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa system/memory/rhos-memory com /sys e /proc falsos.
+# Testa o rhos memoria (Rust) com /sys e /proc falsos.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"

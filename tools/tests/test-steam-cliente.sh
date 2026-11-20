@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa services/steam-runtime/rhos-steam-cliente com um CDN falso (file://) e lista falsa.
+# Testa o rhos steam-cliente (Rust) com um CDN falso (file://) e lista falsa.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"

@@ -13,7 +13,7 @@ Detalhes e fontes: `docs/pesquisa/kernel-A-vs-B.md` (matriz do kernel, com estat
 | futex_waitv (fsync) / ntsync | Proton | ambos | só fsync (backport do L4S) | ✅ | `system/platform` (detecção) |
 | PSI | systemd-oomd | nativo | backport do RhOS (13 patches) | ✅ | `kernel/patches/psi/` |
 | MGLRU, zram, zswap | memória (4 GB) | sim | sim | ✅ | `system/memory` |
-| BFQ / Kyber | E/S do microSD | sim (BFQ escolhido) | não (deadline) | ✅ | `system/perf/rhos-io-escalonador` |
+| BFQ / Kyber | E/S do microSD | sim (BFQ escolhido) | não (deadline) | ✅ | `system/rhos/src/io.rs` |
 | sched_ext | escalonador de jogo | sim | não | 🟡 falta o pacote `scx` | pendência |
 | hid-nintendo, Joy-Con nos trilhos, uinput, evdev, toque | entrada | sim | sim | ✅ ❓ | `auditoria` §1 |
 | Bluetooth BCM4356A3 (UART) + firmware | controles BT, áudio BT | `hci_uart` BCM + `BCM4356A3.nvidia,fric.hcd` | idem (nome antigo) | ✅ ❓ | `firmware/` |
@@ -30,8 +30,8 @@ Detalhes e fontes: `docs/pesquisa/kernel-A-vs-B.md` (matriz do kernel, com estat
 | Vulkan para DXVK/VKD3D | jogos DX9-12 | NVK 1.3 (DXVK/VKD3D do Proton, ARM64X) | 1.2 (Sarek + VKD3D 2.3.1) | ✅ ❓ | `docs/pesquisa/dx12.md` |
 | Box64 / FEX | jogos x86 | Box64 ✅ / FEX ❌ | idem | 🟡 | `tools/build-a57` |
 | Proton A57, GE-Proton | jogos Windows | ✅ (hash) | ✅ | ✅ | `services/steam-runtime` |
-| Cliente Steam ARM64 (sem LSE) | Steam, conquistas, Cloud | build 1776387948 fixada | idem | ✅ ❓ | `services/steam-runtime/rhos-steam-cliente` |
+| Cliente Steam ARM64 (sem LSE) | Steam, conquistas, Cloud | build 1776387948 fixada | idem | ✅ ❓ | `system/rhos/src/steam_cliente.rs` |
 | PipeWire, WirePlumber, BlueZ, NetworkManager/iwd | som, BT, rede | escolhidos | idem | 🟡 imagem | `componentes-base.md` |
-| Waydroid + imagem LineageOS 20 GAPPS | APK | GPU (GLES) na B | software | ✅ ❓ | `android/waydroid` |
+| Apps Android nativos (ATL + bubblewrap, sem Android por baixo) | APK, loja F-Droid | caixa Alpine ARM64 | — | ✅ ❓ | `system/rhos/src/apk.rs`, `image/atl.sh` |
 | Interface console (abas, painel Y) | tudo | no PC | no PC | ❌ junção | pendência 1.1 |
 | Imagem bootc | instalar | ❌ | ❌ | ❌ | pendência 2.1 |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa services/steam-runtime/rhos-steam-abrir com um cliente falso.
+# Testa o rhos steam-abrir (Rust) com um cliente falso.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"

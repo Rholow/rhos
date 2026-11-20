@@ -1,6 +1,6 @@
 # ADR 0005: imagem Android = LineageOS 20 GAPPS do Waydroid (só como motor dos apps)
 
-- **Status:** aceita
+- **Status:** substituída em 2026-11-20: o dono quer APKs nativos, sem Android por baixo ("só nativo"); os apps rodam pelo ATL (`rhos apk`, `image/atl.sh`) e o Waydroid saiu da imagem.
 - **Data:** 2026-11-19
 - **Decisão de:** dono do projeto (Rholow): "pode implementar o waydroid mesmo", depois da comparação LineageOS do Waydroid × AOSP próprio.
 

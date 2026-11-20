@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa system/power/rhos-power (ADR 0003, OC seguro) contra um /sys falso.
+# Testa o rhos power (Rust; ADR 0003, OC seguro) contra um /sys falso.
 # As tabelas incluem frequências acima do teto absoluto (CPU 2091 MHz, GPU 921,6 MHz)
 # para provar que nenhuma validação, perfil ou arquivo adulterado passa delas.
 set -euo pipefail

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa system/platform/rhos-plataforma com /sys, /dev e vulkaninfo falsos.
+# Testa o rhos plataforma (Rust) com /sys, /dev e vulkaninfo falsos.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/tools/tests/lib-rhos.sh"
