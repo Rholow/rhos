@@ -1,0 +1,33 @@
+#!/bin/sh
+# rhos-cage: abre o cage (kiosk Wayland) com a rhos-sessao dentro. Chamado pelo rhos-sessao.service.
+# Rede de segurança contra tela preta: se o cage cair duas vezes seguidas logo no começo (menos de 30 s,
+# típico de EGL/GPU ou DRM que não abriu), a tentativa seguinte usa o renderizador por software do
+# wlroots (pixman). A interface aparece mesmo sem a GPU, e o journal (e a coleta em rhos/logs) mostram o
+# motivo. A contagem fica em /run/rhos/sessao (zera a cada boot e quando o cage fica de pé).
+# Forçar o software sempre: criar /etc/rhos/sessao-software. Rollback: ExecStart direto no cage.
+set -u
+D=/run/rhos/sessao
+{ [ -d "$D" ] && [ -w "$D" ]; } || D="${XDG_RUNTIME_DIR:-/tmp}"
+n="$(cat "$D/falhas" 2>/dev/null || echo 0)"
+case "$n" in ''|*[!0-9]*) n=0 ;; esac
+opcoes="-s -d -m last"
+# a partir da 1ª falha, log detalhado do wlroots (-D) para o journal
+[ "$n" -ge 1 ] && opcoes="$opcoes -D"
+if [ "$n" -ge 2 ] || [ -e /etc/rhos/sessao-software ]; then
+  export WLR_RENDERER=pixman
+  echo "rhos-cage: $n falhas seguidas; usando o renderizador por software (pixman)" >&2
+fi
+uptime_s() { cut -d. -f1 /proc/uptime; }
+inicio="$(uptime_s)"
+echo "rhos-cage: abrindo o cage ($opcoes) WLR_RENDERER=${WLR_RENDERER:-auto}" >&2
+# shellcheck disable=SC2086 # opções separadas de propósito
+/usr/bin/cage $opcoes -- /usr/libexec/rhos/rhos-sessao
+rc=$?
+dur=$(( $(uptime_s) - inicio ))
+if [ "$dur" -lt 30 ]; then
+  echo $((n + 1)) > "$D/falhas" 2>/dev/null
+else
+  echo 0 > "$D/falhas" 2>/dev/null
+fi
+echo "rhos-cage: o cage saiu com $rc depois de ${dur}s" >&2
+exit "$rc"

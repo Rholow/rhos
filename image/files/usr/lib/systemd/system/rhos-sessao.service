@@ -1,12 +1,16 @@
 [Unit]
 Description=RhOS: interface console (cage em tela cheia + rhos-ui)
 Documentation=file:///usr/share/doc/rhos
-After=systemd-user-sessions.service rhos-plataforma.service systemd-logind.service
+After=systemd-user-sessions.service rhos-plataforma.service systemd-logind.service tmp.mount
+# o wlroots cria o socket do Xwayland em /tmp/.X11-unix: sem o tmpfs no /tmp o cage sai na hora
+RequiresMountsFor=/tmp
+# se desistir (StartLimit), grava o diagnóstico em rhos/logs no cartão
+OnFailure=rhos-coleta.service
 Wants=rhos-plataforma.service
 Conflicts=getty@tty1.service
 # a interface volta sozinha se cair, mas para de tentar se cair em laço (evita tela piscando)
-StartLimitIntervalSec=60
-StartLimitBurst=5
+StartLimitIntervalSec=120
+StartLimitBurst=6
 
 [Service]
 User=rhos
@@ -20,12 +24,14 @@ StandardOutput=journal
 UtmpIdentifier=tty1
 Slice=rhos-ui.slice
 Environment=XDG_SESSION_TYPE=wayland
+# rhos-cage roda "cage -s -d -m last -- rhos-sessao":
 # -s: deixa trocar de VT só se pedido; a sessão roda a UI e, por ela, Steam Big Picture e apps Android
 # -m last: só a última tela conectada (no dock, a TV; sem o dock, a tela do console), como num console;
 # o padrão do cage (extend) espalharia a interface pelas duas. -d: sem decoração de janela.
-ExecStart=/usr/bin/cage -s -d -m last -- /usr/libexec/rhos/rhos-sessao
+# Depois de 2 quedas rápidas seguidas ele tenta o renderizador por software (ver o script).
+ExecStart=/usr/libexec/rhos/rhos-cage
 Restart=always
-RestartSec=1
+RestartSec=2
 
 [Install]
 WantedBy=graphical.target

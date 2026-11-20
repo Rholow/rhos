@@ -2,7 +2,10 @@
 Description=RhOS: memória (zram/zswap, swapfile, swappiness, THP, MGLRU, OOM)
 DefaultDependencies=no
 After=local-fs.target systemd-zram-setup@zram0.service
-Before=swap.target
+# NÃO usar Before=swap.target: o tmp.mount vem depois do swap.target e o local-fs.target depois do
+# tmp.mount, então "depois do local-fs" + "antes do swap" é um ciclo. No 1º boot no Switch o systemd
+# quebrou o ciclo apagando o tmp.mount: /tmp ficou só leitura e o cage não abriu (tela preta).
+Before=sysinit.target
 Conflicts=shutdown.target
 
 [Service]
