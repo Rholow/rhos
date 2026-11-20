@@ -66,7 +66,15 @@ Copy-Item -Recurse -Force (Join-Path $Hekate 'bootloader') "${letra}:\"
 Remove-Item -Force -ErrorAction SilentlyContinue "${letra}:\bootloader\ini\RhOS.ini"   # entrada da 2.x (apagada junto)
 Copy-Item -Force $hekBin.FullName "${letra}:\"
 if (Test-Path (Join-Path $Hekate 'payload.bin')) { Copy-Item -Force (Join-Path $Hekate 'payload.bin') "${letra}:\" }
-Copy-Item -Recurse -Force (Join-Path $fat '*') "${letra}:\"
+# cópias explícitas: com a pasta bootloader\ já criada, um Copy-Item -Recurse de fat\* podia aninhar
+# (R:\bootloader\bootloader) em vez de mesclar
+New-Item -ItemType Directory -Force "${letra}:\bootloader\ini" | Out-Null
+Copy-Item -Force (Join-Path $fat 'bootloader\ini\RhOS-B.ini') "${letra}:\bootloader\ini\RhOS-B.ini"
+Copy-Item -Recurse -Force (Join-Path $fat 'switchroot') "${letra}:\"
+New-Item -ItemType Directory -Force "${letra}:\rhos\logs" | Out-Null
+foreach ($f in @('bootloader\ini\RhOS-B.ini', 'bootloader\sys\l4t', 'switchroot\rhos-b\bl31.bin', 'switchroot\rhos-b\bl33.bin', 'switchroot\rhos-b\boot.scr', 'switchroot\rhos-b\oled.dtb', $hekBin.Name)) {
+    if (-not (Test-Path "${letra}:\$f")) { Morrer "faltou na FAT32: $f" }
+}
 Write-Host "gravar: FAT32 pronta em ${letra}:"
 
 # --- p2: ext4 cru, direto no disco físico, e conferência -----------------------------------------
