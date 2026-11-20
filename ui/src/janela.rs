@@ -464,6 +464,12 @@ impl KeyboardHandler for App {
                 self.entrada(Entrada::Caractere(c));
                 return;
             }
+            // Enter de um teclado de verdade conecta (como o +), em vez de apertar a tecla focada
+            // do teclado da tela (que juntaria um "1" à senha)
+            if matches!(ev.keysym, Keysym::Return | Keysym::KP_Enter) {
+                self.entrada(Entrada::Mais);
+                return;
+            }
         }
         if let Some(e) = tecla(ev.keysym) {
             self.entrada(e);
