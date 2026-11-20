@@ -32,11 +32,25 @@ mkfs.ext4 -q -L RHOS-RAIZ -O ^metadata_csum_seed,^orphan_file,^large_dir -E lazy
 MNT="$(mktemp -d)"
 trap 'umount -R "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
 mount -o loop "$IMG" "$MNT"
-podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t --arch arm64 \
-  -v /var/lib/containers:/var/lib/containers -v /dev:/dev -v "$MNT":/alvo "$TAG" \
-  bootc install to-filesystem --bootloader none --skip-fetch-check --disable-selinux \
-    --source-imgref "containers-storage:$TAG" --target-imgref ghcr.io/rholow/rhos:b \
-    --root-mount-spec LABEL=RHOS-RAIZ --skip-finalize /alvo
+# Implantação feita direto com o ostree (o que o "bootc install to-filesystem" faz por dentro): o bootc
+# entra no namespace de montagem do PID 1 (setns), o que falha sob o WSL/qemu (EINVAL). O resultado é a
+# mesma implantação ostree de imagem de contêiner, que o "bootc upgrade" reconhece no aparelho.
+# Kargs: os mesmos do /usr/lib/bootc/kargs.d da imagem (uma lista só) + a raiz por LABEL.
+KARGS_TOML="$ROOT/image/files/usr/lib/bootc/kargs.d/10-rhos.toml"
+mapfile -t KARGS < <(python3 -c 'import sys,tomllib; [print(k) for k in tomllib.load(open(sys.argv[1],"rb"))["kargs"]]' "$KARGS_TOML")
+[ "${#KARGS[@]}" -gt 0 ] || die "sem kargs em $KARGS_TOML"
+KARG_ARGS=(--karg root=LABEL=RHOS-RAIZ --karg rw)
+for k in "${KARGS[@]}"; do KARG_ARGS+=(--karg "$k"); done
+podman run --rm --privileged --security-opt label=disable --arch arm64 \
+  -v /var/lib/containers:/var/lib/containers -v "$MNT":/alvo "$TAG" sh -c '
+    set -e
+    ostree admin init-fs --modern /alvo
+    ostree config --repo=/alvo/ostree/repo set sysroot.readonly true
+    ostree admin os-init default --sysroot=/alvo
+    ostree container image deploy --sysroot /alvo --stateroot default \
+      --imgref "ostree-unverified-image:containers-storage:$0" \
+      --target-imgref ostree-unverified-registry:ghcr.io/rholow/rhos:b "$@"
+  ' "$TAG" "${KARG_ARGS[@]}"
 
 # --- syslinux.cfg para o sysboot do U-Boot (a partir da entrada BLS que o ostree escreveu) ----
 # Daqui para a frente o próprio ostree regenera o arquivo a cada bootc upgrade/rollback.
