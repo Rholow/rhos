@@ -40,8 +40,9 @@ podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t -
 
 # --- syslinux.cfg para o sysboot do U-Boot (a partir da entrada BLS que o ostree escreveu) ----
 # Daqui para a frente o próprio ostree regenera o arquivo a cada bootc upgrade/rollback.
-ostree config --repo="$MNT/ostree/repo" set sysroot.bootloader syslinux
-ostree config --repo="$MNT/ostree/repo" set sysroot.bootprefix true
+# (o ostree do PC de build pode não existir ou ser de outra versão: usa o da própria imagem)
+podman run --rm --arch arm64 -v "$MNT":/alvo "$TAG" sh -c \
+  'ostree config --repo=/alvo/ostree/repo set sysroot.bootloader syslinux && ostree config --repo=/alvo/ostree/repo set sysroot.bootprefix true'
 ENT="$(ls "$MNT"/boot/loader/entries/*.conf | head -1)"
 [ -n "$ENT" ] || die "o ostree não escreveu entrada em /boot/loader/entries"
 campo() { sed -n "s/^$1 //p" "$ENT" | head -1; }
