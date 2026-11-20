@@ -9,6 +9,7 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod bt;
+mod capas;
 mod estado;
 mod janela;
 mod loja;
@@ -16,6 +17,7 @@ mod pad;
 mod primeiro;
 mod sistema;
 mod som;
+mod steam;
 mod tela;
 mod tela_primeiro;
 

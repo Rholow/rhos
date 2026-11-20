@@ -317,6 +317,30 @@ impl<'a, R: Runner> Runtime<'a, R> {
 
     /// Cliente Steam só quando necessário, em modo console, na slice de jogo.
     pub fn steam_iniciar(&self, env: &[(String, String)]) -> io::Result<()> {
+        self.steam_iniciar_com(env, &[])
+    }
+
+    /// Biblioteca nativa da interface: com a Steam aberta, o próprio cliente repassa a URL para a
+    /// instância que já roda (pipe do ~/.steam); fechada, ela sobe já com o steam://rungameid.
+    pub fn steam_jogar(&self, env: &[(String, String)], appid: u32) -> io::Result<()> {
+        let url = format!("steam://rungameid/{appid}");
+        let aberta = self
+            .run
+            .run(
+                "systemctl",
+                &["--user", "is-active", "--quiet", "rhos-steam.service"],
+                &[],
+            )
+            .unwrap_or(false);
+        if aberta {
+            let bin = self.cfg.steam_bin.clone();
+            self.ok(&bin, &[&url])
+        } else {
+            self.steam_iniciar_com(env, &[url])
+        }
+    }
+
+    fn steam_iniciar_com(&self, env: &[(String, String)], extra: &[String]) -> io::Result<()> {
         if !std::path::Path::new(&self.cfg.steam_bin).exists() {
             return Err(io::Error::other("cliente Steam ainda não instalado: rode 'rhos-steam-cliente instalar' (precisa de rede)"));
         }
@@ -334,6 +358,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
         }
         args.push(self.cfg.steam_bin.clone());
         args.extend(self.cfg.steam_flags.iter().cloned());
+        args.extend(extra.iter().cloned());
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
         self.ok("systemd-run", &a)
     }

@@ -89,6 +89,12 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
     let v = |s: &[&str]| Some(s.iter().map(|x| x.to_string()).collect());
     match a {
         Acao::AbrirSteam => v(&["rhos-runtime", "steam", "iniciar"]),
+        Acao::Jogar(id) => Some(vec![
+            "rhos-runtime".into(),
+            "steam".into(),
+            "jogar".into(),
+            id.to_string(),
+        ]),
         Acao::FecharApps => v(&["rhos-runtime", "fechar"]),
         Acao::ValidarOcCpu => v(&[
             "systemctl",
@@ -136,6 +142,7 @@ pub fn executar(a: &Acao) {
             avisar("Validando a CPU: deixe no carregador e sem usar (~15 min)".into())
         }
         Acao::AbrirSteam => avisar("Abrindo a Steam...".into()),
+        Acao::Jogar(_) => avisar("Abrindo o jogo pela Steam...".into()),
         _ => {}
     }
     if std::env::var_os("RHOS_UI_SECO").is_some() {

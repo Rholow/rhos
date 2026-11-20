@@ -45,6 +45,8 @@ pub enum Entrada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Acao {
     AbrirSteam,
+    /// Joga um jogo da biblioteca nativa (steam://rungameid/<appid>, a Steam como motor escondido).
+    Jogar(u32),
     /// Abre um app Android NATIVO (ATL, sem Android por baixo) pelo id do rhos apk.
     AbrirApp(String),
     /// Muda para uma aba (atalhos do Início).
@@ -74,6 +76,8 @@ pub struct Cartao {
     pub titulo: String,
     pub detalhe: String,
     pub acao: Option<Acao>,
+    /// Capa (jogos da Steam): imagem do cache da Steam desenhada no cartão.
+    pub capa: Option<std::path::PathBuf>,
 }
 
 /// Um app Android instalado (nome mostrado, pacote).
@@ -82,6 +86,7 @@ pub type AppAndroid = (String, String);
 /// Cartões fixos de cada aba. A aba Android acrescenta os apps instalados (`Estado::cartoes`).
 pub fn cartoes(aba: usize) -> Vec<Cartao> {
     let c = |titulo: &str, detalhe: &str, acao| Cartao {
+        capa: None,
         titulo: titulo.to_string(),
         detalhe: detalhe.to_string(),
         acao,
@@ -103,7 +108,7 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
         ABA_STEAM => vec![
             c(
                 "Abrir a Steam",
-                "biblioteca, loja e login por QR",
+                "loja, amigos, downloads e login",
                 Some(Acao::AbrirSteam),
             ),
             c("Para voltar ao RhOS", "segure HOME por 2 segundos", None),
@@ -180,6 +185,8 @@ pub struct Estado {
     pub painel: bool,
     /// Apps Android instalados (cache do rhos-runtime android apps), mostrados na aba Android.
     pub apps: Vec<AppAndroid>,
+    /// Jogos Steam instalados (lidos dos manifestos da Steam), mostrados com capa na aba Steam.
+    pub jogos: Vec<crate::steam::Jogo>,
     /// Faixas das abas na barra (preenchidas pelo desenho, usadas pelo toque).
     pub faixas_abas: Faixas,
 }
@@ -216,12 +223,33 @@ impl Estado {
     /// Cartões da aba atual: os fixos e, na aba Android, um por app instalado.
     pub fn cartoes(&self) -> Vec<Cartao> {
         let mut v = cartoes(self.aba);
+        if self.aba == ABA_STEAM {
+            if self.jogos.is_empty() {
+                v.push(Cartao {
+                    titulo: "Nenhum jogo instalado".into(),
+                    detalhe: "instale pela Steam: aparecem aqui".into(),
+                    acao: None,
+                    capa: None,
+                });
+            }
+            v.extend(self.jogos.iter().map(|j| Cartao {
+                titulo: j.nome.clone(),
+                detalhe: if j.tamanho > 0 {
+                    format!("{:.1} GB", j.tamanho as f64 / 1_073_741_824.0)
+                } else {
+                    "instalado".into()
+                },
+                acao: Some(Acao::Jogar(j.appid)),
+                capa: j.capa.clone(),
+            }));
+        }
         if self.aba == ABA_ANDROID {
             v.extend(
                 self.apps
                     .iter()
                     .filter(|(_, p)| p != PLAY_STORE)
                     .map(|(nome, pacote)| Cartao {
+                        capa: None,
                         titulo: nome.clone(),
                         detalhe: pacote.clone(),
                         acao: Some(Acao::AbrirApp(pacote.clone())),

@@ -77,6 +77,7 @@ pub struct Tela {
     pub pix: Pixmap,
     fundo: Pixmap,
     pub fonte: Fonte,
+    capas: crate::capas::Capas,
 }
 
 /// Fundo da 2.x: dois brilhos suaves (turquesa no alto à esquerda, azul embaixo à direita) + dither 4x4.
@@ -147,6 +148,7 @@ impl Tela {
             pix: Pixmap::new(LARGURA as u32, ALTURA as u32).ok_or("pixmap")?,
             fundo: gerar_fundo(),
             fonte: Fonte::carregar()?,
+            capas: Default::default(),
         })
     }
 
@@ -299,6 +301,11 @@ impl Tela {
                 0x000000,
                 90,
             );
+            if let Some(p) = &c.capa {
+                if self.cartao_com_capa(p, (x, y, w, h), focado, c) {
+                    continue;
+                }
+            }
             self.preencher(
                 x as f32,
                 y as f32,
@@ -315,17 +322,95 @@ impl Tela {
             };
             self.texto(x + 24, y + h - 78, 28, ct, 255, &c.titulo);
             self.texto(x + 24, y + h - 40, 18, cd, 255, &c.detalhe);
-            if c.acao.is_none() {
-                self.texto(
-                    x + w - 110,
-                    y + 20,
-                    16,
-                    if focado { 0x0A3A36 } else { FRACO },
-                    255,
-                    "em breve",
-                );
-            }
         }
+    }
+
+    /// Cartão de jogo: a capa da Steam com cantos redondos, faixa escura embaixo para o nome e, no foco,
+    /// a borda turquesa. Falso se a imagem não abriu (o cartão vira o comum).
+    fn cartao_com_capa(
+        &mut self,
+        p: &std::path::Path,
+        (x, y, w, h): (i32, i32, i32, i32),
+        focado: bool,
+        c: &crate::estado::Cartao,
+    ) -> bool {
+        let (xf, yf, wf, hf) = (x as f32, y as f32, w as f32, h as f32);
+        if self.capas.obter(p, w as u32, h as u32).is_none() {
+            return false;
+        }
+        if focado {
+            self.preencher(
+                xf - 5.0,
+                yf - 5.0,
+                wf + 10.0,
+                hf + 10.0,
+                26.0,
+                TURQUESA,
+                255,
+            );
+        }
+        if let (Some(img), Some(caminho)) = (
+            self.capas.obter(p, w as u32, h as u32),
+            retangulo_redondo(xf, yf, wf, hf, 22.0),
+        ) {
+            let paint = Paint {
+                shader: tiny_skia::Pattern::new(
+                    img.as_ref(),
+                    tiny_skia::SpreadMode::Pad,
+                    tiny_skia::FilterQuality::Nearest,
+                    1.0,
+                    Transform::from_translate(xf, yf),
+                ),
+                anti_alias: true,
+                ..Default::default()
+            };
+            self.pix.fill_path(
+                &caminho,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+        // faixa escura embaixo (degradê) para o nome ler bem em qualquer capa
+        if let (Some(r), Some(g)) = (
+            retangulo_redondo(xf, yf + hf - 92.0, wf, 92.0, 22.0),
+            tiny_skia::LinearGradient::new(
+                tiny_skia::Point::from_xy(0.0, yf + hf - 92.0),
+                tiny_skia::Point::from_xy(0.0, yf + hf),
+                vec![
+                    tiny_skia::GradientStop::new(0.0, Color::from_rgba8(0, 0, 0, 0)),
+                    tiny_skia::GradientStop::new(1.0, Color::from_rgba8(0, 0, 0, 220)),
+                ],
+                tiny_skia::SpreadMode::Pad,
+                Transform::identity(),
+            ),
+        ) {
+            let paint = Paint {
+                shader: g,
+                anti_alias: true,
+                ..Default::default()
+            };
+            self.pix
+                .fill_path(&r, &paint, FillRule::Winding, Transform::identity(), None);
+        }
+        let mut t = c.titulo.clone();
+        while !t.is_empty() && self.fonte.largura(&t, 26) > w - 48 {
+            t.pop();
+        }
+        if t.len() < c.titulo.len() {
+            t.push('…');
+        }
+        self.texto(x + 24, y + h - 70, 26, TEXTO, 255, &t);
+        self.texto(
+            x + 24,
+            y + h - 34,
+            16,
+            if focado { TURQUESA } else { APAGADO },
+            255,
+            &c.detalhe,
+        );
+        true
     }
 
     fn dicas(&mut self, est: &Estado) {
@@ -459,6 +544,45 @@ mod testes {
 
     fn tela() -> Option<Tela> {
         Tela::nova().ok() // sem fonte no sistema de testes: pula
+    }
+
+    #[test]
+    fn aba_steam_com_capas() {
+        // capa de verdade só se houver um JPEG (RHOS_TESTE_JPG); a PNG sai em RHOS_TESTE_PNG para conferir
+        let Some(mut t) = tela() else { return };
+        let jpg = std::env::var_os("RHOS_TESTE_JPG").map(std::path::PathBuf::from);
+        let st = Status {
+            hora: "12:34".into(),
+            bateria: None,
+            aviso: None,
+        };
+        let jogo = |appid, nome: &str, capa: Option<std::path::PathBuf>| crate::steam::Jogo {
+            appid,
+            nome: nome.into(),
+            capa,
+            tamanho: 3_500_000_000,
+        };
+        let mut e = Estado {
+            aba: crate::estado::ABA_STEAM,
+            foco: 2,
+            jogos: vec![
+                jogo(1, "Hollow Knight", jpg.clone()),
+                jogo(
+                    2,
+                    "Um jogo com um nome comprido demais para o cartão",
+                    jpg.clone(),
+                ),
+                jogo(3, "Sem capa", None),
+                jogo(4, "Capa quebrada", Some("/nao/existe.jpg".into())),
+            ],
+            ..Default::default()
+        };
+        t.desenhar(&mut e, &st);
+        e.foco = 3;
+        t.desenhar(&mut e, &st);
+        if let Some(png) = std::env::var_os("RHOS_TESTE_PNG") {
+            t.pix.save_png(png).unwrap();
+        }
     }
 
     #[test]

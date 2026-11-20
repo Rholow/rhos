@@ -15,6 +15,7 @@ fontdue = "0.9"
 smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop", "xkbcommon"] }
 evdev = "0.12"
 libc = "0.2"
+jpeg-decoder = { version = "0.3", default-features = false }
 
 [profile.release]
 opt-level = 3

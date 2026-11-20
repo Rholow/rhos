@@ -3,7 +3,7 @@
 //!   rhos-runtime status
 //!   rhos-runtime android iniciar | parar | congelar | descongelar | abrir <pacote>
 //!   rhos-runtime android apps | instalar <arquivo.apk> | instalar-novos   (o Android fica escondido)
-//!   rhos-runtime steam iniciar | parar
+//!   rhos-runtime steam iniciar | parar | jogar <appid>
 //!   rhos-runtime fechar                                     fecha a Steam e o Android (HOME segurado)
 //!   rhos-runtime jogo resolver <id> <plataforma>            mostra rota, energia e ambiente
 //!   rhos-runtime jogo jogar <id> <plataforma> -- <comando>  roda em modo jogo
@@ -153,6 +153,10 @@ fn main() -> ExitCode {
         ["android", "instalar", apk] => rt.android_instalar(apk).map_err(|e| e.to_string()),
         ["android", "instalar-novos"] => rt.android_instalar_novos().map_err(|e| e.to_string()),
         ["steam", "iniciar"] => rt.steam_iniciar(&base).map_err(|e| e.to_string()),
+        ["steam", "jogar", id] => match id.parse::<u32>() {
+            Ok(id) => rt.steam_jogar(&base, id).map_err(|e| e.to_string()),
+            Err(_) => Err(format!("appid inválido: {id}")),
+        },
         ["steam", "parar"] => rt.steam_parar().map_err(|e| e.to_string()),
         ["fechar"] => rt.fechar_apps().map_err(|e| e.to_string()),
         ["video", endereco] => rt.video(endereco).map(|_| ()).map_err(|e| e.to_string()),

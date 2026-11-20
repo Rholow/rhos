@@ -66,6 +66,8 @@ struct App {
     respostas_bt: channel::Sender<crate::bt::RespostaBt>,
     /// Data do cache dos apps Android já lido (recarrega quando o rhos-runtime grava de novo).
     apps_lidos: Option<std::time::SystemTime>,
+    /// Assinatura das bibliotecas Steam já lida (relê os jogos quando muda).
+    jogos_lidos: Option<Vec<Option<std::time::SystemTime>>>,
     /// Os APKs do cartão já foram conferidos neste boot (instala sozinho uma vez, em segundo plano).
     apks_conferidos: bool,
     tela: Tela,
@@ -178,7 +180,7 @@ impl App {
                     self.bt = Some(b);
                     self.executar_bt(pedidos);
                 }
-                crate::estado::Acao::AbrirSteam => {
+                crate::estado::Acao::AbrirSteam | crate::estado::Acao::Jogar(_) => {
                     sistema::executar(&a);
                     self.ir_para_tras("steam");
                 }
@@ -395,6 +397,14 @@ impl App {
         if m != self.apps_lidos {
             self.apps_lidos = m;
             self.estado.apps = sistema::ler_apps();
+            self.sujo = true;
+        }
+        // jogos Steam: só relê os manifestos quando a data das pastas muda (um stat por biblioteca)
+        let raiz = crate::steam::raiz();
+        let a = Some(crate::steam::assinatura(&raiz));
+        if a != self.jogos_lidos {
+            self.jogos_lidos = a;
+            self.estado.jogos = crate::steam::jogos(&raiz);
             self.sujo = true;
         }
         if !self.apks_conferidos && self.primeiro.is_none() {
@@ -624,6 +634,7 @@ pub fn rodar() -> Result<(), String> {
         respostas,
         respostas_bt,
         apps_lidos: None,
+        jogos_lidos: None,
         apks_conferidos: false,
         tela: Tela::nova()?,
         ultima_hora: String::new(),
