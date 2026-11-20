@@ -2,7 +2,7 @@
 # Testa android/waydroid/rhos-waydroid-imagem com canais OTA falsos (file://) e waydroid falso.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-W="$ROOT/android/waydroid/rhos-waydroid-imagem"
+W="${RHOS_BIN_WAYDROID_IMAGEM:-$ROOT/android/waydroid/rhos-waydroid-imagem}"  # outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }

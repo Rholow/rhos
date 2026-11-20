@@ -5,6 +5,7 @@
 //!   rhos memoria apply|status     (= rhos-memory)           zram/zswap, swapfile, THP, MGLRU, OOM
 //!   rhos android-gpu [...]        (= rhos-waydroid-gpu)     GPU do Android (Waydroid) e modo console
 //!   rhos steam-cliente ...        (= rhos-steam-cliente)    cliente Steam ARM64 fixado (1776387948)
+//!   rhos waydroid-imagem ...      (= rhos-waydroid-imagem)  imagem Android LineageOS 20 (ADR 0005)
 //!   rhos power ...                (= rhos-power)            perfis de energia e OC seguro (ADR 0003)
 //!   rhos preparar                                           baixa Steam, Proton e Android na 1ª vez com rede
 //!   rhos wifi-cartao                                        importa rhos/wifi.conf da FAT para o NetworkManager
@@ -18,6 +19,7 @@ mod memoria;
 mod plataforma;
 mod power;
 mod steam_cliente;
+mod waydroid_imagem;
 mod preparar;
 mod wifi;
 
@@ -34,6 +36,7 @@ fn main() -> ExitCode {
         "rhos-power" => "power".to_string(),
         "rhos-waydroid-gpu" => "android-gpu".to_string(),
         "rhos-steam-cliente" => "steam-cliente".to_string(),
+        "rhos-waydroid-imagem" => "waydroid-imagem".to_string(),
         _ if args.len() > 1 => args.remove(1),
         _ => String::new(),
     };
@@ -47,8 +50,9 @@ fn main() -> ExitCode {
         "power" => power::rodar(&resto),
         "android-gpu" => android::rodar(&resto),
         "steam-cliente" => steam_cliente::rodar(&resto),
+        "waydroid-imagem" => waydroid_imagem::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos wifi-cartao | rhos preparar");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos wifi-cartao | rhos preparar");
             return ExitCode::from(2);
         }
     };
