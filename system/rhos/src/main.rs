@@ -2,11 +2,13 @@
 //!
 //!   rhos plataforma [--stdout]    (= rhos-plataforma)       detecta trilha, Vulkan e ntsync no boot
 //!   rhos io <disco>               (= rhos-io-escalonador)   escalonador de E/S do microSD
+//!   rhos memoria apply|status     (= rhos-memory)           zram/zswap, swapfile, THP, MGLRU, OOM
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
 mod io;
+mod memoria;
 mod plataforma;
 
 use std::process::ExitCode;
@@ -18,6 +20,7 @@ fn main() -> ExitCode {
     let sub = match nome.as_str() {
         "rhos-plataforma" => "plataforma".to_string(),
         "rhos-io-escalonador" => "io".to_string(),
+        "rhos-memory" => "memoria".to_string(),
         _ if args.len() > 1 => args.remove(1),
         _ => String::new(),
     };
@@ -25,8 +28,9 @@ fn main() -> ExitCode {
     let r = match sub.as_str() {
         "plataforma" => plataforma::rodar(&resto),
         "io" => io::rodar(&resto),
+        "memoria" => memoria::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco>");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status");
             return ExitCode::from(2);
         }
     };

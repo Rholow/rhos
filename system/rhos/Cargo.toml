@@ -10,6 +10,7 @@ name = "rhos"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 
 [profile.release]
 opt-level = 3
