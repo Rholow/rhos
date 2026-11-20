@@ -2,6 +2,7 @@
 //! muda: entrada, toque ou o relógio (a cada 1 s). Nada de quadros contínuos: poupa a CPU do A57.
 
 use crate::estado::{Entrada, Estado, ALTURA, LARGURA};
+use crate::primeiro::{Fase, FaseWifi, Pedido, Primeiro, Resposta};
 use crate::sistema;
 use crate::tela::Tela;
 use smithay_client_toolkit::reexports::calloop::{channel, timer::Timer, EventLoop, LoopHandle};
@@ -13,8 +14,8 @@ use smithay_client_toolkit::reexports::client::{
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
-    delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
-    delegate_shm, delegate_touch, delegate_xdg_shell, delegate_xdg_window,
+    delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer, delegate_registry,
+    delegate_seat, delegate_shm, delegate_touch, delegate_xdg_shell, delegate_xdg_window,
     output::{OutputHandler, OutputState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -52,6 +53,9 @@ struct App {
     ponteiro: Option<wl_pointer::WlPointer>,
     toque: Option<wl_touch::WlTouch>,
     estado: Estado,
+    /// Primeira inicialização em andamento (boas-vindas, Wi-Fi, atualização); None = abas.
+    primeiro: Option<Primeiro>,
+    respostas: channel::Sender<Resposta>,
     tela: Tela,
     ultima_hora: String,
     ultimo_aviso: Option<String>,
@@ -67,6 +71,12 @@ impl App {
     }
 
     fn entrada(&mut self, e: Entrada) {
+        if let Some(p) = self.primeiro.as_mut() {
+            let pedidos = p.entrada(e);
+            self.executar(pedidos);
+            self.sujo = true;
+            return;
+        }
         if let Some(a) = self.estado.entrada(e) {
             if a == crate::estado::Acao::Sair {
                 self.sair = true;
@@ -76,15 +86,85 @@ impl App {
         self.sujo = true;
     }
 
+    /// Executa os pedidos da primeira inicialização; o que demora (nmcli) vai para uma thread e a
+    /// resposta volta pelo canal `respostas`.
+    fn executar(&mut self, pedidos: Vec<Pedido>) {
+        for p in pedidos {
+            eprintln!("rhos-ui: 1º boot: {p:?}");
+            match p {
+                Pedido::Procurar => {
+                    let tx = self.respostas.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(Resposta::Redes(sistema::procurar_redes()));
+                    });
+                }
+                Pedido::Conectar { ssid, senha } => {
+                    let tx = self.respostas.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(Resposta::Conexao(sistema::conectar(
+                            &ssid,
+                            senha.as_deref(),
+                        )));
+                    });
+                }
+                Pedido::IniciarPreparo => sistema::iniciar_preparo(),
+                Pedido::Concluir => {
+                    sistema::marcar_primeiro_feito();
+                    self.primeiro = None;
+                }
+            }
+        }
+        self.sujo = true;
+    }
+
+    fn resposta(&mut self, r: Resposta) {
+        if let Some(p) = self.primeiro.as_mut() {
+            let pedidos = p.resposta(r);
+            self.executar(pedidos);
+        }
+    }
+
+    /// A cada segundo: andamento do preparo e animação das telas que esperam algo.
+    fn tique_primeiro(&mut self) {
+        let Some(p) = self.primeiro.as_mut() else {
+            return;
+        };
+        let animando = p.fase == Fase::Atualizando
+            || p.procurando
+            || matches!(p.wifi, FaseWifi::Conectando { .. });
+        let pedidos = if p.fase == Fase::Atualizando {
+            p.atualizar_preparo(sistema::ler_preparo())
+        } else {
+            vec![]
+        };
+        if animando {
+            self.sujo = true;
+        }
+        self.executar(pedidos);
+    }
+
+    /// No teclado da senha, as letras de um teclado de verdade viram texto (e não L/R/Y).
+    fn digitando(&self) -> bool {
+        self.primeiro
+            .as_ref()
+            .is_some_and(|p| p.fase == Fase::Wifi && matches!(p.wifi, FaseWifi::Senha { .. }))
+    }
+
     fn desenhar(&mut self, qh: &QueueHandle<Self>) {
         if !self.configurada {
             return;
         }
         let st = sistema::status();
         self.ultima_hora = st.hora.clone();
-        self.tela.desenhar(&mut self.estado, &st);
+        match &self.primeiro {
+            Some(p) => self.tela.desenhar_primeiro(p, &st),
+            None => self.tela.desenhar(&mut self.estado, &st),
+        }
         let (w, h) = (self.largura as i32, self.altura as i32);
-        let (buffer, canvas) = match self.pool.create_buffer(w, h, w * 4, wl_shm::Format::Xrgb8888) {
+        let (buffer, canvas) = match self
+            .pool
+            .create_buffer(w, h, w * 4, wl_shm::Format::Xrgb8888)
+        {
             Ok(b) => b,
             Err(e) => {
                 eprintln!("rhos-ui: buffer: {e}");
@@ -96,7 +176,10 @@ impl App {
         } else if let Some(mut alvo) = Pixmap::new(w as u32, h as u32) {
             // dock ou outra resolução: escala a tela lógica (bilinear)
             let t = Transform::from_scale(w as f32 / LARGURA as f32, h as f32 / ALTURA as f32);
-            let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
+            let paint = PixmapPaint {
+                quality: FilterQuality::Bilinear,
+                ..Default::default()
+            };
             alvo.draw_pixmap(0, 0, self.tela.pix.as_ref(), &paint, t, None);
             for (o, i) in canvas.chunks_exact_mut(4).zip(alvo.data().chunks_exact(4)) {
                 o.copy_from_slice(&[i[2], i[1], i[0], 255]);
@@ -125,6 +208,8 @@ fn tecla(k: Keysym) -> Option<Entrada> {
         Keysym::q | Keysym::Q => Entrada::L,
         Keysym::e | Keysym::E => Entrada::R,
         Keysym::Home => Entrada::Home,
+        Keysym::x | Keysym::X => Entrada::X,
+        Keysym::plus | Keysym::KP_Add => Entrada::Mais,
         _ => return None,
     })
 }
@@ -134,9 +219,12 @@ pub fn rodar() -> Result<(), String> {
     let (globais, fila) = registry_queue_init(&conn).map_err(|e| e.to_string())?;
     let qh = fila.handle();
     let mut laco: EventLoop<App> = EventLoop::try_new().map_err(|e| e.to_string())?;
-    WaylandSource::new(conn.clone(), fila).insert(laco.handle()).map_err(|e| e.to_string())?;
+    WaylandSource::new(conn.clone(), fila)
+        .insert(laco.handle())
+        .map_err(|e| e.to_string())?;
 
-    let compositor = CompositorState::bind(&globais, &qh).map_err(|e| format!("wl_compositor: {e}"))?;
+    let compositor =
+        CompositorState::bind(&globais, &qh).map_err(|e| format!("wl_compositor: {e}"))?;
     let xdg = XdgShell::bind(&globais, &qh).map_err(|e| format!("xdg_shell: {e}"))?;
     let shm = Shm::bind(&globais, &qh).map_err(|e| format!("wl_shm: {e}"))?;
     let janela = xdg.create_window(compositor.create_surface(&qh), WindowDecorations::None, &qh);
@@ -156,16 +244,31 @@ pub fn rodar() -> Result<(), String> {
             }
         })
         .map_err(|e| e.to_string())?;
+    // respostas do sistema (nmcli) para a primeira inicialização
+    let (respostas, recebe_resp) = channel::channel::<Resposta>();
+    laco.handle()
+        .insert_source(recebe_resp, |ev, _, app: &mut App| {
+            if let channel::Event::Msg(r) = ev {
+                app.resposta(r);
+            }
+        })
+        .map_err(|e| e.to_string())?;
     // relógio: redesenha quando o minuto muda (confere a cada 1 s)
     laco.handle()
-        .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app: &mut App| {
-            let aviso = sistema::status().aviso;
-            if sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso {
-                app.ultimo_aviso = aviso;
-                app.sujo = true;
-            }
-            smithay_client_toolkit::reexports::calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
-        })
+        .insert_source(
+            Timer::from_duration(Duration::from_secs(1)),
+            |_, _, app: &mut App| {
+                app.tique_primeiro();
+                let aviso = sistema::status().aviso;
+                if sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso {
+                    app.ultimo_aviso = aviso;
+                    app.sujo = true;
+                }
+                smithay_client_toolkit::reexports::calloop::timer::TimeoutAction::ToDuration(
+                    Duration::from_secs(1),
+                )
+            },
+        )
         .map_err(|e| e.to_string())?;
 
     let mut app = App {
@@ -184,13 +287,19 @@ pub fn rodar() -> Result<(), String> {
         ponteiro: None,
         toque: None,
         estado: Estado::default(),
+        primeiro: sistema::primeiro_pendente().then(|| Primeiro {
+            preparo: sistema::ler_preparo(),
+            ..Default::default()
+        }),
+        respostas,
         tela: Tela::nova()?,
         ultima_hora: String::new(),
         ultimo_aviso: None,
         _laco: laco.handle(),
     };
     while !app.sair {
-        laco.dispatch(Duration::from_millis(500), &mut app).map_err(|e| e.to_string())?;
+        laco.dispatch(Duration::from_millis(500), &mut app)
+            .map_err(|e| e.to_string())?;
         if app.sujo {
             app.desenhar(&qh);
         }
@@ -199,11 +308,39 @@ pub fn rodar() -> Result<(), String> {
 }
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for App {
@@ -219,7 +356,14 @@ impl WindowHandler for App {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         self.sair = true;
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, c: WindowConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        c: WindowConfigure,
+        _: u32,
+    ) {
         self.largura = c.new_size.0.map(|v| v.get()).unwrap_or(LARGURA as u32);
         self.altura = c.new_size.1.map(|v| v.get()).unwrap_or(ALTURA as u32);
         self.configurada = true;
@@ -232,15 +376,33 @@ impl SeatHandler for App {
         &mut self.assentos
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         match cap {
-            Capability::Keyboard if self.teclado.is_none() => self.teclado = self.assentos.get_keyboard(qh, &seat, None).ok(),
-            Capability::Pointer if self.ponteiro.is_none() => self.ponteiro = self.assentos.get_pointer(qh, &seat).ok(),
-            Capability::Touch if self.toque.is_none() => self.toque = self.assentos.get_touch(qh, &seat).ok(),
+            Capability::Keyboard if self.teclado.is_none() => {
+                self.teclado = self.assentos.get_keyboard(qh, &seat, None).ok()
+            }
+            Capability::Pointer if self.ponteiro.is_none() => {
+                self.ponteiro = self.assentos.get_pointer(qh, &seat).ok()
+            }
+            Capability::Touch if self.toque.is_none() => {
+                self.toque = self.assentos.get_touch(qh, &seat).ok()
+            }
             _ => {}
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         match cap {
             Capability::Keyboard => {
                 if let Some(t) = self.teclado.take() {
@@ -264,19 +426,78 @@ impl SeatHandler for App {
 }
 
 impl KeyboardHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, ev: KeyEvent) {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+    }
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: &wl_surface::WlSurface,
+        _: u32,
+    ) {
+    }
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        ev: KeyEvent,
+    ) {
+        if self.digitando() {
+            let c = ev
+                .utf8
+                .as_deref()
+                .and_then(|t| t.chars().next())
+                .filter(|c| !c.is_control());
+            if let Some(c) = c {
+                self.entrada(Entrada::Caractere(c));
+                return;
+            }
+        }
         if let Some(e) = tecla(ev.keysym) {
             self.entrada(e);
         }
     }
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {}
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: Modifiers,
+        _: u32,
+    ) {
+    }
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, eventos: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        eventos: &[PointerEvent],
+    ) {
         for ev in eventos {
             if let PointerEventKind::Press { button: 0x110, .. } = ev.kind {
                 let (x, y) = self.logico(ev.position.0, ev.position.1);
@@ -288,14 +509,59 @@ impl PointerHandler for App {
 
 impl TouchHandler for App {
     #[allow(clippy::too_many_arguments)] // assinatura do sctk
-    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, _: wl_surface::WlSurface, _: i32, pos: (f64, f64)) {
+    fn down(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        _: u32,
+        _: wl_surface::WlSurface,
+        _: i32,
+        pos: (f64, f64),
+    ) {
         let (x, y) = self.logico(pos.0, pos.1);
         self.entrada(Entrada::Toque(x, y));
     }
-    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, _: i32) {}
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: i32, _: (f64, f64)) {}
-    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64, _: f64) {}
-    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64) {}
+    fn up(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        _: u32,
+        _: i32,
+    ) {
+    }
+    fn motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: u32,
+        _: i32,
+        _: (f64, f64),
+    ) {
+    }
+    fn shape(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: i32,
+        _: f64,
+        _: f64,
+    ) {
+    }
+    fn orientation(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_touch::WlTouch,
+        _: i32,
+        _: f64,
+    ) {
+    }
     fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {}
 }
 

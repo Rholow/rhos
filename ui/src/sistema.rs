@@ -20,12 +20,17 @@ fn avisar(m: String) {
 /// Aviso ainda visível (some depois de 8 s).
 pub fn aviso() -> Option<String> {
     let a = AVISO.lock().ok()?;
-    a.as_ref().filter(|(_, t)| t.elapsed() < AVISO_DURA).map(|(m, _)| m.clone())
+    a.as_ref()
+        .filter(|(_, t)| t.elapsed() < AVISO_DURA)
+        .map(|(m, _)| m.clone())
 }
 
 /// Andamento do preparo da 1ª vez (rhos preparar: Steam, Proton, Android), se houver.
 pub fn preparo(arquivo: &Path) -> Option<String> {
-    std::fs::read_to_string(arquivo).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    std::fs::read_to_string(arquivo)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 /// HH:MM local. Relógio antes de 2024 = não acertado (a 2.x mostrava "--:--" e a Steam falhava no TLS).
@@ -40,8 +45,15 @@ pub fn hora() -> String {
 
 /// Primeira bateria em /sys/class/power_supply (no PC sem bateria: None).
 pub fn bateria(raiz: &Path) -> Option<(u8, bool)> {
-    for e in std::fs::read_dir(raiz.join("class/power_supply")).ok()?.flatten() {
-        let ler = |n: &str| std::fs::read_to_string(e.path().join(n)).map(|s| s.trim().to_string()).unwrap_or_default();
+    for e in std::fs::read_dir(raiz.join("class/power_supply"))
+        .ok()?
+        .flatten()
+    {
+        let ler = |n: &str| {
+            std::fs::read_to_string(e.path().join(n))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default()
+        };
         if ler("type") == "Battery" {
             let cap = ler("capacity").parse::<u8>().ok()?.min(100);
             return Some((cap, ler("status") == "Charging" || ler("status") == "Full"));
@@ -65,11 +77,20 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
     match a {
         Acao::AbrirSteam => v(&["rhos-runtime", "steam", "iniciar"]),
         Acao::AbrirAndroid => v(&["rhos-runtime", "android", "iniciar"]),
-        Acao::BuscarNaLoja(t) => Some(vec!["rhos-loja".into(), "buscar-na-loja".into(), t.clone(), "play".into()]),
+        Acao::BuscarNaLoja(t) => Some(vec![
+            "rhos-loja".into(),
+            "buscar-na-loja".into(),
+            t.clone(),
+            "play".into(),
+        ]),
         Acao::Suspender => v(&["systemctl", "suspend"]),
         Acao::Desligar => v(&["systemctl", "poweroff"]),
         Acao::Reiniciar => v(&["systemctl", "reboot"]),
-        Acao::PerfilEnergia(p) => Some(vec!["systemctl".into(), "start".into(), format!("rhos-power-perfil@{p}.service")]),
+        Acao::PerfilEnergia(p) => Some(vec![
+            "systemctl".into(),
+            "start".into(),
+            format!("rhos-power-perfil@{p}.service"),
+        ]),
         Acao::Sair => None,
     }
 }
@@ -81,7 +102,11 @@ pub fn executar(a: &Acao) {
     if std::env::var_os("RHOS_UI_SECO").is_some() {
         return;
     }
-    match Command::new(&cmd[0]).args(&cmd[1..]).stderr(Stdio::piped()).spawn() {
+    match Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .stderr(Stdio::piped())
+        .spawn()
+    {
         Ok(filho) => {
             std::thread::spawn(move || {
                 if let Ok(saida) = filho.wait_with_output() {
@@ -89,13 +114,135 @@ pub fn executar(a: &Acao) {
                         eprintln!("rhos-ui: {} terminou com {}", cmd.join(" "), saida.status);
                         // a última linha do erro do próprio comando vai para a tela (ex.: "rode rhos-steam-cliente instalar")
                         let txt = String::from_utf8_lossy(&saida.stderr);
-                        let linha = txt.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("falhou").trim();
-                        avisar(linha.split_once(": ").map(|(_, r)| r).unwrap_or(linha).to_string());
+                        let linha = txt
+                            .lines()
+                            .rev()
+                            .find(|l| !l.trim().is_empty())
+                            .unwrap_or("falhou")
+                            .trim();
+                        avisar(
+                            linha
+                                .split_once(": ")
+                                .map(|(_, r)| r)
+                                .unwrap_or(linha)
+                                .to_string(),
+                        );
                     }
                 }
             });
         }
         Err(e) => avisar(format!("não consegui abrir {}: {e}", cmd[0])),
+    }
+}
+
+/// Contador que muda a cada segundo (animação das rodas "girando").
+pub fn quadro() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+// --- primeira inicialização: Wi-Fi (NetworkManager) e preparo ------------------------------------------
+// O usuário rhos pode mexer no Wi-Fi e iniciar o rhos-preparar pelo polkit (image/.../50-rhos.rules).
+
+fn nmcli() -> String {
+    std::env::var("RHOS_NMCLI").unwrap_or_else(|_| "nmcli".into())
+}
+
+/// Procura redes (o --rescan yes espera a varredura terminar, ~3 s).
+pub fn procurar_redes() -> Result<Vec<crate::primeiro::RedeVista>, String> {
+    let s = Command::new(nmcli())
+        .args([
+            "-t",
+            "-f",
+            "IN-USE,SSID,SIGNAL,SECURITY",
+            "device",
+            "wifi",
+            "list",
+            "--rescan",
+            "yes",
+        ])
+        .output()
+        .map_err(|e| format!("não consegui rodar o nmcli: {e}"))?;
+    if !s.status.success() {
+        let err = String::from_utf8_lossy(&s.stderr);
+        return Err(if err.contains("NetworkManager is not running") {
+            "O NetworkManager não está rodando".into()
+        } else if err.contains("No Wi-Fi device") || err.contains("not available") {
+            "Wi-Fi do console indisponível (o chip não subiu)".into()
+        } else {
+            crate::primeiro::erro_conexao(&err)
+        });
+    }
+    Ok(crate::primeiro::ler_redes(&String::from_utf8_lossy(
+        &s.stdout,
+    )))
+}
+
+/// Conecta (cria ou troca o perfil da rede). Senha errada vira "Senha incorreta".
+pub fn conectar(ssid: &str, senha: Option<&str>) -> Result<(), String> {
+    // perfil antigo com a mesma rede (ex.: senha errada de antes ou do rhos/wifi.conf): sai antes
+    if senha.is_some() {
+        let _ = Command::new(nmcli())
+            .args(["connection", "delete", "id", ssid])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let mut a: Vec<&str> = vec!["--wait", "45", "device", "wifi", "connect", ssid];
+    if let Some(p) = senha {
+        a.extend(["password", p]);
+    }
+    let s = Command::new(nmcli())
+        .args(&a)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| format!("não consegui rodar o nmcli: {e}"))?;
+    if s.status.success() {
+        // grava o perfil já (desligamento à força no 1º boot deixou o .nmconnection com 0 bytes)
+        let _ = Command::new("sync").status();
+        Ok(())
+    } else {
+        Err(crate::primeiro::erro_conexao(&String::from_utf8_lossy(
+            &s.stderr,
+        )))
+    }
+}
+
+/// Começa (ou retoma já, sem esperar os 2 min do Restart) o rhos-preparar.
+pub fn iniciar_preparo() {
+    if std::env::var_os("RHOS_UI_SECO").is_some() {
+        eprintln!("rhos-ui: systemctl start --no-block rhos-preparar.service");
+        return;
+    }
+    let _ = Command::new("systemctl")
+        .args(["start", "--no-block", "rhos-preparar.service"])
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Andamento do preparo (marcas em /var/lib/rhos/preparado e a linha em /run/rhos/preparo).
+pub fn ler_preparo() -> crate::primeiro::Preparo {
+    let marcas =
+        std::env::var("RHOS_PREPARO_DIR").unwrap_or_else(|_| "/var/lib/rhos/preparado".into());
+    let run = std::env::var("RHOS_RUN").unwrap_or_else(|_| "/run/rhos".into());
+    crate::primeiro::Preparo::ler(Path::new(&marcas), &Path::new(&run).join("preparo"))
+}
+
+/// A primeira inicialização ainda não foi feita (sem a marca na pasta do usuário).
+pub fn primeiro_pendente() -> bool {
+    std::env::var_os("RHOS_UI_PULAR_PRIMEIRO").is_none() && !crate::primeiro::marca_feita().exists()
+}
+
+pub fn marcar_primeiro_feito() {
+    let m = crate::primeiro::marca_feita();
+    if let Some(d) = m.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if let Err(e) = std::fs::write(&m, "") {
+        eprintln!("rhos-ui: não gravei {}: {e}", m.display());
     }
 }
 
@@ -124,7 +271,10 @@ mod testes {
         std::fs::create_dir_all(&d).unwrap();
         assert_eq!(preparo(&d.join("preparo")), None);
         std::fs::write(d.join("preparo"), "Baixando a Steam (1/4)\n").unwrap();
-        assert_eq!(preparo(&d.join("preparo")).as_deref(), Some("Baixando a Steam (1/4)"));
+        assert_eq!(
+            preparo(&d.join("preparo")).as_deref(),
+            Some("Baixando a Steam (1/4)")
+        );
         std::fs::write(d.join("preparo"), "\n").unwrap();
         assert_eq!(preparo(&d.join("preparo")), None);
         std::fs::remove_dir_all(&d).unwrap();
@@ -136,7 +286,36 @@ mod testes {
             comando(&Acao::PerfilEnergia("economia")).unwrap(),
             ["systemctl", "start", "rhos-power-perfil@economia.service"]
         );
-        assert_eq!(comando(&Acao::AbrirSteam).unwrap(), ["rhos-runtime", "steam", "iniciar"]);
+        assert_eq!(
+            comando(&Acao::AbrirSteam).unwrap(),
+            ["rhos-runtime", "steam", "iniciar"]
+        );
         assert!(comando(&Acao::Sair).is_none());
+    }
+
+    #[test]
+    fn nmcli_falso_lista_e_conecta() {
+        // nmcli de mentira: lista duas redes; conecta só com a senha certa
+        let d = std::env::temp_dir().join(format!("rhos-ui-nmcli-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("nmcli");
+        std::fs::write(
+            &f,
+            "#!/bin/sh\ncase \"$*\" in\n*list*) printf '*:Casa:70:WPA2\\n :Cafe:20:--\\n' ;;\n*'password certa'*) exit 0 ;;\n*connect*) echo 'Error: Connection activation failed: Secrets were required, but not provided.' >&2; exit 4 ;;\nesac\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var("RHOS_NMCLI", &f);
+        let r = procurar_redes().unwrap();
+        assert_eq!(r.len(), 2);
+        assert!(r[0].em_uso);
+        assert_eq!(
+            conectar("Casa", Some("errada1234")),
+            Err("Senha incorreta".into())
+        );
+        assert_eq!(conectar("Casa", Some("certa")), Ok(()));
+        std::env::remove_var("RHOS_NMCLI");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

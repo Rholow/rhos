@@ -1,7 +1,7 @@
 //! Controle lido direto do evdev (Joy-Con nos trilhos pelo joycon-serdev, controles BT, pads USB).
 //! Lido direto do kernel, sem passar pelo compositor: funciona mesmo com outro app em primeiro plano.
 //! Mapeamento conferido no drivers/input/joystick/joycon-serdev.c do linux-nx 7.4:
-//!   A = BTN_EAST, B = BTN_SOUTH, Y = BTN_WEST, L = BTN_TL, R = BTN_TR, HOME = BTN_MODE,
+//!   A = BTN_EAST, B = BTN_SOUTH, X = BTN_NORTH, Y = BTN_WEST, L = BTN_TL, R = BTN_TR, + = BTN_START, HOME = BTN_MODE,
 //!   direcional = BTN_DPAD_*, analógicos = ABS_X/ABS_Y (esquerdo) e ABS_RX/ABS_RY (direito).
 
 use crate::estado::Entrada;
@@ -18,6 +18,8 @@ pub fn traduzir_tecla(k: Key) -> Option<Entrada> {
         Key::BTN_TL => Entrada::L,
         Key::BTN_TR => Entrada::R,
         Key::BTN_MODE => Entrada::Home,
+        Key::BTN_NORTH => Entrada::X,
+        Key::BTN_START => Entrada::Mais,
         Key::BTN_DPAD_UP => Entrada::Cima,
         Key::BTN_DPAD_DOWN => Entrada::Baixo,
         Key::BTN_DPAD_LEFT => Entrada::Esquerda,
@@ -42,23 +44,45 @@ impl Eixo {
     pub fn valor(&mut self, v: i32) -> Option<i8> {
         let centro = (self.min + self.max) / 2;
         let meio = ((self.max - self.min) / 2).max(1);
-        let lado = if (v - centro) * 100 / meio > 45 { 1 } else if (v - centro) * 100 / meio < -45 { -1 } else { 0 };
+        let lado = if (v - centro) * 100 / meio > 45 {
+            1
+        } else if (v - centro) * 100 / meio < -45 {
+            -1
+        } else {
+            0
+        };
         let mudou = lado != self.lado;
         self.lado = lado;
-        if mudou && lado != 0 { Some(lado) } else { None }
+        if mudou && lado != 0 {
+            Some(lado)
+        } else {
+            None
+        }
     }
 }
 
 fn e_controle(d: &Device) -> bool {
-    d.supported_keys().is_some_and(|k| k.contains(Key::BTN_SOUTH) || k.contains(Key::BTN_DPAD_UP) || k.contains(Key::BTN_MODE))
+    d.supported_keys().is_some_and(|k| {
+        k.contains(Key::BTN_SOUTH) || k.contains(Key::BTN_DPAD_UP) || k.contains(Key::BTN_MODE)
+    })
 }
 
 fn ler<F: Fn(Entrada) -> bool>(mut d: Device, envio: F) {
     let abs = d.get_abs_state().ok();
-    let eixo = |t: AbsoluteAxisType| abs.map(|a| Eixo::novo(a[t.0 as usize].minimum, a[t.0 as usize].maximum)).unwrap_or_default();
-    let (mut ex, mut ey, mut erx, mut ery) = (eixo(AbsoluteAxisType::ABS_X), eixo(AbsoluteAxisType::ABS_Y), eixo(AbsoluteAxisType::ABS_RX), eixo(AbsoluteAxisType::ABS_RY));
+    let eixo = |t: AbsoluteAxisType| {
+        abs.map(|a| Eixo::novo(a[t.0 as usize].minimum, a[t.0 as usize].maximum))
+            .unwrap_or_default()
+    };
+    let (mut ex, mut ey, mut erx, mut ery) = (
+        eixo(AbsoluteAxisType::ABS_X),
+        eixo(AbsoluteAxisType::ABS_Y),
+        eixo(AbsoluteAxisType::ABS_RX),
+        eixo(AbsoluteAxisType::ABS_RY),
+    );
     loop {
-        let Ok(eventos) = d.fetch_events() else { return }; // desconectado: a varredura reabre se voltar
+        let Ok(eventos) = d.fetch_events() else {
+            return;
+        }; // desconectado: a varredura reabre se voltar
         for ev in eventos {
             let saida = match ev.kind() {
                 InputEventKind::Key(k) if ev.value() == 1 => traduzir_tecla(k),
@@ -95,7 +119,11 @@ pub fn iniciar<F: Fn(Entrada) -> bool + Send + Clone + 'static>(envio: F) {
                 if abertos.contains(&caminho) || !e_controle(&d) {
                     continue;
                 }
-                eprintln!("rhos-ui: controle {} ({})", d.name().unwrap_or("?"), caminho.display());
+                eprintln!(
+                    "rhos-ui: controle {} ({})",
+                    d.name().unwrap_or("?"),
+                    caminho.display()
+                );
                 abertos.insert(caminho.clone());
                 let tx = envio.clone();
                 std::thread::spawn(move || ler(d, tx));
@@ -113,11 +141,21 @@ mod testes {
 
     #[test]
     fn botoes_na_posicao_do_switch() {
-        assert_eq!(traduzir_tecla(Key::BTN_EAST), Some(Entrada::A), "A fica à direita (BTN_EAST)");
+        assert_eq!(
+            traduzir_tecla(Key::BTN_EAST),
+            Some(Entrada::A),
+            "A fica à direita (BTN_EAST)"
+        );
         assert_eq!(traduzir_tecla(Key::BTN_SOUTH), Some(Entrada::B));
         assert_eq!(traduzir_tecla(Key::BTN_WEST), Some(Entrada::Y));
         assert_eq!(traduzir_tecla(Key::BTN_MODE), Some(Entrada::Home));
-        assert_eq!(traduzir_tecla(Key::BTN_NORTH), None, "X ainda sem função");
+        assert_eq!(traduzir_tecla(Key::BTN_NORTH), Some(Entrada::X));
+        assert_eq!(
+            traduzir_tecla(Key::BTN_START),
+            Some(Entrada::Mais),
+            "+ = BTN_START no joycon-serdev"
+        );
+        assert_eq!(traduzir_tecla(Key::BTN_SELECT), None);
     }
 
     #[test]

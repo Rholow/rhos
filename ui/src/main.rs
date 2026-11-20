@@ -11,25 +11,112 @@
 mod estado;
 mod janela;
 mod pad;
+mod primeiro;
 mod sistema;
 mod tela;
+mod tela_primeiro;
 
 use std::process::ExitCode;
 
 fn captura(pasta: &str) -> Result<(), String> {
     std::fs::create_dir_all(pasta).map_err(|e| format!("{pasta}: {e}"))?;
     let mut t = tela::Tela::nova()?;
-    let st = tela::Status { hora: "12:34".into(), bateria: Some((76, false)), aviso: Some("Baixando a Steam (1/4)".into()) };
+    let st = tela::Status {
+        hora: "12:34".into(),
+        bateria: Some((76, false)),
+        aviso: Some("Baixando a Steam (1/4)".into()),
+    };
     for (i, nome) in estado::ABAS.iter().enumerate() {
-        let mut e = estado::Estado { aba: i, ..Default::default() };
+        let mut e = estado::Estado {
+            aba: i,
+            ..Default::default()
+        };
         t.desenhar(&mut e, &st);
-        let arq = format!("{pasta}/{i}-{}.png", nome.to_lowercase().replace('ç', "c").replace('õ', "o").replace('í', "i"));
+        let arq = format!(
+            "{pasta}/{i}-{}.png",
+            nome.to_lowercase()
+                .replace('ç', "c")
+                .replace('õ', "o")
+                .replace('í', "i")
+        );
         t.pix.save_png(&arq).map_err(|e| format!("{arq}: {e}"))?;
     }
-    let mut e = estado::Estado { painel: true, ..Default::default() };
+    let mut e = estado::Estado {
+        painel: true,
+        ..Default::default()
+    };
     t.desenhar(&mut e, &st);
-    t.pix.save_png(format!("{pasta}/painel.png")).map_err(|e| e.to_string())?;
+    t.pix
+        .save_png(format!("{pasta}/painel.png"))
+        .map_err(|e| e.to_string())?;
+    captura_primeiro(&mut t, pasta)?;
     println!("rhos-ui: capturas em {pasta}");
+    Ok(())
+}
+
+/// Telas da primeira inicialização, na ordem em que aparecem (dados de exemplo).
+fn captura_primeiro(t: &mut tela::Tela, pasta: &str) -> Result<(), String> {
+    use estado::Entrada as E;
+    use primeiro::{Preparo, Primeiro, RedeVista, Resposta};
+    let st = tela::Status {
+        hora: "12:34".into(),
+        bateria: None,
+        aviso: None,
+    };
+    let salvar = |t: &mut tela::Tela, p: &Primeiro, nome: &str| {
+        t.desenhar_primeiro(p, &st);
+        let arq = format!("{pasta}/primeiro-{nome}.png");
+        t.pix.save_png(&arq).map_err(|e| format!("{arq}: {e}"))
+    };
+    let mut p = Primeiro::default();
+    salvar(t, &p, "1-boas-vindas")?;
+    p.entrada(E::A);
+    salvar(t, &p, "2-procurando")?;
+    let r = |s: &str, sinal, segura| RedeVista {
+        ssid: s.into(),
+        sinal,
+        segura,
+        em_uso: false,
+    };
+    p.resposta(Resposta::Redes(Ok(vec![
+        r("Minha casa", 86, true),
+        r("Minha casa 5G", 64, true),
+        r("Vizinho", 41, true),
+        r("Cafe aberto", 22, false),
+    ])));
+    p.entrada(E::Baixo);
+    salvar(t, &p, "3-redes")?;
+    p.entrada(E::Cima);
+    p.entrada(E::A);
+    for c in "minhasenha".chars() {
+        p.entrada(E::Caractere(c));
+    }
+    p.entrada(E::Baixo);
+    p.entrada(E::Baixo);
+    p.entrada(E::Direita);
+    salvar(t, &p, "4-senha")?;
+    p.entrada(E::Mais);
+    salvar(t, &p, "5-conectando")?;
+    p.resposta(Resposta::Conexao(Err("Senha incorreta".into())));
+    salvar(t, &p, "6-erro")?;
+    p.entrada(E::A);
+    for c in "senhacerta".chars() {
+        p.entrada(E::Caractere(c));
+    }
+    p.entrada(E::Mais);
+    p.resposta(Resposta::Conexao(Ok(())));
+    p.preparo = Preparo {
+        feitas: vec![true, false, false, false],
+        linha: Some("Baixando o Proton (jogos de Windows) (2/4)".into()),
+        tudo: false,
+    };
+    salvar(t, &p, "7-atualizando")?;
+    p.preparo = Preparo {
+        feitas: vec![true, true, false, false],
+        linha: Some("Sem internet para terminar: camadas, android (tenta de novo sozinho)".into()),
+        tudo: false,
+    };
+    salvar(t, &p, "8-atualizando-falhou")?;
     Ok(())
 }
 

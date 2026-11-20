@@ -1,5 +1,14 @@
 // RhOS: o que a sessão console (usuário rhos) pode pedir ao systemd sem senha.
 // Só estas unidades e estes verbos: o resto continua exigindo root.
+// Primeira inicialização (rhos-ui): escolher e conectar o Wi-Fi pelo NetworkManager. Só o usuário da
+// sessão console; NetworkManager inteiro porque a tela de Wi-Fi procura, cria e apaga perfis de rede.
+polkit.addRule(function (action, subject) {
+    if (subject.user === "rhos" && action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
+
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units" || subject.user !== "rhos") {
         return polkit.Result.NOT_HANDLED;
@@ -8,6 +17,10 @@ polkit.addRule(function (action, subject) {
     var verb = action.lookup("verb") || "";
     // perfil de energia (rhos-power set <perfil>, dentro dos tetos do ADR 0003)
     if (/^rhos-power-perfil@(economia|nintendo|equilibrado|desempenho)\.service$/.test(unit) && verb === "start") {
+        return polkit.Result.YES;
+    }
+    // 1ª inicialização: a interface começa o preparo assim que o Wi-Fi conecta (sem esperar o Restart)
+    if (unit === "rhos-preparar.service" && verb === "start") {
         return polkit.Result.YES;
     }
     // Android sob demanda (rhos-runtime android iniciar/parar)

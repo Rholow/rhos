@@ -2,7 +2,15 @@
 //! Lógica pura (sem Wayland nem desenho), para ser testada no PC.
 
 /// Abas do RhOS, na ordem da barra (regra 7 do CLAUDE.md).
-pub const ABAS: [&str; 7] = ["Início", "Biblioteca", "Loja", "Steam", "Sistema", "Configurações", "Energia"];
+pub const ABAS: [&str; 7] = [
+    "Início",
+    "Biblioteca",
+    "Loja",
+    "Steam",
+    "Sistema",
+    "Configurações",
+    "Energia",
+];
 
 /// Entrada já traduzida (controle, teclado ou toque).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +27,12 @@ pub enum Entrada {
     L,
     R,
     Home,
+    /// X (maiúsculas no teclado da tela; procurar redes de novo na lista do Wi-Fi).
+    X,
+    /// + (confirmar: "Conectar" no teclado da tela).
+    Mais,
+    /// Caractere digitado num teclado de verdade (USB/BT, ou no PC).
+    Caractere(char),
     /// Toque ou clique na tela, em coordenadas da tela lógica (1280x720).
     Toque(i32, i32),
 }
@@ -46,24 +60,56 @@ pub struct Cartao {
 
 /// Cartões de cada aba (a 1ª versão: atalhos; a biblioteca real vem do rhos-steam/rhos-loja).
 pub fn cartoes(aba: usize) -> Vec<Cartao> {
-    let c = |titulo, detalhe, acao| Cartao { titulo, detalhe, acao };
+    let c = |titulo, detalhe, acao| Cartao {
+        titulo,
+        detalhe,
+        acao,
+    };
     match aba {
         0 => vec![
-            c("Steam", "Big Picture: jogos, conquistas e nuvem", Some(Acao::AbrirSteam)),
+            c(
+                "Steam",
+                "Big Picture: jogos, conquistas e nuvem",
+                Some(Acao::AbrirSteam),
+            ),
             c("Android", "apps em tela cheia", Some(Acao::AbrirAndroid)),
             c("Loja", "Play Store, F-Droid e Aurora", None),
         ],
-        1 => vec![c("Biblioteca", "seus jogos aparecem aqui depois do login na Steam", None)],
+        1 => vec![c(
+            "Biblioteca",
+            "seus jogos aparecem aqui depois do login na Steam",
+            None,
+        )],
         2 => vec![
-            c("Buscar na Play Store", "abre a busca da própria loja", Some(Acao::BuscarNaLoja(String::new()))),
+            c(
+                "Buscar na Play Store",
+                "abre a busca da própria loja",
+                Some(Acao::BuscarNaLoja(String::new())),
+            ),
             c("Android", "abrir o Android", Some(Acao::AbrirAndroid)),
         ],
-        3 => vec![c("Abrir a Steam", "login por QR na primeira vez", Some(Acao::AbrirSteam))],
+        3 => vec![c(
+            "Abrir a Steam",
+            "login por QR na primeira vez",
+            Some(Acao::AbrirSteam),
+        )],
         4 => vec![c("Sistema", "RhOS trilha B (linux-nx 7.4, NVK)", None)],
         5 => vec![
-            c("Energia: Nintendo", "limites de fábrica (padrão)", Some(Acao::PerfilEnergia("nintendo"))),
-            c("Energia: Economia", "menos consumo", Some(Acao::PerfilEnergia("economia"))),
-            c("Energia: Desempenho", "só com OC validado no aparelho", Some(Acao::PerfilEnergia("desempenho"))),
+            c(
+                "Energia: Nintendo",
+                "limites de fábrica (padrão)",
+                Some(Acao::PerfilEnergia("nintendo")),
+            ),
+            c(
+                "Energia: Economia",
+                "menos consumo",
+                Some(Acao::PerfilEnergia("economia")),
+            ),
+            c(
+                "Energia: Desempenho",
+                "só com OC validado no aparelho",
+                Some(Acao::PerfilEnergia("desempenho")),
+            ),
         ],
         6 => vec![
             c("Suspender", "como no Switch", Some(Acao::Suspender)),
@@ -125,7 +171,11 @@ impl Estado {
             Entrada::Direita if self.foco + 1 < n => self.foco += 1,
             Entrada::Cima if self.foco >= 3 => self.foco -= 3,
             Entrada::Baixo if self.foco + 3 < n => self.foco += 3,
-            Entrada::A => return cartoes(self.aba).get(self.foco).and_then(|c| c.acao.clone()),
+            Entrada::A => {
+                return cartoes(self.aba)
+                    .get(self.foco)
+                    .and_then(|c| c.acao.clone())
+            }
             Entrada::B | Entrada::Home => self.mudar_aba(0),
             Entrada::Y => self.painel = true,
             Entrada::Toque(x, y) => return self.toque(x, y),
@@ -136,7 +186,11 @@ impl Estado {
 
     fn toque(&mut self, x: i32, y: i32) -> Option<Acao> {
         if y < 90 {
-            if let Some(i) = self.faixas_abas.iter().position(|&(fx, fw)| x >= fx - 10 && x < fx + fw + 10) {
+            if let Some(i) = self
+                .faixas_abas
+                .iter()
+                .position(|&(fx, fw)| x >= fx - 10 && x < fx + fw + 10)
+            {
                 self.mudar_aba(i);
             }
             return None;
@@ -194,10 +248,17 @@ mod testes {
 
     #[test]
     fn y_abre_o_painel_e_b_fecha_sem_mexer_na_aba() {
-        let mut e = Estado { aba: 3, ..Default::default() };
+        let mut e = Estado {
+            aba: 3,
+            ..Default::default()
+        };
         e.entrada(Entrada::Y);
         assert!(e.painel);
-        assert_eq!(e.entrada(Entrada::A), None, "com o painel aberto, A não abre cartão por baixo");
+        assert_eq!(
+            e.entrada(Entrada::A),
+            None,
+            "com o painel aberto, A não abre cartão por baixo"
+        );
         e.entrada(Entrada::B);
         assert!(!e.painel);
         assert_eq!(e.aba, 3);
@@ -209,12 +270,18 @@ mod testes {
         let (x, y, w, h) = caixa_cartao(1);
         assert_eq!(e.entrada(Entrada::Toque(x + w / 2, y + h / 2)), None);
         assert_eq!(e.foco, 1);
-        assert_eq!(e.entrada(Entrada::Toque(x + w / 2, y + h / 2)), Some(Acao::AbrirAndroid));
+        assert_eq!(
+            e.entrada(Entrada::Toque(x + w / 2, y + h / 2)),
+            Some(Acao::AbrirAndroid)
+        );
     }
 
     #[test]
     fn toque_na_barra_troca_de_aba() {
-        let mut e = Estado { faixas_abas: (0..7).map(|i| (100 + i * 150, 100)).collect(), ..Default::default() };
+        let mut e = Estado {
+            faixas_abas: (0..7).map(|i| (100 + i * 150, 100)).collect(),
+            ..Default::default()
+        };
         e.entrada(Entrada::Toque(100 + 4 * 150 + 20, 40));
         assert_eq!(e.aba, 4);
     }
@@ -222,7 +289,9 @@ mod testes {
     #[test]
     fn energia_tem_desligar_e_configuracoes_os_perfis() {
         assert!(cartoes(6).iter().any(|c| c.acao == Some(Acao::Desligar)));
-        assert!(cartoes(5).iter().any(|c| c.acao == Some(Acao::PerfilEnergia("nintendo"))));
+        assert!(cartoes(5)
+            .iter()
+            .any(|c| c.acao == Some(Acao::PerfilEnergia("nintendo"))));
         assert!(cartoes(7).is_empty());
     }
 }

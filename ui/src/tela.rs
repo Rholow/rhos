@@ -33,23 +33,39 @@ pub struct Fonte {
 impl Fonte {
     pub fn carregar() -> Result<Self, String> {
         let caminho = std::env::var("RHOS_UI_FONTE").ok();
-        let lista: Vec<String> = caminho.into_iter().chain(FONTES.iter().map(|s| s.to_string())).collect();
+        let lista: Vec<String> = caminho
+            .into_iter()
+            .chain(FONTES.iter().map(|s| s.to_string()))
+            .collect();
         for p in &lista {
             if let Ok(bytes) = std::fs::read(p) {
-                let fonte = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default()).map_err(|e| format!("{p}: {e}"))?;
-                return Ok(Self { fonte, cache: HashMap::new() });
+                let fonte = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+                    .map_err(|e| format!("{p}: {e}"))?;
+                return Ok(Self {
+                    fonte,
+                    cache: HashMap::new(),
+                });
             }
         }
-        Err(format!("nenhuma fonte encontrada (procurei {})", lista.join(", ")))
+        Err(format!(
+            "nenhuma fonte encontrada (procurei {})",
+            lista.join(", ")
+        ))
     }
 
     fn glifo(&mut self, c: char, px: u32) -> &(fontdue::Metrics, Vec<u8>) {
         let f = &self.fonte;
-        self.cache.entry((c, px)).or_insert_with(|| f.rasterize(c, px as f32))
+        self.cache
+            .entry((c, px))
+            .or_insert_with(|| f.rasterize(c, px as f32))
     }
 
     pub fn largura(&mut self, texto: &str, px: u32) -> i32 {
-        texto.chars().map(|c| self.glifo(c, px).0.advance_width).sum::<f32>().round() as i32
+        texto
+            .chars()
+            .map(|c| self.glifo(c, px).0.advance_width)
+            .sum::<f32>()
+            .round() as i32
     }
 }
 
@@ -84,7 +100,11 @@ fn gerar_fundo() -> Pixmap {
                 g += b * b * 10.0;
                 bl += b * b * 22.0;
             }
-            let d = if ((x & 3) * 4 + (y & 3)) % 3 == 0 { 1.0 } else { 0.0 };
+            let d = if ((x & 3) * 4 + (y & 3)) % 3 == 0 {
+                1.0
+            } else {
+                0.0
+            };
             let i = ((y * LARGURA + x) * 4) as usize;
             dados[i] = (r + d) as u8;
             dados[i + 1] = (g + d) as u8;
@@ -131,25 +151,28 @@ impl Tela {
     }
 
     #[allow(clippy::too_many_arguments)] // retângulo + raio + cor + alfa: mais claro assim que numa struct
-    fn preencher(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alfa: u8) {
+    pub(crate) fn preencher(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alfa: u8) {
         let mut paint = Paint::default();
         paint.set_color(cor(rgb, alfa));
         paint.anti_alias = true;
         if r <= 0.0 {
             if let Some(rect) = Rect::from_xywh(x, y, w, h) {
-                self.pix.fill_rect(rect, &paint, Transform::identity(), None);
+                self.pix
+                    .fill_rect(rect, &paint, Transform::identity(), None);
             }
         } else if let Some(p) = retangulo_redondo(x, y, w, h, r) {
-            self.pix.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+            self.pix
+                .fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
         }
     }
 
-    fn circulo(&mut self, cx: f32, cy: f32, r: f32, rgb: u32, alfa: u8) {
+    pub(crate) fn circulo(&mut self, cx: f32, cy: f32, r: f32, rgb: u32, alfa: u8) {
         let mut paint = Paint::default();
         paint.set_color(cor(rgb, alfa));
         paint.anti_alias = true;
         if let Some(p) = PathBuilder::from_circle(cx, cy, r) {
-            self.pix.fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
+            self.pix
+                .fill_path(&p, &paint, FillRule::Winding, Transform::identity(), None);
         }
     }
 
@@ -158,7 +181,11 @@ impl Tela {
         let (w, h) = (self.pix.width() as i32, self.pix.height() as i32);
         let base = y + px as i32;
         let mut cx = x as f32;
-        let (cr, cg, cb) = ((rgb >> 16) as u8 as u32, (rgb >> 8) as u8 as u32, rgb as u8 as u32);
+        let (cr, cg, cb) = (
+            (rgb >> 16) as u8 as u32,
+            (rgb >> 8) as u8 as u32,
+            rgb as u8 as u32,
+        );
         for ch in s.chars() {
             let (m, bits) = self.fonte.glifo(ch, px).clone();
             let gx = cx.round() as i32 + m.xmin;
@@ -170,7 +197,8 @@ impl Tela {
                     if px_x < 0 || px_y < 0 || px_x >= w || px_y >= h {
                         continue;
                     }
-                    let cobertura = bits[(j * m.width as i32 + i) as usize] as u32 * alfa as u32 / 255;
+                    let cobertura =
+                        bits[(j * m.width as i32 + i) as usize] as u32 * alfa as u32 / 255;
                     if cobertura == 0 {
                         continue;
                     }
@@ -187,13 +215,13 @@ impl Tela {
         cx.round() as i32 - x
     }
 
-    fn texto_centro(&mut self, x: i32, y: i32, w: i32, px: u32, rgb: u32, s: &str) {
+    pub(crate) fn texto_centro(&mut self, x: i32, y: i32, w: i32, px: u32, rgb: u32, s: &str) {
         let tw = self.fonte.largura(s, px);
         self.texto(x + (w - tw) / 2, y, px, rgb, 255, s);
     }
 
     /// Marca do RhOS: anel turquesa aberto com um ponto (a mesma da 2.x).
-    fn marca(&mut self, cx: f32, cy: f32, r: f32) {
+    pub(crate) fn marca(&mut self, cx: f32, cy: f32, r: f32) {
         let mut paint = Paint::default();
         paint.set_color(cor(TURQUESA, 255));
         paint.anti_alias = true;
@@ -201,9 +229,16 @@ impl Tela {
         pb.push_circle(cx, cy, r);
         pb.push_circle(cx, cy, r * 0.74);
         if let Some(p) = pb.finish() {
-            self.pix.fill_path(&p, &paint, FillRule::EvenOdd, Transform::identity(), None);
+            self.pix
+                .fill_path(&p, &paint, FillRule::EvenOdd, Transform::identity(), None);
         }
-        self.circulo(cx + 0.644 * r * 0.87, cy - 0.765 * r * 0.87, r * 0.24, TURQUESA_CLARO, 255);
+        self.circulo(
+            cx + 0.644 * r * 0.87,
+            cy - 0.765 * r * 0.87,
+            r * 0.24,
+            TURQUESA_CLARO,
+            255,
+        );
     }
 
     fn barra(&mut self, est: &mut Estado, st: &Status) {
@@ -223,7 +258,13 @@ impl Tela {
         // relógio e bateria à direita
         let mut xr = LARGURA - MARGEM;
         if let Some((cap, carregando)) = st.bateria {
-            let c = if cap <= 15 && !carregando { RUIM } else if carregando { BOM } else { TEXTO };
+            let c = if cap <= 15 && !carregando {
+                RUIM
+            } else if carregando {
+                BOM
+            } else {
+                TEXTO
+            };
             xr -= 30;
             self.preencher(xr as f32, 35.0, 27.0, 15.0, 4.0, APAGADO, 255);
             self.preencher(xr as f32 + 2.0, 37.0, 23.0, 11.0, 3.0, 0x0A1213, 255);
@@ -244,20 +285,51 @@ impl Tela {
             let (x, y, w, h) = caixa_cartao(i);
             let focado = i == est.foco && !est.painel;
             // sombra, corpo de vidro e, no foco, a borda turquesa
-            self.preencher(x as f32 + 4.0, y as f32 + 8.0, w as f32, h as f32, 22.0, 0x000000, 90);
-            self.preencher(x as f32, y as f32, w as f32, h as f32, 22.0, if focado { TURQUESA } else { 0xFFFFFF }, if focado { 255 } else { 16 });
-            let (ct, cd) = if focado { (ESCURO_FOCO, 0x0A3A36) } else { (TEXTO, APAGADO) };
+            self.preencher(
+                x as f32 + 4.0,
+                y as f32 + 8.0,
+                w as f32,
+                h as f32,
+                22.0,
+                0x000000,
+                90,
+            );
+            self.preencher(
+                x as f32,
+                y as f32,
+                w as f32,
+                h as f32,
+                22.0,
+                if focado { TURQUESA } else { 0xFFFFFF },
+                if focado { 255 } else { 16 },
+            );
+            let (ct, cd) = if focado {
+                (ESCURO_FOCO, 0x0A3A36)
+            } else {
+                (TEXTO, APAGADO)
+            };
             self.texto(x + 24, y + h - 78, 28, ct, 255, c.titulo);
             self.texto(x + 24, y + h - 40, 18, cd, 255, c.detalhe);
             if c.acao.is_none() {
-                self.texto(x + w - 110, y + 20, 16, if focado { 0x0A3A36 } else { FRACO }, 255, "em breve");
+                self.texto(
+                    x + w - 110,
+                    y + 20,
+                    16,
+                    if focado { 0x0A3A36 } else { FRACO },
+                    255,
+                    "em breve",
+                );
             }
         }
     }
 
     fn dicas(&mut self, est: &Estado) {
         let y = ALTURA - 52;
-        let dicas: &[(&str, &str)] = if est.painel { &[("B", "Fechar")] } else { &[("A", "Abrir"), ("Y", "Painel rápido"), ("L R", "Abas")] };
+        let dicas: &[(&str, &str)] = if est.painel {
+            &[("B", "Fechar")]
+        } else {
+            &[("A", "Abrir"), ("Y", "Painel rápido"), ("L R", "Abas")]
+        };
         let mut xr = LARGURA - MARGEM;
         for (botao, rotulo) in dicas.iter().rev() {
             let tw = self.fonte.largura(rotulo, 18);
@@ -278,9 +350,30 @@ impl Tela {
         let (x, y) = ((LARGURA as f32 - w) / 2.0, (ALTURA as f32 - h) / 2.0);
         self.preencher(x + 6.0, y + 10.0, w, h, 30.0, 0x000000, 120);
         self.preencher(x, y, w, h, 30.0, 0x0D1517, 255);
-        self.texto_centro(x as i32, y as i32 + 28, w as i32, 30, TEXTO, "Painel rápido");
-        self.texto_centro(x as i32, y as i32 + 120, w as i32, 20, APAGADO, "Wi-Fi, Bluetooth, volume e brilho");
-        self.texto_centro(x as i32, y as i32 + 156, w as i32, 20, APAGADO, "chegam na próxima versão da interface");
+        self.texto_centro(
+            x as i32,
+            y as i32 + 28,
+            w as i32,
+            30,
+            TEXTO,
+            "Painel rápido",
+        );
+        self.texto_centro(
+            x as i32,
+            y as i32 + 120,
+            w as i32,
+            20,
+            APAGADO,
+            "Wi-Fi, Bluetooth, volume e brilho",
+        );
+        self.texto_centro(
+            x as i32,
+            y as i32 + 156,
+            w as i32,
+            20,
+            APAGADO,
+            "chegam na próxima versão da interface",
+        );
     }
 
     fn faixa_aviso(&mut self, txt: &str) {
@@ -291,9 +384,14 @@ impl Tela {
         self.texto(MARGEM + 32, y + 6, 18, TEXTO, 255, txt);
     }
 
+    /// Volta ao fundo (degradê com dither).
+    pub(crate) fn limpar(&mut self) {
+        self.pix.data_mut().copy_from_slice(self.fundo.data());
+    }
+
     /// Desenha a tela inteira para o estado atual.
     pub fn desenhar(&mut self, est: &mut Estado, st: &Status) {
-        self.pix.data_mut().copy_from_slice(self.fundo.data());
+        self.limpar();
         self.barra(est, st);
         self.cartoes(est);
         self.dicas(est);
@@ -307,7 +405,10 @@ impl Tela {
 
     /// Copia para um buffer XRGB8888 do Wayland (little-endian: B, G, R, X).
     pub fn copiar_xrgb(&self, destino: &mut [u8]) {
-        for (o, i) in destino.chunks_exact_mut(4).zip(self.pix.data().chunks_exact(4)) {
+        for (o, i) in destino
+            .chunks_exact_mut(4)
+            .zip(self.pix.data().chunks_exact(4))
+        {
             o[0] = i[2];
             o[1] = i[1];
             o[2] = i[0];
@@ -327,14 +428,31 @@ mod testes {
     #[test]
     fn desenha_todas_as_abas_e_o_painel() {
         let Some(mut t) = tela() else { return };
-        let st = Status { hora: "12:34".into(), bateria: Some((80, false)), aviso: Some("Baixando a Steam (1/4)".into()) };
+        let st = Status {
+            hora: "12:34".into(),
+            bateria: Some((80, false)),
+            aviso: Some("Baixando a Steam (1/4)".into()),
+        };
         for aba in 0..ABAS.len() {
-            let mut e = Estado { aba, ..Default::default() };
+            let mut e = Estado {
+                aba,
+                ..Default::default()
+            };
             t.desenhar(&mut e, &st);
-            assert_eq!(e.faixas_abas.len(), ABAS.len(), "faixas de toque preenchidas");
-            assert!(e.faixas_abas.windows(2).all(|w| w[0].0 < w[1].0), "abas em ordem");
+            assert_eq!(
+                e.faixas_abas.len(),
+                ABAS.len(),
+                "faixas de toque preenchidas"
+            );
+            assert!(
+                e.faixas_abas.windows(2).all(|w| w[0].0 < w[1].0),
+                "abas em ordem"
+            );
         }
-        let mut e = Estado { painel: true, ..Default::default() };
+        let mut e = Estado {
+            painel: true,
+            ..Default::default()
+        };
         t.desenhar(&mut e, &st);
     }
 
@@ -351,10 +469,21 @@ mod testes {
     fn foco_pinta_o_cartao_de_turquesa() {
         let Some(mut t) = tela() else { return };
         let mut e = Estado::default();
-        t.desenhar(&mut e, &Status { hora: "--:--".into(), bateria: None, aviso: None });
+        t.desenhar(
+            &mut e,
+            &Status {
+                hora: "--:--".into(),
+                bateria: None,
+                aviso: None,
+            },
+        );
         let (x, y, _, _) = caixa_cartao(0);
         let i = (((y + 10) * LARGURA + x + 30) * 4) as usize;
         let d = t.pix.data();
-        assert_eq!((d[i], d[i + 1], d[i + 2]), (0x19, 0xD3, 0xC5), "cartão focado em turquesa");
+        assert_eq!(
+            (d[i], d[i + 1], d[i + 2]),
+            (0x19, 0xD3, 0xC5),
+            "cartão focado em turquesa"
+        );
     }
 }
