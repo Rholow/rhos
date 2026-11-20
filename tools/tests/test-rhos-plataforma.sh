@@ -2,7 +2,7 @@
 # Testa system/platform/rhos-plataforma com /sys, /dev e vulkaninfo falsos.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-D="$ROOT/system/platform/rhos-plataforma"
+D="${RHOS_BIN_PLATAFORMA:-$ROOT/system/platform/rhos-plataforma}"  # RHOS_BIN_PLATAFORMA: testa outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }

@@ -1,0 +1,40 @@
+//! rhos: ferramentas do sistema RhOS num binário só (docs/rust/plano.md).
+//!
+//!   rhos plataforma [--stdout]    (= rhos-plataforma)       detecta trilha, Vulkan e ntsync no boot
+//!   rhos io <disco>               (= rhos-io-escalonador)   escalonador de E/S do microSD
+//!
+//! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
+//! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
+
+mod io;
+mod plataforma;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let mut args: Vec<String> = std::env::args().collect();
+    let nome = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("rhos").to_string();
+    // chamado por link: o nome é o subcomando
+    let sub = match nome.as_str() {
+        "rhos-plataforma" => "plataforma".to_string(),
+        "rhos-io-escalonador" => "io".to_string(),
+        _ if args.len() > 1 => args.remove(1),
+        _ => String::new(),
+    };
+    let resto: Vec<String> = args.into_iter().skip(1).collect();
+    let r = match sub.as_str() {
+        "plataforma" => plataforma::rodar(&resto),
+        "io" => io::rodar(&resto),
+        _ => {
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco>");
+            return ExitCode::from(2);
+        }
+    };
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("rhos: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

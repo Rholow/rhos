@@ -2,7 +2,7 @@
 # Testa system/perf/rhos-io-escalonador com /sys falso.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-E="$ROOT/system/perf/rhos-io-escalonador"
+E="${RHOS_BIN_IO:-$ROOT/system/perf/rhos-io-escalonador}"  # RHOS_BIN_IO: testa outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($3)"; else echo "FALHA $1: esperado '$2', obtido '$3'"; fail=1; fi; }
