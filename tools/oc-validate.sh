@@ -33,6 +33,7 @@ TEMP_ABORTA="${TEMP_ABORTA:-85000}"  # m°C: aborta o degrau (reprovado por temp
 CPU_STRESS="${CPU_STRESS:-stress-ng --cpu 4 --cpu-method matrixprod --verify --timeout ${DURACAO}s}"
 GPU_STRESS="${GPU_STRESS:-glmark2-es2 --run-forever}"
 EMC_STRESS="${EMC_STRESS:-memtester 1024M 1}"
+DMESG="${RHOS_DMESG:-dmesg}"     # testes trocam o comando
 
 # Mesmos números do rhos-power (ADR 0003)
 F_CPU=1020000; F_GPU_P=460800000; F_GPU_D=768000000; F_EMC=1600000000
@@ -126,6 +127,9 @@ DEGRAUS="$(tr ' ' '\n' < "$TAB" | grep -E '^[0-9]+$' | sort -n | awk -v p="$PISO
 say "domínio=$DOM modo=$MODO degraus=$(echo $DEGRAUS) duração=${DURACAO}s aborta>=${TEMP_ABORTA} m°C"
 aprovados=()
 for f in $DEGRAUS; do
+  # só as mensagens do kernel geradas DURANTE este degrau contam (um erro antigo do boot ou de outro
+  # degrau não pode reprovar um degrau estável)
+  linhas_antes="$($DMESG 2>/dev/null | wc -l || true)"   # sem permissão de ler: 0 (não derruba)
   echo "$DOM $MODO $f" > "$MARK"; sync
   pin "$f"
   say "testando $f ..."
@@ -143,7 +147,7 @@ for f in $DEGRAUS; do
   if [ "$quente" = 1 ]; then motivo="temperatura $pico m°C"
   elif [ "$rc" = 0 ] || [ "$rc" = 124 ]; then motivo=""
   else motivo="estresse falhou (rc=$rc)"; fi
-  if dmesg 2>/dev/null | tail -n 50 | grep -q -i -E 'nvgpu.*(error|timeout|fault)|nouveau.*(error|timeout|fault)|mmu fault|kernel bug|oops'; then motivo="${motivo:+$motivo; }erro no dmesg"; fi
+  if $DMESG 2>/dev/null | tail -n +"$((linhas_antes + 1))" | grep -q -i -E 'nvgpu.*(error|timeout|fault)|nouveau.*(error|timeout|fault)|mmu fault|kernel bug|oops'; then motivo="${motivo:+$motivo; }erro no dmesg"; fi
   rm -f "$MARK"; sync
   if [ -n "$motivo" ]; then
     echo "$(date -Iseconds 2>/dev/null || date) reprovado: $DOM $MODO $f ($motivo)" >> "$FAIL_LOG"

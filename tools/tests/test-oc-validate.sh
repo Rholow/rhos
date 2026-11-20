@@ -17,6 +17,8 @@ mk() {
   b="$T/fs/sys/class/power_supply/battery"; mkdir -p "$b"; echo Battery > "$b/type"; echo "${2:-Charging}" > "$b/status"; echo 90 > "$b/capacity"
 }
 key() { sed -n "s/^$1=//p" "$T/etc/oc-validado.conf" 2>/dev/null; }
+# dmesg falso: o que estiver em $T/dmesg (o estresse pode acrescentar linhas)
+printf '#!/bin/sh\ncat "%s/dmesg" 2>/dev/null\n' "$T" > "$T/dmesg.sh"; chmod +x "$T/dmesg.sh"; export RHOS_DMESG="$T/dmesg.sh"
 
 # dock: tudo passa até o teto 1963,5 -> teto = 1785 (margem de 1 degrau); 2091 nem é testado
 mk 1; CPU_STRESS="true" "$V" cpu 2>/dev/null
@@ -60,5 +62,14 @@ check "B: dock detectado pelo DRM"           1785000 "$(key CPU_DOCK_KHZ)"
 mkb connected; EMC_STRESS=true "$V" emc 2>/dev/null
 check "B: RAM validada sem power.conf, margem" 1866000000 "$(key EMC_HZ)"   # aprovados 1866, 2133 -> margem 1866; 2400 nunca
 check "B: 2400 nunca testado"                nao "$(grep -q 'testando 2400000000' "$T"/state/oc-validacao/*.log && echo sim || echo nao)"
+
+# dmesg: erro antigo (do boot) não reprova; erro novo durante o degrau reprova
+mk 1; echo "nouveau 57000000.gpu: firmware error (do boot)" > "$T/dmesg"; CPU_STRESS="true" "$V" cpu 2>/dev/null
+check "erro antigo no dmesg não reprova"     1785000 "$(key CPU_DOCK_KHZ)"
+mk 1; : > "$T/dmesg"
+CPU_STRESS='sh -c "[ \$(cat $RHOS_SYSFS/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq) -lt 1428000 ] || echo \"nouveau: mmu fault\" >> '"$T"'/dmesg"' "$V" cpu 2>/dev/null
+check "erro novo no dmesg reprova o degrau"  1020000 "$(key CPU_DOCK_KHZ)"   # aprovado só 1224 -> sem margem: fábrica
+check "motivo dmesg registrado"              1       "$(grep -c 'reprovado: cpu dock 1428000 (erro no dmesg)' "$T/state/oc-reprovado.log")"
+rm -f "$T/dmesg"
 
 exit $fail
