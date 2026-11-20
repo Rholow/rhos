@@ -12,6 +12,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:-$ROOT/build/kernel-nx}"
 JOBS="${JOBS:-$(nproc)}"
 export ARCH=arm64 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+# LOCALVERSION vazio e definido: sem ele o setlocalversion põe "+" na versão (árvore com patches)
+export LOCALVERSION=
 URL=https://gitlab.com/l4t-community/kernel/linux-nx.git
 COMMIT=07e0c419b9f53fd74c82cf918dab939e45484f73   # nx/v7.4 (2026-11-07)
 CPUFLAGS="-march=armv8-a+simd+crypto+crc -mtune=cortex-a57"
