@@ -12,7 +12,8 @@ zipa() { # arquivo-no-cdn caminho-dentro conteúdo [caminho-extra]
   python3 -I -c '
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1], "w")
-i = zipfile.ZipInfo(sys.argv[2]); i.external_attr = 0o755 << 16
+# igual aos zips da Valve: feitos num sistema "MS-DOS" (create_system 0), tudo em 0666
+i = zipfile.ZipInfo(sys.argv[2]); i.external_attr = 0o100666 << 16; i.create_system = 0
 z.writestr(i, sys.argv[3])
 for extra in sys.argv[4:]: z.writestr(extra, "x")
 z.close()' "$T/cdn/$1" "$2" "$3" "${@:4}"
@@ -20,12 +21,25 @@ z.close()' "$T/cdn/$1" "$2" "$3" "${@:4}"
 linha() { printf '%s | %s | %s | %s\n' "$1" "$2" "$(sha256sum "$T/cdn/$2" | cut -d' ' -f1)" "$(stat -c %s "$T/cdn/$2")"; }
 zipa steam_linuxarm64.zip.aaa steamrtarm64/steam '#!/bin/sh'
 zipa bins_linuxarm64.zip.bbb linuxarm64/steamclient.so 'ELF'
-{ echo "# teste"; linha steam_linuxarm64 steam_linuxarm64.zip.aaa; linha bins_linuxarm64 bins_linuxarm64.zip.bbb; } > "$T/lista"
+# separador "\" como nos zips reais (ex.: "steamrtarm64\libs\libcurl.so", pasta "steamrtarm64\libs/")
+python3 -I -c '
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1], "w")
+for nome, dados in (("steamrtarm64\\libs/", b""), ("steamrtarm64\\libs\\libcurl.so", b"\x7fELF-lib"), ("steamrtarm64\\builddate.txt", b"2026")):
+    i = zipfile.ZipInfo(nome); i.create_system = 0
+    i.external_attr = ((0o40000 if nome.endswith("/") else 0o100666) << 16)
+    z.writestr(i, dados)
+z.close()' "$T/cdn/bins_linuxarm64_linuxarm64.zip.ccc"
+{ echo "# teste"; linha steam_linuxarm64 steam_linuxarm64.zip.aaa; linha bins_linuxarm64 bins_linuxarm64.zip.bbb; linha bins_linuxarm64_linuxarm64 bins_linuxarm64_linuxarm64.zip.ccc; } > "$T/lista"
 
 "$C" instalar 2>/dev/null
 check "entrada do cliente instalada"             "#!/bin/sh" "$(cat "$T/Steam/steamrtarm64/steam")"
-check "entrada executável"                       sim "$([ -x "$T/Steam/steamrtarm64/steam" ] && echo sim || echo não)"
+check "entrada executável (script, mesmo com 0666 no zip)" sim "$([ -x "$T/Steam/steamrtarm64/steam" ] && echo sim || echo não)"
 check "pacote de bins extraído"                  ELF "$(cat "$T/Steam/linuxarm64/steamclient.so")"
+check "separador \\ vira pasta"                   sim "$([ -f "$T/Steam/steamrtarm64/libs/libcurl.so" ] && echo sim || echo não)"
+check "nenhum nome com \\ no disco"               0   "$(find "$T/Steam" -name '*\\*' | wc -l)"
+check "ELF fica executável"                      755 "$(stat -c %a "$T/Steam/steamrtarm64/libs/libcurl.so")"
+check "dado fica 644 (nunca 666)"                644 "$(stat -c %a "$T/Steam/steamrtarm64/builddate.txt")"
 check "atualização bloqueada (steam.cfg)"        1   "$(grep -c '^BootStrapperInhibitAll=enable' "$T/Steam/steam.cfg")"
 check "canal fixado em publicbeta"               publicbeta "$(cat "$T/Steam/package/beta")"
 check "estado: bloqueado"                        0   "$("$C" estado >/dev/null 2>&1; echo $?)"

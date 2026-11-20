@@ -86,20 +86,41 @@ def baixar(arq, sha, tam):
     return destino
 
 
+def nome_normalizado(n):
+    """Os zips da Valve misturam "\\" e "/" como separador (ex.: "steamrtarm64\\libs\\libcurl.so")."""
+    return n.replace("\\", "/")
+
+
+def modo_para(conteudo):
+    """Os zips da Valve vêm de um sistema "MS-DOS" (create_system 0) com tudo em 0666: o modo
+    do zip não serve. Executável = ELF ou script (#!); o resto, 0644. Nunca gravável por outros."""
+    return 0o755 if conteudo[:4] == b"\x7fELF" or conteudo[:2] == b"#!" else 0o644
+
+
 def extrair(zip_path, raiz):
     raiz_real = os.path.realpath(raiz)
     with zipfile.ZipFile(zip_path) as z:
+        itens = []
         for info in z.infolist():
-            n = info.filename
-            alvo = os.path.realpath(os.path.join(raiz_real, n))
-            if n.startswith("/") or ".." in n.replace("\\", "/").split("/") or \
+            n = nome_normalizado(info.filename)
+            partes = [p for p in n.split("/") if p]
+            alvo = os.path.realpath(os.path.join(raiz_real, *partes)) if partes else raiz_real
+            if n.startswith("/") or ".." in partes or ":" in n or \
                not (alvo == raiz_real or alvo.startswith(raiz_real + os.sep)):
-                raise Erro(f"caminho perigoso em {os.path.basename(zip_path)}: {n}")
-        for info in z.infolist():
-            z.extract(info, raiz_real)
-            modo = (info.external_attr >> 16) & 0o777
-            if modo and not info.is_dir():
-                os.chmod(os.path.join(raiz_real, info.filename), modo)
+                raise Erro(f"caminho perigoso em {os.path.basename(zip_path)}: {info.filename}")
+            itens.append((info, alvo, n.endswith("/")))
+        for info, alvo, e_pasta in itens:
+            if e_pasta:
+                os.makedirs(alvo, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(alvo), exist_ok=True)
+            with z.open(info) as origem:
+                dados = origem.read()
+            tmp = alvo + ".rhos-tmp"
+            with open(tmp, "wb") as f:
+                f.write(dados)
+            os.chmod(tmp, modo_para(dados))
+            os.replace(tmp, alvo)
 
 
 def bloquear_atualizacao():
@@ -124,8 +145,8 @@ def instalar():
     for z in zips:
         extrair(z, ROOT)
     entrada = os.path.join(ROOT, "steamrtarm64", "steam")
-    if os.path.exists(entrada):
-        os.chmod(entrada, 0o755)
+    if not os.path.isfile(entrada) or not os.access(entrada, os.X_OK):
+        raise Erro(f"instalação incompleta: {entrada} não existe ou não é executável")
     bloquear_atualizacao()
     log(f"cliente Steam {BUILD} instalado em {ROOT} ({len(lista)} pacotes conferidos); atualização bloqueada")
 
