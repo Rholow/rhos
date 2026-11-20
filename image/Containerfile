@@ -47,7 +47,11 @@ COPY ctx/raiz/ /
 
 # 5) módulos, initramfs (com o firmware nvidia/ conferido), usuário e serviços.
 # Android sob demanda (rhos-runtime): o pacote waydroid do Fedora liga o contêiner no boot, aqui sai.
-# O tty1 é da sessão console (getty mascarado). Sem comentários DENTRO do RUN: com as linhas juntadas
+# O tty1 é da sessão console (getty mascarado).
+# Fora do boot (console, não servidor): atualização automática que REINICIA o aparelho
+# (bootc-fetch-apply-updates; as atualizações vêm pela aba Configurações), contagem do Fedora,
+# RAID/LVM, sssd, homed, avahi, udisks2, sshd sem senha e nfs. Ficam chronyd (relógio certo: lição
+# da 2.x com o TLS da Steam), resolved, NetworkManager, fstrim (bom para o cartão) e logrotate. Sem comentários DENTRO do RUN: com as linhas juntadas
 # pela continuação, um "#" ali comentaria todo o resto do comando.
 # O bootc container lint usa uma chamada que o qemu-user não implementa (os error 38): só essa falha é
 # tolerada (com aviso); qualquer outro problema de lint derruba o build.
@@ -63,6 +67,11 @@ RUN set -e; \
                      rhos-coleta.timer bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
                      systemd-oomd.service; \
     systemctl disable waydroid-container.service; \
+    systemctl disable bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
+                      raid-check.timer mdmonitor.service lvm2-monitor.service lvm-devices-import.path \
+                      lvm-devices-import.service dm-event.socket lvm2-lvmpolld.socket \
+                      sssd.service systemd-homed.service systemd-homed-activate.service \
+                      avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
     if ! lint="$(bootc container lint 2>&1)"; then \
