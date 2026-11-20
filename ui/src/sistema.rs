@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 static AVISO: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 const AVISO_DURA: Duration = Duration::from_secs(8);
 
-fn avisar(m: String) {
+pub fn avisar(m: String) {
     if let Ok(mut a) = AVISO.lock() {
         *a = Some((m, Instant::now()));
     }
@@ -95,6 +95,12 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
             "jogar".into(),
             id.to_string(),
         ]),
+        Acao::InstalarJogo(id) => Some(vec![
+            "rhos-runtime".into(),
+            "steam".into(),
+            "instalar".into(),
+            id.to_string(),
+        ]),
         Acao::FecharApps => v(&["rhos-runtime", "fechar"]),
         Acao::ValidarOcCpu => v(&[
             "systemctl",
@@ -118,7 +124,7 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
         Acao::AtualizarApps => v(&["/usr/libexec/rhos/rhos", "apk", "listar"]),
         Acao::IrAba(_) => None,
         // telas da própria interface (a janela abre): nada a executar
-        Acao::AbrirWifi | Acao::AbrirBluetooth | Acao::AbrirLoja => None,
+        Acao::AbrirWifi | Acao::AbrirBluetooth | Acao::AbrirLoja | Acao::LoginSteam => None,
         Acao::Suspender => v(&["systemctl", "suspend"]),
         Acao::Desligar => v(&["systemctl", "poweroff"]),
         Acao::Reiniciar => v(&["systemctl", "reboot"]),
@@ -143,6 +149,7 @@ pub fn executar(a: &Acao) {
         }
         Acao::AbrirSteam => avisar("Abrindo a Steam...".into()),
         Acao::Jogar(_) => avisar("Abrindo o jogo pela Steam...".into()),
+        Acao::InstalarJogo(_) => avisar("Abrindo a instalação na Steam...".into()),
         _ => {}
     }
     if std::env::var_os("RHOS_UI_SECO").is_some() {
@@ -375,6 +382,58 @@ pub fn bt_esquecer(mac: &str) -> Result<String, String> {
     }
 }
 
+/// Biblioteca da conta pelo rhos-steam (SteamKit2, sem o cliente da Valve): grava cache/biblioteca.tsv e
+/// baixa as capas que faltam do CDN público da Steam (header.jpg) para cache/capas. Roda numa thread.
+pub fn steam_atualizar_biblioteca() -> Result<usize, String> {
+    let o = Command::new("rhos-steam")
+        .arg("biblioteca")
+        .output()
+        .map_err(|e| format!("rhos-steam: {e}"))?;
+    if !o.status.success() {
+        let e = String::from_utf8_lossy(&o.stderr);
+        return Err(e.lines().last().unwrap_or("falhou").to_string());
+    }
+    let mut jogos: Vec<(u32, String)> = vec![];
+    for l in String::from_utf8_lossy(&o.stdout).lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(l) else {
+            continue;
+        };
+        let (Some(id), Some(nome)) = (v["appid"].as_u64(), v["nome"].as_str()) else {
+            continue;
+        };
+        let nome = nome.replace(['\t', '\n', '\r'], " ");
+        jogos.push((id as u32, nome));
+    }
+    let cache = crate::steam::cache_rhos();
+    std::fs::create_dir_all(cache.join("capas")).map_err(|e| e.to_string())?;
+    let t: String = jogos.iter().map(|(id, n)| format!("{id}\t{n}\n")).collect();
+    let tmp = cache.join("biblioteca.tsv.tmp");
+    std::fs::write(&tmp, t).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, cache.join("biblioteca.tsv")).map_err(|e| e.to_string())?;
+    // capas: só as que nem a Steam oficial nem o cache têm (no máximo 300 por vez, uma de cada vez)
+    let raiz = crate::steam::raiz();
+    for (id, _) in jogos.iter().take(300) {
+        let destino = cache.join(format!("capas/{id}.jpg"));
+        if destino.is_file() || crate::steam::capa(&raiz, *id).is_some() {
+            continue;
+        }
+        let parcial = cache.join(format!("capas/{id}.jpg.part"));
+        let url = format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/header.jpg");
+        let ok = Command::new("curl")
+            .args(["-fsSL", "--proto", "=https", "--max-time", "20", "-o"])
+            .arg(&parcial)
+            .arg(&url)
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            let _ = std::fs::rename(&parcial, &destino);
+        } else {
+            let _ = std::fs::remove_file(&parcial);
+        }
+    }
+    Ok(jogos.len())
+}
+
 /// Roda o `rhos-loja` (loja de apps) e devolve o stdout, ou a última linha do erro.
 fn loja(args: &[&str]) -> Result<String, String> {
     let o = Command::new("rhos-loja")
@@ -427,6 +486,48 @@ pub fn loja_catalogo_ok() -> bool {
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|d| d < std::time::Duration::from_secs(7 * 24 * 3600))
+}
+
+/// Motivo de um app Android ter fechado sozinho, tirado do log dele (a linha que explica a queda).
+pub fn motivo_da_queda(log: &str) -> Option<String> {
+    const SINAIS: [&str; 7] = [
+        "bwrap:",
+        "what():",
+        "JNI DETECTED ERROR",
+        "Fatal signal",
+        "error:",
+        "Exception",
+        "não está",
+    ];
+    let linha = log
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| SINAIS.iter().any(|s| l.contains(s)))?;
+    let mut m: String = linha.chars().take(110).collect();
+    if linha.chars().count() > 110 {
+        m.push('…');
+    }
+    Some(format!("O app fechou: {m}"))
+}
+
+/// Log dos apps Android dos últimos minutos (unidades rhos-apk-*) e o motivo da queda, se houver.
+pub fn motivo_do_app_que_fechou() -> Option<String> {
+    let o = Command::new("journalctl")
+        .args([
+            "--user",
+            "-u",
+            "rhos-apk-*",
+            "--since=-3min",
+            "-o",
+            "cat",
+            "-n",
+            "80",
+            "--no-pager",
+        ])
+        .output()
+        .ok()?;
+    motivo_da_queda(&String::from_utf8_lossy(&o.stdout))
 }
 
 /// Nome de unidade do systemd a partir do id do app (só letras, números e "-").
@@ -501,6 +602,28 @@ pub fn marcar_primeiro_feito() {
     }
     if let Err(e) = std::fs::write(&m, "") {
         eprintln!("rhos-ui: não gravei {}: {e}", m.display());
+    }
+}
+
+#[cfg(test)]
+mod testes_queda {
+    #[test]
+    fn motivo_da_queda_pega_a_linha_certa() {
+        let log = "rhos-apk: abrindo x\nbwrap: Can't mkdir parents for /sys/dev/char: Read-only file system\n";
+        assert_eq!(
+            super::motivo_da_queda(log).as_deref(),
+            Some(
+                "O app fechou: bwrap: Can't mkdir parents for /sys/dev/char: Read-only file system"
+            )
+        );
+        let log = "I/x: ok\nFatal signal 11 (SIGSEGV), code 1\nRegisters:\n x0: 0\n";
+        assert!(super::motivo_da_queda(log).unwrap().contains("SIGSEGV"));
+        assert_eq!(super::motivo_da_queda("tudo certo\n"), None);
+        assert!(
+            super::motivo_da_queda(&format!("error: {}", "a".repeat(300)))
+                .unwrap()
+                .ends_with('…')
+        );
     }
 }
 

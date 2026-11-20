@@ -13,6 +13,16 @@ pub struct Jogo {
     /// Imagem do cache da Steam (header.jpg de 460x215 de preferência: combina com o cartão deitado).
     pub capa: Option<PathBuf>,
     pub tamanho: u64,
+    /// Falso = está na conta mas não neste console (A pede à Steam para instalar).
+    pub instalado: bool,
+}
+
+/// Biblioteca da aba Steam: a conta (se já entrou) e os jogos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Biblioteca {
+    /// Nome de quem entrou por último (config/loginusers.vdf); None = ninguém entrou ainda.
+    pub conta: Option<String>,
+    pub jogos: Vec<Jogo>,
 }
 
 /// Raiz da Steam (a mesma do rhos-steam-abrir).
@@ -160,11 +170,158 @@ pub fn jogos(raiz: &Path) -> Vec<Jogo> {
                 nome,
                 capa: capa(raiz, appid),
                 tamanho,
+                instalado: true,
             });
         }
     }
     v.sort_by_key(|j| j.nome.to_lowercase());
     v
+}
+
+/// Quem entrou na Steam neste console (o mais recente do config/loginusers.vdf).
+pub fn conta(raiz: &Path) -> Option<String> {
+    let t = fs::read_to_string(raiz.join("config/loginusers.vdf")).ok()?;
+    let f = fichas(&t);
+    // blocos "<steamid64>" { "AccountName" .. "PersonaName" .. "MostRecent" "1" }
+    let mut nomes: Vec<(String, bool)> = vec![];
+    let mut atual: Option<(String, bool)> = None;
+    for w in f.windows(2) {
+        if w[0].len() == 17 && w[0].chars().all(|c| c.is_ascii_digit()) {
+            if let Some(a) = atual.take() {
+                nomes.push(a);
+            }
+            atual = Some((String::new(), false));
+        } else if let Some(a) = atual.as_mut() {
+            if w[0].eq_ignore_ascii_case("PersonaName")
+                || (a.0.is_empty() && w[0].eq_ignore_ascii_case("AccountName"))
+            {
+                a.0 = w[1].clone();
+            } else if w[0].eq_ignore_ascii_case("MostRecent") && w[1] == "1" {
+                a.1 = true;
+            }
+        }
+    }
+    nomes.extend(atual);
+    nomes.retain(|(n, _)| !n.is_empty());
+    nomes
+        .iter()
+        .find(|(_, r)| *r)
+        .or(nomes.first())
+        .map(|(n, _)| n.clone())
+}
+
+/// Apps da conta que a Steam já conhece: cada um tem a pasta das capas em appcache/librarycache/<appid>
+/// (a Steam baixa as capas de toda a biblioteca depois do login).
+fn apps_do_cache(raiz: &Path) -> Vec<u32> {
+    fs::read_dir(raiz.join("appcache/librarycache"))
+        .map(|r| {
+            r.flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    // pasta nova (<id>/) ou arquivo antigo (<id>_header.jpg)
+                    n.split(['_', '.'])
+                        .next()
+                        .and_then(|i| i.parse::<u32>().ok())
+                })
+                .collect::<std::collections::BTreeSet<u32>>()
+                .into_iter()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Biblioteca completa: instalados (manifestos) + jogos da conta ainda não instalados (cache de capas +
+/// nome e tipo do appinfo.vdf; só o que for "game"). Instalados primeiro, cada grupo em ordem alfabética.
+/// Cache do RhOS para a Steam: biblioteca.tsv (jogos da conta, do rhos-steam) e capas/<appid>.jpg.
+pub fn cache_rhos() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/var/home/rhos".into())
+        .join(".cache/rhos/steam")
+}
+
+/// Sessão do rhos-steam (login pelo QR da interface): ~/.local/share/rhos/steam/sessao.json.
+pub fn arquivo_sessao() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/var/home/rhos".into())
+        .join(".local/share/rhos/steam/sessao.json")
+}
+
+/// Conta da sessão do rhos-steam (campo "Conta" do sessao.json; o token nunca é lido aqui).
+pub fn conta_da_sessao(arquivo: &Path) -> Option<String> {
+    let t = fs::read_to_string(arquivo).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&t).ok()?;
+    v.get("Conta")?
+        .as_str()
+        .filter(|c| !c.is_empty())
+        .map(String::from)
+}
+
+/// Jogos da conta guardados pelo rhos-steam biblioteca ("appid<TAB>nome").
+pub fn ler_cache_biblioteca(cache: &Path) -> Vec<(u32, String)> {
+    fs::read_to_string(cache.join("biblioteca.tsv"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let (id, nome) = l.split_once('\t')?;
+            Some((id.trim().parse().ok()?, nome.trim().to_string())).filter(|(_, n)| !n.is_empty())
+        })
+        .collect()
+}
+
+pub fn biblioteca(raiz: &Path) -> Biblioteca {
+    biblioteca_com(raiz, &cache_rhos(), &arquivo_sessao())
+}
+
+/// Biblioteca: instalados (manifestos da Steam) + jogos da conta (rhos-steam, login pelo QR da interface) +
+/// os que a Steam oficial já conhece (cache de capas + appinfo.vdf). Capas do cache da Steam ou baixadas do
+/// CDN para cache/capas. Instalados primeiro; o resto em ordem alfabética.
+pub fn biblioteca_com(raiz: &Path, cache: &Path, sessao: &Path) -> Biblioteca {
+    let mut jogos = jogos(raiz);
+    let mut fora: Vec<Jogo> = ler_cache_biblioteca(cache)
+        .into_iter()
+        .filter(|(id, nome)| !jogos.iter().any(|j| j.appid == *id) && !ferramenta(*id, nome))
+        .map(|(appid, nome)| Jogo {
+            appid,
+            nome,
+            capa: capa(raiz, appid),
+            tamanho: 0,
+            instalado: false,
+        })
+        .collect();
+    let candidatos: std::collections::HashSet<u32> = apps_do_cache(raiz)
+        .into_iter()
+        .filter(|id| !jogos.iter().any(|j| j.appid == *id) && !fora.iter().any(|j| j.appid == *id))
+        .collect();
+    if !candidatos.is_empty() {
+        if let Ok(f) = fs::File::open(raiz.join("appcache/appinfo.vdf")) {
+            let info = crate::appinfo::ler(&mut std::io::BufReader::new(f), &candidatos);
+            fora.extend(
+                info.into_iter()
+                    .filter(|(id, i)| i.tipo == "game" && !ferramenta(*id, &i.nome))
+                    .map(|(appid, i)| Jogo {
+                        appid,
+                        nome: i.nome,
+                        capa: capa(raiz, appid),
+                        tamanho: 0,
+                        instalado: false,
+                    }),
+            );
+        }
+    }
+    fora.sort_by_key(|j| j.nome.to_lowercase());
+    jogos.extend(fora);
+    for j in jogos.iter_mut().filter(|j| j.capa.is_none()) {
+        let baixada = cache.join(format!("capas/{}.jpg", j.appid));
+        if baixada.is_file() {
+            j.capa = Some(baixada);
+        }
+    }
+    Biblioteca {
+        conta: conta_da_sessao(sessao).or_else(|| conta(raiz)),
+        jogos,
+    }
 }
 
 /// "Assinatura" barata das bibliotecas (datas das pastas steamapps e do cache de capas): a janela só relê
@@ -178,11 +335,16 @@ pub fn assinatura(raiz: &Path) -> Vec<Option<std::time::SystemTime>> {
                 .ok()
         })
         .collect();
-    v.push(
-        fs::metadata(raiz.join("appcache/librarycache"))
-            .and_then(|m| m.modified())
-            .ok(),
-    );
+    for f in [
+        raiz.join("appcache/librarycache"),
+        raiz.join("appcache/appinfo.vdf"),
+        raiz.join("config/loginusers.vdf"),
+        cache_rhos().join("biblioteca.tsv"),
+        cache_rhos().join("capas"),
+        arquivo_sessao(),
+    ] {
+        v.push(fs::metadata(f).and_then(|m| m.modified()).ok());
+    }
     v
 }
 
@@ -267,6 +429,76 @@ mod testes {
             Some(lc.join("620/abc123/header.jpg").as_path())
         );
         assert_eq!(capa(&raiz, 999), None);
+        // biblioteca: sem login nem appinfo, só os instalados
+        let b = biblioteca(&raiz);
+        assert_eq!(b.conta, None);
+        assert_eq!(b.jogos.len(), 2);
+        // com login e um jogo da conta (capa no cache + appinfo) que não está instalado
+        fs::create_dir_all(raiz.join("config")).unwrap();
+        fs::write(
+            raiz.join("config/loginusers.vdf"),
+            "\"users\"\n{\n\t\"76561198000000001\"\n\t{\n\t\t\"AccountName\"\t\t\"conta1\"\n\t\t\"PersonaName\"\t\t\"Rho\"\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}\n",
+        )
+        .unwrap();
+        fs::create_dir_all(lc.join("70")).unwrap();
+        fs::create_dir_all(lc.join("1070560")).unwrap();
+        fs::write(
+            raiz.join("appcache/appinfo.vdf"),
+            crate::appinfo::testes::appinfo_29(&[
+                (70, "Half-Life", "game"),
+                (1070560, "Steam Linux Runtime", "tool"),
+            ]),
+        )
+        .unwrap();
+        let b = biblioteca(&raiz);
+        assert_eq!(b.conta.as_deref(), Some("Rho"));
+        assert_eq!(
+            b.jogos
+                .iter()
+                .map(|j| (j.nome.as_str(), j.instalado))
+                .collect::<Vec<_>>(),
+            [("Portal", true), ("Portal 2", true), ("Half-Life", false)],
+            "instalados primeiro; ferramenta fora"
+        );
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[cfg(test)]
+    mod testes_conta {
+        use super::*;
+
+        #[test]
+        fn biblioteca_da_conta_pelo_rhos_steam() {
+            let d = std::env::temp_dir().join(format!("rhos-steam-conta-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            let (raiz, cache) = (d.join("Steam"), d.join("cache"));
+            fs::create_dir_all(raiz.join("steamapps")).unwrap();
+            fs::create_dir_all(cache.join("capas")).unwrap();
+            let sessao = d.join("sessao.json");
+            assert_eq!(biblioteca_com(&raiz, &cache, &sessao).conta, None);
+            fs::write(
+                &sessao,
+                r#"{"Conta":"rho","RefreshToken":"x","SalvoEm":"2026-11-20T00:00:00+00:00"}"#,
+            )
+            .unwrap();
+            fs::write(cache.join("biblioteca.tsv"), "70\tHalf-Life\n228980\tSteamworks Common Redistributables\nlixo\n20\tTeam Fortress Classic\n").unwrap();
+            fs::write(cache.join("capas/70.jpg"), b"x").unwrap();
+            let b = biblioteca_com(&raiz, &cache, &sessao);
+            assert_eq!(b.conta.as_deref(), Some("rho"));
+            assert_eq!(
+                b.jogos
+                    .iter()
+                    .map(|j| (j.appid, j.instalado))
+                    .collect::<Vec<_>>(),
+                [(70, false), (20, false)],
+                "ferramenta fora, ordem alfabética"
+            );
+            assert_eq!(
+                b.jogos[0].capa.as_deref(),
+                Some(cache.join("capas/70.jpg").as_path())
+            );
+            assert_eq!(b.jogos[1].capa, None);
+            fs::remove_dir_all(&d).unwrap();
+        }
     }
 }

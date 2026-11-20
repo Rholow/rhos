@@ -115,6 +115,10 @@ ATL="${ATL:-$UH/rhos-build/atl/atl-rootfs.tar.zst}"
 mkdir -p "$R/usr/lib/rhos/atl"
 tar --zstd -xf "$ATL" -C "$R/usr/lib/rhos/atl" --exclude='./dev/*' --exclude='dev/*'
 [ -x "$R/usr/lib/rhos/atl/usr/bin/android-translation-layer" ] || die "a caixa do ATL não tem o android-translation-layer"
+# pontos de montagem do bwrap (a caixa é só leitura no aparelho): a lista sai do próprio rhos apk (binário do PC)
+RHOS_PC="$ROOT/system/rhos/target/release/rhos"
+[ -x "$RHOS_PC" ] || die "falta o rhos do PC para preparar a caixa do ATL (cargo build --release em system/rhos)"
+"$RHOS_PC" apk preparar-caixa "$R/usr/lib/rhos/atl" || die "não deu para preparar a caixa do ATL"
 echo "image: caixa do ATL: $(du -sh "$R/usr/lib/rhos/atl" | cut -f1)"
 
 # Steam, Proton, camadas DirectX e Android JÁ DENTRO da imagem (image/pre.sh baixa e confere no PC):

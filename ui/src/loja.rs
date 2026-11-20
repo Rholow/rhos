@@ -2,8 +2,9 @@
 //! por baixo e sem Play Store (decisão do dono, 20/11/2026). Lógica pura, testada no PC; quem roda o
 //! `rhos-loja` é a janela, a partir dos `PedidoLoja` devolvidos aqui.
 //!
-//! Teclado: A = tecla, X = apagar, + = buscar, B = sair. Resultados: A = instalar (ou abrir, se já
-//! instalado), Y = nova busca, X = atualizar o catálogo, B = voltar ao teclado. Toque: o 1º foca, o 2º faz o A.
+//! Teclado: A = tecla, X = apagar, + = buscar, B = sair (ou voltar aos resultados). Resultados: A = instalar
+//! (ou abrir, se já instalado), Y = nova busca, X = atualizar o catálogo, B = sair da loja. HOME sai sempre
+//! (a janela fecha a loja e volta ao Início; 1º teste da v8: o B ia e voltava entre teclado e resultados). Toque: o 1º foca, o 2º faz o A.
 
 use crate::estado::Entrada;
 use crate::primeiro::{caixa_tecla, Tecla, Teclado};
@@ -224,10 +225,11 @@ impl Loja {
             Entrada::Cima if self.foco > 0 => self.foco -= 1,
             Entrada::Baixo if self.foco + 1 < n => self.foco += 1,
             Entrada::A => return self.acao_do_foco(),
-            Entrada::Y | Entrada::B => {
+            Entrada::Y => {
                 self.fase = FaseLoja::Teclado;
                 self.mensagem = None;
             }
+            Entrada::B => return vec![PedidoLoja::Fechar],
             Entrada::X => {
                 self.ocupado = Some("Atualizando o catálogo do F-Droid...".into());
                 self.mensagem = None;
@@ -354,13 +356,18 @@ mod testes {
             l.entrada(Entrada::A),
             vec![PedidoLoja::Abrir("org.schabi.newpipe".into())]
         );
-        l.entrada(Entrada::B);
+        l.entrada(Entrada::Y);
         assert_eq!(l.fase, FaseLoja::Teclado);
         l.entrada(Entrada::B);
         assert_eq!(
             l.fase,
             FaseLoja::Resultados,
             "B no teclado volta aos resultados"
+        );
+        assert_eq!(
+            l.entrada(Entrada::B),
+            vec![PedidoLoja::Fechar],
+            "B nos resultados sai da loja"
         );
     }
 

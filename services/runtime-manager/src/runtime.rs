@@ -121,6 +121,19 @@ impl Default for Config {
     }
 }
 
+/// Flags da Steam como motor escondido: sem o Big Picture (-gamepadui) e com -silent.
+pub fn flags_motor(flags: &[String]) -> Vec<String> {
+    let mut v: Vec<String> = flags
+        .iter()
+        .filter(|f| *f != "-gamepadui")
+        .cloned()
+        .collect();
+    if !v.iter().any(|f| f == "-silent") {
+        v.insert(0, "-silent".into());
+    }
+    v
+}
+
 pub struct Runtime<'a, R: Runner> {
     pub run: &'a R,
     pub cg: Cgroups,
@@ -316,33 +329,50 @@ impl<'a, R: Runner> Runtime<'a, R> {
     // ---------------- Steam ----------------
 
     /// Cliente Steam só quando necessário, em modo console, na slice de jogo.
-    pub fn steam_iniciar(&self, env: &[(String, String)]) -> io::Result<()> {
-        self.steam_iniciar_com(env, &[])
-    }
-
-    /// Biblioteca nativa da interface: com a Steam aberta, o próprio cliente repassa a URL para a
-    /// instância que já roda (pipe do ~/.steam); fechada, ela sobe já com o steam://rungameid.
-    pub fn steam_jogar(&self, env: &[(String, String)], appid: u32) -> io::Result<()> {
-        let url = format!("steam://rungameid/{appid}");
-        let aberta = self
-            .run
+    fn steam_aberta(&self) -> bool {
+        self.run
             .run(
                 "systemctl",
                 &["--user", "is-active", "--quiet", "rhos-steam.service"],
                 &[],
             )
-            .unwrap_or(false);
-        if aberta {
-            let bin = self.cfg.steam_bin.clone();
-            self.ok(&bin, &[&url])
-        } else {
-            self.steam_iniciar_com(env, &[url])
-        }
+            .unwrap_or(false)
     }
 
-    fn steam_iniciar_com(&self, env: &[(String, String)], extra: &[String]) -> io::Result<()> {
+    /// "Abrir a Steam" (loja, amigos, configurações): o Big Picture. Com o motor já rodando escondido, só
+    /// pede a ele para mostrar o Big Picture (uma 2ª unidade rhos-steam nem subiria).
+    pub fn steam_iniciar(&self, env: &[(String, String)]) -> io::Result<()> {
+        if self.steam_aberta() {
+            let bin = self.cfg.steam_bin.clone();
+            return self.ok(&bin, &["steam://open/bigpicture"]);
+        }
+        let flags = self.cfg.steam_flags.clone();
+        self.steam_iniciar_com(env, &flags, &[])
+    }
+
+    /// Biblioteca nativa da interface (steam://rungameid/<id>, steam://install/<id>): com a Steam aberta, o
+    /// próprio cliente repassa a URL para a instância que já roda (pipe do ~/.steam); fechada, ela sobe
+    /// ESCONDIDA (motor: -silent, sem Big Picture) já com a URL. Pedido do dono (1º teste da v8): a versão
+    /// integrada não deve mostrar a Steam.
+    pub fn steam_url(&self, env: &[(String, String)], url: &str) -> io::Result<()> {
+        if self.steam_aberta() {
+            let bin = self.cfg.steam_bin.clone();
+            return self.ok(&bin, &[url]);
+        }
+        let flags = flags_motor(&self.cfg.steam_flags);
+        self.steam_iniciar_com(env, &flags, &[url.to_string()])
+    }
+
+    fn steam_iniciar_com(
+        &self,
+        env: &[(String, String)],
+        flags: &[String],
+        extra: &[String],
+    ) -> io::Result<()> {
         if !std::path::Path::new(&self.cfg.steam_bin).exists() {
-            return Err(io::Error::other("cliente Steam ainda não instalado: rode 'rhos-steam-cliente instalar' (precisa de rede)"));
+            return Err(io::Error::other(
+                "cliente Steam ainda não instalado: rode 'rhos-steam-cliente instalar' (precisa de rede)",
+            ));
         }
         let mut args: Vec<String> = vec![
             "--user".into(),
@@ -357,7 +387,7 @@ impl<'a, R: Runner> Runtime<'a, R> {
             args.push(format!("--setenv={k}={v}"));
         }
         args.push(self.cfg.steam_bin.clone());
-        args.extend(self.cfg.steam_flags.iter().cloned());
+        args.extend(flags.iter().cloned());
         args.extend(extra.iter().cloned());
         let a: Vec<&str> = args.iter().map(String::as_str).collect();
         self.ok("systemd-run", &a)
@@ -622,7 +652,11 @@ mod tests {
     #[test]
     fn sem_cliente_steam_explica_o_que_fazer() {
         let d = tmp("s0");
-        let r = FakeRunner::default();
+        // Steam fechada (systemctl is-active falha)
+        let r = FakeRunner {
+            fail: vec!["is-active".into()],
+            ..Default::default()
+        };
         let mut runtime = rt(&r, &d);
         runtime.cfg.steam_bin = d.join("nao-existe").to_string_lossy().into_owned();
         let e = runtime.steam_iniciar(&[]).unwrap_err();
@@ -901,9 +935,39 @@ mod tests {
     }
 
     #[test]
+    fn steam_motor_escondido_e_big_picture_so_quando_pedido() {
+        let d = tmp("s2");
+        // fechada: jogar sobe a Steam escondida com a URL
+        let r = FakeRunner {
+            fail: vec!["is-active".into()],
+            ..Default::default()
+        };
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.steam_bin = "/bin/sh".into();
+        runtime.steam_url(&[], "steam://rungameid/620").unwrap();
+        assert!(
+            r.has("/bin/sh -silent -720p steam://rungameid/620"),
+            "{:?}",
+            r.calls.borrow()
+        );
+        assert!(!r.has("-gamepadui"));
+        // aberta: só repassa (sem 2ª unidade), e "Abrir a Steam" pede o Big Picture
+        let r = FakeRunner::default();
+        let mut runtime = rt(&r, &d);
+        runtime.cfg.steam_bin = "/bin/sh".into();
+        runtime.steam_url(&[], "steam://install/70").unwrap();
+        runtime.steam_iniciar(&[]).unwrap();
+        assert!(r.has("/bin/sh steam://install/70") && r.has("/bin/sh steam://open/bigpicture"));
+        assert!(!r.has("systemd-run"));
+    }
+
+    #[test]
     fn steam_em_modo_console_na_slice_de_jogo() {
         let d = tmp("s1");
-        let r = FakeRunner::default();
+        let r = FakeRunner {
+            fail: vec!["is-active".into()],
+            ..Default::default()
+        };
         let env = vec![
             ("PROTON_USE_WOW64".to_string(), "1".to_string()),
             ("RHOS_STEAM_FLAGS".to_string(), "x".to_string()),
@@ -917,5 +981,24 @@ mod tests {
             "lançador do cliente fixado"
         );
         assert!(!r.has("RHOS_STEAM_FLAGS"));
+    }
+
+    #[cfg(test)]
+    mod testes_motor {
+        #[test]
+        fn motor_tira_o_big_picture_e_fica_escondido() {
+            let f: Vec<String> = ["-gamepadui", "-720p", "-noverifyfiles"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            assert_eq!(
+                super::flags_motor(&f),
+                ["-silent", "-720p", "-noverifyfiles"]
+            );
+            assert_eq!(
+                super::flags_motor(&super::flags_motor(&f)),
+                ["-silent", "-720p", "-noverifyfiles"]
+            );
+        }
     }
 }

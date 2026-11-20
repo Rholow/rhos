@@ -561,6 +561,7 @@ mod testes {
             nome: nome.into(),
             capa,
             tamanho: 3_500_000_000,
+            instalado: true,
         };
         let mut e = Estado {
             aba: crate::estado::ABA_STEAM,

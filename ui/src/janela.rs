@@ -61,6 +61,13 @@ struct App {
     bt: Option<crate::bt::Bt>,
     /// Loja de apps (aba Android).
     loja: Option<crate::loja::Loja>,
+    /// Entrar na Steam pelo QR (rhos-steam login-qr) e o processo dele.
+    login: Option<crate::login_steam::LoginSteam>,
+    login_filho: Option<std::process::Child>,
+    respostas_login: channel::Sender<crate::login_steam::RespostaLogin>,
+    /// Última atualização da biblioteca da conta (rhos-steam biblioteca) e se há uma em andamento.
+    biblioteca_rede: Option<std::time::Instant>,
+    biblioteca_rede_rodando: std::sync::Arc<std::sync::atomic::AtomicBool>,
     respostas_loja: channel::Sender<crate::loja::RespostaLoja>,
     respostas: channel::Sender<Resposta>,
     respostas_bt: channel::Sender<crate::bt::RespostaBt>,
@@ -68,6 +75,9 @@ struct App {
     apps_lidos: Option<std::time::SystemTime>,
     /// Assinatura das bibliotecas Steam já lida (relê os jogos quando muda).
     jogos_lidos: Option<Vec<Option<std::time::SystemTime>>>,
+    biblioteca_chegando: Option<std::sync::mpsc::Receiver<crate::steam::Biblioteca>>,
+    /// Jogo sendo aberto pela Steam escondida (nome, desde): aviso na tela até a janela do jogo aparecer.
+    abrindo_jogo: Option<(String, std::time::Instant)>,
     /// Os APKs do cartão já foram conferidos neste boot (instala sozinho uma vez, em segundo plano).
     apks_conferidos: bool,
     tela: Tela,
@@ -143,6 +153,21 @@ impl App {
             self.sujo = true;
             return;
         }
+        // HOME nas telas das Configurações e na loja: fecha a tela e volta ao Início (saída garantida)
+        if e == Entrada::Home
+            && (self.wifi_cfg.is_some()
+                || self.bt.is_some()
+                || self.loja.is_some()
+                || self.login.is_some())
+        {
+            self.wifi_cfg = None;
+            self.bt = None;
+            self.loja = None;
+            self.executar_login(vec![crate::login_steam::PedidoLogin::Cancelar]);
+            self.estado.entrada(Entrada::Home);
+            self.sujo = true;
+            return;
+        }
         if let Some(w) = self.wifi_cfg.as_mut() {
             let pedidos = w.entrada(e);
             self.executar(pedidos);
@@ -161,12 +186,23 @@ impl App {
             self.sujo = true;
             return;
         }
+        if let Some(l) = self.login.as_mut() {
+            let pedidos = l.entrada(e);
+            self.executar_login(pedidos);
+            self.sujo = true;
+            return;
+        }
         if let Some(a) = self.estado.entrada(e) {
             match a {
                 crate::estado::Acao::AbrirWifi => {
                     let (p, pedidos) = Primeiro::config_wifi();
                     self.wifi_cfg = Some(p);
                     self.executar(pedidos);
+                }
+                crate::estado::Acao::LoginSteam => {
+                    let (l, pedidos) = crate::login_steam::LoginSteam::abrir();
+                    self.login = Some(l);
+                    self.executar_login(pedidos);
                 }
                 crate::estado::Acao::AbrirLoja => {
                     let instalados = self.estado.apps.iter().map(|(_, id)| id.clone()).collect();
@@ -180,7 +216,20 @@ impl App {
                     self.bt = Some(b);
                     self.executar_bt(pedidos);
                 }
-                crate::estado::Acao::AbrirSteam | crate::estado::Acao::Jogar(_) => {
+                crate::estado::Acao::Jogar(id) => {
+                    // a Steam sobe escondida: a interface fica na frente com o aviso até o compositor
+                    // mostrar a janela do jogo (a janela daqui perde o foco e fica preta sozinha)
+                    sistema::executar(&a);
+                    let nome = self
+                        .estado
+                        .jogos
+                        .iter()
+                        .find(|j| j.appid == id)
+                        .map(|j| j.nome.clone())
+                        .unwrap_or_else(|| "o jogo".into());
+                    self.abrindo_jogo = Some((nome, std::time::Instant::now()));
+                }
+                crate::estado::Acao::AbrirSteam | crate::estado::Acao::InstalarJogo(_) => {
                     sistema::executar(&a);
                     self.ir_para_tras("steam");
                 }
@@ -220,8 +269,10 @@ impl App {
         let (Some(desde), Some(de)) = (self.atras_desde, self.atras_de) else {
             return;
         };
-        if desde.elapsed() < Duration::from_secs(20) {
-            return; // dá tempo de o app subir
+        // dá tempo de a unidade aparecer (o systemd-run roda em segundo plano); depois disso, se ela já
+        // terminou, volta logo (antes eram 20 s de tela preta quando o app caía na hora)
+        if desde.elapsed() < Duration::from_secs(4) {
+            return;
         }
         // a Steam é uma unidade só; os apps Android nativos, uma por app (rhos-apk-<id>)
         let unidade = if de == "steam" {
@@ -241,6 +292,12 @@ impl App {
             .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
             .unwrap_or(true);
         if !ativo {
+            if de != "steam" {
+                if let Some(m) = sistema::motivo_do_app_que_fechou() {
+                    eprintln!("rhos-ui: {m}");
+                    sistema::avisar(m);
+                }
+            }
             self.voltar_a_frente(&format!("{unidade} terminou"));
         }
     }
@@ -318,6 +375,88 @@ impl App {
         self.sujo = true;
     }
 
+    /// Pedidos da tela de login da Steam: o rhos-steam login-qr fica rodando até o celular aprovar; uma
+    /// thread lê as linhas dele ("QR <url>", "OK conta=...") e manda para a janela.
+    fn executar_login(&mut self, pedidos: Vec<crate::login_steam::PedidoLogin>) {
+        use crate::login_steam::{ler_linha, PedidoLogin, RespostaLogin};
+        for p in pedidos {
+            eprintln!("rhos-ui: login steam: {p:?}");
+            match p {
+                PedidoLogin::Iniciar => {
+                    if let Some(mut c) = self.login_filho.take() {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                    }
+                    let tx = self.respostas_login.clone();
+                    match std::process::Command::new("rhos-steam")
+                        .arg("login-qr")
+                        .stdout(std::process::Stdio::piped())
+                        .stderr(std::process::Stdio::piped())
+                        .spawn()
+                    {
+                        Ok(mut c) => {
+                            let saida = c.stdout.take();
+                            let erros = c.stderr.take();
+                            std::thread::spawn(move || {
+                                use std::io::BufRead;
+                                let mut ok = false;
+                                if let Some(s) = saida {
+                                    for l in
+                                        std::io::BufReader::new(s).lines().map_while(Result::ok)
+                                    {
+                                        if let Some(r) = ler_linha(&l) {
+                                            ok |= matches!(r, RespostaLogin::Ok(_));
+                                            let _ = tx.send(r);
+                                        }
+                                    }
+                                }
+                                if !ok {
+                                    let erro: Vec<String> = erros
+                                        .map(|e| {
+                                            std::io::BufReader::new(e)
+                                                .lines()
+                                                .map_while(Result::ok)
+                                                .collect()
+                                        })
+                                        .unwrap_or_default();
+                                    let motivo = crate::login_steam::motivo_do_erro(&erro);
+                                    let _ = tx.send(RespostaLogin::Erro(motivo));
+                                }
+                            });
+                            self.login_filho = Some(c);
+                        }
+                        Err(e) => {
+                            let _ = tx.send(RespostaLogin::Erro(format!("rhos-steam: {e}")));
+                        }
+                    }
+                }
+                PedidoLogin::Cancelar => {
+                    if let Some(mut c) = self.login_filho.take() {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                    }
+                    self.login = None;
+                }
+                PedidoLogin::Concluir => {
+                    if let Some(mut c) = self.login_filho.take() {
+                        let _ = c.wait();
+                    }
+                    self.login = None;
+                    self.biblioteca_rede = None; // traz a biblioteca agora
+                    self.jogos_lidos = None;
+                }
+            }
+        }
+        self.sujo = true;
+    }
+
+    fn resposta_login(&mut self, r: crate::login_steam::RespostaLogin) {
+        if let Some(l) = self.login.as_mut() {
+            let pedidos = l.resposta(r);
+            self.executar_login(pedidos);
+        }
+    }
+
     fn resposta_loja(&mut self, r: crate::loja::RespostaLoja) {
         if let Some(l) = self.loja.as_mut() {
             let pedidos = l.resposta(r);
@@ -385,7 +524,30 @@ impl App {
                 .bt
                 .as_ref()
                 .is_some_and(|b| b.procurando || b.ocupado.is_some())
-            || self.loja.as_ref().is_some_and(|l| l.ocupado.is_some());
+            || self.loja.as_ref().is_some_and(|l| l.ocupado.is_some())
+            || self.login.is_some();
+        // biblioteca da conta (rhos-steam): ao ligar, depois do login e a cada 6 h, se houver sessão
+        let vencida = self
+            .biblioteca_rede
+            .is_none_or(|t| t.elapsed() > Duration::from_secs(6 * 3600));
+        if vencida
+            && self.primeiro.is_none()
+            && crate::steam::arquivo_sessao().is_file()
+            && !self
+                .biblioteca_rede_rodando
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            self.biblioteca_rede = Some(std::time::Instant::now());
+            let rodando = self.biblioteca_rede_rodando.clone();
+            rodando.store(true, std::sync::atomic::Ordering::Relaxed);
+            std::thread::spawn(move || {
+                match sistema::steam_atualizar_biblioteca() {
+                    Ok(n) => eprintln!("rhos-ui: biblioteca da Steam: {n} jogos"),
+                    Err(e) => eprintln!("rhos-ui: biblioteca da Steam: {e}"),
+                }
+                rodando.store(false, std::sync::atomic::Ordering::Relaxed);
+            });
+        }
         if animando {
             self.sujo = true;
         }
@@ -400,12 +562,41 @@ impl App {
             self.sujo = true;
         }
         // jogos Steam: só relê os manifestos quando a data das pastas muda (um stat por biblioteca)
+        if let Some((nome, desde)) = &self.abrindo_jogo {
+            if !self.ativa {
+                eprintln!("rhos-ui: {nome} na frente");
+                self.abrindo_jogo = None;
+            } else if desde.elapsed() > Duration::from_secs(180) {
+                sistema::avisar(format!(
+                    "{nome} não abriu em 3 minutos: veja em Abrir a Steam"
+                ));
+                self.abrindo_jogo = None;
+            } else {
+                sistema::avisar(format!(
+                    "Abrindo {nome}... a Steam sobe escondida ({} s)",
+                    desde.elapsed().as_secs()
+                ));
+                self.sujo = true;
+            }
+        }
+        // (numa thread: o appinfo.vdf da Steam pode ter mais de 100 MB)
+        if let Some(rx) = &self.biblioteca_chegando {
+            if let Ok(b) = rx.try_recv() {
+                self.estado.jogos = b.jogos;
+                self.estado.conta_steam = b.conta;
+                self.biblioteca_chegando = None;
+                self.sujo = true;
+            }
+        }
         let raiz = crate::steam::raiz();
         let a = Some(crate::steam::assinatura(&raiz));
-        if a != self.jogos_lidos {
+        if a != self.jogos_lidos && self.biblioteca_chegando.is_none() {
             self.jogos_lidos = a;
-            self.estado.jogos = crate::steam::jogos(&raiz);
-            self.sujo = true;
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::steam::biblioteca(&raiz));
+            });
+            self.biblioteca_chegando = Some(rx);
         }
         if !self.apks_conferidos && self.primeiro.is_none() {
             self.apks_conferidos = true;
@@ -463,6 +654,8 @@ impl App {
             self.tela.desenhar_bt(b, &st);
         } else if let Some(l) = &self.loja {
             self.tela.desenhar_loja(l, &st);
+        } else if let Some(l) = &self.login {
+            self.tela.desenhar_login_steam(l, &st);
         } else {
             self.tela.desenhar(&mut self.estado, &st);
         }
@@ -561,6 +754,14 @@ pub fn rodar() -> Result<(), String> {
     let (respostas, recebe_resp) = channel::channel::<Resposta>();
     let (respostas_bt, recebe_bt) = channel::channel::<crate::bt::RespostaBt>();
     let (respostas_loja, recebe_loja) = channel::channel::<crate::loja::RespostaLoja>();
+    let (respostas_login, recebe_login) = channel::channel::<crate::login_steam::RespostaLogin>();
+    laco.handle()
+        .insert_source(recebe_login, |ev, _, app: &mut App| {
+            if let channel::Event::Msg(r) = ev {
+                app.resposta_login(r);
+            }
+        })
+        .map_err(|e| e.to_string())?;
     laco.handle()
         .insert_source(recebe_loja, |ev, _, app: &mut App| {
             if let channel::Event::Msg(r) = ev {
@@ -631,10 +832,17 @@ pub fn rodar() -> Result<(), String> {
         bt: None,
         loja: None,
         respostas_loja,
+        login: None,
+        login_filho: None,
+        respostas_login,
+        biblioteca_rede: None,
+        biblioteca_rede_rodando: Default::default(),
         respostas,
         respostas_bt,
         apps_lidos: None,
         jogos_lidos: None,
+        biblioteca_chegando: None,
+        abrindo_jogo: None,
         apks_conferidos: false,
         tela: Tela::nova()?,
         ultima_hora: String::new(),

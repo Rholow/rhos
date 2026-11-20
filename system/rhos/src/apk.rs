@@ -136,12 +136,16 @@ fn gravar_cache(apps: &[(String, String)]) {
 }
 
 /// Linha de comando do bubblewrap que roda o APK na caixa do ATL.
+/// XDG_RUNTIME_DIR dentro da caixa do ATL.
+pub const RUNTIME_CAIXA: &str = "/run/user/1000";
+
 pub fn comando_bwrap(
     atl: &Path,
     apk: &Path,
     dados: &Path,
     runtime: &str,
     wayland: &str,
+    cache_art: &Path,
 ) -> Vec<String> {
     let s = |x: &str| x.to_string();
     let p = |x: &Path| x.display().to_string();
@@ -156,17 +160,17 @@ pub fn comando_bwrap(
         s("/dev/dri"),
         s("--proc"),
         s("/proc"),
-        s("--ro-bind-try"),
-        s("/sys/dev/char"),
-        s("/sys/dev/char"),
-        s("--ro-bind-try"),
-        s("/sys/devices"),
-        s("/sys/devices"),
+        // /sys inteiro, só leitura: a Mesa (libdrm) acha a GPU por /sys/dev/char -> /sys/devices/...
+        s("--ro-bind"),
+        s("/sys"),
+        s("/sys"),
         s("--tmpfs"),
         s("/tmp"),
+        // a sessão do usuário (Wayland, PipeWire) sempre no mesmo lugar dentro da caixa: o ponto de montagem
+        // já existe nela (preparar-caixa), seja qual for o XDG_RUNTIME_DIR de fora
         s("--bind"),
         s(runtime),
-        s(runtime),
+        s(RUNTIME_CAIXA),
         s("--ro-bind-try"),
         s("/etc/resolv.conf"),
         s("/etc/resolv.conf"),
@@ -179,21 +183,38 @@ pub fn comando_bwrap(
         s("--bind"),
         p(dados),
         s("/home/app"),
+        // cache do ART (a base do Android compilada na 1ª abertura, ~1 min no Switch) dividido entre os apps
+        s("--bind"),
+        p(cache_art),
+        s("/home/app/.cache/art"),
         s("--ro-bind"),
-        p(apk),
-        s("/app.apk"),
+        // a pasta dos APKs em /data/app, como no Android: com um caminho curto (/app.apk, 8 letras) o ATL
+        // caía num std::out_of_range ao comparar o fim do caminho (teste no PC, 20/11/2026)
+        p(apk.parent().unwrap_or(Path::new("/"))),
+        s("/data/app"),
         s("--setenv"),
         s("HOME"),
         s("/home/app"),
         s("--setenv"),
         s("XDG_RUNTIME_DIR"),
-        s(runtime),
+        s(RUNTIME_CAIXA),
         s("--setenv"),
         s("WAYLAND_DISPLAY"),
         s(wayland),
         s("--setenv"),
         s("GDK_BACKEND"),
         s("wayland"),
+        // dados do app para o ATL (sem isto ele tenta criar ~/.local/share/... sem os pais e desiste)
+        // console: app em tela cheia e sem barra de janela (opções do próprio ATL)
+        s("--setenv"),
+        s("ATL_FORCE_FULLSCREEN"),
+        s("1"),
+        s("--setenv"),
+        s("ATL_DISABLE_WINDOW_DECORATIONS"),
+        s("1"),
+        s("--setenv"),
+        s("ANDROID_APP_DATA_DIR"),
+        s("/home/app/android"),
         s("--unshare-pid"),
         s("--unshare-ipc"),
         s("--die-with-parent"),
@@ -203,8 +224,93 @@ pub fn comando_bwrap(
         s("1280"),
         s("-h"),
         s("720"),
-        s("/app.apk"),
+        format!(
+            "/data/app/{}",
+            apk.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ),
     ]
+}
+
+/// Pontos de montagem que o bwrap cria dentro da caixa: (destino, é arquivo). Saem do próprio
+/// `comando_bwrap`, então a lista nunca se desencontra dele.
+pub fn pontos_de_montagem() -> Vec<(String, bool)> {
+    let a = comando_bwrap(
+        Path::new("/caixa"),
+        Path::new("/apks/app.apk"),
+        Path::new("/dados"),
+        "/run/user/1000",
+        "wayland-0",
+        Path::new("/cache-art"),
+    );
+    let mut v: Vec<(String, bool)> = vec![];
+    let mut i = 0;
+    while i < a.len() {
+        let (destino, pula) = match a[i].as_str() {
+            "--ro-bind" | "--bind" | "--dev-bind" | "--ro-bind-try" | "--bind-try"
+            | "--dev-bind-try" => (a.get(i + 2).cloned(), 3),
+            "--dev" | "--proc" | "--tmpfs" => (a.get(i + 1).cloned(), 2),
+            "--setenv" => (None, 3),
+            _ => (None, 1),
+        };
+        if let Some(d) = destino.filter(|d| d != "/") {
+            // arquivos ligados um a um: o APK e os de /etc (resolv.conf, localtime)
+            let arquivo = d.ends_with(".apk") || d.starts_with("/etc/");
+            if !v.iter().any(|(x, _)| *x == d) {
+                v.push((d, arquivo));
+            }
+        }
+        i += pula;
+    }
+    v
+}
+
+/// rhos apk preparar-caixa <raiz>: cria na caixa do ATL os pontos de montagem do bwrap. No aparelho a caixa
+/// é só leitura (ostree): sem isto o bwrap não consegue criar /sys/dev/char e o app nem abre (1º teste da
+/// v8: "Can't mkdir parents for /sys/dev/char: Read-only file system"). Roda no build da imagem.
+pub fn preparar_caixa(raiz: &Path) -> Result<usize, String> {
+    if !raiz.join("usr/bin/android-translation-layer").exists() {
+        return Err(format!("{} não é a caixa do ATL", raiz.display()));
+    }
+    let pontos = pontos_de_montagem();
+    for (d, arquivo) in &pontos {
+        let p = raiz.join(d.trim_start_matches('/'));
+        // link (ex.: /etc/localtime do Alpine) no lugar do ponto: o bind seguiria o link para fora
+        if p.symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink())
+        {
+            fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        if *arquivo {
+            if let Some(pai) = p.parent() {
+                fs::create_dir_all(pai).map_err(|e| format!("{}: {e}", pai.display()))?;
+            }
+            if !p.exists() {
+                fs::write(&p, b"").map_err(|e| format!("{}: {e}", p.display()))?;
+            }
+        } else {
+            fs::create_dir_all(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+    }
+    // o usuário do console (uid 1000) dentro da caixa: sem ele o ART cai no getpwuid ao iniciar o System
+    for (arq, linha) in [
+        ("etc/passwd", "app:x:1000:1000:app:/home/app:/bin/sh"),
+        ("etc/group", "app:x:1000:"),
+    ] {
+        let p = raiz.join(arq);
+        let atual = fs::read_to_string(&p).unwrap_or_default();
+        if !atual.lines().any(|l| l.split(':').nth(2) == Some("1000")) {
+            let mut novo = atual;
+            if !novo.is_empty() && !novo.ends_with('\n') {
+                novo.push('\n');
+            }
+            novo.push_str(linha);
+            novo.push('\n');
+            fs::write(&p, novo).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+    }
+    Ok(pontos.len())
 }
 
 fn abrir(id: &str) -> Result<(), String> {
@@ -221,10 +327,12 @@ fn abrir(id: &str) -> Result<(), String> {
         return Err(format!("o ATL não está na imagem ({})", atl.display()));
     }
     let dados = pasta_dados(id);
-    fs::create_dir_all(&dados).map_err(|e| e.to_string())?;
+    fs::create_dir_all(dados.join("android")).map_err(|e| e.to_string())?;
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/1000".into());
     let wayland = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
-    let args = comando_bwrap(&atl, &apk, &dados, &runtime, &wayland);
+    let cache_art = casa().join(".cache/rhos/art");
+    fs::create_dir_all(&cache_art).map_err(|e| e.to_string())?;
+    let args = comando_bwrap(&atl, &apk, &dados, &runtime, &wayland, &cache_art);
     let bwrap = std::env::var("RHOS_BWRAP").unwrap_or_else(|_| "bwrap".into());
     eprintln!("rhos-apk: abrindo {id}");
     let e = Command::new(bwrap).args(&args).exec();
@@ -275,6 +383,9 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         ["abrir", id] => abrir(id),
+        ["preparar-caixa", raiz] => preparar_caixa(Path::new(raiz)).map(|n| {
+            println!("rhos-apk: caixa pronta ({n} pontos de montagem)");
+        }),
         ["remover", id] => {
             if id_de(&format!("{id}.apk")).as_deref() != Some(*id) {
                 return Err(format!("id inválido: {id}"));
@@ -285,7 +396,56 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
             gravar_cache(&listar());
             Ok(())
         }
-        _ => Err("uso: rhos apk instalar <arquivo.apk> [nome] | instalar-novos | listar | abrir <id> | remover <id>".into()),
+        _ => Err("uso: rhos apk instalar <arquivo.apk> [nome] | instalar-novos | listar | abrir <id> | remover <id> | preparar-caixa <raiz>".into()),
+    }
+}
+
+#[cfg(test)]
+mod testes_caixa {
+    use super::*;
+
+    #[test]
+    fn caixa_tem_todos_os_pontos_de_montagem() {
+        let d = std::env::temp_dir().join(format!("rhos-caixa-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        assert!(preparar_caixa(&d).is_err(), "pasta sem o ATL não é caixa");
+        fs::create_dir_all(d.join("usr/bin")).unwrap();
+        fs::write(d.join("usr/bin/android-translation-layer"), b"").unwrap();
+        fs::create_dir_all(d.join("etc")).unwrap();
+        std::os::unix::fs::symlink("/usr/share/zoneinfo/UTC", d.join("etc/localtime")).unwrap();
+        let n = preparar_caixa(&d).unwrap();
+        let pontos = pontos_de_montagem();
+        assert_eq!(n, pontos.len());
+        for alvo in [
+            "/sys",
+            "/dev",
+            "/proc",
+            "/tmp",
+            "/run/user/1000",
+            "/home/app",
+            "/data/app",
+            "/etc/resolv.conf",
+        ] {
+            assert!(pontos.iter().any(|(p, _)| p == alvo), "{alvo} na lista");
+        }
+        for (p, arquivo) in &pontos {
+            let m = fs::symlink_metadata(d.join(p.trim_start_matches('/'))).unwrap();
+            assert_eq!(m.is_file(), *arquivo, "{p}");
+            assert!(!m.file_type().is_symlink(), "{p}");
+        }
+        assert!(fs::read_to_string(d.join("etc/passwd"))
+            .unwrap()
+            .contains(":1000:1000:"));
+        assert!(preparar_caixa(&d).is_ok(), "rodar de novo não quebra");
+        assert_eq!(
+            fs::read_to_string(d.join("etc/passwd"))
+                .unwrap()
+                .matches(":1000:")
+                .count(),
+            1,
+            "não repete o usuário"
+        );
+        fs::remove_dir_all(&d).unwrap();
     }
 }
 
@@ -337,12 +497,15 @@ mod testes {
             Path::new("/d/x"),
             "/run/user/1000",
             "wayland-0",
+            Path::new("/c/art"),
         )
         .join(" ");
+        assert!(c.contains("--bind /c/art /home/app/.cache/art"));
+        assert!(c.contains("ATL_FORCE_FULLSCREEN 1"));
         assert!(c.starts_with("--ro-bind /usr/lib/rhos/atl /"));
-        assert!(c.contains("--bind /d/x /home/app") && c.contains("--ro-bind /a/x.apk /app.apk"));
+        assert!(c.contains("--bind /d/x /home/app") && c.contains("--ro-bind /a /data/app"));
         assert!(c.contains("--unshare-pid") && c.contains("--die-with-parent"));
-        assert!(c.ends_with("android-translation-layer -w 1280 -h 720 /app.apk"));
+        assert!(c.ends_with("android-translation-layer -w 1280 -h 720 /data/app/x.apk"));
         assert!(
             !c.contains("/var/home"),
             "a casa do usuário não entra na caixa"

@@ -101,3 +101,8 @@ tempo até a biblioteca, estabilidade do login.
 2. clippy limpo, build aarch64 com 0 LSE sem guarda (`tools/build-a57/verificar-lse.sh`);
 3. a imagem troca o script pelo binário numa branch; o script antigo continua no repositório;
 4. confirmado no aparelho (coleta), o script sai.
+
+### Build mais rápido (pedido do dono, 20/11/2026)
+- `image/sd.sh`: o deploy do ostree no raiz.ext4 roda emulado (qemu, ~20 min na v8). O deploy só copia e confere
+  arquivos, então pode rodar nativo no x86: ostree do host ou uma ferramenta própria em Rust (xtask) que extrai as
+  camadas e monta o ostree. Meta: 2 a 3 minutos.

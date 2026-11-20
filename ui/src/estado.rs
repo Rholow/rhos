@@ -47,6 +47,10 @@ pub enum Acao {
     AbrirSteam,
     /// Joga um jogo da biblioteca nativa (steam://rungameid/<appid>, a Steam como motor escondido).
     Jogar(u32),
+    /// Jogo da conta que não está no console: a Steam abre a instalação (steam://install/<appid>).
+    InstalarJogo(u32),
+    /// Entrar na Steam pelo QR na própria interface (rhos-steam login-qr).
+    LoginSteam,
     /// Abre um app Android NATIVO (ATL, sem Android por baixo) pelo id do rhos apk.
     AbrirApp(String),
     /// Muda para uma aba (atalhos do Início).
@@ -187,6 +191,8 @@ pub struct Estado {
     pub apps: Vec<AppAndroid>,
     /// Jogos Steam instalados (lidos dos manifestos da Steam), mostrados com capa na aba Steam.
     pub jogos: Vec<crate::steam::Jogo>,
+    /// Quem entrou na Steam (None = ninguém ainda: a aba mostra "Entrar na Steam").
+    pub conta_steam: Option<String>,
     /// Faixas das abas na barra (preenchidas pelo desenho, usadas pelo toque).
     pub faixas_abas: Faixas,
 }
@@ -224,22 +230,41 @@ impl Estado {
     pub fn cartoes(&self) -> Vec<Cartao> {
         let mut v = cartoes(self.aba);
         if self.aba == ABA_STEAM {
-            if self.jogos.is_empty() {
-                v.push(Cartao {
-                    titulo: "Nenhum jogo instalado".into(),
-                    detalhe: "instale pela Steam: aparecem aqui".into(),
+            match &self.conta_steam {
+                None => v.insert(
+                    0,
+                    Cartao {
+                        titulo: "Entrar na Steam".into(),
+                        detalhe: "QR code aqui na tela; seus jogos aparecem com capa".into(),
+                        acao: Some(Acao::LoginSteam),
+                        capa: None,
+                    },
+                ),
+                Some(c) if self.jogos.is_empty() => v.push(Cartao {
+                    titulo: format!("Olá, {c}"),
+                    detalhe: "trazendo sua biblioteca (precisa de internet)".into(),
                     acao: None,
                     capa: None,
-                });
+                }),
+                Some(_) => {}
             }
             v.extend(self.jogos.iter().map(|j| Cartao {
                 titulo: j.nome.clone(),
-                detalhe: if j.tamanho > 0 {
-                    format!("{:.1} GB", j.tamanho as f64 / 1_073_741_824.0)
+                detalhe: if !j.instalado {
+                    "na sua conta: A para instalar".into()
+                } else if j.tamanho > 0 {
+                    format!(
+                        "{:.1} GB · A para jogar",
+                        j.tamanho as f64 / 1_073_741_824.0
+                    )
                 } else {
-                    "instalado".into()
+                    "A para jogar".into()
                 },
-                acao: Some(Acao::Jogar(j.appid)),
+                acao: Some(if j.instalado {
+                    Acao::Jogar(j.appid)
+                } else {
+                    Acao::InstalarJogo(j.appid)
+                }),
                 capa: j.capa.clone(),
             }));
         }

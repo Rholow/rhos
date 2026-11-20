@@ -8,10 +8,12 @@
 // chunks_exact(4) com tamanho constante: mais claro que as_chunks para pixels e vale no Rust 1.85
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod appinfo;
 mod bt;
 mod capas;
 mod estado;
 mod janela;
+mod login_steam;
 mod loja;
 mod pad;
 mod primeiro;

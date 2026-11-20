@@ -606,12 +606,12 @@ impl Tela {
                 let pronto = !l.texto.trim().is_empty() && l.ocupado.is_none();
                 self.teclado_na_tela(&l.teclado, false, "limpar", "Buscar", pronto);
                 self.rodape_loja(l, 248);
-                self.dicas_lista(&[
-                    ("A", "Tecla"),
-                    ("X", "Apagar"),
-                    ("B", "Sair"),
-                    ("+", "Buscar"),
-                ]);
+                let b = if l.resultados.is_empty() {
+                    "Sair"
+                } else {
+                    "Resultados"
+                };
+                self.dicas_lista(&[("A", "Tecla"), ("X", "Apagar"), ("B", b), ("+", "Buscar")]);
             }
             FaseLoja::Resultados => {
                 self.texto(190, 96, 32, TEXTO, 255, &format!("\"{}\"", l.buscado));
@@ -664,12 +664,82 @@ impl Tela {
                     Some(it) if l.instalado(&it.id) => "Abrir",
                     _ => "Instalar",
                 };
-                self.dicas_lista(&[
-                    ("A", a),
-                    ("Y", "Buscar"),
-                    ("X", "Atualizar"),
-                    ("B", "Voltar"),
-                ]);
+                self.dicas_lista(&[("A", a), ("Y", "Buscar"), ("X", "Atualizar"), ("B", "Sair")]);
+            }
+        }
+    }
+
+    /// Entrar na Steam: o QR do rhos-steam desenhado aqui, com as instruções ao lado.
+    pub fn desenhar_login_steam(&mut self, l: &crate::login_steam::LoginSteam, st: &Status) {
+        use crate::login_steam::{modulos_qr, FaseLogin};
+        self.limpar();
+        self.relogio(st);
+        self.texto(190, 96, 32, TEXTO, 255, "Entrar na Steam");
+        match &l.fase {
+            FaseLogin::Conectando => {
+                self.girando(LARGURA as f32 / 2.0, 340.0, 22.0, crate::sistema::quadro());
+                self.texto_centro(0, 390, LARGURA, 22, APAGADO, "Falando com a Steam...");
+                self.dicas_lista(&[("B", "Voltar")]);
+            }
+            FaseLogin::Qr(url) => {
+                // QR em fundo branco (com a margem de 4 módulos que os leitores pedem)
+                if let Some((lado, m)) = modulos_qr(url) {
+                    let total = 360.0;
+                    let px = (total / (lado as f32 + 8.0)).floor();
+                    let tam = px * (lado as f32 + 8.0);
+                    let (x0, y0) = (190.0, 160.0);
+                    self.preencher(x0, y0, tam, tam, 12.0, 0xFFFFFF, 255);
+                    for (i, escuro) in m.iter().enumerate() {
+                        if *escuro {
+                            let (cx, cy) = ((i % lado) as f32, (i / lado) as f32);
+                            self.preencher(
+                                x0 + (cx + 4.0) * px,
+                                y0 + (cy + 4.0) * px,
+                                px,
+                                px,
+                                0.0,
+                                0x000000,
+                                255,
+                            );
+                        }
+                    }
+                }
+                let passos = [
+                    "1. Abra o app Steam no celular",
+                    "2. Toque no escudo (Steam Guard)",
+                    "3. Escolha \"Escanear um QR code\"",
+                    "4. Aponte para este código e aprove",
+                ];
+                for (i, p) in passos.iter().enumerate() {
+                    self.texto(600, 190 + i as i32 * 52, 24, TEXTO, 255, p);
+                }
+                self.texto(
+                    600,
+                    420,
+                    18,
+                    APAGADO,
+                    255,
+                    "Sua senha nunca passa pelo RhOS.",
+                );
+                self.texto(600, 448, 18, APAGADO, 255, "O código se renova sozinho.");
+                self.dicas_lista(&[("B", "Voltar")]);
+            }
+            FaseLogin::Pronto(c) => {
+                self.texto_centro(0, 330, LARGURA, 30, BOM, &format!("Pronto, {c}!"));
+                self.texto_centro(
+                    0,
+                    380,
+                    LARGURA,
+                    20,
+                    APAGADO,
+                    "Trazendo sua biblioteca para a aba Steam...",
+                );
+                self.dicas_lista(&[("A", "Continuar")]);
+            }
+            FaseLogin::Erro(m) => {
+                self.texto_centro(0, 330, LARGURA, 26, RUIM, "Não deu para entrar");
+                self.texto_centro(0, 380, LARGURA, 20, APAGADO, m);
+                self.dicas_lista(&[("A", "Tentar de novo"), ("B", "Voltar")]);
             }
         }
     }
@@ -804,5 +874,29 @@ mod testes {
         t.desenhar_loja(&l, &st); // instalando
         l.resposta(RespostaLoja::Instalado(Err("sem internet".into())));
         t.desenhar_loja(&l, &st);
+    }
+
+    #[test]
+    fn desenha_o_login_da_steam() {
+        use crate::login_steam::{FaseLogin, LoginSteam};
+        let Ok(mut t) = Tela::nova() else { return };
+        let st = Status {
+            hora: "12:34".into(),
+            bateria: None,
+            aviso: None,
+        };
+        let mut l = LoginSteam {
+            fase: FaseLogin::Conectando,
+        };
+        t.desenhar_login_steam(&l, &st);
+        l.fase = FaseLogin::Erro("a Steam não respondeu (confira a internet)".into());
+        t.desenhar_login_steam(&l, &st);
+        l.fase = FaseLogin::Pronto("rho".into());
+        t.desenhar_login_steam(&l, &st);
+        l.fase = FaseLogin::Qr("https://s.team/q/1/2861597823736587312".into());
+        t.desenhar_login_steam(&l, &st);
+        if let Some(png) = std::env::var_os("RHOS_TESTE_PNG") {
+            t.pix.save_png(png).unwrap();
+        }
     }
 }
