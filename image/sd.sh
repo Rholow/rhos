@@ -32,8 +32,11 @@ IMG="$OUT/raiz.ext4"
 truncate -s "$TAMANHO" "$IMG"
 mkfs.ext4 -q -L RHOS-RAIZ -O ^metadata_csum_seed,^orphan_file,^large_dir -E lazy_itable_init=0,lazy_journal_init=0 "$IMG"
 MNT="$(mktemp -d)"
-trap 'umount -R "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
-mount -o loop "$IMG" "$MNT"
+# loop explícito: o "mount -o loop" solta o loop de forma assíncrona e ele ainda gravava no arquivo DEPOIS
+# do e2fsck e do sha256 (visto na 1ª gravação: o .sha256 não batia com o arquivo, gravado 0,24 s depois)
+LOOP="$(losetup --find --show "$IMG")"
+trap 'umount -R "$MNT" 2>/dev/null || true; losetup -d "$LOOP" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
+mount "$LOOP" "$MNT"
 # Implantação feita direto com o ostree (o que o "bootc install to-filesystem" faz por dentro): o bootc
 # entra no namespace de montagem do PID 1 (setns), o que falha sob o WSL/qemu (EINVAL). O resultado é a
 # mesma implantação ostree de imagem de contêiner, que o "bootc upgrade" reconhece no aparelho.
@@ -79,7 +82,13 @@ grep -qF '${rhos_bootargs}' "$MNT/boot/loader/syslinux.cfg" || die "syslinux.cfg
 [ -s "$MNT$LINUX" ] && [ -s "$MNT$INITRD" ] || die "kernel/initramfs do syslinux.cfg não existem"
 
 sync; umount -R "$MNT"
+blockdev --flushbufs "$LOOP"; losetup -d "$LOOP"
+for _ in $(seq 1 50); do losetup -j "$IMG" | grep -q . || break; sleep 0.2; done
+losetup -j "$IMG" | grep -q . && die "o loop de $IMG não soltou"
+sync
 e2fsck -fy "$IMG" >/dev/null || true
 e2fsck -fn "$IMG" >/dev/null || die "ext4 com erro depois da instalação"
+antes="$(stat -c %Y.%y "$IMG")"
 ( cd "$OUT" && sha256sum raiz.ext4 > raiz.ext4.sha256 )
+[ "$(stat -c %Y.%y "$IMG")" = "$antes" ] || die "raiz.ext4 mudou durante o sha256"
 echo "sd: pronto em $OUT ($(du -h --apparent-size "$IMG" | cut -f1) de ext4, $(du -sh "$OUT/fat" | cut -f1) de FAT)"
