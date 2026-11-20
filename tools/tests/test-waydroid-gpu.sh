@@ -2,7 +2,7 @@
 # Testa android/waydroid/rhos-waydroid-gpu com /sys e /dev simulados.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-G="$ROOT/android/waydroid/rhos-waydroid-gpu"
+G="${RHOS_BIN_WAYDROID_GPU:-$ROOT/android/waydroid/rhos-waydroid-gpu}"  # RHOS_BIN_WAYDROID_GPU: outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_WAYDROID="$T/wd" RHOS_WAYDROID_CMD="$T/waydroid"
 printf '#!/bin/sh

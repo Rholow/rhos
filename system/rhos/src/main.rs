@@ -3,6 +3,7 @@
 //!   rhos plataforma [--stdout]    (= rhos-plataforma)       detecta trilha, Vulkan e ntsync no boot
 //!   rhos io <disco>               (= rhos-io-escalonador)   escalonador de E/S do microSD
 //!   rhos memoria apply|status     (= rhos-memory)           zram/zswap, swapfile, THP, MGLRU, OOM
+//!   rhos android-gpu [...]        (= rhos-waydroid-gpu)     GPU do Android (Waydroid) e modo console
 //!   rhos power ...                (= rhos-power)            perfis de energia e OC seguro (ADR 0003)
 //!   rhos preparar                                           baixa Steam, Proton e Android na 1ª vez com rede
 //!   rhos wifi-cartao                                        importa rhos/wifi.conf da FAT para o NetworkManager
@@ -10,6 +11,7 @@
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
 
+mod android;
 mod io;
 mod memoria;
 mod plataforma;
@@ -28,6 +30,7 @@ fn main() -> ExitCode {
         "rhos-io-escalonador" => "io".to_string(),
         "rhos-memory" => "memoria".to_string(),
         "rhos-power" => "power".to_string(),
+        "rhos-waydroid-gpu" => "android-gpu".to_string(),
         _ if args.len() > 1 => args.remove(1),
         _ => String::new(),
     };
@@ -39,8 +42,9 @@ fn main() -> ExitCode {
         "wifi-cartao" => wifi::rodar(&resto),
         "preparar" => preparar::rodar(&resto),
         "power" => power::rodar(&resto),
+        "android-gpu" => android::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos wifi-cartao | rhos preparar");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos wifi-cartao | rhos preparar");
             return ExitCode::from(2);
         }
     };
