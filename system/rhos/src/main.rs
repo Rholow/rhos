@@ -24,6 +24,7 @@
 
 mod apk;
 mod apks;
+mod caixa;
 mod coleta;
 mod io;
 mod memoria;

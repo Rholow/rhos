@@ -333,10 +333,19 @@ fn abrir(id: &str) -> Result<(), String> {
     let cache_art = casa().join(".cache/rhos/art");
     fs::create_dir_all(&cache_art).map_err(|e| e.to_string())?;
     let args = comando_bwrap(&atl, &apk, &dados, &runtime, &wayland, &cache_art);
-    let bwrap = std::env::var("RHOS_BWRAP").unwrap_or_else(|_| "bwrap".into());
+    // padrão: a caixa em Rust (rhos caixa); RHOS_CAIXA=bwrap usa o bubblewrap como reserva
+    if std::env::var("RHOS_CAIXA").as_deref() == Ok("bwrap") {
+        let bwrap = std::env::var("RHOS_BWRAP").unwrap_or_else(|_| "bwrap".into());
+        eprintln!("rhos-apk: abrindo {id} (bubblewrap)");
+        let e = Command::new(bwrap).args(&args).exec();
+        return Err(format!("bwrap: {e}"));
+    }
     eprintln!("rhos-apk: abrindo {id}");
-    let e = Command::new(bwrap).args(&args).exec();
-    Err(format!("bwrap: {e}"))
+    let caixa = crate::caixa::ler(&args)?;
+    match crate::caixa::executar(&caixa) {
+        Ok(nunca) => match nunca {},
+        Err(e) => Err(e),
+    }
 }
 
 fn instalar_novos() -> Result<(), String> {
