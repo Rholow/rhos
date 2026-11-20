@@ -61,6 +61,30 @@ no RTC do Horizon) e os arquivos do 1º boot dentro da imagem (`/usr/share/rhos/
 
 Falta: conferir no aparelho (coleta) cada componente trocado, itens 10-12, `rhos-steam-abrir` (sh).
 
+## O que ainda falta passar para Rust (registro do dono, 20/11/2026)
+
+Situação depois do 3º boot no Switch: **tudo o que é nosso e roda no console já é Rust**, menos o
+serviço da Steam. Ordem combinada com o dono (depois de validar o cartão atual):
+
+| Ordem | O quê | Hoje | Vira | Por que | Tamanho |
+|---|---|---|---|---|---|
+| 1 | Scripts substituídos (15: `rhos-memory`, `rhos-power`, `rhos-plataforma`, `rhos-io-escalonador`, `rhos-waydroid-gpu`, `rhos-waydroid-imagem`, `rhos-steam-cliente`, `rhos-proton-camadas`, `rhos-steam-abrir`, `rhos-cage`, `rhos-sessao`, `rhos-crescer`, `rhos-coleta-cartao`, `collect-logs.sh`, `oc-validate.sh`) | bash/python no repositório, **fora da imagem** (rollback `RHOS_SCRIPTS=1`) | apagar | o `rhos` passa nos mesmos 252 casos e já roda no aparelho (crescer 11→116 GB, coleta, relógio, sessão) | pequeno |
+| 2 | **Compositor** (no lugar do cage) | C (wlroots) | `rhos-compositor` (smithay) | HOME volta ao RhOS por cima da Steam/Android, troca de apps, volume e avisos por cima dos jogos, giro/dock/desempenho sob nosso controle | grande (semanas) |
+| 3 | **Serviço da Steam** (opção B, item 11 abaixo) | C# .NET 8 + SteamKit2, 1.132 linhas | `rhos-steam-rs` (steam-vent) | entrada própria no Hekate para comparar com a opção A (.NET): RAM, tempo até a biblioteca, login | grande |
+| 4 | **Gerenciador do Android** (no lugar das ferramentas do Waydroid) | Python (~10 mil linhas, upstream) | `rhos android` (contêiner LXC, sessão, D-Bus, config) | Android liga mais rápido e o Python sai da RAM (a medir); o AOSP em si continua | médio/grande |
+| 5 | Ferramentas do PC (`image/build.sh`, `sd.sh`, `pre.sh`, `boot/build-boot.sh`, `kernel/build*.sh`, `graphics/mesa/build-mesa-nx.sh`, `firmware/rhos-firmware-b.sh`, `tools/fetch-sources.sh`, `gen-third-party.sh`, `importar-legado.sh`, `build-host/*`, `build-a57/*`, `audio/verificar-ucm.sh`, `steam-deps.sh`, `device/teste-lse-emu.sh`, `image/gravar-cartao.ps1`) | bash/PowerShell | `cargo xtask` | organização e um só jeito de montar (não muda desempenho no Switch) | médio |
+
+**O que NÃO vai para Rust, e por quê** (decisão registrada):
+
+- **systemd** (~1,5 milhão de linhas C): coração do sistema (init, journald, logind, udev); não há substituto
+  maduro em Rust e o ganho seria quase nenhum.
+- **Mesa/NVK** (~3 milhões de linhas): driver Vulkan inteiro. A parte crítica para os jogos, o compilador de
+  shaders **NAK, já é Rust**.
+- **Kernel Linux**: já usamos Rust dentro dele (`CONFIG_ANDROID_BINDER_IPC_RUST=y`); driver novo nosso, quando
+  precisar, nasce em Rust (Rust-for-Linux).
+- **U-Boot e ATF**: pequenos, rodam uma vez por boot e são críticos para ligar; reescrever só traria risco.
+- **AOSP** (o Android em si, dentro do Waydroid): não é reescrevível.
+
 ## Steam opção B (item 11)
 
 Base: crate `steam-vent` 0.5 (MIT): conexão CM, logon por token (`Connection::access`), mensagens PICS e
