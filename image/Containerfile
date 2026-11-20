@@ -55,7 +55,8 @@ RUN set -e; \
     lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
     systemd-sysusers; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
-                     rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service bluetooth.service NetworkManager.service systemd-oomd.service; \
+                     rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
+                     bluetooth.service NetworkManager.service NetworkManager-wait-online.service systemd-oomd.service; \
     systemctl disable waydroid-container.service; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \

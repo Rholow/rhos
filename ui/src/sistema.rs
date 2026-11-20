@@ -3,7 +3,30 @@
 use crate::estado::Acao;
 use crate::tela::Status;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// Último aviso de ação que falhou (a mensagem do próprio comando) e quando chegou.
+static AVISO: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+const AVISO_DURA: Duration = Duration::from_secs(8);
+
+fn avisar(m: String) {
+    if let Ok(mut a) = AVISO.lock() {
+        *a = Some((m, Instant::now()));
+    }
+}
+
+/// Aviso ainda visível (some depois de 8 s).
+pub fn aviso() -> Option<String> {
+    let a = AVISO.lock().ok()?;
+    a.as_ref().filter(|(_, t)| t.elapsed() < AVISO_DURA).map(|(m, _)| m.clone())
+}
+
+/// Andamento do preparo da 1ª vez (rhos preparar: Steam, Proton, Android), se houver.
+pub fn preparo(arquivo: &Path) -> Option<String> {
+    std::fs::read_to_string(arquivo).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
 
 /// HH:MM local. Relógio antes de 2024 = não acertado (a 2.x mostrava "--:--" e a Steam falhava no TLS).
 pub fn hora() -> String {
@@ -28,7 +51,11 @@ pub fn bateria(raiz: &Path) -> Option<(u8, bool)> {
 }
 
 pub fn status() -> Status {
-    Status { hora: hora(), bateria: bateria(Path::new("/sys")) }
+    Status {
+        hora: hora(),
+        bateria: bateria(Path::new("/sys")),
+        aviso: aviso().or_else(|| preparo(Path::new("/run/rhos/preparo"))),
+    }
 }
 
 /// Comando de cada ação. O perfil de energia passa pelo systemd (rhos-power-perfil@.service +
@@ -54,17 +81,21 @@ pub fn executar(a: &Acao) {
     if std::env::var_os("RHOS_UI_SECO").is_some() {
         return;
     }
-    match Command::new(&cmd[0]).args(&cmd[1..]).spawn() {
-        Ok(mut filho) => {
+    match Command::new(&cmd[0]).args(&cmd[1..]).stderr(Stdio::piped()).spawn() {
+        Ok(filho) => {
             std::thread::spawn(move || {
-                if let Ok(st) = filho.wait() {
-                    if !st.success() {
-                        eprintln!("rhos-ui: {} terminou com {st}", cmd.join(" "));
+                if let Ok(saida) = filho.wait_with_output() {
+                    if !saida.status.success() {
+                        eprintln!("rhos-ui: {} terminou com {}", cmd.join(" "), saida.status);
+                        // a última linha do erro do próprio comando vai para a tela (ex.: "rode rhos-steam-cliente instalar")
+                        let txt = String::from_utf8_lossy(&saida.stderr);
+                        let linha = txt.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("falhou").trim();
+                        avisar(linha.split_once(": ").map(|(_, r)| r).unwrap_or(linha).to_string());
                     }
                 }
             });
         }
-        Err(e) => eprintln!("rhos-ui: não consegui rodar {}: {e}", cmd[0]),
+        Err(e) => avisar(format!("não consegui abrir {}: {e}", cmd[0])),
     }
 }
 
@@ -84,6 +115,18 @@ mod testes {
         std::fs::write(b.join("capacity"), "57\n").unwrap();
         std::fs::write(b.join("status"), "Charging\n").unwrap();
         assert_eq!(bateria(&d), Some((57, true)));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn preparo_le_o_andamento_e_ignora_vazio() {
+        let d = std::env::temp_dir().join(format!("rhos-ui-prep-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert_eq!(preparo(&d.join("preparo")), None);
+        std::fs::write(d.join("preparo"), "Baixando a Steam (1/4)\n").unwrap();
+        assert_eq!(preparo(&d.join("preparo")).as_deref(), Some("Baixando a Steam (1/4)"));
+        std::fs::write(d.join("preparo"), "\n").unwrap();
+        assert_eq!(preparo(&d.join("preparo")), None);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

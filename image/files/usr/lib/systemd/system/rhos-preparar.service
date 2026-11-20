@@ -1,0 +1,21 @@
+[Unit]
+Description=RhOS: baixa Steam, Proton e Android na 1ª vez com rede (conferidos por hash)
+Wants=network-online.target
+After=network-online.target rhos-wifi-cartao.service
+# tudo feito (marca gravada só quando TODAS as etapas passaram): não roda mais
+ConditionPathExists=!/var/lib/rhos/preparado/tudo
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos preparar
+# sem rede ou com o servidor fora: tenta de novo a cada 2 min, sem desistir
+Restart=on-failure
+RestartSec=120
+# em segundo plano: a interface e os jogos vêm primeiro
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

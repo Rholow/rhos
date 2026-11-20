@@ -19,7 +19,7 @@ use std::process::ExitCode;
 fn captura(pasta: &str) -> Result<(), String> {
     std::fs::create_dir_all(pasta).map_err(|e| format!("{pasta}: {e}"))?;
     let mut t = tela::Tela::nova()?;
-    let st = tela::Status { hora: "12:34".into(), bateria: Some((76, false)) };
+    let st = tela::Status { hora: "12:34".into(), bateria: Some((76, false)), aviso: Some("Baixando a Steam (1/4)".into()) };
     for (i, nome) in estado::ABAS.iter().enumerate() {
         let mut e = estado::Estado { aba: i, ..Default::default() };
         t.desenhar(&mut e, &st);

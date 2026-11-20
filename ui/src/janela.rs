@@ -54,6 +54,7 @@ struct App {
     estado: Estado,
     tela: Tela,
     ultima_hora: String,
+    ultimo_aviso: Option<String>,
     _laco: LoopHandle<'static, App>,
 }
 
@@ -158,7 +159,9 @@ pub fn rodar() -> Result<(), String> {
     // relógio: redesenha quando o minuto muda (confere a cada 1 s)
     laco.handle()
         .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app: &mut App| {
-            if sistema::hora() != app.ultima_hora {
+            let aviso = sistema::status().aviso;
+            if sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso {
+                app.ultimo_aviso = aviso;
                 app.sujo = true;
             }
             smithay_client_toolkit::reexports::calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
@@ -183,6 +186,7 @@ pub fn rodar() -> Result<(), String> {
         estado: Estado::default(),
         tela: Tela::nova()?,
         ultima_hora: String::new(),
+        ultimo_aviso: None,
         _laco: laco.handle(),
     };
     while !app.sair {

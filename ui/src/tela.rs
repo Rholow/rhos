@@ -117,6 +117,8 @@ pub struct Status {
     pub hora: String,
     /// Bateria em % e se está carregando (None no PC sem bateria).
     pub bateria: Option<(u8, bool)>,
+    /// Faixa de aviso embaixo: ação que falhou ou o preparo da 1ª vez (baixando Steam, Android...).
+    pub aviso: Option<String>,
 }
 
 impl Tela {
@@ -281,12 +283,23 @@ impl Tela {
         self.texto_centro(x as i32, y as i32 + 156, w as i32, 20, APAGADO, "chegam na próxima versão da interface");
     }
 
+    fn faixa_aviso(&mut self, txt: &str) {
+        let y = ALTURA - 56;
+        let w = (self.fonte.largura(txt, 18) + 44).min(LARGURA - 2 * MARGEM - 420);
+        self.preencher(MARGEM as f32, y as f32, w as f32, 34.0, 17.0, 0x0D1517, 235);
+        self.circulo(MARGEM as f32 + 18.0, y as f32 + 17.0, 5.0, TURQUESA, 255);
+        self.texto(MARGEM + 32, y + 6, 18, TEXTO, 255, txt);
+    }
+
     /// Desenha a tela inteira para o estado atual.
     pub fn desenhar(&mut self, est: &mut Estado, st: &Status) {
         self.pix.data_mut().copy_from_slice(self.fundo.data());
         self.barra(est, st);
         self.cartoes(est);
         self.dicas(est);
+        if let Some(a) = &st.aviso {
+            self.faixa_aviso(a);
+        }
         if est.painel {
             self.painel();
         }
@@ -314,7 +327,7 @@ mod testes {
     #[test]
     fn desenha_todas_as_abas_e_o_painel() {
         let Some(mut t) = tela() else { return };
-        let st = Status { hora: "12:34".into(), bateria: Some((80, false)) };
+        let st = Status { hora: "12:34".into(), bateria: Some((80, false)), aviso: Some("Baixando a Steam (1/4)".into()) };
         for aba in 0..ABAS.len() {
             let mut e = Estado { aba, ..Default::default() };
             t.desenhar(&mut e, &st);
@@ -338,7 +351,7 @@ mod testes {
     fn foco_pinta_o_cartao_de_turquesa() {
         let Some(mut t) = tela() else { return };
         let mut e = Estado::default();
-        t.desenhar(&mut e, &Status { hora: "--:--".into(), bateria: None });
+        t.desenhar(&mut e, &Status { hora: "--:--".into(), bateria: None, aviso: None });
         let (x, y, _, _) = caixa_cartao(0);
         let i = (((y + 10) * LARGURA + x + 30) * 4) as usize;
         let d = t.pix.data();

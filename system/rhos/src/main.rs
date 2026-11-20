@@ -3,6 +3,7 @@
 //!   rhos plataforma [--stdout]    (= rhos-plataforma)       detecta trilha, Vulkan e ntsync no boot
 //!   rhos io <disco>               (= rhos-io-escalonador)   escalonador de E/S do microSD
 //!   rhos memoria apply|status     (= rhos-memory)           zram/zswap, swapfile, THP, MGLRU, OOM
+//!   rhos preparar                                           baixa Steam, Proton e Android na 1ª vez com rede
 //!   rhos wifi-cartao                                        importa rhos/wifi.conf da FAT para o NetworkManager
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
@@ -11,6 +12,7 @@
 mod io;
 mod memoria;
 mod plataforma;
+mod preparar;
 mod wifi;
 
 use std::process::ExitCode;
@@ -32,8 +34,9 @@ fn main() -> ExitCode {
         "io" => io::rodar(&resto),
         "memoria" => memoria::rodar(&resto),
         "wifi-cartao" => wifi::rodar(&resto),
+        "preparar" => preparar::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos wifi-cartao");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos wifi-cartao | rhos preparar");
             return ExitCode::from(2);
         }
     };
