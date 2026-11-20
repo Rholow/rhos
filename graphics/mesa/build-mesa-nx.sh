@@ -4,11 +4,15 @@
 #
 # Mesa 26.2.6 + os 47 patches do L4S (NVK/NAK para Maxwell, nouveau/nvc0, tegra, zink),
 # compilada para aarch64 com -mcpu=cortex-a57: Vulkan NVK + gallium nouveau/tegra/zink,
-# EGL/GBM/GLES2 e Wayland (a interface é console; sem GLX/X11).
+# EGL/GBM/GLES2, Wayland E X11/GLX: o cliente Steam é X11 (roda no Xwayland). Sem X11 o NVK não tinha
+# VK_KHR_xlib_surface e o steamwebhelper/gldriverquery caíam (4º boot no Switch, 20/11/2026).
 #
 # Requer (Ubuntu 24.04 x86_64; testado assim nesta receita):
 #   multiarch arm64 (ports.ubuntu.com) com libdrm-dev libexpat1-dev zlib1g-dev libwayland-dev
-#   libwayland-egl-backend-dev libzstd-dev libudev-dev libelf-dev libvulkan-dev libglvnd-dev (todos :arm64),
+#   libwayland-egl-backend-dev libzstd-dev libudev-dev libelf-dev libvulkan-dev libglvnd-dev, e para o X11/GLX
+#   libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxcb-glx0-dev libxcb-shm0-dev libxcb-dri3-dev
+#   libxcb-present-dev libxcb-sync-dev libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-randr0-dev
+#   libxcb-xfixes0-dev libxcb-keysyms1-dev (todos :arm64),
 #   gcc/g++-aarch64-linux-gnu, meson >= 1.4, ninja, glslang-tools, python3-mako/yaml/ply,
 #   wayland-protocols, libwayland-bin, rustc + target aarch64-unknown-linux-gnu, bindgen, cbindgen,
 #   e para as ferramentas do host (mesa_clc): llvm-18-dev libclang-18-dev libclang-cpp18-dev
@@ -52,8 +56,8 @@ printf "[binaries]\nllvm-config = '/usr/lib/llvm-18/bin/llvm-config'\n" > "$W/na
 export PATH="$W/host/bin:$HOME/.cargo/bin:$PATH" PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
 # Destino: Fedora 44 aarch64 (ADR 0001) -> bibliotecas em /usr/lib64 e EGL/GLES pelo libglvnd do Fedora
 # (a Mesa entrega libEGL_mesa; libEGL.so.1/libGLESv2.so.2 próprias colidiriam com o pacote libglvnd).
-OPCOES=(--buildtype=release --prefix=/usr --libdir=lib64 -Dplatforms=wayland "-Dgallium-drivers=nouveau,tegra,zink"
-  -Dvulkan-drivers=nouveau -Dglx=disabled -Dglvnd=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled
+OPCOES=(--buildtype=release --prefix=/usr --libdir=lib64 -Dplatforms=x11,wayland "-Dgallium-drivers=nouveau,tegra,zink"
+  -Dvulkan-drivers=nouveau -Dglx=dri -Dglvnd=enabled -Dgbm=enabled -Degl=enabled -Dgles1=disabled -Dgles2=enabled
   -Dllvm=disabled -Dmesa-clc=system -Dprecomp-compiler=system -Dvalgrind=disabled -Dlibunwind=disabled -Dzstd=enabled
   -Dvideo-codecs=)
 if [ -f "$W/build/build.ninja" ]; then

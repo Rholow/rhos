@@ -112,6 +112,11 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
 pub fn executar(a: &Acao) {
     let Some(cmd) = comando(a) else { return };
     eprintln!("rhos-ui: {}", cmd.join(" "));
+    match a {
+        Acao::AbrirAndroid => avisar("Abrindo o Android: na 1ª vez leva alguns minutos".into()),
+        Acao::AbrirSteam => avisar("Abrindo a Steam...".into()),
+        _ => {}
+    }
     if std::env::var_os("RHOS_UI_SECO").is_some() {
         return;
     }

@@ -33,23 +33,27 @@ fn evento(dir: &Path, chave: &str) -> bool {
 impl Cgroups {
     /// Caminho do cgroup do contêiner Android, se ele existir agora.
     pub fn container_android(&self) -> Option<PathBuf> {
-        CONTAINER_ANDROID.iter().map(|c| self.root.join(c)).find(|p| p.join("cgroup.events").exists())
+        CONTAINER_ANDROID
+            .iter()
+            .map(|c| self.root.join(c))
+            .find(|p| p.join("cgroup.events").exists())
     }
 
     /// Há processos no contêiner Android?
     pub fn android_populado(&self) -> bool {
-        self.container_android().is_some_and(|p| evento(&p, "populated"))
+        self.container_android()
+            .is_some_and(|p| evento(&p, "populated"))
     }
 
     /// O contêiner Android está congelado (estado efetivo do kernel, não só o pedido)?
     pub fn android_congelado(&self) -> bool {
-        self.container_android().is_some_and(|p| evento(&p, "frozen"))
+        self.container_android()
+            .is_some_and(|p| evento(&p, "frozen"))
     }
 
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
-
 }
 
 #[cfg(test)]

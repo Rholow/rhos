@@ -10,9 +10,15 @@ use std::path::PathBuf;
 pub const SLICE_ANDROID: &str = "rhos-android.slice";
 /// Congelamento pelo próprio Waydroid (D-Bus do container manager, que chama lxc-freeze).
 /// A política do Waydroid (id.waydro.Container.conf) libera o envio para qualquer usuário.
-/// Espera a sessão do Waydroid ficar RUNNING (até 120 s).
-const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 120 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && exit 0; i=$((i+1)); sleep 1; done; exit 1";
-const WAYDROID_DBUS: [&str; 5] = ["call", "--system", "id.waydro.Container", "/ContainerManager", "id.waydro.ContainerManager"];
+/// Espera a sessão do Waydroid ficar RUNNING (até 300 s: a 1ª vez o Android inicializa tudo).
+const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 300 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && exit 0; i=$((i+1)); sleep 1; done; exit 1";
+const WAYDROID_DBUS: [&str; 5] = [
+    "call",
+    "--system",
+    "id.waydro.Container",
+    "/ContainerManager",
+    "id.waydro.ContainerManager",
+];
 pub const SLICE_JOGO: &str = "rhos-jogo.slice";
 
 pub struct Config {
@@ -41,7 +47,7 @@ pub fn pasta_proton(nome: &str) -> Option<&'static str> {
     match nome {
         "arm64-a57" => Some("Proton11-ARM64-A57-v80"),
         "ge" => Some("GE-Proton11-12-x86_64"), // pasta de dentro do pacote oficial
-        _ => None, // "experimental" é gerenciado pelo próprio Steam
+        _ => None,                             // "experimental" é gerenciado pelo próprio Steam
     }
 }
 
@@ -83,7 +89,11 @@ fn erro(msg: impl Into<String>) -> io::Error {
 
 impl<'a, R: Runner> Runtime<'a, R> {
     fn ok(&self, prog: &str, args: &[&str]) -> io::Result<()> {
-        if self.run.run(prog, args, &[])? { Ok(()) } else { Err(erro(format!("falhou: {prog} {}", args.join(" ")))) }
+        if self.run.run(prog, args, &[])? {
+            Ok(())
+        } else {
+            Err(erro(format!("falhou: {prog} {}", args.join(" "))))
+        }
     }
 
     // ---------------- Android ----------------
@@ -96,18 +106,50 @@ impl<'a, R: Runner> Runtime<'a, R> {
         if self.cg.android_populado() {
             return self.android_descongelar();
         }
-        let tem_imagem = self.cfg.waydroid_imagens.iter().any(|d| d.join("system.img").exists() && d.join("vendor.img").exists());
+        let tem_imagem = self
+            .cfg
+            .waydroid_imagens
+            .iter()
+            .any(|d| d.join("system.img").exists() && d.join("vendor.img").exists());
         if !tem_imagem {
             return Err(io::Error::other("Android ainda não instalado: rode 'rhos-waydroid-imagem instalar' (precisa de rede)"));
         }
         self.ok("systemctl", &["start", "waydroid-container.service"])?;
-        // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro)
-        self.ok(
+        // transitório e não bloqueante, já na slice certa (CPU/E/S baixos, freezer, OOM primeiro).
+        // Tocar em Android de novo enquanto ele inicia: a unidade já existe e o systemd-run falha; se ela
+        // estiver ativa, é a mesma sessão subindo (4º boot no Switch: o 2º toque dava erro na tela).
+        let iniciou = self.run.run(
             "systemd-run",
-            &["--user", "--unit=rhos-android-sessao", &format!("--slice={SLICE_ANDROID}"), "--collect", "waydroid", "session", "start"],
+            &[
+                "--user",
+                "--unit=rhos-android-sessao",
+                &format!("--slice={SLICE_ANDROID}"),
+                "--collect",
+                "waydroid",
+                "session",
+                "start",
+            ],
+            &[],
         )?;
-        // o Android leva uns segundos para bootar: espera a sessão responder (até 2 min) antes de pedir a tela
-        self.ok("sh", &["-c", ESPERA_SESSAO]).map_err(|_| io::Error::other("o Android não terminou de iniciar em 2 minutos"))
+        if !iniciou
+            && !self.run.run(
+                "systemctl",
+                &[
+                    "--user",
+                    "is-active",
+                    "--quiet",
+                    "rhos-android-sessao.service",
+                ],
+                &[],
+            )?
+        {
+            return Err(erro(
+                "não consegui iniciar a sessão do Android (systemd-run)",
+            ));
+        }
+        // a 1ª vez o Android leva alguns minutos para bootar no Switch: espera a sessão responder (até 5 min)
+        self.ok("sh", &["-c", ESPERA_SESSAO])
+            .map_err(|_| io::Error::other("o Android não terminou de iniciar em 5 minutos"))
     }
 
     /// Abre o Android na tela (o launcher em tela cheia).
@@ -118,7 +160,10 @@ impl<'a, R: Runner> Runtime<'a, R> {
 
     /// Abre um app direto em tela cheia (sem o launcher do Android aparecer).
     pub fn android_abrir(&self, pacote: &str) -> io::Result<()> {
-        if !pacote.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') {
+        if !pacote
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+        {
             return Err(erro(format!("nome de pacote inválido: {pacote}")));
         }
         self.android_subir()?;
@@ -196,10 +241,26 @@ impl<'a, R: Runner> Runtime<'a, R> {
     /// Aplica no Proton escolhido a combinação de DXVK/VKD3D resolvida no plano (idempotente,
     /// com backup dos originais feito pelo rhos-proton-camadas).
     fn aplicar_camadas(&self, plano: &Plano) -> io::Result<()> {
-        let Some(nome) = plano.proton.as_deref().and_then(pasta_proton) else { return Ok(()) };
-        let var = |k: &str| plano.env.iter().find(|(ek, _)| ek == k).map(|(_, v)| v.as_str());
-        let vkd3d = if var("RHOS_VKD3D_VERSAO") == Some("2.3.1") { "2.3.1" } else { "original" };
-        let dxvk = if var("PROTON_DXVK_SAREK") == Some("1") { "sarek" } else { "original" };
+        let Some(nome) = plano.proton.as_deref().and_then(pasta_proton) else {
+            return Ok(());
+        };
+        let var = |k: &str| {
+            plano
+                .env
+                .iter()
+                .find(|(ek, _)| ek == k)
+                .map(|(_, v)| v.as_str())
+        };
+        let vkd3d = if var("RHOS_VKD3D_VERSAO") == Some("2.3.1") {
+            "2.3.1"
+        } else {
+            "original"
+        };
+        let dxvk = if var("PROTON_DXVK_SAREK") == Some("1") {
+            "sarek"
+        } else {
+            "original"
+        };
         let dir = self.cfg.compat_dir.join(nome);
         let dir = dir.to_string_lossy().into_owned();
         let mut a = vec!["aplicar", dir.as_str(), "--vkd3d", vkd3d, "--dxvk", dxvk];
@@ -232,7 +293,9 @@ impl<'a, R: Runner> Runtime<'a, R> {
                 it.flatten().any(|e| {
                     let n = e.file_name().to_string_lossy().to_string();
                     n.contains("-DP-")
-                        && std::fs::read_to_string(e.path().join("status")).map(|s| s.trim() == "connected").unwrap_or(false)
+                        && std::fs::read_to_string(e.path().join("status"))
+                            .map(|s| s.trim() == "connected")
+                            .unwrap_or(false)
                 })
             })
             .unwrap_or(false)
@@ -243,15 +306,26 @@ impl<'a, R: Runner> Runtime<'a, R> {
         let ok_url = endereco.starts_with("https://") || endereco.starts_with("http://");
         let ok_arquivo = endereco.starts_with('/') && std::path::Path::new(endereco).is_file();
         if !(ok_url || ok_arquivo) || endereco.chars().any(char::is_control) {
-            return Err(erro(format!("endereço de vídeo inválido (use https://... ou um arquivo): {endereco}")));
+            return Err(erro(format!(
+                "endereço de vídeo inválido (use https://... ou um arquivo): {endereco}"
+            )));
         }
-        let mut cmd = vec!["mpv".to_string(), format!("--config-dir={}", self.cfg.mpv_config)];
+        let mut cmd = vec![
+            "mpv".to_string(),
+            format!("--config-dir={}", self.cfg.mpv_config),
+        ];
         if self.no_dock() {
             cmd.push("--profile=rhos-dock".into());
         }
         cmd.push("--".into()); // o endereço nunca vira opção do mpv
         cmd.push(endereco.into());
-        let plano = Plano { rota: Rota::Nativo, proton: None, perfil_energia: self.cfg.perfil_video.clone(), env: vec![], avisos: vec![] };
+        let plano = Plano {
+            rota: Rota::Nativo,
+            proton: None,
+            perfil_energia: self.cfg.perfil_video.clone(),
+            env: vec![],
+            avisos: vec![],
+        };
         self.jogar(&plano, &cmd)
     }
 
@@ -270,7 +344,12 @@ impl<'a, R: Runner> Runtime<'a, R> {
         }
         let _ = self.ok(&self.cfg.rhos_power, &["set", &plano.perfil_energia]);
 
-        let mut args: Vec<String> = vec!["--user".into(), "--scope".into(), format!("--slice={SLICE_JOGO}"), "--collect".into()];
+        let mut args: Vec<String> = vec![
+            "--user".into(),
+            "--scope".into(),
+            format!("--slice={SLICE_JOGO}"),
+            "--collect".into(),
+        ];
         let (prog, resto): (String, Vec<String>) = match plano.rota {
             Rota::Box64 => ("box64".into(), comando.to_vec()),
             Rota::Nativo | Rota::Proton => (comando[0].clone(), comando[1..].to_vec()),
@@ -310,7 +389,11 @@ mod tests {
     fn conteiner(root: &Path, populado: bool, congelado: bool) {
         let d = root.join("lxc.payload.waydroid");
         fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("cgroup.events"), format!("populated {}\nfrozen {}\n", populado as u8, congelado as u8)).unwrap();
+        fs::write(
+            d.join("cgroup.events"),
+            format!("populated {}\nfrozen {}\n", populado as u8, congelado as u8),
+        )
+        .unwrap();
     }
 
     fn rt<'a>(r: &'a FakeRunner, root: &Path) -> Runtime<'a, FakeRunner> {
@@ -326,7 +409,11 @@ mod tests {
             steam_bin: steam.to_string_lossy().into_owned(),
             ..Default::default()
         };
-        Runtime { run: r, cg: Cgroups::new(root), cfg }
+        Runtime {
+            run: r,
+            cg: Cgroups::new(root),
+            cfg,
+        }
     }
 
     #[test]
@@ -339,7 +426,10 @@ mod tests {
         assert!(r.has("--slice=rhos-jogo.slice"));
         assert!(r.has("mpv --config-dir=/usr/share/rhos/mpv -- https://www.youtube.com/watch?v=x"));
         assert!(r.has("rhos-power set equilibrado"));
-        assert!(!r.has("--profile=rhos-dock"), "portátil: perfil padrão (720p)");
+        assert!(
+            !r.has("--profile=rhos-dock"),
+            "portátil: perfil padrão (720p)"
+        );
     }
 
     #[test]
@@ -360,7 +450,12 @@ mod tests {
         let d = tmp("v3");
         let r = FakeRunner::default();
         let runtime = rt(&r, &d);
-        for e in ["--script=/tmp/x.lua", "ftp://x", "relativo.mp4", "https://x\nmal"] {
+        for e in [
+            "--script=/tmp/x.lua",
+            "ftp://x",
+            "relativo.mp4",
+            "https://x\nmal",
+        ] {
             assert!(runtime.video(e).is_err(), "{e}");
         }
         assert!(!r.has("mpv"), "nada executado");
@@ -396,11 +491,35 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_abrir("org.fdroid.fdroid").unwrap();
         assert!(r.has("systemctl start waydroid-container.service"));
-        assert!(!r.has("rhos-waydroid-gpu"), "o ajuste de GPU é do ExecStartPre (root), não do usuário");
+        assert!(
+            !r.has("rhos-waydroid-gpu"),
+            "o ajuste de GPU é do ExecStartPre (root), não do usuário"
+        );
         assert!(r.has("--slice=rhos-android.slice"));
-        assert!(r.index_of("waydroid app launch org.fdroid.fdroid") > r.index_of("waydroid session start"));
-        assert!(r.index_of("waydroid status") > r.index_of("waydroid session start"), "espera a sessão antes de abrir o app");
-        assert!(!r.has("show-full-ui"), "abrir um app não mostra o launcher antes");
+        assert!(
+            r.index_of("waydroid app launch org.fdroid.fdroid")
+                > r.index_of("waydroid session start")
+        );
+        assert!(
+            r.index_of("waydroid status") > r.index_of("waydroid session start"),
+            "espera a sessão antes de abrir o app"
+        );
+        assert!(
+            !r.has("show-full-ui"),
+            "abrir um app não mostra o launcher antes"
+        );
+    }
+
+    #[test]
+    fn android_segundo_toque_enquanto_inicia_nao_e_erro() {
+        let d = tmp("a6");
+        let r = FakeRunner {
+            fail: vec!["systemd-run --user --unit=rhos-android-sessao".into()],
+            ..Default::default()
+        };
+        rt(&r, &d).android_iniciar().unwrap();
+        assert!(r.has("systemctl --user is-active --quiet rhos-android-sessao.service"));
+        assert!(r.has("waydroid show-full-ui"));
     }
 
     #[test]
@@ -408,8 +527,14 @@ mod tests {
         let d = tmp("a5");
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
-        assert!(r.index_of("waydroid show-full-ui") > r.index_of("waydroid status"), "a tela só depois de a sessão responder");
-        assert!(!r.has("multi_windows false"), "nunca o Android inteiro numa janela só");
+        assert!(
+            r.index_of("waydroid show-full-ui") > r.index_of("waydroid status"),
+            "a tela só depois de a sessão responder"
+        );
+        assert!(
+            !r.has("multi_windows false"),
+            "nunca o Android inteiro numa janela só"
+        );
     }
 
     #[test]
@@ -420,7 +545,10 @@ mod tests {
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
         assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
-        assert!(r.has("waydroid show-full-ui"), "e traz o Android de volta para a tela");
+        assert!(
+            r.has("waydroid show-full-ui"),
+            "e traz o Android de volta para a tela"
+        );
         assert!(r.has("busctl call --system id.waydro.Container /ContainerManager id.waydro.ContainerManager Unfreeze"));
     }
 
@@ -439,7 +567,15 @@ mod tests {
         conteiner(&d, true, true);
         assert_eq!(runtime.android_estado(), "congelado");
         runtime.android_congelar().unwrap();
-        assert_eq!(r.calls.borrow().iter().filter(|c| c.ends_with(" Freeze")).count(), 1, "já congelado: não pede de novo");
+        assert_eq!(
+            r.calls
+                .borrow()
+                .iter()
+                .filter(|c| c.ends_with(" Freeze"))
+                .count(),
+            1,
+            "já congelado: não pede de novo"
+        );
     }
 
     #[test]
@@ -456,39 +592,76 @@ mod tests {
         slice(&d, true);
         fs::write(d.join("power-profile"), "nintendo\n").unwrap();
         let r = FakeRunner::default();
-        let plano = resolver(&Perfil::default(), Plataforma::Windows, &Capacidades::default(), &[]);
-        let ok = rt(&r, &d).jogar(&plano, &["proton".into(), "run".into(), "jogo.exe".into()]).unwrap();
+        let plano = resolver(
+            &Perfil::default(),
+            Plataforma::Windows,
+            &Capacidades::default(),
+            &[],
+        );
+        let ok = rt(&r, &d)
+            .jogar(&plano, &["proton".into(), "run".into(), "jogo.exe".into()])
+            .unwrap();
         assert!(ok);
         let i_set = r.index_of("rhos-power set desempenho").unwrap();
-        let i_jogo = r.index_of("--slice=rhos-jogo.slice --collect proton run jogo.exe").unwrap();
+        let i_jogo = r
+            .index_of("--slice=rhos-jogo.slice --collect proton run jogo.exe")
+            .unwrap();
         let i_rest = r.index_of("rhos-power set nintendo").unwrap();
-        assert!(i_set < i_jogo && i_jogo < i_rest, "energia -> jogo -> restauração");
-        assert!(r.has("RHOS_VKD3D_VERSAO=2.3.1"), "ambiente resolvido vai para o jogo");
-        assert!(r.index_of("ContainerManager Freeze").unwrap() < i_jogo, "Android congelado antes do jogo");
+        assert!(
+            i_set < i_jogo && i_jogo < i_rest,
+            "energia -> jogo -> restauração"
+        );
+        assert!(
+            r.has("RHOS_VKD3D_VERSAO=2.3.1"),
+            "ambiente resolvido vai para o jogo"
+        );
+        assert!(
+            r.index_of("ContainerManager Freeze").unwrap() < i_jogo,
+            "Android congelado antes do jogo"
+        );
     }
 
     #[test]
     fn proton_recebe_as_camadas_do_plano() {
         let d = tmp("c1");
         let r = FakeRunner::default();
-        let plano = resolver(&Perfil::default(), Plataforma::Windows, &Capacidades::default(), &[]);
+        let plano = resolver(
+            &Perfil::default(),
+            Plataforma::Windows,
+            &Capacidades::default(),
+            &[],
+        );
         let mut runtime = rt(&r, &d);
         runtime.cfg.compat_dir = "/c".into();
-        runtime.jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()]).unwrap();
+        runtime
+            .jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()])
+            .unwrap();
         assert!(r.has("rhos-proton-camadas aplicar /c/Proton11-ARM64-A57-v80 --vkd3d 2.3.1 --dxvk sarek --correcao-vertices"));
-        assert!(r.index_of("rhos-proton-camadas") < r.index_of("x.exe"), "camadas antes do jogo");
+        assert!(
+            r.index_of("rhos-proton-camadas") < r.index_of("x.exe"),
+            "camadas antes do jogo"
+        );
     }
 
     #[test]
     fn trilha_b_usa_as_camadas_originais_do_proton() {
         let d = tmp("c2");
         let r = FakeRunner::default();
-        let cap = Capacidades { vulkan: (1, 3), ntsync: true, fsync: true };
-        let p = Perfil { env: [("RHOS_CORRECAO_VERTICES".to_string(), "0".to_string())].into(), ..Default::default() };
+        let cap = Capacidades {
+            vulkan: (1, 3),
+            ntsync: true,
+            fsync: true,
+        };
+        let p = Perfil {
+            env: [("RHOS_CORRECAO_VERTICES".to_string(), "0".to_string())].into(),
+            ..Default::default()
+        };
         let plano = resolver(&p, Plataforma::Windows, &cap, &[]);
         let mut runtime = rt(&r, &d);
         runtime.cfg.compat_dir = "/c".into();
-        runtime.jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()]).unwrap();
+        runtime
+            .jogar(&plano, &["proton".into(), "run".into(), "x.exe".into()])
+            .unwrap();
         assert!(r.has("aplicar /c/Proton11-ARM64-A57-v80 --vkd3d original --dxvk original"));
         assert!(!r.has("--correcao-vertices"));
     }
@@ -497,10 +670,20 @@ mod tests {
     fn camadas_falhando_nao_abrem_o_jogo_nem_mexem_em_nada() {
         let d = tmp("c3");
         fs::write(d.join("power-profile"), "nintendo\n").unwrap();
-        let r = FakeRunner { fail: vec!["rhos-proton-camadas".into()], ..Default::default() };
-        let plano = resolver(&Perfil::default(), Plataforma::Windows, &Capacidades::default(), &[]);
+        let r = FakeRunner {
+            fail: vec!["rhos-proton-camadas".into()],
+            ..Default::default()
+        };
+        let plano = resolver(
+            &Perfil::default(),
+            Plataforma::Windows,
+            &Capacidades::default(),
+            &[],
+        );
         slice(&d, true);
-        assert!(rt(&r, &d).jogar(&plano, &["proton".into(), "x.exe".into()]).is_err());
+        assert!(rt(&r, &d)
+            .jogar(&plano, &["proton".into(), "x.exe".into()])
+            .is_err());
         assert!(!r.has("x.exe"), "o jogo não abre");
         assert!(!r.has("rhos-power set"), "a energia não foi mexida");
         assert!(!r.has("Freeze"), "o Android não foi congelado");
@@ -510,9 +693,19 @@ mod tests {
     fn restaura_mesmo_se_o_jogo_falhar() {
         let d = tmp("j2");
         fs::write(d.join("power-profile"), "economia\n").unwrap();
-        let r = FakeRunner { fail: vec!["jogo-quebrado".into()], ..Default::default() };
-        let plano = resolver(&Perfil::default(), Plataforma::LinuxArm64, &Capacidades::default(), &[]);
-        let ok = rt(&r, &d).jogar(&plano, &["./jogo-quebrado".into()]).unwrap();
+        let r = FakeRunner {
+            fail: vec!["jogo-quebrado".into()],
+            ..Default::default()
+        };
+        let plano = resolver(
+            &Perfil::default(),
+            Plataforma::LinuxArm64,
+            &Capacidades::default(),
+            &[],
+        );
+        let ok = rt(&r, &d)
+            .jogar(&plano, &["./jogo-quebrado".into()])
+            .unwrap();
         assert!(!ok);
         assert!(r.has("rhos-power set economia"));
     }
@@ -521,7 +714,12 @@ mod tests {
     fn rota_box64_prefixa_o_comando() {
         let d = tmp("j3");
         let r = FakeRunner::default();
-        let plano = resolver(&Perfil::default(), Plataforma::LinuxX86, &Capacidades::default(), &[]);
+        let plano = resolver(
+            &Perfil::default(),
+            Plataforma::LinuxX86,
+            &Capacidades::default(),
+            &[],
+        );
         rt(&r, &d).jogar(&plano, &["./jogo.x86_64".into()]).unwrap();
         assert!(r.has("--slice=rhos-jogo.slice --collect box64 ./jogo.x86_64"));
     }
@@ -530,11 +728,18 @@ mod tests {
     fn steam_em_modo_console_na_slice_de_jogo() {
         let d = tmp("s1");
         let r = FakeRunner::default();
-        let env = vec![("PROTON_USE_WOW64".to_string(), "1".to_string()), ("RHOS_STEAM_FLAGS".to_string(), "x".to_string())];
+        let env = vec![
+            ("PROTON_USE_WOW64".to_string(), "1".to_string()),
+            ("RHOS_STEAM_FLAGS".to_string(), "x".to_string()),
+        ];
         rt(&r, &d).steam_iniciar(&env).unwrap();
         assert!(r.has("--slice=rhos-jogo.slice --collect --setenv=PROTON_USE_WOW64=1 "));
         assert!(r.has("/steam -gamepadui -720p"));
-        assert_eq!(Config::default().steam_bin, "/usr/libexec/rhos/rhos-steam-abrir", "lançador do cliente fixado");
+        assert_eq!(
+            Config::default().steam_bin,
+            "/usr/libexec/rhos/rhos-steam-abrir",
+            "lançador do cliente fixado"
+        );
         assert!(!r.has("RHOS_STEAM_FLAGS"));
     }
 }

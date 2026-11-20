@@ -23,19 +23,29 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn etc() -> PathBuf {
-    std::env::var_os("RHOS_ETC").map(PathBuf::from).unwrap_or_else(|| "/etc/rhos".into())
+    std::env::var_os("RHOS_ETC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/etc/rhos".into())
 }
 
 fn capacidades() -> Capacidades {
-    let dev = std::env::var_os("RHOS_DEV").map(PathBuf::from).unwrap_or_else(|| "/dev".into());
-    let run = std::env::var_os("RHOS_RUN").map(PathBuf::from).unwrap_or_else(|| "/run/rhos".into());
+    let dev = std::env::var_os("RHOS_DEV")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/dev".into());
+    let run = std::env::var_os("RHOS_RUN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/run/rhos".into());
     capacidades_em(&etc(), &run, &dev)
 }
 
 /// Capacidades da plataforma, em camadas: padrão (trilha A, Vulkan 1.2) → ntsync do kernel
 /// (/dev/ntsync) → o que o rhos-plataforma detectou no boot (/run/rhos/plataforma.toml) →
 /// ajuste manual (/etc/rhos/plataforma.toml), que tem a palavra final.
-fn capacidades_em(etc: &std::path::Path, run: &std::path::Path, dev: &std::path::Path) -> Capacidades {
+fn capacidades_em(
+    etc: &std::path::Path,
+    run: &std::path::Path,
+    dev: &std::path::Path,
+) -> Capacidades {
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct C {
@@ -43,9 +53,14 @@ fn capacidades_em(etc: &std::path::Path, run: &std::path::Path, dev: &std::path:
         ntsync: Option<bool>,
         fsync: Option<bool>,
     }
-    let mut cap = Capacidades { ntsync: dev.join("ntsync").exists(), ..Capacidades::default() };
+    let mut cap = Capacidades {
+        ntsync: dev.join("ntsync").exists(),
+        ..Capacidades::default()
+    };
     for arquivo in [run.join("plataforma.toml"), etc.join("plataforma.toml")] {
-        let Ok(t) = std::fs::read_to_string(&arquivo) else { continue };
+        let Ok(t) = std::fs::read_to_string(&arquivo) else {
+            continue;
+        };
         let Ok(c) = toml::from_str::<C>(&t) else {
             eprintln!("rhos-runtime: {} inválido; ignorado", arquivo.display());
             continue;
@@ -62,7 +77,10 @@ fn capacidades_em(etc: &std::path::Path, run: &std::path::Path, dev: &std::path:
 }
 
 fn perfil(id: &str) -> Result<Perfil, String> {
-    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if !id
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err(format!("id de jogo inválido: {id}"));
     }
     let dir = etc().join("jogos");
@@ -76,12 +94,25 @@ fn perfil(id: &str) -> Result<Perfil, String> {
 }
 
 fn env_base() -> Vec<(String, String)> {
-    let f = std::env::var_os("RHOS_STEAM_ENV").map(PathBuf::from).unwrap_or_else(|| "/usr/share/rhos/rhos-steam.env".into());
-    std::fs::read_to_string(f).map(|t| profile::ler_env(&t)).unwrap_or_default()
+    let f = std::env::var_os("RHOS_STEAM_ENV")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/usr/share/rhos/rhos-steam.env".into());
+    std::fs::read_to_string(f)
+        .map(|t| profile::ler_env(&t))
+        .unwrap_or_default()
 }
 
 fn uso() -> ExitCode {
-    eprintln!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).skip(1).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
+    eprintln!(
+        "{}",
+        include_str!("main.rs")
+            .lines()
+            .take_while(|l| l.starts_with("//!"))
+            .skip(1)
+            .map(|l| l.trim_start_matches("//!"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     ExitCode::from(2)
 }
 
@@ -89,13 +120,19 @@ fn main() -> ExitCode {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let s: Vec<&str> = a.iter().map(String::as_str).collect();
     let runner = exec::SystemRunner;
-    let cg_root = std::env::var_os("RHOS_CGROUP_ROOT").map(PathBuf::from).unwrap_or_else(|| "/sys/fs/cgroup".into());
+    let cg_root = std::env::var_os("RHOS_CGROUP_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "/sys/fs/cgroup".into());
     let mut cfg = runtime::Config::default();
     let base = env_base();
     if let Some((_, f)) = base.iter().find(|(k, _)| k == "RHOS_STEAM_FLAGS") {
         cfg.steam_flags = f.split_whitespace().map(String::from).collect();
     }
-    let rt = runtime::Runtime { run: &runner, cg: cgroup::Cgroups::new(cg_root), cfg };
+    let rt = runtime::Runtime {
+        run: &runner,
+        cg: cgroup::Cgroups::new(cg_root),
+        cfg,
+    };
 
     let r: Result<(), String> = match s.as_slice() {
         ["status"] => {
@@ -111,7 +148,9 @@ fn main() -> ExitCode {
         ["steam", "parar"] => rt.steam_parar().map_err(|e| e.to_string()),
         ["video", endereco] => rt.video(endereco).map(|_| ()).map_err(|e| e.to_string()),
         ["jogo", "resolver", id, plat] | ["jogo", "jogar", id, plat, "--", ..] => {
-            let Some(plat) = Plataforma::parse(plat) else { return uso() };
+            let Some(plat) = Plataforma::parse(plat) else {
+                return uso();
+            };
             match perfil(id) {
                 Err(e) => Err(e),
                 Ok(p) => {
@@ -123,7 +162,13 @@ fn main() -> ExitCode {
                         // saída fechada (ex.: `| head`) não é erro
                         use std::io::Write;
                         let mut o = std::io::stdout().lock();
-                        let _ = writeln!(o, "rota={:?} proton={} energia={}", plano.rota, plano.proton.as_deref().unwrap_or("-"), plano.perfil_energia);
+                        let _ = writeln!(
+                            o,
+                            "rota={:?} proton={} energia={}",
+                            plano.rota,
+                            plano.proton.as_deref().unwrap_or("-"),
+                            plano.perfil_energia
+                        );
                         for (k, v) in &plano.env {
                             if writeln!(o, "{k}={v}").is_err() {
                                 break;
@@ -167,15 +212,30 @@ mod testes {
         assert!(!c.ntsync, "sem /dev/ntsync (trilha A)");
         assert_eq!(c.vulkan, (1, 2), "sem detecção, Vulkan fica no mínimo");
         std::fs::write(dev.join("ntsync"), "").unwrap();
-        assert!(capacidades_em(&etc, &run, &dev).ntsync, "com /dev/ntsync (trilha B)");
+        assert!(
+            capacidades_em(&etc, &run, &dev).ntsync,
+            "com /dev/ntsync (trilha B)"
+        );
         std::fs::write(run.join("plataforma.toml"), "vulkan = \"1.3\"\n").unwrap();
-        assert_eq!(capacidades_em(&etc, &run, &dev).vulkan, (1, 3), "detectado no boot");
-        std::fs::write(etc.join("plataforma.toml"), "vulkan = \"1.2\"\nntsync = false\n").unwrap();
+        assert_eq!(
+            capacidades_em(&etc, &run, &dev).vulkan,
+            (1, 3),
+            "detectado no boot"
+        );
+        std::fs::write(
+            etc.join("plataforma.toml"),
+            "vulkan = \"1.2\"\nntsync = false\n",
+        )
+        .unwrap();
         let c = capacidades_em(&etc, &run, &dev);
         assert_eq!(c.vulkan, (1, 2), "o manual tem a palavra final");
         assert!(!c.ntsync);
         std::fs::write(etc.join("plataforma.toml"), "isto não é toml = = =").unwrap();
-        assert_eq!(capacidades_em(&etc, &run, &dev).vulkan, (1, 3), "manual inválido é ignorado");
+        assert_eq!(
+            capacidades_em(&etc, &run, &dev).vulkan,
+            (1, 3),
+            "manual inválido é ignorado"
+        );
         std::fs::remove_dir_all(&t).unwrap();
     }
 }

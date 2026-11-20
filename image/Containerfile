@@ -29,15 +29,20 @@ RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
 # bibliotecas que o cliente Steam ARM64 pede e o Fedora base não tem (3º boot no Switch: "Failed to load
 # steamui.so: libgtk-x11-2.0.so.0"; lista completa por tools/steam-deps.sh, ldd de todo binário do cliente
 # dentro desta imagem): GTK 2 (steamui/vgui2), SM/ICE (vgui2), ibus (steamwebhelper), libssh2 (o libcurl
-# da Steam) e os idiomas en/pt do glibc (a Steam pede en_US.UTF-8; a sessão usa pt_BR.UTF-8)
+# da Steam), os idiomas en/pt do glibc (a Steam pede en_US.UTF-8; a sessão usa pt_BR.UTF-8) e o lspci
+# (pciutils: a Steam identifica o hardware por ele; 4º boot: "lspci: comando não encontrado")
 RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
-      gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt \
+      gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt pciutils \
     && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 
 ARG KVER
 # 1) kernel da trilha B no lugar do kernel do Fedora (bootc espera vmlinuz + initramfs em /usr/lib/modules/<versão>)
 RUN rpm -e --nodeps $(rpm -qa 'kernel*' | grep -E '^kernel(-core|-modules|-modules-core|-modules-extra)?-[0-9]') \
     && rm -rf /usr/lib/modules/*
+# a Mesa do Fedora (26.2.7, sem os patches do L4S para o GM20B) veio com o Xwayland e misturava versões com a
+# nossa (EGL nosso, GLX e libgallium dela): sai, e a nossa (passo 3) entrega GL/EGL/GLX/GBM/Vulkan inteira
+RUN rpm -e --nodeps mesa-dri-drivers mesa-libGL mesa-libEGL mesa-libgbm \
+    && ! ls /usr/lib64/libgallium-*.so 2>/dev/null | grep -q .
 COPY ctx/kernel/modules/ /usr/lib/modules/
 COPY ctx/kernel/Image /usr/lib/modules/${KVER}/vmlinuz
 # O DTB NÃO vai em /usr/lib/modules/<versão>/dtb: com ele o ostree escreveria "fdtdir" no extlinux.conf e
