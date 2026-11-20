@@ -14,7 +14,9 @@ param(
     [Parameter(Mandatory)][int]$Disco,
     [Parameter(Mandatory)][string]$Sd,
     [Parameter(Mandatory)][string]$Hekate,
-    [switch]$SemHekateNoCartao
+    [switch]$SemHekateNoCartao,
+    # só relê a partição 2 e confere o SHA-256 (não apaga nem grava nada)
+    [switch]$SoConferir
 )
 $ErrorActionPreference = 'Stop'
 function Morrer($m) { Write-Host "gravar: $m" -ForegroundColor Red; exit 1 }
@@ -23,6 +25,37 @@ $adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity
 if (-not $adm) { Morrer "rode como administrador" }
 $raiz = Join-Path $Sd 'raiz.ext4'; $fat = Join-Path $Sd 'fat'
 if (-not (Test-Path $raiz) -or -not (Test-Path (Join-Path $fat 'switchroot\rhos-b\bl33.bin'))) { Morrer "faltam raiz.ext4 ou fat\ em $Sd (image/sd.sh)" }
+
+# Relê a partição 2 do disco e compara com o SHA-256 do raiz.ext4 (só leitura).
+function Conferir {
+    $p2 = Get-Partition -DiskNumber $Disco -PartitionNumber 2
+    $tam = [int64](Get-Item $raiz).Length
+    $bloco = 4MB; $buf = New-Object byte[] $bloco
+    Write-Host "gravar: conferindo a partição 2 (SHA-256)..."
+    $esperado = (Get-Content (Join-Path $Sd 'raiz.ext4.sha256')).Split(' ')[0].ToLower()
+    $leit = New-Object IO.FileStream("\\.\PhysicalDrive$Disco", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite, $bloco)
+    $leit.Seek($p2.Offset, [IO.SeekOrigin]::Begin) | Out-Null
+    $sha = [Security.Cryptography.SHA256]::Create(); $resto = $tam
+    while ($resto -gt 0) {
+        # Int64 dos dois lados: 16 GB não cabem em Int32 (o [math]::Min misturado quebrava aqui)
+        $pedir = [int]([math]::Min([int64]$bloco, [int64]$resto))
+        $n = $leit.Read($buf, 0, $pedir)
+        if ($n -le 0) { break }
+        $sha.TransformBlock($buf, 0, $n, $null, 0) | Out-Null; $resto -= $n
+    }
+    $sha.TransformFinalBlock((New-Object byte[] 0), 0, 0) | Out-Null; $leit.Close()
+    if ($resto -ne 0) { Morrer "a partição 2 terminou antes do esperado (faltaram $resto bytes)" }
+    $obtido = ([BitConverter]::ToString($sha.Hash) -replace '-', '').ToLower()
+    if ($obtido -ne $esperado) { Morrer "SHA-256 da partição 2 não confere (esperado $esperado, obtido $obtido)" }
+    return $obtido
+}
+if ($SoConferir) {
+    $d = Get-Disk -Number $Disco
+    if ($d.IsBoot -or $d.IsSystem -or $d.BusType -notin @('USB', 'SD', 'MMC')) { Morrer "disco $Disco não é o microSD" }
+    $h = Conferir
+    Write-Host "gravar: partição 2 conferida ($h)." -ForegroundColor Green
+    exit 0
+}
 if (-not (Test-Path (Join-Path $Hekate 'bootloader\sys\l4t'))) { Morrer "pasta do Hekate sem bootloader\sys\l4t: $Hekate" }
 $hekBin = Get-ChildItem $Hekate -Filter 'hekate_ctcaer_*.bin' | Select-Object -First 1
 if (-not $hekBin) { Morrer "falta hekate_ctcaer_*.bin em $Hekate" }
@@ -93,17 +126,5 @@ while (($n = $ent.Read($buf, 0, $bloco)) -gt 0) {
 }
 $sai.Flush(); $sai.Close(); $ent.Close()
 
-Write-Host "gravar: conferindo a partição 2 (SHA-256)..."
-$esperado = (Get-Content (Join-Path $Sd 'raiz.ext4.sha256')).Split(' ')[0].ToLower()
-$leit = New-Object IO.FileStream("\\.\PhysicalDrive$Disco", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite, $bloco)
-$leit.Seek($p2.Offset, [IO.SeekOrigin]::Begin) | Out-Null
-$sha = [Security.Cryptography.SHA256]::Create(); $resto = $tam
-while ($resto -gt 0) {
-    $n = $leit.Read($buf, 0, [int][math]::Min($bloco, $resto))
-    if ($n -le 0) { break }
-    $sha.TransformBlock($buf, 0, $n, $null, 0) | Out-Null; $resto -= $n
-}
-$sha.TransformFinalBlock((New-Object byte[] 0), 0, 0) | Out-Null; $leit.Close()
-$obtido = ([BitConverter]::ToString($sha.Hash) -replace '-', '').ToLower()
-if ($obtido -ne $esperado) { Morrer "SHA-256 da partição 2 não confere (esperado $esperado, obtido $obtido)" }
+$obtido = Conferir
 Write-Host "gravar: pronto. FAT32 em ${letra}: e ext4 conferido ($obtido)." -ForegroundColor Green
