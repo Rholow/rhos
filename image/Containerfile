@@ -55,6 +55,9 @@ COPY ctx/raiz/ /
 # pela continuação, um "#" ali comentaria todo o resto do comando.
 # O initramfs não pode passar de 60 MB (o U-Boot lê do cartão e o A57 descomprime a cada boot). O firmware
 # de GPUs de PC (NVIDIA de desktop, AMD, Intel) do linux-firmware nunca serve no Switch e sai da imagem.
+# Wi-Fi: o clm_blob da Cypress (linux-firmware) não serve para o firmware 7.35 do L4S (BCM4356 do Switch):
+# o brcmfmac manda o blob, o chip responde -52 e trava ("Firmware has halted", 1º boot no Switch). Sem o
+# arquivo, o brcmfmac segue com a tabela de canais interna do firmware (como na 2.x).
 # Na imagem bootc o /var só é semeado na 1ª instalação: as pastas que os pacotes deixaram lá ganham
 # entradas do tmpfiles (rhos-var.conf) e as sobras do dnf em /run e /var saem (avisos do bootc lint).
 # Grupos do usuário rhos: no Fedora video/render/input/audio ficam em /usr/lib/group, e o "m" do
@@ -68,11 +71,14 @@ RUN set -e; \
     depmod -a "${KVER}"; \
     dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
     lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
+    lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q "brcm/BCM4356A3.nvidia,fric.hcd"; \
     tam="$(stat -c %s "/usr/lib/modules/${KVER}/initramfs.img")"; \
     echo "initramfs: $((tam / 1048576)) MiB"; \
     [ "$tam" -lt 62914560 ]; \
     find /usr/lib/firmware/nvidia -mindepth 1 -maxdepth 1 ! -name gm20b ! -name tegra210 ! -name tegra210b01 -exec rm -rf {} +; \
     rm -rf /usr/lib/firmware/amdgpu /usr/lib/firmware/radeon /usr/lib/firmware/i915 /usr/lib/firmware/xe; \
+    rm -f /usr/lib/firmware/brcm/brcmfmac4356-pcie.clm_blob* /usr/lib/firmware/cypress/cyfmac4356-pcie.clm_blob*; \
+    test -z "$(ls /usr/lib/firmware/brcm/ | grep ^brcmfmac4356-pcie.clm_blob)"; \
     systemd-sysusers; \
     for g in video render input audio; do \
       grep -q "^$g:" /etc/group || grep "^$g:" /usr/lib/group >> /etc/group; \
