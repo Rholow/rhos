@@ -4,6 +4,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+### 1º boot no Switch (20/11/2026): tela preta, Wi-Fi travado e primeira inicialização
+Leitura do journal copiado do cartão (só leitura, `debugfs`): o sistema subiu (2 boots), mas:
+- **Corrigido (tela preta):** `rhos-memory` (After=local-fs, Before=swap.target) fazia ciclo com o `tmp.mount`; o systemd apagou o `tmp.mount`, o `/tmp` ficou só leitura e o cage sai sem conseguir criar `/tmp/.X11-unix` (Xwayland). Agora `Before=sysinit.target`; a sessão exige o `/tmp` montado e o novo `rhos-cage` tenta o renderizador por software (pixman) depois de 2 quedas rápidas, com log detalhado.
+- **Corrigido (Wi-Fi):** o `clm_blob` da Cypress (linux-firmware) trava o firmware 7.35 do BCM4356 (clmload -52, "Firmware has halted"); sai da imagem. Patch do Bluetooth e `regulatory.db` no initramfs (BT e cfg80211 são internos).
+- **Corrigido (logs):** journal gravado a cada 20 s (era 5 min: tudo depois de ~50 s se perdeu); coleta em `rhos/logs` aos 45 s, 3 min e 10 min, e quando a sessão desiste (9 coletas guardadas); pstore na coleta; `sync` antes de apagar o `rhos/wifi.conf` (o perfil importado ficou com 0 bytes).
+- **Adicionado (rhos-ui):** primeira inicialização pedida pelo dono: boas-vindas → escolher o Wi-Fi (lista do NetworkManager, teclado na tela por controle, toque ou teclado USB/BT) → "Atualizando o sistema" com o andamento do `rhos preparar`; só então as abas. Polkit para o usuário rhos no NetworkManager e no start do `rhos-preparar`. X e + do Joy-Con mapeados. 29 testes; `rhos-ui --captura` gera `primeiro-*.png`.
+
 ### Adicionado (19/11/2026, PC local: primeira versão da trilha B)
 - **`ui/` (rhos-ui, Rust):** interface console como cliente Wayland em tela cheia sob o cage, visual "Linha" da 2.x; controle direto do evdev (mapeamento do joycon-serdev conferido), toque, teclado no PC; redesenho só com entrada ou relógio; `--captura` gera PNG das abas. 15 testes.
 - **`image/`:** imagem bootc Fedora 44 aarch64 da trilha B (kernel linux-nx 7.4 do RhOS, Mesa NVK, firmware, serviços, sessão console, polkit para perfil de energia e Android), cadeia de boot do OLED (U-Boot com sysboot/booti/ext4, `boot.txt` derivado do l4s-pipeline, entrada `RhOS-B.ini`), montagem do microSD (`sd.sh`) e gravação no Windows com conferência por SHA-256 (`gravar-cartao.ps1`).

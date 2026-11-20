@@ -47,6 +47,7 @@ Giro da tela (`/etc/rhos/sessao.conf`, `RHOS_GIRO`), Joy-Con direito (patch 0002
 
 ## Logs
 
-3 min depois de cada boot, `rhos-coleta.timer` grava um `coleta-AAAAMMDD-HHMMSS.tar.gz` em `rhos/logs` na
-FAT do cartão (as 5 mais novas ficam), com o journal deste boot e do anterior. Para ler: tirar o cartão e
+Aos 45 s, 3 min e 10 min de cada boot (e quando a sessão gráfica desiste), `rhos-coleta.timer` grava um
+`coleta-AAAAMMDD-HHMMSS.tar.gz` em `rhos/logs` na FAT do cartão (as 9 mais novas ficam), com o journal deste
+boot e do anterior e o pstore. O journal vai para o disco a cada 20 s. Para ler: tirar o cartão e
 abrir no PC.

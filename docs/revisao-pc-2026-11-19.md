@@ -55,6 +55,24 @@ continua ❓.
 | 25 | `rhos proton` (Rust) | no Proton real o `win32u.so` é 0444: a porta abria para escrita e falhava | grava ao lado e renomeia, mantendo o modo (achado com o Proton de verdade) |
 | 21 | imagem | o pacote waydroid liga o contêiner no boot; cliente Steam (X11) sem Xwayland; `bootc container lint` caía sob qemu-user (ENOSYS) | contêiner desligado; Xwayland; lint tolerado só por ENOSYS |
 
+### Terceira rodada (20/11/2026): o que o 1º boot no Switch mostrou
+
+Fonte: cópia só leitura dos primeiros 18 GB da partição 2 (`p2-inicio.img`), lida com `debugfs -c` e,
+depois de reaplicar o journal do ext4 numa cópia, com `journalctl --file`. A raiz já tinha crescido para
+38 GB (`rhos-crescer` ✅). Dois boots no journal, os dois com relógio em 17/10/2026 (RTC do console ~1 mês
+atrás; o chrony acerta com rede).
+
+| Achado | Prova | Correção |
+|---|---|---|
+| ✅ Kernel, initramfs, ostree, fsck, nouveau (`Initialized nouveau 1.4.3`), tegra-drm, painel `panel-nx-dsi` (OLED SAM 0x2050) | journal | — |
+| ✅ Ciclo de ordenação: `rhos-memory` × `tmp.mount` × `swap.target`; no boot 1 o systemd apagou o `tmp.mount` | `Job tmp.mount/start deleted to break ordering cycle`; `Failed to create /tmp/.X11-unix: Read-only file system` | `Before=sysinit.target`; sessão com `RequiresMountsFor=/tmp` |
+| 🟡 Tela preta = cage saindo na hora (sem `/tmp` o wlroots não cria o socket do Xwayland) e o systemd desistindo depois de 5 tentativas | a entrada do cage não chegou ao disco (ver abaixo) | `rhos-cage`: 2 quedas rápidas → pixman + `-D`; `OnFailure=rhos-coleta` |
+| ✅ Journal perdido depois de ~50 s | `SyncIntervalSec=5min`; o `.nmconnection` importado tem 0 bytes | 20 s; coleta aos 45 s/3/10 min; `sync` no `wifi-cartao` |
+| ✅ Wi-Fi morto: `brcmf_c_download_blob: clmload failed (-52)` → `Firmware has halted or crashed` | journal (os 2 boots) | sem o `clm_blob` da Cypress (não serve para o firmware 7.35 do L4S) |
+| ✅ BT sem patch e cfg80211 sem `regulatory.db` (procurados ~1 s após o kernel, antes da raiz) | `BCM: firmware Patch file not found` | os dois no initramfs |
+| ❌ Descartado: Mesa misturada | `libEGL_mesa`/`dri_gbm` da 26.2.6 ligam na `libgallium-26.2.6` (a 26.2.7 do Fedora fica sem uso) | — |
+| ❌ Descartado: `v_pavdd_5v0`/`v_navdd_5v0` desligados aos 32 s | o DT do OLED (`tegra210b01-fric.dts`) tira de propósito `vdd1/vdd2-supply` (são do LCD) | — |
+
 ## 3. Achados que ficam como pendência (não dá para fechar sem o aparelho ou sem a imagem)
 
 | Achado | Por quê | Próximo passo |
