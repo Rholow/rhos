@@ -195,10 +195,11 @@ impl<'a, R: Runner> Runtime<'a, R> {
             .map_err(|_| io::Error::other("o Android não terminou de iniciar em 5 minutos"))
     }
 
-    /// Abre o Android na tela (o launcher em tela cheia).
+    /// Liga o Android ESCONDIDO (pedido do dono: "não quero ter que abrir o Android"). Nada aparece na
+    /// tela: só os apps, quando abertos (android abrir / a rhos-loja por intent). 6º boot: este comando
+    /// chamava "waydroid show-full-ui" e a busca da Play Store mostrava o Android inteiro.
     pub fn android_iniciar(&self) -> io::Result<()> {
-        self.android_subir()?;
-        self.ok("waydroid", &["show-full-ui"])
+        self.android_subir()
     }
 
     /// Abre um app direto em tela cheia (sem o launcher do Android aparecer).
@@ -645,7 +646,7 @@ mod tests {
         };
         rt(&r, &d).android_iniciar().unwrap();
         assert!(r.has("systemctl --user is-active --quiet rhos-android-sessao.service"));
-        assert!(r.has("waydroid show-full-ui"));
+        assert!(!r.has("show-full-ui"));
     }
 
     #[test]
@@ -670,14 +671,12 @@ mod tests {
     }
 
     #[test]
-    fn android_iniciar_mostra_a_tela() {
+    fn android_iniciar_fica_escondido() {
         let d = tmp("a5");
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
-        assert!(
-            r.index_of("waydroid show-full-ui") > r.index_of("waydroid status"),
-            "a tela só depois de a sessão responder"
-        );
+        assert!(r.has("waydroid status"), "espera a sessão responder");
+        assert!(!r.has("show-full-ui"), "o Android nunca aparece inteiro na tela");
         assert!(
             !r.has("multi_windows false"),
             "nunca o Android inteiro numa janela só"
@@ -692,10 +691,7 @@ mod tests {
         rt(&r, &d).android_iniciar().unwrap();
         assert!(!r.has("waydroid session start"));
         assert!(!r.has("rhos-waydroid-gpu"), "descongelar não reconfigura");
-        assert!(
-            r.has("waydroid show-full-ui"),
-            "e traz o Android de volta para a tela"
-        );
+        assert!(!r.has("show-full-ui"), "nunca a tela inteira do Android");
         assert!(r.has("busctl call --system id.waydro.Container /ContainerManager id.waydro.ContainerManager Unfreeze"));
     }
 
