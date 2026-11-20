@@ -79,9 +79,11 @@ inst 755 "$LOJA" /usr/bin/rhos-loja
 inst 755 "$UI" /usr/bin/rhos-ui
 # rhos-steam (.NET 8, opção A da Steam): framework-dependent para linux-arm64 (o runtime vem do Fedora)
 if [ -x "$DOTNET" ]; then
+  # o publish roda como o dono do repositório (os obj/ são dele); a saída precisa ser dele também
+  install -d -o "$U" "$CTX/rhos-steam"
   sudo -u "$U" env DOTNET_ROOT="$(dirname "$DOTNET")" DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" publish \
     "$ROOT/services/steam-services/src/RhOS.SteamServices.Cli" -c Release -r linux-arm64 --self-contained false \
-    -o "$CTX/rhos-steam" >/dev/null
+    -o "$CTX/rhos-steam" -v quiet -nologo || die "dotnet publish do rhos-steam falhou"
   [ -s "$CTX/rhos-steam/rhos-steam.dll" ] || die "o publish do rhos-steam não gerou rhos-steam.dll"
   mkdir -p "$R/usr/lib/rhos-steam"; cp -a "$CTX/rhos-steam"/. "$R/usr/lib/rhos-steam/"; rm -f "$R/usr/lib/rhos-steam/"*.pdb
   printf '#!/bin/sh\nexec /usr/bin/dotnet /usr/lib/rhos-steam/rhos-steam.dll "$@"\n' > "$R/usr/bin/rhos-steam"
