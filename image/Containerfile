@@ -53,6 +53,9 @@ COPY ctx/raiz/ /
 # RAID/LVM, sssd, homed, avahi, udisks2, sshd sem senha e nfs. Ficam chronyd (relógio certo: lição
 # da 2.x com o TLS da Steam), resolved, NetworkManager, fstrim (bom para o cartão) e logrotate. Sem comentários DENTRO do RUN: com as linhas juntadas
 # pela continuação, um "#" ali comentaria todo o resto do comando.
+# Grupos do usuário rhos: no Fedora video/render/input/audio ficam em /usr/lib/group, e o "m" do
+# sysusers não grava a filiação no /etc/group nesse caso; as linhas vão para o /etc/group e o usermod põe
+# o rhos nelas (a interface lê o controle pelo evdev e usa a GPU).
 # O bootc container lint usa uma chamada que o qemu-user não implementa (os error 38): só essa falha é
 # tolerada (com aviso); qualquer outro problema de lint derruba o build.
 # O dracut avisa "installing '/root'" sob o WSL (o /root é link para var/roothome, que só existe no
@@ -62,6 +65,11 @@ RUN set -e; \
     dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
     lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
     systemd-sysusers; \
+    for g in video render input audio; do \
+      grep -q "^$g:" /etc/group || grep "^$g:" /usr/lib/group >> /etc/group; \
+    done; \
+    usermod -aG video,render,input,audio rhos; \
+    id -nG rhos | grep -qw input; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
                      rhos-coleta.timer bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
