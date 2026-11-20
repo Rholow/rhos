@@ -53,6 +53,8 @@ COPY ctx/raiz/ /
 # RAID/LVM, sssd, homed, avahi, udisks2, sshd sem senha e nfs. Ficam chronyd (relógio certo: lição
 # da 2.x com o TLS da Steam), resolved, NetworkManager, fstrim (bom para o cartão) e logrotate. Sem comentários DENTRO do RUN: com as linhas juntadas
 # pela continuação, um "#" ali comentaria todo o resto do comando.
+# O initramfs não pode passar de 60 MB (o U-Boot lê do cartão e o A57 descomprime a cada boot). O firmware
+# de GPUs de PC (NVIDIA de desktop, AMD, Intel) do linux-firmware nunca serve no Switch e sai da imagem.
 # Grupos do usuário rhos: no Fedora video/render/input/audio ficam em /usr/lib/group, e o "m" do
 # sysusers não grava a filiação no /etc/group nesse caso; as linhas vão para o /etc/group e o usermod põe
 # o rhos nelas (a interface lê o controle pelo evdev e usa a GPU).
@@ -64,6 +66,11 @@ RUN set -e; \
     depmod -a "${KVER}"; \
     dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
     lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
+    tam="$(stat -c %s "/usr/lib/modules/${KVER}/initramfs.img")"; \
+    echo "initramfs: $((tam / 1048576)) MiB"; \
+    [ "$tam" -lt 62914560 ]; \
+    find /usr/lib/firmware/nvidia -mindepth 1 -maxdepth 1 ! -name gm20b ! -name tegra210 ! -name tegra210b01 -exec rm -rf {} +; \
+    rm -rf /usr/lib/firmware/amdgpu /usr/lib/firmware/radeon /usr/lib/firmware/i915 /usr/lib/firmware/xe; \
     systemd-sysusers; \
     for g in video render input audio; do \
       grep -q "^$g:" /etc/group || grep "^$g:" /usr/lib/group >> /etc/group; \
