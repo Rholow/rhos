@@ -385,6 +385,32 @@ impl Tela {
     }
 
     /// Volta ao fundo (degradê com dither).
+    /// Indicador de volume (como na 2.x): caixa no alto, ao centro, com a barra e o número.
+    pub fn indicador_volume(&mut self, v: Option<u8>) {
+        let (x, y, w, h) = (440.0, 24.0, 400.0, 64.0);
+        self.preencher(x, y, w, h, 18.0, 0x101820, 250);
+        match v {
+            Some(p) => {
+                self.texto(468, 41, 24, 0xFFFFFF, 255, "Volume");
+                let (bx, by, bw) = (580.0, 51.0, 180.0);
+                self.preencher(bx, by, bw, 10.0, 5.0, 0x3A4A55, 255);
+                if p > 0 {
+                    self.preencher(
+                        bx,
+                        by,
+                        (bw * p as f32 / 100.0).max(10.0),
+                        10.0,
+                        5.0,
+                        0x1ED6C5,
+                        255,
+                    );
+                }
+                self.texto(778, 42, 22, 0xFFFFFF, 255, &format!("{p}"));
+            }
+            None => self.texto_centro(x as i32, 41, w as i32, 24, 0xFFFFFF, "Sem saída de som"),
+        }
+    }
+
     pub(crate) fn limpar(&mut self) {
         self.pix.data_mut().copy_from_slice(self.fundo.data());
     }

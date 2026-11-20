@@ -35,19 +35,19 @@ fn etapas() -> Vec<Etapa> {
     vec![
         Etapa {
             nome: "steam-cliente".into(),
-            titulo: "Baixando a Steam".into(),
+            titulo: "Instalando a Steam".into(),
             // na pasta do usuário da sessão (o cliente roda como ele)
             cmd: s(&["runuser", "-u", "rhos", "--", &format!("{LIBEXEC}/rhos-steam-cliente"), "instalar"]),
         },
         Etapa {
             nome: "proton".into(),
-            titulo: "Baixando o Proton (jogos de Windows)".into(),
+            titulo: "Instalando o Proton (jogos de Windows)".into(),
             cmd: s(&["runuser", "-u", "rhos", "--", &format!("{LIBEXEC}/rhos-proton-camadas"), "baixar-proton-a57", compat]),
         },
-        Etapa { nome: "camadas".into(), titulo: "Baixando as camadas de DirectX".into(), cmd: s(&[&format!("{LIBEXEC}/rhos-proton-camadas"), "baixar"]) },
+        Etapa { nome: "camadas".into(), titulo: "Instalando as camadas de DirectX".into(), cmd: s(&[&format!("{LIBEXEC}/rhos-proton-camadas"), "baixar"]) },
         Etapa {
             nome: "android".into(),
-            titulo: "Baixando o Android (pode levar um tempo)".into(),
+            titulo: "Preparando o Android".into(),
             cmd: s(&[&format!("{LIBEXEC}/rhos-waydroid-imagem"), "instalar"]),
         },
     ]

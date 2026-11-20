@@ -1,0 +1,10 @@
+[Unit]
+Description=RhOS: salva a diferença do RTC logo depois de o chrony sincronizar e a cada 15 min
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

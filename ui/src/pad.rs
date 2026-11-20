@@ -24,6 +24,9 @@ pub fn traduzir_tecla(k: Key) -> Option<Entrada> {
         Key::BTN_DPAD_DOWN => Entrada::Baixo,
         Key::BTN_DPAD_LEFT => Entrada::Esquerda,
         Key::BTN_DPAD_RIGHT => Entrada::Direita,
+        // botões de volume do console (gpio-keys), como na 2.x
+        Key::KEY_VOLUMEUP => Entrada::VolumeMais,
+        Key::KEY_VOLUMEDOWN => Entrada::VolumeMenos,
         _ => return None,
     })
 }
@@ -63,7 +66,10 @@ impl Eixo {
 
 fn e_controle(d: &Device) -> bool {
     d.supported_keys().is_some_and(|k| {
-        k.contains(Key::BTN_SOUTH) || k.contains(Key::BTN_DPAD_UP) || k.contains(Key::BTN_MODE)
+        k.contains(Key::BTN_SOUTH)
+            || k.contains(Key::BTN_DPAD_UP)
+            || k.contains(Key::BTN_MODE)
+            || k.contains(Key::KEY_VOLUMEUP)
     })
 }
 

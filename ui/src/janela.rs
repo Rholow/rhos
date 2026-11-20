@@ -59,6 +59,9 @@ struct App {
     tela: Tela,
     ultima_hora: String,
     ultimo_aviso: Option<String>,
+    sons: crate::som::Sons,
+    /// Indicador de volume na tela até este instante (volume em %, None = sem saída de som).
+    volume: Option<(std::time::Instant, Option<u8>)>,
     _laco: LoopHandle<'static, App>,
 }
 
@@ -71,6 +74,29 @@ impl App {
     }
 
     fn entrada(&mut self, e: Entrada) {
+        use crate::som::Som;
+        if matches!(e, Entrada::VolumeMais | Entrada::VolumeMenos) {
+            let v = sistema::mudar_volume(e == Entrada::VolumeMais);
+            self.volume = Some((std::time::Instant::now() + Duration::from_millis(1500), v));
+            self.sons.tocar(Som::Volume);
+            self.sujo = true;
+            return;
+        }
+        match e {
+            Entrada::A | Entrada::Mais => self.sons.tocar(Som::Confirmar),
+            Entrada::B | Entrada::Home => self.sons.tocar(Som::Voltar),
+            Entrada::Cima
+            | Entrada::Baixo
+            | Entrada::Esquerda
+            | Entrada::Direita
+            | Entrada::L
+            | Entrada::R
+            | Entrada::X
+            | Entrada::Y
+            | Entrada::Caractere(_)
+            | Entrada::Toque(..) => self.sons.tocar(Som::Mover),
+            _ => {}
+        }
         if let Some(p) = self.primeiro.as_mut() {
             let pedidos = p.entrada(e);
             self.executar(pedidos);
@@ -159,6 +185,11 @@ impl App {
         match &self.primeiro {
             Some(p) => self.tela.desenhar_primeiro(p, &st),
             None => self.tela.desenhar(&mut self.estado, &st),
+        }
+        match self.volume {
+            Some((ate, v)) if std::time::Instant::now() < ate => self.tela.indicador_volume(v),
+            Some(_) => self.volume = None,
+            None => {}
         }
         let (w, h) = (self.largura as i32, self.altura as i32);
         let (buffer, canvas) = match self
@@ -259,6 +290,9 @@ pub fn rodar() -> Result<(), String> {
             Timer::from_duration(Duration::from_secs(1)),
             |_, _, app: &mut App| {
                 app.tique_primeiro();
+                if app.volume.is_some() {
+                    app.sujo = true; // apaga o indicador de volume quando passar o tempo
+                }
                 let aviso = sistema::status().aviso;
                 if sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso {
                     app.ultimo_aviso = aviso;
@@ -295,6 +329,8 @@ pub fn rodar() -> Result<(), String> {
         tela: Tela::nova()?,
         ultima_hora: String::new(),
         ultimo_aviso: None,
+        sons: crate::som::Sons::iniciar(),
+        volume: None,
         _laco: laco.handle(),
     };
     while !app.sair {

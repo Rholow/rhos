@@ -211,6 +211,37 @@ pub fn conectar(ssid: &str, senha: Option<&str>) -> Result<(), String> {
     }
 }
 
+/// Volume do sistema pelos botões do console: 5% por toque, até 100% (wpctl, sessão PipeWire do
+/// usuário). Devolve o volume novo em %, ou None se não houver saída de som.
+pub fn mudar_volume(subir: bool) -> Option<u8> {
+    if std::env::var_os("RHOS_UI_SECO").is_some() {
+        return Some(50);
+    }
+    let passo = if subir { "5%+" } else { "5%-" };
+    let _ = Command::new("wpctl")
+        .args(["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", passo])
+        .stderr(Stdio::null())
+        .status();
+    let o = Command::new("wpctl")
+        .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    volume_do_wpctl(&String::from_utf8_lossy(&o.stdout))
+}
+
+/// "Volume: 0.45" (ou "Volume: 0.45 [MUTED]") → 45.
+pub fn volume_do_wpctl(s: &str) -> Option<u8> {
+    let v: f32 = s
+        .trim()
+        .strip_prefix("Volume:")?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    Some((v * 100.0).round().clamp(0.0, 100.0) as u8)
+}
+
 /// Começa (ou retoma já, sem esperar os 2 min do Restart) o rhos-preparar.
 pub fn iniciar_preparo() {
     if std::env::var_os("RHOS_UI_SECO").is_some() {
@@ -249,6 +280,13 @@ pub fn marcar_primeiro_feito() {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn volume_lido_do_wpctl() {
+        assert_eq!(volume_do_wpctl("Volume: 0.45\n"), Some(45));
+        assert_eq!(volume_do_wpctl("Volume: 1.00 [MUTED]"), Some(100));
+        assert_eq!(volume_do_wpctl(""), None);
+    }
 
     #[test]
     fn bateria_do_sysfs() {

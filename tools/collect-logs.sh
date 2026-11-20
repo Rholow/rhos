@@ -17,7 +17,7 @@
 # Rollback: não há o que desfazer; o script só cria arquivos dentro de LOGDIR.
 set -uo pipefail
 
-AREAS="${*:-base gpu bt wifi steam android power}"
+AREAS="${*:-base gpu bt wifi steam android power audio relogio}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 find_logdir() {
@@ -143,6 +143,26 @@ if area wifi; then
   have iw && run wifi-iw.txt iw dev
   have nmcli && run wifi-nmcli.txt nmcli -f GENERAL,CAPABILITIES device show
   have rfkill && run wifi-rfkill.txt rfkill list
+fi
+
+# som (2º boot no Switch: "sem sons"): placas, UCM, mixer do codec e a sessão PipeWire do usuário rhos
+if area audio; then
+  dmesg 2>/dev/null | grep -i -E 'snd|sound|asoc|ahub|admaif|i2s|rt5639|rt5640|alc5639|hda|jack' | grep -v 'Fixed dependency' > "$OUT/audio-dmesg.txt" 2>/dev/null || true
+  run audio-placas.txt cat /proc/asound/cards
+  have aplay && run audio-aplay.txt aplay -l
+  if have amixer; then
+    for c in /proc/asound/card[0-9]*; do
+      n="${c##*card}"; run "audio-mixer-card$n.txt" amixer -c "$n" contents
+    done
+  fi
+  have alsaucm && run audio-ucm.txt alsaucm -c "Nintendo Switch" list _verbs
+  run audio-usuario.txt runuser -u rhos -- env XDG_RUNTIME_DIR=/run/user/1000 sh -c 'wpctl status; echo; wpctl inspect @DEFAULT_AUDIO_SINK@'
+  have journalctl && run audio-journal.txt journalctl -b _UID=1000 --no-pager -t wireplumber -t pipewire -t pipewire-pulse
+fi
+
+# relógio (2º boot: RTC do max77620 no ano 2000, tela em UTC)
+if area relogio; then
+  run relogio.txt sh -c 'date; date -u; echo; timedatectl; echo; chronyc -n tracking; echo; chronyc -n sources; echo; /usr/libexec/rhos/rhos relogio status; echo; cat /sys/class/rtc/rtc0/name /sys/class/rtc/rtc0/since_epoch'
 fi
 
 if area steam; then

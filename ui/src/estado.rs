@@ -31,6 +31,9 @@ pub enum Entrada {
     X,
     /// + (confirmar: "Conectar" no teclado da tela).
     Mais,
+    /// Botões de volume do console (gpio-keys): o volume do sistema, em qualquer tela.
+    VolumeMais,
+    VolumeMenos,
     /// Caractere digitado num teclado de verdade (USB/BT, ou no PC).
     Caractere(char),
     /// Toque ou clique na tela, em coordenadas da tela lógica (1280x720).

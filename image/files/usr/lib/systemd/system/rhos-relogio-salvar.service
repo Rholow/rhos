@@ -1,0 +1,7 @@
+[Unit]
+Description=RhOS: salva a diferença entre o RTC e a hora da internet (chrony)
+After=chronyd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos relogio salvar

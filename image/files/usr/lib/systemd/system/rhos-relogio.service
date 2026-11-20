@@ -1,0 +1,19 @@
+[Unit]
+Description=RhOS: hora certa no boot pelo RTC + diferença salva (sem gravar no RTC do Horizon)
+Documentation=file:///usr/share/doc/rhos
+# o contador cru do max77620 (rtc0) é do Horizon também: o RhOS só LÊ e soma a própria diferença
+# (system/rhos/src/relogio.rs). Antes do sysinit e do chrony, depois de o /var estar montado.
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target time-set.target chronyd.service
+Wants=time-set.target
+Conflicts=shutdown.target
+ConditionPathExists=/sys/class/rtc/rtc0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rhos/rhos relogio boot
+
+[Install]
+WantedBy=sysinit.target

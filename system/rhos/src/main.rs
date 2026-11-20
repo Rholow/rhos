@@ -13,6 +13,7 @@
 //!   rhos cage                     (= rhos-cage)             abre o cage com a sessão (2 quedas → software)
 //!   rhos sessao                   (= rhos-sessao)           dentro do cage: gira o painel e abre a rhos-ui
 //!   rhos crescer                  (= rhos-crescer)          1º boot: a raiz ocupa o cartão inteiro
+//!   rhos relogio boot|salvar|status                         hora pelo RTC + diferença salva (sem gravar no RTC)
 //!
 //! Também responde pelo nome com que é chamado (links rhos-plataforma, rhos-io-escalonador), para
 //! substituir os scripts sem mudar units, regras udev nem os testes de tools/tests.
@@ -25,7 +26,9 @@ mod power;
 mod proton;
 mod steam_cliente;
 mod waydroid_imagem;
+mod pre;
 mod preparar;
+mod relogio;
 mod sessao;
 mod wifi;
 
@@ -65,8 +68,9 @@ fn main() -> ExitCode {
         "cage" => sessao::cage(&resto),
         "sessao" => sessao::sessao(&resto),
         "crescer" => sessao::crescer(&resto),
+        "relogio" => relogio::rodar(&resto),
         _ => {
-            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer");
+            eprintln!("uso: rhos plataforma [--stdout] | rhos io <disco> | rhos memoria [--dry-run] apply|status | rhos power ... | rhos android-gpu | rhos steam-cliente ... | rhos waydroid-imagem ... | rhos proton ... | rhos wifi-cartao | rhos preparar | rhos cage | rhos sessao | rhos crescer | rhos relogio boot|salvar|status");
             return ExitCode::from(2);
         }
     };

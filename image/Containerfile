@@ -66,6 +66,11 @@ COPY ctx/raiz/ /
 # Ciclo de ordem entre unidades derruba o build: no 1º boot no Switch o systemd quebrou um (rhos-memory ×
 # tmp.mount) apagando o tmp.mount, e o /tmp só leitura deixou a tela preta. O systemd-analyze verify da
 # graphical.target monta a mesma transação do boot e acusa o ciclo (conferido na imagem antiga).
+# Relógio: fuso de Brasília (o dono está no Brasil; UTC mostrava 3 h a mais). O chrony sai SEM rtcsync: com
+# ele o kernel gravaria a hora no RTC do max77620, que é o contador cru do Horizon (o Horizon soma uma
+# diferença guardada na NAND; gravar ali desacertaria o relógio dele). O rhos-relogio só LÊ o contador e
+# soma a diferença do próprio RhOS (system/rhos/src/relogio.rs). O bootloader-update do Fedora (bootupd,
+# GRUB/EFI) não serve no Switch e falhava em todo boot.
 # O bootc container lint usa uma chamada que o qemu-user não implementa (os error 38): só essa falha é
 # tolerada (com aviso); qualquer outro problema de lint derruba o build.
 # O dracut avisa "installing '/root'" sob o WSL (o /root é link para var/roothome, que só existe no
@@ -91,7 +96,12 @@ RUN set -e; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
                      rhos-coleta.timer bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
-                     systemd-oomd.service; \
+                     systemd-oomd.service rhos-relogio.service rhos-relogio-salvar.timer; \
+    ln -sf ../usr/share/zoneinfo/America/Sao_Paulo /etc/localtime; \
+    test -e /usr/share/zoneinfo/America/Sao_Paulo; \
+    sed -i '/^rtcsync/d' /etc/chrony.conf; \
+    ! grep -q '^rtcsync' /etc/chrony.conf; \
+    systemctl disable bootloader-update.service; \
     systemctl disable waydroid-container.service; \
     systemctl disable bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
                       raid-check.timer mdmonitor.service lvm2-monitor.service lvm-devices-import.path \

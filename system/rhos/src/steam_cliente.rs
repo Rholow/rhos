@@ -88,6 +88,13 @@ impl Ctx {
     }
 
     fn baixar(&self, pk: &Pacote) -> Result<PathBuf, String> {
+        // já dentro da imagem (/usr/share/rhos/pre/steam): sem internet, conferido do mesmo jeito
+        if let Some(p) = crate::pre::arquivo("steam", &pk.arquivo) {
+            if confere(&p, pk) {
+                return Ok(p);
+            }
+            eprintln!("rhos-steam-cliente: {} da imagem não confere; baixando", pk.arquivo);
+        }
         let destino = self.cache.join(&pk.arquivo);
         if confere(&destino, pk) {
             return Ok(destino); // já no cache e íntegro
@@ -205,6 +212,15 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     let c = Ctx::novo();
     match args.first().map(String::as_str) {
         Some("instalar") => instalar(&c),
+        // só baixa e confere no cache (RHOS_CACHE): o image/build.sh usa no PC para pôr na imagem
+        Some("baixar") => {
+            let lista = c.pacotes()?;
+            for p in &lista {
+                c.baixar(p)?;
+            }
+            println!("rhos-steam-cliente: {} pacotes conferidos em {}", lista.len(), c.cache.display());
+            Ok(())
+        }
         Some("estado") => {
             let b = fs::read_to_string(c.root.join("package/rhos-build")).map(|s| s.trim().to_string()).unwrap_or_else(|_| "não instalada pelo RhOS".into());
             println!("build: {b}");
@@ -225,7 +241,7 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
                 Err(format!("{ruins} pacote(s) faltando"))
             }
         }
-        _ => Err("uso: rhos steam-cliente instalar | estado | conferir".into()),
+        _ => Err("uso: rhos steam-cliente instalar | baixar | estado | conferir".into()),
     }
 }
 

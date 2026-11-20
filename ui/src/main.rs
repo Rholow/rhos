@@ -13,6 +13,7 @@ mod janela;
 mod pad;
 mod primeiro;
 mod sistema;
+mod som;
 mod tela;
 mod tela_primeiro;
 
@@ -48,6 +49,12 @@ fn captura(pasta: &str) -> Result<(), String> {
     t.desenhar(&mut e, &st);
     t.pix
         .save_png(format!("{pasta}/painel.png"))
+        .map_err(|e| e.to_string())?;
+    let mut e = estado::Estado::default();
+    t.desenhar(&mut e, &st);
+    t.indicador_volume(Some(45));
+    t.pix
+        .save_png(format!("{pasta}/volume.png"))
         .map_err(|e| e.to_string())?;
     captura_primeiro(&mut t, pasta)?;
     println!("rhos-ui: capturas em {pasta}");

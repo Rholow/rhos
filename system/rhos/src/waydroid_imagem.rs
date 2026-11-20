@@ -209,7 +209,19 @@ fn gravar_info(c: &Ctx, sel: &[(String, Entrada)]) -> Result<(), String> {
     fs::write(c.imagens().join("rhos-imagem.json"), serde_json::to_string_pretty(&m).unwrap_or_default()).map_err(|e| e.to_string())
 }
 
+/// Pasta das imagens que já vêm na imagem do sistema (padrão do Waydroid, depois de /etc/waydroid-extra).
+fn pre_imagens() -> PathBuf {
+    PathBuf::from(std::env::var("RHOS_WD_PRE").unwrap_or_else(|_| "/usr/share/waydroid-extra/images".into()))
+}
+
 fn instalar(c: &Ctx, atualizar: bool) -> Result<(), String> {
+    // Android já dentro da imagem e nenhuma imagem própria em /var: o Waydroid usa a de /usr/share direto
+    // (sem baixar nem copiar 2 GB); "atualizar" continua baixando a mais nova para /var.
+    let pre = pre_imagens();
+    if !atualizar && !c.imagens().is_dir() && TIPOS.iter().all(|(_, _, img)| pre.join(img).is_file()) {
+        eprintln!("rhos-waydroid-imagem: Android já vem na imagem do sistema ({}); só inicializando", pre.display());
+        return reinit(c);
+    }
     let sel = selecao(c, atualizar)?;
     fs::create_dir_all(&c.extra).map_err(|e| e.to_string())?;
     let novo = c.extra.join(format!("images.novo.{}", std::process::id()));

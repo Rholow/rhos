@@ -62,12 +62,20 @@ fn hash(p: &Path, longo: bool) -> std::io::Result<String> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-fn baixar_um(url: &str, sha: &str, destino: &Path) -> Result<(), String> {
+/// Arquivo conferido de `url`: o que veio na imagem (/usr/share/rhos/pre/proton) ou baixado em `destino`.
+fn baixar_um(url: &str, sha: &str, destino: &Path) -> Result<PathBuf, String> {
     let longo = match sha.len() {
         64 => false,
         128 => true,
         _ => return Err(format!("hash inválido para {url}")),
     };
+    if let Some(p) = crate::pre::arquivo("proton", crate::pre::nome_da_url(url)) {
+        if hash(&p, longo).ok().as_deref() == Some(sha) {
+            log(&format!("{} já veio na imagem", crate::pre::nome_da_url(url)));
+            return Ok(p);
+        }
+        log(&format!("{} da imagem não confere; baixando", crate::pre::nome_da_url(url)));
+    }
     let ok = Command::new("curl").args(["-fsSL", "--proto", "=https", "--retry", "3", "-o"]).arg(destino).arg(url).status().map(|s| s.success()).unwrap_or(false);
     if !ok {
         let _ = fs::remove_file(destino);
@@ -77,6 +85,23 @@ fn baixar_um(url: &str, sha: &str, destino: &Path) -> Result<(), String> {
         let _ = fs::remove_file(destino);
         return Err(format!("hash não confere: {url}"));
     }
+    Ok(destino.to_path_buf())
+}
+
+/// Baixa e confere no PC tudo o que vai dentro da imagem (image/build.sh), com o nome do fim da URL.
+fn pre(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for (url, sha) in [PA57, VKD3D, SAREK] {
+        let alvo = dir.join(crate::pre::nome_da_url(url));
+        let longo = sha.len() == 128;
+        if hash(&alvo, longo).ok().as_deref() == Some(sha) {
+            continue;
+        }
+        let tmp = alvo.with_extension("parcial");
+        let veio = baixar_um(url, sha, &tmp)?;
+        fs::rename(&veio, &alvo).map_err(|e| e.to_string())?;
+    }
+    log(&format!("Proton A57, VKD3D e DXVK-Sarek conferidos em {}", dir.display()));
     Ok(())
 }
 
@@ -100,13 +125,13 @@ fn baixar() -> Result<(), String> {
     let c = camadas();
     let t = temp()?;
     let r = (|| {
-        baixar_um(VKD3D.0, VKD3D.1, &t.join("vkd3d.tar.zst"))?;
-        baixar_um(SAREK.0, SAREK.1, &t.join("sarek.tar.gz"))?;
+        let vk = baixar_um(VKD3D.0, VKD3D.1, &t.join("vkd3d.tar.zst"))?;
+        let sk = baixar_um(SAREK.0, SAREK.1, &t.join("sarek.tar.gz"))?;
         let (v, s) = (c.join("vkd3d-2.3.1"), c.join("dxvk-sarek-1.14.1"));
         let _ = fs::remove_dir_all(&v);
         let _ = fs::remove_dir_all(&s);
-        tar(&["--zstd", "-x", "--strip-components=1", "-f"], &t.join("vkd3d.tar.zst"), &v)?;
-        tar(&["-xz", "--strip-components=1", "-f"], &t.join("sarek.tar.gz"), &s)?;
+        tar(&["--zstd", "-x", "--strip-components=1", "-f"], &vk, &v)?;
+        tar(&["-xz", "--strip-components=1", "-f"], &sk, &s)?;
         log(&format!("camadas em {} (VKD3D 2.3.1, DXVK-Sarek 1.14.1)", c.display()));
         Ok(())
     })();
@@ -122,7 +147,7 @@ fn baixar_proton(dest: &Path, (url, sha): (&str, &str), nome: &str, pasta_unica:
     let t = temp()?;
     let arq = t.join(if url.ends_with(".zst") { "p.tar.zst" } else { "p.tar.gz" });
     let r = (|| {
-        baixar_um(url, sha, &arq)?;
+        let arq = baixar_um(url, sha, &arq)?;
         let zst = url.ends_with(".zst");
         if let Some(p) = pasta_unica {
             // tudo do pacote tem de estar dentro da pasta esperada (nada espalhado em compatibilitytools.d)
@@ -384,6 +409,7 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     match a.as_slice() {
         ["baixar"] => baixar(),
+        ["pre", d] => pre(Path::new(d)),
         ["baixar-proton-a57", ..] => {
             let d = destino_padrao(args.get(1));
             baixar_proton(&d, PA57, "Proton 11 ARM64 (ARMv8.0/A57)", None)
@@ -395,7 +421,7 @@ pub fn rodar(args: &[String]) -> Result<(), String> {
         ["aplicar", p, ..] => aplicar(Path::new(p), &args[2..]),
         ["restaurar", p] => restaurar(Path::new(p)),
         ["estado", p] => estado(Path::new(p)),
-        _ => Err("uso: rhos proton baixar | baixar-proton-a57 [dest] | baixar-ge [dest] | aplicar <proton> [--vkd3d 2.3.1|original] [--dxvk sarek|original] [--correcao-vertices] | restaurar <proton> | estado <proton>".into()),
+        _ => Err("uso: rhos proton baixar | pre <pasta> | baixar-proton-a57 [dest] | baixar-ge [dest] | aplicar <proton> [--vkd3d 2.3.1|original] [--dxvk sarek|original] [--correcao-vertices] | restaurar <proton> | estado <proton>".into()),
     }
 }
 
