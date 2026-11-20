@@ -129,6 +129,7 @@
 | Timers em segundo plano | Atualizações e makecache só na tomada | consumo e travadas | P2 | ⏳ |
 | Ociosidade da CPU | Conferir se os estados de cpuidle profundos estão ativos | consumo em repouso | P2 | ⏳ |
 | Tela | vsync e anti-tearing; jogo em tela cheia sem composição | tearing e latência | P1 | ⏳ |
+| RAM no jogo (steamwebhelper) | Com um jogo aberto, o navegador embutido da Steam (CEF, centenas de MB) não é necessário: o `rhos-runtime` congela/encerra o `steamwebhelper` ao abrir o jogo e o devolve ao sair (ideia do "gamemode" do Switchdeck, estudada; implementar no Rust junto do congelamento do Android) | RAM livre durante o jogo **a medir** | P1 | ⏳ |
 
 ## Ordem de execução proposta
 
