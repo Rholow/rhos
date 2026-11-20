@@ -2,7 +2,7 @@
 # Testa system/memory/rhos-memory com /sys e /proc falsos.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-M="$ROOT/system/memory/rhos-memory"
+M="${RHOS_BIN_MEMORIA:-$ROOT/system/memory/rhos-memory}"  # RHOS_BIN_MEMORIA: testa outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_ETC="$T/etc"
 fail=0
@@ -46,9 +46,10 @@ check "valor com \$() ignorado"     100     "$(r proc/sys/vm/swappiness)"
 check "SWAPFILE_MB=0 desliga"       1       "$(echo "$out" | grep -c 'swapfile desligado')"
 
 mk; "$M" --dry-run apply >/dev/null 2>&1
+check "dry-run não escreve"         x       "$(r proc/sys/vm/swappiness)"
+check "dry-run não cria swapfile"   não     "$([ -e "$T/fs/var/swap/rhos.swap" ] && echo sim || echo não)"
 mk; printf 'SWAPFILE_MB=auto\nSWAPFILE_MAX_MB=64\n' >> "$T/etc/memoria.conf"; out="$("$M" apply 2>&1)"
 check "auto respeita SWAPFILE_MAX_MB"  1  "$(echo "$out" | grep -c 'criando swapfile de 64 MiB')"
-mk; check "dry-run não escreve"         x       "$(r proc/sys/vm/swappiness)"
 echo "== trilha B (kernel novo)"
 KVER=7.4.0-rc1-rhos-nx DEFRAG_EXTRA=" defer+madvise" mk psi; "$M" apply >/dev/null 2>&1
 check "B zram: swappiness 150"      150     "$(r proc/sys/vm/swappiness)"
