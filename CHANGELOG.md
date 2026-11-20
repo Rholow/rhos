@@ -4,6 +4,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+### Adicionado (19/11/2026, PC local: primeira versão da trilha B)
+- **`ui/` (rhos-ui, Rust):** interface console como cliente Wayland em tela cheia sob o cage, visual "Linha" da 2.x; controle direto do evdev (mapeamento do joycon-serdev conferido), toque, teclado no PC; redesenho só com entrada ou relógio; `--captura` gera PNG das abas. 15 testes.
+- **`image/`:** imagem bootc Fedora 44 aarch64 da trilha B (kernel linux-nx 7.4 do RhOS, Mesa NVK, firmware, serviços, sessão console, polkit para perfil de energia e Android), cadeia de boot do OLED (U-Boot com sysboot/booti/ext4, `boot.txt` derivado do l4s-pipeline, entrada `RhOS-B.ini`), montagem do microSD (`sd.sh`) e gravação no Windows com conferência por SHA-256 (`gravar-cartao.ps1`).
+- **Kernel B:** Joy-Con direito no trilho do OLED (patch 0002 do DT), EROFS + fs-verity (composefs), versão estável `7.4.0-rc1-rhos-nx`.
+- `legado/`: código do RhOS 2.6.0 do PC (branch `importa/rhos-2.5.0`).
+- `docs/revisao-pc-2026-11-19.md`: revisão completa no PC (o que rodou, bugs, pendências).
+
+### Corrigido (19/11/2026)
+- `rhos-runtime`: o freezer não congelava o Android (o LXC põe o contêiner em `lxc.payload.waydroid`); agora pelo D-Bus do Waydroid.
+- `rhos-waydroid-gpu`: as propriedades de GPU nunca chegavam ao Android (o Waydroid só as aplica no init/upgrade); agora `waydroid upgrade --offline` quando mudam.
+- `rhos-steam`: PICS com o token de cada licença e em lotes de 200 (jogos sumiam da biblioteca).
+- `rhos-steam-cliente`: zips da Valve com separador `\` e modo 0666 (arquivos com `\` no nome, nada executável, tudo gravável por outros).
+- Manifesto: `ge-proton` no commit, não no objeto da tag; hashes do BSP r32.7.6 e do NDK r27d.
+- Mesa: layout do Fedora (lib64 + libglvnd); `kernel/build-nx.sh`: série de patches a partir do commit fixado; 194 scripts sem permissão de execução; coleta com EMC/Joy-Con/cgroup da trilha B.
+
 ### Adicionado
 - Pesquisa de kernel, Steam ARM64 no A57, GPU no Android, componentes-base e base do sistema (`docs/pesquisa/`).
 - ADR 0001 (base Fedora 44 bootc) e ADR 0002 (kernel L4S 4.9 + linux-nx experimental).
