@@ -83,7 +83,7 @@ grep -qF '${rhos_bootargs}' "$MNT/boot/loader/syslinux.cfg" || die "syslinux.cfg
 
 sync; umount -R "$MNT"
 blockdev --flushbufs "$LOOP"; losetup -d "$LOOP"
-for _ in $(seq 1 50); do losetup -j "$IMG" | grep -q . || break; sleep 0.2; done
+for _ in $(seq 1 300); do losetup -j "$IMG" | grep -q . || break; sleep 0.2; done   # até 60 s: com 11 GB o kernel demora a soltar
 losetup -j "$IMG" | grep -q . && die "o loop de $IMG não soltou"
 sync
 e2fsck -fy "$IMG" >/dev/null || true
