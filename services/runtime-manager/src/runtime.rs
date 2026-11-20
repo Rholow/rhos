@@ -223,6 +223,19 @@ impl<'a, R: Runner> Runtime<'a, R> {
         self.ok("systemd-run", &a)
     }
 
+    /// HOME segurado na interface: fecha a Steam e a sessão do Android, para a interface voltar à frente.
+    /// Cada um é tentado mesmo se o outro falhar (ou não estiver aberto).
+    pub fn fechar_apps(&self) -> io::Result<()> {
+        let _ = self
+            .run
+            .run("systemctl", &["--user", "stop", "rhos-steam.service"], &[]);
+        if self.cg.android_populado() {
+            let _ = self.android_descongelar();
+            let _ = self.run.run("waydroid", &["session", "stop"], &[]);
+        }
+        Ok(())
+    }
+
     pub fn steam_parar(&self) -> io::Result<()> {
         self.ok("systemctl", &["--user", "stop", "rhos-steam.service"])
     }

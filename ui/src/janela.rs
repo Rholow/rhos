@@ -86,7 +86,16 @@ impl App {
             self.sujo = true;
             return;
         }
-        // Steam, Android ou outro app na frente: o controle é dele (só o volume acima vale em qualquer tela)
+        // HOME segurado: fecha o que estiver na frente (Steam, app Android) e volta ao RhOS. É a saída
+        // enquanto o compositor não alterna janelas (o cage mostra sempre a última).
+        if e == Entrada::HomeLongo {
+            if !self.ativa {
+                sistema::executar(&crate::estado::Acao::FecharApps);
+                self.sons.tocar(Som::Voltar);
+            }
+            return;
+        }
+        // Steam, Android ou outro app na frente: o controle é dele (só o volume e o HOME segurado valem)
         if !self.ativa {
             return;
         }
@@ -413,7 +422,14 @@ impl WindowHandler for App {
         self.altura = c.new_size.1.map(|v| v.get()).unwrap_or(ALTURA as u32);
         let ativa = c.is_activated();
         if ativa != self.ativa {
-            eprintln!("rhos-ui: janela {}", if ativa { "na frente" } else { "atrás de outro app" });
+            eprintln!(
+                "rhos-ui: janela {}",
+                if ativa {
+                    "na frente"
+                } else {
+                    "atrás de outro app"
+                }
+            );
         }
         self.ativa = ativa;
         self.configurada = true;

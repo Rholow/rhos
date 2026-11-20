@@ -1,0 +1,16 @@
+[Unit]
+Description=RhOS: coleta de diagnóstico ao desligar (pega a sessão inteira: Steam, Android, jogos)
+Documentation=file:///usr/share/doc/rhos
+# ExecStop roda no desligamento, ANTES de desmontar os discos (After=local-fs.target) e de a rede cair
+After=local-fs.target network.target rhos-sessao.service
+ConditionPathExists=/dev/disk/by-label/RHOS
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/libexec/rhos/rhos-coleta-cartao
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

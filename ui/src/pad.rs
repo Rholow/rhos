@@ -85,12 +85,22 @@ fn ler<F: Fn(Entrada) -> bool>(mut d: Device, envio: F) {
         eixo(AbsoluteAxisType::ABS_RX),
         eixo(AbsoluteAxisType::ABS_RY),
     );
+    let mut home_desde: Option<std::time::Instant> = None;
     loop {
         let Ok(eventos) = d.fetch_events() else {
             return;
         }; // desconectado: a varredura reabre se voltar
         for ev in eventos {
             let saida = match ev.kind() {
+                // HOME: o toque vale na hora (Home); segurado 1,5 s, ao soltar vira HomeLongo
+                InputEventKind::Key(Key::BTN_MODE) if ev.value() == 1 => {
+                    home_desde = Some(std::time::Instant::now());
+                    Some(Entrada::Home)
+                }
+                InputEventKind::Key(Key::BTN_MODE) if ev.value() == 0 => home_desde
+                    .take()
+                    .filter(|t| t.elapsed() >= Duration::from_millis(1500))
+                    .map(|_| Entrada::HomeLongo),
                 InputEventKind::Key(k) if ev.value() == 1 => traduzir_tecla(k),
                 InputEventKind::AbsAxis(t) => {
                     let (e, neg, pos) = match t {

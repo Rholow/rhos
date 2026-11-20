@@ -1,11 +1,13 @@
 [Unit]
-Description=RhOS: coleta de diagnóstico logo depois do boot e de novo aos 3 e 10 min
+Description=RhOS: coleta de diagnóstico logo depois do boot, aos 3 e 10 min, e depois a cada 20 min
 
 [Timer]
 # a 1ª coleta cedo (45 s) pega o boot mesmo se o aparelho for desligado à força logo depois
 OnBootSec=45s
 OnBootSec=3min
 OnBootSec=10min
+# 5º boot: a Steam foi usada depois dos 10 min e nenhuma coleta pegou; agora repete a cada 20 min
+OnUnitActiveSec=20min
 AccuracySec=5s
 
 [Install]

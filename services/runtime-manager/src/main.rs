@@ -3,6 +3,7 @@
 //!   rhos-runtime status
 //!   rhos-runtime android iniciar | parar | congelar | descongelar | abrir <pacote>
 //!   rhos-runtime steam iniciar | parar
+//!   rhos-runtime fechar                                     fecha a Steam e o Android (HOME segurado)
 //!   rhos-runtime jogo resolver <id> <plataforma>            mostra rota, energia e ambiente
 //!   rhos-runtime jogo jogar <id> <plataforma> -- <comando>  roda em modo jogo
 //!   rhos-runtime video <https://... | /arquivo>              vídeo em modo jogo (mpv, sem AV1)
@@ -146,6 +147,7 @@ fn main() -> ExitCode {
         ["android", "abrir", pacote] => rt.android_abrir(pacote).map_err(|e| e.to_string()),
         ["steam", "iniciar"] => rt.steam_iniciar(&base).map_err(|e| e.to_string()),
         ["steam", "parar"] => rt.steam_parar().map_err(|e| e.to_string()),
+        ["fechar"] => rt.fechar_apps().map_err(|e| e.to_string()),
         ["video", endereco] => rt.video(endereco).map(|_| ()).map_err(|e| e.to_string()),
         ["jogo", "resolver", id, plat] | ["jogo", "jogar", id, plat, "--", ..] => {
             let Some(plat) = Plataforma::parse(plat) else {

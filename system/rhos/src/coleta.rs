@@ -277,6 +277,30 @@ fn area_base(c: &Coleta) {
             "base/journal-sessao-anterior.txt",
             &["journalctl", "-b", "-1", "-u", "rhos-sessao", "--no-pager"],
         );
+        // o boot anterior INTEIRO, com a parte do usuário (Steam, Android): no 5º boot a sessão da Steam
+        // aconteceu depois da última coleta e só deu para ler copiando o cartão
+        c.run(
+            "base/journal-anterior-completo.txt",
+            &[
+                "journalctl",
+                "-b",
+                "-1",
+                "--no-pager",
+                "-o",
+                "short-monotonic",
+            ],
+        );
+        c.run(
+            "base/journal-usuario.txt",
+            &[
+                "journalctl",
+                "-b",
+                "_UID=1000",
+                "--no-pager",
+                "-o",
+                "short-monotonic",
+            ],
+        );
     }
     // pstore (ramoops): registro de pânico/travamento do boot anterior, quando houver
     c.sh(
@@ -636,11 +660,24 @@ fn area_steam(c: &Coleta) {
                     proton.push_str(&format!("{}\n", e.file_name().to_string_lossy()));
                 }
             }
-            for f in ["stderr.txt", "bootstrap_log.txt", "console_log.txt"] {
-                if let Ok(t) = fs::read_to_string(s.join("logs").join(f)) {
+            // todos os logs da Steam (console, webhelper/CEF, conteúdo, compat...), as últimas 400 linhas
+            let mut logs: Vec<PathBuf> = fs::read_dir(s.join("logs"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+                .collect();
+            logs.sort();
+            for f in logs {
+                let nome = f
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if let Ok(t) = fs::read_to_string(&f) {
                     let linhas: Vec<&str> = t.lines().collect();
                     let fim = linhas[linhas.len().saturating_sub(400)..].join("\n");
-                    c.gravar(&format!("steam-log-{f}"), &mascarar(&fim));
+                    c.gravar(&format!("steam-log-{nome}"), &mascarar(&fim));
                 }
             }
         }

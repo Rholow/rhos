@@ -31,9 +31,13 @@ RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
 # dentro desta imagem): GTK 2 (steamui/vgui2), SM/ICE (vgui2), ibus (steamwebhelper), libssh2 (o libcurl
 # da Steam), os idiomas en/pt do glibc (a Steam pede en_US.UTF-8; a sessão usa pt_BR.UTF-8) e o lspci
 # (pciutils: a Steam identifica o hardware por ele; 4º boot: "lspci: comando não encontrado"), e o
-# stress-ng do rhos oc-validar (validação do OC seguro no próprio aparelho, ADR 0003)
+# stress-ng do rhos oc-validar (validação do OC seguro no próprio aparelho, ADR 0003).
+# Bibliotecas X11 da nossa Mesa (com X11/GLX desde o 5º boot): o NVK passou a pedir libxcb-keysyms e sem
+# ela o Vulkan inteiro sumia ("Found no drivers!": Steam lenta, jogo sem DXVK). A trava do ldd no fim
+# confere cada biblioteca da Mesa.
 RUN dnf -y --setopt=install_weak_deps=False --disablerepo='*-archive' install \
       gtk2 libSM libICE ibus-libs libssh2 glibc-langpack-en glibc-langpack-pt pciutils stress-ng \
+      xcb-util-keysyms libXxf86vm libxshmfence libX11-xcb libXext \
     && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
 
 ARG KVER
@@ -110,7 +114,7 @@ RUN set -e; \
     id -nG rhos | grep -qw input; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
-                     rhos-coleta.timer bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
+                     rhos-coleta.timer rhos-coleta-desligar.service bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
                      systemd-oomd.service rhos-relogio.service rhos-relogio-salvar.timer; \
     ln -sf ../usr/share/zoneinfo/America/Sao_Paulo /etc/localtime; \
     test -e /usr/share/zoneinfo/America/Sao_Paulo; \
@@ -128,6 +132,12 @@ RUN set -e; \
                       avahi-daemon.service avahi-daemon.socket udisks2.service sshd.service nfs-client.target; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
+    for f in /usr/lib64/libvulkan_nouveau.so /usr/lib64/libGLX_mesa.so.0 /usr/lib64/libEGL_mesa.so.0 \
+             /usr/lib64/libgbm.so.1 /usr/lib64/libgallium-*.so /usr/lib64/gbm/dri_gbm.so; do \
+      test -e "$f"; \
+      if ldd "$f" | grep -q 'not found'; then ldd "$f" | grep 'not found'; echo "ERRO: falta biblioteca para $f"; exit 1; fi; \
+    done; \
+    grep -q libvulkan_nouveau /usr/share/vulkan/icd.d/nouveau_icd*.json; \
     ciclos="$(systemd-analyze verify graphical.target 2>&1 | grep -E 'ordering cycle|deleted to break' || true)"; \
     if [ -n "$ciclos" ]; then echo "$ciclos"; echo "ERRO: ciclo de ordem entre unidades (1º boot: tela preta)"; exit 1; fi; \
     rm -rf /run/dnf /run/selinux-policy /var/lib/dnf /var/cache/libdnf5 /var/cache/ldconfig /var/log/dnf*; \

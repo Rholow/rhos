@@ -89,6 +89,7 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
     let v = |s: &[&str]| Some(s.iter().map(|x| x.to_string()).collect());
     match a {
         Acao::AbrirSteam => v(&["rhos-runtime", "steam", "iniciar"]),
+        Acao::FecharApps => v(&["rhos-runtime", "fechar"]),
         Acao::AbrirAndroid => v(&["rhos-runtime", "android", "iniciar"]),
         Acao::BuscarNaLoja(t) => Some(vec![
             "rhos-loja".into(),

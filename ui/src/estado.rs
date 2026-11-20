@@ -31,6 +31,8 @@ pub enum Entrada {
     X,
     /// + (confirmar: "Conectar" no teclado da tela).
     Mais,
+    /// HOME segurado (1,5 s): fecha a Steam/o app Android da frente e volta ao RhOS, em qualquer tela.
+    HomeLongo,
     /// Botões de volume do console (gpio-keys): o volume do sistema, em qualquer tela.
     VolumeMais,
     VolumeMenos,
@@ -50,6 +52,8 @@ pub enum Acao {
     Desligar,
     Reiniciar,
     PerfilEnergia(&'static str),
+    /// Fecha a Steam e os apps Android abertos (HOME segurado com outro app na frente).
+    FecharApps,
     Sair,
 }
 
