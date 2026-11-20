@@ -35,6 +35,26 @@ branch e por commit, e o script antigo fica até o novo ser conferido no aparelh
 Já em Rust: `rhos-runtime`, `rhos-loja`, `rhos-ui`. Ficam fora (não são nossos ou não há ganho):
 kernel e patches de DT, U-Boot/ATF, Mesa, Waydroid/LXC, systemd, units/regras/configs (são dados).
 
+## Andamento (20/11/2026)
+
+Todos no binário `system/rhos` (um só, ~800 KB no A57, 0 LSE sem guarda), que responde também pelos nomes
+antigos (links), e cada um passa nos MESMOS casos do teste do script:
+
+| # | Componente | Subcomando | Casos | Dados reais |
+|---|---|---|---|---|
+| 1 | rhos-plataforma | `rhos plataforma` | 11/11 | |
+| 2 | rhos-io-escalonador | `rhos io` | 7/7 | |
+| 3 | rhos-memory | `rhos memoria` | 26/26 | |
+| 4 | rhos-power | `rhos power` | 44/44 (+ 18/18 do oc-validate com ele) | |
+| 5 | rhos-waydroid-gpu | `rhos android-gpu` | 20/20 | |
+| 6 | rhos-waydroid-imagem | `rhos waydroid-imagem` | 16/16 | |
+| 7 | rhos-steam-cliente | `rhos steam-cliente` | 18/18 | árvore idêntica ao script nos 35 pacotes reais |
+| 8 | rhos-proton-camadas | `rhos proton` | 18/18 | Proton A57 real: aplicar/restaurar idêntico (o real achou o win32u.so 0444) |
+| novo | Wi-Fi do cartão | `rhos wifi-cartao` | 4 testes | |
+| novo | preparo da 1ª vez | `rhos preparar` | 2 testes | |
+
+Falta: trocar os scripts pelos links na imagem depois da conferência no aparelho (critério abaixo), itens 9-12.
+
 ## Steam opção B (item 11)
 
 Base: crate `steam-vent` 0.5 (MIT): conexão CM, logon por token (`Connection::access`), mensagens PICS e
