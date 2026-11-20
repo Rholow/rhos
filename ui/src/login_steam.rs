@@ -94,8 +94,7 @@ pub fn motivo_do_erro(stderr: &[String]) -> String {
     stderr
         .iter()
         .map(|l| l.trim())
-        .filter(|l| !l.is_empty() && !l.starts_with("at "))
-        .last()
+        .rfind(|l| !l.is_empty() && !l.starts_with("at "))
         .map(|l| l.chars().take(100).collect())
         .unwrap_or_else(|| "A Steam não respondeu. Confira a internet e aperte A.".into())
 }
