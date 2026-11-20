@@ -1,0 +1,54 @@
+# RhOS (trilha B): imagem bootc Fedora 44 aarch64 para o Switch OLED (ADR 0001 + ADR 0004).
+# Montada por image/build.sh, que prepara o contexto (kernel, Mesa, firmware, binários) em build/image-ctx.
+# Duas camadas: os pacotes do Fedora (lenta no qemu, fica em cache) e os artefatos do RhOS por cima.
+# Escrita do zero; o switch-bootc foi só referência de arquitetura (não tem licença).
+
+ARG BASE=quay.io/fedora/fedora-bootc:44
+FROM ${BASE} AS pacotes
+
+# Pacotes que os scripts e serviços do RhOS usam (docs/pendente-pc-local.md, item 2.1) + sessão console.
+# Sem área de trabalho (regra 7): cage é o compositor kiosk (uma janela em tela cheia).
+RUN dnf -y --setopt=install_weak_deps=False install \
+      cage pipewire pipewire-pulseaudio pipewire-alsa wireplumber alsa-ucm alsa-utils \
+      bluez NetworkManager NetworkManager-wifi wpa_supplicant \
+      waydroid lxc python3 python3-gbinder \
+      vulkan-loader vulkan-tools libglvnd-egl libglvnd-gles mesa-libgbm \
+      mpv yt-dlp curl unzip binutils zstd \
+      systemd-oomd-defaults zram-generator earlyoom \
+      dotnet-runtime-8.0 \
+    && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
+
+FROM pacotes
+
+# pacotes da sessão console (separados da camada grande para não refazê-la): giro da tela e fonte da UI
+RUN dnf -y --setopt=install_weak_deps=False install wlr-randr google-noto-sans-fonts \
+    && dnf clean all && rm -rf /var/cache/dnf /var/log/dnf*
+
+ARG KVER
+# 1) kernel da trilha B no lugar do kernel do Fedora (bootc espera vmlinuz + initramfs em /usr/lib/modules/<versão>)
+RUN rpm -e --nodeps $(rpm -qa 'kernel*' | grep -E '^kernel(-core|-modules|-modules-core|-modules-extra)?-[0-9]') \
+    && rm -rf /usr/lib/modules/*
+COPY ctx/kernel/modules/ /usr/lib/modules/
+COPY ctx/kernel/Image /usr/lib/modules/${KVER}/vmlinuz
+# O DTB NÃO vai em /usr/lib/modules/<versão>/dtb: com ele o ostree escreveria "fdtdir" no extlinux.conf e
+# o U-Boot do Switch não tem fdtfile. O boot.scr do RhOS carrega e ajusta o DTB da FAT (image/boot/).
+
+# 2) firmware: o nouveau e o XHCI do Tegra são internos (=y) e pedem firmware no probe, ANTES de a raiz
+#    montar; por isso o initramfs leva os de nvidia/ (image/files/usr/lib/dracut/dracut.conf.d/90-rhos.conf).
+COPY ctx/firmware/ /usr/lib/firmware/
+
+# 3) Mesa 26.2.6 + patches do L4S (NVK/NAK para o GM20B), compilada para o Cortex-A57 (graphics/mesa)
+COPY ctx/mesa/ /
+
+# 4) arquivos do sistema RhOS (system/, android/, services/) e binários em Rust
+COPY ctx/raiz/ /
+
+RUN set -e; \
+    depmod -a "${KVER}"; \
+    dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
+    lsinitrd "/usr/lib/modules/${KVER}/initramfs.img" | grep -q 'nvidia/gm20b/gr/sw_ctx.bin'; \
+    systemd-sysusers; \
+    systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
+                     rhos-sessao.service bluetooth.service NetworkManager.service systemd-oomd.service; \
+    systemctl set-default graphical.target; \
+    bootc container lint

@@ -1,0 +1,6 @@
+# Argumentos do kernel do RhOS (trilha B).
+# "${rhos_bootargs}" é literal: o sysboot do U-Boot expande as variáveis do APPEND do syslinux.cfg
+# (cli_simple_process_macros em cmd/pxe.c) e o boot.scr do RhOS (image/boot/boot.txt) põe nela o que
+# depende do aparelho e do Hekate: painel (display_id), UART, r2p, MACs, fbcon, selinux=0.
+kargs = ["${rhos_bootargs}", "loglevel=3", "quiet", "systemd.show_status=auto", "rd.udev.log_level=3", "zswap.enabled=0"]
+match-architectures = ["aarch64"]

@@ -1,0 +1,18 @@
+// RhOS: o que a sessão console (usuário rhos) pode pedir ao systemd sem senha.
+// Só estas unidades e estes verbos: o resto continua exigindo root.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units" || subject.user !== "rhos") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var unit = action.lookup("unit") || "";
+    var verb = action.lookup("verb") || "";
+    // perfil de energia (rhos-power set <perfil>, dentro dos tetos do ADR 0003)
+    if (/^rhos-power-perfil@(economia|nintendo|equilibrado|desempenho)\.service$/.test(unit) && verb === "start") {
+        return polkit.Result.YES;
+    }
+    // Android sob demanda (rhos-runtime android iniciar/parar)
+    if (unit === "waydroid-container.service" && (verb === "start" || verb === "stop")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

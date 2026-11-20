@@ -1,0 +1,13 @@
+#!/bin/sh
+# rhos-sessao: roda dentro do cage. Gira a tela interna (painel DSI em retrato, rotation=270 no DT)
+# para paisagem e abre a interface. No dock (DP/HDMI) não gira nada.
+# O wlroots não aplica sozinho a orientação do painel; por isso o wlr-randr. ❓ sentido a conferir no aparelho:
+# se a imagem sair de cabeça para baixo, troque RHOS_GIRO para 270 em /etc/rhos/sessao.conf.
+RHOS_GIRO=90
+[ -r /etc/rhos/sessao.conf ] && . /etc/rhos/sessao.conf
+if command -v wlr-randr >/dev/null 2>&1; then
+  for saida in $(wlr-randr 2>/dev/null | awk '/^DSI/ {print $1}'); do
+    wlr-randr --output "$saida" --transform "$RHOS_GIRO" || echo "rhos-sessao: não girou $saida" >&2
+  done
+fi
+exec /usr/bin/rhos-ui

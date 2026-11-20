@@ -1,0 +1,23 @@
+--- a/scripts/dtc/pylibfdt/libfdt.i_shipped
++++ b/scripts/dtc/pylibfdt/libfdt.i_shipped
+@@ -417,7 +417,11 @@
+ 			fdt_string(fdt1, fdt32_to_cpu($1->nameoff)));
+ 		buff = PyByteArray_FromStringAndSize(
+ 			(const char *)($1 + 1), fdt32_to_cpu($1->len));
++#if SWIG_VERSION >= 0x040300
++		resultobj = SWIG_Python_AppendOutput(resultobj, buff, 0);
++#else
+ 		resultobj = SWIG_Python_AppendOutput(resultobj, buff);
++#endif
+ 	}
+ }
+ 
+@@ -428,7 +432,7 @@
+ 	if (!$1)
+ 		$result = Py_None;
+ 	else
+-		$result = Py_BuildValue("s#", $1, *arg4);
++		$result = PyByteArray_FromStringAndSize((const char *)$1, *arg4);
+ }
+ 
+ /* We have both struct fdt_property and a function fdt_property() */

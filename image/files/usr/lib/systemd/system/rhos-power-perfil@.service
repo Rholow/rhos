@@ -1,0 +1,9 @@
+[Unit]
+Description=RhOS: perfil de energia %i (pedido pela interface)
+# A interface roda como usuário; o sysfs de CPU/GPU/EMC exige root. O rhos-power recusa perfil
+# desconhecido e nunca passa do teto validado (ADR 0003). Liberado só para o usuário rhos pelo polkit.
+After=rhos-power.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos-power set %i

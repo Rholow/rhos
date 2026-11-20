@@ -1,0 +1,11 @@
+--- a/scripts/dtc/pylibfdt/setup.py
++++ b/scripts/dtc/pylibfdt/setup.py
+@@ -114,7 +114,7 @@
+ 
+ setup(
+     name='libfdt',
+-    version= version,
++    version="2024.0",  # SGO host-only PEP 440 metadata; target version unchanged
+     author='Simon Glass <sjg@chromium.org>',
+     description='Python binding for libfdt',
+     ext_modules=[libfdt_module],

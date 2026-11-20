@@ -1,0 +1,11 @@
+--- a/scripts/dtc/pylibfdt/Makefile
++++ b/scripts/dtc/pylibfdt/Makefile
+@@ -14,7 +14,7 @@
+ 		$(obj)/libfdt.i
+ 
+ quiet_cmd_pymod = PYMOD   $@
+-      cmd_pymod = unset CC; unset CROSS_COMPILE; unset CFLAGS;\
++      cmd_pymod = export CC="$(HOSTCC)"; unset CROSS_COMPILE; unset CFLAGS;\
+ 		LDFLAGS="$(HOSTLDFLAGS)" \
+ 		VERSION="u-boot-$(UBOOTVERSION)" \
+ 		CPPFLAGS="$(HOSTCFLAGS) -I$(LIBFDT_srcdir)" OBJDIR=$(obj) \

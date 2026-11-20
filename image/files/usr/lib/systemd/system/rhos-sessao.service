@@ -1,0 +1,30 @@
+[Unit]
+Description=RhOS: interface console (cage em tela cheia + rhos-ui)
+Documentation=file:///usr/share/doc/rhos
+After=systemd-user-sessions.service rhos-plataforma.service systemd-logind.service
+Wants=rhos-plataforma.service
+Conflicts=getty@tty1.service
+# a interface volta sozinha se cair, mas para de tentar se cair em laço (evita tela piscando)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+User=rhos
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+UtmpIdentifier=tty1
+Slice=rhos-ui.slice
+Environment=XDG_SESSION_TYPE=wayland
+# -s: deixa trocar de VT só se pedido; a sessão roda a UI e, por ela, Steam Big Picture e apps Android
+ExecStart=/usr/bin/cage -s -- /usr/libexec/rhos/rhos-sessao
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical.target
+Alias=display-manager.service
