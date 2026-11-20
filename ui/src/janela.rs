@@ -1,0 +1,320 @@
+//! Janela Wayland em tela cheia (sob o cage). Desenho em software (wl_shm) e redesenho só quando algo
+//! muda: entrada, toque ou o relógio (a cada 1 s). Nada de quadros contínuos: poupa a CPU do A57.
+
+use crate::estado::{Entrada, Estado, ALTURA, LARGURA};
+use crate::sistema;
+use crate::tela::Tela;
+use smithay_client_toolkit::reexports::calloop::{channel, timer::Timer, EventLoop, LoopHandle};
+use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+use smithay_client_toolkit::reexports::client::{
+    globals::registry_queue_init,
+    protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch},
+    Connection, QueueHandle,
+};
+use smithay_client_toolkit::{
+    compositor::{CompositorHandler, CompositorState},
+    delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer, delegate_registry, delegate_seat,
+    delegate_shm, delegate_touch, delegate_xdg_shell, delegate_xdg_window,
+    output::{OutputHandler, OutputState},
+    registry::{ProvidesRegistryState, RegistryState},
+    registry_handlers,
+    seat::{
+        keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers},
+        pointer::{PointerEvent, PointerEventKind, PointerHandler},
+        touch::TouchHandler,
+        Capability, SeatHandler, SeatState,
+    },
+    shell::{
+        xdg::{
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+            XdgShell,
+        },
+        WaylandSurface,
+    },
+    shm::{slot::SlotPool, Shm, ShmHandler},
+};
+use std::time::Duration;
+use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
+
+struct App {
+    registro: RegistryState,
+    assentos: SeatState,
+    saidas: OutputState,
+    shm: Shm,
+    pool: SlotPool,
+    janela: Window,
+    largura: u32,
+    altura: u32,
+    configurada: bool,
+    sujo: bool,
+    sair: bool,
+    teclado: Option<wl_keyboard::WlKeyboard>,
+    ponteiro: Option<wl_pointer::WlPointer>,
+    toque: Option<wl_touch::WlTouch>,
+    estado: Estado,
+    tela: Tela,
+    ultima_hora: String,
+    _laco: LoopHandle<'static, App>,
+}
+
+impl App {
+    /// Converte coordenadas da janela (que pode ser 1920x1080 no dock) para a tela lógica 1280x720.
+    fn logico(&self, x: f64, y: f64) -> (i32, i32) {
+        let sx = LARGURA as f64 / self.largura.max(1) as f64;
+        let sy = ALTURA as f64 / self.altura.max(1) as f64;
+        ((x * sx) as i32, (y * sy) as i32)
+    }
+
+    fn entrada(&mut self, e: Entrada) {
+        if let Some(a) = self.estado.entrada(e) {
+            if a == crate::estado::Acao::Sair {
+                self.sair = true;
+            }
+            sistema::executar(&a);
+        }
+        self.sujo = true;
+    }
+
+    fn desenhar(&mut self, qh: &QueueHandle<Self>) {
+        if !self.configurada {
+            return;
+        }
+        let st = sistema::status();
+        self.ultima_hora = st.hora.clone();
+        self.tela.desenhar(&mut self.estado, &st);
+        let (w, h) = (self.largura as i32, self.altura as i32);
+        let (buffer, canvas) = match self.pool.create_buffer(w, h, w * 4, wl_shm::Format::Xrgb8888) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("rhos-ui: buffer: {e}");
+                return;
+            }
+        };
+        if (w, h) == (LARGURA, ALTURA) {
+            self.tela.copiar_xrgb(canvas);
+        } else if let Some(mut alvo) = Pixmap::new(w as u32, h as u32) {
+            // dock ou outra resolução: escala a tela lógica (bilinear)
+            let t = Transform::from_scale(w as f32 / LARGURA as f32, h as f32 / ALTURA as f32);
+            let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
+            alvo.draw_pixmap(0, 0, self.tela.pix.as_ref(), &paint, t, None);
+            for (o, i) in canvas.chunks_exact_mut(4).zip(alvo.data().chunks_exact(4)) {
+                o.copy_from_slice(&[i[2], i[1], i[0], 255]);
+            }
+        }
+        let s = self.janela.wl_surface();
+        s.damage_buffer(0, 0, w, h);
+        if buffer.attach_to(s).is_ok() {
+            self.janela.commit();
+        }
+        let _ = qh;
+        self.sujo = false;
+    }
+}
+
+/// Teclado (para testar no PC): setas, Enter = A, Esc/Backspace = B, Y, Q/E = L/R, Home.
+fn tecla(k: Keysym) -> Option<Entrada> {
+    Some(match k {
+        Keysym::Left => Entrada::Esquerda,
+        Keysym::Right => Entrada::Direita,
+        Keysym::Up => Entrada::Cima,
+        Keysym::Down => Entrada::Baixo,
+        Keysym::Return | Keysym::KP_Enter | Keysym::space => Entrada::A,
+        Keysym::Escape | Keysym::BackSpace => Entrada::B,
+        Keysym::y | Keysym::Y => Entrada::Y,
+        Keysym::q | Keysym::Q => Entrada::L,
+        Keysym::e | Keysym::E => Entrada::R,
+        Keysym::Home => Entrada::Home,
+        _ => return None,
+    })
+}
+
+pub fn rodar() -> Result<(), String> {
+    let conn = Connection::connect_to_env().map_err(|e| format!("sem Wayland: {e}"))?;
+    let (globais, fila) = registry_queue_init(&conn).map_err(|e| e.to_string())?;
+    let qh = fila.handle();
+    let mut laco: EventLoop<App> = EventLoop::try_new().map_err(|e| e.to_string())?;
+    WaylandSource::new(conn.clone(), fila).insert(laco.handle()).map_err(|e| e.to_string())?;
+
+    let compositor = CompositorState::bind(&globais, &qh).map_err(|e| format!("wl_compositor: {e}"))?;
+    let xdg = XdgShell::bind(&globais, &qh).map_err(|e| format!("xdg_shell: {e}"))?;
+    let shm = Shm::bind(&globais, &qh).map_err(|e| format!("wl_shm: {e}"))?;
+    let janela = xdg.create_window(compositor.create_surface(&qh), WindowDecorations::None, &qh);
+    janela.set_title("RhOS");
+    janela.set_app_id("rhos.ui");
+    janela.set_fullscreen(None);
+    janela.commit();
+    let pool = SlotPool::new((LARGURA * ALTURA * 4) as usize, &shm).map_err(|e| e.to_string())?;
+
+    // controle (evdev) -> laço principal
+    let (envio, recebe) = channel::channel::<Entrada>();
+    crate::pad::iniciar(move |e| envio.send(e).is_ok());
+    laco.handle()
+        .insert_source(recebe, |ev, _, app: &mut App| {
+            if let channel::Event::Msg(e) = ev {
+                app.entrada(e);
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    // relógio: redesenha quando o minuto muda (confere a cada 1 s)
+    laco.handle()
+        .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app: &mut App| {
+            if sistema::hora() != app.ultima_hora {
+                app.sujo = true;
+            }
+            smithay_client_toolkit::reexports::calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut app = App {
+        registro: RegistryState::new(&globais),
+        assentos: SeatState::new(&globais, &qh),
+        saidas: OutputState::new(&globais, &qh),
+        shm,
+        pool,
+        janela,
+        largura: LARGURA as u32,
+        altura: ALTURA as u32,
+        configurada: false,
+        sujo: true,
+        sair: false,
+        teclado: None,
+        ponteiro: None,
+        toque: None,
+        estado: Estado::default(),
+        tela: Tela::nova()?,
+        ultima_hora: String::new(),
+        _laco: laco.handle(),
+    };
+    while !app.sair {
+        laco.dispatch(Duration::from_millis(500), &mut app).map_err(|e| e.to_string())?;
+        if app.sujo {
+            app.desenhar(&qh);
+        }
+    }
+    Ok(())
+}
+
+impl CompositorHandler for App {
+    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
+    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+}
+
+impl OutputHandler for App {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.saidas
+    }
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+impl WindowHandler for App {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
+        self.sair = true;
+    }
+    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, c: WindowConfigure, _: u32) {
+        self.largura = c.new_size.0.map(|v| v.get()).unwrap_or(LARGURA as u32);
+        self.altura = c.new_size.1.map(|v| v.get()).unwrap_or(ALTURA as u32);
+        self.configurada = true;
+        self.sujo = true;
+    }
+}
+
+impl SeatHandler for App {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.assentos
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+        match cap {
+            Capability::Keyboard if self.teclado.is_none() => self.teclado = self.assentos.get_keyboard(qh, &seat, None).ok(),
+            Capability::Pointer if self.ponteiro.is_none() => self.ponteiro = self.assentos.get_pointer(qh, &seat).ok(),
+            Capability::Touch if self.toque.is_none() => self.toque = self.assentos.get_touch(qh, &seat).ok(),
+            _ => {}
+        }
+    }
+    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
+        match cap {
+            Capability::Keyboard => {
+                if let Some(t) = self.teclado.take() {
+                    t.release()
+                }
+            }
+            Capability::Pointer => {
+                if let Some(p) = self.ponteiro.take() {
+                    p.release()
+                }
+            }
+            Capability::Touch => {
+                if let Some(t) = self.toque.take() {
+                    t.release()
+                }
+            }
+            _ => {}
+        }
+    }
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+impl KeyboardHandler for App {
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
+    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, ev: KeyEvent) {
+        if let Some(e) = tecla(ev.keysym) {
+            self.entrada(e);
+        }
+    }
+    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: Modifiers, _: u32) {}
+}
+
+impl PointerHandler for App {
+    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, eventos: &[PointerEvent]) {
+        for ev in eventos {
+            if let PointerEventKind::Press { button: 0x110, .. } = ev.kind {
+                let (x, y) = self.logico(ev.position.0, ev.position.1);
+                self.entrada(Entrada::Toque(x, y));
+            }
+        }
+    }
+}
+
+impl TouchHandler for App {
+    #[allow(clippy::too_many_arguments)] // assinatura do sctk
+    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, _: wl_surface::WlSurface, _: i32, pos: (f64, f64)) {
+        let (x, y) = self.logico(pos.0, pos.1);
+        self.entrada(Entrada::Toque(x, y));
+    }
+    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, _: i32) {}
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: i32, _: (f64, f64)) {}
+    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64, _: f64) {}
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64) {}
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {}
+}
+
+impl ShmHandler for App {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for App {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registro
+    }
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_compositor!(App);
+delegate_output!(App);
+delegate_shm!(App);
+delegate_seat!(App);
+delegate_keyboard!(App);
+delegate_pointer!(App);
+delegate_touch!(App);
+delegate_xdg_shell!(App);
+delegate_xdg_window!(App);
+delegate_registry!(App);
