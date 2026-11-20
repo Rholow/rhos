@@ -49,6 +49,10 @@ COPY ctx/raiz/ /
 # Android sob demanda (rhos-runtime): o pacote waydroid do Fedora liga o contêiner no boot, aqui sai.
 # O tty1 é da sessão console (getty mascarado). Sem comentários DENTRO do RUN: com as linhas juntadas
 # pela continuação, um "#" ali comentaria todo o resto do comando.
+# O bootc container lint usa uma chamada que o qemu-user não implementa (os error 38): só essa falha é
+# tolerada (com aviso); qualquer outro problema de lint derruba o build.
+# O dracut avisa "installing '/root'" sob o WSL (o /root é link para var/roothome, que só existe no
+# aparelho): não é fatal, e a conferência do firmware no initramfs logo abaixo garante o que importa.
 RUN set -e; \
     depmod -a "${KVER}"; \
     dracut --no-hostonly --reproducible --kver "${KVER}" -f "/usr/lib/modules/${KVER}/initramfs.img"; \
@@ -61,4 +65,9 @@ RUN set -e; \
     systemctl disable waydroid-container.service; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \
-    bootc container lint
+    if ! lint="$(bootc container lint 2>&1)"; then \
+      case "$lint" in \
+        *"os error 38"*) echo "AVISO: bootc container lint não roda sob qemu-user (ENOSYS); rode num aarch64 real" ;; \
+        *) echo "$lint"; exit 1 ;; \
+      esac; \
+    fi
