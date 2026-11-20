@@ -4,7 +4,7 @@
 # para provar que nenhuma validação, perfil ou arquivo adulterado passa delas.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-P="$ROOT/system/power/rhos-power"
+P="${RHOS_BIN_POWER:-$ROOT/system/power/rhos-power}"  # RHOS_BIN_POWER: testa outra implementação (o rhos em Rust)
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export RHOS_SYSFS="$T/fs" RHOS_STATE_DIR="$T/state" RHOS_ETC="$T/etc" RHOS_RUN="$T/run"
 fail=0
