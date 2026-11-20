@@ -6,7 +6,7 @@
 
 - Confere o SHA-256 que o próprio canal publica.
 - Fixa a escolha em `/etc/rhos/waydroid-imagem.conf`.
-- Instala em `/etc/waydroid-extra/images`. Com as imagens ali, o `waydroid init` desliga o OTA automático.
+- Instala em `/var/lib/rhos/waydroid-extra/images` (o `/etc/waydroid-extra` é um link para lá: o `/etc` da imagem bootc é copiado a cada atualização). Com as imagens ali, o `waydroid init` desliga o OTA automático.
 
 ```bash
 rhos-waydroid-imagem instalar      # 1ª vez (no aparelho, com rede)

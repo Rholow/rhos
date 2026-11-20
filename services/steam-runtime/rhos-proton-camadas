@@ -21,7 +21,8 @@
 #   ~/.local/share/Steam/compatibilitytools.d/Proton11-ARM64-A57-v80
 set -euo pipefail
 
-CAMADAS="${RHOS_CAMADAS:-/usr/share/rhos/camadas}"
+# /var: na imagem bootc o /usr é só leitura (o download das camadas acontece no aparelho)
+CAMADAS="${RHOS_CAMADAS:-/var/lib/rhos/camadas}"
 VKD3D_URL=https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v2.3.1/vkd3d-proton-2.3.1.tar.zst
 VKD3D_SHA=cc16085c2f9a579eb5a6f5caf99837d2f78606fd078dfab487f121bd1d14cc93
 SAREK_URL=https://github.com/pythonlover02/DXVK-Sarek/releases/download/v1.14.1/dxvk-sarek-1.14.1.tar.gz

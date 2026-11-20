@@ -5,7 +5,9 @@ Imagem: LineageOS 20 (Android 13) GAPPS, arm64, vendor MAINLINE (kernel linux-nx
 oficiais do Waydroid. Cada zip é conferido pelo SHA-256 que o próprio canal publica (campo "id",
 o mesmo que o `waydroid init` confere). Nada disso vai para o Git: a imagem é proprietária (GApps).
 
-A instalação vai para /etc/waydroid-extra/images (caminho de imagens pré-instaladas do Waydroid):
+A instalação vai para /var/lib/rhos/waydroid-extra/images; o /etc/waydroid-extra (caminho de imagens
+pré-instaladas que o Waydroid procura) é um link para lá (tmpfiles da imagem). Na imagem bootc o /etc é
+copiado a cada atualização: ~3 GB de imagem ali seriam copiados em todo bootc upgrade.
 assim o `waydroid init` usa essas imagens e DESLIGA o OTA automático, e a versão fica fixada.
 A escolha fica gravada em /etc/rhos/waydroid-imagem.conf (sha256 + url): reinstalar baixa a mesma.
 
@@ -17,7 +19,7 @@ Uso:
   rhos-waydroid-imagem android-id    mostra o ID para registrar o aparelho no Google (uma vez)
 
 Testes: RHOS_OTA (troca https://ota.waydro.id; aceita file://), RHOS_WD_EXTRA (troca
-/etc/waydroid-extra), RHOS_ETC, RHOS_CACHE, RHOS_WAYDROID (comando waydroid).
+/var/lib/rhos/waydroid-extra), RHOS_ETC, RHOS_CACHE, RHOS_WAYDROID (comando waydroid).
 """
 import hashlib
 import json
@@ -30,7 +32,7 @@ import urllib.request
 import zipfile
 
 OTA = os.environ.get("RHOS_OTA", "https://ota.waydro.id")
-EXTRA = os.environ.get("RHOS_WD_EXTRA", "/etc/waydroid-extra")
+EXTRA = os.environ.get("RHOS_WD_EXTRA", "/var/lib/rhos/waydroid-extra")
 ETC = os.environ.get("RHOS_ETC", "/etc/rhos")
 CACHE = os.environ.get("RHOS_CACHE", "/var/cache/rhos/waydroid")
 WAYDROID = os.environ.get("RHOS_WAYDROID", "waydroid")
