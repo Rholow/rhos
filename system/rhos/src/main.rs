@@ -31,6 +31,7 @@ mod plataforma;
 mod power;
 mod pre;
 mod preparar;
+mod progresso;
 mod proton;
 mod relogio;
 mod sessao;

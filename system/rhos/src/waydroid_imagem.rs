@@ -303,7 +303,11 @@ fn instalar(c: &Ctx, atualizar: bool) -> Result<(), String> {
             "rhos-waydroid-imagem: Android já vem na imagem do sistema ({}); só inicializando",
             pre.display()
         );
-        return reinit(c);
+        let prog = crate::progresso::Progresso::da_etapa();
+        prog.pct(30);
+        let r = reinit(c);
+        prog.pct(100);
+        return r;
     }
     let sel = selecao(c, atualizar)?;
     fs::create_dir_all(&c.extra).map_err(|e| e.to_string())?;

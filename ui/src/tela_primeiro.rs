@@ -387,7 +387,7 @@ impl Tela {
         let sub = if pr.falhou() {
             "O download parou. Confira a internet."
         } else {
-            "Não desligue o console: na 1ª vez baixamos o que falta."
+            "Não desligue o console: instalando o que já vem no cartão."
         };
         self.texto(
             240,
@@ -399,23 +399,10 @@ impl Tela {
         );
         // barra de andamento
         let (bx, by, bw) = (240.0, 200.0, 800.0);
-        let total = ETAPAS.len() as f32;
-        let feitas = pr.quantas_feitas() as f32;
         self.preencher(bx, by, bw, 12.0, 6.0, CAMPO, 255);
-        let frac = if pr.tudo {
-            1.0
-        } else {
-            (feitas / total).max(0.02)
-        };
-        self.preencher(bx, by, bw * frac, 12.0, 6.0, TURQUESA, 255);
-        let pct = format!(
-            "{}%",
-            (if pr.tudo {
-                100.0
-            } else {
-                feitas / total * 100.0
-            }) as u32
-        );
+        let frac = pr.fracao();
+        self.preencher(bx, by, bw * frac.max(0.02), 12.0, 6.0, TURQUESA, 255);
+        let pct = format!("{}%", (frac * 100.0) as u32);
         let pw = self.fonte.largura(&pct, 20);
         self.texto((bx + bw) as i32 - pw, 222, 20, TEXTO, 255, &pct);
         // etapas
@@ -451,15 +438,35 @@ impl Tela {
                 255,
                 nome,
             );
+            let p_etapa = pr.progresso.get(i).copied().flatten();
             let estado = if feita {
-                "pronto"
+                "pronto".to_string()
             } else if agora && pr.falhou() {
-                "parou"
+                "parou".to_string()
             } else if agora {
-                "instalando"
+                match p_etapa {
+                    Some(p) => format!("instalando {p}%"),
+                    None => "instalando".to_string(),
+                }
             } else {
-                "na fila"
+                "na fila".to_string()
             };
+            // barra fina da etapa em andamento
+            if agora && !feita {
+                if let Some(p) = p_etapa {
+                    self.preencher(300.0, y as f32 + 42.0, 600.0, 4.0, 2.0, CAMPO, 255);
+                    self.preencher(
+                        300.0,
+                        y as f32 + 42.0,
+                        (600.0 * p as f32 / 100.0).max(4.0),
+                        4.0,
+                        2.0,
+                        TURQUESA,
+                        255,
+                    );
+                }
+            }
+            let estado = estado.as_str();
             let ew = self.fonte.largura(estado, 18);
             self.texto(
                 1040 - 24 - ew,
@@ -552,6 +559,7 @@ mod testes {
             feitas: vec![true, true, false, false],
             linha: Some("Baixando as camadas de DirectX (3/4)".into()),
             tudo: false,
+            progresso: vec![],
         };
         t.desenhar_primeiro(&p, &st);
     }

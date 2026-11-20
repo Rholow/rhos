@@ -70,6 +70,8 @@ pub struct Preparo {
     pub linha: Option<String>,
     /// Tudo pronto (marca "tudo").
     pub tudo: bool,
+    /// Porcentagem de cada etapa (/run/rhos/progresso/<etapa>), quando a etapa informa.
+    pub progresso: Vec<Option<u8>>,
 }
 
 /// Etapas do `rhos preparar` (system/rhos/src/preparar.rs), na mesma ordem, com o nome mostrado.
@@ -93,11 +95,38 @@ impl Preparo {
                 .collect(),
             linha,
             tudo: marcas.join("tudo").exists(),
+            progresso: ETAPAS
+                .iter()
+                .map(|(n, _)| {
+                    let d = status
+                        .parent()
+                        .unwrap_or(Path::new("/run/rhos"))
+                        .join("progresso");
+                    std::fs::read_to_string(d.join(n))
+                        .ok()
+                        .and_then(|t| t.trim().parse::<u8>().ok())
+                        .map(|p| p.min(100))
+                })
+                .collect(),
         }
     }
 
     pub fn quantas_feitas(&self) -> usize {
         self.feitas.iter().filter(|f| **f).count()
+    }
+
+    /// Andamento geral 0.0..1.0: etapas feitas + a fração da etapa em andamento.
+    pub fn fracao(&self) -> f32 {
+        if self.tudo {
+            return 1.0;
+        }
+        let n = ETAPAS.len() as f32;
+        let parcial = self
+            .atual()
+            .and_then(|i| self.progresso.get(i).copied().flatten())
+            .map(|p| p as f32 / 100.0)
+            .unwrap_or(0.0);
+        ((self.quantas_feitas() as f32 + parcial) / n).min(1.0)
     }
 
     /// O rhos preparar escreve "Sem internet para terminar: ..." quando uma etapa falha.
@@ -725,6 +754,7 @@ mod testes {
             feitas: vec![true; 4],
             linha: None,
             tudo: true,
+            progresso: vec![],
         };
         assert_eq!(
             p.atualizar_preparo(feito),
@@ -860,6 +890,7 @@ mod testes {
             feitas: vec![true, false, false, false],
             linha: Some("Sem internet para terminar: proton".into()),
             tudo: false,
+            progresso: vec![],
         });
         assert!(p.preparo.falhou());
         assert_eq!(p.preparo.atual(), Some(1));

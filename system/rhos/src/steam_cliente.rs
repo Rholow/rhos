@@ -248,14 +248,19 @@ fn bloquear_atualizacao(root: &Path) -> Result<(), String> {
 
 fn instalar(c: &Ctx) -> Result<(), String> {
     let lista = c.pacotes()?;
-    // 1) baixa e confere TUDO antes de escrever na pasta da Steam
-    let zips = lista
-        .iter()
-        .map(|p| c.baixar(p))
-        .collect::<Result<Vec<_>, _>>()?;
+    let prog = crate::progresso::Progresso::da_etapa();
+    let n = lista.len() as u64;
+    // 1) baixa e confere TUDO antes de escrever na pasta da Steam (0..50% na tela)
+    let mut zips = Vec::new();
+    for (i, p) in lista.iter().enumerate() {
+        zips.push(c.baixar(p)?);
+        prog.faixa(0, 50, i as u64 + 1, n);
+    }
     fs::create_dir_all(&c.root).map_err(|e| e.to_string())?;
-    for z in &zips {
+    // 2) extrai (50..100%)
+    for (i, z) in zips.iter().enumerate() {
         extrair(z, &c.root)?;
+        prog.faixa(50, 100, i as u64 + 1, n);
     }
     let entrada = c.root.join("steamrtarm64/steam");
     let exec = fs::metadata(&entrada)

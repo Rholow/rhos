@@ -116,12 +116,14 @@ fn captura_primeiro(t: &mut tela::Tela, pasta: &str) -> Result<(), String> {
         feitas: vec![true, false, false, false],
         linha: Some("Baixando o Proton (jogos de Windows) (2/4)".into()),
         tudo: false,
+        progresso: vec![None, Some(37), None, None],
     };
     salvar(t, &p, "7-atualizando")?;
     p.preparo = Preparo {
         feitas: vec![true, true, false, false],
         linha: Some("Sem internet para terminar: camadas, android (tenta de novo sozinho)".into()),
         tudo: false,
+        progresso: vec![],
     };
     salvar(t, &p, "8-atualizando-falhou")?;
     Ok(())

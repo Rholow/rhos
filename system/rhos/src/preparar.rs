@@ -110,8 +110,12 @@ pub fn rodar(_args: &[String]) -> Result<(), String> {
         }
         status(&format!("{} ({}/{total})", e.titulo, i + 1));
         eprintln!("rhos-preparar: {}: {}", e.nome, e.cmd.join(" "));
+        let prog = crate::progresso::pasta();
+        let _ = fs::create_dir_all(&prog);
+        let _ = fs::write(prog.join(&e.nome), "0\n");
         let ok = Command::new(&e.cmd[0])
             .args(&e.cmd[1..])
+            .env("RHOS_ETAPA", &e.nome)
             .status()
             .map(|s| s.success())
             .unwrap_or(false);

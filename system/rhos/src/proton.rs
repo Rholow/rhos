@@ -145,6 +145,43 @@ fn tar(args: &[&str], arq: &Path, dest: &Path) -> Result<(), String> {
     }
 }
 
+/// tar -x lendo o pacote pelo stdin: a porcentagem dos bytes já passados vai para a tela do preparo.
+fn tar_com_progresso(compressao: &str, arq: &Path, dest: &Path) -> Result<(), String> {
+    use std::io::{Read, Write};
+    fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    let total = fs::metadata(arq).map(|m| m.len()).unwrap_or(0);
+    let mut entrada = fs::File::open(arq).map_err(|e| format!("{}: {e}", arq.display()))?;
+    let mut filho = Command::new("tar")
+        .args([compressao, "-x", "-f", "-", "-C"])
+        .arg(dest)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("tar: {e}"))?;
+    let prog = crate::progresso::Progresso::da_etapa();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut lido = 0u64;
+    {
+        let mut saida = filho.stdin.take().ok_or("tar sem stdin")?;
+        loop {
+            let n = entrada.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            if saida.write_all(&buf[..n]).is_err() {
+                break; // o tar saiu: o código de saída diz o motivo
+            }
+            lido += n as u64;
+            prog.faixa(0, 99, lido, total);
+        }
+    }
+    let ok = filho.wait().map(|s| s.success()).unwrap_or(false);
+    if !ok {
+        return Err(format!("tar falhou em {}", arq.display()));
+    }
+    prog.pct(100);
+    Ok(())
+}
+
 fn temp() -> Result<PathBuf, String> {
     let d = std::env::temp_dir().join(format!("rhos-proton-{}", std::process::id()));
     fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -161,6 +198,7 @@ fn baixar() -> Result<(), String> {
         let _ = fs::remove_dir_all(&v);
         let _ = fs::remove_dir_all(&s);
         tar(&["--zstd", "-x", "--strip-components=1", "-f"], &vk, &v)?;
+        crate::progresso::Progresso::da_etapa().pct(50);
         tar(&["-xz", "--strip-components=1", "-f"], &sk, &s)?;
         log(&format!(
             "camadas em {} (VKD3D 2.3.1, DXVK-Sarek 1.14.1)",
@@ -208,7 +246,7 @@ fn baixar_proton(
                 return Err(format!("o pacote tem arquivos fora de {p}/"));
             }
         }
-        tar(&[if zst { "--zstd" } else { "-z" }, "-x", "-f"], &arq, dest)?;
+        tar_com_progresso(if zst { "--zstd" } else { "-z" }, &arq, dest)?;
         log(&format!("{nome} em {}", dest.display()));
         Ok(())
     })();
