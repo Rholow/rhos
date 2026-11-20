@@ -44,7 +44,7 @@
 | Transparent HugePages | `madvise` (enabled e defrag): só para quem pede (JITs do Box64/FEX), sem inflar a RAM do resto | RAM e desempenho em jogo | P1 | ✅ |
 | MGLRU | ligado + `min_ttl_ms=1000` (anti-thrashing; backport do L4S) | refaults | P1 | ✅ |
 | systemd-oomd | Config + slices (`rhos-jogo`, `rhos-ui`, `rhos-android`). **Exige PSI**, que o L4S 4.9 não tem: ativado automaticamente quando houver | — | P1 | ✅ config; ⏳ backport de PSI |
-| earlyoom | Fallback sem PSI: mata primeiro Android e navegador da Steam, nunca a UI e o áudio | testes de pressão | P1 | ✅ |
+| earlyoom | Só trilha A (sem PSI). Saiu da imagem B em 20/11/2026: o linux-nx tem PSI e o systemd-oomd cuida | testes de pressão | P1 | ✅ |
 | Escrita suja | `dirty_background_bytes=16M`, `dirty_bytes=64M`: menos travadas ao gravar no microSD | latência de E/S | P1 | ✅ |
 | Runtime Manager (`services/runtime-manager`, Rust) | Android e Steam sob demanda; freezer do cgroup v2; modo jogo (congela o Android, perfil de energia, restaura ao sair); perfil por jogo com travas de Vulkan | RAM em repouso com e sem Android | P1 | ✅ 16 testes; binário aarch64 de 517 KB testado no A57 emulado |
 

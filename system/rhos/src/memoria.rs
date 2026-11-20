@@ -179,7 +179,8 @@ fn oom(c: &Ctx) {
         c.cmd(&["systemctl", "disable", "--now", "earlyoom.service"]);
         c.cmd(&["systemctl", "enable", "--now", "systemd-oomd.service"]);
     } else {
-        log("sem PSI no kernel: earlyoom (systemd-oomd exige PSI)");
+        // a imagem da trilha B não traz mais o earlyoom (o linux-nx sempre tem PSI); fica para a trilha A
+        log("sem PSI no kernel: earlyoom, se instalado (systemd-oomd exige PSI)");
         c.cmd(&[
             "systemctl",
             "disable",

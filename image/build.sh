@@ -65,7 +65,6 @@ for u in system/memory/rhos-memory.service system/platform/rhos-plataforma.servi
 done
 inst 644 "$ROOT/system/memory/oomd/10-rhos-oomd.conf" /usr/lib/systemd/oomd.conf.d/10-rhos-oomd.conf
 inst 644 "$ROOT/system/memory/zram-generator.conf" /usr/lib/systemd/zram-generator.conf
-inst 644 "$ROOT/system/memory/earlyoom" /etc/default/earlyoom
 inst 644 "$ROOT/system/perf/60-rhos-io.rules" /usr/lib/udev/rules.d/60-rhos-io.rules
 inst 644 "$ROOT/system/power/90-rhos-power-dock.rules" /usr/lib/udev/rules.d/90-rhos-power-dock.rules
 inst 644 "$ROOT/system/perf/60-rhos-rede.conf" /usr/lib/sysctl.d/60-rhos-rede.conf
