@@ -99,21 +99,40 @@ pub fn localizado(m: &Loc) -> String {
             }
         }
     }
-    m.values().map(|v| v.trim()).find(|v| !v.is_empty()).unwrap_or("").to_string()
+    m.values()
+        .map(|v| v.trim())
+        .find(|v| !v.is_empty())
+        .unwrap_or("")
+        .to_string()
 }
 
 /// Lê o índice e devolve só apps instaláveis: a versão mais nova que roda em ARM
 /// (sem código nativo, ou com arm64-v8a/armeabi-v7a) e no Android do contêiner (`sdk_android`).
 pub fn ler(json: &str, sdk_android: u32) -> Result<Vec<App>, String> {
-    let idx: Indice = serde_json::from_str(json).map_err(|e| format!("índice F-Droid inválido: {e}"))?;
-    let endereco = idx.repo.as_ref().map(|r| r.address.trim_end_matches('/').to_string());
+    let idx: Indice =
+        serde_json::from_str(json).map_err(|e| format!("índice F-Droid inválido: {e}"))?;
+    let endereco = idx
+        .repo
+        .as_ref()
+        .map(|r| r.address.trim_end_matches('/').to_string());
     let mut out = Vec::new();
     for (id, p) in idx.packages {
         let melhor = p
             .versions
             .values()
-            .filter(|v| v.manifest.nativecode.is_empty() || v.manifest.nativecode.iter().any(|a| ABIS_OK.contains(&a.as_str())))
-            .filter(|v| v.manifest.uses_sdk.as_ref().is_none_or(|u| u.min_sdk_version <= sdk_android))
+            .filter(|v| {
+                v.manifest.nativecode.is_empty()
+                    || v.manifest
+                        .nativecode
+                        .iter()
+                        .any(|a| ABIS_OK.contains(&a.as_str()))
+            })
+            .filter(|v| {
+                v.manifest
+                    .uses_sdk
+                    .as_ref()
+                    .is_none_or(|u| u.min_sdk_version <= sdk_android)
+            })
             .max_by_key(|v| v.manifest.version_code);
         let Some(v) = melhor else { continue };
         let nome = localizado(&p.metadata.name);
@@ -132,7 +151,11 @@ pub fn ler(json: &str, sdk_android: u32) -> Result<Vec<App>, String> {
                         && f.sha256.chars().all(|c| c.is_ascii_hexdigit())
                         && !f.name.contains("..") =>
                 {
-                    Some(Apk { url: format!("{base}{}", f.name), sha256: f.sha256.to_lowercase(), tamanho: f.size })
+                    Some(Apk {
+                        url: format!("{base}{}", f.name),
+                        sha256: f.sha256.to_lowercase(),
+                        tamanho: f.size,
+                    })
                 }
                 _ => None,
             },

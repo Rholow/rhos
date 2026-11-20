@@ -35,7 +35,11 @@ impl Provedor for FDroidLocal {
         Fonte::FDroid
     }
     fn buscar(&self, termo: &str) -> Vec<App> {
-        self.apps.iter().filter(|a| pontuar(a, &normalizar(termo)) > 0).cloned().collect()
+        self.apps
+            .iter()
+            .filter(|a| pontuar(a, &normalizar(termo)) > 0)
+            .cloned()
+            .collect()
     }
 }
 
@@ -98,10 +102,18 @@ pub fn buscar(provedores: &[&dyn Provedor], termo: &str) -> Vec<Resultado> {
                 }
                 r.pontos = r.pontos.max(pts);
             } else {
-                out.push(Resultado { app, fontes: vec![p.fonte()], pontos: pts });
+                out.push(Resultado {
+                    app,
+                    fontes: vec![p.fonte()],
+                    pontos: pts,
+                });
             }
         }
     }
-    out.sort_by(|a, b| b.pontos.cmp(&a.pontos).then_with(|| a.app.nome.cmp(&b.app.nome)));
+    out.sort_by(|a, b| {
+        b.pontos
+            .cmp(&a.pontos)
+            .then_with(|| a.app.nome.cmp(&b.app.nome))
+    });
     out
 }

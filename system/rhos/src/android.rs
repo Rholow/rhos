@@ -151,6 +151,8 @@ type Plano = (
 fn plano(c: &Ctx) -> Plano {
     // modo console: cada app em tela cheia, sem o Android inteiro (multi_windows=true)
     let console = ("persist.waydroid.multi_windows", "true".to_string());
+    // sem a animação de boot do Android ("lineage" na tela): o Android liga escondido, só os apps aparecem
+    let sem_animacao = ("debug.sf.nobootanimation", "1".to_string());
     match c.render_nouveau() {
         Some(rn) => (
             "B (nouveau)",
@@ -167,6 +169,7 @@ fn plano(c: &Ctx) -> Plano {
                 ),
                 ("gralloc.gbm.device", rn),
                 console,
+                sem_animacao,
             ],
         ),
         None => (
@@ -177,6 +180,7 @@ fn plano(c: &Ctx) -> Plano {
                 ("ro.hardware.egl", "swiftshader".into()),
                 ("ro.hardware.vulkan", String::new()),
                 console,
+                sem_animacao,
             ],
         ),
     }

@@ -73,6 +73,14 @@ struct App {
     /// do evdev (funciona com outro app na frente): sem esta trava, navegar na Steam também apertava os
     /// cartões da interface escondida atrás (5º boot: o Android abriu sozinho durante um download).
     ativa: bool,
+    /// Desde quando a interface se considera ATRÁS de um app que ela mesma abriu (Steam, app Android).
+    /// 6º boot: o cage não avisou a troca de foco e a interface, por baixo da Steam, continuava obedecendo
+    /// ao controle e redesenhando (o relógio e "Painel rápido" vazavam pela Steam). Volta à frente quando
+    /// chega um toque/clique/teclado na janela dela, o compositor a reativa, o HOME segurado fecha os apps
+    /// ou a Steam termina.
+    atras_desde: Option<std::time::Instant>,
+    /// Qual app a interface abriu por último (para saber quando ele terminou).
+    atras_de: Option<&'static str>,
     /// Indicador de volume na tela até este instante (volume em %, None = sem saída de som).
     volume: Option<(std::time::Instant, Option<u8>)>,
     _laco: LoopHandle<'static, App>,
@@ -98,14 +106,15 @@ impl App {
         // HOME segurado: fecha o que estiver na frente (Steam, app Android) e volta ao RhOS. É a saída
         // enquanto o compositor não alterna janelas (o cage mostra sempre a última).
         if e == Entrada::HomeLongo {
-            if !self.ativa {
+            if !self.em_frente() {
                 sistema::executar(&crate::estado::Acao::FecharApps);
                 self.sons.tocar(Som::Voltar);
+                self.voltar_a_frente("HOME segurado");
             }
             return;
         }
         // Steam, Android ou outro app na frente: o controle é dele (só o volume e o HOME segurado valem)
-        if !self.ativa {
+        if !self.em_frente() {
             return;
         }
         match e {
@@ -153,10 +162,62 @@ impl App {
                     self.bt = Some(b);
                     self.executar_bt(pedidos);
                 }
+                crate::estado::Acao::AbrirSteam => {
+                    sistema::executar(&a);
+                    self.ir_para_tras("steam");
+                }
+                crate::estado::Acao::AbrirApp(_) | crate::estado::Acao::BuscarNaLoja(_) => {
+                    sistema::executar(&a);
+                    self.ir_para_tras("android");
+                }
                 _ => sistema::executar(&a),
             }
         }
         self.sujo = true;
+    }
+
+    /// A interface está na frente (o compositor diz que sim e ela não abriu um app que ainda está lá).
+    fn em_frente(&self) -> bool {
+        self.ativa && self.atras_desde.is_none()
+    }
+
+    fn ir_para_tras(&mut self, de: &'static str) {
+        eprintln!("rhos-ui: {de} na frente; a interface fica atrás (sem controle, tela preta)");
+        self.atras_desde = Some(std::time::Instant::now());
+        self.atras_de = Some(de);
+        self.sujo = true;
+    }
+
+    fn voltar_a_frente(&mut self, motivo: &str) {
+        if self.atras_desde.take().is_some() {
+            eprintln!("rhos-ui: interface de volta à frente ({motivo})");
+        }
+        self.atras_de = None;
+        self.sujo = true;
+    }
+
+    /// A cada segundo: o app que a interface abriu ainda está lá? (Steam: a unidade rhos-steam; Android: a
+    /// sessão). Se terminou, a interface volta à frente.
+    fn conferir_app_na_frente(&mut self) {
+        let (Some(desde), Some(de)) = (self.atras_desde, self.atras_de) else {
+            return;
+        };
+        if desde.elapsed() < Duration::from_secs(20) {
+            return; // dá tempo de o app subir
+        }
+        let unidade = if de == "steam" {
+            "rhos-steam.service"
+        } else {
+            "rhos-android-sessao.service"
+        };
+        let ativo = std::process::Command::new("systemctl")
+            .args(["--user", "is-active", "--quiet", unidade])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(true);
+        if !ativo {
+            self.voltar_a_frente(&format!("{unidade} terminou"));
+        }
     }
 
     /// Pedidos da tela de Bluetooth: o bluetoothctl demora (scan, pareamento), então numa thread.
@@ -311,7 +372,10 @@ impl App {
         }
         let st = sistema::status();
         self.ultima_hora = st.hora.clone();
-        if let Some(p) = &self.primeiro {
+        if !self.em_frente() {
+            // atrás de um app: tela preta e nada mais (nada vaza pelas partes transparentes da Steam)
+            self.tela.limpar_preto();
+        } else if let Some(p) = &self.primeiro {
             self.tela.desenhar_primeiro(p, &st);
         } else if let Some(w) = &self.wifi_cfg {
             self.tela.desenhar_primeiro(w, &st);
@@ -321,7 +385,9 @@ impl App {
             self.tela.desenhar(&mut self.estado, &st);
         }
         match self.volume {
-            Some((ate, v)) if std::time::Instant::now() < ate => self.tela.indicador_volume(v),
+            Some((ate, v)) if std::time::Instant::now() < ate && self.em_frente() => {
+                self.tela.indicador_volume(v)
+            }
             Some(_) => self.volume = None,
             None => {}
         }
@@ -433,11 +499,14 @@ pub fn rodar() -> Result<(), String> {
             |_, _, app: &mut App| {
                 app.tique_primeiro();
                 app.tique_config();
-                if app.volume.is_some() {
+                app.conferir_app_na_frente();
+                if app.volume.is_some() && app.em_frente() {
                     app.sujo = true; // apaga o indicador de volume quando passar o tempo
                 }
                 let aviso = sistema::status().aviso;
-                if sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso {
+                if app.em_frente()
+                    && (sistema::hora() != app.ultima_hora || aviso != app.ultimo_aviso)
+                {
                     app.ultimo_aviso = aviso;
                     app.sujo = true;
                 }
@@ -479,6 +548,8 @@ pub fn rodar() -> Result<(), String> {
         ultimo_aviso: None,
         sons: crate::som::Sons::iniciar(),
         ativa: true,
+        atras_desde: None,
+        atras_de: None,
         volume: None,
         _laco: laco.handle(),
     };
@@ -561,6 +632,9 @@ impl WindowHandler for App {
                     "atrás de outro app"
                 }
             );
+            if ativa {
+                self.voltar_a_frente("o compositor reativou a janela");
+            }
         }
         self.ativa = ativa;
         self.configurada = true;
@@ -704,6 +778,7 @@ impl PointerHandler for App {
         for ev in eventos {
             if let PointerEventKind::Press { button: 0x110, .. } = ev.kind {
                 let (x, y) = self.logico(ev.position.0, ev.position.1);
+                self.voltar_a_frente("clique na interface");
                 self.entrada(Entrada::Toque(x, y));
             }
         }
@@ -724,6 +799,7 @@ impl TouchHandler for App {
         pos: (f64, f64),
     ) {
         let (x, y) = self.logico(pos.0, pos.1);
+        self.voltar_a_frente("toque na interface");
         self.entrada(Entrada::Toque(x, y));
     }
     fn up(

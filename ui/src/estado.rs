@@ -61,6 +61,8 @@ pub enum Acao {
     PerfilEnergia(&'static str),
     /// Fecha a Steam e os apps Android abertos (HOME segurado com outro app na frente).
     FecharApps,
+    /// Validação do OC seguro no próprio aparelho (rhos-oc-validar@cpu.service).
+    ValidarOcCpu,
 }
 
 /// Um cartão (item focável) de uma aba.
@@ -152,6 +154,11 @@ pub fn cartoes(aba: usize) -> Vec<Cartao> {
                 "Energia: Desempenho",
                 "só com OC validado no aparelho",
                 Some(Acao::PerfilEnergia("desempenho")),
+            ),
+            c(
+                "Validar OC da CPU",
+                "no carregador, ~15 min: libera o Desempenho",
+                Some(Acao::ValidarOcCpu),
             ),
         ],
         _ => vec![],

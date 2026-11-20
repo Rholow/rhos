@@ -26,11 +26,24 @@ struct AppCache {
 
 impl ProvedorCache {
     pub fn de_json(fonte: Fonte, json: &str) -> Result<Self, String> {
-        let v: Vec<AppCache> = serde_json::from_str(json).map_err(|e| format!("cache {}: {e}", fonte.rotulo()))?;
+        let v: Vec<AppCache> =
+            serde_json::from_str(json).map_err(|e| format!("cache {}: {e}", fonte.rotulo()))?;
         let apps = v
             .into_iter()
-            .filter(|a| a.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_'))
-            .map(|a| App { id: a.id, nome: a.nome, resumo: a.resumo, licenca: None, categorias: vec![], versao: a.versao, versao_codigo: 0, apk: None })
+            .filter(|a| {
+                a.id.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+            })
+            .map(|a| App {
+                id: a.id,
+                nome: a.nome,
+                resumo: a.resumo,
+                licenca: None,
+                categorias: vec![],
+                versao: a.versao,
+                versao_codigo: 0,
+                apk: None,
+            })
             .collect();
         Ok(Self { fonte, apps })
     }
@@ -44,7 +57,11 @@ impl Provedor for ProvedorCache {
         let t = busca::normalizar(termo);
         self.apps
             .iter()
-            .filter(|a| busca::normalizar(&a.nome).contains(&t) || a.id.to_lowercase().contains(&t) || busca::normalizar(&a.resumo).contains(&t))
+            .filter(|a| {
+                busca::normalizar(&a.nome).contains(&t)
+                    || a.id.to_lowercase().contains(&t)
+                    || busca::normalizar(&a.resumo).contains(&t)
+            })
             .cloned()
             .collect()
     }

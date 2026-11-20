@@ -90,6 +90,12 @@ pub fn comando(a: &Acao) -> Option<Vec<String>> {
     match a {
         Acao::AbrirSteam => v(&["rhos-runtime", "steam", "iniciar"]),
         Acao::FecharApps => v(&["rhos-runtime", "fechar"]),
+        Acao::ValidarOcCpu => v(&[
+            "systemctl",
+            "start",
+            "--no-block",
+            "rhos-oc-validar@cpu.service",
+        ]),
         Acao::AbrirApp(p) => Some(vec![
             "rhos-runtime".into(),
             "android".into(),
@@ -127,6 +133,9 @@ pub fn executar(a: &Acao) {
         }
         Acao::InstalarApks => avisar("Instalando os APKs do cartão em segundo plano...".into()),
         Acao::AtualizarApps => avisar("Atualizando a lista de apps...".into()),
+        Acao::ValidarOcCpu => {
+            avisar("Validando a CPU: deixe no carregador e sem usar (~15 min)".into())
+        }
         Acao::AbrirSteam => avisar("Abrindo a Steam...".into()),
         _ => {}
     }

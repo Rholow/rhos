@@ -22,7 +22,10 @@ pub struct ExecutorReal;
 impl Executor for ExecutorReal {
     fn rodar(&self, prog: &str, args: &[&str]) -> io::Result<(bool, String)> {
         let o = std::process::Command::new(prog).args(args).output()?;
-        Ok((o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned()))
+        Ok((
+            o.status.success(),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+        ))
     }
 }
 
@@ -31,7 +34,12 @@ fn erro(m: impl Into<String>) -> io::Error {
 }
 
 fn pacote_valido(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 255 && id.contains('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+    !id.is_empty()
+        && id.len() <= 255
+        && id.contains('.')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }
 
 pub fn sha256_arquivo(p: &Path) -> io::Result<String> {
@@ -67,18 +75,31 @@ impl<'a, E: Executor> Ponte<'a, E> {
 
     /// Instala um app do F-Droid: download -> SHA-256 do índice -> waydroid app install.
     pub fn instalar_fdroid(&self, app: &App) -> io::Result<()> {
-        let apk = app.apk.as_ref().ok_or_else(|| erro(format!("{} não tem APK no índice", app.id)))?;
+        let apk = app
+            .apk
+            .as_ref()
+            .ok_or_else(|| erro(format!("{} não tem APK no índice", app.id)))?;
         if !pacote_valido(&app.id) {
             return Err(erro(format!("pacote inválido: {}", app.id)));
         }
         fs::create_dir_all(&self.cache)?;
-        let destino = self.cache.join(format!("{}-{}.apk", app.id, app.versao_codigo));
+        let destino = self
+            .cache
+            .join(format!("{}-{}.apk", app.id, app.versao_codigo));
         let destino_s = destino.to_string_lossy().into_owned();
-        self.ok("curl", &["-fsSL", "--proto", "=https", "--retry", "3", "-o", &destino_s, &apk.url])?;
+        self.ok(
+            "curl",
+            &[
+                "-fsSL", "--proto", "=https", "--retry", "3", "-o", &destino_s, &apk.url,
+            ],
+        )?;
         let conferido = sha256_arquivo(&destino)?;
         if conferido != apk.sha256 {
             let _ = fs::remove_file(&destino);
-            return Err(erro(format!("SHA-256 não confere para {} (esperado {}, obtido {conferido})", app.id, apk.sha256)));
+            return Err(erro(format!(
+                "SHA-256 não confere para {} (esperado {}, obtido {conferido})",
+                app.id, apk.sha256
+            )));
         }
         self.android()?;
         let r = self.ok("waydroid", &["app", "install", &destino_s]);
@@ -98,7 +119,14 @@ impl<'a, E: Executor> Ponte<'a, E> {
         };
         self.android()?;
         let uri = format!("market://details?id={id}");
-        self.ok("waydroid", &["shell", "--", "am", "start", "-a", "android.intent.action.VIEW", "-d", &uri, "-p", pkg]).map(|_| ())
+        // "waydroid app intent" roda como o usuário da sessão; o "waydroid shell" (am start) exige root e
+        // falhava pela interface (6º boot). O market:// abre na loja instalada (Play ou Aurora).
+        let _ = pkg;
+        self.ok(
+            "waydroid",
+            &["app", "intent", "android.intent.action.VIEW", &uri],
+        )
+        .map(|_| ())
     }
 
     /// Abre a busca da própria loja (a Play não tem API aberta de busca).
@@ -108,16 +136,30 @@ impl<'a, E: Executor> Ponte<'a, E> {
             Fonte::Aurora => "com.aurora.store",
             Fonte::FDroid => return Err(erro("a busca do F-Droid é local (rhos-loja buscar)")),
         };
-        let termo: String = termo.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').take(80).collect();
+        let termo: String = termo
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+            .take(80)
+            .collect();
         let uri = format!("market://search?q={}", termo.trim().replace(' ', "+"));
         self.android()?;
-        self.ok("waydroid", &["shell", "--", "am", "start", "-a", "android.intent.action.VIEW", "-d", &uri, "-p", pkg]).map(|_| ())
+        let _ = pkg;
+        self.ok(
+            "waydroid",
+            &["app", "intent", "android.intent.action.VIEW", &uri],
+        )
+        .map(|_| ())
     }
 
     /// Pacotes instalados pelo usuário (para a Loja mostrar "Instalado").
     pub fn instalados(&self) -> io::Result<Vec<String>> {
         let saida = self.ok("waydroid", &["shell", "--", "pm", "list", "packages", "-3"])?;
-        Ok(saida.lines().filter_map(|l| l.trim().strip_prefix("package:")).filter(|p| pacote_valido(p)).map(String::from).collect())
+        Ok(saida
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("package:"))
+            .filter(|p| pacote_valido(p))
+            .map(String::from)
+            .collect())
     }
 }
 
@@ -134,22 +176,44 @@ mod tests {
     }
     impl Executor for Falso {
         fn rodar(&self, prog: &str, args: &[&str]) -> io::Result<(bool, String)> {
-            self.chamadas.borrow_mut().push(format!("{prog} {}", args.join(" ")));
+            self.chamadas
+                .borrow_mut()
+                .push(format!("{prog} {}", args.join(" ")));
             if prog == "curl" {
                 let i = args.iter().position(|a| *a == "-o").unwrap();
                 fs::write(args[i + 1], &self.conteudo)?;
             }
-            Ok((true, if args.contains(&"pm") { self.saida_pm.clone() } else { String::new() }))
+            Ok((
+                true,
+                if args.contains(&"pm") {
+                    self.saida_pm.clone()
+                } else {
+                    String::new()
+                },
+            ))
         }
     }
     fn falso(conteudo: &[u8]) -> Falso {
-        Falso { chamadas: RefCell::new(vec![]), conteudo: conteudo.to_vec(), saida_pm: String::new() }
+        Falso {
+            chamadas: RefCell::new(vec![]),
+            conteudo: conteudo.to_vec(),
+            saida_pm: String::new(),
+        }
     }
     fn app(sha: &str) -> App {
         App {
-            id: "org.exemplo.app".into(), nome: "Ex".into(), resumo: String::new(), licenca: None, categorias: vec![],
-            versao: Some("1.0".into()), versao_codigo: 7,
-            apk: Some(crate::fdroid::Apk { url: "https://repo/org.exemplo.app_7.apk".into(), sha256: sha.into(), tamanho: 3 }),
+            id: "org.exemplo.app".into(),
+            nome: "Ex".into(),
+            resumo: String::new(),
+            licenca: None,
+            categorias: vec![],
+            versao: Some("1.0".into()),
+            versao_codigo: 7,
+            apk: Some(crate::fdroid::Apk {
+                url: "https://repo/org.exemplo.app_7.apk".into(),
+                sha256: sha.into(),
+                tamanho: 3,
+            }),
         }
     }
     fn cache(n: &str) -> PathBuf {
@@ -162,52 +226,93 @@ mod tests {
     #[test]
     fn fdroid_baixa_confere_e_instala() {
         let e = falso(b"abc");
-        let p = Ponte { exec: &e, cache: cache("ok"), iniciar_android: vec!["rhos-runtime".into(), "android".into(), "iniciar".into()] };
+        let p = Ponte {
+            exec: &e,
+            cache: cache("ok"),
+            iniciar_android: vec!["rhos-runtime".into(), "android".into(), "iniciar".into()],
+        };
         p.instalar_fdroid(&app(SHA_ABC)).unwrap();
         let c = e.chamadas.borrow();
         assert!(c[0].starts_with("curl -fsSL --proto =https"));
         assert_eq!(c[1], "rhos-runtime android iniciar");
-        assert!(c[2].starts_with("waydroid app install ") && c[2].ends_with("org.exemplo.app-7.apk"));
-        assert!(!p.cache.join("org.exemplo.app-7.apk").exists(), "APK apagado depois de instalar");
+        assert!(
+            c[2].starts_with("waydroid app install ") && c[2].ends_with("org.exemplo.app-7.apk")
+        );
+        assert!(
+            !p.cache.join("org.exemplo.app-7.apk").exists(),
+            "APK apagado depois de instalar"
+        );
     }
 
     #[test]
     fn apk_adulterado_nao_e_instalado() {
         let e = falso(b"apk-trocado");
-        let p = Ponte { exec: &e, cache: cache("mau"), iniciar_android: vec![] };
+        let p = Ponte {
+            exec: &e,
+            cache: cache("mau"),
+            iniciar_android: vec![],
+        };
         let r = p.instalar_fdroid(&app(SHA_ABC));
         assert!(r.unwrap_err().to_string().contains("SHA-256 não confere"));
         assert!(!e.chamadas.borrow().iter().any(|c| c.contains("install")));
-        assert!(!p.cache.join("org.exemplo.app-7.apk").exists(), "o arquivo adulterado é apagado");
+        assert!(
+            !p.cache.join("org.exemplo.app-7.apk").exists(),
+            "o arquivo adulterado é apagado"
+        );
     }
 
     #[test]
     fn play_e_aurora_abrem_a_loja_certa() {
         let e = falso(b"");
-        let p = Ponte { exec: &e, cache: cache("lojas"), iniciar_android: vec![] };
+        let p = Ponte {
+            exec: &e,
+            cache: cache("lojas"),
+            iniciar_android: vec![],
+        };
         p.abrir_na_loja(Fonte::Play, "com.exemplo.jogo").unwrap();
         p.abrir_na_loja(Fonte::Aurora, "com.exemplo.jogo").unwrap();
         let c = e.chamadas.borrow();
-        assert!(c[0].ends_with("-d market://details?id=com.exemplo.jogo -p com.android.vending"));
-        assert!(c[1].ends_with("-p com.aurora.store"));
+        assert_eq!(
+            c[0],
+            "waydroid app intent android.intent.action.VIEW market://details?id=com.exemplo.jogo"
+        );
+        assert!(
+            !c.iter().any(|l| l.contains("waydroid shell")),
+            "sem waydroid shell (exige root)"
+        );
     }
 
     #[test]
     fn entradas_maliciosas_sao_recusadas_ou_limpas() {
         let e = falso(b"");
-        let p = Ponte { exec: &e, cache: cache("mal"), iniciar_android: vec![] };
+        let p = Ponte {
+            exec: &e,
+            cache: cache("mal"),
+            iniciar_android: vec![],
+        };
         assert!(p.abrir_na_loja(Fonte::Play, "x; reboot").is_err());
         assert!(p.abrir_na_loja(Fonte::Play, "semponto").is_err());
-        p.buscar_na_loja(Fonte::Play, "jogo de corrida; rm -rf /&q=").unwrap();
+        p.buscar_na_loja(Fonte::Play, "jogo de corrida; rm -rf /&q=")
+            .unwrap();
         assert!(e.chamadas.borrow()[0].contains("market://search?q=jogo+de+corrida+rm+-rf"));
         assert!(!e.chamadas.borrow()[0].contains(';'));
     }
 
     #[test]
     fn lista_instalados() {
-        let e = Falso { saida_pm: "package:org.fdroid.fdroid\npackage:com.exemplo\nlixo\npackage:x;y\n".into(), ..falso(b"") };
-        let p = Ponte { exec: &e, cache: cache("pm"), iniciar_android: vec![] };
-        assert_eq!(p.instalados().unwrap(), vec!["org.fdroid.fdroid", "com.exemplo"]);
+        let e = Falso {
+            saida_pm: "package:org.fdroid.fdroid\npackage:com.exemplo\nlixo\npackage:x;y\n".into(),
+            ..falso(b"")
+        };
+        let p = Ponte {
+            exec: &e,
+            cache: cache("pm"),
+            iniciar_android: vec![],
+        };
+        assert_eq!(
+            p.instalados().unwrap(),
+            vec!["org.fdroid.fdroid", "com.exemplo"]
+        );
     }
 
     #[test]

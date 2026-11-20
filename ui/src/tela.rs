@@ -416,6 +416,11 @@ impl Tela {
         }
     }
 
+    /// Tela toda preta (a interface atrás de um app: nada dela pode vazar).
+    pub fn limpar_preto(&mut self) {
+        self.pix.fill(tiny_skia::Color::BLACK);
+    }
+
     pub(crate) fn limpar(&mut self) {
         self.pix.data_mut().copy_from_slice(self.fundo.data());
     }

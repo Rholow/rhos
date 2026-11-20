@@ -19,6 +19,10 @@ polkit.addRule(function (action, subject) {
     if (/^rhos-power-perfil@(economia|nintendo|equilibrado|desempenho)\.service$/.test(unit) && verb === "start") {
         return polkit.Result.YES;
     }
+    // validação do OC seguro da CPU pela aba Energia (rhos oc-validar: tetos do ADR 0003, folga de 1 degrau)
+    if (unit === "rhos-oc-validar@cpu.service" && verb === "start") {
+        return polkit.Result.YES;
+    }
     // 1ª inicialização: a interface começa o preparo assim que o Wi-Fi conecta (sem esperar o Restart)
     if (unit === "rhos-preparar.service" && verb === "start") {
         return polkit.Result.YES;

@@ -1,0 +1,12 @@
+[Unit]
+Description=RhOS: validação do OC seguro (%i), degrau por degrau, no próprio aparelho (ADR 0003)
+# Pedida pela interface (aba Energia), liberada só para o usuário rhos pelo polkit. Exige o carregador no
+# portátil, para no 1º erro/temperatura alta e grava o teto com 1 degrau de folga em /etc/rhos/oc-validado.conf;
+# o perfil Desempenho passa a usar esse teto.
+After=rhos-power.service
+ConditionPathExists=!/run/rhos/oc-validate.lock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos oc-validar %i
+TimeoutStartSec=2h

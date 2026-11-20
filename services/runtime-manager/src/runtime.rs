@@ -27,15 +27,14 @@ pub fn cache_apps() -> std::path::PathBuf {
 pub fn ler_apps_waydroid(saida: &str) -> Vec<(String, String)> {
     let mut v = Vec::new();
     let (mut nome, mut pacote, mut launcher) = (String::new(), String::new(), false);
-    let fechar =
-        |n: &mut String, p: &mut String, l: &mut bool, v: &mut Vec<(String, String)>| {
-            if *l && !n.is_empty() && !p.is_empty() {
-                v.push((n.clone(), p.clone()));
-            }
-            n.clear();
-            p.clear();
-            *l = false;
-        };
+    let fechar = |n: &mut String, p: &mut String, l: &mut bool, v: &mut Vec<(String, String)>| {
+        if *l && !n.is_empty() && !p.is_empty() {
+            v.push((n.clone(), p.clone()));
+        }
+        n.clear();
+        p.clear();
+        *l = false;
+    };
     for l in saida.lines() {
         let t = l.trim();
         if let Some(n) = t.strip_prefix("Name:") {
@@ -53,8 +52,10 @@ pub fn ler_apps_waydroid(saida: &str) -> Vec<(String, String)> {
     v
 }
 
-/// Espera a sessão do Waydroid ficar RUNNING (até 300 s: a 1ª vez o Android inicializa tudo).
-const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 300 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && exit 0; i=$((i+1)); sleep 1; done; exit 1";
+/// Espera o Android TERMINAR de bootar (até 5 min): a sessão RUNNING vem antes do boot acabar, e um
+/// "app launch" nessa hora se perde (6º boot: a Play Store não abria, só o Android ligava). Pronto =
+/// o "waydroid app list" já responde com apps (o gerenciador de pacotes do Android está de pé).
+const ESPERA_SESSAO: &str = "i=0; while [ $i -lt 150 ]; do waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING' && waydroid app list 2>/dev/null | grep -q packageName && exit 0; i=$((i+1)); sleep 2; done; exit 1";
 const WAYDROID_DBUS: [&str; 5] = [
     "call",
     "--system",
@@ -676,7 +677,10 @@ mod tests {
         let r = FakeRunner::default();
         rt(&r, &d).android_iniciar().unwrap();
         assert!(r.has("waydroid status"), "espera a sessão responder");
-        assert!(!r.has("show-full-ui"), "o Android nunca aparece inteiro na tela");
+        assert!(
+            !r.has("show-full-ui"),
+            "o Android nunca aparece inteiro na tela"
+        );
         assert!(
             !r.has("multi_windows false"),
             "nunca o Android inteiro numa janela só"
