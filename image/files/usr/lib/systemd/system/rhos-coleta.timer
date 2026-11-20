@@ -1,0 +1,8 @@
+[Unit]
+Description=RhOS: coleta de diagnóstico 3 min depois do boot
+
+[Timer]
+OnBootSec=3min
+
+[Install]
+WantedBy=timers.target

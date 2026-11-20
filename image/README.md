@@ -42,4 +42,10 @@ NetworkManager e **apaga o arquivo**, para a senha não ficar no cartão.
 ## A conferir no 1º boot (❓)
 
 Giro da tela (`/etc/rhos/sessao.conf`, `RHOS_GIRO`), Joy-Con direito (patch 0002), firmware no initramfs
-(nouveau e XHCI), `rhos-crescer`, Wi-Fi/BT, áudio. Coleta: `sudo tools/collect-logs.sh`.
+(nouveau e XHCI), `rhos-crescer`, Wi-Fi/BT, áudio.
+
+## Logs
+
+3 min depois de cada boot, `rhos-coleta.timer` grava um `coleta-AAAAMMDD-HHMMSS.tar.gz` em `rhos/logs` na
+FAT do cartão (as 5 mais novas ficam), com o journal deste boot e do anterior. Para ler: tirar o cartão e
+abrir no PC.

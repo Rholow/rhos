@@ -72,6 +72,10 @@ if area base; then
   run base/dmesg.txt dmesg
   have journalctl && run base/journal-boot.txt journalctl -b --no-pager -o short-monotonic
   have journalctl && run base/journal-erros.txt journalctl -b -p warning --no-pager
+  # o boot anterior: se a interface caiu e o aparelho reiniciou, o motivo está lá
+  have journalctl && run base/journal-boot-anterior.txt journalctl -b -1 -p warning --no-pager
+  have journalctl && run base/journal-sessao.txt journalctl -b -u rhos-sessao -u rhos-preparar -u rhos-wifi-cartao --no-pager
+  have journalctl && run base/boots.txt journalctl --list-boots --no-pager
   have systemctl && run base/failed-units.txt systemctl --failed --no-pager
   have systemd-analyze && run base/boot-tempo.txt systemd-analyze
   have systemd-analyze && run base/boot-blame.txt systemd-analyze blame

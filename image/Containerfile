@@ -56,7 +56,8 @@ RUN set -e; \
     systemd-sysusers; \
     systemctl enable rhos-plataforma.service rhos-memory.service rhos-power.service rhos-power-guard.service \
                      rhos-sessao.service rhos-crescer.service rhos-wifi-cartao.service rhos-preparar.service \
-                     bluetooth.service NetworkManager.service NetworkManager-wait-online.service systemd-oomd.service; \
+                     rhos-coleta.timer bluetooth.service NetworkManager.service NetworkManager-wait-online.service \
+                     systemd-oomd.service; \
     systemctl disable waydroid-container.service; \
     systemctl mask getty@tty1.service; \
     systemctl set-default graphical.target; \

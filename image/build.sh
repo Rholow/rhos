@@ -54,6 +54,7 @@ for s in system/memory/rhos-memory system/power/rhos-power system/platform/rhos-
          services/steam-runtime/rhos-proton-camadas services/steam-runtime/rhos-steam-cliente; do
   inst 755 "$ROOT/$s" "/usr/libexec/rhos/$(basename "$s")"
 done
+inst 755 "$ROOT/tools/collect-logs.sh" /usr/libexec/rhos/rhos-collect-logs   # coleta automática (rhos-coleta.timer)
 inst 644 "$ROOT/services/steam-runtime/cliente-steam-1776387948.lista" /usr/share/rhos/cliente-steam-1776387948.lista
 inst 644 "$ROOT/services/steam-runtime/rhos-steam.env" /usr/share/rhos/rhos-steam.env
 inst 644 "$ROOT/system/video/mpv.conf" /usr/share/rhos/mpv/mpv.conf

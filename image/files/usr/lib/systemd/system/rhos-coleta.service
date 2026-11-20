@@ -1,0 +1,9 @@
+[Unit]
+Description=RhOS: coleta de diagnóstico para rhos/logs no cartão (só leitura do sistema)
+ConditionPathExists=/dev/disk/by-label/RHOS
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rhos/rhos-coleta-cartao
+Nice=15
+IOSchedulingClass=idle
