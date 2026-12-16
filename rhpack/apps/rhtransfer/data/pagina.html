@@ -378,7 +378,8 @@
         item.barra.classList.add('feita');
         var seg = Math.max((Date.now() - item.inicio) / 1000, 0.001);
         detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome +
-          (r.substituiu ? ' (substituiu o anterior)' : '') + ' · ' + tamanho(item.arquivo.size) +
+          (r.substituiu ? ' (substituiu o anterior)' : '') +
+          (r.partes ? ' em ' + r.partes + ' partes (microSD em FAT32)' : '') + ' · ' + tamanho(item.arquivo.size) +
           ' em ' + duracao(seg) + ' (' + mbs(item.arquivo.size / seg) + ')', 'ok');
       } else if (st === -1) {
         item.barra.classList.add('escondido');

@@ -13,6 +13,7 @@ typedef struct {
     const Estado *est;           // cópia do estado compartilhado (arquivo chegando, resultados)
     double        agora;         // estado_relogio(), para o tempo dos avisos
     bool          aviso_sair;    // o primeiro + foi apertado durante um envio
+    const char   *microsd;       // "FAT32", "exFAT", "não identificado" ou "" (conferindo); NULL = não mostra
 } TelaInfo;
 
 #define TELA_AVISO_SEGUNDOS 6.0  // quanto tempo o aviso "Concluído" (ou de falha) fica na tela

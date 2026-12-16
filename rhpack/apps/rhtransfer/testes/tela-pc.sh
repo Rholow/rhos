@@ -47,12 +47,13 @@ int main(int argc, char **argv)
     Estado e;
     memset(&e, 0, sizeof e);
     TelaInfo t = { .servidor_ok = true, .tem_ip = false, .ip = "", .porta = 8478,
-                   .codigo = "4817", .est = &e, .agora = 1000, .aviso_sair = false };
+                   .codigo = "4817", .est = &e, .agora = 1000, .aviso_sair = false,
+                   .microsd = "" };
     int erros = 0;
 
     erros += quadro(&t, pasta, "1-sem-wifi");
 
-    t.tem_ip = true; t.ip = "192.168.0.23";
+    t.tem_ip = true; t.ip = "192.168.0.23"; t.microsd = "FAT32";
     erros += quadro(&t, pasta, "2-pronto");
 
     // Arquivo de 500 MB chegando: 30%, 18 s (8,3 MB/s)
@@ -71,7 +72,7 @@ int main(int argc, char **argv)
     linha(&e, "Concluído: Jogo de Teste com Nome Comprido [0... em /rhpack/instalar/");
     e.fim_n = 1; e.fim_ok = true; e.fim_em = 999;
     snprintf(e.fim_nome, sizeof e.fim_nome, "Jogo de Teste com Nome Comprido [0100000000010000][v0].nsp");
-    snprintf(e.fim_detalhe, sizeof e.fim_detalhe, "em /rhpack/instalar/");
+    snprintf(e.fim_detalhe, sizeof e.fim_detalhe, "em /rhpack/instalar/ (2 partes)");
     erros += quadro(&t, pasta, "4-concluido");
 
     // Segundo arquivo já chegando enquanto o aviso do primeiro ainda aparece
@@ -100,6 +101,7 @@ int main(int argc, char **argv)
 
     // Código novo (5 erros): o QR muda junto
     t.aviso_sair = false; e.recebendo = false; t.codigo = "0093"; t.ip = "10.0.0.105"; t.porta = 8479;
+    t.microsd = "exFAT";
     erros += quadro(&t, pasta, "9-codigo-novo");
 
     t.servidor_ok = false;

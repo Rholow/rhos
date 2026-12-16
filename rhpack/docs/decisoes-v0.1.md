@@ -1349,6 +1349,79 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   - se o celular lê o QR na tela de verdade;
   - quanto a tela pesa no processador durante um envio grande.
 
+## RH Transfer — Etapa 3.6: arquivos acima de 4 GB e console acordado (16/12/2026)
+
+### E3.6-1 — FAT32 ou exFAT: teste de 4 GiB
+- A libnx não tem função que diga o sistema de arquivos do microSD, e o app não lê o setor de boot.
+- Ao abrir, antes de aceitar conexões, a thread do servidor cria um arquivo vazio
+  `sdmc:/switch/rh-transfer/.teste-fs.rht`, pede 4 GiB para ele (`fsFileSetSize`) e apaga. **(padrão escolhido)**
+  - aceitou → **exFAT**;
+  - recusou com erro de falta de espaço (fs, códigos 30 a 45) → **não identificado** (pouco espaço);
+  - recusou com outro erro, e 1 MiB foi aceito → **FAT32**;
+  - qualquer outra falha → não identificado.
+- O log ganha a linha `microSD: FAT32 (4 GiB recusado (rc 0x…), 1 MiB aceito)` ou
+  `microSD: exFAT (arquivo de teste de 4 GiB aceito (N ms))`. O rodapé da tela mostra o resultado.
+- Não identificado: confere de novo quando chegar um arquivo acima de 4 GB (aí há espaço para o teste).
+- Risco, só o console mostra: no exFAT, quanto o pedido de 4 GiB demora (o tempo vai no log). Se o FAT do
+  Horizon zerar o espaço em vez de só reservar, a abertura fica mais lenta.
+
+### E3.6-2 — "Acima de 4 GB"
+- Limite = maior arquivo do FAT32: `0xFFFFFFFF` bytes. Um arquivo de exatamente 4 GiB (`0x100000000`) já
+  passa do limite. Partes de no máximo `0xFFFF0000` bytes (o tamanho que o Horizon usa).
+
+### E3.6-3 — Arquivo dividido (FAT32, `.nsp` e `.xci` em Jogos)
+- `.rht-parcial` vira uma pasta. Cada parte (`00`, `01`, …) é criada com o tamanho dela quando a escrita
+  chega nela; a anterior recebe `fsFileFlush` e é fechada.
+- No fim: confere que a última parte foi escrita, marca a pasta com `fsdevSetConcatenationFileAttribute`
+  (pedido do prompt 3.6) e renomeia com `fsFsRenameFile`; se o Horizon recusar, `fsFsRenameDirectory`
+  (o atributo vai junto).
+- Falha no meio: a pasta inteira é apagada (`fsFsDeleteDirectoryRecursively`, só em caminhos que
+  terminam em `.rht-parcial`). Ao abrir, sobras de pastas `.rht-parcial` também são apagadas.
+- Substituir um dividido: o Horizon vê o dividido como arquivo, então "Já existe" e "Substituir" funcionam
+  igual.
+- Não usei `FsCreateOption_BigFile` (etapa 3.4), que gera o mesmo formato, porque o prompt pediu o
+  atributo de concatenação explícito. No exFAT o arquivo agora é comum (antes era BigFile acima de 4 GiB).
+- `.nsz` e `.xcz` acima de 4 GB no FAT32 são recusados, como pede o item 3 ("qualquer outro arquivo").
+- FAT32 não identificado: `.nsp`/`.xci` grandes vão divididos (funciona nos dois); os outros tentam arquivo
+  comum e, se o Horizon recusar, recebem o aviso do FAT32. No exFAT, se o arquivo comum grande for
+  recusado, um `.nsp`/`.xci` tenta dividido.
+
+### E3.6-4 — Aviso do FAT32
+- `GET /api/verificar` (antes de cada arquivo) e `PUT /api/enviar` respondem **413** com
+  "Arquivo maior que 4 GB: o microSD em FAT32 não aceita." A página mostra a mensagem no item, e os
+  outros arquivos da fila continuam.
+- Respostas de sucesso trazem `"partes":N`; a página escreve "em N partes (microSD em FAT32)". O aviso
+  "Concluído" da tela termina com "(N partes)".
+
+### E3.6-5 — Console sem dormir durante o envio
+- `appletSetMediaPlaybackState(true)` e, a partir do 5.0.0, `appletSetAutoSleepDisabled(true)` quando
+  um arquivo começa a chegar. **(padrão escolhido)**
+- Libera os dois **10 s depois** do último arquivo, para não ligar e desligar entre os arquivos da fila.
+  Também libera ao sair. O log mostra `sono: bloqueado (envio em andamento)` e `sono: liberado`.
+- Sem envio o console volta a escurecer e dormir pelas regras do sistema (antes ficava bloqueado com o
+  app aberto, notas 4.9). Apertar o botão de energia ainda põe o console para dormir.
+
+### E3.6-6 — Build na estrutura do pack
+- `compilar.sh` grava em `rhpack/build/switch/rh-transfer/rh-transfer.nro` (o mesmo caminho do microSD) e
+  apaga o `.nro` de antes, inclusive o antigo `rhpack/build/rh-transfer.nro`.
+
+### E3.6-7 — Testes no PC e o que só o console mostra
+- `testes/servidor-pc.sh`: 79/79. Simula FAT32, exFAT e não identificado (`RHT_FS`) com limites menores
+  (`RHT_LIMITE` = 3 000 000 bytes, `RHT_PARTE` = 1 000 000 bytes: o bloco de 1 MiB cai entre duas partes).
+  - partes 00 a 03 com o tamanho certo e iguais ao original quando juntadas;
+  - "Já existe" e "Substituir" num dividido, `.XCI` maiúsculo, arquivo no limite;
+  - `.nsz` e `.nro` grandes recusados com o aviso;
+  - envio cortado no meio da 3ª parte sem sobras, e a sobra de pasta `.rht-parcial` apagada ao abrir.
+- Teste à parte com os limites reais: um `.nsp` de 4,5 GB, simulando FAT32, chegou em `00` (4 294 901 760
+  bytes = `0xFFFF0000`) e `01`, iguais ao original quando juntados. Um `.nro` de exatamente 4 GiB foi
+  recusado e um de `0xFFFFFFFF` bytes foi aceito.
+- No PC o atributo de concatenação é simulado por um arquivo `.rht-concatenacao` dentro da pasta.
+- Só o console mostra:
+  - se o teste de 4 GiB acerta FAT32 e exFAT;
+  - se o atributo e o renomear funcionam no Horizon;
+  - se o DBI instala o dividido;
+  - se o console fica acordado durante o envio.
+
 ---
 
 ## Pendências

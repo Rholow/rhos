@@ -5,6 +5,9 @@
 // 5 erros seguidos, de qualquer aparelho → código novo e 30 s sem aceitar código.
 // Etapa 3.4: GET /api/verificar (o arquivo pode ir? já existe?) e PUT /api/enviar
 // (corpo = o arquivo, gravado em blocos de 1 MiB direto no SD, notas 4.4 e 4.6).
+// Etapa 3.6: descobre se o microSD é FAT32 ou exFAT. No FAT32, .nsp/.xci acima de 4 GB em
+// "Jogos para instalar" vão divididos em partes (arquivo de concatenação); os outros arquivos
+// acima de 4 GB são recusados.
 //
 // Uma conexão por vez, sempre "Connection: close". A thread espera com poll()
 // em fatias curtas para enxergar o pedido de parada logo.
@@ -66,6 +69,10 @@ static int g_erros = 0;
 static time_t g_bloqueado_ate = 0;
 
 static uint8_t g_buffer[BUFFER_ENVIO];   // só a thread do servidor usa
+
+// Sistema de arquivos do microSD: escrito pela thread, lido pela tela (um int basta).
+static volatile int  g_fs = GRAVAR_FS_DESCONHECIDO;
+static volatile bool g_fs_conferido = false;
 
 // ---------------------------------------------------------------- utilidades
 
@@ -257,6 +264,19 @@ static void tamanho_texto(uint64_t b, char *s, size_t tam)
         *ponto = ',';
 }
 
+static const char *nome_fs(int fs)
+{
+    return fs == GRAVAR_FS_FAT32 ? "FAT32" : fs == GRAVAR_FS_EXFAT ? "exFAT" : "não identificado";
+}
+
+static void descobrir_fs(const char *quando)
+{
+    char det[200];
+    g_fs = gravar_descobrir_fs(det, sizeof det);
+    g_fs_conferido = true;
+    registro("microSD: %s (%s)%s", nome_fs(g_fs), det, quando);
+}
+
 // O pedido tem o cookie da sessão atual?
 static bool sessao_valida(const char *req)
 {
@@ -401,14 +421,51 @@ static int conferir_espaco(uint64_t tamanho, char *motivo, size_t tam)
     return 0;
 }
 
+// .nsp ou .xci em "Jogos para instalar": pode ir dividido em partes no FAT32.
+static bool pode_dividir(const Pedido *p)
+{
+    const char *ext = strrchr(p->nome, '.');
+    return strcmp(p->d->chave, "jogos") == 0 && ext &&
+           (strcasecmp(ext, ".nsp") == 0 || strcasecmp(ext, ".xci") == 0);
+}
+
+#define MSG_FAT32 "Arquivo maior que 4 GB: o microSD em FAT32 não aceita."
+
+// Acima de 4 GB no FAT32: divide (.nsp/.xci em Jogos) ou recusa (413). 0 = pode ir.
+static int conferir_fat32(const Pedido *p, uint64_t total, bool *dividir, char *motivo, size_t tam)
+{
+    *dividir = false;
+    if (total <= gravar_limite_fat32())
+        return 0;
+    if (g_fs == GRAVAR_FS_DESCONHECIDO)
+        descobrir_fs(", conferido de novo para um arquivo acima de 4 GB");
+    if (g_fs == GRAVAR_FS_EXFAT)
+        return 0;
+    if (pode_dividir(p)) {
+        *dividir = true;   // no FAT32, ou sem saber (o arquivo dividido funciona nos dois)
+        return 0;
+    }
+    if (g_fs == GRAVAR_FS_FAT32) {
+        snprintf(motivo, tam, MSG_FAT32);
+        return 413;
+    }
+    return 0;   // não identificado: tenta o arquivo comum
+}
+
 // GET /api/verificar?d=..&n=..&t=<bytes>: a página pergunta antes de enviar cada arquivo.
 static void rota_verificar(int s, const char *ip_txt, const char *req, const char *query)
 {
     Pedido p;
     char motivo[400], t[24];
+    bool dividir = false;
+    uint64_t total = 0;
     int e = preparar(req, query, &p, motivo, sizeof motivo);
-    if (!e && parametro(query, "t", t, sizeof t))
-        e = conferir_espaco(strtoull(t, NULL, 10), motivo, sizeof motivo);
+    if (!e && parametro(query, "t", t, sizeof t)) {
+        total = strtoull(t, NULL, 10);
+        e = conferir_espaco(total, motivo, sizeof motivo);
+        if (!e)
+            e = conferir_fat32(&p, total, &dividir, motivo, sizeof motivo);
+    }
     if (e) {
         registro("verificar: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
         responder_erro(s, e, motivo);
@@ -416,8 +473,8 @@ static void rota_verificar(int s, const char *ip_txt, const char *req, const cha
     }
     char nome[600], json[800];
     json_texto(nome, sizeof nome, p.nome);
-    snprintf(json, sizeof json, "{\"ok\":true,\"existe\":%s,\"nome\":\"%s\",\"pasta\":\"%s\"}",
-             p.existe == 1 ? "true" : "false", nome, p.d->pasta);
+    snprintf(json, sizeof json, "{\"ok\":true,\"existe\":%s,\"nome\":\"%s\",\"pasta\":\"%s\",\"partes\":%u}",
+             p.existe == 1 ? "true" : "false", nome, p.d->pasta, dividir ? gravar_n_partes(total) : 0u);
     responder_json(s, 200, json);
 }
 
@@ -459,18 +516,33 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     }
     if (!e)
         e = conferir_espaco(total, motivo, sizeof motivo);
+    bool dividir = false;
+    if (!e)
+        e = conferir_fat32(&p, total, &dividir, motivo, sizeof motivo);
     if (!e && !gravar_criar_pasta(p.d->pasta)) {
         registro("envio: não criou a pasta %s (%s)", p.d->pasta, gravar_erro());
         snprintf(motivo, sizeof motivo, "Não deu para criar a pasta %s no microSD.", p.d->pasta);
         e = 500;
     }
-    if (!e && gravar_tipo(p.parcial) == 1)
-        gravar_apagar(p.parcial);   // sobra de um envio anterior com o mesmo nome
+    if (!e && gravar_tipo(p.parcial) != 0)
+        gravar_apagar_parcial(p.parcial);   // sobra de um envio anterior com o mesmo nome
     Gravacao *g = NULL;
-    if (!e && !(g = gravar_abrir(p.parcial, total))) {
-        registro("envio: não criou %s (%s)", p.parcial, gravar_erro());
-        snprintf(motivo, sizeof motivo, "Não deu para criar o arquivo no microSD.");
-        e = 500;
+    if (!e && !(g = gravar_abrir(p.parcial, total, dividir))) {
+        registro("envio: não criou %s%s (%s)", p.parcial, dividir ? " (pasta de partes)" : "", gravar_erro());
+        bool grande = total > gravar_limite_fat32();
+        if (!dividir && grande && pode_dividir(&p)) {
+            // O arquivo comum acima de 4 GB não foi aceito (FAT32 não identificado antes): vai em partes.
+            dividir = true;
+            if (!(g = gravar_abrir(p.parcial, total, true)))
+                registro("envio: não criou %s (pasta de partes) (%s)", p.parcial, gravar_erro());
+        }
+        if (!g && grande && !pode_dividir(&p) && g_fs != GRAVAR_FS_EXFAT) {
+            snprintf(motivo, sizeof motivo, MSG_FAT32);
+            e = 413;
+        } else if (!g) {
+            snprintf(motivo, sizeof motivo, "Não deu para criar o arquivo no microSD.");
+            e = 500;
+        }
     }
     if (e) {
         registro("envio: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
@@ -490,8 +562,13 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
 
     char tam_txt[24];
     tamanho_texto(total, tam_txt, sizeof tam_txt);
-    registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s", p.nome, p.d->pasta, tam_txt,
-             (unsigned long long)total, ip_txt, p.existe == 1 ? ", substituindo" : "");
+    unsigned partes = dividir ? gravar_n_partes(total) : 0;
+    char partes_txt[96] = "";
+    if (partes)
+        snprintf(partes_txt, sizeof partes_txt, ", em %u partes de até 0x%llX bytes (microSD %s)", partes,
+                 (unsigned long long)gravar_tamanho_parte(), nome_fs(g_fs));
+    registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s%s", p.nome, p.d->pasta, tam_txt,
+             (unsigned long long)total, ip_txt, p.existe == 1 ? ", substituindo" : "", partes_txt);
     estado_inicio(p.nome, p.d->rotulo, p.d->pasta, total);
     double t0 = estado_relogio();
 
@@ -552,7 +629,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     if (virgula)
         *virgula = ',';
     if (falha) {
-        bool apagou = gravar_apagar(p.parcial);
+        bool apagou = gravar_apagar_parcial(p.parcial);
         char rec_txt[24];
         tamanho_texto(recebido, rec_txt, sizeof rec_txt);
         registro("envio: erro \"%s\": %s, depois de %s de %s em %s; incompleto %s",
@@ -571,15 +648,19 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         tamanho_texto((uint64_t)((double)total / seg), v, sizeof v);
         snprintf(vel_txt, sizeof vel_txt, " (%s/s)", v);
     }
-    registro("envio: fim \"%s\" em %s: %s em %s%s%s", p.nome, p.d->pasta, tam_txt, seg_txt,
-             vel_txt, p.existe == 1 ? ", substituiu o anterior" : "");
-    snprintf(resto, sizeof resto, " em %s", p.d->pasta);
+    registro("envio: fim \"%s\" em %s: %s em %s%s%s%s", p.nome, p.d->pasta, tam_txt, seg_txt,
+             vel_txt, p.existe == 1 ? ", substituiu o anterior" : "",
+             partes ? ", arquivo dividido (pasta com as partes e o atributo de concatenação)" : "");
+    if (partes)
+        snprintf(resto, sizeof resto, " em %s (%u partes)", p.d->pasta, partes);
+    else
+        snprintf(resto, sizeof resto, " em %s", p.d->pasta);
     estado_fim(true, "Concluído:", p.nome, resto);
 
     char nome[600], json[800];
     json_texto(nome, sizeof nome, p.nome);
-    snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"%s\",\"pasta\":\"%s\",\"substituiu\":%s}",
-             nome, p.d->pasta, p.existe == 1 ? "true" : "false");
+    snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"%s\",\"pasta\":\"%s\",\"substituiu\":%s,\"partes\":%u}",
+             nome, p.d->pasta, p.existe == 1 ? "true" : "false", partes);
     responder_json(s, 200, json);
 }
 
@@ -706,6 +787,8 @@ static void atender(int s, const char *ip_txt)
 static void *laco(void *arg)
 {
     (void)arg;
+    // Antes de aceitar conexões: FAT32 ou exFAT? (a tela mostra "conferindo" enquanto isso)
+    descobrir_fs("");
     registro("servidor: ouvindo na porta %d", g_porta);
     while (!g_parar) {
         struct pollfd p = { .fd = g_escuta, .events = POLLIN };
@@ -827,6 +910,13 @@ void servidor_codigo(char saida[8])
 int servidor_porta(void)
 {
     return g_rodando ? g_porta : 0;
+}
+
+const char *servidor_microsd(void)
+{
+    if (!g_fs_conferido)
+        return "";
+    return nome_fs(g_fs);
 }
 
 void servidor_parar(void)

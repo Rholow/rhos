@@ -653,6 +653,16 @@ static void desenhar_sdl(const TelaInfo *t)
             escrever(g_f24, e->fim_detalhe, x + wn + 14, fy + 8, e->fim_ok ? VERDE : CINZA);
         }
     } else {
+        if (t->microsd) {
+            const char *m = t->microsd;
+            if (!m[0])
+                snprintf(buf, sizeof buf, "microSD: conferindo FAT32 ou exFAT...");
+            else if (strcmp(m, "FAT32") == 0)
+                snprintf(buf, sizeof buf, "microSD em FAT32  ·  .nsp e .xci acima de 4 GB vão em partes");
+            else
+                snprintf(buf, sizeof buf, "microSD em %s", m);
+            escrever(g_f20, buf, 52, fy + 12, CINZA);
+        }
         retangulo(1232 - 150, fy + 6, 34, 34, 17, BORDA);
         escrever_meio(g_f28, "+", 1232 - 133, fy + 6, BRANCO);
         escrever(g_f24, "Sair", 1232 - 106, fy + 10, CINZA);
@@ -718,6 +728,8 @@ static void desenhar_console(const TelaInfo *t)
     else
         linha_console("Endereço: http://%s:%d", t->ip, t->porta);
     linha_console("Código: %s", t->codigo);
+    if (t->microsd && t->microsd[0])
+        linha_console("microSD em %s", t->microsd);
     printf("\n");
     if (e->recebendo) {
         char a[32], b[32], v[32] = "", f[48] = "";

@@ -109,7 +109,7 @@ deixada de lado), não para a página local.
 | `source/http.c/.h` | Lê a linha do pedido e os cabeçalhos (limite 8 KB), decodifica `%XX` da URL, lê `Cookie`, `Content-Length`; respostas com `Content-Length`, sem keep-alive (`Connection: close`). |
 | `source/codigo.c/.h` | Código de 4 dígitos (`randomGet`, CSPRNG do Horizon), sessão por cookie (16 hex aleatórios), contagem de erros. |
 | `source/destinos.c/.h` | Tabela dos três destinos (rótulo, pasta, extensões), limpeza do nome, criação da pasta, espaço livre (`fsFsGetFreeSpace`). |
-| `source/gravar.c/.h` | Cria o arquivo temporário (com `FsCreateOption_BigFile` se ≥ 4 GiB), grava em blocos de 1 MiB, `fsFileFlush`, renomeia no fim; apaga o temporário se a conexão cair. |
+| `source/gravar.c/.h` | Descobre FAT32/exFAT; cria o arquivo temporário (ou, no FAT32, a pasta de partes com o atributo de concatenação, E3.6), grava em blocos de 1 MiB, `fsFileFlush`, renomeia no fim; apaga o temporário se a conexão cair. |
 | `source/estado.c/.h` | Estado compartilhado: arquivo atual, bytes recebidos/total, velocidade (média de 2 s), contador da sessão, últimas 6 linhas ✓/✗, porta, código. |
 | `source/tela.c/.h` | Desenho (4.7). Única parte que muda entre "texto" e "gráfico". |
 | `source/registro.c/.h` | Log curto em `sdmc:/switch/rh-transfer/log.txt` (caminho mudado na etapa 3.2, E3.2-1) (uma linha ✓/✗ por arquivo, como o `RESUMO.txt` do RhOS); passa de 64 KB → guarda o anterior como `.1`. |
@@ -189,10 +189,13 @@ Nome do arquivo:
 
 Arquivos grandes:
 - Grava primeiro em `<nome>.rht-parcial` na mesma pasta; no fim, `fsFileFlush`, fecha e renomeia.
-- **≥ 4 GiB:** cria com `fsFsCreateFile(..., tamanho, FsCreateOption_BigFile)`, o "arquivo de concatenação"
-  do Horizon (pasta com bit de arquivo, partes de 4 GiB por baixo). Funciona no FAT32 e no exFAT, e o
-  DBI e o próprio Horizon leem como um arquivo só. Para o app é transparente: grava por deslocamento.
-- Arquivos < 4 GiB: arquivo comum, criado já com o tamanho final.
+- **Acima de 4 GB** (mudou na etapa 3.6, E3.6): o app descobre ao abrir se o microSD é FAT32 ou exFAT.
+  - exFAT: arquivo comum, de qualquer tamanho.
+  - FAT32: `.nsp`/`.xci` em "Jogos para instalar" viram uma pasta com o nome do arquivo, partes `00`,
+    `01`, … de no máximo `0xFFFF0000` bytes e o atributo de concatenação
+    (`fsdevSetConcatenationFileAttribute`); o DBI, o Atmosphère e o Horizon leem como um arquivo só.
+    Qualquer outro arquivo acima de 4 GB é recusado: "Arquivo maior que 4 GB: o microSD em FAT32 não aceita."
+- Até 4 GB (`0xFFFFFFFF` bytes): arquivo comum, criado já com o tamanho final.
 - Espaço livre conferido antes de começar (tamanho + 16 MiB de folga).
 - Se a conexão cai, o console dorme ou o app sai: o `.rht-parcial` é apagado. Ao abrir, o app apaga
   `.rht-parcial` que tenham sobrado nos três destinos.
@@ -243,8 +246,9 @@ lida na hora; nenhuma fonte vai no pack). Motivo: a fonte do console de texto da
 
 ### 4.9 Sono, HOME e modo applet
 
-- `appletSetMediaPlaybackState(true)` enquanto o app está aberto: a tela não apaga e o console não dorme
-  sozinho no meio de um envio.
+- Durante o envio (e até 10 s depois do último arquivo): `appletSetMediaPlaybackState(true)` e
+  `appletSetAutoSleepDisabled(true)`, a tela não apaga e o console não dorme sozinho. Sem envio, liberado
+  (mudou na etapa 3.6, E3.6-5; antes ficava bloqueado com o app aberto).
 - Se o console dormir ou a pessoa apertar HOME: a conexão pode cair; o arquivo incompleto é apagado e a
   página mostra ✗. **Comportamento a conferir no console.**
 - Aberto pelo Álbum (modo applet) a memória é menor, mas o app usa < 32 MB (buffer de 1 MiB + SDL).

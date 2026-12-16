@@ -9,8 +9,10 @@ if [ ! -d "$DEVKITPRO/libnx" ]; then
     exit 1
 fi
 make -j"$(nproc)"
-mkdir -p "$RAIZ/rhpack/build"
-rm -f "$RAIZ"/rhpack/build/rh-transfer*.nro "$RAIZ"/rhpack/build/rhtransfer*.nro
-cp rh-transfer.nro "$RAIZ/rhpack/build/rh-transfer.nro"
-ls -l "$RAIZ/rhpack/build/rh-transfer.nro"
-sha256sum "$RAIZ/rhpack/build/rh-transfer.nro"
+# No caminho da estrutura do pack (o mesmo do microSD): build/switch/rh-transfer/rh-transfer.nro
+DEST="$RAIZ/rhpack/build/switch/rh-transfer"
+mkdir -p "$DEST"
+rm -f "$RAIZ"/rhpack/build/rh-transfer*.nro "$RAIZ"/rhpack/build/rhtransfer*.nro "$DEST"/*.nro
+cp rh-transfer.nro "$DEST/rh-transfer.nro"
+ls -l "$DEST/rh-transfer.nro"
+sha256sum "$DEST/rh-transfer.nro"

@@ -4,6 +4,8 @@
 # página embutida, e confere: página, código errado/certo, bloqueio, rota errada, envio de
 # arquivos (pequeno, dois seguidos, 5 MB, já existe/substituir, nome e extensão recusados,
 # sem espaço, conexão cortada no meio, app fechado no meio) e a porta liberada ao parar.
+# Etapa 3.6: FAT32 (.nsp/.xci acima de 4 GB em partes, outros recusados), exFAT e não identificado,
+# com limites menores (RHT_LIMITE e RHT_PARTE) para não precisar de arquivos de 4 GB.
 # O "microSD" é a pasta $T/sd.
 # Uso: testes/servidor-pc.sh   (porta 8478; o .nro não muda com este teste)
 set -euo pipefail
@@ -168,6 +170,92 @@ sleep 0.4
 curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
 confere "sem espaço → 507"         507 "$(put "$T/pequeno.nro" homebrew novo.nro)"
 confere "mensagem de espaço"       sim "$(grep -q 'Falta espaço no microSD' "$T/resp" && echo sim || echo não)"
+touch "$T/parar"
+wait $PID
+
+# ---------------------------------------------------------------- acima de 4 GB (etapa 3.6)
+# Os limites ficam menores para o teste: "4 GB" = 3 000 000 bytes e partes de 1 000 000 bytes
+# (como 0xFFFF0000, não é múltiplo do bloco de 1 MiB: o bloco cai entre duas partes).
+export RHT_LIMITE=3000000 RHT_PARTE=1000000
+head -c 3500123 /dev/urandom > "$T/grande4.nsp"
+head -c 3200000 /dev/urandom > "$T/outro4.nsp"
+cp "$T/grande4.nsp" "$T/grande4.nro"
+head -c 2999999 /dev/urandom > "$T/limite.nsp"
+iniciar() { # log [variáveis...]
+  local log=$1; shift
+  env "$@" bash -c "cd '$T' && ./teste 60 2>$log" &
+  PID=$!
+  sleep 0.5
+  curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
+}
+ver() { curl -s --noproxy '*' -b "$J" -o "$T/resp" -w '%{http_code}' "$U/api/verificar?d=$1&n=$2&t=$3"; }
+juntar() { cat "$1"/[0-9][0-9]; }
+
+echo "--- FAT32 (RHT_FS=fat32) ---"
+I="$SD/rhpack/instalar"
+mkdir -p "$I/sobra.nsp.rht-parcial" && : > "$I/sobra.nsp.rht-parcial/00"   # pasta de partes interrompida
+iniciar log3.txt RHT_FS=fat32
+confere "FAT32 registrado no log"     sim "$(grep -q 'microSD: FAT32' "$T/log3.txt" && echo sim || echo não)"
+confere "sobra de pasta de partes apagada" sim "$([ ! -e "$I/sobra.nsp.rht-parcial" ] && echo sim || echo não)"
+confere "verificar .nsp grande → 200" 200 "$(ver jogos grande4.nsp 3500123)"
+confere "verificar diz 4 partes"      sim "$(grep -q '"partes":4' "$T/resp" && echo sim || echo não)"
+confere ".nsp grande → 200"           200 "$(put "$T/grande4.nsp" jogos grande4.nsp)"
+confere "resposta diz 4 partes"       sim "$(grep -q '"partes":4' "$T/resp" && echo sim || echo não)"
+confere "virou pasta com o nome"      sim "$([ -d "$I/grande4.nsp" ] && echo sim || echo não)"
+confere "partes 00 a 03"              "00 01 02 03" "$(cd "$I/grande4.nsp" && echo [0-9][0-9])"
+confere "tamanho das partes"          "1000000 1000000 1000000 500123" "$(cd "$I/grande4.nsp" && stat -c %s [0-9][0-9] | xargs)"
+confere "partes juntas = original"    sim "$(juntar "$I/grande4.nsp" | cmp -s - "$T/grande4.nsp" && echo sim || echo não)"
+confere "atributo de concatenação"    sim "$([ -e "$I/grande4.nsp/.rht-concatenacao" ] && echo sim || echo não)"
+confere "sem .rht-parcial no fim (FAT32)" 0 "$(find "$SD" -name '*.rht-parcial' | wc -l)"
+confere "dividido conta como arquivo (já existe)" '"existe":true' "$(ver jogos grande4.nsp 3500123 >/dev/null; grep -o '"existe":true' "$T/resp")"
+confere "dividido sem sub → 409"      409 "$(put "$T/outro4.nsp" jogos grande4.nsp)"
+confere "dividido substituído → 200"  200 "$(put "$T/outro4.nsp" jogos grande4.nsp 1)"
+confere "substituto: 4 partes novas"  sim "$(juntar "$I/grande4.nsp" | cmp -s - "$T/outro4.nsp" && echo sim || echo não)"
+confere ".XCI maiúsculo também divide" 200 "$(put "$T/grande4.nsp" jogos 'Jogo%20B.XCI')"
+confere ".XCI em pasta de partes"     sim "$([ -d "$I/Jogo B.XCI" ] && juntar "$I/Jogo B.XCI" | cmp -s - "$T/grande4.nsp" && echo sim || echo não)"
+confere "no limite (sem dividir)"     200 "$(put "$T/limite.nsp" jogos limite.nsp)"
+confere "no limite: arquivo comum"    sim "$([ -f "$I/limite.nsp" ] && igual "$T/limite.nsp" "$I/limite.nsp")"
+confere "verificar .nsz grande → 413" 413 "$(ver jogos grande4.nsz 3500123)"
+confere "mensagem do FAT32"           sim "$(grep -q 'Arquivo maior que 4 GB: o microSD em FAT32 não aceita' "$T/resp" && echo sim || echo não)"
+confere ".nro grande → 413"           413 "$(put "$T/grande4.nro" homebrew grande4.nro)"
+confere "mensagem do FAT32 no envio"  sim "$(grep -q 'Arquivo maior que 4 GB: o microSD em FAT32 não aceita' "$T/resp" && echo sim || echo não)"
+confere ".nro grande não gravou"      0 "$(find "$SD/switch" -name 'grande4*' | wc -l)"
+# Cortado no meio da 3ª parte: a pasta de partes some inteira.
+python3 - "$U" "$(grep rht "$J" | awk '{print $7}')" <<'PY2'
+import socket, sys, time
+host, porta = sys.argv[1].split('//')[1].split(':')
+s = socket.create_connection((host, int(porta)))
+s.sendall(b'PUT /api/enviar?d=jogos&n=cortado4.nsp HTTP/1.1\r\nHost: x\r\nCookie: rht=%s\r\n'
+          b'Content-Length: 3500123\r\n\r\n' % sys.argv[2].encode())
+s.sendall(b'\1' * 2500000)
+time.sleep(0.3)
+s.close()
+PY2
+sleep 0.5
+confere "dividido cortado: nada ficou" 0 "$(find "$I" -name 'cortado4*' | wc -l)"
+touch "$T/parar"
+wait $PID
+grep 'envio: \(início\|fim\) "grande4' "$T/log3.txt" | head -2
+
+echo "--- exFAT (RHT_FS=exfat) ---"
+iniciar log4.txt RHT_FS=exfat
+confere "exFAT registrado no log"     sim "$(grep -q 'microSD: exFAT' "$T/log4.txt" && echo sim || echo não)"
+confere "exFAT: .nro grande → 200"    200 "$(put "$T/grande4.nro" homebrew grande4.nro)"
+confere "exFAT: arquivo comum"        sim "$([ -f "$SD/switch/grande4.nro" ] && igual "$T/grande4.nro" "$SD/switch/grande4.nro")"
+confere "exFAT: .nsp grande comum"    200 "$(put "$T/grande4.nsp" jogos exfat.nsp)"
+confere "exFAT: .nsp não dividido"    sim "$([ -f "$I/exfat.nsp" ] && grep -q '"partes":0' "$T/resp" && echo sim || echo não)"
+touch "$T/parar"
+wait $PID
+
+echo "--- não identificado e o Horizon recusa o arquivo comum grande ---"
+iniciar log5.txt RHT_FS= RHT_FALHA_COMUM=1
+confere "não identificado no log"     sim "$(grep -q 'microSD: não identificado' "$T/log5.txt" && echo sim || echo não)"
+confere "conferiu de novo (> 4 GB)"   200 "$(ver jogos x.nsp 3500123)"
+confere "log: conferido de novo"      sim "$(grep -q 'conferido de novo' "$T/log5.txt" && echo sim || echo não)"
+confere ".nsp: divide mesmo sem saber" 200 "$(put "$T/grande4.nsp" jogos desconhecido.nsp)"
+confere "partes juntas = original (2)" sim "$(juntar "$I/desconhecido.nsp" | cmp -s - "$T/grande4.nsp" && echo sim || echo não)"
+confere ".nro: tenta, falha, aviso FAT32" 413 "$(put "$T/grande4.nro" homebrew outro4.nro)"
+confere "mensagem do FAT32 (2)"       sim "$(grep -q 'microSD em FAT32 não aceita' "$T/resp" && echo sim || echo não)"
 touch "$T/parar"
 wait $PID
 exit $falhas

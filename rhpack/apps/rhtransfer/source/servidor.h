@@ -14,5 +14,8 @@ bool servidor_iniciar(ServidorAleatorio aleatorio);
 void servidor_codigo(char saida[8]);
 // Porta em uso (0 se o servidor não está rodando).
 int servidor_porta(void);
+// Sistema de arquivos do microSD para a tela: "FAT32", "exFAT", "não identificado",
+// ou "" enquanto confere (logo ao abrir).
+const char *servidor_microsd(void);
 // Para a thread, fecha todas as conexões e libera a porta.
 void servidor_parar(void);

@@ -1,4 +1,5 @@
-// RH Transfer — etapa 3.5: tela gráfica com QR Code, servidor da página e recebimento de arquivos.
+// RH Transfer — etapa 3.6: tela gráfica com QR Code, servidor da página, recebimento de arquivos,
+// arquivos acima de 4 GB no FAT32 (em partes) e console sem dormir durante o envio.
 // Arquitetura completa em rhpack/docs/rhtransfer-notas.md.
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,26 @@
 #include "registro.h"
 #include "servidor.h"
 #include "tela.h"
+
+#define SONO_FOLGA_S 10.0   // o sono só volta 10 s depois do último arquivo (a página manda um por vez)
+
+// Bloqueia (ou libera) o sono automático e o escurecer da tela. Só registra quando muda.
+static void bloquear_sono(bool sim)
+{
+    static bool bloqueado = false;
+    if (sim == bloqueado)
+        return;
+    bloqueado = sim;
+    Result rc = appletSetMediaPlaybackState(sim);
+    if (R_FAILED(rc))
+        registro_erro("appletSetMediaPlaybackState", rc);
+    if (hosversionAtLeast(5, 0, 0)) {
+        rc = appletSetAutoSleepDisabled(sim);
+        if (R_FAILED(rc))
+            registro_erro("appletSetAutoSleepDisabled", rc);
+    }
+    registro("sono: %s", sim ? "bloqueado (envio em andamento)" : "liberado (fim do envio)");
+}
 
 int main(int argc, char *argv[])
 {
@@ -29,11 +50,6 @@ int main(int argc, char *argv[])
 
     tela_iniciar();
 
-    // Tela acesa e console sem dormir sozinho enquanto o app está aberto (notas 4.9).
-    Result rc_mp = appletSetMediaPlaybackState(true);
-    if (R_FAILED(rc_mp))
-        registro_erro("appletSetMediaPlaybackState", rc_mp);
-
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
@@ -45,6 +61,7 @@ int main(int argc, char *argv[])
     bool tem_ip = false;
     bool saiu_pelo_app = false;
     u64 aviso_sair = 0;   // tick do primeiro + durante um envio (0 = sem aviso)
+    double ultimo_envio = -1e9;   // estado_relogio() da última vez que havia arquivo chegando
     Estado est;
 
     while (appletMainLoop()) {
@@ -79,6 +96,12 @@ int main(int argc, char *argv[])
             }
         }
 
+        // Console sem dormir durante o envio (etapa 3.6); libera um pouco depois do fim.
+        double agora_s = estado_relogio();
+        if (est.recebendo)
+            ultimo_envio = agora_s;
+        bloquear_sono(agora_s - ultimo_envio < SONO_FOLGA_S);
+
         // O código pode mudar (5 erros seguidos); lê de novo a cada quadro.
         servidor_codigo(codigo);
         TelaInfo info = {
@@ -88,8 +111,9 @@ int main(int argc, char *argv[])
             .porta       = servidor_porta(),
             .codigo      = codigo,
             .est         = &est,
-            .agora       = estado_relogio(),
+            .agora       = agora_s,
             .aviso_sair  = aviso_sair != 0,
+            .microsd     = servidor_microsd(),
         };
         tela_desenhar(&info);
 
@@ -105,7 +129,7 @@ int main(int argc, char *argv[])
 
     servidor_parar();   // antes do socketExit: cancela envio em andamento (apaga o incompleto),
                         // fecha a porta e espera a thread
-    appletSetMediaPlaybackState(false);
+    bloquear_sono(false);
     tela_fechar();
     rede_fechar();
     registro("fim");
