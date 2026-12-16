@@ -1,0 +1,26 @@
+RH Pack - voltar o overclock pelo PC
+====================================
+
+Use isto se a emuNAND não iniciar ou ficar instável depois de mexer nos
+valores do Horizon OC. O hoc.kip desta pasta é o do pack, com os valores
+do RH Pack (RAM até 1600 MHz, CPU até 1963,5 MHz, undervolt da GPU HiOPT).
+
+Com o microSD no PC:
+
+1. Copie o hoc.kip desta pasta para atmosphere/kips/
+   (substitua o que estiver lá).
+
+2. Abra config/horizon-oc/config.ini num editor de texto (Bloco de Notas):
+   - na seção [values], apague a linha que começa com crc32=
+   - na mesma seção, deixe a linha is_first_load=1
+     (se não existir, crie essa linha logo abaixo de [values]).
+   - Se quiser voltar também aos clocks de fábrica, apague a seção
+     [A111111111111111] inteira (a linha do título e as linhas abaixo dela).
+   Salve o arquivo.
+
+3. Coloque o microSD no console e inicie a entrada "emuNAND".
+   Deve aparecer o aviso "Horizon OC has been installed".
+
+Observação: no Horizon OC 2.6.2 os valores do kip ficam dentro do
+config/horizon-oc/config.ini (não existe a pasta config/horizon-oc/kip/).
+Com is_first_load=1, ele lê os valores do hoc.kip de novo e esquece os antigos.

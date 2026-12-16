@@ -1,0 +1,105 @@
+RH Pack v0.1 - LEIA-ME
+======================
+
+Pack para o microSD do Switch OLED ou Switch Lite com modchip.
+Não tem instalador: é só extrair e copiar para a raiz do microSD.
+
+O pack NÃO traz chaves, firmware, BIOS, jogos, Lockpick_RCM, temas .szs,
+sigpatches nem sys-patch.
+
+
+1. Antes de tudo: backup do microSD
+-----------------------------------
+Copie TODO o conteúdo do microSD para uma pasta no PC antes de mexer nele.
+Se já existir uma pasta emuMMC (ou Emutendo) no cartão, guarde-a com cuidado:
+é a sua emuNAND.
+
+
+2. Espaço livre
+---------------
+O microSD precisa ter espaço para:
+- o pack (menos de 100 MB);
+- a emuNAND, que tem o tamanho exato da memória interna do console:
+  cerca de 58 GB no Switch OLED (64 GB) e cerca de 30 GB no Switch Lite (32 GB);
+- e uma folga para jogos, saves e atualizações (sugestão: pelo menos 10 GB a mais).
+
+
+3. Formatar em FAT32 (só se for um cartão novo ou se você quiser começar do zero)
+--------------------------------------------------------------------------------
+Formatar APAGA tudo o que está no cartão. Faça o backup do passo 1 antes.
+No Windows, use o guiformat (FAT32 Format) para cartões maiores que 32 GB:
+- escolha a letra do microSD;
+- Allocation unit size: 32768 (o padrão do guiformat);
+- marque "Quick Format" e clique em Start.
+Não use exFAT: o FAT32 é o mais seguro para a emuNAND e para o homebrew.
+
+
+4. Copiar o pack
+----------------
+- Extraia o RH-Pack-v0.1.zip numa pasta do PC.
+- Copie TUDO o que está dentro dessa pasta para a RAIZ do microSD
+  (o payload.bin, a pasta bootloader e a pasta atmosphere ficam direto na raiz).
+- Se o Windows perguntar, aceite substituir os arquivos.
+
+
+5. (Opcional) App fixo para o homebrew
+--------------------------------------
+Antes de criar a emuNAND, você pode baixar uma demo grátis da eShop no sistema
+original e deixar instalada na "Memória do sistema" (não no cartão).
+Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (próxima versão)
+vai usar essa demo como app fixo: ao abrir a demo, abre o Homebrew Menu com
+memória cheia; segurando R, abre a própria demo.
+Enquanto isso, o Homebrew Menu abre pelo Álbum (segurando R, o Álbum abre normal).
+Faça isso ANTES de criar a emuNAND, porque depois a emuNAND fica sem internet
+da Nintendo.
+
+
+6. Criar a emuNAND
+------------------
+- Ligue o console: o Hekate abre (autoboot desligado).
+- Toque em "emuMMC" > "Create emuMMC" > "SD File" e espere terminar.
+- Volte, toque em "Launch" e escolha "emuNAND".
+Entradas do Hekate:
+- "NAND original": sistema original, sem CFW, sem emuNAND e sem overclock.
+- "emuNAND": Atmosphère na emuNAND, com o Horizon OC (undervolt já ligado).
+No primeiro boot da emuNAND aparece o aviso "Horizon OC has been installed".
+
+
+7. Ultrahand e perfis de clock
+------------------------------
+- L + baixo (direcional) + R3 (apertar o analógico direito) abre o Ultrahand.
+- Em Pacotes > RH Perfis:
+  Original = clocks de fábrica (padrão);
+  Seguro / Desempenho = Switch OLED;
+  Seguro (Lite) / Desempenho (Lite) = Switch Lite.
+  A troca vale na hora, sem reiniciar.
+- A memória RAM fica sem overclock (no máximo 1600 MHz).
+
+
+8. FTP (sys-ftpd-light) - vem desligado
+---------------------------------------
+Para ligar, com o microSD no PC:
+- abra config/sys-ftpd/config.ini e preencha:
+    [User]
+    user:=seu_usuario
+    [Password]
+    password:=sua_senha
+  (sem usuário e senha ele não deixa ninguém entrar);
+- crie a pasta atmosphere/contents/420000000000000E/flags/
+  e, dentro dela, um arquivo vazio chamado boot2.flag;
+- inicie a emuNAND. Conecte no IP do console, porta 5000.
+Para desligar de novo, apague o boot2.flag.
+
+
+9. Voltar o overclock pelo PC
+-----------------------------
+Se a emuNAND não iniciar depois de mexer no overclock, siga
+rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
+
+
+10. Atualizar o pack
+--------------------
+Extraia a versão nova e copie tudo por cima, aceitando substituir.
+NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
+Ao atualizar, o perfil de clock volta para "Original"; escolha de novo no
+RH Perfis se quiser.

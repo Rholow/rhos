@@ -1,0 +1,117 @@
+{
+  "pack": {
+    "nome": "RH Pack",
+    "versao": "0.1",
+    "zip": "RH-Pack-v0.1.zip",
+    "pastas_vazias": ["themes"]
+  },
+  "itens": [
+    {
+      "nome": "Hekate",
+      "repositorio": "CTCaer/hekate",
+      "arquivo": "hekate_ctcaer_*_Nyx_*.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "renomear": { "hekate_ctcaer_*.bin": "payload.bin" },
+      "nota": "Provisório: o prompt 2 troca o payload.bin pelo RH Boot.",
+      "nomes_conhecidos": { "v6.5.6": ["hekate_ctcaer_6.5.6_Nyx_1.9.5.zip"] }
+    },
+    {
+      "nome": "Atmosphère",
+      "repositorio": "Atmosphere-NX/Atmosphere",
+      "arquivo": "atmosphere-*.zip",
+      "versao": "1.12.3",
+      "destino": "/",
+      "ativo": "sim",
+      "nota": "Versão pedida pelo Horizon OC 2.6.2: ams_ver.txt do commit 2381f85 (branch 2.6.0) que gerou a release. A tag 2.6.2 aponta para a main, cujo ams_ver.txt (1.11.2) está desatualizado.",
+      "nomes_conhecidos": { "1.12.3": ["atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip"] }
+    },
+    {
+      "nome": "Horizon OC",
+      "repositorio": "Horizon-OC/Horizon-OC",
+      "arquivo": "dist.zip",
+      "versao": "2.6.2",
+      "destino": "/",
+      "ativo": "sim",
+      "excluir": [
+        "payload.bin",
+        "bootloader/update.bin",
+        "bootloader/sys/nyx.bin",
+        "config/horizon-oc/settings.ini.template",
+        "config/horizon-oc/kip/*",
+        "config/horizon-oc/profiles/*"
+      ],
+      "nota": "Versão fixa: o tools/patch_hoc_kip.py confere os padrões desta versão (custRev 7, kipVersion 262). Os templates excluídos são do layout da 3.0 e o sysmodule 2.6.2 não lê esses arquivos (ele usa só config/horizon-oc/config.ini).",
+      "nomes_conhecidos": { "2.6.2": ["dist.zip"] }
+    },
+    {
+      "nome": "Ultrahand Overlay",
+      "repositorio": "ppkantorski/Ultrahand-Overlay",
+      "arquivo": "sdout.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "v2.6.5": ["sdout.zip"] }
+    },
+    {
+      "nome": "nx-ovlloader",
+      "repositorio": "ppkantorski/nx-ovlloader",
+      "arquivo": "nx-ovlloader.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nota": "O nx-ovlloader que o Ultrahand pede (README do Ultrahand).",
+      "nomes_conhecidos": { "v2.0.4": ["nx-ovlloader.zip"] }
+    },
+    {
+      "nome": "DBI (PT-BR)",
+      "repositorio": "rashevskyv/DBIPatcher",
+      "arquivo": ["DBI.nro", "translation_PTBR.bin"],
+      "versao": "latest",
+      "destino": "/switch/DBI/",
+      "ativo": "sim",
+      "renomear": { "translation_PTBR.bin": "translation.bin" },
+      "nota": "DBI traduzido pelo DBIPatcher (mesmo autor do rashevskyv/dbi). O DBI.nro e a tradução têm de ser da mesma release.",
+      "nomes_conhecidos": { "921": ["DBI.nro", "translation_PTBR.bin"] }
+    },
+    {
+      "nome": "DBI (config)",
+      "repositorio": "rashevskyv/dbi",
+      "arquivo": "dbi.config",
+      "versao": "latest",
+      "destino": "/switch/DBI/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "912ru": ["dbi.config"] }
+    },
+    {
+      "nome": "MissionControl",
+      "repositorio": "ndeadly/MissionControl",
+      "arquivo": "MissionControl-*.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "v0.16.2": ["MissionControl-0.16.2-master-ae377e66.zip"] }
+    },
+    {
+      "nome": "NXThemes Installer",
+      "repositorio": "exelix11/SwitchThemeInjector",
+      "arquivo": "NXThemesInstaller.nro",
+      "versao": "latest",
+      "destino": "/switch/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "nxt-3.0.2": ["NXThemesInstaller.nro"] }
+    },
+    {
+      "nome": "sys-ftpd-light",
+      "repositorio": "cathery/sys-ftpd",
+      "arquivo": "sys-ftpd-*.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "excluir": ["atmosphere/contents/420000000000000E/flags/boot2.flag"],
+      "nota": "Repositório renomeado de cathery/sys-ftpd-light para cathery/sys-ftpd (mesmo dono). Vai no pack desligado: sem boot2.flag e com usuário e senha vazios.",
+      "nomes_conhecidos": { "1.0.5": ["sys-ftpd-1.0.5.zip"] }
+    }
+  ]
+}

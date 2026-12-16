@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Build do RH Pack (só biblioteca padrão do Python).
+
+    python3 build.py
+
+1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
+2. Busca as releases pela API do GitHub e baixa só os itens ativos do
+   packages.json; grava o SHA-256 de cada arquivo em packages.lock.json.
+3. Monta build/pack/ com as releases, grava o hoc.kip (tools/patch_hoc_kip.py)
+   e copia sd-overlay/ por cima.
+4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
+   lista "nunca no zip". Se achar algo, apaga o zip e para.
+5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
+   por cima, tudo de meus-arquivos como está. meus-arquivos nunca vai para o zip.
+
+Sem acesso à API (por exemplo, numa sessão na nuvem que só libera downloads
+diretos), a tag é descoberta pelo redirecionamento de releases/latest e os
+nomes dos arquivos vêm de "nomes_conhecidos" no packages.json.
+"""
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+
+RAIZ = Path(__file__).resolve().parent
+BUILD = RAIZ / "build"
+DOWNLOADS = BUILD / "downloads"
+PACK = BUILD / "pack"
+OVERLAY = RAIZ / "sd-overlay"
+MEUS_ARQUIVOS = RAIZ / "meus-arquivos"
+LOCK = RAIZ / "packages.lock.json"
+PATCH_KIP = RAIZ / "tools" / "patch_hoc_kip.py"
+LEIA_ME_BUILD = "LEIA-ME.txt"
+
+UA = "rhpack-build"
+
+# Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
+PERMITIDOS = {"atmosphere/hbl.nsp"}  # o hbl do Atmosphère é .nsp mas não é jogo
+NUNCA = [
+    ("chaves", ["*.keys", "*prod.keys*", "*title.keys*", "*dev.keys*"]),
+    ("firmware", ["*firmware*", "*.nca", "*boot0*", "*boot1*", "*prodinfo*.bin", "*.ncz"]),
+    ("BIOS", ["*.bios", "*bios*.bin", "*bios*.rom", "*scph*.bin", "*gba_bios*", "*syscard*.pce"]),
+    ("jogos/ROMs", ["*.nsp", "*.xci", "*.nsz", "*.xcz", "*.iso", "*.cia", "*.3ds", "*.nds",
+                    "*.gba", "*.gbc", "*.gb", "*.nes", "*.sfc", "*.smc", "*.n64", "*.z64",
+                    "*.v64", "*.gcm", "*.rvz", "*.wbfs", "*.cso", "*.chd", "*.cue", "*.md",
+                    "*.gen", "*.sms", "*.gg", "*.pce", "*.ws", "*.wsc", "*.ngp"]),
+    ("Lockpick_RCM", ["*lockpick*"]),
+    ("temas .szs", ["*.szs"]),
+    ("sigpatches/sys-patch", ["*sigpatch*", "*sys-patch*", "*sys_patch*",
+                              "atmosphere/exefs_patches/es_patches/*",
+                              "atmosphere/exefs_patches/nifm_ctest/*",
+                              "atmosphere/kip_patches/fs_patches/*",
+                              "atmosphere/kip_patches/loader_patches/*",
+                              "bootloader/patches.ini",
+                              "atmosphere/contents/420000000000000b/*"]),
+]
+
+
+class ErroBuild(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- utilidades
+
+def log(msg=""):
+    print(msg, flush=True)
+
+
+def sha256(caminho: Path) -> str:
+    h = hashlib.sha256()
+    with open(caminho, "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+def http(url: str, accept: str = None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    if accept:
+        req.add_header("Accept", accept)
+    token = os.environ.get("GITHUB_TOKEN")
+    if token and url.startswith("https://api.github.com/"):
+        req.add_header("Authorization", f"Bearer {token}")
+    return urllib.request.urlopen(req, timeout=60)
+
+
+class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def lista(valor):
+    return valor if isinstance(valor, list) else [valor]
+
+
+# ---------------------------------------------------------------- releases
+
+def release_pela_api(repo: str, versao: str):
+    url = (f"https://api.github.com/repos/{repo}/releases/latest" if versao == "latest"
+           else f"https://api.github.com/repos/{repo}/releases/tags/{versao}")
+    try:
+        with http(url, "application/vnd.github+json") as r:
+            dados = json.load(r)
+    except urllib.error.HTTPError as e:
+        corpo = e.read().decode("utf-8", "replace")
+        if e.code == 404 and "not enabled for this session" not in corpo:
+            raise ErroBuild(f"{repo}: release '{versao}' não encontrada")
+        return None  # API indisponível (limite, proxy etc.)
+    except (urllib.error.URLError, TimeoutError):
+        return None
+    if "tag_name" not in dados:
+        return None
+    return {
+        "tag": dados["tag_name"],
+        "assets": [{"nome": a["name"], "url": a["browser_download_url"],
+                    "digest": a.get("digest")} for a in dados.get("assets", [])],
+        "fonte": "api",
+    }
+
+
+def release_sem_api(repo: str, versao: str, item: dict):
+    tag = versao
+    if versao == "latest":
+        abridor = urllib.request.build_opener(SemRedirecionar())
+        req = urllib.request.Request(
+            f"https://github.com/{repo}/releases/latest/download/rhpack-sonda",
+            headers={"User-Agent": UA})
+        try:
+            abridor.open(req, timeout=60)
+            raise ErroBuild(f"{repo}: sem redirecionamento para descobrir a tag")
+        except urllib.error.HTTPError as e:
+            destino = e.headers.get("Location", "")
+            m = re.search(r"/releases/download/([^/]+)/", destino)
+            if e.code not in (301, 302) or not m:
+                raise ErroBuild(f"{repo}: não deu para descobrir a última tag ({e.code})")
+            tag = m.group(1)
+            real = re.match(r"https://github.com/([^/]+/[^/]+)/", destino)
+            if real and real.group(1).lower() != repo.lower():
+                log(f"  AVISO: {repo} redireciona para {real.group(1)}")
+    nomes = item.get("nomes_conhecidos", {}).get(tag)
+    if not nomes:
+        raise ErroBuild(
+            f"{repo}: sem acesso à API do GitHub e a tag {tag} não está em "
+            "nomes_conhecidos do packages.json. Rode no PC (com API) ou adicione os nomes.")
+    return {
+        "tag": tag,
+        "assets": [{"nome": n, "url": f"https://github.com/{repo}/releases/download/{tag}/{n}",
+                    "digest": None} for n in nomes],
+        "fonte": "download direto (sem API)",
+    }
+
+
+def escolher_assets(item: dict, rel: dict):
+    escolhidos = []
+    for padrao in lista(item["arquivo"]):
+        achados = [a for a in rel["assets"] if fnmatch.fnmatch(a["nome"], padrao)]
+        if len(achados) != 1:
+            nomes = ", ".join(a["nome"] for a in rel["assets"]) or "(nenhum)"
+            raise ErroBuild(f"{item['nome']}: o padrão '{padrao}' achou {len(achados)} arquivos "
+                            f"na release {rel['tag']} (há: {nomes})")
+        escolhidos.append(achados[0])
+    return escolhidos
+
+
+def baixar(asset: dict, destino: Path):
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_suffix(destino.suffix + ".parcial")
+    with http(asset["url"]) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f)
+    tmp.rename(destino)
+    soma = sha256(destino)
+    if asset.get("digest", "") and asset["digest"].startswith("sha256:"):
+        if asset["digest"].split(":", 1)[1] != soma:
+            raise ErroBuild(f"{asset['nome']}: SHA-256 não bate com o informado pelo GitHub")
+    return soma
+
+
+# ---------------------------------------------------------------- montagem
+
+def caminho_seguro(nome: str) -> PurePosixPath:
+    p = PurePosixPath(nome.replace("\\", "/"))
+    if p.is_absolute() or ".." in p.parts or (p.parts and ":" in p.parts[0]):
+        raise ErroBuild(f"caminho inseguro dentro do zip: {nome}")
+    return p
+
+
+def pasta_destino(item: dict) -> Path:
+    rel = item.get("destino", "/").strip("/")
+    return PACK / rel if rel else PACK
+
+
+def renomear(nome_rel: str, regras: dict) -> str:
+    base = PurePosixPath(nome_rel)
+    for padrao, novo in regras.items():
+        if fnmatch.fnmatch(nome_rel, padrao) or fnmatch.fnmatch(base.name, padrao):
+            return str(base.parent / novo) if str(base.parent) != "." else novo
+    return nome_rel
+
+
+def excluido(nome_rel: str, padroes) -> bool:
+    return any(fnmatch.fnmatch(nome_rel, p) for p in padroes)
+
+
+def instalar(item: dict, arquivo: Path):
+    destino = pasta_destino(item)
+    regras = item.get("renomear", {})
+    excluir = item.get("excluir", [])
+    instalados = []
+    if arquivo.suffix.lower() == ".zip":
+        with zipfile.ZipFile(arquivo) as z:
+            for info in z.infolist():
+                rel = str(caminho_seguro(info.filename))
+                if info.is_dir() or rel == ".":
+                    continue
+                if excluido(rel, excluir):
+                    log(f"    (fora do pack) {rel}")
+                    continue
+                final = destino / renomear(rel, regras)
+                final.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(final, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                instalados.append(final)
+    else:
+        final = destino / renomear(arquivo.name, regras)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(arquivo, final)
+        instalados.append(final)
+    return instalados
+
+
+def gravar_hoc_kip():
+    kip = PACK / "atmosphere" / "kips" / "hoc.kip"
+    if not kip.exists():
+        raise ErroBuild("atmosphere/kips/hoc.kip não veio na release do Horizon OC")
+    log("\n== Gravando o hoc.kip (tools/patch_hoc_kip.py)")
+    r = subprocess.run([sys.executable, "-I", str(PATCH_KIP), str(kip)])
+    if r.returncode != 0:
+        raise ErroBuild("tools/patch_hoc_kip.py falhou; o hoc.kip não foi gravado")
+    copia = PACK / "rhpack" / "recuperar-oc" / "hoc.kip"
+    copia.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(kip, copia)
+
+
+def copiar_overlay():
+    log("\n== Copiando sd-overlay/ por cima")
+    for origem in sorted(OVERLAY.rglob("*")):
+        if origem.is_dir() or origem.name == ".gitkeep":
+            continue
+        rel = origem.relative_to(OVERLAY)
+        destino = PACK / rel
+        aviso = " (substitui o da release)" if destino.exists() else ""
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(origem, destino)
+        log(f"  {rel.as_posix()}{aviso}")
+
+
+# ---------------------------------------------------------------- zip
+
+def proibidos(nomes):
+    achados = []
+    for nome in nomes:
+        baixo = nome.lower()
+        if baixo in PERMITIDOS or PurePosixPath(baixo).name == "exefs.nsp":
+            continue
+        for categoria, padroes in NUNCA:
+            if any(fnmatch.fnmatch(baixo, p) or fnmatch.fnmatch(PurePosixPath(baixo).name, p)
+                   for p in padroes):
+                achados.append((categoria, nome))
+                break
+    return achados
+
+
+def gerar_zip(nome_zip: str, pastas_vazias) -> Path:
+    destino = BUILD / nome_zip
+    log(f"\n== Gerando {destino.relative_to(RAIZ.parent)}")
+    arquivos = sorted(p for p in PACK.rglob("*") if p.is_file())
+    pastas = sorted({p.relative_to(PACK).as_posix() + "/" for p in PACK.rglob("*")
+                     if p.is_dir() and not any(p.iterdir())})
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for pasta in pastas:
+            z.writestr(zipfile.ZipInfo(pasta, (2026, 1, 1, 0, 0, 0)), "")
+        for p in arquivos:
+            z.write(p, p.relative_to(PACK).as_posix())
+    with zipfile.ZipFile(destino) as z:
+        nomes = z.namelist()
+    ruins = proibidos(nomes)
+    if ruins:
+        destino.unlink()
+        for categoria, nome in ruins:
+            log(f"  PROIBIDO ({categoria}): {nome}")
+        raise ErroBuild("o zip tinha arquivo da lista 'nunca no zip'; o zip foi apagado")
+    for p in pastas_vazias:
+        if p.strip("/") + "/" not in nomes:
+            raise ErroBuild(f"a pasta vazia {p}/ não entrou no zip")
+    log(f"  {len(nomes)} entradas, {destino.stat().st_size / 1e6:.1f} MB; "
+        "conferido contra a lista 'nunca no zip': nada encontrado.")
+    return destino
+
+
+# ---------------------------------------------------------------- etapas
+
+def limpar_build():
+    BUILD.mkdir(exist_ok=True)
+    for p in BUILD.iterdir():
+        if p.name == LEIA_ME_BUILD:
+            continue
+        shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    leia = BUILD / LEIA_ME_BUILD
+    if not leia.exists():
+        leia.write_text(
+            "Pasta gerada pelo rhpack/build.py. Fica fora do git e é apagada a cada build\n"
+            "(menos este arquivo). Use o RH-Pack-v*.zip; a pasta microsd só aparece\n"
+            "quando existe rhpack/meus-arquivos.\n", encoding="utf-8")
+
+
+def main() -> int:
+    cfg = json.loads((RAIZ / "packages.json").read_text(encoding="utf-8"))
+    pack = cfg["pack"]
+    limpar_build()
+    PACK.mkdir(parents=True)
+    log(f"RH Pack v{pack['versao']} - build em {BUILD}")
+
+    lock = {"gerado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "pack": pack["versao"], "itens": []}
+    for item in cfg["itens"]:
+        if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
+            log(f"\n-- {item['nome']}: desativado, pulando")
+            continue
+        repo, versao = item["repositorio"], item.get("versao", "latest")
+        log(f"\n== {item['nome']} ({repo}, {versao})")
+        rel = release_pela_api(repo, versao) or release_sem_api(repo, versao, item)
+        log(f"  release {rel['tag']} via {rel['fonte']}")
+        entrada = {"nome": item["nome"], "repositorio": repo, "tag": rel["tag"],
+                   "fonte": rel["fonte"], "arquivos": []}
+        for asset in escolher_assets(item, rel):
+            arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
+            soma = baixar(asset, arq)
+            log(f"  {asset['nome']}  sha256={soma}")
+            entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
+                                        "sha256": soma, "bytes": arq.stat().st_size})
+            instalar(item, arq)
+        lock["itens"].append(entrada)
+
+    for pasta in pack.get("pastas_vazias", []):
+        (PACK / pasta).mkdir(parents=True, exist_ok=True)
+    gravar_hoc_kip()
+    copiar_overlay()
+    LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    log(f"\nSHA-256 gravados em {LOCK.name}")
+
+    gerar_zip(pack["zip"], pack.get("pastas_vazias", []))
+
+    if MEUS_ARQUIVOS.is_dir():
+        microsd = BUILD / "microsd"
+        log(f"\n== Gerando {microsd} (pack + meus-arquivos, sem examinar)")
+        shutil.copytree(PACK, microsd)
+        shutil.copytree(MEUS_ARQUIVOS, microsd, dirs_exist_ok=True)
+    else:
+        log("\n(sem rhpack/meus-arquivos: etapa do microsd pulada)")
+    log("\nBuild concluído.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except ErroBuild as e:
+        print(f"\nERRO: {e}", file=sys.stderr)
+        sys.exit(1)

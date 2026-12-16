@@ -1,0 +1,152 @@
+{
+  "gerado_em": "2026-12-16T14:51:53Z",
+  "pack": "0.1",
+  "itens": [
+    {
+      "nome": "Hekate",
+      "repositorio": "CTCaer/hekate",
+      "tag": "v6.5.6",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
+          "url": "https://github.com/CTCaer/hekate/releases/download/v6.5.6/hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
+          "sha256": "879d539350d830c6afb4d8f6baf5a7c604dc63c162899074e38441a663a47cf7",
+          "bytes": 896231
+        }
+      ]
+    },
+    {
+      "nome": "Atmosphère",
+      "repositorio": "Atmosphere-NX/Atmosphere",
+      "tag": "1.12.3",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip",
+          "url": "https://github.com/Atmosphere-NX/Atmosphere/releases/download/1.12.3/atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip",
+          "sha256": "1620efbe44ac8a5544457fbfdf77f4aedb15fc24f11b8893ad0c16dc5ad52146",
+          "bytes": 4773348
+        }
+      ]
+    },
+    {
+      "nome": "Horizon OC",
+      "repositorio": "Horizon-OC/Horizon-OC",
+      "tag": "2.6.2",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "dist.zip",
+          "url": "https://github.com/Horizon-OC/Horizon-OC/releases/download/2.6.2/dist.zip",
+          "sha256": "7a746915b8bbbe956e868e68406741b2c4414fb1368d3b758456aa248a606519",
+          "bytes": 1964177
+        }
+      ]
+    },
+    {
+      "nome": "Ultrahand Overlay",
+      "repositorio": "ppkantorski/Ultrahand-Overlay",
+      "tag": "v2.6.5",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "sdout.zip",
+          "url": "https://github.com/ppkantorski/Ultrahand-Overlay/releases/download/v2.6.5/sdout.zip",
+          "sha256": "560ad5eb67069744d035bbd7b3d474fc6b56d2ce4446cc8177f71a9aa22298bc",
+          "bytes": 1010222
+        }
+      ]
+    },
+    {
+      "nome": "nx-ovlloader",
+      "repositorio": "ppkantorski/nx-ovlloader",
+      "tag": "v2.0.4",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "nx-ovlloader.zip",
+          "url": "https://github.com/ppkantorski/nx-ovlloader/releases/download/v2.0.4/nx-ovlloader.zip",
+          "sha256": "5ec79246281349069d4fae1221d1107acd42f59d4efa65a787a78faa531a8605",
+          "bytes": 80971
+        }
+      ]
+    },
+    {
+      "nome": "DBI (PT-BR)",
+      "repositorio": "rashevskyv/DBIPatcher",
+      "tag": "921",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "DBI.nro",
+          "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/DBI.nro",
+          "sha256": "4c53bfb61b32f129abd5e1d1ac9c5e72533feef41017b8113c93286bd59b8932",
+          "bytes": 16637485
+        },
+        {
+          "nome": "translation_PTBR.bin",
+          "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/translation_PTBR.bin",
+          "sha256": "411172963ec4088613d2bc42375326ef0f280ffbb4805dc75c4055db3621cf5c",
+          "bytes": 858108
+        }
+      ]
+    },
+    {
+      "nome": "DBI (config)",
+      "repositorio": "rashevskyv/dbi",
+      "tag": "912ru",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "dbi.config",
+          "url": "https://github.com/rashevskyv/dbi/releases/download/912ru/dbi.config",
+          "sha256": "bccf9af2d461e7f495bad5a00bdcfae4d1c8e47409d851c1c27bc5d37b603fa6",
+          "bytes": 7705
+        }
+      ]
+    },
+    {
+      "nome": "MissionControl",
+      "repositorio": "ndeadly/MissionControl",
+      "tag": "v0.16.2",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "MissionControl-0.16.2-master-ae377e66.zip",
+          "url": "https://github.com/ndeadly/MissionControl/releases/download/v0.16.2/MissionControl-0.16.2-master-ae377e66.zip",
+          "sha256": "b36fe8478bd498a69915ed293f5f3a008b6ee3397e1f365867e6153a8e8d41a9",
+          "bytes": 205113
+        }
+      ]
+    },
+    {
+      "nome": "NXThemes Installer",
+      "repositorio": "exelix11/SwitchThemeInjector",
+      "tag": "nxt-3.0.2",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "NXThemesInstaller.nro",
+          "url": "https://github.com/exelix11/SwitchThemeInjector/releases/download/nxt-3.0.2/NXThemesInstaller.nro",
+          "sha256": "36ac0fac5477e08a176b2f155b8b3c170c1291004d943541348599bae8cf97a1",
+          "bytes": 10467778
+        }
+      ]
+    },
+    {
+      "nome": "sys-ftpd-light",
+      "repositorio": "cathery/sys-ftpd",
+      "tag": "1.0.5",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "sys-ftpd-1.0.5.zip",
+          "url": "https://github.com/cathery/sys-ftpd/releases/download/1.0.5/sys-ftpd-1.0.5.zip",
+          "sha256": "004e157224f105902b0952e9bdcb0872f5e23c1962985a4bc14aa62f1921febc",
+          "bytes": 130642
+        }
+      ]
+    }
+  ]
+}
