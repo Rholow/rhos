@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-16T14:51:53Z",
+  "gerado_em": "2026-12-16T16:53:58Z",
   "pack": "0.1",
   "itens": [
     {
@@ -145,6 +145,33 @@
           "url": "https://github.com/cathery/sys-ftpd/releases/download/1.0.5/sys-ftpd-1.0.5.zip",
           "sha256": "004e157224f105902b0952e9bdcb0872f5e23c1962985a4bc14aa62f1921febc",
           "bytes": 130642
+        }
+      ]
+    },
+    {
+      "nome": "RH Boot",
+      "fonte": "compilado de rhpack/apps/rhboot",
+      "base": "hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780",
+      "arquivos": [
+        {
+          "nome": "payload.bin",
+          "sha256": "12322758943bb60575655e839d5abfe57749ce92291da2bcffe75d5578d09ff2",
+          "bytes": 110324
+        },
+        {
+          "nome": "nyx.bin",
+          "sha256": "36e8aa5c8fe77615266ac71b33d1ec5c4d7dc900b1bf0f6e3af3c7abe7c94c7b",
+          "bytes": 472965
+        },
+        {
+          "nome": "libsys_lp0.bso",
+          "sha256": "8b0d547438083b63986687d487454a591e7b558cf3f9147cea015412c8eccaad",
+          "bytes": 33372
+        },
+        {
+          "nome": "libsys_minerva.bso",
+          "sha256": "18e43c399914362afcf3666ef9c2524ba647c2fcd400edaffee9b082eb5467f4",
+          "bytes": 147380
         }
       ]
     }

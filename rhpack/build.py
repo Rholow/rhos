@@ -6,8 +6,11 @@
 1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
 2. Busca as releases pela API do GitHub e baixa só os itens ativos do
    packages.json; grava o SHA-256 de cada arquivo em packages.lock.json.
-3. Monta build/pack/ com as releases, grava o hoc.kip (tools/patch_hoc_kip.py)
-   e copia sd-overlay/ por cima.
+3. Monta build/pack/ com as releases, compila o RH Boot (apps/rhboot/build_rhboot.py)
+   e põe o payload dele como payload.bin (o hekate oficial fica em
+   bootloader/payloads/hekate_oficial.bin), grava o hoc.kip
+   (tools/patch_hoc_kip.py) e copia sd-overlay/ por cima.
+   Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
 4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
    lista "nunca no zip". Se achar algo, apaga o zip e para.
 5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
@@ -39,6 +42,17 @@ OVERLAY = RAIZ / "sd-overlay"
 MEUS_ARQUIVOS = RAIZ / "meus-arquivos"
 LOCK = RAIZ / "packages.lock.json"
 PATCH_KIP = RAIZ / "tools" / "patch_hoc_kip.py"
+BUILD_RHBOOT = RAIZ / "apps" / "rhboot" / "build_rhboot.py"
+RHBOOT_SAIDA = BUILD / "rhboot"
+HEKATE_OFICIAL = "bootloader/payloads/hekate_oficial.bin"
+# produto do build_rhboot.py -> destinos no microSD
+RHBOOT_DESTINOS = {
+    "payload.bin": ["payload.bin", "bootloader/update.bin"],
+    "nyx.bin": ["bootloader/sys/nyx.bin"],
+    "libsys_lp0.bso": ["bootloader/sys/libsys_lp0.bso"],
+    "libsys_minerva.bso": ["bootloader/sys/libsys_minerva.bso"],
+}
+AVISO_RHBOOT = BUILD / "AVISO-RH-BOOT-NAO-COMPILOU.txt"
 LEIA_ME_BUILD = "LEIA-ME.txt"
 
 UA = "rhpack-build"
@@ -250,6 +264,49 @@ def gravar_hoc_kip():
     shutil.copy2(kip, copia)
 
 
+def letras_grandes(linhas):
+    largura = max(len(l) for l in linhas) + 4
+    barra = "#" * (largura + 4)
+    log("\n" + barra + "\n" + barra)
+    for l in linhas:
+        log("##  " + l.ljust(largura - 2) + "##")
+    log(barra + "\n" + barra + "\n")
+
+
+def instalar_rhboot():
+    """Compila o RH Boot e põe no pack. Devolve (ok, entrada_do_lock)."""
+    oficial = PACK / HEKATE_OFICIAL
+    if not oficial.exists():
+        raise ErroBuild(f"{HEKATE_OFICIAL} não veio da release do hekate")
+    log("\n== RH Boot (apps/rhboot/build_rhboot.py)")
+    r = subprocess.run([sys.executable, "-I", str(BUILD_RHBOOT), str(RHBOOT_SAIDA)])
+    faltando = [n for n in RHBOOT_DESTINOS if not (RHBOOT_SAIDA / n).is_file()]
+    if r.returncode == 0 and not faltando:
+        entrada = {"nome": "RH Boot", "fonte": "compilado de rhpack/apps/rhboot",
+                   "base": (BUILD_RHBOOT.parent / "UPSTREAM.txt").read_text(
+                       encoding="utf-8").splitlines()[0], "arquivos": []}
+        for origem, destinos in RHBOOT_DESTINOS.items():
+            arq = RHBOOT_SAIDA / origem
+            for d in destinos:
+                final = PACK / d
+                final.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(arq, final)
+                log(f"  {d}  <- RH Boot")
+            entrada["arquivos"].append({"nome": origem, "sha256": sha256(arq),
+                                        "bytes": arq.stat().st_size})
+        log(f"  reserva: {HEKATE_OFICIAL} (hekate oficial)")
+        return True, entrada
+    # Plano B: hekate oficial como payload.bin. update.bin, nyx.bin e os .bso
+    # continuam os do zip oficial, todos da mesma versão.
+    shutil.copy2(oficial, PACK / "payload.bin")
+    AVISO_RHBOOT.write_text(
+        "O RH Boot NÃO compilou neste build.\n"
+        "O payload.bin do zip é o hekate OFICIAL (cópia de " + HEKATE_OFICIAL + ").\n"
+        "Veja a saída do build_rhboot.py no console e rode o build de novo.\n",
+        encoding="utf-8")
+    return False, None
+
+
 def copiar_overlay():
     log("\n== Copiando sd-overlay/ por cima")
     for origem in sorted(OVERLAY.rglob("*")):
@@ -352,6 +409,13 @@ def main() -> int:
 
     for pasta in pack.get("pastas_vazias", []):
         (PACK / pasta).mkdir(parents=True, exist_ok=True)
+    rhboot_ok, entrada_rhboot = instalar_rhboot()
+    if rhboot_ok:
+        lock["itens"].append(entrada_rhboot)
+    else:
+        letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
+                        "O payload.bin deste zip e o HEKATE OFICIAL.",
+                        "Veja os erros do build_rhboot.py acima."])
     gravar_hoc_kip()
     copiar_overlay()
     LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -366,7 +430,13 @@ def main() -> int:
         shutil.copytree(MEUS_ARQUIVOS, microsd, dirs_exist_ok=True)
     else:
         log("\n(sem rhpack/meus-arquivos: etapa do microsd pulada)")
-    log("\nBuild concluído.")
+    if not rhboot_ok:
+        letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
+                        "O zip saiu com o HEKATE OFICIAL como payload.bin.",
+                        f"Detalhes em build/{AVISO_RHBOOT.name}"])
+        log("Build concluído SEM o RH Boot.")
+        return 0
+    log("\nBuild concluído (payload.bin = RH Boot).")
     return 0
 
 

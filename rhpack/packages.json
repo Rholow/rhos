@@ -13,8 +13,8 @@
       "versao": "latest",
       "destino": "/",
       "ativo": "sim",
-      "renomear": { "hekate_ctcaer_*.bin": "payload.bin" },
-      "nota": "Provisório: o prompt 2 troca o payload.bin pelo RH Boot.",
+      "renomear": { "hekate_ctcaer_*.bin": "bootloader/payloads/hekate_oficial.bin" },
+      "nota": "O payload oficial fica como reserva em bootloader/payloads/hekate_oficial.bin. O build.py compila o RH Boot (apps/rhboot) e grava payload.bin, bootloader/update.bin, bootloader/sys/nyx.bin e os .bso por cima; res.pak, thk.bin, emummc.kipm, l4t/ e res/ vêm deste zip. Se o RH Boot não compilar, payload.bin = hekate oficial (com aviso).",
       "nomes_conhecidos": { "v6.5.6": ["hekate_ctcaer_6.5.6_Nyx_1.9.5.zip"] }
     },
     {

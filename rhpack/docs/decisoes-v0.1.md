@@ -311,5 +311,47 @@ aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.
 
 ---
 
+## Etapa 2.1 — Fork e build (16/12/2026)
+
+### E2.1-1 — Fork sem mudança de comportamento
+- `rhpack/apps/rhboot/` = `git archive v6.5.6` do CTCaer/hekate (commit 9bd6645), com
+  `LICENSE`, `README.md` e o `.gitignore` do hekate (que já ignora `build/`, `output/`,
+  `loader/payload_0*.h` e as ferramentas `lz77`/`bin2c`). Nenhum arquivo do hekate mudou.
+- Arquivos nossos na pasta: `CLAUDE.md`, `UPSTREAM.txt` (tag, commit, licença, créditos) e
+  `build_rhboot.py`. **Para reaplicar num hekate novo:** apagar tudo menos esses três, fazer
+  `git archive <tag>` do hekate novo por cima e atualizar `UPSTREAM.txt`.
+
+### E2.1-2 — `build_rhboot.py`
+- Roda `make clean` e depois `make -jN` no fork (é o build do próprio hekate: Makefile na raiz
+  com `DEVKITARM` no ambiente; o README do hekate não tem seção de compilação). Confere os
+  limites do Makefile (payload ≤ 126296 B, descomprimido ≤ 140288 B) e copia `payload.bin`,
+  `nyx.bin`, `libsys_lp0.bso` e `libsys_minerva.bso` para `rhpack/build/rhboot/`.
+- Sem caminhos fixos: tudo relativo ao arquivo. Acha o devkitARM por `DEVKITARM`, `DEVKITPRO`,
+  `/opt/devkitpro/devkitARM` ou `C:/devkitPro/devkitARM`; define `DEVKITPRO` se faltar
+  (o `base_rules` precisa). No Windows põe o MSYS2 do devkitPro no PATH. Precisa também de
+  `make` e de um `gcc` nativo (as ferramentas `tools/lz` e `tools/bin2c` do hekate).
+- Compilado na nuvem com devkitARM **16.1.0** (imagem Docker oficial `devkitpro/devkitarm`,
+  baixada pelo espelho `mirror.gcr.io` porque o Docker Hub deu 429 e o devkitpro.org deu 403).
+  Tamanhos: payload 110324 B (oficial: 110268 B), descomprimido 134953 B, nyx.bin 472965 B.
+  Os binários não são byte a byte iguais aos oficiais (compilador diferente); o código é o mesmo.
+
+### E2.1-3 — `build.py` e `packages.json`
+- Item Hekate: o `hekate_ctcaer_*.bin` da release vai para
+  **`bootloader/payloads/hekate_oficial.bin`** (reserva, D1). O resto do zip oficial entra como
+  antes (`res.pak`, `thk.bin`, `emummc.kipm`, `l4t/`, `res/`). Mudança em relação ao plano: o zip
+  inteiro continua sendo instalado e o build sobrescreve o que compila, em vez de filtrar o zip.
+- Depois das releases, `instalar_rhboot()` roda o `build_rhboot.py` e grava o RH Boot em
+  `payload.bin` e `bootloader/update.bin`, e o Nyx/.bso em `bootloader/sys/`. Os SHA-256
+  entram no `packages.lock.json` como item "RH Boot".
+- **Plano B:** se o RH Boot não compilar (sem devkitARM, erro de compilação, arquivo faltando
+  ou payload grande demais), `payload.bin` = cópia do `hekate_oficial.bin`; `update.bin`, `nyx.bin`
+  e `.bso` ficam os do zip oficial (todos da mesma versão). O build mostra um aviso em letras
+  grandes depois da etapa e de novo no fim, e grava `build/AVISO-RH-BOOT-NAO-COMPILOU.txt`.
+  Testado escondendo o devkitPro: o `payload.bin` do zip saiu idêntico ao oficial (SHA-256 5d45240b…).
+- Como voltar ao hekate oficial pelo PC: `rhpack/docs/como-instalar.md`.
+
+---
+
 ## Pendências
-- Nenhuma pendência de decisão para a 2.1. Próximas etapas partem do branch `main`.
+- GPL: o código-fonte do RH Boot no zip/junto do pack continua planejado para a 2.7
+  (`build/RH-Boot-src-v0.1.zip`). Até lá o binário é o hekate v6.5.6 sem mudanças.
