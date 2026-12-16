@@ -1131,6 +1131,41 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   `13.6-jogos-drive.md`. Pode estar dentro do `ubuntu-backup.tar.gz` (68 GB) do Drive, que não dá para
   abrir na nuvem. Não é necessário: o app é escrito do zero (E3.0-2).
 
+## RH Transfer — Etapa 3.2: esqueleto do app (16/12/2026)
+
+### E3.2-1 — Nomes e caminhos no SD
+- Pedido do Rholow: `.nro` em `sdmc:/switch/rh-transfer/rh-transfer.nro` e log em
+  `sdmc:/switch/rh-transfer/log.txt`. Substitui o que as notas 4.2/4.11 diziam (`/switch/rhtransfer/` e
+  `/rhpack/rhtransfer.log`). A pasta do código continua `rhpack/apps/rhtransfer`; o `TARGET` do Makefile
+  é `rh-transfer`, e o build sai como `rhpack/build/rh-transfer.nro`.
+- Log passa de 64 KB → vira `log.1.txt` (o anterior é apagado). Cada linha abre e fecha o arquivo,
+  para não perder nada se o app travar.
+
+### E3.2-2 — Template e build
+- Makefile = template `templates/application` do `switchbrew/switch-examples` (página original no GitHub;
+  conferido idêntico ao que vem no devkitPro). Mudanças: `TARGET`, `APP_TITLE/AUTHOR/VERSION`, `ICON`,
+  `-DAPP_VERSION`, e as libs do SDL2_ttf pelo `pkg-config` do devkitPro + `-lm` no fim (sem ele o
+  `libEGL.a` do Mesa não acha `powf`, `log2f` etc.).
+- `compilar.sh` roda o `make`, apaga `rhpack/build/rh-transfer*.nro`/`rhtransfer*.nro` antigos e copia o novo.
+- `icon.jpg` provisório (256×256, "RH Transfer", gerado com Pillow) até haver arte.
+
+### E3.2-3 — Tela em texto
+- Como decidido em E3.1-4: SDL2 + SDL2_ttf com a fonte do sistema (`pl`), por causa do "ç" de
+  "Endereço". Se algo falhar, cai no `consoleInit` com as letras sem acento ("Endereco").
+- O IP é conferido 1× por segundo: se o Wi-Fi conectar ou cair com o app aberto, a tela e o log mudam.
+- A porta 8478 aparece na tela, mas **o servidor ainda não existe** nesta etapa: abrir o endereço no
+  celular não funciona ainda.
+
+### E3.2-4 — Link do .nro no GitHub
+- O build fica fora do git (regra da raiz). Para ter um link, o `.nro` vai como arquivo de uma
+  **pre-release** do GitHub no Rholow/rhos, tag `rhtransfer-v0.1.0-esqueleto`; a cada build novo, o arquivo
+  da pre-release é trocado (fica só o mais recente).
+
+### E3.2-5 — Bibliotecas dentro do .nro
+- Ligadas estaticamente: libnx (ISC), SDL2 e SDL2_ttf (zlib), FreeType (FTL), HarfBuzz (MIT), libpng
+  (libpng), zlib (zlib), bzip2 (bzip2), Mesa/EGL/glapi e libdrm_nouveau (MIT). Lista em
+  `apps/rhtransfer/TERCEIROS.md`; os textos completos vão para `rhpack/licencas/` quando o app entrar no zip.
+
 ---
 
 ## Pendências
@@ -1144,3 +1179,4 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
 - RH Transfer: código do servidor de envio do RhOS (rhos-emu, Rust) não encontrado; reescrito do zero (E3.0-2).
   Talvez esteja no `ubuntu-backup.tar.gz` (68 GB) do Drive (E3.1-5); não aberto.
 - RH Transfer: conferir no console o que acontece com o envio ao apertar HOME ou o console dormir (notas 4.9).
+- RH Transfer: textos das licenças das bibliotecas do `.nro` em `rhpack/licencas/` e linha no `CREDITOS.txt` ao entrar no zip (E3.2-5).

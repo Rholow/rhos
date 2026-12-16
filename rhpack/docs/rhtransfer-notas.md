@@ -112,7 +112,7 @@ deixada de lado), não para a página local.
 | `source/gravar.c/.h` | Cria o arquivo temporário (com `FsCreateOption_BigFile` se ≥ 4 GiB), grava em blocos de 1 MiB, `fsFileFlush`, renomeia no fim; apaga o temporário se a conexão cair. |
 | `source/estado.c/.h` | Estado compartilhado: arquivo atual, bytes recebidos/total, velocidade (média de 2 s), contador da sessão, últimas 6 linhas ✓/✗, porta, código. |
 | `source/tela.c/.h` | Desenho (4.7). Única parte que muda entre "texto" e "gráfico". |
-| `source/registro.c/.h` | Log curto em `sdmc:/rhpack/rhtransfer.log` (uma linha ✓/✗ por arquivo, como o `RESUMO.txt` do RhOS); passa de 64 KB → guarda o anterior como `.1`. |
+| `source/registro.c/.h` | Log curto em `sdmc:/switch/rh-transfer/log.txt` (caminho mudado na etapa 3.2, E3.2-1) (uma linha ✓/✗ por arquivo, como o `RESUMO.txt` do RhOS); passa de 64 KB → guarda o anterior como `.1`. |
 | `data/pagina.html` | Página do envio (HTML+CSS+JS num arquivo só, sem nada externo, ~8 KB). |
 | `third_party/qrcodegen/` | `qrcodegen.c/.h` do `nayuki/QR-Code-generator` (pasta `c/`), sem mudanças, com o `LICENSE` (MIT). |
 | `tests/` (PC) | Compila `http.c`, `destinos.c`, `codigo.c` e o servidor com `-DRHT_PC` (gravação por stdio) para testar com `curl` no Linux; QR conferido com OpenCV (como `test_qr.sh`). |
@@ -268,14 +268,14 @@ do nx-ovlloader, OFL e avisos do Horizon OC) e linha no `CREDITOS.txt`.
 
 ### 4.11 No pack
 
-- `.nro` em `/switch/rhtransfer/rhtransfer.nro` (entra pelo `build.py` na etapa de empacotar).
+- `.nro` em `/switch/rh-transfer/rh-transfer.nro` (caminho mudado na etapa 3.2, E3.2-1; entra pelo `build.py` na etapa de empacotar).
 - A pasta `/rhpack/instalar/` não vai no zip; o app cria quando precisar.
 
 ---
 
 ## 5. Próximas etapas
 
-1. **3.2 — Código, tela em texto:** módulos da seção 4, build em `rhpack/build/rhtransfer.nro`.
+1. **3.2 — Código, tela em texto:** módulos da seção 4, build em `rhpack/build/rh-transfer.nro`. Primeiro passo feito: esqueleto (E3.2).
 2. **3.3 — Testes no PC:** servidor com `-DRHT_PC` + `curl` (código certo/errado, bloqueio, extensões,
    nome perigoso, sem espaço, 409/substituir, conexão cortada no meio apagando o parcial), QR lido pelo
    OpenCV, página aberta num navegador.
