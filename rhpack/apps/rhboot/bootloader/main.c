@@ -168,7 +168,11 @@ static void _launch_payload(char *path, bool update, bool clear_screen)
 		goto out;
 	}
 
-	if (update && is_ipl_updated(buf, size, path, false))
+	// RH Boot (D1): update.bin sem a marca "RHBT" (ex.: hekate oficial) não é executado e é
+	// regravado com o próprio RH Boot (force=true). Original: is_ipl_updated(buf, size, path, false).
+	bool rh_marca_ok = size >= PATCHED_RELOC_SZ + sizeof(boot_cfg_t) + sizeof(ipl_ver_meta_t) &&
+		((ipl_ver_meta_t *)(buf + PATCHED_RELOC_SZ + sizeof(boot_cfg_t)))->magic == ipl_ver.magic;
+	if (update && is_ipl_updated(buf, size, path, !rh_marca_ok))
 		goto out;
 
 	// Check if it safely fits IRAM.

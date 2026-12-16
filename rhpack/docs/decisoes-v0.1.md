@@ -546,11 +546,31 @@ rodaria de novo sem parar.
 **Tamanhos:** payload 110324 B (o bootloader não mudou); `nyx.bin` 508005 B (+9,1 KB;
 limite 16 MiB).
 
+### D1 aplicada — marca "RHBT" (depois da 2.3)
+Estava no plano da 2.2 e ficou para trás; aplicada aqui.
+- `Makefile` e `loader/Makefile`: `IPL_MAGIC := 0x54424852 #"RHBT"` (original `0x43544349`
+  "ICTC"). O dos dois tem que ser igual: a marca lida no arquivo é a do `loader`.
+- `bootloader/main.c` `_launch_payload()`: antes de `is_ipl_updated()`, confere a marca do
+  `update.bin`; sem "RHBT" (ou arquivo curto demais) chama com `force=true`. Resultado:
+  | `bootloader/update.bin` | o que o RH Boot faz |
+  |---|---|
+  | RH Boot, mesma versão | nada (igual ao hekate) |
+  | RH Boot mais velho | regrava com ele mesmo (igual ao hekate) |
+  | RH Boot mais novo | executa (atualização pelo RH Pack) |
+  | hekate oficial / outro | **não executa** e regrava com o RH Boot |
+  No hekate original, um `update.bin` com outra marca só era ignorado; agora também é trocado.
+- `atmosphere/reboot_payload.bin`: sem mudança de código. Com `updater2p=1` (está no
+  `hekate_ipl.ini` do pack) o RH Boot já regrava qualquer arquivo sem a marca dele.
+- Conferido no zip: marca "RHBT" no offset 0x118 de `payload.bin` e `bootloader/update.bin`;
+  `bootloader/payloads/hekate_oficial.bin` continua "ICTC". Payload 110396 B.
+- Ainda não feito (estava junto na 2.2 do plano, não faz parte da D1): `_nyx_load_run()` aceitar
+  só o Nyx da mesma versão.
+- Para reaplicar num hekate novo: trocar `IPL_MAGIC` nos dois Makefiles e refazer o trecho de
+  `_launch_payload()` (procure "RH Boot (D1)").
+
 ---
 
 ## Pendências
-- **D1 (marca "RHBT" no `update.bin`)**: ainda não aplicada (a 2.2 virou a tela). Precisa
-  entrar numa próxima etapa, antes do pack ir para outras pessoas.
 - Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
 - Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
   Joy-Con, como pedido).

@@ -7,7 +7,8 @@ include $(DEVKITARM)/base_rules
 ################################################################################
 
 LDR_LOAD_ADDR := 0x40007000
-IPL_MAGIC := 0x43544349 #"ICTC"
+# RH Boot: marca própria "RHBT" (D1). Original do hekate: 0x43544349 #"ICTC"
+IPL_MAGIC := 0x54424852 #"RHBT"
 include ../Versions.inc
 
 ################################################################################

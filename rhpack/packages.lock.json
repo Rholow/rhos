@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-16T17:25:48Z",
+  "gerado_em": "2026-12-16T17:29:11Z",
   "pack": "0.1",
   "itens": [
     {
@@ -155,8 +155,8 @@
       "arquivos": [
         {
           "nome": "payload.bin",
-          "sha256": "12322758943bb60575655e839d5abfe57749ce92291da2bcffe75d5578d09ff2",
-          "bytes": 110324
+          "sha256": "44d1b6a64521832d7a4b38da8ee93de65574d15898fc03121cfa2f82df99059e",
+          "bytes": 110396
         },
         {
           "nome": "nyx.bin",
