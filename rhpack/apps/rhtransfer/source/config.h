@@ -6,7 +6,8 @@
 #endif
 
 #define RHT_NOME        "RH Transfer"
-#define RHT_PORTA       8478                              // notas 4.4 (reserva: 8479–8481)
+#define RHT_PORTA       8478                              // notas 4.4
+#define RHT_PORTAS_RESERVA 3                              // se 8478 estiver ocupada: 8479–8481
 #define RHT_PASTA       "sdmc:/switch/rh-transfer"        // pasta do app no SD
 #define RHT_LOG         RHT_PASTA "/log.txt"
 #define RHT_LOG_ANTIGO  RHT_PASTA "/log.1.txt"

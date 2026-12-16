@@ -135,7 +135,7 @@ Rotas:
 | Pedido | Resposta |
 |---|---|
 | `GET /` sem sessão válida | Página pedindo o código de 4 dígitos (já preenchido e enviado sozinho se veio `?c=` pelo QR). |
-| `POST /entrar` (`c=1234`) | Certo → `Set-Cookie: rht=<sessão>; HttpOnly; SameSite=Strict` e volta para `/`. Errado → mensagem e contagem (4.5). |
+| `POST /api/codigo` (corpo `1234`) | Certo → JSON `{ok:true}` + `Set-Cookie: rht=<sessão>; HttpOnly; SameSite=Strict`. Errado → 403 "Código incorreto" e contagem (4.5). *(Era `POST /entrar`; mudado na etapa 3.3, E3.3-2.)* |
 | `GET /` com sessão | Página do envio. |
 | `GET /info` | JSON: destinos (rótulo, extensões aceitas, espaço livre). |
 | `PUT /enviar?d=<jogos\|homebrew\|temas>&n=<nome>&sub=<0\|1>` | Corpo = o arquivo, `Content-Length` obrigatório. Resposta JSON `{ok, msg}`. |

@@ -1169,6 +1169,40 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   (libpng), zlib (zlib), bzip2 (bzip2), Mesa/EGL/glapi e libdrm_nouveau (MIT). Lista em
   `apps/rhtransfer/TERCEIROS.md`; os textos completos vão para `rhpack/licencas/` quando o app entrar no zip.
 
+## RH Transfer — Etapa 3.3: servidor web, código e página (16/12/2026)
+
+### E3.3-1 — Servidor
+- `source/servidor.c`: thread própria (pthread da libnx), sockets POSIX, uma conexão por vez,
+  sempre `Connection: close`. Espera com `poll()` em fatias de 200 ms para ver o pedido de parada;
+  cliente que não manda o pedido em 5 s é derrubado.
+- Porta 8478; se estiver ocupada, tenta 8479–8481 (notas 4.4) e a tela mostra a porta usada.
+- Só aceita IPs 10.x, 172.16–31.x e 192.168.x; o resto é fechado sem resposta e vai para o log.
+  127.0.0.1 só é aceito no teste de PC (`-DRHT_TESTE_PC`), nunca no `.nro`.
+- `+` (ou o sistema fechando o app) → `servidor_parar()` antes do `socketExit`: espera a thread e
+  fecha a porta. O log registra "servidor: parado, porta N liberada".
+
+### E3.3-2 — Rota do código: `POST /api/codigo` em vez de `POST /entrar`
+- As notas (4.4) previam um formulário `POST /entrar` com redirecionamento. Troquei por
+  `POST /api/codigo` respondendo JSON, porque a página já depende de JavaScript para o envio (PUT) e
+  assim mostra "Código incorreto" sem recarregar. O cookie de sessão é o das notas:
+  `rht=<16 hex>; HttpOnly; SameSite=Strict`, usado pelo envio na próxima etapa.
+- 5 erros seguidos (de qualquer aparelho) → código novo na tela e 30 s sem aceitar código (notas 4.5).
+  Nesta etapa a espera vale só para o código; a página continua abrindo.
+- O código não é escrito no log (só "certo"/"errado" e o IP de quem tentou).
+
+### E3.3-3 — Página embutida
+- `data/pagina.html` vira `pagina_html.h` no build (regra `%.html` no Makefile, `bin2o`).
+  Sem nada externo (sem fontes, CDN ou imagens), funciona sem internet.
+- Campo do código (teclado numérico no celular), destinos "Jogos para instalar" (`/rhpack/instalar/`),
+  "Homebrew" (`/switch/`) e "Temas" (`/themes/`), e botão de escolher arquivos que só lista nome e
+  tamanho. Tudo travado até o código certo. O envio fica para a próxima etapa.
+- `?c=` do QR (notas 4.5) fica para a etapa do QR.
+
+### E3.3-4 — Teste no PC
+- `apps/rhtransfer/testes/servidor-pc.sh` compila o `servidor.c` com gcc (log simulado) e confere
+  página, código errado/certo, cookie, troca após 5 erros, espera, 404/405 e porta liberada.
+  Também conferi a página num Chromium com tela de celular (código errado e certo).
+
 ---
 
 ## Pendências

@@ -1,5 +1,6 @@
 // RH Transfer — log curto no SD. Cada linha: "AAAA-MM-DD HH:MM:SS  texto".
 // O arquivo é aberto e fechado a cada linha, para não perder nada se o app cair.
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -9,6 +10,8 @@
 #include "registro.h"
 
 static bool g_ok = false;
+// O servidor escreve da thread dele; o mutex evita linhas misturadas.
+static pthread_mutex_t g_trava = PTHREAD_MUTEX_INITIALIZER;
 
 void registro_iniciar(void)
 {
@@ -27,12 +30,16 @@ void registro(const char *fmt, ...)
 {
     if (!g_ok)
         return;
+    pthread_mutex_lock(&g_trava);
     FILE *f = fopen(RHT_LOG, "a");
-    if (!f)
+    if (!f) {
+        pthread_mutex_unlock(&g_trava);
         return;
+    }
 
     time_t agora = time(NULL);
-    struct tm *t = localtime(&agora);
+    struct tm tm_agora;
+    struct tm *t = localtime_r(&agora, &tm_agora);
     char hora[32] = "(sem hora)";
     if (t)
         strftime(hora, sizeof hora, "%Y-%m-%d %H:%M:%S", t);
@@ -45,6 +52,7 @@ void registro(const char *fmt, ...)
 
     fputc('\n', f);
     fclose(f);
+    pthread_mutex_unlock(&g_trava);
 }
 
 void registro_erro(const char *onde, Result rc)

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RH Transfer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #12161c; color: #f2f2f2; line-height: 1.4;
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 8px 0 4px; }
+  .sub { color: #9aa4b2; margin: 0 0 20px; }
+  section {
+    background: #1c222b; border-radius: 12px; padding: 16px; margin-bottom: 16px;
+  }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  label { display: block; }
+  .linha { display: flex; gap: 8px; }
+  input[type=text] {
+    flex: 1; min-width: 0; font-size: 1.6rem; letter-spacing: .4em; text-align: center;
+    padding: 10px; border-radius: 8px; border: 2px solid #3a4452;
+    background: #0e1116; color: #f2f2f2;
+  }
+  input[type=text]:focus { outline: none; border-color: #4b8df8; }
+  button, .botao {
+    font-size: 1rem; font-weight: 600; padding: 12px 18px; border-radius: 8px;
+    border: 0; background: #4b8df8; color: #fff; cursor: pointer;
+  }
+  button:disabled { background: #3a4452; color: #9aa4b2; cursor: default; }
+  .msg { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+  .erro { color: #ff6b6b; }
+  .ok { color: #5fd38d; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  fieldset:disabled { opacity: .45; }
+  .destino {
+    display: flex; align-items: center; gap: 10px; padding: 12px;
+    border: 2px solid #3a4452; border-radius: 8px; margin-bottom: 8px; cursor: pointer;
+  }
+  .destino:has(input:checked) { border-color: #4b8df8; }
+  .destino small { display: block; color: #9aa4b2; }
+  input[type=radio] { width: 20px; height: 20px; }
+  input[type=file] { display: none; }
+  .botao { display: inline-block; margin-top: 8px; }
+  fieldset:disabled .botao { background: #3a4452; color: #9aa4b2; cursor: default; }
+  ul { padding-left: 20px; margin: 12px 0 0; word-break: break-all; }
+  .aviso { color: #9aa4b2; font-size: .9rem; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RH Transfer</h1>
+  <p class="sub">Envie arquivos para o Switch pela rede Wi-Fi.</p>
+
+  <section>
+    <h2>1. Código</h2>
+    <form id="form-codigo" autocomplete="off">
+      <label for="codigo">Digite o código de 4 dígitos que aparece na tela do Switch:</label>
+      <div class="linha" style="margin-top:8px">
+        <input id="codigo" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"
+               autocomplete="one-time-code" placeholder="0000" required>
+        <button id="confirmar" type="submit">Confirmar</button>
+      </div>
+      <p id="msg-codigo" class="msg" role="status"></p>
+    </form>
+  </section>
+
+  <fieldset id="envio" disabled>
+    <section>
+      <h2>2. Destino</h2>
+      <label class="destino">
+        <input type="radio" name="destino" value="jogos" checked>
+        <span>Jogos para instalar<small>/rhpack/instalar/</small></span>
+      </label>
+      <label class="destino">
+        <input type="radio" name="destino" value="homebrew">
+        <span>Homebrew<small>/switch/</small></span>
+      </label>
+      <label class="destino">
+        <input type="radio" name="destino" value="temas">
+        <span>Temas<small>/themes/</small></span>
+      </label>
+    </section>
+
+    <section>
+      <h2>3. Arquivos</h2>
+      <label class="botao" for="arquivos">Escolher arquivos</label>
+      <input id="arquivos" type="file" multiple>
+      <ul id="lista"></ul>
+      <p class="aviso">O envio dos arquivos chega na próxima versão do RH Transfer.</p>
+    </section>
+  </fieldset>
+</main>
+
+<script>
+(function () {
+  var form = document.getElementById('form-codigo');
+  var campo = document.getElementById('codigo');
+  var botao = document.getElementById('confirmar');
+  var msg = document.getElementById('msg-codigo');
+  var envio = document.getElementById('envio');
+  var arquivos = document.getElementById('arquivos');
+  var lista = document.getElementById('lista');
+
+  function aviso(texto, classe) {
+    msg.textContent = texto;
+    msg.className = 'msg ' + (classe || '');
+  }
+
+  function tamanho(b) {
+    var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+    while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+    return (i ? b.toFixed(1).replace('.', ',') : b) + ' ' + u[i];
+  }
+
+  campo.addEventListener('input', function () {
+    campo.value = campo.value.replace(/\D/g, '').slice(0, 4);
+  });
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var codigo = campo.value;
+    envio.disabled = true;
+    if (!/^\d{4}$/.test(codigo)) {
+      aviso('Digite os 4 dígitos.', 'erro');
+      return;
+    }
+    botao.disabled = true;
+    aviso('Conferindo…');
+    var x = new XMLHttpRequest();
+    x.open('POST', '/api/codigo');
+    x.setRequestHeader('Content-Type', 'text/plain');
+    x.timeout = 10000;
+    x.onload = function () {
+      botao.disabled = false;
+      var r = {};
+      try { r = JSON.parse(x.responseText); } catch (e) {}
+      if (x.status === 200 && r.ok) {
+        aviso('Código certo. Escolha o destino e os arquivos.', 'ok');
+        envio.disabled = false;
+        window.rhCodigo = codigo;   // usado no envio (próxima etapa)
+      } else {
+        aviso(r.erro || 'Código incorreto', 'erro');
+        campo.select();
+      }
+    };
+    x.onerror = x.ontimeout = function () {
+      botao.disabled = false;
+      aviso('Sem resposta do Switch. O RH Transfer está aberto?', 'erro');
+    };
+    x.send(codigo);
+  });
+
+  arquivos.addEventListener('change', function () {
+    lista.textContent = '';
+    for (var i = 0; i < arquivos.files.length; i++) {
+      var f = arquivos.files[i];
+      var li = document.createElement('li');
+      li.textContent = f.name + ' (' + tamanho(f.size) + ')';
+      lista.appendChild(li);
+    }
+  });
+})();
+</script>
+</body>
+</html>

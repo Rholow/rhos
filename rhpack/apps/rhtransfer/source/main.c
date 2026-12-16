@@ -1,4 +1,4 @@
-// RH Transfer — esqueleto (etapa 3.2): mostra o endereço do console na rede.
+// RH Transfer — etapa 3.3: endereço, código de 4 dígitos e servidor da página.
 // Arquitetura completa em rhpack/docs/rhtransfer-notas.md.
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +7,7 @@
 #include "config.h"
 #include "rede.h"
 #include "registro.h"
+#include "servidor.h"
 #include "tela.h"
 
 int main(int argc, char *argv[])
@@ -20,6 +21,11 @@ int main(int argc, char *argv[])
     if (!rede_iniciar())
         registro("rede não iniciou por completo (veja os erros acima)");
 
+    // O servidor sorteia o código (0000–9999) com o gerador do sistema; o código não vai para o log.
+    bool servidor_ok = servidor_iniciar(randomGet);
+    if (!servidor_ok)
+        registro("servidor não iniciou");
+
     tela_iniciar();
 
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -29,6 +35,8 @@ int main(int argc, char *argv[])
     char ip[32] = "";
     char ip_antes[32] = "-";   // força registrar o estado na primeira volta
     char endereco[96];
+    char codigo[8];
+    char linha_codigo[32];
     const char *titulo = RHT_NOME " v" APP_VERSION;
     u64 ultimo_teste = 0;
     bool tem_ip = false;
@@ -51,19 +59,27 @@ int main(int argc, char *argv[])
                 ip[0] = '\0';
             if (strcmp(ip, ip_antes) != 0) {
                 if (tem_ip)
-                    registro("IP: %s (porta %d)", ip, RHT_PORTA);
+                    registro("IP: %s (porta %d)", ip, servidor_porta());
                 else
                     registro("sem Wi-Fi conectado");
                 snprintf(ip_antes, sizeof ip_antes, "%s", ip);
             }
         }
 
-        if (tem_ip)
-            snprintf(endereco, sizeof endereco, "Endereço: http://%s:%d", ip, RHT_PORTA);
-        else
+        // O código pode mudar (5 erros seguidos); lê de novo a cada quadro.
+        servidor_codigo(codigo);
+        snprintf(linha_codigo, sizeof linha_codigo, "Código: %s", codigo);
+        const char *linha2 = linha_codigo;
+        if (!servidor_ok) {
+            snprintf(endereco, sizeof endereco, "Servidor não iniciou (veja o log)");
+            linha2 = "";
+        } else if (tem_ip) {
+            snprintf(endereco, sizeof endereco, "Endereço: http://%s:%d", ip, servidor_porta());
+        } else {
             snprintf(endereco, sizeof endereco, "Sem Wi-Fi conectado");
+        }
 
-        const char *linhas[] = { titulo, "", endereco, "", "Aperte + para sair" };
+        const char *linhas[] = { titulo, "", endereco, linha2, "", "Aperte + para sair" };
         tela_desenhar(linhas, sizeof linhas / sizeof linhas[0]);
 
         if (tela_pediu_sair()) {
@@ -76,6 +92,7 @@ int main(int argc, char *argv[])
     if (!saiu_pelo_app)
         registro("saída: o sistema fechou o app");
 
+    servidor_parar();   // antes do socketExit: fecha a porta e espera a thread
     tela_fechar();
     rede_fechar();
     registro("fim");
