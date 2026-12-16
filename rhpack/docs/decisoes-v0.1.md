@@ -1047,6 +1047,56 @@ Antes da 2.7 o zip não tinha **nenhum** arquivo de licença nem o código-fonte
 
 ---
 
+## RH Transfer — Etapa 3.0: levantamento das fontes (16/12/2026)
+
+App homebrew `.nro` (libnx) do RH Pack, aberto pelo menu de homebrew dentro da emuNAND. Recebe
+arquivos do celular ou do PC na mesma rede Wi-Fi, por QR Code ou link local, como no RhOS.
+Código em `rhpack/apps/rhtransfer`; build em `rhpack/build` (fica só o `.nro` mais novo).
+
+### E3.0-1 — O que foi encontrado
+- **Repositório `Rholow/rhos`:** acesso de leitura e escrita. `main` em `44eb5ce` (RH Boot 2.7).
+  `rhpack/apps/rhtransfer/` tem só o `CLAUDE.md`.
+- **Branches antigos (só consulta, nada mudado):** `cloud/*` (12), `importa/rhos-2.5.0`,
+  `pc/1o-boot-tela-preta`, `pc/revalidacao` — todos lidos.
+  - Codificador de QR em C do RhOS antigo: `legado/sgo-os/src/sgo_qr.c`/`.h` (byte mode, nível L,
+    versões 1–5, máscara fixa 0, até 37×37 módulos) e teste `legado/sgo-os/tests/test_qr.c`.
+    Serve de referência; versão 5-L cabe ~106 bytes, o bastante para `http://IP:porta/?t=token`.
+  - Telas com QR: login da Steam (`legado/sgo-os/src/ui.c` ≈ 1525–1604, `ui/src/login_steam.rs`).
+- **Pasta "RhOS" do Google Drive (só leitura; o conector não tem permissão de mudar nada lá):**
+  subpastas `RHOS - WORK`, `config`, `estados`, `saves`. Achados úteis:
+  - Capturas da tela "Adicionar jogos" do RhOS (`emu-adicionar.png`, `emu-capa-qr.png`,
+    `emu-ra-qr.png`): QR + link `http://<IP>:8478/?t=<16 hex>`, texto
+    "1. Aponte a câmera do celular para o QR (ou digite o endereço no PC). 2. Cole o link … ou envie
+    o arquivo. … Só funciona na mesma rede Wi-Fi do console, enquanto esta tela estiver aberta.",
+    contador "2 jogos novos chegaram", "B Voltar".
+  - `RESUMO.txt` (coleta do RhOS 3.0 v27 alfa): `rhos-emu: página para adicionar jogos na porta 8478`
+    e uma linha `✓/✗` por arquivo recebido.
+  - Cópias dos mesmos `sgo_qr.c`, `test_qr.c`, `test_qr.sh` e `ui.c`.
+
+### E3.0-2 — O que falta (e o padrão escolhido)
+- **Código do servidor de envio do RhOS (`rhos-emu`, Rust) não está em nenhum branch nem no Drive.**
+  Padrão: reescrever em C/libnx seguindo o comportamento das capturas: porta **8478**, token
+  aleatório de 16 hex no link (`?t=`), página HTML própria, envio do arquivo pelo navegador,
+  servidor só enquanto a tela está aberta, contador de arquivos recebidos e B para sair.
+- **"Cole o link de uma ROM"** (download pelo console) fica fora da v0.1: só envio de arquivo.
+- **Codificador de QR:** o do RhOS só vai até a versão 5. Padrão: usar o
+  `nayuki/QR-Code-generator` (MIT, arquivo C único, página original no GitHub) e manter o
+  `sgo_qr.c` só como consulta. Licença vai para `rhpack/licencas`.
+- **Interface:** Padrão: libnx + SDL2/SDL2_ttf do portlibs (fonte com acento); detalhes no plano da 3.1.
+
+### E3.0-3 — devkitPro na nuvem
+- `tools/preparar-nuvem.sh`: `apt.devkitpro.org` deu **403**; caiu nas imagens Docker oficiais
+  `devkitpro/devkita64` e `devkitpro/devkitarm` (deu certo). devkitA64 **GCC 15.2.0**, libnx e
+  portlibs (SDL2, SDL2_ttf, SDL2_image, freetype, libpng, zlib, curl, mbedtls) em `/opt/devkitpro`.
+- Conferido: o exemplo `switch/graphics/printing/hello-world` compila e gera `.nro`.
+- O tar avisou de um link simbólico (`keyrings`, do pacman) salvo como arquivo; não afeta o build.
+
+### E3.0-4 — Regras desta trilha
+- Commit e push direto no `main` ao fim de cada prompt (pedido do Rholow, 16/12/2026).
+- Nada testado no console até o teste do Rholow.
+
+---
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
@@ -1055,3 +1105,4 @@ Antes da 2.7 o zip não tinha **nenhum** arquivo de licença nem o código-fonte
 - E2.4-5: um `nyx.bin` do hekate oficial da **mesma** versão ainda é carregado (sem a tela do
   RH Boot). Exigiria uma marca própria no `nyx.bin`; anotado, sem mudança.
 - Tempo real das cópias (emuNAND e firmware), exFAT e Erista (TSEC) só no console.
+- RH Transfer: código do servidor de envio do RhOS (rhos-emu, Rust) não encontrado; reescrito do zero (E3.0-2).
