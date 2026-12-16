@@ -1,0 +1,17 @@
+build/
+*.zip
+*.nsp
+*.keys
+meus-arquivos/
+chaves/
+firmware/
+*firmware*/
+*.nca
+*.bios
+scph*.bin
+*.xci
+*.nsz
+*.xcz
+*.iso
+Lockpick_RCM*.bin
+*.szs
