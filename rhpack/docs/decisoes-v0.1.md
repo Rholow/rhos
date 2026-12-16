@@ -563,19 +563,108 @@ Estava no plano da 2.2 e ficou para trás; aplicada aqui.
   `hekate_ipl.ini` do pack) o RH Boot já regrava qualquer arquivo sem a marca dele.
 - Conferido no zip: marca "RHBT" no offset 0x118 de `payload.bin` e `bootloader/update.bin`;
   `bootloader/payloads/hekate_oficial.bin` continua "ICTC". Payload 110396 B.
-- Ainda não feito (estava junto na 2.2 do plano, não faz parte da D1): `_nyx_load_run()` aceitar
-  só o Nyx da mesma versão.
+- O `_nyx_load_run()` aceitar só o Nyx da mesma versão ficou para depois da D1 e foi feito na
+  2.4 (E2.4-5).
 - Para reaplicar num hekate novo: trocar `IPL_MAGIC` nos dois Makefiles e refazer o trecho de
   `_launch_payload()` (procure "RH Boot (D1)").
 
 ---
 
+## Etapa 2.4 — Caixa "Usar padrão" (16/12/2026)
+
+Pedido: a caixa marcada, junto com uma opção, grava o autoboot dessa opção no
+`hekate_ipl.ini` com 3 s de espera. Com padrão salvo, a tela mostra só "Iniciando <opção> em
+3..." e liga. Durante a contagem, VOL- (o botão do hekate, confirmado na 2.0) abre o menu.
+Caixa desmarcada + escolher uma opção desliga o autoboot.
+
+### E2.4-1 — Menu: quando o ini é gravado (`gui_rhboot.c`)
+- Marcar ou desmarcar a caixa (toque ou X) **só muda a tela**. O ini é gravado quando uma opção
+  é iniciada (cartão ou A), logo antes de `nyx_launch_entry()`:
+  - marcada → `autoboot=<índice da entrada>`, `autoboot_list=0`, `bootwait=3`;
+  - desmarcada → `autoboot=0` (o `bootwait` fica como está).
+- Grava com `create_config_entry()` do Nyx, **sem mudá-lo** (mesmo caminho do botão "Save" de
+  Options). Só reescreve o arquivo quando algo muda (escolher de novo o mesmo padrão não grava).
+- Se a gravação falhar, mostra "Não consegui gravar o padrão…" e **não inicia**, para o
+  usuário não achar que o padrão ficou salvo. Os valores antigos de `h_cfg` voltam.
+- **Padrão razoável (anotado):** "Criar emuNAND" com a caixa marcada não grava nada (não é
+  iniciar uma opção). Depois de criada, o cartão vira "Entrar na emuNAND" e, ao entrar com a
+  caixa marcada, o padrão é gravado.
+- Ao abrir o menu (ex.: depois de VOL- na contagem), a caixa aparece marcada e o cartão do
+  padrão selecionado quando `autoboot` aponta para `[NAND original]` ou `[emuNAND]` (e, para a
+  emuNAND, ela existe). Autoboot apontando para outra entrada (feito no Nyx original) aparece
+  como caixa desmarcada; só é trocado se o usuário iniciar algo pelo menu do RH Boot.
+- Com a caixa marcada aparece ao lado a linha "Liga sozinho em 3 s. Segure VOL- para voltar
+  aqui." (**padrão razoável:** sem ela não há como descobrir o VOL-).
+- O "Em breve" saiu do código: era o último uso (`_em_breve` apagada).
+
+### E2.4-2 — Bootloader: tela da contagem (`bootloader/main.c`, `bootloader/gfx/gfx.c`/`.h`)
+- O hekate mostra o logo (ou `bootlogo.bmp`) com a barrinha do `render_ticker`. Para a tela
+  ficar só com o texto pedido, foi preciso mexer no bootloader (a 2.0 previa só o ini, mas o
+  logo do hekate não mostra texto). Mudança mínima, num bloco só, **antes** do bloco original
+  do logo em `_auto_launch()`:
+  - autoboot normal (ligou o console): `_rh_contagem()` mostra "Iniciando <nome da seção> em
+    N..." e "Segure VOL- para abrir o menu", conta de N até 1 (N = `bootwait`, com a mesma trava
+    `> 20 → 3` do hekate) e lê `btn_read_vol() == BTN_VOL_DOWN` a cada 10 ms, **a mesma regra
+    do `render_ticker`** (só VOL- sozinho). Cancelou → `goto out` → menu, como no original.
+  - depois, `boot_wait = 0`, então o bloco do logo do hekate não roda.
+  - L4T (`special_path == -1`) e `BOOT_CFG_FROM_LAUNCH` (logs ligados no Nyx) ficam com o
+    comportamento original.
+  - **Padrão razoável (anotado):** opção escolhida no menu (b_cfg com `BOOT_CFG_AUTOBOOT_EN`)
+    não espera: mostra só "Iniciando <opção>..." e liga. No hekate original ela esperava o
+    `bootwait` com o logo; com `bootwait=3` no ini, toda escolha no menu levaria 3 s à toa.
+    A checagem final de VOL- do hekate (`bootwait=0`) continua lá.
+- Texto: o framebuffer do bootloader é de pé (720x1280). `gfx_rh_texto_land()` (nova, em
+  `gfx.c`) desenha "deitado" com a fonte 8x8 do próprio hekate ampliada (4x o título, 2x a
+  dica): ponto (x, y) da tela vista na horizontal → `fb[(1279 - x) * 720 + y]`, a mesma
+  rotação que o `README_BOOTLOGO.md` pede para o `bootlogo.bmp` (paisagem girada 90° no
+  sentido anti-horário). Só ASCII: os nomes das entradas (`NAND original`, `emuNAND`) não têm
+  acento.
+- Cores do `rhboot_tema.h` (o mesmo arquivo do Nyx; `main.c` inclui
+  `../nyx/nyx_gui/frontend/rhboot_tema.h`): fundo `RH_COR_FUNDO`, texto `RH_COR_TEXTO` e
+  `RH_COR_TEXTO_2`.
+- `bootlogo.bmp` não é mais usado nas entradas HOS (continua valendo para L4T).
+
+### E2.4-3 — Conferido no PC
+- Simulador (LVGL do hekate + `gui_rhboot.c`, como na 2.3):
+  - sem padrão → marca → inicia emuNAND: grava `autoboot=2, autoboot_list=0, bootwait=3`;
+  - sem padrão → marca → NAND original: grava `autoboot=1`;
+  - padrão NAND salvo: menu abre com a caixa marcada e o cartão NAND selecionado; desmarca e
+    inicia → grava `autoboot=0`;
+  - padrão emuNAND salvo, desmarca e inicia → `autoboot=0`;
+  - caixa marcada + "Criar emuNAND" → nada gravado.
+- Tela da contagem: desenhada no PC com a fonte do `gfx.c` e a mesma conta de rotação.
+- Build: `build.py` rc=0, sem avisos novos; `payload.bin` 111596 bytes com "RHBT" em 0x118
+  (`update.bin` igual).
+- **Não testado no console:** contagem, VOL-, a orientação real do texto e o aviso do Nyx trocado.
+
+### E2.4-5 — Nyx de outra versão não é carregado (item do plano da 2.2)
+- `bootloader/main.c` `_nyx_load_run()`: o hekate já avisava "Old Nyx GUI found!" para Nyx
+  **mais velho** e seguia (sem mudança). Agora um Nyx de versão **diferente e mais nova** (ex.: a
+  pasta `bootloader` de um hekate oficial novo copiada por cima) **não é carregado**: a tela
+  mostra "Arquivo trocado: bootloader/sys/nyx.bin… Copie o RH Pack para o microSD de novo." e,
+  depois de um botão, o bootloader cai no menu de texto do próprio hekate (o caminho normal
+  quando o Nyx não carrega; dá para iniciar entradas e desligar por ele).
+- **Limite:** o `nyx.bin` do hekate oficial da **mesma** versão (6.5.6 / Nyx 1.9.5) tem o mesmo
+  número e continua sendo carregado (abre o Nyx sem a tela do RH Boot). Diferenciar exigiria uma
+  marca no `nyx.bin`; fica anotado, sem mudança.
+- Texto só em ASCII (sem acentos), porque a fonte do bootloader não tem acentos.
+
+### E2.4-4 — Para reaplicar num hekate novo
+1. `bootloader/gfx/gfx.c`/`.h`: copiar `gfx_rh_texto_land()` (usa só `_gfx_font` e `gfx_ctxt`).
+2. `bootloader/main.c`: o bloco "RH Boot (plano 2.2)" em `_nyx_load_run()`; o `#include` do
+   `rhboot_tema.h`, as funções `_rh_tela_iniciando()`/
+   `_rh_contagem()` antes de `_auto_launch()` e o bloco "RH Boot (2.4)" logo depois de
+   `char *special_path = ini_check_special_section(cfg_sec);`. Conferir se o hekate novo ainda
+   usa `btn_read_vol() == BTN_VOL_DOWN` no `render_ticker`.
+3. `gui_rhboot.c` não depende do hekate além de `h_cfg` e `create_config_entry()`.
+
 ## Pendências
 - Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
 - Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
   Joy-Con, como pedido).
-- Plano: a 2.5 ("Criar emuNAND") foi feita na 2.3. As etapas que faltam no pedido do Rholow:
-  "Usar padrão" (autoboot), Undervolt e Atualizar firmware da emuNAND.
+- Plano: a 2.5 ("Criar emuNAND") foi feita na 2.3 e o "Usar padrão" na 2.4. Faltam do pedido do
+  Rholow: Undervolt e Atualizar firmware da emuNAND.
+- "Usar padrão" (contagem, VOL- e orientação do texto) não foi testado num console de verdade.
 - Criar emuNAND não foi testado num console de verdade (só no simulador); o tempo real da cópia
   e o comportamento com microSD exFAT ainda precisam ser vistos no console.
 - GPL: o código-fonte do RH Boot no zip/junto do pack continua planejado para a 2.7

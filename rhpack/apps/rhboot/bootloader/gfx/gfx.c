@@ -483,6 +483,38 @@ static int abs(int x)
 	return x;
 }
 
+// RH Boot (2.4): texto "deitado" para a tela da contagem do autoboot. O framebuffer do
+// bootloader é de pé (720x1280); x/y aqui são da tela vista na horizontal (1280x720), como o
+// Nyx mostra. Fonte 8x8 do próprio hekate, ampliada "escala" vezes. Só ASCII.
+void gfx_rh_texto_land(const char *s, u32 x, u32 y, u32 escala, u32 cor)
+{
+	for (; *s; s++, x += 8 * escala)
+	{
+		u8 c = *s;
+		if (c < 32 || c > 126)
+			continue;
+
+		const u8 *cbuf = &_gfx_font[8 * (c - 32)];
+		for (u32 lin = 0; lin < 8; lin++)
+		{
+			u8 v = cbuf[lin];
+			for (u32 col = 0; col < 8; col++, v >>= 1)
+			{
+				if (!(v & 1))
+					continue;
+				for (u32 a = 0; a < escala; a++)
+					for (u32 b = 0; b < escala; b++)
+					{
+						u32 lx = x + col * escala + b;
+						u32 ly = y + lin * escala + a;
+						if (lx < gfx_ctxt.height && ly < gfx_ctxt.width)
+							gfx_ctxt.fb[(gfx_ctxt.height - 1 - lx) * gfx_ctxt.stride + ly] = cor;
+					}
+			}
+		}
+	}
+}
+
 void gfx_set_pixel(u32 x, u32 y, u32 color)
 {
 	gfx_ctxt.fb[x + y * gfx_ctxt.stride] = color;

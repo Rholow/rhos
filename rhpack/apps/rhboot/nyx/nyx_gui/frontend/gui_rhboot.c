@@ -46,6 +46,7 @@ extern lv_font_t rhboot_pt_30;
 // Criar emuNAND.
 #define FOLGA_MIB        1024   // folga além do tamanho exato da emuNAND
 #define BATERIA_MIN      20     // % mínima para começar sem carregador
+#define ESPERA_PADRAO    3      // segundos da contagem do "Usar padrão" (bootwait)
 #define VERIFICA_BACKUP  2      // n_cfg.verification durante o backup: "Full" (sem .sha256sums)
 
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1 };
@@ -78,6 +79,9 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *cartao_lin[2];
 	lv_obj_t *cb_padrao;
 	lv_obj_t *cb_caixa;
+	lv_obj_t *cb_check;
+	lv_obj_t *lbl_padrao;
+	bool padrao;          // caixa "Usar padrão" marcada
 	lv_obj_t *popup;
 	lv_obj_t *lbl_hora;
 	lv_obj_t *lbl_bateria;
@@ -482,16 +486,10 @@ static void _aviso(const char *titulo, const char *texto)
 	_aviso_tam(titulo, texto, 640, 300);
 }
 
-static void _em_breve(const char *o_que)
-{
-	char txt[160];
-	s_printf(txt, "%s chega numa próxima versão do RH Boot.", o_que);
-	_aviso("Em breve", txt);
-}
-
 /* ------------------------------------------------------- Criar emuNAND */
 
 static void _textos_cartao_emu();
+static bool _gravar_padrao(u32 idx);
 
 typedef struct _rh_medida_t
 {
@@ -1127,13 +1125,56 @@ static void _iniciar(int cartao)
 		}
 	}
 
+	if (!_gravar_padrao(idx))
+	{
+		_aviso("Erro", "Não consegui gravar o padrão no bootloader/hekate_ipl.ini.\nConfira o microSD e tente de novo.");
+		return;
+	}
+
 	nyx_launch_entry(idx); // Não volta: o bootloader inicia a entrada.
+}
+
+/* "Usar padrão" (2.4). A caixa só muda na tela; o hekate_ipl.ini é gravado quando uma
+   opção é iniciada: marcada -> autoboot=<entrada>, autoboot_list=0, bootwait=3;
+   desmarcada -> autoboot=0. Grava com create_config_entry() do Nyx, sem mudá-lo. */
+static void _caixa_padrao(bool marcada)
+{
+	rh.padrao = marcada;
+	lv_obj_set_style(rh.cb_caixa, marcada ? &st_cb_box_on : &st_cb_box);
+	lv_obj_set_hidden(rh.cb_check, !marcada);
+	lv_obj_set_hidden(rh.lbl_padrao, !marcada);
 }
 
 static void _usar_padrao()
 {
-	lv_obj_set_style(rh.cb_caixa, &st_cb_box); // continua desmarcada nesta versão
-	_em_breve("\"Usar padrão\"");
+	_caixa_padrao(!rh.padrao);
+}
+
+// Grava o padrão no ini. Só reescreve o arquivo quando algo muda. false = não gravou.
+static bool _gravar_padrao(u32 idx)
+{
+	u32 autoboot = rh.padrao ? idx : 0;
+	u32 bootwait = rh.padrao ? ESPERA_PADRAO : h_cfg.bootwait;
+
+	if (h_cfg.autoboot == autoboot && !h_cfg.autoboot_list && h_cfg.bootwait == bootwait)
+		return true;
+
+	u32 ant_autoboot = h_cfg.autoboot, ant_list = h_cfg.autoboot_list, ant_wait = h_cfg.bootwait;
+	h_cfg.autoboot      = autoboot;
+	h_cfg.autoboot_list = 0;
+	h_cfg.bootwait      = bootwait;
+
+	bool ok = !sd_mount() && !create_config_entry();
+	sd_unmount();
+
+	if (!ok)
+	{
+		h_cfg.autoboot      = ant_autoboot;
+		h_cfg.autoboot_list = ant_list;
+		h_cfg.bootwait      = ant_wait;
+	}
+
+	return ok;
 }
 
 static lv_res_t _cartao_acao(lv_obj_t *btn)
@@ -1339,7 +1380,11 @@ void rhboot_create_screen(lv_theme_t *th)
 	_textos_cartao(CARTAO_NAND, "NAND original", "Sem CFW, online liberado");
 	rh.cartao[CARTAO_EMU] = _criar_cartao(rh.raiz, CARTAO_EMU, 660, RH_ICONE_EMUNAND);
 	_textos_cartao_emu();
-	rh.sel = CARTAO_EMU;
+	// Com padrão salvo (autoboot numa das duas entradas), o cartão dele começa selecionado.
+	bool padrao_nand = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_nand;
+	bool padrao_emu  = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_emu &&
+		rh.tem_emummc;
+	rh.sel = padrao_nand ? CARTAO_NAND : CARTAO_EMU;
 	_atualizar_selecao();
 
 	// Caixa "Usar padrão" e botão "Avançado".
@@ -1352,8 +1397,13 @@ void rhboot_create_screen(lv_theme_t *th)
 	lv_obj_set_pos(rh.cb_padrao, 80, 496);
 	lv_btn_set_action(rh.cb_padrao, LV_BTN_ACTION_CLICK, _cb_acao);
 	rh.cb_caixa = _retangulo(rh.cb_padrao, &st_cb_box, 4, 10, 36, 36);
+	rh.cb_check = _label(rh.cb_caixa, &st_check, SYMBOL_OK);
+	lv_obj_align(rh.cb_check, NULL, LV_ALIGN_CENTER, 0, 0);
 	l = _label(rh.cb_padrao, &st_titulo, "Usar padrão");
 	lv_obj_align(l, rh.cb_caixa, LV_ALIGN_OUT_RIGHT_MID, 16, 0);
+	rh.lbl_padrao = _label(rh.raiz, &st_sub, "Liga sozinho em 3 s. Segure VOL- para voltar aqui.");
+	lv_obj_align(rh.lbl_padrao, rh.cb_padrao, LV_ALIGN_OUT_RIGHT_MID, 8, 0);
+	_caixa_padrao(padrao_nand || padrao_emu);
 
 	lv_obj_t *b = lv_btn_create(rh.raiz, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);

@@ -34,6 +34,7 @@
 
 #include "frontend/fe_tools.h"
 #include "frontend/fe_info.h"
+#include "../nyx/nyx_gui/frontend/rhboot_tema.h" // RH Boot (2.4): cores da contagem
 
 hekate_config h_cfg;
 boot_cfg_t __attribute__((section ("._boot_cfg"))) b_cfg;
@@ -607,6 +608,21 @@ static void _nyx_load_run()
 		msleep(1000);
 		btn_wait();
 	}
+	// RH Boot (plano 2.2): Nyx mais novo que o do RH Boot (ex.: pasta bootloader de um hekate
+	// oficial novo copiada por cima) não é carregado: avisa e cai no menu de texto do hekate.
+	// Só ASCII: a fonte do bootloader não tem acentos.
+	else if (nyx_ver != expected_nyx_ver)
+	{
+		free(nyx);
+		gfx_clear_color(0xFF000000 | RH_COR_FUNDO);
+		gfx_rh_texto_land("Arquivo trocado: bootloader/sys/nyx.bin", 80, 240, 3, 0xFF000000 | RH_COR_ATENCAO);
+		gfx_rh_texto_land("Veio de outro hekate, mais novo que o RH Boot.", 80, 320, 2, 0xFF000000 | RH_COR_TEXTO);
+		gfx_rh_texto_land("Copie o RH Pack para o microSD de novo.", 80, 360, 2, 0xFF000000 | RH_COR_TEXTO);
+		gfx_rh_texto_land("Aperte POWER para abrir o menu de texto do hekate.", 80, 440, 2, 0xFF000000 | RH_COR_TEXTO_2);
+		msleep(1000);
+		btn_wait();
+		return;
+	}
 
 	// Set hekate errors.
 	nyx_str->info.errors = h_cfg.errors;
@@ -721,6 +737,63 @@ static void _check_for_updated_bootloader()
 			free(buf);
 		}
 	}
+}
+
+// RH Boot (2.4): tela do autoboot. No lugar do logo do hekate, mostra só
+// "Iniciando <opção> em N..." e conta os segundos. VOL- sozinho (o mesmo botão do
+// render_ticker do hekate) cancela e abre o menu. espera = 0: só mostra "Iniciando <opção>...".
+#define RH_ARGB(rgb) (0xFF000000 | (rgb))
+static void _rh_tela_iniciando(const char *opcao, u32 seg)
+{
+	char txt[96];
+	char nome[48];
+
+	strncpy(nome, opcao ? opcao : "", sizeof(nome) - 1);
+	nome[sizeof(nome) - 1] = 0;
+
+	strcpy(txt, "Iniciando ");
+	strcat(txt, nome);
+	if (seg)
+	{
+		char num[12];
+		itoa(seg, num, 10);
+		strcat(txt, " em ");
+		strcat(txt, num);
+	}
+	strcat(txt, "...");
+
+	gfx_clear_color(RH_ARGB(RH_COR_FUNDO));
+	u32 w = strlen(txt) * 8 * 4;
+	gfx_rh_texto_land(txt, w < 1280 ? (1280 - w) / 2 : 0, 720 / 2 - 16, 4, RH_ARGB(RH_COR_TEXTO));
+
+	if (seg)
+	{
+		const char *dica = "Segure VOL- para abrir o menu";
+		w = strlen(dica) * 8 * 2;
+		gfx_rh_texto_land(dica, (1280 - w) / 2, 720 - 96, 2, RH_ARGB(RH_COR_TEXTO_2));
+	}
+}
+
+static bool _rh_contagem(const char *opcao, u32 espera, u32 backlight)
+{
+	_rh_tela_iniciando(opcao, espera);
+	display_backlight_brightness(backlight, 1000);
+
+	for (u32 seg = espera; seg >= 1; seg--)
+	{
+		if (seg != espera)
+			_rh_tela_iniciando(opcao, seg);
+
+		u32 fim = get_tmr_ms() + 1000;
+		while (get_tmr_ms() < fim)
+		{
+			if (btn_read_vol() == BTN_VOL_DOWN)
+				return true;
+			msleep(10);
+		}
+	}
+
+	return false;
 }
 
 static void _auto_launch()
@@ -884,6 +957,21 @@ skip_list:
 
 	// Check if entry is payload or l4t special case.
 	char *special_path = ini_check_special_section(cfg_sec);
+
+	// RH Boot (2.4): espera do autoboot com "Iniciando <opção> em 3..." no lugar do logo do
+	// hekate (L4T continua com o logo original). Escolhida no menu (b_cfg com AUTOBOOT_EN),
+	// a entrada inicia sem esperar: mostra só "Iniciando <opção>...".
+	if (!(b_cfg.boot_cfg & BOOT_CFG_FROM_LAUNCH) && special_path != (char *)-1)
+	{
+		if (b_cfg.boot_cfg & BOOT_CFG_AUTOBOOT_EN)
+			boot_wait = 0;
+		else if (boot_wait > 20)
+			boot_wait = 3;
+
+		if (_rh_contagem(cfg_sec->name, boot_wait, h_cfg.backlight))
+			goto out;
+		boot_wait = 0; // não mostra o logo do hekate depois
+	}
 
 	if ((!(b_cfg.boot_cfg & BOOT_CFG_FROM_LAUNCH) && boot_wait) || // Conditional for HOS/Payload.
 		(special_path && special_path == (char *)-1))              // Always show for L4T.
