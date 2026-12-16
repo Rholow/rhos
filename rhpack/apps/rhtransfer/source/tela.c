@@ -15,7 +15,10 @@
 #define LARGURA 1280
 #define ALTURA  720
 #define TAM_TITULO 48
-#define TAM_TEXTO  34
+#define TAM_TEXTO  28
+#define TOPO       56
+#define ESPACO_TITULO 20
+#define ESPACO_TEXTO  14
 
 static SDL_Window   *g_janela;
 static SDL_Renderer *g_render;
@@ -153,11 +156,19 @@ void tela_desenhar(const char *linhas[], int n)
         SDL_RenderClear(g_render);
         const SDL_Color branco = { 0xF2, 0xF2, 0xF2, 0xFF };
         const SDL_Color cinza  = { 0xA8, 0xB0, 0xBA, 0xFF };
-        int y = 80;
+        const SDL_Color verde  = { 0x5F, 0xD3, 0x8D, 0xFF };
+        const SDL_Color verm   = { 0xFF, 0x6B, 0x6B, 0xFF };
+        int y = TOPO;
         for (int i = 0; i < n; i++) {
             TTF_Font *f = i == 0 ? g_titulo : g_texto;
-            escrever(f, linhas[i], 80, y, i == 0 ? branco : (i == n - 1 ? cinza : branco));
-            y += (i == 0 ? TAM_TITULO : TAM_TEXTO) + 24;
+            const char *l = linhas[i] ? linhas[i] : "";
+            SDL_Color cor = i == n - 1 ? cinza : branco;
+            if (strncmp(l, "OK:", 3) == 0)
+                cor = verde;
+            else if (strncmp(l, "Falhou:", 7) == 0 || strncmp(l, "Recusado:", 9) == 0)
+                cor = verm;
+            escrever(f, l, 80, y, cor);
+            y += i == 0 ? TAM_TITULO + ESPACO_TITULO : TAM_TEXTO + ESPACO_TEXTO;
         }
         SDL_RenderPresent(g_render);
         return;
@@ -169,7 +180,7 @@ void tela_desenhar(const char *linhas[], int n)
         for (int i = 0; i < n; i++) {
             char buf[256];
             sem_acento(linhas[i] ? linhas[i] : "", buf, sizeof buf);
-            printf("  %s\n\n", buf);
+            printf("  %s\n%s", buf, n > 10 ? "" : "\n");
         }
         consoleUpdate(NULL);
     }

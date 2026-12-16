@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Testa o servidor do RH Transfer no PC (Linux), sem o console.
-# Compila source/servidor.c com gcc, um log simulado e a página embutida,
-# e confere: página, código errado/certo, bloqueio, rota errada e parada.
+# Compila o servidor (servidor.c, destinos.c, gravar.c, estado.c) com gcc, um log simulado e a
+# página embutida, e confere: página, código errado/certo, bloqueio, rota errada, envio de
+# arquivos (pequeno, dois seguidos, 5 MB, já existe/substituir, nome e extensão recusados,
+# sem espaço, conexão cortada no meio, app fechado no meio) e a porta liberada ao parar.
+# O "microSD" é a pasta $T/sd.
 # Uso: testes/servidor-pc.sh   (porta 8478; o .nro não muda com este teste)
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +23,8 @@ cat > "$T/registro.h" <<'H'
 #define registro(...) (fprintf(stderr, "LOG  " __VA_ARGS__), fputc('\n', stderr))
 H
 cat > "$T/teste.c" <<'C'
-// Roda o servidor por N segundos e escreve o código atual em ./codigo (como a tela faria).
+// Roda o servidor até aparecer o arquivo ./parar (ou N segundos) e escreve o código atual em
+// ./codigo (como a tela faria).
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -33,10 +37,11 @@ static void aleatorio(void *p, size_t n)
 }
 int main(int c, char **v)
 {
-  int s = c > 1 ? atoi(v[1]) : 3;
+  int s = c > 1 ? atoi(v[1]) : 60;
+  remove("parar");
   if (!servidor_iniciar(aleatorio))
     return 1;
-  for (int i = 0; i < s * 10; i++) {
+  for (int i = 0; i < s * 10 && access("parar", F_OK) != 0; i++) {
     char cod[8];
     servidor_codigo(cod);
     FILE *f = fopen("codigo", "w");
@@ -48,10 +53,16 @@ int main(int c, char **v)
   return 0;
 }
 C
-cp "$APP/source/servidor.c" "$APP/source/servidor.h" "$APP/source/config.h" "$T/"
-gcc -Wall -Wextra -O2 -DRHT_TESTE_PC -I"$T" -o "$T/teste" "$T/servidor.c" "$T/teste.c" -lpthread
+for f in servidor destinos gravar estado; do cp "$APP/source/$f.c" "$APP/source/$f.h" "$T/"; done
+cp "$APP/source/config.h" "$T/"
+gcc -Wall -Wextra -O2 -DRHT_TESTE_PC -I"$T" -o "$T/teste" \
+    "$T/servidor.c" "$T/destinos.c" "$T/gravar.c" "$T/estado.c" "$T/teste.c" -lpthread
 
-(cd "$T" && ./teste "${1:-6}" 2>log.txt) &
+SD="$T/sd"
+mkdir -p "$SD/switch"
+: > "$SD/switch/sobra.nro.rht-parcial"   # sobra de um envio interrompido: deve sumir ao abrir
+export RHT_SD="$SD"
+(cd "$T" && ./teste 60 2>log.txt) &
 PID=$!
 sleep 0.5
 U=http://127.0.0.1:8478
@@ -79,7 +90,84 @@ confere "código antigo não vale"   403 "$(c -d "$antigo" $U/api/codigo)"
 confere "após a espera, o novo"    200 "$(c -d "$(cod)" $U/api/codigo)"
 confere "GET na rota do código"    405 "$(c $U/api/codigo)"
 confere "rota inexistente"         404 "$(c $U/xyz)"
+
+# ---------------------------------------------------------------- envio de arquivos
+confere "sobra .rht-parcial apagada ao abrir" sim "$([ ! -e "$SD/switch/sobra.nro.rht-parcial" ] && echo sim || echo não)"
+J="$T/cookies"
+curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
+E=$U/api/enviar
+put() { # arquivo destino nome [sub] → código HTTP
+  curl -s --noproxy '*' -b "$J" -o "$T/resp" -w '%{http_code}' -T "$1" "$E?d=$2&n=$3&sub=${4:-0}"; }
+head -c 1234 /dev/urandom > "$T/pequeno.nro"
+head -c $((5*1024*1024 + 777)) /dev/urandom > "$T/grande.nsp"
+printf 'segundo' > "$T/b.nxtheme"
+printf 'outro conteúdo' > "$T/outro.nro"
+igual() { cmp -s "$1" "$2" && echo sim || echo não; }
+
+confere "envio sem cookie → 401"   401 "$(c -T "$T/pequeno.nro" "$E?d=homebrew&n=x.nro")"
+confere "verificar: não existe"    '"existe":false' "$(curl -s --noproxy '*' -b "$J" "$U/api/verificar?d=homebrew&n=pequeno.nro&t=1234" | grep -o '"existe":false')"
+confere "arquivo pequeno → 200"    200 "$(put "$T/pequeno.nro" homebrew pequeno.nro)"
+confere "resposta com nome e pasta" sim "$(grep -q '"nome":"pequeno.nro","pasta":"/switch/"' "$T/resp" && echo sim || echo não)"
+confere "pequeno gravado igual"    sim "$(igual "$T/pequeno.nro" "$SD/switch/pequeno.nro")"
+confere "sem .rht-parcial no fim"  0 "$(find "$SD" -name '*.rht-parcial' | wc -l)"
+confere "verificar: já existe"     '"existe":true' "$(curl -s --noproxy '*' -b "$J" "$U/api/verificar?d=homebrew&n=pequeno.nro&t=1" | grep -o '"existe":true')"
+confere "já existe sem sub → 409"  409 "$(put "$T/outro.nro" homebrew pequeno.nro)"
+confere "409 não mexeu no antigo"  sim "$(igual "$T/pequeno.nro" "$SD/switch/pequeno.nro")"
+confere "substituir (sub=1) → 200" 200 "$(put "$T/outro.nro" homebrew pequeno.nro 1)"
+confere "conteúdo substituído"     sim "$(igual "$T/outro.nro" "$SD/switch/pequeno.nro")"
+# Dois de uma vez, um depois do outro (como a página faz).
+confere "1º de dois (5 MB) → 200"  200 "$(put "$T/grande.nsp" jogos 'Jogo%20A%20a%C3%A7%C3%A3o.nsp')"
+confere "2º de dois → 200"         200 "$(put "$T/b.nxtheme" temas b.nxtheme)"
+confere "5 MB gravado igual (UTF-8 no nome)" sim "$(igual "$T/grande.nsp" "$SD/rhpack/instalar/Jogo A ação.nsp")"
+confere "pasta /themes/ criada"    sim "$(igual "$T/b.nxtheme" "$SD/themes/b.nxtheme")"
+confere "extensão errada → 415"    415 "$(put "$T/b.nxtheme" homebrew b.nxtheme)"
+confere ".szs recusado → 415"      415 "$(put "$T/b.nxtheme" temas tema.szs)"
+confere "nome com ../ → 400"       400 "$(put "$T/pequeno.nro" homebrew '..%2Fx.nro')"
+confere "destino inventado → 400"  400 "$(put "$T/pequeno.nro" sistema x.nro)"
+confere "GET em /api/enviar → 405" 405 "$(c -b "$J" "$E?d=homebrew&n=x.nro")"
+
+# Conexão cortada no meio: manda o cabeçalho de 10 MB, 3 MB de dados e fecha.
+python3 - "$U" "$(grep rht "$J" | awk '{print $7}')" <<'PY2'
+import socket, sys, time
+host, porta = sys.argv[1].split('//')[1].split(':')
+s = socket.create_connection((host, int(porta)))
+s.sendall(b'PUT /api/enviar?d=jogos&n=cortado.nsp HTTP/1.1\r\nHost: x\r\nCookie: rht=%s\r\n'
+          b'Content-Length: 10485760\r\n\r\n' % sys.argv[2].encode())
+s.sendall(b'\0' * (3 * 1024 * 1024))
+time.sleep(0.3)
+s.close()
+PY2
+sleep 0.5
+confere "cortado: nada ficou"      0 "$(find "$SD/rhpack" -name 'cortado*' | wc -l)"
+confere "cortado: erro no log"     sim "$(grep -q 'erro "cortado.nsp": a conexão caiu' "$T/log.txt" && echo sim || echo não)"
+
+# App fechado no meio de um envio: manda 1 MB e fica parado até o servidor parar.
+python3 - "$U" "$(grep rht "$J" | awk '{print $7}')" <<'PY2' &
+import socket, sys, time
+host, porta = sys.argv[1].split('//')[1].split(':')
+s = socket.create_connection((host, int(porta)))
+s.sendall(b'PUT /api/enviar?d=jogos&n=parado.nsp HTTP/1.1\r\nHost: x\r\nCookie: rht=%s\r\n'
+          b'Content-Length: 10485760\r\n\r\n' % sys.argv[2].encode())
+s.sendall(b'\0' * (1024 * 1024))
+time.sleep(30)
+PY2
+PARADO=$!
+sleep 0.5
+confere "parado: .rht-parcial existe durante o envio" 1 "$(find "$SD/rhpack" -name 'parado.nsp.rht-parcial' | wc -l)"
+touch "$T/parar"   # como apertar + no console
 wait $PID
+kill $PARADO 2>/dev/null || true
+confere "parado: apagado ao fechar o app" 0 "$(find "$SD/rhpack" -name 'parado*' | wc -l)"
+confere "parado: motivo no log"    sim "$(grep -q 'erro "parado.nsp": o RH Transfer foi fechado' "$T/log.txt" && echo sim || echo não)"
 confere "porta liberada ao parar"  sim "$( (echo > /dev/tcp/127.0.0.1/8478) 2>/dev/null && echo não || echo sim)"
 echo "--- log ---"; cat "$T/log.txt"
+echo "--- sem espaço (RHT_LIVRE=1000) ---"
+RHT_LIVRE=1000 bash -c "cd '$T' && ./teste 60 2>log2.txt" &
+PID=$!
+sleep 0.4
+curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
+confere "sem espaço → 507"         507 "$(put "$T/pequeno.nro" homebrew novo.nro)"
+confere "mensagem de espaço"       sim "$(grep -q 'Falta espaço no microSD' "$T/resp" && echo sim || echo não)"
+touch "$T/parar"
+wait $PID
 exit $falhas

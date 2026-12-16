@@ -1203,6 +1203,84 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   página, código errado/certo, cookie, troca após 5 erros, espera, 404/405 e porta liberada.
   Também conferi a página num Chromium com tela de celular (código errado e certo).
 
+## RH Transfer — Etapa 3.4: envio de arquivos (16/12/2026)
+
+### E3.4-1 — Rotas: `GET /api/verificar` e `PUT /api/enviar`
+- `PUT /api/enviar?d=<jogos|homebrew|temas>&n=<nome>&sub=<0|1>`, corpo = o arquivo puro, como nas
+  notas 4.4 (lá era `/enviar`; ganhou o `/api/` para combinar com `/api/codigo`). Pede o cookie da
+  sessão (401 sem ele) e `Content-Length` (411 sem ele ou com `chunked`).
+- `GET /api/verificar?d=..&n=..&t=<bytes>`: a página pergunta antes de cada arquivo se ele pode ir
+  (sessão, destino, nome, extensão, espaço) e se já existe. Assim os erros chegam antes de mandar o
+  arquivo, e não no meio de um envio.
+- `GET /info` e `GET /estado` das notas não foram feitos: a página já sabe os destinos e o fim de cada
+  arquivo vem na resposta do PUT.
+- Se o PUT for recusado logo no começo, o servidor lê e descarta o resto do corpo por até 10 s, para
+  o navegador conseguir ler a resposta em vez de ver a conexão cortada.
+- `Expect: 100-continue` (curl manda; navegador não) é atendido, senão o curl espera 1 s à toa.
+
+### E3.4-2 — Recebimento em blocos de 1 MiB
+- Buffer estático de 1 MiB na thread do servidor: `recv` até encher (ou o arquivo acabar) e grava
+  naquele deslocamento. O arquivo nunca fica inteiro na memória.
+- No console, `source/gravar.c` usa o sistema de arquivos do Horizon direto (`fsFsCreateFile` já com o
+  tamanho final, `fsFileWrite`, `fsFileFlush`). A partir de 4 GiB usa `FsCreateOption_BigFile`
+  (notas 4.6). No teste do PC o mesmo módulo usa arquivos comuns.
+- Espaço livre conferido antes: tamanho + 16 MiB (507 se não couber).
+- Pilha da thread do servidor fixada em 256 KiB.
+
+### E3.4-3 — "Substituir?"
+- As notas previam uma caixa "Substituir se já existir" para a fila toda. O pedido da etapa é a página
+  perguntar, então cada arquivo que já existe mostra "Já existe X em /pasta/. Substituir?" com os
+  botões **Sim, substituir** e **Não**. Pergunta na própria página, não `confirm()`, porque alguns
+  celulares bloqueiam caixas repetidas.
+- O servidor confere de novo: já existe e `sub=0` → 409, nada é gravado.
+- Com `sub=1`, o antigo só é apagado depois que o novo chegou inteiro (notas 4.6).
+
+### E3.4-4 — Arquivo pela metade
+- O arquivo chega como `<nome>.rht-parcial` na pasta de destino e só é renomeado no fim.
+- Apagado se a conexão cair, se a página cancelar, se nada chegar em 30 s, se der erro de gravação ou
+  se o app fechar no meio. O log diz quanto tinha chegado.
+- Ao abrir, o app apaga `*.rht-parcial` que tenham sobrado nas três pastas, até 16 por pasta a cada
+  abertura.
+- A página mostra "Cancelado. O Switch apaga o arquivo incompleto." ou "A conexão caiu…". A tela mostra
+  "Falhou: nome (motivo; incompleto apagado)" em vermelho. O servidor não sabe distinguir cancelado de
+  conexão caída; os dois aparecem como "a conexão caiu ou o envio foi cancelado".
+- Queda de conexão ou 401 param a fila. Recusa de um arquivo (409, 415, 507…) só pula esse arquivo.
+
+### E3.4-5 — Nomes e extensões
+- Conferidos em `source/destinos.c` (notas 4.6): só o nome, sem `..`, sem `\ / : * ? " < > |` nem
+  controle, sem espaço no começo, sem espaço ou ponto no fim, UTF-8 válido, até 200 bytes.
+- Extensões por destino: Jogos `.nsp .nsz .xci .xcz`, Homebrew `.nro`, Temas `.nxtheme`, sem diferenciar
+  maiúsculas. `.szs` é recusado com o aviso da regra do pack. O seletor de arquivos da página já filtra
+  pela extensão do destino escolhido.
+
+### E3.4-6 — Tela
+- Tela com 14 linhas (texto 28 px em vez de 34 px): endereço, código, arquivo chegando
+  ("Recebendo: nome para /pasta/", "X de Y (N%), V/s"), contadores e os 4 últimos resultados.
+- Os resultados aparecem como "OK: nome em /pasta/" (verde) e "Falhou:"/"Recusado:" (vermelho). Uso texto
+  e não ✓/✗ porque não sei se a fonte do sistema tem esses símbolos.
+- `+` durante um envio só avisa ("aperte + de novo para cancelar e sair"); o segundo `+` em até 4 s
+  cancela, apaga o incompleto e sai.
+- `appletSetMediaPlaybackState(true)` enquanto o app está aberto (notas 4.9), para o console não apagar
+  a tela nem dormir no meio de um envio.
+- O botão Y (código novo) das notas continua de fora.
+
+### E3.4-7 — Testes no PC e o que só o console mostra
+- `testes/servidor-pc.sh` agora compila também `destinos.c`, `gravar.c` e `estado.c` e confere 41 casos.
+  Os envios cobertos:
+  - arquivo pequeno, dois seguidos e um de 5 MB com acento no nome, todos byte a byte;
+  - já existe (409) e substituir;
+  - extensão e `.szs` recusados, `../` e destino inventado;
+  - sem espaço (507);
+  - conexão cortada no meio e app fechado no meio, com o `.rht-parcial` apagado;
+  - sobra apagada ao abrir.
+- Chromium com tela de celular: dois arquivos, "Substituir?" com Não e Sim, e cancelar no meio de um
+  envio lento.
+- Só o console mostra:
+  - o caminho do Horizon (`fsFsCreateFile`, `fsFileWrite`, BigFile ≥ 4 GiB);
+  - a velocidade real;
+  - o desenho da tela nova;
+  - o que acontece com HOME ou sono.
+
 ---
 
 ## Pendências

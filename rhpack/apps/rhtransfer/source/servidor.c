@@ -3,7 +3,8 @@
 // Etapa 3.3: entrega a página (GET /) e confere o código de 4 dígitos
 // (POST /api/codigo). Código certo → cookie de sessão "rht" (notas 4.5).
 // 5 erros seguidos, de qualquer aparelho → código novo e 30 s sem aceitar código.
-// O recebimento de arquivos vem na próxima etapa.
+// Etapa 3.4: GET /api/verificar (o arquivo pode ir? já existe?) e PUT /api/enviar
+// (corpo = o arquivo, gravado em blocos de 1 MiB direto no SD, notas 4.4 e 4.6).
 //
 // Uma conexão por vez, sempre "Connection: close". A thread espera com poll()
 // em fatias curtas para enxergar o pedido de parada logo.
@@ -17,11 +18,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "config.h"
+#include "destinos.h"
+#include "estado.h"
+#include "gravar.h"
 #include "pagina_html.h"
 #include "registro.h"
 #include "servidor.h"
@@ -31,6 +36,15 @@
 #define CABECALHO_MAX   8192
 #define CORPO_MAX       256
 #define TENTATIVAS_MAX  5        // erros seguidos (de qualquer aparelho) antes de trocar o código
+#define ESPERA_ENVIO_MS 30000    // envio parado por 30 s → cancelado (notas 4.2)
+#define BUFFER_ENVIO    (1024 * 1024)               // grava no SD a cada 1 MiB
+#define FOLGA_ESPACO    (16ULL * 1024 * 1024)       // exige tamanho + 16 MiB livres
+#define PILHA_THREAD    (256 * 1024)
+#ifdef RHT_TESTE_PC
+#define SEM_SINAL       MSG_NOSIGNAL   // no PC, mandar para conexão fechada não derruba o teste
+#else
+#define SEM_SINAL       0              // no console não há SIGPIPE
+#endif
 #ifdef RHT_TESTE_PC
 #define BLOQUEIO_S      2        // teste no PC não espera 30 s
 #else
@@ -50,6 +64,8 @@ static char g_codigo[8] = "";
 static char g_sessao[20] = "";       // 16 hex; vazio = ninguém entrou ainda
 static int g_erros = 0;
 static time_t g_bloqueado_ate = 0;
+
+static uint8_t g_buffer[BUFFER_ENVIO];   // só a thread do servidor usa
 
 // ---------------------------------------------------------------- utilidades
 
@@ -108,7 +124,7 @@ static bool enviar_tudo(int s, const void *dados, size_t n)
 {
     const char *p = dados;
     while (n > 0) {
-        ssize_t r = send(s, p, n, 0);
+        ssize_t r = send(s, p, n, SEM_SINAL);
         if (r < 0 && errno == EINTR)
             continue;
         if (r <= 0)
@@ -124,11 +140,13 @@ static void responder_com(int s, int status, const char *tipo, const char *extra
 {
     const char *texto =
         status == 200 ? "OK" : status == 204 ? "No Content" :
-        status == 400 ? "Bad Request" : status == 403 ? "Forbidden" :
-        status == 404 ? "Not Found" : status == 405 ? "Method Not Allowed" :
-        status == 413 ? "Payload Too Large" : status == 429 ? "Too Many Requests" :
-        "Internal Server Error";
-    char cab[512];
+        status == 400 ? "Bad Request" : status == 401 ? "Unauthorized" :
+        status == 403 ? "Forbidden" : status == 404 ? "Not Found" :
+        status == 405 ? "Method Not Allowed" : status == 409 ? "Conflict" :
+        status == 411 ? "Length Required" : status == 413 ? "Payload Too Large" :
+        status == 415 ? "Unsupported Media Type" : status == 429 ? "Too Many Requests" :
+        status == 507 ? "Insufficient Storage" : "Internal Server Error";
+    char cab[640];
     int c = snprintf(cab, sizeof cab,
         "HTTP/1.1 %d %s\r\n"
         "Content-Type: %s\r\n"
@@ -172,6 +190,93 @@ static const char *cabecalho(const char *req, const char *nome, char *saida, siz
         p = strstr(p, "\r\n");
     }
     return NULL;
+}
+
+// Copia texto para dentro de uma string JSON (escapa aspas, barra e controle).
+static void json_texto(char *sai, size_t tam, const char *ent)
+{
+    size_t j = 0;
+    for (const unsigned char *p = (const unsigned char *)ent; *p && j + 7 < tam; p++) {
+        if (*p == '"' || *p == '\\') {
+            sai[j++] = '\\';
+            sai[j++] = (char)*p;
+        } else if (*p < 0x20) {
+            j += (size_t)snprintf(sai + j, tam - j, "\\u%04x", *p);
+        } else {
+            sai[j++] = (char)*p;
+        }
+    }
+    sai[j] = '\0';
+}
+
+// {"ok":false,"erro":"<msg>"}
+static void responder_erro(int s, int status, const char *msg)
+{
+    char esc[600], json[700];
+    json_texto(esc, sizeof esc, msg);
+    snprintf(json, sizeof json, "{\"ok\":false,\"erro\":\"%s\"}", esc);
+    responder_json(s, status, json);
+}
+
+// Valor cru (ainda com %XX) do parâmetro `chave` da query "a=1&b=2", ou falso.
+static bool parametro(const char *query, const char *chave, char *saida, size_t tam)
+{
+    size_t n = strlen(chave);
+    for (const char *p = query; p && *p; ) {
+        const char *fim = strchr(p, '&');
+        size_t len = fim ? (size_t)(fim - p) : strlen(p);
+        if (len > n && strncmp(p, chave, n) == 0 && p[n] == '=') {
+            size_t v = len - n - 1;
+            if (v >= tam)
+                return false;
+            memcpy(saida, p + n + 1, v);
+            saida[v] = '\0';
+            return true;
+        }
+        p = fim ? fim + 1 : NULL;
+    }
+    return false;
+}
+
+// "12,3 MB"
+static void tamanho_texto(uint64_t b, char *s, size_t tam)
+{
+    static const char *u[] = { "B", "KB", "MB", "GB", "TB" };
+    double v = (double)b;
+    int i = 0;
+    while (v >= 1024 && i < 4) {
+        v /= 1024;
+        i++;
+    }
+    if (i == 0)
+        snprintf(s, tam, "%llu B", (unsigned long long)b);
+    else
+        snprintf(s, tam, "%.1f %s", v, u[i]);
+    char *ponto = strchr(s, '.');
+    if (ponto)
+        *ponto = ',';
+}
+
+// O pedido tem o cookie da sessão atual?
+static bool sessao_valida(const char *req)
+{
+    char c[512];
+    if (!cabecalho(req, "Cookie", c, sizeof c))
+        return false;
+    pthread_mutex_lock(&g_trava);
+    bool ok = false;
+    for (char *p = c; g_sessao[0] && p && *p; ) {
+        while (*p == ' ' || *p == ';')
+            p++;
+        if (strncmp(p, "rht=", 4) == 0 && strncmp(p + 4, g_sessao, 16) == 0 &&
+            (p[20] == '\0' || p[20] == ';' || p[20] == ' ')) {
+            ok = true;
+            break;
+        }
+        p = strchr(p, ';');
+    }
+    pthread_mutex_unlock(&g_trava);
+    return ok;
 }
 
 // ---------------------------------------------------------------- rotas
@@ -232,6 +337,252 @@ static void rota_codigo(int s, const char *ip_txt, const char *corpo)
     }
 }
 
+// ---------------------------------------------------------------- envio de arquivos
+
+typedef struct {
+    const Destino *d;
+    char nome[DESTINO_NOME_MAX + 1];
+    char final[DESTINO_NOME_MAX + 64];
+    char parcial[DESTINO_NOME_MAX + 80];
+    int  existe;   // gravar_tipo(final): 1 arquivo, 0 não existe
+} Pedido;
+
+// Confere sessão, destino e nome. 0 = aceito; senão o status HTTP, com o motivo em `motivo`.
+static int preparar(const char *req, const char *query, Pedido *p, char *motivo, size_t tam)
+{
+    char cru[DESTINO_NOME_MAX * 3 + 8];
+    p->nome[0] = '\0';
+    if (!sessao_valida(req)) {
+        snprintf(motivo, tam, "Digite o código que aparece na tela do Switch.");
+        return 401;
+    }
+    if (!parametro(query, "d", cru, 16) || !(p->d = destino_por_chave(cru))) {
+        snprintf(motivo, tam, "Destino desconhecido.");
+        return 400;
+    }
+    if (!parametro(query, "n", cru, sizeof cru) || !destino_decodificar(cru, p->nome, sizeof p->nome)) {
+        p->nome[0] = '\0';
+        snprintf(motivo, tam, "Nome do arquivo inválido ou grande demais (máximo %d bytes).",
+                 DESTINO_NOME_MAX);
+        return 400;
+    }
+    int e = destino_conferir_nome(p->d, p->nome, motivo, tam);
+    if (e)
+        return e;
+    snprintf(p->final, sizeof p->final, "%s%s", p->d->pasta, p->nome);
+    snprintf(p->parcial, sizeof p->parcial, "%s%s", p->final, GRAVAR_PARCIAL);
+    p->existe = gravar_tipo(p->final);
+    if (p->existe == 2) {
+        snprintf(motivo, tam, "Já existe uma pasta chamada %s em %s.", p->nome, p->d->pasta);
+        return 409;
+    }
+    if (p->existe < 0) {
+        snprintf(motivo, tam, "Não deu para ler o microSD.");
+        return 500;
+    }
+    return 0;
+}
+
+// Cabe no SD (tamanho + 16 MiB de folga)? 0 ou 507/500 com o motivo.
+static int conferir_espaco(uint64_t tamanho, char *motivo, size_t tam)
+{
+    uint64_t livre = 0;
+    if (!gravar_livre(&livre)) {
+        snprintf(motivo, tam, "Não deu para ler o espaço livre do microSD.");
+        return 500;
+    }
+    if (tamanho + FOLGA_ESPACO > livre) {
+        char a[24], b[24];
+        tamanho_texto(tamanho + FOLGA_ESPACO, a, sizeof a);
+        tamanho_texto(livre, b, sizeof b);
+        snprintf(motivo, tam, "Falta espaço no microSD: precisa de %s, livre %s.", a, b);
+        return 507;
+    }
+    return 0;
+}
+
+// GET /api/verificar?d=..&n=..&t=<bytes>: a página pergunta antes de enviar cada arquivo.
+static void rota_verificar(int s, const char *ip_txt, const char *req, const char *query)
+{
+    Pedido p;
+    char motivo[400], t[24];
+    int e = preparar(req, query, &p, motivo, sizeof motivo);
+    if (!e && parametro(query, "t", t, sizeof t))
+        e = conferir_espaco(strtoull(t, NULL, 10), motivo, sizeof motivo);
+    if (e) {
+        registro("verificar: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
+        responder_erro(s, e, motivo);
+        return;
+    }
+    char nome[600], json[800];
+    json_texto(nome, sizeof nome, p.nome);
+    snprintf(json, sizeof json, "{\"ok\":true,\"existe\":%s,\"nome\":\"%s\",\"pasta\":\"%s\"}",
+             p.existe == 1 ? "true" : "false", nome, p.d->pasta);
+    responder_json(s, 200, json);
+}
+
+// Depois de recusar um envio, lê e joga fora o resto do corpo (até 10 s), para o navegador
+// conseguir ler a resposta em vez de ver a conexão cortada.
+static void descartar(int s, uint64_t resta)
+{
+    double limite = estado_relogio() + 10;
+    while (resta > 0 && estado_relogio() < limite && esperar_leitura(s, 2000)) {
+        ssize_t r = recv(s, g_buffer, resta < BUFFER_ENVIO ? (size_t)resta : BUFFER_ENVIO, 0);
+        if (r <= 0)
+            break;
+        resta -= (uint64_t)r;
+    }
+}
+
+// PUT /api/enviar?d=..&n=..&sub=0|1, corpo = o arquivo. `ja` = bytes do corpo que vieram
+// junto com os cabeçalhos.
+static void rota_enviar(int s, const char *ip_txt, const char *req, const char *query,
+                        const char *ja, size_t ja_n)
+{
+    Pedido p;
+    char motivo[400], valor[32], resto[440];
+    uint64_t total = 0;
+    bool tem_tamanho = cabecalho(req, "Content-Length", valor, sizeof valor) &&
+                       valor[0] >= '0' && valor[0] <= '9';
+    if (tem_tamanho)
+        total = strtoull(valor, NULL, 10);
+
+    int e = preparar(req, query, &p, motivo, sizeof motivo);
+    if (!e && (!tem_tamanho || cabecalho(req, "Transfer-Encoding", valor, sizeof valor))) {
+        snprintf(motivo, sizeof motivo, "O navegador não mandou o tamanho do arquivo.");
+        e = 411;
+    }
+    bool substituir = parametro(query, "sub", valor, sizeof valor) && strcmp(valor, "1") == 0;
+    if (!e && p.existe == 1 && !substituir) {
+        snprintf(motivo, sizeof motivo, "Já existe %s em %s.", p.nome, p.d->pasta);
+        e = 409;
+    }
+    if (!e)
+        e = conferir_espaco(total, motivo, sizeof motivo);
+    if (!e && !gravar_criar_pasta(p.d->pasta)) {
+        registro("envio: não criou a pasta %s (%s)", p.d->pasta, gravar_erro());
+        snprintf(motivo, sizeof motivo, "Não deu para criar a pasta %s no microSD.", p.d->pasta);
+        e = 500;
+    }
+    if (!e && gravar_tipo(p.parcial) == 1)
+        gravar_apagar(p.parcial);   // sobra de um envio anterior com o mesmo nome
+    Gravacao *g = NULL;
+    if (!e && !(g = gravar_abrir(p.parcial, total))) {
+        registro("envio: não criou %s (%s)", p.parcial, gravar_erro());
+        snprintf(motivo, sizeof motivo, "Não deu para criar o arquivo no microSD.");
+        e = 500;
+    }
+    if (e) {
+        registro("envio: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
+        if (p.nome[0] && e != 401) {
+            snprintf(resto, sizeof resto, " (%s)", motivo);
+            estado_fim(false, "Recusado:", p.nome, resto);
+        }
+        responder_erro(s, e, motivo);
+        if (tem_tamanho)
+            descartar(s, total > ja_n ? total - ja_n : 0);
+        return;
+    }
+
+    // curl e alguns programas esperam o "100 Continue" antes de mandar o corpo (navegador não).
+    if (cabecalho(req, "Expect", valor, sizeof valor) && strcasecmp(valor, "100-continue") == 0 && ja_n == 0)
+        enviar_tudo(s, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+
+    char tam_txt[24];
+    tamanho_texto(total, tam_txt, sizeof tam_txt);
+    registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s", p.nome, p.d->pasta, tam_txt,
+             (unsigned long long)total, ip_txt, p.existe == 1 ? ", substituindo" : "");
+    estado_inicio(p.nome, p.d->pasta, total);
+    double t0 = estado_relogio();
+
+    // Recebe em blocos: enche o buffer de 1 MiB e grava; o arquivo nunca fica inteiro na memória.
+    uint64_t recebido = ja_n < total ? ja_n : total;
+    size_t cheio = (size_t)recebido;
+    memcpy(g_buffer, ja, cheio);
+    const char *falha = NULL;
+    for (;;) {
+        if (cheio == BUFFER_ENVIO || (recebido == total && cheio > 0)) {
+            if (!gravar_escrever(g, recebido - cheio, g_buffer, cheio)) {
+                registro("envio: erro ao gravar %s (%s)", p.parcial, gravar_erro());
+                falha = "erro ao gravar no microSD";
+                break;
+            }
+            cheio = 0;
+        }
+        if (recebido == total)
+            break;
+        if (!esperar_leitura(s, ESPERA_ENVIO_MS)) {
+            falha = g_parar ? "o RH Transfer foi fechado" : "nada chegou em 30 s";
+            break;
+        }
+        size_t quer = BUFFER_ENVIO - cheio;
+        if ((uint64_t)quer > total - recebido)
+            quer = (size_t)(total - recebido);
+        ssize_t r = recv(s, g_buffer + cheio, quer, 0);
+        if (r < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+            continue;
+        if (r <= 0) {
+            falha = "a conexão caiu ou o envio foi cancelado";
+            break;
+        }
+        cheio += (size_t)r;
+        recebido += (uint64_t)r;
+        estado_progresso(recebido);
+    }
+
+    bool gravou = gravar_fechar(g, falha == NULL);
+    if (!falha && !gravou) {
+        registro("envio: erro ao fechar %s (%s)", p.parcial, gravar_erro());
+        falha = "erro ao gravar no microSD";
+    }
+    // Substituir: o antigo só sai depois que o novo chegou inteiro (notas 4.6).
+    if (!falha && p.existe == 1 && gravar_tipo(p.final) == 1 && !gravar_apagar(p.final)) {
+        registro("envio: não apagou o antigo %s (%s)", p.final, gravar_erro());
+        falha = "não deu para apagar o arquivo antigo";
+    }
+    if (!falha && !gravar_renomear(p.parcial, p.final)) {
+        registro("envio: não renomeou %s (%s)", p.parcial, gravar_erro());
+        falha = "não deu para renomear o arquivo";
+    }
+
+    double seg = estado_relogio() - t0;
+    char seg_txt[24];
+    snprintf(seg_txt, sizeof seg_txt, "%.1f s", seg);
+    char *virgula = strchr(seg_txt, '.');
+    if (virgula)
+        *virgula = ',';
+    if (falha) {
+        bool apagou = gravar_apagar(p.parcial);
+        char rec_txt[24];
+        tamanho_texto(recebido, rec_txt, sizeof rec_txt);
+        registro("envio: erro \"%s\": %s, depois de %s de %s em %s; incompleto %s",
+                 p.nome, falha, rec_txt, tam_txt, seg_txt,
+                 apagou ? "apagado" : "NÃO apagado");
+        snprintf(resto, sizeof resto, " (%s; incompleto apagado)", falha);
+        estado_fim(false, "Falhou:", p.nome, resto);
+        snprintf(motivo, sizeof motivo, "Falhou: %s. O arquivo incompleto foi apagado.", falha);
+        responder_erro(s, 500, motivo);   // só chega se a conexão ainda estiver aberta
+        return;
+    }
+
+    char vel_txt[40] = "";
+    if (seg >= 0.1) {
+        char v[24];
+        tamanho_texto((uint64_t)((double)total / seg), v, sizeof v);
+        snprintf(vel_txt, sizeof vel_txt, " (%s/s)", v);
+    }
+    registro("envio: fim \"%s\" em %s: %s em %s%s%s", p.nome, p.d->pasta, tam_txt, seg_txt,
+             vel_txt, p.existe == 1 ? ", substituiu o anterior" : "");
+    snprintf(resto, sizeof resto, " em %s", p.d->pasta);
+    estado_fim(true, "OK:", p.nome, resto);
+
+    char nome[600], json[800];
+    json_texto(nome, sizeof nome, p.nome);
+    snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"%s\",\"pasta\":\"%s\",\"substituiu\":%s}",
+             nome, p.d->pasta, p.existe == 1 ? "true" : "false");
+    responder_json(s, 200, json);
+}
+
 static void atender(int s, const char *ip_txt)
 {
     char req[CABECALHO_MAX + CORPO_MAX + 1];
@@ -261,16 +612,36 @@ static void atender(int s, const char *ip_txt)
         fim = strstr(req, "\r\n\r\n");
     }
 
-    char metodo[8] = "", caminho[128] = "";
-    if (sscanf(req, "%7s %127s", metodo, caminho) != 2) {
+    char metodo[8] = "", caminho[1024] = "";
+    if (sscanf(req, "%7s %1023s", metodo, caminho) != 2) {
         registro("conexão %s: pedido inválido", ip_txt);
         responder_json(s, 400, "{\"ok\":false}");
         return;
     }
+    const char *query = "";
     char *q = strchr(caminho, '?');
-    if (q)
+    if (q) {
         *q = '\0';
+        query = q + 1;
+    }
     registro("conexão %s: %s %s", ip_txt, metodo, caminho);
+    char *corpo_ja = fim + 4;
+    size_t ja_n = lido - (size_t)(corpo_ja - req);
+
+    if (strcmp(caminho, "/api/enviar") == 0) {
+        if (strcmp(metodo, "PUT") != 0)
+            responder_json(s, 405, "{\"ok\":false}");
+        else
+            rota_enviar(s, ip_txt, req, query, corpo_ja, ja_n);
+        return;
+    }
+    if (strcmp(caminho, "/api/verificar") == 0) {
+        if (strcmp(metodo, "GET") != 0)
+            responder_json(s, 405, "{\"ok\":false}");
+        else
+            rota_verificar(s, ip_txt, req, query);
+        return;
+    }
 
     if (strcmp(caminho, "/") == 0 || strcmp(caminho, "/index.html") == 0) {
         if (strcmp(metodo, "GET") != 0 && strcmp(metodo, "HEAD") != 0) {
@@ -307,8 +678,8 @@ static void atender(int s, const char *ip_txt)
             return;
         }
         // Parte do corpo pode já ter vindo junto com os cabeçalhos.
-        char *corpo = fim + 4;
-        size_t tem = lido - (size_t)(corpo - req);
+        char *corpo = corpo_ja;
+        size_t tem = ja_n;
         while ((long)tem < tam) {
             if (!esperar_leitura(s, ESPERA_MAX_MS))
                 return;
@@ -422,8 +793,19 @@ bool servidor_iniciar(ServidorAleatorio aleatorio)
         return false;
     }
 
+    // Sobras de envios interrompidos com o app fechado (notas 4.6).
+    for (int i = 0; destino_numero(i); i++) {
+        int n = gravar_limpar_parciais(destino_numero(i)->pasta);
+        if (n > 0)
+            registro("servidor: %d arquivo(s) incompleto(s) apagado(s) em %s", n, destino_numero(i)->pasta);
+    }
+
     g_parar = false;
-    int e = pthread_create(&g_thread, NULL, laco, NULL);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, PILHA_THREAD);
+    int e = pthread_create(&g_thread, &attr, laco, NULL);
+    pthread_attr_destroy(&attr);
     if (e != 0) {
         registro("servidor: não criou a thread (erro %d)", e);
         close(g_escuta);

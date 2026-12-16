@@ -137,9 +137,9 @@ Rotas:
 | `GET /` sem sessão válida | Página pedindo o código de 4 dígitos (já preenchido e enviado sozinho se veio `?c=` pelo QR). |
 | `POST /api/codigo` (corpo `1234`) | Certo → JSON `{ok:true}` + `Set-Cookie: rht=<sessão>; HttpOnly; SameSite=Strict`. Errado → 403 "Código incorreto" e contagem (4.5). *(Era `POST /entrar`; mudado na etapa 3.3, E3.3-2.)* |
 | `GET /` com sessão | Página do envio. |
-| `GET /info` | JSON: destinos (rótulo, extensões aceitas, espaço livre). |
-| `PUT /enviar?d=<jogos\|homebrew\|temas>&n=<nome>&sub=<0\|1>` | Corpo = o arquivo, `Content-Length` obrigatório. Resposta JSON `{ok, msg}`. |
-| `GET /estado` | JSON com o progresso visto pelo console (para a página confirmar o fim). |
+| `GET /api/verificar?d=..&n=..&t=<bytes>` | JSON `{ok, existe, nome, pasta}` ou `{ok:false, erro}`: a página confere cada arquivo antes de enviar. *(Etapa 3.4, E3.4-1; substitui `GET /info`.)* |
+| `PUT /api/enviar?d=<jogos\|homebrew\|temas>&n=<nome>&sub=<0\|1>` | Corpo = o arquivo, `Content-Length` obrigatório. Resposta JSON `{ok, nome, pasta, substituiu}` ou `{ok:false, erro}`. *(Era `/enviar`; etapa 3.4, E3.4-1.)* |
+| ~~`GET /estado`~~ | Não feito: o fim de cada arquivo vem na resposta do PUT (E3.4-1). |
 | Qualquer outro | 404. |
 
 Por que **PUT com o arquivo puro** e não formulário `multipart`: o tamanho vem antes (dá para recusar sem

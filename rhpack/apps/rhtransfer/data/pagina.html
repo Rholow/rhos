@@ -47,8 +47,22 @@
   input[type=file] { display: none; }
   .botao { display: inline-block; margin-top: 8px; }
   fieldset:disabled .botao { background: #3a4452; color: #9aa4b2; cursor: default; }
-  ul { padding-left: 20px; margin: 12px 0 0; word-break: break-all; }
   .aviso { color: #9aa4b2; font-size: .9rem; margin: 12px 0 0; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .acoes button, .acoes .botao { margin-top: 0; }
+  button.sec { background: #3a4452; color: #f2f2f2; }
+  button.perigo { background: #c94848; }
+  .escondido { display: none !important; }
+  #lista { list-style: none; padding: 0; margin: 12px 0 0; }
+  #lista li { background: #0e1116; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .nome { font-weight: 600; word-break: break-all; }
+  .det { color: #9aa4b2; font-size: .9rem; margin-top: 2px; word-break: break-word; }
+  .det.ok { color: #5fd38d; } .det.erro { color: #ff6b6b; }
+  .barra { height: 8px; background: #2a323d; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .barra div { height: 100%; width: 0; background: #4b8df8; transition: width .2s; }
+  .pergunta { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pergunta button { padding: 8px 16px; }
+  #resumo { font-weight: 600; margin: 12px 0 0; min-height: 1.4em; }
 </style>
 </head>
 <body>
@@ -88,10 +102,16 @@
 
     <section>
       <h2>3. Arquivos</h2>
-      <label class="botao" for="arquivos">Escolher arquivos</label>
-      <input id="arquivos" type="file" multiple>
+      <div class="acoes">
+        <label class="botao" id="escolher" for="arquivos">Escolher arquivos</label>
+        <input id="arquivos" type="file" multiple accept=".nsp,.nsz,.xci,.xcz">
+        <button id="enviar" type="button" disabled>Enviar</button>
+        <button id="cancelar" type="button" class="perigo escondido">Cancelar envio</button>
+      </div>
       <ul id="lista"></ul>
-      <p class="aviso">O envio dos arquivos chega na próxima versão do RH Transfer.</p>
+      <p id="resumo" role="status"></p>
+      <p class="aviso">Os arquivos vão um de cada vez. Não feche esta página nem bloqueie o celular
+        até terminar, e mantenha o RH Transfer aberto no Switch.</p>
     </section>
   </fieldset>
 </main>
@@ -123,6 +143,7 @@
 
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
+    if (enviando) return;   // não troca de código no meio de um envio
     var codigo = campo.value;
     envio.disabled = true;
     if (!/^\d{4}$/.test(codigo)) {
@@ -142,7 +163,6 @@
       if (x.status === 200 && r.ok) {
         aviso('Código certo. Escolha o destino e os arquivos.', 'ok');
         envio.disabled = false;
-        window.rhCodigo = codigo;   // usado no envio (próxima etapa)
       } else {
         aviso(r.erro || 'Código incorreto', 'erro');
         campo.select();
@@ -155,13 +175,216 @@
     x.send(codigo);
   });
 
-  arquivos.addEventListener('change', function () {
+  // ------------------------------------------------------------ envio dos arquivos
+  var enviar = document.getElementById('enviar');
+  var cancelar = document.getElementById('cancelar');
+  var escolher = document.getElementById('escolher');
+  var resumo = document.getElementById('resumo');
+  var radios = document.querySelectorAll('input[name=destino]');
+  var ACEITA = { jogos: '.nsp,.nsz,.xci,.xcz', homebrew: '.nro', temas: '.nxtheme' };
+  var fila = [];          // { arquivo, li, det, barra }
+  var enviando = false;
+  var cancelado = false;
+  var xhrAtual = null;
+  var respostaPendente = null;   // função que responde a pergunta "Substituir?" aberta
+
+  function destino() {
+    for (var i = 0; i < radios.length; i++) if (radios[i].checked) return radios[i].value;
+    return 'jogos';
+  }
+
+  function travar(sim) {
+    for (var i = 0; i < radios.length; i++) radios[i].disabled = sim;
+    arquivos.disabled = sim;
+    escolher.style.opacity = sim ? '.45' : '';
+    escolher.style.pointerEvents = sim ? 'none' : '';
+    enviar.disabled = sim || fila.length === 0;
+    cancelar.classList.toggle('escondido', !sim);
+  }
+
+  function detalhe(item, texto, classe) {
+    item.det.textContent = texto;
+    item.det.className = 'det ' + (classe || '');
+  }
+
+  function montarLista() {
     lista.textContent = '';
+    fila = [];
+    resumo.textContent = '';
     for (var i = 0; i < arquivos.files.length; i++) {
       var f = arquivos.files[i];
       var li = document.createElement('li');
-      li.textContent = f.name + ' (' + tamanho(f.size) + ')';
+      var nome = document.createElement('div');
+      nome.className = 'nome';
+      nome.textContent = f.name;
+      var det = document.createElement('div');
+      det.className = 'det';
+      det.textContent = tamanho(f.size) + ' · na fila';
+      var barra = document.createElement('div');
+      barra.className = 'barra escondido';
+      barra.appendChild(document.createElement('div'));
+      li.appendChild(nome); li.appendChild(det); li.appendChild(barra);
       lista.appendChild(li);
+      fila.push({ arquivo: f, li: li, det: det, barra: barra });
+    }
+    enviar.disabled = fila.length === 0;
+  }
+
+  for (var r = 0; r < radios.length; r++) {
+    radios[r].addEventListener('change', function () { arquivos.accept = ACEITA[destino()]; });
+  }
+  arquivos.addEventListener('change', montarLista);
+
+  function json(x) { try { return JSON.parse(x.responseText) || {}; } catch (e) { return {}; } }
+
+  // GET /api/verificar: o arquivo pode ir? Já existe no destino?
+  function verificar(item, d, pronto) {
+    var f = item.arquivo;
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/verificar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&t=' + f.size);
+    x.timeout = 15000;
+    x.onload = function () { pronto(x.status, json(x)); };
+    x.onerror = x.ontimeout = function () { pronto(0, {}); };
+    x.send();
+  }
+
+  // Pergunta dentro do item: "Já existe ... Substituir?" [Sim] [Não]
+  function perguntar(item, r, pronto) {
+    detalhe(item, 'Já existe ' + r.nome + ' em ' + r.pasta + '. Substituir?', 'erro');
+    var caixa = document.createElement('div');
+    caixa.className = 'pergunta';
+    var sim = document.createElement('button');
+    sim.type = 'button'; sim.textContent = 'Sim, substituir';
+    var nao = document.createElement('button');
+    nao.type = 'button'; nao.className = 'sec'; nao.textContent = 'Não';
+    caixa.appendChild(sim); caixa.appendChild(nao);
+    item.li.appendChild(caixa);
+    function fim(resposta) {
+      respostaPendente = null;
+      item.li.removeChild(caixa);
+      pronto(resposta);
+    }
+    respostaPendente = fim;
+    sim.onclick = function () { fim(true); };
+    nao.onclick = function () { fim(false); };
+    sim.focus();
+  }
+
+  // PUT /api/enviar: corpo = o arquivo puro; progresso pelo próprio navegador.
+  function subir(item, d, substituir, pronto) {
+    var f = item.arquivo;
+    var x = new XMLHttpRequest();
+    xhrAtual = x;
+    var inicio = Date.now();
+    var barra = item.barra.firstChild;
+    item.barra.classList.remove('escondido');
+    detalhe(item, 'Enviando…');
+    x.open('PUT', '/api/enviar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&sub=' + (substituir ? 1 : 0));
+    x.upload.onprogress = function (ev) {
+      if (!ev.lengthComputable) return;
+      var pct = ev.total ? ev.loaded / ev.total : 1;
+      barra.style.width = (pct * 100).toFixed(1) + '%';
+      var seg = (Date.now() - inicio) / 1000;
+      var txt = tamanho(ev.loaded) + ' de ' + tamanho(ev.total) + ' (' + Math.floor(pct * 100) + '%)';
+      if (seg > 1 && ev.loaded > 0) {
+        var vel = ev.loaded / seg;
+        var falta = Math.round((ev.total - ev.loaded) / vel);
+        txt += ' · ' + tamanho(vel) + '/s · falta ' +
+          (falta >= 60 ? '~' + Math.round(falta / 60) + ' min' : falta + ' s');
+      }
+      detalhe(item, txt);
+    };
+    x.onload = function () { xhrAtual = null; pronto(x.status, json(x)); };
+    x.onerror = function () { xhrAtual = null; pronto(0, {}); };
+    x.onabort = function () { xhrAtual = null; pronto(-1, {}); };
+    x.send(f);
+  }
+
+  function terminar(enviados, total) {
+    enviando = false;
+    xhrAtual = null;
+    travar(false);
+    enviar.disabled = true;   // escolha os arquivos de novo para outro envio
+    arquivos.value = '';      // sem isto, escolher os mesmos arquivos não dispara "change"
+    resumo.textContent = (cancelado ? 'Envio cancelado. ' : 'Pronto. ') +
+      enviados + ' de ' + total + (total === 1 ? ' arquivo enviado.' : ' arquivos enviados.');
+    resumo.className = enviados === total ? 'ok' : 'erro';
+  }
+
+  function sessaoPerdida() {
+    envio.disabled = true;
+    aviso('O Switch pediu o código de novo (ele pode ter mudado). Digite o código da tela.', 'erro');
+    campo.value = '';
+    campo.focus();
+  }
+
+  enviar.addEventListener('click', function () {
+    if (enviando || fila.length === 0) return;
+    enviando = true;
+    cancelado = false;
+    travar(true);
+    resumo.textContent = '';
+    var d = destino();
+    var i = 0, enviados = 0;
+
+    function pararFila(motivo) {
+      for (var k = i + 1; k < fila.length; k++) detalhe(fila[k], '✗ Não enviado: ' + motivo, 'erro');
+      i = fila.length;
+    }
+
+    function proximo() {
+      if (cancelado || i >= fila.length) { terminar(enviados, fila.length); return; }
+      var item = fila[i];
+      detalhe(item, 'Conferindo…');
+      verificar(item, d, function (st, r) {
+        if (cancelado) { detalhe(item, '✗ Cancelado.', 'erro'); terminar(enviados, fila.length); return; }
+        if (st === 401) { detalhe(item, '✗ Não enviado: código pedido de novo.', 'erro'); pararFila('código pedido de novo.'); sessaoPerdida(); return proximo(); }
+        if (st === 0) { detalhe(item, '✗ Sem resposta do Switch. O RH Transfer está aberto?', 'erro'); pararFila('sem resposta do Switch.'); return proximo(); }
+        if (st !== 200 || !r.ok) { detalhe(item, '✗ ' + (r.erro || 'Recusado pelo Switch.'), 'erro'); i++; return proximo(); }
+        if (r.existe) {
+          perguntar(item, r, function (sim) {
+            if (cancelado) { detalhe(item, '✗ Cancelado.', 'erro'); terminar(enviados, fila.length); return; }
+            if (!sim) { detalhe(item, '✗ Não enviado: já existe em ' + r.pasta + '.', 'erro'); i++; return proximo(); }
+            subir(item, d, true, depois);
+          });
+        } else {
+          subir(item, d, false, depois);
+        }
+      });
+    }
+
+    function depois(st, r) {
+      var item = fila[i];
+      if (st === 200 && r.ok) {
+        enviados++;
+        item.barra.firstChild.style.width = '100%';
+        detalhe(item, '✓ Gravado em ' + r.pasta + r.nome + (r.substituiu ? ' (substituiu o anterior)' : ''), 'ok');
+      } else if (st === -1) {
+        item.barra.classList.add('escondido');
+        detalhe(item, '✗ Cancelado. O Switch apaga o arquivo incompleto.', 'erro');
+      } else if (st === 0) {
+        item.barra.classList.add('escondido');
+        detalhe(item, '✗ A conexão caiu. O Switch apaga o arquivo incompleto.', 'erro');
+        pararFila('a conexão com o Switch caiu.');
+      } else {
+        item.barra.classList.add('escondido');
+        detalhe(item, '✗ ' + (r.erro || 'Erro no Switch.'), 'erro');
+        if (st === 401) { pararFila('código pedido de novo.'); sessaoPerdida(); }
+      }
+      i++;
+      proximo();
+    }
+
+    proximo();
+  });
+
+  cancelar.addEventListener('click', function () {
+    if (!enviando) return;
+    cancelado = true;
+    if (xhrAtual) xhrAtual.abort();
+    else if (respostaPendente) respostaPendente(false);
+    for (var k = 0; k < fila.length; k++) {
+      if (/na fila/.test(fila[k].det.textContent)) detalhe(fila[k], '✗ Não enviado (cancelado).', 'erro');
     }
   });
 })();
