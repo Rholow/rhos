@@ -60,6 +60,7 @@
   .det.ok { color: #5fd38d; } .det.erro { color: #ff6b6b; }
   .barra { height: 8px; background: #2a323d; border-radius: 4px; margin-top: 8px; overflow: hidden; }
   .barra div { height: 100%; width: 0; background: #4b8df8; transition: width .2s; }
+  .barra.feita div { background: #5fd38d; }
   .pergunta { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .pergunta button { padding: 8px 16px; }
   #resumo { font-weight: 600; margin: 12px 0 0; min-height: 1.4em; }
@@ -137,6 +138,20 @@
     return (i ? b.toFixed(1).replace('.', ',') : b) + ' ' + u[i];
   }
 
+  // "8,4 MB/s" (sempre em MB/s, como na tela do Switch).
+  function mbs(bps) { return (bps / 1048576).toFixed(1).replace('.', ',') + ' MB/s'; }
+  // "35 s", "6 min 20 s", "1 h 05 min".
+  function duracao(seg) {
+    if (seg < 1) return 'menos de 1 s';
+    seg = Math.ceil(seg);
+    function dois(n) { return (n < 10 ? '0' : '') + n; }
+    if (seg < 60) return seg + ' s';
+    if (seg < 3600) return Math.floor(seg / 60) + ' min ' + dois(seg % 60) + ' s';
+    return Math.floor(seg / 3600) + ' h ' + dois(Math.floor(seg % 3600 / 60)) + ' min';
+  }
+
+  var peloQr = false;   // o código veio no link do QR Code (?c=)
+
   campo.addEventListener('input', function () {
     campo.value = campo.value.replace(/\D/g, '').slice(0, 4);
   });
@@ -145,6 +160,8 @@
     ev.preventDefault();
     if (enviando) return;   // não troca de código no meio de um envio
     var codigo = campo.value;
+    var doQr = peloQr;
+    peloQr = false;
     envio.disabled = true;
     if (!/^\d{4}$/.test(codigo)) {
       aviso('Digite os 4 dígitos.', 'erro');
@@ -161,7 +178,8 @@
       var r = {};
       try { r = JSON.parse(x.responseText); } catch (e) {}
       if (x.status === 200 && r.ok) {
-        aviso('Código certo. Escolha o destino e os arquivos.', 'ok');
+        aviso(doQr ? 'Código do QR Code aceito. Escolha o destino e os arquivos.'
+                     : 'Código certo. Escolha o destino e os arquivos.', 'ok');
         envio.disabled = false;
       } else {
         aviso(r.erro || 'Código incorreto', 'erro');
@@ -276,6 +294,7 @@
     var x = new XMLHttpRequest();
     xhrAtual = x;
     var inicio = Date.now();
+    item.inicio = inicio;
     var barra = item.barra.firstChild;
     item.barra.classList.remove('escondido');
     detalhe(item, 'Enviando…');
@@ -288,9 +307,7 @@
       var txt = tamanho(ev.loaded) + ' de ' + tamanho(ev.total) + ' (' + Math.floor(pct * 100) + '%)';
       if (seg > 1 && ev.loaded > 0) {
         var vel = ev.loaded / seg;
-        var falta = Math.round((ev.total - ev.loaded) / vel);
-        txt += ' · ' + tamanho(vel) + '/s · falta ' +
-          (falta >= 60 ? '~' + Math.round(falta / 60) + ' min' : falta + ' s');
+        txt += ' · ' + mbs(vel) + ' · falta ' + duracao((ev.total - ev.loaded) / vel);
       }
       detalhe(item, txt);
     };
@@ -306,7 +323,7 @@
     travar(false);
     enviar.disabled = true;   // escolha os arquivos de novo para outro envio
     arquivos.value = '';      // sem isto, escolher os mesmos arquivos não dispara "change"
-    resumo.textContent = (cancelado ? 'Envio cancelado. ' : 'Pronto. ') +
+    resumo.textContent = (cancelado ? 'Envio cancelado. ' : enviados === total ? 'Concluído. ' : 'Terminado. ') +
       enviados + ' de ' + total + (total === 1 ? ' arquivo enviado.' : ' arquivos enviados.');
     resumo.className = enviados === total ? 'ok' : 'erro';
   }
@@ -358,7 +375,11 @@
       if (st === 200 && r.ok) {
         enviados++;
         item.barra.firstChild.style.width = '100%';
-        detalhe(item, '✓ Gravado em ' + r.pasta + r.nome + (r.substituiu ? ' (substituiu o anterior)' : ''), 'ok');
+        item.barra.classList.add('feita');
+        var seg = Math.max((Date.now() - item.inicio) / 1000, 0.001);
+        detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome +
+          (r.substituiu ? ' (substituiu o anterior)' : '') + ' · ' + tamanho(item.arquivo.size) +
+          ' em ' + duracao(seg) + ' (' + mbs(item.arquivo.size / seg) + ')', 'ok');
       } else if (st === -1) {
         item.barra.classList.add('escondido');
         detalhe(item, '✗ Cancelado. O Switch apaga o arquivo incompleto.', 'erro');
@@ -387,6 +408,17 @@
       if (/na fila/.test(fila[k].det.textContent)) detalhe(fila[k], '✗ Não enviado (cancelado).', 'erro');
     }
   });
+
+  // Aberta pelo QR Code da tela: o link traz o código (?c=1234). Preenche, confere sozinho e tira o
+  // código da barra de endereço (para não ficar no histórico nem ser compartilhado sem querer).
+  var pc = /[?&]c=(\d{4})(?:&|$)/.exec(location.search);
+  if (pc) {
+    campo.value = pc[1];
+    peloQr = true;
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
+    if (form.requestSubmit) form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { cancelable: true }));
+  }
 })();
 </script>
 </body>

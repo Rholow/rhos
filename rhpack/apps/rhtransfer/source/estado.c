@@ -31,11 +31,12 @@ static void copiar_curto(char *sai, size_t tam, const char *ent, size_t max)
     snprintf(sai, tam, "%.*s...", (int)c, ent);
 }
 
-void estado_inicio(const char *nome, const char *pasta, uint64_t total)
+void estado_inicio(const char *nome, const char *rotulo, const char *pasta, uint64_t total)
 {
     pthread_mutex_lock(&g_trava);
     g_estado.recebendo = true;
     copiar_curto(g_estado.nome, sizeof g_estado.nome, nome, 48);
+    snprintf(g_estado.rotulo, sizeof g_estado.rotulo, "%s", rotulo);
     snprintf(g_estado.pasta, sizeof g_estado.pasta, "%s", pasta);
     g_estado.recebido = 0;
     g_estado.total = total;
@@ -67,6 +68,13 @@ void estado_fim(bool ok, const char *prefixo, const char *nome, const char *rest
     copiar_curto(g_estado.linhas[0], ESTADO_LINHA_MAX, linha, 84);
     if (g_estado.n_linhas < ESTADO_LINHAS)
         g_estado.n_linhas++;
+    g_estado.fim_n++;
+    g_estado.fim_ok = ok;
+    copiar_curto(g_estado.fim_nome, sizeof g_estado.fim_nome, nome, 48);
+    while (*resto == ' ')
+        resto++;
+    copiar_curto(g_estado.fim_detalhe, sizeof g_estado.fim_detalhe, resto, 90);
+    g_estado.fim_em = estado_relogio();
     pthread_mutex_unlock(&g_trava);
 }
 

@@ -10,15 +10,22 @@
 typedef struct {
     bool     recebendo;                 // há um arquivo chegando agora
     char     nome[ESTADO_LINHA_MAX];    // nome do arquivo atual (já encurtado para a tela)
-    char     pasta[32];                 // pasta de destino do arquivo atual
+    char     pasta[32];                 // pasta de destino do arquivo atual (ou do último)
+    char     rotulo[48];                // nome do destino, ex.: "Jogos para instalar" ("" = nenhum ainda)
     uint64_t recebido, total;
     double   segundos;                  // desde o início do arquivo atual
     int      ok, falhas;                // contadores desde que o app abriu
     int      n_linhas;                  // linhas em `linhas`, da mais nova para a mais antiga
     char     linhas[ESTADO_LINHAS][ESTADO_LINHA_MAX];
+    // Último arquivo terminado, para o aviso "Concluído" (ou de falha) na tela.
+    int      fim_n;                     // conta os fins; 0 = nenhum ainda
+    bool     fim_ok;
+    char     fim_nome[ESTADO_LINHA_MAX];
+    char     fim_detalhe[ESTADO_LINHA_MAX];   // ex.: "em /switch/" ou "(motivo; incompleto apagado)"
+    double   fim_em;                    // estado_relogio() do fim
 } Estado;
 
-void estado_inicio(const char *nome, const char *pasta, uint64_t total);
+void estado_inicio(const char *nome, const char *rotulo, const char *pasta, uint64_t total);
 void estado_progresso(uint64_t recebido);
 // Fim do arquivo atual (ou recusa antes de começar): guarda para a tela a linha
 // "<prefixo> <nome encurtado><resto>", ex.: "OK:", "jogo.nsp", " em /rhpack/instalar/".

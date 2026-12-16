@@ -1281,6 +1281,74 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   - o desenho da tela nova;
   - o que acontece com HOME ou sono.
 
+## RH Transfer — Etapa 3.5: tela gráfica com QR Code (16/12/2026)
+
+### E3.5-1 — Tela gráfica com SDL2, sem imagens
+- O `tela.c` foi reescrito como tela gráfica. Usa só SDL2, SDL2_ttf e a fonte do console, as mesmas bibliotecas da
+  tela de texto (notas 4.7), sem biblioteca nova de desenho (sem SDL2_gfx): cantos arredondados, barra,
+  ícones ✓/✗ e QR são retângulos e linhas desenhados no próprio código.
+- Disposição em 1280×720:
+  - cabeçalho com o estado do Wi-Fi e o IP;
+  - QR Code num quadro branco à esquerda (360 px);
+  - cartão "1. câmera / link, 2. código em 4 caixas, 3. destino";
+  - cartão do arquivo chegando, com barra, "X de Y (N%)", MB/s e tempo restante;
+  - coluna "Últimos" com os 4 últimos resultados;
+  - rodapé com o aviso "Concluído"/"Falhou" ou a tecla + Sair.
+- Os textos viram texturas guardadas de um quadro para o outro (até 64), para a tela gastar pouco
+  processador enquanto o servidor recebe.
+- `main.c` só preenche `TelaInfo`; a formatação (tamanho, MB/s, tempo) foi para o `tela.c`.
+- A reserva em texto (`consoleInit`) continua, sem QR, se a fonte do sistema não abrir.
+
+### E3.5-2 — QR Code: nayuki/QR-Code-generator (MIT)
+- `third_party/qrcodegen/qrcodegen.c/.h` foram copiados sem mudanças da pasta `c/` do
+  https://github.com/nayuki/QR-Code-generator (commit `9a217d4`). A licença, que fica no Readme do projeto, está
+  em `third_party/qrcodegen/LICENSE.txt` e em `rhpack/licencas/MIT-QR-Code-generator.txt`.
+- Correção **M**, versão 1–10 automática, máscara automática; zona quieta de 4 módulos; módulo em pixels
+  inteiros (cantos nítidos). O QR só é refeito quando muda o IP, a porta ou o código.
+- **O link do QR leva o código:** `http://IP:PORTA/?c=1234`.
+  - A página preenche e confere o código sozinha, depois tira o `?c=` da barra de endereço
+    (`history.replaceState`).
+  - O servidor não grava a query no log, então o código continua fora do log.
+  - Se o código mudar (5 erros), o QR muda junto.
+- O link mostrado em texto não leva o código (no PC, a pessoa digita o código).
+
+### E3.5-3 — "Destino atual"
+- O destino é escolhido no celular, não no console. A tela mostra o destino do arquivo que está
+  chegando, ou do último que chegou (`Estado.rotulo` + `pasta`). Antes do primeiro envio aparece
+  "escolha na página (Jogos, Homebrew ou Temas)".
+
+### E3.5-4 — Velocidade e tempo restante
+- Velocidade média desde o início do arquivo, sempre em **MB/s** (base 1024, vírgula decimal), na tela e
+  na página. Só aparece depois de 1 s.
+- Tempo restante = falta ÷ velocidade média, escrito como "falta 35 s", "falta 6 min 20 s" ou
+  "falta 1 h 05 min".
+
+### E3.5-5 — Aviso "Concluído"
+- **Tela:** a faixa verde no rodapé "✓ Concluído: nome em /pasta/" fica 6 s. Se o próximo arquivo já começar,
+  a faixa continua lá. Numa falha, a faixa é vermelha e diz o motivo. Nos "Últimos", a linha do arquivo
+  passa a começar com "Concluído:" em vez de "OK:".
+- **Página:** cada arquivo tem sua barra, que fica verde no fim, e a linha "✓ Concluído: gravado em
+  /pasta/nome · tamanho em tempo (MB/s)". O resumo final diz "Concluído. N de N arquivos enviados.".
+- Na tela, nomes compridos são cortados no meio ("começo...fim"), para a pasta continuar visível.
+- Correção de passagem: a linha de falha dizia "incompleto apagado" mesmo quando a exclusão falhava. Agora
+  diz "NÃO apagado" nesse caso, como o log.
+
+### E3.5-6 — Testes no PC
+- `testes/tela-pc.sh` (novo) compila o `tela.c` com `-DRHT_TESTE_PC`, usando SDL2 do Linux e a fonte DejaVu
+  no lugar da fonte do console.
+  - Desenha 10 situações em imagens: sem Wi-Fi, pronto, recebendo 500 MB, concluído, segundo arquivo
+    chegando, falha, ocioso, aviso de sair, código novo e sem servidor.
+  - Lê o QR das imagens com o OpenCV: os três links conferem e não há QR quando não há link.
+- `testes/servidor-pc.sh`: 41/41.
+- Chromium com tela de celular, abrindo `/?c=<código>`:
+  - o código é aceito sozinho e o `?c=` some da URL;
+  - dois `.nro` (293 KB e 38 MB, com o envio limitado a 8 MB/s) chegam idênticos;
+  - aparecem a barra, os MB/s, "falta N s" e "✓ Concluído: gravado em /switch/…".
+- Só o console mostra:
+  - a fonte do sistema (métricas diferentes da DejaVu);
+  - se o celular lê o QR na tela de verdade;
+  - quanto a tela pesa no processador durante um envio grande.
+
 ---
 
 ## Pendências

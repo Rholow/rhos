@@ -280,4 +280,4 @@ do nx-ovlloader, OFL e avisos do Horizon OC) e linha no `CREDITOS.txt`.
    nome perigoso, sem espaço, 409/substituir, conexão cortada no meio apagando o parcial), QR lido pelo
    OpenCV, página aberta num navegador.
 3. **Teste no console** (Rholow): lista em `docs/testes.md` quando houver `.nro`.
-4. **Tela gráfica** depois do teste da versão em texto.
+4. **Tela gráfica**: feita na etapa 3.5 (E3.5), com QR Code e aviso "Concluído".

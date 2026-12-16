@@ -1,4 +1,4 @@
-// RH Transfer — etapa 3.4: endereço, código, servidor da página e recebimento de arquivos.
+// RH Transfer — etapa 3.5: tela gráfica com QR Code, servidor da página e recebimento de arquivos.
 // Arquitetura completa em rhpack/docs/rhtransfer-notas.md.
 #include <stdio.h>
 #include <string.h>
@@ -10,25 +10,6 @@
 #include "registro.h"
 #include "servidor.h"
 #include "tela.h"
-
-// "12,3 MB" (vírgula decimal, como no Brasil).
-static void formatar_tamanho(u64 b, char *s, size_t tam)
-{
-    static const char *u[] = { "B", "KB", "MB", "GB", "TB" };
-    double v = (double)b;
-    int i = 0;
-    while (v >= 1024 && i < 4) {
-        v /= 1024;
-        i++;
-    }
-    if (i == 0)
-        snprintf(s, tam, "%llu B", (unsigned long long)b);
-    else
-        snprintf(s, tam, "%.1f %s", v, u[i]);
-    char *ponto = strchr(s, '.');
-    if (ponto)
-        *ponto = ',';
-}
 
 int main(int argc, char *argv[])
 {
@@ -59,16 +40,12 @@ int main(int argc, char *argv[])
 
     char ip[32] = "";
     char ip_antes[32] = "-";   // força registrar o estado na primeira volta
-    char endereco[96];
     char codigo[8];
-    char linha_codigo[32];
-    const char *titulo = RHT_NOME " v" APP_VERSION;
     u64 ultimo_teste = 0;
     bool tem_ip = false;
     bool saiu_pelo_app = false;
     u64 aviso_sair = 0;   // tick do primeiro + durante um envio (0 = sem aviso)
     Estado est;
-    char l_arquivo[ESTADO_LINHA_MAX + 48], l_progresso[96], l_titulo_lista[48];
 
     while (appletMainLoop()) {
         padUpdate(&pad);
@@ -104,58 +81,17 @@ int main(int argc, char *argv[])
 
         // O código pode mudar (5 erros seguidos); lê de novo a cada quadro.
         servidor_codigo(codigo);
-        snprintf(linha_codigo, sizeof linha_codigo, "Código: %s", codigo);
-        const char *linha2 = linha_codigo;
-        if (!servidor_ok) {
-            snprintf(endereco, sizeof endereco, "Servidor não iniciou (veja o log)");
-            linha2 = "";
-        } else if (tem_ip) {
-            snprintf(endereco, sizeof endereco, "Endereço: http://%s:%d", ip, servidor_porta());
-        } else {
-            snprintf(endereco, sizeof endereco, "Sem Wi-Fi conectado");
-        }
-
-        // Arquivo chegando agora e os últimos resultados (estado compartilhado com o servidor).
-        const char *progresso = "";
-        if (est.recebendo) {
-            char a[24], b[24], v[24];
-            formatar_tamanho(est.recebido, a, sizeof a);
-            formatar_tamanho(est.total, b, sizeof b);
-            int pct = est.total ? (int)(est.recebido * 100 / est.total) : 100;
-            snprintf(l_arquivo, sizeof l_arquivo, "Recebendo: %s para %s", est.nome, est.pasta);
-            if (est.segundos > 0.5) {
-                formatar_tamanho((u64)(est.recebido / est.segundos), v, sizeof v);
-                snprintf(l_progresso, sizeof l_progresso, "%s de %s (%d%%), %s/s", a, b, pct, v);
-            } else {
-                snprintf(l_progresso, sizeof l_progresso, "%s de %s (%d%%)", a, b, pct);
-            }
-            progresso = l_progresso;
-        } else {
-            snprintf(l_arquivo, sizeof l_arquivo, "Nenhum arquivo chegando agora.");
-        }
-        if (est.n_linhas)
-            snprintf(l_titulo_lista, sizeof l_titulo_lista, "Recebidos: %d   Falhas: %d", est.ok, est.falhas);
-        else
-            l_titulo_lista[0] = '\0';
-
-        const char *rodape = aviso_sair
-            ? "Envio em andamento: aperte + de novo para cancelar e sair"
-            : "Aperte + para sair";
-        const char *linhas[TELA_MAX_LINHAS];
-        int n = 0;
-        linhas[n++] = titulo;
-        linhas[n++] = "";
-        linhas[n++] = endereco;
-        linhas[n++] = linha2;
-        linhas[n++] = "";
-        linhas[n++] = l_arquivo;
-        linhas[n++] = progresso;
-        linhas[n++] = "";
-        linhas[n++] = l_titulo_lista;
-        for (int i = 0; i < ESTADO_LINHAS; i++)
-            linhas[n++] = i < est.n_linhas ? est.linhas[i] : "";
-        linhas[n++] = rodape;
-        tela_desenhar(linhas, n);
+        TelaInfo info = {
+            .servidor_ok = servidor_ok,
+            .tem_ip      = tem_ip,
+            .ip          = ip,
+            .porta       = servidor_porta(),
+            .codigo      = codigo,
+            .est         = &est,
+            .agora       = estado_relogio(),
+            .aviso_sair  = aviso_sair != 0,
+        };
+        tela_desenhar(&info);
 
         if (tela_pediu_sair()) {
             registro("saída: pedido do sistema");

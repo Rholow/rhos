@@ -492,7 +492,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     tamanho_texto(total, tam_txt, sizeof tam_txt);
     registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s", p.nome, p.d->pasta, tam_txt,
              (unsigned long long)total, ip_txt, p.existe == 1 ? ", substituindo" : "");
-    estado_inicio(p.nome, p.d->pasta, total);
+    estado_inicio(p.nome, p.d->rotulo, p.d->pasta, total);
     double t0 = estado_relogio();
 
     // Recebe em blocos: enche o buffer de 1 MiB e grava; o arquivo nunca fica inteiro na memória.
@@ -558,7 +558,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         registro("envio: erro \"%s\": %s, depois de %s de %s em %s; incompleto %s",
                  p.nome, falha, rec_txt, tam_txt, seg_txt,
                  apagou ? "apagado" : "NÃO apagado");
-        snprintf(resto, sizeof resto, " (%s; incompleto apagado)", falha);
+        snprintf(resto, sizeof resto, " (%s; incompleto %s)", falha, apagou ? "apagado" : "NÃO apagado");
         estado_fim(false, "Falhou:", p.nome, resto);
         snprintf(motivo, sizeof motivo, "Falhou: %s. O arquivo incompleto foi apagado.", falha);
         responder_erro(s, 500, motivo);   // só chega se a conexão ainda estiver aberta
@@ -574,7 +574,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     registro("envio: fim \"%s\" em %s: %s em %s%s%s", p.nome, p.d->pasta, tam_txt, seg_txt,
              vel_txt, p.existe == 1 ? ", substituiu o anterior" : "");
     snprintf(resto, sizeof resto, " em %s", p.d->pasta);
-    estado_fim(true, "OK:", p.nome, resto);
+    estado_fim(true, "Concluído:", p.nome, resto);
 
     char nome[600], json[800];
     json_texto(nome, sizeof nome, p.nome);
