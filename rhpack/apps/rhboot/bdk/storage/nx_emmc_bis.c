@@ -57,10 +57,16 @@ static emmc_part_t *system_part = NULL;
 static u32 *cache_lookup_tbl = (u32 *)NX_BIS_LOOKUP_ADDR;
 static bis_cache_t *bis_cache = (bis_cache_t *)NX_BIS_CACHE_ADDR;
 
+// RH Boot (2.6): leitura da emuNAND em arquivo (rhboot_fw.c), só leitura. NULL = original.
+int (*nx_emmc_bis_rh_read)(u32 sector, u32 count, void *buff) = NULL;
+
 static int nx_emmc_bis_write_block(u32 sector, u32 count, void *buff, bool flush)
 {
 	if (!system_part)
 		return 3; // Not ready.
+
+	if (nx_emmc_bis_rh_read) // RH Boot (2.6): nunca grava pela leitura alternativa.
+		return 1;
 
 	int res;
 	u8   tweak[SE_KEY_128_SIZE] __attribute__((aligned(4)));
@@ -155,7 +161,9 @@ static int nx_emmc_bis_read_block_normal(u32 sector, u32 count, void *buff)
 	u32  sector_in_cluster = sector % BIS_CLUSTER_SECTORS;
 
 	// If not reading from cache, do a regular read and decrypt.
-	if (!emu_offset)
+	if (nx_emmc_bis_rh_read) // RH Boot (2.6)
+		res = nx_emmc_bis_rh_read(system_part->lba_start + sector, count, bis_cache->dma_buff);
+	else if (!emu_offset)
 		res = emmc_part_read(system_part, sector, count, bis_cache->dma_buff);
 	else
 		res = sdmmc_storage_read(&sd_storage, emu_offset + system_part->lba_start + sector, count, bis_cache->dma_buff);
@@ -212,7 +220,9 @@ static int nx_emmc_bis_read_block_cached(u32 sector, u32 count, void *buff)
 	cache_lookup_tbl[cluster] = bis_cache->top_idx;
 
 	// Read the whole cluster the sector resides in.
-	if (!emu_offset)
+	if (nx_emmc_bis_rh_read) // RH Boot (2.6)
+		res = nx_emmc_bis_rh_read(system_part->lba_start + cluster_sector, BIS_CLUSTER_SECTORS, bis_cache->dma_buff);
+	else if (!emu_offset)
 		res = emmc_part_read(system_part, cluster_sector, BIS_CLUSTER_SECTORS, bis_cache->dma_buff);
 	else
 		res = sdmmc_storage_read(&sd_storage, emu_offset + system_part->lba_start + cluster_sector, BIS_CLUSTER_SECTORS, bis_cache->dma_buff);

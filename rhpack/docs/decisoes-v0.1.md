@@ -759,15 +759,176 @@ sem kip. Nada disso mudou.
   `CUST_REV`/`KIP_VERSION` e offsets em `rhboot_uv.c`), os nomes das chaves e o `crc32` em
   `config.h`/`config.cpp`/`crc32.cpp` e a regra do `GetKipData()` em `kip.cpp`.
 
+## Etapa 2.6 — Avançado > Atualizar firmware da emuNAND (16/12/2026)
+
+O RH Boot **só copia** o firmware da NAND original para o microSD; quem instala na emuNAND é o
+RH Launcher (estilo Daybreak). Nada de firmware é baixado, nem fica no repositório ou no zip: a
+cópia sai do próprio console e vai para `sdmc:/rhpack/firmware-emunand/`.
+
+### E2.6-1 — Fluxo (`rhboot_fw.c` `rh_fw_copiar()`)
+1. Lê o `emummc.ini`: precisa de emuNAND **em arquivos** (`emummc/…/eMMC/00`); emuNAND em
+   partição é recusada (o RH Boot só cria em arquivos, E2.3).
+2. Lê o package1 do BOOT0 da NAND original e confere com `pkg1_identify()` e o fuse de keygen
+   (`fuse_read_odm_keygen_rev()` ≤ `HOS_MKEY_VER_MAX`+1). Desconhecido → **para sem copiar**:
+   "O firmware da NAND original (package1 de AAAAMMDD) é mais novo do que o RH Boot conhece
+   (hekate 6.5.6, até o 23.x). Nada foi copiado. Espere uma versão nova do RH Pack."
+3. Gera as chaves BIS **só na RAM** (`hos_bis_keygen()`, keyslots do SE) com o console de texto
+   do hekate mudo (`gfx_con.mute`), para as chaves não irem para a tela/log. Deriva a chave do
+   cabeçalho dos NCAs (keyslots 8/9).
+4. Monta a SYSTEM da NAND original (`bis:`) com **proteção contra escrita** (o `diskio` do Nyx
+   devolve `RES_WRPRT` e `nx_emmc_bis_write_block()` também recusa com o gancho ligado) e lê a
+   versão; depois monta a SYSTEM da emuNAND do mesmo jeito e lê a versão dela.
+5. Compara (E2.6-3), lista e confere os NCAs de `Contents/registered`, confere o espaço livre,
+   copia para `rhpack/firmware-emunand.tmp/` (passo 1 de 2), desmonta, **apaga as chaves**
+   (keyslots 0..10), confere cada arquivo por SHA-256 (passo 2 de 2), renomeia para
+   `rhpack/firmware-emunand/` e grava `rhpack/firmware-emunand.ini`.
+6. Tela final: **"Firmware copiado. Abra o RH Launcher para instalar."** com a versão copiada e a
+   da emuNAND, e "Iniciando a emuNAND em 3 s..." + botão "Iniciar agora". **Padrão razoável:**
+   a contagem de 3 s existe porque, depois que o Horizon começa, a mensagem não aparece mais.
+   Inicia a entrada `[emuNAND]` do `hekate_ipl.ini` (com o `hoc.kip`).
+- Em qualquer saída (erro, recusa, cancelamento): desmonta, apaga a pasta `.tmp`, apaga as chaves
+  e fecha a eMMC. Nunca grava na NAND original nem na emuNAND.
+- Antes de começar (`gui_rhboot.c` `_fw_pode()`): emuNAND criada, entrada `[emuNAND]` e
+  `hoc.kip` presentes, bateria ≥ 20% ou carregador ligado (mesma regra do Criar emuNAND).
+- **Cancelar:** segurar VOL+ e VOL- juntos durante a cópia ou a conferência (a pasta `.tmp` é
+  apagada).
+
+### E2.6-2 — Chaves e cabeçalho dos NCAs
+- **Gancho no hekate** (`nyx/nyx_gui/hos/hos.c` / `.h`): `hos_rh_nca_header_keys(ks_crypt,
+  ks_tweak)`, logo antes de `hos_dump_cal0()`. Acha a master key 0 pela corrente `mkey_vectors`
+  (igual ao `hos_bis_keygen()`), faz `kek = unwrap(mkey0, aes_kek_generation_source)`,
+  `unwrap(header_kek_source)`, `unwrap(aes_key_generation_source)` e decifra os 32 bytes do
+  `header_key_source`. Fontes conferidas no TegraExplorer (`key_sources.inl`) e no Atmosphère
+  (`fssrv_nca_crypto_configuration.cpp`):
+  `header_kek_source = 1F12913A4ACBF00D4CDE3AF6D523882A`,
+  `header_key_source = 5A3ED84FDEC0D82631F7E25D197BF5D0 1C9B7BFAF628183D71F64D73F150B9D2`.
+- Cabeçalho do NCA = AES-XTS, setor 0x200, tweak "Nintendo" (número do setor big-endian). Usa
+  `se_aes_crypt_xts_sec_nx()` (XTS padrão, o mesmo do BIS). **Não** usa `se_aes_crypt_xts()`
+  do bdk: ele multiplica o tweak em big-endian (não é XTS padrão; o hekate nem o usa).
+- Confere a magia `NCA3` em 0x200; tipo de conteúdo em 0x205 (1 = Meta).
+- Keyslots apagados no fim: **0..10** (BIS 0–5, master key 7, cabeçalho 8/9 e os de trabalho).
+  Os 11..15 (do hardware/TSEC) ficam como o hekate deixa.
+
+### E2.6-3 — Versões e recusas
+- **Como lê a versão** (o mesmo método do `FirmwareDump.te` do TegraExplorer): no save do ncm
+  `bis:/save/8000000000000120`, procura o id do título `0100000000000809` (SystemVersion) em
+  bytes (`09 08 00 00 00 00 00 01`), versão = u32 LE em +8, tipo em +12 tem de ser 2
+  (SystemData). Fica com o **maior** valor achado. Formato: `maior<<26 | menor<<20 | patch<<16`.
+- **Limite (anotado):** se o save tiver uma entrada velha com versão maior (por exemplo, NAND
+  original que já levou downgrade), a versão lida sai maior que a real. É o mesmo limite do
+  TegraExplorer; não acontece num console que só atualizou.
+- emuNAND **mais nova** que a NAND original → recusa (downgrade), explicando "Atualize a NAND
+  original primeiro (online, sem CFW)". Mesma versão → "Nada a copiar". Só copia quando a NAND
+  original é mais nova (o patch conta: 20.1.2 > 20.1.1).
+- Firmware desconhecido (E2.6-1, passo 2) → para antes de gerar qualquer chave de NCA e antes de
+  apagar qualquer coisa.
+
+### E2.6-4 — O que é copiado e como
+- Todos os NCAs de `SYSTEM:/Contents/registered` (a pasta inteira do firmware, como o "Dump
+  Firmware" do TegraExplorer). NCA guardado como pasta (bit de arquivo, partes `00`, `01`, …) é
+  juntado num arquivo só. Arquivos que não são `.nca` são ignorados.
+- **Nomes no estilo Daybreak** (conferido em `sysupdater_service.cpp` do Atmosphère): pasta
+  plana, meta = `<id>.cnmt.nca`, o resto = `<id>.nca`. Precisa de pelo menos 1 meta, senão para.
+- **Conferência:** o id do NCA é o começo do SHA-256 do arquivo inteiro; cada cópia é relida do
+  microSD e o SHA-256 tem de bater com o nome. Tamanho também é conferido.
+- **Pasta temporária:** copia em `rhpack/firmware-emunand.tmp/` e só no fim renomeia. **Padrão
+  razoável (anotado):** a pasta antiga `rhpack/firmware-emunand/` e o `.ini` antigo são apagados
+  antes de copiar (assim o espaço conta para a cópia nova); se a cópia falhar ou for cancelada,
+  a cópia antiga se perde — ela sempre pode ser refeita da NAND original.
+- **Espaço:** livres + pasta antiga + `.tmp` antiga ≥ tamanho do firmware + 32 MB de folga.
+  Senão: "Falta espaço no microSD: o firmware precisa de X, livres Y. Nada foi copiado."
+- `rhpack/firmware-emunand.ini` (para o RH Launcher):
+  ```
+  # Firmware copiado da NAND original pelo RH Boot. O RH Launcher instala na emuNAND.
+  [firmware]
+  versao=20.1.0
+  versao_num=1343225856
+  emunand_antes=19.0.1
+  pkg1=20250206
+  pasta=rhpack/firmware-emunand
+  arquivos=…
+  cnmt=…
+  bytes=…
+  ```
+  `versao_num` em decimal no formato da E2.6-3. O RH Launcher deve recusar instalar se a pasta não
+  existir, se o `.ini` faltar ou se a emuNAND já estiver em `versao`.
+
+### E2.6-5 — Leitura da emuNAND e gancho no BIS
+- A emuNAND em arquivos é lida direto do microSD: `<caminho>/eMMC/00` tem a GPP (GPT no setor 1);
+  a tabela de clusters do FatFS (`f_lseek(CREATE_LINKMAP)`) dá o setor de cada pedaço e
+  `sdmmc_storage_read(&sd_storage, …)` lê em bruto. Funciona com o arquivo fragmentado. Só
+  leitura.
+- **Gancho no bdk** (`bdk/storage/nx_emmc_bis.c` / `.h`, linhas `// RH Boot (2.6)`): ponteiro
+  `nx_emmc_bis_rh_read` (NULL = comportamento original). Ligado, as leituras do BIS (`normal` e
+  `cached`) vão para ele em vez da eMMC, e `nx_emmc_bis_write_block()` recusa qualquer escrita.
+  Assim o mesmo código de chaves/BIS do hekate lê a SYSTEM da emuNAND.
+
+### E2.6-6 — Modo automático (pedido do RH Updater)
+- **Arquivo:** `sdmc:/rhpack/pedido-firmware.ini`. **Formato:**
+  ```
+  # Pedido de cópia do firmware para a emuNAND (criado pelo RH Updater)
+  [pedido]
+  acao=copiar-firmware
+  origem=rh-updater
+  ```
+  Só `[pedido]` com `acao=copiar-firmware` é obrigatório; outras chaves (`origem`, etc.) e
+  comentários `#` são aceitos e ignorados. O RH Updater deve gravá-lo e reiniciar o console.
+- **Bootloader** (`bootloader/main.c`, depois de `skip_list:`, linhas `// RH Boot (2.6)`): no boot
+  normal, se o arquivo existe, ignora o autoboot e abre o menu (Nyx). Boot vindo de uma entrada
+  escolhida no menu (`BOOT_CFG_FROM_LAUNCH`) ou de autoboot forçado não é afetado.
+- **Nyx:** ao abrir o RH Boot, lê o pedido e **apaga o arquivo antes de copiar** (válido ou não),
+  para que um travamento no meio não vire um laço de reinícios. Válido → abre direto "Atualizando
+  o firmware (pedido do RH Updater)", copia sem nenhum toque e, no fim, mostra a mesma tela de
+  sucesso e inicia a emuNAND sozinho depois de 3 s. Inválido → aviso "não é um pedido de cópia…
+  Foi apagado." e fica no menu.
+- Erro ou recusa no modo automático → mostra o motivo + "O pedido do RH Updater foi apagado." e
+  fica no menu (não inicia nada sozinho).
+- Se houver uma pergunta do Undervolt pendente (E2.5-5), ela vem primeiro; a cópia automática
+  começa depois da resposta e do OK.
+
+### E2.6-7 — Conferido no PC
+- **Lógica** (`rhboot_fw.c` real + `ff.c`, `diskio.c` do Nyx, `nx_emmc_bis.c` com o gancho e o
+  `ini.c` do bdk, compilados em 32 bits no PC; SE simulado em software; **só chaves de teste
+  falsas**, nenhuma chave de console): imagens geradas com NCAs cifrados em XTS padrão, saves do
+  ncm, SYSTEM FAT32 cifrada como BIS, GPT, BOOT0 e um microSD com o `00` da emuNAND em 13 pedaços.
+  - Sucesso (NAND 20.1.0, emu 19.0.1): pasta igual à esperada byte a byte, NCA em partes juntado,
+    `.cnmt.nca` certo, arquivo não-NCA ignorado, pasta antiga substituída, `.ini` certo, keyslots
+    0..10 zerados, **0 escritas na NAND** (SHA-256 da imagem igual antes e depois).
+  - Recusas: emu 21.0.0 e 20.1.1 > 20.1.0 (downgrade); mesma versão; package1 20270101;
+    keygen 24 (23 passa); emuNAND em partição; pouco espaço ("precisa de 36 MB, livres 25 MB").
+  - Erros: NCA corrompido (SHA-256 não confere, `.tmp` apagada); chave de cabeçalho errada;
+    cancelamento a 50%. Em todos: NAND intacta e keyslots zerados.
+  - Pedido: sem arquivo, válido, com comentário e espaços, `acao=outra`, lixo.
+- **Tela** (simulador com o LVGL do hekate e o `gui_rhboot.c`): Avançado com 3 itens, confirmação,
+  barra nos 2 passos, tela final com contagem e início da entrada `[emuNAND]`; telas de recusa;
+  pedido automático sem toque; pedido + pergunta do Undervolt; pedido inválido.
+- Build: `build.py` rc=0, sem avisos nos arquivos novos ou mudados.
+- **Não testado no console:** a derivação das chaves reais (BIS e cabeçalho), o layout real do
+  save do ncm, o tempo da cópia com um firmware de verdade (~300–600 MB), o Erista (TSEC) e o
+  gancho do bootloader.
+
+### E2.6-8 — Para reaplicar num hekate novo
+- Arquivos novos: `nyx/nyx_gui/frontend/rhboot_fw.c` / `.h`. `nyx/Makefile` (`rhboot_fw` no
+  `OBJS`). Mudanças em `gui_rhboot.c` (Avançado, telas do firmware, pedido no fim do
+  `rhboot_create_screen()`).
+- Ganchos em arquivos do hekate: `hos.c`/`hos.h` (`hos_rh_nca_header_keys`),
+  `bdk/storage/nx_emmc_bis.c`/`.h` (`nx_emmc_bis_rh_read`), `bootloader/main.c` (pedido).
+- hekate novo: conferir `hos_bis_keygen()`, `mkey_vectors`, `gen_kekseed`/`gen_keyseed`,
+  `HOS_MKEY_VER_MAX`, a tabela do `pkg1_identify()` (o texto "até o 23.x" em `rhboot_fw.c`
+  acompanha a última entrada), `se_aes_crypt_xts_sec_nx()` e a leitura do BIS.
+
 ## Pendências
 - Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
 - Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
   Joy-Con, como pedido).
-- Plano: "Criar emuNAND" foi feito na 2.3, o "Usar padrão" na 2.4 e o Undervolt na 2.5. Falta do
-  pedido do Rholow: Atualizar firmware da emuNAND.
+- Plano: "Criar emuNAND" foi feito na 2.3, o "Usar padrão" na 2.4, o Undervolt na 2.5 e o
+  Atualizar firmware da emuNAND na 2.6. A instalação do firmware copiado fica para o RH Launcher
+  (lendo `rhpack/firmware-emunand.ini`, E2.6-4) e o pedido automático para o RH Updater (E2.6-6).
+- Atualizar firmware não foi testado num console de verdade (só no PC, com chaves falsas).
 - Undervolt não foi testado num console de verdade (só no simulador).
 - `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt` e `sd-overlay/LEIA-ME.txt` ainda não citam o
-  Avançado > Undervolt nem o `rhpack/undervolt/hoc.kip.bak` (texto a mostrar antes de mudar).
+  Avançado > Undervolt, o `rhpack/undervolt/hoc.kip.bak` nem o Atualizar firmware (texto a
+  mostrar antes de mudar).
 - "Usar padrão" (contagem, VOL- e orientação do texto) não foi testado num console de verdade.
 - Criar emuNAND não foi testado num console de verdade (só no simulador); o tempo real da cópia
   e o comportamento com microSD exFAT ainda precisam ser vistos no console.

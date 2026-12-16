@@ -31,6 +31,7 @@
 #include "fe_emmc_tools.h"
 #include "rhboot_tema.h"
 #include "rhboot_uv.h"
+#include "rhboot_fw.h"
 #include "../config.h"
 
 extern char *emmcsn_path_impl(char *path, char *sub_dir, char *filename, sdmmc_storage_t *storage);
@@ -55,7 +56,7 @@ extern lv_font_t rhboot_pt_30;
 
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1 };
 enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
-       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA };
+       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM };
 
 // Direções do direcional/analógico, juntas com os botões (bits 0..23).
 #define DIR_ESQ   BIT(24)
@@ -103,7 +104,7 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *lbl_passo;
 	// Avançado e Undervolt.
 	int  av_sel;
-	lv_obj_t *av_item[2];
+	lv_obj_t *av_item[3];
 	rh_uv_estado_t uv;    // rhpack/undervolt.ini
 	int  uv_atual;        // nível no hoc.kip (0..5, -1 = fora da tabela)
 	int  uv_sel;
@@ -112,6 +113,15 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *uv_msg;
 	int  perg_sel;        // 0 = Sim, 1 = Não
 	lv_obj_t *perg_btn[2];
+	// Atualizar firmware da emuNAND (2.6).
+	bool fw_auto;          // pedido do RH Updater (rhpack/pedido-firmware.ini)
+	bool fw_auto_pendente; // pedido esperando a pergunta do undervolt
+	int  fw_etapa;
+	int  fw_pct;
+	int  fw_conta;         // segundos até iniciar a emuNAND
+	lv_obj_t *fw_lbl_conta;
+	lv_task_t *fw_task;
+	rh_fw_info_t fw_info;
 } rhboot_ctx_t;
 
 static rhboot_ctx_t rh;
@@ -448,6 +458,11 @@ static void _atualizar_selecao()
 
 static void _fechar_popup()
 {
+	if (rh.fw_task) // contagem do "Firmware copiado" (2.6)
+	{
+		lv_task_del(rh.fw_task);
+		rh.fw_task = NULL;
+	}
 	if (rh.popup)
 	{
 		lv_obj_del(rh.popup);
@@ -475,9 +490,17 @@ static lv_obj_t *_criar_popup(lv_coord_t w, lv_coord_t h, lv_obj_t **painel)
 
 /* ------------------------------------------------------------- avisos */
 
+static void _fw_auto();
+
 static lv_res_t _aviso_ok(lv_obj_t *btn)
 {
 	_fechar_popup();
+	// Pedido do RH Updater que esperou a pergunta do undervolt (2.6).
+	if (rh.fw_auto_pendente)
+	{
+		rh.fw_auto_pendente = false;
+		_fw_auto();
+	}
 	return LV_RES_INV;
 }
 
@@ -734,13 +757,13 @@ static void _caixa_backup(bool marcada)
 
 /* Janela de progresso. As etiquetas do Nyx (label_info/log/finish, em inglês) ficam
    escondidas; a barra e a porcentagem são as que o código do Nyx atualiza. */
-static void _janela_trabalho()
+static void _janela_trabalho(const char *titulo, const char *nota)
 {
 	lv_obj_t *painel;
 	_criar_popup(1040, 400, &painel);
 	rh.tela = TELA_TRABALHO;
 
-	lv_obj_t *l = _label(painel, &st_titulo, "Criando a emuNAND");
+	lv_obj_t *l = _label(painel, &st_titulo, titulo);
 	lv_obj_set_pos(l, 60, 40);
 
 	rh.lbl_passo = _label(painel, &st_botao_txt, "");
@@ -773,9 +796,7 @@ static void _janela_trabalho()
 	l = _label(painel, &st_atencao,
 		SYMBOL_WARNING"  Não desligue o console nem tire o microSD até terminar.");
 	lv_obj_set_pos(l, 60, 250);
-	l = _label(painel, &st_sub,
-		"Pode levar de 20 a 40 minutos. Deixe o console no carregador.\n"
-		"Para cancelar, segure VOL+ e VOL- juntos.");
+	l = _label(painel, &st_sub, nota);
 	lv_obj_set_pos(l, 60, 296);
 
 	rh_gui.label_info = lv_label_create(painel, NULL);
@@ -1000,7 +1021,9 @@ static void _comecar_criar()
 		return;
 	}
 
-	_janela_trabalho();
+	_janela_trabalho("Criando a emuNAND",
+		"Pode levar de 20 a 40 minutos. Deixe o console no carregador.\n"
+		"Para cancelar, segure VOL+ e VOL- juntos.");
 	// Roda fora da leitura do toque/Joy-Con, como o Nyx faz com tarefas longas.
 	lv_task_t *t = lv_task_create(_trabalho, LV_TASK_ONESHOT, LV_TASK_PRIO_MID, NULL);
 	lv_task_once(t);
@@ -1254,9 +1277,17 @@ static lv_res_t _undervolt_acao(lv_obj_t *btn)
 	return LV_RES_INV;
 }
 
+static void _firmware();
+
+static lv_res_t _firmware_acao(lv_obj_t *btn)
+{
+	_firmware();
+	return LV_RES_INV;
+}
+
 static void _avancado_selecao()
 {
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < 3; i++)
 		lv_btn_set_style(rh.av_item[i], LV_BTN_STYLE_REL, i == rh.av_sel ? &st_item_sel : &st_item);
 }
 
@@ -1280,7 +1311,7 @@ static lv_obj_t *_item_avancado(lv_obj_t *painel, lv_coord_t y, const char *titu
 static void _avancado()
 {
 	lv_obj_t *painel;
-	_criar_popup(560, 500, &painel);
+	_criar_popup(560, 616, &painel);
 	rh.tela = TELA_AVANCADO;
 
 	lv_obj_t *l = _label(painel, &st_titulo, "Avançado");
@@ -1290,18 +1321,20 @@ static void _avancado()
 		_nyx_original);
 	rh.av_item[1] = _item_avancado(painel, 206, "Undervolt", "Só na emuNAND, um nível por vez",
 		_undervolt_acao);
+	rh.av_item[2] = _item_avancado(painel, 322, "Atualizar firmware da emuNAND",
+		"Copia da NAND original para o microSD", _firmware_acao);
 	_avancado_selecao();
 
 	lv_obj_t *b = lv_btn_create(painel, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(b, 180, 56);
-	lv_obj_set_pos(b, 340, 336);
+	lv_obj_set_pos(b, 340, 452);
 	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _avancado_voltar);
 	_label(b, &st_botao_txt, "Voltar");
 
-	lv_coord_t x = _chip(painel, 40, 436, "A", "Abrir");
-	_chip(painel, x, 436, "B", "Voltar");
+	lv_coord_t x = _chip(painel, 40, 552, "A", "Abrir");
+	_chip(painel, x, 552, "B", "Voltar");
 }
 
 static lv_res_t _avancado_acao(lv_obj_t *btn)
@@ -1762,6 +1795,258 @@ static void _uv_pergunta()
 	_chip(painel, x, 360, "A", "Responder");
 }
 
+/* --------------------------------- Atualizar firmware da emuNAND (2.6) */
+
+// Antes de copiar: tudo o que a emuNAND precisa para ligar depois. false = erro escrito.
+static bool _fw_pode(char *erro)
+{
+	if (!rh.tem_emummc)
+	{
+		strcpy(erro, "Não achei a emuNAND. Crie a emuNAND primeiro.");
+		return false;
+	}
+	if (!rh.ini_ok || !rh.idx_emu)
+	{
+		strcpy(erro, "A entrada [emuNAND] não está no hekate_ipl.ini.\nUse Avançado > Nyx original.");
+		return false;
+	}
+	bool kip = !sd_mount() && !f_stat(ARQ_HOC_KIP, NULL);
+	sd_unmount();
+	if (!kip)
+	{
+		strcpy(erro, "Falta o atmosphere/kips/hoc.kip (Horizon OC).\nCopie o RH Pack para o microSD de novo.");
+		return false;
+	}
+
+	bool carregando;
+	u32 bateria = _bateria(&carregando);
+	if (bateria < BATERIA_MIN && !carregando)
+	{
+		s_printf(erro, "A bateria está em %d%%. Ligue o carregador\nou carregue até %d%% antes de copiar o firmware.",
+			bateria, BATERIA_MIN);
+		return false;
+	}
+
+	return true;
+}
+
+static void _fw_iniciar_emu()
+{
+	if (rh.fw_task)
+	{
+		lv_task_del(rh.fw_task);
+		rh.fw_task = NULL;
+	}
+	nyx_launch_entry(rh.idx_emu); // Não volta: o bootloader inicia a emuNAND.
+}
+
+static void _fw_contagem(void *param)
+{
+	if (rh.fw_conta <= 1)
+	{
+		_fw_iniciar_emu();
+		return;
+	}
+	rh.fw_conta--;
+	char txt[64];
+	s_printf(txt, "Iniciando a emuNAND em %d s...", rh.fw_conta);
+	lv_label_set_text(rh.fw_lbl_conta, rh_pt(txt));
+}
+
+static lv_res_t _fw_iniciar_acao(lv_obj_t *btn)
+{
+	_fw_iniciar_emu();
+	return LV_RES_INV;
+}
+
+// Fim com sucesso: a frase pedida, a versão e a contagem para ligar a emuNAND.
+static void _fw_fim_ok()
+{
+	rh_gui.label_log = NULL;
+	rh.primeira_leitura = true;
+
+	lv_obj_t *painel;
+	_criar_popup(900, 460, &painel);
+	rh.tela = TELA_FW_FIM;
+
+	lv_obj_t *l = _label(painel, &st_titulo, "Firmware copiado");
+	lv_obj_align(l, NULL, LV_ALIGN_IN_TOP_MID, 0, 36);
+
+	char txt[400], v[16], ve[16], n[12];
+	rh_fw_versao_txt(v, rh.fw_info.versao_nand);
+	rh_fw_versao_txt(ve, rh.fw_info.versao_emu);
+	s_printf(n, "%d", rh.fw_info.arquivos);
+	s_printf(txt, "Firmware copiado. Abra o RH Launcher para instalar.\n\n"
+		"Firmware %s da NAND original (a emuNAND está no %s),\n"
+		"%s arquivos em %s.", v, ve, n, RH_FW_PASTA);
+	l = _label(painel, &st_sub, txt);
+	lv_label_set_align(l, LV_LABEL_ALIGN_CENTER);
+	lv_obj_align(l, NULL, LV_ALIGN_IN_TOP_MID, 0, 100);
+
+	rh.fw_conta = ESPERA_PADRAO;
+	s_printf(txt, "Iniciando a emuNAND em %d s...", rh.fw_conta);
+	rh.fw_lbl_conta = _label(painel, &st_uso, txt);
+	lv_obj_align(rh.fw_lbl_conta, NULL, LV_ALIGN_IN_TOP_MID, 0, 270);
+
+	lv_obj_t *b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_item_sel);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_obj_set_size(b, 320, 60);
+	lv_obj_align(b, NULL, LV_ALIGN_IN_BOTTOM_MID, 0, -40);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _fw_iniciar_acao);
+	_label(b, &st_botao_txt, "Iniciar agora");
+
+	rh.fw_task = lv_task_create(_fw_contagem, 1000, LV_TASK_PRIO_MID, NULL);
+}
+
+static bool _fw_progresso(int etapa, u64 feito, u64 total)
+{
+	if (etapa != rh.fw_etapa)
+	{
+		rh.fw_etapa = etapa;
+		rh.fw_pct = -1;
+		_passo(etapa ? "Passo 2 de 2: conferindo a cópia" : "Passo 1 de 2: copiando o firmware");
+		if (etapa)
+			lv_bar_set_style(rh_gui.bar, LV_BAR_STYLE_INDIC, &st_barra_verifica);
+	}
+
+	// Em blocos de 64 KiB, para a conta caber em 32 bits.
+	u32 f = feito >> 16, t = (total >> 16) + 1;
+	int pct = MIN(f * 100 / t, 100);
+	if (pct != rh.fw_pct)
+	{
+		char txt[24];
+		rh.fw_pct = pct;
+		lv_bar_set_value(rh_gui.bar, pct);
+		s_printf(txt, " "SYMBOL_DOT" %d%%", pct);
+		lv_label_set_text(rh_gui.label_pct, txt);
+		manual_system_maintenance(true);
+	}
+
+	// Cancelar: VOL+ e VOL- juntos, como nas cópias do Nyx.
+	return btn_read_vol() == (BTN_VOL_UP | BTN_VOL_DOWN);
+}
+
+static void _fw_trabalho(void *param)
+{
+	char erro[400], txt[600];
+	manual_system_maintenance(true);
+
+	if (sd_mount())
+	{
+		_fim_trabalho("Firmware não copiado", "Não consegui ler o microSD. Nada foi feito.");
+		return;
+	}
+
+	_passo("Gerando as chaves e conferindo as versões");
+	rh.fw_etapa = -1;
+	int r = rh_fw_copiar(&rh.fw_info, _fw_progresso, erro);
+	sd_unmount();
+
+	if (!r)
+	{
+		_fw_fim_ok();
+		return;
+	}
+
+	s_printf(txt, "%s%s", erro, rh.fw_auto ? "\n\nO pedido do RH Updater foi apagado." : "");
+	_fim_trabalho("Firmware não copiado", txt);
+}
+
+static void _fw_comecar(bool automatico)
+{
+	char erro[256], txt[320];
+	rh.fw_auto = automatico;
+
+	if (!_fw_pode(erro))
+	{
+		s_printf(txt, "%s%s", erro, automatico ? "\n\nO pedido do RH Updater foi apagado." : "");
+		_aviso_tam("Firmware não copiado", txt, 900, 360);
+		return;
+	}
+
+	_janela_trabalho(automatico ? "Atualizando o firmware (pedido do RH Updater)" : "Copiando o firmware",
+		"Só lê a NAND original. Leva alguns minutos; deixe o console no carregador.\n"
+		"Para cancelar, segure VOL+ e VOL- juntos.");
+	lv_task_t *t = lv_task_create(_fw_trabalho, LV_TASK_ONESHOT, LV_TASK_PRIO_MID, NULL);
+	lv_task_once(t);
+}
+
+static lv_res_t _fw_copiar_acao(lv_obj_t *btn)
+{
+	_fw_comecar(false);
+	return LV_RES_INV;
+}
+
+static lv_res_t _fw_voltar_acao(lv_obj_t *btn)
+{
+	_avancado();
+	return LV_RES_INV;
+}
+
+// Avançado > Atualizar firmware da emuNAND: explica e confirma.
+static void _firmware()
+{
+	char erro[256];
+	if (!_fw_pode(erro))
+	{
+		_aviso_tam("Atualizar firmware", erro, 900, 340);
+		return;
+	}
+
+	lv_obj_t *painel;
+	_criar_popup(940, 520, &painel);
+	rh.tela = TELA_FW;
+
+	lv_obj_t *l = _label(painel, &st_titulo, "Atualizar firmware da emuNAND");
+	lv_obj_set_pos(l, 60, 40);
+
+	l = _label(painel, &st_sub,
+		"Copia o firmware da NAND original para o microSD, em rhpack/firmware-emunand.\n"
+		"A NAND original só é lida: nada é gravado nela.\n"
+		"As chaves do console ficam só na memória e são apagadas no fim.\n\n"
+		"Depois a emuNAND liga sozinha. Abra o RH Launcher para instalar.\n"
+		"Se a emuNAND for mais nova que a NAND original, nada é copiado.");
+	lv_obj_set_pos(l, 60, 110);
+
+	lv_obj_t *b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_item_sel);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_obj_set_size(b, 360, 60);
+	lv_obj_set_pos(b, 60, 360);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _fw_copiar_acao);
+	_label(b, &st_botao_txt, "Copiar e iniciar");
+
+	b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(b, 200, 60);
+	lv_obj_set_pos(b, 940 - 60 - 200, 360);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _fw_voltar_acao);
+	_label(b, &st_botao_txt, "Voltar");
+
+	lv_coord_t x = _chip(painel, 60, 450, "A", "Copiar e iniciar");
+	_chip(painel, x, 450, "B", "Voltar");
+}
+
+// Modo automático: rhpack/pedido-firmware.ini do RH Updater. O pedido é apagado antes de
+// começar (um travamento no meio não vira um ciclo de boots) e a cópia roda sem o menu.
+static void _fw_auto()
+{
+	char erro[256];
+	if (sd_mount())
+		return;
+	int r = rh_fw_ler_pedido(erro);
+	if (r)
+		f_unlink(RH_FW_PEDIDO);
+	sd_unmount();
+
+	if (r < 0)
+		_aviso_tam("Pedido do RH Updater", erro, 900, 340);
+	else if (r > 0)
+		_fw_comecar(true);
+}
+
 /* --------------------------------------------------------- status (topo) */
 
 static void _atualizar_status(void *param)
@@ -1930,8 +2215,16 @@ void rhboot_create_screen(lv_theme_t *th)
 	rh.ativo = true;
 
 	// Undervolt em teste (2.5): o autoboot foi desligado; pergunta antes de tudo.
+	// Pedido de cópia do firmware (2.6, RH Updater): logo depois, sem passar pelo menu.
 	if (rh.uv.teste)
+	{
 		_uv_pergunta();
+		bool pedido = !sd_mount() && !f_stat(RH_FW_PEDIDO, NULL);
+		sd_unmount();
+		rh.fw_auto_pendente = pedido;
+	}
+	else
+		_fw_auto();
 }
 
 /* ------------------------------------------------------------ Joy-Con */
@@ -2017,14 +2310,21 @@ bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 		break;
 
 	case TELA_AVANCADO:
-		if (novos & (DIR_CIMA | DIR_BAIXO))
+		if (novos & DIR_CIMA && rh.av_sel > 0)
 		{
-			rh.av_sel = novos & DIR_CIMA ? 0 : 1;
+			rh.av_sel--;
+			_avancado_selecao();
+		}
+		else if (novos & DIR_BAIXO && rh.av_sel < 2)
+		{
+			rh.av_sel++;
 			_avancado_selecao();
 		}
 		else if (novos & BTN_A)
 		{
-			if (rh.av_sel)
+			if (rh.av_sel == 2)
+				_firmware();
+			else if (rh.av_sel == 1)
 				_undervolt();
 			else
 				_fechar_tela();
@@ -2069,7 +2369,19 @@ bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 
 	case TELA_AVISO:
 		if (novos & (BTN_A | BTN_B))
-			_fechar_popup();
+			_aviso_ok(NULL);
+		break;
+
+	case TELA_FW:
+		if (novos & BTN_A)
+			_fw_comecar(false);
+		else if (novos & BTN_B)
+			_avancado();
+		break;
+
+	case TELA_FW_FIM:
+		if (novos & BTN_A)
+			_fw_iniciar_emu();
 		break;
 
 	case TELA_CRIAR:

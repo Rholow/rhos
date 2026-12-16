@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-16T17:49:21Z",
+  "gerado_em": "2026-12-16T19:28:47Z",
   "pack": "0.1",
   "itens": [
     {
@@ -155,13 +155,13 @@
       "arquivos": [
         {
           "nome": "payload.bin",
-          "sha256": "a02d22768cece9f573dec9993447abbab8d451abb6556e02445ba5de646664a5",
-          "bytes": 111596
+          "sha256": "8958db5a9dc2bd473adf8ed9a264bc4ad864bc2445e4ae3cb17a19e3f9fd7e1c",
+          "bytes": 111636
         },
         {
           "nome": "nyx.bin",
-          "sha256": "b00ca15e2c27f6e4bedd2fd4ed40833ca94c133fb52382014886ad43cffef38b",
-          "bytes": 522661
+          "sha256": "637b0edaac6dc76a40f409f972bdba15195c2125d3dbc82ce15be9b1ac5a066c",
+          "bytes": 539213
         },
         {
           "nome": "libsys_lp0.bso",

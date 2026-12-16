@@ -101,6 +101,7 @@ void hos_eks_clear(u32 mkey);
 int  hos_keygen(pkg1_eks_t *eks, u32 mkey, tsec_ctxt_t *tsec_ctxt);
 int  hos_bis_keygen();
 void hos_bis_keys_clear();
+int  hos_rh_nca_header_keys(u32 ks_crypt, u32 ks_tweak); // RH Boot (2.6)
 int  hos_dump_cal0();
 
 #endif

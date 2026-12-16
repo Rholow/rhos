@@ -952,6 +952,12 @@ static void _auto_launch()
 	}
 
 skip_list:
+	// RH Boot (2.6): pedido de cópia do firmware (RH Updater) -> sem autoboot, abre o menu, que
+	// faz a cópia sozinho. Só no boot normal; uma entrada escolhida no menu inicia como sempre.
+	if (cfg_sec && !(b_cfg.boot_cfg & (BOOT_CFG_FROM_LAUNCH | BOOT_CFG_AUTOBOOT_EN)) &&
+		!f_stat("rhpack/pedido-firmware.ini", NULL))
+		cfg_sec = NULL;
+
 	if (!cfg_sec)
 		goto out; // No configurations or auto boot is disabled.
 

@@ -671,6 +671,52 @@ void hos_bis_keys_clear()
 		se_aes_key_clear(i);
 }
 
+// RH Boot (2.6): chave do cabeçalho dos NCAs (AES-XTS) nos keyslots ks_crypt e ks_tweak, para
+// o Avançado > Atualizar firmware da emuNAND (rhboot_fw.c). Precisa do hos_bis_keygen() antes
+// (master key no keyslot 7). Mesma derivação do _hos_validate_mkey() até a master key 0; as
+// fontes header_kek/header_key são as do FS (Atmosphère fssrv_nca_crypto_configuration.cpp).
+// Devolve 0 se a master key 0 conferiu.
+int hos_rh_nca_header_keys(u32 ks_crypt, u32 ks_tweak)
+{
+	static const u8 header_kekseed[SE_KEY_128_SIZE] =
+		{ 0x1F, 0x12, 0x91, 0x3A, 0x4A, 0xCB, 0xF0, 0x0D, 0x4C, 0xDE, 0x3A, 0xF6, 0xD5, 0x23, 0x88, 0x2A };
+	static const u8 header_keyseed[SE_KEY_128_SIZE * 2] = {
+		0x5A, 0x3E, 0xD8, 0x4F, 0xDE, 0xC0, 0xD8, 0x26, 0x31, 0xF7, 0xE2, 0x5D, 0x19, 0x7B, 0xF5, 0xD0,
+		0x1C, 0x9B, 0x7B, 0xFA, 0xF6, 0x28, 0x18, 0x3D, 0x71, 0xF6, 0x4D, 0x73, 0xF1, 0x50, 0xB9, 0xD2 };
+
+	u8 tmp_mkey[SE_KEY_128_SIZE];
+	u8 header_key[SE_KEY_128_SIZE * 2];
+	u32 mkey_idx = sizeof(mkey_vectors) / SE_KEY_128_SIZE;
+
+	// Master key 0 fica no keyslot ks_tweak (ver hos_bis_keygen()).
+	do
+	{
+		mkey_idx--;
+		se_aes_crypt_ecb(7, DECRYPT, tmp_mkey, mkey_vectors[mkey_idx], SE_KEY_128_SIZE);
+		for (u32 idx = 0; idx < mkey_idx; idx++)
+		{
+			se_aes_key_set(ks_tweak, tmp_mkey, SE_KEY_128_SIZE);
+			se_aes_crypt_ecb(ks_tweak, DECRYPT, tmp_mkey, mkey_vectors[mkey_idx - 1 - idx], SE_KEY_128_SIZE);
+		}
+	} while (memcmp(tmp_mkey, "\x00\x00\x00\x00\x00\x00\x00\x00", 8) != 0 && (mkey_idx - 1));
+
+	int res = memcmp(tmp_mkey, "\x00\x00\x00\x00\x00\x00\x00\x00", 8) != 0;
+
+	// header_kek = kek(master key 0, gen_kekseed, header_kekseed, gen_keyseed).
+	se_aes_unwrap_key(ks_crypt, ks_tweak, gen_kekseed);
+	se_aes_unwrap_key(ks_crypt, ks_crypt, header_kekseed);
+	se_aes_unwrap_key(ks_crypt, ks_crypt, gen_keyseed);
+	se_aes_crypt_ecb(ks_crypt, DECRYPT, header_key, header_keyseed, SE_KEY_128_SIZE * 2);
+
+	se_aes_key_set(ks_crypt, header_key, SE_KEY_128_SIZE);
+	se_aes_key_set(ks_tweak, header_key + SE_KEY_128_SIZE, SE_KEY_128_SIZE);
+
+	memset(tmp_mkey, 0, sizeof(tmp_mkey));
+	memset(header_key, 0, sizeof(header_key));
+
+	return res;
+}
+
 int hos_dump_cal0()
 {
 	// Init eMMC.

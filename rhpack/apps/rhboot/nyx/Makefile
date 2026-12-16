@@ -32,7 +32,7 @@ OBJS =  start exception_handlers nyx heap gfx \
 		fe_emummc_tools fe_emmc_tools
 
 # RH Boot: tela inicial e letras acentuadas.
-OBJS += gui_rhboot rhboot_fonte_pt rhboot_uv
+OBJS += gui_rhboot rhboot_fonte_pt rhboot_uv rhboot_fw
 
 # Hardware.
 OBJS += actmon bpmp ccplex clock di vic i2c irq timer \
