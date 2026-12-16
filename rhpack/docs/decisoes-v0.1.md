@@ -288,7 +288,8 @@ High, que sobrescreve `tune0_high`/`tune1_high`.)
 (`freq_choice_gui.cpp:148-150`) os avisos de "clock inseguro" passam de 1964 para 2398 MHz (só
 aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.cpp`
 `HandleCpuUv()` → `SetDfllTunings`), lendo do `config.ini`, por isso o RH Boot força
-`is_first_load=1`.
+`is_first_load=1`. **Mudou na 2.5:** o RH Boot grava o nível no `config.ini` e atualiza o `crc32`
+(ver E2.5-2), sem `is_first_load=1`.
 
 ### D3 — Atualizar firmware da emuNAND (entra no 2.7)
 - O RH Boot só copia o firmware da NAND original para o microSD, liga a emuNAND e mostra
@@ -658,12 +659,115 @@ Caixa desmarcada + escolher uma opção desliga o autoboot.
    usa `btn_read_vol() == BTN_VOL_DOWN` no `render_ticker`.
 3. `gui_rhboot.c` não depende do hekate além de `h_cfg` e `create_config_entry()`.
 
+## Etapa 2.5 — Avançado > Undervolt (16/12/2026)
+
+Pedido do Rholow (16/12/2026), feito nesta etapa; no plano acima era a "2.6". Overclock e
+undervolt valem **só na emuNAND**: o `hoc.kip` só entra na entrada `[emuNAND]`
+(`kip1=atmosphere/kips/hoc.kip`); a `[NAND original]` usa `stock=1` e `emummc_force_disable=1`,
+sem kip. Nada disso mudou.
+
+### E2.5-1 — Undervolt ligado desde o primeiro boot (conferido, sem mudança)
+- O `build.py` já grava o `hoc.kip` com `tools/patch_hoc_kip.py`: GPU HiOPT (`marikoGpuUV=2`),
+  vmin 610, CPU sem undervolt (`marikoCpuUVLow = marikoCpuUVHigh = 0`) = **Padrão** da tabela D2/D4.
+  Conferido no `build/pack/atmosphere/kips/hoc.kip` com `patch_hoc_kip.py --so-ler`.
+- Um único `hoc.kip` para OLED e Lite (os dois são Mariko). O `config/horizon-oc/config.ini` do
+  `sd-overlay` não tem seção de perfil → clocks de fábrica (perfil "Original" do RH Perfis) e não
+  tem `is_first_load` nem `crc32` → no primeiro boot o sysmodule lê o kip ("Horizon OC has been
+  installed").
+
+### E2.5-2 — Onde o nível é gravado (conferido no código do Horizon OC 2.6.2, commit 2381f857)
+- **`atmosphere/kips/hoc.kip`, tabela CUST:** quem aplica o undervolt no boot é o loader
+  (`pcv_mariko.cpp` `CpuVoltDfll()`), lendo a tabela de dentro do kip. Só mudam os 8 bytes de
+  `marikoCpuUVLow`/`marikoCpuUVHigh` (offsets 160 e 164 a partir do "CUST", iguais ao
+  `patch_hoc_kip.py`).
+- **`config/horizon-oc/config.ini`, seção `[values]`:** o sysmodule guarda ali uma cópia
+  (`mariko_cpu_uv_low`, `mariko_cpu_uv_high`, nomes de `common/include/hocclk/config.h`) e o
+  `crc32` do kip em decimal (`crc32.cpp`, CRC32 padrão; `config.cpp` lê com `strtoul` e não escreve
+  valores iguais ao padrão do código, que é 0). Em `kip.cpp` `GetKipData()`: `crc32` igual → relê o
+  kip para o config; `crc32` diferente (e `is_first_load=0`) → **grava o config no kip**, o que
+  desfaria o nível. Por isso o RH Boot grava o kip **e** o config: tira `crc32`,
+  `mariko_cpu_uv_low` e `mariko_cpu_uv_high` da `[values]` e põe os novos logo depois de
+  `[values]` (nível 0 = sem as duas chaves). O resto do arquivo (perfis `[A111…]` etc.) fica igual.
+- **Padrão razoável (anotado):** não usa `is_first_load=1` (o caminho do LEIA-ME de recuperação),
+  porque ele faz o Horizon OC mostrar "Horizon OC has been installed" a cada troca de nível; com o
+  `crc32` certo o sysmodule aceita o kip sem aviso.
+- Sem `config.ini` no microSD: só grava o kip (o sysmodule faz a primeira carga lendo o kip).
+
+### E2.5-3 — Conferências antes de gravar (`rhboot_uv.c`)
+- Tabela CUST única, inteira no arquivo, `custRev=7`, `kipVersion=262`, os campos de sanidade do
+  `patch_hoc_kip.py` e a GPU da tabela (HiOPT, vmin 610); UV gravado dentro da escala do Horizon
+  OC (0..12). Se não bater, mostra o motivo e não muda nada (aponta para o
+  `rhpack/recuperar-oc/LEIA-ME.txt`).
+- Só grava valores da tabela D2/D4 (`rh_uv_gravar()` recusa nível fora de 0..5).
+- Antes de mexer, copia o kip para `rhpack/undervolt/hoc.kip.bak`. Grava só os 8 bytes, relê o
+  arquivo inteiro e confere (8 bytes novos, resto idêntico). Se falhar, devolve o kip inteiro.
+- `config.ini`: grava em `config.ini.rhboot`, relê e confere, apaga o antigo e renomeia. Se o
+  config falhar, o kip volta como estava (senão o Horizon OC desfaria o nível).
+- Só no Switch com chip novo (`h_cfg.t210b01`); no Erista mostra "só para OLED e Lite". Sem
+  emuNAND, pede para criar primeiro.
+
+### E2.5-4 — Tela e níveis (`gui_rhboot.c`)
+- Avançado agora tem 2 itens: "Nyx original" e "Undervolt" (direcional cima/baixo, A abre, B volta).
+- Lista: Padrão (0/0) e Níveis 1 a 5, cada um com "CPU Low N / High N, GPU HiOPT" e o estado:
+  "Em uso" (o que está no kip), "Estável", "Testar" (o próximo), "Travou, testar de novo" ou
+  "Bloqueado". **Um nível por vez:** liberados = Padrão, os já confirmados e o seguinte.
+  Bloqueado mostra "Bloqueado: confirme antes o nível N como estável."
+- Escolher o nível que já está no kip só inicia a emuNAND. Escolher o Padrão ou um nível já
+  confirmado grava e inicia, sem teste. Escolher o próximo nível abre "Testar o nível N" (explica
+  o que fazer se travar: segurar POWER 12 s e ligar de novo) → "Testar e iniciar".
+- Iniciar a emuNAND daqui não mexe no "Usar padrão" (fora o teste, ver E2.5-5).
+
+### E2.5-5 — Nível em teste e a pergunta
+- Estado em **`sdmc:/rhpack/undervolt.ini`** (`[undervolt]`: `estavel`, `teste`, `anterior`,
+  `travou`, `autoboot_on`, `autoboot`, `autoboot_list`, `bootwait`). Não vai no zip; sem o
+  arquivo = nada confirmado. O nível em uso é sempre lido do kip (copiar o pack de novo volta o
+  kip para o Padrão e a lista mostra isso).
+- Ao testar, em ordem: grava o estado (`teste=N`, `anterior`, autoboot de antes) → desliga o
+  autoboot (`autoboot=0` com `create_config_entry()`) → grava o nível → inicia a emuNAND.
+  Se um passo falhar, desfaz os anteriores e mostra o erro.
+- No boot seguinte o autoboot está desligado, então o Nyx abre e o RH Boot mostra por cima de
+  tudo **"O nível N ficou estável?"** com "Sim, ficou estável" e "Não, travou" (sem "B": precisa
+  responder). **Padrão razoável:** a seleção começa no "Não" (voltar é sempre seguro).
+  - Sim: `estavel=N` (libera o N+1).
+  - Não: grava o `anterior` no kip e no config (o último nível confirmado, ou o Padrão) e marca
+    `travou=N`. Se a gravação falhar, mostra o erro e a pergunta volta no próximo boot.
+  - Depois: religa o autoboot com os valores de antes **só se ele estava ligado**, e a caixa
+    "Usar padrão" e o cartão voltam a mostrar o padrão.
+- `anterior` = nível em uso se já confirmado; se o kip tinha um valor fora da tabela (mexido no
+  Horizon OC), volta para o último nível confirmado.
+
+### E2.5-6 — Conferido no PC
+- Simulador (LVGL do hekate + `gui_rhboot.c` + `rhboot_uv.c` com o `hoc.kip` real do build e um
+  `config.ini` com `crc32`, `is_first_load=0` e uma seção de perfil):
+  1. autoboot=2 → Avançado > Undervolt > Nível 1 > Testar: `undervolt.ini` com `teste=1`,
+     `autoboot_on=1`, `autoboot=2`; ini com `autoboot=0`; kip com UV 1/1 (só 2 bytes diferentes do
+     original, `.bak` igual ao original); config com `crc32` = CRC32 real do kip novo e as duas
+     chaves; perfil intacto; inicia a entrada 2.
+  2. Boot seguinte: pergunta aparece; Sim → `estavel=1`, `autoboot=2` de volta.
+  3. Nível 2 testado; Não → kip volta para 1/1, `travou=2`, `crc32` certo, autoboot religado.
+  4. Nível 3 bloqueado mostra o aviso; Padrão → kip igual byte a byte ao original, chaves de UV
+     fora do config, `crc32` certo.
+- Build: `build.py` rc=0, sem avisos novos.
+- **Não testado no console:** o undervolt de verdade, a pergunta depois de travar e o Horizon OC
+  aceitando o `config.ini` gravado.
+
+### E2.5-7 — Para reaplicar num hekate ou Horizon OC novo
+- Arquivos: `nyx/nyx_gui/frontend/rhboot_uv.c` / `.h` (novos), `gui_rhboot.c` (Avançado,
+  Undervolt, pergunta), `nyx/Makefile` (`rhboot_uv` no `OBJS`). Nenhum arquivo do hekate mudou
+  nesta etapa.
+- Horizon OC novo: conferir de novo a escala (D4), o layout da CUST (`patch_hoc_kip.py`,
+  `CUST_REV`/`KIP_VERSION` e offsets em `rhboot_uv.c`), os nomes das chaves e o `crc32` em
+  `config.h`/`config.cpp`/`crc32.cpp` e a regra do `GetKipData()` em `kip.cpp`.
+
 ## Pendências
 - Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
 - Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
   Joy-Con, como pedido).
-- Plano: a 2.5 ("Criar emuNAND") foi feita na 2.3 e o "Usar padrão" na 2.4. Faltam do pedido do
-  Rholow: Undervolt e Atualizar firmware da emuNAND.
+- Plano: "Criar emuNAND" foi feito na 2.3, o "Usar padrão" na 2.4 e o Undervolt na 2.5. Falta do
+  pedido do Rholow: Atualizar firmware da emuNAND.
+- Undervolt não foi testado num console de verdade (só no simulador).
+- `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt` e `sd-overlay/LEIA-ME.txt` ainda não citam o
+  Avançado > Undervolt nem o `rhpack/undervolt/hoc.kip.bak` (texto a mostrar antes de mudar).
 - "Usar padrão" (contagem, VOL- e orientação do texto) não foi testado num console de verdade.
 - Criar emuNAND não foi testado num console de verdade (só no simulador); o tempo real da cópia
   e o comportamento com microSD exFAT ainda precisam ser vistos no console.

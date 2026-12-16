@@ -12,6 +12,9 @@
  * de espaço livre e emuMMC em arquivo com o dump_emummc_file() do Nyx. Só leitura na eMMC;
  * no microSD só cria arquivos novos (nunca formata).
  *
+ * "Avançado > Undervolt" (etapa 2.5): níveis da tabela aprovada, um por vez, só na emuNAND.
+ * O hoc.kip e o config.ini do Horizon OC são gravados por rhboot_uv.c.
+ *
  * Licença: GPLv2, como o hekate. Baseado no Nyx (CTCaer e colaboradores).
  */
 
@@ -27,6 +30,7 @@
 #include "fe_emummc_tools.h"
 #include "fe_emmc_tools.h"
 #include "rhboot_tema.h"
+#include "rhboot_uv.h"
 #include "../config.h"
 
 extern char *emmcsn_path_impl(char *path, char *sub_dir, char *filename, sdmmc_storage_t *storage);
@@ -50,7 +54,8 @@ extern lv_font_t rhboot_pt_30;
 #define VERIFICA_BACKUP  2      // n_cfg.verification durante o backup: "Full" (sem .sha256sums)
 
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1 };
-enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO };
+enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
+       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA };
 
 // Direções do direcional/analógico, juntas com os botões (bits 0..23).
 #define DIR_ESQ   BIT(24)
@@ -96,6 +101,17 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *bk_caixa;
 	lv_obj_t *bk_check;
 	lv_obj_t *lbl_passo;
+	// Avançado e Undervolt.
+	int  av_sel;
+	lv_obj_t *av_item[2];
+	rh_uv_estado_t uv;    // rhpack/undervolt.ini
+	int  uv_atual;        // nível no hoc.kip (0..5, -1 = fora da tabela)
+	int  uv_sel;
+	int  uv_teste;        // nível escolhido para testar (janela de confirmação)
+	lv_obj_t *uv_item[RH_UV_NIVEIS + 1];
+	lv_obj_t *uv_msg;
+	int  perg_sel;        // 0 = Sim, 1 = Não
+	lv_obj_t *perg_btn[2];
 } rhboot_ctx_t;
 
 static rhboot_ctx_t rh;
@@ -106,8 +122,8 @@ static lv_style_t st_icone, st_titulo, st_sub;
 static lv_style_t st_botao, st_botao_toque, st_botao_txt;
 static lv_style_t st_chip, st_chip_txt, st_rodape;
 static lv_style_t st_cb_bg, st_cb_box;
-static lv_style_t st_painel, st_item_sel, st_item_toque;
-static lv_style_t st_cb_box_on, st_check, st_atencao, st_erro;
+static lv_style_t st_painel, st_item, st_item_sel, st_item_toque;
+static lv_style_t st_cb_box_on, st_check, st_atencao, st_erro, st_uso;
 static lv_style_t st_barra_bg, st_barra, st_barra_verifica;
 
 /* ------------------------------------------------------------------ texto */
@@ -348,6 +364,9 @@ static void _estilos()
 	st_painel.body.padding.hor = 0;
 	st_painel.body.padding.ver = 0;
 
+	lv_style_copy(&st_item, &st_cartao);
+	st_item.body.radius = 12;
+
 	lv_style_copy(&st_item_sel, &st_cartao_sel);
 	st_item_sel.body.radius = 12;
 
@@ -364,6 +383,9 @@ static void _estilos()
 
 	lv_style_copy(&st_atencao, &st_sub);
 	st_atencao.text.color = COR(RH_COR_ATENCAO);
+
+	lv_style_copy(&st_uso, &st_sub);
+	st_uso.text.color = COR(RH_COR_DESTAQUE);
 
 	lv_style_copy(&st_erro, &st_sub);
 	st_erro.text.color = COR(RH_COR_ERRO);
@@ -1224,44 +1246,520 @@ static lv_res_t _avancado_voltar(lv_obj_t *btn)
 	return LV_RES_INV;
 }
 
+static void _undervolt();
+
+static lv_res_t _undervolt_acao(lv_obj_t *btn)
+{
+	_undervolt();
+	return LV_RES_INV;
+}
+
+static void _avancado_selecao()
+{
+	for (int i = 0; i < 2; i++)
+		lv_btn_set_style(rh.av_item[i], LV_BTN_STYLE_REL, i == rh.av_sel ? &st_item_sel : &st_item);
+}
+
+static lv_obj_t *_item_avancado(lv_obj_t *painel, lv_coord_t y, const char *titulo, const char *linha,
+	lv_action_t acao)
+{
+	lv_obj_t *item = lv_btn_create(painel, NULL);
+	lv_btn_set_style(item, LV_BTN_STYLE_REL, &st_item);
+	lv_btn_set_style(item, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_btn_set_layout(item, LV_LAYOUT_OFF);
+	lv_obj_set_size(item, 480, 100);
+	lv_obj_set_pos(item, 40, y);
+	lv_btn_set_action(item, LV_BTN_ACTION_CLICK, acao);
+	lv_obj_t *l = _label(item, &st_titulo, titulo);
+	lv_obj_set_pos(l, 24, 16);
+	l = _label(item, &st_sub, linha);
+	lv_obj_set_pos(l, 24, 58);
+	return item;
+}
+
 static void _avancado()
 {
 	lv_obj_t *painel;
-	_criar_popup(560, 380, &painel);
+	_criar_popup(560, 500, &painel);
 	rh.tela = TELA_AVANCADO;
 
 	lv_obj_t *l = _label(painel, &st_titulo, "Avançado");
 	lv_obj_set_pos(l, 40, 30);
 
-	// Lista (por enquanto só "Nyx original").
-	lv_obj_t *item = lv_btn_create(painel, NULL);
-	lv_btn_set_style(item, LV_BTN_STYLE_REL, &st_item_sel);
-	lv_btn_set_style(item, LV_BTN_STYLE_PR, &st_item_toque);
-	lv_btn_set_layout(item, LV_LAYOUT_OFF);
-	lv_obj_set_size(item, 480, 100);
-	lv_obj_set_pos(item, 40, 90);
-	lv_btn_set_action(item, LV_BTN_ACTION_CLICK, _nyx_original);
-	l = _label(item, &st_titulo, "Nyx original");
-	lv_obj_set_pos(l, 24, 16);
-	l = _label(item, &st_sub, "Menu completo do hekate (em inglês)");
-	lv_obj_set_pos(l, 24, 58);
+	rh.av_item[0] = _item_avancado(painel, 90, "Nyx original", "Menu completo do hekate (em inglês)",
+		_nyx_original);
+	rh.av_item[1] = _item_avancado(painel, 206, "Undervolt", "Só na emuNAND, um nível por vez",
+		_undervolt_acao);
+	_avancado_selecao();
 
 	lv_obj_t *b = lv_btn_create(painel, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(b, 180, 56);
-	lv_obj_set_pos(b, 340, 220);
+	lv_obj_set_pos(b, 340, 336);
 	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _avancado_voltar);
 	_label(b, &st_botao_txt, "Voltar");
 
-	lv_coord_t x = _chip(painel, 40, 316, "A", "Abrir");
-	_chip(painel, x, 316, "B", "Voltar");
+	lv_coord_t x = _chip(painel, 40, 436, "A", "Abrir");
+	_chip(painel, x, 436, "B", "Voltar");
 }
 
 static lv_res_t _avancado_acao(lv_obj_t *btn)
 {
 	_avancado();
 	return LV_RES_OK;
+}
+
+/* ------------------------------------------------------- Undervolt (2.5) */
+
+// Nível liberado: o Padrão, os já confirmados e o próximo (um por vez).
+static bool _uv_liberado(int n)
+{
+	return n <= rh.uv.estavel + 1;
+}
+
+// Nome na lista ("Nível 2") ou numa frase ("nível 2").
+static void _uv_nome_tam(char *out, int n, bool lista)
+{
+	if (!n)
+		strcpy(out, "Padrão");
+	else
+		s_printf(out, lista ? "Nível %d" : "nível %d", n);
+}
+
+static void _uv_nome(char *out, int n)
+{
+	_uv_nome_tam(out, n, false);
+}
+
+static void _uv_lancar()
+{
+	nyx_launch_entry(rh.idx_emu); // Não volta: o bootloader inicia a emuNAND.
+}
+
+// Padrão escolhido, marca a caixa e o cartão como o [config] está agora.
+static void _uv_atualizar_padrao()
+{
+	bool nand = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_nand;
+	bool emu  = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_emu && rh.tem_emummc;
+	if (nand || emu)
+	{
+		rh.sel = nand ? CARTAO_NAND : CARTAO_EMU;
+		_atualizar_selecao();
+	}
+	_caixa_padrao(nand || emu);
+}
+
+// Grava o autoboot do [config] com create_config_entry(), como o _gravar_padrao(). SD montado.
+static bool _uv_config(u32 autoboot, u32 lista, u32 espera)
+{
+	u32 a = h_cfg.autoboot, l = h_cfg.autoboot_list, w = h_cfg.bootwait;
+	h_cfg.autoboot      = autoboot;
+	h_cfg.autoboot_list = lista;
+	h_cfg.bootwait      = espera;
+
+	if (create_config_entry())
+	{
+		h_cfg.autoboot      = a;
+		h_cfg.autoboot_list = l;
+		h_cfg.bootwait      = w;
+		return false;
+	}
+	return true;
+}
+
+static void _uv_selecao()
+{
+	for (int i = 0; i <= RH_UV_NIVEIS; i++)
+		lv_btn_set_style(rh.uv_item[i], LV_BTN_STYLE_REL, i == rh.uv_sel ? &st_item_sel : &st_item);
+}
+
+static void _uv_testar_confirma(int n);
+
+// Escolha na lista.
+static void _uv_escolher(int n)
+{
+	rh.uv_sel = n;
+	_uv_selecao();
+
+	if (n == rh.uv_atual)
+	{
+		_uv_lancar(); // Já está no hoc.kip: só inicia.
+		return;
+	}
+
+	if (!_uv_liberado(n))
+	{
+		char txt[96], nome[16];
+		_uv_nome(nome, rh.uv.estavel + 1);
+		s_printf(txt, "Bloqueado: confirme antes o %s como estável.", nome);
+		lv_label_set_text(rh.uv_msg, rh_pt(txt));
+		lv_obj_set_style(rh.uv_msg, &st_atencao);
+		return;
+	}
+
+	if (n > rh.uv.estavel)
+	{
+		_uv_testar_confirma(n);
+		return;
+	}
+
+	// Nível já confirmado (ou o Padrão): grava e inicia, sem teste.
+	char erro[512];
+	int r = sd_mount() ? 1 : rh_uv_gravar(n, erro);
+	sd_unmount();
+	if (r)
+	{
+		_aviso_tam("Erro", erro, 900, 320);
+		return;
+	}
+
+	_uv_lancar();
+}
+
+static lv_res_t _uv_item_acao(lv_obj_t *btn)
+{
+	for (int i = 0; i <= RH_UV_NIVEIS; i++)
+		if (btn == rh.uv_item[i])
+			_uv_escolher(i);
+	return LV_RES_INV;
+}
+
+static lv_res_t _uv_voltar_acao(lv_obj_t *btn)
+{
+	_avancado();
+	return LV_RES_INV;
+}
+
+static void _undervolt()
+{
+	if (!h_cfg.t210b01)
+	{
+		_aviso("Undervolt", "O undervolt do RH Pack é só para o Switch OLED e o Switch Lite.");
+		return;
+	}
+	if (!rh.tem_emummc)
+	{
+		_aviso("Undervolt", "O undervolt vale só na emuNAND.\nCrie a emuNAND primeiro.");
+		return;
+	}
+	if (!rh.ini_ok || !rh.idx_emu)
+	{
+		_aviso("Erro", "A entrada [emuNAND] não está no hekate_ipl.ini.\nUse Avançado > Nyx original.");
+		return;
+	}
+
+	char erro[512];
+	int r = 1;
+	if (!sd_mount())
+	{
+		r = rh_uv_ler_kip(&rh.uv_atual, erro);
+		rh_uv_ler_estado(&rh.uv);
+	}
+	else
+		strcpy(erro, "Não consegui ler o microSD.");
+	sd_unmount();
+	if (r)
+	{
+		_aviso_tam("Erro", erro, 900, 320);
+		return;
+	}
+
+	lv_obj_t *painel;
+	_criar_popup(940, 660, &painel);
+	rh.tela = TELA_UV;
+
+	lv_obj_t *l = _label(painel, &st_titulo, "Undervolt da emuNAND");
+	lv_obj_set_pos(l, 40, 26);
+	l = _label(painel, &st_sub, "Só a CPU, um nível por vez. Ao escolher, a emuNAND liga com o nível.\n"
+		"A NAND original nunca usa undervolt.");
+	lv_obj_set_pos(l, 40, 72);
+
+	for (int i = 0; i <= RH_UV_NIVEIS; i++)
+	{
+		lv_obj_t *item = lv_btn_create(painel, NULL);
+		lv_btn_set_style(item, LV_BTN_STYLE_PR, &st_item_toque);
+		lv_btn_set_layout(item, LV_LAYOUT_OFF);
+		lv_obj_set_size(item, 860, 60);
+		lv_obj_set_pos(item, 40, 136 + i * 66);
+		lv_btn_set_action(item, LV_BTN_ACTION_CLICK, _uv_item_acao);
+		rh.uv_item[i] = item;
+
+		char txt[96];
+		_uv_nome_tam(txt, i, true);
+		l = _label(item, _uv_liberado(i) || i == rh.uv_atual ? &st_titulo : &st_rodape, txt);
+		lv_obj_align(l, NULL, LV_ALIGN_IN_LEFT_MID, 24, 0);
+
+		if (!i)
+			strcpy(txt, "CPU sem undervolt (0/0), GPU HiOPT");
+		else
+			s_printf(txt, "CPU Low %d / High %d, GPU HiOPT", i, i);
+		l = _label(item, &st_sub, txt);
+		lv_obj_align(l, NULL, LV_ALIGN_IN_LEFT_MID, 200, 0);
+
+		lv_style_t *st = &st_sub;
+		if (i == rh.uv_atual)
+		{
+			strcpy(txt, "Em uso");
+			st = &st_uso;
+		}
+		else if (i <= rh.uv.estavel)
+			strcpy(txt, "Estável");
+		else if (i == rh.uv.estavel + 1)
+		{
+			strcpy(txt, i == rh.uv.travou ? "Travou, testar de novo" : "Testar");
+			st = i == rh.uv.travou ? &st_erro : &st_atencao;
+		}
+		else
+		{
+			strcpy(txt, "Bloqueado");
+			st = &st_rodape;
+		}
+		l = _label(item, st, txt);
+		lv_obj_align(l, NULL, LV_ALIGN_IN_RIGHT_MID, -24, 0);
+	}
+
+	rh.uv_sel = rh.uv_atual >= 0 ? rh.uv_atual : 0;
+	_uv_selecao();
+
+	rh.uv_msg = _label(painel, &st_sub, rh.uv_atual < 0 ?
+		"O hoc.kip tem um undervolt fora da tabela do RH Pack." : "");
+	if (rh.uv_atual < 0)
+		lv_obj_set_style(rh.uv_msg, &st_atencao);
+	lv_obj_set_pos(rh.uv_msg, 40, 540);
+
+	lv_coord_t x = _chip(painel, 40, 600, "A", "Escolher e iniciar");
+	_chip(painel, x, 600, "B", "Voltar");
+
+	lv_obj_t *b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(b, 180, 56);
+	lv_obj_set_pos(b, 940 - 40 - 180, 584);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_voltar_acao);
+	_label(b, &st_botao_txt, "Voltar");
+}
+
+// Começa o teste: guarda o estado, desliga o autoboot, grava o nível e inicia a emuNAND.
+static void _uv_testar()
+{
+	int n = rh.uv_teste;
+	rh_uv_estado_t e = rh.uv;
+	e.teste = n;
+	e.anterior = (rh.uv_atual >= 0 && rh.uv_atual <= rh.uv.estavel) ? rh.uv_atual : rh.uv.estavel;
+	e.autoboot_on = h_cfg.autoboot != 0;
+	e.autoboot = h_cfg.autoboot;
+	e.autoboot_list = h_cfg.autoboot_list;
+	e.bootwait = h_cfg.bootwait;
+
+	char erro[512];
+	const char *falha = NULL;
+
+	if (sd_mount())
+		falha = "Não consegui ler o microSD.";
+	else if (!rh_uv_gravar_estado(&e))
+		falha = "Não consegui gravar o rhpack/undervolt.ini.\nNada foi mudado.";
+	else if (e.autoboot_on && !_uv_config(0, h_cfg.autoboot_list, h_cfg.bootwait))
+	{
+		rh_uv_gravar_estado(&rh.uv);
+		falha = "Não consegui desligar o autoboot no hekate_ipl.ini.\nNada foi mudado.";
+	}
+	else if (rh_uv_gravar(n, erro))
+	{
+		// Desfaz: autoboot e estado como antes.
+		if (e.autoboot_on)
+			_uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+		rh_uv_gravar_estado(&rh.uv);
+		falha = erro;
+	}
+
+	sd_unmount();
+
+	if (falha)
+	{
+		_aviso_tam("Erro", falha, 900, 320);
+		return;
+	}
+
+	rh.uv = e;
+	_uv_lancar();
+}
+
+static lv_res_t _uv_testar_acao(lv_obj_t *btn)
+{
+	_uv_testar();
+	return LV_RES_INV;
+}
+
+static lv_res_t _uv_lista_acao(lv_obj_t *btn)
+{
+	_undervolt();
+	return LV_RES_INV;
+}
+
+static void _uv_testar_confirma(int n)
+{
+	rh.uv_teste = n;
+
+	lv_obj_t *painel;
+	_criar_popup(900, 470, &painel);
+	rh.tela = TELA_UV_TESTE;
+
+	char txt[400], nome[16];
+	_uv_nome(nome, n);
+	s_printf(txt, "Testar o %s", nome);
+	lv_obj_t *l = _label(painel, &st_titulo, txt);
+	lv_obj_set_pos(l, 40, 30);
+
+	s_printf(txt,
+		"A emuNAND liga agora com o %s. Use jogos pesados por um tempo.\n"
+		"O autoboot fica desligado até você responder se ficou estável.\n\n"
+		"Se travar: segure POWER por 12 segundos e ligue o console de novo.\n"
+		"O RH Boot abre o menu e pergunta. \"Não\" volta ao nível anterior.", nome);
+	l = _label(painel, &st_sub, txt);
+	lv_obj_set_pos(l, 40, 90);
+
+	lv_obj_t *b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_item_sel);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_obj_set_size(b, 300, 60);
+	lv_obj_set_pos(b, 40, 300);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_testar_acao);
+	_label(b, &st_botao_txt, "Testar e iniciar");
+
+	b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(b, 180, 60);
+	lv_obj_set_pos(b, 900 - 40 - 180, 300);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_lista_acao);
+	_label(b, &st_botao_txt, "Voltar");
+
+	lv_coord_t x = _chip(painel, 40, 404, "A", "Testar e iniciar");
+	_chip(painel, x, 404, "B", "Voltar");
+}
+
+/* Pergunta no boot seguinte ao teste. */
+static void _uv_responder(bool sim)
+{
+	rh_uv_estado_t e = rh.uv;
+	int n = e.teste;
+	char erro[512], txt[400], nome[16], nome_ant[16];
+	_uv_nome(nome, n);
+	_uv_nome(nome_ant, e.anterior);
+
+	if (sd_mount())
+	{
+		sd_unmount();
+		_aviso("Erro", "Não consegui ler o microSD.\nA pergunta volta no próximo boot.");
+		return;
+	}
+
+	if (sim)
+	{
+		if (n > e.estavel)
+			e.estavel = n;
+		if (e.travou == n)
+			e.travou = 0;
+	}
+	else
+	{
+		if (rh_uv_gravar(e.anterior, erro))
+		{
+			sd_unmount();
+			s_printf(txt, "%s\nA pergunta volta no próximo boot.", erro);
+			_aviso_tam("Erro", txt, 900, 340);
+			return;
+		}
+		e.travou = n;
+	}
+	e.teste = 0;
+
+	// Religa o autoboot só se ele estava ligado antes do teste.
+	bool autoboot_ok = true;
+	if (e.autoboot_on && !h_cfg.autoboot)
+		autoboot_ok = _uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+
+	bool estado_ok = rh_uv_gravar_estado(&e);
+	sd_unmount();
+
+	rh.uv = e;
+	_uv_atualizar_padrao();
+
+	if (sim)
+	{
+		if (n < RH_UV_NIVEIS)
+		{
+			char prox[16];
+			_uv_nome(prox, n + 1);
+			s_printf(txt, "O %s ficou guardado.\nO %s foi liberado em Avançado > Undervolt.", nome, prox);
+		}
+		else
+			s_printf(txt, "O %s ficou guardado. É o último nível da tabela.", nome);
+	}
+	else
+		s_printf(txt, "A emuNAND voltou para o %s.", nome_ant);
+
+	if (!autoboot_ok)
+		strcat(txt, "\nNão consegui religar o autoboot: marque \"Usar padrão\" de novo.");
+	else if (e.autoboot_on)
+		strcat(txt, "\nO autoboot foi religado.");
+	if (!estado_ok)
+		strcat(txt, "\nNão consegui gravar o rhpack/undervolt.ini.");
+
+	_aviso_tam(sim ? "Nível estável" : "Nível anterior", txt, 900, 340);
+}
+
+static void _uv_pergunta_selecao()
+{
+	for (int i = 0; i < 2; i++)
+		lv_btn_set_style(rh.perg_btn[i], LV_BTN_STYLE_REL, i == rh.perg_sel ? &st_item_sel : &st_botao);
+}
+
+static lv_res_t _uv_pergunta_acao(lv_obj_t *btn)
+{
+	_uv_responder(btn == rh.perg_btn[0]);
+	return LV_RES_INV;
+}
+
+static void _uv_pergunta()
+{
+	lv_obj_t *painel;
+	_criar_popup(900, 440, &painel);
+	rh.tela = TELA_PERGUNTA;
+
+	char txt[300], nome[16], nome_ant[16];
+	_uv_nome(nome, rh.uv.teste);
+	_uv_nome(nome_ant, rh.uv.anterior);
+
+	s_printf(txt, "O %s ficou estável?", nome);
+	lv_obj_t *l = _label(painel, &st_titulo, txt);
+	lv_obj_align(l, NULL, LV_ALIGN_IN_TOP_MID, 0, 36);
+
+	s_printf(txt,
+		"Sim: a emuNAND funcionou sem travar. O nível fica guardado.\n"
+		"Não: travou, reiniciou ou desligou sozinha. Volta para o %s.", nome_ant);
+	l = _label(painel, &st_sub, txt);
+	lv_label_set_align(l, LV_LABEL_ALIGN_CENTER);
+	lv_obj_align(l, NULL, LV_ALIGN_IN_TOP_MID, 0, 110);
+
+	const char *rot[2] = { "Sim, ficou estável", "Não, travou" };
+	for (int i = 0; i < 2; i++)
+	{
+		lv_obj_t *b = lv_btn_create(painel, NULL);
+		lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_item_toque);
+		lv_obj_set_size(b, 340, 64);
+		lv_obj_set_pos(b, i ? 900 - 80 - 340 : 80, 240);
+		lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_pergunta_acao);
+		_label(b, &st_botao_txt, rot[i]);
+		rh.perg_btn[i] = b;
+	}
+	rh.perg_sel = 1; // começa no "Não": voltar ao nível anterior é sempre seguro.
+	_uv_pergunta_selecao();
+
+	lv_coord_t x = _chip(painel, 80, 360, "<", "Sim");
+	x = _chip(painel, x, 360, ">", "Não");
+	_chip(painel, x, 360, "A", "Responder");
 }
 
 /* --------------------------------------------------------- status (topo) */
@@ -1344,6 +1842,7 @@ void rhboot_create_screen(lv_theme_t *th)
 	_ler_ini();
 	rh.tem_emummc = _tem_emummc();
 	_ler_versao();
+	rh_uv_ler_estado(&rh.uv);
 	sd_unmount();
 
 	// Esconde a barra de status e as linhas do Nyx (ficam na camada de cima).
@@ -1429,6 +1928,10 @@ void rhboot_create_screen(lv_theme_t *th)
 	rh.tela = TELA_INICIAL;
 	rh.primeira_leitura = true;
 	rh.ativo = true;
+
+	// Undervolt em teste (2.5): o autoboot foi desligado; pergunta antes de tudo.
+	if (rh.uv.teste)
+		_uv_pergunta();
 }
 
 /* ------------------------------------------------------------ Joy-Con */
@@ -1514,11 +2017,55 @@ bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 		break;
 
 	case TELA_AVANCADO:
-		if (novos & BTN_A)
-			_fechar_tela();
+		if (novos & (DIR_CIMA | DIR_BAIXO))
+		{
+			rh.av_sel = novos & DIR_CIMA ? 0 : 1;
+			_avancado_selecao();
+		}
+		else if (novos & BTN_A)
+		{
+			if (rh.av_sel)
+				_undervolt();
+			else
+				_fechar_tela();
+		}
 		else if (novos & (BTN_B | BTN_MAIS))
 			_fechar_popup();
 		break;
+
+	case TELA_UV:
+		if (novos & DIR_CIMA && rh.uv_sel > 0)
+		{
+			rh.uv_sel--;
+			_uv_selecao();
+		}
+		else if (novos & DIR_BAIXO && rh.uv_sel < RH_UV_NIVEIS)
+		{
+			rh.uv_sel++;
+			_uv_selecao();
+		}
+		else if (novos & BTN_A)
+			_uv_escolher(rh.uv_sel);
+		else if (novos & BTN_B)
+			_avancado();
+		break;
+
+	case TELA_UV_TESTE:
+		if (novos & BTN_A)
+			_uv_testar();
+		else if (novos & BTN_B)
+			_undervolt();
+		break;
+
+	case TELA_PERGUNTA:
+		if (novos & (DIR_ESQ | DIR_DIR))
+		{
+			rh.perg_sel = novos & DIR_ESQ ? 0 : 1;
+			_uv_pergunta_selecao();
+		}
+		else if (novos & BTN_A)
+			_uv_responder(rh.perg_sel == 0);
+		break; // sem "B": precisa responder.
 
 	case TELA_AVISO:
 		if (novos & (BTN_A | BTN_B))

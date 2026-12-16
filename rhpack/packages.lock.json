@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-16T17:38:24Z",
+  "gerado_em": "2026-12-16T17:49:21Z",
   "pack": "0.1",
   "itens": [
     {
@@ -160,8 +160,8 @@
         },
         {
           "nome": "nyx.bin",
-          "sha256": "ada1efebd6a25515899abb4b0ed6d65b9d7f874aab83e66718a64dae0dcffc8f",
-          "bytes": 508677
+          "sha256": "b00ca15e2c27f6e4bedd2fd4ed40833ca94c133fb52382014886ad43cffef38b",
+          "bytes": 522661
         },
         {
           "nome": "libsys_lp0.bso",
