@@ -133,8 +133,17 @@ oficial não "atualizar por cima"; glifos Latin-1 para português.
   dentro do binário, ligados às fontes originais com `lv_font_add`) e `nyx/Makefile` (OBJS).
   Não mexe no `res.pak`.
 - `nyx/nyx_gui/frontend/gui.c` `_create_tab_about()`: linha "RH Boot, baseado no hekate".
+- `rhpack/build.py` / `packages.json`: o `.bin` do hekate oficial (`hekate_ctcaer_*.bin` do zip
+  da release) vai **só** para `bootloader/payloads/hekate_oficial.bin`. `payload.bin`,
+  `bootloader/update.bin` e `atmosphere/reboot_payload.bin` são sempre o RH Boot.
 **Riscos:** magic diferente quebra o "atualizar hekate" normal (é o que queremos, mas vira
-regra: atualização só pelo RH Pack); fontes a mais aumentam o `nyx.bin` (limite de memória
+regra: atualização só pelo RH Pack); se o usuário abrir o `hekate_oficial.bin`, o hekate oficial
+regrava `bootloader/update.bin` e, com `updater2p=1`, o `atmosphere/reboot_payload.bin` com ele
+mesmo (o magic "RHBT" é inválido para ele e o código força a troca) — o RH Boot desfaz isso no
+boot seguinte (mesma regra, ao contrário), mas um reboot a partir do HOS nesse meio-tempo cai no
+hekate oficial; o hekate oficial carrega o `bootloader/sys/nyx.bin` do RH Boot (mesma versão
+1.9.5, então funciona; um hekate oficial mais novo recusa um Nyx mais velho e cai no menu de
+  texto); fontes a mais aumentam o `nyx.bin` (limite de memória
 do Nyx); licença das fontes InterUI (OFL) precisa ir junto; conferir que o `nyx.bin` não
 passa do tamanho que o bootloader carrega.
 
@@ -188,39 +197,108 @@ backup **nunca** pode entrar no zip/no git (a lista "nunca no zip" já tem `*boo
 `*boot1*`, `*prodinfo*.bin`); só leitura na eMMC — nenhum caminho de restauração no RH Boot.
 
 ### 2.6 — Avançado: Undervolt
-**Faz:** poucos níveis fixos (Desligado / Leve / Médio) para o OLED (Mariko), gravando na
-tabela CUST do `atmosphere/kips/hoc.kip`, com as mesmas conferências do
-`tools/patch_hoc_kip.py` (CUST única, `custRev 7`, `kipVersion 262`); antes de gravar, copia o
-kip para `rhpack/recuperar-oc/hoc.kip.bak`; depois ajusta `config/horizon-oc/config.ini`
-(`is_first_load=1`, tira `crc32=`) para o sysmodule reler o kip.
+**Faz:** escolha de nível (Padrão + até 5) para a CPU do OLED/Lite (Mariko), gravando na tabela
+CUST do `atmosphere/kips/hoc.kip`, com as mesmas conferências do `tools/patch_hoc_kip.py`
+(CUST única, `custRev 7`, `kipVersion 262`, campos de sanidade). Antes de gravar, copia o kip
+para `rhpack/recuperar-oc/hoc.kip.bak`; depois ajusta `config/horizon-oc/config.ini`
+(`is_first_load=1`, tira `crc32=`) para o sysmodule reler o kip (ver
+`sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt`). Relê o kip e confere o que gravou.
 **Arquivos:** `nyx/nyx_gui/frontend/rhboot_uv.c` / `.h` (novos), `gui_rhboot.c`, `nyx/Makefile`.
 Não toca no código de energia do hekate.
-**Riscos:** **o maior risco do RH Boot.** Valores errados → emuNAND trava/reinicia; layout do
-kip muda a cada versão do Horizon OC (recusar se não bater, nunca "chutar"); Lite (Mariko) e
-OLED usam os mesmos campos mas limites diferentes; o undervolt nunca vale para a NAND original
-(o `hoc.kip` só entra na entrada `[emuNAND]`); precisa decidir os valores com dados do
-Horizon OC (fora desta etapa).
+**Riscos:** **o maior risco do RH Boot.** Nível alto demais → emuNAND trava/reinicia (por
+isso só 1 passo da escala por nível e volta fácil ao Padrão); layout do kip muda a cada versão
+do Horizon OC (recusar se não bater, nunca "chutar"); o undervolt nunca vale para a NAND
+original (o `hoc.kip` só entra na entrada `[emuNAND]`).
 
 ### 2.7 — Avançado: Atualizar firmware da emuNAND + pacote final
-**Faz:** o botão explica o passo e inicia a **emuNAND** (nunca a NAND original); a
-atualização é feita pelo Daybreak dentro do HOS, com o firmware que o usuário põe no microSD
-(o firmware nunca vem no pack). Opcional, a decidir: abrir o Daybreak direto.
+**Faz (decisão 3):** (1) gera as chaves BIS na RAM (`hos_bis_keygen()`, o mesmo do
+`emummc_raw_derive_bis_keys()`; confere lendo o CAL0); (2) monta a partição SYSTEM da **NAND
+original** só para leitura (FatFS `DRIVE_BIS`, `bis_write_allowed` desligado) e copia os NCAs de
+`SYSTEM:/Contents/registered/` para uma pasta no microSD; (3) apaga as chaves da RAM
+(`hos_eks_clear`); (4) liga a emuNAND (entrada `[emuNAND]`) e mostra a linha
+**"Firmware copiado. Abra o RH Launcher para instalar."** O RH Boot não abre o Daybreak; a
+instalação é do RH Launcher (prompt 5).
 Fecha o pack: código-fonte do RH Boot junto (GPLv2), LEIA-ME, revisão das decisões.
-**Arquivos:** `gui_rhboot.c`; `rhpack/sd-overlay/LEIA-ME.txt`; `rhpack/build.py` (gera
-`build/RH-Boot-src-v0.1.zip` do `apps/rhboot`, separado do zip do pack ou como um único
-arquivo dentro dele, para não esbarrar no `*.md` da lista "nunca no zip");
+**Arquivos:** `nyx/nyx_gui/frontend/rhboot_fw.c` / `.h` (novos; usam `hos/hos.c` e
+`nx_emmc_bis` como estão), `gui_rhboot.c`, `nyx/Makefile`; `rhpack/sd-overlay/LEIA-ME.txt`;
+`rhpack/build.py` (gera `build/RH-Boot-src-v0.1.zip` do `apps/rhboot`, separado do zip do pack ou
+como um único arquivo dentro dele, para não esbarrar no `*.md` da lista "nunca no zip");
 `rhpack/packages.json` (tira a nota "Provisório").
-**Riscos:** atualizar a emuNAND para um firmware que o Atmosphère/Horizon OC do pack ainda
-não suporta (mostrar a versão máxima suportada); usuário confundir e atualizar a NAND original
-(a tela tem de dizer claramente "emuNAND"); queima de fusíveis só acontece ao iniciar a NAND
-original atualizada sem `autonogc` — manter `autonogc=1`.
+**Riscos:** a geração de chaves falha se a NAND original tiver firmware mais novo que o hekate
+conhece (`HOS_MKEY_VER_MAX`) → parar com mensagem clara, sem copiar nada; o firmware copiado é
+do próprio console e fica só no microSD — nunca no repositório, na nuvem ou no zip (a pasta
+`meus-arquivos` do PC não pode recebê-lo; a lista "nunca no zip" já pega `*firmware*` e `*.nca`);
+a NAND original pode ser **mais velha** que a emuNAND (seria downgrade) → o RH Boot compara a
+geração do package1 (BOOT0 da NAND × `BOOT0` da emuNAND) e recusa se a da emuNAND for maior; a
+comparação da versão exata fica com o RH Launcher; espaço livre (≈ 400–700 MB); o firmware tem
+de ser suportado pelo Atmosphère/Horizon OC do pack; nada é escrito na NAND original (só leitura
+com proteção de escrita do FatFS); manter `autonogc=1`. Nome da pasta de destino no microSD:
+combinar com o RH Launcher no prompt 5 (proposta: `rhpack/firmware-emunand/`).
 
 ---
 
-## Pendências para confirmar com o usuário
-1. Magic próprio ("RHBT") no 2.2: confirma que o RH Boot deve recusar `update.bin` de hekate
-   oficial?
-2. Valores dos níveis de undervolt (2.6).
-3. No 2.7: só iniciar a emuNAND com instruções, ou tentar abrir o Daybreak direto?
-4. Branch: o trabalho desta sessão fica no branch `claude/youthful-cerf-5w2yt7` (criado a
-   partir do `main` atual); o merge no `main` é decisão sua.
+## Decisões do Rholow (16/12/2026)
+
+### D1 — update.bin e payload (entra no 2.2)
+- O RH Boot usa a marca própria **"RHBT"** (`IPL_MAGIC` no `Makefile`). Só aceita
+  `bootloader/update.bin` com essa marca; o `update.bin` do hekate oficial é ignorado (e
+  regravado com o RH Boot).
+- `payload.bin` nunca é trocado pelo hekate oficial. O hekate oficial fica **só** em
+  `bootloader/payloads/hekate_oficial.bin` (do zip da release oficial, com SHA-256 no lock).
+- Para reaplicar num hekate novo: trocar `IPL_MAGIC` no `Makefile`; conferir que
+  `is_ipl_updated()` (`bootloader/main.c`) e `pkg3.c` (reboot_payload) ainda comparam o magic;
+  conferir a regra do `build.py` que põe o oficial em `bootloader/payloads/`.
+
+### D2 — Undervolt (entra no 2.6)
+- **Padrão** = valores gravados no `hoc.kip` pelo prompt 1 (`tools/patch_hoc_kip.py`):
+  `marikoCpuUVLow=0`, `marikoCpuUVHigh=0`, `marikoGpuUV=2` (HiOPT), `marikoGpuVmin=610`.
+- Cada nível acima sobe **um** passo da escala do próprio Horizon OC, **só na CPU**,
+  `marikoCpuUVLow` e `marikoCpuUVHigh` juntos. GPU sempre como no Padrão (HiOPT, vmin 610).
+  Nenhum outro campo muda.
+- No máximo 5 níveis, ou o topo da escala se for menor. Nenhum valor fora da escala.
+
+**Escala conferida no código da release** (Horizon OC 2.6.2, commit
+`2381f85702f9df009c1768f9b5b37ddbaed7bfa3`, o mesmo do `packages.json`):
+- Loader (quem aplica): `Source/Atmosphere/stratosphere/loader/source/oc/pcv/pcv_mariko.cpp`
+  `CpuVoltDfll()`: `switch (C.marikoCpuUVLow)` com casos 1–12 e `switch (C.marikoCpuUVHigh)`
+  com casos 1–12 (0 = sem UV). Ajusta os registradores `tune0/tune1` do DFLL da CPU.
+- Interface do Horizon OC: `Source/hoc-clk/overlay/src/ui/gui/misc_gui.cpp:2175-2176`:
+  `"CPU Low UV", ValueRange(0, 8, 1)` e `"CPU High UV", ValueRange(0, 12, 1)`.
+- Escala usada pelo RH Boot = a menor das duas: Low 0–8, High 0–12, passo 1. O topo comum
+  (8) é maior que 5, então ficam **5 níveis**.
+
+**Tabela dos níveis (proposta — aguardando aprovação; nada foi gravado):**
+
+| Nível no RH Boot | marikoCpuUVLow | marikoCpuUVHigh | GPU (UV / vmin) | DFLL resultante (tune0_low, tune0_high, tune1_low, tune1_high) |
+|---|---|---|---|---|
+| Padrão | 0 | 0 | HiOPT / 610 | 0xFFCF, 0x0, 0x12207FF, 0x3FFF7FF (oficial) |
+| 1 | 1 | 1 | HiOPT / 610 | 0xFFA0, 0xFFFF, 0x21107FF, 0x0 |
+| 2 | 2 | 2 | HiOPT / 610 | 0xFFCF, 0xFFDF, 0x21107FF, 0x27207FF |
+| 3 | 3 | 3 | HiOPT / 610 | 0xFFDF, 0xFFDF, 0x21107FF, 0x27307FF |
+| 4 | 4 | 4 | HiOPT / 610 | 0xFFFF, 0xFFDF, 0x21107FF, 0x27407FF |
+| 5 | 5 | 5 | HiOPT / 610 | 0xFFCF, 0xFFDF, 0x21607FF, 0x27707FF |
+
+(Colunas DFLL só para conferência: o loader aplica primeiro o `switch` do Low e depois o do
+High, que sobrescreve `tune0_high`/`tune1_high`.)
+
+**Efeitos colaterais conferidos:** com `marikoCpuUVHigh ≠ 0` o loader (`pcv.cpp:106`) usa o
+último item da tabela `marikoCpuDvfsTableSLT` (2805 MHz) como limite da checagem de segurança, e
+`CpuFreqVdd()` limita o clock por `CapCpuClock()`, que segue o `marikoCpuMaxClock` do pack
+(1963,5 MHz) → **o clock máximo da CPU continua 1963,5 MHz**. Na interface do Horizon OC
+(`freq_choice_gui.cpp:148-150`) os avisos de "clock inseguro" passam de 1964 para 2398 MHz (só
+aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.cpp`
+`HandleCpuUv()` → `SetDfllTunings`), lendo do `config.ini`, por isso o RH Boot força
+`is_first_load=1`.
+
+### D3 — Atualizar firmware da emuNAND (entra no 2.7)
+- O RH Boot só copia o firmware da NAND original para o microSD, liga a emuNAND e mostra
+  "Firmware copiado. Abra o RH Launcher para instalar."
+- Não abre o Daybreak. A instalação é do RH Launcher (prompt 5).
+
+---
+
+## Pendências
+1. Aprovar a tabela de níveis do D2 antes de qualquer gravação.
+2. Nome da pasta do firmware copiado no microSD (combinar com o RH Launcher, prompt 5).
+3. Branch: o trabalho desta sessão fica no branch `claude/youthful-cerf-5w2yt7` (criado a
+   partir do `main`); o merge no `main` é decisão sua.
