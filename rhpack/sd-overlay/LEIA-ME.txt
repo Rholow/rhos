@@ -54,15 +54,26 @@ Faça isso ANTES de criar a emuNAND, porque depois a emuNAND fica sem internet
 da Nintendo.
 
 
-6. Criar a emuNAND
-------------------
-- Ligue o console: o Hekate abre (autoboot desligado).
-- Toque em "emuMMC" > "Create emuMMC" > "SD File" e espere terminar.
-- Volte, toque em "Launch" e escolha "emuNAND".
-Entradas do Hekate:
+6. Criar a emuNAND (tela do RH Boot)
+------------------------------------
+- Ligue o console: abre a tela do RH Boot, com "NAND original" e "Criar emuNAND".
+  Toque nos botões ou use o Joy-Con: direcional esquerda/direita escolhe, A inicia,
+  X marca "Usar padrão", + abre "Avançado".
+  Sem Joy-Con: VOL- e VOL+ escolhem, POWER inicia, VOL+ e VOL- juntos abrem
+  o "Avançado" (dentro dele, voltam).
+- Toque em "Criar emuNAND". Deixe marcada a caixa do backup de BOOT0, BOOT1 e
+  PRODINFO (fica em backup/ no microSD; guarde uma cópia no PC) e toque em "Iniciar".
+  Se faltar espaço, a tela diz quanto falta e não começa.
+- Leva de 20 a 40 minutos. Não desligue o console nem tire o microSD.
+  Para cancelar, segure VOL+ e VOL- juntos.
+- No fim, o botão vira "Entrar na emuNAND".
+Opções da tela:
 - "NAND original": sistema original, sem CFW, sem emuNAND e sem overclock.
-- "emuNAND": Atmosphère na emuNAND, com o Horizon OC (undervolt já ligado).
+- "Entrar na emuNAND": Atmosphère na emuNAND, com o Horizon OC.
+- "Usar padrão": marque a caixa e inicie uma opção; nas próximas vezes ela liga
+  sozinha em 3 segundos. Segure VOL- durante a contagem para voltar à tela.
 No primeiro boot da emuNAND aparece o aviso "Horizon OC has been installed".
+Avançado > Nyx original abre o menu completo do hekate (em inglês).
 
 
 7. Ultrahand e perfis de clock
@@ -91,15 +102,46 @@ Para ligar, com o microSD no PC:
 Para desligar de novo, apague o boot2.flag.
 
 
-9. Voltar o overclock pelo PC
------------------------------
-Se a emuNAND não iniciar depois de mexer no overclock, siga
-rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
+9. Undervolt da CPU (Avançado > Undervolt, só OLED e Lite)
+---------------------------------------------------------
+- Vem no "Padrão" (sem undervolt na CPU). Há 5 níveis; cada um só libera depois
+  de o anterior ser confirmado como estável.
+- Ao testar um nível, a emuNAND liga com ele. Use o console normalmente; se travar,
+  segure POWER por 12 segundos e ligue de novo.
+- No boot seguinte o RH Boot pergunta se o nível ficou estável. "Não, travou"
+  volta para o último nível bom.
+- Antes de mudar, o RH Boot guarda o hoc.kip em rhpack/undervolt/hoc.kip.bak.
+- Se a emuNAND não iniciar depois de mexer no overclock ou no undervolt, siga
+  rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
 
 
-10. Atualizar o pack
+10. Atualizar o firmware da emuNAND (Avançado > Atualizar firmware da emuNAND)
+-----------------------------------------------------------------------------
+- Primeiro atualize a NAND original pelo jeito normal (online, sem CFW).
+- Depois, no RH Boot: Avançado > Atualizar firmware da emuNAND > "Copiar e iniciar".
+  O RH Boot copia o firmware da NAND original para rhpack/firmware-emunand/
+  (nada é gravado na NAND original) e liga a emuNAND.
+- Aparece "Firmware copiado. Abra o RH Launcher para instalar." A instalação na
+  emuNAND é feita pelo RH Launcher (próxima versão).
+- Ele recusa, explicando na tela, quando a emuNAND já está na mesma versão, quando
+  ela é mais nova que a NAND original, ou quando o firmware é mais novo do que o
+  RH Boot conhece.
+- Precisa de bateria acima de 20% (ou carregador) e de uns 700 MB livres.
+  Para cancelar, segure VOL+ e VOL- juntos.
+- O firmware copiado é do seu console: não compartilhe a pasta firmware-emunand.
+
+
+11. Atualizar o pack
 --------------------
 Extraia a versão nova e copie tudo por cima, aceitando substituir.
 NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
-Ao atualizar, o perfil de clock volta para "Original"; escolha de novo no
-RH Perfis se quiser.
+Ao atualizar, o perfil de clock volta para "Original" e o undervolt volta para
+"Padrão"; escolha de novo se quiser.
+
+
+12. Licenças, créditos e código-fonte
+-------------------------------------
+- rhpack/licencas/CREDITOS.txt: cada programa do pack, autor, página no GitHub,
+  versão e licença (os textos das licenças estão na mesma pasta).
+- O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
+  com a lista de mudanças, está em rhpack/fonte/.

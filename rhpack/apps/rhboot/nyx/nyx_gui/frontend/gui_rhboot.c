@@ -96,6 +96,9 @@ typedef struct _rhboot_ctx_t
 	u32  n_ocultos;
 	u32  botoes_ant;
 	bool primeira_leitura;
+	lv_task_t *task_botoes; // VOL+/VOL-/POWER (2.7)
+	u8   fisicos_ant;
+	bool fisicos_primeira;
 	char versao[24];
 	// Criar emuNAND.
 	bool backup;          // caixa "backup antes" (começa marcada)
@@ -491,6 +494,7 @@ static lv_obj_t *_criar_popup(lv_coord_t w, lv_coord_t h, lv_obj_t **painel)
 /* ------------------------------------------------------------- avisos */
 
 static void _fw_auto();
+static void _task_botoes(void *param);
 
 static lv_res_t _aviso_ok(lv_obj_t *btn)
 {
@@ -1244,6 +1248,11 @@ static void _fechar_tela()
 	{
 		lv_task_del(rh.task_status);
 		rh.task_status = NULL;
+	}
+	if (rh.task_botoes)
+	{
+		lv_task_del(rh.task_botoes);
+		rh.task_botoes = NULL;
 	}
 
 	lv_obj_del(rh.raiz);
@@ -2209,6 +2218,8 @@ void rhboot_create_screen(lv_theme_t *th)
 	lv_obj_align(l, NULL, LV_ALIGN_IN_TOP_RIGHT, -80, 662);
 
 	rh.task_status = lv_task_create(_atualizar_status, 5000, LV_TASK_PRIO_LOW, NULL);
+	rh.fisicos_primeira = true;
+	rh.task_botoes = lv_task_create(_task_botoes, 50, LV_TASK_PRIO_MID, NULL);
 
 	rh.tela = TELA_INICIAL;
 	rh.primeira_leitura = true;
@@ -2258,6 +2269,8 @@ static u32 _direcoes(jc_gamepad_rpt_t *jc)
 	return d;
 }
 
+static void _acao(u32 novos);
+
 bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 {
 	if (!rh.ativo)
@@ -2285,9 +2298,14 @@ bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 	u32 novos = atual & ~rh.botoes_ant;
 	rh.botoes_ant = atual;
 
-	if (!novos)
-		return true;
+	if (novos)
+		_acao(novos);
 
+	return true;
+}
+
+static void _acao(u32 novos)
+{
 	switch (rh.tela)
 	{
 	case TELA_INICIAL:
@@ -2396,6 +2414,62 @@ bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor)
 	case TELA_TRABALHO:
 		break; // nada durante a cópia (cancelar: VOL+ e VOL- juntos, do Nyx)
 	}
+}
 
-	return true;
+/* ------------------------------------------- botões do console (2.7) */
+
+// VOL+/VOL-/POWER fazem o mesmo que o Joy-Con, para quem usa o OLED sem Joy-Con:
+// VOL- = próximo (direita/baixo), VOL+ = anterior (esquerda/cima), POWER = A,
+// VOL+ e VOL- juntos = B (voltar; na tela inicial abre o Avançado, como o +). Durante a cópia nada muda (VOL+ e VOL- juntos cancelam,
+// como no Nyx). Lidos a cada 50 ms; só conta o apertar (borda).
+static void _task_botoes(void *param)
+{
+	if (!rh.ativo || rh.tela == TELA_TRABALHO)
+	{
+		rh.fisicos_primeira = true;
+		return;
+	}
+
+	// Só quando a tela do RH Boot (ou uma janela dela) está por cima de tudo. O cursor do
+	// Joy-Con (única imagem solta na tela) não conta.
+	lv_obj_t *topo = lv_obj_get_child(lv_scr_act(), NULL);
+	if (topo && topo != rh.raiz && topo != rh.popup)
+	{
+		lv_obj_type_t tipo;
+		lv_obj_get_type(topo, &tipo);
+		if (tipo.type[0] && !strcmp(tipo.type[0], "lv_img"))
+			topo = lv_obj_get_child(lv_scr_act(), topo);
+	}
+	if (!topo || (topo != rh.raiz && topo != rh.popup))
+	{
+		rh.fisicos_primeira = true;
+		return;
+	}
+
+	u8 atual = btn_read() & (BTN_POWER | BTN_VOL_UP | BTN_VOL_DOWN);
+	if (rh.fisicos_primeira)
+	{
+		// Ignora o que já estava apertado (ex.: VOL- da contagem do autoboot).
+		rh.fisicos_ant = atual;
+		rh.fisicos_primeira = false;
+		return;
+	}
+	u8 novos = atual & ~rh.fisicos_ant;
+	rh.fisicos_ant = atual;
+	if (!novos)
+		return;
+
+	bool horizontal = rh.tela == TELA_INICIAL || rh.tela == TELA_PERGUNTA;
+	u32 acao = 0;
+	if ((atual & (BTN_VOL_UP | BTN_VOL_DOWN)) == (BTN_VOL_UP | BTN_VOL_DOWN))
+		acao = rh.tela == TELA_INICIAL ? BTN_MAIS : BTN_B; // na tela inicial: Avançado
+	else if (novos & BTN_POWER)
+		acao = BTN_A;
+	else if (novos & BTN_VOL_DOWN)
+		acao = horizontal ? DIR_DIR : DIR_BAIXO;
+	else if (novos & BTN_VOL_UP)
+		acao = horizontal ? DIR_ESQ : DIR_CIMA;
+
+	if (acao)
+		_acao(acao);
 }

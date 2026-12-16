@@ -3,7 +3,14 @@ RH Pack - voltar o overclock pelo PC
 
 Use isto se a emuNAND não iniciar ou ficar instável depois de mexer nos
 valores do Horizon OC. O hoc.kip desta pasta é o do pack, com os valores
-do RH Pack (RAM até 1600 MHz, CPU até 1963,5 MHz, undervolt da GPU HiOPT).
+do RH Pack (RAM até 1600 MHz, CPU até 1963,5 MHz, undervolt da GPU HiOPT,
+CPU sem undervolt = nível "Padrão").
+
+Antes, tente pelo console: no RH Boot, Avançado > Undervolt > "Padrão".
+Se travou testando um nível, o RH Boot pergunta no boot seguinte e
+"Não, travou" já volta para o último nível bom.
+O RH Boot também guarda o hoc.kip de antes da última troca de nível em
+rhpack/undervolt/hoc.kip.bak (use o desta pasta, que é sempre o do pack).
 
 Com o microSD no PC:
 
@@ -18,8 +25,11 @@ Com o microSD no PC:
      [A111111111111111] inteira (a linha do título e as linhas abaixo dela).
    Salve o arquivo.
 
-3. Coloque o microSD no console e inicie a entrada "emuNAND".
+3. Coloque o microSD no console e, no RH Boot, toque em "Entrar na emuNAND".
    Deve aparecer o aviso "Horizon OC has been installed".
+
+4. (Opcional) Apague rhpack/undervolt.ini: a lista de níveis confirmados
+   começa do zero (todos voltam a precisar de teste).
 
 Observação: no Horizon OC 2.6.2 os valores do kip ficam dentro do
 config/horizon-oc/config.ini (não existe a pasta config/horizon-oc/kip/).

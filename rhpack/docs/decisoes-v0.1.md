@@ -15,7 +15,8 @@ Cada entrada diz: o que muda, em quais arquivos, por quê e como conferir.
   O código-fonte vai junto do pack (ver 2.7).
 - **Regra:** mudar o mínimo. Toda mudança fica isolada em arquivos novos `rhboot_*`/`gui_rhboot*`
   sempre que possível; nos arquivos originais, só ganchos curtos marcados com `// RH Boot:`.
-  Para reaplicar num hekate novo: `grep -rn "RH Boot:"` mostra todos os pontos tocados.
+  Para reaplicar num hekate novo: `grep -rn "RH Boot"` mostra todos os pontos tocados (os
+  comentários são "RH Boot:", "RH Boot (D1)", "RH Boot (2.4)"… — revisado na 2.7, E2.7-1).
 
 ---
 
@@ -357,7 +358,8 @@ aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.
 
 O pedido da 2.2 trouxe para cá a tela que o plano punha na 2.3, junto com as letras acentuadas
 (que o plano punha na 2.2). O `IPL_MAGIC` "RHBT" (D1) e a linha "RH Boot, baseado no hekate"
-na aba "sobre" **ainda não foram feitos**: ver Pendências.
+na aba "sobre" ficaram para depois: a marca foi feita depois da 2.3 ("D1 aplicada") e a linha
+na 2.7 (E2.7-3).
 
 ### E2.2-1 — Letras acentuadas sem mexer no `res.pak`
 - O Nyx desenha texto com 1 byte por letra (`LV_TXT_UTF8 0` no `bdk/libs/lv_conf.h`) e os bytes
@@ -917,20 +919,139 @@ cópia sai do próprio console e vai para `sdmc:/rhpack/firmware-emunand/`.
   `HOS_MKEY_VER_MAX`, a tabela do `pkg1_identify()` (o texto "até o 23.x" em `rhboot_fw.c`
   acompanha a última entrada), `se_aes_crypt_xts_sec_nx()` e a leitura do BIS.
 
+## Etapa 2.7 — Revisão final do RH Boot e pacote (16/12/2026)
+
+Pedido: revisar o RH Boot inteiro contra este arquivo, corrigir o que faltasse sem pedir
+confirmação, fechar licença/créditos/código-fonte no zip e escrever `docs/testes.md`.
+
+### E2.7-1 — Cada mudança no hekate está registrada (revisão)
+Comparado o fork com o commit da 2.1 (`6df01cf`, hekate v6.5.6 sem mudanças):
+`git diff 6df01cf HEAD -- rhpack/apps/rhboot`. São **14 arquivos do hekate com ganchos** e
+14 arquivos nossos (lista no `UPSTREAM.txt`). Todo trecho mudado tem o comentário "RH Boot".
+
+| Arquivo do hekate | Gancho | Registro |
+|---|---|---|
+| `Makefile`, `loader/Makefile` | `IPL_MAGIC` "RHBT" | D1 aplicada |
+| `bootloader/main.c` | marca do `update.bin` em `_launch_payload()` | D1 aplicada |
+| `bootloader/main.c` | Nyx de outra versão em `_nyx_load_run()` | E2.4-5 |
+| `bootloader/main.c` | `_rh_tela_iniciando()`/`_rh_contagem()` e bloco do autoboot | E2.4-2 |
+| `bootloader/main.c` | pedido do firmware depois de `skip_list:` | E2.6-6 |
+| `bootloader/gfx/gfx.c` / `.h` | `gfx_rh_texto_land()` | E2.4-2 |
+| `bdk/storage/nx_emmc_bis.c` / `.h` | `nx_emmc_bis_rh_read` | E2.6-5 |
+| `nyx/Makefile` | `OBJS += gui_rhboot rhboot_fonte_pt rhboot_uv rhboot_fw` | E2.2-2, E2.5-7, E2.6-8 |
+| `nyx/nyx_gui/frontend/gui.c` / `gui.h` | `rhboot_jc_input()`, `nyx_launch_entry()`, `rhboot_create_screen()` | E2.2-2 |
+| `nyx/nyx_gui/frontend/gui.c` | linha na aba "About" | E2.7-3 |
+| `nyx/nyx_gui/frontend/fe_emmc_tools.c` / `.h` | `rhboot_dump_emmc_part()` | E2.3-2 |
+| `nyx/nyx_gui/hos/hos.c` / `.h` | `hos_rh_nca_header_keys()` | E2.6-2 |
+
+Corrigido na revisão:
+- `UPSTREAM.txt` listava só os arquivos nossos até a 2.2 e mandava procurar `"RH Boot:"`, que
+  não acha os ganchos marcados "RH Boot (2.6)" etc. Agora lista os arquivos nossos, os 14 do
+  hekate e manda usar `grep -rn "RH Boot"`. A regra da "Base do RH Boot" foi corrigida igual.
+- O plano da 2.7 pedia tirar a nota "Provisório" do `packages.json`: ela já não existia
+  (conferido; nada a fazer).
+
+### E2.7-2 — Licença, créditos e código-fonte no zip
+Antes da 2.7 o zip não tinha **nenhum** arquivo de licença nem o código-fonte do RH Boot.
+- **`rhpack/licencas/`** (novo no repositório; copiado para `rhpack/licencas/` no microSD):
+  textos baixados das páginas originais no GitHub (raw da tag/branch principal):
+  `GPL-2.0.txt` (o `LICENSE` do hekate v6.5.6; o do Atmosphère 1.12.3, Ultrahand, MissionControl
+  e SwitchThemeInjector é o mesmo texto), `GPL-3.0.txt` (sys-ftpd), `ISC-nx-ovlloader.txt`,
+  `Horizon-OC-avisos.txt` (as 10 linhas do topo do `LICENSE` do Horizon OC: partes CC-BY-4.0 e
+  MIT; o resto é a GPLv2) e `OFL-1.1-InterUI.txt` (fonte dos acentos, E2.2-1).
+- **`packages.json`:** cada item ganhou `licenca` (texto) e `licenca_arquivo` (nome em
+  `licencas/`). O `build.py` para com erro se um item ativo não tiver `licenca` ou se o arquivo
+  não existir. DBI: sem arquivo de licença publicado (freeware do duckbill); o DBIPatcher mostra
+  MIT no README. Ficou escrito assim, sem inventar licença.
+- **`rhpack/licencas/CREDITOS.txt`** (gerado pelo `build.py`): cada programa, página no GitHub,
+  tag usada (do lock) e licença; o RH Boot com o crédito ao hekate/CTCaer, onde fica o código e
+  a fonte Inter UI.
+- **Código-fonte:** o `build.py` gera `build/RH-Boot-src-v0.1.zip` e põe uma cópia em
+  `rhpack/fonte/RH-Boot-src-v0.1.zip` no pack. Conteúdo: pasta `RH-Boot-src-v0.1/` com os
+  arquivos do fork como estão no git (`git ls-files -co --exclude-standard`; sem git, percorre a
+  pasta pulando `build/`, `output/` e os gerados do `.gitignore` do hekate), sem o `CLAUDE.md`,
+  mais `RH-BOOT-MUDANCAS.txt` (cópia deste arquivo) e `LEIA-ME-FONTE.txt` (como compilar).
+  **Padrão razoável:** zip dentro do zip (o plano deixava escolher) para o `*.md` da lista
+  "nunca no zip" não bater nos README do hekate. O zip da fonte passa pela mesma lista (só `.md`
+  aceito); se achar algo, o build para.
+- **Conferido:** o zip da fonte extraído numa pasta vazia, fora do repositório, compilou com o
+  `build_rhboot.py` dele e gerou `payload.bin`, `nyx.bin` e os dois `.bso` **idênticos byte a
+  byte** aos do pack.
+- O `LEIA-ME.txt` do microSD ganhou a seção 12 (licenças, créditos e código-fonte).
+
+### E2.7-3 — Linha do RH Boot na aba "About" do Nyx (pendência da 2.2)
+- `gui.c` `_create_tab_about()`: um label novo, "**RH Boot** (RH Pack), baseado no hekate do
+  **CTCaer**", alinhado embaixo do polvo, no espaço livre antes dos logos. O texto de créditos
+  original não muda (nenhuma linha tirada nem movida). Só ASCII (fonte monoespaçada do hekate).
+- Conferido no PC: a aba desenhada com o LVGL e o `res.pak` do hekate; a linha cabe entre o
+  polvo e os logos, sem cobrir nada.
+
+### E2.7-4 — Botões do console na tela do RH Boot (pendência do plano 2.3)
+- Para o OLED sem Joy-Con: tarefa LVGL de 50 ms em `gui_rhboot.c` (`_task_botoes()`, só código
+  nosso) lê `btn_read()` e manda para a mesma ação do Joy-Con (`_acao()`, separada do
+  `rhboot_jc_input()` sem mudar o que ela faz):
+  - **VOL-** = próximo (direita na tela inicial e na pergunta, baixo nas listas);
+  - **VOL+** = anterior;
+  - **POWER** = A;
+  - **VOL+ e VOL- juntos** = B (voltar); na tela inicial = + (abre o "Avançado").
+- Só conta o apertar (borda). Botões já apertados quando a tela abre são ignorados (ex.: o
+  VOL- segurado na contagem do autoboot). Só vale com a tela do RH Boot por cima (o cursor do
+  Joy-Con não conta); durante a cópia não faz nada (VOL+ e VOL- juntos continuam cancelando,
+  do Nyx). A tarefa é apagada quando a tela fecha ("Nyx original").
+- **Limite:** "Usar padrão" só por toque ou X do Joy-Con. Apertar VOL+ e VOL- juntos pode mover
+  a seleção um passo antes (os dois raramente descem na mesma leitura).
+- Conferido no simulador: VOL+ escolhe a NAND, os dois juntos abrem o Avançado, VOL- desce até
+  "Atualizar firmware", os dois juntos voltam, POWER inicia a entrada 2; na pergunta do
+  undervolt, VOL+ escolhe "Sim" e POWER confirma.
+
+### E2.7-5 — `atmosphere/reboot_payload.bin` no zip
+- O zip levava o `reboot_payload.bin` do Atmosphère (fusee). O plano da 2.2 diz que ele é sempre
+  o RH Boot; no console o `updater2p=1` já o trocava no primeiro boot. Agora o `build.py` grava o
+  RH Boot nele também (`RHBOOT_DESTINOS`), e o zip fica igual ao microSD depois do boot.
+  No plano B (RH Boot não compilou) continua o do Atmosphère.
+
+### E2.7-6 — LEIA-ME do microSD
+- `sd-overlay/LEIA-ME.txt`: a seção 6 ainda mandava criar a emuNAND pelo menu do hekate
+  ("emuMMC > Create emuMMC"). Reescrita para a tela do RH Boot (Criar emuNAND com backup,
+  espaço, cancelar, Usar padrão, VOL-, botões sem Joy-Con, Nyx original). Seções novas:
+  9 Undervolt, 10 Atualizar firmware da emuNAND, 12 Licenças; 11 "Atualizar o pack" avisa que o
+  undervolt volta para o Padrão.
+- `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt`: cita o Avançado > Undervolt > Padrão e o
+  "Não, travou" antes do caminho pelo PC, o `rhpack/undervolt/hoc.kip.bak`, e um passo 4 opcional
+  (apagar `rhpack/undervolt.ini`). O passo 3 usa "Entrar na emuNAND".
+
+### E2.7-7 — Conferências do pacote final
+- `update.bin` e `payload.bin`: marca **RHBT** no offset 0x118, iguais (111636 B);
+  `atmosphere/reboot_payload.bin` = o mesmo arquivo.
+- `bootloader/payloads/hekate_oficial.bin`: 110268 B, marca ICTC, SHA-256 5d45240b… (o oficial
+  do zip da release v6.5.6).
+- `nyx.bin` 540005 B (limite 16 MiB) com a linha do "About" e os textos da 2.6.
+- Lista "nunca no zip": nada no zip do pack nem no zip da fonte. Conferência extra por nome:
+  nenhum `.keys`, `.nca`, BIOS, ROM, `lockpick`, `.szs`, `sigpatch`/`sys-patch`,
+  `firmware-emunand`, `pedido-firmware`, `undervolt.ini`, `backup/` ou `emuMMC/`. Os `.nsp`
+  que aparecem são `exefs.nsp` de sysmodules e o `hbl.nsp` do Atmosphère (permitidos).
+
+### E2.7-8 — `docs/testes.md`
+- Checklist completo para o console, na ordem pedida: menu abre; NAND original; criar emuNAND
+  (backup, aviso de espaço, progresso); entrar na emuNAND; Usar padrão e pulo da contagem;
+  Avançado > Nyx original; teste de um nível de undervolt; Atualizar firmware da emuNAND. Antes,
+  um bloco "0. Antes de começar"; cada item aponta para a decisão (E2.x-y).
+
+### E2.7-9 — Para reaplicar num hekate novo
+1. `git archive <tag>` do hekate novo por cima de `apps/rhboot` (menos os arquivos nossos de
+   `UPSTREAM.txt`).
+2. Refazer os ganchos da tabela da E2.7-1 (cada um aponta para a entrada com os detalhes).
+3. Rodar `build.py`; conferir RHBT em 0x118, a aba "About" e a lista "nunca no zip".
+4. Se mudar a licença de um componente, atualizar `rhpack/licencas/` e o `licenca` do
+   `packages.json` pela página original no GitHub.
+
+---
+
 ## Pendências
-- Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
-- Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
-  Joy-Con, como pedido).
-- Plano: "Criar emuNAND" foi feito na 2.3, o "Usar padrão" na 2.4, o Undervolt na 2.5 e o
-  Atualizar firmware da emuNAND na 2.6. A instalação do firmware copiado fica para o RH Launcher
-  (lendo `rhpack/firmware-emunand.ini`, E2.6-4) e o pedido automático para o RH Updater (E2.6-6).
-- Atualizar firmware não foi testado num console de verdade (só no PC, com chaves falsas).
-- Undervolt não foi testado num console de verdade (só no simulador).
-- `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt` e `sd-overlay/LEIA-ME.txt` ainda não citam o
-  Avançado > Undervolt, o `rhpack/undervolt/hoc.kip.bak` nem o Atualizar firmware (texto a
-  mostrar antes de mudar).
-- "Usar padrão" (contagem, VOL- e orientação do texto) não foi testado num console de verdade.
-- Criar emuNAND não foi testado num console de verdade (só no simulador); o tempo real da cópia
-  e o comportamento com microSD exFAT ainda precisam ser vistos no console.
-- GPL: o código-fonte do RH Boot no zip/junto do pack continua planejado para a 2.7
-  (`build/RH-Boot-src-v0.1.zip`).
+- Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
+  (simulador da tela; no Atualizar firmware, chaves de teste falsas).
+- Instalação do firmware copiado: RH Launcher (lendo `rhpack/firmware-emunand.ini`, E2.6-4).
+  Pedido automático de cópia: RH Updater (E2.6-6).
+- E2.4-5: um `nyx.bin` do hekate oficial da **mesma** versão ainda é carregado (sem a tela do
+  RH Boot). Exigiria uma marca própria no `nyx.bin`; anotado, sem mudança.
+- Tempo real das cópias (emuNAND e firmware), exFAT e Erista (TSEC) só no console.

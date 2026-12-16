@@ -1,0 +1,10 @@
+- "libstratosphere", "loader" from Atmosphere-NX and "memtester" are licensed under GPL v2.
+
+- "libultrahand" by b0redt0death is licensed under the CC-BY-4.0 license, which is compatible with GPLv2
+
+- Tinymembench is under MIT license, which is compatible with GPL v2.
+
+- Although "sys-clk" uses permissive license, all modifications towards it in this repo ("hoc-clk") are licensed under GPL v2.
+
+- Status-Monitor is licensed under the GPLv2
+

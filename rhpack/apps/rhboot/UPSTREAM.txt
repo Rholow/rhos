@@ -1,8 +1,15 @@
 hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780
 Origem: https://github.com/CTCaer/hekate (tag v6.5.6), copiado com `git archive v6.5.6`.
 Licença: GPLv2 (LICENSE nesta pasta). Créditos: CTCaer e colaboradores do hekate.
-Mudanças do RH Boot sobre o hekate: ver rhpack/docs/decisoes-v0.1.md.
+Mudanças do RH Boot sobre o hekate: ver rhpack/docs/decisoes-v0.1.md (no zip do código-fonte:
+RH-BOOT-MUDANCAS.txt).
 Arquivos nossos nesta pasta (não são do hekate): CLAUDE.md, UPSTREAM.txt, build_rhboot.py,
 rhboot_fonte.py e, em nyx/nyx_gui/frontend/: gui_rhboot.c, gui_rhboot.h, rhboot_tema.h,
-rhboot_fonte_pt.c (gerado), rhboot_fonte_pt-OFL.txt.
-Arquivos do hekate com ganchos nossos: procure "RH Boot:" (grep -rn "RH Boot:").
+rhboot_fonte_pt.c (gerado), rhboot_fonte_pt-OFL.txt, rhboot_uv.c, rhboot_uv.h, rhboot_fw.c,
+rhboot_fw.h.
+Arquivos do hekate com ganchos nossos (14): Makefile, loader/Makefile, nyx/Makefile,
+bootloader/main.c, bootloader/gfx/gfx.c, bootloader/gfx/gfx.h, bdk/storage/nx_emmc_bis.c,
+bdk/storage/nx_emmc_bis.h, nyx/nyx_gui/frontend/gui.c, gui.h, fe_emmc_tools.c,
+fe_emmc_tools.h, nyx/nyx_gui/hos/hos.c, hos.h.
+Todos os ganchos têm o comentário "RH Boot" ("RH Boot:", "RH Boot (D1)", "RH Boot (2.6)"...):
+grep -rn "RH Boot" mostra todos.

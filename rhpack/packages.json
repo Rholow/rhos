@@ -9,6 +9,8 @@
     {
       "nome": "Hekate",
       "repositorio": "CTCaer/hekate",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "hekate_ctcaer_*_Nyx_*.zip",
       "versao": "latest",
       "destino": "/",
@@ -20,6 +22,8 @@
     {
       "nome": "Atmosphère",
       "repositorio": "Atmosphere-NX/Atmosphere",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "atmosphere-*.zip",
       "versao": "1.12.3",
       "destino": "/",
@@ -30,6 +34,8 @@
     {
       "nome": "Horizon OC",
       "repositorio": "Horizon-OC/Horizon-OC",
+      "licenca": "GPLv2 (partes CC-BY-4.0 e MIT, ver Horizon-OC-avisos.txt)",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "dist.zip",
       "versao": "2.6.2",
       "destino": "/",
@@ -48,6 +54,8 @@
     {
       "nome": "Ultrahand Overlay",
       "repositorio": "ppkantorski/Ultrahand-Overlay",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "sdout.zip",
       "versao": "latest",
       "destino": "/",
@@ -57,6 +65,8 @@
     {
       "nome": "nx-ovlloader",
       "repositorio": "ppkantorski/nx-ovlloader",
+      "licenca": "ISC",
+      "licenca_arquivo": "ISC-nx-ovlloader.txt",
       "arquivo": "nx-ovlloader.zip",
       "versao": "latest",
       "destino": "/",
@@ -67,6 +77,7 @@
     {
       "nome": "DBI (PT-BR)",
       "repositorio": "rashevskyv/DBIPatcher",
+      "licenca": "DBI: freeware do duckbill, sem arquivo de licença publicado; DBIPatcher e tradução: MIT (selo no README)",
       "arquivo": ["DBI.nro", "translation_PTBR.bin"],
       "versao": "latest",
       "destino": "/switch/DBI/",
@@ -78,6 +89,7 @@
     {
       "nome": "DBI (config)",
       "repositorio": "rashevskyv/dbi",
+      "licenca": "freeware do duckbill, sem arquivo de licença publicado",
       "arquivo": "dbi.config",
       "versao": "latest",
       "destino": "/switch/DBI/",
@@ -87,6 +99,8 @@
     {
       "nome": "MissionControl",
       "repositorio": "ndeadly/MissionControl",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "MissionControl-*.zip",
       "versao": "latest",
       "destino": "/",
@@ -96,6 +110,8 @@
     {
       "nome": "NXThemes Installer",
       "repositorio": "exelix11/SwitchThemeInjector",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
       "arquivo": "NXThemesInstaller.nro",
       "versao": "latest",
       "destino": "/switch/",
@@ -105,6 +121,8 @@
     {
       "nome": "sys-ftpd-light",
       "repositorio": "cathery/sys-ftpd",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
       "arquivo": "sys-ftpd-*.zip",
       "versao": "latest",
       "destino": "/",

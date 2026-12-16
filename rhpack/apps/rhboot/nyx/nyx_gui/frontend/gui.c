@@ -1358,6 +1358,13 @@ static void _create_tab_about(lv_theme_t * th, lv_obj_t * parent)
 		"#00CCFF               `      '-;         (-'#"
 	);
 
+	// RH Boot (2.7): de onde vem este Nyx. Os créditos acima ficam como no hekate.
+	lv_obj_t *lbl_rhboot = lv_label_create(parent, NULL);
+	lv_label_set_style(lbl_rhboot, &monospace_text);
+	lv_label_set_recolor(lbl_rhboot, true);
+	lv_label_set_static_text(lbl_rhboot, "#00C2D6 RH Boot# (RH Pack), baseado no hekate do #C7EA46 CTCaer#");
+	lv_obj_align(lbl_rhboot, lbl_octopus, LV_ALIGN_OUT_BOTTOM_LEFT, 0, LV_DPI / 5);
+
 	lv_obj_t *hekate_img = lv_img_create(parent, NULL);
 	lv_img_set_src(hekate_img, &hekate_logo);
 	lv_obj_align(hekate_img, lbl_octopus, LV_ALIGN_OUT_BOTTOM_LEFT, 0, LV_DPI * 2 / 3);

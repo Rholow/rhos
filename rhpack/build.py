@@ -7,13 +7,17 @@
 2. Busca as releases pela API do GitHub e baixa só os itens ativos do
    packages.json; grava o SHA-256 de cada arquivo em packages.lock.json.
 3. Monta build/pack/ com as releases, compila o RH Boot (apps/rhboot/build_rhboot.py)
-   e põe o payload dele como payload.bin (o hekate oficial fica em
+   e põe o payload dele como payload.bin, bootloader/update.bin e
+   atmosphere/reboot_payload.bin (o hekate oficial fica em
    bootloader/payloads/hekate_oficial.bin), grava o hoc.kip
    (tools/patch_hoc_kip.py), copia sd-overlay/ por cima e põe rhpack/version.json
    no microSD (o RH Boot mostra a versão no rodapé).
    Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
 4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
    lista "nunca no zip". Se achar algo, apaga o zip e para.
+   Também põe no pack rhpack/licencas/ (textos das licenças + CREDITOS.txt gerado do
+   packages.json e das tags do lock) e rhpack/fonte/RH-Boot-src-v<versão>.zip (código-fonte
+   do RH Boot, GPLv2), que também fica solto em build/.
 5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
    por cima, tudo de meus-arquivos como está. meus-arquivos nunca vai para o zip.
 
@@ -48,7 +52,9 @@ RHBOOT_SAIDA = BUILD / "rhboot"
 HEKATE_OFICIAL = "bootloader/payloads/hekate_oficial.bin"
 # produto do build_rhboot.py -> destinos no microSD
 RHBOOT_DESTINOS = {
-    "payload.bin": ["payload.bin", "bootloader/update.bin"],
+    # reboot_payload.bin: o do Atmosphère (fusee) seria trocado no 1º boot pelo updater2p=1;
+    # já vai o RH Boot para o zip bater com o microSD depois do boot (2.7).
+    "payload.bin": ["payload.bin", "bootloader/update.bin", "atmosphere/reboot_payload.bin"],
     "nyx.bin": ["bootloader/sys/nyx.bin"],
     "libsys_lp0.bso": ["bootloader/sys/libsys_lp0.bso"],
     "libsys_minerva.bso": ["bootloader/sys/libsys_minerva.bso"],
@@ -57,6 +63,11 @@ AVISO_RHBOOT = BUILD / "AVISO-RH-BOOT-NAO-COMPILOU.txt"
 VERSAO = RAIZ / "version.json"            # lido pelo RH Boot em sdmc:/rhpack/version.json
 VERSAO_NO_SD = "rhpack/version.json"
 LEIA_ME_BUILD = "LEIA-ME.txt"
+LICENCAS = RAIZ / "licencas"             # textos das licenças (copiados das páginas originais)
+LICENCAS_NO_SD = "rhpack/licencas"
+FONTE_NO_SD = "rhpack/fonte"
+DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
+FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
 UA = "rhpack-build"
 
@@ -334,6 +345,105 @@ def copiar_versao(pack):
     log(f"\n== {VERSAO_NO_SD} (versão {dados['versao']})")
 
 
+# ---------------------------------------------------------------- licenças e código-fonte
+
+def arquivos_da_fonte(pasta: Path):
+    """Arquivos do fork como estão no git (rastreados + novos, sem os ignorados pelo
+    .gitignore do hekate). Sem git, percorre a pasta pulando build/ e output/."""
+    try:
+        r = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "."],
+                           cwd=pasta, capture_output=True, check=True)
+        nomes = [n for n in r.stdout.decode("utf-8").split("\0") if n]
+    except (OSError, subprocess.CalledProcessError):
+        ignorar = {"build", "output", ".vs", ".vscode", "__pycache__"}
+        gerados = {"loader/payload_00.h", "loader/payload_01.h", "tools/bin2c/bin2c",
+                   "tools/bin2c/bin2c.exe", "tools/lz/lz77", "tools/lz/lz77.exe"}
+        nomes = []
+        for p in pasta.rglob("*"):
+            rel = p.relative_to(pasta)
+            if p.is_file() and not (set(rel.parts) & ignorar) and rel.as_posix() not in gerados:
+                nomes.append(rel.as_posix())
+    return sorted(n for n in nomes if PurePosixPath(n).name not in FORA_DA_FONTE
+                  and (pasta / n).is_file())
+
+
+def gerar_fonte_rhboot(versao: str) -> Path:
+    """Zip do código-fonte do RH Boot (GPLv2): o fork inteiro + as decisões (lista de
+    mudanças sobre o hekate). Vai para build/ e para rhpack/fonte/ no pack."""
+    nome = f"RH-Boot-src-v{versao}"
+    pasta = BUILD_RHBOOT.parent
+    destino = BUILD / f"{nome}.zip"
+    log(f"\n== Código-fonte do RH Boot: build/{destino.name}")
+    nomes = arquivos_da_fonte(pasta)
+    leia = (
+        "RH Boot - código-fonte\n"
+        "======================\n\n"
+        "Fork do hekate (CTCaer), licença GPLv2 (arquivo LICENSE). Base e commit: UPSTREAM.txt.\n"
+        "As mudanças sobre o hekate estão em RH-BOOT-MUDANCAS.txt (uma entrada por mudança)\n"
+        "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n\n"
+        "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
+        "    python3 build_rhboot.py <pasta_de_saida>\n"
+        "Gera payload.bin, nyx.bin, libsys_lp0.bso e libsys_minerva.bso.\n")
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for n in nomes:
+            z.write(pasta / n, f"{nome}/{n}")
+        z.write(DECISOES, f"{nome}/RH-BOOT-MUDANCAS.txt")
+        z.writestr(f"{nome}/LEIA-ME-FONTE.txt", leia)
+    with zipfile.ZipFile(destino) as z:
+        dentro = z.namelist()
+    # Mesma lista "nunca no zip"; só os .md (README do hekate/LVGL) são aceitos aqui.
+    ruins = [(c, n) for c, n in proibidos(dentro) if not n.lower().endswith(".md")]
+    if ruins:
+        destino.unlink()
+        for categoria, n in ruins:
+            log(f"  PROIBIDO ({categoria}): {n}")
+        raise ErroBuild("o zip do código-fonte tinha arquivo da lista 'nunca no zip'")
+    no_sd = PACK / FONTE_NO_SD / destino.name
+    no_sd.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(destino, no_sd)
+    log(f"  {len(dentro)} arquivos, {destino.stat().st_size / 1e6:.1f} MB -> {FONTE_NO_SD}/{destino.name}")
+    return destino
+
+
+def copiar_licencas(cfg: dict, lock: dict):
+    """rhpack/licencas/ no microSD: textos das licenças + CREDITOS.txt."""
+    destino = PACK / LICENCAS_NO_SD
+    destino.mkdir(parents=True, exist_ok=True)
+    log(f"\n== {LICENCAS_NO_SD}/ (licenças e créditos)")
+    for p in sorted(LICENCAS.glob("*.txt")):
+        shutil.copy2(p, destino / p.name)
+    tags = {i["nome"]: i.get("tag", "") for i in lock["itens"]}
+    linhas = [f"RH Pack v{cfg['pack']['versao']} - créditos e licenças", "=" * 40, "",
+              "O RH Pack junta programas de outros autores, baixados das releases originais",
+              "no GitHub (endereços abaixo). O código não é mudado, menos o do RH Boot; no",
+              "Horizon OC, só os valores da tabela do atmosphere/kips/hoc.kip são gravados",
+              "(rhpack/tools/patch_hoc_kip.py). O código-fonte de cada um está na página do",
+              "projeto, na tag indicada.", "",
+              "RH Boot (bootloader do RH Pack)",
+              "  Fork do hekate de CTCaer (https://github.com/CTCaer/hekate), licença GPLv2",
+              "  (GPL-2.0.txt). Créditos do hekate/Nyx: aba \"About\" do Nyx (Avançado > Nyx original).",
+              f"  Código-fonte com as mudanças: {FONTE_NO_SD}/RH-Boot-src-v{cfg['pack']['versao']}.zip",
+              "  Letras acentuadas: acentos desenhados da fonte Inter UI 2.5",
+              "  (https://github.com/rsms/inter), SIL OFL 1.1 (OFL-1.1-InterUI.txt).", ""]
+    faltando = []
+    for item in cfg["itens"]:
+        if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
+            continue
+        lic, arq = item.get("licenca"), item.get("licenca_arquivo", "")
+        if not lic:
+            faltando.append(item["nome"])
+        if arq and not (LICENCAS / arq).is_file():
+            raise ErroBuild(f"{item['nome']}: licencas/{arq} não existe")
+        linhas.append(item["nome"])
+        linhas.append(f"  https://github.com/{item['repositorio']}  (tag {tags.get(item['nome'], '?')})")
+        linhas.append(f"  Licença: {lic or '?'}" + (f" ({arq})" if arq else ""))
+        linhas.append("")
+    if faltando:
+        raise ErroBuild("sem \"licenca\" no packages.json: " + ", ".join(faltando))
+    (destino / "CREDITOS.txt").write_text("\n".join(linhas), encoding="utf-8")
+    log(f"  {len(list(destino.iterdir()))} arquivos")
+
+
 # ---------------------------------------------------------------- zip
 
 def proibidos(nomes):
@@ -433,6 +543,8 @@ def main() -> int:
     gravar_hoc_kip()
     copiar_overlay()
     copiar_versao(pack)
+    copiar_licencas(cfg, lock)
+    gerar_fonte_rhboot(pack["versao"])
     LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 gravados em {LOCK.name}")
 
