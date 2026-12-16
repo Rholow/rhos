@@ -32,4 +32,7 @@ typedef enum
 void dump_emmc_selected(emmcPartType_t dumpType, emmc_tool_gui_t *gui);
 void restore_emmc_selected(emmcPartType_t restoreType, emmc_tool_gui_t *gui);
 
+// RH Boot: backup de uma parte da eMMC com o código original (fe_emmc_tools.c).
+int rhboot_dump_emmc_part(emmc_tool_gui_t *gui, char *sd_path, sdmmc_storage_t *storage, emmc_part_t *part);
+
 #endif

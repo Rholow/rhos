@@ -26,6 +26,13 @@
 #define RH_COR_BOTAO          0x24242B
 #define RH_COR_BOTAO_TOQUE    0x3A4150
 
+// Janela "Criar emuNAND": barra de progresso e avisos.
+#define RH_COR_BARRA_FUNDO    0x3A3A44  // trilho da barra
+#define RH_COR_BARRA          0x00C2D6  // copiando
+#define RH_COR_BARRA_VERIFICA 0x5BD66A  // conferindo a cópia do backup
+#define RH_COR_ATENCAO        0xFFC83C  // "não desligue", falta espaço
+#define RH_COR_ERRO           0xFF5A50  // erros
+
 // Logo: um quadrado arredondado na cor de destaque com o texto abaixo.
 #define RH_LOGO_TEXTO         "RH"
 #define RH_LOGO_TAMANHO       44        // lado do quadrado, em pixels

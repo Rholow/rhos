@@ -1619,3 +1619,10 @@ out:
 	free(gui->base_path);
 	sd_unmount();
 }
+
+// RH Boot: expõe o _dump_emmc_part() original, sem mudanças, para o backup de BOOT0, BOOT1
+// e PRODINFO que o RH Boot faz antes de criar a emuNAND (gui_rhboot.c).
+int rhboot_dump_emmc_part(emmc_tool_gui_t *gui, char *sd_path, sdmmc_storage_t *storage, emmc_part_t *part)
+{
+	return _dump_emmc_part(gui, sd_path, 0, storage, part);
+}

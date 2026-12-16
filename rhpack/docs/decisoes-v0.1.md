@@ -428,11 +428,135 @@ na aba "sobre" **ainda não foram feitos**: ver Pendências.
 
 ---
 
+## Etapa 2.3 — Botão "Criar emuNAND" (16/12/2026)
+
+O pedido da 2.3 trouxe para cá o "Criar emuNAND" que o plano punha na 2.5. Pedido sem
+confirmação: os pontos em aberto foram decididos com o padrão mais seguro e estão marcados
+**(padrão escolhido)**.
+
+### E2.3-1 — Fluxo
+Tocar ou apertar A no cartão "Criar emuNAND" abre a janela **Criar emuNAND**:
+- Mostra o tamanho da emuNAND, o espaço livre no microSD e, se faltar, "Faltam X GB" em vermelho.
+- Caixa **"Antes, fazer backup de BOOT0, BOOT1 e PRODINFO no microSD"**, que vem marcada
+  (toque ou X desmarca).
+- Botões "Voltar" (B) e "Iniciar" (A).
+
+"Iniciar" roda em ordem, numa janela com barra de progresso e o aviso
+**"Não desligue o console nem tire o microSD até terminar."**:
+1. **Backup** (se marcado). Ver E2.3-2.
+2. **Espaço livre.** Ver E2.3-3. Se faltar, mostra quanto falta e para; a emuNAND não começa.
+3. **Cópia da NAND** com o `dump_emummc_file()` do Nyx, sem mudanças. Ele cria
+   `emuMMC/SDxx/eMMC/` (BOOT0, BOOT1, 00, 01…), o marcador `file_based` e grava o
+   `emuMMC/emummc.ini` só no fim.
+4. **Resultado.** Só vale se o `emummc.ini` aponta para a pasta nova e ela tem `file_based`
+   e `eMMC/00`. Então o cartão vira "Entrar na emuNAND", sem reiniciar, e aparece o aviso
+   "emuNAND criada".
+
+**Nada formata o microSD:** só o modo "emuMMC em arquivo" (o modo em partição do Nyx, que
+formata, não é usado). Na eMMC só há leitura.
+
+### E2.3-2 — Backup de BOOT0, BOOT1 e PRODINFO
+- O código de cópia é o do Nyx: `_dump_emmc_part()`, com cópia e conferência.
+- O único gancho no hekate é a função `rhboot_dump_emmc_part()`, no fim de
+  `fe_emmc_tools.c`, declarada no `.h`. Ela só chama o `_dump_emmc_part()` original, que é
+  `static`. Não se usou o `dump_emmc_selected(PART_BOOT)` porque ele não diz qual parte falhou:
+  o `res` da BOOT1 apaga o da BOOT0. Também não há tipo que copie só o PRODINFO; o
+  `PART_SYSTEM` copia todas as partições menos USER.
+- **Lugar:** o mesmo do backup do Nyx:
+  - `backup/<número da eMMC>/BOOT0`
+  - `backup/<número da eMMC>/BOOT1`
+  - `backup/<número da eMMC>/partitions/PRODINFO`
+- **Tamanhos:**
+  - BOOT0 e BOOT1: `boot_mult << 17`, como o Nyx usa.
+  - PRODINFO: o tamanho da partição na GPT.
+- **Conferência:** durante o backup, `n_cfg.verification` vai para **2 ("Full")** se estiver
+  menor, e volta ao valor do usuário depois. Nada é gravado no `nyx.ini`. São só ~12 MiB.
+  **(padrão escolhido)**
+- **Backup que já existe** **(padrão escolhido)**:
+  - Com o tamanho certo: fica como está e não é copiado de novo. Assim um bom backup antigo
+    não é trocado por uma cópia nova que pode falhar.
+  - Com outro tamanho: o RH Boot não sobrescreve. Para e pede para conferir pelo PC, ou
+    desmarcar o backup.
+  - Assim a janela do Nyx "An existing backup has been detected! POWER/VOL" nunca aparece.
+- **Se o backup falhar,** a emuNAND não é criada. O aviso mostra as últimas linhas do registro
+  do Nyx, em inglês, como "Detalhes".
+- O backup nunca entra no git nem no zip: a lista "nunca no zip" do `build.py` já tem
+  `*boot0*`, `*boot1*` e `*prodinfo*.bin`.
+
+### E2.3-3 — Espaço livre
+- **Conta:** tamanho exato da emuNAND (BOOT0 + BOOT1 de 4 MiB cada, como o
+  `dump_emummc_file()` grava, + GPP = `emmc_storage.sec_cnt`) + **folga de 1 GB**
+  (`FOLGA_MIB = 1024`). **(padrão escolhido)** A folga cobre a sobra de clusters do FAT32 e
+  deixa espaço para o firmware da 2.7 (~0,4–0,7 GB).
+- **Quando:** conferido depois do backup, antes da cópia, com o espaço livre lido de novo
+  (`f_getfree`). Na janela de confirmação a mesma conta, somando o backup que falta, aparece
+  como prévia.
+- **Mensagem se faltar:** "Faltam X GB no microSD. A emuNAND precisa de Y GB (NAND + folga
+  de 1 GB); livres: Z GB." 1 GB = 1024 MiB, como o Windows mostra.
+
+### E2.3-4 — Proteções extras
+Todas **(padrão escolhido)**:
+- **Bateria:** se estiver abaixo de **20%** e sem carregador, não começa ("Bateria fraca").
+- **Cancelar:** a combinação do Nyx, segurar **VOL+ e VOL-** juntos, continua valendo e está
+  escrita na tela. Durante a cópia, toque e Joy-Con não fazem nada.
+- **Falha ou cancelamento:** o `emummc.ini` não é gravado, então nada é ativado. O RH Boot
+  apaga só o que a cópia deixou na pasta **nova** `emuMMC/SDxx`: BOOT0, BOOT1, 00..99 e as
+  pastas, se ficarem vazias. Ele nunca apaga uma pasta com `file_based`. Sem isso, a cópia
+  incompleta ocuparia o espaço e a próxima tentativa daria "Falta espaço".
+- **Previsão da pasta:** é a mesma conta do Nyx, a primeira `emuMMC/SDxx` que não existe.
+- **Tarefa única:** o trabalho roda numa tarefa LVGL de uma vez só
+  (`lv_task_create` + `lv_task_once`, como o Nyx faz com o modo USB), fora da leitura do
+  toque e do Joy-Con. A tela é redesenhada pelo `manual_system_maintenance()` do próprio
+  código do Nyx.
+- **Antes de iniciar a emuNAND:** o RH Boot confere se `atmosphere/kips/hoc.kip` existe; se
+  faltar, avisa em vez de deixar o hekate parar com erro.
+
+### E2.3-5 — "Entrar na emuNAND" com Horizon OC
+- Já era assim desde a 2.2: a entrada `[emuNAND]` do `hekate_ipl.ini` do pack tem
+  `kip1=atmosphere/kips/hoc.kip`, `emummcforce=1` e `secmon=atmosphere/exosphere.bin`.
+- O ini só tem `[NAND original]` e `[emuNAND]`: não há entrada da emuNAND sem o Horizon OC.
+- O `build.py` para com erro se o `hoc.kip` não vier na release do Horizon OC.
+
+### E2.3-6 — Arquivos
+- `nyx/nyx_gui/frontend/gui_rhboot.c`: seção "Criar emuNAND", nossa.
+- `rhboot_tema.h`: cores da barra e dos avisos.
+- `fe_emmc_tools.c` / `.h`: gancho `rhboot_dump_emmc_part()`, marcado `RH Boot:`.
+- **Para reaplicar num hekate novo:** conferir que `_dump_emmc_part()`, `dump_emummc_file()`,
+  `update_emummc_base_folder()` e `emmcsn_path_impl()` têm a mesma assinatura, e que o
+  `emmc_tool_gui_t` tem os mesmos campos.
+
+### E2.3-7 — Conferido no PC
+O simulador da 2.2, com stubs da eMMC e do microSD sobre uma pasta, rodou estes casos:
+
+| Caso | Resultado |
+|---|---|
+| Sucesso | Backup das 3 partes com conferência 2, depois volta para 1. Pasta `SD00` com `file_based`. `emummc.ini` gravado. O cartão vira "Entrar na emuNAND" e o A inicia o idx 2. |
+| Falta espaço | Faz o backup, mostra quanto falta e não cria a emuNAND. |
+| Falha na cópia | Apaga a pasta incompleta e mostra os detalhes. |
+| Cancelamento | Apaga a pasta incompleta. |
+| Bateria fraca | Não começa. |
+| Backup desmarcado | Copia sem fazer o backup. |
+| Backup já existente | Fica como está. |
+| Backup com tamanho errado | Não é sobrescrito e a criação para. |
+| `hoc.kip` faltando | Mostra o aviso. |
+
+O simulador também achou um erro antes do console: sem `lv_task_once`, a tarefa da cópia
+rodaria de novo sem parar.
+
+**Tamanhos:** payload 110324 B (o bootloader não mudou); `nyx.bin` 508005 B (+9,1 KB;
+limite 16 MiB).
+
+---
+
 ## Pendências
 - **D1 (marca "RHBT" no `update.bin`)**: ainda não aplicada (a 2.2 virou a tela). Precisa
   entrar numa próxima etapa, antes do pack ir para outras pessoas.
 - Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
 - Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
   Joy-Con, como pedido).
+- Plano: a 2.5 ("Criar emuNAND") foi feita na 2.3. As etapas que faltam no pedido do Rholow:
+  "Usar padrão" (autoboot), Undervolt e Atualizar firmware da emuNAND.
+- Criar emuNAND não foi testado num console de verdade (só no simulador); o tempo real da cópia
+  e o comportamento com microSD exFAT ainda precisam ser vistos no console.
 - GPL: o código-fonte do RH Boot no zip/junto do pack continua planejado para a 2.7
   (`build/RH-Boot-src-v0.1.zip`).
