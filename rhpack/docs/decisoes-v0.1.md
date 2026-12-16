@@ -1095,6 +1095,42 @@ Código em `rhpack/apps/rhtransfer`; build em `rhpack/build` (fica só o `.nro` 
 - Commit e push direto no `main` ao fim de cada prompt (pedido do Rholow, 16/12/2026).
 - Nada testado no console até o teste do Rholow.
 
+## RH Transfer — Etapa 3.1: levantamento do envio e arquitetura (16/12/2026)
+
+Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nesta etapa.
+
+### E3.1-1 — Pasta de "Jogos para instalar"
+- O rhpack não define pasta para jogos a instalar (procurado em `packages.json`, `build.py`,
+  `sd-overlay/` e `docs/`). **Escolhida `/rhpack/instalar/`** no microSD: fica junto das outras
+  pastas do pack (`rhpack/firmware-emunand`, `rhpack/undervolt`) e o DBI instala dela pelo
+  "Instalar do cartão SD". Não vai no zip; o app cria. Aceita `.nsp`, `.nsz`, `.xci`, `.xcz`.
+- Homebrew → `/switch/` (só `.nro`). Temas → `/themes/` (só `.nxtheme`; `.szs` recusado).
+
+### E3.1-2 — Código de 4 dígitos no lugar da chave de 16 hex
+- O QR leva `http://IP:8478/?c=<código>` (quem escaneia não digita). No PC, digita o código da tela.
+- Código certo → cookie de sessão aleatório até o app fechar. 5 erros → código novo e 30 s de bloqueio.
+  Y gera código novo. Nada gravado no microSD.
+
+### E3.1-3 — Servidor e envio
+- Porta **8478** (a do RhOS); se ocupada, 8479–8481. Servidor próprio em C numa thread, uma conexão
+  por vez, só com a tela aberta. Sem biblioteca de servidor (mongoose é GPL-2.0, libmicrohttpd LGPL).
+- Envio por `PUT /enviar` com o arquivo puro e `Content-Length` (não `multipart`): tamanho conhecido
+  antes, gravação direta em blocos de 1 MiB, progresso pelo navegador.
+- Arquivo grava como `<nome>.rht-parcial` e é renomeado no fim; apagado se a conexão cair.
+  ≥ 4 GiB: `FsCreateOption_BigFile` (arquivo de concatenação do Horizon), funciona em FAT32 e exFAT.
+- Já existe → recusa, salvo com "Substituir se já existir" marcado na página (desmarcado por padrão).
+
+### E3.1-4 — Tela
+- "Texto agora": SDL2 + SDL2_ttf com a fonte do próprio console (`pl`, lida na hora, não vai no pack),
+  porque a fonte do `consoleInit` da libnx tem 256 caracteres de 1 byte, sem UTF-8 (faltam `ã`, `õ`). Se a fonte falhar, cai no
+  `consoleInit` sem acento. "Gráfico depois": só o `tela.c` muda.
+
+### E3.1-5 — Código antigo do envio
+- O `emu/src/servir.rs` do `rhos-emu` não está em nenhum branch (o crate `emu/` nunca foi enviado ao
+  GitHub) nem como arquivo no Drive; só descrito em `rhos-retomada.md`, `13-alfa27.md` e
+  `13.6-jogos-drive.md`. Pode estar dentro do `ubuntu-backup.tar.gz` (68 GB) do Drive, que não dá para
+  abrir na nuvem. Não é necessário: o app é escrito do zero (E3.0-2).
+
 ---
 
 ## Pendências
@@ -1106,3 +1142,5 @@ Código em `rhpack/apps/rhtransfer`; build em `rhpack/build` (fica só o `.nro` 
   RH Boot). Exigiria uma marca própria no `nyx.bin`; anotado, sem mudança.
 - Tempo real das cópias (emuNAND e firmware), exFAT e Erista (TSEC) só no console.
 - RH Transfer: código do servidor de envio do RhOS (rhos-emu, Rust) não encontrado; reescrito do zero (E3.0-2).
+  Talvez esteja no `ubuntu-backup.tar.gz` (68 GB) do Drive (E3.1-5); não aberto.
+- RH Transfer: conferir no console o que acontece com o envio ao apertar HOME ou o console dormir (notas 4.9).
