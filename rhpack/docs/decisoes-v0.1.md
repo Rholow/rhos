@@ -352,6 +352,87 @@ aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.
 
 ---
 
+## Etapa 2.2 — Tela inicial em português (16/12/2026)
+
+O pedido da 2.2 trouxe para cá a tela que o plano punha na 2.3, junto com as letras acentuadas
+(que o plano punha na 2.2). O `IPL_MAGIC` "RHBT" (D1) e a linha "RH Boot, baseado no hekate"
+na aba "sobre" **ainda não foram feitos**: ver Pendências.
+
+### E2.2-1 — Letras acentuadas sem mexer no `res.pak`
+- O Nyx desenha texto com 1 byte por letra (`LV_TXT_UTF8 0` no `bdk/libs/lv_conf.h`) e os bytes
+  0xC0..0xF1 já são os símbolos do hekate (`lv_symbol_def.h`). Por isso Latin-1 direto não
+  serve (0xE7 "ç" seria o símbolo de cópia). As letras ficam numa faixa livre:
+  **0x80..0x98** = `áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇè`.
+- `nyx/nyx_gui/frontend/rhboot_fonte_pt.c` (novo, gerado): duas fontes `rhboot_pt_20` e
+  `rhboot_pt_30` (8 bpp, bitmaps dentro do `nyx.bin`), ligadas no fim das páginas
+  `interui_20`/`interui_30` com `lv_font_add` quando a tela abre. Não muda nenhum arquivo de
+  fonte do hekate nem o `res.pak`.
+- Gerador: `rhpack/apps/rhboot/rhboot_fonte.py <res.pak> <Inter-UI-Regular.ttf>`. Cada letra =
+  a letra-base copiada do `res.pak` oficial (igual ao resto do texto) + só o acento, desenhado
+  da Inter UI 2.5 (https://github.com/rsms/inter/releases/tag/v2.5, `Inter-UI-2.5.zip`,
+  SHA-256 0a8a7462…7d05e7, licença SIL OFL 1.1 em `rhboot_fonte_pt-OFL.txt`), na escala da
+  letra-base. O `res.pak` e o `.ttf` não entram no repositório; o `.c` gerado entra.
+- No código o texto é escrito em UTF-8 e passa por `rh_pt()` (gui_rhboot.c), que troca só
+  `0xC3 0x80..0xBF` pelos códigos acima. Os símbolos do hekate passam sem mudança.
+- **Reaplicar num hekate novo:** se `interui_20.c`/`interui_30.c` ou o `res.pak` mudarem,
+  rodar o gerador de novo com o `res.pak` do zip novo. Conferir que 0x80..0x98 continuam livres.
+
+### E2.2-2 — Tela do RH Boot por cima do Nyx
+- **Arquivos novos** (`nyx/nyx_gui/frontend/`): `gui_rhboot.c`/`.h` (tela, Joy-Con, leitura do
+  ini/emuMMC/versão) e `rhboot_tema.h` (**todas as cores e o logo**: quadrado arredondado
+  "RH" na cor de destaque, nome "RH Boot", ícones dos cartões).
+- **Ganchos no hekate** (todos com `RH Boot:`):
+  - `nyx/Makefile`: `OBJS += gui_rhboot rhboot_fonte_pt`.
+  - `gui.c` `_nyx_main_menu()`: depois de montar o menu original, chama
+    `rhboot_create_screen()`, menos quando o Nyx abriu no modo USB (`NYX_CFG_UMS`). O menu
+    original continua montado embaixo; a barra de status e as linhas do Nyx (camada de cima)
+    ficam escondidas enquanto a tela do RH Boot está aberta.
+  - `gui.c` `_jc_virt_mouse_read()`: logo depois do botão Capture (print continua igual),
+    passa o Joy-Con para `rhboot_jc_input()`. Na tela do RH Boot os botões escolhem direto e
+    o cursor virtual não anda. Se outra janela do Nyx estiver por cima (acerto do relógio na
+    primeira vez, aviso de microSD), o Joy-Con volta a ser o cursor normal.
+  - `gui.c`/`gui.h`: `nyx_launch_entry(idx)` público, que chama o `_launch_hos(idx, 0)`
+    original (o mesmo do botão "Launch").
+- **Layout (1280x720):** topo com logo e "RH Boot" à esquerda, hora e bateria à direita;
+  dois cartões 540x330 lado a lado com ícone (fonte `hekate_symbol_120` do próprio hekate:
+  "armazenamento" para a NAND, "átomo" para a emuNAND), título e uma linha; embaixo a caixa
+  "Usar padrão" (esquerda) e o botão "Avançado" (direita); rodapé com A Iniciar, X Usar
+  padrão, + Avançado e "RH Pack v<versão>". O cartão da emuNAND começa selecionado
+  (borda grossa na cor de destaque). A caixa é um botão desenhado (o Nyx não compila o
+  `lv_cb` do LVGL).
+- **Entradas pelo nome** no `bootloader/hekate_ipl.ini`: `[NAND original]` e `[emuNAND]`,
+  contadas como o botão "Launch" e o autoboot contam (só seções `[ ]`, sem o `[config]`).
+  Entrada ou ini faltando → aviso "Use Avançado > Nyx original"; nada é gravado.
+- **emuNAND existe?** Como o Nyx: `load_emummc_cfg()` (o mesmo `emuMMC/emummc.ini`) com
+  `enabled` diferente de 0. Para emuMMC em arquivo (`sector=0`) confere também
+  `<path>/eMMC/00`, que o bootloader exige. Sem emuMMC o cartão vira "Criar emuNAND" com a
+  linha "Cópia da NAND no microSD, para usar a Atmosphère" (texto nosso; o pedido só deu a
+  linha da emuNAND).
+- **Botões:** ←/→ (direcional ou analógico, Joy-Con esquerdo ou direito; Lite com o eixo Y
+  invertido como no Nyx) escolhem o cartão; A inicia; X = "Usar padrão"; + = "Avançado".
+  No "Avançado": A abre "Nyx original", B ou + voltam. Nos avisos: A ou B fecham. Botões que
+  já estavam apertados quando a tela abre são ignorados. Toque: tocar num cartão escolhe e
+  inicia; a caixa, o botão "Avançado", "Nyx original", "Voltar" e "OK" também.
+- **Nesta etapa:** "NAND original" e "Entrar na emuNAND" iniciam as entradas; "Avançado"
+  mostra só "Nyx original" (fecha a tela do RH Boot e deixa o Nyx completo, em inglês);
+  "Criar emuNAND" e "Usar padrão" mostram "Em breve" (a caixa volta a ficar desmarcada).
+- **Versão:** `rhpack/version.json` (novo, `{"nome": "RH Pack", "versao": "0.1"}`). O
+  `build.py` copia para `rhpack/version.json` no microSD e para o build se a versão for
+  diferente da do `packages.json`. O RH Boot lê `"versao"` do microSD; sem o arquivo mostra
+  "RH Pack v?".
+- **Conferido no PC** antes do console: o LVGL do hekate e o `gui_rhboot.c` compilados para
+  Linux com o `res.pak` oficial, desenhando a tela em imagem (com e sem emuMMC, seleção,
+  Avançado, "Em breve", "Nyx original"). O índice iniciado pela NAND original foi 1 (certo
+  para o `hekate_ipl.ini` do pack).
+- Tamanhos: payload 110324 B (igual à 2.1: o bootloader não mudou), `nyx.bin` 498669 B (+25,7 KB).
+
+---
+
 ## Pendências
+- **D1 (marca "RHBT" no `update.bin`)**: ainda não aplicada (a 2.2 virou a tela). Precisa
+  entrar numa próxima etapa, antes do pack ir para outras pessoas.
+- Aba "sobre" do Nyx: linha "RH Boot, baseado no hekate" (créditos do CTCaer continuam lá).
+- Botões físicos VOL+/VOL-/POWER na tela do RH Boot (o plano citava; esta etapa usa toque e
+  Joy-Con, como pedido).
 - GPL: o código-fonte do RH Boot no zip/junto do pack continua planejado para a 2.7
-  (`build/RH-Boot-src-v0.1.zip`). Até lá o binário é o hekate v6.5.6 sem mudanças.
+  (`build/RH-Boot-src-v0.1.zip`).

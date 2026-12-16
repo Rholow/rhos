@@ -23,6 +23,7 @@
 #include "gui_tools.h"
 #include "gui_info.h"
 #include "gui_options.h"
+#include "gui_rhboot.h" // RH Boot: tela inicial.
 #include <libs/lvgl/lv_themes/lv_theme_hekate.h>
 #include <libs/lvgl/lvgl.h>
 #include "../gfx/logos-gui.h"
@@ -397,6 +398,13 @@ static bool _jc_virt_mouse_read(lv_indev_data_t *data)
 	{
 		_save_fb_to_bmp();
 
+		data->state = LV_INDEV_STATE_REL;
+		return false;
+	}
+
+	// RH Boot: na tela do RH Boot os botões escolhem direto (sem cursor).
+	if (rhboot_jc_input(jc_pad, jc_drv_ctx.cursor))
+	{
 		data->state = LV_INDEV_STATE_REL;
 		return false;
 	}
@@ -915,6 +923,12 @@ static void _launch_hos(u8 autoboot, u8 autoboot_list)
 	hw_deinit(false);
 
 	(*main_ptr)();
+}
+
+// RH Boot: inicia a entrada idx do hekate_ipl.ini (como o botão Launch).
+void nyx_launch_entry(u8 idx)
+{
+	_launch_hos(idx, 0);
 }
 
 void reload_nyx(lv_obj_t *obj, bool force)
@@ -2473,6 +2487,9 @@ static void _nyx_main_menu(lv_theme_t * th)
 	// Option save button.
 	lv_tabview_set_tab_load_action(tv, _show_hide_save_button);
 
+	// RH Boot: lembra se o Nyx abriu no modo USB (a linha abaixo limpa a marca).
+	bool rhboot_ums = nyx_str->cfg & NYX_CFG_UMS;
+
 	// Check if Nyx was launched with a function set.
 	if (nyx_str->cfg & NYX_CFG_UMS)
 	{
@@ -2482,6 +2499,10 @@ static void _nyx_main_menu(lv_theme_t * th)
 	}
 	else if (n_cfg.home_screen)
 		_create_window_home_launch(NULL);
+
+	// RH Boot: tela inicial do RH Boot por cima do Nyx (menos no modo USB).
+	if (!rhboot_ums)
+		rhboot_create_screen(th);
 
 	if (!n_cfg.timeoffset)
 	{

@@ -9,7 +9,8 @@
 3. Monta build/pack/ com as releases, compila o RH Boot (apps/rhboot/build_rhboot.py)
    e põe o payload dele como payload.bin (o hekate oficial fica em
    bootloader/payloads/hekate_oficial.bin), grava o hoc.kip
-   (tools/patch_hoc_kip.py) e copia sd-overlay/ por cima.
+   (tools/patch_hoc_kip.py), copia sd-overlay/ por cima e põe rhpack/version.json
+   no microSD (o RH Boot mostra a versão no rodapé).
    Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
 4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
    lista "nunca no zip". Se achar algo, apaga o zip e para.
@@ -53,6 +54,8 @@ RHBOOT_DESTINOS = {
     "libsys_minerva.bso": ["bootloader/sys/libsys_minerva.bso"],
 }
 AVISO_RHBOOT = BUILD / "AVISO-RH-BOOT-NAO-COMPILOU.txt"
+VERSAO = RAIZ / "version.json"            # lido pelo RH Boot em sdmc:/rhpack/version.json
+VERSAO_NO_SD = "rhpack/version.json"
 LEIA_ME_BUILD = "LEIA-ME.txt"
 
 UA = "rhpack-build"
@@ -320,6 +323,17 @@ def copiar_overlay():
         log(f"  {rel.as_posix()}{aviso}")
 
 
+def copiar_versao(pack):
+    dados = json.loads(VERSAO.read_text(encoding="utf-8"))
+    if str(dados.get("versao")) != str(pack["versao"]):
+        raise ErroBuild(f"version.json diz versão {dados.get('versao')!r} e o packages.json diz "
+                        f"{pack['versao']!r}: deixe as duas iguais")
+    destino = PACK / VERSAO_NO_SD
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(VERSAO, destino)
+    log(f"\n== {VERSAO_NO_SD} (versão {dados['versao']})")
+
+
 # ---------------------------------------------------------------- zip
 
 def proibidos(nomes):
@@ -418,6 +432,7 @@ def main() -> int:
                         "Veja os erros do build_rhboot.py acima."])
     gravar_hoc_kip()
     copiar_overlay()
+    copiar_versao(pack)
     LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 gravados em {LOCK.name}")
 

@@ -31,6 +31,9 @@ OBJS =  start exception_handlers nyx heap gfx \
 		gui gui_info gui_tools gui_options gui_emmc_tools gui_emummc_tools gui_tools_partition_manager \
 		fe_emummc_tools fe_emmc_tools
 
+# RH Boot: tela inicial e letras acentuadas.
+OBJS += gui_rhboot rhboot_fonte_pt
+
 # Hardware.
 OBJS += actmon bpmp ccplex clock di vic i2c irq timer \
 		gpio  pinmux pmc se smmu tsec uart \

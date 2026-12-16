@@ -73,6 +73,7 @@ extern char *text_color;
 extern gui_status_bar_ctx status_bar;
 
 void reload_nyx(lv_obj_t *obj, bool force);
+void nyx_launch_entry(u8 idx); // RH Boot: gui_rhboot.c
 lv_img_dsc_t *bmp_to_lvimg_obj(const char *path);
 bool nyx_emmc_check_battery_enough();
 lv_res_t nyx_mbox_action(lv_obj_t * btns, const char * txt);

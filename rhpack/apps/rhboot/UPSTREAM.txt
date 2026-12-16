@@ -2,4 +2,7 @@ hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780
 Origem: https://github.com/CTCaer/hekate (tag v6.5.6), copiado com `git archive v6.5.6`.
 Licença: GPLv2 (LICENSE nesta pasta). Créditos: CTCaer e colaboradores do hekate.
 Mudanças do RH Boot sobre o hekate: ver rhpack/docs/decisoes-v0.1.md.
-Arquivos nossos nesta pasta (não são do hekate): CLAUDE.md, UPSTREAM.txt, build_rhboot.py.
+Arquivos nossos nesta pasta (não são do hekate): CLAUDE.md, UPSTREAM.txt, build_rhboot.py,
+rhboot_fonte.py e, em nyx/nyx_gui/frontend/: gui_rhboot.c, gui_rhboot.h, rhboot_tema.h,
+rhboot_fonte_pt.c (gerado), rhboot_fonte_pt-OFL.txt.
+Arquivos do hekate com ganchos nossos: procure "RH Boot:" (grep -rn "RH Boot:").
