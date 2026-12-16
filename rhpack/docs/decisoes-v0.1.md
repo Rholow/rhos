@@ -1157,9 +1157,12 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   celular não funciona ainda.
 
 ### E3.2-4 — Link do .nro no GitHub
-- O build fica fora do git (regra da raiz). Para ter um link, o `.nro` vai como arquivo de uma
-  **pre-release** do GitHub no Rholow/rhos, tag `rhtransfer-v0.1.0-esqueleto`; a cada build novo, o arquivo
-  da pre-release é trocado (fica só o mais recente).
+- O build fica fora do `main` (regra da raiz). Criar release no GitHub foi recusado nesta sessão da nuvem
+  (HTTP 403, "releases não permitidas para este tipo de sessão"). Então o `.nro` vai sozinho (com um
+  `LEIA-ME.md`) no branch de trabalho da sessão, `claude/bold-cerf-w5gt5g`, que não tem código: link
+  https://github.com/Rholow/rhos/raw/claude/bold-cerf-w5gt5g/rh-transfer.nro
+- A cada build novo, um commit novo nesse branch troca o arquivo (fica só o mais recente na árvore). Sem
+  force-push. Se o Rholow preferir release, dá para criar à mão pelo site com o mesmo arquivo.
 
 ### E3.2-5 — Bibliotecas dentro do .nro
 - Ligadas estaticamente: libnx (ISC), SDL2 e SDL2_ttf (zlib), FreeType (FTL), HarfBuzz (MIT), libpng
