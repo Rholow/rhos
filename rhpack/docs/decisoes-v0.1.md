@@ -233,7 +233,7 @@ geração do package1 (BOOT0 da NAND × `BOOT0` da emuNAND) e recusa se a da emu
 comparação da versão exata fica com o RH Launcher; espaço livre (≈ 400–700 MB); o firmware tem
 de ser suportado pelo Atmosphère/Horizon OC do pack; nada é escrito na NAND original (só leitura
 com proteção de escrita do FatFS); manter `autonogc=1`. Nome da pasta de destino no microSD:
-combinar com o RH Launcher no prompt 5 (proposta: `rhpack/firmware-emunand/`).
+`sdmc:/rhpack/firmware-emunand/` (ver D5).
 
 ---
 
@@ -267,7 +267,7 @@ combinar com o RH Launcher no prompt 5 (proposta: `rhpack/firmware-emunand/`).
 - Escala usada pelo RH Boot = a menor das duas: Low 0–8, High 0–12, passo 1. O topo comum
   (8) é maior que 5, então ficam **5 níveis**.
 
-**Tabela dos níveis (proposta — aguardando aprovação; nada foi gravado):**
+**Tabela dos níveis (aprovada pelo Rholow em 16/12/2026 — ver D4):**
 
 | Nível no RH Boot | marikoCpuUVLow | marikoCpuUVHigh | GPU (UV / vmin) | DFLL resultante (tune0_low, tune0_high, tune1_low, tune1_high) |
 |---|---|---|---|---|
@@ -297,8 +297,19 @@ aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.
 
 ---
 
+### D4 — Tabela de undervolt aprovada (16/12/2026)
+- Aprovados os níveis 1 a 5 da tabela do D2: `marikoCpuUVLow` = `marikoCpuUVHigh` = nível
+  (1, 2, 3, 4, 5); GPU sem mudança (HiOPT, vmin 610); Padrão = valores do prompt 1 (0/0).
+- Nenhum outro valor pode ser gravado. Num Horizon OC novo, conferir a escala de novo
+  (`pcv_mariko.cpp` `CpuVoltDfll()` e `misc_gui.cpp` `ValueRange`) antes de reaplicar.
+
+### D5 — Pasta do firmware copiado (16/12/2026)
+- O firmware copiado da NAND original vai para **`sdmc:/rhpack/firmware-emunand/`**
+  (no hekate/FatFS: `rhpack/firmware-emunand/` na raiz do microSD). O RH Launcher (prompt 5)
+  lê dessa pasta.
+- Essa pasta nunca entra no repositório, na nuvem nem no zip.
+
+---
+
 ## Pendências
-1. Aprovar a tabela de níveis do D2 antes de qualquer gravação.
-2. Nome da pasta do firmware copiado no microSD (combinar com o RH Launcher, prompt 5).
-3. Branch: o trabalho desta sessão fica no branch `claude/youthful-cerf-5w2yt7` (criado a
-   partir do `main`); o merge no `main` é decisão sua.
+- Nenhuma pendência de decisão para a 2.1. Próximas etapas partem do branch `main`.
