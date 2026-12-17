@@ -129,7 +129,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | Fase | Conteúdo | Estado |
 |---|---|---|
 | **P1** | Base do PC: SDL3 (janela, controle, som) + Vulkan, mesmo layout e telas do Switch, pastas `bios/` e `cache/` ao lado do executável (ou em `%APPDATA%`/`~/.local/share`) | ⏳ |
-| **P2** | Consoles 2D e GBA no PC com o gerador x86-64 (o que já roda no Switch) | ⏳ |
+| **P2** | Consoles 2D e GBA no PC com o gerador x86-64 (o que já roda no Switch)  No começo da P2 sai o tradutor antigo da Fase 1 (`src/tradutor`, `src/cpu`; lista na D-56). | ⏳ |
 | **P3** | PS1, Saturn, Dreamcast e PSP no PC com Vulkan | ⏳ |
 | **P4** | PS2 no PC | ⏳ |
 | **P5** | Recursos de nuvem/RA/FSR completos no PC, instalador/pacote Windows e Linux, builds limpas | ⏳ |

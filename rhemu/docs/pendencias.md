@@ -91,16 +91,11 @@
   `log.txt`.
 - Risco conhecido: a velocidade do LakeSnes no Cortex-A57 (D-35).
 
-## P-10. Retirar o tradutor antigo da Fase 1 — aberta
+## P-10. Retirar o tradutor antigo da Fase 1 — decidida (D-56), remoção marcada para a P2
 
-- A Fase 1 tem um tradutor próprio (`src/tradutor`, bibliotecas `rhtradutor` e `rhcpu`, com gerador x86-64
-  e ARM64 e cache em disco). A S2 escreveu a IR comum nova em `src/core/jit` (D-45), que é a que vale daqui
-  para a frente.
-- O antigo **ficou intocado** nesta fase, com os testes `ir` e `6502` passando, porque apagar código
-  pede para mostrar ao dono antes (regra da raiz).
-- Quando: na P2, quando o gerador x86-64 for portado para a IR nova, junto com o cache em disco (xxh3 +
-  versão do tradutor) e a reotimização em segundo plano. Aí o `src/tradutor` e o `src/cpu` saem, depois de
-  o dono ver a lista do que sai.
+- A lista do que sai, o que fica e o motivo está na D-56 de `decisoes.md`. Não espera mais aprovação.
+- **Quando:** no começo da P2, no mesmo commit que traz o gerador x86-64 da IR nova (`src/core/jit`).
+  Até lá, `src/tradutor` e `src/cpu` ficam intocados e os testes `ir` e `6502` continuam rodando.
 
 ## P-11. Teste da S2 no Switch: NES por 10 minutos com o modo de comparação — aberta (depende do dono)
 
