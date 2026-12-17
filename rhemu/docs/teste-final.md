@@ -42,8 +42,8 @@ Os jogos ficam só no seu cartão. **Nunca** vão para o GitHub, para a nuvem ou
 
 | Jeito de abrir | Modo | Memória | `jitCreate` (tradutor ARM64) |
 |---|---|---|---|
-| **App fixo do RH Launcher** (o ícone "RH Launcher" na tela inicial) → **RH-Emu** | aplicativo | toda | **Liga.** É o jeito certo para o teste |
-| Segurando **R** enquanto abre um jogo instalado → **RH-Emu** | aplicativo | toda | **Liga** (mesmo efeito do app fixo) |
+| **App fixo do RH Pack**: na tela inicial, abra **sem segurar R** o jogo ou demo escolhido na tela "App fixo" do RH Setup. Ele abre o RH Launcher → **RH-Emu** | aplicativo | toda | **Liga.** É o jeito certo para o teste |
+| Ícone **RH-Emu** na tela inicial (o forwarder, seção 10), **se** ele existir e estiver instalado | aplicativo | toda | **Liga.** Opcional; o teste não depende dele |
 | Pelo **Álbum** → **RH-Emu** | applet | só uma parte | **Não é garantida.** Se falhar, o RH-Emu segue com a IR interpretada, mais lenta. Use só no passo 3 |
 
 O que mostra que a `jitCreate` ligou: a linha `Status` do log diz
@@ -56,8 +56,8 @@ anterior vai para `log-anterior.txt`. Com esta ordem, o `log-anterior.txt` fica 
 `log.txt` com o teste principal.
 
 1. Abra o **Álbum** → **RH-Emu**.
-2. Deve aparecer a tela **"Aberto pelo Álbum (modo applet)"**, pedindo para abrir por um jogo (segurando
-   R) ou pelo app fixo.
+2. Deve aparecer a tela **"Aberto pelo Álbum (modo applet)"**, pedindo para abrir pelo app fixo do RH Pack
+   ou pelo ícone RH-Emu (forwarder).
 3. Aperte **+** para sair.
 
 Na primeira abertura, o RH-Emu também cria `sdmc:/switch/rhemu/rhemu.ini` com os valores padrão e
@@ -68,7 +68,8 @@ comentários em português (seção 7). Para este teste, **não mexa nele**.
 Faça tudo numa abertura só, **sem fechar o RH-Emu** entre os passos. Assim fica tudo no mesmo `log.txt`.
 O menu de pausa abre com **−** e **+** juntos.
 
-1. Com o Switch **fora da base** (portátil), abra pelo **app fixo do RH Launcher** → **RH-Emu**.
+1. Com o Switch **fora da base** (portátil), abra o **app fixo do RH Pack** (sem segurar R) → RH Launcher →
+   **RH-Emu**.
 2. Na lista, os jogos aparecem com **NES** ou **SNES** do lado. Escolha o de **NES** com **A**.
 
 ### 4a. NES: Teste de 10 minutos com o modo de comparação
@@ -200,7 +201,71 @@ comentários em português:
 
 - `log.txt` e `log-anterior.txt`;
 - `comparacao-<jogo>.txt`, se existir;
-- o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou).
+- o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou);
+- se fez a seção 10: o `log-forwarder.txt` e a marcação dela (ou o texto exato do erro do DBI/ao abrir).
+
+## 10. Forwarder (ícone RH-Emu na tela inicial) — opcional, faça depois do teste principal
+
+O forwarder é um `.nsp` que põe um ícone **RH-Emu** na tela inicial do Switch. Ele abre
+`sdmc:/switch/rhemu/rhemu.nro` em modo aplicativo (memória toda), sem passar pelo app fixo.
+Nome: **RH-Emu**. ID do título: **`0552484C45000000`** (D-59). Ele é feito com a sua `prod.keys`, por
+isso **nunca** vem no zip, no GitHub nem na release: fica só no seu Drive, em
+`RhOS/forwarders/RH-Emu-forwarder.nsp`.
+
+> **Antes de começar, confira duas coisas** (D-60):
+>
+> 1. **O arquivo existe?** Abra a pasta `RhOS` → `forwarders` no app do Google Drive. Se **não** houver
+>    `RH-Emu-forwarder.nsp`, pule esta seção inteira: o teste principal (seções 3 a 5) não depende dele.
+>    Até 17/12/2026 ele **ainda não foi gerado** (o motivo está na D-60).
+> 2. **Regra do RH Pack: nunca sigpatches nem sys-patch.** Um `.nsp` feito em casa não tem a assinatura
+>    da Nintendo. Se o Switch recusar a instalação ou mostrar um erro ao abrir o ícone, **pare e anote o
+>    erro**; não instale sigpatches nem sys-patch para contornar.
+
+Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
+
+1. **Baixar no celular:** no app do **Google Drive**, abra `RhOS` → `forwarders` →
+   `RH-Emu-forwarder.nsp` → menu **⋮** → **Fazer download**. O arquivo vai para a pasta **Downloads**
+   do celular.
+2. **Abrir o RH Transfer no Switch:** ligue o console **na emuNAND**, abra o **RH Launcher** e escolha
+   **RH Transfer** (fica fixo no topo da lista). Deixe a tela dele aberta.
+3. **Mandar pelo celular:** com o celular **na mesma rede Wi-Fi** do Switch, aponte a câmera para o QR
+   Code da tela do RH Transfer (ou digite o link que aparece embaixo dele) e, se pedir, digite o código
+   mostrado no Switch. Na página que abre:
+   - destino: **Jogos para instalar**;
+   - arquivo: `RH-Emu-forwarder.nsp`, da pasta Downloads;
+   - envie e espere a página e o Switch mostrarem que chegou.
+
+   Ele fica no microSD em `rhpack/instalar/RH-Emu-forwarder.nsp`.
+4. Aperte **B** para sair do RH Transfer e volte ao RH Launcher.
+5. **Instalar pelo DBI:** no RH Launcher, abra o **DBI**. Os nomes abaixo são os do menu do DBI em inglês,
+   iguais aos do `rhpack/docs/instalacao.md`:
+   1. **Browse SD Card**;
+   2. a pasta `rhpack` → `instalar`;
+   3. o arquivo `RH-Emu-forwarder.nsp` (A);
+   4. **Install**;
+   5. **SD Card** (instalar no cartão).
+
+   Espere a barra terminar e saia do DBI com **+** (ou **B** até a saída).
+6. **Abrir pela tela inicial:** volte à tela inicial do Switch (botão **HOME**). Deve aparecer o ícone
+   **RH-Emu**. Abra-o **sem segurar nada**.
+7. Depois de instalado, `rhpack/instalar/RH-Emu-forwarder.nsp` pode ser apagado (no DBI, ou pelo
+   microSD).
+
+### O que conferir
+
+- [ ] A instalação terminou no DBI **sem** sigpatches nem sys-patch. Se deu erro, anote o texto exato e
+      pare aqui.
+- [ ] O ícone **RH-Emu** apareceu na tela inicial, com o nome **RH-Emu**.
+- [ ] O ícone abriu o RH-Emu **direto**, sem passar pela lista do RH Launcher, e **sem** a tela
+      "Aberto pelo Álbum (modo applet)".
+- [ ] Abra um jogo de NES, jogue 1 minuto e saia com **+**. O `log.txt` (que agora é desta abertura; o do
+      teste principal virou `log-anterior.txt`) começa com **`RH-Emu 0.1.0 — modo portátil, memória ...`**,
+      **sem** "APPLET", e a linha `Status` diz **`Motor: tradutor (ARM64); memória executável: jitCreate`**.
+- [ ] Se o ícone abrir e fechar na hora: confira que `switch/rhemu/rhemu.nro` existe no microSD.
+
+**Atenção à ordem dos logs:** faça esta seção **só depois** de copiar os arquivos da seção 5. Senão o
+`log.txt` do teste principal vira `log-anterior.txt` e o do Álbum se perde. Depois desta seção, copie o
+`log.txt` de novo, com outro nome (por exemplo `log-forwarder.txt`).
 
 ## Controles
 

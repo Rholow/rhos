@@ -296,9 +296,9 @@ class App {
           "O RH-Emu precisa da memória toda do Switch. Aberto pelo Álbum, ele recebe só uma parte e os "
           "consoles maiores (PS1, PSP, PS2) não vão rodar.\n\n"
           "Abra o RH-Emu de um destes jeitos:\n"
-          "- por um jogo instalado: segure R enquanto abre o jogo na tela inicial e escolha o RH-Emu no "
-          "Homebrew Menu;\n"
-          "- pelo forwarder do RH-Emu na tela inicial (se você o instalou).";
+          "- pelo app fixo do RH Pack: na tela inicial, abra sem segurar R o jogo escolhido na tela "
+          "\"App fixo\" do RH Setup e, no RH Launcher, escolha o RH-Emu;\n"
+          "- pelo ícone RH-Emu na tela inicial (o forwarder), se você o instalou.";
       int y = 100;
       for (auto& l : Tela::quebrar(msg, 74)) {
         tela_.texto(24, y, l, cor::Texto);

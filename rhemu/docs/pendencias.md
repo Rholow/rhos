@@ -41,10 +41,16 @@
   ficam descritas em `rhemu/pack/rhpack-entrada.md` para serem aplicadas na S7, quando houver um
   `rhemu.nro` de verdade.
 
-## P-4. Forwarder `.nsp` — prompt próprio
+## P-4. Forwarder `.nsp` — travado (D-59, D-60)
 
-- Gerado depois com o `prod.keys` do Drive, salvo **só** em `RhOS/forwarders` (única exceção de
-  escrita no Drive). Nunca no GitHub (`*.nsp` e `forwarders/` estão no `.gitignore`).
+- Como ele é: D-59 (nome "RH-Emu", ID `0552484C45000000`, nx-hbloader com `DEFAULT_NRO` trocado).
+  Salvo **só** em `RhOS/forwarders/RH-Emu-forwarder.nsp` (única exceção de escrita no Drive). Nunca no
+  GitHub (`*.nsp`, `*.keys` e `forwarders/` estão no `.gitignore` da raiz e do `rhemu`).
+- Não gerado em 17/12 (D-60): (1) o conector do Drive só entrega a `prod.keys` dentro da conversa;
+  (2) a página original do hacBrewPack não abre na sessão; (3) um `.nsp` caseiro provavelmente precisa
+  de sigpatches/sys-patch para instalar e abrir, o que o RH Pack proíbe. Confirmar no teste final
+  (seção 10) se o forwarder do RH Launcher existir; se precisar de patches, o forwarder sai do plano e
+  fica só o app fixo.
 
 ## P-5. FPS "antes" do PS2 no RhOS — aberta (depende do dono)
 
