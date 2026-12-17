@@ -46,6 +46,11 @@ gba_bios.bin
 # Cache de tradução (pessoal, nunca compartilhado) e forwarders
 cache/
 forwarders/
+# Pastas temporárias de build do forwarder (hacBrewPack), se algum dia caírem aqui dentro
+rhemu-fwd/
+rhforwarder/
+hbp-temp/
+hbp-backup/
 
 # Builds
 build/

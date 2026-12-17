@@ -16,3 +16,9 @@ scph*.bin
 *.iso
 Lockpick_RCM*.bin
 *.szs
+title.keys
+forwarders/
+rhemu-fwd/
+rhforwarder/
+hbp-temp/
+hbp-backup/
