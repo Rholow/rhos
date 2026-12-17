@@ -46,9 +46,10 @@
         "bootloader/sys/nyx.bin",
         "config/horizon-oc/settings.ini.template",
         "config/horizon-oc/kip/*",
-        "config/horizon-oc/profiles/*"
+        "config/horizon-oc/profiles/*",
+        "switch/.overlays/Status-Monitor-Overlay.ovl"
       ],
-      "nota": "Versão fixa: o tools/patch_hoc_kip.py confere os padrões desta versão (custRev 7, kipVersion 262). Os templates excluídos são do layout da 3.0 e o sysmodule 2.6.2 não lê esses arquivos (ele usa só config/horizon-oc/config.ini).",
+      "nota": "Versão fixa: o tools/patch_hoc_kip.py confere os padrões desta versão (custRev 7, kipVersion 262). Os templates excluídos são do layout da 3.0 e o sysmodule 2.6.2 não lê esses arquivos (ele usa só config/horizon-oc/config.ini). O Status-Monitor-Overlay.ovl do dist.zip (fork do ppkantorski) fica fora: o pack usa o original (item Status Monitor).",
       "nomes_conhecidos": { "2.6.2": ["dist.zip"] }
     },
     {
@@ -130,6 +131,76 @@
       "excluir": ["atmosphere/contents/420000000000000E/flags/boot2.flag"],
       "nota": "Repositório renomeado de cathery/sys-ftpd-light para cathery/sys-ftpd (mesmo dono). Vai no pack desligado: sem boot2.flag e com usuário e senha vazios.",
       "nomes_conhecidos": { "1.0.5": ["sys-ftpd-1.0.5.zip"] }
+    },
+    {
+      "nome": "Homebrew App Store",
+      "repositorio": "fortheusers/hb-appstore",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "appstore.nro",
+      "versao": "latest",
+      "destino": "/switch/appstore/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "v2.3.2": ["appstore.nro"] }
+    },
+    {
+      "nome": "PortNX",
+      "repositorio": "CostelaCNX/PortNX",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "PortNX-v*.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nota": "Como vem na release (switch/PortNX/PortNX.nro), sem config.json nem catálogo. A prod.keys é do usuário e nunca entra no pack: ver o LEIA-ME.",
+      "nomes_conhecidos": { "v2.2.0": ["PortNX-v2.2.0.zip"] }
+    },
+    {
+      "nome": "JKSV",
+      "repositorio": "J-D-K/JKSV",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "JKSV.nro",
+      "versao": "latest",
+      "destino": "/switch/JKSV/",
+      "ativo": "sim",
+      "nota": "As tags do JKSV são datas MM/DD/AAAA (ex.: 12/02/2025): fora do updater.ini, porque o RH Updater compara versões pelos números.",
+      "nomes_conhecidos": { "12/02/2025": ["JKSV.nro"] }
+    },
+    {
+      "nome": "sys-con",
+      "repositorio": "cathery/sys-con",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "sys-con-*.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nomes_conhecidos": { "v0.6.5": ["sys-con-0.6.5.zip"] }
+    },
+    {
+      "nome": "SysDVR",
+      "repositorio": "exelix11/SysDVR",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
+      "arquivo": "SysDVR.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nota": "Parte do console (sysmodule + SysDVR-conf.nro). O cliente do PC fica na página do SysDVR.",
+      "nomes_conhecidos": { "v6.3": ["SysDVR.zip"] }
+    },
+    {
+      "nome": "Status Monitor",
+      "repositorio": "masagrator/Status-Monitor-Overlay",
+      "licenca": "GPLv2",
+      "licenca_arquivo": "GPL-2.0.txt",
+      "arquivo": "Status-Monitor-Overlay.zip",
+      "versao": "latest",
+      "destino": "/",
+      "ativo": "sim",
+      "nota": "Página original (masagrator). Overlay Tesla: o Ultrahand roda overlays Tesla como estão (README do Ultrahand). Substitui o fork do ppkantorski que vinha no dist.zip do Horizon OC.",
+      "nomes_conhecidos": { "1.4.1": ["Status-Monitor-Overlay.zip"] }
     }
   ]
 }

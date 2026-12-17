@@ -196,7 +196,8 @@ def release_sem_api(repo: str, versao: str, item: dict):
             raise ErroBuild(f"{repo}: sem redirecionamento para descobrir a tag")
         except urllib.error.HTTPError as e:
             destino = e.headers.get("Location", "")
-            m = re.search(r"/releases/download/([^/]+)/", destino)
+            # a tag pode ter "/" (JKSV: "12/02/2025"): tudo entre /download/ e o nome da sonda
+            m = re.search(r"/releases/download/(.+)/rhpack-sonda$", destino)
             if e.code not in (301, 302) or not m:
                 raise ErroBuild(f"{repo}: não deu para descobrir a última tag ({e.code})")
             tag = m.group(1)

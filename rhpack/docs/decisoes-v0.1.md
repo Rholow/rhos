@@ -1838,6 +1838,38 @@ quando o NXThemes fecha, o hbloader abre o launcher, que abre o RH Setup de novo
 - Só o console mostra: NXThemes recebendo o argumento, `nsListApplicationRecord` no modo Álbum,
   `setsysGetProductModel`, a volta pelo hbloader e o `override_config.ini` depois de reiniciar.
 
+### E6-6 — Drive
+Pasta "RhOS" do Drive procurada (só leitura) por setup/assistente/override/nxtheme/`program_id_0`:
+nada encontrado para o RH Setup; nada copiado nem mudado lá. A `prod.keys` não foi baixada.
+
+### E6-7 — Extras no `packages.json` (parte B)
+Todos ativos, das páginas originais. Repositórios conferidos pelo `git ls-remote`/`info/refs`
+(resposta 200, sem redirecionamento: nenhum mudou de dono). Versões do dia (17/12/2026):
+
+| Item | Repositório | Arquivo da release | Tag | Destino | Licença |
+|---|---|---|---|---|---|
+| Homebrew App Store | fortheusers/hb-appstore | `appstore.nro` | v2.3.2 | `switch/appstore/` | GPLv3 |
+| PortNX | CostelaCNX/PortNX | `PortNX-v*.zip` (traz `switch/PortNX/PortNX.nro`) | v2.2.0 | raiz | GPLv3 |
+| JKSV | J-D-K/JKSV | `JKSV.nro` | `12/02/2025` | `switch/JKSV/` | GPLv3 |
+| sys-con | cathery/sys-con | `sys-con-*.zip` | v0.6.5 | raiz | GPLv3 |
+| SysDVR | exelix11/SysDVR | `SysDVR.zip` | v6.3 | raiz | GPLv2 |
+| Status Monitor | masagrator/Status-Monitor-Overlay | `Status-Monitor-Overlay.zip` | 1.4.1 | raiz | GPLv2 |
+
+- **PortNX e a `prod.keys`:** o README só diz "prod.keys accessible to the homebrew", sem caminho; o código
+  da v2.2.0 (`source/install/CryptoUtils.cpp`) gera a chave de cabeçalho pelo `spl` do console e não abre
+  nenhum `.keys`. O LEIA-ME manda pôr em `switch/prod.keys` (o lugar comum dos homebrews) e diz que é
+  do usuário. Nada pré-configurado (sem `config.json`).
+- **Status Monitor:** o original é o do masagrator (o do `dist.zip` do Horizon OC é o fork do ppkantorski,
+  baixado pelo `build.sh` do Horizon OC). 1.4.1 (19/05/2026) é feito com a libtesla; o README do
+  Ultrahand diz "Existing Tesla overlays (`.ovl`) work as they are" (o Ultrahand troca o Tesla Menu).
+  Só o console confirma. O `.ovl` do fork fica fora (`excluir` do Horizon OC no `packages.json` e no
+  `updater.ini`) para não haver dois com o mesmo nome. Se o original não abrir no console, voltar ao fork
+  (tirar o `excluir` e desligar o item).
+- **`build.py`:** a tag descoberta pelo redirecionamento agora aceita `/` (a do JKSV é `12/02/2025`).
+- **`updater.ini`:** os extras entram no RH Updater, **menos o JKSV**: as tags são datas `MM/DD/AAAA` e o
+  RH Updater compara versões pelos números (12/02/2025 pareceria mais nova que 01/15/2026).
+- sys-con e SysDVR são sysmodules com `boot2.flag`: ligados no boot (o prompt pede todos ativos).
+
 ## Escolhas do Claude Code
 
 Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão mais razoável, anotar e seguir).
@@ -1860,6 +1892,12 @@ Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão m
 - **C6-7 — Temas com vírgula ou aspas no nome são recusados** com aviso: o NXThemes separa a lista de
   temas do argumento por vírgula.
 - **C6-8 — Sem ícones dos jogos na lista do app fixo** (só nome e ID): menos memória no modo Álbum.
+
+- **C6-9 — Destinos dos extras sem pasta no prompt:** JKSV em `switch/JKSV/`; PortNX, sys-con, SysDVR e
+  Status Monitor como vêm nos zips (raiz).
+- **C6-10 — Status Monitor original (masagrator 1.4.1) no lugar do fork do Horizon OC** (E6-7).
+- **C6-11 — JKSV fora do RH Updater** (tags em data, E6-7).
+- **C6-12 — `prod.keys` do PortNX em `switch/prod.keys`** no LEIA-ME (o PortNX não diz o caminho, E6-7).
 
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
