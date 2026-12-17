@@ -14,8 +14,8 @@
    no microSD (o RH Boot mostra a versão no rodapé).
    Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
    Compila os apps .nro do RH (apps/*/compilar.sh, precisa do devkitPro): o RH Launcher vira o
-   hbmenu.nro da raiz (no lugar do hbmenu oficial que vem no zip do Atmosphère) e o RH Transfer vai
-   para switch/rh-transfer/. Se um deles não compilar, o build avisa em letras grandes e segue
+   hbmenu.nro da raiz (no lugar do hbmenu oficial que vem no zip do Atmosphère), o RH Transfer vai
+   para switch/rh-transfer/ e o RH Setup para switch/rhsetup/. Se um deles não compilar, o build avisa em letras grandes e segue
    (sem o RH Launcher, fica o hbmenu oficial).
 4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
    lista "nunca no zip". Se achar algo, apaga o zip e para.
@@ -25,7 +25,7 @@
    RH Updater: antes de baixar, confere o sd-overlay/switch/rh-launcher/updater.ini contra o
    packages.json e o RH_FW_PKG1_MAX do RH Boot contra as tabelas de package1; grava
    switch/rh-launcher/versoes.ini no pack e, depois do zip, build/release/ (RH-Boot.zip,
-   RH-Launcher.nro, rh-transfer.nro, hoc.kip, rh-aprovados.ini) para publicar na release
+   RH-Launcher.nro, rh-transfer.nro, rhsetup.nro, hoc.kip, rh-aprovados.ini) para publicar na release
    v<versão> do Rholow/rhos.
 5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
    por cima, tudo de meus-arquivos como está. meus-arquivos nunca vai para o zip.
@@ -75,6 +75,8 @@ APPS_NRO = [
     ("RH Launcher", RAIZ / "apps" / "rhlauncher" / "compilar.sh", "hbmenu.nro", "hbmenu.nro"),
     ("RH Transfer", RAIZ / "apps" / "rhtransfer" / "compilar.sh",
      "switch/rh-transfer/rh-transfer.nro", "switch/rh-transfer/rh-transfer.nro"),
+    ("RH Setup", RAIZ / "apps" / "rhsetup" / "compilar.sh",
+     "switch/rhsetup/rhsetup.nro", "switch/rhsetup/rhsetup.nro"),
 ]
 AVISO_APPS = BUILD / "AVISO-APPS-NRO-NAO-COMPILARAM.txt"
 # RH Updater (aba do RH Launcher): lista de componentes, versões instaladas e a release do RH.
@@ -82,7 +84,7 @@ UPDATER_INI = RAIZ / "sd-overlay" / "switch" / "rh-launcher" / "updater.ini"
 VERSOES_NO_SD = "switch/rh-launcher/versoes.ini"
 RELEASE = BUILD / "release"               # arquivos para publicar na release do Rholow/rhos
 APROVADOS = "rh-aprovados.ini"
-RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer"}
+RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer", "RH Setup"}
 RH_FW_H = RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "frontend" / "rhboot_fw.h"
 PKG1_C = [RAIZ / "apps" / "rhboot" / "bootloader" / "hos" / "pkg1.c",
           RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "hos" / "pkg1.c"]
@@ -378,7 +380,7 @@ def instalar_apps_nro():
         AVISO_APPS.write_text(
             "Não compilaram neste build: " + ", ".join(falhas) + ".\n"
             "Sem o RH Launcher, o hbmenu.nro do zip é o hbmenu OFICIAL do Atmosphère.\n"
-            "Sem o RH Transfer, ele não está no zip.\n"
+            "Sem o RH Transfer ou o RH Setup, eles não estão no zip.\n"
             "Precisa do devkitPro (switch-dev + portlibs SDL2): no PC, instale pelo dkp-pacman;\n"
             "na nuvem, rode tools/preparar-nuvem.sh. Depois rode o build de novo.\n", encoding="utf-8")
     return incluidos, entradas, falhas
@@ -632,6 +634,9 @@ def gerar_release(itens, lock, pack, rhboot_ok, apps_nro, pkg1_max):
     if "RH Transfer" in apps_nro:
         shutil.copy2(BUILD / "switch" / "rh-transfer" / "rh-transfer.nro", RELEASE / "rh-transfer.nro")
         feitos.append("rh-transfer.nro")
+    if "RH Setup" in apps_nro:
+        shutil.copy2(BUILD / "switch" / "rhsetup" / "rhsetup.nro", RELEASE / "rhsetup.nro")
+        feitos.append("rhsetup.nro")
     shutil.copy2(PACK / "atmosphere" / "kips" / "hoc.kip", RELEASE / "hoc.kip")
     feitos.append("hoc.kip")
     tags = {e["nome"]: e.get("tag") for e in lock["itens"] if e.get("tag")}

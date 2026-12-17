@@ -42,18 +42,13 @@ Não use exFAT: o FAT32 é o mais seguro para a emuNAND e para o homebrew.
 - Se o Windows perguntar, aceite substituir os arquivos.
 
 
-5. (Opcional) App fixo para o homebrew
---------------------------------------
+5. (Opcional) Demo para ser o app fixo
+-------------------------------------
 Antes de criar a emuNAND, você pode baixar uma demo grátis da eShop no sistema
 original e deixar instalada na "Memória do sistema" (não no cartão).
-Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (próxima versão)
-vai usar essa demo como app fixo: abrindo a demo SEGURANDO R, abre o RH Launcher
-(o menu de homebrew) com memória cheia; sem segurar R, abre a própria demo.
-Para pôr a demo à mão agora: atmosphere/config/override_config.ini, linha
-program_id_1= (passo a passo em rhpack/docs/instalacao.md, no repositório).
-Enquanto isso, o RH Launcher abre pelo Álbum (segurando R, o Álbum abre normal).
-Faça isso ANTES de criar a emuNAND, porque depois a emuNAND fica sem internet
-da Nintendo.
+Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (parte 13)
+pode usar essa demo como app fixo. Faça isso ANTES de criar a emuNAND, porque
+depois a emuNAND fica sem internet da Nintendo.
 
 
 6. Criar a emuNAND (tela do RH Boot)
@@ -155,8 +150,9 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 - O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
 Também dá para atualizar à mão: extraia a versão nova e copie tudo por cima,
 aceitando substituir. NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
-Ao atualizar, o perfil de clock volta para "Original" e o undervolt volta para
-"Padrão"; escolha de novo se quiser.
+Ao atualizar, o perfil de clock volta para "Original", o undervolt volta para
+"Padrão" e o app fixo é desfeito (o override_config.ini do zip vem sem app
+fixo); escolha de novo pelo RH Setup se quiser.
 
 
 12. Licenças, créditos e código-fonte
@@ -165,3 +161,40 @@ Ao atualizar, o perfil de clock volta para "Original" e o undervolt volta para
   versão e licença (os textos das licenças estão na mesma pasta).
 - O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
   com a lista de mudanças, está em rhpack/fonte/.
+
+13. RH Setup (assistente da primeira vez)
+-----------------------------------------
+Na primeira vez que o RH Launcher abre (pelo Álbum), ele abre o RH Setup sozinho.
+Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser.
+São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
+- Tela 1, Tema: lista os .nxtheme da pasta themes do microSD. A abre o NXThemes
+  Installer já instalando o tema escolhido; quando ele terminar, saia dele e o
+  RH Setup continua no passo 2. Sem nenhum tema, a tela explica como mandar um
+  pelo RH Transfer (destino "Temas"). Temas .szs não são aceitos.
+- Tela 2, Perfil do Horizon OC: Original (padrão), Seguro ou Desempenho. O RH Setup
+  vê se o console é OLED ou Lite e usa os clocks certos. É o mesmo que o RH Perfis
+  do Ultrahand: vale na hora, sem reiniciar. Não mexe no hoc.kip nem no undervolt.
+- Tela 3, App fixo: lista os jogos e apps instalados, com nome e ID (demos primeiro).
+  O escolhido vira o app fixo: abrindo ele, entra o RH Launcher com a memória cheia
+  (para apps pesados); segurando R ao abrir, o jogo abre normal. Use uma demo
+  grátis. Vale depois de reiniciar. O Álbum continua abrindo o RH Launcher (com
+  memória limitada); segurando R, abre o Álbum de verdade.
+- Fim: resumo do que foi escolhido.
+Se algo der errado, mande switch/rhsetup/log.txt.
+
+
+14. Extras
+----------
+- Homebrew App Store (switch/appstore/): loja de homebrew; precisa de internet.
+- PortNX (switch/PortNX/): instala ports de um catálogo que você configura nele.
+  Ele usa a SUA prod.keys, que não vem no pack: copie a sua para switch/prod.keys
+  no microSD (o lugar padrão dos homebrews). Ela nunca vai para o pack, para o
+  GitHub nem para a nuvem. Não compartilhe esse arquivo.
+- JKSV (switch/JKSV/): backup e restauração de saves.
+- sys-con: controles USB de terceiros (DualShock 3/4, Xbox); liga sozinho.
+  Configurações em config/sys-con/.
+- SysDVR: manda a tela e o som do console para o PC (USB ou rede). Configure
+  pelo SysDVR Settings (switch/SysDVR-conf.nro); o programa do PC fica na página
+  do SysDVR no GitHub (exelix11/SysDVR).
+- Status Monitor: overlay com CPU, GPU, RAM, temperatura e consumo. Abra pelo
+  Ultrahand (L + baixo + R3) > Status Monitor.

@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-17T00:57:04Z",
+  "gerado_em": "2026-12-17T08:57:34Z",
   "pack": "0.1",
   "itens": [
     {
@@ -149,6 +149,90 @@
       ]
     },
     {
+      "nome": "Homebrew App Store",
+      "repositorio": "fortheusers/hb-appstore",
+      "tag": "v2.3.2",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "appstore.nro",
+          "url": "https://github.com/fortheusers/hb-appstore/releases/download/v2.3.2/appstore.nro",
+          "sha256": "de1ab28c4c142cafd45fb4bfef9ce560122d8aec063f5947982c759e3691e978",
+          "bytes": 11104808
+        }
+      ]
+    },
+    {
+      "nome": "PortNX",
+      "repositorio": "CostelaCNX/PortNX",
+      "tag": "v2.2.0",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "PortNX-v2.2.0.zip",
+          "url": "https://github.com/CostelaCNX/PortNX/releases/download/v2.2.0/PortNX-v2.2.0.zip",
+          "sha256": "57627fc55222b3e08371bab3909e4209bf84c584e1a67bc071e5cf81cf04dd64",
+          "bytes": 6275418
+        }
+      ]
+    },
+    {
+      "nome": "JKSV",
+      "repositorio": "J-D-K/JKSV",
+      "tag": "12/02/2025",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "JKSV.nro",
+          "url": "https://github.com/J-D-K/JKSV/releases/download/12/02/2025/JKSV.nro",
+          "sha256": "a2b7f6372a4b81f3c3194aa6f96f2824bdea853b9a8ebf8c4a008d0d865a0cbf",
+          "bytes": 10130471
+        }
+      ]
+    },
+    {
+      "nome": "sys-con",
+      "repositorio": "cathery/sys-con",
+      "tag": "v0.6.5",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "sys-con-0.6.5.zip",
+          "url": "https://github.com/cathery/sys-con/releases/download/v0.6.5/sys-con-0.6.5.zip",
+          "sha256": "a0bcfca1a443ffe8d007c45b30235e3750cc42d709086024853b2193a3cec581",
+          "bytes": 131332
+        }
+      ]
+    },
+    {
+      "nome": "SysDVR",
+      "repositorio": "exelix11/SysDVR",
+      "tag": "v6.3",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "SysDVR.zip",
+          "url": "https://github.com/exelix11/SysDVR/releases/download/v6.3/SysDVR.zip",
+          "sha256": "d86b0d5c88b8882d52d477b6a0892bb406b5999d0bb61e2888ec5beb2428db6f",
+          "bytes": 3196237
+        }
+      ]
+    },
+    {
+      "nome": "Status Monitor",
+      "repositorio": "masagrator/Status-Monitor-Overlay",
+      "tag": "1.4.1",
+      "fonte": "download direto (sem API)",
+      "arquivos": [
+        {
+          "nome": "Status-Monitor-Overlay.zip",
+          "url": "https://github.com/masagrator/Status-Monitor-Overlay/releases/download/1.4.1/Status-Monitor-Overlay.zip",
+          "sha256": "ed785c5d284d1cc6c743fac92d4a99c9ee5565569e1ec7878ec25e91ed1997c0",
+          "bytes": 210766
+        }
+      ]
+    },
+    {
       "nome": "RH Boot",
       "fonte": "compilado de rhpack/apps/rhboot",
       "base": "hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780",
@@ -181,7 +265,7 @@
       "arquivos": [
         {
           "nome": "hbmenu.nro",
-          "sha256": "dcc55cd290ad170821958f6d98a1d1a68d6c495a4e9befc18efa253cfde5717d",
+          "sha256": "a527c69b49faf8b4344617114aacee03eaa870f98d129cf6771666e6d98611cc",
           "bytes": 10278263
         }
       ]
@@ -194,6 +278,17 @@
           "nome": "switch/rh-transfer/rh-transfer.nro",
           "sha256": "400232c44071a2d49cbc4857c7d8afd07c1d959c8c9649949dcd02d896d944e2",
           "bytes": 8484642
+        }
+      ]
+    },
+    {
+      "nome": "RH Setup",
+      "fonte": "compilado de rhpack/apps/rhsetup",
+      "arquivos": [
+        {
+          "nome": "switch/rhsetup/rhsetup.nro",
+          "sha256": "8adc16125e07ee420df7d5bdd5249679ca9af0526de03c31fa92184a5ccca2a3",
+          "bytes": 8443633
         }
       ]
     }

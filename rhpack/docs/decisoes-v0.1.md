@@ -1870,6 +1870,16 @@ Todos ativos, das páginas originais. Repositórios conferidos pelo `git ls-remo
   RH Updater compara versões pelos números (12/02/2025 pareceria mais nova que 01/15/2026).
 - sys-con e SysDVR são sysmodules com `boot2.flag`: ligados no boot (o prompt pede todos ativos).
 
+### E6-8 — Build (parte C)
+- `build.py`: o RH Setup entra em `APPS_NRO` (`apps/rhsetup/compilar.sh` → `switch/rhsetup/rhsetup.nro`),
+  em `RH_COMPONENTES` e em `build/release/rhsetup.nro`. `updater.ini`: seção `[RH Setup]` (`rh=1`,
+  `destino=/switch/rhsetup/`), para o RH Updater atualizar pela release do Rholow/rhos.
+- `LEIA-ME.txt`: parte 5 (a demo para o app fixo), parte 11 (atualizar desfaz o app fixo), parte 13 (RH Setup e
+  cada tela) e parte 14 (uma linha por extra; a `prod.keys` do PortNX).
+- Build de 17/12/2026: 251 entradas, 52,6 MB (52.647.762 bytes); conferência "nunca no zip": nada
+  encontrado. Nenhum arquivo teve de sair do pack. Os apps do RH foram compilados na nuvem
+  (`tools/preparar-nuvem.sh` já tinha deixado o devkitPro pronto).
+
 ## Escolhas do Claude Code
 
 Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão mais razoável, anotar e seguir).
