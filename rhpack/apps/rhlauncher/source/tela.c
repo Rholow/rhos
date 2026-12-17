@@ -648,7 +648,7 @@ static void desenhar_dialogo(const TelaInfo *t)
     escrever(g_f36, buf, x + 100, y + 38, BRANCO);
 
     escrever(g_f28, "Este app precisa de memória cheia.", x + 40, y + 112, BRANCO);
-    escrever(g_f28, "Abra pelo jogo fixo segurando R.", x + 40, y + 152, BRANCO);
+    escrever(g_f28, "Abra pelo app fixo (escolhido no RH Setup).", x + 40, y + 152, BRANCO);
     escrever(g_f20, "Pelo Álbum ele pode travar ou fechar sem aviso.", x + 40, y + 200, CINZA);
 
     const char *op[2] = { "Abrir mesmo assim", "Voltar" };
@@ -1097,7 +1097,7 @@ static void desenhar_console(const TelaInfo *t)
         const App *a = &t->b->apps[t->dialogo_app];
         linha_console(" %s", a->nome);
         linha_console(" Este app precisa de memória cheia.");
-        linha_console(" Abra pelo jogo fixo segurando R.");
+        linha_console(" Abra pelo app fixo (escolhido no RH Setup).");
         printf("\n");
         linha_console(" %s Abrir mesmo assim     %s Voltar", t->dialogo_sel == 0 ? ">" : " ",
                       t->dialogo_sel == 1 ? ">" : " ");

@@ -32,6 +32,11 @@ const char *rhl_sd(void);
 #define RHL_BATERIA_MIN 30      // abaixo disso, sem carregador, pede o carregador
 #define RHL_FOLGA_MB    64      // espaço livre além do que o download precisa
 
+// RH Setup (prompt 6): aberto sozinho na primeira vez (E6-4 em docs/decisoes-v0.1.md).
+#define RHL_RHSETUP_NRO     "/switch/rhsetup/rhsetup.nro"
+#define RHL_RHSETUP_ESTADO  "/switch/rhsetup/estado.ini"     // concluido=1: não abre mais sozinho
+#define RHL_RHSETUP_ABRINDO "/switch/rhsetup/abrindo"        // apagado pelo RH Setup ao sair
+
 // O próprio launcher, na raiz do microSD, nunca entra na lista.
 #define RHL_PROPRIO     "hbmenu.nro"
 

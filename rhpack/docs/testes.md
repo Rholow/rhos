@@ -156,16 +156,15 @@ devkitPro instalado). Decisões em `decisoes-v0.1.md`, seção "RH Launcher" (E4
 **Aviso de app pesado** (precisa de um `.nro` com nome que esteja no `pesados.txt`; para testar sem
 o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt` pelo PC)
 - [ ] Pelo Álbum, o app da lista tem a etiqueta "Pesado". A nele abre a caixa "Este app precisa de
-      memória cheia. Abra pelo jogo fixo segurando R." com **Voltar** marcado. (E4-5)
+      memória cheia. Abra pelo app fixo (escolhido no RH Setup)." com **Voltar** marcado. (E4-5, E6-3)
 - [ ] A em Voltar (ou B): a caixa fecha, nada abre.
 - [ ] Direita para "Abrir mesmo assim" e A: o app abre.
 
-**Pelo jogo fixo com R (memória cheia)** — antes, pôr o ID do jogo/demo em `program_id_1`
-(passo a passo em `instalacao.md`)
-- [ ] Segurar R e abrir o jogo fixo: abre o RH Launcher **sem** a pílula "Modo Álbum". (E4-6)
+**Pelo app fixo (memória cheia)** — antes, escolher o app fixo no RH Setup (parte 12) e reiniciar
+- [ ] Abrir o app fixo: abre o RH Launcher **sem** a pílula "Modo Álbum". (E6-3)
 - [ ] A no app pesado: abre direto, sem a caixa de aviso.
-- [ ] Abrir o jogo fixo sem segurar R: o jogo abre normal.
-- [ ] Outro jogo qualquer segurando R: abre o jogo (não o launcher).
+- [ ] Segurar R e abrir o app fixo: o jogo abre normal.
+- [ ] Outro jogo qualquer (segurando R ou não): abre o jogo (não o launcher).
 
 **Se algo der errado**
 - [ ] Mandar `switch/rh-launcher/log.txt` (mostra o tipo de applet, quantos apps e o que foi aberto).
@@ -247,6 +246,39 @@ Antes: gere o `.nsp` no PC (`tools/forwarder.py --keyset …`, ver `docs/instala
 5. Sair do app volta ao RH Launcher; HOME e fechar o software voltam ao menu do Switch.
 6. Na sysNAND o ícone **não** aparece (não foi instalado lá).
 
+
+## 12. RH Setup (assistente da primeira vez)
+
+Antes: copiar o zip por cima no microSD, **sem apagar a pasta emuMMC**. No PC, rodar
+`rhpack/apps/rhsetup/testes/logica-pc.sh` (43 conferências) e `tela-pc.sh` (imagens das telas). Tudo na emuNAND.
+
+- [ ] Abrir o RH Launcher (Álbum) pela primeira vez: abre o **RH Setup** sozinho, no passo "1 Tema". (E6-4)
+- [ ] O canto de cima mostra o modelo certo (Switch OLED ou Switch Lite).
+- [ ] **Tema:** com um `.nxtheme` em `themes/` (mandar pelo RH Transfer, destino "Temas"), A > "Abrir o
+      NXThemes": o NXThemes abre já na tela de instalar aquele tema. Instalar, sair do NXThemes: volta o
+      RH Setup no passo 2 com o aviso "Voltou do NXThemes". Depois de reiniciar, o tema aparece.
+- [ ] Sem nenhum `.nxtheme`: a tela explica como mandar pelo RH Transfer; X pula.
+- [ ] **Perfil:** escolher Desempenho. No Status Monitor (Ultrahand), num jogo, a CPU/GPU chega no clock do
+      perfil do seu modelo (OLED: portátil 1963/768 MHz; Lite: 1785/614 MHz), sem reiniciar.
+- [ ] Voltar (B) e escolher Original: os clocks voltam ao de fábrica. O RH Perfis do Ultrahand mostra o mesmo.
+- [ ] **App fixo:** a lista mostra os jogos/apps com nome e ID; demos primeiro, com a etiqueta "Demo".
+      Escolher a demo; a tela Fim pede para reiniciar.
+- [ ] Reiniciar, abrir a demo: cai no RH Launcher **sem** "Modo Álbum" (memória cheia).
+- [ ] Segurar R e abrir a demo: a demo abre normal.
+- [ ] O Álbum continua abrindo o RH Launcher (com "Modo Álbum"); segurando R, o Álbum de verdade.
+- [ ] Fim > A: volta para o RH Launcher. Abrir o RH Launcher de novo: **não** abre o RH Setup sozinho.
+- [ ] Abrir o RH Setup pela lista do RH Launcher: começa no passo 1; o perfil e o app atuais vêm marcados "Atual".
+- [ ] + no meio do assistente > "Sair": volta ao RH Launcher e o RH Setup não abre mais sozinho.
+- [ ] Se algo der errado: mandar `switch/rhsetup/log.txt` e `switch/rhsetup/estado.ini`.
+
+## 13. Extras do pack
+
+- [ ] Homebrew App Store (`switch/appstore/`) abre pelo RH Launcher e carrega a lista (precisa de internet).
+- [ ] JKSV abre e lista os saves.
+- [ ] SysDVR: `switch/SysDVR-conf.nro` abre; o sysmodule está rodando (padrão: RTSP).
+- [ ] Status Monitor: Ultrahand > Status Monitor abre e mostra CPU/GPU/RAM/temperatura.
+- [ ] sys-con: com um controle USB (DualShock, Xbox), ele funciona; `config/sys-con/` existe.
+- [ ] PortNX: só depois de copiar a sua `prod.keys` para o microSD (ver LEIA-ME); abre e mostra as abas.
 
 ## Depois dos testes
 - [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/` ou chaves foi para o PC fora

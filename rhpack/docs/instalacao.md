@@ -86,17 +86,18 @@ release, com `*`). Se o arquivo sumir, o launcher cria de novo com a cópia que 
 | Por onde | Memória | Quando usar |
 |---|---|---|
 | **Álbum** (sem segurar nada) | limitada (modo applet) | apps leves: NXThemes, RH Transfer, DBI… |
-| **Jogo fixo segurando R** | cheia (modo aplicativo) | apps pesados: OlympusPort, RH-Emu… |
-| **Ícone "RH Launcher"** (forwarder) | cheia (modo aplicativo) | o mesmo que o jogo fixo, sem segurar R |
+| **App fixo** (escolhido no RH Setup, sem segurar nada) | cheia (modo aplicativo) | apps pesados: OlympusPort, RH-Emu… |
+| **Ícone "RH Launcher"** (forwarder) | cheia (modo aplicativo) | o mesmo que o app fixo |
 
 Pelo Álbum, o topo da tela mostra "Modo Álbum: memória limitada", e abrir um app do `pesados.txt`
-mostra o aviso "Este app precisa de memória cheia. Abra pelo jogo fixo segurando R." com
-"Abrir mesmo assim" e "Voltar". Segurando R ao abrir o Álbum, abre o Álbum de verdade.
+mostra o aviso "Este app precisa de memória cheia. Abra pelo app fixo (escolhido no RH Setup)." com
+"Abrir mesmo assim" e "Voltar". Segurando R ao abrir o Álbum ou o app fixo, abre o Álbum ou o jogo
+de verdade.
 
 ## Ícone "RH Launcher" no menu do Switch (forwarder)
 
 O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do Switch. Ele abre
-`sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de jogo fixo nem de segurar R.
+`sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de app fixo.
 O `.nsp` é feito com a sua chave, por isso **não** vem no zip do pack nem no GitHub: fica na pasta
 `RhOS/forwarders` do Google Drive, com o nome `RH Launcher [0552484C41000000].nsp`.
 
@@ -125,60 +126,55 @@ compila tudo em `/tmp/rhforwarder`, salva o `.nsp` em `~/RH-forwarders` e apaga 
 (com a cópia da chave) no fim, mesmo se der erro. Depois envie o `.nsp` para `RhOS/forwarders` no
 Drive. `--so-compilar` testa as ferramentas sem chave e sem gerar `.nsp`.
 
-## Escolher o app fixo (passo a passo)
+## Escolher o app fixo
 
-O pack vem **sem** app fixo: no `override_config.ini`, a linha `program_id_1=` está vazia e o Álbum
-continua funcionando. Até você pôr um ID, só o Álbum abre o RH Launcher. (O RH Setup, prompt 6, vai
-fazer isto sozinho; até lá, é à mão.)
+O jeito normal é o **RH Setup** (abre sozinho na primeira vez do RH Launcher; depois, pela lista do
+RH Launcher): tela "App fixo", escolha o jogo ou demo e reinicie o console. Ele grava o
+`atmosphere/config/override_config.ini` assim (E6-3 em `decisoes-v0.1.md`):
 
-### 1. Escolha o jogo ou demo
+```ini
+[hbl_config]
+program_id_0=0100ABCD12340000
+override_key_0=!R
+program_id_1=010000000000100D
+override_key_1=!R
+override_any_app=false
+```
 
-Qualquer jogo ou demo **instalado** (não cartucho que você tira) que você não precisa abrir com
-frequência. Uma demo grátis da eShop é a melhor escolha: fica só para isso. Ele continua abrindo
-normal quando você **não** segura R.
+- `program_id_0` é o app fixo: **abrir** ele abre o RH Launcher com a memória cheia; **segurando R**
+  abre o jogo normal.
+- `program_id_1` é o Álbum: abrir o Álbum abre o RH Launcher com a memória limitada ("Modo Álbum");
+  segurando R abre o Álbum de verdade.
+- Sem app fixo (como vem no zip, ou "Nenhum" no RH Setup): só `program_id_0=010000000000100D` (o
+  Álbum) com `override_key_0=!R`.
 
-### 2. Descubra o ID do título (16 dígitos)
+Escolha um jogo ou demo **instalado** (não cartucho que você tira). Uma demo grátis é a melhor
+escolha: fica só para isso.
 
-Jeito mais fácil, no console, pelo DBI (já vem no pack):
+### À mão, pelo PC (se o RH Setup não abrir)
 
-1. Abra o RH Launcher e depois o **DBI**.
-2. Entre na lista de programas instalados (no DBI em inglês: "Browse installed applications").
-3. Escolha o jogo/demo: o ID aparece na tela, com 16 dígitos, começando por `01` e terminando
-   quase sempre em `000`. Exemplo: `0100ABCD12340000`. Anote.
+1. Descubra o ID (16 dígitos, começa por `01`, termina quase sempre em `000`): no DBI, lista de
+   programas instalados; ou no nome do `.nsp`, entre colchetes. Confira que é o ID do **jogo**
+   (termina em `000`) e não de uma atualização (termina em `800`).
+2. Com o microSD no PC, abra `atmosphere/config/override_config.ini` num editor de texto simples e
+   deixe a seção `[hbl_config]` como o exemplo acima, com o seu ID em `program_id_0`.
+3. Salve (no Windows, confira que não virou `override_config.ini.txt`), ponha o microSD no console
+   e ligue.
 
-As Configurações do sistema não mostram o ID; use o DBI. Pelo PC, o nome do arquivo `.nsp` costuma trazer o ID entre colchetes, como
-`[0100ABCD12340000]`. Confira que é o ID do **jogo** (termina em `000`) e não de uma atualização
-(termina em `800`).
+### Confira
 
-### 3. Ponha o ID no `override_config.ini`
-
-1. Desligue o console, tire o microSD e coloque no PC.
-2. Abra `atmosphere/config/override_config.ini` num editor de texto simples (Bloco de Notas no
-   Windows, TextEdit em "texto simples" no Mac).
-3. Ache a linha `program_id_1=` e escreva o ID logo depois do `=`, sem espaços:
-
-   ```ini
-   program_id_1=0100ABCD12340000
-   override_key_1=R
-   ```
-
-4. **Não mude** `program_id_0` (é o Álbum) nem `override_key_1=R`.
-5. Salve, ejete o microSD com segurança, coloque no console e ligue.
-
-### 4. Confira
-
-- Segure **R** e abra o jogo fixo (continue segurando até a tela do RH Launcher aparecer): abre o
-  RH Launcher **sem** o aviso "Modo Álbum" no topo.
-- Abra o jogo fixo **sem** segurar R: o jogo abre normal.
+- Abra o app fixo: abre o RH Launcher **sem** o aviso "Modo Álbum" no topo.
+- Segure **R** e abra o app fixo (segure até o jogo começar): o jogo abre normal.
 - O Álbum continua abrindo o RH Launcher (com o aviso "Modo Álbum").
 
 ### Se não funcionar
 
-- Abriu o jogo mesmo segurando R: o ID está errado (confira os 16 dígitos e se não é o da
-  atualização) ou o arquivo não foi salvo como `.ini` (no Windows, veja se não virou
-  `override_config.ini.txt`).
-- Para desfazer, apague o ID e deixe só `program_id_1=`.
-- Não use `override_any_app=true`: ele transforma **todos** os jogos em menu de homebrew com R.
+- O jogo abriu sem segurar R: o ID está errado, o arquivo não foi salvo ou o console não foi
+  reiniciado depois da mudança.
+- Para desfazer: RH Setup > App fixo > "Nenhum" (ou, à mão, volte ao que vem no zip).
+- Atualizar o pack copiando o zip por cima troca o `override_config.ini` pelo do zip (sem app
+  fixo): abra o RH Setup de novo e escolha o app. O RH Updater não troca esse arquivo.
+- Não use `override_any_app=true`: ele transforma **todos** os jogos em menu de homebrew.
 
 ## Se o RH Launcher não abrir
 

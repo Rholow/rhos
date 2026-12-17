@@ -1768,6 +1768,99 @@ cheia. Script no repositório: `rhpack/tools/forwarder.py` (sem chave dentro).
   baixar de `RhOS/forwarders`, copiar para `switch/rh-launcher/`, DBI → Browse SD Card → o `.nsp` →
   Install → SD Card, só na emuNAND.
 
+## RH Setup e extras — Etapa 6 (prompt 6) (17/12/2026)
+
+Assistente da primeira vez (`rhpack/apps/rhsetup`, `.nro` com libnx + SDL2, a mesma tela do RH Launcher)
+e os extras no `packages.json`. As escolhas feitas sem perguntar estão em "Escolhas do Claude Code"
+(no fim deste arquivo, antes das Pendências). `docs/horizon-oc.md` não existe no repositório (nem uma
+seção "RH Setup e extras" aqui antes deste prompt); o que vale do Horizon OC está nas E2.5-x e no
+`packages.json`.
+
+### E6-1 — Plano das telas
+Cabeçalho "RH Setup", passo "1 de 3"… e o mesmo rodapé de botões do RH Launcher
+(A Escolher · X Pular · B Voltar · + Sair). Cada tela pode ser pulada (X); B volta uma tela.
+1. **Tema** — lista os `.nxtheme` de `sdmc:/themes/` (e um nível de subpasta), por nome. A abre o
+   NXThemes Installer já instalando o tema: o NXThemes 3.0.2 aceita argumento
+   (`installtheme=<caminho>`, com `(_)` no lugar de espaço; `SwitchThemesNX/source/main.cpp`,
+   `GetArgsInstallList`). Sem nenhum `.nxtheme`: texto de como mandar um pelo RH Transfer para
+   "Temas". Sem o NXThemes no microSD: o passo a passo para aplicar à mão.
+2. **Perfil do Horizon OC** — Original (padrão), Seguro, Desempenho. Modelo pelo
+   `setsysGetProductModel`: Aula = OLED, Hoag = Lite, Iowa (Switch V2, Mariko) = arquivos do OLED
+   (o Horizon OC 2.6.2 só trata o Hoag diferente em `GetMaxAllowedHz`). Erista e outros: só Original.
+   Mostra os MHz de cada perfil lidos de `config/horizon-oc/rhpack/<perfil>-<modelo>.ini`.
+3. **App fixo** — lista os jogos e apps instalados (`nsListApplicationRecord` +
+   `nsGetApplicationControlData`) com nome, ID e a etiqueta "Demo" (bit 0 do `attribute_flag` do NACP);
+   as demos vêm primeiro. Primeiro item: "Nenhum". Texto: abrindo o app entra o homebrew com memória
+   cheia; segurando R abre o jogo normal; sugestão de demo grátis; vale depois de reiniciar.
+4. **Fim** — resumo (tema, perfil e modelo, app fixo) e o aviso de reiniciar se o app fixo mudou.
+
+### E6-2 — Arquivos que o RH Setup grava
+- `sdmc:/config/horizon-oc/config.ini`: a seção `[A111111111111111]` (perfil global). Original apaga a
+  seção; Seguro/Desempenho trocam a seção pelas chaves `[values]` do arquivo do modelo. É o que o
+  pacote "RH Perfis" do Ultrahand faz. Resto do arquivo intacto; hoc.kip e undervolt não são tocados.
+- `sdmc:/atmosphere/config/override_config.ini`, seção `[hbl_config]` (ver E6-3).
+- `sdmc:/switch/rhsetup/estado.ini` (tela atual, escolhas, `concluido=`) e `log.txt`.
+- Gravação sempre por `.tmp` → apaga o antigo → renomeia (como o RH Launcher, E4-4).
+
+### E6-3 — App fixo no `program_id_0` (muda a E4-6)
+O prompt 6 pede `program_id_0` = app escolhido com `override_key_0=!R` (abrir = homebrew com memória
+cheia; segurando R = jogo). Para o Álbum continuar abrindo o RH Launcher (E4-5), ele vai para o
+`program_id_1=010000000000100D` com `override_key_1=!R` (o Atmosphère aceita 8 pares,
+`cfg_override.board.nintendo_nx.inc`). Sem app fixo, o arquivo fica como no zip: `program_id_0` =
+Álbum com `!R` e sem `program_id_1`. O aviso de app pesado do RH Launcher passa a dizer "Abra pelo
+app fixo" (sem "segurando R").
+
+### E6-4 — Primeira abertura pelo RH Launcher (a menor mudança)
+No `main.c` do RH Launcher, antes da tela: se `sdmc:/switch/rhsetup/rhsetup.nro` existe e o
+`estado.ini` do RH Setup não tem `concluido=1`, o launcher chama `envSetNextLoad` para o RH Setup e
+sai. Contra laço de travamento: antes de abrir, o launcher cria `sdmc:/switch/rhsetup/abrindo`; o RH
+Setup apaga ao começar. Se o arquivo ainda estiver lá, a última abertura falhou e o launcher não
+abre o RH Setup sozinho (vai para o log). Como fica em `/switch/rhsetup/`, o RH Setup aparece na lista
+do RH Launcher para abrir de novo. Ao abrir o NXThemes, o RH Setup grava `concluido=0` e a tela 2:
+quando o NXThemes fecha, o hbloader abre o launcher, que abre o RH Setup de novo na tela 2.
+
+### E6-5 — Código (`rhpack/apps/rhsetup`)
+- `source/assistente.c`: as 4 telas, o estado e as ações (sem SDL nem pad, testável no PC).
+  `source/arquivos.c`: leitura e troca de seção de `.ini`, perfis do Horizon OC, `override_config.ini`,
+  `estado.ini`. `source/sistema.c`: modelo, apps instalados, temas, `envSetNextLoad` (no PC, dados
+  falsos). `source/tela.c`: as funções de desenho copiadas do RH Launcher + a tela do assistente
+  (lista à esquerda, cartão de explicação à direita, passos no lugar das abas) e a reserva em texto.
+- `Makefile` do template do RH Launcher (`TARGET := rhsetup`, "RH Setup", 0.1.0, só SDL2 + SDL2_ttf);
+  `compilar.sh` grava `rhpack/build/switch/rhsetup/rhsetup.nro`; ícone por `gerar-icone.py`.
+- Testes no PC: `testes/logica-pc.sh` (43 conferências: temas, argv do NXThemes, vírgula recusada,
+  volta do NXThemes na tela 2, perfis OLED/Lite, Original apaga só a seção, app fixo e "Nenhum",
+  outra seção do `override_config.ini` intacta, B/X/+, concluído) e `testes/tela-pc.sh` (11 imagens:
+  as 4 telas, caixas, sem temas, sem NXThemes, Lite, Erista, lista longa). Conferidas a olho.
+- RH Launcher: `abrir_rhsetup()` no `main.c` (E6-4), constantes em `config.h`, o texto do aviso de app
+  pesado ("Abra pelo app fixo (escolhido no RH Setup).") em `tela.c` e no `pesados.txt` padrão.
+  `testes/logica-pc.sh` do RH Launcher: 34/34.
+- Docs: `instalacao.md` (app fixo pelo RH Setup e à mão no `program_id_0`), `testes.md` partes 9, 12 e 13.
+- Só o console mostra: NXThemes recebendo o argumento, `nsListApplicationRecord` no modo Álbum,
+  `setsysGetProductModel`, a volta pelo hbloader e o `override_config.ini` depois de reiniciar.
+
+## Escolhas do Claude Code
+
+Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão mais razoável, anotar e seguir).
+
+- **C6-1 — App fixo no `program_id_0` e Álbum no `program_id_1`** (E6-3). O prompt pede o app no
+  `program_id_0` com `!R`; para o Álbum não deixar de abrir o RH Launcher, ele foi para o `program_id_1`.
+  Muda a E4-6 (que punha o app no `program_id_1` com `R`).
+- **C6-2 — Perfil do Horizon OC é uma seção do `config.ini`, não um arquivo.** O prompt fala em apagar ou
+  copiar `config/horizon-oc/profiles/A111111111111111.ini`; esse arquivo é do layout da 3.0. O Horizon OC
+  2.6.2 do pack lê o perfil global da seção `[A111111111111111]` do `config/horizon-oc/config.ini` (como o
+  "RH Perfis" já faz desde o prompt 1). O RH Setup troca essa seção.
+- **C6-3 — Switch V2 (Iowa) usa os arquivos do OLED; Erista só tem Original.** O Horizon OC 2.6.2 só trata o
+  Lite (Hoag) diferente nos limites portáteis.
+- **C6-4 — Primeira abertura**: arquivo `abrindo` apagado pelo RH Setup **ao sair** (não ao começar), para
+  um travamento não virar laço (E6-4). `concluido=1` também ao sair pelo "+" no meio.
+- **C6-5 — Ao abrir o RH Setup de novo pela lista**, ele começa no passo 1 e marca "Atual" no perfil e no app
+  que estão gravados; fechar no meio não faz o launcher abrir o assistente sozinho de novo.
+- **C6-6 — Demos primeiro na lista de apps** (bit "Demo" do NACP), com a etiqueta "Demo", porque o prompt
+  sugere usar uma demo grátis.
+- **C6-7 — Temas com vírgula ou aspas no nome são recusados** com aviso: o NXThemes separa a lista de
+  temas do argumento por vírgula.
+- **C6-8 — Sem ícones dos jogos na lista do app fixo** (só nome e ID): menos memória no modo Álbum.
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
@@ -1790,4 +1883,5 @@ cheia. Script no repositório: `rhpack/tools/forwarder.py` (sem chave dentro).
 - Forwarder `.nsp` do RH Launcher: gerar no PC com `tools/forwarder.py --keyset …` e enviar para
   `RhOS/forwarders` no Drive (E5b-3). Depois testar no console: instalar pelo DBI na emuNAND, abrir pelo
   ícone, conferir memória cheia abrindo o OlympusPort.
-- RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).
+- ~~RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).~~ Mudou no prompt 6: app fixo em `program_id_0`, Álbum em `program_id_1` (E6-3, C6-1).
+- RH Setup: nada testado no console (seguir `docs/testes.md`, parte 12).

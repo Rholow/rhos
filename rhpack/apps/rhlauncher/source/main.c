@@ -77,6 +77,48 @@ static bool abrir(int i)
     return true;
 }
 
+// RH Setup (E6-4): na primeira vez o launcher abre o assistente e sai. Não abre se o RH Setup
+// não está no microSD, se o estado.ini dele tem concluido=1 ou se a última abertura travou
+// (o arquivo "abrindo" ficou: o RH Setup só apaga ao sair).
+static bool abrir_rhsetup(void)
+{
+    char nro[512], estado[512], abrindo[512];
+    snprintf(nro, sizeof nro, "%s%s", rhl_sd(), RHL_RHSETUP_NRO);
+    snprintf(estado, sizeof estado, "%s%s", rhl_sd(), RHL_RHSETUP_ESTADO);
+    snprintf(abrindo, sizeof abrindo, "%s%s", rhl_sd(), RHL_RHSETUP_ABRINDO);
+    FILE *f = fopen(nro, "rb");
+    if (!f)
+        return false;
+    fclose(f);
+    if ((f = fopen(estado, "r"))) {
+        char l[256];
+        bool concluido = false;
+        while (fgets(l, sizeof l, f))
+            if (strncmp(l, "concluido=1", 11) == 0)
+                concluido = true;
+        fclose(f);
+        if (concluido)
+            return false;
+    }
+    if ((f = fopen(abrindo, "r"))) {
+        fclose(f);
+        registro("RH Setup não aberto sozinho: a última abertura não terminou (%s)", RHL_RHSETUP_ABRINDO);
+        return false;
+    }
+    if (!envHasNextLoad())
+        return false;
+    if ((f = fopen(abrindo, "w")))
+        fclose(f);
+    Result rc = envSetNextLoad(nro, nro);
+    if (R_FAILED(rc)) {
+        registro_erro("envSetNextLoad (RH Setup)", rc);
+        remove(abrindo);
+        return false;
+    }
+    registro("abrindo o RH Setup (primeira vez)");
+    return true;
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -86,7 +128,10 @@ int main(int argc, char *argv[])
     AppletType tipo = appletGetAppletType();
     bool modo_applet = tipo == AppletType_LibraryApplet;   // aberto pelo Álbum
     registro("início: %s v%s, applet tipo %d (%s)", RHL_NOME, APP_VERSION, (int)tipo,
-             modo_applet ? "Álbum, memória limitada" : "jogo fixo, memória cheia");
+             modo_applet ? "Álbum, memória limitada" : "app fixo, memória cheia");
+
+    if (abrir_rhsetup())
+        return 0;
 
     biblioteca_carregar(&g_bib);
     char ini[512];

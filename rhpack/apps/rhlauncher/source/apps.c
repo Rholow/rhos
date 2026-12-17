@@ -234,7 +234,7 @@ static void pesados_padrao(const char *arq)
         return;
     fputs("# RH Launcher - apps pesados: um nome de arquivo .nro por linha.\n"
           "# Abertos pelo Album, estes mostram o aviso de que precisam de memoria cheia\n"
-          "# (abrir pelo jogo fixo segurando R). Linhas com # sao ignoradas.\n"
+          "# (abrir pelo app fixo escolhido no RH Setup). Linhas com # sao ignoradas.\n"
           "OlympusPort.nro\n"
           "RH-Emu.nro\n", f);
     fclose(f);
