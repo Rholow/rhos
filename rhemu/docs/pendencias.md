@@ -30,3 +30,18 @@
 
 - Gerado depois com o `prod.keys` do Drive, salvo **só** em `RhOS/forwarders` (única exceção de
   escrita no Drive). Nunca no GitHub (`*.nsp` e `forwarders/` estão no `.gitignore`).
+
+## P-5. FPS "antes" do PS2 no RhOS — aberta (depende do dono)
+
+- Passo a passo em `medir-fps.md`. Falta o dono jogar o God of War II e mais dois jogos de PS2 no RhOS
+  atual e mandar a tabela (ou a coleta). Os números entram no `PLANO.md` como referência.
+- Não achei nos documentos do Drive o que dispara a coleta (`rhos-coleta`). O passo a passo explica
+  como contornar sem mudar nada no RhOS.
+
+## P-6. Conferências do diagnóstico que dependem do código — abertas
+
+- Se o commit `46f1575` do ARMSX2 (o do RhOS) já tinha os JITs de EE, IOP, VU0 e VU1 que o README atual
+  anuncia, e o que é o "VU1 vu-aot comp" visto no console.
+- O formato e o tamanho do cartão de memória do PS2 que o ARMSX2 grava em `saves/ps2/`.
+- A causa do "conflito" na primeira subida da nuvem (12/12).
+- Os três dependem do código (P-1) ou do cartão do console; nenhum bloqueia as fases seguintes.

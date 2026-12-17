@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (ver "Situação").
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas e Fase 0 complementada com o diagnóstico (ver "Situação").
 
 ## Visão
 
@@ -146,3 +146,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   (o teste reescreve o próprio código). `teste_ir`: 3.000 blocos aleatórios sem divergência em
   x86-64 e ARM64; mutações propositais nos geradores são detectadas. Próximas: S1 (.nro) e P1
   (base PC).
+- **17/12/2026** — Fase 0 complementada (pedido novo, só leitura do Drive, sem código):
+  `recursos.md` (47 recursos com o arquivo do RhOS e se dependem dele), `diagnostico.md` (PS2 = ARMSX2,
+  derivado do PCSX2, GPL-3.0, com JIT ARM64 para EE, IOP, VU0 e VU1; dependências do RhOS/Linux;
+  gráficos; build; saves e nuvem) e `medir-fps.md` (passo a passo para o dono anotar o FPS do God of
+  War II e de mais dois jogos de PS2 no RhOS atual). Os números do dono entram aqui como "antes".
