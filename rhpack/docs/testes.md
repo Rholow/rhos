@@ -234,11 +234,6 @@ privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funciona
 - [ ] Mandar `switch/rh-launcher/log.txt` (cada passo do updater fica anotado com "updater:").
 - [ ] Arquivo em uso: se sobrar `*.rhnovo`, abrir o launcher de novo troca; `pendentes.ini` some.
 
-## Depois dos testes
-- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/` ou chaves foi para o PC fora
-      da pasta de backup pessoal, para a nuvem ou para o repositório.
-- [ ] Anotar aqui os problemas e mandar junto com as fotos da tela.
-
 ## 11. Forwarder do RH Launcher (ícone no menu)
 
 Antes: gere o `.nsp` no PC (`tools/forwarder.py --keyset …`, ver `docs/instalacao.md`) e copie para
@@ -251,3 +246,9 @@ Antes: gere o `.nsp` no PC (`tools/forwarder.py --keyset …`, ver `docs/instala
 4. Abrir o OlympusPort pela lista: abre **sem** o aviso de memória e roda normal (memória cheia).
 5. Sair do app volta ao RH Launcher; HOME e fechar o software voltam ao menu do Switch.
 6. Na sysNAND o ícone **não** aparece (não foi instalado lá).
+
+
+## Depois dos testes
+- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/` ou chaves foi para o PC fora
+      da pasta de backup pessoal, para a nuvem ou para o repositório.
+- [ ] Anotar aqui os problemas e mandar junto com as fotos da tela.
