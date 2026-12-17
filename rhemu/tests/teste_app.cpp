@@ -7,6 +7,9 @@
 //      "Salvar estado" grava estados/snes/<jogo>.1.state, "Sair" fecha e grava o save (.srm).
 //   5. Jogo inicial + limite de quadros (o modo do teste de FPS pelo nxlink).
 //   6. NES com o modo de comparação ligado (nestest.nes de tests/externos, argv[3]; pulado sem ele).
+//   7. rhemu.ini: criado com os padrões quando falta; lido (comparar, cpu, segundos); linha ruim ignorada.
+//   8. "Teste de 10 minutos" do menu de pausa (encurtado para 2,5 s): liga a comparação no NES, termina
+//      sozinho, grava "TESTE DE 10 MINUTOS TERMINOU", RESUMO e Status final no log e mostra a tela do fim.
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -71,13 +74,13 @@ class Falsa final : public Plataforma {
   std::string memoria() override { return "teste"; }
 };
 
-// Teclas do menu no teste 4: 60: − e + (pausa); 63: baixo (Salvar estado); 65: A; 70: − e + (pausa);
+// Teclas do menu no teste 4: 60: − e + (pausa); 62 e 64: baixo (Salvar estado, o terceiro item); 66: A; 70: − e + (pausa);
 // 73: cima (vai para "Sair do RH-Emu", o último); 76: A.
 static uint32_t roteiro_menu(long q) {
   if (q == 60 || q == 70) return TMais | TMenos;
-  if (q == 63) return TBaixo;
+  if (q == 62 || q == 64) return TBaixo;
   if (q == 73) return TCima;
-  if (q == 65 || q == 76) return TA;
+  if (q == 66 || q == 76) return TA;
   return 0;
 }
 
@@ -186,6 +189,50 @@ int main(int argc, char** argv) {
     testou_nes = true;
   }
   CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
+
+  // 7. rhemu.ini
+  {
+    ConfigApp c;
+    c.raiz = raiz;
+    auto l = ler_ini(raiz, c);
+    CONFERE(fs::exists(u8(raiz + "/rhemu.ini")));
+    CONFERE(!l.empty() && l[0].find("criado") != std::string::npos);
+    CONFERE(!c.comparar && c.segundos == 0);
+    ConfigApp d;
+    l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0);
+    CONFERE(l.size() == 1 && l[0].find("lido") != std::string::npos);
+    const std::string t = "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\n";
+    std::string erro;
+    CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
+    ConfigApp e;
+    l = ler_ini(raiz, e);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600);
+    CONFERE(l.size() == 2 && l[0].find("linha 5") != std::string::npos);
+    fs::remove(u8(raiz + "/rhemu.ini"), ec);
+  }
+
+  // 8. "Teste de 10 minutos" pelo menu de pausa (NES; sem o nestest, com o SNES).
+  bool testou_teste = false;
+  {
+    Falsa f;
+    f.limite = 200000;
+    // 10: − e + (pausa); 13: baixo ("Teste de 10 minutos", o segundo item); 15: A. Depois, + a cada 50 quadros:
+    // no jogo é START; na tela do fim do teste, + sai do RH-Emu.
+    f.roteiro = [](long q) -> uint32_t {
+      if (q == 10) return TMais | TMenos;
+      if (q == 13) return TBaixo;
+      if (q == 15) return TA;
+      return q > 30 && q % 50 == 0 ? TMais : 0u;
+    };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = testou_nes ? raiz + "/jogos/nes/nestest.nes" : raiz + "/jogos/snes/Teste Ação.sfc";
+    c.segundos_teste = 2.5;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros < f.limite);  // saiu pela tela do fim do teste, não pelo limite
+    testou_teste = true;
+  }
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
 
@@ -198,6 +245,18 @@ int main(int argc, char** argv) {
   CONFERE(texto.find("Estado salvo no slot 1") != std::string::npos);
   CONFERE(texto.find("RESUMO") != std::string::npos || true);  // o resumo só sai com 1 s de relógio de jogo
   CONFERE(texto.find("ERRO ao abrir") != std::string::npos);
+  if (testou_teste) {
+    const auto a = texto.find("TESTE DE 10 MINUTOS COMEÇOU");
+    const auto b = texto.find("TESTE DE 10 MINUTOS TERMINOU");
+    CONFERE(a != std::string::npos && b != std::string::npos && a < b);
+    CONFERE(b != std::string::npos && texto.find("RESUMO", b) != std::string::npos);
+    CONFERE(b != std::string::npos && texto.find("Status final", b) != std::string::npos);
+    if (testou_nes) {
+      CONFERE(texto.find("NES com o modo de comparação LIGADO", a) != std::string::npos);
+      CONFERE(texto.find("nenhuma diferença entre tradutor e interpretador") != std::string::npos);
+      CONFERE(texto.find("com comparação", b) != std::string::npos);
+    }
+  }
   if (testou_nes) {
     CONFERE(texto.find("modo de comparação LIGADO") != std::string::npos);
     CONFERE(texto.find("Status final: NES") != std::string::npos);

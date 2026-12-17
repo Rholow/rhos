@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -98,6 +99,11 @@ class Teclas {
 // FPS medido de verdade: quadros apresentados por segundo de relógio, separados por modo (portátil e TV).
 class MedidaFps {
  public:
+  // Esquece os segundos já medidos (o "Teste de 10 minutos" mede só os dele).
+  void zerar(const std::string& modo) {
+    por_modo_[0] = por_modo_[1] = PorModo();
+    comecar(modo);
+  }
   void comecar(const std::string& modo) {
     t_janela_ = agora_s();
     modo_ = modo;
@@ -216,6 +222,8 @@ class App {
         quadro_lista();
       else if (!parada_.empty())
         quadro_parada();
+      else if (teste_fim_)
+        quadro_teste_fim();
       else if (pausa_)
         quadro_pausa();
       else
@@ -265,6 +273,11 @@ class App {
   std::string parada_;
   std::vector<std::string> linhas_parada_;
   int topo_parada_ = 0;
+
+  // "Teste de 10 minutos" (menu de pausa): conta só o tempo de jogo, sem o tempo parado no menu.
+  bool teste_ativo_ = false, teste_fim_ = false;
+  double teste_s_ = 0, t_ultimo_quadro_ = 0;
+  std::vector<std::string> linhas_teste_;
 
   // ------------------------------------------------------------------ aviso do modo applet
   bool aviso_applet() {
@@ -412,6 +425,8 @@ class App {
 
   void fechar_jogo() {
     if (!nucleo_) return;
+    if (teste_ativo_) RLOG("Teste de 10 minutos INTERROMPIDO aos %s s (o jogo foi fechado).", num(teste_s_, 0).c_str());
+    teste_ativo_ = teste_fim_ = false;
     gravar_save();
     fps_.resumo();
     if (std::string st = nucleo_->status(); !st.empty()) {
@@ -445,8 +460,22 @@ class App {
     nucleo_->rodar_quadro(saida_);
     double nucleo_ms = (agora_s() - t0) * 1000.0;
     quadros_jogo_++;
+    if (teste_ativo_) {
+      // Só o tempo entre dois quadros de jogo seguidos (no máximo 0,1 s): o menu de pausa não conta.
+      const double t = agora_s();
+      if (t_ultimo_quadro_ > 0) teste_s_ += std::min(0.1, t - t_ultimo_quadro_);
+      t_ultimo_quadro_ = t;
+    }
     if (std::string r = nucleo_->parada(); !r.empty()) {
+      if (teste_ativo_) {
+        RLOG("Teste de 10 minutos PAROU aos %s s: o modo de comparação achou uma diferença.", num(teste_s_, 0).c_str());
+        teste_ativo_ = false;
+      }
       registrar_parada(r);
+      return;
+    }
+    if (teste_ativo_ && teste_s_ >= cfg_.segundos_teste) {
+      terminar_teste();
       return;
     }
 
@@ -462,6 +491,14 @@ class App {
         tela_.retangulo(4, 4, Tela::largura_texto(texto_fps_) + 8, 14, 0x90000000);
         tela_.texto(8, 7, texto_fps_, cor::Texto);
       }
+      if (teste_ativo_) {
+        const int falta = std::max(0, static_cast<int>(std::ceil(cfg_.segundos_teste - teste_s_)));
+        char b[64];
+        std::snprintf(b, sizeof b, "Teste: falta %d:%02d", falta / 60, falta % 60);
+        const int l = Tela::largura_texto(b) + 8;
+        tela_.retangulo(LarguraTela - 4 - l, 4, l, 14, 0x90000000);
+        tela_.texto(LarguraTela - l, 7, b, cor::Destaque);
+      }
       if (!aviso_.empty()) {
         int l = Tela::largura_texto(aviso_) + 16;
         tela_.retangulo((LarguraTela - l) / 2, AlturaTela - 36, l, 20, 0xC0000000);
@@ -474,7 +511,7 @@ class App {
     std::string modo = p_.modo();
     if (fps_.quadro(nucleo_ms, modo)) {
       texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo;
-      tela_suja_ = mostrar_fps_;
+      tela_suja_ = mostrar_fps_ || teste_ativo_;
       if (conta_segundos_ % 60 == 59) {
         std::string st = nucleo_->status();
         if (!st.empty()) {
@@ -551,15 +588,76 @@ class App {
     p_.apresentar(true, tela_, true);
   }
 
+  // ------------------------------------------------------------------ "Teste de 10 minutos"
+  void comecar_teste() {
+    if (sistema_ == "nes" && !comparar_) {
+      comparar_ = true;
+      nucleo_->definir_opcao("comparar", "1");
+    }
+    teste_ativo_ = true;
+    teste_fim_ = false;
+    teste_s_ = 0;
+    t_ultimo_quadro_ = 0;
+    fps_.zerar(p_.modo());  // o RESUMO do fim mede só o teste
+    RLOG("TESTE DE 10 MINUTOS COMEÇOU (%s s de jogo, %s%s).", num(cfg_.segundos_teste, 0).c_str(),
+         sistema_ == "nes" ? "NES com o modo de comparação LIGADO" : "SNES, só FPS e som",
+         cfg_.cpu.empty() ? "" : (", CPU " + cfg_.cpu).c_str());
+    avisar("Teste de 10 minutos começou");
+  }
+
+  void terminar_teste() {
+    teste_ativo_ = false;
+    teste_fim_ = true;
+    RLOG("TESTE DE 10 MINUTOS TERMINOU: %s s de jogo, %ld quadros desde que o jogo abriu%s.", num(teste_s_, 0).c_str(),
+         quadros_jogo_, sistema_ == "nes" ? ", nenhuma diferença entre tradutor e interpretador" : "");
+    fps_.resumo();
+    std::string st = nucleo_->status();
+    while (!st.empty() && st.back() == '\n') st.pop_back();
+    if (!st.empty()) RLOG("Status final: %s", st.c_str());
+    linhas_teste_.clear();
+    linhas_teste_.push_back(num(teste_s_ / 60, 1) + " minutos de jogo.");
+    if (sistema_ == "nes") linhas_teste_.push_back("Nenhuma diferença entre o tradutor e o interpretador.");
+    if (fps_.fps() > 0) linhas_teste_.push_back("Último segundo: " + num(fps_.fps(), 1) + " FPS (" + p_.modo() + ").");
+    linhas_teste_.push_back("");
+    linhas_teste_.push_back("O Status final e o RESUMO foram gravados em sdmc:/switch/rhemu/log.txt.");
+    linhas_teste_.push_back("Feche o RH-Emu com + antes de copiar o log.");
+    tela_suja_ = true;
+  }
+
+  void quadro_teste_fim() {
+    if (teclas_.apertou(TA)) {
+      teste_fim_ = false;
+      tela_suja_ = true;
+      fps_.comecar(p_.modo());
+      return;
+    }
+    if (teclas_.apertou(TMais)) {
+      sair_ = true;
+      return;
+    }
+    tela_.limpar(0xE0101418);
+    tela_.texto(24, 24, "Teste de 10 minutos terminou", cor::Destaque, 2);
+    int y = 64;
+    for (auto& l : linhas_teste_) {
+      for (auto& q : Tela::quebrar(l, 74)) {
+        tela_.texto(24, y, q, cor::Texto);
+        y += 12;
+      }
+    }
+    tela_.texto(24, AlturaTela - 22, "A: continuar jogando   +: sair do RH-Emu", cor::Destaque);
+    p_.apresentar(true, tela_, true);
+  }
+
   // ------------------------------------------------------------------ menu de pausa
   void quadro_pausa() {
-    enum Acao { Continuar, Salvar, Carregar, Fps, Comparar, Reiniciar, Lista, Sair };
-    std::vector<Acao> acoes = {Continuar, Salvar, Carregar, Fps};
+    enum Acao { Continuar, Teste, Salvar, Carregar, Fps, Comparar, Reiniciar, Lista, Sair };
+    std::vector<Acao> acoes = {Continuar, Teste, Salvar, Carregar, Fps};
     if (sistema_ == "nes") acoes.push_back(Comparar);
     acoes.insert(acoes.end(), {Reiniciar, Lista, Sair});
     auto nome = [&](Acao a) -> std::string {
       switch (a) {
         case Continuar: return "Continuar";
+        case Teste: return teste_ativo_ ? "Teste de 10 minutos: rodando" : "Teste de 10 minutos";
         case Salvar: return "Salvar estado (slot 1)";
         case Carregar: return "Carregar estado (slot 1)";
         case Fps: return std::string("Mostrar FPS") + (mostrar_fps_ ? ": sim" : ": não");
@@ -579,6 +677,10 @@ class App {
       std::string erro;
       switch (acoes[sel_pausa_]) {
         case Continuar: fechar = true; break;
+        case Teste:
+          if (!teste_ativo_) comecar_teste();
+          fechar = true;
+          break;
         case Salvar:
           if (salvar_estado(*nucleo_, local_, SlotPausa, erro))
             avisar("Estado salvo no slot 1");
@@ -599,6 +701,10 @@ class App {
         case Comparar:
           comparar_ = !comparar_;
           nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
+          if (!comparar_ && teste_ativo_) {
+            RLOG("Teste de 10 minutos INTERROMPIDO aos %s s (a comparação foi desligada).", num(teste_s_, 0).c_str());
+            teste_ativo_ = false;
+          }
           RLOG("Modo de comparação %s pelo menu de pausa.", comparar_ ? "LIGADO" : "desligado");
           break;
         case Reiniciar:
@@ -619,6 +725,7 @@ class App {
       pausa_ = false;
       tela_suja_ = true;
       fps_.comecar(p_.modo());  // o tempo parado no menu não conta no FPS
+      t_ultimo_quadro_ = 0;     // nem no teste de 10 minutos
       return;
     }
     tela_.limpar(0x80000000);
@@ -678,6 +785,81 @@ bool preparar_pastas(const std::string& raiz) {
     if (!criar_pastas(p)) ok = false;
   }
   return ok;
+}
+
+std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
+  std::vector<std::string> log;
+  const std::string arq = juntar(raiz, "rhemu.ini");
+  std::vector<uint8_t> dados;
+  std::string erro;
+  if (!existe(arq)) {
+    static const char padrao[] =
+        "; RH-Emu: configuração (sdmc:/switch/rhemu/rhemu.ini)\n"
+        "; Linhas que começam com ; são comentários. Apague este arquivo para voltar aos valores padrão:\n"
+        "; o RH-Emu cria outro na próxima vez que abrir.\n"
+        "\n"
+        "; Modo de comparação do NES: roda o tradutor e o interpretador lado a lado e para na primeira\n"
+        "; diferença de registrador ou memória (relatório em comparacao-<jogo>.txt). Deixa o jogo mais lento.\n"
+        "; 0 = desligado (padrão), 1 = ligado. O item \"Teste de 10 minutos\" do menu de pausa liga sozinho.\n"
+        "comparar=0\n"
+        "\n"
+        "; CPU do NES: tradutor (padrão; no Switch, o gerador ARM64 pela jitCreate), ir (a IR interpretada,\n"
+        "; sem código gerado) ou interpretador (instrução por instrução, o mais lento).\n"
+        "cpu=tradutor\n"
+        "\n"
+        "; Fecha o RH-Emu sozinho depois de tantos segundos de jogo e grava o RESUMO no log.\n"
+        "; 0 = nunca (padrão). Para o teste do Switch, use o \"Teste de 10 minutos\" do menu de pausa.\n"
+        "segundos=0\n";
+    const std::string t = padrao;
+    if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0).");
+    else
+      log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
+    return log;
+  }
+  if (!ler_arquivo(arq, dados, erro)) {
+    log.push_back("ERRO: não consegui ler " + arq + ": " + erro + " (seguindo com os valores padrão).");
+    return log;
+  }
+  const std::string texto(dados.begin(), dados.end());
+  auto apara = [](std::string s) {
+    const char* esp = " \t\r\n";
+    s.erase(0, s.find_first_not_of(esp));
+    const auto f = s.find_last_not_of(esp);
+    s.erase(f == std::string::npos ? 0 : f + 1);
+    return s;
+  };
+  size_t ini = 0;
+  int n = 0;
+  while (ini <= texto.size()) {
+    size_t fim = texto.find('\n', ini);
+    if (fim == std::string::npos) fim = texto.size();
+    std::string linha = apara(texto.substr(ini, fim - ini));
+    ini = fim + 1;
+    n++;
+    if (n == 1 && linha.rfind("\xEF\xBB\xBF", 0) == 0) linha = apara(linha.substr(3));  // BOM do Bloco de Notas
+    if (linha.empty() || linha[0] == ';' || linha[0] == '#' || linha[0] == '[') continue;
+    const auto ig = linha.find('=');
+    std::string chave = ig == std::string::npos ? linha : apara(linha.substr(0, ig));
+    std::string valor = ig == std::string::npos ? "" : apara(linha.substr(ig + 1));
+    for (auto& c : chave) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (auto& c : valor) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::string onde = "rhemu.ini, linha " + std::to_string(n) + ": ";
+    if (chave == "comparar" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.comparar = valor == "1" || valor == "sim";
+    } else if (chave == "cpu" && (valor == "tradutor" || valor == "ir" || valor == "interpretador")) {
+      cfg.cpu = valor;
+    } else if (chave == "segundos" && !valor.empty() &&
+               valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 6) {
+      cfg.segundos = std::atof(valor.c_str());
+    } else {
+      log.push_back(onde + "\"" + linha + "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N).");
+    }
+  }
+  log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
+                ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
+                ", segundos=" + num(cfg.segundos, 0) + ".");
+  return log;
 }
 
 int rodar_app(Plataforma& p, const ConfigApp& cfg) {

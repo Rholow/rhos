@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "rhemu/core.hpp"
 #include "tela.hpp"
@@ -49,7 +50,8 @@ class Plataforma {
 struct ConfigApp {
   std::string raiz = ".";       // sdmc:/switch/rhemu no Switch
   std::string jogo_inicial;     // abre direto este jogo (argumento do nxlink)
-  double segundos = 0;          // > 0: sai do app depois deste tempo de jogo (teste de FPS)
+  double segundos = 0;          // > 0: sai do app depois deste tempo de jogo (rhemu.ini ou --segundos)
+  double segundos_teste = 600;  // duração do "Teste de 10 minutos" do menu de pausa (os testes encurtam)
   long quadros = 0;             // > 0: sai depois deste número de quadros de jogo (testes no PC)
   bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
   std::string cpu;              // NES: "tradutor", "ir" ou "interpretador" (vazio = padrão do núcleo)
@@ -62,6 +64,11 @@ std::string sistema_do_arquivo(const std::string& caminho);
 // Cria as pastas do RH-Emu (bios/ e cache/ vazias, jogos/<sistema>, saves, estados). Devolve false se
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
+
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos) para dentro de "cfg". Se o arquivo não existir, cria
+// com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
+// Os argumentos da linha de comando vêm depois e ganham do .ini.
+std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);
 
 // Roda o app até sair. Devolve 0 (normal) ou 1 (erro ao abrir o jogo inicial).
 int rodar_app(Plataforma& p, const ConfigApp& cfg);

@@ -416,7 +416,9 @@ int main(int argc, char** argv) {
   ConfigApp cfg;
   cfg.raiz = Raiz;
   cfg.versao = RHEMU_VERSAO;
-  // Argumentos (pelo nxlink): [jogo] [--segundos N] [--comparar] [--cpu tradutor|ir|interpretador]
+  // Primeiro o sdmc:/switch/rhemu/rhemu.ini (criado com os padrões se não existir); depois, só como extra,
+  // os argumentos (pelo nxlink): [jogo] [--segundos N] [--comparar] [--cpu tradutor|ir|interpretador].
+  for (const auto& l : ler_ini(Raiz, cfg)) RLOG("%s", l.c_str());
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--segundos" && i + 1 < argc)
