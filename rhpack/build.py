@@ -13,6 +13,10 @@
    (tools/patch_hoc_kip.py), copia sd-overlay/ por cima e põe rhpack/version.json
    no microSD (o RH Boot mostra a versão no rodapé).
    Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
+   Compila os apps .nro do RH (apps/*/compilar.sh, precisa do devkitPro): o RH Launcher vira o
+   hbmenu.nro da raiz (no lugar do hbmenu oficial que vem no zip do Atmosphère) e o RH Transfer vai
+   para switch/rh-transfer/. Se um deles não compilar, o build avisa em letras grandes e segue
+   (sem o RH Launcher, fica o hbmenu oficial).
 4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
    lista "nunca no zip". Se achar algo, apaga o zip e para.
    Também põe no pack rhpack/licencas/ (textos das licenças + CREDITOS.txt gerado do
@@ -60,6 +64,14 @@ RHBOOT_DESTINOS = {
     "libsys_minerva.bso": ["bootloader/sys/libsys_minerva.bso"],
 }
 AVISO_RHBOOT = BUILD / "AVISO-RH-BOOT-NAO-COMPILOU.txt"
+# Apps .nro do RH: (nome, script, arquivo que o script deixa em build/, destino no microSD).
+# Os scripts apagam o .nro antigo e gravam o novo no mesmo caminho do microSD, dentro de build/.
+APPS_NRO = [
+    ("RH Launcher", RAIZ / "apps" / "rhlauncher" / "compilar.sh", "hbmenu.nro", "hbmenu.nro"),
+    ("RH Transfer", RAIZ / "apps" / "rhtransfer" / "compilar.sh",
+     "switch/rh-transfer/rh-transfer.nro", "switch/rh-transfer/rh-transfer.nro"),
+]
+AVISO_APPS = BUILD / "AVISO-APPS-NRO-NAO-COMPILARAM.txt"
 VERSAO = RAIZ / "version.json"            # lido pelo RH Boot em sdmc:/rhpack/version.json
 VERSAO_NO_SD = "rhpack/version.json"
 LEIA_ME_BUILD = "LEIA-ME.txt"
@@ -73,6 +85,9 @@ UA = "rhpack-build"
 
 # Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
 PERMITIDOS = {"atmosphere/hbl.nsp"}  # o hbl do Atmosphère é .nsp mas não é jogo
+# Sysmodules (sys-ftpd, MissionControl...) vêm como exefs.nsp; só nesse caminho o .nsp passa.
+# Um forwarder (.nsp do RH Launcher, prompt 5b) nunca entra no zip.
+PERMITIDOS_PADRAO = ["atmosphere/contents/*/exefs.nsp"]
 NUNCA = [
     ("chaves", ["*.keys", "*prod.keys*", "*title.keys*", "*dev.keys*"]),
     ("firmware", ["*firmware*", "*.nca", "*boot0*", "*boot1*", "*prodinfo*.bin", "*.ncz"]),
@@ -321,6 +336,39 @@ def instalar_rhboot():
     return False, None
 
 
+def instalar_apps_nro():
+    """Compila os apps .nro do RH e põe no pack. Devolve (nomes_incluidos, entradas_do_lock)."""
+    incluidos, entradas, falhas = [], [], []
+    for nome, script, saida, destino in APPS_NRO:
+        log(f"\n== {nome} ({script.relative_to(RAIZ).as_posix()})")
+        arq = BUILD / saida
+        try:
+            r = subprocess.run(["bash", str(script)])
+            ok = r.returncode == 0 and arq.is_file()
+        except OSError as e:
+            log(f"  {e}")
+            ok = False
+        if not ok:
+            falhas.append(nome)
+            continue
+        final = PACK / destino
+        aviso = " (substitui o hbmenu oficial do Atmosphère)" if final.exists() else ""
+        final.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(arq, final)
+        log(f"  {destino}  <- {nome}{aviso}")
+        incluidos.append(nome)
+        entradas.append({"nome": nome, "fonte": f"compilado de rhpack/{script.parent.relative_to(RAIZ).as_posix()}",
+                         "arquivos": [{"nome": destino, "sha256": sha256(arq), "bytes": arq.stat().st_size}]})
+    if falhas:
+        AVISO_APPS.write_text(
+            "Não compilaram neste build: " + ", ".join(falhas) + ".\n"
+            "Sem o RH Launcher, o hbmenu.nro do zip é o hbmenu OFICIAL do Atmosphère.\n"
+            "Sem o RH Transfer, ele não está no zip.\n"
+            "Precisa do devkitPro (switch-dev + portlibs SDL2): no PC, instale pelo dkp-pacman;\n"
+            "na nuvem, rode tools/preparar-nuvem.sh. Depois rode o build de novo.\n", encoding="utf-8")
+    return incluidos, entradas, falhas
+
+
 def copiar_overlay():
     log("\n== Copiando sd-overlay/ por cima")
     for origem in sorted(OVERLAY.rglob("*")):
@@ -405,7 +453,7 @@ def gerar_fonte_rhboot(versao: str) -> Path:
     return destino
 
 
-def copiar_licencas(cfg: dict, lock: dict):
+def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
     """rhpack/licencas/ no microSD: textos das licenças + CREDITOS.txt."""
     destino = PACK / LICENCAS_NO_SD
     destino.mkdir(parents=True, exist_ok=True)
@@ -425,6 +473,12 @@ def copiar_licencas(cfg: dict, lock: dict):
               f"  Código-fonte com as mudanças: {FONTE_NO_SD}/RH-Boot-src-v{cfg['pack']['versao']}.zip",
               "  Letras acentuadas: acentos desenhados da fonte Inter UI 2.5",
               "  (https://github.com/rsms/inter), SIL OFL 1.1 (OFL-1.1-InterUI.txt).", ""]
+    if apps_nro:
+        linhas += ["Apps .nro do RH Pack: " + ", ".join(apps_nro),
+                   "  Código em rhpack/apps/ do repositório do RH Pack. Feitos com a libnx e as",
+                   "  bibliotecas do devkitPro (SDL2, SDL2_ttf, SDL2_image, FreeType, HarfBuzz, libpng,",
+                   "  zlib, bzip2, libjpeg-turbo, libwebp, Mesa, libdrm_nouveau): textos em",
+                   "  Bibliotecas-apps-nro.txt. O RH Launcher substitui o hbmenu.nro do Atmosphère.", ""]
     faltando = []
     for item in cfg["itens"]:
         if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
@@ -450,7 +504,7 @@ def proibidos(nomes):
     achados = []
     for nome in nomes:
         baixo = nome.lower()
-        if baixo in PERMITIDOS or PurePosixPath(baixo).name == "exefs.nsp":
+        if baixo in PERMITIDOS or any(fnmatch.fnmatch(baixo, p) for p in PERMITIDOS_PADRAO):
             continue
         for categoria, padroes in NUNCA:
             if any(fnmatch.fnmatch(baixo, p) or fnmatch.fnmatch(PurePosixPath(baixo).name, p)
@@ -540,10 +594,16 @@ def main() -> int:
         letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
                         "O payload.bin deste zip e o HEKATE OFICIAL.",
                         "Veja os erros do build_rhboot.py acima."])
+    apps_nro, entradas_nro, apps_falharam = instalar_apps_nro()
+    lock["itens"].extend(entradas_nro)
+    if apps_falharam:
+        letras_grandes(["ATENCAO: NAO COMPILOU: " + ", ".join(apps_falharam).upper(),
+                        "Sem o RH Launcher, fica o hbmenu oficial.",
+                        "Precisa do devkitPro (veja acima)."])
     gravar_hoc_kip()
     copiar_overlay()
     copiar_versao(pack)
-    copiar_licencas(cfg, lock)
+    copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
     LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 gravados em {LOCK.name}")
@@ -557,6 +617,9 @@ def main() -> int:
         shutil.copytree(MEUS_ARQUIVOS, microsd, dirs_exist_ok=True)
     else:
         log("\n(sem rhpack/meus-arquivos: etapa do microsd pulada)")
+    if apps_falharam:
+        letras_grandes(["ATENCAO: NAO COMPILOU: " + ", ".join(apps_falharam).upper(),
+                        f"Detalhes em build/{AVISO_APPS.name}"])
     if not rhboot_ok:
         letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
                         "O zip saiu com o HEKATE OFICIAL como payload.bin.",

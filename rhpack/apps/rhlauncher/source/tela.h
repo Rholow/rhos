@@ -1,0 +1,32 @@
+// RH Launcher — tela (SDL2 + fonte do sistema, como o RH Transfer; reserva em texto).
+#pragma once
+#include <stdbool.h>
+
+#include "apps.h"
+
+#define TELA_LINHAS 6   // apps visíveis de uma vez na lista
+
+typedef struct {
+    const Biblioteca *b;
+    Aba         aba;
+    const int  *ind;          // apps da aba (índices em b->apps)
+    int         n;
+    int         sel;          // posição selecionada na aba
+    int         topo;         // primeira posição visível
+    bool        modo_applet;  // aberto pelo Álbum (memória limitada)
+    const char *aviso;        // mensagem curta no rodapé (NULL = nenhuma)
+    bool        aviso_erro;
+    bool        dialogo;      // caixa "App pesado" aberta
+    int         dialogo_sel;  // 0 = "Abrir mesmo assim", 1 = "Voltar"
+    int         dialogo_app;  // índice em b->apps
+} TelaInfo;
+
+bool tela_iniciar(void);
+bool tela_grafica(void);     // false = reserva em texto
+void tela_desenhar(const TelaInfo *t);
+bool tela_pediu_sair(void);
+void tela_fechar(void);
+
+#ifdef RHL_TESTE_PC
+bool tela_salvar(const char *arquivo);
+#endif

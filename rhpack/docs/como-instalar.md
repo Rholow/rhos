@@ -2,6 +2,7 @@
 
 A instalação completa (backup, espaço, FAT32, cópia do pack) está no `LEIA-ME.txt` da raiz
 do zip. Este arquivo explica o que muda com o RH Boot e como voltar ao hekate oficial.
+O RH Launcher (menu de homebrew) e o app fixo estão em `instalacao.md`.
 
 ## O que o RH Boot é no microSD
 

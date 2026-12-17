@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-16T19:59:41Z",
+  "gerado_em": "2026-12-17T00:16:03Z",
   "pack": "0.1",
   "itens": [
     {
@@ -155,23 +155,45 @@
       "arquivos": [
         {
           "nome": "payload.bin",
-          "sha256": "8958db5a9dc2bd473adf8ed9a264bc4ad864bc2445e4ae3cb17a19e3f9fd7e1c",
-          "bytes": 111636
+          "sha256": "55edc9ae4ac813a6f2f61e0873338576da6ed234f39a48a07ec86fb2f8d02728",
+          "bytes": 111652
         },
         {
           "nome": "nyx.bin",
-          "sha256": "fab927b24e656f05d1ef93076a454c9105d5edae34fe23fc8b0aea4fac2557ae",
-          "bytes": 540005
+          "sha256": "f72e7a3bb7b6c148da49e7769f272bab188c0171dd50e4b88a54dff5e872fd66",
+          "bytes": 541957
         },
         {
           "nome": "libsys_lp0.bso",
-          "sha256": "8b0d547438083b63986687d487454a591e7b558cf3f9147cea015412c8eccaad",
+          "sha256": "42b5f46276ad7ff78edd01e44ef5a843c8748f8a5ff20934880cfaaf24dba0e6",
           "bytes": 33372
         },
         {
           "nome": "libsys_minerva.bso",
-          "sha256": "18e43c399914362afcf3666ef9c2524ba647c2fcd400edaffee9b082eb5467f4",
-          "bytes": 147380
+          "sha256": "9588651571c9097533a7dc2ac31aca05ea5e3d38008deddbc66a8db72016f39b",
+          "bytes": 147272
+        }
+      ]
+    },
+    {
+      "nome": "RH Launcher",
+      "fonte": "compilado de rhpack/apps/rhlauncher",
+      "arquivos": [
+        {
+          "nome": "hbmenu.nro",
+          "sha256": "893fb58b828d7267a2aa929560e6307c06a0093e7ca23b607bcbe40903951137",
+          "bytes": 9045367
+        }
+      ]
+    },
+    {
+      "nome": "RH Transfer",
+      "fonte": "compilado de rhpack/apps/rhtransfer",
+      "arquivos": [
+        {
+          "nome": "switch/rh-transfer/rh-transfer.nro",
+          "sha256": "400232c44071a2d49cbc4857c7d8afd07c1d959c8c9649949dcd02d896d944e2",
+          "bytes": 8484642
         }
       ]
     }

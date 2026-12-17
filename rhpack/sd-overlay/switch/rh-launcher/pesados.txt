@@ -1,0 +1,5 @@
+# RH Launcher - apps pesados: um nome de arquivo .nro por linha.
+# Abertos pelo Album, estes mostram o aviso de que precisam de memoria cheia
+# (abrir pelo jogo fixo segurando R). Linhas com # sao ignoradas.
+OlympusPort.nro
+RH-Emu.nro

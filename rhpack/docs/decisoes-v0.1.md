@@ -1422,6 +1422,129 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
   - se o DBI instala o dividido;
   - se o console fica acordado durante o envio.
 
+## RH Launcher — Etapa 4 (prompt 4): menu de homebrew do pack (17/12/2026)
+
+App `.nro` (libnx + SDL2) em `rhpack/apps/rhlauncher`, que substitui o `hbmenu.nro` da raiz do microSD.
+Não usa chave nenhuma. Material consultado: este repositório (RH Boot, RH Transfer) e a pasta "RhOS" do
+Drive (só leitura; nenhum material de menu de homebrew encontrado lá, nada mudado).
+
+### E4-1 — Base: hbmenu com o visual do RH
+- `TARGET := hbmenu` no Makefile (mesmo template do RH Transfer, E3.2-2) + `SDL2_image` pelo
+  `pkg-config` do devkitPro. `compilar.sh` apaga o `.nro` antigo e grava `rhpack/build/hbmenu.nro`
+  (mesmo caminho do microSD). NACP: "RH Launcher", "RH Pack", 0.1.0; ícone `icon.jpg` (gerado por
+  `gerar-icone.py`, 256×256).
+- Abre os apps como o hbmenu: `envSetNextLoad(caminho, argv)` e sai do `main`; o hbloader abre o app e,
+  quando ele fecha, abre o launcher de novo. O argv é o caminho do `.nro` (entre aspas se tiver espaço).
+  Se `envHasNextLoad()` for falso (não veio do hbloader), mostra o erro em vez de sair.
+- Tela: a mesma do RH Transfer (fonte do console pelo `pl`, mesmas cores, cartões arredondados e o
+  rodapé com os botões em círculos: A Abrir · Y Favorito · L R Aba · + Sair). Reserva em texto
+  (`consoleInit`, sem acentos e sem ícones) se a fonte ou o SDL falhar, para o menu nunca ficar sem tela.
+- Cima/baixo andam (segurando repete: 0,4 s e depois 0,08 s); esquerda/direita pulam 6 (uma página).
+  **(padrão escolhido)** Toque na tela fica para depois.
+
+### E4-2 — Lista de apps
+- `sdmc:/switch/*.nro` e `sdmc:/switch/<pasta>/*.nro` (um nível, como o hbmenu). Pula `hbmenu.nro`
+  (também se estiver em `/switch/`), arquivos ocultos e os `._*` do macOS, e pastas com nome `.nro`.
+  Até 512 apps.
+- Nome, autor e versão do NACP da seção de assets (`ASET`). Idioma: o do sistema
+  (`nacpGetLanguageEntry`, que cai no primeiro preenchido). Sem assets ou sem NACP: o nome do arquivo
+  sem `.nro`; um `.nro` inválido também aparece assim (o hbloader é quem recusa ao abrir).
+- Ícone: o JPEG da seção de assets, lido com SDL2_image só quando o app aparece na tela (até 3 por
+  quadro) e no máximo 48 na memória (os menos usados saem), por causa da memória do modo Álbum. Sem
+  ícone: ícone padrão do RH (quadrado azul com "RH"), desenhado pelo app.
+- Ordem: fixos, favoritos (por nome), o resto por nome (sem diferenciar maiúsculas).
+
+### E4-3 — Fixos
+- **NXThemes Installer** (`NXThemesInstaller.nro`) e **RH Transfer** (`rh-transfer.nro`), nessa ordem,
+  reconhecidos pelo nome do arquivo em `/switch/` ou numa subpasta. Alfinete azul e "Fixo".
+- Aparecem no topo de **Todos** e **Favoritos**; em **Recentes**, só se foram abertos (com o alfinete).
+- Fixo que falta no microSD: continua no topo, apagado, com "Não encontrado: envie X para /switch/";
+  A mostra o aviso. **(padrão escolhido)**
+- Y num fixo: aviso "X é fixo e não pode ser desfixado"; nada muda.
+
+### E4-4 — Favoritos e recentes
+- `sdmc:/switch/rh-launcher/rhlauncher.ini` (a pasta é criada se faltar; o arquivo vazio é criado na
+  primeira abertura):
+  ```ini
+  [favoritos]
+  app=/switch/DBI/DBI.nro
+  [recentes]
+  app=/switch/rh-transfer/rh-transfer.nro
+  ```
+  Caminhos sem `sdmc:` (aceita com também). Recentes: o mais novo primeiro, 10 no máximo, sem repetir;
+  gravados **antes** do `envSetNextLoad`. Um recente cujo arquivo sumiu não aparece, mas fica no `.ini`.
+- Gravação: `rhlauncher.ini.tmp` → apaga o antigo → renomeia (o FAT não sobrescreve no `rename`).
+- Aba Favoritos vazia mostra só os fixos; Recentes vazia mostra "Nenhum app aberto ainda".
+- Até 128 favoritos.
+
+### E4-5 — Aviso de app pesado pelo Álbum
+- `appletGetAppletType() == AppletType_LibraryApplet` → modo Álbum (vai para o log com o tipo).
+  Topo da tela: pílula amarela "Modo Álbum: memória limitada" (no lugar do "N apps").
+- `sdmc:/switch/rh-launcher/pesados.txt`: um nome de arquivo por linha, `#` comenta, sem diferenciar
+  maiúsculas; aceita sem `.nro` e com caminho (vale só o nome). Vem no zip (`sd-overlay`) com
+  `OlympusPort.nro` e `RH-Emu.nro`; se faltar, o app cria igual. **(padrão escolhido:** os nomes de
+  arquivo exatos desses dois apps ainda não existem; se o `.nro` tiver outro nome, é só editar o arquivo.)
+- Apps da lista têm a etiqueta "Pesado" (amarela no modo Álbum). A num deles no modo Álbum abre a caixa
+  "Este app precisa de memória cheia. Abra pelo jogo fixo segurando R." com **Abrir mesmo assim** e
+  **Voltar** (Voltar vem marcado; B também volta). Pelo jogo fixo abre direto.
+- Atualizar o pack substitui o `pesados.txt` (anotado em `instalacao.md`).
+
+### E4-6 — App fixo: `override_config.ini` (muda o pedido)
+- O prompt pedia `program_id_0` vazio com `override_key_0=!R`. Conferido no código do Atmosphère
+  (`libstratosphere/source/cfg/cfg_override.board.nintendo_nx.inc`, branch master):
+  - `program_id_0` **é** o Álbum por padrão; com o valor vazio o `strtoul` dá 0 e **o Álbum deixa de
+    abrir o menu** (o item 4 depende dele);
+  - `!` quer dizer "abre o menu **sem** segurar a tecla"; para "segurando R" a tecla é `R` sem `!`.
+- Por isso: `program_id_0=010000000000100D` + `override_key_0=!R` (Álbum como hoje) e o app fixo no
+  segundo lugar, **`program_id_1=` vazio + `override_key_1=R`**, que bate com o texto do aviso
+  ("Abra pelo jogo fixo segurando R"). `program_id_1` vazio vira 0, que nenhum programa usa: não faz
+  nada até o ID ser posto. `override_any_app=false` continua.
+- Passo a passo para pôr o ID: `rhpack/docs/instalacao.md`. O RH Setup (prompt 6) deve gravar no
+  `program_id_1`.
+
+### E4-7 — Forwarder (preparação para o prompt 5b)
+- **ID do título: `0552484C41000000`.** Faixa `05xxxxxxxxxxxxxx`, a que as ferramentas de forwarder de
+  homebrew usam (fora da faixa `0100…` dos títulos da Nintendo); `52 48 4C 41` = "RHLA" em ASCII; termina
+  em `000` com os 13 bits de baixo zerados, como um ID de aplicativo base (sem colidir com atualização
+  `…800` nem DLC). Anotado também em `apps/rhlauncher/forwarder/LEIA-ME.md`.
+- Ícone: `apps/rhlauncher/forwarder/icon.jpg` (256×256 JPEG, o mesmo do `.nro`).
+- `.gitignore` da raiz: `*.keys`, `prod.keys` e `*.nsp` (os dois de antes + `prod.keys` explícito).
+- Lista "nunca no zip" do `build.py`: `.nsp` só passa em `atmosphere/hbl.nsp` e em
+  `atmosphere/contents/*/exefs.nsp` (sysmodules). Antes, qualquer arquivo chamado `exefs.nsp` passava em
+  qualquer pasta. `.keys` e sigpatches continuam recusados como antes.
+
+### E4-8 — Build e zip
+- `build.py` ganhou `instalar_apps_nro()`: roda `apps/rhlauncher/compilar.sh` e
+  `apps/rhtransfer/compilar.sh`, põe `hbmenu.nro` na raiz (no lugar do hbmenu oficial do zip do
+  Atmosphère) e `switch/rh-transfer/rh-transfer.nro`, e grava os SHA-256 no `packages.lock.json`.
+  O RH Transfer entra no zip aqui (antes ficava fora), porque é fixo no launcher.
+- Se um app não compilar (sem devkitPro), o build avisa em letras grandes, grava
+  `build/AVISO-APPS-NRO-NAO-COMPILARAM.txt` e segue: sem o RH Launcher fica o hbmenu oficial.
+- Licenças das bibliotecas dos `.nro` (pendência E3.2-5): `rhpack/licencas/Bibliotecas-apps-nro.txt`,
+  textos copiados das páginas originais (GitHub; bzip2 do sourceware, que não tem GitHub; Mesa e
+  libdrm_nouveau do aviso MIT dos cabeçalhos instalados pelo devkitPro, porque a API do GitHub estava
+  fechada na sessão). O `CREDITOS.txt` ganhou a linha dos apps.
+- O código do RH Boot não foi mexido (nenhum arquivo de `apps/rhboot` mudou). O `build.py` compila o
+  RH Boot como antes, mas a imagem Docker do devkitARM baixada hoje tem o **GCC 15.2.0** (a de E2.1-2
+  era a 16.1.0), então `payload.bin`, `nyx.bin` e os `.bso` deste zip não são byte a byte iguais aos
+  do build anterior (payload 111652 B; antes 111636 B). Compilando duas vezes aqui, sai o mesmo
+  binário. O `packages.lock.json` tem os SHA-256 novos.
+- Nesta sessão o devkitPro estava disponível (`tools/preparar-nuvem.sh`): o `hbmenu.nro` foi compilado
+  na nuvem.
+
+### E4-9 — Testes no PC e o que só o console mostra
+- `apps/rhlauncher/testes/logica-pc.sh`: microSD falso (`testes/gerar-sd.py` monta `.nro` com `ASET`,
+  ícone e NACP) e 34 conferências — hbmenu fora, um nível de subpasta, ocultos, NACP/ícone, sem assets,
+  idioma, fixos e ordem, Y em fixo, favoritos, recentes (10, sem repetir), `.ini` gravado e lido de novo,
+  `pesados.txt` padrão e editado, fixo faltando, pasta recriada.
+- `apps/rhlauncher/testes/tela-pc.sh`: desenha 9 telas em PNG (Todos, modo Álbum, caixa de app pesado
+  com as duas opções, Favoritos, Recentes vazia e com apps, rolagem, fixo faltando). Conferidas a olho.
+- O prompt falava em `rhpack/testes.md`; o arquivo de testes que existe é `rhpack/docs/testes.md`, e a
+  parte 9 dele é a do RH Launcher. `rhpack/docs/instalacao.md` é novo (o RH Launcher e o app fixo);
+  `como-instalar.md` continua com o RH Boot e aponta para ele.
+- Só o console mostra: `envSetNextLoad` e a volta ao launcher; o tipo de applet pelo Álbum e pelo jogo
+  fixo; a fonte do sistema; a memória no modo Álbum com muitos ícones; o `override_config.ini`.
+
 ---
 
 ## Pendências
@@ -1435,4 +1558,9 @@ Detalhe completo em `rhpack/docs/rhtransfer-notas.md`. Nenhum código do app nes
 - RH Transfer: código do servidor de envio do RhOS (rhos-emu, Rust) não encontrado; reescrito do zero (E3.0-2).
   Talvez esteja no `ubuntu-backup.tar.gz` (68 GB) do Drive (E3.1-5); não aberto.
 - RH Transfer: conferir no console o que acontece com o envio ao apertar HOME ou o console dormir (notas 4.9).
-- RH Transfer: textos das licenças das bibliotecas do `.nro` em `rhpack/licencas/` e linha no `CREDITOS.txt` ao entrar no zip (E3.2-5).
+- ~~RH Transfer: textos das licenças das bibliotecas do `.nro` em `rhpack/licencas/` e linha no `CREDITOS.txt` ao entrar no zip (E3.2-5).~~ Feito na etapa 4 (E4-8).
+- RH Launcher: nada testado no console (seguir `docs/testes.md`, parte 9). Toque na tela fica para depois (E4-1).
+- RH Launcher: confirmar os nomes de arquivo `.nro` do OlympusPort e do RH-Emu no `pesados.txt` quando existirem (E4-5).
+- RH Launcher: instalar o firmware copiado pelo RH Boot (`rhpack/firmware-emunand.ini`, E2.6-4) continua pendente; não entrou neste prompt.
+- Forwarder `.nsp` do RH Launcher: prompt 5b, com o ID `0552484C41000000` (E4-7).
+- RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).

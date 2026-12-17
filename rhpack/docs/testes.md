@@ -1,4 +1,4 @@
-# RH Pack v0.1 — Testes do RH Boot no console
+# RH Pack v0.1 — Testes no console (RH Boot e RH Launcher)
 
 Checklist na ordem em que os testes devem ser feitos. Cada item depende do anterior.
 Marque `[x]` o que passou e anote embaixo o que deu diferente (foto da tela ajuda: o botão
@@ -114,6 +114,62 @@ normal (item 2, online, sem CFW) antes.
       `acao=copiar-firmware`, reiniciar: sem contagem, a cópia começa sozinha, o arquivo some e
       a emuNAND liga no fim. Com conteúdo errado: aviso e o arquivo é apagado. (E2.6-6)
 - [ ] (Se tiver um Erista) repetir o primeiro item deste bloco.
+
+## 9. RH Launcher (menu de homebrew)
+Precisa da emuNAND funcionando (itens 3 e 4). O `hbmenu.nro` do zip já é o RH Launcher, compilado
+na nuvem com o devkitPro (para compilar de novo no PC: `rhpack/apps/rhlauncher/compilar.sh`, com o
+devkitPro instalado). Decisões em `decisoes-v0.1.md`, seção "RH Launcher" (E4-x).
+
+**Pelo Álbum (modo applet)**
+- [ ] Na emuNAND, abrir o Álbum: aparece a tela do RH Launcher (título "RH Launcher", mesmas cores
+      do RH Transfer, letras com acento certas). (E4-1)
+- [ ] No topo, à direita, a pílula amarela "Modo Álbum: memória limitada". (E4-5)
+- [ ] Segurar R e abrir o Álbum: abre o Álbum de verdade (fotos), não o launcher. (E4-6)
+
+**Lista e fixos**
+- [ ] Os dois primeiros da lista são **NXThemes Installer** e **RH Transfer**, com o alfinete e
+      "Fixo", nessa ordem. (E4-3)
+- [ ] Cada app mostra ícone, nome, versão e autor (ex.: DBI). Um `.nro` sem ícone mostra o ícone
+      azul "RH". (E4-2)
+- [ ] O `hbmenu.nro` não aparece na lista. Um `.nro` em `switch/pasta/` aparece; em
+      `switch/pasta/outra/` não.
+- [ ] Cima/baixo andam; segurando, a lista corre; esquerda/direita pulam uma página.
+- [ ] Rodapé: A Abrir · Y Favorito · L R Aba · + Sair.
+
+**Abrir um app**
+- [ ] A no **RH Transfer**: o RH Transfer abre. Sair dele com +: volta para o RH Launcher (não para
+      o menu do console). (E4-1)
+- [ ] A no **NXThemes Installer**: abre e funciona. Sair e voltar ao launcher.
+- [ ] Com o RH Launcher aberto, + sai para o Álbum/menu do console.
+
+**Favoritos e recentes**
+- [ ] Y num app comum (ex.: DBI): aviso verde "DBI entrou nos favoritos", estrela amarela, e o app
+      sobe para logo abaixo dos fixos. (E4-4)
+- [ ] Y no RH Transfer: aviso vermelho "RH Transfer é fixo e não pode ser desfixado"; nada muda.
+- [ ] R → aba **Favoritos**: fixos + DBI. R de novo → **Recentes**: os apps abertos acima, o último
+      primeiro. L volta. 
+- [ ] Abrir mais de 10 apps diferentes: Recentes mostra só os 10 últimos, sem repetir.
+- [ ] Fechar tudo, abrir o launcher de novo: favoritos e recentes continuam.
+- [ ] Y de novo no DBI: sai dos favoritos (aviso "saiu dos favoritos").
+- [ ] No PC: existe `switch/rh-launcher/rhlauncher.ini` com `[favoritos]` e `[recentes]`.
+
+**Aviso de app pesado** (precisa de um `.nro` com nome que esteja no `pesados.txt`; para testar sem
+o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt` pelo PC)
+- [ ] Pelo Álbum, o app da lista tem a etiqueta "Pesado". A nele abre a caixa "Este app precisa de
+      memória cheia. Abra pelo jogo fixo segurando R." com **Voltar** marcado. (E4-5)
+- [ ] A em Voltar (ou B): a caixa fecha, nada abre.
+- [ ] Direita para "Abrir mesmo assim" e A: o app abre.
+
+**Pelo jogo fixo com R (memória cheia)** — antes, pôr o ID do jogo/demo em `program_id_1`
+(passo a passo em `instalacao.md`)
+- [ ] Segurar R e abrir o jogo fixo: abre o RH Launcher **sem** a pílula "Modo Álbum". (E4-6)
+- [ ] A no app pesado: abre direto, sem a caixa de aviso.
+- [ ] Abrir o jogo fixo sem segurar R: o jogo abre normal.
+- [ ] Outro jogo qualquer segurando R: abre o jogo (não o launcher).
+
+**Se algo der errado**
+- [ ] Mandar `switch/rh-launcher/log.txt` (mostra o tipo de applet, quantos apps e o que foi aberto).
+- [ ] Para voltar ao hbmenu oficial: ver o fim de `instalacao.md`.
 
 ## Depois dos testes
 - [ ] Nada de `backup/`, `emuMMC/`, `rhpack/firmware-emunand/` ou chaves foi para o PC fora

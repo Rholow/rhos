@@ -1,0 +1,96 @@
+# Instalação — RH Launcher e app fixo (RH Pack v0.1)
+
+A instalação do pack (backup, FAT32, cópia do zip) está no `LEIA-ME.txt` da raiz do zip e o RH Boot
+em `como-instalar.md`. Este arquivo explica o **RH Launcher** (o menu de homebrew do pack) e como
+escolher o **app fixo**, o jogo ou demo que abre o RH Launcher com a memória cheia.
+
+## O RH Launcher no microSD
+
+| Arquivo no microSD | O que é |
+|---|---|
+| `hbmenu.nro` (raiz) | **RH Launcher** (substitui o hbmenu oficial que vem com o Atmosphère) |
+| `switch/rh-launcher/rhlauncher.ini` | favoritos e últimos 10 abertos (o app cria e grava) |
+| `switch/rh-launcher/pesados.txt` | apps que precisam de memória cheia, um `.nro` por linha |
+| `switch/rh-launcher/log.txt` | registro curto (para mandar junto quando algo der errado) |
+| `atmosphere/config/override_config.ini` | por onde o Atmosphère abre o RH Launcher |
+
+O RH Launcher lista os `.nro` de `switch/` e de uma pasta abaixo (`switch/<pasta>/<app>.nro`).
+**NXThemes Installer** e **RH Transfer** ficam sempre fixos no topo (alfinete); depois vêm os
+favoritos (estrela). Controles: **A** abre, **Y** marca/desmarca favorito, **L/R** trocam a aba
+(Todos / Favoritos / Recentes), **+** sai.
+
+Ao atualizar o pack, o `pesados.txt` do zip substitui o seu. Se você editou o seu, guarde uma cópia
+antes e junte as linhas depois. O `rhlauncher.ini` não vem no zip: os favoritos ficam.
+
+## Dois jeitos de abrir
+
+| Por onde | Memória | Quando usar |
+|---|---|---|
+| **Álbum** (sem segurar nada) | limitada (modo applet) | apps leves: NXThemes, RH Transfer, DBI… |
+| **Jogo fixo segurando R** | cheia (modo aplicativo) | apps pesados: OlympusPort, RH-Emu… |
+
+Pelo Álbum, o topo da tela mostra "Modo Álbum: memória limitada", e abrir um app do `pesados.txt`
+mostra o aviso "Este app precisa de memória cheia. Abra pelo jogo fixo segurando R." com
+"Abrir mesmo assim" e "Voltar". Segurando R ao abrir o Álbum, abre o Álbum de verdade.
+
+## Escolher o app fixo (passo a passo)
+
+O pack vem **sem** app fixo: no `override_config.ini`, a linha `program_id_1=` está vazia e o Álbum
+continua funcionando. Até você pôr um ID, só o Álbum abre o RH Launcher. (O RH Setup, prompt 6, vai
+fazer isto sozinho; até lá, é à mão.)
+
+### 1. Escolha o jogo ou demo
+
+Qualquer jogo ou demo **instalado** (não cartucho que você tira) que você não precisa abrir com
+frequência. Uma demo grátis da eShop é a melhor escolha: fica só para isso. Ele continua abrindo
+normal quando você **não** segura R.
+
+### 2. Descubra o ID do título (16 dígitos)
+
+Jeito mais fácil, no console, pelo DBI (já vem no pack):
+
+1. Abra o RH Launcher e depois o **DBI**.
+2. Entre na lista de programas instalados (no DBI em inglês: "Browse installed applications").
+3. Escolha o jogo/demo: o ID aparece na tela, com 16 dígitos, começando por `01` e terminando
+   quase sempre em `000`. Exemplo: `0100ABCD12340000`. Anote.
+
+As Configurações do sistema não mostram o ID; use o DBI. Pelo PC, o nome do arquivo `.nsp` costuma trazer o ID entre colchetes, como
+`[0100ABCD12340000]`. Confira que é o ID do **jogo** (termina em `000`) e não de uma atualização
+(termina em `800`).
+
+### 3. Ponha o ID no `override_config.ini`
+
+1. Desligue o console, tire o microSD e coloque no PC.
+2. Abra `atmosphere/config/override_config.ini` num editor de texto simples (Bloco de Notas no
+   Windows, TextEdit em "texto simples" no Mac).
+3. Ache a linha `program_id_1=` e escreva o ID logo depois do `=`, sem espaços:
+
+   ```ini
+   program_id_1=0100ABCD12340000
+   override_key_1=R
+   ```
+
+4. **Não mude** `program_id_0` (é o Álbum) nem `override_key_1=R`.
+5. Salve, ejete o microSD com segurança, coloque no console e ligue.
+
+### 4. Confira
+
+- Segure **R** e abra o jogo fixo (continue segurando até a tela do RH Launcher aparecer): abre o
+  RH Launcher **sem** o aviso "Modo Álbum" no topo.
+- Abra o jogo fixo **sem** segurar R: o jogo abre normal.
+- O Álbum continua abrindo o RH Launcher (com o aviso "Modo Álbum").
+
+### Se não funcionar
+
+- Abriu o jogo mesmo segurando R: o ID está errado (confira os 16 dígitos e se não é o da
+  atualização) ou o arquivo não foi salvo como `.ini` (no Windows, veja se não virou
+  `override_config.ini.txt`).
+- Para desfazer, apague o ID e deixe só `program_id_1=`.
+- Não use `override_any_app=true`: ele transforma **todos** os jogos em menu de homebrew com R.
+
+## Se o RH Launcher não abrir
+
+Copie o `hbmenu.nro` do zip do Atmosphère da mesma versão (página original:
+github.com/Atmosphere-NX/Atmosphere/releases, versão em `packages.lock.json`) para a raiz do
+microSD. É o hbmenu oficial; os seus apps continuam em `switch/`. Mande o
+`switch/rh-launcher/log.txt` junto com a descrição do problema.

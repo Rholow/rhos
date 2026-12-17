@@ -2,6 +2,7 @@ build/
 *.zip
 *.nsp
 *.keys
+prod.keys
 meus-arquivos/
 chaves/
 firmware/

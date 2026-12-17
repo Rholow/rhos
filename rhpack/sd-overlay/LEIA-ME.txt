@@ -47,9 +47,11 @@ Não use exFAT: o FAT32 é o mais seguro para a emuNAND e para o homebrew.
 Antes de criar a emuNAND, você pode baixar uma demo grátis da eShop no sistema
 original e deixar instalada na "Memória do sistema" (não no cartão).
 Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (próxima versão)
-vai usar essa demo como app fixo: ao abrir a demo, abre o Homebrew Menu com
-memória cheia; segurando R, abre a própria demo.
-Enquanto isso, o Homebrew Menu abre pelo Álbum (segurando R, o Álbum abre normal).
+vai usar essa demo como app fixo: abrindo a demo SEGURANDO R, abre o RH Launcher
+(o menu de homebrew) com memória cheia; sem segurar R, abre a própria demo.
+Para pôr a demo à mão agora: atmosphere/config/override_config.ini, linha
+program_id_1= (passo a passo em rhpack/docs/instalacao.md, no repositório).
+Enquanto isso, o RH Launcher abre pelo Álbum (segurando R, o Álbum abre normal).
 Faça isso ANTES de criar a emuNAND, porque depois a emuNAND fica sem internet
 da Nintendo.
 
