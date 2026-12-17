@@ -6,7 +6,10 @@
 - Licença: MIT (`LICENSE.txt`, copiado sem mudança).
 - Copiado: só a pasta `snes/` (a emulação). O front-end SDL2 (`main.c`), o `zip/` e o `tracing.c` não vieram.
 - Mudanças do RH-Emu nos arquivos: uma linha em `snes.c` (`free_accesstime` zera o ponteiro depois do
-  `free`, marcada com "RH-Emu"); sem ela, fechar o núcleo e abrir outro jogo dá *double free*. O adaptador
+  `free`, marcada com "RH-Emu"); sem ela, fechar o núcleo e abrir outro jogo dá *double free*. Na S4, o aviso
+  `rhEscritaRam` (campos no fim do `struct Snes` e quatro linhas em `snes.c`, todas marcadas "RH-Emu"): a
+  DMA e a porta `$2180` escrevem na WRAM por fora da CPU, e o tradutor 65816 precisa saber para descartar o
+  código traduzido dali. O adaptador
   fica em `src/core/nucleo_snes.cpp`.
 - Limite que fica: a tabela de tempos de acesso (`access_time`) é global no LakeSnes, então só pode haver
   **um núcleo de SNES aberto por vez** (o app nunca abre dois; o teste também não).

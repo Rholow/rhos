@@ -132,6 +132,9 @@ std::string cortar(const std::string& t, size_t n) {
   return r + "...";
 }
 
+// Sistemas cuja CPU roda pelo tradutor do RH-Emu (opções cpu, comparar e cache).
+bool com_tradutor(const std::string& s) { return s == "nes" || s == "snes"; }
+
 std::string sigla(const std::string& sistema) {
   static const std::pair<const char*, const char*> t[] = {{"nes", "NES"},   {"snes", "SNES"},  {"gba", "GBA"},
                                                           {"md", "MD"},     {"ps1", "PS1"},    {"ps2", "PS2"},
@@ -716,7 +719,7 @@ class App {
     }
     auto n = abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
-    if (sistema == "nes") {
+    if (com_tradutor(sistema)) {
       if (!cfg_.cpu.empty()) n->definir_opcao("cpu", cfg_.cpu);
       if (comparar_) n->definir_opcao("comparar", "1");
       // S3: cache de tradução em <raiz>/cache/<jogo>/ e a thread de tradução no 3º núcleo.
@@ -728,8 +731,8 @@ class App {
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
     parada_.clear();
-    if (sistema == "nes") {
-      RLOG("NES: CPU %s, modo de comparação %s", cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
+    if (com_tradutor(sistema)) {
+      RLOG("%s: CPU %s, modo de comparação %s", sigla(sistema).c_str(), cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
            comparar_ ? "LIGADO" : "desligado");
       // O cache já foi lido e instalado (antes da primeira tela): o status mostra quanto veio dele.
       std::string st = nucleo_->status();
@@ -936,7 +939,7 @@ class App {
 
   // ------------------------------------------------------------------ "Teste de 10 minutos"
   void comecar_teste() {
-    if (sistema_ == "nes" && !comparar_) {
+    if (com_tradutor(sistema_) && !comparar_) {
       comparar_ = true;
       nucleo_->definir_opcao("comparar", "1");
     }
@@ -946,7 +949,7 @@ class App {
     t_ultimo_quadro_ = 0;
     fps_.zerar(p_.modo());  // o RESUMO do fim mede só o teste
     RLOG("TESTE DE 10 MINUTOS COMEÇOU (%s s de jogo, %s%s).", num(cfg_.segundos_teste, 0).c_str(),
-         sistema_ == "nes" ? "NES com o modo de comparação LIGADO" : "SNES, só FPS e som",
+         (com_tradutor(sistema_) ? sigla(sistema_) + " com o modo de comparação LIGADO" : sigla(sistema_) + ", só FPS e som").c_str(),
          cfg_.cpu.empty() ? "" : (", CPU " + cfg_.cpu).c_str());
     avisar("Teste de 10 minutos começou");
   }
@@ -955,14 +958,14 @@ class App {
     teste_ativo_ = false;
     teste_fim_ = true;
     RLOG("TESTE DE 10 MINUTOS TERMINOU: %s s de jogo, %ld quadros desde que o jogo abriu%s.", num(teste_s_, 0).c_str(),
-         quadros_jogo_, sistema_ == "nes" ? ", nenhuma diferença entre tradutor e interpretador" : "");
+         quadros_jogo_, com_tradutor(sistema_) ? ", nenhuma diferença entre tradutor e interpretador" : "");
     fps_.resumo();
     std::string st = nucleo_->status();
     while (!st.empty() && st.back() == '\n') st.pop_back();
     if (!st.empty()) RLOG("Status final: %s", st.c_str());
     linhas_teste_.clear();
     linhas_teste_.push_back(num(teste_s_ / 60, 1) + " minutos de jogo.");
-    if (sistema_ == "nes") linhas_teste_.push_back("Nenhuma diferença entre o tradutor e o interpretador.");
+    if (com_tradutor(sistema_)) linhas_teste_.push_back("Nenhuma diferença entre o tradutor e o interpretador.");
     if (fps_.fps() > 0) linhas_teste_.push_back("Último segundo: " + num(fps_.fps(), 1) + " FPS (" + p_.modo() + ").");
     linhas_teste_.push_back("");
     linhas_teste_.push_back("O Status final e o RESUMO foram gravados em sdmc:/switch/rhemu/log.txt.");
@@ -998,7 +1001,7 @@ class App {
   void quadro_pausa() {
     enum Acao { Continuar, Teste, Salvar, Carregar, Fps, Comparar, Reiniciar, Lista, Sair };
     std::vector<Acao> acoes = {Continuar, Teste, Salvar, Carregar, Fps};
-    if (sistema_ == "nes") acoes.push_back(Comparar);
+    if (com_tradutor(sistema_)) acoes.push_back(Comparar);
     acoes.insert(acoes.end(), {Reiniciar, Lista, Sair});
     auto nome = [&](Acao a) -> std::string {
       switch (a) {

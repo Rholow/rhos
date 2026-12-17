@@ -61,6 +61,9 @@ struct Snes {
   // misc
   bool fastMem;
   uint8_t openBus;
+  // RH-Emu: aviso de escrita na WRAM por fora da CPU (DMA, porta $2180), para o tradutor descartar código ali
+  void (*rhEscritaRam)(void* usuario, uint32_t adr);
+  void* rhUsuario;
 };
 
 Snes* snes_init(void);

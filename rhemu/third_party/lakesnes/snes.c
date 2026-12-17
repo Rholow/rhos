@@ -38,6 +38,8 @@ Snes* snes_init(void) {
   snes->input1 = input_init(snes);
   snes->input2 = input_init(snes);
   snes->palTiming = false;
+  snes->rhEscritaRam = NULL; // RH-Emu
+  snes->rhUsuario = NULL; // RH-Emu
   return snes;
 }
 
@@ -307,6 +309,7 @@ void snes_writeBBus(Snes* snes, uint8_t adr, uint8_t val) {
   }
   switch(adr) {
     case 0x80: {
+      if(snes->rhEscritaRam) snes->rhEscritaRam(snes->rhUsuario, snes->ramAdr); // RH-Emu
       snes->ram[snes->ramAdr++] = val;
       snes->ramAdr &= 0x1ffff;
       break;
@@ -504,10 +507,12 @@ void snes_write(Snes* snes, uint32_t adr, uint8_t val) {
   uint8_t bank = adr >> 16;
   adr &= 0xffff;
   if(bank == 0x7e || bank == 0x7f) {
+    if(snes->rhEscritaRam) snes->rhEscritaRam(snes->rhUsuario, ((bank & 1) << 16) | adr); // RH-Emu
     snes->ram[((bank & 1) << 16) | adr] = val; // ram
   }
   if(bank < 0x40 || (bank >= 0x80 && bank < 0xc0)) {
     if(adr < 0x2000) {
+      if(snes->rhEscritaRam) snes->rhEscritaRam(snes->rhUsuario, adr); // RH-Emu
       snes->ram[adr] = val; // ram mirror
     }
     if(adr >= 0x2100 && adr < 0x2200) {

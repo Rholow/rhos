@@ -28,13 +28,7 @@ void ocioso_cb(void* mem, bool) { static_cast<Interpretador*>(mem)->ctx_->ciclos
 
 }  // namespace
 
-Interpretador::Interpretador() : cpu_(cpu_init(this, ler_cb, esc_cb, ocioso_cb)) {}
-Interpretador::~Interpretador() { cpu_free(cpu_); }
-
-void Interpretador::passo(Contexto& c, Barramento& b) {
-    ctx_ = &c;
-    bus_ = &b;
-    Cpu* p = cpu_;
+void para_cpu(const Contexto& c, ::Cpu* p) {
     p->a = (uint16_t)c.regs[A];
     p->x = (uint16_t)c.regs[X];
     p->y = (uint16_t)c.regs[Y];
@@ -52,9 +46,9 @@ void Interpretador::passo(Contexto& c, Barramento& b) {
     p->e = (c.pc >> 26) & 1;
     p->mf = (c.pc >> 25) & 1;
     p->xf = (c.pc >> 24) & 1;
-    p->waiting = p->stopped = false;
-    p->irqWanted = p->nmiWanted = p->intWanted = p->intDelay = p->resetWanted = false;
-    cpu_runOpcode(p);
+}
+
+void do_cpu(const ::Cpu* p, Contexto& c) {
     c.regs[A] = p->a;
     c.regs[X] = p->x;
     c.regs[Y] = p->y;
@@ -71,6 +65,20 @@ void Interpretador::passo(Contexto& c, Barramento& b) {
     c.regs[FM] = p->mf;
     c.regs[FX] = p->xf;
     c.pc = montar_pc(p->k, p->pc, p->e, p->mf, p->xf);
+}
+
+Interpretador::Interpretador() : cpu_(cpu_init(this, ler_cb, esc_cb, ocioso_cb)) {}
+Interpretador::~Interpretador() { cpu_free(cpu_); }
+
+void Interpretador::passo(Contexto& c, Barramento& b) {
+    ctx_ = &c;
+    bus_ = &b;
+    Cpu* p = cpu_;
+    para_cpu(c, p);
+    p->waiting = p->stopped = false;
+    p->irqWanted = p->nmiWanted = p->intWanted = p->intDelay = p->resetWanted = false;
+    cpu_runOpcode(p);
+    do_cpu(p, c);
     if (p->waiting || p->stopped) {
         c.regs[p->waiting ? ESPERA : PARADO] = 1;
         if (c.executor) static_cast<jit::Executor*>(c.executor)->sair();

@@ -705,7 +705,7 @@ void Executor::processar_pendencias() {
         std::vector<BlocoX*> lista = it->second;
         for (BlocoX* b : lista)
             for (const Trecho& t : b->trechos)
-                if (t.real == p && off >= t.ini && off < t.fim) {
+                if (t.real == p && (off == kPaginaToda || (off >= t.ini && off < t.fim))) {
                     destruir(b);
                     break;
                 }

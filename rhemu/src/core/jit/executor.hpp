@@ -185,6 +185,18 @@ public:
         sair_pedido_ = true;
     }
     void esquecer_tudo();
+    // S4: memória escrita por fora da CPU (DMA, porta da WRAM do SNES). `base` é o começo de um bloco de memória
+    // ligado ao mapa em páginas inteiras e `off` o byte escrito; o bloco com código ali é descartado depois.
+    void escrita_externa(const uint8_t* base, uint32_t off) {
+        if (codigo_na_pagina_.empty()) return;
+        const uint32_t pm = mapa_.tamanho_pagina() - 1;
+        const uint8_t* real = base + (off & ~pm);
+        if (!sujas_real_.empty() && sujas_real_.back() == real && sujas_.back() == kPaginaToda) return;
+        if (!codigo_na_pagina_.count(real)) return;
+        sujas_real_.push_back(real);  // a página inteira (uma DMA escreve muitos bytes)
+        sujas_.push_back(kPaginaToda);
+        pedir_parada();
+    }
 
     // S3. Instala os blocos do cache que valem para a memória de agora (os mais usados primeiro) e
     // manda para a thread os que ainda estão no nível rápido. Chamado ao abrir o jogo e ao reiniciar.
@@ -296,6 +308,7 @@ private:
     void indexar_escrita(uint32_t pagina);
     std::vector<uint32_t> paginas_mudadas_;
     std::vector<uint32_t> sujas_;   // endereços (reais) de código escrito
+    static constexpr uint32_t kPaginaToda = 0xFFFFFFFFu;
     std::vector<const uint8_t*> sujas_real_;
     bool parar_pedido_ = false;
     bool sair_pedido_ = false;

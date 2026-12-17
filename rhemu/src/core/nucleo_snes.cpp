@@ -1,18 +1,35 @@
-// RH-Emu — núcleo de SNES (Fase S1): LakeSnes, só interpretador (sem o tradutor).
+// RH-Emu — núcleo de SNES. S1: LakeSnes inteiro (interpretador). S4: a CPU 65C816 passa a ser o tradutor do
+// RH-Emu (src/core/w65816, D-73, D-74); o LakeSnes (MIT, third_party/lakesnes, ORIGEM.md) continua com a PPU,
+// a DMA/HDMA, o SPC700/DSP, os registradores e o cartucho.
 //
-// O LakeSnes (MIT, third_party/lakesnes, ORIGEM.md) emula CPU 65816, SPC700/DSP, PPU e DMA por
-// interpretação. Aqui ele vira um rhemu::Core: imagem 512×480 XRGB8888 (a PPU já entrega o quadro
-// dobrado, o que cobre o modo hires e o entrelaçado), som estéreo de 16 bits a 48 kHz (o LakeSnes
-// reamostra a saída do DSP para o número de amostras pedido por quadro), SRAM com bateria, estados.
-// O tradutor 65816 entra na S2 e troca este núcleo sem mudar a interface (decisoes.md, D-35).
+// Como as duas partes andam juntas (D-74):
+//  * memória: a WRAM e a ROM vão direto no mapa do executor (páginas de 4 KB do espaço de 24 bits); o resto
+//    (registradores, SRAM, CX4) passa pelo LakeSnes (snes_read/snes_write);
+//  * tempo: Contexto::ciclos conta ciclos mestres, como Snes::cycles (base_ é a diferença). O LakeSnes fica
+//    para trás e alcança a CPU a cada acesso a chip (na leitura, até 4 ciclos antes, como o snes_cpuRead) e no
+//    fim de cada fatia, em passos de 8 ciclos com a HDMA entre eles; o que ele anda a mais (refresco da DRAM,
+//    DMA, HDMA) atrasa a CPU;
+//  * DMA: começa logo depois da escrita em $420B; a WRAM escrita por DMA ou pela porta $2180 avisa o executor
+//    (código traduzido dali é descartado);
+//  * NMI/IRQ: o LakeSnes marca nmiWanted/irqWanted; o executor termina o bloco e a interrupção entra entre
+//    fatias; WAI espera a interrupção andando só o LakeSnes; STP para a CPU.
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
 
+#include "jit/cache_disco.hpp"
+#include "jit/executor.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
 #include "rhemu/util.hpp"
+#include "w65816/interpretador.hpp"
+#include "w65816/tradutor.hpp"
 
 extern "C" {
+#include "cart.h"
+#include "cpu.h"
+#include "dma.h"
 #include "snes.h"
 }
 
@@ -20,14 +37,31 @@ namespace rhemu {
 
 namespace {
 
+namespace w = rhemu::w65816;
+
 class NucleoSnes final : public Core {
  public:
-  NucleoSnes() : snes_(snes_init()), tela_(Largura * Altura) {}
+  NucleoSnes() : snes_(snes_init()), tela_(Largura * Altura) {
+    mapa_.preparar(24, 12);
+    mapa_.bits_pc = 27;
+    mapa_.chip = this;
+    mapa_.chip_ler = [](void* c, uint32_t e) -> uint32_t { return static_cast<NucleoSnes*>(c)->chip_ler(e); };
+    mapa_.chip_esc = [](void* c, uint32_t e, uint32_t v) { static_cast<NucleoSnes*>(c)->chip_esc(e, (uint8_t)v); };
+    ctx_.usuario = this;
+    snes_->rhUsuario = this;
+    snes_->rhEscritaRam = [](void* u, uint32_t adr) {
+      auto* n = static_cast<NucleoSnes*>(u);
+      if (n->exec_) n->exec_->escrita_externa(n->snes_->ram, adr & 0x1FFFF);
+    };
+  }
   ~NucleoSnes() override {
+    std::string e;
+    salvar_cache(e);
+    exec_.reset();
     if (snes_) snes_free(snes_);
   }
 
-  InfoNucleo info() const override { return {"snes", "LakeSnes 048a0d7", "sfc|smc"}; }
+  InfoNucleo info() const override { return {"snes", "RH-Emu S4 (65C816 traduzido) + LakeSnes 048a0d7", "sfc|smc"}; }
 
   bool carregar_jogo(const std::string& caminho, std::string& erro) override {
     std::vector<uint8_t> rom;
@@ -36,16 +70,40 @@ class NucleoSnes final : public Core {
       erro = "o arquivo não parece um jogo de SNES (" + std::to_string(rom.size()) + " bytes)";
       return false;
     }
+    {
+      std::string e2;
+      salvar_cache(e2);  // o jogo anterior
+    }
+    exec_.reset();
+    cache_.reset();
     if (!snes_loadRom(snes_, rom.data(), static_cast<int>(rom.size()))) {
       erro = "o LakeSnes não reconheceu o cabeçalho do cartucho";
+      carregado_ = false;
       return false;
     }
+    montar_mapa();
     carregado_ = true;
     acumulado_ = 0;
     std::memset(tela_.data(), 0, tela_.size() * 4);
+    if (!pasta_cache_.empty() && limite_ > 0) {
+      const std::string nome = jit::pasta_do_jogo("snes", "", snes_->cart->rom, snes_->cart->romSize);
+      cache_ = std::make_unique<jit::CacheDisco>(pasta_cache_ + "/" + nome + "/" + trad_.nome() + ".rhc",
+                                                 assinatura(), limite_);
+      std::string aviso;
+      cache_->abrir(aviso);
+    }
+    configurar();
+    cpu_do_reset();
+    if (exec_) exec_->precarregar();
     return true;
   }
-  void descarregar_jogo() override { carregado_ = false; }
+  void descarregar_jogo() override {
+    std::string e;
+    salvar_cache(e);
+    exec_.reset();
+    cache_.reset();
+    carregado_ = false;
+  }
 
   InfoAV av() const override {
     InfoAV a;
@@ -74,7 +132,7 @@ class NucleoSnes final : public Core {
     if (!carregado_) return;
     {
       Medidor::Trecho t(medidor_, parte_cpu_);
-      snes_runFrame(snes_);
+      if (!exec_->diferenca()) quadro_cpu();
     }
     {
       Medidor::Trecho t(medidor_, parte_video_);
@@ -100,11 +158,19 @@ class NucleoSnes final : public Core {
   }
 
   void reiniciar() override {
-    if (carregado_) snes_reset(snes_, false);
+    if (!carregado_) return;
+    snes_reset(snes_, false);
+    cpu_do_reset();
   }
 
   bool salvar_estado(std::vector<uint8_t>& d) override {
     if (!carregado_) return false;
+    // O estado é o do LakeSnes (o mesmo formato da S1): os registradores da CPU vão para a Cpu dele.
+    w::para_cpu(ctx_, snes_->cpu);
+    snes_->cpu->waiting = ctx_.regs[w::ESPERA] != 0;
+    snes_->cpu->stopped = ctx_.regs[w::PARADO] != 0;
+    snes_->cpu->resetWanted = false;
+    snes_->cpu->intWanted = false;
     int n = snes_saveState(snes_, nullptr);
     if (n <= 0) return false;
     d.resize(static_cast<size_t>(n));
@@ -115,12 +181,43 @@ class NucleoSnes final : public Core {
     if (!carregado_) return false;
     // O LakeSnes não muda os bytes, mas a assinatura não é const.
     std::vector<uint8_t> copia(d.begin(), d.end());
-    return snes_loadState(snes_, copia.data(), static_cast<int>(copia.size()));
+    if (!snes_loadState(snes_, copia.data(), static_cast<int>(copia.size()))) return false;
+    if (exec_) exec_->esquecer_tudo();  // a memória toda mudou
+    cpu_do_lakesnes();
+    return true;
   }
 
   std::span<uint8_t> memoria_save() override {
     if (!carregado_ || !snes_->cart->hasBattery || !snes_->cart->ram) return {};
     return {snes_->cart->ram, snes_->cart->ramSize};
+  }
+
+  // cpu = tradutor | ir | interpretador (a CPU do LakeSnes, instrução por instrução), comparar = 0 | 1,
+  // cache = pasta, cache_mb = N, thread = 0 | 1 (como no NES).
+  void definir_opcao(const std::string& k, const std::string& v) override {
+    if (k == "cpu") {
+      jit::Motor m;
+      if (v == "tradutor" || v == "jit") m = jit::motor_padrao();
+      else if (v == "ir") m = jit::Motor::InterpretadorIR;
+      else if (v == "interpretador" || v == "interp" || v == "lakesnes") m = jit::Motor::Referencia;
+      else return;
+      if (m != motor_) {
+        motor_ = m;
+        configurar();
+      }
+    } else if (k == "comparar") {
+      const bool c = v == "1" || v == "sim" || v == "true";
+      if (c != comparar_) {
+        comparar_ = c;
+        configurar();
+      }
+    } else if (k == "cache") {
+      pasta_cache_ = v;
+    } else if (k == "cache_mb") {
+      limite_ = (uint64_t)std::strtoull(v.c_str(), nullptr, 10) << 20;
+    } else if (k == "thread") {
+      thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
+    }
   }
 
   void ligar_medidor(Medidor* m) override {
@@ -133,12 +230,222 @@ class NucleoSnes final : public Core {
     }
   }
 
+  std::string status() const override {
+    if (!carregado_ || !exec_) return {};
+    return exec_->descrever();
+  }
+  std::string parada() const override {
+    return carregado_ && exec_ && exec_->diferenca() ? exec_->relatorio() : std::string();
+  }
+
  private:
   static constexpr unsigned Largura = 512, Altura = 480;
   static constexpr double TaxaAudio = 48000.0;
   static constexpr int MaxAmostras = 1024;
+  static constexpr uint32_t kFatia = 128;  // ciclos mestres por fatia do executor (~1/10 de linha)
 
   bool pal() const { return carregado_ && snes_->palTiming; }
+
+  static jit::Assinatura assinatura() {
+    jit::Assinatura a;
+    a.tradutor = w::Tradutor().versao();
+    a.bits_pagina = 12;
+    a.mascara_end = 0xFFFFFF;
+    a.despacho_rapido = jit::OpcoesExecutor{}.despacho_rapido;
+    return a;
+  }
+
+  bool salvar_cache(std::string& erro) {
+    if (!cache_) return true;
+    if (exec_) {
+      exec_->receber();
+      exec_->exportar_para_cache();
+    }
+    if (!cache_->mudou()) return true;
+    return cache_->salvar(erro);
+  }
+
+  void configurar() {
+    if (!carregado_) return;
+    jit::OpcoesExecutor o;
+    o.motor = motor_;
+    o.memoria = 16u << 20;
+    o.cache = cache_.get();
+    o.segundo_plano = thread_;
+    exec_.reset();
+    exec_ = std::make_unique<jit::Executor>(trad_, ref_, ctx_, mapa_, o);
+    exec_->comparar(comparar_ && motor_ != jit::Motor::Referencia);
+  }
+
+  // ---- memória
+
+  // Página de 4 KB que vai direto ao mapa (ROM só leitura, WRAM leitura e escrita); nulo = chip.
+  const uint8_t* rom_da_pagina(uint32_t banco, uint32_t a) const {
+    const Cart* c = snes_->cart;
+    const uint32_t tam = c->romSize;
+    if (!c->rom || tam < 0x1000) return nullptr;
+    const uint32_t b7 = banco & 0x7F;
+    switch (c->type) {
+      case 1: {  // LoROM
+        const bool sram = ((banco >= 0x70 && banco < 0x7E) || banco >= 0xF0) &&
+                          (tam >= 0x200000 ? a < 0x8000 : true) && c->ramSize > 0;
+        if (sram) return nullptr;
+        if (a >= 0x8000 || b7 >= 0x40) return c->rom + (((b7 << 15) | (a & 0x7FFF)) & (tam - 1));
+        return nullptr;
+      }
+      case 2:    // HiROM
+      case 3: {  // ExHiROM
+        if (b7 < 0x40 && a >= 0x6000 && a < 0x8000) return nullptr;  // SRAM (ou nada)
+        if (a >= 0x8000 || b7 >= 0x40) {
+          const uint32_t metade = (c->type == 3 && banco < 0x80) ? 0x400000 : 0;
+          return c->rom + ((((b7 & 0x3F) << 16) | metade | a) & (tam - 1));
+        }
+        return nullptr;
+      }
+      default:  // sem cartucho, CX4: tudo pelo LakeSnes
+        return nullptr;
+    }
+  }
+
+  void montar_mapa() {
+    std::fill(mapa_.ler.begin(), mapa_.ler.end(), nullptr);
+    std::fill(mapa_.esc.begin(), mapa_.esc.end(), nullptr);
+    for (uint32_t banco = 0; banco < 0x100; banco++) {
+      if (banco == 0x7E || banco == 0x7F) {
+        mapa_.ligar(banco << 16, 0x10000, snes_->ram + ((banco & 1) << 16), true, true);
+        continue;
+      }
+      const bool io = banco < 0x40 || (banco >= 0x80 && banco < 0xC0);
+      for (uint32_t a = 0; a < 0x10000; a += 0x1000) {
+        const uint32_t pg = (banco << 16 | a) >> 12;
+        if (io && a < 0x2000) {
+          mapa_.ler[pg] = mapa_.esc[pg] = snes_->ram + a;
+          continue;
+        }
+        mapa_.ler[pg] = const_cast<uint8_t*>(rom_da_pagina(banco, a));
+      }
+    }
+  }
+
+  // ---- tempo
+
+  uint32_t agora() const { return (uint32_t)(snes_->cycles - base_); }
+
+  // O LakeSnes anda até o ciclo `t` da CPU (passos de 8, com a HDMA entre eles). Devolve quanto ele passou
+  // (refresco da DRAM, HDMA): a CPU atrasa isso.
+  uint32_t sincronizar(uint32_t t) {
+    for (;;) {
+      const int32_t falta = (int32_t)(t - agora());
+      if (falta <= 0) return (uint32_t)(-falta);
+      int passo = falta > 8 ? 8 : falta;
+      passo = (passo + 1) & ~1;
+      dma_handleDma(snes_->dma, passo);
+      snes_runCycles(snes_, passo);
+    }
+  }
+
+  bool interrupcao_pendente() const {
+    return snes_->cpu->nmiWanted || (snes_->cpu->irqWanted && !(ctx_.regs[w::FI] & 1));
+  }
+  void ver_interrupcao() {
+    if (exec_ && interrupcao_pendente()) exec_->sair();
+  }
+
+  uint32_t chip_ler(uint32_t end) {
+    ctx_.ciclos += sincronizar(ctx_.ciclos - 4);
+    const uint8_t v = snes_read(snes_, end);
+    ver_interrupcao();
+    return v;
+  }
+
+  void chip_esc(uint32_t end, uint8_t v) {
+    ctx_.ciclos += sincronizar(ctx_.ciclos);
+    snes_write(snes_, end, v);
+    const uint32_t banco = end >> 16, a = end & 0xFFFF;
+    if (banco < 0x40 || (banco >= 0x80 && banco < 0xC0)) {
+      if (a == 0x420B && snes_->dma->dmaState) {
+        // a DMA começa logo (o LakeSnes começa dois acessos depois) e a CPU espera o fim dela
+        dma_handleDma(snes_->dma, 8);
+        dma_handleDma(snes_->dma, 8);
+        const int32_t passou = (int32_t)(agora() - ctx_.ciclos);
+        if (passou > 0) ctx_.ciclos += (uint32_t)passou;
+      } else if (a == 0x420D) {
+        ctx_.regs[w::VEL_RAPIDA] = snes_->fastMem ? 6 : 8;
+      }
+    }
+    ver_interrupcao();
+  }
+
+  // ---- CPU
+
+  // Os registradores da CPU do LakeSnes (depois de carregar um estado) vão para o Contexto.
+  void cpu_do_lakesnes() {
+    const Cpu* p = snes_->cpu;
+    w::do_cpu(p, ctx_);
+    ctx_.regs[w::ESPERA] = p->waiting;
+    ctx_.regs[w::PARADO] = p->stopped;
+    ctx_.regs[w::VEL_RAPIDA] = snes_->fastMem ? 6 : 8;
+    base_ = snes_->cycles - ctx_.ciclos;
+    if (p->resetWanted) cpu_do_reset();
+  }
+
+  // O reset da CPU como o cpu_runOpcode do LakeSnes com resetWanted (snes_reset já foi chamado).
+  void cpu_do_reset() {
+    Cpu* p = snes_->cpu;
+    p->resetWanted = false;
+    w::do_cpu(p, ctx_);
+    ctx_.regs[w::ESPERA] = ctx_.regs[w::PARADO] = 0;
+    ctx_.regs[w::VEL_RAPIDA] = snes_->fastMem ? 6 : 8;
+    base_ = snes_->cycles - ctx_.ciclos;
+    // leitura, ciclo interno e três leituras da pilha
+    ctx_.ciclos += 8 + 6 + 3 * 8;
+    sincronizar(ctx_.ciclos);
+    ctx_.regs[w::S] = 0x100 | ((ctx_.regs[w::S] - 3) & 0xFF);
+    ctx_.regs[w::FE] = ctx_.regs[w::FM] = ctx_.regs[w::FX] = ctx_.regs[w::FI] = 1;
+    ctx_.regs[w::FD] = 0;
+    ctx_.regs[w::X] &= 0xFF;
+    ctx_.regs[w::Y] &= 0xFF;
+    ctx_.ciclos += 8;
+    sincronizar(ctx_.ciclos - 4);
+    uint32_t pc = snes_read(snes_, 0xFFFC);
+    ctx_.ciclos += 8;
+    sincronizar(ctx_.ciclos - 4);
+    pc |= (uint32_t)snes_read(snes_, 0xFFFD) << 8;
+    ctx_.pc = w::pc_do_contexto(ctx_, 0, pc);
+  }
+
+  void fatia() {
+    Cpu* p = snes_->cpu;
+    if (ctx_.regs[w::PARADO]) {  // STP: só o resto do console anda
+      ctx_.ciclos += kFatia;
+      sincronizar(ctx_.ciclos);
+      return;
+    }
+    if (ctx_.regs[w::ESPERA]) {  // WAI: espera NMI ou IRQ (mesmo com I = 1)
+      if (!p->nmiWanted && !p->irqWanted) {
+        ctx_.ciclos += 8;
+        ctx_.ciclos += sincronizar(ctx_.ciclos);
+        return;
+      }
+      ctx_.regs[w::ESPERA] = 0;
+      ctx_.ciclos += 12;  // dois ciclos internos
+      ctx_.ciclos += sincronizar(ctx_.ciclos);
+    }
+    if (p->nmiWanted) {
+      p->nmiWanted = false;
+      w::entrar_interrupcao(ctx_, exec_->barramento(), true);
+    } else if (p->irqWanted && !(ctx_.regs[w::FI] & 1)) {
+      w::entrar_interrupcao(ctx_, exec_->barramento(), false);
+    }
+    exec_->rodar(ctx_.ciclos + kFatia);
+    ctx_.ciclos += sincronizar(ctx_.ciclos);
+  }
+
+  void quadro_cpu() {
+    while (snes_->inVblank && !exec_->diferenca()) fatia();
+    const uint32_t f = snes_->frames;
+    while (!snes_->inVblank && f == snes_->frames && !exec_->diferenca()) fatia();
+  }
 
   Snes* snes_;
   std::vector<uint32_t> tela_;
@@ -147,6 +454,18 @@ class NucleoSnes final : public Core {
   bool carregado_ = false;
   Medidor* medidor_ = nullptr;
   int parte_cpu_ = -1, parte_video_ = -1, parte_audio_ = -1;
+
+  jit::Mapa mapa_;
+  jit::Contexto ctx_;
+  w::Tradutor trad_;
+  w::Interpretador ref_;
+  std::unique_ptr<jit::Executor> exec_;
+  std::unique_ptr<jit::CacheDisco> cache_;
+  jit::Motor motor_ = jit::motor_padrao();
+  bool comparar_ = false, thread_ = false;
+  std::string pasta_cache_;
+  uint64_t limite_ = 128ull << 20;
+  uint64_t base_ = 0;  // Snes::cycles - Contexto::ciclos
 };
 
 }  // namespace

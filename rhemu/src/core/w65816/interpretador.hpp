@@ -10,6 +10,10 @@ struct Cpu;
 
 namespace rhemu::w65816 {
 
+// Cópia dos registradores entre o Contexto e a CPU do LakeSnes (sem waiting/stopped nem interrupções).
+void para_cpu(const jit::Contexto& c, ::Cpu* p);
+void do_cpu(const ::Cpu* p, jit::Contexto& c);
+
 class Interpretador final : public jit::Referencia {
 public:
     Interpretador();
