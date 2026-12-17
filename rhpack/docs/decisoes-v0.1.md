@@ -1715,6 +1715,59 @@ originais.
 - Só o console mostra: TLS/curl de verdade, `nifm`, bateria, `ams:su`, reinício pelo `bpc:ams`
   (Erista) e pelo modchip (Mariko), leitura da SYSTEM da NAND original e o tempo da instalação.
 
+## Forwarder do RH Launcher — Etapa 5b (prompt 5b) (17/12/2026)
+
+Objetivo: um `.nsp` com o ícone "RH Launcher" no menu do Switch que abre `sdmc:/hbmenu.nro` com memória
+cheia. Script no repositório: `rhpack/tools/forwarder.py` (sem chave dentro).
+
+### E5b-1 — Forwarder base: `switchbrew/nx-hbloader` (o original)
+- O fork do natinusala (hbloader que lê `romfs:/nextNroPath`) é de 2019 e **não compila** com a libnx
+  atual (`IpcParsedCommand`, `fatalSimple`, `threadCreate` com 6 argumentos).
+- O nx-hbloader original (página original no GitHub, licença ISC) já abre um `.nro` pelo caminho:
+  `#define DEFAULT_NRO "sdmc:/hbmenu.nro"`, que é exatamente o caminho do RH Launcher. Não precisa de
+  romfs nem de patch no código. O script só confere que o `DEFAULT_NRO` continua igual e troca o
+  ID do título e o nome no `hbl.json` (vira o `main.npdm`).
+- Compilado na nuvem em `/tmp/rhforwarder` (commit `82b9512`, sem avisos). Conferido: o ID
+  `0552484C41000000` está no `main.npdm`, e o `control.nacp` tem nome "RH Launcher" e autor "Rholow".
+- Rodando como aplicativo, o hbloader ganha a memória do aplicativo, e o RH Launcher e o que ele abre
+  rodam com memória cheia, como no jogo fixo com R.
+
+### E5b-2 — `.nsp`: exefs + control, sem romfs e sem logo
+- `exefs/main` (`hbl.nso`) + `exefs/main.npdm`; `control/control.nacp` (nacptool, versão 1.0.0) +
+  `control/icon_AmericanEnglish.dat` (`apps/rhlauncher/forwarder/icon.jpg`, 256×256 JPEG baseline).
+- hacBrewPack com `--keyset <cópia temporária> --titleid 0552484C41000000 --noromfs --nologo`;
+  keygeneration padrão do hacBrewPack (a mais baixa, abre em qualquer firmware).
+- Nome do arquivo: `RH Launcher [0552484C41000000].nsp`. Autor do forwarder: **Rholow** (o
+  `forwarder/LEIA-ME.md` dizia "RH Pack"; corrigido).
+
+### E5b-3 — Nesta sessão o `.nsp` **não** foi gerado
+- **hacBrewPack:** `https://github.com/The-4n/hacBrewPack` não pôde ser baixado nesta sessão na nuvem
+  (o clone pede login, o que no GitHub significa repositório inexistente ou fechado, e o acesso pela
+  sessão recusa o repositório). A regra é usar só a página original, então nenhum fork nem cópia foi
+  usado. No PC, o script baixa da página original; se ela não existir mais, ele para com erro no clone.
+- **prod.keys:** o arquivo existe em `RhOS/prod.keys` no Drive (14 053 bytes; só o nome e o tamanho
+  foram consultados). **Não foi baixado.** O conector do Drive não salva o arquivo em disco: devolve o
+  conteúdo inteiro, em base64, dentro da conversa. Isso poria a chave no histórico da sessão,
+  o que o prompt 5b proíbe ("nunca registre em log") e o CLAUDE.md também ("chaves nunca entram na
+  nuvem"). Tratei como "não consegui acessar o Drive do jeito permitido": esta parte parou, sem
+  inventar chave nem baixar de outro lugar. Nada foi lido, criado ou mudado no Drive.
+- Por isso não existe ainda `RhOS/forwarders` no Drive. A subpasta deve ser criada pelo usuário
+  ao enviar o primeiro `.nsp`.
+- Caminho escolhido: o script roda **no PC** do usuário, onde a chave já está:
+  `python3 rhpack/tools/forwarder.py --keyset /caminho/da/prod.keys`. Ele copia a chave para
+  `/tmp/rhforwarder/keys/prod.keys` (permissão 600), nunca a lê nem imprime, e apaga `/tmp/rhforwarder`
+  inteira num `finally`. Ele recusa uma chave, um `--tmp` ou uma `--saida` dentro do repositório.
+- `/tmp/rhforwarder` desta sessão foi apagada no fim (só tinha código-fonte e builds; nunca teve chave).
+
+### E5b-4 — Repositório
+- `.gitignore` da raiz já tinha `*.nsp`, `*.keys` e `prod.keys` (conferido). Nenhum `.nsp` ou chave
+  no git.
+- O check do `build.py` já recusa `*.keys` e `*.nsp` no zip e na release, exceto `atmosphere/hbl.nsp`
+  e `atmosphere/contents/*/exefs.nsp` (sysmodules), como estava desde a etapa 4.
+- Instalação no console: `docs/instalacao.md`, seção "Ícone RH Launcher no menu do Switch":
+  baixar de `RhOS/forwarders`, copiar para `switch/rh-launcher/`, DBI → Browse SD Card → o `.nsp` →
+  Install → SD Card, só na emuNAND.
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
@@ -1734,5 +1787,7 @@ originais.
 - RH Updater: publicar as releases do RH num repositório **público** (ou deixar o `Rholow/rhos`
   público) para RH Boot/Launcher/Transfer e a lista aprovada funcionarem no console (E5-5).
 - RH Updater: criar a primeira release `v0.1` com os arquivos de `build/release/` (E5-5).
-- Forwarder `.nsp` do RH Launcher: prompt 5b, com o ID `0552484C41000000` (E4-7).
+- Forwarder `.nsp` do RH Launcher: gerar no PC com `tools/forwarder.py --keyset …` e enviar para
+  `RhOS/forwarders` no Drive (E5b-3). Depois testar no console: instalar pelo DBI na emuNAND, abrir pelo
+  ícone, conferir memória cheia abrindo o OlympusPort.
 - RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).

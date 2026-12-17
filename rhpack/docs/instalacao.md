@@ -87,10 +87,43 @@ release, com `*`). Se o arquivo sumir, o launcher cria de novo com a cópia que 
 |---|---|---|
 | **Álbum** (sem segurar nada) | limitada (modo applet) | apps leves: NXThemes, RH Transfer, DBI… |
 | **Jogo fixo segurando R** | cheia (modo aplicativo) | apps pesados: OlympusPort, RH-Emu… |
+| **Ícone "RH Launcher"** (forwarder) | cheia (modo aplicativo) | o mesmo que o jogo fixo, sem segurar R |
 
 Pelo Álbum, o topo da tela mostra "Modo Álbum: memória limitada", e abrir um app do `pesados.txt`
 mostra o aviso "Este app precisa de memória cheia. Abra pelo jogo fixo segurando R." com
 "Abrir mesmo assim" e "Voltar". Segurando R ao abrir o Álbum, abre o Álbum de verdade.
+
+## Ícone "RH Launcher" no menu do Switch (forwarder)
+
+O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do Switch. Ele abre
+`sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de jogo fixo nem de segurar R.
+O `.nsp` é feito com a sua chave, por isso **não** vem no zip do pack nem no GitHub: fica na pasta
+`RhOS/forwarders` do Google Drive, com o nome `RH Launcher [0552484C41000000].nsp`.
+
+Instale **só na emuNAND** (nunca na sysNAND):
+
+1. Baixe `RH Launcher [0552484C41000000].nsp` da pasta `RhOS/forwarders` do Drive.
+2. Desligue o console, coloque o microSD no PC e copie o `.nsp` para `switch/rh-launcher/`.
+3. Volte o microSD, ligue o console **na emuNAND** e abra o RH Launcher e depois o **DBI**.
+4. No DBI: **Browse SD Card** → `switch` → `rh-launcher` → o `.nsp` → **Install** → **SD Card**.
+5. Volte ao menu do Switch: o ícone **RH Launcher** aparece. Abra-o e confira que o topo **não**
+   mostra "Modo Álbum: memória limitada".
+6. Depois de instalado, o `.nsp` em `switch/rh-launcher/` pode ser apagado.
+
+Se o ícone abrir e fechar na hora, confira que `hbmenu.nro` está na raiz do microSD.
+
+### Gerar o `.nsp` de novo (para quem mantém o pack)
+
+No PC, com devkitPro instalado e a sua `prod.keys` **fora** do repositório:
+
+```bash
+python3 rhpack/tools/forwarder.py --keyset /caminho/da/prod.keys
+```
+
+O script baixa o nx-hbloader (switchbrew) e o hacBrewPack (The-4n) das páginas originais no GitHub,
+compila tudo em `/tmp/rhforwarder`, salva o `.nsp` em `~/RH-forwarders` e apaga `/tmp/rhforwarder`
+(com a cópia da chave) no fim, mesmo se der erro. Depois envie o `.nsp` para `RhOS/forwarders` no
+Drive. `--so-compilar` testa as ferramentas sem chave e sem gerar `.nsp`.
 
 ## Escolher o app fixo (passo a passo)
 
