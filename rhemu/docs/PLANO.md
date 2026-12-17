@@ -1,0 +1,141 @@
+# RH-Emu — Plano
+
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fase 0 concluída, Fase 1 em andamento (ver "Situação").
+
+## Visão
+
+O RH-Emu, o emulador que hoje roda dentro do RhOS (`rhos-emu` + a parte de emuladores da `rhos-ui`),
+vira um **app próprio**, na pasta `rhemu/` do repositório `Rholow/rhos`, em duas versões:
+
+| Versão | Plataforma | Base | Entrega |
+|---|---|---|---|
+| **Switch** | homebrew nativo do Nintendo Switch | devkitPro + libnx, vídeo em deko3d/OpenGL (ubershaders) | `sdmc:/switch/rhemu/rhemu.nro` |
+| **PC** | Windows e Linux | SDL3 + Vulkan | `rhemu.exe` / `rhemu` |
+
+No Switch, o RH-Emu entra no **RH Pack v0.1** como `rhemu.nro`, com as pastas
+`sdmc:/switch/rhemu/bios` e `sdmc:/switch/rhemu/cache` criadas **vazias**. Um **forwarder `.nsp`
+opcional** na tela inicial abre o `.nro` em modo aplicativo (memória cheia); ele é gerado depois, com o
+`prod.keys` do Drive do dono, e salvo **só no Drive** (`RhOS/forwarders`). O **RH Updater** atualiza o
+RH-Emu trocando o `rhemu.nro`. O RH-Emu em si **não usa** `prod.keys`.
+
+**Consoles:** NES, SNES, GBA, Mega Drive, PS1, PS2, PSP, Dreamcast e Saturn.
+
+**BIOS:** a de PS1/PS2 (e Saturn/Dreamcast quando o sistema pedir) é **sempre a do console do dono**,
+colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no pacote.
+
+### O centro: um tradutor universal
+
+```
+  código do jogo ─► tradutor de entrada (por CPU) ─► IR comum ─► otimizador comum ─► gerador de código
+                    6502 · 65816 · 68000 · Z80                                       ├─ ARM64  (Switch)
+                    ARM (ARMv4T/ARMv5)                                               └─ x86-64 (PC)
+                    MIPS: R3000 · Allegrex · EE
+                    SH: SH-2 · SH-4
+                    VU (PS2)
+```
+
+- **Um tradutor de entrada por tipo de processador**, todos gerando a **mesma IR**.
+- **Um otimizador comum** (dobra de constantes, propagação, código morto, flags mortas, e depois
+  alocação de registradores e fusões) e **dois geradores**: ARM64 e x86-64. Um interpretador da IR
+  serve de referência e de reserva.
+- **Cache em disco:** cada bloco traduzido é salvo com a chave **xxh3 do código original + versão do
+  tradutor** (+ CPU e endereço). Ao abrir o jogo de novo, o bloco já vem pronto; se o código mudou ou
+  o tradutor mudou de versão, o bloco é descartado e refeito.
+- **Reotimização em segundo plano:** o bloco traduzido às pressas (nível rápido) roda na hora; uma
+  thread de prioridade baixa refaz com o otimizador completo e grava no cache como nível otimizado.
+- **Dois modos opcionais, no mesmo cache:**
+  - **Pré-converter:** a pessoa escolhe jogos ainda não traduzidos; o app percorre a ISO a partir do
+    ponto de entrada (e dos outros executáveis do disco), seguindo os desvios, e traduz antes de
+    jogar. O que não for alcançado fica para a tradução ao vivo.
+  - **Otimizar jogos:** reotimiza no próprio aparelho os blocos traduzidos às pressas, de preferência
+    no dock ou carregando.
+- **O cache é pessoal e nunca é compartilhado** entre pessoas (não vai para a nuvem nem para o pacote).
+
+### Em cima do tradutor
+
+- **HLE onde der** (BIOS do PS1 em chamadas comuns, syscalls do PSP, IOP/SPU2 parciais do PS2);
+  LLE quando o jogo precisar.
+- **Gráficos traduzidos para a GPU:** OpenGL/deko3d com **ubershaders** no Switch (sem travadas de
+  compilação), Vulkan no PC.
+- **Banco de ajustes por jogo** (hacks de compatibilidade e de velocidade, por serial/CRC/hash).
+- **Saves na nuvem** (Google Drive, login por QR, escopo `drive.file`, como na alfa 27).
+- **Todos os recursos que o RH-Emu já tem**, nas duas versões (lista completa em `inventario.md`):
+  FSR, RetroAchievements (com escolha manual de jogo não reconhecido, modo sem envio), controle de
+  velocidade (1×–Máximo), barra lateral por cima do jogo, hacks/trapaças (`.cht`, Sharkive,
+  `.pnach`), saves e estados no Google Drive (conflito, desfazer, ajustes e "Continuar" na nuvem),
+  voltar no tempo, estados com gravação atômica, ritmo pela tela + reamostragem própria,
+  ajustes em camadas fábrica → sistema → jogo, pixel nítido, medida repetível (`medir`), registro.
+
+### Reaproveitamento (sempre da página original no GitHub, licença conferida)
+
+- **Dynarmic** (ARM → ARM64/x86-64): referência e, se a licença e o tamanho couberem, back-end do GBA.
+- **ARMSX2/PCSX2** (EE, VU, GS): ideias e partes do recompilador e do GS para o PS2.
+- **MAME UML**: ideias de IR universal (formato de instrução, flags preguiçosas).
+- **Chips de vídeo e som de núcleos existentes** (PPU/APU, VDP/YM2612, SPU, GPU do PS1...) adaptados
+  ao nosso laço quando a licença permitir.
+
+## Fases
+
+Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
+
+### Fase 0 — Inventário e fundação ✅
+
+- Ler o RhOS no Drive (só leitura) e nos branches de consulta; inventário do RH-Emu
+  (`docs/inventario.md`); o que não deu para abrir vai para `docs/pendencias.md`.
+- `rhemu/.gitignore` (chaves, BIOS, firmware, jogos, ISO, NSP, builds, `bios/`, `cache/`,
+  `forwarders/`).
+- Estrutura da pasta, CMake do PC, decisões em `docs/decisoes.md`, este plano.
+
+### Fase 1 — Núcleo do tradutor 🔄
+
+- IR comum (valores de 32 bits, blocos lineares com saídas laterais, chamadas de ajuda para HLE).
+- Otimizador comum (nível rápido e nível completo).
+- Interpretador da IR (referência).
+- Geradores **x86-64** e **ARM64** (memória executável portável: Linux/Windows/Switch).
+- Cache em disco (xxh3 + versão do tradutor), invalidação por página escrita, reotimizador em
+  segundo plano.
+- Primeiro tradutor de entrada: **6502** (NES/2A03 sem BCD e 6502 com BCD), validado pelo teste
+  funcional público do 6502 nos três caminhos (interpretador da IR, x86-64 e ARM64 sob qemu).
+
+### Trilha Switch
+
+| Fase | Conteúdo | Estado |
+|---|---|---|
+| **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro | ⏳ |
+| **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements | ⏳ |
+| **S3** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo | ⏳ |
+| **S3b** | **Pré-converter** e **Otimizar jogos**: varredura a partir do ponto de entrada e dos executáveis do disco; fila de reotimização no dock/carregando; tela de progresso; tudo no mesmo cache | ⏳ |
+| **S4** | **PS1**: tradutor MIPS R3000, GTE, HLE da BIOS onde der (BIOS do dono obrigatória), GPU do PS1 em ubershader | ⏳ |
+| **S5** | **Saturn** (SH-2 ×2 + 68000 de som) e **Dreamcast** (SH-4 + PowerVR2 em ubershader) | ⏳ |
+| **S6** | **PSP**: tradutor Allegrex (+ VFPU), HLE do sistema do PSP, GE em ubershader | ⏳ |
+| **S7** | **PS2**: tradutor EE (MIPS + MMI/COP1), **VU0/VU1** (ideias do ARMSX2), IOP (R3000 reaproveitado), GS em ubershader; banco de ajustes por jogo; saves na nuvem; entrada no **RH Pack v0.1**, forwarder `.nsp` (só no Drive) e RH Updater | ⏳ |
+
+### Trilha PC
+
+| Fase | Conteúdo | Estado |
+|---|---|---|
+| **P1** | Base do PC: SDL3 (janela, controle, som) + Vulkan, mesmo layout e telas do Switch, pastas `bios/` e `cache/` ao lado do executável (ou em `%APPDATA%`/`~/.local/share`) | ⏳ |
+| **P2** | Consoles 2D e GBA no PC com o gerador x86-64 (o que já roda no Switch) | ⏳ |
+| **P3** | PS1, Saturn, Dreamcast e PSP no PC com Vulkan | ⏳ |
+| **P4** | PS2 no PC | ⏳ |
+| **P5** | Recursos de nuvem/RA/FSR completos no PC, instalador/pacote Windows e Linux, builds limpas | ⏳ |
+
+As trilhas andam juntas: tudo o que é comum (tradutor, núcleos dos consoles, recursos) é escrito uma
+vez; cada fase S/P traz só a parte específica da plataforma.
+
+## Regras que valem em todas as fases
+
+- Trabalhar só dentro de `rhemu/`; commit e push no `main`.
+- Nunca enviar jogos, BIOS, firmware, `prod.keys` ou qualquer chave ao GitHub.
+- O Drive (`RhOS`) é só consulta; a única exceção será `RhOS/forwarders`, no prompt do forwarder.
+- Ao gerar uma build nova, apagar as builds antigas (`rhemu/build*`); **nunca** apagar código de
+  consulta.
+- Nada pode depender só desta sessão: o código vai para `C:\RhOS\rhemu` no PC do dono. Dependências
+  externas são baixadas por script, com versão fixa (ver `docs/compilar.md`).
+- Decisões tomadas sem perguntar vão para `docs/decisoes.md`; o que ficou faltando, para
+  `docs/pendencias.md`.
+
+## Situação
+
+- **17/12/2026** — Fase 0 concluída (inventário pelas notas do Drive; código-fonte do rhos-emu
+  pendente, ver `pendencias.md`). Fase 1 em andamento.

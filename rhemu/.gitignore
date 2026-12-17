@@ -1,0 +1,67 @@
+# RH-Emu: nada de chaves, BIOS, firmware, jogos ou builds no GitHub.
+
+# Chaves
+*.keys
+prod.keys
+title.keys
+dev.keys
+
+# BIOS e firmware (sempre do console do dono, na pasta bios/)
+bios/
+*.bios
+*.rom
+scph*.bin
+SCPH*.bin
+ps2-*.bin
+dc_boot.bin
+dc_flash.bin
+sega_101.bin
+mpr-*.bin
+gba_bios.bin
+*firmware*/
+*.nca
+
+# Jogos e imagens de disco
+*.iso
+*.bin.ecm
+*.chd
+*.cso
+*.zso
+*.gdi
+*.cdi
+*.cue
+*.nes
+*.sfc
+*.smc
+*.gba
+*.gen
+*.smd
+*.pbp
+*.elf
+*.nsp
+*.xci
+*.nsz
+*.xcz
+
+# Cache de tradução (pessoal, nunca compartilhado) e forwarders
+cache/
+forwarders/
+
+# Builds
+build/
+build-*/
+out/
+*.nro
+*.nacp
+*.nso
+*.o
+*.d
+*.a
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+
+# Arquivos baixados só para testes (licença própria, não redistribuímos)
+tests/externos/
