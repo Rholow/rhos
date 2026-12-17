@@ -51,10 +51,15 @@ struct ConfigApp {
   std::string jogo_inicial;     // abre direto este jogo (argumento do nxlink)
   double segundos = 0;          // > 0: sai do app depois deste tempo de jogo (teste de FPS)
   long quadros = 0;             // > 0: sai depois deste número de quadros de jogo (testes no PC)
+  bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
+  std::string cpu;              // NES: "tradutor", "ir" ou "interpretador" (vazio = padrão do núcleo)
   std::string versao = "0.1.0";
 };
 
-// Cria as pastas do RH-Emu (bios/ e cache/ vazias, jogos/snes, saves, estados). Devolve false se
+// Sistema pelo nome do arquivo: "snes" (.sfc/.smc), "nes" (.nes) ou vazio.
+std::string sistema_do_arquivo(const std::string& caminho);
+
+// Cria as pastas do RH-Emu (bios/ e cache/ vazias, jogos/<sistema>, saves, estados). Devolve false se
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
 

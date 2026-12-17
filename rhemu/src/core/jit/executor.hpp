@@ -1,0 +1,193 @@
+// RH-Emu — executor do tradutor universal (S2): acha ou traduz o bloco do PC, executa (gerador ARM64 ou
+// interpretador da IR), liga os blocos entre si e, se pedido, compara com o interpretador de referência.
+//
+//  * Mapa de memória do console (D-47): páginas com ponteiro = RAM/ROM direta; nulas = chip.
+//  * Blocos são guardados pela chave (PC, ponteiro real da página): ao trocar de banco, os blocos da
+//    página saem da tabela ativa, mas a tradução fica guardada para quando o banco voltar.
+//  * Ligação direta (D-49): cada SaiK/SaiSeK vira um ponto de ligação remendado para o bloco de destino
+//    enquanto ele está ativo; ao desativar o destino, o remendo é desfeito.
+//  * Comparação (D-50): ver Executor::comparar.
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "contexto.hpp"
+#include "ir.hpp"
+#include "otimizador.hpp"
+#include "referencia.hpp"
+
+namespace rhemu::jit {
+
+class MemoriaExec;
+
+struct Mapa {
+    uint32_t bits_endereco = 16, bits_pagina = 8;
+    std::vector<uint8_t*> ler, esc;  // por página: ponteiro do começo da página, ou nulo (chip)
+    void* chip = nullptr;
+    uint32_t (*chip_ler)(void* chip, uint32_t endereco) = nullptr;   // 8 bits
+    void (*chip_esc)(void* chip, uint32_t endereco, uint32_t valor) = nullptr;
+
+    void preparar(uint32_t bits_end, uint32_t bits_pag) {
+        bits_endereco = bits_end;
+        bits_pagina = bits_pag;
+        ler.assign(size_t(1) << (bits_end - bits_pag), nullptr);
+        esc.assign(ler.size(), nullptr);
+    }
+    uint32_t paginas() const { return (uint32_t)ler.size(); }
+    uint32_t tamanho_pagina() const { return 1u << bits_pagina; }
+    // Liga `n` bytes de memória do aparelho a partir do endereço do console `ini` (múltiplos de página).
+    void ligar(uint32_t ini, uint32_t n, uint8_t* mem, bool leitura, bool escrita) {
+        for (uint32_t o = 0; o < n; o += tamanho_pagina()) {
+            const uint32_t p = (ini + o) >> bits_pagina;
+            ler[p] = leitura ? mem + o : nullptr;
+            esc[p] = escrita ? mem + o : nullptr;
+        }
+    }
+};
+
+// Tradutor de entrada de uma CPU (6502 hoje).
+class Tradutor {
+public:
+    virtual ~Tradutor() = default;
+    virtual const char* nome() const = 0;
+    // Traduz o bloco em `pc` lendo o código pelo mapa (só páginas com ponteiro). Preenche pc, bytes,
+    // instrucoes, trechos e insts (sem otimizar). false = nem a primeira instrução dá para traduzir.
+    virtual bool traduzir(uint32_t pc, const Mapa& mapa, Bloco& b) = 0;
+    virtual void instalar_ajudas(Contexto&) {}
+};
+
+enum class Motor : uint8_t {
+    Gerador,          // código ARM64 (só em aparelho ARM64)
+    InterpretadorIR,  // a mesma IR, interpretada (PC x86-64 até a P2)
+    Referencia,       // só o interpretador de referência, sem tradutor
+};
+const char* nome_motor(Motor m);
+Motor motor_padrao();
+
+struct OpcoesExecutor {
+    Motor motor = motor_padrao();
+    bool ligar_blocos = true;     // ligação direta entre blocos (só no Gerador)
+    bool despacho_rapido = true;  // saída calculada procura o bloco direto no código gerado
+    bool otimizar = true;
+    size_t memoria = 16u << 20;   // memória executável
+};
+
+struct EstatisticaExecutor {
+    uint64_t entradas = 0;          // vezes que o executor entrou no código traduzido
+    uint64_t passos_referencia = 0; // instruções pelo interpretador (motor Referencia ou reserva)
+    uint32_t traduzidos = 0, reativados = 0, invalidados = 0, desativados = 0, limpezas = 0;
+    uint32_t ligacoes = 0;          // remendos feitos
+    uint64_t bytes_codigo = 0;
+    uint64_t janelas = 0, instrucoes_comparadas = 0;
+};
+
+class Executor {
+public:
+    Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, OpcoesExecutor o = {});
+    ~Executor();
+    Executor(const Executor&) = delete;
+    Executor& operator=(const Executor&) = delete;
+
+    // Roda a partir de ctx.pc até ctx.ciclos passar de `ate` (pelo menos uma instrução).
+    void rodar(uint32_t ate);
+    // O console trocou ponteiros do mapa (banco): chame depois de mudar mapa.ler/esc.
+    void mapa_mudou(uint32_t pagina, uint32_t n);
+    // Para a CPU no próximo ponto de ligação (o bloco atual termina).
+    void pedir_parada();
+    void esquecer_tudo();
+
+    // Modo de comparação: cada chamada de rodar() é uma fatia; o tradutor roda, depois o
+    // interpretador de referência repete a fatia com as leituras de chip gravadas e confere tudo.
+    // Na primeira diferença o executor para (diferenca() = true) e monta o relatório.
+    void comparar(bool ligado);
+    bool comparando() const { return comparar_; }
+    bool diferenca() const { return !relatorio_.empty(); }
+    const std::string& relatorio() const { return relatorio_; }
+
+    Motor motor() const { return o_.motor; }
+    const EstatisticaExecutor& estatistica() const { return est_; }
+    Barramento& barramento();  // memória de verdade (mapa + chips), p/ interrupções e reserva
+    std::string descrever() const;
+
+    // Usados pelo código gerado e pelo interpretador da IR (caminho lento).
+    uint32_t ler_lento(uint32_t endereco, uint32_t larg);
+    void esc_lento(uint32_t endereco, uint32_t valor, uint32_t larg);
+
+private:
+    struct Site { uint32_t alvo; uint32_t deslocamento; };
+    struct BlocoX {
+        uint32_t pc = 0;
+        std::vector<Trecho> trechos;
+        Bloco ir;                     // guardado no interpretador da IR (e para depuração)
+        uint8_t* codigo = nullptr;    // endereço executável (Gerador)
+        std::vector<Site> sites;      // pontos de ligação deste bloco
+        bool ativo = false, morto = false;
+    };
+    struct RefSite { BlocoX* origem; uint32_t indice; };
+    struct Acesso {   // registro do modo de comparação
+        bool escrita;
+        uint32_t endereco, valor;
+        uint8_t* ram;              // escrita direta: onde (para desfazer)
+        uint8_t antigo;
+        uint32_t ciclos_extra;     // o chip mudou ctx.ciclos (DMA)
+        int32_t foto;              // índice da foto do mapa depois do acesso (-1 = não mudou)
+    };
+
+    BlocoX* achar(uint32_t pc);
+    bool valido(const BlocoX& b) const;
+    BlocoX* traduzir(uint32_t pc);
+    void ativar(BlocoX* b);
+    void desativar(BlocoX* b);
+    void destruir(BlocoX* b);
+    void remendar(BlocoX* origem, uint32_t indice, BlocoX* destino);
+    void marcar_codigo(const BlocoX* b, int delta);
+    void recalcular_escrita(uint32_t pagina);
+    void processar_pendencias();
+    void rodar_normal(uint32_t ate);
+    void rodar_comparando(uint32_t ate);
+    void entrar(BlocoX* b);
+    uint32_t ler8(uint32_t end);
+    void esc8(uint32_t end, uint32_t v);
+    void montar_relatorio(const std::string& motivo, const Contexto& antes, const Contexto& depois,
+                          const Contexto& ref, const std::vector<std::string>& rastro);
+
+    Tradutor& t_;
+    Referencia& ref_;
+    Contexto& ctx_;
+    Mapa& mapa_;
+    OpcoesExecutor o_;
+    std::unique_ptr<MemoriaExec> mem_;
+    uint8_t* trampolim_ = nullptr;    // entrar(ctx, código)
+    std::vector<uint8_t> rascunho_codigo_;
+    std::vector<uint32_t> rascunho_valores_;
+
+    std::vector<std::unique_ptr<BlocoX>> blocos_;
+    std::unordered_map<uint64_t, BlocoX*> por_chave_;   // (pc, ponteiro real da 1ª página)
+    std::vector<BlocoX*> ativo_;                        // por PC
+    std::vector<void*> despacho_;                       // por PC: código ativo (despacho rápido)
+    std::vector<std::vector<BlocoX*>> ativos_na_pagina_;
+    std::unordered_map<uint32_t, std::vector<RefSite>> sites_por_alvo_;
+    std::unordered_map<const uint8_t*, uint32_t> codigo_na_pagina_;  // página real -> nº de blocos
+    std::unordered_map<const uint8_t*, std::vector<BlocoX*>> blocos_da_pagina_;
+    std::vector<uint8_t*> esc_rapida_, esc_nula_;
+    std::vector<uint8_t*> ler_conhecido_;
+    std::vector<uint32_t> paginas_mudadas_;
+    std::vector<uint32_t> sujas_;   // endereços (reais) de código escrito
+    std::vector<const uint8_t*> sujas_real_;
+    bool parar_pedido_ = false;
+    uint32_t versao_mapa_ = 0;
+
+    // comparação
+    bool comparar_ = false, gravando_ = false;
+    std::vector<Acesso> registro_;
+    std::vector<std::vector<uint8_t*>> fotos_;
+    std::string relatorio_;
+    std::unique_ptr<Barramento> bus_real_;
+
+    EstatisticaExecutor est_;
+};
+
+}  // namespace rhemu::jit

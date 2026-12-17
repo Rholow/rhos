@@ -1,0 +1,90 @@
+// RH-Emu — console NES (S2): 2A03 pelo tradutor universal (ou pelo interpretador), PPU por linha, APU,
+// cartucho e controles. A agenda é por linha de vídeo (D-51).
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../cpu6502/interpretador.hpp"
+#include "../cpu6502/tradutor.hpp"
+#include "../jit/executor.hpp"
+#include "apu.hpp"
+#include "cartucho.hpp"
+#include "ppu.hpp"
+
+namespace rhemu::nes {
+
+enum class ModoCpu : uint8_t {
+    Tradutor,       // gerador ARM64 no Switch; no PC, a IR interpretada (até a P2)
+    IR,             // a IR interpretada em qualquer aparelho
+    Interpretador,  // só o interpretador de referência
+};
+const char* nome_modo(ModoCpu m);
+bool modo_de_texto(const std::string& s, ModoCpu& m);
+
+// Botões do NES na ordem do registrador de deslocamento.
+enum BotaoNes : uint8_t { NesA = 1, NesB = 2, NesSelect = 4, NesStart = 8, NesCima = 16, NesBaixo = 32,
+                          NesEsquerda = 64, NesDireita = 128 };
+
+class Console {
+public:
+    Console();
+    ~Console();
+
+    bool carregar(const std::vector<uint8_t>& rom, std::string& erro);
+    // Troca a CPU (recria o executor; o estado da CPU fica).
+    void configurar(ModoCpu modo, bool comparar);
+    ModoCpu modo() const { return modo_; }
+    bool comparando() const { return comparar_; }
+    void reiniciar();
+    void quadro();
+
+    // Diferença achada pelo modo de comparação: a CPU para e o relatório fica aqui.
+    bool parado() const { return exec_ && exec_->diferenca(); }
+    std::string relatorio() const { return exec_ ? exec_->relatorio() : std::string(); }
+    std::string status() const;
+
+    uint8_t controle[2] = {};  // BotaoNes do quadro
+    const uint32_t* imagem() const { return ppu_.imagem(); }
+    std::vector<int16_t>& amostras() { return apu_.amostras; }
+    std::vector<uint8_t>* sram() { return cart_.bateria ? &cart_.prg_ram : nullptr; }
+    uint64_t quadros() const { return quadros_; }
+    const jit::Contexto& contexto() const { return ctx_; }
+    uint8_t ler_ram(uint32_t end) const { return ram_[end & 0x7FF]; }
+    uint8_t espiar(uint32_t end);  // sem efeito colateral (testes)
+
+    bool salvar_estado(std::vector<uint8_t>& d);
+    bool carregar_estado(const uint8_t* d, size_t n);
+
+private:
+    static uint32_t chip_ler_c(void* c, uint32_t end);
+    static void chip_esc_c(void* c, uint32_t end, uint32_t v);
+    static uint8_t ler_dmc_c(void* c, uint32_t end);
+    uint32_t chip_ler(uint32_t end);
+    void chip_esc(uint32_t end, uint8_t v);
+    void aplicar_bancos();
+    void cpu_ate(uint32_t fim);
+    uint32_t fim_linha(int y, int ponto) const;
+
+    Cartucho cart_;
+    Ppu ppu_;
+    Apu apu_;
+    uint8_t ram_[0x800] = {};
+    jit::Contexto ctx_;
+    jit::Mapa mapa_;
+    cpu6502::Interpretador ref_{false};
+    cpu6502::Tradutor trad_{false};
+    std::unique_ptr<jit::Executor> exec_;
+    ModoCpu modo_ = ModoCpu::Tradutor;
+    bool comparar_ = false;
+    bool carregado_ = false;
+
+    uint32_t base_ = 0;    // ciclo da CPU em que o quadro começou
+    uint32_t resto_ = 0;   // terços de ciclo acumulados (341 pontos por linha = 113⅔ ciclos)
+    uint8_t deslocador_[2] = {}, aberto_ = 0;
+    bool strobe_ = false;
+    uint64_t quadros_ = 0;
+};
+
+}  // namespace rhemu::nes

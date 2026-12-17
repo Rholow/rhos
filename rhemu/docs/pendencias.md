@@ -90,3 +90,27 @@
 - O dono roda `teste-s1.md` e manda os dois `RESUMO` (portátil e TV). Se algo der errado, manda também o
   `log.txt`.
 - Risco conhecido: a velocidade do LakeSnes no Cortex-A57 (D-35).
+
+## P-10. Retirar o tradutor antigo da Fase 1 — aberta
+
+- A Fase 1 tem um tradutor próprio (`src/tradutor`, bibliotecas `rhtradutor` e `rhcpu`, com gerador x86-64
+  e ARM64 e cache em disco). A S2 escreveu a IR comum nova em `src/core/jit` (D-45), que é a que vale daqui
+  para a frente.
+- O antigo **ficou intocado** nesta fase, com os testes `ir` e `6502` passando, porque apagar código
+  pede para mostrar ao dono antes (regra da raiz).
+- Quando: na P2, quando o gerador x86-64 for portado para a IR nova, junto com o cache em disco (xxh3 +
+  versão do tradutor) e a reotimização em segundo plano. Aí o `src/tradutor` e o `src/cpu` saem, depois de
+  o dono ver a lista do que sai.
+
+## P-11. Teste da S2 no Switch: NES por 10 minutos com o modo de comparação — aberta (depende do dono)
+
+- O `rhemu.nro` com o NES compilou. O gerador ARM64 rodou no ARM64 Linux pelo qemu: nestest, Klaus
+  Dormann e `instr_test-v5` passaram, com a comparação ligada e sem diferença. **Não há Switch na
+  nuvem**, então a `jitCreate` de verdade (memória `CodeMemory` com o apelido RW e a limpeza de cache só do
+  trecho) e a velocidade **não foram vistas rodando**.
+- O dono roda `teste-s2.md`. Manda o `Status final`, o `RESUMO` e, se houver, o
+  `comparacao-<jogo>.txt`.
+- Riscos conhecidos:
+  - a `jitCreate` falhar se o app for aberto pelo Álbum. Nesse caso o app segue com a IR interpretada, e o
+    log mostra isso;
+  - o FPS cair com a comparação ligada, porque a CPU roda duas vezes.

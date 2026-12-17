@@ -1,0 +1,252 @@
+#include "otimizador.hpp"
+
+#include <algorithm>
+#include <unordered_map>
+
+#include "contexto.hpp"
+
+namespace rhemu::jit {
+
+namespace {
+inline uint32_t mascara(uint8_t larg) { return larg >= 32 ? 0xFFFFFFFFu : ((1u << larg) - 1); }
+inline uint8_t bits_de(uint32_t v) {
+    uint8_t n = 0;
+    while (v) {
+        n++;
+        v >>= 1;
+    }
+    return n;
+}
+constexpr uint32_t kNenhum = UINT32_MAX;
+}  // namespace
+
+uint32_t avaliar(const Inst& in, uint32_t a, uint32_t b, uint32_t c) {
+    switch (in.op) {
+        case Op::Const: return in.a;
+        case Op::Soma: return a + b;
+        case Op::Sub: return a - b;
+        case Op::E: return a & b;
+        case Op::Ou: return a | b;
+        case Op::Xou: return a ^ b;
+        case Op::Shl: return a << (b & 31);
+        case Op::Shr: return a >> (b & 31);
+        case Op::Sar: return (uint32_t)((int32_t)a >> (b & 31));
+        case Op::Mul: return a * b;
+        case Op::Nao: return ~a;
+        case Op::Igual: return a == b;
+        case Op::Dif: return a != b;
+        case Op::MenorU: return a < b;
+        case Op::MenorS: return (int32_t)a < (int32_t)b;
+        case Op::Sel: return a ? b : c;
+        case Op::Ext8s: return (uint32_t)(int32_t)(int8_t)a;
+        case Op::Ext16s: return (uint32_t)(int32_t)(int16_t)a;
+        case Op::SomaF: return (a + b + c) & mascara(in.larg);
+        case Op::SubF: return (a - b - c) & mascara(in.larg);
+        default: return 0;
+    }
+}
+
+uint32_t carry_de(const Inst& mae, uint32_t a, uint32_t b, uint32_t c) {
+    const uint64_t m = mascara(mae.larg);
+    const uint64_t x = a & m, y = b & m, z = c & 1;
+    if (mae.op == Op::SomaF) return (uint32_t)(((x + y + z) >> mae.larg) & 1);
+    return x >= y + z ? 1 : 0;  // SubF: 1 = sem empréstimo
+}
+
+uint32_t overflow_de(const Inst& mae, uint32_t a, uint32_t b, uint32_t c) {
+    const uint32_t r = avaliar(mae, a, b, c);
+    const uint32_t s = mae.larg - 1;
+    if (mae.op == Op::SomaF) return (((a ^ r) & (b ^ r)) >> s) & 1;
+    return (((a ^ b) & (a ^ r)) >> s) & 1;
+}
+
+EstatisticaOtimizador otimizar(Bloco& bl) {
+    EstatisticaOtimizador est;
+    est.antes = (uint32_t)bl.insts.size();
+    const std::vector<Inst>& ent = bl.insts;
+    std::vector<Inst> out;
+    out.reserve(ent.size());
+    std::vector<uint32_t> novo(ent.size(), kNenhum);
+    std::vector<uint8_t> eh_k, bits;
+    std::vector<uint32_t> kval;
+    std::unordered_map<uint32_t, uint32_t> consts;
+    uint32_t regval[kMaxRegs];
+    std::fill(std::begin(regval), std::end(regval), kNenhum);
+
+    auto emitir = [&](const Inst& in, uint8_t nbits, bool k = false, uint32_t kv = 0) {
+        out.push_back(in);
+        eh_k.push_back(k);
+        kval.push_back(kv);
+        bits.push_back(nbits);
+        return (uint32_t)out.size() - 1;
+    };
+    auto constante = [&](uint32_t v) {
+        auto it = consts.find(v);
+        if (it != consts.end()) return it->second;
+        Inst in;
+        in.op = Op::Const;
+        in.a = v;
+        const uint32_t i = emitir(in, bits_de(v), true, v);
+        consts[v] = i;
+        return i;
+    };
+
+    // --- 1. para a frente ---
+    bool terminou = false;
+    for (uint32_t i = 0; i < ent.size() && !terminou; i++) {
+        Inst in = ent[i];
+        const InfoOp& f = info(in.op);
+        uint32_t* ops[3] = {&in.a, &in.b, &in.c};
+        for (int k = 0; k < f.operandos; k++) *ops[k] = novo[*ops[k]];
+        auto ek = [&](int k) { return eh_k[*ops[k]] != 0; };
+        auto kv = [&](int k) { return kval[*ops[k]]; };
+        auto bt = [&](int k) { return bits[*ops[k]]; };
+
+        switch (in.op) {
+            case Op::Nop: break;
+            case Op::Const: novo[i] = constante(in.a); break;
+            case Op::LerReg:
+                if (regval[in.aux] != kNenhum) novo[i] = regval[in.aux];
+                else novo[i] = regval[in.aux] = emitir(in, 32);
+                break;
+            case Op::EscReg:
+                emitir(in, 0);
+                regval[in.aux] = in.a;
+                break;
+            case Op::Ajuda:
+                novo[i] = emitir(in, 32);
+                std::fill(std::begin(regval), std::end(regval), kNenhum);
+                break;
+            case Op::CarryDe: case Op::OverflowDe: {
+                const Inst& mae_orig = ent[ent[i].a];
+                if (eh_k[in.a]) {  // a mãe virou constante: os operandos dela também eram
+                    const uint32_t a = kval[novo[mae_orig.a]], b = kval[novo[mae_orig.b]], c = kval[novo[mae_orig.c]];
+                    novo[i] = constante(in.op == Op::CarryDe ? carry_de(mae_orig, a, b, c) : overflow_de(mae_orig, a, b, c));
+                } else {
+                    novo[i] = emitir(in, 1);
+                }
+                break;
+            }
+            case Op::Ler: novo[i] = emitir(in, in.larg); break;
+            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::SaiK: case Op::Sai:
+                emitir(in, 0);
+                if (f.termina) terminou = true;
+                break;
+            case Op::SaiSeK:
+                if (ek(0)) {
+                    if (kv(0)) {
+                        Inst s;
+                        s.op = Op::SaiK;
+                        s.a = in.b;
+                        emitir(s, 0);
+                        terminou = true;
+                    }
+                } else {
+                    emitir(in, 0);
+                }
+                break;
+            default: {
+                // operação pura
+                bool todos_k = true;
+                for (int k = 0; k < f.operandos; k++) todos_k = todos_k && ek(k);
+                if (todos_k) {
+                    novo[i] = constante(avaliar(in, f.operandos > 0 ? kv(0) : 0, f.operandos > 1 ? kv(1) : 0,
+                                                f.operandos > 2 ? kv(2) : 0));
+                    break;
+                }
+                uint32_t igual_a = kNenhum;  // identidade: o resultado é um operando
+                switch (in.op) {
+                    case Op::Soma: case Op::Ou: case Op::Xou:
+                        if (ek(1) && kv(1) == 0) igual_a = in.a;
+                        else if (ek(0) && kv(0) == 0) igual_a = in.b;
+                        break;
+                    case Op::Sub: case Op::Shl: case Op::Shr: case Op::Sar:
+                        if (ek(1) && (in.op == Op::Sub ? kv(1) : (kv(1) & 31)) == 0) igual_a = in.a;
+                        else if (in.op == Op::Shr && ek(1) && (kv(1) & 31) >= bt(0)) { novo[i] = constante(0); continue; }
+                        break;
+                    case Op::E:
+                        for (int k = 0; k < 2 && igual_a == kNenhum; k++) {
+                            const int o = 1 - k;
+                            if (ek(k)) {
+                                if (kv(k) == 0) { igual_a = constante(0); break; }
+                                if (bt(o) < 32 && (kv(k) & mascara(bt(o))) == mascara(bt(o))) igual_a = *ops[o];
+                            }
+                        }
+                        break;
+                    case Op::Sel:
+                        if (ek(0)) igual_a = kv(0) ? in.b : in.c;
+                        else if (in.b == in.c) igual_a = in.b;
+                        break;
+                    default: break;
+                }
+                if (igual_a != kNenhum) {
+                    novo[i] = igual_a;
+                    break;
+                }
+                uint8_t nb = 32;
+                switch (in.op) {
+                    case Op::Igual: case Op::Dif: case Op::MenorU: case Op::MenorS: nb = 1; break;
+                    case Op::SomaF: case Op::SubF: nb = in.larg; break;
+                    case Op::E: nb = std::min(bt(0), bt(1)); break;
+                    case Op::Ou: case Op::Xou: nb = std::max(bt(0), bt(1)); break;
+                    case Op::Soma: nb = (uint8_t)std::min(32, std::max(bt(0), bt(1)) + 1); break;
+                    case Op::Shr: nb = ek(1) ? (uint8_t)std::max(0, (int)bt(0) - (int)(kv(1) & 31)) : bt(0); break;
+                    case Op::Shl: nb = ek(1) ? (uint8_t)std::min(32u, bt(0) + (kv(1) & 31)) : 32; break;
+                    case Op::Sel: nb = std::max(bt(1), bt(2)); break;
+                    default: nb = 32; break;
+                }
+                novo[i] = emitir(in, nb);
+                break;
+            }
+        }
+    }
+
+    // --- 2. escritas de registrador sobrescritas ---
+    bool preciso[kMaxRegs];
+    std::fill(std::begin(preciso), std::end(preciso), true);
+    for (size_t j = out.size(); j-- > 0;) {
+        Inst& in = out[j];
+        switch (in.op) {
+            case Op::Sai: case Op::SaiK: case Op::SaiSeK: case Op::Ajuda:
+                std::fill(std::begin(preciso), std::end(preciso), true);
+                break;
+            case Op::EscReg:
+                if (!preciso[in.aux]) in.op = Op::Nop;
+                else preciso[in.aux] = false;
+                break;
+            case Op::LerReg: preciso[in.aux] = true; break;
+            default: break;
+        }
+    }
+
+    // --- 3. código morto ---
+    std::vector<uint8_t> vivo(out.size(), 0);
+    for (size_t j = out.size(); j-- > 0;) {
+        const Inst& in = out[j];
+        const InfoOp& f = info(in.op);
+        if (in.op == Op::Nop) continue;
+        if (f.efeito) vivo[j] = 1;
+        if (!vivo[j]) continue;
+        const uint32_t ops[3] = {in.a, in.b, in.c};
+        for (int k = 0; k < f.operandos; k++) vivo[ops[k]] = 1;
+    }
+
+    // --- compactação ---
+    std::vector<uint32_t> ren(out.size(), kNenhum);
+    std::vector<Inst> fim;
+    fim.reserve(out.size());
+    for (size_t j = 0; j < out.size(); j++) {
+        if (!vivo[j] || out[j].op == Op::Nop) continue;
+        Inst in = out[j];
+        const InfoOp& f = info(in.op);
+        uint32_t* ops[3] = {&in.a, &in.b, &in.c};
+        for (int k = 0; k < f.operandos; k++) *ops[k] = ren[*ops[k]];
+        ren[j] = (uint32_t)fim.size();
+        fim.push_back(in);
+    }
+    bl.insts.swap(fim);
+    est.depois = (uint32_t)bl.insts.size();
+    return est;
+}
+
+}  // namespace rhemu::jit

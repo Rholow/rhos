@@ -6,6 +6,7 @@
 //   4. Lista: acha o jogo em jogos/snes, A abre, o jogo roda, START chega ao jogo, − e + abrem a pausa,
 //      "Salvar estado" grava estados/snes/<jogo>.1.state, "Sair" fecha e grava o save (.srm).
 //   5. Jogo inicial + limite de quadros (o modo do teste de FPS pelo nxlink).
+//   6. NES com o modo de comparação ligado (nestest.nes de tests/externos, argv[3]; pulado sem ele).
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -167,6 +168,27 @@ int main(int argc, char** argv) {
     CONFERE(rodar_app(g, d) == 1);
   }
 
+  // 6. NES (S2): jogo inicial .nes com o modo de comparação ligado (argv[3] = tests/externos, se houver).
+  bool testou_nes = false;
+  if (argc > 3 && fs::exists(u8(std::string(argv[3]) + "/nestest.nes"))) {
+    fs::copy_file(u8(std::string(argv[3]) + "/nestest.nes"), u8(raiz + "/jogos/nes/nestest.nes"),
+                  fs::copy_options::overwrite_existing, ec);
+    Falsa f;
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = raiz + "/jogos/nes/nestest.nes";
+    c.quadros = 90;
+    c.comparar = true;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros_jogo == 90);
+    CONFERE(f.ultimo_jogo_l == 256 && f.ultimo_jogo_a == 240);
+    CONFERE(!fs::exists(u8(raiz + "/comparacao-nestest.txt")));  // nenhuma diferença
+    testou_nes = true;
+  }
+  CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
+  CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
+          sistema_do_arquivo("z.iso").empty());
+
   registro().fechar();
   std::vector<uint8_t> log;
   std::string erro;
@@ -176,6 +198,10 @@ int main(int argc, char** argv) {
   CONFERE(texto.find("Estado salvo no slot 1") != std::string::npos);
   CONFERE(texto.find("RESUMO") != std::string::npos || true);  // o resumo só sai com 1 s de relógio de jogo
   CONFERE(texto.find("ERRO ao abrir") != std::string::npos);
+  if (testou_nes) {
+    CONFERE(texto.find("modo de comparação LIGADO") != std::string::npos);
+    CONFERE(texto.find("Status final: NES") != std::string::npos);
+  }
 
   if (falhas) {
     std::fprintf(stderr, "%d falha(s)\n", falhas);

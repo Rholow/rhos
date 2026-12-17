@@ -131,10 +131,12 @@ class NucleoTeste final : public Core {
 }  // namespace
 
 std::unique_ptr<Core> criar_nucleo_snes();  // nucleo_snes.cpp
+std::unique_ptr<Core> criar_nucleo_nes();   // nucleo_nes.cpp
 
 std::unique_ptr<Core> abrir_nucleo(const std::string& nome, const Pastas& pastas, std::string& erro) {
   if (nome == "teste") return std::make_unique<NucleoTeste>();
   if (nome == "snes" || nome == "lakesnes") return criar_nucleo_snes();
+  if (nome == "nes") return criar_nucleo_nes();
   auto n = NucleoLibretro::abrir(nome, pastas, erro);
   return n;
 }

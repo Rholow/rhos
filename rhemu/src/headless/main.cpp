@@ -62,7 +62,8 @@ Opções:
 Botões do roteiro: A B X Y L R L2 R2 L3 R3 START SELECT CIMA BAIXO ESQUERDA DIREITA
 (no PS2: B = ×, A = ○, Y = □, X = △).
 
-Saída: hashes.txt, resumo.txt, registro.txt, ultimo-quadro.bmp e, com --medidor, medidor.csv.
+Saída: hashes.txt, resumo.txt, registro.txt, ultimo-quadro.bmp, com --medidor o medidor.csv e, se o
+modo de comparação do NES (--opcao comparar=1) achar uma diferença, comparacao.txt (código de saída 1).
 Códigos de saída: 0 ok, 1 hash diferente do esperado, 2 erro.
 )";
 
@@ -428,6 +429,7 @@ int rodar(const std::vector<std::string>& lista) {
   saida.guardar_ultimo = a.bmp;
   auto inicio = std::chrono::steady_clock::now();
   long long q = 0;
+  std::string parada;  // relatório do modo de comparação, se o núcleo parou
   auto prox_aviso = inicio + std::chrono::seconds(5);
   for (;; q++) {
     auto agora = std::chrono::steady_clock::now();
@@ -456,8 +458,16 @@ int rodar(const std::vector<std::string>& lista) {
       q++;
       break;
     }
+    if (std::string pr = core->parada(); !pr.empty()) {
+      // Modo de comparação (S2): o tradutor e o interpretador divergiram.
+      registrar(3, "o núcleo parou no quadro " + std::to_string(q) + " (comparação): ver comparacao.txt");
+      parada = pr;
+      q++;
+      break;
+    }
   }
   double segundos = std::chrono::duration<double>(std::chrono::steady_clock::now() - inicio).count();
+  const std::string status_final = core->status();
   save.gravar_se_mudou(*core, local, erro);
   if (!a.salvar_estado.empty() && !salvar_estado_arquivo(*core, a.salvar_estado, erro))
     registrar(3, "não salvei o estado: " + erro);
@@ -494,6 +504,12 @@ int rodar(const std::vector<std::string>& lista) {
   r << "Som:      " << saida.amostras_audio << " amostras estéreo, hash " << hex64(saida.hash_audio) << "\n";
   r << "Hash final dos quadros: " << final_hex << "\n";
   if (!a.esperado.empty()) r << "Esperado: " << a.esperado << (hash_ok ? " (CONFERE)" : " (DIFERENTE)") << "\n";
+  if (!status_final.empty()) r << "Status:   " << status_final << (status_final.back() == '\n' ? "" : "\n");
+  if (!parada.empty()) {
+    r << "PAROU: diferença entre o tradutor e o interpretador (comparacao.txt)\n";
+    gravar_atomico(juntar(pasta, "comparacao.txt"),
+                   std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(parada.data()), parada.size()), erro);
+  }
   r << "\nOpções do núcleo (camada: 0 fábrica, 1 sistema, 2 jogo, 3 linha de comando):\n";
   for (auto& [k, v] : ajustes.final_()) r << "  " << k << " = " << v << "   [" << ajustes.origem(k) << "]\n";
   if (auto* lr = dynamic_cast<NucleoLibretro*>(core.get())) {
@@ -518,7 +534,7 @@ int rodar(const std::vector<std::string>& lista) {
   std::fputs(rs.c_str(), stdout);
   std::fprintf(stdout, "\nResultado em: %s\n", pasta.c_str());
   core.reset();
-  return hash_ok ? 0 : 1;
+  return hash_ok && parada.empty() ? 0 : 1;
 }
 
 }  // namespace

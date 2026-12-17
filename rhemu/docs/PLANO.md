@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos) e **S1 em andamento**: o `rhemu.nro` com SNES compila, e falta o teste no Switch (ver "Situação").
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch) e **S2 começada**: o tradutor universal novo (IR comum, gerador ARM64, ligação de blocos, modo de comparação) com o 6502 do NES. Falta o teste no Switch (ver "Situação").
 
 ## Visão
 
@@ -116,7 +116,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | Fase | Conteúdo | Estado |
 |---|---|---|
 | **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro. **Feito:** `rhemu.nro` com OpenGL ES (switch-mesa), audren, HID, log no nxlink e no `log.txt`, aviso do modo Álbum, lista de SNES, pausa com estado, `.srm`, contador e resumo de FPS, SNES (LakeSnes, interpretador). **Falta:** teste no Switch (P-9), barra lateral, velocidade no menu, deko3d | 🔄 |
-| **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements | ⏳ |
+| **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements. **Feito:** IR comum em `src/core/jit` (registradores virtuais, flags preguiçosas, memória por console, ciclos, espaço para vetores), gerador ARM64 com `jitCreate`, ligação direta entre blocos, modo de comparação tradutor × interpretador, tradutor 6502 e núcleo de NES (mappers 0, 1, 2, 3, 4, 7). **Falta:** teste no Switch (P-11), 65816 (SNES pelo tradutor), 68000/Z80, gerador x86-64 na IR nova (P2, P-10) | 🔄 |
 | **S3** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo | ⏳ |
 | **S3b** | **Pré-converter** e **Otimizar jogos**: varredura a partir do ponto de entrada e dos executáveis do disco; fila de reotimização no dock/carregando; tela de progresso; tudo no mesmo cache | ⏳ |
 | **S4** | **PS1**: tradutor MIPS R3000, GTE, HLE da BIOS onde der (BIOS do dono obrigatória), GPU do PS1 em ubershader | ⏳ |
@@ -183,3 +183,20 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   A lógica do app (`src/app`) é portátil e testada no PC com uma plataforma falsa (D-41). Testes: 8 de 8
   no x86-64, e o hash do SNES (`72c84029ad679531`) é igual no ARM64 (qemu). O `.nro` compila sem avisos,
   mas não rodou num Switch: o dono testa os 60 FPS no portátil e na TV com `teste-s1.md` (P-9).
+- **17/12/2026** — **Fase S2** (primeira parte): o **tradutor universal novo** em `src/core/jit` (D-44 a D-50):
+  - IR SSA com registradores virtuais, flags calculadas só quando usadas (`SomaF`/`SubF` + `CarryDe`/`OverflowDe`;
+    N e Z do 6502 guardados como valor), memória definida pelo console (página direta = RAM/ROM, nula =
+    chip), contagem de ciclos e a faixa `V128` reservada para vetores. O que veio de ideia do MAME UML e
+    do Dynarmic está em D-44;
+  - gerador ARM64 (alocação linear de registradores, caminho rápido de memória em linha, ciclos
+    acumulados), memória executável pela `jitCreate` da libnx, ligação direta entre blocos por remendo, e
+    invalidação por troca de banco e por escrita em código;
+  - modo de comparação: cada fatia roda no tradutor e de novo no interpretador independente, e para na
+    primeira diferença de registrador, memória, acesso ou ciclos, com relatório;
+  - tradutor de entrada 6502/2A03 e o núcleo de NES (D-51).
+
+  Testes: `jit`, `nes` e `app` no x86-64 (a IR interpretada) e no ARM64 pelo qemu (o gerador). O nestest
+  bate com o `nestest.log` linha a linha, o Klaus Dormann chega em $3469 e os `instr_test-v5` do blargg
+  passam nos três modos e com a comparação ligada. O `.nro` compila sem avisos, mas não rodou num Switch:
+  o dono testa 10 minutos de NES com a comparação ligada (`teste-s2.md`, P-11).
+

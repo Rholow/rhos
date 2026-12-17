@@ -416,17 +416,22 @@ int main(int argc, char** argv) {
   ConfigApp cfg;
   cfg.raiz = Raiz;
   cfg.versao = RHEMU_VERSAO;
-  // Argumentos (pelo nxlink): [jogo] [--segundos N]
+  // Argumentos (pelo nxlink): [jogo] [--segundos N] [--comparar] [--cpu tradutor|ir|interpretador]
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--segundos" && i + 1 < argc)
       cfg.segundos = std::atof(argv[++i]);
+    else if (a == "--comparar")
+      cfg.comparar = true;
+    else if (a == "--cpu" && i + 1 < argc)
+      cfg.cpu = argv[++i];
     else if (!a.empty() && a[0] != '-')
       cfg.jogo_inicial = a;
   }
   if (!cfg.jogo_inicial.empty() && cfg.jogo_inicial.find(':') == std::string::npos) {
-    // Só o nome do arquivo: procura em jogos/snes.
-    cfg.jogo_inicial = std::string(Raiz) + "/jogos/snes/" + cfg.jogo_inicial;
+    // Só o nome do arquivo: procura em jogos/<sistema> (pela extensão).
+    std::string sis = sistema_do_arquivo(cfg.jogo_inicial);
+    cfg.jogo_inicial = std::string(Raiz) + "/jogos/" + (sis.empty() ? "snes" : sis) + "/" + cfg.jogo_inicial;
   }
 
   PlataformaSwitch p;

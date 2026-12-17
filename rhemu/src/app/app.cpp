@@ -40,26 +40,23 @@ std::string texto_u8(const fs::path& p) {
   return std::string(u.begin(), u.end());
 }
 
-bool extensao_snes(const fs::path& p) {
-  std::string e = texto_u8(p.extension());
-  for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return e == ".sfc" || e == ".smc";
-}
-
 struct ItemJogo {
   std::string nome;     // sem extensão
   std::string caminho;
+  std::string sistema;  // "snes" ou "nes"
 };
 
 std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
   std::vector<ItemJogo> r;
-  for (const char* sub : {"jogos/snes", "jogos"}) {
+  for (const char* sub : {"jogos/snes", "jogos/nes", "jogos"}) {
     std::error_code ec;
     fs::path pasta = caminho_u8(juntar(raiz, sub));
     for (fs::directory_iterator it(pasta, ec), fim; !ec && it != fim; it.increment(ec)) {
-      if (!it->is_regular_file(ec) || !extensao_snes(it->path())) continue;
+      if (!it->is_regular_file(ec)) continue;
       std::string c = texto_u8(it->path());
-      r.push_back({nome_sem_extensao(c), c});
+      std::string sis = sistema_do_arquivo(c);
+      if (sis.empty()) continue;
+      r.push_back({nome_sem_extensao(c), c, sis});
     }
   }
   std::sort(r.begin(), r.end(), [](const ItemJogo& a, const ItemJogo& b) { return a.nome < b.nome; });
@@ -197,7 +194,8 @@ class SaidaApp final : public Saida {
 
 class App {
  public:
-  App(Plataforma& p, const ConfigApp& c) : p_(p), cfg_(c), tela_(LarguraTela, AlturaTela), saida_(p) {}
+  App(Plataforma& p, const ConfigApp& c)
+      : p_(p), cfg_(c), tela_(LarguraTela, AlturaTela), saida_(p), comparar_(c.comparar) {}
 
   int rodar() {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
@@ -216,6 +214,8 @@ class App {
       teclas_.atualizar(teclas_agora_);
       if (!nucleo_)
         quadro_lista();
+      else if (!parada_.empty())
+        quadro_parada();
       else if (pausa_)
         quadro_pausa();
       else
@@ -259,6 +259,13 @@ class App {
   bool pausa_ = false;
   int sel_pausa_ = 0;
 
+  // NES (S2): modo de comparação e o relatório da primeira diferença
+  std::string sistema_;
+  bool comparar_ = false;
+  std::string parada_;
+  std::vector<std::string> linhas_parada_;
+  int topo_parada_ = 0;
+
   // ------------------------------------------------------------------ aviso do modo applet
   bool aviso_applet() {
     RLOG("Aviso: aberto pelo Álbum (applet). Pedindo para abrir por um título ou pelo forwarder.");
@@ -284,7 +291,7 @@ class App {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
       }
-      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim (só SNES)    +: sair", cor::Destaque);
+      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim (só SNES e NES)    +: sair", cor::Destaque);
       p_.apresentar(false, tela_, true);
     }
     return false;
@@ -296,7 +303,7 @@ class App {
       jogos_ = listar_jogos(cfg_.raiz);
       lista_lida_ = true;
       sel_ = std::min(sel_, std::max(0, static_cast<int>(jogos_.size()) - 1));
-      RLOG("Lista: %lu jogo(s) de SNES.", static_cast<unsigned long>(jogos_.size()));
+      RLOG("Lista: %lu jogo(s) de SNES e NES.", static_cast<unsigned long>(jogos_.size()));
     }
     int n = static_cast<int>(jogos_.size());
     if (teclas_.apertou(TMais)) sair_ = true;
@@ -318,14 +325,15 @@ class App {
 
     tela_.limpar(cor::Fundo);
     tela_.texto(24, 18, "RH-Emu", cor::Texto, 2);
-    tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · SNES", cor::Apagado);
+    tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · SNES e NES", cor::Apagado);
     tela_.texto(LarguraTela - 24 - Tela::largura_texto(p_.modo()), 26, p_.modo(), cor::Apagado);
     tela_.retangulo(24, 42, LarguraTela - 48, 1, cor::Painel);
     const int linhas = 22, y0 = 52;
     if (!n) {
       int y = y0 + 10;
-      for (auto& l : Tela::quebrar("Nenhum jogo de SNES encontrado. Coloque os seus jogos (.sfc ou .smc) em "
-                                   "sdmc:/switch/rhemu/jogos/snes/ e aperte Y para ler a pasta de novo.",
+      for (auto& l : Tela::quebrar("Nenhum jogo encontrado. Coloque os seus jogos de SNES (.sfc ou .smc) em "
+                                   "sdmc:/switch/rhemu/jogos/snes/ e os de NES (.nes) em "
+                                   "sdmc:/switch/rhemu/jogos/nes/ e aperte Y para ler a pasta de novo.",
                                    70)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
@@ -338,8 +346,10 @@ class App {
         if (i == sel_) tela_.retangulo(20, y - 2, LarguraTela - 40, 12, cor::Destaque);
         std::string nome = jogos_[i].nome;
         auto u = utf8_para_u32(nome);
-        if (u.size() > 72) nome = nome.substr(0, 69) + "...";
+        if (u.size() > 66) nome = nome.substr(0, 63) + "...";
         tela_.texto(28, y, nome, i == sel_ ? 0xFFFFFFFF : cor::Texto);
+        const std::string sis = jogos_[i].sistema == "nes" ? "NES" : "SNES";
+        tela_.texto(LarguraTela - 28 - Tela::largura_texto(sis), y, sis, i == sel_ ? 0xFFFFFFFF : cor::Apagado);
       }
       tela_.texto(LarguraTela - 24 - Tela::largura_texto(std::to_string(sel_ + 1) + "/" + std::to_string(n)),
                   AlturaTela - 44, std::to_string(sel_ + 1) + "/" + std::to_string(n), cor::Apagado);
@@ -357,11 +367,25 @@ class App {
     pastas.bios = juntar(cfg_.raiz, "bios");
     pastas.saves = juntar(cfg_.raiz, "saves");
     pastas.dados = juntar(cfg_.raiz, "dados");
-    auto n = abrir_nucleo("snes", pastas, erro);
+    const std::string sistema = sistema_do_arquivo(caminho);
+    if (sistema.empty()) {
+      erro = "extensão desconhecida (SNES: .sfc/.smc; NES: .nes)";
+      return false;
+    }
+    auto n = abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
+    if (sistema == "nes") {
+      if (!cfg_.cpu.empty()) n->definir_opcao("cpu", cfg_.cpu);
+      if (comparar_) n->definir_opcao("comparar", "1");
+    }
     if (!n->carregar_jogo(caminho, erro)) return false;
     nucleo_ = std::move(n);
-    local_ = {cfg_.raiz, "snes", nome_sem_extensao(caminho)};
+    sistema_ = sistema;
+    local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
+    parada_.clear();
+    if (sistema == "nes")
+      RLOG("NES: CPU %s, modo de comparação %s", cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
+           comparar_ ? "LIGADO" : "desligado");
     std::string e2;
     save_ = SaveCartucho();
     if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
@@ -390,6 +414,10 @@ class App {
     if (!nucleo_) return;
     gravar_save();
     fps_.resumo();
+    if (std::string st = nucleo_->status(); !st.empty()) {
+      while (!st.empty() && st.back() == '\n') st.pop_back();
+      RLOG("Status final: %s", st.c_str());
+    }
     RLOG("Jogo fechado depois de %ld quadros (%s s).", quadros_jogo_, num(agora_s() - t_inicio_jogo_, 1).c_str());
     nucleo_.reset();
     pausa_ = false;
@@ -417,6 +445,10 @@ class App {
     nucleo_->rodar_quadro(saida_);
     double nucleo_ms = (agora_s() - t0) * 1000.0;
     quadros_jogo_++;
+    if (std::string r = nucleo_->parada(); !r.empty()) {
+      registrar_parada(r);
+      return;
+    }
 
     // Por cima do jogo: FPS (se ligado) e avisos.
     double agora = agora_s();
@@ -443,6 +475,13 @@ class App {
     if (fps_.quadro(nucleo_ms, modo)) {
       texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo;
       tela_suja_ = mostrar_fps_;
+      if (conta_segundos_ % 60 == 59) {
+        std::string st = nucleo_->status();
+        if (!st.empty()) {
+          while (!st.empty() && st.back() == '\n') st.pop_back();
+          RLOG("Status (%s s de jogo): %s", num(agora - t_inicio_jogo_, 0).c_str(), st.c_str());
+        }
+      }
       if (++conta_segundos_ % 5 == 0)
         RLOG("FPS %s | núcleo média %s ms, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s",
              num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(), num(fps_.pior_ms(), 2).c_str(), fps_.acima(),
@@ -458,47 +497,120 @@ class App {
     }
   }
 
+  // ------------------------------------------------------------------ diferença no modo de comparação
+  // O núcleo parou: grava no log.txt e em comparacao-<jogo>.txt, mostra o relatório e espera a pessoa.
+  void registrar_parada(const std::string& r) {
+    parada_ = r;
+    const std::string arq = juntar(cfg_.raiz, "comparacao-" + local_.jogo + ".txt");
+    std::string erro;
+    std::string texto = "RH-Emu " + cfg_.versao + " — " + local_.jogo + ", quadro " + std::to_string(quadros_jogo_) +
+                        " (" + num(agora_s() - t_inicio_jogo_, 1) + " s de jogo)\n\n" + r;
+    if (std::string st = nucleo_->status(); !st.empty()) texto += "\n" + st;
+    const std::vector<uint8_t> bytes(texto.begin(), texto.end());
+    const bool gravou = gravar_atomico(arq, bytes, erro);
+    RLOG("COMPARAÇÃO: DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR no quadro %ld. Relatório%s %s", quadros_jogo_,
+         gravou ? " gravado em" : " NÃO gravado em", arq.c_str());
+    for (auto& l : Tela::quebrar(r, 200)) RLOG("  %s", l.c_str());
+    linhas_parada_.clear();
+    std::string linha;
+    for (char c : r) {
+      if (c == '\n') {
+        for (auto& q : Tela::quebrar(linha, 98)) linhas_parada_.push_back(q);
+        linha.clear();
+      } else {
+        linha += c;
+      }
+    }
+    if (!linha.empty()) linhas_parada_.push_back(linha);
+    topo_parada_ = 0;
+    tela_suja_ = true;
+  }
+
+  void quadro_parada() {
+    const int linhas = 24, n = static_cast<int>(linhas_parada_.size());
+    if (teclas_.repete(TBaixo)) topo_parada_ = std::min(std::max(0, n - linhas), topo_parada_ + 1);
+    if (teclas_.repete(TCima)) topo_parada_ = std::max(0, topo_parada_ - 1);
+    if (teclas_.repete(TDireita)) topo_parada_ = std::min(std::max(0, n - linhas), topo_parada_ + linhas);
+    if (teclas_.repete(TEsquerda)) topo_parada_ = std::max(0, topo_parada_ - linhas);
+    if (teclas_.apertou(TA)) {
+      fechar_jogo();
+      lista_lida_ = false;
+      return;
+    }
+    if (teclas_.apertou(TMais)) {
+      sair_ = true;
+      return;
+    }
+    tela_.limpar(0xE0101418);
+    tela_.texto(16, 10, "Diferença entre o tradutor e o interpretador", cor::Erro, 2);
+    tela_.texto(16, 34, "Relatório em sdmc:/switch/rhemu/comparacao-" + local_.jogo + ".txt e no log.txt",
+                cor::Apagado);
+    for (int i = 0; i < linhas && topo_parada_ + i < n; i++)
+      tela_.texto(16, 52 + i * 11, linhas_parada_[topo_parada_ + i], cor::Texto);
+    tela_.texto(16, AlturaTela - 16, "Cima/baixo: rolar   A: voltar à lista   +: sair", cor::Destaque);
+    p_.apresentar(true, tela_, true);
+  }
+
   // ------------------------------------------------------------------ menu de pausa
   void quadro_pausa() {
-    const char* itens[] = {"Continuar",           "Salvar estado (slot 1)", "Carregar estado (slot 1)",
-                           "Mostrar FPS",         "Reiniciar o jogo",       "Voltar à lista de jogos",
-                           "Sair do RH-Emu"};
-    const int n = 7;
+    enum Acao { Continuar, Salvar, Carregar, Fps, Comparar, Reiniciar, Lista, Sair };
+    std::vector<Acao> acoes = {Continuar, Salvar, Carregar, Fps};
+    if (sistema_ == "nes") acoes.push_back(Comparar);
+    acoes.insert(acoes.end(), {Reiniciar, Lista, Sair});
+    auto nome = [&](Acao a) -> std::string {
+      switch (a) {
+        case Continuar: return "Continuar";
+        case Salvar: return "Salvar estado (slot 1)";
+        case Carregar: return "Carregar estado (slot 1)";
+        case Fps: return std::string("Mostrar FPS") + (mostrar_fps_ ? ": sim" : ": não");
+        case Comparar: return std::string("Comparar tradutor e interpretador") + (comparar_ ? ": sim" : ": não");
+        case Reiniciar: return "Reiniciar o jogo";
+        case Lista: return "Voltar à lista de jogos";
+        default: return "Sair do RH-Emu";
+      }
+    };
+    const int n = static_cast<int>(acoes.size());
+    sel_pausa_ = std::min(sel_pausa_, n - 1);
     bool fechar = teclas_.apertou(TB) ||
                   (teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos)));
     if (teclas_.repete(TBaixo)) sel_pausa_ = (sel_pausa_ + 1) % n;
     if (teclas_.repete(TCima)) sel_pausa_ = (sel_pausa_ + n - 1) % n;
     if (teclas_.apertou(TA)) {
       std::string erro;
-      switch (sel_pausa_) {
-        case 0: fechar = true; break;
-        case 1:
+      switch (acoes[sel_pausa_]) {
+        case Continuar: fechar = true; break;
+        case Salvar:
           if (salvar_estado(*nucleo_, local_, SlotPausa, erro))
             avisar("Estado salvo no slot 1");
           else
             avisar("Não salvou o estado: " + erro);
           fechar = true;
           break;
-        case 2:
+        case Carregar:
           if (carregar_estado(*nucleo_, local_, SlotPausa, erro))
             avisar("Estado do slot 1 carregado");
           else
             avisar("Não carregou o estado: " + erro);
           fechar = true;
           break;
-        case 3:
+        case Fps:
           mostrar_fps_ = !mostrar_fps_;
           break;
-        case 4:
+        case Comparar:
+          comparar_ = !comparar_;
+          nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
+          RLOG("Modo de comparação %s pelo menu de pausa.", comparar_ ? "LIGADO" : "desligado");
+          break;
+        case Reiniciar:
           nucleo_->reiniciar();
           avisar("Jogo reiniciado");
           fechar = true;
           break;
-        case 5:
+        case Lista:
           fechar_jogo();
           lista_lida_ = false;
           return;
-        case 6:
+        case Sair:
           sair_ = true;
           return;
       }
@@ -510,16 +622,14 @@ class App {
       return;
     }
     tela_.limpar(0x80000000);
-    const int l = 300, a = 30 + n * 16 + 20;
+    const int l = 360, a = 30 + n * 16 + 20;
     int x = (LarguraTela - l) / 2, y = (AlturaTela - a) / 2;
     tela_.retangulo(x, y, l, a, 0xF020252D);
     tela_.texto(x + 16, y + 12, "Pausa", cor::Texto, 2);
     for (int i = 0; i < n; i++) {
       int yy = y + 36 + i * 16;
       if (i == sel_pausa_) tela_.retangulo(x + 8, yy - 4, l - 16, 15, cor::Destaque);
-      std::string t = itens[i];
-      if (i == 3) t += mostrar_fps_ ? ": sim" : ": não";
-      tela_.texto(x + 16, yy, t, cor::Texto);
+      tela_.texto(x + 16, yy, nome(acoes[i]), cor::Texto);
     }
     tela_.texto(x + 16, y + a - 14, "A: escolher   B: voltar ao jogo", cor::Apagado);
     p_.apresentar(true, tela_, true);
@@ -527,6 +637,14 @@ class App {
 };
 
 }  // namespace
+
+std::string sistema_do_arquivo(const std::string& caminho) {
+  std::string e = texto_u8(caminho_u8(caminho).extension());
+  for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (e == ".sfc" || e == ".smc") return "snes";
+  if (e == ".nes") return "nes";
+  return {};
+}
 
 uint32_t teclas_para_botoes(uint32_t t) {
   uint32_t b = 0;
@@ -554,7 +672,8 @@ uint32_t teclas_para_botoes(uint32_t t) {
 
 bool preparar_pastas(const std::string& raiz) {
   bool ok = true;
-  for (const char* sub : {"", "bios", "cache", "jogos/snes", "saves/snes", "estados/snes"}) {
+  for (const char* sub : {"", "bios", "cache", "jogos/snes", "jogos/nes", "saves/snes", "saves/nes",
+                          "estados/snes", "estados/nes"}) {
     std::string p = *sub ? juntar(raiz, sub) : raiz;
     if (!criar_pastas(p)) ok = false;
   }

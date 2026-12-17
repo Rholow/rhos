@@ -1,0 +1,128 @@
+// RH-Emu — núcleo de NES (Fase S2): o primeiro console no tradutor universal (src/core/jit).
+//
+// Opções:
+//   cpu      = tradutor | ir | interpretador   (padrão: tradutor — gerador ARM64 no Switch)
+//   comparar = 0 | 1   modo de comparação (D-50): tradutor e interpretador lado a lado, para na
+//                      primeira diferença de registrador ou memória e o relatório sai em parada().
+#include <cstring>
+
+#include "nes/nes.hpp"
+#include "rhemu/core.hpp"
+#include "rhemu/medidor.hpp"
+#include "rhemu/util.hpp"
+
+namespace rhemu {
+
+namespace {
+
+class NucleoNes final : public Core {
+ public:
+  InfoNucleo info() const override { return {"nes", "rhemu S2", "nes"}; }
+
+  bool carregar_jogo(const std::string& caminho, std::string& erro) override {
+    std::vector<uint8_t> rom;
+    if (!ler_arquivo(caminho, rom, erro)) return false;
+    if (!nes_.carregar(rom, erro)) return false;
+    carregado_ = true;
+    acumulado_ = 0;
+    return true;
+  }
+  void descarregar_jogo() override { carregado_ = false; }
+
+  InfoAV av() const override {
+    InfoAV a;
+    a.fps = 60.0988;  // 1.789773 MHz / 29780,67 ciclos
+    a.taxa_audio = 48000.0;
+    a.largura = a.largura_max = 256;
+    a.altura = a.altura_max = 240;
+    a.proporcao = 4.0f / 3.0f;
+    return a;
+  }
+
+  void definir_entrada(const Entrada& e) override {
+    for (int j = 0; j < 2; j++) {
+      const uint32_t b = e.jogador[j].botoes;
+      auto t = [&](Botao x) { return (b >> x) & 1u; };
+      uint8_t c = 0;
+      if (t(BotaoA) | t(BotaoX)) c |= nes::NesA;
+      if (t(BotaoB) | t(BotaoY)) c |= nes::NesB;
+      if (t(BotaoSelect)) c |= nes::NesSelect;
+      if (t(BotaoStart)) c |= nes::NesStart;
+      if (t(BotaoCima)) c |= nes::NesCima;
+      else if (t(BotaoBaixo)) c |= nes::NesBaixo;
+      if (t(BotaoEsquerda)) c |= nes::NesEsquerda;
+      else if (t(BotaoDireita)) c |= nes::NesDireita;
+      nes_.controle[j] = c;
+    }
+  }
+
+  void rodar_quadro(Saida& s) override {
+    if (!carregado_) return;
+    {
+      Medidor::Trecho t(medidor_, parte_cpu_);
+      nes_.quadro();
+    }
+    {
+      Medidor::Trecho t(medidor_, parte_video_);
+      Quadro q;
+      q.pixels = nes_.imagem();
+      q.largura = 256;
+      q.altura = 240;
+      q.passo = 256 * 4;
+      q.formato = FormatoPixel::XRGB8888;
+      s.video(q);
+    }
+    {
+      Medidor::Trecho t(medidor_, parte_audio_);
+      auto& a = nes_.amostras();
+      if (!a.empty()) s.audio(a.data(), a.size() / 2);
+    }
+  }
+
+  void reiniciar() override { nes_.reiniciar(); }
+
+  bool salvar_estado(std::vector<uint8_t>& d) override { return nes_.salvar_estado(d); }
+  bool carregar_estado(std::span<const uint8_t> d) override { return nes_.carregar_estado(d.data(), d.size()); }
+
+  std::span<uint8_t> memoria_save() override {
+    auto* v = carregado_ ? nes_.sram() : nullptr;
+    if (!v) return {};
+    return {v->data(), v->size()};
+  }
+
+  void definir_opcao(const std::string& k, const std::string& v) override {
+    if (k == "cpu") {
+      nes::ModoCpu m;
+      if (nes::modo_de_texto(v, m) && m != nes_.modo()) nes_.configurar(m, nes_.comparando());
+    } else if (k == "comparar") {
+      const bool c = v == "1" || v == "sim" || v == "true";
+      if (c != nes_.comparando()) nes_.configurar(nes_.modo(), c);
+    }
+  }
+
+  void ligar_medidor(Medidor* m) override {
+    medidor_ = m;
+    if (m) {
+      m->definir_partes({"cpu", "video", "audio"});
+      parte_cpu_ = m->indice("cpu");
+      parte_video_ = m->indice("video");
+      parte_audio_ = m->indice("audio");
+    }
+  }
+
+  std::string status() const override { return carregado_ ? nes_.status() : std::string(); }
+  std::string parada() const override { return nes_.parado() ? nes_.relatorio() : std::string(); }
+
+ private:
+  nes::Console nes_;
+  bool carregado_ = false;
+  double acumulado_ = 0;
+  Medidor* medidor_ = nullptr;
+  int parte_cpu_ = -1, parte_video_ = -1, parte_audio_ = -1;
+};
+
+}  // namespace
+
+std::unique_ptr<Core> criar_nucleo_nes() { return std::make_unique<NucleoNes>(); }
+
+}  // namespace rhemu

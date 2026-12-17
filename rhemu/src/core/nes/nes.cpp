@@ -1,0 +1,268 @@
+#include "nes.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+#include "serial.hpp"
+
+namespace rhemu::nes {
+
+using cpu6502::Interpretador;
+
+const char* nome_modo(ModoCpu m) {
+    switch (m) {
+        case ModoCpu::Tradutor: return "tradutor";
+        case ModoCpu::IR: return "ir";
+        default: return "interpretador";
+    }
+}
+
+bool modo_de_texto(const std::string& s, ModoCpu& m) {
+    if (s == "tradutor" || s == "jit") m = ModoCpu::Tradutor;
+    else if (s == "ir") m = ModoCpu::IR;
+    else if (s == "interpretador" || s == "interp") m = ModoCpu::Interpretador;
+    else return false;
+    return true;
+}
+
+Console::Console() {
+    mapa_.preparar(16, 8);
+    mapa_.chip = this;
+    mapa_.chip_ler = chip_ler_c;
+    mapa_.chip_esc = chip_esc_c;
+    ctx_.usuario = this;
+    apu_.ler_memoria = ler_dmc_c;
+    apu_.usuario = this;
+}
+
+Console::~Console() = default;
+
+bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
+    exec_.reset();
+    if (!cart_.carregar(rom, erro)) {
+        carregado_ = false;
+        return false;
+    }
+    // RAM de 2 KB espelhada em $0000–$1FFF; PRG-RAM direta em $6000–$7FFF; o resto do mapa vem dos bancos.
+    std::fill(mapa_.ler.begin(), mapa_.ler.end(), nullptr);
+    std::fill(mapa_.esc.begin(), mapa_.esc.end(), nullptr);
+    for (uint32_t e = 0; e < 0x2000; e += 0x800) mapa_.ligar(e, 0x800, ram_, true, true);
+    mapa_.ligar(0x6000, 0x2000, cart_.prg_ram.data(), true, true);
+    carregado_ = true;
+    aplicar_bancos();
+    configurar(modo_, comparar_);
+    reiniciar();
+    return true;
+}
+
+void Console::configurar(ModoCpu modo, bool comparar) {
+    modo_ = modo;
+    comparar_ = comparar;
+    if (!carregado_) return;
+    jit::OpcoesExecutor o;
+    o.motor = modo == ModoCpu::Tradutor ? jit::motor_padrao()
+              : modo == ModoCpu::IR     ? jit::Motor::InterpretadorIR
+                                        : jit::Motor::Referencia;
+    exec_.reset();
+    exec_ = std::make_unique<jit::Executor>(trad_, ref_, ctx_, mapa_, o);
+    exec_->comparar(comparar && modo != ModoCpu::Interpretador);
+}
+
+void Console::reiniciar() {
+    if (!carregado_) return;
+    std::memset(ram_, 0, sizeof ram_);
+    cart_.reiniciar();
+    aplicar_bancos();
+    ppu_.reiniciar();
+    apu_.reiniciar();
+    for (uint32_t& r : ctx_.regs) r = 0;
+    ctx_.regs[cpu6502::RZ] = 1;  // Z = 0
+    ctx_.ciclos = 0;
+    base_ = 0;
+    resto_ = 0;
+    deslocador_[0] = deslocador_[1] = 0;
+    strobe_ = false;
+    if (exec_) exec_->esquecer_tudo();
+    Interpretador::reset(ctx_, exec_->barramento());
+    apu_.sincronizar(ctx_.ciclos);
+    base_ = ctx_.ciclos;
+}
+
+void Console::aplicar_bancos() {
+    for (int i = 0; i < 4; i++) {
+        uint8_t* p = cart_.prg_janela(i);
+        const uint32_t pag = (0x8000 + i * 0x2000) >> 8;
+        if (mapa_.ler[pag] == p) continue;
+        mapa_.ligar(0x8000 + i * 0x2000, 0x2000, p, true, false);
+        if (exec_) exec_->mapa_mudou(pag, 0x20);
+    }
+    for (int i = 0; i < 8; i++) ppu_.chr[i] = cart_.chr_janela(i);
+    ppu_.chr_ram = cart_.chr_e_ram;
+    static const uint8_t tabela[5][4] = {{0, 0, 1, 1}, {0, 1, 0, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 1, 2, 3}};
+    const uint8_t* t = tabela[(int)cart_.espelho];
+    for (int i = 0; i < 4; i++) ppu_.tela[i] = cart_.vram.data() + (size_t)(t[i] * 0x400) % cart_.vram.size();
+}
+
+uint32_t Console::chip_ler_c(void* c, uint32_t end) { return static_cast<Console*>(c)->chip_ler(end); }
+void Console::chip_esc_c(void* c, uint32_t end, uint32_t v) { static_cast<Console*>(c)->chip_esc(end, (uint8_t)v); }
+uint8_t Console::ler_dmc_c(void* c, uint32_t end) { return static_cast<Console*>(c)->espiar(end); }
+
+uint8_t Console::espiar(uint32_t end) {
+    end &= 0xFFFF;
+    const uint8_t* p = mapa_.ler[end >> 8];
+    return p ? p[end & 0xFF] : 0;
+}
+
+uint32_t Console::chip_ler(uint32_t end) {
+    uint8_t r;
+    if (end < 0x4000) {
+        r = ppu_.ler_reg(end & 7);
+    } else if (end == 0x4015) {
+        apu_.avancar_ate(ctx_.ciclos);
+        r = (uint8_t)((apu_.ler_status() & ~0x20) | (aberto_ & 0x20));
+    } else if (end == 0x4016 || end == 0x4017) {
+        const int j = end & 1;
+        if (strobe_) deslocador_[j] = controle[j];
+        r = (uint8_t)((deslocador_[j] & 1) | (aberto_ & 0xE0));
+        if (!strobe_) deslocador_[j] = (uint8_t)((deslocador_[j] >> 1) | 0x80);
+    } else {
+        r = (uint8_t)(end >> 8);  // barramento aberto: o último byte lido era o alto do endereço
+    }
+    aberto_ = r;
+    return r;
+}
+
+void Console::chip_esc(uint32_t end, uint8_t v) {
+    if (end < 0x4000) {
+        const bool antes = ppu_.nmi;
+        ppu_.esc_reg(end & 7, v);
+        if (!antes && ppu_.nmi && exec_) exec_->pedir_parada();  // NMI ligado no meio do vblank
+    } else if (end == 0x4014) {
+        uint8_t pag[256];
+        const uint8_t* p = mapa_.ler[v];
+        if (p) std::memcpy(pag, p, 256);
+        else for (int i = 0; i < 256; i++) pag[i] = (uint8_t)chip_ler((uint32_t)v << 8 | i);
+        ppu_.esc_oam_dma(pag);
+        ctx_.ciclos += 513 + (ctx_.ciclos & 1);
+    } else if (end == 0x4016) {
+        strobe_ = v & 1;
+        if (strobe_) {
+            deslocador_[0] = controle[0];
+            deslocador_[1] = controle[1];
+        }
+    } else if (end <= 0x4017) {
+        apu_.avancar_ate(ctx_.ciclos);
+        apu_.esc_reg(end, v);
+    } else if (end >= 0x8000) {
+        cart_.escrever(end, v);
+        aplicar_bancos();
+    }
+}
+
+uint32_t Console::fim_linha(int y, int ponto) const { return base_ + (resto_ + (uint32_t)y * 341 + ponto) / 3; }
+
+void Console::cpu_ate(uint32_t fim) {
+    while (!parado() && !jit::passou(ctx_.ciclos, fim)) {
+        if (ppu_.nmi) {
+            ppu_.nmi = false;
+            Interpretador::interromper(ctx_, exec_->barramento(), true);
+            continue;
+        }
+        if ((cart_.irq || apu_.irq()) && !ctx_.regs[cpu6502::I]) {
+            Interpretador::interromper(ctx_, exec_->barramento(), false);
+            continue;
+        }
+        exec_->rodar(fim);
+    }
+}
+
+void Console::quadro() {
+    if (!carregado_ || parado()) return;
+    apu_.amostras.clear();
+    for (int y = 0; y < 262; y++) {
+        if (y == 241) ppu_.comecar_vblank();
+        if (y == 261) ppu_.terminar_vblank();
+        if (y < 240 || y == 261) {
+            // A linha é desenhada no ponto 256: escritas antes valem para ela, as do hblank para a próxima.
+            cpu_ate(fim_linha(y, 256));
+            if (y < 240) ppu_.linha_visivel(y);
+            else ppu_.linha_pre_render();
+            if (ppu_.render_ligado()) cart_.linha();  // MMC3: A12 sobe no ponto 260
+        }
+        cpu_ate(fim_linha(y, 341));
+        apu_.avancar_ate(ctx_.ciclos);
+        if (parado()) break;
+    }
+    const uint32_t total = resto_ + 262 * 341;
+    base_ += total / 3;
+    resto_ = total % 3;
+    quadros_++;
+}
+
+std::string Console::status() const {
+    char t[256];
+    std::snprintf(t, sizeof t, "NES: quadro %llu, CPU %s%s, PC=%04X, ciclos %u. ", (unsigned long long)quadros_,
+                  nome_modo(modo_), comparar_ ? " com comparação" : "", ctx_.pc, ctx_.ciclos);
+    std::string s = t;
+    if (exec_) s += exec_->descrever();
+    return s;
+}
+
+namespace {
+constexpr uint32_t kMagica = 0x31534E52;  // "RNS1"
+}
+
+bool Console::salvar_estado(std::vector<uint8_t>& d) {
+    if (!carregado_) return false;
+    d.clear();
+    Serial s(d);
+    uint32_t m = kMagica;
+    s.campo(m);
+    s.bytes(ctx_.regs, sizeof ctx_.regs);
+    s.campo(ctx_.pc);
+    s.campo(ctx_.ciclos);
+    s.campo(base_);
+    s.campo(resto_);
+    s.bytes(ram_, sizeof ram_);
+    s.bytes(deslocador_, 2);
+    s.campo(strobe_);
+    s.campo(aberto_);
+    s.campo(quadros_);
+    cart_.estado(s);
+    ppu_.estado(s);
+    apu_.estado(s);
+    return true;
+}
+
+bool Console::carregar_estado(const uint8_t* d, size_t n) {
+    if (!carregado_) return false;
+    std::vector<uint8_t> copia;
+    salvar_estado(copia);  // para voltar se o estado for de outro jogo
+    Serial s(d, n);
+    uint32_t m = 0;
+    s.campo(m);
+    if (!s.ok() || m != kMagica) return false;
+    s.bytes(ctx_.regs, sizeof ctx_.regs);
+    s.campo(ctx_.pc);
+    s.campo(ctx_.ciclos);
+    s.campo(base_);
+    s.campo(resto_);
+    s.bytes(ram_, sizeof ram_);
+    s.bytes(deslocador_, 2);
+    s.campo(strobe_);
+    s.campo(aberto_);
+    s.campo(quadros_);
+    cart_.estado(s);
+    ppu_.estado(s);
+    apu_.estado(s);
+    if (!s.ok()) {
+        carregar_estado(copia.data(), copia.size());
+        return false;
+    }
+    apu_.sincronizar(ctx_.ciclos);
+    aplicar_bancos();
+    if (exec_) exec_->esquecer_tudo();  // RAM e bancos mudaram de uma vez
+    return true;
+}
+
+}  // namespace rhemu::nes

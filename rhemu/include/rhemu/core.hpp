@@ -117,6 +117,11 @@ class Core {
   // Medidor por quadro: o núcleo declara as partes que mede (ex.: EE, VU1, GS, audio) e soma o
   // tempo de cada uma a cada quadro. nullptr desliga.
   virtual void ligar_medidor(Medidor* m) {}
+
+  // Uma linha de situação para o log periódico (núcleos do tradutor: motor, blocos, comparação).
+  virtual std::string status() const { return {}; }
+  // Se o núcleo parou sozinho (ex.: o modo de comparação achou uma diferença), o relatório; senão, vazio.
+  virtual std::string parada() const { return {}; }
 };
 
 // Abre um núcleo pelo nome ("teste") ou pelo caminho de uma biblioteca libretro (.dll/.so).

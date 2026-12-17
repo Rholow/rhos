@@ -1,0 +1,399 @@
+// RH-Emu — testes do tradutor da S2 (rhemu-core/jit + 6502).
+//
+//  1. IR aleatória: otimizada x sem otimizar no interpretador da IR; e, em ARM64, gerador x interpretador.
+//  2. nestest (kevtris): o interpretador de referência confere linha a linha com o nestest.log; depois o
+//     executor roda o mesmo programa com o modo de comparação ligado.
+//  3. Teste funcional do 6502 (Klaus Dormann, com modo decimal): executor (tradutor) do começo ao fim,
+//     com o modo de comparação nos primeiros milhões de ciclos e a ligação de blocos ligada.
+//  4. Comparação acha erro de propósito (tradutor sabotado).
+// Uso: teste_jit <pasta tests/externos> [so-ir]
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "../src/core/cpu6502/interpretador.hpp"
+#include "../src/core/cpu6502/tradutor.hpp"
+#include "../src/core/jit/executor.hpp"
+#include "../src/core/jit/gerador_arm64.hpp"
+#include "../src/core/jit/interp.hpp"
+#include "../src/core/jit/memexec.hpp"
+#include "../src/core/jit/otimizador.hpp"
+
+using namespace rhemu;
+using namespace rhemu::jit;
+
+static int falhas = 0;
+#define CONFERE(c, ...)                                  \
+    do {                                                 \
+        if (!(c)) {                                      \
+            std::printf("FALHOU %s:%d: ", __FILE__, __LINE__); \
+            std::printf(__VA_ARGS__);                    \
+            std::printf("\n");                           \
+            falhas++;                                    \
+        }                                                \
+    } while (0)
+
+static std::vector<uint8_t> ler_arquivo(const std::string& c) {
+    std::ifstream f(c, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+// ======================================================================= 1. IR aleatória
+namespace ir_aleatoria {
+
+struct Maquina {
+    std::vector<uint8_t> ram = std::vector<uint8_t>(0x8000);
+    std::vector<uint8_t*> ler, esc;
+    std::vector<std::string> log;
+    Contexto ctx;
+    Maquina() {
+        ler.assign(256, nullptr);
+        esc.assign(256, nullptr);
+        for (int p = 0; p < 128; p++) ler[p] = esc[p] = ram.data() + p * 256;
+        for (size_t i = 0; i < ram.size(); i++) ram[i] = (uint8_t)(i * 7 + 3);
+        ctx.ler_pag = ler.data();
+        ctx.esc_pag = esc.data();
+        ctx.bits_pagina = 8;
+        ctx.mascara_end = 0xFFFF;
+        ctx.usuario = this;
+        ctx.ler_lento = [](Contexto* c, uint32_t e, uint32_t l) -> uint32_t {
+            auto* m = (Maquina*)c->usuario;
+            char t[64];
+            std::snprintf(t, sizeof t, "L%u %04X @%u", l, e, c->ciclos);
+            m->log.push_back(t);
+            if (l == 8 && m->ler[e >> 8]) return m->ler[e >> 8][e & 0xFF];
+            return (e * 2654435761u) >> (32 - l) & (l == 32 ? 0xFFFFFFFFu : (1u << l) - 1);
+        };
+        ctx.esc_lento = [](Contexto* c, uint32_t e, uint32_t v, uint32_t l) {
+            auto* m = (Maquina*)c->usuario;
+            char t[64];
+            std::snprintf(t, sizeof t, "E%u %04X=%X @%u", l, e, v, c->ciclos);
+            m->log.push_back(t);
+        };
+        ctx.ajudas[0] = [](Contexto* c, uint32_t a, uint32_t b) -> uint32_t { return a * 31 + b + c->regs[3]; };
+        for (int i = 0; i < kMaxRegs; i++) ctx.regs[i] = 0x1000u * i + 0x55u;
+        ctx.ciclos = 100;
+        ctx.limite = 0;  // a ligação nunca pula: os pontos de ligação saem
+    }
+};
+
+Bloco gerar_bloco(std::mt19937& rng) {
+    Bloco b;
+    Montador m(b);
+    std::vector<uint32_t> vals;
+    auto qualquer = [&]() { return vals[rng() % vals.size()]; };
+    auto larg = [&]() -> uint8_t { const uint8_t l[3] = {8, 16, 32}; return l[rng() % 3]; };
+    auto mascara = [&](uint32_t v, uint8_t l) { return l == 32 ? v : m.ek(v, (1u << l) - 1); };
+    vals.push_back(m.k(rng()));
+    vals.push_back(m.ler((uint16_t)(rng() % 12)));
+    const int n = 10 + rng() % 60;
+    for (int i = 0; i < n; i++) {
+        switch (rng() % 16) {
+            case 0: vals.push_back(m.k(rng() % 4 == 0 ? rng() % 300 : rng())); break;
+            case 1: vals.push_back(m.ler((uint16_t)(rng() % 12))); break;
+            case 2: m.esc((uint16_t)(rng() % 12), qualquer()); break;
+            case 3: case 4: {
+                const Op ops[] = {Op::Soma, Op::Sub, Op::E, Op::Ou, Op::Xou, Op::Shl, Op::Shr, Op::Sar, Op::Mul,
+                                  Op::Igual, Op::Dif, Op::MenorU, Op::MenorS};
+                vals.push_back(m.emitir(ops[rng() % 13], qualquer(), qualquer()));
+                break;
+            }
+            case 5: {
+                const Op ops[] = {Op::Nao, Op::Ext8s, Op::Ext16s};
+                vals.push_back(m.emitir(ops[rng() % 3], qualquer()));
+                break;
+            }
+            case 6: vals.push_back(m.sel(qualquer(), qualquer(), qualquer())); break;
+            case 7: case 8: {
+                const uint8_t l = larg();
+                const uint32_t a = mascara(qualquer(), l), bb = mascara(qualquer(), l), c = m.ek(qualquer(), 1);
+                const uint32_t s = rng() & 1 ? m.somaf(l, a, bb, c) : m.subf(l, a, bb, c);
+                vals.push_back(s);
+                if (rng() & 1) vals.push_back(m.carry(s));
+                if (rng() & 1) vals.push_back(m.overflow(s));
+                break;
+            }
+            case 9: case 10: {
+                const uint32_t end = rng() & 1 ? m.k(rng() & 0xFFFF) : qualquer();
+                if (rng() & 1) vals.push_back(m.emitir(Op::Ler, end, 0, 0, 0, rng() % 4 ? 8 : larg()));
+                else m.emitir(Op::Esc, end, qualquer(), 0, 0, rng() % 4 ? 8 : larg());
+                break;
+            }
+            case 11: m.ciclos(1 + rng() % 7); break;
+            case 12: m.ciclos_v(m.ek(qualquer(), 7)); break;
+            case 13: vals.push_back(m.ajuda(0, qualquer(), qualquer())); break;
+            case 14: if (rng() % 3 == 0) m.sai_se(m.ek(qualquer(), 1), rng() & 0xFFFF); break;
+            default: vals.push_back(m.soma(m.shlk(qualquer(), rng() % 32), m.k(rng() % 5000))); break;
+        }
+    }
+    if (rng() & 1) m.sai_k(rng() & 0xFFFF);
+    else m.sai(qualquer());
+    return b;
+}
+
+std::string estado(const Maquina& mq, uint32_t pc) {
+    std::string s;
+    char t[64];
+    std::snprintf(t, sizeof t, "pc=%X ciclos=%u", pc, mq.ctx.ciclos);
+    s += t;
+    for (int i = 0; i < 12; i++) {
+        std::snprintf(t, sizeof t, " r%d=%X", i, mq.ctx.regs[i]);
+        s += t;
+    }
+    uint64_t h = 1469598103934665603ull;
+    for (uint8_t c : mq.ram) h = (h ^ c) * 1099511628211ull;
+    std::snprintf(t, sizeof t, " ram=%llx", (unsigned long long)h);
+    s += t;
+    for (auto& l : mq.log) s += " [" + l + "]";
+    return s;
+}
+
+void testar(int quantos) {
+    std::mt19937 rng(1234);
+    std::vector<uint32_t> rasc;
+#if defined(__aarch64__)
+    MemoriaExec mem(8u << 20);
+    std::vector<uint8_t> tr;
+    uint32_t off_saida = 0;
+    gerar_trampolim_arm64(tr, off_saida);
+    uint8_t* trampolim = mem.colocar(tr.data(), tr.size());
+    mem.fixar_inicio();
+    int gerados = 0;
+#endif
+    int dif_otim = 0;
+#if defined(__aarch64__)
+    int dif_ger = 0;
+#endif
+    for (int k = 0; k < quantos; k++) {
+        Bloco b = gerar_bloco(rng);
+        std::string erro;
+        if (!validar(b, &erro)) { CONFERE(false, "bloco aleatório inválido: %s", erro.c_str()); return; }
+        Maquina a;
+        const uint32_t pa = interpretar(b, a.ctx, rasc);
+        Bloco o = b;
+        otimizar(o);
+        if (!validar(o, &erro)) { CONFERE(false, "bloco otimizado inválido: %s\n%s", erro.c_str(), listar(o).c_str()); return; }
+        Maquina c;
+        const uint32_t pc_o = interpretar(o, c.ctx, rasc);
+        if (estado(a, pa) != estado(c, pc_o)) {
+            if (dif_otim++ < 3)
+                CONFERE(false, "otimizador mudou o resultado (bloco %d)\nantes: %s\ndepois: %s\n%s\n%s", k,
+                        estado(a, pa).c_str(), estado(c, pc_o).c_str(), listar(b).c_str(), listar(o).c_str());
+        }
+#if defined(__aarch64__)
+        for (const Bloco* bl : {&b, &o}) {
+            CodigoGerado cg;
+            ConfigGerador cfg;
+            cfg.despacho_rapido = false;
+            if (!gerar_arm64(*bl, cfg, cg, &erro)) { CONFERE(false, "gerador recusou: %s", erro.c_str()); continue; }
+            if (mem.usado() + cg.codigo.size() + 64 > mem.tamanho()) mem.limpar();
+            uint8_t* cod = mem.colocar(cg.codigo.data(), cg.codigo.size());
+            Maquina g;
+            g.ctx.saida = trampolim + off_saida;
+            reinterpret_cast<void (*)(Contexto*, const void*)>(trampolim)(&g.ctx, cod);
+            gerados++;
+            const uint32_t pi = bl == &b ? pa : pc_o;
+            const Maquina& ref = bl == &b ? a : c;
+            if (estado(ref, pi) != estado(g, g.ctx.pc) && dif_ger++ < 3)
+                CONFERE(false, "gerador ARM64 diferente do interpretador (bloco %d)\ninterp: %s\ngerado: %s\n%s", k,
+                        estado(ref, pi).c_str(), estado(g, g.ctx.pc).c_str(), listar(*bl).c_str());
+        }
+#endif
+    }
+#if defined(__aarch64__)
+    std::printf("IR aleatória: %d blocos, %d gerados em ARM64; diferenças: otimizador %d, gerador %d\n", quantos,
+                gerados, dif_otim, dif_ger);
+#else
+    std::printf("IR aleatória: %d blocos (sem ARM64 aqui: só otimizador); diferenças: %d\n", quantos, dif_otim);
+#endif
+}
+
+}  // namespace ir_aleatoria
+
+// ======================================================================= máquina 6502 simples
+struct Maquina6502 {
+    std::vector<uint8_t> mem;   // 64 KB
+    Mapa mapa;
+    Contexto ctx;
+    cpu6502::Interpretador interp;
+    cpu6502::Tradutor trad;
+    std::unique_ptr<Executor> ex;
+    explicit Maquina6502(bool bcd, bool rom_alta, Motor motor, bool ligar = true)
+        : mem(0x10000), interp(bcd), trad(bcd) {
+        mapa.preparar(16, 8);
+        mapa.ligar(0, 0x10000, mem.data(), true, true);
+        if (rom_alta) {  // NES: $2000-$5FFF chips; $8000-$FFFF só leitura
+            for (uint32_t p = 0x20; p < 0x60; p++) mapa.ler[p] = mapa.esc[p] = nullptr;
+            for (uint32_t p = 0x80; p < 0x100; p++) mapa.esc[p] = nullptr;
+            for (uint32_t p = 0x08; p < 0x20; p++) mapa.ler[p] = mapa.esc[p] = mem.data() + ((p & 7) << 8);
+        }
+        mapa.chip = this;
+        mapa.chip_ler = [](void*, uint32_t) -> uint32_t { return 0xFF; };
+        mapa.chip_esc = [](void*, uint32_t, uint32_t) {};
+        OpcoesExecutor o;
+        o.motor = motor;
+        o.ligar_blocos = ligar;
+        ex = std::make_unique<Executor>(trad, interp, ctx, mapa, o);
+    }
+};
+
+// ======================================================================= 2. nestest
+static bool nestest(const std::string& pasta) {
+    const auto rom = ler_arquivo(pasta + "/nestest.nes");
+    std::ifstream logf(pasta + "/nestest.log");
+    if (rom.size() < 16 + 16384 || !logf) {
+        std::printf("nestest: arquivos ausentes (rode tests/baixar-externos.sh) — pulado\n");
+        return false;
+    }
+    auto carregar = [&](Maquina6502& m) {
+        for (int i = 0; i < 0x4000; i++) m.mem[0x8000 + i] = m.mem[0xC000 + i] = rom[16 + i];
+        m.ctx.pc = 0xC000;
+        m.ctx.regs[cpu6502::S] = 0xFD;
+        cpu6502::Interpretador::aplicar_p(m.ctx, 0x24);
+        m.ctx.ciclos = 7;
+    };
+    // (a) interpretador x nestest.log
+    {
+        Maquina6502 m(false, true, Motor::Referencia);
+        carregar(m);
+        std::string linha;
+        int n = 0, erros = 0;
+        while (std::getline(logf, linha) && erros < 3) {
+            unsigned pc, a, x, y, p, sp, cyc;
+            if (std::sscanf(linha.c_str(), "%4x", &pc) != 1) continue;
+            const char* r = std::strstr(linha.c_str(), "A:");
+            const char* c = std::strstr(linha.c_str(), "CYC:");
+            if (!r || !c || std::sscanf(r, "A:%x X:%x Y:%x P:%x SP:%x", &a, &x, &y, &p, &sp) != 5 ||
+                std::sscanf(c, "CYC:%u", &cyc) != 1)
+                continue;
+            const auto& g = m.ctx.regs;
+            const unsigned pp = cpu6502::Interpretador::montar_p(m.ctx, false) | 0x20;
+            if (m.ctx.pc != pc || g[cpu6502::A] != a || g[cpu6502::X] != x || g[cpu6502::Y] != y ||
+                (pp & 0xEF) != (p & 0xEF) || g[cpu6502::S] != sp || m.ctx.ciclos != cyc) {
+                CONFERE(false, "nestest linha %d:\n  esperado: %s\n  obtido:   %s", n + 1, linha.c_str(),
+                        m.interp.registradores(m.ctx).c_str());
+                erros++;
+            }
+            m.interp.passo(m.ctx, m.ex->barramento());
+            n++;
+        }
+        std::printf("nestest (interpretador x nestest.log): %d linhas, %d erro(s)\n", n, erros);
+    }
+    // (b) executor com comparação, fatias de ~114 ciclos (uma linha do NES)
+    {
+        Maquina6502 m(false, true, motor_padrao());
+        carregar(m);
+        m.ex->comparar(true);
+        while (m.ctx.ciclos < 26554 && !m.ex->diferenca()) m.ex->rodar(m.ctx.ciclos + 114);
+        CONFERE(!m.ex->diferenca(), "nestest com comparação:\n%s", m.ex->relatorio().c_str());
+        CONFERE(m.mem[2] == 0 && m.mem[3] == 0, "nestest pelo tradutor: códigos de erro $02=%02X $03=%02X", m.mem[2], m.mem[3]);
+        std::printf("nestest (tradutor + comparação): $02=%02X $03=%02X. %s", m.mem[2], m.mem[3], m.ex->descrever().c_str());
+    }
+    return true;
+}
+
+// ======================================================================= 3. teste funcional do 6502
+static void klaus(const std::string& pasta, Motor motor, bool ligar, uint32_t ciclos_comparando) {
+    const auto bin = ler_arquivo(pasta + "/6502_functional_test.bin");
+    if (bin.size() != 0x10000) {
+        std::printf("6502_functional_test.bin ausente — pulado\n");
+        return;
+    }
+    Maquina6502 m(true, false, motor, ligar);
+    std::memcpy(m.mem.data(), bin.data(), 0x10000);
+    m.ctx.pc = 0x400;
+    m.ctx.regs[cpu6502::S] = 0xFF;
+    m.ex->comparar(ciclos_comparando > 0);
+    uint32_t anterior = 0xFFFFFFFF;
+    int parado = 0;
+    uint64_t total = 0;
+    while (true) {
+        if (m.ex->comparando() && total >= ciclos_comparando) m.ex->comparar(false);
+        const uint32_t c0 = m.ctx.ciclos;
+        m.ex->rodar(m.ctx.ciclos + (m.ex->comparando() ? 200 : 20000));
+        total += m.ctx.ciclos - c0;
+        if (m.ex->diferenca()) break;
+        // Armadilha do teste: JMP para si mesmo ou desvio para si mesmo.
+        const uint32_t pc = m.ctx.pc & 0xFFFF;
+        const bool armadilha = (m.mem[pc] == 0x4C && (uint32_t)(m.mem[pc + 1] | (m.mem[pc + 2] << 8)) == pc) ||
+                               ((m.mem[pc] & 0x1F) == 0x10 && m.mem[pc + 1] == 0xFE);
+        parado = armadilha && pc == anterior ? parado + 1 : 0;
+        anterior = pc;
+        if (parado > 1 || total > 200000000ull) break;
+    }
+    CONFERE(!m.ex->diferenca(), "teste funcional com comparação:\n%s", m.ex->relatorio().c_str());
+    CONFERE(m.ctx.pc == 0x3469, "teste funcional (%s, ligação %s) parou em $%04X (sucesso é $3469)", nome_motor(m.ex->motor()),
+            ligar ? "sim" : "não", m.ctx.pc);
+    std::printf("teste funcional do 6502 (%s, ligação %s, comparando %u ciclos): parou em $%04X, %llu ciclos. %s",
+                nome_motor(m.ex->motor()), ligar ? "sim" : "não", ciclos_comparando, m.ctx.pc,
+                (unsigned long long)total, m.ex->descrever().c_str());
+}
+
+// ======================================================================= 4. sabotagem
+// Tradutor que erra de propósito o INX (soma 2): a comparação tem de parar nele.
+class TradutorSabotado final : public Tradutor {
+public:
+    cpu6502::Tradutor bom{false};
+    const char* nome() const override { return "sabotado"; }
+    void instalar_ajudas(Contexto& c) override { bom.instalar_ajudas(c); }
+    bool traduzir(uint32_t pc, const Mapa& mapa, Bloco& b) override {
+        if (!bom.traduzir(pc, mapa, b)) return false;
+        // INX: troca a constante 1 somada a X por 2 (procura LerReg X seguido de soma com k(1)).
+        for (size_t i = 0; i + 2 < b.insts.size(); i++)
+            if (b.insts[i].op == Op::LerReg && b.insts[i].aux == cpu6502::X && b.insts[i + 1].op == Op::Const &&
+                b.insts[i + 1].a == 1 && b.insts[i + 2].op == Op::Soma)
+                b.insts[i + 1].a = 2;
+        return true;
+    }
+};
+
+static void sabotagem() {
+    std::vector<uint8_t> mem(0x10000, 0xEA);
+    // $0200: LDX #0; INX; INX; STX $10; JMP $0200
+    const uint8_t prog[] = {0xA2, 0x00, 0xE8, 0xE8, 0x86, 0x10, 0x4C, 0x00, 0x02};
+    std::memcpy(&mem[0x200], prog, sizeof prog);
+    Mapa mapa;
+    mapa.preparar(16, 8);
+    mapa.ligar(0, 0x10000, mem.data(), true, true);
+    Contexto ctx;
+    ctx.pc = 0x200;
+    cpu6502::Interpretador ref(false);
+    TradutorSabotado t;
+    Executor ex(t, ref, ctx, mapa);
+    ex.comparar(true);
+    for (int i = 0; i < 10 && !ex.diferenca(); i++) ex.rodar(ctx.ciclos + 100);
+    CONFERE(ex.diferenca(), "a comparação não achou o INX sabotado");
+    const bool cita = ex.relatorio().find("escreveu") != std::string::npos ||
+                      ex.relatorio().find("registradores") != std::string::npos;
+    CONFERE(cita, "relatório sem o motivo:\n%s", ex.relatorio().c_str());
+    std::printf("sabotagem: a comparação parou. Primeira linha do motivo: %s\n",
+                ex.relatorio().substr(ex.relatorio().find("Motivo"), 120).c_str());
+}
+
+int main(int argc, char** argv) {
+    const std::string pasta = argc > 1 ? argv[1] : "tests/externos";
+    uint32_t campos = 0;
+    CONFERE(imediato_logico32(0xFF, campos) && imediato_logico32(0xFFFF, campos) && imediato_logico32(0x80000001u, campos) &&
+                !imediato_logico32(0, campos) && !imediato_logico32(0x1234, campos),
+            "imediatos lógicos");
+    ir_aleatoria::testar(3000);
+    if (argc > 2 && std::string(argv[2]) == "so-ir") {  // conferência rápida do gerador (qemu)
+        std::printf(falhas ? "%d falha(s)\n" : "teste_jit (só a IR aleatória): tudo certo\n", falhas);
+        return falhas ? 1 : 0;
+    }
+    sabotagem();
+    const bool tem = nestest(pasta);
+    klaus(pasta, motor_padrao(), true, 3000000);
+    klaus(pasta, motor_padrao(), false, 0);
+    klaus(pasta, Motor::Referencia, false, 0);
+    if (falhas) {
+        std::printf("%d falha(s)\n", falhas);
+        return 1;
+    }
+    std::printf("teste_jit: tudo certo\n");
+    return tem ? 0 : 77;
+}

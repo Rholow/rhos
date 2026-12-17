@@ -76,6 +76,20 @@ add_library(rhemu-core STATIC
   src/core/libretro_core.cpp
   src/core/nucleo_teste.cpp
   src/core/nucleo_snes.cpp
+  src/core/jit/ir.cpp
+  src/core/jit/otimizador.cpp
+  src/core/jit/interp.cpp
+  src/core/jit/gerador_arm64.cpp
+  src/core/jit/memexec.cpp
+  src/core/jit/executor.cpp
+  src/core/cpu6502/tabela.cpp
+  src/core/cpu6502/interpretador.cpp
+  src/core/cpu6502/tradutor.cpp
+  src/core/nes/cartucho.cpp
+  src/core/nes/ppu.cpp
+  src/core/nes/apu.cpp
+  src/core/nes/nes.cpp
+  src/core/nucleo_nes.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
 target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
@@ -132,6 +146,16 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ir rhtradutor)
   add_test(NAME ir COMMAND teste_ir)
 
+  add_executable(teste_jit tests/teste_jit.cpp)
+  target_link_libraries(teste_jit rhemu-core)
+  add_test(NAME jit COMMAND teste_jit ${CMAKE_SOURCE_DIR}/tests/externos)
+  set_tests_properties(jit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
+  add_executable(teste_nes tests/teste_nes.cpp)
+  target_link_libraries(teste_nes rhemu-core)
+  add_test(NAME nes COMMAND teste_nes ${CMAKE_SOURCE_DIR}/tests/externos)
+  set_tests_properties(nes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)
   add_test(NAME 6502 COMMAND teste_6502 ${CMAKE_SOURCE_DIR}/tests/externos/6502_functional_test.bin)
@@ -160,7 +184,8 @@ if(RHEMU_ALVO STREQUAL "pc")
   # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
   add_executable(teste_app tests/teste_app.cpp)
   target_link_libraries(teste_app rhemu-app)
-  add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app)
+  add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app
+           ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)
 
   # Front-end headless de ponta a ponta: núcleo próprio "teste" com hash conhecido, e o núcleo

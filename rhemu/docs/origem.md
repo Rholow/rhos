@@ -50,6 +50,15 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | **Fase S1:** fonte 8×8 dos menus (com acentos) | `third_party/font8x8/` | GitHub `dhepper/font8x8`, commit `8e279d2d864e79128e96188a6b9526cfa3fbfef9` (`font8x8_basic.h`, `font8x8_ext_latin.h`) | **domínio público** (`README`) | — |
 | **Fase S1:** app (lista, jogo, pausa, FPS, log) e front-end do Switch (EGL/GLES2, audren, HID, nxlink) | `src/app/`, `src/switch/main.cpp` | Novos. As ideias vêm do `rhos-ui` (lista, barra lateral) e do `rhos-emu` (ritmo pela tela, reamostragem, contador de FPS: recursos #2, #7–#9, #14, #29), sem código copiado (D-28) | do dono | sem Wayland/ALSA/evdev: libnx |
 
+### Fase S2
+
+| Parte | Arquivos no RH-Emu | De onde veio | Licença | Observação |
+|---|---|---|---|---|
+| IR comum, otimizador, interpretador da IR, gerador ARM64, memória executável (`jitCreate`), executor com ligação de blocos e modo de comparação | `src/core/jit/` | Novos. **Ideias** (nada copiado) do MAME UML (`mamedev/mame`, commit `f129bacd`, `src/devices/cpu/uml.h`, `drcuml.h`, `drcbearm64.cpp`; BSD-3-Clause) e do Dynarmic (`lioncash/dynarmic`, commit `a41c3802`; 0BSD), lidos na página original no GitHub (D-44) | do dono | a `jitCreate` é da libnx (ISC), ligada como biblioteca |
+| Tabela de opcodes, interpretador de referência e tradutor de entrada do 6502/2A03 | `src/core/cpu6502/` | Novos, escritos pela documentação pública do 6502 (o tradutor antigo da Fase 1 em `src/tradutor` e `src/cpu/mos6502` fica, P-10) | do dono | — |
+| Núcleo de NES: cartucho (iNES, mappers 0, 1, 2, 3, 4, 7), PPU por linha, APU, console, `NucleoNes` | `src/core/nes/`, `src/core/nucleo_nes.cpp` | Novos, pela documentação pública do nesdev (o RhOS usava o fceumm pela libretro). Paleta calculada, sem tabela de terceiros (D-55) | do dono | — |
+| ROMs de teste do 6502/NES: `nestest.nes` + `nestest.log` (kevtris), `instr_test-v5` `official_only.nes` e `all_instrs.nes` (blargg) | baixadas por `tests/baixar-externos.sh` para `tests/externos/` (**fora do git**) | GitHub `christopherpow/nes-test-roms`, commit `95d8f621ae55cee0d09b91519a8989ae0e64753b`, sha256 conferido | livres para teste (distribuídas pelos autores para isso); não entram no repositório nem no zip | D-52 |
+
 ## Núcleos de terceiros (não estão no repositório)
 
 | Núcleo | Usado no RhOS | No RH-Emu (Fase 1) | Página original | Licença (conferida) |

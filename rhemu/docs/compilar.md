@@ -52,8 +52,9 @@ tools/compilar.sh switch   # preset "switch": build-switch/rhemu.nro e build-swi
 
 O alvo usa o `Switch.cmake` do próprio devkitPro (D-25). Saem:
 
-- `rhemu.nro`: o app (S1). Vai para `sdmc:/switch/rhemu/rhemu.nro`. Como mandar pelo nxlink e testar os
-  60 FPS: `docs/teste-s1.md`.
+- `rhemu.nro`: o app (SNES desde a S1, NES pelo tradutor desde a S2). Vai para
+  `sdmc:/switch/rhemu/rhemu.nro`. Como mandar pelo nxlink e testar os 60 FPS: `docs/teste-s1.md`; o teste
+  de 10 minutos de NES com o modo de comparação: `docs/teste-s2.md`.
 - `rhemu-headless.nro`: o front-end de testes da Fase 1. Lê os argumentos de
   `sdmc:/switch/rhemu/headless.txt` (um por linha) e roda o núcleo "teste" se o arquivo não existir.
 
@@ -64,8 +65,10 @@ O alvo usa o `Switch.cmake` do próprio devkitPro (D-25). Saem:
 | `teste_ir` | 3.000 blocos aleatórios da IR: interpretador × otimizador (2 níveis) × gerador nativo. Registradores, memória, ordem das escritas e próximo PC têm que bater. |
 | `teste_6502` | Teste funcional público do 6502 (Klaus Dormann, inclui modo decimal) pelo interpretador da IR, pelo gerador nativo, com cache frio + reotimizador e com o cache lido do disco; os ciclos têm que bater entre todos. Também confere que um cache de outra versão do tradutor é descartado. |
 
-O arquivo do teste do 6502 é baixado por `tests/baixar-externos.sh` (sha256 conferido) para
-`tests/externos/`, que fica fora do git. Sem ele, o `teste_6502` é pulado (código 77).
+Os arquivos de teste de terceiros (o teste do 6502 do Klaus Dormann, e, desde a S2, o `nestest` e os
+`instr_test-v5` do NES) são baixados por `tests/baixar-externos.sh` (sha256 conferido) para
+`tests/externos/`, que fica fora do git. Sem eles, o `teste_6502`, o `teste_jit` e o `teste_nes` são
+pulados (código 77), e o caso de NES do `teste_app` também.
 
 | Teste | O que confere |
 |---|---|
@@ -74,4 +77,6 @@ O arquivo do teste do 6502 é baixado por `tests/baixar-externos.sh` (sha256 con
 | `snes` | `teste_snes`: monta um cartucho de SNES próprio (32 KB, LoROM, 2 KB de SRAM com bateria; não há jogos no repositório) e confere o núcleo LakeSnes: quadros 512×480, som a 48 kHz, determinismo, estado salvo e carregado, entrada chegando ao jogo, SRAM e recusa de arquivo que não é de SNES. Grava o cartucho para os testes seguintes. |
 | `app` | `teste_app`: a lógica do `rhemu.nro` com uma plataforma falsa. Confere as pastas (`bios/` e `cache/` vazias), a tela de texto com acentos, o aviso do modo applet, a lista → jogo → pausa → salvar estado → sair, o `.srm` gravado ao sair, o jogo inicial com limite de quadros e o erro com jogo inexistente. |
 | `headless-snes` | `rhemu-headless --nucleo snes` com o cartucho de teste por 10 s e um roteiro de botões: o hash final tem que ser `72c84029ad679531` (igual no x86-64 e no ARM64). |
+| `jit` | `teste_jit` (S2): 3.000 blocos de IR aleatória (otimizada × sem otimizar; no ARM64, gerador × interpretador da IR); o modo de comparação acha um tradutor sabotado; o nestest pelo interpretador de referência contra o `nestest.log` (8.991 linhas) e depois pelo executor com a comparação; o teste do Klaus Dormann pelo executor (com e sem ligação de blocos, e pelo interpretador). Sem as ROMs, é pulado (77). |
+| `nes` | `teste_nes` (S2): `instr_test-v5` `official_only` pelo interpretador, pela IR e pelo tradutor, e `official_only` + `all_instrs` com o modo de comparação ligado (resultado em $6000 = 0); o mesmo hash (imagem, RAM e registradores) entre a IR e o tradutor em 1.854 quadros (D-53); estado salvo e carregado volta ao mesmo hash. Sem as ROMs, é pulado (77). |
 | `headless-libretro` | `rhemu-headless` com o núcleo libretro de teste, `--opcao`, `--entrada`, `--regras` e o medidor; confere a soma do perfil interno imitado (`SPU2 mix`). |

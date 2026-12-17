@@ -1,0 +1,643 @@
+#include "gerador_arm64.hpp"
+
+#include <cstdio>
+#include <unordered_map>
+
+#include "contexto.hpp"
+
+namespace rhemu::jit {
+
+// ------------------------------------------------------------------ imediatos lógicos
+namespace {
+struct TabelaLogica {
+    std::unordered_map<uint32_t, uint32_t> mapa;  // valor -> immr<<6 | imms (N = 0)
+    TabelaLogica() {
+        for (uint32_t imms = 0; imms < 64; imms++)
+            for (uint32_t immr = 0; immr < 32; immr++) {
+                const uint32_t comb = (~imms) & 0x3F;  // N = 0
+                int len = -1;
+                for (int k = 5; k >= 0; k--)
+                    if (comb & (1u << k)) { len = k; break; }
+                if (len < 1) continue;
+                const uint32_t esize = 1u << len, niveis = esize - 1;
+                const uint32_t s = imms & niveis, r = immr & niveis;
+                if (s == niveis) continue;
+                if (esize == 32 && (imms & 0x20)) continue;
+                uint64_t elem = (s + 1 == 64) ? ~0ull : ((1ull << (s + 1)) - 1);
+                // gira para a direita r bits dentro de esize
+                const uint64_t me = esize == 64 ? ~0ull : ((1ull << esize) - 1);
+                elem = ((elem >> r) | (elem << (esize - r))) & me;
+                uint32_t v = 0;
+                for (uint32_t p = 0; p < 32; p += esize) v |= (uint32_t)(elem << p);
+                if (!mapa.count(v)) mapa[v] = (immr << 6) | imms;
+            }
+    }
+};
+const TabelaLogica& tabela_logica() {
+    static const TabelaLogica t;
+    return t;
+}
+}  // namespace
+
+bool imediato_logico32(uint32_t valor, uint32_t& campos) {
+    const auto& m = tabela_logica().mapa;
+    auto it = m.find(valor);
+    if (it == m.end()) return false;
+    campos = it->second;
+    return true;
+}
+
+uint32_t instrucao_b(uintptr_t de, uintptr_t para) {
+    const int64_t d = ((int64_t)para - (int64_t)de) / 4;
+    return 0x14000000u | ((uint32_t)d & 0x3FFFFFF);
+}
+
+namespace {
+
+// ------------------------------------------------------------------ emissor
+class Emissor {
+public:
+    explicit Emissor(std::vector<uint8_t>& c) : c_(c) {}
+    void w(uint32_t x) { for (int i = 0; i < 4; i++) c_.push_back((uint8_t)(x >> (8 * i))); }
+    size_t pos() const { return c_.size() / 4; }
+    uint32_t ler(size_t p) const {
+        uint32_t x = 0;
+        for (int i = 0; i < 4; i++) x |= (uint32_t)c_[p * 4 + i] << (8 * i);
+        return x;
+    }
+    void por(size_t p, uint32_t x) { for (int i = 0; i < 4; i++) c_[p * 4 + i] = (uint8_t)(x >> (8 * i)); }
+    // Corrige o desvio na posição p (b, b.cond, cbz/cbnz) para a posição alvo.
+    void ligar(size_t p, size_t alvo) {
+        const int32_t d = (int32_t)alvo - (int32_t)p;
+        uint32_t x = ler(p);
+        if ((x & 0xFC000000u) == 0x14000000u) x = (x & 0xFC000000u) | ((uint32_t)d & 0x3FFFFFF);
+        else x = (x & 0xFF00001Fu) | (((uint32_t)d & 0x7FFFF) << 5);
+        por(p, x);
+    }
+
+    void ldr_w(int rt, int rn, uint32_t off) { w(0xB9400000u | ((off / 4) << 10) | (rn << 5) | rt); }
+    void str_w(int rt, int rn, uint32_t off) { w(0xB9000000u | ((off / 4) << 10) | (rn << 5) | rt); }
+    void ldr_x(int rt, int rn, uint32_t off) { w(0xF9400000u | ((off / 8) << 10) | (rn << 5) | rt); }
+    void mov_imm(int rd, uint32_t v) {
+        if (v <= 0xFFFF) w(0x52800000u | (v << 5) | rd);
+        else if ((v & 0xFFFF0000u) == 0xFFFF0000u) w(0x12800000u | ((~v & 0xFFFF) << 5) | rd);
+        else if ((v & 0xFFFF) == 0) w(0x52A00000u | ((v >> 16) << 5) | rd);
+        else {
+            w(0x52800000u | ((v & 0xFFFF) << 5) | rd);
+            w(0x72A00000u | ((v >> 16) << 5) | rd);
+        }
+    }
+    void mov(int rd, int rm) { if (rd != rm) w(0x2A0003E0u | (rm << 16) | rd); }
+    void rrr(uint32_t base, int rd, int rn, int rm) { w(base | (rm << 16) | (rn << 5) | rd); }
+    void add_imm(int rd, int rn, uint32_t imm) {  // imm < 2^24
+        if (imm & 0xFFF || imm == 0) w(0x11000000u | ((imm & 0xFFF) << 10) | (rn << 5) | rd), rn = rd;
+        if (imm >> 12) w(0x11400000u | (((imm >> 12) & 0xFFF) << 10) | (rn << 5) | rd);
+    }
+    void sub_imm(int rd, int rn, uint32_t imm) {
+        if (imm & 0xFFF || imm == 0) w(0x51000000u | ((imm & 0xFFF) << 10) | (rn << 5) | rd), rn = rd;
+        if (imm >> 12) w(0x51400000u | (((imm >> 12) & 0xFFF) << 10) | (rn << 5) | rd);
+    }
+    void cmp_imm(int rn, uint32_t imm) { w(0x7100001Fu | (imm << 10) | (rn << 5)); }
+    void cmp(int rn, int rm) { w(0x6B00001Fu | (rm << 16) | (rn << 5)); }
+    void cset(int rd, int cond) { w(0x1A9F07E0u | ((uint32_t)(cond ^ 1) << 12) | rd); }
+    void ubfm(int rd, int rn, uint32_t immr, uint32_t imms) { w(0x53000000u | (immr << 16) | (imms << 10) | (rn << 5) | rd); }
+    void sbfm(int rd, int rn, uint32_t immr, uint32_t imms) { w(0x13000000u | (immr << 16) | (imms << 10) | (rn << 5) | rd); }
+    void ubfx(int rd, int rn, uint32_t lsb, uint32_t larg) { ubfm(rd, rn, lsb, lsb + larg - 1); }
+    void logico_imm(uint32_t base, int rd, int rn, uint32_t campos) { w(base | (campos << 10) | (rn << 5) | rd); }
+    void blr(int rn) { w(0xD63F0000u | (rn << 5)); }
+    void br(int rn) { w(0xD61F0000u | (rn << 5)); }
+
+private:
+    std::vector<uint8_t>& c_;
+};
+
+enum Cond { EQ = 0, NE = 1, CS = 2, CC = 3, MI = 4, PL = 5, VS = 6, VC = 7, GE = 10, LT = 11 };
+
+constexpr int kRegsCalleeSalvos[] = {23, 24, 25, 26, 27, 28};
+constexpr int kRegsChamadorSalva[] = {9, 10, 11, 12, 13, 14, 15};
+constexpr int kRascunhoDestino = 7;
+
+enum class Loc : uint8_t { Nenhum, Reg, Pilha, Constante };
+struct Val {
+    Loc loc = Loc::Nenhum;
+    int reg = -1;
+    uint32_t k = 0;
+};
+
+struct Salvo {
+    int reg;
+    uint32_t valor;
+};
+
+struct Lento {  // caminho lento de Ler/Esc de 8 bits, gerado depois do corpo
+    bool escrita;
+    size_t pos_cbz, pos_volta;
+    std::vector<Salvo> salvos;
+    Val destino;
+    uint32_t indice;  // valor do destino (para a pilha)
+    int reg_valor;    // escrita: registrador com o valor
+    uint32_t pend;
+};
+
+struct SaidaFora {  // SaiSeK: o desvio tomado fica fora do caminho principal
+    size_t pos_cbnz;
+    uint32_t alvo;
+    uint32_t pend;
+};
+
+class Gerador {
+public:
+    Gerador(const Bloco& b, const ConfigGerador& cfg, CodigoGerado& s)
+        : b_(b), cfg_(cfg), s_(s), e_(s.codigo) {}
+
+    bool gerar(std::string* erro);
+
+private:
+    const Bloco& b_;
+    const ConfigGerador& cfg_;
+    CodigoGerado& s_;
+    Emissor e_;
+    std::vector<Val> val_;
+    std::vector<int32_t> ultimo_uso_;
+    std::vector<uint32_t> prox_chamada_;
+    std::vector<std::vector<uint32_t>> morre_em_;
+    int ocupante_[32];
+    uint32_t pend_ = 0;
+    std::vector<Lento> lentos_;
+    std::vector<SaidaFora> foras_;
+
+    uint32_t slot(uint32_t v) const { return 4 * v; }
+    bool chamador_salva(int r) const { return r >= 9 && r <= 15; }
+
+    int operando(uint32_t v, int rascunho) {
+        const Val& x = val_[v];
+        switch (x.loc) {
+            case Loc::Reg: return x.reg;
+            case Loc::Constante:
+                if (x.k == 0) return 31;  // wzr (só vale como registrador de origem)
+                e_.mov_imm(rascunho, x.k);
+                return rascunho;
+            case Loc::Pilha: e_.ldr_w(rascunho, 31, slot(v)); return rascunho;
+            default: return rascunho;
+        }
+    }
+    // Operando que precisa ser registrador de verdade (não wzr: ex. base de lsr/ubfm aceita wzr? sim;
+    // mas em instruções com Rn=31 = sp, como add imediato, não).
+    int operando_rn(uint32_t v, int rascunho) {
+        int r = operando(v, rascunho);
+        if (r == 31) {
+            e_.mov_imm(rascunho, 0);
+            return rascunho;
+        }
+        return r;
+    }
+    int destino(uint32_t i) { return val_[i].loc == Loc::Reg ? val_[i].reg : kRascunhoDestino; }
+    void guardar(uint32_t i, int r) {
+        if (val_[i].loc == Loc::Pilha) e_.str_w(r, 31, slot(i));
+        else if (val_[i].loc == Loc::Reg && val_[i].reg != r) e_.mov(val_[i].reg, r);
+    }
+    void alocar(uint32_t i) {
+        if (ultimo_uso_[i] < 0) { val_[i].loc = Loc::Nenhum; return; }
+        const bool cruza = prox_chamada_[i] < (uint32_t)ultimo_uso_[i];
+        auto tenta = [&](const int* lista, size_t n) {
+            for (size_t k = 0; k < n; k++)
+                if (ocupante_[lista[k]] < 0) {
+                    ocupante_[lista[k]] = (int)i;
+                    val_[i].loc = Loc::Reg;
+                    val_[i].reg = lista[k];
+                    return true;
+                }
+            return false;
+        };
+        const size_t nc = sizeof kRegsCalleeSalvos / sizeof(int), nk = sizeof kRegsChamadorSalva / sizeof(int);
+        if (cruza ? (tenta(kRegsCalleeSalvos, nc) || tenta(kRegsChamadorSalva, nk))
+                  : (tenta(kRegsChamadorSalva, nk) || tenta(kRegsCalleeSalvos, nc)))
+            return;
+        val_[i].loc = Loc::Pilha;
+    }
+    std::vector<Salvo> vivos_chamador(uint32_t exceto) {
+        std::vector<Salvo> v;
+        for (int r : kRegsChamadorSalva)
+            if (ocupante_[r] >= 0 && (uint32_t)ocupante_[r] != exceto) v.push_back({r, (uint32_t)ocupante_[r]});
+        return v;
+    }
+    void salvar(const std::vector<Salvo>& s) { for (auto& x : s) e_.str_w(x.reg, 31, slot(x.valor)); }
+    void restaurar(const std::vector<Salvo>& s) { for (auto& x : s) e_.ldr_w(x.reg, 31, slot(x.valor)); }
+    void gravar_ciclos(uint32_t pend) {
+        if (pend) {
+            e_.add_imm(16, 21, pend);
+            e_.str_w(16, 19, kOffCiclos);
+        } else {
+            e_.str_w(21, 19, kOffCiclos);
+        }
+    }
+    void reler_ciclos(uint32_t pend) {
+        e_.ldr_w(21, 19, kOffCiclos);
+        if (pend) e_.sub_imm(21, 21, pend);
+    }
+    void flush_ciclos() {
+        if (pend_) e_.add_imm(21, 21, pend_);
+        pend_ = 0;
+    }
+    void ponto_de_ligacao(uint32_t alvo) {
+        e_.ldr_w(16, 19, kOffLimite);
+        e_.cmp(21, 16);
+        e_.w(0x54000000u | (2u << 5) | PL);  // b.pl +2 (pula o site)
+        s_.sites.push_back({alvo, (uint32_t)(e_.pos() * 4)});
+        e_.w(0x14000001u);  // b +1 (o executor remenda para o bloco de destino)
+        e_.mov_imm(0, alvo);
+        e_.ldr_x(16, 19, kOffSaida);
+        e_.br(16);
+    }
+    void endereco_mascarado(uint32_t v) {  // w1 = v & mascara_end
+        const Val& x = val_[v];
+        if (x.loc == Loc::Constante) {
+            e_.mov_imm(1, x.k & cfg_.mascara_end);
+            return;
+        }
+        const int r = operando(v, 1);
+        uint32_t campos;
+        if (cfg_.mascara_end == 0xFFFFFFFFu) e_.mov(1, r);
+        else if (imediato_logico32(cfg_.mascara_end, campos)) e_.logico_imm(0x12000000u, 1, r, campos);
+        else {
+            e_.mov_imm(16, cfg_.mascara_end);
+            e_.rrr(0x0A000000u, 1, r, 16);
+        }
+    }
+    void chamada(uint32_t off_fn, uint32_t i, int nargs, uint32_t a, uint32_t b, uint32_t c_imm, bool tem_c);
+    bool alu(uint32_t i, const Inst& in);
+};
+
+void Gerador::chamada(uint32_t off_fn, uint32_t i, int nargs, uint32_t a, uint32_t b, uint32_t c_imm, bool tem_c) {
+    // x0 = ctx; w1 = a (valor); w2 = b (valor) se nargs >= 2; w3 = c_imm (ou w2 = c_imm se nargs == 1).
+    const auto salvos = vivos_chamador(i);
+    if (nargs >= 1) { int r = operando(a, 1); e_.mov(1, r == 31 ? 31 : r); if (r == 31) e_.mov_imm(1, 0); }
+    if (nargs >= 2) { int r = operando(b, 2); if (r == 31) e_.mov_imm(2, 0); else e_.mov(2, r); }
+    if (tem_c) e_.mov_imm(nargs >= 2 ? 3 : 2, c_imm);
+    const Op op = b_.insts[i].op;
+    if ((op == Op::Ler || op == Op::Esc) && cfg_.mascara_end != 0xFFFFFFFFu) {  // o endereço, como no interpretador
+        uint32_t campos = 0;
+        if (imediato_logico32(cfg_.mascara_end, campos)) {
+            e_.logico_imm(0x12000000u, 1, 1, campos);
+        } else {
+            e_.mov_imm(16, cfg_.mascara_end);
+            e_.rrr(0x0A000000u, 1, 1, 16);  // and w1, w1, w16
+        }
+    }
+    if (b_.insts[i].op == Op::Esc && b_.insts[i].larg < 32) {  // o valor vai na largura da escrita
+        uint32_t campos = 0;
+        imediato_logico32((1u << b_.insts[i].larg) - 1, campos);
+        e_.logico_imm(0x12000000u, 2, 2, campos);
+    }
+    salvar(salvos);
+    gravar_ciclos(pend_);
+    e_.w(0xAA1303E0u);  // mov x0, x19
+    e_.ldr_x(16, 19, off_fn);
+    e_.blr(16);
+    reler_ciclos(pend_);
+    if (val_[i].loc != Loc::Nenhum && info(b_.insts[i].op).tipo == Tipo::I32) guardar(i, 0);
+    restaurar(salvos);
+}
+
+bool Gerador::alu(uint32_t i, const Inst& in) {
+    const int d = destino(i);
+    auto kdo = [&](uint32_t v, uint32_t& k) {
+        if (val_[v].loc != Loc::Constante) return false;
+        k = val_[v].k;
+        return true;
+    };
+    uint32_t k = 0, campos = 0;
+    switch (in.op) {
+        case Op::Soma: case Op::Sub: {
+            uint32_t a = in.a, b = in.b;
+            if (in.op == Op::Soma && val_[a].loc == Loc::Constante) std::swap(a, b);
+            if (kdo(b, k)) {
+                const int ra = operando_rn(a, 2);
+                const bool soma = in.op == Op::Soma;
+                if (k < 4096) { soma ? e_.add_imm(d, ra, k) : e_.sub_imm(d, ra, k); break; }
+                if ((uint32_t)-k < 4096) { soma ? e_.sub_imm(d, ra, (uint32_t)-k) : e_.add_imm(d, ra, (uint32_t)-k); break; }
+            }
+            const int ra = operando(a, 2), rb = operando(b, 3);
+            e_.rrr(in.op == Op::Soma ? 0x0B000000u : 0x4B000000u, d, ra, rb);
+            break;
+        }
+        case Op::E: case Op::Ou: case Op::Xou: {
+            uint32_t a = in.a, b = in.b;
+            if (val_[a].loc == Loc::Constante) std::swap(a, b);
+            const uint32_t base_imm = in.op == Op::E ? 0x12000000u : in.op == Op::Ou ? 0x32000000u : 0x52000000u;
+            const uint32_t base_reg = in.op == Op::E ? 0x0A000000u : in.op == Op::Ou ? 0x2A000000u : 0x4A000000u;
+            if (kdo(b, k) && imediato_logico32(k, campos)) {
+                e_.logico_imm(base_imm, d, operando(a, 2), campos);
+                break;
+            }
+            e_.rrr(base_reg, d, operando(a, 2), operando(b, 3));
+            break;
+        }
+        case Op::Shl: case Op::Shr: case Op::Sar: {
+            if (kdo(in.b, k)) {
+                const uint32_t s = k & 31;
+                const int ra = operando(in.a, 2);
+                if (s == 0) e_.mov(d, ra);
+                else if (in.op == Op::Shl) e_.ubfm(d, ra, (32 - s) & 31, 31 - s);
+                else if (in.op == Op::Shr) e_.ubfm(d, ra, s, 31);
+                else e_.sbfm(d, ra, s, 31);
+                break;
+            }
+            const uint32_t base = in.op == Op::Shl ? 0x1AC02000u : in.op == Op::Shr ? 0x1AC02400u : 0x1AC02800u;
+            e_.rrr(base, d, operando(in.a, 2), operando(in.b, 3));
+            break;
+        }
+        case Op::Mul: e_.w(0x1B007C00u | (operando(in.b, 3) << 16) | (operando(in.a, 2) << 5) | d); break;
+        case Op::Nao: e_.w(0x2A2003E0u | (operando(in.a, 2) << 16) | d); break;
+        case Op::Igual: case Op::Dif: case Op::MenorU: case Op::MenorS: {
+            const int ra = operando_rn(in.a, 2);
+            if (kdo(in.b, k) && k < 4096) e_.cmp_imm(ra, k);
+            else e_.cmp(ra, operando(in.b, 3));
+            const int c = in.op == Op::Igual ? EQ : in.op == Op::Dif ? NE : in.op == Op::MenorU ? CC : LT;
+            e_.cset(d, c);
+            break;
+        }
+        case Op::Sel: {
+            const int rc = operando_rn(in.a, 2);
+            const int rb = operando(in.b, 3), rcc = operando(in.c, 4);
+            e_.cmp_imm(rc, 0);
+            e_.w(0x1A800000u | (rcc << 16) | (NE << 12) | (rb << 5) | d);  // csel d, b, c, ne
+            break;
+        }
+        case Op::Ext8s: e_.sbfm(d, operando(in.a, 2), 0, 7); break;
+        case Op::Ext16s: e_.sbfm(d, operando(in.a, 2), 0, 15); break;
+        case Op::SomaF: case Op::SubF: {
+            const int ra = operando(in.a, 2), rb = operando(in.b, 3), rc = operando(in.c, 4);
+            const uint32_t base = in.op == Op::SomaF ? 0x0B000000u : 0x4B000000u;
+            e_.rrr(base, 5, ra, rb);
+            if (in.larg == 32) { e_.rrr(base, d, 5, rc); break; }
+            e_.rrr(base, 5, 5, rc);
+            imediato_logico32((1u << in.larg) - 1, campos);
+            e_.logico_imm(0x12000000u, d, 5, campos);
+            break;
+        }
+        case Op::CarryDe: case Op::OverflowDe: {
+            const Inst& mae = b_.insts[in.a];
+            const int ra = operando(mae.a, 2), rb = operando(mae.b, 3), rc = operando(mae.c, 4);
+            const bool soma = mae.op == Op::SomaF;
+            if (mae.larg == 32) {
+                if (soma) {
+                    e_.cmp_imm(rc == 31 ? (e_.mov_imm(4, 0), 4) : rc, 1);  // C = carry de entrada
+                    e_.rrr(0x3A000000u, 5, ra, rb);                    // adcs w5, a, b
+                } else {
+                    e_.logico_imm(0x52000000u, 6, rc == 31 ? (e_.mov_imm(4, 0), 4) : rc, 0);  // eor w6, c, #1
+                    e_.cmp_imm(6, 1);                                  // C = !empréstimo de entrada
+                    e_.rrr(0x7A000000u, 5, ra, rb);                    // sbcs w5, a, b
+                }
+                e_.cset(d, in.op == Op::CarryDe ? CS : VS);
+                break;
+            }
+            if (in.op == Op::CarryDe) {
+                const uint32_t base = soma ? 0x0B000000u : 0x4B000000u;
+                e_.rrr(base, 5, ra, rb);
+                e_.rrr(base, 5, 5, rc);
+                if (soma) e_.ubfx(d, 5, mae.larg, 1);
+                else {
+                    e_.ubfm(5, 5, 31, 31);                     // lsr w5, w5, #31
+                    e_.logico_imm(0x52000000u, d, 5, 0);       // eor d, w5, #1
+                }
+            } else {
+                const int rr = operando(in.a, 6);
+                if (soma) {
+                    e_.rrr(0x4A000000u, 5, ra, rr);
+                    e_.rrr(0x4A000000u, 6, rb, rr);
+                } else {
+                    e_.rrr(0x4A000000u, 5, ra, rb);
+                    e_.rrr(0x4A000000u, 6, ra, rr);
+                }
+                e_.rrr(0x0A000000u, 5, 5, 6);
+                e_.ubfx(d, 5, mae.larg - 1, 1);
+            }
+            break;
+        }
+        default: return false;
+    }
+    guardar(i, d);
+    return true;
+}
+
+bool Gerador::gerar(std::string* erro) {
+    const uint32_t n = (uint32_t)b_.insts.size();
+    if (n == 0 || n > kMaxValoresArm64) {
+        if (erro) *erro = "bloco vazio ou grande demais";
+        return false;
+    }
+    s_.codigo.clear();
+    s_.sites.clear();
+    val_.assign(n, Val{});
+    ultimo_uso_.assign(n, -1);
+    morre_em_.assign(n, {});
+    for (int& o : ocupante_) o = -1;
+
+    // Último uso de cada valor (a pseudo-operação usa também os operandos da mãe).
+    for (uint32_t i = 0; i < n; i++) {
+        const Inst& in = b_.insts[i];
+        const InfoOp& f = info(in.op);
+        const uint32_t ops[3] = {in.a, in.b, in.c};
+        for (int k = 0; k < f.operandos; k++) ultimo_uso_[ops[k]] = (int32_t)i;
+        if (f.pseudo) {
+            const Inst& mae = b_.insts[in.a];
+            const uint32_t mo[3] = {mae.a, mae.b, mae.c};
+            for (int k = 0; k < info(mae.op).operandos; k++) ultimo_uso_[mo[k]] = (int32_t)i;
+        }
+    }
+    for (uint32_t v = 0; v < n; v++)
+        if (ultimo_uso_[v] >= 0) morre_em_[ultimo_uso_[v]].push_back(v);
+    prox_chamada_.assign(n, n);
+    for (uint32_t i = n, prox = n; i-- > 0;) {
+        prox_chamada_[i] = prox;
+        if (info(b_.insts[i].op).chama) prox = i;
+    }
+
+    for (uint32_t i = 0; i < n; i++) {
+        const Inst& in = b_.insts[i];
+        const InfoOp& f = info(in.op);
+        // Libera os valores que morrem aqui e aloca o destino (pode reaproveitar o registrador).
+        for (uint32_t v : morre_em_[i])
+            if (val_[v].loc == Loc::Reg && ocupante_[val_[v].reg] == (int)v) ocupante_[val_[v].reg] = -1;
+        if (in.op == Op::Const) {
+            val_[i].loc = Loc::Constante;
+            val_[i].k = in.a;
+            continue;
+        }
+        if (f.tipo == Tipo::I32) alocar(i);
+
+        switch (in.op) {
+            case Op::Nop: break;
+            case Op::LerReg: {
+                const int d = destino(i);
+                if (val_[i].loc != Loc::Nenhum) {
+                    e_.ldr_w(d, 19, 4u * in.aux);
+                    guardar(i, d);
+                }
+                break;
+            }
+            case Op::EscReg: e_.str_w(operando(in.a, 2), 19, 4u * in.aux); break;
+            case Op::Ciclos: pend_ += in.a; break;
+            case Op::CiclosV: {
+                const Val& x = val_[in.a];
+                if (x.loc == Loc::Constante) pend_ += x.k;
+                else e_.rrr(0x0B000000u, 21, 21, operando(in.a, 2));
+                break;
+            }
+            case Op::Ler: case Op::Esc: {
+                const bool esc = in.op == Op::Esc;
+                if (in.larg != 8) {
+                    if (esc) chamada(kOffEscLento, i, 2, in.a, in.b, in.larg, true);
+                    else chamada(kOffLerLento, i, 1, in.a, 0, in.larg, true);
+                    break;
+                }
+                endereco_mascarado(in.a);
+                int rv = 31;
+                if (esc) rv = operando(in.b, 3);
+                e_.ubfm(16, 1, cfg_.bits_pagina, 31);                                // lsr w16, w1, #bits
+                e_.w(0xF8607800u | (16u << 16) | ((esc ? 22u : 20u) << 5) | 16u);   // ldr x16, [tab, x16, lsl #3]
+                Lento l;
+                l.escrita = esc;
+                l.pos_cbz = e_.pos();
+                e_.w(0xB4000000u | 16u);  // cbz x16, lento
+                uint32_t campos = 0;
+                imediato_logico32((1u << cfg_.bits_pagina) - 1, campos);
+                e_.logico_imm(0x12000000u, 17, 1, campos);                           // and w17, w1, #pagina-1
+                const int d = esc ? 0 : destino(i);
+                if (esc) e_.w(0x38206800u | (17u << 16) | (16u << 5) | (uint32_t)rv);  // strb
+                else {
+                    e_.w(0x38606800u | (17u << 16) | (16u << 5) | (uint32_t)d);        // ldrb
+                    if (val_[i].loc == Loc::Pilha) e_.str_w(d, 31, slot(i));
+                }
+                l.pos_volta = e_.pos();
+                l.salvos = vivos_chamador(i);
+                l.destino = val_[i];
+                l.indice = i;
+                l.reg_valor = rv;
+                l.pend = pend_;
+                lentos_.push_back(std::move(l));
+                break;
+            }
+            case Op::Ajuda: chamada(kOffAjudas + 8u * in.aux, i, 2, in.a, in.b, 0, false); break;
+            case Op::SaiSeK: {
+                const int rc = operando_rn(in.a, 2);
+                foras_.push_back({e_.pos(), in.b, pend_});
+                e_.w(0x35000000u | (uint32_t)rc);  // cbnz wc, fora
+                break;
+            }
+            case Op::SaiK:
+                flush_ciclos();
+                ponto_de_ligacao(in.a);
+                break;
+            case Op::Sai: {
+                flush_ciclos();
+                const int r = operando(in.a, 2);
+                if (r == 31) e_.mov_imm(0, 0); else e_.mov(0, r);
+                e_.ldr_w(16, 19, kOffLimite);
+                e_.cmp(21, 16);
+                const size_t p_pl = e_.pos();
+                e_.w(0x54000000u | PL);
+                size_t p_cbz = 0;
+                if (cfg_.despacho_rapido) {
+                    e_.ldr_x(16, 19, kOffDespacho);
+                    uint32_t campos = 0;
+                    if (imediato_logico32(cfg_.mascara_end, campos)) e_.logico_imm(0x12000000u, 17, 0, campos);
+                    else e_.mov(17, 0);
+                    e_.w(0xF8607800u | (17u << 16) | (16u << 5) | 16u);  // ldr x16, [x16, x17, lsl #3]
+                    p_cbz = e_.pos();
+                    e_.w(0xB4000000u | 16u);  // cbz x16, saida
+                    e_.br(16);
+                }
+                const size_t saida = e_.pos();
+                e_.ligar(p_pl, saida);
+                if (cfg_.despacho_rapido) e_.ligar(p_cbz, saida);
+                e_.ldr_x(16, 19, kOffSaida);
+                e_.br(16);
+                break;
+            }
+            default:
+                if (!alu(i, in)) {
+                    if (erro) {
+                        char t[96];
+                        std::snprintf(t, sizeof t, "operação sem gerador: %s", info(in.op).nome);
+                        *erro = t;
+                    }
+                    return false;
+                }
+                break;
+        }
+    }
+
+    // Caminhos fora da linha principal.
+    for (const SaidaFora& f : foras_) {
+        e_.ligar(f.pos_cbnz, e_.pos());
+        if (f.pend) e_.add_imm(21, 21, f.pend);
+        ponto_de_ligacao(f.alvo);
+    }
+    for (const Lento& l : lentos_) {
+        e_.ligar(l.pos_cbz, e_.pos());
+        salvar(l.salvos);
+        gravar_ciclos(l.pend);
+        if (l.escrita) {
+            if (l.reg_valor == 31) e_.mov_imm(2, 0);
+            else e_.logico_imm(0x12000000u, 2, l.reg_valor, 7);  // and w2, valor, #0xFF
+            e_.mov_imm(3, 8);
+        } else {
+            e_.mov_imm(2, 8);
+        }
+        e_.w(0xAA1303E0u);  // mov x0, x19   (w1 = endereço)
+        e_.ldr_x(16, 19, l.escrita ? kOffEscLento : kOffLerLento);
+        e_.blr(16);
+        reler_ciclos(l.pend);
+        if (!l.escrita) {
+            if (l.destino.loc == Loc::Reg) e_.mov(l.destino.reg, 0);
+            else if (l.destino.loc == Loc::Pilha) e_.str_w(0, 31, slot(l.indice));
+        }
+        restaurar(l.salvos);
+        const size_t p = e_.pos();
+        e_.w(0x14000000u);
+        e_.ligar(p, l.pos_volta);
+    }
+    return true;
+}
+
+}  // namespace
+
+bool gerar_arm64(const Bloco& b, const ConfigGerador& cfg, CodigoGerado& saida, std::string* erro) {
+    Gerador g(b, cfg, saida);
+    return g.gerar(erro);
+}
+
+void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida) {
+    codigo.clear();
+    Emissor e(codigo);
+    auto stp = [&](int a, int b, int imm) { e.w(0xA9000000u | ((uint32_t)(imm / 8) << 15) | (b << 10) | (31u << 5) | a); };
+    auto ldp = [&](int a, int b, int imm) { e.w(0xA9400000u | ((uint32_t)(imm / 8) << 15) | (b << 10) | (31u << 5) | a); };
+    e.w(0xA9800000u | (((uint32_t)(-96 / 8) & 0x7F) << 15) | (30u << 10) | (31u << 5) | 29u);  // stp x29, x30, [sp, #-96]!
+    stp(19, 20, 16);
+    stp(21, 22, 32);
+    stp(23, 24, 48);
+    stp(25, 26, 64);
+    stp(27, 28, 80);
+    e.w(0x910003FDu);  // mov x29, sp
+    e.w(0xD14013FFu);  // sub sp, sp, #16384
+    e.w(0xAA0003F3u);  // mov x19, x0
+    e.ldr_x(20, 19, kOffLerPag);
+    e.ldr_x(22, 19, kOffEscPag);
+    e.ldr_w(21, 19, kOffCiclos);
+    e.br(1);
+    off_saida = (uint32_t)(e.pos() * 4);
+    e.str_w(21, 19, kOffCiclos);
+    e.str_w(0, 19, kOffPc);
+    e.w(0x910003BFu);  // mov sp, x29
+    ldp(27, 28, 80);
+    ldp(25, 26, 64);
+    ldp(23, 24, 48);
+    ldp(21, 22, 32);
+    ldp(19, 20, 16);
+    e.w(0xA8C00000u | (12u << 15) | (30u << 10) | (31u << 5) | 29u);  // ldp x29, x30, [sp], #96
+    e.w(0xD65F03C0u);  // ret
+}
+
+}  // namespace rhemu::jit
