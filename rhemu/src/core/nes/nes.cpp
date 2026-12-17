@@ -272,7 +272,7 @@ bool Console::salvar_estado(std::vector<uint8_t>& d) {
     Serial s(d);
     uint32_t m = kMagica;
     s.campo(m);
-    s.bytes(ctx_.regs, sizeof ctx_.regs);
+    s.bytes(ctx_.regs, 32 * sizeof(uint32_t));  // o 2A03 usa menos de 32 (formato de antes da S4)
     s.campo(ctx_.pc);
     s.campo(ctx_.ciclos);
     s.campo(base_);
@@ -296,7 +296,7 @@ bool Console::carregar_estado(const uint8_t* d, size_t n) {
     uint32_t m = 0;
     s.campo(m);
     if (!s.ok() || m != kMagica) return false;
-    s.bytes(ctx_.regs, sizeof ctx_.regs);
+    s.bytes(ctx_.regs, 32 * sizeof(uint32_t));  // o 2A03 usa menos de 32 (formato de antes da S4)
     s.campo(ctx_.pc);
     s.campo(ctx_.ciclos);
     s.campo(base_);

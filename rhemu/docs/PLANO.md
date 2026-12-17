@@ -238,3 +238,13 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   Otimizar, e a ROM de estresse sem e com pré-conversão: no ARM64 pelo qemu, **57 → 0** quadros acima de
   33 ms em 1 minuto de jogo. O teste no Switch é a seção "Pré-converter e Otimizar (S3b)" do
   `teste-final.md` (passo 7 de 4a e seção 4c).
+- **17/12/2026** — **Fase S4** (em andamento; primeira parte): IR comum ampliada para todos os consoles (D-71:
+  64 registradores, 32 ajudas, `MulAlto`, `Ror`, leitura/escrita de 16/32 bits direto com ordem de bytes,
+  PC de até 32 bits com tabela de dois níveis) e três tradutores de entrada novos, todos com o modo de
+  comparação no CI: **MIPS R3000A + GTE** (PS1, D-71; SingleStepTests r3000 sem diferença e programas
+  aleatórios), **ARM7TDMI** (GBA, D-72, sem o Dynarmic; `arm.gba` e `thumb.gba` do jsmolka passam e 300
+  programas aleatórios sem diferença) e **65C816** (SNES, D-73; referência = CPU do LakeSnes; SingleStepTests
+  65816 sem diferença tradutor × referência). O modo de comparação passou a guardar só as páginas do mapa
+  que mudam (o teste do R3000 caiu de 45 s para 7 s). **Próximo passo:** trocar a CPU do LakeSnes pelo
+  tradutor no núcleo de SNES; 68000 e Z80 (Mega Drive), SM83 (GB/GBC), Z80 (SMS/GG); núcleos com os chips
+  reaproveitados; biblioteca com extensões e pastas; seção "Consoles 2D e PS1 (S4)" do `teste-final.md`.

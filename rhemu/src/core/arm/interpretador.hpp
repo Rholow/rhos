@@ -1,0 +1,21 @@
+// RH-Emu — interpretador de referência do ARM7TDMI (modo de comparação e reserva), S4.
+#pragma once
+#include <string>
+
+#include "../jit/referencia.hpp"
+#include "arm7.hpp"
+
+namespace rhemu::arm {
+
+class Interpretador final : public jit::Referencia {
+public:
+    void passo(jit::Contexto& ctx, jit::Barramento& b) override;
+    bool iguais(const jit::Contexto& a, const jit::Contexto& b) const override;
+    std::string registradores(const jit::Contexto& c) const override;
+    std::string desmontar(uint32_t pc, jit::Barramento& b) const override;
+};
+
+std::string desmontar_arm(uint32_t inst, uint32_t pc);
+std::string desmontar_thumb(uint32_t inst, uint32_t pc);
+
+}  // namespace rhemu::arm

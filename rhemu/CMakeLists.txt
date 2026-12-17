@@ -96,6 +96,16 @@ add_library(rhemu-core STATIC
   src/core/nes/apu.cpp
   src/core/nes/nes.cpp
   src/core/nucleo_nes.cpp
+  src/core/mips/r3000.cpp
+  src/core/arm/arm7.cpp
+  src/core/arm/interpretador.cpp
+  src/core/arm/tradutor.cpp
+  src/core/w65816/w65816.cpp
+  src/core/w65816/interpretador.cpp
+  src/core/w65816/tradutor.cpp
+  src/core/mips/gte.cpp
+  src/core/mips/interpretador.cpp
+  src/core/mips/tradutor.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
 target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
@@ -188,6 +198,39 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME preconverter COMMAND teste_preconverter ${CMAKE_SOURCE_DIR}/tests/externos
            ${CMAKE_BINARY_DIR}/tmp-preconverter ${RHEMU_PRE_ARGS})
   set_tests_properties(preconverter PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
+  # S4: tradutor do MIPS R3000A (SingleStepTests/r3000 e um programa aleatório, com o modo de comparação).
+  add_executable(teste_r3000 tests/teste_r3000.cpp)
+  target_link_libraries(teste_r3000 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_R3000_ARGS 400 10)
+  else()
+    set(RHEMU_R3000_ARGS 1000 20)
+  endif()
+  add_test(NAME r3000 COMMAND teste_r3000 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_R3000_ARGS})
+  set_tests_properties(r3000 PROPERTIES TIMEOUT 1500)
+
+  # S4: tradutor do ARM7TDMI (jsmolka/gba-tests e programas aleatórios ARM/Thumb, com o modo de comparação).
+  add_executable(teste_arm7 tests/teste_arm7.cpp)
+  target_link_libraries(teste_arm7 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_ARM7_ARGS 60)
+  else()
+    set(RHEMU_ARM7_ARGS 300)
+  endif()
+  add_test(NAME arm7 COMMAND teste_arm7 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_ARM7_ARGS})
+  set_tests_properties(arm7 PROPERTIES TIMEOUT 1500)
+
+  # S4: tradutor do 65C816 (SingleStepTests/65816 com o modo de comparação; referência = CPU do LakeSnes).
+  add_executable(teste_65816 tests/teste_65816.cpp)
+  target_link_libraries(teste_65816 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_65816_ARGS 8)
+  else()
+    set(RHEMU_65816_ARGS 1000)
+  endif()
+  add_test(NAME 65816 COMMAND teste_65816 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_65816_ARGS})
+  set_tests_properties(65816 PROPERTIES TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

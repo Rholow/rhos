@@ -11,6 +11,23 @@ baixar() {  # url arquivo sha256
     echo "$sha  $arq.tmp" | sha256sum -c --status || { echo "sha256 diferente: $arq" >&2; rm -f "$arq.tmp"; exit 1; }
     mv "$arq.tmp" "$arq"
 }
+# S4: o começo de cada arquivo de uma pasta do SingleStepTests (os arquivos inteiros têm gigabytes): baixa os
+# primeiros N bytes de cada um (em paralelo) e confere um sha256 só, de todos juntos em ordem de nome.
+baixar_comecos() {  # url_base pasta bytes sha256_total arquivo...
+    local base=$1 dir=externos/$2 n=$3 sha=$4
+    shift 4
+    mkdir -p "$dir"
+    local soma
+    soma=$( (cd "$dir" && printf '%s\n' "$@" | sort | while read -r f; do if [ -f "$f" ]; then cat "$f"; fi; done) | sha256sum | cut -d' ' -f1)
+    [ "$soma" = "$sha" ] && return 0
+    local cfg
+    cfg=$(mktemp)
+    for f in "$@"; do printf 'url = "%s/%s"\nrange = 0-%s\noutput = "%s/%s"\n' "$base" "$f" $((n - 1)) "$dir" "$f" >> "$cfg"; done
+    curl -fsS --retry 3 --parallel --parallel-max 16 -K "$cfg"
+    rm -f "$cfg"
+    soma=$( (cd "$dir" && printf '%s\n' "$@" | sort | while read -r f; do cat "$f"; done) | sha256sum | cut -d' ' -f1)
+    [ "$soma" = "$sha" ] || { echo "sha256 diferente: $dir" >&2; exit 1; }
+}
 # Teste funcional do 6502 (Klaus Dormann, GPL-3.0): sucesso = laço em $3469, modo decimal ligado.
 baixar https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin \
     6502_functional_test.bin fa12bfc761e6f9057e4cc01a665a7b800ff01ae91f598af1e39a1201d01953fd
@@ -23,4 +40,73 @@ baixar $NTR/instr_test-v5/all_instrs.nes instr_all_instrs.nes 353870c157242e3d42
 # 240p test suite do NES (Damian Yerrick, licença zlib; cópia do mesmo commit fixo): um programa de
 # verdade com o código na ROM, para o teste do cache em disco (S3).
 baixar $NTR/240pee/240pee.nes 240pee.nes 228a370b32daacec4c95927aa18243a57be2d45d1d038479ba9d4bb19d05985e
+# SingleStepTests/r3000 (MIPS R3000A do PS1, gerados pelo interpretador do Ares; S4): um arquivo .json.bin por instrução.
+R3K=https://raw.githubusercontent.com/SingleStepTests/r3000/main/v1
+mkdir -p externos/r3000
+baixar $R3K/ADD.json.bin r3000/ADD.json.bin e1e11f8d96e35c11e90503d328c3279772531e644c9352a72accf565738883bb
+baixar $R3K/ADDI.json.bin r3000/ADDI.json.bin ca73e94efc9a69cc650fff3db2ce6fadd9dba053f8e99331ec54c8944314df8c
+baixar $R3K/ADDIU.json.bin r3000/ADDIU.json.bin f04c6bc425ffa97cb952653af33c7568264ad37d4d6ecba5fde1beb67248ae69
+baixar $R3K/ADDU.json.bin r3000/ADDU.json.bin f886d27d26f4b89a4de43f005a1d6bfdcd1e752501019329be26e059ff32bbcf
+baixar $R3K/AND.json.bin r3000/AND.json.bin cc733a72a0359d6eba41bfcae66ff07752e1fe14a55244b251c457507201b684
+baixar $R3K/ANDI.json.bin r3000/ANDI.json.bin 7f7ee0117d424deff5254e5d3660448d6634d983f67e5b3e5c39f927d94557e0
+baixar $R3K/BEQ.json.bin r3000/BEQ.json.bin 8d2c47243e5abdf70c9711296b9dd5714f9baf031dc5332656f8f94e1d83e6e9
+baixar $R3K/BGTZ.json.bin r3000/BGTZ.json.bin 0eef68875a743423f3f1d69fa2d09def0253a314686cedb4a10bc41bb59200db
+baixar $R3K/BLEZ.json.bin r3000/BLEZ.json.bin d96d2a8d02a5b47c896b04381e2518735044fc8974a64cea5639ae2c4d011d34
+baixar $R3K/BNE.json.bin r3000/BNE.json.bin 87db1fd744198957d0460cffcc6042762385a15c649238a7559ebc3a6117c9fb
+baixar $R3K/BREAK.json.bin r3000/BREAK.json.bin a68e542f2aa83b0c91afe84645120c8da6ee85a669ad856d31cae88ef469c7f6
+baixar $R3K/DIV.json.bin r3000/DIV.json.bin 74fb72c5141f40ab1f719d8f8d09969122be76449ef22059d8c878e62cfb911a
+baixar $R3K/DIVU.json.bin r3000/DIVU.json.bin 4a5424058e4b64fa2de6fa535c570b3c592eb18c44282aaf4293c0ef6934e117
+baixar $R3K/J.json.bin r3000/J.json.bin 383e5017e7cb256a34cb5214ee6f1ff6e3aa6f9321d763ba93126c50350588df
+baixar $R3K/JAL.json.bin r3000/JAL.json.bin f37ec471892669d97dbfe82f056cb3d84b1618c612a2002868a788a060d54e59
+baixar $R3K/JALR.json.bin r3000/JALR.json.bin 083241b8b142fb9a5fd638d7708c221c8f1c68587858e3e0a38db48878321d31
+baixar $R3K/JR.json.bin r3000/JR.json.bin fd9cdbe12542a5dd9779489e17ad0c0631c632041cdd7c5f3a78329be75dd086
+baixar $R3K/LB.json.bin r3000/LB.json.bin 799b12786b65a19ac2d1e6894e9da4573fa93e63f9027cbffcba6ac2d36d00f1
+baixar $R3K/LBU.json.bin r3000/LBU.json.bin 3cdccffba21f099694529433a8e0b05d4c6e0345bbe0bec2ecc431657822571a
+baixar $R3K/LH.json.bin r3000/LH.json.bin 5ddb427d20694bb2b7dd06e037b84f78e4643abb56aea7837e6a1b2fe76c74a4
+baixar $R3K/LHU.json.bin r3000/LHU.json.bin a872c0596cb7ca2ada16986314c31b02159bcd55ee3f8502418e5cd94b66d85e
+baixar $R3K/LUI.json.bin r3000/LUI.json.bin f8581db8f7a0459d76f4bfbec74753bf98adee1c4a0d2c295e463d167e9bf0d8
+baixar $R3K/LW.json.bin r3000/LW.json.bin 08fe23b2d7393473223bde7f603d13b8ccc1b2522c26579af9149e2662d63579
+baixar $R3K/LWL.json.bin r3000/LWL.json.bin c3aa34313dbf7e7900d76ac584fbd6d5b94a2bd588eb87f28110227be1019c71
+baixar $R3K/LWR.json.bin r3000/LWR.json.bin 3dbb3fbc51ad3435d92c0310b5ebe18b5e3b1a845519efd28d18cbd03bf02d7c
+baixar $R3K/MFHI.json.bin r3000/MFHI.json.bin 2163f6ac7ca87b4495a192351c106402e1ab86a328fef3a8ddce4b0eb1e216b7
+baixar $R3K/MFLO.json.bin r3000/MFLO.json.bin 99f48e372ad46bb2dc872ad60611a3b463f933442c1dc06de72776cdb5ecee99
+baixar $R3K/MTHI.json.bin r3000/MTHI.json.bin 13a79e92108bc6ad8f010aa5f0ef9725a9afde110edb14edbfc0d30a46c71b20
+baixar $R3K/MTLO.json.bin r3000/MTLO.json.bin 6cb89401b3d9092cfe02b68763981ea310e248a582863c3b801b2a6f894c5027
+baixar $R3K/MULT.json.bin r3000/MULT.json.bin 1b188cbd0ae6b22e37eea7f51fd03bd3fde9cd278435004c08bcfad31670f9b0
+baixar $R3K/MULTU.json.bin r3000/MULTU.json.bin 9d0c841477c9055ed6a0d24c67982e3527ca8dcc2d00a0a73ffc84b49aec7422
+baixar $R3K/NOR.json.bin r3000/NOR.json.bin 07abaf3f5d131006e728f945cf48143525a43ef811f1fa8cddc9f5bbdfea5d1d
+baixar $R3K/OR.json.bin r3000/OR.json.bin f733b46d5da6ca7525dbcd45d8677b8eba2c0f1c2da6653519b8cb4819c3ee4c
+baixar $R3K/ORI.json.bin r3000/ORI.json.bin 2f06466bc5a211e825c2a1381c6068a0b003e3e0454fc2538f65ceafee028241
+baixar $R3K/SB.json.bin r3000/SB.json.bin f268c90722b9c7a1bb06333fca41843590678b83f65f7ceb5050454349fea431
+baixar $R3K/SLL.json.bin r3000/SLL.json.bin 8dc42ee2733d62ec536c3da97d9617f7dadd375b91a290206b8d38a088afd9f2
+baixar $R3K/SLLV.json.bin r3000/SLLV.json.bin 519e24dad0ef87cb1c205bb85b6b66c560e6f8599a9d84904c20f248206d1ef7
+baixar $R3K/SLT.json.bin r3000/SLT.json.bin a1c3a00e4d4abf4c139f6d0c88ebbd202f702de6b657c74844550c772118fc3f
+baixar $R3K/SLTI.json.bin r3000/SLTI.json.bin 1e6c8d1e6774e69a14698117e746afd93aae497e63fe47970631a2b9d0d57bf7
+baixar $R3K/SLTIU.json.bin r3000/SLTIU.json.bin f8a782855b178a9d6e4281d4b9615cfcd28217e32930b29d22b3f1c2505ff521
+baixar $R3K/SLTU.json.bin r3000/SLTU.json.bin 113b8add0240c945d26394c020e5c3ec523130e6ac43cc14d4c585c8362ccec8
+baixar $R3K/SRA.json.bin r3000/SRA.json.bin 2f305bf73dd0fd2bd954f54fd68f7815b67a03d4aab05ef8b73fe7dcc01ad2c0
+baixar $R3K/SRAV.json.bin r3000/SRAV.json.bin b263f5a5a8ac9f6d08df155be6b345274ae152cecc8b0b16bd9763ebedc27bac
+baixar $R3K/SRL.json.bin r3000/SRL.json.bin 526ae4c7fbfa4e6c7c5b52181c9cf36852d3c41962fbf44b23012ff8d0c1569d
+baixar $R3K/SRLV.json.bin r3000/SRLV.json.bin 5f047b35961eab0337b1eb129d12a08891ef35a99f29e6590ad5f9fc1bf46fe7
+baixar $R3K/SUB.json.bin r3000/SUB.json.bin 2accef7c8dab34269414b723a448e4d6f277c4f663032d118dfeaad43d1804a8
+baixar $R3K/SUBU.json.bin r3000/SUBU.json.bin e1fb5675b1d96d13e82f45d903b047f796eb35b6a56e9e25989fb2d3075f4ec5
+baixar $R3K/SW.json.bin r3000/SW.json.bin a5f5fc771eca8fa04bec8465c2d353b978724c338f0179710bebcf614b8d031d
+baixar $R3K/SWL.json.bin r3000/SWL.json.bin a25a07362d068417f29f6435f760b3a8e60d4167d423d2aa0bfe32496b7c579d
+baixar $R3K/SWR.json.bin r3000/SWR.json.bin 7fac501a86b6e58e087aeb8545c5cd0f3dce4cf97c5d57ad7645fe324bbc213e
+baixar $R3K/SYSCALL.json.bin r3000/SYSCALL.json.bin 5807b3ad215cac0787c5fd183d934236c041a01d47d92f25bae3735b2fdedcf2
+baixar $R3K/XOR.json.bin r3000/XOR.json.bin ca47a3799b7169096e6b1181fb34ae26b6d43ecbcab36ff571565e6c4a625c4b
+baixar $R3K/XORI.json.bin r3000/XORI.json.bin 96f05d9ccce7de4123298721f50097e33a6e8d5669a8c6ad8e8c5ab3e33f631c
+# S4: jsmolka/gba-tests (MIT): ARM7TDMI (ARM e Thumb)
+GBAT=https://raw.githubusercontent.com/jsmolka/gba-tests/master
+mkdir -p externos/gba-tests
+baixar $GBAT/arm/arm.gba gba-tests/arm.gba 77ee88662552bdc885c1080c0172ff119d54db791bd73b21808cf1ff1fe5b40e
+baixar $GBAT/thumb/thumb.gba gba-tests/thumb.gba b5cb2291df4ab314b31c598acd9bff2ccfa0b38efff29daadfe97422ce369b67
+
+# S4: SingleStepTests/65816 (WDC 65C816; os primeiros 25 KB de cada um dos 512 arquivos, ~50 testes cada)
+L65=""
+for i in $(seq 0 255); do L65="$L65 $(printf '%02x.e.json %02x.n.json' "$i" "$i")"; done
+# shellcheck disable=SC2086
+baixar_comecos https://raw.githubusercontent.com/SingleStepTests/65816/main/v1 65816 25000 \
+    6dbf114e5119fb0b15dff74b1a3c013e67764ed28e13bff737891f23ffc8d33b $L65
+
 echo "externos ok"

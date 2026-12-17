@@ -129,9 +129,11 @@ struct Salvo {
     uint32_t valor;
 };
 
-struct Lento {  // caminho lento de Ler/Esc de 8 bits, gerado depois do corpo
+struct Lento {  // caminho lento de Ler/Esc, gerado depois do corpo
     bool escrita;
+    uint8_t larg;
     size_t pos_cbz, pos_volta;
+    size_t pos_alinh;  // b.ne do endereço desalinhado (16/32 bits), ou SIZE_MAX
     std::vector<Salvo> salvos;
     Val destino;
     uint32_t indice;  // valor do destino (para a pilha)
@@ -348,6 +350,23 @@ bool Gerador::alu(uint32_t i, const Inst& in) {
             break;
         }
         case Op::Mul: e_.w(0x1B007C00u | (operando(in.b, 3) << 16) | (operando(in.a, 2) << 5) | d); break;
+        case Op::MulAltoU: case Op::MulAltoS: {
+            const uint32_t base = in.op == Op::MulAltoU ? 0x9BA07C00u : 0x9B207C00u;  // umull/smull x
+            e_.w(base | (operando(in.b, 3) << 16) | (operando(in.a, 2) << 5) | (uint32_t)d);
+            e_.w(0xD360FC00u | ((uint32_t)d << 5) | (uint32_t)d);  // lsr x, x, #32
+            break;
+        }
+        case Op::Ror: {
+            if (kdo(in.b, k)) {
+                const int ra = operando(in.a, 2);
+                const uint32_t s = k & 31;
+                if (s == 0) e_.mov(d, ra);
+                else e_.w(0x13800000u | ((uint32_t)ra << 16) | (s << 10) | ((uint32_t)ra << 5) | (uint32_t)d);  // extr
+                break;
+            }
+            e_.rrr(0x1AC02C00u, d, operando(in.a, 2), operando(in.b, 3));  // rorv
+            break;
+        }
         case Op::Nao: e_.w(0x2A2003E0u | (operando(in.a, 2) << 16) | d); break;
         case Op::Igual: case Op::Dif: case Op::MenorU: case Op::MenorS: {
             const int ra = operando_rn(in.a, 2);
@@ -487,27 +506,40 @@ bool Gerador::gerar(std::string* erro) {
             }
             case Op::Ler: case Op::Esc: {
                 const bool esc = in.op == Op::Esc;
-                if (in.larg != 8) {
-                    if (esc) chamada(kOffEscLento, i, 2, in.a, in.b, in.larg, true);
-                    else chamada(kOffLerLento, i, 1, in.a, 0, in.larg, true);
-                    break;
-                }
+                const uint32_t nb = in.larg / 8;
                 endereco_mascarado(in.a);
                 int rv = 31;
                 if (esc) rv = operando(in.b, 3);
-                e_.ubfm(16, 1, cfg_.bits_pagina, 31);                                // lsr w16, w1, #bits
-                e_.w(0xF8607800u | (16u << 16) | ((esc ? 22u : 20u) << 5) | 16u);   // ldr x16, [tab, x16, lsl #3]
                 Lento l;
                 l.escrita = esc;
+                l.larg = in.larg;
+                l.pos_alinh = SIZE_MAX;
+                uint32_t campos = 0;
+                if (nb > 1) {  // desalinhado: caminho lento (pode cruzar a página)
+                    imediato_logico32(nb - 1, campos);
+                    e_.w(0x7200001Fu | (campos << 10) | (1u << 5));  // tst w1, #nb-1
+                    l.pos_alinh = e_.pos();
+                    e_.w(0x54000000u | NE);                           // b.ne lento
+                }
+                e_.ubfm(16, 1, cfg_.bits_pagina, 31);                                // lsr w16, w1, #bits
+                e_.w(0xF8607800u | (16u << 16) | ((esc ? 22u : 20u) << 5) | 16u);   // ldr x16, [tab, x16, lsl #3]
                 l.pos_cbz = e_.pos();
                 e_.w(0xB4000000u | 16u);  // cbz x16, lento
-                uint32_t campos = 0;
                 imediato_logico32((1u << cfg_.bits_pagina) - 1, campos);
                 e_.logico_imm(0x12000000u, 17, 1, campos);                           // and w17, w1, #pagina-1
+                const uint32_t tam = nb == 1 ? 0x38000000u : nb == 2 ? 0x78000000u : 0xB8000000u;
                 const int d = esc ? 0 : destino(i);
-                if (esc) e_.w(0x38206800u | (17u << 16) | (16u << 5) | (uint32_t)rv);  // strb
-                else {
-                    e_.w(0x38606800u | (17u << 16) | (16u << 5) | (uint32_t)d);        // ldrb
+                if (esc) {
+                    int r = rv;
+                    if (cfg_.grande_endian && nb > 1 && r != 31) {
+                        e_.w((nb == 2 ? 0x5AC00400u : 0x5AC00800u) | ((uint32_t)r << 5) | 5u);  // rev16/rev w5
+                        r = 5;
+                    }
+                    e_.w(tam | 0x00206800u | (17u << 16) | (16u << 5) | (uint32_t)r);  // strb/strh/str
+                } else {
+                    e_.w(tam | 0x00606800u | (17u << 16) | (16u << 5) | (uint32_t)d);  // ldrb/ldrh/ldr
+                    if (cfg_.grande_endian && nb > 1)
+                        e_.w((nb == 2 ? 0x5AC00400u : 0x5AC00800u) | ((uint32_t)d << 5) | (uint32_t)d);
                     if (val_[i].loc == Loc::Pilha) e_.str_w(d, 31, slot(i));
                 }
                 l.pos_volta = e_.pos();
@@ -539,11 +571,22 @@ bool Gerador::gerar(std::string* erro) {
                 const size_t p_pl = e_.pos();
                 e_.w(0x54000000u | PL);
                 size_t p_cbz = 0;
+                size_t p_cbz1 = 0;
                 if (cfg_.despacho_rapido) {
+                    if (cfg_.mascara_pc != 0xFFFFFFFFu) {
+                        uint32_t campos = 0;
+                        if (imediato_logico32(cfg_.mascara_pc, campos)) e_.logico_imm(0x12000000u, 0, 0, campos);
+                        else {
+                            e_.mov_imm(17, cfg_.mascara_pc);
+                            e_.rrr(0x0A000000u, 0, 0, 17);
+                        }
+                    }
                     e_.ldr_x(16, 19, kOffDespacho);
-                    uint32_t campos = 0;
-                    if (imediato_logico32(cfg_.mascara_end, campos)) e_.logico_imm(0x12000000u, 17, 0, campos);
-                    else e_.mov(17, 0);
+                    e_.ubfm(17, 0, 16, 31);                              // lsr w17, w0, #16
+                    e_.w(0xF8607800u | (17u << 16) | (16u << 5) | 16u);  // ldr x16, [x16, x17, lsl #3]  (folha)
+                    p_cbz1 = e_.pos();
+                    e_.w(0xB4000000u | 16u);                             // cbz x16, saida
+                    e_.ubfx(17, 0, cfg_.desloc_pc, 16 - cfg_.desloc_pc);
                     e_.w(0xF8607800u | (17u << 16) | (16u << 5) | 16u);  // ldr x16, [x16, x17, lsl #3]
                     p_cbz = e_.pos();
                     e_.w(0xB4000000u | 16u);  // cbz x16, saida
@@ -551,7 +594,10 @@ bool Gerador::gerar(std::string* erro) {
                 }
                 const size_t saida = e_.pos();
                 e_.ligar(p_pl, saida);
-                if (cfg_.despacho_rapido) e_.ligar(p_cbz, saida);
+                if (cfg_.despacho_rapido) {
+                    e_.ligar(p_cbz, saida);
+                    e_.ligar(p_cbz1, saida);
+                }
                 e_.ldr_x(16, 19, kOffSaida);
                 e_.br(16);
                 break;
@@ -577,14 +623,16 @@ bool Gerador::gerar(std::string* erro) {
     }
     for (const Lento& l : lentos_) {
         e_.ligar(l.pos_cbz, e_.pos());
+        if (l.pos_alinh != SIZE_MAX) e_.ligar(l.pos_alinh, e_.pos());
         salvar(l.salvos);
         gravar_ciclos(l.pend);
         if (l.escrita) {
             if (l.reg_valor == 31) e_.mov_imm(2, 0);
-            else e_.logico_imm(0x12000000u, 2, l.reg_valor, 7);  // and w2, valor, #0xFF
-            e_.mov_imm(3, 8);
+            else if (l.larg == 32) e_.mov(2, l.reg_valor);
+            else e_.logico_imm(0x12000000u, 2, l.reg_valor, l.larg - 1);  // and w2, valor, #(2^larg - 1)
+            e_.mov_imm(3, l.larg);
         } else {
-            e_.mov_imm(2, 8);
+            e_.mov_imm(2, l.larg);
         }
         e_.w(0xAA1303E0u);  // mov x0, x19   (w1 = endereço)
         e_.ldr_x(16, 19, l.escrita ? kOffEscLento : kOffLerLento);

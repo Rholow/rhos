@@ -23,7 +23,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 2;
+constexpr uint32_t kVersaoIR = 3;  // 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -44,7 +44,9 @@ enum class Op : uint8_t {
     SubF,        // v = (a - b - c) & máscara(larg); c = empréstimo de entrada (0 ou 1)
     CarryDe,     // pseudo: carry de saída de v[a] (SomaF: vai-um; SubF: 1 = sem empréstimo, como no 6502/ARM)
     OverflowDe,  // pseudo: estouro com sinal de v[a]
-    // Memória do console. larg = 8, 16 ou 32; aux = espaço de endereços (0 por enquanto).
+    // Memória do console. larg = 8, 16 ou 32; aux = espaço de endereços (0 por enquanto). Leitura e
+    // escrita de 16/32 bits alinhadas numa página direta vão direto à memória, na ordem de bytes do
+    // console (Contexto::grande_endian); o resto passa por ler_lento/esc_lento.
     Ler,         // v = mem[v[a]]
     Esc,         // mem[v[a]] = v[b]
     // Ciclos do console.
@@ -56,6 +58,10 @@ enum class Op : uint8_t {
     SaiSeK,      // se v[a] != 0: sai para o PC b (imediato, ligável)
     SaiK,        // sai para o PC a (imediato, ligável). Última instrução.
     Sai,         // sai para o PC v[a] (calculado). Última instrução.
+    // S4 (MIPS, ARM, 68000): multiplicação de 32×32 bits com os 32 bits de cima e rotação.
+    MulAltoU,    // (uint64(a) * uint64(b)) >> 32
+    MulAltoS,    // (int64(a) * int64(b)) >> 32
+    Ror,         // gira a para a direita (b & 31) bits
     Total,
     // Reservado para vetores (S6/S7): 0xC0–0xFF.
     VetorPrimeira = 0xC0,
@@ -115,6 +121,13 @@ public:
     uint32_t xou(uint32_t x, uint32_t y) { return emitir(Op::Xou, x, y); }
     uint32_t shl(uint32_t x, uint32_t y) { return emitir(Op::Shl, x, y); }
     uint32_t shr(uint32_t x, uint32_t y) { return emitir(Op::Shr, x, y); }
+    uint32_t sar(uint32_t x, uint32_t y) { return emitir(Op::Sar, x, y); }
+    uint32_t ror(uint32_t x, uint32_t y) { return emitir(Op::Ror, x, y); }
+    uint32_t mul(uint32_t x, uint32_t y) { return emitir(Op::Mul, x, y); }
+    uint32_t nao(uint32_t x) { return emitir(Op::Nao, x); }
+    uint32_t menor_s(uint32_t x, uint32_t y) { return emitir(Op::MenorS, x, y); }
+    uint32_t ext8(uint32_t x) { return emitir(Op::Ext8s, x); }
+    uint32_t ext16(uint32_t x) { return emitir(Op::Ext16s, x); }
     uint32_t igual(uint32_t x, uint32_t y) { return emitir(Op::Igual, x, y); }
     uint32_t dif(uint32_t x, uint32_t y) { return emitir(Op::Dif, x, y); }
     uint32_t menor_u(uint32_t x, uint32_t y) { return emitir(Op::MenorU, x, y); }
@@ -125,6 +138,10 @@ public:
     uint32_t overflow(uint32_t op) { return emitir(Op::OverflowDe, op); }
     uint32_t ler8(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 8); }
     void esc8(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 8); }
+    uint32_t ler16(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 16); }
+    void esc16(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 16); }
+    uint32_t ler32(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 32); }
+    void esc32(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 32); }
     void ciclos(uint32_t n) { if (n) emitir(Op::Ciclos, n); }
     void ciclos_v(uint32_t v) { emitir(Op::CiclosV, v); }
     uint32_t ajuda(uint16_t id, uint32_t x, uint32_t y) { return emitir(Op::Ajuda, x, y, 0, id); }
@@ -138,6 +155,10 @@ public:
     uint32_t xouk(uint32_t x, uint32_t v) { return xou(x, k(v)); }
     uint32_t shrk(uint32_t x, uint32_t v) { return shr(x, k(v)); }
     uint32_t shlk(uint32_t x, uint32_t v) { return shl(x, k(v)); }
+    uint32_t sark(uint32_t x, uint32_t v) { return sar(x, k(v)); }
+    uint32_t subk(uint32_t x, uint32_t v) { return sub(x, k(v)); }
+    uint32_t igualk(uint32_t x, uint32_t v) { return igual(x, k(v)); }
+    uint32_t difk(uint32_t x, uint32_t v) { return dif(x, k(v)); }
     uint32_t tamanho() const { return (uint32_t)b_.insts.size(); }
 
 private:

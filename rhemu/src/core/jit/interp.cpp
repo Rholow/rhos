@@ -23,15 +23,17 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             }
             case Op::Ler: {
                 const uint32_t end = v[in.a] & ctx.mascara_end;
-                const uint8_t* p = in.larg == 8 ? ctx.ler_pag[end >> ctx.bits_pagina] : nullptr;
-                v[i] = p ? p[end & pm] : ctx.ler_lento(&ctx, end, in.larg);
+                const uint32_t nb = in.larg >> 3;
+                const uint8_t* p = (end & (nb - 1)) == 0 ? ctx.ler_pag[end >> ctx.bits_pagina] : nullptr;
+                v[i] = p ? ler_direto(p + (end & pm), nb, ctx.grande_endian) : ctx.ler_lento(&ctx, end, in.larg);
                 break;
             }
             case Op::Esc: {
                 const uint32_t end = v[in.a] & ctx.mascara_end;
                 const uint32_t val = in.larg == 32 ? v[in.b] : v[in.b] & ((1u << in.larg) - 1);
-                uint8_t* p = in.larg == 8 ? ctx.esc_pag[end >> ctx.bits_pagina] : nullptr;
-                if (p) p[end & pm] = (uint8_t)val;
+                const uint32_t nb = in.larg >> 3;
+                uint8_t* p = (end & (nb - 1)) == 0 ? ctx.esc_pag[end >> ctx.bits_pagina] : nullptr;
+                if (p) esc_direto(p + (end & pm), nb, val, ctx.grande_endian);
                 else ctx.esc_lento(&ctx, end, val, in.larg);
                 break;
             }

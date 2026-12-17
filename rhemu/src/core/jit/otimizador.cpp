@@ -42,6 +42,9 @@ uint32_t avaliar(const Inst& in, uint32_t a, uint32_t b, uint32_t c) {
         case Op::Ext16s: return (uint32_t)(int32_t)(int16_t)a;
         case Op::SomaF: return (a + b + c) & mascara(in.larg);
         case Op::SubF: return (a - b - c) & mascara(in.larg);
+        case Op::MulAltoU: return (uint32_t)(((uint64_t)a * b) >> 32);
+        case Op::MulAltoS: return (uint32_t)((uint64_t)((int64_t)(int32_t)a * (int32_t)b) >> 32);
+        case Op::Ror: { const uint32_t s = b & 31; return s ? (a >> s) | (a << (32 - s)) : a; }
         default: return 0;
     }
 }
@@ -160,7 +163,7 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                         if (ek(1) && kv(1) == 0) igual_a = in.a;
                         else if (ek(0) && kv(0) == 0) igual_a = in.b;
                         break;
-                    case Op::Sub: case Op::Shl: case Op::Shr: case Op::Sar:
+                    case Op::Sub: case Op::Shl: case Op::Shr: case Op::Sar: case Op::Ror:
                         if (ek(1) && (in.op == Op::Sub ? kv(1) : (kv(1) & 31)) == 0) igual_a = in.a;
                         else if (in.op == Op::Shr && ek(1) && (kv(1) & 31) >= bt(0)) { novo[i] = constante(0); continue; }
                         break;

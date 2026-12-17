@@ -59,6 +59,18 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Núcleo de NES: cartucho (iNES, mappers 0, 1, 2, 3, 4, 7), PPU por linha, APU, console, `NucleoNes` | `src/core/nes/`, `src/core/nucleo_nes.cpp` | Novos, pela documentação pública do nesdev (o RhOS usava o fceumm pela libretro). Paleta calculada, sem tabela de terceiros (D-55) | do dono | — |
 | ROMs de teste do 6502/NES: `nestest.nes` + `nestest.log` (kevtris), `instr_test-v5` `official_only.nes` e `all_instrs.nes` (blargg) | baixadas por `tests/baixar-externos.sh` para `tests/externos/` (**fora do git**) | GitHub `christopherpow/nes-test-roms`, commit `95d8f621ae55cee0d09b91519a8989ae0e64753b`, sha256 conferido | livres para teste (distribuídas pelos autores para isso); não entram no repositório nem no zip | D-52 |
 
+### Fase S4
+
+| Parte | Arquivos no RH-Emu | De onde veio | Licença | Observação |
+|---|---|---|---|---|
+| Tradutor MIPS R3000A, GTE, interpretador de referência | `src/core/mips/` | Novos, pela documentação pública do PS1 (psx-spx) e do R3000A | do dono | D-71 |
+| Tradutor ARM7TDMI (ARM e Thumb), interpretador de referência | `src/core/arm/` | Novos, pelo manual público do ARM7TDMI e o GBATEK. **O Dynarmic não foi usado** (D-72) | do dono | — |
+| Tradutor 65C816 | `src/core/w65816/tradutor.*`, `w65816.*` | Novo; segue a ordem de acessos e os ciclos da CPU do LakeSnes (mesmo comportamento, código escrito para a IR) | do dono | D-73 |
+| Referência do 65C816 no modo de comparação | `src/core/w65816/interpretador.*` (ponte) + `third_party/lakesnes/snes/cpu.c` | GitHub `dinkc64/LakeSnes`, commit `048a0d72568668f74e0cdf371dcd9e8efd614965` (o mesmo da S1) | **MIT** | — |
+| Testes do R3000A: SingleStepTests `r3000` | baixados por `tests/baixar-externos.sh` (fora do git) | GitHub `SingleStepTests/r3000`, sha256 conferido | MIT | só teste |
+| Testes do ARM7TDMI: `arm.gba`, `thumb.gba` | baixados (fora do git) | GitHub `jsmolka/gba-tests` (branch `master`), sha256 conferido | **MIT** | só teste |
+| Testes do 65C816: SingleStepTests `65816` (começo de cada um dos 512 arquivos) | baixados (fora do git) | GitHub `SingleStepTests/65816`, sha256 do conjunto conferido | sem arquivo de licença no repositório; usados só como dado de teste baixado na hora, nunca redistribuídos | só teste |
+
 ## Núcleos de terceiros (não estão no repositório)
 
 | Núcleo | Usado no RhOS | No RH-Emu (Fase 1) | Página original | Licença (conferida) |

@@ -27,7 +27,7 @@ namespace rhemu::jit {
 // Muda quando o formato do arquivo muda.
 constexpr uint32_t kFormatoCache = 1;
 // Muda quando o código que o gerador ARM64 produz muda (o cache guarda o código pronto).
-constexpr uint32_t kVersaoGeradorArm64 = 1;
+constexpr uint32_t kVersaoGeradorArm64 = 2;  // 2: S4 (despacho em dois níveis, Ler/Esc de 16/32 bits direto)
 
 struct Assinatura {
     uint32_t formato = kFormatoCache;

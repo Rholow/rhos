@@ -1,0 +1,804 @@
+#include "tradutor.hpp"
+
+namespace rhemu::arm {
+using namespace rhemu::jit;
+
+namespace {
+
+constexpr uint32_t kNada = 0xFFFFFFFFu;
+
+// Estado da tradução de uma instrução.
+struct Gerar {
+    Montador m;
+    bool t = false;       // Thumb
+    uint32_t pc = 0;      // endereço da instrução
+    uint32_t cv = kNada;  // condição (valor da IR) das escritas com Sel; kNada = incondicional
+    uint32_t pc_saida = kNada;  // novo PC (valor da IR) quando a instrução escreve o r15
+    bool fim = false;           // o bloco acaba depois desta instrução (saída para o próximo endereço)
+
+    explicit Gerar(Bloco& b) : m(b) {}
+
+    // Ciclos extras da instrução (condicionais quando a instrução é escrita com Sel).
+    void cic(uint32_t n) {
+        if (cv == kNada) m.ciclos(n);
+        else m.ciclos_v(m.sel(cv, m.k(n), m.k(0)));
+    }
+    uint32_t prox() const { return t ? (pc + 2) | 1u : pc + 4; }
+    uint32_t R(uint32_t r) { return r == 15 ? m.k(pc + (t ? 4 : 8)) : m.ler((uint16_t)r); }
+    uint32_t F(uint16_t f) { return m.ler(f); }
+    // Escrita de registrador (com a condição, se houver). O r15 vira desvio.
+    void W(uint32_t r, uint32_t v) {
+        if (r == 15) {
+            pc_saida = t ? m.ouk(v, 1) : m.ek(v, ~3u);
+            cic(2);
+            return;
+        }
+        if (cv != kNada) v = m.sel(cv, v, m.ler((uint16_t)r));
+        m.esc((uint16_t)r, v);
+    }
+    void nz(uint32_t v) {
+        W(FN, m.shrk(v, 31));
+        W(FZ, m.igualk(v, 0));
+    }
+    uint32_t cond(uint32_t c) {
+        auto n = [&] { return F(FN); };
+        auto z = [&] { return F(FZ); };
+        auto cc = [&] { return F(FC); };
+        auto v = [&] { return F(FV); };
+        auto inv = [&](uint32_t x) { return m.xouk(x, 1); };
+        switch (c & 15) {
+            case 0: return z();
+            case 1: return inv(z());
+            case 2: return cc();
+            case 3: return inv(cc());
+            case 4: return n();
+            case 5: return inv(n());
+            case 6: return v();
+            case 7: return inv(v());
+            case 8: return m.e(cc(), inv(z()));
+            case 9: return m.ou(inv(cc()), z());
+            case 10: return inv(m.xou(n(), v()));
+            case 11: return m.xou(n(), v());
+            case 12: return m.e(inv(z()), inv(m.xou(n(), v())));
+            case 13: return m.ou(z(), m.xou(n(), v()));
+            case 14: return m.k(1);
+            default: return m.k(0);
+        }
+    }
+    // Deslocamento por imediato; carry = valor do carry do deslocador.
+    uint32_t desl_imm(uint32_t tipo, uint32_t v, uint32_t n, uint32_t& carry) {
+        switch (tipo) {
+            case 0:
+                if (n == 0) { carry = F(FC); return v; }
+                carry = m.ek(m.shrk(v, 32 - n), 1);
+                return m.shlk(v, n);
+            case 1:
+                if (n == 0) { carry = m.shrk(v, 31); return m.k(0); }
+                carry = m.ek(m.shrk(v, n - 1), 1);
+                return m.shrk(v, n);
+            case 2:
+                if (n == 0) { carry = m.shrk(v, 31); return m.sark(v, 31); }
+                carry = m.ek(m.shrk(v, n - 1), 1);
+                return m.sark(v, n);
+            default:
+                if (n == 0) {
+                    carry = m.ek(v, 1);
+                    return m.ou(m.shlk(F(FC), 31), m.shrk(v, 1));
+                }
+                carry = m.ek(m.shrk(v, n - 1), 1);
+                return m.ror(v, m.k(n));
+        }
+    }
+    // Deslocamento pelo byte de baixo de um registrador (s já com & 0xFF).
+    uint32_t desl_reg(uint32_t tipo, uint32_t v, uint32_t s, uint32_t& carry) {
+        const uint32_t zero = m.igualk(s, 0), menor = m.menor_u(s, m.k(32)), e32 = m.igualk(s, 32);
+        const uint32_t c0 = F(FC), k0 = m.k(0);
+        switch (tipo) {
+            case 0: {
+                const uint32_t cm = m.ek(m.shr(v, m.sub(m.k(32), s)), 1);
+                carry = m.sel(zero, c0, m.sel(menor, cm, m.sel(e32, m.ek(v, 1), k0)));
+                return m.sel(menor, m.shl(v, s), k0);
+            }
+            case 1: {
+                const uint32_t cm = m.ek(m.shr(v, m.subk(s, 1)), 1);
+                carry = m.sel(zero, c0, m.sel(menor, cm, m.sel(e32, m.shrk(v, 31), k0)));
+                return m.sel(menor, m.shr(v, s), k0);
+            }
+            case 2: {
+                const uint32_t cm = m.ek(m.shr(v, m.subk(s, 1)), 1);
+                carry = m.sel(zero, c0, m.sel(menor, cm, m.shrk(v, 31)));
+                return m.sel(menor, m.sar(v, s), m.sark(v, 31));
+            }
+            default: {
+                const uint32_t r = m.ror(v, s);
+                carry = m.sel(zero, c0, m.shrk(r, 31));
+                return r;
+            }
+        }
+    }
+    // Contas com flags. `cin` = valor da IR (0/1).
+    uint32_t soma(uint32_t a, uint32_t x, uint32_t cin, bool s) {
+        const uint32_t r = m.somaf(32, a, x, cin);
+        if (s) {
+            nz(r);
+            W(FC, m.carry(r));
+            W(FV, m.overflow(r));
+        }
+        return r;
+    }
+    uint32_t subtrai(uint32_t a, uint32_t x, uint32_t emprestimo, bool s) {  // a - x - emprestimo
+        const uint32_t r = m.subf(32, a, x, emprestimo);
+        if (s) {
+            nz(r);
+            W(FC, m.carry(r));
+            W(FV, m.overflow(r));
+        }
+        return r;
+    }
+    uint32_t nao_c() { return m.xouk(F(FC), 1); }
+    // Memória
+    uint32_t ld32(uint32_t e) { return m.ror(m.ler32(m.ek(e, ~3u)), m.shlk(m.ek(e, 3), 3)); }
+    uint32_t ldh(uint32_t e) { return m.ror(m.ler16(m.ek(e, ~1u)), m.shlk(m.ek(e, 1), 3)); }
+    uint32_t ldsh(uint32_t e) {
+        const uint32_t h = m.ler16(m.ek(e, ~1u));
+        return m.sel(m.ek(e, 1), m.ext8(m.shrk(h, 8)), m.ext16(h));
+    }
+    uint32_t ldsb(uint32_t e) { return m.ext8(m.ler8(e)); }
+    void st32(uint32_t e, uint32_t v) { m.esc32(m.ek(e, ~3u), v); }
+    void st16(uint32_t e, uint32_t v) { m.esc16(m.ek(e, ~1u), m.ek(v, 0xFFFF)); }
+    void st8(uint32_t e, uint32_t v) { m.esc8(e, m.ek(v, 0xFF)); }
+    void excecao(uint32_t tipo) {
+        cic(2);
+        pc_saida = m.ajuda(AjExcecao, m.k(tipo), m.k(pc + (t ? 2 : 4)));
+    }
+
+    void dados(uint32_t i);
+    void simples(uint32_t i);
+    void meia(uint32_t i);
+    void bloco(uint32_t i);
+    void arm(uint32_t i, ClasseArm cl);
+    void thumb(uint32_t i, ClasseThumb cl);
+};
+
+void Gerar::dados(uint32_t i) {
+    const uint32_t op = (i >> 21) & 15, rn = (i >> 16) & 15, rd = (i >> 12) & 15;
+    const bool s = i & (1u << 20);
+    uint32_t op2, carry, a;
+    if (i & (1u << 25)) {
+        const uint32_t rot = ((i >> 8) & 15) * 2;
+        const uint32_t imm = rot ? ((i & 0xFF) >> rot) | ((i & 0xFF) << (32 - rot)) : (i & 0xFF);
+        op2 = m.k(imm);
+        carry = rot ? m.k(imm >> 31) : F(FC);
+        a = R(rn);
+    } else if (i & 0x10) {
+        cic(1);
+        const uint32_t rm = i & 15, rs = (i >> 8) & 15;
+        const uint32_t vm = rm == 15 ? m.k(pc + 12) : m.ler((uint16_t)rm);
+        const uint32_t vs = rs == 15 ? m.k(pc + 12) : m.ler((uint16_t)rs);
+        op2 = desl_reg((i >> 5) & 3, vm, m.ek(vs, 0xFF), carry);
+        a = rn == 15 ? m.k(pc + 12) : m.ler((uint16_t)rn);
+    } else {
+        op2 = desl_imm((i >> 5) & 3, R(i & 15), (i >> 7) & 31, carry);
+        a = R(rn);
+    }
+    const bool compara = op >= 8 && op <= 11;
+    const bool fs = s && (rd != 15 || compara);  // com rd = 15 o S restaura o CPSR (menos TST..CMN)
+    auto logico = [&](uint32_t r) {
+        if (fs) {
+            nz(r);
+            W(FC, carry);
+        }
+        return r;
+    };
+    const uint32_t k0 = m.k(0);
+    uint32_t v = 0;
+    switch (op) {
+        case 0: v = logico(m.e(a, op2)); break;
+        case 1: v = logico(m.xou(a, op2)); break;
+        case 2: v = subtrai(a, op2, k0, fs); break;
+        case 3: v = subtrai(op2, a, k0, fs); break;
+        case 4: v = soma(a, op2, k0, fs); break;
+        case 5: v = soma(a, op2, F(FC), fs); break;
+        case 6: v = subtrai(a, op2, nao_c(), fs); break;
+        case 7: v = subtrai(op2, a, nao_c(), fs); break;
+        case 8: logico(m.e(a, op2)); break;
+        case 9: logico(m.xou(a, op2)); break;
+        case 10: subtrai(a, op2, k0, fs); break;
+        case 11: soma(a, op2, k0, fs); break;
+        case 12: v = logico(m.ou(a, op2)); break;
+        case 13: v = logico(op2); break;
+        case 14: v = logico(m.e(a, m.nao(op2))); break;
+        default: v = logico(m.nao(op2)); break;
+    }
+    if (compara) {
+        if (rd == 15) {  // TST..CMN com rd = 15 (do ARMv2): CPSR = SPSR, sem esvaziar o pipeline
+            const uint32_t tb = m.ajuda(AjRestaurar, k0, k0);
+            pc_saida = m.ou(m.k(pc + 4), tb);
+        }
+        return;
+    }
+    if (rd == 15 && s) {
+        const uint32_t tb = m.ajuda(AjRestaurar, k0, k0);
+        cic(2);
+        pc_saida = m.sel(tb, m.ouk(v, 1), m.ek(v, ~3u));
+        return;
+    }
+    W(rd, v);
+}
+
+void Gerar::simples(uint32_t i) {
+    const bool p = i & (1u << 24), u = i & (1u << 23), bb = i & (1u << 22), w = i & (1u << 21), l = i & (1u << 20);
+    const uint32_t rn = (i >> 16) & 15, rd = (i >> 12) & 15;
+    uint32_t off;
+    if (i & (1u << 25)) {
+        uint32_t carry;
+        off = desl_imm((i >> 5) & 3, R(i & 15), (i >> 7) & 31, carry);
+    } else {
+        off = m.k(i & 0xFFF);
+    }
+    const uint32_t base = R(rn);
+    const uint32_t novo = u ? m.soma(base, off) : m.sub(base, off);
+    const uint32_t end = p ? novo : base;
+    if (l) {
+        cic(2);
+        const uint32_t v = bb ? m.ler8(end) : ld32(end);
+        if (!p || w) W(rn, novo);
+        W(rd, v);
+    } else {
+        cic(1);
+        const uint32_t v = rd == 15 ? m.k(pc + 12) : m.ler((uint16_t)rd);
+        if (bb) st8(end, v);
+        else st32(end, v);
+        if (!p || w) W(rn, novo);
+    }
+}
+
+void Gerar::meia(uint32_t i) {
+    const bool p = i & (1u << 24), u = i & (1u << 23), imm = i & (1u << 22), w = i & (1u << 21), l = i & (1u << 20);
+    const uint32_t rn = (i >> 16) & 15, rd = (i >> 12) & 15, sh = (i >> 5) & 3;
+    const uint32_t off = imm ? m.k(((i >> 4) & 0xF0) | (i & 15)) : R(i & 15);
+    const uint32_t base = R(rn);
+    const uint32_t novo = u ? m.soma(base, off) : m.sub(base, off);
+    const uint32_t end = p ? novo : base;
+    if (l) {
+        cic(2);
+        const uint32_t v = sh == 1 ? ldh(end) : sh == 2 ? ldsb(end) : ldsh(end);
+        if (!p || w) W(rn, novo);
+        W(rd, v);
+    } else if (sh == 1) {
+        cic(1);
+        st16(end, rd == 15 ? m.k(pc + 12) : m.ler((uint16_t)rd));
+        if (!p || w) W(rn, novo);
+    }
+}
+
+void Gerar::bloco(uint32_t i) {
+    const bool p = i & (1u << 24), u = i & (1u << 23), s = i & (1u << 22), w = i & (1u << 21), l = i & (1u << 20);
+    const uint32_t rn = (i >> 16) & 15;
+    uint32_t lista = i & 0xFFFF, n = 0;
+    for (uint32_t r = 0; r < 16; r++) n += (lista >> r) & 1;
+    uint32_t tam = n * 4;
+    if (lista == 0) {
+        lista = 1u << 15;
+        n = 1;
+        tam = 0x40;
+    }
+    const uint32_t base = R(rn);
+    const uint32_t ini = u ? (p ? 4u : 0u) : (p ? 0u - tam : 4u - tam);
+    const uint32_t alinhado = m.ek(base, ~3u);
+    const uint32_t novo = u ? m.somak(base, tam) : m.subk(base, tam);
+    const bool usuario = s && (!l || !(lista & 0x8000));
+    uint32_t off = ini;
+    const uint32_t k0 = m.k(0);
+    if (l) {
+        cic(n + 1);
+        if (w) W(rn, novo);
+        for (uint32_t r = 0; r < 16; r++) {
+            if (!((lista >> r) & 1)) continue;
+            const uint32_t v = m.ler32(m.somak(alinhado, off));
+            off += 4;
+            if (r == 15) {
+                cic(2);
+                if (s) {
+                    const uint32_t tb = m.ajuda(AjRestaurar, k0, k0);
+                    pc_saida = m.sel(tb, m.ouk(v, 1), m.ek(v, ~3u));
+                } else {
+                    pc_saida = m.ek(v, ~3u);
+                }
+            } else if (usuario) {
+                m.ajuda(AjEscUsr, m.k(r), v);
+            } else {
+                W(r, v);
+            }
+        }
+    } else {
+        cic(n);
+        bool primeiro = true;
+        for (uint32_t r = 0; r < 16; r++) {
+            if (!((lista >> r) & 1)) continue;
+            uint32_t v;
+            if (r == 15) v = m.k(pc + 12);
+            else if (r == rn && w && !primeiro) v = novo;
+            else v = usuario ? m.ajuda(AjLerUsr, m.k(r), k0) : m.ler((uint16_t)r);
+            m.esc32(m.somak(alinhado, off), v);
+            off += 4;
+            primeiro = false;
+        }
+        if (w) W(rn, novo);
+    }
+}
+
+void Gerar::arm(uint32_t i, ClasseArm cl) {
+    const uint32_t k0 = m.k(0);
+    switch (cl) {
+        case ClasseArm::Bx: {
+            const uint32_t x = R(i & 15);
+            const uint32_t tb = m.ek(x, 1);
+            m.esc(CTRL, m.ou(m.ek(m.ler(CTRL), ~(uint32_t)T_BIT), m.shlk(tb, 5)));
+            cic(2);
+            pc_saida = m.sel(tb, m.ouk(x, 1), m.ek(x, ~3u));
+            break;
+        }
+        case ClasseArm::Mul: {
+            const uint32_t rd = (i >> 16) & 15, rn = (i >> 12) & 15, rs = (i >> 8) & 15, rm = i & 15;
+            uint32_t v = m.mul(m.ler((uint16_t)rm), m.ler((uint16_t)rs));
+            cic(1);
+            if (i & (1u << 21)) {
+                v = m.soma(v, m.ler((uint16_t)rn));
+                cic(1);
+            }
+            if (i & (1u << 20)) nz(v);
+            W(rd, v);
+            break;
+        }
+        case ClasseArm::MulLongo: {
+            const uint32_t hi = (i >> 16) & 15, lo = (i >> 12) & 15, rs = (i >> 8) & 15, rm = i & 15;
+            const uint32_t a = m.ler((uint16_t)rm), b = m.ler((uint16_t)rs);
+            uint32_t vlo = m.mul(a, b);
+            uint32_t vhi = m.emitir((i & (1u << 22)) ? Op::MulAltoS : Op::MulAltoU, a, b);
+            cic(2);
+            if (i & (1u << 21)) {
+                const uint32_t l2 = m.soma(vlo, m.ler((uint16_t)lo));
+                const uint32_t vai = m.menor_u(l2, vlo);
+                vhi = m.soma(m.soma(vhi, m.ler((uint16_t)hi)), vai);
+                vlo = l2;
+                cic(1);
+            }
+            if (i & (1u << 20)) {
+                W(FN, m.shrk(vhi, 31));
+                W(FZ, m.igualk(m.ou(vhi, vlo), 0));
+            }
+            W(lo, vlo);
+            W(hi, vhi);
+            break;
+        }
+        case ClasseArm::Swp: {
+            const uint32_t rn = (i >> 16) & 15, rd = (i >> 12) & 15, rm = i & 15;
+            cic(3);
+            const uint32_t e = m.ler((uint16_t)rn);
+            if (i & (1u << 22)) {
+                const uint32_t v = m.ler8(e);
+                st8(e, m.ler((uint16_t)rm));
+                W(rd, v);
+            } else {
+                const uint32_t v = ld32(e);
+                st32(e, m.ler((uint16_t)rm));
+                W(rd, v);
+            }
+            break;
+        }
+        case ClasseArm::Meia: meia(i); break;
+        case ClasseArm::Mrs: {
+            uint32_t v;
+            if (i & (1u << 22)) {
+                v = m.ajuda(AjLerSpsr, k0, k0);
+            } else {
+                v = m.ek(m.ler(CTRL), 0x0FFFFFFFu);
+                v = m.ou(v, m.shlk(F(FN), 31));
+                v = m.ou(v, m.shlk(F(FZ), 30));
+                v = m.ou(v, m.shlk(F(FC), 29));
+                v = m.ou(v, m.shlk(F(FV), 28));
+            }
+            W((i >> 12) & 15, v);
+            break;
+        }
+        case ClasseArm::Msr: {
+            uint32_t v;
+            if (i & (1u << 25)) {
+                const uint32_t rot = ((i >> 8) & 15) * 2, imm = i & 0xFF;
+                v = m.k(rot ? (imm >> rot) | (imm << (32 - rot)) : imm);
+            } else {
+                v = R(i & 15);
+            }
+            uint32_t mk = 0;
+            if (i & (1u << 16)) mk |= 0x000000FFu;
+            if (i & (1u << 17)) mk |= 0x0000FF00u;
+            if (i & (1u << 18)) mk |= 0x00FF0000u;
+            if (i & (1u << 19)) mk |= 0xFF000000u;
+            if (i & (1u << 22)) {
+                m.ajuda(AjEscSpsr, v, m.k(mk));
+            } else if ((mk & 0x00FFFFFFu) == 0) {  // só as flags: direto na IR
+                if (mk) {
+                    W(FN, m.shrk(v, 31));
+                    W(FZ, m.ek(m.shrk(v, 30), 1));
+                    W(FC, m.ek(m.shrk(v, 29), 1));
+                    W(FV, m.ek(m.shrk(v, 28), 1));
+                }
+            } else {
+                m.ajuda(AjEscCpsr, v, m.k(mk));
+                fim = true;  // o modo pode ter mudado
+            }
+            break;
+        }
+        case ClasseArm::Dados: dados(i); break;
+        case ClasseArm::Simples: simples(i); break;
+        case ClasseArm::Bloco: bloco(i); break;
+        case ClasseArm::Desvio: {
+            const uint32_t off = (uint32_t)(((int32_t)(i << 8)) >> 6);
+            if (i & (1u << 24)) W(14, m.k(pc + 4));
+            cic(2);
+            pc_saida = m.k((pc + 8 + off) & ~3u);
+            break;
+        }
+        case ClasseArm::Swi: excecao(ExcSwi); break;
+        default: excecao(ExcUnd); break;
+    }
+}
+
+void Gerar::thumb(uint32_t i, ClasseThumb cl) {
+    auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
+    const uint32_t k0 = m.k(0);
+    switch (cl) {
+        case ClasseThumb::Desloc: {
+            uint32_t carry;
+            const uint32_t v = desl_imm((i >> 11) & 3, L((i >> 3) & 7), (i >> 6) & 31, carry);
+            W(i & 7, v);
+            nz(v);
+            W(FC, carry);
+            break;
+        }
+        case ClasseThumb::SomaSub: {
+            const uint32_t x = (i & 0x400) ? m.k((i >> 6) & 7) : L((i >> 6) & 7);
+            const uint32_t a = L((i >> 3) & 7);
+            W(i & 7, (i & 0x200) ? subtrai(a, x, k0, true) : soma(a, x, k0, true));
+            break;
+        }
+        case ClasseThumb::Imediato: {
+            const uint32_t rd = (i >> 8) & 7, x = m.k(i & 0xFF);
+            switch ((i >> 11) & 3) {
+                case 0: W(rd, x); nz(x); break;
+                case 1: subtrai(L(rd), x, k0, true); break;
+                case 2: W(rd, soma(L(rd), x, k0, true)); break;
+                default: W(rd, subtrai(L(rd), x, k0, true)); break;
+            }
+            break;
+        }
+        case ClasseThumb::Alu: {
+            const uint32_t rd = i & 7, op = (i >> 6) & 15;
+            const uint32_t a = L(rd), x = L((i >> 3) & 7);
+            uint32_t carry, v;
+            switch (op) {
+                case 0: v = m.e(a, x); W(rd, v); nz(v); break;
+                case 1: v = m.xou(a, x); W(rd, v); nz(v); break;
+                case 2: case 3: case 4: case 7: {
+                    static const uint32_t tipo[] = {0, 0, 0, 1, 2, 0, 0, 3};
+                    cic(1);
+                    v = desl_reg(tipo[op], a, m.ek(x, 0xFF), carry);
+                    W(rd, v);
+                    nz(v);
+                    W(FC, carry);
+                    break;
+                }
+                case 5: W(rd, soma(a, x, F(FC), true)); break;
+                case 6: W(rd, subtrai(a, x, nao_c(), true)); break;
+                case 8: nz(m.e(a, x)); break;
+                case 9: W(rd, subtrai(k0, x, k0, true)); break;
+                case 10: subtrai(a, x, k0, true); break;
+                case 11: soma(a, x, k0, true); break;
+                case 12: v = m.ou(a, x); W(rd, v); nz(v); break;
+                case 13: v = m.mul(a, x); cic(1); W(rd, v); nz(v); break;
+                case 14: v = m.e(a, m.nao(x)); W(rd, v); nz(v); break;
+                default: v = m.nao(x); W(rd, v); nz(v); break;
+            }
+            break;
+        }
+        case ClasseThumb::Alto: {
+            const uint32_t rd = (i & 7) | ((i >> 4) & 8), rs = (i >> 3) & 15;
+            const uint32_t x = R(rs);
+            switch ((i >> 8) & 3) {
+                case 0: W(rd, m.soma(R(rd), x)); break;
+                case 1: subtrai(R(rd), x, k0, true); break;
+                case 2: W(rd, x); break;
+                default: {
+                    const uint32_t tb = m.ek(x, 1);
+                    m.esc(CTRL, m.ou(m.ek(m.ler(CTRL), ~(uint32_t)T_BIT), m.shlk(tb, 5)));
+                    cic(2);
+                    pc_saida = m.sel(tb, m.ouk(x, 1), m.ek(x, ~3u));
+                    break;
+                }
+            }
+            break;
+        }
+        case ClasseThumb::LerPc:
+            cic(2);
+            W((i >> 8) & 7, m.ler32(m.k(((pc + 4) & ~3u) + (i & 0xFF) * 4)));
+            break;
+        case ClasseThumb::RegOff: {
+            const uint32_t rd = i & 7, e = m.soma(L((i >> 3) & 7), L((i >> 6) & 7));
+            switch ((i >> 10) & 3) {
+                case 0: cic(1); st32(e, L(rd)); break;
+                case 1: cic(1); st8(e, L(rd)); break;
+                case 2: cic(2); W(rd, ld32(e)); break;
+                default: cic(2); W(rd, m.ler8(e)); break;
+            }
+            break;
+        }
+        case ClasseThumb::RegOffMeia: {
+            const uint32_t rd = i & 7, e = m.soma(L((i >> 3) & 7), L((i >> 6) & 7));
+            switch ((i >> 10) & 3) {
+                case 0: cic(1); st16(e, L(rd)); break;
+                case 1: cic(2); W(rd, ldsb(e)); break;
+                case 2: cic(2); W(rd, ldh(e)); break;
+                default: cic(2); W(rd, ldsh(e)); break;
+            }
+            break;
+        }
+        case ClasseThumb::ImmOff: {
+            const uint32_t rd = i & 7, off = (i >> 6) & 31;
+            const bool byte = i & 0x1000;
+            const uint32_t e = m.somak(L((i >> 3) & 7), byte ? off : off * 4);
+            if (i & 0x800) {
+                cic(2);
+                W(rd, byte ? m.ler8(e) : ld32(e));
+            } else {
+                cic(1);
+                if (byte) st8(e, L(rd));
+                else st32(e, L(rd));
+            }
+            break;
+        }
+        case ClasseThumb::ImmOffMeia: {
+            const uint32_t rd = i & 7, e = m.somak(L((i >> 3) & 7), ((i >> 6) & 31) * 2);
+            if (i & 0x800) {
+                cic(2);
+                W(rd, ldh(e));
+            } else {
+                cic(1);
+                st16(e, L(rd));
+            }
+            break;
+        }
+        case ClasseThumb::Sp: {
+            const uint32_t rd = (i >> 8) & 7, e = m.somak(L(13), (i & 0xFF) * 4);
+            if (i & 0x800) {
+                cic(2);
+                W(rd, ld32(e));
+            } else {
+                cic(1);
+                st32(e, L(rd));
+            }
+            break;
+        }
+        case ClasseThumb::Endereco:
+            W((i >> 8) & 7, (i & 0x800) ? m.somak(L(13), (i & 0xFF) * 4) : m.k(((pc + 4) & ~3u) + (i & 0xFF) * 4));
+            break;
+        case ClasseThumb::SomaSp: {
+            const uint32_t x = (i & 0x7F) * 4;
+            W(13, (i & 0x80) ? m.subk(L(13), x) : m.somak(L(13), x));
+            break;
+        }
+        case ClasseThumb::PushPop: {
+            const bool l = i & 0x800, extra = i & 0x100;
+            const uint32_t lista = i & 0xFF;
+            uint32_t n = 0;
+            for (uint32_t r = 0; r < 8; r++) n += (lista >> r) & 1;
+            if (extra) n++;
+            const uint32_t sp = L(13);
+            if (n == 0) {
+                if (l) {
+                    cic(2);
+                    const uint32_t v = m.ler32(m.ek(sp, ~3u));
+                    W(13, m.somak(sp, 0x40));
+                    W(15, v);
+                } else {
+                    cic(1);
+                    const uint32_t e = m.subk(sp, 0x40);
+                    W(13, e);
+                    m.esc32(m.ek(e, ~3u), m.k(pc + 6));
+                }
+                break;
+            }
+            if (l) {
+                cic(n + 1);
+                const uint32_t al = m.ek(sp, ~3u);
+                uint32_t off = 0;
+                for (uint32_t r = 0; r < 8; r++)
+                    if ((lista >> r) & 1) {
+                        W(r, m.ler32(m.somak(al, off)));
+                        off += 4;
+                    }
+                uint32_t alvo = 0;
+                if (extra) {
+                    alvo = m.ler32(m.somak(al, off));
+                    off += 4;
+                }
+                W(13, m.somak(sp, off));
+                if (extra) W(15, alvo);
+            } else {
+                cic(n);
+                const uint32_t e = m.subk(sp, n * 4);
+                W(13, e);
+                const uint32_t al = m.ek(e, ~3u);
+                uint32_t off = 0;
+                for (uint32_t r = 0; r < 8; r++)
+                    if ((lista >> r) & 1) {
+                        m.esc32(m.somak(al, off), L(r));
+                        off += 4;
+                    }
+                if (extra) m.esc32(m.somak(al, off), L(14));
+            }
+            break;
+        }
+        case ClasseThumb::Multiplo: {
+            const uint32_t rb = (i >> 8) & 7, lista = i & 0xFF;
+            uint32_t n = 0;
+            for (uint32_t r = 0; r < 8; r++) n += (lista >> r) & 1;
+            const uint32_t base = L(rb), al = m.ek(base, ~3u);
+            if (n == 0) {
+                if (i & 0x800) {
+                    cic(2);
+                    W(rb, m.somak(base, 0x40));
+                    W(15, m.ler32(al));
+                } else {
+                    cic(1);
+                    m.esc32(al, m.k(pc + 6));
+                    W(rb, m.somak(base, 0x40));
+                }
+                break;
+            }
+            const uint32_t novo = m.somak(base, n * 4);
+            uint32_t off = 0;
+            if (i & 0x800) {
+                cic(n + 1);
+                W(rb, novo);
+                for (uint32_t r = 0; r < 8; r++)
+                    if ((lista >> r) & 1) {
+                        W(r, m.ler32(m.somak(al, off)));
+                        off += 4;
+                    }
+            } else {
+                cic(n);
+                bool primeiro = true;
+                for (uint32_t r = 0; r < 8; r++)
+                    if ((lista >> r) & 1) {
+                        m.esc32(m.somak(al, off), r == rb && !primeiro ? novo : L(r));
+                        off += 4;
+                        primeiro = false;
+                    }
+                W(rb, novo);
+            }
+            break;
+        }
+        case ClasseThumb::Swi: excecao(ExcSwi); break;
+        case ClasseThumb::Desvio:
+            cic(2);
+            pc_saida = m.k(((pc + 4 + (uint32_t)(((int32_t)(i << 21)) >> 20)) & ~1u) | 1u);
+            break;
+        case ClasseThumb::BlPrefixo: W(14, m.k(pc + 4 + (uint32_t)(((int32_t)(i << 21)) >> 9))); break;
+        case ClasseThumb::BlSufixo: {
+            const uint32_t alvo = m.somak(L(14), (i & 0x7FF) * 2);
+            W(14, m.k((pc + 2) | 1));
+            W(15, alvo);
+            break;
+        }
+        default: excecao(ExcUnd); break;  // DesvioCond é tratado fora
+    }
+}
+
+// Instruções que, condicionais, viram escritas com Sel (sem saída do bloco).
+bool cabe_em_sel(uint32_t i, ClasseArm cl) {
+    switch (cl) {
+        case ClasseArm::Dados: return ((i >> 12) & 15) != 15;
+        case ClasseArm::Mul: return ((i >> 16) & 15) != 15;
+        case ClasseArm::MulLongo: return ((i >> 16) & 15) != 15 && ((i >> 12) & 15) != 15;
+        case ClasseArm::Mrs: return ((i >> 12) & 15) != 15;
+        default: return false;
+    }
+}
+
+}  // namespace
+
+bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
+    b = Bloco{};
+    b.pc = pc0;
+    const bool t = pc0 & 1;
+    const uint32_t tam = t ? 2 : 4;
+    const uint32_t bits = mapa.bits_pagina, mask_pag = (1u << bits) - 1, mask_end = mapa.mascara_end();
+    if ((pc0 & ~1u) & (tam - 1)) return false;  // ARM desalinhado: só o interpretador
+
+    auto buscar = [&](uint32_t end, uint32_t& inst) -> bool {
+        const uint32_t fis = end & mask_end, pg = fis >> bits;
+        const uint8_t* p = mapa.ler[pg];
+        if (!p) return false;
+        const uint32_t off = fis & mask_pag;
+        if (off + tam > (1u << bits)) return false;
+        inst = (uint32_t)p[off] | (uint32_t)p[off + 1] << 8;
+        if (tam == 4) inst |= (uint32_t)p[off + 2] << 16 | (uint32_t)p[off + 3] << 24;
+        for (auto& tr : b.trechos)
+            if (tr.pagina == pg) {
+                if (off < tr.ini) tr.ini = off;
+                if (off + tam > tr.fim) tr.fim = off + tam;
+                return true;
+            }
+        b.trechos.push_back(Trecho{pg, p, off, off + tam});
+        return true;
+    };
+
+    Gerar g(b);
+    Montador& m = g.m;
+    g.t = t;
+    uint32_t end = pc0 & ~1u;
+    while (true) {
+        if (b.instrucoes >= max_instrucoes) break;
+        uint32_t i = 0;
+        if (!buscar(end, i)) break;
+        b.instrucoes++;
+        b.bytes += tam;
+        g.pc = end;
+        g.cv = kNada;
+        g.pc_saida = kNada;
+        g.fim = false;
+        m.ciclos(1);
+        const uint32_t prox = g.prox();
+        if (!t) {
+            const uint32_t c = i >> 28;
+            const ClasseArm cl = classificar_arm(i);
+            if (c == 15) {  // NV: nunca executa
+                end += 4;
+                continue;
+            }
+            if (c != 14) {
+                if (cl == ClasseArm::Desvio) {  // desvio condicional: termina o bloco
+                    const uint32_t cv = g.cond(c);
+                    if (i & (1u << 24)) {
+                        g.cv = cv;
+                        g.W(14, m.k(end + 4));
+                        g.cv = kNada;
+                    }
+                    m.ciclos_v(m.shlk(cv, 1));
+                    const uint32_t off = (uint32_t)(((int32_t)(i << 8)) >> 6);
+                    m.sai_se(cv, (end + 8 + off) & ~3u);
+                    m.sai_k(prox);
+                    return true;
+                }
+                if (cabe_em_sel(i, cl)) {
+                    g.cv = g.cond(c);
+                } else {
+                    m.sai_se(g.cond(c ^ 1), prox);
+                }
+            }
+            g.arm(i, cl);
+        } else {
+            const ClasseThumb cl = classificar_thumb(i);
+            if (cl == ClasseThumb::DesvioCond) {
+                const uint32_t cv = g.cond((i >> 8) & 15);
+                m.ciclos_v(m.shlk(cv, 1));
+                m.sai_se(cv, ((end + 4 + (uint32_t)((int32_t)(int8_t)(i & 0xFF) * 2)) & ~1u) | 1u);
+                m.sai_k(prox);
+                return true;
+            }
+            g.thumb(i, cl);
+        }
+        if (g.pc_saida != kNada) {
+            m.sai(g.pc_saida);
+            return true;
+        }
+        end += tam;
+        if (g.fim) break;
+    }
+    if (b.instrucoes == 0) return false;
+    m.sai_k(end | (t ? 1u : 0u));
+    return true;
+}
+
+}  // namespace rhemu::arm

@@ -21,6 +21,11 @@ struct ConfigGerador {
     uint32_t bits_pagina = 8;
     uint32_t mascara_end = 0xFFFF;
     bool despacho_rapido = true;
+    // S4: espaço de PCs (pode ser maior que o de memória, ex. PS1), alinhamento das instruções no
+    // despacho em dois níveis, e a ordem dos bytes nas leituras/escritas de 16/32 bits.
+    uint32_t mascara_pc = 0xFFFF;
+    uint32_t desloc_pc = 0;
+    bool grande_endian = false;
 };
 
 struct SiteGerado {

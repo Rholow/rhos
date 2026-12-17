@@ -60,17 +60,20 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
     ctx_.ler_lento = ler_lento_c;
     ctx_.esc_lento = esc_lento_c;
     ctx_.bits_pagina = mapa_.bits_pagina;
-    ctx_.mascara_end = mapa_.bits_endereco >= 32 ? 0xFFFFFFFFu : (1u << mapa_.bits_endereco) - 1;
+    ctx_.mascara_end = mapa_.mascara_end();
+    ctx_.grande_endian = mapa_.grande_endian ? 1 : 0;
+    mascara_pc_ = mapa_.mascara_pc();
     ctx_.ler_pag = mapa_.ler.data();
     esc_nula_.assign(mapa_.paginas(), nullptr);
     esc_rapida_.assign(mapa_.paginas(), nullptr);
     for (uint32_t i = 0; i < mapa_.paginas(); i++) recalcular_escrita(i);
     ctx_.esc_pag = esc_rapida_.data();
     ler_conhecido_ = mapa_.ler;
+    esc_conhecido_.assign(mapa_.paginas(), nullptr);
+    for (uint32_t i = 0; i < mapa_.paginas(); i++) indexar_escrita(i);
     ativos_na_pagina_.resize(mapa_.paginas());
-    const size_t npc = size_t(ctx_.mascara_end) + 1;
-    ativo_.assign(npc, nullptr);
-    despacho_.assign(npc, nullptr);
+    ativo_.preparar(mascara_pc_, t_.desloc_pc());
+    despacho_.preparar(mascara_pc_, t_.desloc_pc());
     t_.instalar_ajudas(ctx_);
     bus_real_ = std::make_unique<BarramentoReal>(*this, mapa_);
 
@@ -84,7 +87,7 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
             trampolim_ = mem_->colocar(tr.data(), tr.size());
             ctx_.saida = trampolim_ + off_saida;
             mem_->fixar_inicio();
-            ctx_.despacho = o_.despacho_rapido ? despacho_.data() : nullptr;
+            ctx_.despacho = o_.despacho_rapido ? despacho_.topo() : nullptr;
         } else {
             mem_.reset();
             o_.motor = Motor::InterpretadorIR;
@@ -119,11 +122,8 @@ uint32_t Executor::ler8(uint32_t end) {
     const uint32_t v = mapa_.chip_ler ? mapa_.chip_ler(mapa_.chip, end) & 0xFF : 0xFF;
     if (gravando_) {
         int32_t foto = -1;
-        if (versao_mapa_ != ver) {
-            fotos_.push_back(mapa_.ler);
-            foto = (int32_t)fotos_.size() - 1;
-        }
-        registro_.push_back(Acesso{false, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
+        registro_.push_back(Acesso{false, 8, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
     }
     return v;
 }
@@ -134,7 +134,7 @@ void Executor::esc8(uint32_t end, uint32_t v) {
     uint8_t* p = mapa_.esc[end >> mapa_.bits_pagina];
     if (p) {
         uint8_t* alvo = p + (end & pm);
-        if (gravando_) registro_.push_back(Acesso{true, end, v, alvo, *alvo, 0, -1});
+        if (gravando_) registro_.push_back(Acesso{true, 8, end, v, alvo, *alvo, 0, -1});
         *alvo = (uint8_t)v;
         if (!codigo_na_pagina_.empty() && codigo_na_pagina_.count(p)) {
             sujas_real_.push_back(p);
@@ -147,25 +147,68 @@ void Executor::esc8(uint32_t end, uint32_t v) {
     if (mapa_.chip_esc) mapa_.chip_esc(mapa_.chip, end, v);
     if (gravando_) {
         int32_t foto = -1;
-        if (versao_mapa_ != ver) {
-            fotos_.push_back(mapa_.ler);
-            foto = (int32_t)fotos_.size() - 1;
-        }
-        registro_.push_back(Acesso{true, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
+        registro_.push_back(Acesso{true, 8, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+    }
+}
+
+uint32_t Executor::ler_chip_larg(uint32_t end, uint32_t larg) {
+    const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
+    const uint32_t v = mapa_.chip_ler_larg(mapa_.chip, end, larg);
+    if (gravando_) {
+        int32_t foto = -1;
+        if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
+        registro_.push_back(Acesso{false, (uint8_t)larg, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+    }
+    return v;
+}
+
+void Executor::esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg) {
+    const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
+    mapa_.chip_esc_larg(mapa_.chip, end, v, larg);
+    if (gravando_) {
+        int32_t foto = -1;
+        if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
+        registro_.push_back(Acesso{true, (uint8_t)larg, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
     }
 }
 
 uint32_t Executor::ler_lento(uint32_t end, uint32_t larg) {
     end &= ctx_.mascara_end;
     if (larg == 8) return ler8(end);
+    const uint32_t nb = larg / 8;
+    if ((end & (nb - 1)) == 0 && mapa_.chip_ler_larg && !mapa_.ler[end >> mapa_.bits_pagina])
+        return ler_chip_larg(end, larg);
     uint32_t v = 0;
-    for (uint32_t k = 0; k < larg / 8; k++) v |= ler8((end + k) & ctx_.mascara_end) << (8 * k);
+    for (uint32_t k = 0; k < nb; k++) {
+        const uint32_t b = ler8((end + k) & ctx_.mascara_end);
+        if (ctx_.grande_endian) v = (v << 8) | b;
+        else v |= b << (8 * k);
+    }
     return v;
 }
 
 void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
     end &= ctx_.mascara_end;
-    for (uint32_t k = 0; k < larg / 8; k++) esc8((end + k) & ctx_.mascara_end, valor >> (8 * k));
+    const uint32_t nb = larg / 8;
+    if (nb > 1 && (end & (nb - 1)) == 0 && mapa_.chip_esc_larg && !mapa_.esc[end >> mapa_.bits_pagina] &&
+        !mapa_.ler[end >> mapa_.bits_pagina]) {
+        esc_chip_larg(end, larg == 32 ? valor : valor & ((1u << larg) - 1), larg);
+        return;
+    }
+    for (uint32_t k = 0; k < nb; k++)
+        esc8((end + k) & ctx_.mascara_end, valor >> (8 * (ctx_.grande_endian ? nb - 1 - k : k)));
+}
+
+ConfigGerador Executor::config_gerador() const {
+    ConfigGerador cfg;
+    cfg.bits_pagina = mapa_.bits_pagina;
+    cfg.mascara_end = ctx_.mascara_end;
+    cfg.despacho_rapido = o_.despacho_rapido;
+    cfg.mascara_pc = mascara_pc_;
+    cfg.desloc_pc = t_.desloc_pc();
+    cfg.grande_endian = ctx_.grande_endian != 0;
+    return cfg;
 }
 
 // ------------------------------------------------------------------ blocos
@@ -177,8 +220,8 @@ bool Executor::valido(const BlocoX& b) const {
 }
 
 Executor::BlocoX* Executor::achar(uint32_t pc) {
-    if (BlocoX* b = ativo_[pc]) return b;
-    const uint8_t* p = mapa_.ler[pc >> mapa_.bits_pagina];
+    if (BlocoX* b = ativo_.get(pc)) return b;
+    const uint8_t* p = mapa_.ler[(pc & ctx_.mascara_end) >> mapa_.bits_pagina];
     if (!p) return nullptr;
     auto it = por_chave_.find(chave(p, pc));
     if (it != por_chave_.end()) {
@@ -222,14 +265,11 @@ Executor::BlocoX* Executor::traduzir(uint32_t pc) {
     }
     CodigoGerado cg;
     if (gerador()) {
-        ConfigGerador cfg;
-        cfg.bits_pagina = mapa_.bits_pagina;
-        cfg.mascara_end = ctx_.mascara_end;
-        cfg.despacho_rapido = o_.despacho_rapido;
+        const ConfigGerador cfg = config_gerador();
         if (gerar_arm64(bx->ir, cfg, cg, &erro)) {
             if (uint8_t* c = codigo_para(bx.get(), cg.codigo, cg.sites)) {
                 bx->codigo = c;
-                for (const SiteGerado& st : cg.sites) bx->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+                for (const SiteGerado& st : cg.sites) bx->sites.push_back(Site{st.alvo & mascara_pc_, st.deslocamento});
             } else {
                 cg.codigo.clear();
             }
@@ -288,13 +328,13 @@ uint8_t* Executor::codigo_para(BlocoX* b, const std::vector<uint8_t>& codigo, co
 Executor::BlocoX* Executor::registrar(std::unique_ptr<BlocoX> bx) {
     BlocoX* b = bx.get();
     blocos_.push_back(std::move(bx));
-    const uint8_t* p0 = mapa_.ler[b->pc >> mapa_.bits_pagina];
+    const uint8_t* p0 = mapa_.ler[(b->pc & ctx_.mascara_end) >> mapa_.bits_pagina];
     por_chave_[chave(p0, b->pc)] = b;
     for (const Trecho& t : b->trechos) blocos_da_pagina_[t.real].push_back(b);
     marcar_codigo(b, +1);
     for (uint32_t k = 0; k < b->sites.size(); k++) {
         sites_por_alvo_[b->sites[k].alvo].push_back(RefSite{b, k});
-        BlocoX* destino = ativo_[b->sites[k].alvo];
+        BlocoX* destino = ativo_.get(b->sites[k].alvo);
         if (o_.ligar_blocos && destino && destino->codigo) remendar(b, k, destino);
     }
     return b;
@@ -304,10 +344,10 @@ Executor::BlocoX* Executor::registrar(std::unique_ptr<BlocoX> bx) {
 void Executor::dar_codigo(BlocoX* b, uint8_t* codigo, const std::vector<SiteGerado>& sites) {
     b->codigo = codigo;
     b->sites.clear();
-    for (const SiteGerado& st : sites) b->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+    for (const SiteGerado& st : sites) b->sites.push_back(Site{st.alvo & mascara_pc_, st.deslocamento});
     for (uint32_t k = 0; k < b->sites.size(); k++) {
         sites_por_alvo_[b->sites[k].alvo].push_back(RefSite{b, k});
-        BlocoX* destino = ativo_[b->sites[k].alvo];
+        BlocoX* destino = ativo_.get(b->sites[k].alvo);
         if (o_.ligar_blocos && destino && destino->codigo) remendar(b, k, destino);
     }
     if (b->ativo) {
@@ -331,9 +371,7 @@ void Executor::enfileirar(BlocoX* b, uint32_t prioridade) {
     t.prioridade = prioridade ? prioridade : 1;
     t.otimizar = b->nivel == 0;
     t.gerar = gerador();
-    t.cfg.bits_pagina = mapa_.bits_pagina;
-    t.cfg.mascara_end = ctx_.mascara_end;
-    t.cfg.despacho_rapido = o_.despacho_rapido;
+    t.cfg = config_gerador();
     t.ir = b->ir;
     pedidos_[k]++;
     est_.pedidos_fila++;
@@ -365,7 +403,7 @@ Executor::BlocoX* Executor::instalar(const EntradaCache& e) {
             if (geracao_ != g) return nullptr;  // a memória executável encheu e tudo foi esquecido
             if (c) {
                 bx->codigo = c;
-                for (const SiteGerado& st : e.sites) bx->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+                for (const SiteGerado& st : e.sites) bx->sites.push_back(Site{st.alvo & mascara_pc_, st.deslocamento});
             }
         }
         if (!bx->codigo) falta = true;
@@ -389,10 +427,7 @@ Executor::BlocoX* Executor::instalar(const EntradaCache& e) {
     melhor.nivel = 1;
     melhor.ir = b->ir;
     if (gerador()) {
-        ConfigGerador cfg;
-        cfg.bits_pagina = mapa_.bits_pagina;
-        cfg.mascara_end = ctx_.mascara_end;
-        cfg.despacho_rapido = o_.despacho_rapido;
+        const ConfigGerador cfg = config_gerador();
         CodigoGerado cg;
         if (gerar_arm64(b->ir, cfg, cg)) {
             const uint32_t g = geracao_;
@@ -493,9 +528,9 @@ void Executor::precarregar() {
     const uint32_t g0 = geracao_;
     for (const EntradaCache* e : lista) {
         if (geracao_ != g0) return;  // a memória executável encheu: os ponteiros da lista podem não valer mais
-        const uint32_t pc = e->pc & ctx_.mascara_end;
+        const uint32_t pc = e->pc & mascara_pc_;
         const bool cabe = !mem_ || mem_->usado() < mem_->tamanho() / 2;
-        const bool vale = cabe && !ativo_[pc] && hash_codigo(e->ir.trechos, mapa_.ler) == e->hash;
+        const bool vale = cabe && !ativo_.get(pc) && hash_codigo(e->ir.trechos, mapa_.ler) == e->hash;
         if (vale) {
             if (BlocoX* b = instalar(*e)) {
                 ativar(b);
@@ -528,9 +563,7 @@ void Executor::precarregar() {
             t.prioridade = std::max<uint32_t>(1, e->usos + e->usos_sessao);
             t.otimizar = true;
             t.gerar = gerador();
-            t.cfg.bits_pagina = mapa_.bits_pagina;
-            t.cfg.mascara_end = ctx_.mascara_end;
-            t.cfg.despacho_rapido = o_.despacho_rapido;
+            t.cfg = config_gerador();
             t.ir = e->ir;
             pedidos_[k]++;
             est_.pedidos_fila++;
@@ -563,7 +596,7 @@ void Executor::desativar(BlocoX* b) {
     if (!b->ativo) return;
     b->ativo = false;
     ativo_[b->pc] = nullptr;
-    despacho_[b->pc] = nullptr;
+    if (b->codigo) despacho_[b->pc] = nullptr;
     for (const Trecho& t : b->trechos) {
         auto& l = ativos_na_pagina_[t.pagina];
         l.erase(std::remove(l.begin(), l.end(), b), l.end());
@@ -611,10 +644,28 @@ void Executor::marcar_codigo(const BlocoX* b, int delta) {
         c = (uint32_t)((int)c + delta);
         const bool depois = c > 0;
         if (!depois) codigo_na_pagina_.erase(t.real);
-        if (antes != depois)
-            for (uint32_t i = 0; i < mapa_.paginas(); i++)
-                if (mapa_.esc[i] == t.real) recalcular_escrita(i);
+        if (antes != depois) {
+            auto it = esc_por_real_.find(t.real);
+            if (it != esc_por_real_.end())
+                for (uint32_t i : it->second) recalcular_escrita(i);
+        }
     }
+}
+
+void Executor::indexar_escrita(uint32_t i) {
+    uint8_t* novo = mapa_.esc[i];
+    uint8_t* velho = esc_conhecido_[i];
+    if (novo == velho) return;
+    if (velho) {
+        auto it = esc_por_real_.find(velho);
+        if (it != esc_por_real_.end()) {
+            auto& l = it->second;
+            l.erase(std::remove(l.begin(), l.end(), i), l.end());
+            if (l.empty()) esc_por_real_.erase(it);
+        }
+    }
+    if (novo) esc_por_real_[novo].push_back(i);
+    esc_conhecido_[i] = novo;
 }
 
 void Executor::recalcular_escrita(uint32_t i) {
@@ -625,8 +676,10 @@ void Executor::recalcular_escrita(uint32_t i) {
 void Executor::mapa_mudou(uint32_t pagina, uint32_t n) {
     bool mudou = false;
     for (uint32_t i = pagina; i < pagina + n && i < mapa_.paginas(); i++) {
+        indexar_escrita(i);
         recalcular_escrita(i);
         if (mapa_.ler[i] != ler_conhecido_[i]) {
+            if (gravando_) mudancas_.push_back(MudancaMapa{i, ler_conhecido_[i], mapa_.ler[i]});
             ler_conhecido_[i] = mapa_.ler[i];
             paginas_mudadas_.push_back(i);
             mudou = true;
@@ -676,17 +729,24 @@ void Executor::esquecer_tudo() {
     esperando_.clear();  // os trabalhos na fila continuam: o resultado vai para o cache
     pronto_.clear();
     geracao_++;
+    for (auto& bx : blocos_)  // só as páginas que têm bloco (o mapa do PS1/GBA tem dezenas de milhares)
+        for (const Trecho& t : bx->trechos) ativos_na_pagina_[t.pagina].clear();
     blocos_.clear();
     por_chave_.clear();
-    std::fill(ativo_.begin(), ativo_.end(), nullptr);
-    std::fill(despacho_.begin(), despacho_.end(), nullptr);
-    for (auto& l : ativos_na_pagina_) l.clear();
+    ativo_.limpar();
+    despacho_.limpar();
     sites_por_alvo_.clear();
+    std::vector<const uint8_t*> com_codigo;
+    for (const auto& kv : codigo_na_pagina_) com_codigo.push_back(kv.first);
     codigo_na_pagina_.clear();
     blocos_da_pagina_.clear();
     sujas_.clear();
     sujas_real_.clear();
-    for (uint32_t i = 0; i < mapa_.paginas(); i++) recalcular_escrita(i);
+    for (const uint8_t* real : com_codigo) {
+        auto it = esc_por_real_.find(real);
+        if (it != esc_por_real_.end())
+            for (uint32_t i : it->second) recalcular_escrita(i);
+    }
     if (mem_) mem_->limpar();
     est_.limpezas++;
 }
@@ -696,11 +756,12 @@ void Executor::esquecer_tudo() {
 void Executor::entrar(BlocoX* b) { reinterpret_cast<FnEntrar>(trampolim_)(&ctx_, b->codigo); }
 
 void Executor::rodar_normal(uint32_t ate) {
+    sair_pedido_ = false;
     do {
         if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
         ctx_.limite = ate;
-        ctx_.pc &= ctx_.mascara_end;
-        BlocoX* b = o_.motor == Motor::Referencia ? nullptr : achar(ctx_.pc);
+        ctx_.pc &= mascara_pc_;
+        BlocoX* b = o_.motor == Motor::Referencia || ref_.ocupado(ctx_) ? nullptr : achar(ctx_.pc);
         if (!b) {
             ref_.passo(ctx_, *bus_real_);
             est_.passos_referencia++;
@@ -710,7 +771,7 @@ void Executor::rodar_normal(uint32_t ate) {
         b->usos++;
         if (b->codigo) entrar(b);
         else ctx_.pc = interpretar(b->ir, ctx_, rascunho_valores_);
-    } while (!passou(ctx_.ciclos, ate) && relatorio_.empty());
+    } while (!passou(ctx_.ciclos, ate) && relatorio_.empty() && !sair_pedido_);
     if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
 }
 
@@ -725,9 +786,10 @@ void Executor::comparar(bool ligado) { comparar_ = ligado; }
 
 void Executor::rodar_comparando(uint32_t ate) {
     const Contexto antes = ctx_;
+    std::vector<uint8_t> extra_antes, extra_depois;
+    if (ctx_.extra) extra_antes.assign(ctx_.extra, ctx_.extra + ctx_.extra_bytes);
     registro_.clear();
-    fotos_.clear();
-    fotos_.push_back(mapa_.ler);
+    mudancas_.clear();
     gravando_ = true;
     ctx_.esc_pag = esc_nula_.data();
     rodar_normal(ate);
@@ -735,6 +797,10 @@ void Executor::rodar_comparando(uint32_t ate) {
     ctx_.esc_pag = esc_rapida_.data();
     if (!relatorio_.empty()) return;
     const Contexto depois = ctx_;
+    if (ctx_.extra) {  // o interpretador refaz a fatia a partir do estado extra de antes
+        extra_depois.assign(ctx_.extra, ctx_.extra + ctx_.extra_bytes);
+        std::copy(extra_antes.begin(), extra_antes.end(), ctx_.extra);
+    }
 
     // Desfaz as escritas na RAM: o interpretador refaz a fatia a partir do mesmo estado.
     for (auto it = registro_.rbegin(); it != registro_.rend(); ++it)
@@ -745,25 +811,78 @@ void Executor::rodar_comparando(uint32_t ate) {
 
     class Repeticao final : public Barramento {
     public:
-        Repeticao(Executor& e, Contexto& r, std::string& motivo) : e_(e), r_(r), motivo_(motivo) {}
+        Repeticao(Executor& e, Contexto& r, std::string& motivo) : e_(e), r_(r), motivo_(motivo) {
+            // O mapa de leitura no começo da fatia: o de agora, com as páginas que mudaram de volta ao valor antigo.
+            for (auto it = e_.mudancas_.rbegin(); it != e_.mudancas_.rend(); ++it) vista_[it->pagina] = it->antigo;
+        }
         size_t idx = 0;
-        size_t foto = 0;
         uint32_t ler(uint32_t end, uint32_t larg) override {
+            end &= r_.mascara_end;
+            const uint32_t nb = larg / 8;
+            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_ler_larg && !pagina(end >> e_.mapa_.bits_pagina))
+                return chip_larg(false, end, 0, larg);
             uint32_t v = 0;
-            for (uint32_t k = 0; k < larg / 8; k++) v |= ler8((end + k) & r_.mascara_end) << (8 * k);
+            for (uint32_t k = 0; k < nb; k++) {
+                const uint32_t b = ler8((end + k) & r_.mascara_end);
+                if (r_.grande_endian) v = (v << 8) | b;
+                else v |= b << (8 * k);
+            }
             return v;
         }
         void esc(uint32_t end, uint32_t v, uint32_t larg) override {
-            for (uint32_t k = 0; k < larg / 8; k++) esc8((end + k) & r_.mascara_end, (v >> (8 * k)) & 0xFF);
+            end &= r_.mascara_end;
+            const uint32_t nb = larg / 8;
+            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_esc_larg && !pagina(end >> e_.mapa_.bits_pagina) &&
+                !e_.mapa_.esc[end >> e_.mapa_.bits_pagina]) {
+                chip_larg(true, end, larg == 32 ? v : v & ((1u << larg) - 1), larg);
+                return;
+            }
+            for (uint32_t k = 0; k < nb; k++)
+                esc8((end + k) & r_.mascara_end, (v >> (8 * (r_.grande_endian ? nb - 1 - k : k))) & 0xFF);
         }
         uint32_t espiar(uint32_t end) override {
-            const uint8_t* p = e_.fotos_[foto][(end & r_.mascara_end) >> e_.mapa_.bits_pagina];
+            const uint8_t* p = pagina((end & r_.mascara_end) >> e_.mapa_.bits_pagina);
             return p ? p[end & (e_.mapa_.tamanho_pagina() - 1)] : 0;
         }
 
     private:
+        const uint8_t* pagina(uint32_t i) const {
+            if (!vista_.empty()) {
+                auto it = vista_.find(i);
+                if (it != vista_.end()) return it->second;
+            }
+            return e_.mapa_.ler[i];
+        }
+        void avancar(size_t ate) {
+            for (; aplicadas_ < ate && aplicadas_ < e_.mudancas_.size(); aplicadas_++)
+                vista_[e_.mudancas_[aplicadas_].pagina] = e_.mudancas_[aplicadas_].novo;
+        }
+        std::unordered_map<uint32_t, uint8_t*> vista_;
+        size_t aplicadas_ = 0;
+        uint32_t chip_larg(bool escrita, uint32_t end, uint32_t v, uint32_t larg) {
+            if (!motivo_.empty()) return 0;
+            char t[200];
+            if (idx >= e_.registro_.size()) {
+                std::snprintf(t, sizeof t, "o interpretador %s $%X (%u bits) e o tradutor não (acesso nº %zu)",
+                              escrita ? "escreveu em" : "leu", end, larg, idx + 1);
+                motivo_ = t;
+                return 0;
+            }
+            const Acesso& a = e_.registro_[idx];
+            if (a.escrita != escrita || a.endereco != end || a.larg != larg || (escrita && a.valor != v)) {
+                std::snprintf(t, sizeof t, "acesso nº %zu: o interpretador %s $%X (%u bits, $%X); o tradutor %s $%X (%u bits, $%X)",
+                              idx + 1, escrita ? "escreveu em" : "leu", end, larg, v, a.escrita ? "escreveu em" : "leu",
+                              a.endereco, (uint32_t)a.larg, a.valor);
+                motivo_ = t;
+                return 0;
+            }
+            idx++;
+            r_.ciclos += a.ciclos_extra;
+            if (a.foto >= 0) avancar((size_t)a.foto);
+            return a.valor;
+        }
         uint32_t ler8(uint32_t end) {
-            const uint8_t* p = e_.fotos_[foto][end >> e_.mapa_.bits_pagina];
+            const uint8_t* p = pagina(end >> e_.mapa_.bits_pagina);
             if (p) return p[end & (e_.mapa_.tamanho_pagina() - 1)];
             if (!motivo_.empty()) return 0xFF;
             char t[200];
@@ -773,7 +892,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return 0xFF;
             }
             const Acesso& a = e_.registro_[idx];
-            if (a.escrita || a.endereco != end) {
+            if (a.escrita || a.endereco != end || a.larg != 8) {
                 std::snprintf(t, sizeof t, "acesso nº %zu: o interpretador leu $%04X; o tradutor %s $%04X (valor $%02X)",
                               idx + 1, end, a.escrita ? "escreveu em" : "leu", a.endereco, a.valor);
                 motivo_ = t;
@@ -781,7 +900,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             }
             idx++;
             r_.ciclos += a.ciclos_extra;
-            if (a.foto >= 0) foto = (size_t)a.foto;
+            if (a.foto >= 0) avancar((size_t)a.foto);
             return a.valor;
         }
         void esc8(uint32_t end, uint32_t v) {
@@ -793,7 +912,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return;
             }
             const Acesso& a = e_.registro_[idx];
-            if (!a.escrita || a.endereco != end || a.valor != v) {
+            if (!a.escrita || a.endereco != end || a.valor != v || a.larg != 8) {
                 std::snprintf(t, sizeof t, "acesso nº %zu: o interpretador escreveu $%02X em $%04X; o tradutor %s $%04X (valor $%02X)",
                               idx + 1, v, end, a.escrita ? "escreveu em" : "leu", a.endereco, a.valor);
                 motivo_ = t;
@@ -802,7 +921,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             idx++;
             if (a.ram) *a.ram = (uint8_t)v;
             r_.ciclos += a.ciclos_extra;
-            if (a.foto >= 0) foto = (size_t)a.foto;
+            if (a.foto >= 0) avancar((size_t)a.foto);
         }
         Executor& e_;
         Contexto& r_;
@@ -832,6 +951,16 @@ void Executor::rodar_comparando(uint32_t ate) {
     }
     if (motivo.empty() && (!ref_.iguais(r, depois) || r.ciclos != depois.ciclos))
         motivo = r.ciclos != depois.ciclos && ref_.iguais(r, depois) ? "ciclos diferentes" : "registradores diferentes";
+    if (motivo.empty() && ctx_.extra && !std::equal(extra_depois.begin(), extra_depois.end(), ctx_.extra)) {
+        for (uint32_t k = 0; k < ctx_.extra_bytes; k++)
+            if (extra_depois[k] != ctx_.extra[k]) {
+                char t[120];
+                std::snprintf(t, sizeof t, "estado extra diferente (byte %u: tradutor $%02X, interpretador $%02X)", k,
+                              extra_depois[k], ctx_.extra[k]);
+                motivo = t;
+                break;
+            }
+    }
     est_.janelas++;
     est_.instrucoes_comparadas += instr;
     if (!motivo.empty()) {
@@ -855,12 +984,12 @@ void Executor::montar_relatorio(const std::string& motivo, const Contexto& antes
     s += t;
     for (size_t k = 0; k < registro_.size() && k < 64; k++) {
         const Acesso& a = registro_[k];
-        std::snprintf(t, sizeof t, "  %3zu %s $%04X = $%02X%s\n", k + 1, a.escrita ? "esc" : "ler", a.endereco, a.valor,
-                      a.ram ? " (RAM)" : " (chip)");
+        std::snprintf(t, sizeof t, "  %3zu %s%u $%04X = $%02X%s\n", k + 1, a.escrita ? "esc" : "ler", (unsigned)a.larg,
+                      a.endereco, a.valor, a.ram ? " (RAM)" : " (chip)");
         s += t;
     }
     // IR dos blocos que o tradutor usou a partir do começo da fatia (o primeiro, se ainda existir).
-    if (BlocoX* b = ativo_[antes.pc & ctx_.mascara_end]) {
+    if (BlocoX* b = ativo_.get(antes.pc & mascara_pc_)) {
         s += "IR do bloco do começo da fatia:\n";
         s += listar(b->ir);
     }

@@ -13,6 +13,7 @@
 //    chave PC + xxh3 do código original, sem traduzir de novo; os mais usados vêm (e são otimizados)
 //    primeiro.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -34,10 +35,23 @@ class FilaTraducao;
 
 struct Mapa {
     uint32_t bits_endereco = 16, bits_pagina = 8;
+    // S4: espaço dos PCs, quando é maior que o da memória (PS1: PC de 32 bits, memória física de 29);
+    // 0 = igual a bits_endereco.
+    uint32_t bits_pc = 0;
+    bool grande_endian = false;      // S4: 68000
     std::vector<uint8_t*> ler, esc;  // por página: ponteiro do começo da página, ou nulo (chip)
     void* chip = nullptr;
     uint32_t (*chip_ler)(void* chip, uint32_t endereco) = nullptr;   // 8 bits
     void (*chip_esc)(void* chip, uint32_t endereco, uint32_t valor) = nullptr;
+    // S4: acesso alinhado de 16/32 bits num chip, de uma vez (registradores de 32 bits do PS1 e do GBA).
+    // Nulo = o acesso vira bytes pelo chip_ler/chip_esc.
+    uint32_t (*chip_ler_larg)(void* chip, uint32_t endereco, uint32_t larg) = nullptr;
+    void (*chip_esc_larg)(void* chip, uint32_t endereco, uint32_t valor, uint32_t larg) = nullptr;
+    uint32_t mascara_end() const { return bits_endereco >= 32 ? 0xFFFFFFFFu : (1u << bits_endereco) - 1; }
+    uint32_t mascara_pc() const {
+        const uint32_t b = bits_pc ? bits_pc : bits_endereco;
+        return b >= 32 ? 0xFFFFFFFFu : (1u << b) - 1;
+    }
 
     void preparar(uint32_t bits_end, uint32_t bits_pag) {
         bits_endereco = bits_end;
@@ -66,8 +80,49 @@ public:
     // instrucoes, trechos e insts (sem otimizar). false = nem a primeira instrução dá para traduzir.
     virtual bool traduzir(uint32_t pc, const Mapa& mapa, Bloco& b) = 0;
     virtual void instalar_ajudas(Contexto&) {}
+    // S4: os bits de baixo do PC que são sempre zero (MIPS 2, 68000 1; ARM/Thumb 0, porque o Thumb vai
+    // como PC|1). O despacho em dois níveis usa as folhas menores.
+    virtual uint32_t desloc_pc() const { return 0; }
     // Muda quando a IR que o tradutor gera muda (o cache de versão diferente é descartado).
     virtual uint32_t versao() const { return 1; }
+};
+
+// S4: tabela por PC em dois níveis (folhas de 64 KB de endereços, criadas quando usadas). Serve para o
+// bloco ativo e para o despacho rápido do código gerado (Contexto::despacho).
+template <class T>
+class TabelaPC {
+public:
+    void preparar(uint32_t mascara_pc, uint32_t desloc) {
+        desloc_ = desloc;
+        topo_.assign(size_t(mascara_pc >> 16) + 1, nullptr);
+        folhas_.clear();
+        usados_.clear();
+    }
+    T get(uint32_t pc) const {
+        const T* f = topo_[pc >> 16];
+        return f ? f[(pc & 0xFFFF) >> desloc_] : T{};
+    }
+    T& operator[](uint32_t pc) {
+        T*& f = topo_[pc >> 16];
+        if (!f) {
+            folhas_.push_back(std::make_unique<T[]>(size_t(0x10000) >> desloc_));
+            f = folhas_.back().get();
+            usados_.push_back(pc >> 16);
+        }
+        return f[(pc & 0xFFFF) >> desloc_];
+    }
+    void limpar() {  // solta as folhas (o topo fica no mesmo lugar: o código gerado guarda o ponteiro)
+        for (uint32_t i : usados_) topo_[i] = nullptr;
+        usados_.clear();
+        folhas_.clear();
+    }
+    T* const* topo() const { return topo_.data(); }
+
+private:
+    uint32_t desloc_ = 0;
+    std::vector<T*> topo_;
+    std::vector<uint32_t> usados_;
+    std::vector<std::unique_ptr<T[]>> folhas_;
 };
 
 enum class Motor : uint8_t {
@@ -124,6 +179,11 @@ public:
     void mapa_mudou(uint32_t pagina, uint32_t n);
     // Para a CPU no próximo ponto de ligação (o bloco atual termina).
     void pedir_parada();
+    // S4: termina o rodar() atual no fim do bloco (WAI/STP do 65816, HALT do SM83): o console decide o resto.
+    void sair() {
+        pedir_parada();
+        sair_pedido_ = true;
+    }
     void esquecer_tudo();
 
     // S3. Instala os blocos do cache que valem para a memória de agora (os mais usados primeiro) e
@@ -170,11 +230,12 @@ private:
     struct RefSite { BlocoX* origem; uint32_t indice; };
     struct Acesso {   // registro do modo de comparação
         bool escrita;
+        uint8_t larg;              // 8, ou 16/32 num acesso largo a chip (Mapa::chip_ler_larg)
         uint32_t endereco, valor;
         uint8_t* ram;              // escrita direta: onde (para desfazer)
         uint8_t antigo;
         uint32_t ciclos_extra;     // o chip mudou ctx.ciclos (DMA)
-        int32_t foto;              // índice da foto do mapa depois do acesso (-1 = não mudou)
+        int32_t foto;              // nº de mudanças do mapa já feitas depois do acesso (-1 = não mudou)
     };
 
     BlocoX* achar(uint32_t pc);
@@ -202,6 +263,9 @@ private:
     void entrar(BlocoX* b);
     uint32_t ler8(uint32_t end);
     void esc8(uint32_t end, uint32_t v);
+    uint32_t ler_chip_larg(uint32_t end, uint32_t larg);
+    void esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg);
+    ConfigGerador config_gerador() const;
     void montar_relatorio(const std::string& motivo, const Contexto& antes, const Contexto& depois,
                           const Contexto& ref, const std::vector<std::string>& rastro);
 
@@ -217,24 +281,32 @@ private:
 
     std::vector<std::unique_ptr<BlocoX>> blocos_;
     std::unordered_map<uint64_t, BlocoX*> por_chave_;   // (pc, ponteiro real da 1ª página)
-    std::vector<BlocoX*> ativo_;                        // por PC
-    std::vector<void*> despacho_;                       // por PC: código ativo (despacho rápido)
+    TabelaPC<BlocoX*> ativo_;                           // por PC
+    TabelaPC<void*> despacho_;                          // por PC: código ativo (despacho rápido)
+    uint32_t mascara_pc_ = 0xFFFF;
     std::vector<std::vector<BlocoX*>> ativos_na_pagina_;
     std::unordered_map<uint32_t, std::vector<RefSite>> sites_por_alvo_;
     std::unordered_map<const uint8_t*, uint32_t> codigo_na_pagina_;  // página real -> nº de blocos
     std::unordered_map<const uint8_t*, std::vector<BlocoX*>> blocos_da_pagina_;
     std::vector<uint8_t*> esc_rapida_, esc_nula_;
-    std::vector<uint8_t*> ler_conhecido_;
+    std::vector<uint8_t*> ler_conhecido_, esc_conhecido_;
+    // S4: páginas do mapa por ponteiro de escrita (os espelhos da mesma RAM), para não varrer o mapa inteiro
+    // (o PS1 e o GBA têm dezenas de milhares de páginas).
+    std::unordered_map<const uint8_t*, std::vector<uint32_t>> esc_por_real_;
+    void indexar_escrita(uint32_t pagina);
     std::vector<uint32_t> paginas_mudadas_;
     std::vector<uint32_t> sujas_;   // endereços (reais) de código escrito
     std::vector<const uint8_t*> sujas_real_;
     bool parar_pedido_ = false;
+    bool sair_pedido_ = false;
     uint32_t versao_mapa_ = 0;
 
     // comparação
     bool comparar_ = false, gravando_ = false;
     std::vector<Acesso> registro_;
-    std::vector<std::vector<uint8_t*>> fotos_;
+    // Páginas de leitura que mudaram durante a fatia (S4: copiar o mapa inteiro a cada fatia custava 8 MB no PS1).
+    struct MudancaMapa { uint32_t pagina; uint8_t* antigo; uint8_t* novo; };
+    std::vector<MudancaMapa> mudancas_;
     std::string relatorio_;
     std::unique_ptr<Barramento> bus_real_;
 

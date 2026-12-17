@@ -27,6 +27,9 @@ public:
     virtual bool iguais(const Contexto& a, const Contexto& b) const = 0;
     virtual std::string registradores(const Contexto& c) const = 0;
     virtual std::string desmontar(uint32_t pc, Barramento& b) const = 0;
+    // S4: true = a CPU está no meio de algo que só o interpretador sabe continuar (ex.: o delay slot de um
+    // desvio do MIPS ou um load pendente); o executor continua pelo interpretador até sair disso.
+    virtual bool ocupado(const Contexto&) const { return false; }
 };
 
 }  // namespace rhemu::jit

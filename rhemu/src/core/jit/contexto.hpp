@@ -11,8 +11,8 @@ using FnAjuda = uint32_t (*)(Contexto* ctx, uint32_t a, uint32_t b);
 using FnLerLento = uint32_t (*)(Contexto* ctx, uint32_t endereco, uint32_t larg);
 using FnEscLento = void (*)(Contexto* ctx, uint32_t endereco, uint32_t valor, uint32_t larg);
 
-constexpr int kMaxRegs = 32;
-constexpr int kMaxAjudas = 16;
+constexpr int kMaxRegs = 64;    // S4: 32 → 64 (MIPS tem 32 + HI/LO + atraso de load)
+constexpr int kMaxAjudas = 32;  // S4: 16 → 32
 
 struct Contexto {
     uint32_t regs[kMaxRegs] = {};   // registradores do console (cada tradutor define os seus)
@@ -21,16 +21,22 @@ struct Contexto {
     uint32_t limite = 0;            // a ligação de blocos só pula se ciclos < limite (com sinal)
     uint32_t bits_pagina = 8;       // páginas do mapa de memória
     uint32_t mascara_end = 0xFFFF;  // endereços válidos do console
-    uint32_t reservado = 0;
+    uint32_t grande_endian = 0;     // S4: 1 = 16/32 bits na ordem big-endian (68000)
     uint8_t* const* ler_pag = nullptr;  // [página] = ponteiro do começo da página, nulo = chip
     uint8_t* const* esc_pag = nullptr;  // idem para escrita (nulo também em página com código)
-    void* const* despacho = nullptr;    // [pc & mascara_end] = código do bloco ativo, ou nulo
+    // Despacho rápido em dois níveis (S4): despacho[pc >> 16] = folha (ou nulo); folha[(pc & 0xFFFF) >> desloc]
+    // = código do bloco ativo, ou nulo. `desloc` é o alinhamento das instruções da CPU (Tradutor::desloc_pc).
+    void* const* const* despacho = nullptr;
     void* saida = nullptr;              // código de saída (trampolim), w0 = próximo PC
     FnLerLento ler_lento = nullptr;     // chamado quando a página é nula (ou leitura de 16/32 bits)
     FnEscLento esc_lento = nullptr;
     void* executor = nullptr;
     void* usuario = nullptr;            // o console
     FnAjuda ajudas[kMaxAjudas] = {};
+    // S4: estado da CPU que não cabe nos registradores (ex.: os 64 registradores do GTE do PS1), lido e
+    // escrito só pelas ajudas. O modo de comparação guarda, repõe e confere esses bytes junto com regs[].
+    uint8_t* extra = nullptr;
+    uint32_t extra_bytes = 0;
 };
 
 // Deslocamentos usados pelo gerador.
@@ -44,8 +50,19 @@ constexpr uint32_t kOffSaida = offsetof(Contexto, saida);
 constexpr uint32_t kOffLerLento = offsetof(Contexto, ler_lento);
 constexpr uint32_t kOffEscLento = offsetof(Contexto, esc_lento);
 constexpr uint32_t kOffAjudas = offsetof(Contexto, ajudas);
-static_assert(kOffPc == 128 && kOffCiclos == 132 && kOffLimite == 136, "layout do Contexto");
+static_assert(kOffPc == 256 && kOffCiclos == 260 && kOffLimite == 264, "layout do Contexto");
 static_assert(kOffLerPag % 8 == 0 && kOffAjudas % 8 == 0, "ponteiros alinhados");
+
+// Memória direta de 1, 2 ou 4 bytes na ordem do console (S4).
+inline uint32_t ler_direto(const uint8_t* p, uint32_t nb, uint32_t grande) {
+    uint32_t v = 0;
+    if (grande) for (uint32_t k = 0; k < nb; k++) v = (v << 8) | p[k];
+    else for (uint32_t k = 0; k < nb; k++) v |= (uint32_t)p[k] << (8 * k);
+    return v;
+}
+inline void esc_direto(uint8_t* p, uint32_t nb, uint32_t v, uint32_t grande) {
+    for (uint32_t k = 0; k < nb; k++) p[grande ? nb - 1 - k : k] = (uint8_t)(v >> (8 * k));
+}
 
 // Ciclos com volta: verdadeiro se a já passou de b.
 inline bool passou(uint32_t a, uint32_t b) { return (int32_t)(a - b) >= 0; }

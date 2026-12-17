@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "contexto.hpp"
+
 namespace rhemu::jit {
 
 namespace {
@@ -40,6 +42,9 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"saisek",       1, Tipo::Nada, true,  false, false, false},
     {"saik",         0, Tipo::Nada, true,  false, false, true},
     {"sai",          1, Tipo::Nada, true,  false, false, true},
+    {"mulaltou",     2, Tipo::I32,  false, false, false, false},
+    {"mulaltos",     2, Tipo::I32,  false, false, false, false},
+    {"ror",          2, Tipo::I32,  false, false, false, false},
 };
 const InfoOp kInvalida = {"invalida", 0, Tipo::Nada, true, false, false, false};
 }  // namespace
@@ -87,8 +92,8 @@ bool validar(const Bloco& b, std::string* erro) {
         }
         if (in.op == Op::SomaF || in.op == Op::SubF || in.op == Op::Ler || in.op == Op::Esc)
             if (in.larg != 8 && in.larg != 16 && in.larg != 32) return falha(i, "largura inválida");
-        if ((in.op == Op::LerReg || in.op == Op::EscReg) && in.aux >= 32) return falha(i, "registrador fora do contexto");
-        if (in.op == Op::Ajuda && in.aux >= 16) return falha(i, "ajuda fora do contexto");
+        if ((in.op == Op::LerReg || in.op == Op::EscReg) && in.aux >= kMaxRegs) return falha(i, "registrador fora do contexto");
+        if (in.op == Op::Ajuda && in.aux >= kMaxAjudas) return falha(i, "ajuda fora do contexto");
         if (f.termina != (i + 1 == n)) return falha(i, f.termina ? "saída no meio do bloco" : "bloco não termina em SaiK/Sai");
     }
     return true;
@@ -97,7 +102,7 @@ bool validar(const Bloco& b, std::string* erro) {
 std::string listar(const Bloco& b) {
     std::string s;
     char t[160];
-    std::snprintf(t, sizeof t, "bloco pc=%04X bytes=%u instr=%u\n", b.pc, b.bytes, b.instrucoes);
+    std::snprintf(t, sizeof t, "bloco pc=%X bytes=%u instr=%u\n", b.pc, b.bytes, b.instrucoes);
     s += t;
     for (uint32_t i = 0; i < b.insts.size(); i++) {
         const Inst& in = b.insts[i];
@@ -109,8 +114,8 @@ std::string listar(const Bloco& b) {
             case Op::LerReg: k += std::snprintf(t + k, sizeof t - k, " r%u", in.aux); break;
             case Op::EscReg: k += std::snprintf(t + k, sizeof t - k, " r%u, v%u", in.aux, in.a); break;
             case Op::Ciclos: k += std::snprintf(t + k, sizeof t - k, " +%u", in.a); break;
-            case Op::SaiK: k += std::snprintf(t + k, sizeof t - k, " -> %04X", in.a); break;
-            case Op::SaiSeK: k += std::snprintf(t + k, sizeof t - k, " v%u -> %04X", in.a, in.b); break;
+            case Op::SaiK: k += std::snprintf(t + k, sizeof t - k, " -> %X", in.a); break;
+            case Op::SaiSeK: k += std::snprintf(t + k, sizeof t - k, " v%u -> %X", in.a, in.b); break;
             default: {
                 const uint32_t ops[3] = {in.a, in.b, in.c};
                 for (int j = 0; j < f.operandos; j++) k += std::snprintf(t + k, sizeof t - k, "%sv%u", j ? ", " : " ", ops[j]);

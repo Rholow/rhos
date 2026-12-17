@@ -50,7 +50,8 @@ struct Maquina {
     std::vector<uint8_t*> ler, esc;
     std::vector<std::string> log;
     Contexto ctx;
-    Maquina() {
+    explicit Maquina(bool grande = false) {
+        ctx.grande_endian = grande;
         ler.assign(256, nullptr);
         esc.assign(256, nullptr);
         for (int p = 0; p < 128; p++) ler[p] = esc[p] = ram.data() + p * 256;
@@ -98,8 +99,8 @@ Bloco gerar_bloco(std::mt19937& rng) {
             case 2: m.esc((uint16_t)(rng() % 12), qualquer()); break;
             case 3: case 4: {
                 const Op ops[] = {Op::Soma, Op::Sub, Op::E, Op::Ou, Op::Xou, Op::Shl, Op::Shr, Op::Sar, Op::Mul,
-                                  Op::Igual, Op::Dif, Op::MenorU, Op::MenorS};
-                vals.push_back(m.emitir(ops[rng() % 13], qualquer(), qualquer()));
+                                  Op::Igual, Op::Dif, Op::MenorU, Op::MenorS, Op::MulAltoU, Op::MulAltoS, Op::Ror};
+                vals.push_back(m.emitir(ops[rng() % 16], qualquer(), qualquer()));
                 break;
             }
             case 5: {
@@ -118,7 +119,7 @@ Bloco gerar_bloco(std::mt19937& rng) {
                 break;
             }
             case 9: case 10: {
-                const uint32_t end = rng() & 1 ? m.k(rng() & 0xFFFF) : qualquer();
+                const uint32_t end = rng() & 1 ? m.k(rng() & (rng() & 1 ? 0xFFFC : 0xFFFF)) : qualquer();
                 if (rng() & 1) vals.push_back(m.emitir(Op::Ler, end, 0, 0, 0, rng() % 4 ? 8 : larg()));
                 else m.emitir(Op::Esc, end, qualquer(), 0, 0, rng() % 4 ? 8 : larg());
                 break;
@@ -172,12 +173,13 @@ void testar(int quantos) {
         Bloco b = gerar_bloco(rng);
         std::string erro;
         if (!validar(b, &erro)) { CONFERE(false, "bloco aleatório inválido: %s", erro.c_str()); return; }
-        Maquina a;
+        const bool gr = k & 1;  // metade dos blocos com a memória big-endian (68000)
+        Maquina a(gr);
         const uint32_t pa = interpretar(b, a.ctx, rasc);
         Bloco o = b;
         otimizar(o);
         if (!validar(o, &erro)) { CONFERE(false, "bloco otimizado inválido: %s\n%s", erro.c_str(), listar(o).c_str()); return; }
-        Maquina c;
+        Maquina c(gr);
         const uint32_t pc_o = interpretar(o, c.ctx, rasc);
         if (estado(a, pa) != estado(c, pc_o)) {
             if (dif_otim++ < 3)
@@ -189,10 +191,11 @@ void testar(int quantos) {
             CodigoGerado cg;
             ConfigGerador cfg;
             cfg.despacho_rapido = false;
+            cfg.grande_endian = gr;
             if (!gerar_arm64(*bl, cfg, cg, &erro)) { CONFERE(false, "gerador recusou: %s", erro.c_str()); continue; }
             if (mem.usado() + cg.codigo.size() + 64 > mem.tamanho()) mem.limpar();
             uint8_t* cod = mem.colocar(cg.codigo.data(), cg.codigo.size());
-            Maquina g;
+            Maquina g(gr);
             g.ctx.saida = trampolim + off_saida;
             reinterpret_cast<void (*)(Contexto*, const void*)>(trampolim)(&g.ctx, cod);
             gerados++;
