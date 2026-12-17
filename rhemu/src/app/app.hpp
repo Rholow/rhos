@@ -25,6 +25,15 @@ enum Tecla : uint32_t {
 // Teclas do Switch -> botões do console (posição igual: A à direita, B embaixo, X em cima, Y à esquerda).
 uint32_t teclas_para_botoes(uint32_t teclas);
 
+// S3b: energia do aparelho (Pré-converter e Otimizar, por padrão, só no dock ou carregando).
+struct Energia {
+  bool pc = false;           // PC: sempre na tomada
+  bool dock = false;         // Switch no dock (modo TV)
+  bool carregando = false;   // carregador ligado
+  int bateria = -1;          // % (-1 = desconhecida)
+};
+std::string texto_energia(const Energia& e);
+
 class Plataforma {
  public:
   virtual ~Plataforma() = default;
@@ -45,6 +54,12 @@ class Plataforma {
   // true quando o app não tem a memória toda (Switch aberto pelo Álbum = applet).
   virtual bool modo_applet() = 0;
   virtual std::string memoria() = 0;     // texto para o log, ex.: "3,2 GB"
+  // Energia agora (o app pergunta uma vez por segundo). Padrão: PC na tomada.
+  virtual Energia energia() {
+    Energia e;
+    e.pc = true;
+    return e;
+  }
 };
 
 struct ConfigApp {
@@ -56,6 +71,7 @@ struct ConfigApp {
   bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
   std::string cpu;              // NES: "tradutor", "ir" ou "interpretador" (vazio = padrão do núcleo)
   long cache_mb = 128;          // S3: limite do cache de tradução por jogo em <raiz>/cache (0 = sem cache)
+  bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
   std::string versao = "0.1.0";
 };
 
@@ -66,7 +82,7 @@ std::string sistema_do_arquivo(const std::string& caminho);
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
 
-// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb) para dentro de "cfg". Se o arquivo não existir, cria
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, so_dock_ou_carregando) para dentro de "cfg". Se o arquivo não existir, cria
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);

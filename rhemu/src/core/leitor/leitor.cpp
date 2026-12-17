@@ -1,0 +1,507 @@
+#include "leitor.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+
+#include "../nes/cartucho.hpp"
+#include "disco.hpp"
+#include "rhemu/util.hpp"
+
+namespace fs = std::filesystem;
+
+namespace rhemu::leitor {
+
+namespace {
+
+uint32_t le16(const uint8_t* p) { return p[0] | p[1] << 8; }
+uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+// Texto de um campo de tamanho fixo: só ASCII visível, espaços das pontas fora.
+std::string campo(const uint8_t* p, size_t n) {
+    std::string s;
+    for (size_t i = 0; i < n && p[i]; i++) s += (p[i] >= 0x20 && p[i] < 0x7F) ? (char)p[i] : ' ';
+    // espaços repetidos viram um
+    std::string r;
+    for (char c : s)
+        if (!(c == ' ' && !r.empty() && r.back() == ' ')) r += c;
+    return aparar(r);
+}
+
+std::string hex(uint32_t v, int dig) {
+    char b[16];
+    std::snprintf(b, sizeof b, "%0*X", dig, v);
+    return b;
+}
+
+std::string ext_de(const std::string& c) {
+    auto u = fs::path(std::u8string(c.begin(), c.end())).extension().u8string();
+    std::string e(u.begin(), u.end());
+    for (char& x : e)
+        if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+    return e;
+}
+
+// ------------------------------------------------------------------ cartuchos
+bool ler_nes(const std::vector<uint8_t>& rom, InfoJogo& j, std::string& erro) {
+    nes::Cartucho c;
+    if (!c.carregar(rom, erro)) return false;
+    c.reiniciar();
+    j.sistema = "nes";
+    j.cpu = "2a03";
+    j.formato = ((rom[7] & 0x0C) == 0x08 ? "NES 2.0" : "iNES") + std::string(", mapper ") + std::to_string(c.mapper) +
+                ", PRG " + std::to_string(c.prg.size() / 1024) + " KB";
+    j.tem_tradutor = true;
+    // Vetores no fim da última janela de PRG ($E000–$FFFF) como o cartucho fica ao ligar.
+    const uint8_t* v = c.prg_janela(3) + 0x1FFA;
+    j.entradas = {{"reset", le16(v + 2)}, {"nmi", le16(v)}, {"irq", le16(v + 4)}};
+    return true;
+}
+
+int nota_snes(const std::vector<uint8_t>& r, size_t h, uint8_t modo_esperado) {
+    if (h + 0x40 > r.size()) return -1;
+    const uint8_t* p = r.data() + h;
+    int n = 0;
+    const uint32_t soma = le16(p + 0x1E), comp = le16(p + 0x1C);
+    if ((soma ^ comp) == 0xFFFF) n += 4;
+    if ((p[0x15] & 0xEF) == modo_esperado) n += 3;
+    int visiveis = 0;
+    for (int i = 0; i < 21; i++) visiveis += p[i] >= 0x20 && p[i] < 0x7F;
+    if (visiveis >= 18) n += 2;
+    const uint32_t reset = le16(p + 0x3C);
+    if (reset >= 0x8000) n += 2;
+    return n;
+}
+
+bool ler_snes(std::vector<uint8_t> r, InfoJogo& j, std::string& erro) {
+    if (r.size() % 1024 == 512) r.erase(r.begin(), r.begin() + 512);  // cabeçalho de copiadora
+    struct Opcao { size_t h; uint8_t modo; const char* nome; };
+    const Opcao ops[] = {{0x7FC0, 0x20, "LoROM"}, {0xFFC0, 0x21, "HiROM"}, {0x40FFC0, 0x25, "ExHiROM"}};
+    int melhor = -1;
+    const Opcao* o = nullptr;
+    for (const Opcao& x : ops) {
+        const int n = nota_snes(r, x.h, x.modo);
+        if (n > melhor) {
+            melhor = n;
+            o = &x;
+        }
+    }
+    if (!o || melhor < 4) {
+        erro = "cabeçalho de SNES não encontrado";
+        return false;
+    }
+    const uint8_t* p = r.data() + o->h;
+    j.sistema = "snes";
+    j.cpu = "65816";
+    j.formato = std::string("SNES ") + o->nome + ", " + std::to_string(r.size() / 1024) + " KB";
+    j.titulo = campo(p, 21);
+    if (p[0x1A] == 0x33 && o->h >= 0x10) j.serial = campo(p - 0x0E, 4);  // cabeçalho estendido
+    // Vetores no banco 0: modo emulação (o 65816 liga nele) e modo nativo.
+    j.entradas = {{"reset", le16(p + 0x3C)},      {"nmi (nativo)", le16(p + 0x2A)}, {"irq (nativo)", le16(p + 0x2E)},
+                  {"brk (nativo)", le16(p + 0x26)}, {"cop (nativo)", le16(p + 0x24)}, {"nmi (emulação)", le16(p + 0x3A)},
+                  {"irq/brk (emulação)", le16(p + 0x3E)}};
+    return true;
+}
+
+bool ler_gba(const std::vector<uint8_t>& r, InfoJogo& j, std::string& erro) {
+    if (r.size() < 0xC0 || r[0xB2] != 0x96) {
+        erro = "cabeçalho de GBA não encontrado";
+        return false;
+    }
+    j.sistema = "gba";
+    j.cpu = "arm7tdmi";
+    j.formato = "GBA, " + std::to_string(r.size() / 1024) + " KB";
+    j.titulo = campo(r.data() + 0xA0, 12);
+    const std::string cod = campo(r.data() + 0xAC, 4);
+    if (!cod.empty()) j.serial = "AGB-" + cod;
+    j.entradas.push_back({"início do cartucho (ARM)", 0x08000000});
+    const uint32_t w = le32(r.data());
+    if ((w & 0xFF000000) == 0xEA000000) {  // B sempre: o salto por cima do cabeçalho
+        int32_t imm = (int32_t)(w << 8) >> 8;
+        j.entradas.push_back({"desvio inicial", (uint32_t)(0x08000008 + imm * 4)});
+    } else {
+        j.avisos.push_back("a primeira instrução não é um desvio (B)");
+    }
+    return true;
+}
+
+bool ler_md(std::vector<uint8_t> r, const std::string& ext, InfoJogo& j, std::string& erro) {
+    bool smd = false;
+    if (r.size() > 512 && (r.size() - 512) % 16384 == 0 && (ext == ".smd" || (r[8] == 0xAA && r[9] == 0xBB))) {
+        // .smd: cabeçalho de 512 bytes e blocos de 16 KB com os bytes ímpares e depois os pares.
+        std::vector<uint8_t> o(r.size() - 512);
+        for (size_t b = 0; b < o.size(); b += 16384)
+            for (size_t i = 0; i < 8192; i++) {
+                o[b + i * 2 + 1] = r[512 + b + i];
+                o[b + i * 2] = r[512 + b + 8192 + i];
+            }
+        r.swap(o);
+        smd = true;
+    }
+    if (r.size() < 0x200 || (std::memcmp(r.data() + 0x100, "SEGA", 4) != 0 && std::memcmp(r.data() + 0x101, "SEGA", 4) != 0)) {
+        erro = "cabeçalho de Mega Drive (\"SEGA\" em $100) não encontrado";
+        return false;
+    }
+    j.sistema = "md";
+    j.cpu = "68000";
+    j.formato = std::string(smd ? "Mega Drive (.smd intercalado)" : "Mega Drive") + ", " + std::to_string(r.size() / 1024) + " KB";
+    j.titulo = campo(r.data() + 0x150, 48);
+    if (j.titulo.empty()) j.titulo = campo(r.data() + 0x120, 48);
+    j.serial = campo(r.data() + 0x180, 14);
+    j.regiao = campo(r.data() + 0x1F0, 3);
+    j.entradas = {{"reset (PC inicial)", be32(r.data() + 4)}, {"vblank (nível 6)", be32(r.data() + 0x78)},
+                  {"hblank (nível 4)", be32(r.data() + 0x70)}};
+    j.avisos.push_back("o Z80 de som recebe o código do 68000 durante o jogo: só o 68000 é percorrido");
+    return true;
+}
+
+// ------------------------------------------------------------------ executáveis
+// ELF de 32 bits little-endian (MIPS): entrada, carga e tamanho dos segmentos PT_LOAD.
+bool ler_elf(const std::vector<uint8_t>& d, Executavel& x) {
+    if (d.size() < 52 || std::memcmp(d.data(), "\x7F" "ELF", 4) != 0 || d[4] != 1 || d[5] != 1) return false;
+    x.tipo = le16(d.data() + 16) == 0xFF80 ? "IRX" : "ELF";
+    x.entrada = le32(d.data() + 24);
+    const uint32_t phoff = le32(d.data() + 28), shoff = le32(d.data() + 32);
+    const uint32_t phent = le16(d.data() + 42), phnum = le16(d.data() + 44);
+    const uint32_t shent = le16(d.data() + 46), shnum = le16(d.data() + 48);
+    bool primeira = true;
+    for (uint32_t i = 0; i < phnum && phent >= 32; i++) {
+        const size_t o = phoff + (size_t)i * phent;
+        if (o + 32 > d.size()) break;
+        if (le32(d.data() + o) != 1) continue;  // PT_LOAD
+        if (primeira) x.carga = le32(d.data() + o + 8);
+        primeira = false;
+        x.tamanho += le32(d.data() + o + 20);  // memsz
+    }
+    // IRX: a seção .iopmod (tipo 0x70000080) tem o nome do módulo.
+    for (uint32_t i = 0; i < shnum && shent >= 40; i++) {
+        const size_t o = shoff + (size_t)i * shent;
+        if (o + 40 > d.size()) break;
+        if (le32(d.data() + o + 4) != 0x70000080) continue;
+        const uint32_t off = le32(d.data() + o + 16), tam = le32(d.data() + o + 20);
+        if (off + 26 < d.size() && tam > 26) {
+            x.gp = le32(d.data() + off + 8);
+            x.nome = campo(d.data() + off + 26, std::min<size_t>(tam - 26, d.size() - off - 26));
+        }
+    }
+    return true;
+}
+
+bool ler_psx_exe(const std::vector<uint8_t>& d, Executavel& x) {
+    if (d.size() < 0x800 || std::memcmp(d.data(), "PS-X EXE", 8) != 0) return false;
+    x.tipo = "PS-X EXE";
+    x.entrada = le32(d.data() + 0x10);
+    x.gp = le32(d.data() + 0x14);
+    x.carga = le32(d.data() + 0x18);
+    x.tamanho = le32(d.data() + 0x1C);
+    return true;
+}
+
+// SYSTEM.CNF: "BOOT = cdrom:\SLUS_000.67;1" (PS1) ou "BOOT2 = cdrom0:\SLUS_203.12;1" (PS2).
+bool ler_cnf(const std::vector<uint8_t>& d, std::string& boot, bool& ps2, std::string& vmode) {
+    std::string t(d.begin(), d.end()), l;
+    ps2 = false;
+    for (size_t i = 0; i <= t.size(); i++) {
+        if (i == t.size() || t[i] == '\n') {
+            const auto ig = l.find('=');
+            if (ig != std::string::npos) {
+                const std::string k = maiusculas(aparar(l.substr(0, ig)));
+                std::string v = aparar(l.substr(ig + 1));
+                if (k == "BOOT2" || (k == "BOOT" && boot.empty())) {
+                    ps2 = ps2 || k == "BOOT2";
+                    if (auto p = v.find(':'); p != std::string::npos) v = v.substr(p + 1);
+                    while (!v.empty() && (v[0] == '\\' || v[0] == '/')) v.erase(0, 1);
+                    if (auto p = v.find(';'); p != std::string::npos) v.erase(p);
+                    boot = aparar(v);
+                }
+                if (k == "VMODE") vmode = v;
+            }
+            l.clear();
+        } else if (t[i] != '\r') {
+            l += t[i];
+        }
+    }
+    return !boot.empty();
+}
+
+// "SLUS_203.12" -> "SLUS-20312"
+std::string serial_de(const std::string& arq) {
+    std::string base = arq;
+    if (auto p = base.find_last_of("/\\"); p != std::string::npos) base = base.substr(p + 1);
+    std::string r;
+    for (char c : base) {
+        if (c == '_' || c == '-') r += '-';
+        else if (c != '.') r += c;
+    }
+    if (r.size() < 8 || r[4] != '-') return {};
+    return maiusculas(r);
+}
+
+// IOPRP*.IMG: arquivo ROMDIR (entradas de 16 bytes: nome[10], ext u16, tamanho u32), módulos alinhados a 16.
+void ler_ioprp(const std::vector<uint8_t>& d, const std::string& caminho, InfoJogo& j) {
+    if (d.size() < 32 || std::memcmp(d.data(), "RESET", 5) != 0) return;
+    size_t pos = 0;
+    for (size_t e = 0; e + 16 <= d.size() && d[e]; e += 16) {
+        const std::string nome = campo(d.data() + e, 10);
+        const uint32_t tam = le32(d.data() + e + 12);
+        if (pos + tam > d.size()) break;
+        if (tam >= 52 && std::memcmp(d.data() + pos, "\x7F" "ELF", 4) == 0) {
+            Executavel x;
+            std::vector<uint8_t> m(d.begin() + pos, d.begin() + pos + tam);
+            if (ler_elf(m, x)) {
+                x.caminho = caminho + ":" + nome;
+                if (x.nome.empty()) x.nome = nome;
+                j.executaveis.push_back(x);
+            }
+        }
+        pos = (pos + tam + 15) & ~size_t(15);
+    }
+}
+
+// PARAM.SFO do PSP.
+void ler_sfo(const std::vector<uint8_t>& d, InfoJogo& j) {
+    if (d.size() < 20 || std::memcmp(d.data(), "\0PSF", 4) != 0) return;
+    const uint32_t chaves = le32(d.data() + 8), dados = le32(d.data() + 12), n = le32(d.data() + 16);
+    for (uint32_t i = 0; i < n && 20 + i * 16 + 16 <= d.size(); i++) {
+        const uint8_t* e = d.data() + 20 + i * 16;
+        const uint32_t ko = chaves + le16(e), dl = le32(e + 4), dof = dados + le32(e + 12);
+        if (ko >= d.size() || dof + dl > d.size()) continue;
+        const std::string k((const char*)d.data() + ko, strnlen((const char*)d.data() + ko, d.size() - ko));
+        const std::string v = campo(d.data() + dof, dl);
+        if (k == "DISC_ID") j.serial = v;
+        else if (k == "TITLE") j.titulo = v;
+    }
+}
+
+}  // namespace
+
+std::string sistema_pela_extensao(const std::string& caminho) {
+    const std::string e = ext_de(caminho);
+    if (e == ".nes") return "nes";
+    if (e == ".sfc" || e == ".smc") return "snes";
+    if (e == ".gba") return "gba";
+    if (e == ".md" || e == ".gen" || e == ".smd") return "md";
+    if (e == ".iso" || e == ".bin" || e == ".cue" || e == ".img" || e == ".gdi" || e == ".chd" || e == ".cso" ||
+        e == ".cdi" || e == ".pbp")
+        return "disco";
+    return {};
+}
+
+std::string fase_do_tradutor(const std::string& s) {
+    if (s == "nes") return "pronto (S2)";
+    if (s == "snes") return "tradutor 65816 na S2";
+    if (s == "md") return "tradutor 68000/Z80 na S2";
+    if (s == "gba") return "tradutor ARM/Thumb na S3c";
+    if (s == "ps1") return "tradutor MIPS R3000 na S4";
+    if (s == "saturn" || s == "dc") return "tradutores SH-2/SH-4 na S5";
+    if (s == "psp") return "tradutor Allegrex na S6";
+    if (s == "ps2") return "tradutor EE na S7";
+    return "sem fase";
+}
+
+bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJogo& j, std::string& erro) {
+    j = InfoJogo();
+    std::string e = ext;
+    for (char& x : e)
+        if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+    if (e == ".nes") return ler_nes(rom, j, erro);
+    if (e == ".sfc" || e == ".smc") return ler_snes(rom, j, erro);
+    if (e == ".gba") return ler_gba(rom, j, erro);
+    if (e == ".md" || e == ".gen" || e == ".smd" || e == ".bin") return ler_md(rom, e, j, erro);
+    erro = "extensão de cartucho desconhecida: " + ext;
+    return false;
+}
+
+bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
+    j = InfoJogo();
+    j.formato = d.formato();
+    uint8_t s0[2048] = {};
+    d.ler_setor(d.base_lba(), s0);
+    const bool tem_iso = d.iso(erro);
+    // Saturn: cabeçalho no setor 0.
+    if (std::memcmp(s0, "SEGA SEGASATURN ", 16) == 0) {
+        j.sistema = "saturn";
+        j.cpu = "sh2";
+        j.serial = campo(s0 + 0x20, 10);
+        j.titulo = campo(s0 + 0x60, 112);
+        j.regiao = campo(s0 + 0x40, 10);
+        const uint32_t end = be32(s0 + 0xF0), tam = be32(s0 + 0xF4);
+        j.entradas.push_back({"1st read", end});
+        Executavel x;
+        x.tipo = "binário";
+        x.carga = x.entrada = end;
+        x.tamanho = tam;
+        x.principal = true;
+        std::vector<Disco::Arquivo> todos;
+        if (tem_iso && d.listar(todos, 64)) {  // o "1st read" é o primeiro arquivo da raiz
+            for (auto& a : todos)
+                if (!a.pasta && a.caminho.find('/') == std::string::npos) {
+                    x.caminho = a.caminho;
+                    if (!x.tamanho) x.tamanho = a.tamanho;
+                    break;
+                }
+        }
+        j.executaveis.push_back(x);
+        erro.clear();
+        return true;
+    }
+    // Dreamcast: IP.BIN no primeiro setor da área de alta densidade.
+    if (std::memcmp(s0, "SEGA SEGAKATANA ", 16) == 0) {
+        j.sistema = "dc";
+        j.cpu = "sh4";
+        j.serial = campo(s0 + 0x40, 10);
+        j.titulo = campo(s0 + 0x80, 128);
+        const std::string boot = campo(s0 + 0x60, 16);
+        j.entradas.push_back({"IP.BIN (bootstrap)", 0x8C008300});
+        j.entradas.push_back({"1st read", 0x8C010000});
+        Executavel x;
+        x.caminho = boot;
+        x.tipo = "binário";
+        x.carga = x.entrada = 0x8C010000;
+        x.principal = true;
+        Disco::Arquivo a;
+        if (tem_iso && d.achar(boot, a)) x.tamanho = a.tamanho;
+        else x.aviso = "arquivo de boot não achado no ISO 9660";
+        j.executaveis.push_back(x);
+        erro.clear();
+        return true;
+    }
+    if (!tem_iso) return false;
+    erro.clear();
+    Disco::Arquivo a;
+    // PSP (UMD)
+    if (d.achar("PSP_GAME/PARAM.SFO", a)) {
+        j.sistema = "psp";
+        j.cpu = "allegrex";
+        std::vector<uint8_t> sfo;
+        if (d.ler_arquivo(a, sfo, 1 << 20)) ler_sfo(sfo, j);
+        for (const char* c : {"PSP_GAME/SYSDIR/BOOT.BIN", "PSP_GAME/SYSDIR/EBOOT.BIN"}) {
+            Disco::Arquivo b;
+            if (!d.achar(c, b)) continue;
+            std::vector<uint8_t> e;
+            d.ler_arquivo(b, e, 4096);
+            Executavel x;
+            x.caminho = c;
+            x.tamanho = b.tamanho;
+            if (ler_elf(e, x)) {
+                x.principal = j.entradas.empty();
+                if (x.principal) j.entradas.push_back({"início", x.entrada});
+            } else if (e.size() >= 4 && std::memcmp(e.data(), "~PSP", 4) == 0) {
+                x.tipo = "PRX criptografado";
+                x.aviso = "criptografado: a entrada só aparece depois de decifrar (S6)";
+            } else {
+                x.tipo = "binário";
+                x.aviso = "sem cabeçalho ELF (vazio ou zerado)";
+            }
+            j.executaveis.push_back(x);
+        }
+        if (j.entradas.empty()) j.avisos.push_back("nenhum executável legível: a pré-conversão do PSP depende da S6");
+        return true;
+    }
+    // PS1 e PS2: SYSTEM.CNF
+    std::string boot, vmode;
+    bool ps2 = false;
+    if (d.achar("SYSTEM.CNF", a)) {
+        std::vector<uint8_t> cnf;
+        if (d.ler_arquivo(a, cnf, 4096)) ler_cnf(cnf, boot, ps2, vmode);
+    }
+    if (boot.empty() && d.achar("PSX.EXE", a)) boot = "PSX.EXE";
+    if (boot.empty()) {
+        erro = "disco sem SYSTEM.CNF, PSX.EXE, PARAM.SFO nem cabeçalho SEGA: sistema desconhecido";
+        return false;
+    }
+    j.sistema = ps2 ? "ps2" : "ps1";
+    j.cpu = ps2 ? "ee" : "r3000";
+    j.titulo = d.id_volume();
+    j.serial = serial_de(boot);
+    j.regiao = vmode;
+    Executavel x;
+    x.caminho = boot;
+    x.principal = true;
+    if (d.achar(boot, a)) {
+        std::vector<uint8_t> e;
+        d.ler_arquivo(a, e, 4096);
+        const bool ok = ps2 ? ler_elf(e, x) : (ler_psx_exe(e, x) || ler_elf(e, x));
+        if (ok) j.entradas.push_back({"início", x.entrada});
+        else x.aviso = "cabeçalho do executável não reconhecido";
+        if (!x.tamanho) x.tamanho = a.tamanho;
+    } else {
+        x.aviso = "executável indicado no SYSTEM.CNF não está no disco";
+    }
+    j.executaveis.push_back(x);
+    // Os outros executáveis do disco: no PS2, os módulos do IOP (.IRX, soltos ou num IOPRP*.IMG) e outros
+    // ELF; no PS1, outros PS-X EXE.
+    std::vector<Disco::Arquivo> todos;
+    d.listar(todos, 20000);
+    for (const auto& f : todos) {
+        if (f.pasta || maiusculas(f.caminho) == maiusculas(boot)) continue;
+        const std::string up = maiusculas(f.caminho);
+        const auto ponto = up.find_last_of('.');
+        const std::string ex = ponto == std::string::npos ? "" : up.substr(ponto);
+        const auto barra = up.find_last_of('/');
+        const std::string nome = barra == std::string::npos ? up : up.substr(barra + 1);
+        if (ps2 && nome.rfind("IOPRP", 0) == 0 && ex == ".IMG") {
+            std::vector<uint8_t> img;
+            if (d.ler_arquivo(f, img, 8u << 20)) ler_ioprp(img, f.caminho, j);
+            continue;
+        }
+        if (ex != ".IRX" && ex != ".ELF" && ex != ".EXE" && ex != ".BIN") continue;
+        std::vector<uint8_t> e;
+        if (!d.ler_arquivo(f, e, ps2 ? 64u << 10 : 4096)) continue;
+        Executavel y;
+        y.caminho = f.caminho;
+        y.tamanho = f.tamanho;
+        if (ler_elf(e, y) || (!ps2 && ler_psx_exe(e, y))) j.executaveis.push_back(y);
+    }
+    return true;
+}
+
+bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
+    const std::string s = sistema_pela_extensao(caminho);
+    if (s.empty()) {
+        erro = "extensão desconhecida";
+        return false;
+    }
+    if (s != "disco") {
+        std::vector<uint8_t> rom;
+        if (!ler_arquivo(caminho, rom, erro)) return false;
+        return ler_cartucho(ext_de(caminho), rom, j, erro);
+    }
+    // .bin pode ser cartucho de Mega Drive ou disco: "SEGA" em $100 decide.
+    if (ext_de(caminho) == ".bin") {
+        std::string e2;
+        Disco d;
+        if (d.abrir(caminho, e2) && d.formato().find("2352") == std::string::npos) {
+            uint8_t s0[2048];
+            if (d.ler_setor(0, s0) && std::memcmp(s0 + 0x100, "SEGA", 4) == 0 && !d.iso(e2)) {
+                std::vector<uint8_t> rom;
+                if (!ler_arquivo(caminho, rom, erro)) return false;
+                return ler_cartucho(".bin", rom, j, erro);
+            }
+        }
+    }
+    Disco d;
+    if (!d.abrir(caminho, erro)) return false;
+    return ler_disco(d, j, erro);
+}
+
+std::string descrever(const InfoJogo& j) {
+    std::string s = j.sistema + " (" + j.formato + "), CPU " + j.cpu;
+    if (!j.titulo.empty()) s += ", \"" + j.titulo + "\"";
+    if (!j.serial.empty()) s += ", serial " + j.serial;
+    s += ". Entradas:";
+    for (const auto& e : j.entradas) s += " " + e.nome + "=" + hex(e.endereco, e.endereco > 0xFFFF ? 8 : 4);
+    if (j.entradas.empty()) s += " nenhuma";
+    if (!j.executaveis.empty()) {
+        size_t irx = 0;
+        for (const auto& x : j.executaveis) irx += x.tipo == "IRX";
+        s += ". Executáveis: " + std::to_string(j.executaveis.size());
+        if (irx) s += " (" + std::to_string(irx) + " módulos IRX)";
+    }
+    s += ". Tradutor: " + fase_do_tradutor(j.sistema) + ".";
+    for (const auto& a : j.avisos) s += " Aviso: " + a + ".";
+    return s;
+}
+
+}  // namespace rhemu::leitor

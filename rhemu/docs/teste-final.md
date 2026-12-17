@@ -63,7 +63,7 @@ anterior vai para `log-anterior.txt`. Com esta ordem, o `log-anterior.txt` fica 
 Na primeira abertura, o RH-Emu também cria `sdmc:/switch/rhemu/rhemu.ini` com os valores padrão e
 comentários em português (seção 7). Para este teste, **não mexa nele**.
 
-## 4. O teste principal (uns 27 minutos, sem fechar o RH-Emu)
+## 4. O teste principal (uns 35 minutos, sem fechar o RH-Emu)
 
 Faça tudo numa abertura só, **sem fechar o RH-Emu** entre os passos. Assim fica tudo no mesmo `log.txt`.
 O menu de pausa abre com **−** e **+** juntos.
@@ -97,6 +97,11 @@ O menu de pausa abre com **−** e **+** juntos.
    pelas mesmas telas do começo, e volte: Pausa → **Voltar à lista de jogos**. Desta vez o código do jogo
    vem do cache gravado na primeira abertura (o que conferir está na seção 6, "Cache (S3)"). Não ligue o
    Teste de 10 minutos aqui.
+7. **Biblioteca (S3b), ainda no portátil e fora do carregador:** na lista, aperte **X**. Abre a tela
+   **Biblioteca** com todos os jogos. Desça até o jogo de **NES**, aperte **A** (aparece `[x]`) e depois
+   **X** (Pré-converter). A barra dele fica **amarela** e embaixo aparece **"Em pausa: o Switch não está no
+   dock nem carregando"**: é o certo. Aperte **B** para voltar à lista. (Se o carregador estiver ligado, a
+   barra já anda; tudo bem, siga igual.)
 
 ### 4b. SNES: Teste de 10 minutos no portátil e na TV
 
@@ -104,10 +109,20 @@ O menu de pausa abre com **−** e **+** juntos.
 2. Pausa → **Teste de 10 minutos** → **A**. No SNES ele mede o FPS e o som; não há comparação.
 3. Jogue **5 minutos no portátil** (o contador vai de 9:59 até perto de 4:59).
 4. **Sem pausar**, ponha o Switch **na base**, com a TV ligada. Jogue os outros 5 minutos na TV.
-5. Na tela **"Teste de 10 minutos terminou"**, aperte **+** para **sair do RH-Emu**. Isso fecha o log
-   direito.
+5. Na tela **"Teste de 10 minutos terminou"**, aperte **A** e depois Pausa → **Voltar à lista de jogos**.
+   Continue **na base**.
 
-### 4c. Desligar
+### 4c. Biblioteca: Pré-converter e Otimizar (S3b), na TV
+
+1. Na lista, aperte **X** (Biblioteca). Com o Switch na base, o Pré-converter do jogo de NES continua
+   sozinho: a barra fica **azul** e anda, e embaixo aparece **"Pré-converter: <jogo> — traduzindo ..."**.
+2. Espere a barra ficar **verde** com **"pré pronto"** (no NES leva poucos segundos).
+3. Aperte **R** (Otimizar jogos). Espere a barra do NES mostrar **"otim pronto"** ou a linha de baixo dizer
+   **"nada a otimizar"** (os dois estão certos).
+4. Aperte **L** duas vezes: o botão vira **Continuar** e volta para **Pausar**.
+5. Aperte **+** para **sair do RH-Emu**. Isso fecha o log direito.
+
+### 4d. Desligar
 
 Desligue o Switch: **POWER** por 3 segundos → **Opções de energia** → **Desligar**.
 
@@ -193,6 +208,31 @@ em segundo plano. Confira no `log.txt`, nas duas aberturas do jogo de NES (4a e 
       travou, está certo também: no NES a tradução é rápida; o ganho grande é nos consoles maiores.
 - [ ] Anote o **`lidos do disco em X ms`** da 2ª abertura (tempo para ler o cache antes da primeira tela).
 
+### Pré-converter e Otimizar (S3b)
+
+O Pré-converter percorre o jogo a partir do ponto de entrada e traduz antes de jogar; o Otimizar termina os
+blocos que ficaram traduzidos às pressas. Por padrão, os dois só trabalham no dock ou carregando, e param
+sempre que um jogo abre. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na tela:
+
+- [ ] Logo no começo há **`Pré-converter/Otimizar: só no dock ou carregando (so_dock_ou_carregando=1)`** e
+      **`Thread do Pré-converter/Otimizar: núcleo 2 (agora no 2), prioridade baixa (0x3B)`**, **sem**
+      `RECUSADO` nem `RECUSADA`.
+- [ ] No passo 7 de 4a (portátil, sem carregador): **`Biblioteca aberta.`**,
+      **`Pré-converter: ...nes entrou na fila`** e **`Pré-converter/Otimizar: em pausa (o Switch não está no
+      dock nem carregando: na bateria (N%))`**. Na tela, a barra do NES ficou **amarela** com "pré na fila"
+      e a linha de baixo dizia **"Em pausa: ..."**.
+- [ ] Enquanto o jogo de SNES estava aberto (4b), **nenhuma** linha `Pré-converter: começou` apareceu.
+- [ ] Na seção 4c (na base): **`Pré-converter/Otimizar: liberado (no dock ...)`**, depois
+      **`Pré-converter: começou ...`** e **`Pré-converter ...: pré-convertido: N blocos, X MB`**, com a linha
+      seguinte **`Descoberta: N blocos alcançados ... 0 erros`** (N acima de zero).
+- [ ] Na tela, a barra do NES ficou **verde** com **"pré pronto"**, e a linha do jogo selecionado diz
+      **"pré-convertido"** com o número de blocos e o tamanho.
+- [ ] **`Otimizar ...: otimizado: N blocos`** ou **`Otimizar ...: nada a otimizar`** (os dois estão certos).
+- [ ] **`Pré-converter/Otimizar: pausado pela pessoa`** e **`retomado pela pessoa`** (o **L** do passo 4).
+- [ ] O jogo de SNES aparece na biblioteca com **SNES** e "tradutor 65816 na S2" (ainda sem tradutor).
+- [ ] Se tiver uma ISO de PS1/PS2 ou outro jogo de disco em `jogos/` (não é preciso): ele aparece com o
+      sistema certo (PS1, PS2, PSP, SAT, DC) e, no Pré-converter, termina dizendo a fase do tradutor.
+
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`
@@ -206,6 +246,7 @@ comentários em português:
 | `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU do NES: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
 | `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
+| `so_dock_ou_carregando` | `0` ou `1` | `1` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre) |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.
@@ -226,6 +267,9 @@ comentários em português:
 | A tela do Álbum não apareceu (seção 3) | Mande o `log-anterior.txt` |
 | `Aviso do cache: ... descartado` | O cache desse jogo era de outra versão do RH-Emu ou estava cortado; foi jogado fora e refeito. Normal depois de atualizar o RH-Emu |
 | `thread: núcleo 2 RECUSADO` ou `prioridade ... RECUSADA` | O sistema não deixou a thread de tradução no 3º núcleo ou com prioridade baixa. O jogo funciona igual; anote em qual abertura apareceu |
+| Na base, a biblioteca continua em **"Em pausa: o Switch não está no dock nem carregando"** | O RH-Emu não viu o dock. Anote se o log tem `Aviso: psm ... não abriu`. Dá para seguir com `so_dock_ou_carregando=0` no `rhemu.ini` |
+| Barra **vermelha** com "pré erro" | A linha embaixo da lista (jogo selecionado) e o `log.txt` dizem o erro. Anote o texto |
+| `PAROU NO LIMITE` na linha `Descoberta:` | O jogo tem código demais para a varredura; o que faltou é traduzido ao vivo. Anote o jogo |
 | `sessão 1` também na 2ª abertura do NES | O cache não foi gravado ao voltar à lista. Confira se a pasta `cache/` existe no microSD e se o cartão tem espaço |
 
 ## 9. O que mandar de volta

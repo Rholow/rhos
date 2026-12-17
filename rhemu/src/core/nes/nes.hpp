@@ -47,6 +47,10 @@ public:
     const jit::CacheDisco* cache() const { return cache_.get(); }
     const std::string& aviso_cache() const { return aviso_cache_; }
     const jit::EstatisticaExecutor* estatistica() const { return exec_ ? &exec_->estatistica() : nullptr; }
+    // S3b: o arquivo de cache de um jogo (<pasta>/nes-<xxh3 da ROM sem o cabeçalho>/2a03.rhc) e a assinatura
+    // que o console usa; o Pré-converter e o Otimizar gravam no mesmo arquivo.
+    static std::string arquivo_cache(const std::string& pasta, const std::vector<uint8_t>& rom);
+    static jit::Assinatura assinatura_cache();
     // Troca a CPU (recria o executor; o estado da CPU fica).
     void configurar(ModoCpu modo, bool comparar);
     ModoCpu modo() const { return modo_; }

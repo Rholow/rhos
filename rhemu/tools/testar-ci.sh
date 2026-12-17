@@ -3,8 +3,8 @@
 #   tools/testar-ci.sh          -> PC (testes), ARM64 pelo qemu (testes), Windows (só compila)
 #   tools/testar-ci.sh switch   -> Switch (rhemu.nro e rhemu-headless.nro; precisa do devkitPro)
 #   tools/testar-ci.sh tudo     -> os quatro
-# Falha se: algum teste falhar; o teste "cache" não passar de verdade no ARM64 (a comparação dos quadros
-# acima de 33 ms é exigida lá); a compilação tiver algum aviso; ou o git tiver chave, firmware, BIOS,
+# Falha se: algum teste falhar; os testes "cache" (S3) e "preconverter" (S3b) não passarem de verdade no
+# ARM64 (a comparação dos quadros acima de 33 ms é exigida lá); a compilação tiver algum aviso; ou o git tiver chave, firmware, BIOS,
 # jogo, ROM, ISO, NSP ou tema. Nada daqui vira artefato nem release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,9 +36,11 @@ if [ "$avisos" != "0" ]; then
   echo "ERRO: $avisos aviso(s) de compilação:"; grep -E '(^|[^a-z])warning:' "$log" | head -20; exit 1
 fi
 if [ "$alvo" != switch ]; then
-  # O ctest conta um teste pulado (77) como "não falhou": no ARM64 o "cache" tem de PASSAR.
-  if ! grep -qE 'Test +#[0-9]+: cache \.+ +Passed' <(sed -n '/build-arm64/,$p' "$log"); then
-    echo "ERRO: o teste \"cache\" não passou no ARM64 (qemu)"; exit 1
-  fi
+  # O ctest conta um teste pulado (77) como "não falhou": no ARM64 o "cache" e o "preconverter" têm de PASSAR.
+  for t in cache preconverter; do
+    if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" <(sed -n '/build-arm64/,$p' "$log"); then
+      echo "ERRO: o teste \"$t\" não passou no ARM64 (qemu)"; exit 1
+    fi
+  done
 fi
 echo "testar-ci: tudo certo ($alvo)"

@@ -6,8 +6,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <vector>
 
+#include "../core/leitor/leitor.hpp"
+#include "fundo.hpp"
 #include "registro.hpp"
 #include "rhemu/audio.hpp"
 #include "rhemu/estados.hpp"
@@ -62,6 +65,81 @@ std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
   }
   std::sort(r.begin(), r.end(), [](const ItemJogo& a, const ItemJogo& b) { return a.nome < b.nome; });
   return r;
+}
+
+// S3b: a biblioteca lista todo jogo que o leitor reconhece em jogos/ (e uma pasta abaixo), inclusive os
+// consoles das fases seguintes (o leitor já mostra o sistema e o ponto de entrada). Faixas de um .cue ou
+// .gdi (os .bin/.raw ao lado) não aparecem sozinhas.
+struct ItemBiblioteca {
+  std::string nome, caminho, sistema;  // sistema pela extensão ("disco" até o leitor ver o conteúdo)
+  bool marcado = false;
+  bool lida = false;
+  SituacaoCache situacao;
+};
+
+std::vector<ItemBiblioteca> listar_biblioteca(const std::string& raiz) {
+  std::vector<ItemBiblioteca> r;
+  std::vector<fs::path> pastas = {caminho_u8(juntar(raiz, "jogos"))};
+  std::error_code ec;
+  for (fs::directory_iterator it(pastas[0], ec), fim; !ec && it != fim; it.increment(ec))
+    if (it->is_directory(ec)) pastas.push_back(it->path());
+  for (const fs::path& pasta : pastas) {
+    std::vector<ItemBiblioteca> aqui;
+    bool tem_indice = false;  // .cue ou .gdi nesta pasta
+    for (fs::directory_iterator it(pasta, ec), fim; !ec && it != fim; it.increment(ec)) {
+      if (!it->is_regular_file(ec)) continue;
+      const std::string c = texto_u8(it->path());
+      const std::string sis = leitor::sistema_pela_extensao(c);
+      if (sis.empty()) continue;
+      std::string e = texto_u8(it->path().extension());
+      for (auto& x : e) x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
+      if (e == ".cue" || e == ".gdi") tem_indice = true;
+      ItemBiblioteca i;
+      i.nome = nome_sem_extensao(c);
+      i.caminho = c;
+      i.sistema = sis;
+      aqui.push_back(i);
+    }
+    for (auto& i : aqui) {
+      std::string e = texto_u8(caminho_u8(i.caminho).extension());
+      for (auto& x : e) x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
+      if (tem_indice && (e == ".bin" || e == ".img")) continue;
+      r.push_back(i);
+    }
+  }
+  std::sort(r.begin(), r.end(), [](const ItemBiblioteca& a, const ItemBiblioteca& b) { return a.nome < b.nome; });
+  return r;
+}
+
+// Corta o texto em `n` caracteres (não bytes: acentos inteiros), com "..." no fim.
+std::string cortar(const std::string& t, size_t n) {
+  const auto u = utf8_para_u32(t);
+  if (u.size() <= n) return t;
+  std::string r;
+  for (size_t k = 0; k + 3 < n; k++) {
+    const char32_t c = u[k];
+    if (c < 0x80) {
+      r += static_cast<char>(c);
+    } else if (c < 0x800) {
+      r += static_cast<char>(0xC0 | (c >> 6));
+      r += static_cast<char>(0x80 | (c & 0x3F));
+    } else {
+      r += static_cast<char>(0xE0 | (c >> 12));
+      r += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+      r += static_cast<char>(0x80 | (c & 0x3F));
+    }
+  }
+  return r + "...";
+}
+
+std::string sigla(const std::string& sistema) {
+  static const std::pair<const char*, const char*> t[] = {{"nes", "NES"},   {"snes", "SNES"},  {"gba", "GBA"},
+                                                          {"md", "MD"},     {"ps1", "PS1"},    {"ps2", "PS2"},
+                                                          {"psp", "PSP"},   {"saturn", "SAT"}, {"dc", "DC"},
+                                                          {"disco", "CD"}};
+  for (auto& [k, v] : t)
+    if (sistema == k) return v;
+  return sistema;
 }
 
 // Teclas com repetição (segurar para cima/baixo anda a lista).
@@ -207,6 +285,11 @@ class App {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
     if (p_.modo_applet() && !aviso_applet()) return 0;
+    if (cfg_.cache_mb > 0) {
+      fundo_ = std::make_unique<Fundo>(juntar(cfg_.raiz, "cache"), static_cast<uint64_t>(cfg_.cache_mb) << 20);
+      RLOG("Pré-converter/Otimizar: %s", cfg_.so_dock_ou_carregando ? "só no dock ou carregando (so_dock_ou_carregando=1)"
+                                                                     : "sempre (so_dock_ou_carregando=0)");
+    }
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
       if (!abrir_jogo(cfg_.jogo_inicial, erro)) {
@@ -218,7 +301,10 @@ class App {
     while (!sair_ && p_.continuar()) {
       teclas_agora_ = p_.teclas();
       teclas_.atualizar(teclas_agora_);
-      if (!nucleo_)
+      cuidar_fundo();
+      if (!nucleo_ && biblioteca_)
+        quadro_biblioteca();
+      else if (!nucleo_)
         quadro_lista();
       else if (!parada_.empty())
         quadro_parada();
@@ -230,6 +316,10 @@ class App {
         quadro_jogo();
     }
     fechar_jogo();
+    if (fundo_) {
+      fundo_.reset();  // grava o que o Pré-converter/Otimizar já fez
+      cuidar_fundo();
+    }
     RLOG("RH-Emu fechado.");
     return 0;
   }
@@ -273,6 +363,16 @@ class App {
   std::string parada_;
   std::vector<std::string> linhas_parada_;
   int topo_parada_ = 0;
+
+  // S3b: biblioteca (Pré-converter e Otimizar jogos) e a thread de fundo.
+  std::unique_ptr<Fundo> fundo_;
+  bool biblioteca_ = false, bib_lida_ = false;
+  std::vector<ItemBiblioteca> bib_;
+  int bib_sel_ = 0, bib_topo_ = 0;
+  uint64_t bib_terminados_ = 0;
+  double t_energia_ = -10;
+  Energia energia_;
+  std::string bib_aviso_;
 
   // "Teste de 10 minutos" (menu de pausa): conta só o tempo de jogo, sem o tempo parado no menu.
   bool teste_ativo_ = false, teste_fim_ = false;
@@ -321,6 +421,12 @@ class App {
     int n = static_cast<int>(jogos_.size());
     if (teclas_.apertou(TMais)) sair_ = true;
     if (teclas_.apertou(TY)) lista_lida_ = false;
+    if (teclas_.apertou(TX) && fundo_) {
+      biblioteca_ = true;
+      bib_lida_ = false;
+      RLOG("Biblioteca aberta.");
+      return;
+    }
     if (n) {
       if (teclas_.repete(TBaixo)) sel_ = (sel_ + 1) % n;
       if (teclas_.repete(TCima)) sel_ = (sel_ + n - 1) % n;
@@ -369,13 +475,236 @@ class App {
     }
     if (!status_.empty()) tela_.texto(24, AlturaTela - 44, status_, cor::Erro);
     tela_.retangulo(24, AlturaTela - 30, LarguraTela - 48, 1, cor::Painel);
-    tela_.texto(24, AlturaTela - 22, "A: jogar   Y: ler a pasta de novo   +: sair", cor::Apagado);
+    if (fundo_) {
+      const auto st = fundo_->situacao();
+      if (st.ocupado && status_.empty())
+        tela_.texto(24, AlturaTela - 44,
+                    st.pausa.empty() ? "Biblioteca: " + nome_curto(st.jogo) + " — " + st.estado.texto
+                                     : "Biblioteca em pausa: " + st.pausa,
+                    st.pausa.empty() ? cor::Ok : cor::Aviso);
+    }
+    tela_.texto(24, AlturaTela - 22,
+                fundo_ ? "A: jogar   X: biblioteca (Pré-converter, Otimizar)   Y: ler a pasta de novo   +: sair"
+                       : "A: jogar   Y: ler a pasta de novo   +: sair",
+                cor::Apagado);
+    p_.apresentar(false, tela_, true);
+  }
+
+  // ------------------------------------------------------------------ biblioteca (S3b)
+  static std::string nome_curto(const std::string& caminho) { return nome_sem_extensao(caminho); }
+
+  // A cada quadro: log da thread de fundo e, uma vez por segundo, a energia.
+  void cuidar_fundo() {
+    if (!fundo_) return;
+    for (const auto& l : fundo_->pegar_log()) {
+      size_t i = 0;  // os relatórios longos vêm em várias linhas
+      for (size_t f = l.find('\n'); ; f = l.find('\n', i)) {
+        RLOG("%s", l.substr(i, f == std::string::npos ? std::string::npos : f - i).c_str());
+        if (f == std::string::npos) break;
+        i = f + 1;
+      }
+    }
+    const double t = agora_s();
+    if (t - t_energia_ < 1.0) return;
+    t_energia_ = t;
+    energia_ = p_.energia();
+    const bool ok = !cfg_.so_dock_ou_carregando || energia_.pc || energia_.dock || energia_.carregando;
+    fundo_->definir_energia(ok, ok ? texto_energia(energia_)
+                                   : "o Switch não está no dock nem carregando: " + texto_energia(energia_));
+  }
+
+  void barra(int x, int y, int l, double f, uint32_t c) {
+    tela_.retangulo(x, y, l, 8, cor::Painel);
+    const int cheio = static_cast<int>(std::clamp(f, 0.0, 1.0) * l);
+    if (cheio > 0) tela_.retangulo(x, y, cheio, 8, c);
+  }
+
+  void botao(int& x, int y, const std::string& tecla, const std::string& nome, bool ativo) {
+    const std::string t = tecla + " " + nome;
+    const int l = Tela::largura_texto(t) + 12;
+    tela_.retangulo(x, y, l, 15, ativo ? cor::Destaque : cor::Painel);
+    tela_.texto(x + 6, y + 4, t, ativo ? 0xFFFFFFFF : cor::Texto);
+    x += l + 8;
+  }
+
+  void quadro_biblioteca() {
+    if (!bib_lida_) {
+      bib_ = listar_biblioteca(cfg_.raiz);
+      bib_lida_ = true;
+      bib_sel_ = std::min(bib_sel_, std::max(0, static_cast<int>(bib_.size()) - 1));
+      RLOG("Biblioteca: %lu jogo(s).", static_cast<unsigned long>(bib_.size()));
+    }
+    const auto st = fundo_->situacao();
+    if (st.terminados != bib_terminados_) {  // um trabalho terminou: relê a situação dos jogos
+      bib_terminados_ = st.terminados;
+      for (auto& i : bib_) i.lida = false;
+    }
+    const int n = static_cast<int>(bib_.size());
+    if (teclas_.apertou(TB)) {
+      biblioteca_ = false;
+      lista_lida_ = false;
+      return;
+    }
+    if (teclas_.apertou(TMais)) {
+      sair_ = true;
+      return;
+    }
+    if (n) {
+      if (teclas_.repete(TBaixo)) bib_sel_ = (bib_sel_ + 1) % n;
+      if (teclas_.repete(TCima)) bib_sel_ = (bib_sel_ + n - 1) % n;
+      if (teclas_.repete(TDireita)) bib_sel_ = std::min(n - 1, bib_sel_ + 10);
+      if (teclas_.repete(TEsquerda)) bib_sel_ = std::max(0, bib_sel_ - 10);
+      if (teclas_.apertou(TA)) bib_[bib_sel_].marcado = !bib_[bib_sel_].marcado;
+      if (teclas_.apertou(TY)) {
+        const bool todos = std::all_of(bib_.begin(), bib_.end(), [](const ItemBiblioteca& i) { return i.marcado; });
+        for (auto& i : bib_) i.marcado = !todos;
+      }
+      if (teclas_.apertou(TX)) {  // Pré-converter: os marcados (ou o selecionado, se nenhum)
+        int k = 0;
+        for (auto& i : bib_)
+          if (i.marcado) {
+            fundo_->pedir(i.caminho, TipoTrabalho::PreConverter);
+            k++;
+          }
+        if (!k) {
+          fundo_->pedir(bib_[bib_sel_].caminho, TipoTrabalho::PreConverter);
+          k = 1;
+        }
+        bib_aviso_ = std::to_string(k) + " jogo(s) na fila do Pré-converter";
+      }
+      if (teclas_.apertou(TR)) {  // Otimizar jogos: todos os que têm tradutor (sem cache = nada a fazer)
+        int k = 0;
+        for (auto& i : bib_)
+          if (i.sistema == "nes") {
+            fundo_->pedir(i.caminho, TipoTrabalho::Otimizar);
+            k++;
+          }
+        bib_aviso_ = std::to_string(k) + " jogo(s) na fila do Otimizar";
+      }
+    }
+    if (teclas_.apertou(TL)) fundo_->pausar_usuario(!fundo_->pausado_usuario());
+    if (teclas_.apertou(TZR)) {
+      fundo_->cancelar_fila();
+      bib_aviso_ = "fila esvaziada (o trabalho atual termina)";
+    }
+
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 12, "Biblioteca", cor::Texto, 2);
+    const std::string en = texto_energia(energia_);
+    tela_.texto(LarguraTela - 24 - Tela::largura_texto(en), 18, en, cor::Apagado);
+    int bx = 24;
+    botao(bx, 34, "X", "Pré-converter", false);
+    botao(bx, 34, "R", "Otimizar jogos", false);
+    botao(bx, 34, "L", fundo_->pausado_usuario() ? "Continuar" : "Pausar", fundo_->pausado_usuario());
+    tela_.retangulo(24, 54, LarguraTela - 48, 1, cor::Painel);
+    const int linhas = 17, y0 = 60;
+    if (!n) {
+      int y = y0 + 10;
+      for (auto& l : Tela::quebrar("Nenhum jogo em sdmc:/switch/rhemu/jogos/. Os jogos de NES podem ser "
+                                   "pré-convertidos agora; os de outros consoles aparecem com o sistema e o ponto de "
+                                   "entrada, e entram quando o tradutor deles ficar pronto.",
+                                   70)) {
+        tela_.texto(24, y, l, cor::Texto);
+        y += 12;
+      }
+    } else {
+      if (bib_sel_ < bib_topo_) bib_topo_ = bib_sel_;
+      if (bib_sel_ >= bib_topo_ + linhas) bib_topo_ = bib_sel_ - linhas + 1;
+      for (int i = bib_topo_; i < std::min(n, bib_topo_ + linhas); i++) {
+        ItemBiblioteca& it = bib_[i];
+        if (!it.lida) {
+          it.situacao = situacao_cache(it.caminho, juntar(cfg_.raiz, "cache"));
+          if (!it.situacao.sistema.empty()) it.sistema = it.situacao.sistema;
+          it.lida = true;
+        }
+        const int y = y0 + (i - bib_topo_) * 14;
+        const bool sel = i == bib_sel_;
+        if (sel) tela_.retangulo(20, y - 3, LarguraTela - 40, 14, cor::Destaque);
+        const uint32_t ct = sel ? 0xFFFFFFFF : cor::Texto;
+        tela_.texto(28, y, it.marcado ? "[x]" : "[ ]", ct);
+        std::string nome = it.nome;
+        nome = cortar(nome, 30);
+        tela_.texto(56, y, nome, ct);
+        tela_.texto(304, y, sigla(it.sistema), sel ? 0xFFFFFFFF : cor::Apagado);
+        // Barra do trabalho deste jogo (o que está rodando, na fila ou o último), senão a situação do cache.
+        EstadoTrabalho e;
+        bool fila = false, tem = false;
+        TipoTrabalho tipo = TipoTrabalho::PreConverter;
+        for (TipoTrabalho t : {TipoTrabalho::PreConverter, TipoTrabalho::Otimizar}) {
+          EstadoTrabalho x;
+          bool f = false;
+          const bool achou = fundo_->estado_de(it.caminho, t, x, f);
+          const bool este_atual = st.jogo == it.caminho && st.tipo == t;
+          if ((achou || f) && (!tem || este_atual || f)) {
+            e = x;
+            fila = f;
+            tem = true;
+            tipo = t;
+          }
+        }
+        const int xb = 344;
+        if (tem && !(e.fase == EstadoTrabalho::NadaAFazer || e.fase == EstadoTrabalho::SemTradutor)) {
+          const bool atual = st.jogo == it.caminho && st.tipo == tipo;
+          const bool erro = e.fase == EstadoTrabalho::Erro;
+          const uint32_t cb = erro ? cor::Erro : e.fase == EstadoTrabalho::Pronto ? cor::Ok
+                              : atual && st.rodando                         ? cor::Destaque
+                                                                            : cor::Aviso;
+          barra(xb, y + 1, 110, e.fase == EstadoTrabalho::Percorrendo ? 0.02 : e.fracao(), cb);
+          std::string rot = std::string(tipo == TipoTrabalho::PreConverter ? "pré " : "otim ");
+          if (erro) rot += "erro";
+          else if (e.fase == EstadoTrabalho::Pronto) rot += "pronto";
+          else if (fila && !atual) rot += "na fila";
+          else if (atual && !st.rodando) rot += "pausa";
+          else if (e.fase == EstadoTrabalho::Percorrendo) rot += "lendo";
+          else rot += std::to_string(static_cast<int>(e.fracao() * 100)) + "%";
+          tela_.texto(xb + 116, y, rot, ct);
+        } else {
+          std::string t = tem ? e.texto : it.situacao.texto;
+          t = cortar(t, 34);
+          tela_.texto(xb, y, t, sel ? 0xFFFFFFFF : cor::Apagado);
+        }
+      }
+    }
+    // O jogo selecionado: o texto inteiro do último trabalho (erro, fase do tradutor) ou da situação do cache.
+    if (n) {
+      const ItemBiblioteca& it = bib_[bib_sel_];
+      EstadoTrabalho e;
+      bool f = false;
+      std::string det = it.situacao.texto;
+      if (fundo_->estado_de(it.caminho, TipoTrabalho::PreConverter, e, f) && !e.texto.empty()) det = e.texto;
+      tela_.texto(24, AlturaTela - 54, cortar(sigla(it.sistema) + " · " + det, 73), cor::Apagado);
+    }
+    // Rodapé: o trabalho de agora ou a pausa.
+    std::string linha;
+    uint32_t cl = cor::Apagado;
+    if (st.ocupado && st.pausa.empty()) {
+      linha = std::string(nome_tipo(st.tipo)) + ": " + nome_curto(st.jogo) + " — " + st.estado.texto;
+      cl = cor::Ok;
+    } else if (st.ocupado) {
+      linha = "Em pausa: " + st.pausa;
+      cl = cor::Aviso;
+    } else {
+      linha = bib_aviso_.empty() ? "Nada na fila." : bib_aviso_;
+    }
+    if (st.na_fila) linha += " (+" + std::to_string(st.na_fila) + " na fila)";
+    linha = cortar(linha, 73);
+    tela_.texto(24, AlturaTela - 40, linha, cl);
+    tela_.retangulo(24, AlturaTela - 28, LarguraTela - 48, 1, cor::Painel);
+    tela_.texto(24, AlturaTela - 20, "A: marcar   Y: marcar todos   ZR: limpar a fila   B: voltar   +: sair", cor::Apagado);
     p_.apresentar(false, tela_, true);
   }
 
   // ------------------------------------------------------------------ jogo
   bool abrir_jogo(const std::string& caminho, std::string& erro) {
     fechar_jogo();
+    // O Pré-converter/Otimizar para e solta o cache antes do jogo abrir (o jogo usa o mesmo arquivo).
+    if (fundo_) fundo_->pausar_para_jogo(true);
+    const bool ok = abrir_jogo_(caminho, erro);
+    if (!ok && fundo_) fundo_->pausar_para_jogo(false);
+    return ok;
+  }
+
+  bool abrir_jogo_(const std::string& caminho, std::string& erro) {
     Pastas pastas;
     pastas.bios = juntar(cfg_.raiz, "bios");
     pastas.saves = juntar(cfg_.raiz, "saves");
@@ -451,6 +780,7 @@ class App {
     }
     RLOG("Jogo fechado depois de %ld quadros (%s s).", quadros_jogo_, num(agora_s() - t_inicio_jogo_, 1).c_str());
     nucleo_.reset();
+    if (fundo_) fundo_->pausar_para_jogo(false);
     pausa_ = false;
   }
 
@@ -769,6 +1099,13 @@ std::string sistema_do_arquivo(const std::string& caminho) {
   return {};
 }
 
+std::string texto_energia(const Energia& e) {
+  if (e.pc) return "PC (na tomada)";
+  std::string t = e.dock ? "no dock" : e.carregando ? "carregando" : "na bateria";
+  if (e.bateria >= 0) t += " (" + std::to_string(e.bateria) + "%)";
+  return t;
+}
+
 uint32_t teclas_para_botoes(uint32_t t) {
   uint32_t b = 0;
   auto liga = [&](uint32_t tecla, Botao botao) {
@@ -830,10 +1167,15 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; Cache de tradução: o código já traduzido de cada jogo fica em cache/<jogo>/ e a próxima vez abre\n"
         "; sem traduzir de novo. Limite por jogo, em MB: passando dele, os blocos usados há mais tempo saem.\n"
         "; 0 = sem cache. Padrão: 128. Pode apagar a pasta cache/ quando quiser: ela é refeita jogando.\n"
-        "cache_mb=128\n";
+        "cache_mb=128\n"
+        "\n"
+        "; Pré-converter e Otimizar jogos (tela Biblioteca, X na lista de jogos): 1 = só com o Switch no dock\n"
+        "; ou carregando (padrão; na bateria fica em pausa e continua sozinho depois); 0 = sempre.\n"
+        "so_dock_ou_carregando=1\n";
     const std::string t = padrao;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
-      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128).");
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, "
+                    "so_dock_ou_carregando=1).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -873,17 +1215,22 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     } else if (chave == "segundos" && !valor.empty() &&
                valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 6) {
       cfg.segundos = std::atof(valor.c_str());
+    } else if (chave == "so_dock_ou_carregando" &&
+               (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.so_dock_ou_carregando = valor == "1" || valor == "sim";
     } else if (chave == "cache_mb" && !valor.empty() &&
                valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 5) {
       cfg.cache_mb = std::atol(valor.c_str());
     } else {
       log.push_back(onde + "\"" + linha +
-                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N).");
+                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N, "
+                    "so_dock_ou_carregando=0|1).");
     }
   }
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
-                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ".");
+                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) +
+                ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
   return log;
 }
 

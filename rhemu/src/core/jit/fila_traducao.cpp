@@ -46,7 +46,7 @@ FilaTraducao::~FilaTraducao() {
     }
 }
 
-void FilaTraducao::configurar_thread() {
+std::string configurar_thread_baixa(int nucleo_, const char* nome) {
     char t[160];
 #if defined(__SWITCH__)
     // Prioridade: 0x2C é a da thread principal; número maior = prioridade menor (0x3F é a mais baixa).
@@ -76,12 +76,18 @@ void FilaTraducao::configurar_thread() {
     }
     // nice 10 só nesta thread (no Linux a prioridade "nice" é por thread).
     const bool pri = setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10) == 0;
-    pthread_setname_np(pthread_self(), "rhemu-traducao");
+    pthread_setname_np(pthread_self(), nome);
     std::snprintf(t, sizeof t, "núcleo %d%s, prioridade baixa (nice 10)%s", nucleo_,
                   afin ? "" : " (não fixado: poucos núcleos)", pri ? "" : " (recusada)");
 #else
     std::snprintf(t, sizeof t, "núcleo e prioridade do sistema");
 #endif
+    (void)nome;
+    return t;
+}
+
+void FilaTraducao::configurar_thread() {
+    const std::string t = configurar_thread_baixa(nucleo_, "rhemu-traducao");
     std::lock_guard<std::mutex> l(mu_);
     config_ = t;
 }

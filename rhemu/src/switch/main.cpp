@@ -387,6 +387,18 @@ class PlataformaSwitch final : public Plataforma {
     AppletType t = appletGetAppletType();
     return t != AppletType_Application && t != AppletType_SystemApplication;
   }
+  Energia energia() override {
+    Energia e;
+    e.dock = appletGetOperationMode() == AppletOperationMode_Console;
+    if (psm_ok) {
+      PsmChargerType c = PsmChargerType_Unconnected;
+      if (R_SUCCEEDED(psmGetChargerType(&c))) e.carregando = c != PsmChargerType_Unconnected;
+      u32 pct = 0;
+      if (R_SUCCEEDED(psmGetBatteryChargePercentage(&pct))) e.bateria = static_cast<int>(pct);
+    }
+    return e;
+  }
+  bool psm_ok = false;
   std::string memoria() override {
     u64 total = 0, usada = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -437,6 +449,9 @@ int main(int argc, char** argv) {
   }
 
   PlataformaSwitch p;
+  // Energia (S3b): o Pré-converter e o Otimizar olham o dock e o carregador. Sem o psm, só o dock conta.
+  p.psm_ok = R_SUCCEEDED(psmInitialize());
+  if (!p.psm_ok) RLOG("Aviso: psm (bateria e carregador) não abriu; o Pré-converter só vê o dock");
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   padInitializeDefault(&p.pad);
   int rc = 1;
@@ -448,6 +463,7 @@ int main(int argc, char** argv) {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
   p.video.encerrar();
+  if (p.psm_ok) psmExit();
   registro().fechar();
   if (nxlink) socketExit();
   return rc;

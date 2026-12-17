@@ -65,8 +65,9 @@ public:
     CacheDisco(std::string arquivo, const Assinatura& assinatura, uint64_t limite_bytes);
 
     // Lê o arquivo inteiro (o jogo chama antes da primeira tela). Arquivo ausente = cache vazio.
-    // Versão diferente ou arquivo corrompido = cache vazio, e `aviso` diz por quê. Começa uma sessão nova.
-    void abrir(std::string& aviso);
+    // Versão diferente ou arquivo corrompido = cache vazio, e `aviso` diz por quê. Começa uma sessão nova
+    // (`nova_sessao` = false: Pré-converter e Otimizar, que não são sessões de jogo; S3b).
+    void abrir(std::string& aviso, bool nova_sessao = true);
     // Aplica o limite e grava (troca atômica). false = erro de gravação (o jogo segue).
     bool salvar(std::string& erro);
 

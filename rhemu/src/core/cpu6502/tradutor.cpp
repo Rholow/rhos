@@ -338,6 +338,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                 g.empilhar(m.k(ret >> 8));
                 g.empilhar(m.k(ret & 0xFF));
                 m.sai_k(w16);
+                b.retorno = (ret + 1) & 0xFFFF;
                 fim = true;
                 break;
             }
@@ -362,6 +363,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                 g.empilhar(m.k(ret & 0xFF));
                 g.empilhar(g.montar_p(true));
                 g.w(I, m.k(1));
+                b.retorno = ret;
                 m.sai(m.ou(m.ler8(m.k(0xFFFE)), m.shlk(m.ler8(m.k(0xFFFF)), 8)));
                 fim = true;
                 break;

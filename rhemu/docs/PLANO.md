@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES) e **S3 feita**: cache em disco do tradutor, thread de tradução no 3º núcleo e os blocos mais usados primeiro. O teste no Switch é um só, no fim (`teste-final.md`).
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 feita** (cache em disco do tradutor, thread de tradução no 3º núcleo, os blocos mais usados primeiro) e **S3b feita**: leitor de jogos, Pré-converter, Otimizar jogos e a tela Biblioteca. O teste no Switch é um só, no fim (`teste-final.md`).
 
 ## Visão
 
@@ -118,7 +118,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro. **Feito:** `rhemu.nro` com OpenGL ES (switch-mesa), audren, HID, log no nxlink e no `log.txt`, aviso do modo Álbum, lista de SNES, pausa com estado, `.srm`, contador e resumo de FPS, SNES (LakeSnes, interpretador). **Falta:** barra lateral, velocidade no menu, deko3d | 🔄 |
 | **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements. **Feito:** IR comum em `src/core/jit` (registradores virtuais, flags preguiçosas, memória por console, ciclos, espaço para vetores), gerador ARM64 com `jitCreate`, ligação direta entre blocos, modo de comparação tradutor × interpretador, tradutor 6502 e núcleo de NES (mappers 0, 1, 2, 3, 4, 7). **Falta:** 65816 (SNES pelo tradutor), 68000/Z80, gerador x86-64 na IR nova (P2, P-10) | 🔄 |
 | **S3** | **Cache em disco e thread de tradução** (D-61 a D-65): cada bloco salvo em `cache/<jogo>/` com a chave xxh3 do código original + versão do tradutor (versão diferente = descartado); cache lido e instalado antes da primeira tela; tradução numa thread no 3º núcleo com prioridade baixa; limite por jogo (`cache_mb` no `rhemu.ini`) e limpeza dos blocos velhos; uso registrado e os mais usados otimizados primeiro na sessão seguinte; teste `cache` (a mesma ROM duas vezes, a 2ª com menos quadros acima de 33 ms); `tools/testar-ci.sh` e o workflow do Actions | ✅ |
-| **S3b** | **Pré-converter** e **Otimizar jogos**: varredura a partir do ponto de entrada e dos executáveis do disco; fila de reotimização no dock/carregando; tela de progresso; tudo no mesmo cache (o da S3) | ⏳ |
+| **S3b** | **Pré-converter** e **Otimizar jogos** (D-66 a D-70): leitor de jogos (vetores dos cartuchos; executável do disco no PS1/PS2/PSP/Saturn/Dreamcast e os módulos IRX do PS2; ISO, BIN/CUE e GDI); descoberta estática a partir das entradas, com os bancos do mapper, para o cache da S3; Otimizar termina os blocos rápidos e gera o código que falta; tela **Biblioteca** com marcação, Pré-converter, Otimizar e barra por jogo; só no dock ou carregando (`so_dock_ou_carregando`), com pausa e retomada; teste `preconverter` (pré-convertida, a ROM de estresse tem menos quadros acima de 33 ms em 1 minuto de jogo) | ✅ |
 | **S3c** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo (era a "S3" antes da D-61) | ⏳ |
 | **S4** | **PS1**: tradutor MIPS R3000, GTE, HLE da BIOS onde der (BIOS do dono obrigatória), GPU do PS1 em ubershader | ⏳ |
 | **S5** | **Saturn** (SH-2 ×2 + 68000 de som) e **Dreamcast** (SH-4 + PowerVR2 em ubershader) | ⏳ |
@@ -222,3 +222,19 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   quadros acima de 33 ms. O `.nro` compila sem avisos. `tools/testar-ci.sh` e
   `.github/workflows/rhemu.yml` rodam tudo isso no GitHub. O teste no Switch é a seção "Cache (S3)" do
   `teste-final.md`.
+- **17/12/2026** — **Fase S3b**: Pré-converter e Otimizar jogos (D-66 a D-70):
+  - leitor de jogos (`src/core/leitor`): NES, SNES, GBA e Mega Drive pelos vetores; PS1 e PS2 pelo
+    `SYSTEM.CNF` (PS-X EXE, ELF e os módulos `.IRX` soltos e dentro dos `IOPRP*.IMG`), PSP pelo `PARAM.SFO`,
+    Saturn e Dreamcast pelo cabeçalho; ISO, BIN/CUE de 2352 e GDI; `.chd`/`.cso`/`.cdi`/`.pbp` ainda não;
+  - descoberta estática (`jit/descoberta`): segue saltos, desvios, chamadas e a volta delas, em todos os
+    bancos que o mapper pode trocar, e traduz cada bloco alcançado para o cache da S3;
+  - Otimizar: termina no cache os blocos que ficaram no nível rápido e gera o código ARM64 que falta;
+  - tela **Biblioteca** (X na lista): marcar, Pré-converter, Otimizar, Pausar, barra por jogo; uma thread
+    no núcleo 2 com prioridade baixa, só no dock ou carregando por padrão, parada enquanto um jogo está
+    aberto, com retomada do ponto onde parou.
+
+  Testes: 12 de 12 no x86 e no ARM64 (qemu). O `teste_preconverter`: leitor com imagens montadas pelo teste,
+  240p test suite com 95% dos blocos achados pela varredura, pausa e retomada com o mesmo resultado,
+  Otimizar, e a ROM de estresse sem e com pré-conversão: no ARM64 pelo qemu, **57 → 0** quadros acima de
+  33 ms em 1 minuto de jogo. O teste no Switch é a seção "Pré-converter e Otimizar (S3b)" do
+  `teste-final.md` (passo 7 de 4a e seção 4c).

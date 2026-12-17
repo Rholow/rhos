@@ -94,6 +94,10 @@ struct Bloco {
     uint32_t instrucoes = 0;       // instruções do console
     std::vector<Trecho> trechos;   // páginas de onde veio o código
     std::vector<Inst> insts;
+    // Volta provável de uma chamada (JSR/BRK do 6502): só a descoberta estática usa (S3b); não vai
+    // para o cache. kSemRetorno = o bloco não termina numa chamada.
+    static constexpr uint32_t kSemRetorno = 0xFFFFFFFFu;
+    uint32_t retorno = kSemRetorno;
 };
 
 // Construtor de blocos usado pelos tradutores de entrada.

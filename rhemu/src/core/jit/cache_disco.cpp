@@ -94,7 +94,7 @@ size_t EntradaCache::bytes_no_disco() const {
 CacheDisco::CacheDisco(std::string arquivo, const Assinatura& assinatura, uint64_t limite_bytes)
     : arquivo_(std::move(arquivo)), assinatura_(assinatura), limite_(limite_bytes ? limite_bytes : 1) {}
 
-void CacheDisco::abrir(std::string& aviso) {
+void CacheDisco::abrir(std::string& aviso, bool nova_sessao) {
     const auto t0 = std::chrono::steady_clock::now();
     por_pc_.clear();
     est_ = {};
@@ -110,6 +110,7 @@ void CacheDisco::abrir(std::string& aviso) {
             if (!desserializar(d, aviso)) por_pc_.clear();
         }
     }
+    if (!nova_sessao && sessao_ > 1) sessao_--;  // fica na sessão do arquivo
     est_.ms_abrir = ms_desde(t0);
 }
 

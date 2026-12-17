@@ -84,6 +84,10 @@ add_library(rhemu-core STATIC
   src/core/jit/executor.cpp
   src/core/jit/cache_disco.cpp
   src/core/jit/fila_traducao.cpp
+  src/core/jit/descoberta.cpp
+  src/core/leitor/disco.cpp
+  src/core/leitor/leitor.cpp
+  src/core/preconversao.cpp
   src/core/cpu6502/tabela.cpp
   src/core/cpu6502/interpretador.cpp
   src/core/cpu6502/tradutor.cpp
@@ -103,6 +107,7 @@ endif()
 # Lista de jogos, jogo, pausa, FPS, saves; cada plataforma só implementa rhemu::app::Plataforma.
 add_library(rhemu-app STATIC
   src/app/app.cpp
+  src/app/fundo.cpp
   src/app/tela.cpp
   src/app/registro.cpp
   src/app/fonte8x8.c
@@ -170,6 +175,19 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME cache COMMAND teste_cache ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-cache
            ${RHEMU_CACHE_ARGS})
   set_tests_properties(cache PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
+  # S3b: leitor de jogos, Pré-converter (pré-convertida, a ROM de estresse tem menos quadros > 33 ms) e
+  # Otimizar jogos. Como no "cache", a comparação dos quadros é exigida no ARM64 (qemu, IR interpretada).
+  add_executable(teste_preconverter tests/teste_preconverter.cpp)
+  target_link_libraries(teste_preconverter rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_PRE_ARGS 3600 exigir ir)
+  else()
+    set(RHEMU_PRE_ARGS 7200 medir)
+  endif()
+  add_test(NAME preconverter COMMAND teste_preconverter ${CMAKE_SOURCE_DIR}/tests/externos
+           ${CMAKE_BINARY_DIR}/tmp-preconverter ${RHEMU_PRE_ARGS})
+  set_tests_properties(preconverter PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

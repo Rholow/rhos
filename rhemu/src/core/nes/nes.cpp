@@ -56,13 +56,20 @@ bool Console::salvar_cache(std::string& erro) {
     return cache_->salvar(erro);
 }
 
-static jit::Assinatura assinatura_2a03(const jit::Tradutor& t) {
+jit::Assinatura Console::assinatura_cache() {
     jit::Assinatura a;
-    a.tradutor = t.versao();
+    a.tradutor = cpu6502::Tradutor(false).versao();
     a.bits_pagina = 8;
     a.mascara_end = 0xFFFF;
     a.despacho_rapido = jit::OpcoesExecutor{}.despacho_rapido;
     return a;
+}
+
+std::string Console::arquivo_cache(const std::string& pasta, const std::vector<uint8_t>& rom) {
+    // A pasta do jogo: o NES não tem serial, então vai o xxh3 da ROM sem o cabeçalho iNES.
+    const size_t n = rom.size() > 16 ? rom.size() - 16 : 0;
+    const std::string nome = jit::pasta_do_jogo("nes", "", rom.data() + (rom.size() > 16 ? 16 : 0), n);
+    return pasta + "/" + nome + "/" + cpu6502::Tradutor(false).nome() + ".rhc";
 }
 
 bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
@@ -84,10 +91,7 @@ bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
     mapa_.ligar(0x6000, 0x2000, cart_.prg_ram.data(), true, true);
     carregado_ = true;
     if (!pasta_cache_.empty() && limite_cache_ > 0 && rom.size() > 16) {
-        // A pasta do jogo: o NES não tem serial, então vai o xxh3 da ROM sem o cabeçalho iNES.
-        const std::string nome = jit::pasta_do_jogo("nes", "", rom.data() + 16, rom.size() - 16);
-        cache_ = std::make_unique<jit::CacheDisco>(pasta_cache_ + "/" + nome + "/" + trad_.nome() + ".rhc",
-                                                   assinatura_2a03(trad_), limite_cache_);
+        cache_ = std::make_unique<jit::CacheDisco>(arquivo_cache(pasta_cache_, rom), assinatura_cache(), limite_cache_);
         cache_->abrir(aviso_cache_);
     }
     aplicar_bancos();

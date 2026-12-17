@@ -145,3 +145,16 @@ Windows) e a build do Switch na imagem oficial `devkitpro/devkita64`. A medida d
 computador do GitHub for bem mais lento, a 2ª rodada pode ter alguns quadros acima de 33 ms; o teste
 continua passando enquanto ela tiver **menos** que a 1ª. Se falhar no Actions, a ROM de estresse pode
 espalhar mais o código novo (menos blocos novos por quadro, `kPorTrecho` em `tests/teste_cache.cpp`).
+
+## P-15. Pré-converter e Otimizar (S3b) no Switch de verdade — junto no teste final (D-58)
+
+A biblioteca, a thread de fundo no núcleo 2 e a leitura do dock e do carregador (`psmGetChargerType`) só
+rodaram na nuvem (a energia por uma plataforma falsa). No Switch falta ver: o dock e o carregador liberam
+e a bateria pausa, a thread aceita o núcleo e a prioridade, e o Pré-converter termina com o jogo de NES
+do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.md`.
+
+## P-16. Formatos de disco ainda não lidos: `.chd`, `.cso`, `.cdi`, `.pbp` (D-66)
+
+O leitor dá erro claro neles. O `.chd` precisa da libchdr (da página original no GitHub, licença
+BSD-3) e o `.cso` de zlib/lz4; entram quando o primeiro console de disco rodar (S4), com o mesmo
+`leitor::Disco`.

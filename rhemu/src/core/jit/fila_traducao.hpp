@@ -45,6 +45,10 @@ struct Resultado {
     double us = 0;            // tempo do trabalho
 };
 
+// Fixa a thread que chama no núcleo `nucleo` (-1 = não fixa) com prioridade baixa e devolve o texto para o
+// log (Switch: "núcleo 2 (agora no 2), prioridade baixa (0x3B)"). Usada também pelo Pré-converter (S3b).
+std::string configurar_thread_baixa(int nucleo, const char* nome);
+
 class FilaTraducao {
 public:
     // nucleo: núcleo preferido (-1 = qualquer). pausada: só começa em liberar() (testes).

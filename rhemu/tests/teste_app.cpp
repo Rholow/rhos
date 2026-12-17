@@ -9,11 +9,15 @@
 //   6. NES com o modo de comparação ligado (nestest.nes de tests/externos, argv[3]; pulado sem ele).
 //   7. rhemu.ini: criado com os padrões quando falta; lido (comparar, cpu, segundos, cache_mb); linha ruim
 //      ignorada. O NES grava o cache de tradução em cache/nes-<xxh3>/ e a 2ª abertura é a sessão 2.
+//   9. Biblioteca (S3b): X na lista abre; A marca o nestest e X o põe no Pré-converter; na bateria fica em
+//      pausa e, no dock, termina (preconversao.txt no cache do jogo); R pede o Otimizar; B volta.
 //   8. "Teste de 10 minutos" do menu de pausa (encurtado para 2,5 s): liga a comparação no NES, termina
 //      sozinho, grava "TESTE DE 10 MINUTOS TERMINOU", RESUMO e Status final no log e mostra a tela do fim.
 #include <cstdio>
 #include <filesystem>
+#include <chrono>
 #include <functional>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -46,6 +50,14 @@ class Falsa final : public Plataforma {
   unsigned ultimo_jogo_l = 0, ultimo_jogo_a = 0;
   std::vector<std::string> telas;  // um texto curto por tela vista (para conferir)
   bool viu_pausa = false, viu_lista = false, viu_aviso = false;
+  int dorme_ms = 0;                         // tempo de relógio por quadro (a thread de fundo trabalha)
+  std::function<Energia(long)> energia_fn;  // quadro -> energia (nulo = PC)
+  Energia energia() override {
+    if (energia_fn) return energia_fn(quadros);
+    Energia e;
+    e.pc = true;
+    return e;
+  }
 
   bool continuar() override { return quadros < limite; }
   uint32_t teclas() override { return roteiro ? roteiro(quadros) : 0; }
@@ -55,6 +67,7 @@ class Falsa final : public Plataforma {
   }
   void apresentar(bool com_jogo, const Tela& t, bool) override {
     quadros++;
+    if (dorme_ms) std::this_thread::sleep_for(std::chrono::milliseconds(dorme_ms));
     if (com_jogo) quadros_jogo++;
     // Reconhece as telas pela cor de alguns pixels: o painel da pausa é opaco no meio da tela.
     uint32_t meio = t.pixels()[(t.altura() / 2) * t.largura() + t.largura() / 2];
@@ -206,15 +219,16 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128);
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.so_dock_ou_carregando);
     CONFERE(l.size() == 1 && l[0].find("lido") != std::string::npos);
     const std::string t =
-        "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\n";
+        "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\n"
+        "so_dock_ou_carregando=0\r\n";
     std::string erro;
     CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
     ConfigApp e;
     l = ler_ini(raiz, e);
-    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && !e.so_dock_ou_carregando);
     CONFERE(l.size() == 2 && l[0].find("linha 5") != std::string::npos);
     fs::remove(u8(raiz + "/rhemu.ini"), ec);
   }
@@ -240,6 +254,44 @@ int main(int argc, char** argv) {
     CONFERE(f.quadros < f.limite);  // saiu pela tela do fim do teste, não pelo limite
     testou_teste = true;
   }
+  // 9. Biblioteca (S3b), com o nestest.
+  bool testou_bib = false;
+  if (testou_nes) {
+    Falsa f;
+    f.limite = 4000;
+    f.dorme_ms = 1;
+    // Na bateria até o quadro 1500; depois no dock.
+    f.energia_fn = [](long q) {
+      Energia e;
+      e.bateria = 50;
+      e.dock = q >= 1500;
+      return e;
+    };
+    // 5: X (biblioteca); 8: baixo (a lista vem em ordem: "Teste Ação", "nestest"); 10: A (marca);
+    // 12: X (Pré-converter); 3000: R (Otimizar jogos); 3900: B (volta à lista); 3950: + (sai).
+    f.roteiro = [](long q) -> uint32_t {
+      switch (q) {
+        case 5: return TX;
+        case 8: return TBaixo;
+        case 10: return TA;
+        case 12: return TX;
+        case 3000: return TR;
+        case 3900: return TB;
+        case 3950: return TMais;
+        default: return 0;
+      }
+    };
+    ConfigApp c;
+    c.raiz = raiz;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros < f.limite);
+    bool marcador = false;
+    for (const auto& d : fs::directory_iterator(u8(raiz + "/cache"), ec))
+      if (fs::exists(d.path() / "preconversao.txt")) marcador = true;
+    CONFERE(marcador);
+    testou_bib = true;
+  }
+
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
 
@@ -263,6 +315,17 @@ int main(int argc, char** argv) {
       CONFERE(texto.find("nenhuma diferença entre tradutor e interpretador") != std::string::npos);
       CONFERE(texto.find("com comparação", b) != std::string::npos);
     }
+  }
+  if (testou_bib) {
+    const auto a = texto.find("Biblioteca aberta");
+    const auto pausa = texto.find("em pausa (o Switch não está no dock nem carregando");
+    const auto livre = texto.find("Pré-converter/Otimizar: liberado (no dock");
+    const auto pronto = texto.find("pré-convertido: ");
+    const auto otim = texto.find("Otimizar " + raiz + "/jogos/nes/nestest.nes: ");
+    CONFERE(a != std::string::npos && pausa != std::string::npos && livre != std::string::npos);
+    CONFERE(pronto != std::string::npos && livre != std::string::npos && livre < pronto);  // só terminou no dock
+    CONFERE(otim != std::string::npos);
+    CONFERE(texto.find("Thread do Pré-converter/Otimizar: ") != std::string::npos);
   }
   if (testou_nes) {
     CONFERE(texto.find("Cache: ") != std::string::npos);
