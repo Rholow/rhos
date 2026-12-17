@@ -3,6 +3,12 @@
 Tudo sai em `rhemu/build*/` (fora do git). `tools/compilar.sh` apaga a build anterior antes de gerar
 a nova.
 
+**Na nuvem e no GitHub Actions** (o dono não roda nada no PC): `tools/testar-ci.sh` compila e testa no PC
+(x86-64), no ARM64 pelo qemu e no Windows (só compila); `tools/testar-ci.sh switch` gera o `.nro`. Ele falha
+com qualquer aviso de compilação, qualquer teste falhando, o teste `cache` pulado no ARM64, ou chave,
+firmware, BIOS, jogo, ROM, ISO ou NSP no git. O workflow `.github/workflows/rhemu.yml` (na raiz do
+repositório) roda esse script a cada push no `main` que mexe em `rhemu/`, sem gerar artefato nem release.
+
 ## PC (Linux e Windows)
 
 Precisa de: CMake ≥ 3.20, Ninja, um compilador C++20 (GCC 13+, Clang 16+ ou MSVC 2022), `curl`.
@@ -65,8 +71,8 @@ O alvo usa o `Switch.cmake` do próprio devkitPro (D-25). Saem:
 | `teste_ir` | 3.000 blocos aleatórios da IR: interpretador × otimizador (2 níveis) × gerador nativo. Registradores, memória, ordem das escritas e próximo PC têm que bater. |
 | `teste_6502` | Teste funcional público do 6502 (Klaus Dormann, inclui modo decimal) pelo interpretador da IR, pelo gerador nativo, com cache frio + reotimizador e com o cache lido do disco; os ciclos têm que bater entre todos. Também confere que um cache de outra versão do tradutor é descartado. |
 
-Os arquivos de teste de terceiros (o teste do 6502 do Klaus Dormann, e, desde a S2, o `nestest` e os
-`instr_test-v5` do NES) são baixados por `tests/baixar-externos.sh` (sha256 conferido) para
+Os arquivos de teste de terceiros (o teste do 6502 do Klaus Dormann, desde a S2 o `nestest` e os
+`instr_test-v5` do NES, e desde a S3 o `240pee.nes`, a 240p test suite do NES, licença zlib) são baixados por `tests/baixar-externos.sh` (sha256 conferido) para
 `tests/externos/`, que fica fora do git. Sem eles, o `teste_6502`, o `teste_jit` e o `teste_nes` são
 pulados (código 77), e o caso de NES do `teste_app` também.
 
@@ -79,4 +85,5 @@ pulados (código 77), e o caso de NES do `teste_app` também.
 | `headless-snes` | `rhemu-headless --nucleo snes` com o cartucho de teste por 10 s e um roteiro de botões: o hash final tem que ser `72c84029ad679531` (igual no x86-64 e no ARM64). |
 | `jit` | `teste_jit` (S2): 3.000 blocos de IR aleatória (otimizada × sem otimizar; no ARM64, gerador × interpretador da IR); o modo de comparação acha um tradutor sabotado; o nestest pelo interpretador de referência contra o `nestest.log` (8.991 linhas) e depois pelo executor com a comparação; o teste do Klaus Dormann pelo executor (com e sem ligação de blocos, e pelo interpretador). Sem as ROMs, é pulado (77). |
 | `nes` | `teste_nes` (S2): `instr_test-v5` `official_only` pelo interpretador, pela IR e pelo tradutor, e `official_only` + `all_instrs` com o modo de comparação ligado (resultado em $6000 = 0); o mesmo hash (imagem, RAM e registradores) entre a IR e o tradutor em 1.854 quadros (D-53); estado salvo e carregado volta ao mesmo hash. Sem as ROMs, é pulado (77). |
+| `cache` | `teste_cache` (S3): o arquivo do cache (gravar e ler de volta, versão diferente e arquivo cortado ou trocado = descartado, limite tira os blocos velhos, meia-vida do uso, sessão), a thread otimizando na ordem de uso, a ROM livre `240pee.nes` duas vezes (a 2ª instala tudo antes da 1ª tela, não traduz nada e termina igual) e uma ROM de estresse gerada pelo teste duas vezes: a 2ª com **menos quadros acima de 33 ms**. Essa comparação é exigida no ARM64 pelo qemu com a IR interpretada (D-65); no x86 ela só é medida. |
 | `headless-libretro` | `rhemu-headless` com o núcleo libretro de teste, `--opcao`, `--entrada`, `--regras` e o medidor; confere a soma do perfil interno imitado (`SPU2 mix`). |

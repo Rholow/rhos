@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <deque>
 
+#include "cache_disco.hpp"
+#include "fila_traducao.hpp"
 #include "gerador_arm64.hpp"
 #include "interp.hpp"
 #include "memexec.hpp"
@@ -32,6 +34,8 @@ void esc_lento_c(Contexto* c, uint32_t e, uint32_t v, uint32_t l) { static_cast<
 using FnEntrar = void (*)(Contexto*, const void*);
 
 uint64_t chave(const uint8_t* p, uint32_t pc) { return (uint64_t)(uintptr_t)p * 0x9E3779B97F4A7C15ull ^ pc; }
+// Chave de conteúdo (cache e thread): PC + xxh3 do código original.
+uint64_t chave_conteudo(uint32_t pc, uint64_t hash) { return hash * 0xC2B2AE3D27D4EB4Full ^ pc; }
 
 class BarramentoReal final : public Barramento {
 public:
@@ -89,11 +93,19 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
         o_.motor = Motor::InterpretadorIR;
 #endif
     }
+    if (o_.segundo_plano && o_.otimizar && o_.motor != Motor::Referencia)
+        fila_ = std::make_unique<FilaTraducao>(o_.nucleo_thread, o_.fila_pausada);
 }
 
 Executor::~Executor() {
+    receber();
+    exportar_para_cache();
+    fila_.reset();  // para e junta a thread (o que estava na fila fica no nível rápido no cache)
     if (ctx_.executor == this) ctx_.executor = nullptr;
 }
+
+bool Executor::usar_cache() const { return o_.cache && o_.otimizar && o_.motor != Motor::Referencia; }
+bool Executor::gerador() const { return o_.motor == Motor::Gerador && mem_ != nullptr; }
 
 Barramento& Executor::barramento() { return *bus_real_; }
 
@@ -178,7 +190,8 @@ Executor::BlocoX* Executor::achar(uint32_t pc) {
         }
         destruir(b);
     }
-    BlocoX* b = traduzir(pc);
+    BlocoX* b = do_cache(pc);
+    if (!b) b = traduzir(pc);
     if (b) ativar(b);
     return b;
 }
@@ -186,37 +199,97 @@ Executor::BlocoX* Executor::achar(uint32_t pc) {
 Executor::BlocoX* Executor::traduzir(uint32_t pc) {
     auto bx = std::make_unique<BlocoX>();
     if (!t_.traduzir(pc, mapa_, bx->ir)) return nullptr;
-    if (o_.otimizar) otimizar(bx->ir);
+    est_.traduzidos++;
+    bx->pc = pc;
+    bx->trechos = bx->ir.trechos;
+    if (usar_cache() || fila_) bx->hash = hash_codigo(bx->trechos, mapa_.ler);
     std::string erro;
+    if (fila_ && bx->hash) {
+        // S3: roda já pela IR sem otimizar; a thread faz o resto.
+        if (!validar(bx->ir, &erro)) {
+            if (relatorio_.empty()) relatorio_ = "ERRO interno: bloco inválido em " + std::to_string(pc) + ": " + erro;
+            return nullptr;
+        }
+        bx->nivel = 0;
+        BlocoX* b = registrar(std::move(bx));
+        enfileirar(b, 1);
+        return b;
+    }
+    if (o_.otimizar) otimizar(bx->ir);
     if (!validar(bx->ir, &erro)) {
         if (relatorio_.empty()) relatorio_ = "ERRO interno: bloco inválido em " + std::to_string(pc) + ": " + erro;
         return nullptr;
     }
-    bx->pc = pc;
-    bx->trechos = bx->ir.trechos;
-    if (o_.motor == Motor::Gerador && mem_) {
+    CodigoGerado cg;
+    if (gerador()) {
         ConfigGerador cfg;
         cfg.bits_pagina = mapa_.bits_pagina;
         cfg.mascara_end = ctx_.mascara_end;
         cfg.despacho_rapido = o_.despacho_rapido;
-        CodigoGerado cg;
         if (gerar_arm64(bx->ir, cfg, cg, &erro)) {
-            uint8_t* c = mem_->colocar(cg.codigo.data(), cg.codigo.size());
-            if (!c) {  // memória executável cheia: começa de novo
-                esquecer_tudo();
-                c = mem_->colocar(cg.codigo.data(), cg.codigo.size());
-            }
-            if (c) {
+            if (uint8_t* c = codigo_para(bx.get(), cg.codigo, cg.sites)) {
                 bx->codigo = c;
-                for (const SiteGerado& s : cg.sites) bx->sites.push_back(Site{s.alvo & ctx_.mascara_end, s.deslocamento});
-                est_.bytes_codigo += cg.codigo.size();
+                for (const SiteGerado& st : cg.sites) bx->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+            } else {
+                cg.codigo.clear();
             }
+        } else {
+            cg.codigo.clear();
         }
     }
+    bx->nivel = 1;
+    BlocoX* b = registrar(std::move(bx));
+    if (usar_cache() && b->hash) {
+        EntradaCache e;
+        e.pc = b->pc;
+        e.hash = b->hash;
+        e.nivel = 1;
+        e.ir = b->ir;
+        if (b->codigo) {
+            e.codigo = std::move(cg.codigo);
+            e.sites = std::move(cg.sites);
+        }
+        o_.cache->guardar(std::move(e));
+    }
+    return b;
+}
+
+uint8_t* Executor::colocar(const std::vector<uint8_t>& codigo) {
+    if (!mem_ || codigo.empty()) return nullptr;
+    uint8_t* c = mem_->colocar(codigo.data(), codigo.size());
+    if (!c) {  // memória executável cheia: começa de novo
+        esquecer_tudo();
+        c = mem_->colocar(codigo.data(), codigo.size());
+    }
+    return c;
+}
+
+uint8_t* Executor::codigo_para(BlocoX* b, const std::vector<uint8_t>& codigo, const std::vector<SiteGerado>& sites) {
+    const uint64_t k = chave_conteudo(b->pc, b->hash);
+    if (b->hash) {
+        auto it = pronto_.find(k);
+        if (it != pronto_.end() && (!it->second.dono || it->second.dono->morto) && it->second.nsites == sites.size()) {
+            // Os pontos de ligação podem estar remendados para blocos de antes: voltam a "sem ligação".
+            if (it->second.dono) {
+                const uint32_t sem = 0x14000001u;
+                for (const SiteGerado& st : sites) mem_->escrever(it->second.codigo + st.deslocamento, &sem, 4);
+            }
+            it->second.dono = b;
+            est_.codigo_reusado++;
+            return it->second.codigo;
+        }
+    }
+    const uint32_t g = geracao_;
+    uint8_t* c = colocar(codigo);
+    if (c && b->hash && geracao_ == g) pronto_[k] = Pronto{c, (uint32_t)sites.size(), b};
+    return c;
+}
+
+Executor::BlocoX* Executor::registrar(std::unique_ptr<BlocoX> bx) {
     BlocoX* b = bx.get();
     blocos_.push_back(std::move(bx));
-    const uint8_t* p0 = mapa_.ler[pc >> mapa_.bits_pagina];
-    por_chave_[chave(p0, pc)] = b;
+    const uint8_t* p0 = mapa_.ler[b->pc >> mapa_.bits_pagina];
+    por_chave_[chave(p0, b->pc)] = b;
     for (const Trecho& t : b->trechos) blocos_da_pagina_[t.real].push_back(b);
     marcar_codigo(b, +1);
     for (uint32_t k = 0; k < b->sites.size(); k++) {
@@ -224,8 +297,246 @@ Executor::BlocoX* Executor::traduzir(uint32_t pc) {
         BlocoX* destino = ativo_[b->sites[k].alvo];
         if (o_.ligar_blocos && destino && destino->codigo) remendar(b, k, destino);
     }
-    est_.traduzidos++;
     return b;
+}
+
+// Um bloco que rodava pela IR ganha o código gerado (resultado da thread ou do cache).
+void Executor::dar_codigo(BlocoX* b, uint8_t* codigo, const std::vector<SiteGerado>& sites) {
+    b->codigo = codigo;
+    b->sites.clear();
+    for (const SiteGerado& st : sites) b->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+    for (uint32_t k = 0; k < b->sites.size(); k++) {
+        sites_por_alvo_[b->sites[k].alvo].push_back(RefSite{b, k});
+        BlocoX* destino = ativo_[b->sites[k].alvo];
+        if (o_.ligar_blocos && destino && destino->codigo) remendar(b, k, destino);
+    }
+    if (b->ativo) {
+        despacho_[b->pc] = b->codigo;
+        if (o_.ligar_blocos) {
+            auto it = sites_por_alvo_.find(b->pc);
+            if (it != sites_por_alvo_.end())
+                for (const RefSite& rs : it->second)
+                    if (!rs.origem->morto && rs.origem->codigo) remendar(rs.origem, rs.indice, b);
+        }
+    }
+}
+
+void Executor::enfileirar(BlocoX* b, uint32_t prioridade) {
+    const uint64_t k = chave_conteudo(b->pc, b->hash);
+    esperando_[k].push_back(b);
+    if (pedidos_.count(k)) return;  // já está na fila: o resultado serve para todos os blocos iguais
+    Trabalho t;
+    t.pc = b->pc;
+    t.hash = b->hash;
+    t.prioridade = prioridade ? prioridade : 1;
+    t.otimizar = b->nivel == 0;
+    t.gerar = gerador();
+    t.cfg.bits_pagina = mapa_.bits_pagina;
+    t.cfg.mascara_end = ctx_.mascara_end;
+    t.cfg.despacho_rapido = o_.despacho_rapido;
+    t.ir = b->ir;
+    pedidos_[k]++;
+    est_.pedidos_fila++;
+    fila_->pedir(std::move(t));
+}
+
+Executor::BlocoX* Executor::do_cache(uint32_t pc) {
+    if (!usar_cache()) return nullptr;
+    const auto* l = o_.cache->candidatos(pc);
+    if (!l) return nullptr;
+    for (const EntradaCache& e : *l)
+        if (hash_codigo(e.ir.trechos, mapa_.ler) == e.hash) return instalar(e);
+    return nullptr;
+}
+
+Executor::BlocoX* Executor::instalar(const EntradaCache& e) {
+    auto bx = std::make_unique<BlocoX>();
+    bx->pc = e.pc;
+    bx->hash = e.hash;
+    bx->nivel = e.nivel;
+    bx->ir = e.ir;
+    for (Trecho& t : bx->ir.trechos) t.real = mapa_.ler[t.pagina];
+    bx->trechos = bx->ir.trechos;
+    bool falta = e.nivel == 0;
+    if (gerador()) {
+        if (e.nivel >= 1 && !e.codigo.empty()) {
+            const uint32_t g = geracao_;
+            uint8_t* c = codigo_para(bx.get(), e.codigo, e.sites);
+            if (geracao_ != g) return nullptr;  // a memória executável encheu e tudo foi esquecido
+            if (c) {
+                bx->codigo = c;
+                for (const SiteGerado& st : e.sites) bx->sites.push_back(Site{st.alvo & ctx_.mascara_end, st.deslocamento});
+            }
+        }
+        if (!bx->codigo) falta = true;
+    }
+    est_.do_cache++;
+    const uint32_t prioridade = e.usos + e.usos_sessao;
+    BlocoX* b = registrar(std::move(bx));
+    if (!falta) return b;
+    if (fila_) {
+        enfileirar(b, prioridade);
+        return b;
+    }
+    // Sem thread: termina aqui mesmo (otimiza e gera) e melhora o cache.
+    if (b->nivel == 0) {
+        otimizar(b->ir);
+        b->nivel = 1;
+    }
+    EntradaCache melhor;
+    melhor.pc = b->pc;
+    melhor.hash = b->hash;
+    melhor.nivel = 1;
+    melhor.ir = b->ir;
+    if (gerador()) {
+        ConfigGerador cfg;
+        cfg.bits_pagina = mapa_.bits_pagina;
+        cfg.mascara_end = ctx_.mascara_end;
+        cfg.despacho_rapido = o_.despacho_rapido;
+        CodigoGerado cg;
+        if (gerar_arm64(b->ir, cfg, cg)) {
+            const uint32_t g = geracao_;
+            uint8_t* c = codigo_para(b, cg.codigo, cg.sites);
+            if (geracao_ != g) return nullptr;
+            if (c) dar_codigo(b, c, cg.sites);
+            melhor.codigo = std::move(cg.codigo);
+            melhor.sites = std::move(cg.sites);
+        }
+    }
+    o_.cache->guardar(std::move(melhor));
+    return b;
+}
+
+void Executor::receber() {
+    if (!fila_ || !fila_->tem_resultado()) return;
+    std::vector<Resultado> rs;
+    fila_->pegar(rs);
+    for (Resultado& r : rs) {
+        const uint64_t k = chave_conteudo(r.pc, r.hash);
+        if (auto it = pedidos_.find(k); it != pedidos_.end() && --it->second == 0) pedidos_.erase(it);
+        est_.prontos_fila++;
+        est_.us_fila += r.us;
+        if (est_.ordem_fila.size() < 256) est_.ordem_fila.push_back(r.pc);
+        if (!r.ok) {  // o bloco fica no nível rápido (a IR interpretada continua certa)
+            est_.erros_fila++;
+            esperando_.erase(k);
+            continue;
+        }
+        if (usar_cache()) {
+            EntradaCache e;
+            e.pc = r.pc;
+            e.hash = r.hash;
+            e.nivel = 1;
+            e.ir = r.ir;
+            if (r.tem_codigo) {
+                e.codigo = r.cg.codigo;
+                e.sites = r.cg.sites;
+            }
+            o_.cache->guardar(std::move(e));
+        }
+        auto it = esperando_.find(k);
+        if (it == esperando_.end()) continue;
+        std::vector<BlocoX*> lista = std::move(it->second);
+        esperando_.erase(it);
+        for (BlocoX* b : lista) {
+            if (b->morto || b->pc != r.pc || b->hash != r.hash) continue;
+            b->ir = r.ir;
+            b->nivel = 1;
+            est_.trocados++;
+            if (r.tem_codigo && gerador() && !b->codigo) {
+                const uint32_t g = geracao_;
+                uint8_t* c = codigo_para(b, r.cg.codigo, r.cg.sites);
+                if (geracao_ != g) break;  // tudo foi esquecido: a lista não vale mais
+                if (c) dar_codigo(b, c, r.cg.sites);
+            }
+        }
+    }
+}
+
+bool Executor::esperar_fila(double segundos) {
+    if (!fila_) return true;
+    const bool ok = fila_->esperar(segundos);
+    receber();
+    return ok;
+}
+
+void Executor::liberar_fila() {
+    if (fila_) fila_->liberar();
+}
+
+size_t Executor::pendentes_fila() const { return fila_ ? fila_->pendentes() : 0; }
+
+void Executor::contabilizar(BlocoX* b) {
+    if (!usar_cache() || !b->hash) return;
+    if (!o_.cache->procurar(b->pc, b->hash)) {
+        // Ainda esperando a thread: vai para o cache no nível rápido, e a próxima sessão otimiza.
+        EntradaCache e;
+        e.pc = b->pc;
+        e.hash = b->hash;
+        e.nivel = b->nivel;
+        e.ir = b->ir;
+        o_.cache->guardar(std::move(e));
+    }
+    o_.cache->usar(b->pc, b->hash, b->usos);
+    b->usos = 0;
+}
+
+void Executor::exportar_para_cache() {
+    if (!usar_cache()) return;
+    for (auto& bx : blocos_)
+        if (!bx->morto) contabilizar(bx.get());
+}
+
+void Executor::precarregar() {
+    if (!usar_cache()) return;
+    const auto lista = o_.cache->por_uso();
+    const uint32_t g0 = geracao_;
+    for (const EntradaCache* e : lista) {
+        if (geracao_ != g0) return;  // a memória executável encheu: os ponteiros da lista podem não valer mais
+        const uint32_t pc = e->pc & ctx_.mascara_end;
+        const bool cabe = !mem_ || mem_->usado() < mem_->tamanho() / 2;
+        const bool vale = cabe && !ativo_[pc] && hash_codigo(e->ir.trechos, mapa_.ler) == e->hash;
+        if (vale) {
+            if (BlocoX* b = instalar(*e)) {
+                ativar(b);
+                est_.precarregados++;
+            }
+            continue;
+        }
+        // Fora da memória de agora (outro banco, RAM ainda vazia). Otimizado com código: o código já vai
+        // para a memória executável, e o bloco só é montado quando o banco aparecer.
+        if (cabe && gerador() && e->nivel >= 1 && !e->codigo.empty()) {
+            const uint64_t k = chave_conteudo(e->pc, e->hash);
+            if (!pronto_.count(k)) {
+                const uint32_t g = geracao_;
+                uint8_t* c = colocar(e->codigo);
+                if (geracao_ != g) return;
+                if (c) {
+                    pronto_[k] = Pronto{c, (uint32_t)e->sites.size(), nullptr};
+                    est_.codigo_antecipado++;
+                }
+            }
+            continue;
+        }
+        // No nível rápido: a thread já otimiza no próprio cache, na ordem de uso.
+        if (fila_ && e->nivel == 0) {
+            const uint64_t k = chave_conteudo(e->pc, e->hash);
+            if (pedidos_.count(k)) continue;
+            Trabalho t;
+            t.pc = e->pc;
+            t.hash = e->hash;
+            t.prioridade = std::max<uint32_t>(1, e->usos + e->usos_sessao);
+            t.otimizar = true;
+            t.gerar = gerador();
+            t.cfg.bits_pagina = mapa_.bits_pagina;
+            t.cfg.mascara_end = ctx_.mascara_end;
+            t.cfg.despacho_rapido = o_.despacho_rapido;
+            t.ir = e->ir;
+            pedidos_[k]++;
+            est_.pedidos_fila++;
+            fila_->pedir(std::move(t));
+        }
+    }
 }
 
 void Executor::remendar(BlocoX* origem, uint32_t indice, BlocoX* destino) {
@@ -267,6 +578,7 @@ void Executor::desativar(BlocoX* b) {
 
 void Executor::destruir(BlocoX* b) {
     if (b->morto) return;
+    contabilizar(b);
     desativar(b);
     b->morto = true;
     if (!b->trechos.empty()) {
@@ -360,6 +672,10 @@ void Executor::processar_pendencias() {
 }
 
 void Executor::esquecer_tudo() {
+    exportar_para_cache();
+    esperando_.clear();  // os trabalhos na fila continuam: o resultado vai para o cache
+    pronto_.clear();
+    geracao_++;
     blocos_.clear();
     por_chave_.clear();
     std::fill(ativo_.begin(), ativo_.end(), nullptr);
@@ -391,6 +707,7 @@ void Executor::rodar_normal(uint32_t ate) {
             continue;
         }
         est_.entradas++;
+        b->usos++;
         if (b->codigo) entrar(b);
         else ctx_.pc = interpretar(b->ir, ctx_, rascunho_valores_);
     } while (!passou(ctx_.ciclos, ate) && relatorio_.empty());
@@ -399,6 +716,7 @@ void Executor::rodar_normal(uint32_t ate) {
 
 void Executor::rodar(uint32_t ate) {
     if (!relatorio_.empty()) return;
+    receber();
     if (comparar_ && o_.motor != Motor::Referencia) rodar_comparando(ate);
     else rodar_normal(ate);
 }
@@ -560,7 +878,19 @@ std::string Executor::descrever() const {
                   est_.invalidados, est_.desativados, est_.ligacoes, est_.limpezas,
                   (unsigned long long)est_.entradas, (unsigned long long)est_.passos_referencia,
                   (unsigned long long)est_.janelas, (unsigned long long)est_.instrucoes_comparadas);
-    return t;
+    std::string s = t;
+    if (o_.cache || fila_) {
+        std::snprintf(t, sizeof t,
+                      "Cache e thread (S3): %u blocos do cache (%u antes da 1ª tela); thread: %s; %u pedidos, %u "
+                      "prontos (%.1f ms de trabalho), %u trocados para o otimizado, %u erros, %zu na fila; código "
+                      "reusado %u, antecipado %u\n",
+                      est_.do_cache, est_.precarregados, fila_ ? fila_->descrever().c_str() : "desligada",
+                      est_.pedidos_fila, est_.prontos_fila, est_.us_fila / 1000.0, est_.trocados, est_.erros_fila,
+                      pendentes_fila(), est_.codigo_reusado, est_.codigo_antecipado);
+        s += t;
+    }
+    if (o_.cache) s += o_.cache->descrever() + "\n";
+    return s;
 }
 
 }  // namespace rhemu::jit

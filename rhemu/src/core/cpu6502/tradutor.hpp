@@ -13,6 +13,8 @@ public:
     const char* nome() const override { return bcd_ ? "6502" : "2a03"; }
     bool traduzir(uint32_t pc, const jit::Mapa& mapa, jit::Bloco& b) override;
     void instalar_ajudas(jit::Contexto& ctx) override;
+    // Sobe quando a IR gerada para o 6502 muda (o cache em disco de outra versão é descartado).
+    uint32_t versao() const override { return 1; }
 
     static constexpr uint32_t kMaxInstrucoes = 32;
     enum Ajuda : uint16_t { AjAdcBcd = 0, AjSbcBcd = 1 };

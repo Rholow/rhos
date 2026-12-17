@@ -8,6 +8,7 @@
 
 #include "../cpu6502/interpretador.hpp"
 #include "../cpu6502/tradutor.hpp"
+#include "../jit/cache_disco.hpp"
 #include "../jit/executor.hpp"
 #include "apu.hpp"
 #include "cartucho.hpp"
@@ -32,7 +33,20 @@ public:
     Console();
     ~Console();
 
+    // S3: cache em disco por jogo em <pasta>/<nes-xxh3 da ROM>/2a03.rhc ("" = sem cache) e a thread de
+    // tradução. Valem para o próximo carregar().
+    void definir_cache(const std::string& pasta, uint64_t limite_bytes);
+    void definir_thread(bool ligada) { thread_ = ligada; }
+    // Lê o cache (antes da primeira tela) e instala os blocos dele. Ao trocar de jogo e no destrutor,
+    // o cache do jogo anterior é gravado.
     bool carregar(const std::vector<uint8_t>& rom, std::string& erro);
+    // Grava o cache agora (o destrutor também grava). false = erro (texto em `erro`).
+    bool salvar_cache(std::string& erro);
+    // Testes: espera a thread de tradução terminar a fila.
+    bool esperar_traducao(double segundos) { return exec_ ? exec_->esperar_fila(segundos) : true; }
+    const jit::CacheDisco* cache() const { return cache_.get(); }
+    const std::string& aviso_cache() const { return aviso_cache_; }
+    const jit::EstatisticaExecutor* estatistica() const { return exec_ ? &exec_->estatistica() : nullptr; }
     // Troca a CPU (recria o executor; o estado da CPU fica).
     void configurar(ModoCpu modo, bool comparar);
     ModoCpu modo() const { return modo_; }
@@ -75,7 +89,12 @@ private:
     jit::Mapa mapa_;
     cpu6502::Interpretador ref_{false};
     cpu6502::Tradutor trad_{false};
+    std::unique_ptr<jit::CacheDisco> cache_;  // antes do executor: ele usa o cache até o fim
     std::unique_ptr<jit::Executor> exec_;
+    std::string pasta_cache_, aviso_cache_;
+    uint64_t limite_cache_ = 128ull << 20;
+    bool thread_ = true;
+    bool carregando_ = false;
     ModoCpu modo_ = ModoCpu::Tradutor;
     bool comparar_ = false;
     bool carregado_ = false;

@@ -35,10 +35,44 @@ Console::Console() {
     apu_.usuario = this;
 }
 
-Console::~Console() = default;
+Console::~Console() {
+    std::string erro;
+    salvar_cache(erro);
+    exec_.reset();
+}
+
+void Console::definir_cache(const std::string& pasta, uint64_t limite_bytes) {
+    pasta_cache_ = pasta;
+    limite_cache_ = limite_bytes;
+}
+
+bool Console::salvar_cache(std::string& erro) {
+    if (!cache_) return true;
+    if (exec_) {
+        exec_->receber();
+        exec_->exportar_para_cache();
+    }
+    if (!cache_->mudou()) return true;
+    return cache_->salvar(erro);
+}
+
+static jit::Assinatura assinatura_2a03(const jit::Tradutor& t) {
+    jit::Assinatura a;
+    a.tradutor = t.versao();
+    a.bits_pagina = 8;
+    a.mascara_end = 0xFFFF;
+    a.despacho_rapido = jit::OpcoesExecutor{}.despacho_rapido;
+    return a;
+}
 
 bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
+    {
+        std::string e2;
+        salvar_cache(e2);  // o jogo anterior
+    }
     exec_.reset();
+    cache_.reset();
+    aviso_cache_.clear();
     if (!cart_.carregar(rom, erro)) {
         carregado_ = false;
         return false;
@@ -49,9 +83,18 @@ bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
     for (uint32_t e = 0; e < 0x2000; e += 0x800) mapa_.ligar(e, 0x800, ram_, true, true);
     mapa_.ligar(0x6000, 0x2000, cart_.prg_ram.data(), true, true);
     carregado_ = true;
+    if (!pasta_cache_.empty() && limite_cache_ > 0 && rom.size() > 16) {
+        // A pasta do jogo: o NES não tem serial, então vai o xxh3 da ROM sem o cabeçalho iNES.
+        const std::string nome = jit::pasta_do_jogo("nes", "", rom.data() + 16, rom.size() - 16);
+        cache_ = std::make_unique<jit::CacheDisco>(pasta_cache_ + "/" + nome + "/" + trad_.nome() + ".rhc",
+                                                   assinatura_2a03(trad_), limite_cache_);
+        cache_->abrir(aviso_cache_);
+    }
     aplicar_bancos();
+    carregando_ = true;
     configurar(modo_, comparar_);
-    reiniciar();
+    carregando_ = false;
+    reiniciar();  // instala os blocos do cache (precarregar) antes da primeira tela
     return true;
 }
 
@@ -63,9 +106,12 @@ void Console::configurar(ModoCpu modo, bool comparar) {
     o.motor = modo == ModoCpu::Tradutor ? jit::motor_padrao()
               : modo == ModoCpu::IR     ? jit::Motor::InterpretadorIR
                                         : jit::Motor::Referencia;
+    o.cache = cache_.get();
+    o.segundo_plano = thread_;
     exec_.reset();
     exec_ = std::make_unique<jit::Executor>(trad_, ref_, ctx_, mapa_, o);
     exec_->comparar(comparar && modo != ModoCpu::Interpretador);
+    if (!carregando_) exec_->precarregar();
 }
 
 void Console::reiniciar() {
@@ -82,7 +128,10 @@ void Console::reiniciar() {
     resto_ = 0;
     deslocador_[0] = deslocador_[1] = 0;
     strobe_ = false;
-    if (exec_) exec_->esquecer_tudo();
+    if (exec_) {
+        exec_->esquecer_tudo();
+        exec_->precarregar();
+    }
     Interpretador::reset(ctx_, exec_->barramento());
     apu_.sincronizar(ctx_.ciclos);
     base_ = ctx_.ciclos;
@@ -205,6 +254,7 @@ std::string Console::status() const {
                   nome_modo(modo_), comparar_ ? " com comparação" : "", ctx_.pc, ctx_.ciclos);
     std::string s = t;
     if (exec_) s += exec_->descrever();
+    if (!aviso_cache_.empty()) s += "Aviso do cache: " + aviso_cache_ + "\n";
     return s;
 }
 
@@ -261,7 +311,10 @@ bool Console::carregar_estado(const uint8_t* d, size_t n) {
     }
     apu_.sincronizar(ctx_.ciclos);
     aplicar_bancos();
-    if (exec_) exec_->esquecer_tudo();  // RAM e bancos mudaram de uma vez
+    if (exec_) {
+        exec_->esquecer_tudo();  // RAM e bancos mudaram de uma vez
+        exec_->precarregar();
+    }
     return true;
 }
 

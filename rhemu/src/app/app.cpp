@@ -390,15 +390,31 @@ class App {
     if (sistema == "nes") {
       if (!cfg_.cpu.empty()) n->definir_opcao("cpu", cfg_.cpu);
       if (comparar_) n->definir_opcao("comparar", "1");
+      // S3: cache de tradução em <raiz>/cache/<jogo>/ e a thread de tradução no 3º núcleo.
+      n->definir_opcao("cache", juntar(cfg_.raiz, "cache"));
+      n->definir_opcao("cache_mb", std::to_string(cfg_.cache_mb));
     }
     if (!n->carregar_jogo(caminho, erro)) return false;
     nucleo_ = std::move(n);
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
     parada_.clear();
-    if (sistema == "nes")
+    if (sistema == "nes") {
       RLOG("NES: CPU %s, modo de comparação %s", cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
            comparar_ ? "LIGADO" : "desligado");
+      // O cache já foi lido e instalado (antes da primeira tela): o status mostra quanto veio dele.
+      std::string st = nucleo_->status();
+      for (size_t i = st.find("Cache"); i != std::string::npos; i = st.find("Cache", i + 1)) {
+        const size_t f = st.find('\n', i);
+        RLOG("%s", st.substr(i, f == std::string::npos ? std::string::npos : f - i).c_str());
+        if (f == std::string::npos) break;
+        i = f;
+      }
+      if (const size_t a = st.find("Aviso do cache"); a != std::string::npos) {
+        const size_t f = st.find('\n', a);
+        RLOG("%s", st.substr(a, f == std::string::npos ? std::string::npos : f - a).c_str());
+      }
+    }
     std::string e2;
     save_ = SaveCartucho();
     if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
@@ -809,10 +825,15 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "\n"
         "; Fecha o RH-Emu sozinho depois de tantos segundos de jogo e grava o RESUMO no log.\n"
         "; 0 = nunca (padrão). Para o teste do Switch, use o \"Teste de 10 minutos\" do menu de pausa.\n"
-        "segundos=0\n";
+        "segundos=0\n"
+        "\n"
+        "; Cache de tradução: o código já traduzido de cada jogo fica em cache/<jogo>/ e a próxima vez abre\n"
+        "; sem traduzir de novo. Limite por jogo, em MB: passando dele, os blocos usados há mais tempo saem.\n"
+        "; 0 = sem cache. Padrão: 128. Pode apagar a pasta cache/ quando quiser: ela é refeita jogando.\n"
+        "cache_mb=128\n";
     const std::string t = padrao;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
-      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0).");
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -852,13 +873,17 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     } else if (chave == "segundos" && !valor.empty() &&
                valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 6) {
       cfg.segundos = std::atof(valor.c_str());
+    } else if (chave == "cache_mb" && !valor.empty() &&
+               valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 5) {
+      cfg.cache_mb = std::atol(valor.c_str());
     } else {
-      log.push_back(onde + "\"" + linha + "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N).");
+      log.push_back(onde + "\"" + linha +
+                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N).");
     }
   }
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
-                ", segundos=" + num(cfg.segundos, 0) + ".");
+                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ".");
   return log;
 }
 

@@ -82,6 +82,8 @@ add_library(rhemu-core STATIC
   src/core/jit/gerador_arm64.cpp
   src/core/jit/memexec.cpp
   src/core/jit/executor.cpp
+  src/core/jit/cache_disco.cpp
+  src/core/jit/fila_traducao.cpp
   src/core/cpu6502/tabela.cpp
   src/core/cpu6502/interpretador.cpp
   src/core/cpu6502/tradutor.cpp
@@ -155,6 +157,19 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_nes rhemu-core)
   add_test(NAME nes COMMAND teste_nes ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(nes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
+  # S3: cache em disco e thread de tradução; a mesma ROM livre duas vezes (a 2ª com menos quadros > 33 ms).
+  add_executable(teste_cache tests/teste_cache.cpp)
+  target_link_libraries(teste_cache rhemu-core)
+  # No ARM64 (qemu) a comparação dos quadros acima de 33 ms é exigida, com a IR interpretada (D-64).
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_CACHE_ARGS 120 exigir ir)
+  else()
+    set(RHEMU_CACHE_ARGS 120 medir)
+  endif()
+  add_test(NAME cache COMMAND teste_cache ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-cache
+           ${RHEMU_CACHE_ARGS})
+  set_tests_properties(cache PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

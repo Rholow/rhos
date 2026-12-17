@@ -4,6 +4,11 @@
 //   cpu      = tradutor | ir | interpretador   (padrão: tradutor — gerador ARM64 no Switch)
 //   comparar = 0 | 1   modo de comparação (D-50): tradutor e interpretador lado a lado, para na
 //                      primeira diferença de registrador ou memória e o relatório sai em parada().
+//   cache    = pasta   cache em disco do tradutor (S3): <pasta>/<nes-xxh3 da ROM>/2a03.rhc; vazio = sem cache
+//   cache_mb = N       limite do cache por jogo, em MB (0 = sem cache)
+//   thread   = 0 | 1   thread de tradução no 3º núcleo (padrão 1)
+// As três valem para o próximo carregar_jogo.
+#include <cstdlib>
 #include <cstring>
 
 #include "nes/nes.hpp"
@@ -94,6 +99,14 @@ class NucleoNes final : public Core {
     if (k == "cpu") {
       nes::ModoCpu m;
       if (nes::modo_de_texto(v, m) && m != nes_.modo()) nes_.configurar(m, nes_.comparando());
+    } else if (k == "cache") {
+      pasta_cache_ = v;
+      nes_.definir_cache(pasta_cache_, limite_);
+    } else if (k == "cache_mb") {
+      limite_ = (uint64_t)std::strtoull(v.c_str(), nullptr, 10) << 20;
+      nes_.definir_cache(pasta_cache_, limite_);
+    } else if (k == "thread") {
+      nes_.definir_thread(!(v == "0" || v == "nao" || v == "não" || v == "false"));
     } else if (k == "comparar") {
       const bool c = v == "1" || v == "sim" || v == "true";
       if (c != nes_.comparando()) nes_.configurar(nes_.modo(), c);
@@ -115,6 +128,8 @@ class NucleoNes final : public Core {
 
  private:
   nes::Console nes_;
+  std::string pasta_cache_;
+  uint64_t limite_ = 128ull << 20;
   bool carregado_ = false;
   double acumulado_ = 0;
   Medidor* medidor_ = nullptr;

@@ -20,4 +20,7 @@ baixar $NTR/other/nestest.nes nestest.nes f67d55fd6b3cf0bad1cc85f1df0d739c65b53e
 baixar $NTR/other/nestest.log nestest.log 442c4dd5539c7e88b3fd73c7b732a7eadbd22b47c2cd9e58397ef147f64f6f8f
 baixar $NTR/instr_test-v5/official_only.nes instr_official_only.nes 589b8835deb5cbc69618dac193a3dbd675540f7f2794e2d2a92e97beb8abc3cb
 baixar $NTR/instr_test-v5/all_instrs.nes instr_all_instrs.nes 353870c157242e3d428ef7387109deaee0d2e158bdb432ab9aae4e657072c785
+# 240p test suite do NES (Damian Yerrick, licença zlib; cópia do mesmo commit fixo): um programa de
+# verdade com o código na ROM, para o teste do cache em disco (S3).
+baixar $NTR/240pee/240pee.nes 240pee.nes 228a370b32daacec4c95927aa18243a57be2d45d1d038479ba9d4bb19d05985e
 echo "externos ok"

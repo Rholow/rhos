@@ -129,3 +129,19 @@
 - Ideia para o RH Pack (fora da pasta `rhemu/`, então não mexi): um destino "Jogos do RH-Emu" que escolhe
   `jogos/nes` ou `jogos/snes` pela extensão, e uma página "Pegar do console" com o `log.txt`, o
   `log-anterior.txt` e os `comparacao-*.txt`. Se entrar, o `teste-final.md` troca o microSD por ele.
+
+## P-13. Cache (S3) no Switch de verdade — junto no teste final (D-58)
+
+O cache, a thread no núcleo 2 com prioridade 0x3B e a instalação antes da primeira tela só rodaram na
+nuvem (x86 e ARM64 pelo qemu). No Switch falta ver: a thread aceita o núcleo 2 e a prioridade (o log diz
+`RECUSADO`/`RECUSADA` se não), o arquivo é gravado ao voltar à lista e lido na 2ª abertura (`sessão 2`), e
+quanto tempo a leitura leva (`lidos do disco em X ms`). Está na seção 6, "Cache (S3)", do `teste-final.md`.
+
+## P-14. Primeira execução do workflow do Actions — conferir
+
+O `.github/workflows/rhemu.yml` foi criado na S3 e roda o `tools/testar-ci.sh` (PC, ARM64 pelo qemu e
+Windows) e a build do Switch na imagem oficial `devkitpro/devkita64`. A medida dos quadros acima de 33 ms
+(exigida no ARM64) foi calibrada nesta sessão: 57 → 0, com o pior quadro da 2ª rodada em 21–24 ms. Se o
+computador do GitHub for bem mais lento, a 2ª rodada pode ter alguns quadros acima de 33 ms; o teste
+continua passando enquanto ela tiver **menos** que a 1ª. Se falhar no Actions, a ROM de estresse pode
+espalhar mais o código novo (menos blocos novos por quadro, `kPorTrecho` em `tests/teste_cache.cpp`).

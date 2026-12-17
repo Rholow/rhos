@@ -7,7 +7,8 @@
 //      "Salvar estado" grava estados/snes/<jogo>.1.state, "Sair" fecha e grava o save (.srm).
 //   5. Jogo inicial + limite de quadros (o modo do teste de FPS pelo nxlink).
 //   6. NES com o modo de comparação ligado (nestest.nes de tests/externos, argv[3]; pulado sem ele).
-//   7. rhemu.ini: criado com os padrões quando falta; lido (comparar, cpu, segundos); linha ruim ignorada.
+//   7. rhemu.ini: criado com os padrões quando falta; lido (comparar, cpu, segundos, cache_mb); linha ruim
+//      ignorada. O NES grava o cache de tradução em cache/nes-<xxh3>/ e a 2ª abertura é a sessão 2.
 //   8. "Teste de 10 minutos" do menu de pausa (encurtado para 2,5 s): liga a comparação no NES, termina
 //      sozinho, grava "TESTE DE 10 MINUTOS TERMINOU", RESUMO e Status final no log e mostra a tela do fim.
 #include <cstdio>
@@ -186,6 +187,11 @@ int main(int argc, char** argv) {
     CONFERE(f.quadros_jogo == 90);
     CONFERE(f.ultimo_jogo_l == 256 && f.ultimo_jogo_a == 240);
     CONFERE(!fs::exists(u8(raiz + "/comparacao-nestest.txt")));  // nenhuma diferença
+    // S3: o cache de tradução do jogo ficou em cache/nes-<xxh3 da ROM>/2a03.rhc
+    bool achou_cache = false;
+    for (const auto& d : fs::directory_iterator(u8(raiz + "/cache"), ec))
+      if (d.path().filename().string().rfind("nes-", 0) == 0 && fs::exists(d.path() / "2a03.rhc")) achou_cache = true;
+    CONFERE(achou_cache);
     testou_nes = true;
   }
   CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
@@ -200,14 +206,15 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0);
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128);
     CONFERE(l.size() == 1 && l[0].find("lido") != std::string::npos);
-    const std::string t = "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\n";
+    const std::string t =
+        "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\n";
     std::string erro;
     CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
     ConfigApp e;
     l = ler_ini(raiz, e);
-    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64);
     CONFERE(l.size() == 2 && l[0].find("linha 5") != std::string::npos);
     fs::remove(u8(raiz + "/rhemu.ini"), ec);
   }
@@ -258,6 +265,9 @@ int main(int argc, char** argv) {
     }
   }
   if (testou_nes) {
+    CONFERE(texto.find("Cache: ") != std::string::npos);
+    // A 2ª vez que o nestest abre (seção 8) já é a sessão 2 do cache dele.
+    if (testou_teste) CONFERE(texto.find("sessão 2,", texto.find("TESTE DE 10 MINUTOS COMEÇOU")) != std::string::npos);
     CONFERE(texto.find("modo de comparação LIGADO") != std::string::npos);
     CONFERE(texto.find("Status final: NES") != std::string::npos);
   }

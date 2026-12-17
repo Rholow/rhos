@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Testes do RH-Emu para a nuvem e o GitHub Actions (o dono não roda nada no PC).
+#   tools/testar-ci.sh          -> PC (testes), ARM64 pelo qemu (testes), Windows (só compila)
+#   tools/testar-ci.sh switch   -> Switch (rhemu.nro e rhemu-headless.nro; precisa do devkitPro)
+#   tools/testar-ci.sh tudo     -> os quatro
+# Falha se: algum teste falhar; o teste "cache" não passar de verdade no ARM64 (a comparação dos quadros
+# acima de 33 ms é exigida lá); a compilação tiver algum aviso; ou o git tiver chave, firmware, BIOS,
+# jogo, ROM, ISO, NSP ou tema. Nada daqui vira artefato nem release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+alvo=${1:-pc}
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+
+echo "== conferindo o git: nada de chaves, firmware, BIOS, jogos ou ROMs =="
+raiz=$(git rev-parse --show-toplevel)
+proibidos=$(git -C "$raiz" ls-files | grep -iE '\.(keys|nsp|xci|nca|nes|sfc|smc|gba|iso|chd|cso|bin|szs)$|(^|/)bios/[^/]+$|prod\.keys|title\.keys' || true)
+if [ -n "$proibidos" ]; then
+  echo "ERRO: arquivos proibidos no git:"; echo "$proibidos"; exit 1
+fi
+
+rodar() {  # alvo
+  echo "== $1 =="
+  tools/compilar.sh "$1" 2>&1 | tee -a "$log"
+}
+
+case $alvo in
+  pc) rodar pc; rodar arm64; rodar windows ;;
+  switch) rodar switch ;;
+  tudo) rodar pc; rodar arm64; rodar windows; rodar switch ;;
+  *) echo "uso: $0 [pc|switch|tudo]"; exit 2 ;;
+esac
+
+avisos=$(grep -cE '(^|[^a-z])warning:' "$log" || true)
+if [ "$avisos" != "0" ]; then
+  echo "ERRO: $avisos aviso(s) de compilação:"; grep -E '(^|[^a-z])warning:' "$log" | head -20; exit 1
+fi
+if [ "$alvo" != switch ]; then
+  # O ctest conta um teste pulado (77) como "não falhou": no ARM64 o "cache" tem de PASSAR.
+  if ! grep -qE 'Test +#[0-9]+: cache \.+ +Passed' <(sed -n '/build-arm64/,$p' "$log"); then
+    echo "ERRO: o teste \"cache\" não passou no ARM64 (qemu)"; exit 1
+  fi
+fi
+echo "testar-ci: tudo certo ($alvo)"

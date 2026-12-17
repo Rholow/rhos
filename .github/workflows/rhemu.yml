@@ -1,0 +1,47 @@
+# RH-Emu: compila e testa na nuvem (o dono não roda nada no PC). Só testa: não gera artefato nem release,
+# e nunca baixa jogo, BIOS, firmware ou chave (só as ROMs de teste livres de tests/baixar-externos.sh).
+name: RH-Emu
+
+on:
+  push:
+    branches: [main]
+    paths: ['rhemu/**', '.github/workflows/rhemu.yml']
+  pull_request:
+    paths: ['rhemu/**', '.github/workflows/rhemu.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pc-arm64-windows:
+    name: PC, ARM64 (qemu) e Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ qemu-user \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix
+      - name: Compilar e testar
+        run: rhemu/tools/testar-ci.sh pc
+
+  switch:
+    name: Switch (rhemu.nro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Imagem oficial do devkitPro (devkitA64 + libnx + switch-mesa).
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ferramentas
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build git curl ca-certificates
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Compilar
+        env:
+          DEVKITPRO: /opt/devkitpro
+        run: rhemu/tools/testar-ci.sh switch

@@ -7,6 +7,11 @@
 //  * Ligação direta (D-49): cada SaiK/SaiSeK vira um ponto de ligação remendado para o bloco de destino
 //    enquanto ele está ativo; ao desativar o destino, o remendo é desfeito.
 //  * Comparação (D-50): ver Executor::comparar.
+//  * Cache em disco e thread de tradução (S3, D-61 a D-64): o bloco novo roda na hora pela IR sem
+//    otimizar; a thread de tradução (3º núcleo, prioridade baixa) otimiza e gera o código, e o
+//    resultado vai para o bloco e para o cache do jogo. Na próxima sessão o bloco vem do cache pela
+//    chave PC + xxh3 do código original, sem traduzir de novo; os mais usados vêm (e são otimizados)
+//    primeiro.
 #pragma once
 #include <cstdint>
 #include <memory>
@@ -15,6 +20,7 @@
 #include <vector>
 
 #include "contexto.hpp"
+#include "gerador_arm64.hpp"
 #include "ir.hpp"
 #include "otimizador.hpp"
 #include "referencia.hpp"
@@ -22,6 +28,9 @@
 namespace rhemu::jit {
 
 class MemoriaExec;
+class CacheDisco;
+struct EntradaCache;
+class FilaTraducao;
 
 struct Mapa {
     uint32_t bits_endereco = 16, bits_pagina = 8;
@@ -57,6 +66,8 @@ public:
     // instrucoes, trechos e insts (sem otimizar). false = nem a primeira instrução dá para traduzir.
     virtual bool traduzir(uint32_t pc, const Mapa& mapa, Bloco& b) = 0;
     virtual void instalar_ajudas(Contexto&) {}
+    // Muda quando a IR que o tradutor gera muda (o cache de versão diferente é descartado).
+    virtual uint32_t versao() const { return 1; }
 };
 
 enum class Motor : uint8_t {
@@ -73,6 +84,11 @@ struct OpcoesExecutor {
     bool despacho_rapido = true;  // saída calculada procura o bloco direto no código gerado
     bool otimizar = true;
     size_t memoria = 16u << 20;   // memória executável
+    // S3
+    CacheDisco* cache = nullptr;  // cache em disco do jogo (o dono é o console); nulo = sem cache
+    bool segundo_plano = false;   // otimizador e gerador na thread de tradução
+    int nucleo_thread = 2;        // 3º núcleo
+    bool fila_pausada = false;    // testes: a thread só começa em liberar_fila()
 };
 
 struct EstatisticaExecutor {
@@ -82,6 +98,17 @@ struct EstatisticaExecutor {
     uint32_t ligacoes = 0;          // remendos feitos
     uint64_t bytes_codigo = 0;
     uint64_t janelas = 0, instrucoes_comparadas = 0;
+    // S3
+    uint32_t do_cache = 0;          // blocos que vieram do cache em disco (sem traduzir)
+    uint32_t precarregados = 0;     // desses, os instalados ao abrir o jogo (antes da 1ª tela)
+    uint32_t pedidos_fila = 0;      // trabalhos mandados para a thread de tradução
+    uint32_t prontos_fila = 0;      // resultados recebidos
+    uint32_t trocados = 0;          // blocos que estavam rodando no nível rápido e ganharam o otimizado
+    uint32_t erros_fila = 0;
+    uint32_t codigo_reusado = 0;    // blocos que usaram código já na memória executável
+    uint32_t codigo_antecipado = 0; // código de bancos não mapeados colocado ao abrir o jogo
+    double us_fila = 0;             // tempo de trabalho da thread
+    std::vector<uint32_t> ordem_fila;  // PCs na ordem em que a thread terminou (os 256 primeiros)
 };
 
 class Executor {
@@ -98,6 +125,17 @@ public:
     // Para a CPU no próximo ponto de ligação (o bloco atual termina).
     void pedir_parada();
     void esquecer_tudo();
+
+    // S3. Instala os blocos do cache que valem para a memória de agora (os mais usados primeiro) e
+    // manda para a thread os que ainda estão no nível rápido. Chamado ao abrir o jogo e ao reiniciar.
+    void precarregar();
+    // Passa para o cache o uso de cada bloco e os blocos que ainda esperam a thread (nível rápido).
+    void exportar_para_cache();
+    // Recebe o que a thread terminou (o rodar() já chama).
+    void receber();
+    bool esperar_fila(double segundos);  // testes e fim de jogo
+    void liberar_fila();
+    size_t pendentes_fila() const;
 
     // Modo de comparação: cada chamada de rodar() é uma fatia; o tradutor roda, depois o
     // interpretador de referência repete a fatia com as leituras de chip gravadas e confere tudo.
@@ -125,6 +163,9 @@ private:
         uint8_t* codigo = nullptr;    // endereço executável (Gerador)
         std::vector<Site> sites;      // pontos de ligação deste bloco
         bool ativo = false, morto = false;
+        uint64_t hash = 0;            // xxh3 do código original (chave do cache; 0 = sem cache)
+        uint8_t nivel = 1;            // 0 = rápido (IR sem otimizar, esperando a thread)
+        uint32_t usos = 0;            // entradas nesta sessão
     };
     struct RefSite { BlocoX* origem; uint32_t indice; };
     struct Acesso {   // registro do modo de comparação
@@ -139,6 +180,16 @@ private:
     BlocoX* achar(uint32_t pc);
     bool valido(const BlocoX& b) const;
     BlocoX* traduzir(uint32_t pc);
+    BlocoX* do_cache(uint32_t pc);
+    BlocoX* instalar(const EntradaCache& e);
+    BlocoX* registrar(std::unique_ptr<BlocoX> bx);
+    uint8_t* colocar(const std::vector<uint8_t>& codigo);
+    uint8_t* codigo_para(BlocoX* b, const std::vector<uint8_t>& codigo, const std::vector<SiteGerado>& sites);
+    void dar_codigo(BlocoX* b, uint8_t* codigo, const std::vector<SiteGerado>& sites);
+    void enfileirar(BlocoX* b, uint32_t prioridade);
+    void contabilizar(BlocoX* b);
+    bool usar_cache() const;
+    bool gerador() const;
     void ativar(BlocoX* b);
     void desativar(BlocoX* b);
     void destruir(BlocoX* b);
@@ -186,6 +237,17 @@ private:
     std::vector<std::vector<uint8_t*>> fotos_;
     std::string relatorio_;
     std::unique_ptr<Barramento> bus_real_;
+
+    // S3
+    std::unique_ptr<FilaTraducao> fila_;
+    std::unordered_map<uint64_t, std::vector<BlocoX*>> esperando_;  // chave (pc, hash) -> blocos no nível rápido
+    std::unordered_map<uint64_t, uint32_t> pedidos_;                 // chave -> trabalhos na fila
+    uint32_t geracao_ = 0;                                           // muda em esquecer_tudo
+    // Código já na memória executável, pela chave de conteúdo: o bloco que volta (código reescrito com os
+    // mesmos bytes, banco que volta) e os blocos dos bancos ainda não mapeados (colocados ao abrir o
+    // jogo) usam o mesmo código, sem copiar de novo. `dono` nulo = ninguém usa ainda.
+    struct Pronto { uint8_t* codigo; uint32_t nsites; BlocoX* dono; };
+    std::unordered_map<uint64_t, Pronto> pronto_;
 
     EstatisticaExecutor est_;
 };

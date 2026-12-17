@@ -63,7 +63,7 @@ anterior vai para `log-anterior.txt`. Com esta ordem, o `log-anterior.txt` fica 
 Na primeira abertura, o RH-Emu também cria `sdmc:/switch/rhemu/rhemu.ini` com os valores padrão e
 comentários em português (seção 7). Para este teste, **não mexa nele**.
 
-## 4. O teste principal (uns 25 minutos, sem fechar o RH-Emu)
+## 4. O teste principal (uns 27 minutos, sem fechar o RH-Emu)
 
 Faça tudo numa abertura só, **sem fechar o RH-Emu** entre os passos. Assim fica tudo no mesmo `log.txt`.
 O menu de pausa abre com **−** e **+** juntos.
@@ -92,7 +92,11 @@ O menu de pausa abre com **−** e **+** juntos.
    - Para seguir o roteiro, aperte **A** e depois Pausa → **Voltar à lista de jogos**.
 5. **Se aparecer a tela "Diferença entre o tradutor e o interpretador"**, o teste achou um erro do
    tradutor. O relatório já foi gravado. Cima e baixo rolam o texto, **A** volta à lista. Siga com o
-   SNES (4b).
+   passo 6.
+6. **Cache (S3):** na lista, abra **o mesmo jogo de NES de novo** com **A**. Jogue **1 minuto**, passando
+   pelas mesmas telas do começo, e volte: Pausa → **Voltar à lista de jogos**. Desta vez o código do jogo
+   vem do cache gravado na primeira abertura (o que conferir está na seção 6, "Cache (S3)"). Não ligue o
+   Teste de 10 minutos aqui.
 
 ### 4b. SNES: Teste de 10 minutos no portátil e na TV
 
@@ -151,7 +155,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 
 ### S2: tradutor universal (IR, gerador ARM64, ligação de blocos, comparação) com o NES
 
-- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0.`**, ou, na primeira
+- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128.`**, ou, na primeira
       abertura, `rhemu.ini não existia: criado com os valores padrão`.
 - [ ] Há **`TESTE DE 10 MINUTOS COMEÇOU (600 s de jogo, NES com o modo de comparação LIGADO)`**.
 - [ ] A cada 60 s há uma linha **`Status (N s de jogo): NES: ... CPU tradutor com comparação ...`** com:
@@ -166,7 +170,30 @@ Switch. Os nomes entre aspas são o texto exato do log.
 - [ ] Anote o **FPS médio** do `RESUMO portátil` do NES. Com a comparação ligada, ele pode ficar abaixo
       de 60; ali ele é só informativo.
 
-<!-- As próximas fases (S3 em diante) acrescentam a subseção delas aqui, no mesmo formato. -->
+### Cache (S3)
+
+O cache guarda o código já traduzido de cada jogo em `cache/<jogo>/` e uma thread no 3º núcleo traduz
+em segundo plano. Confira no `log.txt`, nas duas aberturas do jogo de NES (4a e o passo 6 de 4a):
+
+- [ ] Na **1ª abertura**, logo depois de `NES: CPU tradutor (padrão), ...`, há
+      **`Cache: sdmc:/switch/rhemu/cache/nes-<16 letras e números>/2a03.rhc, sessão 1, 0 blocos ...`**.
+      **Não** há linha `Aviso do cache: ...`.
+- [ ] Nas linhas **`Status (N s de jogo): ...`** da 1ª abertura, o trecho
+      **`Cache e thread (S3): ...`** mostra:
+  - **`thread: núcleo 2 (agora no 2), prioridade baixa (0x3B)`**, **sem** `RECUSADO` nem `RECUSADA`;
+  - **`N pedidos, N prontos`** com os dois números perto um do outro, e **`0 erros`**;
+  - **`trocados para o otimizado`** acima de zero.
+- [ ] Na **2ª abertura** (passo 6 de 4a), logo depois de `NES: CPU tradutor ...`, há
+      **`Cache: ..., sessão 2, N blocos (N otimizados, ...), N lidos do disco em X ms`**, com N acima de
+      zero e os dois N iguais (ou quase), e **`Cache e thread (S3): K blocos do cache (K antes da 1ª tela)`**
+      com K acima de zero.
+- [ ] No **`Status final: NES: ...`** da 2ª abertura, o número de **`traduzidos`** é bem menor que o da
+      1ª (o jogo quase não traduz de novo) e **`do cache`** é alto.
+- [ ] O começo do jogo na 2ª abertura não deu nenhuma travadinha que a 1ª tenha dado. Se nenhuma das duas
+      travou, está certo também: no NES a tradução é rápida; o ganho grande é nos consoles maiores.
+- [ ] Anote o **`lidos do disco em X ms`** da 2ª abertura (tempo para ler o cache antes da primeira tela).
+
+<!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`
 
@@ -178,6 +205,7 @@ comentários em português:
 | `comparar` | `0` ou `1` | `0` | Liga o modo de comparação do NES desde o primeiro quadro |
 | `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU do NES: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
+| `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.
@@ -196,6 +224,9 @@ comentários em português:
 | O RH-Emu fecha ou trava | O `log.txt` é gravado linha a linha e vai até onde o app chegou |
 | Imagem ou som estranhos no NES, sem diferença na comparação | A CPU está certa; o problema é da PPU ou da APU, que ficam fora da comparação. Anote o jogo e o trecho |
 | A tela do Álbum não apareceu (seção 3) | Mande o `log-anterior.txt` |
+| `Aviso do cache: ... descartado` | O cache desse jogo era de outra versão do RH-Emu ou estava cortado; foi jogado fora e refeito. Normal depois de atualizar o RH-Emu |
+| `thread: núcleo 2 RECUSADO` ou `prioridade ... RECUSADA` | O sistema não deixou a thread de tradução no 3º núcleo ou com prioridade baixa. O jogo funciona igual; anote em qual abertura apareceu |
+| `sessão 1` também na 2ª abertura do NES | O cache não foi gravado ao voltar à lista. Confira se a pasta `cache/` existe no microSD e se o cartão tem espaço |
 
 ## 9. O que mandar de volta
 
