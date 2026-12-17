@@ -8,6 +8,18 @@
   arquivo inteiro em base64; não dá para ler só uma parte de um `.tar.gz` desse tamanho.
 - Os branches de consulta do `Rholow/rhos` (`cloud/*`, `importa/rhos-2.5.0`, `pc/*`) **não têm** o
   rhos-emu.
+- **Releases (conferido em 17/12/2026):**
+  - O `Rholow/rhos` no GitHub não tem nenhum release nem tag.
+  - No Drive, a pasta `release/RhOS_3.0-v27alfa-20261211-4f4f032` tem só `Instalar RhOS.exe`,
+    `LEIA-ME.txt` e `dados/`. A pasta `dados/` traz `hekate/`, `fat/`, `VERSAO` e `raiz.ext4`.
+  - O `raiz.ext4` é a imagem do sistema já compilado (11 GB, ext4), com os binários e não com o
+    código Rust. A ferramenta do Drive desta sessão não consegue baixá-lo.
+  - Busca no Drive inteiro por `.rs`, `Cargo.toml`, `Cargo.lock`, `rhos-ui`, `rhos-nuvem` e `armsx2`:
+    nenhum código do rhos-emu.
+  - As pastas `sgo-os/src` (sistema antigo em C) e `src_ext` (fontes do box64) não são do RH-Emu.
+  - **No PC:** montar o `raiz.ext4` só para leitura (`mount -o ro,loop raiz.ext4 /mnt`) e rodar
+    `strings` no binário do rhos-emu e no `.so` do ARMSX2. Isso confirma o commit 46f1575 e o JIT
+    (P-6), mas não substitui o código-fonte.
 - **Nada foi inventado:** os recursos foram levantados só pelos documentos.
 - **Para resolver** (no PC, à noite, sem mexer no Drive): extrair do backup só as pastas `emu/`,
   `ui/src/painel.rs`, `lib/nuvem`, `lib/http`, `lib/alsa` e `componentes/emu/` e copiar para
