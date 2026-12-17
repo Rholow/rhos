@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas, Fase 0 complementada com o diagnóstico e Fase 1 complementada com a biblioteca `rhemu-core` (ver "Situação").
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos) e **S1 em andamento**: o `rhemu.nro` com SNES compila, e falta o teste no Switch (ver "Situação").
 
 ## Visão
 
@@ -115,7 +115,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
-| **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro | ⏳ |
+| **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro. **Feito:** `rhemu.nro` com OpenGL ES (switch-mesa), audren, HID, log no nxlink e no `log.txt`, aviso do modo Álbum, lista de SNES, pausa com estado, `.srm`, contador e resumo de FPS, SNES (LakeSnes, interpretador). **Falta:** teste no Switch (P-9), barra lateral, velocidade no menu, deko3d | 🔄 |
 | **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements | ⏳ |
 | **S3** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo | ⏳ |
 | **S3b** | **Pré-converter** e **Otimizar jogos**: varredura a partir do ponto de entrada e dos executáveis do disco; fila de reotimização no dock/carregando; tela de progresso; tudo no mesmo cache | ⏳ |
@@ -173,3 +173,13 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   e para Switch (`rhemu-headless.nro`). O LRPS2 com o patch de nomes de thread compilou e carregou no
   adaptador; sem BIOS na nuvem, o God of War fica para o PC do dono (`teste-fase1.md`, P-8). Próximas: S1
   (`.nro`) e P1 (base PC).
+- **17/12/2026** — **Fase S1** (primeira parte): front-end do Switch `rhemu.nro` (devkitA64 + libnx 4.12):
+  - vídeo OpenGL ES 2 pelo switch-mesa, som audren a 48 kHz com reamostragem pela fila, controles HID;
+  - log no nxlink e em `sdmc:/switch/rhemu/log.txt`;
+  - pastas `bios/` e `cache/` criadas vazias;
+  - aviso quando aberto pelo Álbum;
+  - núcleo de SNES leve só com interpretador (LakeSnes, MIT, D-35).
+
+  A lógica do app (`src/app`) é portátil e testada no PC com uma plataforma falsa (D-41). Testes: 8 de 8
+  no x86-64, e o hash do SNES (`72c84029ad679531`) é igual no ARM64 (qemu). O `.nro` compila sem avisos,
+  mas não rodou num Switch: o dono testa os 60 FPS no portátil e na TV com `teste-s1.md` (P-9).

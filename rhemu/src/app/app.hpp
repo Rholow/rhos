@@ -1,0 +1,64 @@
+// RH-Emu — o app (lista de jogos, jogo, menu de pausa, FPS, saves e estados), igual em todas as
+// plataformas. Cada plataforma (Switch: libnx + OpenGL + audren + HID; PC: SDL3 + Vulkan na P1;
+// testes: uma plataforma falsa) só implementa a interface Plataforma.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "rhemu/core.hpp"
+#include "tela.hpp"
+
+namespace rhemu::app {
+
+// Teclas do controle do Switch (o PC mapeia as dele para estas).
+enum Tecla : uint32_t {
+  TA = 1u << 0, TB = 1u << 1, TX = 1u << 2, TY = 1u << 3,
+  TL = 1u << 4, TR = 1u << 5, TZL = 1u << 6, TZR = 1u << 7,
+  TMais = 1u << 8, TMenos = 1u << 9,
+  TCima = 1u << 10, TBaixo = 1u << 11, TEsquerda = 1u << 12, TDireita = 1u << 13,
+  TL3 = 1u << 14, TR3 = 1u << 15,
+};
+
+// Teclas do Switch -> botões do console (posição igual: A à direita, B embaixo, X em cima, Y à esquerda).
+uint32_t teclas_para_botoes(uint32_t teclas);
+
+class Plataforma {
+ public:
+  virtual ~Plataforma() = default;
+  // false = o sistema pediu para fechar (HOME -> fechar, desligar).
+  virtual bool continuar() = 0;
+  // Teclas seguradas agora (jogador 1, controle em modo portátil ou o primeiro controle).
+  virtual uint32_t teclas() = 0;
+  // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).
+  virtual void video_jogo(const Quadro& q) = 0;
+  // Desenha o quadro e troca (espera o vsync). com_jogo: a última imagem do jogo ao fundo;
+  // a "tela" vai por cima com transparência; tela_mudou = false deixa de subir a tela de novo.
+  virtual void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) = 0;
+  // Som estéreo de 16 bits a 48 kHz.
+  virtual void audio(const int16_t* amostras, size_t quadros) = 0;
+  virtual double ocupacao_audio() = 0;   // 0..1 da fila de som
+  virtual unsigned faltas_audio() = 0;   // vezes que a fila de som esvaziou (acumulado)
+  virtual std::string modo() = 0;        // "portátil", "TV" ou "PC"
+  // true quando o app não tem a memória toda (Switch aberto pelo Álbum = applet).
+  virtual bool modo_applet() = 0;
+  virtual std::string memoria() = 0;     // texto para o log, ex.: "3,2 GB"
+};
+
+struct ConfigApp {
+  std::string raiz = ".";       // sdmc:/switch/rhemu no Switch
+  std::string jogo_inicial;     // abre direto este jogo (argumento do nxlink)
+  double segundos = 0;          // > 0: sai do app depois deste tempo de jogo (teste de FPS)
+  long quadros = 0;             // > 0: sai depois deste número de quadros de jogo (testes no PC)
+  std::string versao = "0.1.0";
+};
+
+// Cria as pastas do RH-Emu (bios/ e cache/ vazias, jogos/snes, saves, estados). Devolve false se
+// não conseguiu criar alguma.
+bool preparar_pastas(const std::string& raiz);
+
+// Roda o app até sair. Devolve 0 (normal) ou 1 (erro ao abrir o jogo inicial).
+int rodar_app(Plataforma& p, const ConfigApp& cfg);
+
+}  // namespace rhemu::app

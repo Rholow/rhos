@@ -3,7 +3,7 @@
 #   tools/compilar.sh            -> PC nativo (build/), com testes
 #   tools/compilar.sh windows    -> Windows cruzado com MinGW (build-win/), só compila
 #   tools/compilar.sh arm64      -> ARM64 Linux cruzado (build-arm64/), testes pelo qemu-aarch64
-#   tools/compilar.sh switch     -> Switch com devkitPro (build-switch/rhemu-headless.nro)
+#   tools/compilar.sh switch     -> Switch com devkitPro (build-switch/rhemu.nro e rhemu-headless.nro)
 #   tools/compilar.sh tudo       -> todos
 # No Windows nativo (Visual Studio): cmake --preset pc && cmake --build build && ctest --test-dir build
 set -euo pipefail
@@ -20,7 +20,7 @@ pc() {
 windows() {
   rm -rf build-win
   cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows \
-    -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+    -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
   cmake --build build-win
 }
 arm64() {
@@ -28,7 +28,8 @@ arm64() {
   # Sem -static: o adaptador libretro carrega núcleos com dlopen.
   cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-    -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+    -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+    -DCMAKE_C_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
     -DCMAKE_CXX_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
     "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
   cmake --build build-arm64
@@ -41,6 +42,7 @@ switch() {
   cmake --preset switch
   cmake --build build-switch
   ls -la build-switch/*.nro
+  echo "Para o cartão: build-switch/rhemu.nro -> sdmc:/switch/rhemu/rhemu.nro (docs/teste-s1.md)"
 }
 case $alvo in
   pc) pc ;;

@@ -29,7 +29,7 @@
   `rhemu/consulta/rhos-emu/` (só consulta, não compila com o RH-Emu). Exemplo:
   `tar -xzf ubuntu-backup.tar.gz --wildcards '*/rhos/emu/*' '*/rhos/componentes/emu/*'`.
 
-## P-2. devkitPro na nuvem — resolvida (17/12/2026)
+## P-2. devkitPro na nuvem — resolvida (17/12/2026; na S1 já estava instalado, com o switch-mesa)
 
 - `tools/preparar-nuvem.sh` (raiz) instalou o devkitPro pelas imagens Docker oficiais. O alvo `switch` do
   CMake gera `build-switch/rhemu-headless.nro`. Ele foi compilado, mas **não rodou** num Switch nesta sessão.
@@ -79,3 +79,14 @@
   vêm para a nuvem) e mandar o `resumo.txt` da pasta `logs/`.
 - Os números do PC **não** se comparam 1:1 com o FPS do RhOS (P-5): outra CPU e o GS em software (D-30, D-31).
   Servem de linha de base do medidor e de hash de referência para as fases seguintes.
+
+## P-9. `rhemu.nro` no Switch de verdade: 60 FPS no portátil e na TV — aberta (depende do dono)
+
+- Nesta sessão o `rhemu.nro` foi **compilado** (devkitA64 + libnx 4.12 + switch-mesa 20.1), sem avisos.
+  Não há Switch na nuvem: vídeo, som, controles, modo Álbum e FPS de verdade **não foram vistos rodando**.
+- A lógica do app (lista, jogo, pausa, estado, `.srm`, aviso do applet, log, limite de tempo) passou no
+  teste `app`, com uma plataforma falsa no PC. O núcleo de SNES passou no teste `snes` e no
+  `headless-snes`, com o mesmo hash no x86-64 e no ARM64 (qemu).
+- O dono roda `teste-s1.md` e manda os dois `RESUMO` (portátil e TV). Se algo der errado, manda também o
+  `log.txt`.
+- Risco conhecido: a velocidade do LakeSnes no Cortex-A57 (D-35).

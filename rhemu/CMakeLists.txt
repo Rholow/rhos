@@ -3,7 +3,7 @@
 #   switch : homebrew do Switch com devkitPro/libnx (toolchain /opt/devkitpro/cmake/Switch.cmake)
 # Jeito fácil: os presets de CMakePresets.json ("pc", "switch") ou tools/compilar.sh.
 cmake_minimum_required(VERSION 3.20)
-project(rhemu VERSION 0.1.0 LANGUAGES CXX)
+project(rhemu VERSION 0.1.0 LANGUAGES C CXX)
 
 if(NINTENDO_SWITCH)
   set(RHEMU_ALVO switch)
@@ -12,6 +12,7 @@ else()
 endif()
 message(STATUS "RH-Emu: alvo ${RHEMU_ALVO}")
 
+set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -50,6 +51,18 @@ add_library(rhcpu STATIC
 )
 target_link_libraries(rhcpu PUBLIC rhtradutor)
 
+# ---------------------------------------------------------------- núcleos de terceiros
+# SNES: LakeSnes (MIT, third_party/lakesnes/ORIGEM.md), interpretador puro.
+file(GLOB LAKESNES_FONTES ${CMAKE_SOURCE_DIR}/third_party/lakesnes/*.c)
+add_library(lakesnes STATIC ${LAKESNES_FONTES})
+target_include_directories(lakesnes PUBLIC third_party/lakesnes)
+if(MSVC)
+  target_compile_options(lakesnes PRIVATE /W0)
+else()
+  target_compile_options(lakesnes PRIVATE -w)
+  target_link_libraries(lakesnes PUBLIC m)
+endif()
+
 # ---------------------------------------------------------------- rhemu-core
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
@@ -62,12 +75,25 @@ add_library(rhemu-core STATIC
   src/core/threads_cpu.cpp
   src/core/libretro_core.cpp
   src/core/nucleo_teste.cpp
+  src/core/nucleo_snes.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
-target_link_libraries(rhemu-core PUBLIC rhcpu Threads::Threads)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
+
+# ---------------------------------------------------------------- app (igual no Switch e no PC)
+# Lista de jogos, jogo, pausa, FPS, saves; cada plataforma só implementa rhemu::app::Plataforma.
+add_library(rhemu-app STATIC
+  src/app/app.cpp
+  src/app/tela.cpp
+  src/app/registro.cpp
+  src/app/fonte8x8.c
+)
+target_include_directories(rhemu-app PRIVATE third_party/font8x8)
+target_link_libraries(rhemu-app PUBLIC rhemu-core)
+set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w")
 
 # ---------------------------------------------------------------- front-end headless
 add_executable(rhemu-headless src/headless/main.cpp)
@@ -81,6 +107,20 @@ if(MINGW)
 endif()
 
 if(RHEMU_ALVO STREQUAL "switch")
+  # O app do Switch: rhemu.nro (sdmc:/switch/rhemu/rhemu.nro). Vídeo OpenGL ES do switch-mesa.
+  # O switch-mesa vem nos portlibs do devkitPro (pacote switch-mesa, instalado com o devkitPro).
+  find_path(RHEMU_EGL_INCLUDE EGL/egl.h REQUIRED)
+  foreach(lib GLESv2 EGL glapi drm_nouveau)
+    find_library(RHEMU_LIB_${lib} ${lib} REQUIRED)
+  endforeach()
+  add_executable(rhemu src/switch/main.cpp)
+  target_compile_definitions(rhemu PRIVATE RHEMU_VERSAO="${PROJECT_VERSION}")
+  target_include_directories(rhemu PRIVATE ${RHEMU_EGL_INCLUDE})
+  target_link_libraries(rhemu PRIVATE rhemu-app ${RHEMU_LIB_GLESv2} ${RHEMU_LIB_EGL} ${RHEMU_LIB_glapi}
+                        ${RHEMU_LIB_drm_nouveau})
+  nx_generate_nacp(rhemu.nacp NAME "RH-Emu" AUTHOR "RH Pack" VERSION "${PROJECT_VERSION}")
+  nx_create_nro(rhemu NACP rhemu.nacp)
+
   nx_generate_nacp(rhemu-headless.nacp NAME "RH-Emu headless" AUTHOR "RH Pack" VERSION "${PROJECT_VERSION}")
   nx_create_nro(rhemu-headless NACP rhemu-headless.nacp)
 endif()
@@ -111,6 +151,18 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME core COMMAND teste_core $<TARGET_FILE:nucleo_libretro_teste>
            ${CMAKE_BINARY_DIR}/tmp-teste-core ${CMAKE_SOURCE_DIR}/tests/dados/jogo-teste.txt)
 
+  # Núcleo de SNES com um cartucho de teste montado pelo próprio teste (não há jogos no repositório).
+  add_executable(teste_snes tests/teste_snes.cpp)
+  target_link_libraries(teste_snes rhemu-core)
+  add_test(NAME snes COMMAND teste_snes ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
+  set_tests_properties(snes PROPERTIES FIXTURES_SETUP cartucho_snes)
+
+  # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
+  add_executable(teste_app tests/teste_app.cpp)
+  target_link_libraries(teste_app rhemu-app)
+  add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app)
+  set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+
   # Front-end headless de ponta a ponta: núcleo próprio "teste" com hash conhecido, e o núcleo
   # libretro de teste com o medidor.
   set(RHEMU_HASH_TESTE "6d1e52e838002f5e" CACHE STRING "hash esperado do núcleo teste em 600 quadros")
@@ -126,4 +178,12 @@ if(RHEMU_ALVO STREQUAL "pc")
   # 120 quadros = 2 blocos de 60 do perfil imitado: SPU2 mix 2 × 1,20 ms = 2,4 ms.
   set_tests_properties(headless-libretro PROPERTIES
            PASS_REGULAR_EXPRESSION "SPU2 mix +2\\.4 +0\\.020.*Resultado em")
+  # O mesmo cartucho no headless: 10 s com START apertado de vez em quando; hash fixo nos três alvos.
+  set(RHEMU_HASH_SNES "72c84029ad679531" CACHE STRING "hash esperado do cartucho de teste de SNES em 600 quadros")
+  add_test(NAME headless-snes COMMAND rhemu-headless --nucleo snes
+           --jogo ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc --segundos 10 --medidor
+           --entrada ${CMAKE_SOURCE_DIR}/tests/dados/roteiro-teste.txt
+           --raiz ${CMAKE_BINARY_DIR}/tmp-headless --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-snes
+           --esperado ${RHEMU_HASH_SNES})
+  set_tests_properties(headless-snes PROPERTIES FIXTURES_REQUIRED cartucho_snes)
 endif()

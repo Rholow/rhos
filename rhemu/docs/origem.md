@@ -45,6 +45,10 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Núcleo "teste" (console de mentira, determinístico) | `src/core/nucleo_teste.cpp` | Novo | do dono | — |
 | Núcleo libretro de teste (threads "EE" e "MTVU", GS na thread do `retro_run`) | `tests/nucleo_libretro_teste.cpp` | Novo, imitando o LRPS2 | do dono | — |
 | Patch de nomes de thread do LRPS2 (EE, MTVU, GS-SW; `SetThreadDescription` no Windows) | `patches/lrps2/0001-rhemu-nomes-das-threads.patch` | Novo. O RhOS tinha patches próprios no ARMSX2 (`componentes/emu/ps2-patches/0001…0003`, que não estão legíveis) | **GPL-3.0** (modifica o LRPS2, GPL-3.0) | — |
+| **Fase S1:** núcleo de SNES atrás do `rhemu::Core` | `src/core/nucleo_snes.cpp` | Novo (o RhOS usava o snes9x pela libretro) | do dono | — |
+| **Fase S1:** LakeSnes (CPU 65816, SPC700/DSP, PPU, DMA; interpretador) | `third_party/lakesnes/` | GitHub `dinkc64/LakeSnes`, commit `048a0d72568668f74e0cdf371dcd9e8efd614965`, pasta `snes/` (ver `ORIGEM.md` ali) | **MIT** (`LICENSE.txt`) | uma linha em `snes.c` (marcada "RH-Emu") |
+| **Fase S1:** fonte 8×8 dos menus (com acentos) | `third_party/font8x8/` | GitHub `dhepper/font8x8`, commit `8e279d2d864e79128e96188a6b9526cfa3fbfef9` (`font8x8_basic.h`, `font8x8_ext_latin.h`) | **domínio público** (`README`) | — |
+| **Fase S1:** app (lista, jogo, pausa, FPS, log) e front-end do Switch (EGL/GLES2, audren, HID, nxlink) | `src/app/`, `src/switch/main.cpp` | Novos. As ideias vêm do `rhos-ui` (lista, barra lateral) e do `rhos-emu` (ritmo pela tela, reamostragem, contador de FPS: recursos #2, #7–#9, #14, #29), sem código copiado (D-28) | do dono | sem Wayland/ALSA/evdev: libnx |
 
 ## Núcleos de terceiros (não estão no repositório)
 
@@ -61,7 +65,7 @@ não liga código GPL dentro do próprio executável (D-27).
 
 | Recurso (`recursos.md`) | Para quando | Motivo |
 |---|---|---|
-| #2–#4 biblioteca, detecção do sistema, capas | S1/P1 | é a tela do app |
+| #2–#4 biblioteca, detecção do sistema, capas | S1/P1 (S1: lista simples de SNES; detecção e capas depois) | é a tela do app |
 | #7, #8 ritmo pela tela/pelo som | S1/P1 | precisa do vsync e do som do app (`nwindow`/SDL3) |
 | #13 vigia de jogo pesado | S1 | mexe no clock (`apm/pcv` no Switch) |
 | #14–#19 menu, barra lateral, fonte | S1/P1 | interface |
