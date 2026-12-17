@@ -1,0 +1,2 @@
+# Patches aplicados com git apply: sempre LF, em qualquer sistema.
+*.patch text eol=lf

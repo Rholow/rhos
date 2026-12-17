@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas e Fase 0 complementada com o diagnóstico (ver "Situação").
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas, Fase 0 complementada com o diagnóstico e Fase 1 complementada com a biblioteca `rhemu-core` (ver "Situação").
 
 ## Visão
 
@@ -9,7 +9,7 @@ vira um **app próprio**, na pasta `rhemu/` do repositório `Rholow/rhos`, em du
 
 | Versão | Plataforma | Base | Entrega |
 |---|---|---|---|
-| **Switch** | homebrew nativo do Nintendo Switch | devkitPro + libnx, vídeo em deko3d/OpenGL (ubershaders) | `sdmc:/switch/rhemu/rhemu.nro` |
+| **Switch** | homebrew nativo do Nintendo Switch | devkitPro + libnx (CMake, alvo `switch`), vídeo em deko3d/OpenGL (ubershaders) | `sdmc:/switch/rhemu/rhemu.nro` |
 | **PC** | Windows e Linux | SDL3 + Vulkan | `rhemu.exe` / `rhemu` |
 
 No Switch, o RH-Emu entra no **RH Pack v0.1** como `rhemu.nro`, com as pastas
@@ -97,6 +97,20 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 - Primeiro tradutor de entrada: **6502** (NES/2A03 sem BCD e 6502 com BCD), validado pelo teste
   funcional público do 6502 nos três caminhos (interpretador da IR, x86-64 e ARM64 sob qemu).
 
+### Fase 1 (complemento) — biblioteca `rhemu-core` ✅
+
+- Interface **`rhemu::Core`** (`include/rhemu/core.hpp`): carregar jogo, rodar um quadro, entrada, saída de
+  áudio e vídeo, salvar e carregar estado, SRAM, opções, trapaças, medidor. É própria, não a API libretro
+  (D-26).
+- **Adaptador libretro** (`NucleoLibretro`, só no PC): roda os núcleos que o RhOS usava, entre eles o LRPS2
+  (PS2) para comparação.
+- Recursos portáveis do `rhos-emu` reescritos sem RhOS/Linux: estados com slots e gravação atômica, `.srm`,
+  ajustes em camadas, trapaças `.cht`, reamostrador sinc-Kaiser e velocidade (`origem.md`).
+- **Front-end headless** (`rhemu-headless`): 60 s de jogo, hash xxh3 por quadro, roteiro de botões, estado.
+- **Medidor por quadro**: EE, VU1, GS, áudio (tempo de CPU por thread, patch de nomes no LRPS2 e perfil
+  interno do LRPS2 para o SPU2).
+- CMake com os alvos `pc` e `switch` (D-25); passo a passo do God of War no PC em `teste-fase1.md`.
+
 ### Trilha Switch
 
 | Fase | Conteúdo | Estado |
@@ -151,3 +165,11 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   derivado do PCSX2, GPL-3.0, com JIT ARM64 para EE, IOP, VU0 e VU1; dependências do RhOS/Linux;
   gráficos; build; saves e nuvem) e `medir-fps.md` (passo a passo para o dono anotar o FPS do God of
   War II e de mais dois jogos de PS2 no RhOS atual). Os números do dono entram aqui como "antes".
+- **17/12/2026** — Fase 1 complementada (pedido novo): biblioteca **`rhemu-core`**, com a interface
+  `rhemu::Core` própria (avaliação da libretro em D-26), o adaptador libretro, os recursos portáveis do
+  `rhos-emu` reescritos em C++ (o código Rust segue inacessível, D-28, `origem.md`), o front-end
+  **`rhemu-headless`** e o **medidor por quadro** (EE, VU1, GS, áudio). Testes: 5 de 5 no Linux x86-64 e em
+  ARM64 (qemu), e o hash do núcleo "teste" é o mesmo nos dois. Compila para Windows (MinGW, sem rodar, D-33)
+  e para Switch (`rhemu-headless.nro`). O LRPS2 com o patch de nomes de thread compilou e carregou no
+  adaptador; sem BIOS na nuvem, o God of War fica para o PC do dono (`teste-fase1.md`, P-8). Próximas: S1
+  (`.nro`) e P1 (base PC).

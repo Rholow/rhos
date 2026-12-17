@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Compila o RH-Emu e roda os testes. Apaga as builds antigas antes (regra do projeto).
-#   tools/compilar.sh            -> PC nativo (build/)
+# Compila o RH-Emu e roda os testes. Apaga a build antiga de cada alvo antes (regra do projeto).
+#   tools/compilar.sh            -> PC nativo (build/), com testes
+#   tools/compilar.sh windows    -> Windows cruzado com MinGW (build-win/), só compila
 #   tools/compilar.sh arm64      -> ARM64 Linux cruzado (build-arm64/), testes pelo qemu-aarch64
-#   tools/compilar.sh tudo       -> os dois
+#   tools/compilar.sh switch     -> Switch com devkitPro (build-switch/rhemu-headless.nro)
+#   tools/compilar.sh tudo       -> todos
+# No Windows nativo (Visual Studio): cmake --preset pc && cmake --build build && ctest --test-dir build
 set -euo pipefail
 cd "$(dirname "$0")/.."
 alvo=${1:-pc}
@@ -10,24 +13,40 @@ tests/baixar-externos.sh || echo "aviso: sem internet; o teste do 6502 será pul
 
 pc() {
   rm -rf build
-  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --preset pc
   cmake --build build
-  (cd build && ctest --output-on-failure)
+  ctest --test-dir build --output-on-failure
+}
+windows() {
+  rm -rf build-win
+  cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows \
+    -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+  cmake --build build-win
 }
 arm64() {
   rm -rf build-arm64
+  # Sem -static: o adaptador libretro carrega núcleos com dlopen.
   cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
     -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
     -DCMAKE_CXX_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
-    -DCMAKE_EXE_LINKER_FLAGS="-static" \
-    -DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64
+    "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
   cmake --build build-arm64
-  (cd build-arm64 && ctest --output-on-failure)
+  ctest --test-dir build-arm64 --output-on-failure
+}
+switch() {
+  export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
+  [ -f "$DEVKITPRO/cmake/Switch.cmake" ] || { echo "devkitPro não instalado (na nuvem: tools/preparar-nuvem.sh da raiz)"; exit 1; }
+  rm -rf build-switch
+  cmake --preset switch
+  cmake --build build-switch
+  ls -la build-switch/*.nro
 }
 case $alvo in
   pc) pc ;;
+  windows) windows ;;
   arm64) arm64 ;;
-  tudo) pc; arm64 ;;
-  *) echo "uso: $0 [pc|arm64|tudo]"; exit 2 ;;
+  switch) switch ;;
+  tudo) pc; windows; arm64; switch ;;
+  *) echo "uso: $0 [pc|windows|arm64|switch|tudo]"; exit 2 ;;
 esac

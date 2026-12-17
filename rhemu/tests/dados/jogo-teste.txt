@@ -1,0 +1,1 @@
+RH-Emu: arquivo de teste para o nucleo "teste" (nao e um jogo).

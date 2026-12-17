@@ -1,0 +1,28 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "pc",
+      "displayName": "PC (Windows ou Linux)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "switch",
+      "displayName": "Switch (devkitPro/libnx)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-switch",
+      "toolchainFile": "$env{DEVKITPRO}/cmake/Switch.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "pc", "configurePreset": "pc" },
+    { "name": "switch", "configurePreset": "switch" }
+  ],
+  "testPresets": [
+    { "name": "pc", "configurePreset": "pc", "output": { "outputOnFailure": true } }
+  ]
+}

@@ -1,0 +1,297 @@
+// Testes do rhemu-core: interface rhemu::Core, adaptador libretro, estados, ajustes, trapaças,
+// reamostrador, velocidade e medidor.
+// Uso: teste_core <núcleo libretro de teste> <pasta temporária> <arquivo de jogo de teste>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "rhemu/ajustes.hpp"
+#include "rhemu/audio.hpp"
+#include "rhemu/core.hpp"
+#include "rhemu/estados.hpp"
+#include "rhemu/libretro_core.hpp"
+#include "rhemu/medidor.hpp"
+#include "rhemu/trapacas.hpp"
+#include "rhemu/util.hpp"
+
+using namespace rhemu;
+
+static int falhas = 0;
+#define CONFERE(c)                                                         \
+  do {                                                                     \
+    if (!(c)) {                                                            \
+      std::fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c);  \
+      falhas++;                                                            \
+    }                                                                      \
+  } while (0)
+
+static std::span<const uint8_t> bytes(const std::string& s) {
+  return {reinterpret_cast<const uint8_t*>(s.data()), s.size()};
+}
+
+struct SaidaHash : Saida {
+  HashQuadros h;
+  size_t n_audio = 0;
+  void video(const Quadro& q) override { h.somar(q); }
+  void audio(const int16_t*, size_t n) override { n_audio += n; }
+};
+
+static uint64_t rodar(Core& c, int quadros, uint32_t botoes = 0) {
+  SaidaHash s;
+  Entrada e;
+  e.jogador[0].botoes = botoes;
+  c.definir_entrada(e);
+  for (int i = 0; i < quadros; i++) c.rodar_quadro(s);
+  return s.h.acumulado();
+}
+
+static void teste_padroes() {
+  CONFERE(casa_padrao("EE*", "EE"));
+  CONFERE(casa_padrao("EE*", "ee core"));
+  CONFERE(!casa_padrao("EE*", "MTVU"));
+  CONFERE(casa_padrao("*VU*", "MTVU"));
+  CONFERE(casa_padrao("GS*", "GS-SW"));
+  CONFERE(!casa_padrao("GS", "GS-SW"));
+  CONFERE(casa_padrao("a*b*c", "aXXbYYc"));
+  CONFERE(!casa_padrao("a*b*c", "aXXbYY"));
+  auto r = regras_de_fabrica("LRPS2");
+  auto p = partes_das_regras(r);
+  CONFERE((p == std::vector<std::string>{"EE", "VU1", "GS", "audio"}));
+  std::vector<RegraThread> rr;
+  std::string erro;
+  CONFERE(ler_regras("# comentário\nCPU = a*, b\nGPU = @principal\n", rr, erro));
+  CONFERE(rr.size() == 3 && rr[2].padrao == "@principal");
+  CONFERE(!ler_regras("sem igual\n", rr, erro));
+}
+
+static void teste_ajustes(const std::string& tmp) {
+  std::string erro;
+  std::string pasta = juntar(juntar(tmp, "config"), "ps2");
+  CONFERE(criar_pastas(pasta));
+  CONFERE(gravar_atomico(juntar(pasta, ".sistema.conf"), bytes("a = sistema\nb = \"sistema b\"\n# x = 1\n"), erro));
+  CONFERE(gravar_atomico(juntar(pasta, "God of War.conf"), bytes("b = jogo\n"), erro));
+  Ajustes aj;
+  aj.definir(Ajustes::Fabrica, "a", "fabrica");
+  aj.definir(Ajustes::Fabrica, "c", "fabrica");
+  CONFERE(aj.carregar(tmp, "ps2", "God of War", erro));
+  aj.definir(Ajustes::Linha, "d", "linha");
+  std::string v;
+  CONFERE(aj.obter("a", v) && v == "sistema" && aj.origem("a") == Ajustes::Sistema);
+  CONFERE(aj.obter("b", v) && v == "jogo" && aj.origem("b") == Ajustes::Jogo);
+  CONFERE(aj.obter("c", v) && v == "fabrica");
+  CONFERE(aj.obter("d", v) && v == "linha");
+  CONFERE(!aj.obter("z", v) && aj.origem("z") == -1);
+  auto lr = ajustes_de_fabrica("LRPS2", true);
+  CONFERE(lr["pcsx2_renderer"] == "Software (SW)" && lr["pcsx2_mtvu"] == "enabled");
+}
+
+static void teste_trapacas() {
+  std::vector<Trapaca> t;
+  std::string erro;
+  CONFERE(ler_cht("cheats = 2\ncheat0_desc = \"Vidas\"\ncheat0_code = \"0100+0200\"\ncheat0_enable = true\n"
+                  "cheat1_desc = \"Tempo\"\ncheat1_code = \"03\"\ncheat1_enable = false\n",
+                  t, erro));
+  CONFERE(t.size() == 2 && t[0].descricao == "Vidas" && t[0].codigo == "0100+0200" && t[0].ligada && !t[1].ligada);
+  std::vector<Trapaca> t2;
+  CONFERE(ler_cht(escrever_cht(t), t2, erro));
+  CONFERE(t2.size() == 2 && t2[1].codigo == "03");
+  CONFERE(!ler_cht("cheat0_desc = x\n", t2, erro));
+}
+
+static void teste_estados_arquivo(const std::string& tmp) {
+  std::string erro, nucleo;
+  std::vector<uint8_t> dados = {1, 2, 3, 4, 5}, saida;
+  auto pac = empacotar_estado("LRPS2", dados);
+  CONFERE(desempacotar_estado(pac, saida, nucleo, erro) && saida == dados && nucleo == "LRPS2");
+  pac.back() ^= 1;
+  CONFERE(!desempacotar_estado(pac, saida, nucleo, erro));  // corrompido
+  pac.pop_back();
+  CONFERE(!desempacotar_estado(pac, saida, nucleo, erro));  // cortado
+  std::vector<uint8_t> cru = {9, 9, 9};
+  CONFERE(desempacotar_estado(cru, saida, nucleo, erro) && saida == cru && nucleo.empty());  // estado antigo
+  LocalJogo l{tmp, "ps2", "God of War"};
+  CONFERE(caminho_estado(l, 1) == juntar(tmp, "estados/ps2/God of War.state"));
+  CONFERE(caminho_estado(l, 3) == juntar(tmp, "estados/ps2/God of War.3.state"));
+  CONFERE(caminho_estado(l, SlotAuto) == juntar(tmp, "estados/ps2/God of War.auto.state"));
+  CONFERE(caminho_save(l) == juntar(tmp, "saves/ps2/God of War.srm"));
+  std::string arq = juntar(tmp, "atomico/x.bin");
+  CONFERE(gravar_atomico(arq, dados, erro));
+  CONFERE(gravar_atomico(arq, cru, erro));  // troca por cima
+  CONFERE(ler_arquivo_atomico(arq, saida, erro) && saida == cru);
+  CONFERE(!existe(arq + ".tmp"));
+}
+
+static void teste_reamostrador() {
+  Reamostrador r;
+  r.configurar(44100, 48000);
+  std::vector<int16_t> entrada(44100 * 2), saida;
+  for (int i = 0; i < 44100; i++) {
+    int16_t v = static_cast<int16_t>(std::lrint(std::sin(2 * 3.14159265358979 * 1000 * i / 44100.0) * 16000));
+    entrada[2 * i] = v;
+    entrada[2 * i + 1] = static_cast<int16_t>(-v);
+  }
+  // Em pedaços de tamanhos diferentes, como chega de um núcleo.
+  size_t pos = 0, pedaco = 1;
+  while (pos < 44100) {
+    size_t n = std::min<size_t>(pedaco, 44100 - pos);
+    r.processar(&entrada[pos * 2], n, saida);
+    pos += n;
+    pedaco = pedaco * 3 % 997 + 1;
+  }
+  size_t quadros = saida.size() / 2;
+  CONFERE(quadros > 48000 - 64 && quadros <= 48000);
+  // Frequência pelos cruzamentos de zero (depois do atraso inicial) e amplitude preservada.
+  int cruzamentos = 0, pico = 0;
+  for (size_t i = 1000; i < quadros; i++) {
+    if ((saida[2 * (i - 1)] < 0) != (saida[2 * i] < 0)) cruzamentos++;
+    pico = std::max(pico, std::abs(static_cast<int>(saida[2 * i])));
+    CONFERE(saida[2 * i] == -saida[2 * i + 1] || std::abs(saida[2 * i] + saida[2 * i + 1]) <= 1);
+  }
+  double freq = cruzamentos / 2.0 / ((quadros - 1000) / 48000.0);
+  CONFERE(std::fabs(freq - 1000) < 5);
+  CONFERE(pico > 15500 && pico < 16500);
+  CONFERE(std::fabs(Reamostrador::ajuste_pela_ocupacao(0.5) - 1.0) < 1e-12);
+  CONFERE(Reamostrador::ajuste_pela_ocupacao(1.0) == 1.005);
+  CONFERE(Reamostrador::ajuste_pela_ocupacao(0.0) == 0.995);
+
+  ControleVelocidade v;
+  v.definir(1.5);
+  int soma = 0;
+  for (int i = 0; i < 10; i++) soma += v.rodadas();
+  CONFERE(soma == 15);
+  v.definir(1.0);
+  CONFERE(v.rodadas() == 1);
+  v.definir(0);
+  CONFERE(v.maximo() && v.mudo() && v.rodadas() == ControleVelocidade::Teto);
+  CONFERE(v.continuar(1, 4.0, 16.6));   // 8 ms <= 12,45 ms
+  CONFERE(!v.continuar(2, 10.0, 16.6)); // 15 ms > 12,45 ms
+  CONFERE(!v.continuar(8, 1.0, 16.6));
+}
+
+static void teste_nucleo(Core& c, const std::string& jogo, const std::string& tmp, bool sram_por_a) {
+  std::string erro;
+  CONFERE(c.carregar_jogo(jogo, erro));
+  uint64_t h1 = rodar(c, 120);
+  c.reiniciar();
+  uint64_t h2 = rodar(c, 120);
+  CONFERE(h1 == h2);  // determinístico
+
+  // Estado: salva no quadro 60, roda até 120, volta ao 60 e roda de novo: mesmos quadros.
+  c.reiniciar();
+  rodar(c, 60);
+  std::vector<uint8_t> est;
+  CONFERE(c.salvar_estado(est) && !est.empty());
+  uint64_t depois_a = rodar(c, 60);
+  CONFERE(c.carregar_estado(est));
+  uint64_t depois_b = rodar(c, 60);
+  CONFERE(depois_a == depois_b);
+
+  // Estado em arquivo (com cabeçalho) e save do cartucho.
+  LocalJogo l{tmp, "teste", "jogo"};
+  CONFERE(salvar_estado(c, l, 2, erro));
+  uint64_t x1 = rodar(c, 30);
+  CONFERE(carregar_estado(c, l, 2, erro));
+  uint64_t x2 = rodar(c, 30);
+  CONFERE(x1 == x2);
+  CONFERE(!c.memoria_save().empty());
+  if (sram_por_a) {
+    SaveCartucho sv;
+    CONFERE(sv.carregar(c, l, erro));
+    rodar(c, 3, 1u << BotaoA);
+    CONFERE(sv.gravar_se_mudou(c, l, erro));
+    CONFERE(existe(caminho_save(l)));
+  }
+
+  // Opção muda a imagem.
+  c.reiniciar();
+  uint64_t sem = rodar(c, 10);
+  c.definir_opcao("teste_cor", "7");
+  c.reiniciar();
+  uint64_t com = rodar(c, 10);
+  CONFERE(sem != com);
+  c.definir_opcao("teste_cor", "0");
+}
+
+static void teste_medidor_libretro(NucleoLibretro& n) {
+  Medidor m;
+  n.ligar_medidor(&m);
+  // O núcleo de teste não se chama pcsx2: usa as regras de fábrica do PS2 de propósito.
+  n.definir_regras(regras_de_fabrica("LRPS2"));
+  CONFERE((m.partes() == std::vector<std::string>{"EE", "VU1", "GS", "audio", "outros", "frontend"}));
+  SaidaHash s;
+  for (int i = 0; i < 60; i++) {
+    m.comecar_quadro();
+    n.rodar_quadro(s);
+    m.fechar_quadro(s.h.ultimo());
+  }
+  CONFERE(m.quadros() == 60);
+  AmostradorThreads a;
+  if (a.suportado()) {
+    double ee = m.soma(m.indice("EE")), vu = m.soma(m.indice("VU1")), gs = m.soma(m.indice("GS"));
+    std::fprintf(stderr, "medidor (60 quadros): EE %.1f ms, VU1 %.1f ms, GS %.1f ms, frontend %.1f ms\n", ee, vu, gs,
+                 m.soma(m.parte_frontend()));
+    CONFERE(ee > 0.5 && vu > 0.2 && gs > 0.3);
+    // A carga do EE é o dobro da do VU1 no núcleo de teste.
+    CONFERE(ee > vu);
+    std::string t = n.tabela_threads();
+    CONFERE(t.find("EE") != std::string::npos && t.find("MTVU") != std::string::npos);
+  } else {
+    std::fprintf(stderr, "medidor: sem tempo por thread neste sistema (só o relógio)\n");
+  }
+  std::string resumo = m.resumo();
+  CONFERE(resumo.find("EE") != std::string::npos);
+  n.ligar_medidor(nullptr);
+}
+
+int main(int argc, char** argv) {
+  if (argc < 4) {
+    std::fprintf(stderr, "uso: teste_core <núcleo libretro de teste> <pasta temporária> <jogo de teste>\n");
+    return 2;
+  }
+  std::string lib = argv[1], tmp = argv[2], jogo = argv[3];
+  std::error_code ec;
+  std::filesystem::remove_all(tmp, ec);
+  criar_pastas(tmp);
+
+  teste_padroes();
+  teste_ajustes(tmp);
+  teste_trapacas();
+  teste_estados_arquivo(tmp);
+  teste_reamostrador();
+
+  std::string erro;
+  Pastas p{juntar(tmp, "bios"), juntar(tmp, "saves"), juntar(tmp, "dados")};
+  {
+    auto c = abrir_nucleo("teste", p, erro);
+    CONFERE(c != nullptr);
+    if (c) teste_nucleo(*c, jogo, juntar(tmp, "nativo"), true);
+  }
+  {
+    auto n = NucleoLibretro::abrir(lib, p, erro);
+    if (!n) std::fprintf(stderr, "erro: %s\n", erro.c_str());
+    CONFERE(n != nullptr);
+    if (n) {
+      CONFERE(n->info().nome == "teste-libretro");
+      CONFERE(n->opcoes_declaradas().count("teste_cor") == 1);
+      CONFERE(n->valor_opcao("teste_cor") == "0");
+      teste_nucleo(*n, jogo, juntar(tmp, "libretro"), true);
+      teste_medidor_libretro(*n);
+      CONFERE(NucleoLibretro::abrir(lib, p, erro) == nullptr);  // um por vez
+    }
+  }
+  {
+    auto n = NucleoLibretro::abrir(juntar(tmp, "nao-existe.so"), p, erro);
+    CONFERE(n == nullptr && !erro.empty());
+  }
+
+  if (falhas) {
+    std::fprintf(stderr, "%d falha(s)\n", falhas);
+    return 1;
+  }
+  std::printf("teste_core: tudo certo\n");
+  return 0;
+}

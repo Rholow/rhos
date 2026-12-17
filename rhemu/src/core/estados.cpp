@@ -1,0 +1,139 @@
+// RH-Emu — saves do cartucho e estados com gravação atômica.
+#include "rhemu/estados.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#include "rhemu/util.hpp"
+
+namespace rhemu {
+
+namespace {
+constexpr char Magica[4] = {'R', 'H', 'E', 'S'};
+constexpr uint32_t VersaoEstado = 1;
+
+void por32(std::vector<uint8_t>& v, uint32_t x) {
+  for (int i = 0; i < 4; i++) v.push_back(static_cast<uint8_t>(x >> (8 * i)));
+}
+void por64(std::vector<uint8_t>& v, uint64_t x) {
+  for (int i = 0; i < 8; i++) v.push_back(static_cast<uint8_t>(x >> (8 * i)));
+}
+uint64_t ler_n(const uint8_t* p, int n) {
+  uint64_t x = 0;
+  for (int i = 0; i < n; i++) x |= static_cast<uint64_t>(p[i]) << (8 * i);
+  return x;
+}
+}  // namespace
+
+std::string caminho_save(const LocalJogo& l) {
+  return juntar(juntar(juntar(l.raiz, "saves"), l.sistema), l.jogo + ".srm");
+}
+
+std::string caminho_estado(const LocalJogo& l, int slot) {
+  std::string nome = l.jogo;
+  if (slot == SlotAuto) nome += ".auto";
+  else if (slot >= 2) nome += "." + std::to_string(slot);
+  return juntar(juntar(juntar(l.raiz, "estados"), l.sistema), nome + ".state");
+}
+
+// Cabeçalho: "RHES" | versão u32 | tamanho do nome u32 | nome | tamanho u64 | xxh3 u64 | dados
+std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const uint8_t> dados) {
+  std::vector<uint8_t> v;
+  v.reserve(dados.size() + 32 + nucleo.size());
+  v.insert(v.end(), Magica, Magica + 4);
+  por32(v, VersaoEstado);
+  por32(v, static_cast<uint32_t>(nucleo.size()));
+  v.insert(v.end(), nucleo.begin(), nucleo.end());
+  por64(v, dados.size());
+  por64(v, xxh3(dados.data(), dados.size()));
+  v.insert(v.end(), dados.begin(), dados.end());
+  return v;
+}
+
+bool desempacotar_estado(std::span<const uint8_t> a, std::vector<uint8_t>& dados, std::string& nucleo,
+                         std::string& erro) {
+  nucleo.clear();
+  if (a.size() < 12 || std::memcmp(a.data(), Magica, 4) != 0) {
+    dados.assign(a.begin(), a.end());  // estado cru (rhos-emu antigo / RetroArch)
+    return true;
+  }
+  uint32_t ver = static_cast<uint32_t>(ler_n(a.data() + 4, 4));
+  uint32_t tn = static_cast<uint32_t>(ler_n(a.data() + 8, 4));
+  if (ver != VersaoEstado || a.size() < 12ull + tn + 16) {
+    erro = "estado com cabeçalho inválido";
+    return false;
+  }
+  nucleo.assign(reinterpret_cast<const char*>(a.data() + 12), tn);
+  const uint8_t* p = a.data() + 12 + tn;
+  uint64_t tam = ler_n(p, 8), h = ler_n(p + 8, 8);
+  if (a.size() != 12ull + tn + 16 + tam) {
+    erro = "estado cortado (tamanho não confere)";
+    return false;
+  }
+  if (xxh3(p + 16, tam) != h) {
+    erro = "estado corrompido (xxh3 não confere)";
+    return false;
+  }
+  dados.assign(p + 16, p + 16 + tam);
+  return true;
+}
+
+bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro) {
+  std::vector<uint8_t> dados;
+  if (!c.salvar_estado(dados)) {
+    erro = "o núcleo não salvou o estado";
+    return false;
+  }
+  auto arq = empacotar_estado(c.info().nome, dados);
+  return gravar_atomico(caminho, arq, erro);
+}
+
+bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro) {
+  std::vector<uint8_t> arq, dados;
+  std::string nucleo;
+  if (!ler_arquivo_atomico(caminho, arq, erro)) return false;
+  if (!desempacotar_estado(arq, dados, nucleo, erro)) return false;
+  if (!nucleo.empty() && nucleo != c.info().nome) {
+    erro = "estado é do núcleo " + nucleo + ", não de " + c.info().nome;
+    return false;
+  }
+  if (!c.carregar_estado(dados)) {
+    erro = "o núcleo recusou o estado";
+    return false;
+  }
+  return true;
+}
+
+bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro) {
+  return salvar_estado_arquivo(c, caminho_estado(l, slot), erro);
+}
+
+bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro) {
+  return carregar_estado_arquivo(c, caminho_estado(l, slot), erro);
+}
+
+bool SaveCartucho::carregar(Core& c, const LocalJogo& l, std::string& erro) {
+  auto mem = c.memoria_save();
+  if (mem.empty()) return true;
+  std::vector<uint8_t> dados;
+  std::string e2;
+  if (!ler_arquivo_atomico(caminho_save(l), dados, e2)) {
+    hash_gravado_ = xxh3(mem.data(), mem.size());
+    return true;  // jogo sem save ainda
+  }
+  std::memcpy(mem.data(), dados.data(), std::min(mem.size(), dados.size()));
+  hash_gravado_ = xxh3(mem.data(), mem.size());
+  return true;
+}
+
+bool SaveCartucho::gravar_se_mudou(Core& c, const LocalJogo& l, std::string& erro) {
+  auto mem = c.memoria_save();
+  if (mem.empty()) return true;
+  uint64_t h = xxh3(mem.data(), mem.size());
+  if (h == hash_gravado_) return true;
+  if (!gravar_atomico(caminho_save(l), mem, erro)) return false;
+  hash_gravado_ = h;
+  return true;
+}
+
+}  // namespace rhemu

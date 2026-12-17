@@ -1,0 +1,6 @@
+# Regras do medidor: PARTE = padrões do nome da thread ('*' vale qualquer coisa).
+# "@principal" é a thread que chama retro_run. Estas são as mesmas de fábrica do LRPS2.
+EE    = EE*, CPU Thread*, EE Core*
+VU1   = MTVU*, VU1*, Vector Unit*
+GS    = GS*, MTGS*, SW Thread*, @principal
+audio = SPU*, Audio*, Cubeb*, SDL Audio*

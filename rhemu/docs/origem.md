@@ -1,0 +1,75 @@
+# Origem de cada parte do rhemu-core
+
+Registro pedido na Fase 1: de qual arquivo do RhOS veio cada parte da biblioteca `rhemu-core` e com qual
+licença. Atualizado em **17/12/2026**.
+
+## O que dava para copiar do Drive
+
+Nada de código. O código-fonte do `rhos-emu` (Rust) só existe dentro do `RhOS/RHOS - WORK/ubuntu-backup.tar.gz`
+(68,6 GB), que a ferramenta do Drive desta sessão não abre (`pendencias.md`, P-1). Nesta fase o Drive foi
+conferido de novo, só para leitura: nenhum arquivo novo do `rhos-emu` apareceu desde 16/12. Nada foi criado,
+alterado ou apagado no Drive.
+
+Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
+
+1. **Recursos do RH-Emu:** foram **reescritos em C++**, sem nenhuma dependência do RhOS ou do Linux. A base são
+   as descrições dos documentos do próprio RhOS (`recursos.md`, que cita o arquivo Rust de cada um). Os nomes de
+   pastas e arquivos e os números (32 coeficientes × 512 fases, ±0,5%, até 8 rodadas, 3/4 do quadro, slots 1–4
+   + auto) são os mesmos dos documentos. Quando o código Rust aparecer (P-1), cada parte é conferida linha a
+   linha com o original.
+2. **Núcleos:** os 11 núcleos do `rhos-emu` são todos de terceiros (libretro). Pela regra da raiz, eles vêm da
+   **página original no GitHub**, não do Drive, e **não entram no repositório**. O `rhemu-core` carrega esses
+   núcleos pelo adaptador libretro (só no PC). O núcleo próprio de PS2 continua na S7 (`decisoes.md`, D-21).
+
+## Tabela
+
+"Licença" é a do arquivo no RH-Emu. Código novo do RH-Emu: do dono, sem licença declarada (repositório
+privado), como o `rhos-emu` (`diagnostico.md`, a).
+
+| Parte do rhemu-core | Arquivos no RH-Emu | De onde veio (RhOS) | Licença | Dependência do RhOS/Linux tirada |
+|---|---|---|---|---|
+| Interface `rhemu::Core` (carregar jogo, quadro, entrada, áudio, vídeo, estados, SRAM, opções, trapaças, medidor) | `include/rhemu/core.hpp` | Nova. O `rhos-emu` chamava a API libretro direto (`emu/src/libretro.rs`, recursos #1); os conceitos são os mesmos | do dono | — |
+| Adaptador libretro (`NucleoLibretro`): carga dinâmica, ambiente, vídeo, som, entrada, opções v0/v1/v2, estados, SRAM, trapaças | `include/rhemu/libretro_core.hpp`, `src/core/libretro_core.cpp` | Reescrito a partir de `emu/src/libretro.rs` (recursos #1 e #33, docs 12, 12.1, 12.4, 12.10) | do dono | `dlopen` passa a ter também `LoadLibraryExW` (Windows); sem Wayland/dmabuf/GL: só imagem pela CPU (recusa `SET_HW_RENDER`); caminhos vêm de `rhemu::Pastas`, não de `~/.config/rhos` |
+| Cabeçalho da API libretro | `third_party/libretro/libretro.h` | GitHub `libretro/libretro-common`, commit `0dba3604873f41c37cd166dfb700a335743cc343`, `include/libretro.h` (sha256 `c514c895…3c55f9`) | **MIT** (texto no próprio arquivo) | — |
+| Estados com slots 1–4 + automático, gravação atômica, cabeçalho `RHES` + xxh3; lê estados crus antigos | `include/rhemu/estados.hpp`, `src/core/estados.cpp` | `emu/src/biblioteca.rs` (recursos #21; docs 12.3, 13.9) | do dono | `fsync` da pasta só onde existe; no Windows `_commit` + troca por `MoveFileEx`; no Switch, troca em dois passos com `.old` |
+| Save do cartucho `.srm` (grava só se mudou) | `src/core/estados.cpp` (`SaveCartucho`) | `emu/src/biblioteca.rs` (`gravar_atomico`, recursos #20) | do dono | o mesmo acima |
+| Gravação atômica e leitura de arquivos (UTF-8 também no Windows) | `include/rhemu/util.hpp`, `src/core/util.cpp` | `emu/src/biblioteca.rs` (`gravar_atomico`) | do dono | `std::filesystem` em vez de chamadas Linux |
+| Hash dos quadros (xxh3 por quadro + acumulado) | `src/core/util.cpp` (`HashQuadros`) | `emu/src/medir.rs` ("hash da imagem final", recursos #44) | do dono; xxh3 de `third_party/xxhash.h` (**BSD-2-Clause**, já no repositório desde a Fase 1) | — |
+| Ajustes em camadas fábrica → sistema → jogo (→ linha de comando), opções por núcleo | `include/rhemu/ajustes.hpp`, `src/core/ajustes.cpp` | `emu` (`ajustes::ler_video`), `rhos-runtime`, `ui` (`ler_conf_emu`) (recursos #30 e #33; docs 12.11, 13.9) | do dono | um leitor só (no RhOS eram três programas) |
+| Trapaças `.cht` (formato da base da libretro) | `include/rhemu/trapacas.hpp`, `src/core/trapacas.cpp` | leitor `.cht` do `emu` (arquivo não citado; recursos #36, docs 13.4) | do dono. As **bases** de trapaças de terceiros não entram no repositório | sem a busca na rede (fica para S2) |
+| Reamostrador sinc-Kaiser 32 × 512 fases, ajuste ±0,5% pela ocupação | `include/rhemu/audio.hpp`, `src/core/audio.cpp` | `emu/src/reamostrar.rs` (recursos #9; docs 12.2, 13.3) | do dono | sem ALSA: o buffer de som é do app (S1/P1) |
+| Controle de velocidade 1×–Máximo (até 8 rodadas, orçamento de 3/4 do quadro, mudo no Máximo) | `src/core/audio.cpp` (`ControleVelocidade`) | `emu/src/velocidade.rs`, `reamostrar.rs`, `jogo.rs` (recursos #23; doc 13.3) | do dono | sem `/run/rhos/jogo/velocidade` (o canal com a barra vira chamada direta no app) |
+| Medidor por quadro (partes, CSV, média/mediana/p99/pior) | `include/rhemu/medidor.hpp`, `src/core/medidor.cpp` | `emu/src/medir.rs` (recursos #44) e o medidor do `rhos-runtime` (recursos #45) | do dono | sem `rhos-runtime`/systemd: o medidor roda dentro do processo |
+| Tempo de CPU por thread (Linux `/proc/self/task`, Windows `QueryThreadCycleTime`) | `src/core/threads_cpu.cpp` | Novo (o RhOS media o processo inteiro de fora) | do dono | Linux e Windows; no Switch fica desligado |
+| Front-end headless (60 s de jogo, hash por quadro, medidor, roteiro de botões, estado) | `src/headless/main.cpp` | `emu/src/medir.rs` (`rhos-emu medir`, recursos #44) e registro da partida (#45) | do dono | sem compositor e sem janela; no Switch, lê os argumentos de `sdmc:/switch/rhemu/headless.txt` |
+| Núcleo "teste" (console de mentira, determinístico) | `src/core/nucleo_teste.cpp` | Novo | do dono | — |
+| Núcleo libretro de teste (threads "EE" e "MTVU", GS na thread do `retro_run`) | `tests/nucleo_libretro_teste.cpp` | Novo, imitando o LRPS2 | do dono | — |
+| Patch de nomes de thread do LRPS2 (EE, MTVU, GS-SW; `SetThreadDescription` no Windows) | `patches/lrps2/0001-rhemu-nomes-das-threads.patch` | Novo. O RhOS tinha patches próprios no ARMSX2 (`componentes/emu/ps2-patches/0001…0003`, que não estão legíveis) | **GPL-3.0** (modifica o LRPS2, GPL-3.0) | — |
+
+## Núcleos de terceiros (não estão no repositório)
+
+| Núcleo | Usado no RhOS | No RH-Emu (Fase 1) | Página original | Licença (conferida) |
+|---|---|---|---|---|
+| PS2 | ARMSX2 (commit `46f1575`), com 3 patches do RhOS | **LRPS2** `libretro/ps2` (nome interno "ParaLLEl PS2 v2.0.0"), commit fixado `fc64d5527a76772954cf6f062df4d3ea113e0208`, só no PC, com o patch `0001` acima (D-31). Compilado com o patch e carregado pelo adaptador nesta fase (sem BIOS: só até a carga do jogo) | github.com/libretro/ps2 | **GPL-3.0** (`COPYING.GPLv3` na raiz, lido nesta fase) |
+| NES, SNES, GBA, MD, PS1, PSP | fceumm, snes9x, mgba, genesis_plus_gx, pcsx_rearmed, ppsspp | o adaptador já carrega; nenhum fixado ainda (entram como referência na P2/P3) | página de cada um no GitHub | conferir antes de usar (D-23) |
+| GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | fora (D-12) | — | — |
+
+O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo e
+não liga código GPL dentro do próprio executável (D-27).
+
+## O que ainda não foi trazido (e por quê)
+
+| Recurso (`recursos.md`) | Para quando | Motivo |
+|---|---|---|
+| #2–#4 biblioteca, detecção do sistema, capas | S1/P1 | é a tela do app |
+| #7, #8 ritmo pela tela/pelo som | S1/P1 | precisa do vsync e do som do app (`nwindow`/SDL3) |
+| #13 vigia de jogo pesado | S1 | mexe no clock (`apm/pcv` no Switch) |
+| #14–#19 menu, barra lateral, fonte | S1/P1 | interface |
+| #22 desfazer save | S1 | junto com a nuvem |
+| #24 voltar no tempo | S3 | plano: S3 |
+| #25–#29 FSR, pixel nítido, resolução automática, limite e contador de FPS | S1–S3/P1 | passes de sombreador do app |
+| #31 controles por jogo | S1/P1 | entrada do app |
+| #34, #35 RetroAchievements | S2 | rcheevos (licença a conferir, D-23) |
+| #37 correções do PS2 | S7 | núcleo próprio de PS2 |
+| #38–#43 nuvem, rede local | S7/P5 | plano |
+| #46, #47 coleta/RESUMO e estresse | — | eram do sistema RhOS |

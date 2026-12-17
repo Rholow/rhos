@@ -1,0 +1,122 @@
+// RH-Emu — ajustes em camadas.
+#include "rhemu/ajustes.hpp"
+
+#include <cctype>
+#include <sstream>
+
+#include "rhemu/util.hpp"
+
+namespace rhemu {
+
+static std::string aparar(const std::string& s) {
+  size_t a = s.find_first_not_of(" \t\r\n");
+  if (a == std::string::npos) return {};
+  size_t b = s.find_last_not_of(" \t\r\n");
+  return s.substr(a, b - a + 1);
+}
+
+bool ler_ajustes_texto(const std::string& texto, MapaAjustes& saida, std::string& erro) {
+  std::istringstream in(texto);
+  std::string linha;
+  int num = 0;
+  while (std::getline(in, linha)) {
+    num++;
+    std::string t = aparar(linha);
+    if (t.empty() || t[0] == '#' || t[0] == ';' || t[0] == '[') continue;
+    auto eq = t.find('=');
+    if (eq == std::string::npos) {
+      erro = "linha " + std::to_string(num) + ": falta '=' (formato: chave = valor)";
+      return false;
+    }
+    std::string k = aparar(t.substr(0, eq)), v = aparar(t.substr(eq + 1));
+    if (v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
+    if (k.empty()) {
+      erro = "linha " + std::to_string(num) + ": chave vazia";
+      return false;
+    }
+    saida[k] = v;
+  }
+  return true;
+}
+
+bool ler_ajustes_arquivo(const std::string& caminho, MapaAjustes& saida, std::string& erro) {
+  std::vector<uint8_t> d;
+  if (!ler_arquivo(caminho, d, erro)) return false;
+  std::string texto(d.begin(), d.end());
+  if (!ler_ajustes_texto(texto, saida, erro)) {
+    erro = caminho + ": " + erro;
+    return false;
+  }
+  return true;
+}
+
+std::string escrever_ajustes(const MapaAjustes& m) {
+  std::string s;
+  for (auto& [k, v] : m) s += k + " = \"" + v + "\"\n";
+  return s;
+}
+
+void Ajustes::definir(Camada c, const std::string& chave, const std::string& valor) {
+  camadas_[c][chave] = valor;
+}
+
+void Ajustes::mesclar(Camada c, const MapaAjustes& m) {
+  for (auto& [k, v] : m) camadas_[c][k] = v;
+}
+
+bool Ajustes::carregar(const std::string& raiz, const std::string& sistema, const std::string& jogo,
+                       std::string& erro) {
+  std::string pasta = juntar(juntar(raiz, "config"), sistema);
+  std::string arq_sis = juntar(pasta, ".sistema.conf");
+  std::string arq_jogo = juntar(pasta, jogo + ".conf");
+  if (existe(arq_sis) && !ler_ajustes_arquivo(arq_sis, camadas_[Sistema], erro)) return false;
+  if (!jogo.empty() && existe(arq_jogo) && !ler_ajustes_arquivo(arq_jogo, camadas_[Jogo], erro))
+    return false;
+  return true;
+}
+
+bool Ajustes::obter(const std::string& chave, std::string& valor) const {
+  for (int c = TotalCamadas - 1; c >= 0; c--) {
+    auto it = camadas_[c].find(chave);
+    if (it != camadas_[c].end()) {
+      valor = it->second;
+      return true;
+    }
+  }
+  return false;
+}
+
+int Ajustes::origem(const std::string& chave) const {
+  for (int c = TotalCamadas - 1; c >= 0; c--)
+    if (camadas_[c].count(chave)) return c;
+  return -1;
+}
+
+MapaAjustes Ajustes::final_() const {
+  MapaAjustes m;
+  for (int c = 0; c < TotalCamadas; c++)
+    for (auto& [k, v] : camadas_[c]) m[k] = v;
+  return m;
+}
+
+void Ajustes::aplicar(Core& core) const {
+  for (auto& [k, v] : final_()) core.definir_opcao(k, v);
+}
+
+MapaAjustes ajustes_de_fabrica(const std::string& nome_nucleo, bool headless) {
+  std::string n = nome_nucleo;
+  for (auto& ch : n) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  MapaAjustes m;
+  if (n.find("pcsx2") != std::string::npos || n.find("lrps2") != std::string::npos) {
+    if (headless) {
+      m["pcsx2_renderer"] = "Software (SW)";  // sem GPU: GS todo na CPU, hash estável
+      // VU1 na thread própria (MTVU), como no Switch; no x86 o padrão do LRPS2 é desligado e o
+      // VU1 rodaria dentro da thread do EE, sem dar para medir separado.
+      m["pcsx2_mtvu"] = "enabled";
+    }
+    m["pcsx2_fastboot"] = "enabled";
+  }
+  return m;
+}
+
+}  // namespace rhemu

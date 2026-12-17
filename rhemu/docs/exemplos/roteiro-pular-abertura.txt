@@ -1,0 +1,25 @@
+# Roteiro de botões para o rhemu-headless (--entrada): "quadro duração BOTÕES".
+# A 60 quadros por segundo: 600 = 10 s. No PS2: B = ×, A = ○, Y = □, X = △.
+# Aperta START e × de 5 em 5 segundos, entre 10 s e 55 s, para pular vídeos e telas de "Press Start".
+# Não sabe nada do jogo: serve para sair da abertura, não para jogar. A medida justa de jogo é a
+# partir de um estado (--estado), como explica docs/teste-fase1.md.
+600 6 START
+630 6 B
+900 6 START
+930 6 B
+1200 6 START
+1230 6 B
+1500 6 START
+1530 6 B
+1800 6 START
+1830 6 B
+2100 6 START
+2130 6 B
+2400 6 START
+2430 6 B
+2700 6 START
+2730 6 B
+3000 6 START
+3030 6 B
+3300 6 START
+3330 6 B

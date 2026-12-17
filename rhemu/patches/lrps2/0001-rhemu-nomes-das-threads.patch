@@ -1,0 +1,76 @@
+diff --git a/libretro/libretro-common/rthreads/rthreads.c b/libretro/libretro-common/rthreads/rthreads.c
+index 365df4e..2914e24 100644
+--- a/libretro/libretro-common/rthreads/rthreads.c
++++ b/libretro/libretro-common/rthreads/rthreads.c
+@@ -1996,6 +1996,31 @@ void sthread_setname(const char *name)
+       buf[i] = name[i];
+    buf[i] = '\0';
+    prctl(PR_SET_NAME, buf, 0, 0, 0);
++#elif defined(USE_WIN32_THREADS) && !defined(_XBOX)
++   /* RH-Emu: SetThreadDescription is Windows 10 1607+; looked up at run
++    * time so the core still loads on older Windows. */
++   {
++      typedef HRESULT (WINAPI *set_description_t)(HANDLE, PCWSTR);
++      static set_description_t set_description = NULL;
++      static int looked_up                     = 0;
++      wchar_t wname[64];
++      size_t i;
++      if (!name)
++         return;
++      if (!looked_up)
++      {
++         HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
++         if (kernel)
++            set_description = (set_description_t)(void*)GetProcAddress(kernel, "SetThreadDescription");
++         looked_up = 1;
++      }
++      if (!set_description)
++         return;
++      for (i = 0; i < 63 && name[i]; i++)
++         wname[i] = (wchar_t)(unsigned char)name[i];
++      wname[i] = 0;
++      set_description(GetCurrentThread(), wname);
++   }
+ #elif defined(__APPLE__)
+    /* pthread_setname_np is 10.6; it is looked up at run time so one
+     * binary builds against, and runs on, 10.5 as well.  The pointer is
+diff --git a/libretro/main.c b/libretro/main.c
+index 3261793..5d6b585 100644
+--- a/libretro/main.c
++++ b/libretro/main.c
+@@ -146,6 +146,8 @@ static void state_backup_reserve(void);
+ static void cpu_thread_entry_trampoline(void* arg)
+ {
+ 	(void)arg;
++	/* RH-Emu: name the thread so a per-thread meter can tell EE time apart. */
++	sthread_setname("EE");
+ 	/* The EE is the GS ring's producer for as long as this thread lives:
+ 	 * MTGS_WAIT_DRAINS parks a producer and lets anyone else drain. Set
+ 	 * here, around the entry, so every way out of it is covered; it is
+diff --git a/pcsx2/GS/Renderers/SW/GSRasterList.c b/pcsx2/GS/Renderers/SW/GSRasterList.c
+index 1a59cf0..082e951 100644
+--- a/pcsx2/GS/Renderers/SW/GSRasterList.c
++++ b/pcsx2/GS/Renderers/SW/GSRasterList.c
+@@ -21,6 +21,9 @@ static void gs_raster_worker_proc(void* arg)
+ {
+ 	gs_raster_worker* w = (gs_raster_worker*)arg;
+ 
++	/* RH-Emu: name the thread so a per-thread meter can count it as GS. */
++	sthread_setname("GS-SW");
++
+ 	/* (worked out on the spawning thread: reading the settings here would
+ 	 * race their being written on the CPU thread) */
+ 	if (w->affinity)
+diff --git a/pcsx2/MTVU.c b/pcsx2/MTVU.c
+index f0deefe..8985c77 100644
+--- a/pcsx2/MTVU.c
++++ b/pcsx2/MTVU.c
+@@ -380,6 +380,8 @@ static void mtvu_execute_ring(void)
+ static void mtvu_thread_entry(void* arg)
+ {
+ 	(void)arg;
++	/* RH-Emu: name the thread so a per-thread meter can tell VU1 time apart. */
++	sthread_setname("MTVU");
+ 	/* The worker runs microVU1's code, which faults through fastmem. */
+ 	retro_faulthandler_register_thread();
+ 	mtvu_execute_ring();

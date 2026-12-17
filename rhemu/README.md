@@ -13,6 +13,9 @@ com cache em disco (xxh3 + versão do tradutor) reotimizado em segundo plano.
 - Decisões: [`docs/decisoes.md`](docs/decisoes.md) · Pendências: [`docs/pendencias.md`](docs/pendencias.md)
 - Inventário do emulador do RhOS: [`docs/inventario.md`](docs/inventario.md)
 - Como compilar e testar: [`docs/compilar.md`](docs/compilar.md)
+- Biblioteca `rhemu-core` (interface `rhemu::Core`, adaptador libretro, medidor): [`include/rhemu/`](include/rhemu/) ·
+  origem de cada parte: [`docs/origem.md`](docs/origem.md)
+- God of War com o medidor no PC: [`docs/teste-fase1.md`](docs/teste-fase1.md)
 
 Nunca entram no repositório: jogos, BIOS, firmware, `prod.keys` ou qualquer chave, ISOs, NSPs,
 builds, `bios/`, `cache/` e `forwarders/`. A BIOS de PS1/PS2 é sempre a do console do dono.

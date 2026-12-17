@@ -65,3 +65,12 @@ out/
 
 # Arquivos baixados só para testes (licença própria, não redistribuímos)
 tests/externos/
+
+# Pastas de uso do RH-Emu na máquina do dono (saves, estados, ajustes, registros e núcleos baixados)
+/logs/
+/saves/
+/estados/
+/dados/
+/config/
+/cheats/
+/nucleos/

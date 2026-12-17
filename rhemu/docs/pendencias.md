@@ -20,16 +20,19 @@
   - **No PC:** montar o `raiz.ext4` só para leitura (`mount -o ro,loop raiz.ext4 /mnt`) e rodar
     `strings` no binário do rhos-emu e no `.so` do ARMSX2. Isso confirma o commit 46f1575 e o JIT
     (P-6), mas não substitui o código-fonte.
+- **Fase 1 (rhemu-core, 17/12/2026):** conferido de novo, só leitura; nada novo do `rhos-emu` no Drive desde
+  16/12. Por isso os recursos foram **reescritos** pelas descrições (D-28, `origem.md`). Quando o código
+  aparecer, cada parte do `rhemu-core` deve ser conferida com o arquivo Rust que `origem.md` aponta.
 - **Nada foi inventado:** os recursos foram levantados só pelos documentos.
 - **Para resolver** (no PC, à noite, sem mexer no Drive): extrair do backup só as pastas `emu/`,
   `ui/src/painel.rs`, `lib/nuvem`, `lib/http`, `lib/alsa` e `componentes/emu/` e copiar para
   `rhemu/consulta/rhos-emu/` (só consulta, não compila com o RH-Emu). Exemplo:
   `tar -xzf ubuntu-backup.tar.gz --wildcards '*/rhos/emu/*' '*/rhos/componentes/emu/*'`.
 
-## P-2. devkitPro na nuvem — aberta (não bloqueia a Fase 1)
+## P-2. devkitPro na nuvem — resolvida (17/12/2026)
 
-- A Fase 1 é C++ portável testado no Linux (x86-64 nativo e ARM64 por qemu). O `.nro` (S1) precisa
-  do devkitPro: `tools/preparar-nuvem.sh` (raiz) instala; no PC do dono já existe.
+- `tools/preparar-nuvem.sh` (raiz) instalou o devkitPro pelas imagens Docker oficiais. O alvo `switch` do
+  CMake gera `build-switch/rhemu-headless.nro`. Ele foi compilado, mas **não rodou** num Switch nesta sessão.
 
 ## P-3. Integração com o RH Pack — para a S7
 
@@ -57,3 +60,22 @@
 - O formato e o tamanho do cartão de memória do PS2 que o ARMSX2 grava em `saves/ps2/`.
 - A causa do "conflito" na primeira subida da nuvem (12/12).
 - Os três dependem do código (P-1) ou do cartão do console; nenhum bloqueia as fases seguintes.
+
+## P-7. Windows: rodar os testes e compilar com o Visual Studio — aberta (depende do dono)
+
+- Nesta sessão o RH-Emu foi **compilado** para Windows com MinGW (GCC 13 cruzado, sem avisos), mas não rodou:
+  o Wine do container quebra até num `cmd /c echo` (D-33). O Visual Studio 2022 não foi testado.
+- O que conferir no PC, seguindo `teste-fase1.md`:
+  - o `ctest` passa no Windows;
+  - o tempo por thread do Windows (`QueryThreadCycleTime` + `GetThreadDescription`) mostra EE, MTVU e GS
+    com o LRPS2 do patch;
+  - o hash final do núcleo `teste` é `6d1e52e838002f5e`, igual ao do Linux x86-64 e do ARM64 (teste
+    `headless-teste`).
+- Qualquer erro de compilação ou de execução entra aqui, com a mensagem.
+
+## P-8. God of War com o medidor no PC — aberta (depende do dono)
+
+- Passo a passo em `teste-fase1.md`. Falta o dono rodar no PC (precisa da BIOS e da ISO dele, que nunca
+  vêm para a nuvem) e mandar o `resumo.txt` da pasta `logs/`.
+- Os números do PC **não** se comparam 1:1 com o FPS do RhOS (P-5): outra CPU e o GS em software (D-30, D-31).
+  Servem de linha de base do medidor e de hash de referência para as fases seguintes.

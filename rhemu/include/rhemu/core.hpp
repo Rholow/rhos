@@ -1,0 +1,127 @@
+// RH-Emu — interface comum de todos os núcleos (rhemu::Core).
+//
+// Um núcleo é um console emulado. O app (Switch ou PC) e o front-end headless de testes só falam
+// com esta interface. Há dois tipos de núcleo atrás dela:
+//   * núcleos próprios do RH-Emu (tradutor universal), escritos direto contra rhemu::Core;
+//   * núcleos libretro já existentes, pelo adaptador rhemu::NucleoLibretro (libretro_core.hpp).
+// Por que a interface é própria e não a API libretro: docs/decisoes.md, D-26.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace rhemu {
+
+class Medidor;
+
+// Formato dos pixels de um quadro (os três que a libretro também usa).
+enum class FormatoPixel : uint8_t { XRGB1555, XRGB8888, RGB565 };
+
+inline unsigned bytes_por_pixel(FormatoPixel f) { return f == FormatoPixel::XRGB8888 ? 4u : 2u; }
+
+// Um quadro de vídeo entregue pelo núcleo. "pixels" só vale durante a chamada de Saida::video.
+struct Quadro {
+  const void* pixels = nullptr;  // nullptr = o núcleo repetiu o quadro anterior
+  unsigned largura = 0;
+  unsigned altura = 0;
+  size_t passo = 0;  // bytes por linha
+  FormatoPixel formato = FormatoPixel::XRGB8888;
+};
+
+// Para onde o núcleo manda imagem e som de cada quadro.
+class Saida {
+ public:
+  virtual ~Saida() = default;
+  virtual void video(const Quadro& q) = 0;
+  // Som estéreo intercalado (esquerdo, direito), 16 bits; "quadros" = pares de amostras.
+  virtual void audio(const int16_t* amostras, size_t quadros) = 0;
+};
+
+// Botões no padrão de controle do RH-Emu (mesma ordem do "joypad" da libretro).
+enum Botao : uint32_t {
+  BotaoB = 0, BotaoY, BotaoSelect, BotaoStart, BotaoCima, BotaoBaixo, BotaoEsquerda, BotaoDireita,
+  BotaoA, BotaoX, BotaoL, BotaoR, BotaoL2, BotaoR2, BotaoL3, BotaoR3,
+  TotalBotoes
+};
+
+constexpr unsigned MaxJogadores = 4;
+
+struct EntradaJogador {
+  uint32_t botoes = 0;            // bit (1u << Botao)
+  int16_t analogico[2][2] = {};   // [esquerdo/direito][x/y], -32768..32767
+};
+
+struct Entrada {
+  EntradaJogador jogador[MaxJogadores];
+};
+
+struct InfoNucleo {
+  std::string nome;        // ex.: "LRPS2", "teste"
+  std::string versao;
+  std::string extensoes;   // "iso|chd|cso" (separadas por |)
+};
+
+struct InfoAV {
+  double fps = 60.0;
+  double taxa_audio = 48000.0;
+  unsigned largura = 0, altura = 0;          // tamanho base
+  unsigned largura_max = 0, altura_max = 0;
+  float proporcao = 0.0f;                    // 0 = largura/altura
+};
+
+// Pastas que o núcleo pode usar. "bios" é a pasta da BIOS do dono (nunca vai para o GitHub).
+struct Pastas {
+  std::string bios = "bios";
+  std::string saves = "saves";
+  std::string dados = "dados";  // arquivos do próprio núcleo (cartão de memória, sombreadores...)
+};
+
+class Core {
+ public:
+  virtual ~Core() = default;
+
+  virtual InfoNucleo info() const = 0;
+
+  // Carrega o jogo; em caso de falha devolve false e explica em "erro".
+  virtual bool carregar_jogo(const std::string& caminho, std::string& erro) = 0;
+  virtual void descarregar_jogo() = 0;
+  virtual InfoAV av() const = 0;
+
+  // Entrada que vale para o próximo rodar_quadro.
+  virtual void definir_entrada(const Entrada& e) = 0;
+
+  // Roda um quadro do console; o núcleo chama s.video uma vez e s.audio quantas vezes precisar.
+  virtual void rodar_quadro(Saida& s) = 0;
+
+  virtual void reiniciar() = 0;
+
+  // Estados (save states): bytes opacos do núcleo. O arquivo em disco é do rhemu::Estados.
+  virtual bool salvar_estado(std::vector<uint8_t>& dados) = 0;
+  virtual bool carregar_estado(std::span<const uint8_t> dados) = 0;
+
+  // Save do cartucho (SRAM), se o console tiver. Vazio = não tem.
+  virtual std::span<uint8_t> memoria_save() { return {}; }
+
+  // Opções do núcleo (camadas de ajustes: fábrica -> sistema -> jogo -> linha de comando).
+  // Valem a partir do próximo quadro. Chave desconhecida é ignorada.
+  virtual void definir_opcao(const std::string& chave, const std::string& valor) {}
+
+  // Trapaças: limpa e aplica um código.
+  virtual void limpar_trapacas() {}
+  virtual void definir_trapaca(unsigned indice, bool ligada, const std::string& codigo) {}
+
+  // Medidor por quadro: o núcleo declara as partes que mede (ex.: EE, VU1, GS, audio) e soma o
+  // tempo de cada uma a cada quadro. nullptr desliga.
+  virtual void ligar_medidor(Medidor* m) {}
+};
+
+// Abre um núcleo pelo nome ("teste") ou pelo caminho de uma biblioteca libretro (.dll/.so).
+// Devolve nullptr e explica em "erro" quando não dá.
+std::unique_ptr<Core> abrir_nucleo(const std::string& nome_ou_caminho, const Pastas& pastas,
+                                   std::string& erro);
+
+}  // namespace rhemu
