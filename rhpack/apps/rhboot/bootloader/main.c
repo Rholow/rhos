@@ -302,6 +302,21 @@ failed_sd_mount:
 	btn_wait();
 }
 
+// RH Boot (5): a NAND original vai ligar e pode ser atualizada pela Nintendo. Grava o sinal
+// para o próximo boot abrir o RH Boot (Nyx), que relê a versão dela para o RH Updater (E5-9).
+static void _rh_sinal_sysnand()
+{
+	if (emu_cfg.enabled && !h_cfg.emummc_force_disable)
+		return; // emuNAND: a NAND original não muda
+	if (sd_mount())
+		return;
+	FIL f;
+	f_mkdir("switch");
+	f_mkdir("switch/rh-launcher");
+	if (!f_open(&f, "switch/rh-launcher/ler-sysnand.flag", FA_WRITE | FA_CREATE_ALWAYS))
+		f_close(&f);
+}
+
 static void _launch_ini_list()
 {
 	u8 max_entries = 61;
@@ -415,6 +430,7 @@ parse_failed:
 	}
 	else
 	{
+		_rh_sinal_sysnand(); // RH Boot (5)
 		hos_launch(cfg_sec);
 
 wrong_emupath:
@@ -560,6 +576,7 @@ parse_failed:
 	}
 	else
 	{
+		_rh_sinal_sysnand(); // RH Boot (5)
 		hos_launch(cfg_sec);
 
 wrong_emupath:
@@ -954,8 +971,12 @@ static void _auto_launch()
 skip_list:
 	// RH Boot (2.6): pedido de cópia do firmware (RH Updater) -> sem autoboot, abre o menu, que
 	// faz a cópia sozinho. Só no boot normal; uma entrada escolhida no menu inicia como sempre.
+	// RH Boot (5): também abre o menu quando a versão da NAND original precisa ser lida (sinal
+	// gravado ao ligar a NAND original, ou sem o sysnand_fw.txt); o menu lê e inicia o padrão.
 	if (cfg_sec && !(b_cfg.boot_cfg & (BOOT_CFG_FROM_LAUNCH | BOOT_CFG_AUTOBOOT_EN)) &&
-		!f_stat("rhpack/pedido-firmware.ini", NULL))
+		(!f_stat("switch/rh-launcher/pedido-firmware.ini", NULL) ||
+		 !f_stat("switch/rh-launcher/ler-sysnand.flag", NULL) ||
+		 f_stat("switch/rh-launcher/sysnand_fw.txt", NULL)))
 		cfg_sec = NULL;
 
 	if (!cfg_sec)
@@ -1082,6 +1103,7 @@ skip_list:
 			goto wrong_emupath;
 		}
 
+		_rh_sinal_sysnand(); // RH Boot (5)
 		hos_launch(cfg_sec);
 
 wrong_emupath:

@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "apps.h"
+#include "updater.h"
 
 #define TELA_LINHAS 6   // apps visíveis de uma vez na lista
 
@@ -19,6 +20,7 @@ typedef struct {
     bool        dialogo;      // caixa "App pesado" aberta
     int         dialogo_sel;  // 0 = "Abrir mesmo assim", 1 = "Voltar"
     int         dialogo_app;  // índice em b->apps
+    const UpdVista *upd;      // aba RH Updater (NULL nas outras)
 } TelaInfo;
 
 bool tela_iniciar(void);

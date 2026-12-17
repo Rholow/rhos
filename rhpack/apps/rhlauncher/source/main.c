@@ -4,7 +4,8 @@
 // o launcher chama envSetNextLoad(caminho, argv) e sai; o hbloader abre o app e, quando o app
 // fecha, abre o launcher de novo.
 //
-// Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes), + sai.
+// Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes / RH Updater), + sai.
+// Na aba RH Updater: A atualiza, X procura (updater.c).
 // Cima/baixo andam na lista (segurando repete); esquerda/direita pulam uma página.
 #include <stdarg.h>
 #include <stdio.h>
@@ -15,6 +16,7 @@
 #include "config.h"
 #include "registro.h"
 #include "tela.h"
+#include "updater.h"
 
 #define AVISO_NS      3000000000ULL   // mensagem do rodapé fica 3 s
 #define REPETIR_1_NS   400000000ULL   // segurar cima/baixo: começa a repetir em 0,4 s
@@ -95,12 +97,19 @@ int main(int argc, char *argv[])
     else if (biblioteca_salvar(&g_bib))   // primeira vez: cria a pasta e o .ini vazio
         registro("rhlauncher.ini criado");
 
+    // RH Updater: termina arquivos pendentes e confere se há firmware copiado esperando.
+    bool fw_esperando = updater_iniciar(modo_applet);
+
     tela_iniciar();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
 
-    Aba aba = ABA_TODOS;
+    Aba aba = fw_esperando ? ABA_UPDATER : ABA_TODOS;
+    if (aba == ABA_UPDATER)
+        updater_entrou_na_aba();
+    static UpdVista upd;
+    bool reabrir = false, tocando = false;
     int n = biblioteca_vista(&g_bib, aba, g_ind, RHL_MAX_APPS + RHL_N_FIXOS);
     int sel = 0, topo = 0;
     bool dialogo = false;
@@ -116,7 +125,39 @@ int main(int argc, char *argv[])
         if (g_aviso[0] && armTicksToNs(agora - g_aviso_tick) > AVISO_NS)
             g_aviso[0] = '\0';
 
-        if (dialogo) {
+        char txt_aviso[300];
+        bool aviso_erro;
+        if (updater_pegar_aviso(txt_aviso, sizeof txt_aviso, &aviso_erro))
+            avisar(aviso_erro, "%s", txt_aviso);
+        bool preso = updater_prende_tela();
+        // Trabalhando: a tela não apaga nem o console dorme (download, cópia, firmware).
+        if (preso != tocando) {
+            appletSetMediaPlaybackState(preso);
+            tocando = preso;
+        }
+
+        if (aba == ABA_UPDATER && (preso || !(baixo & (HidNpadButton_Plus | HidNpadButton_L | HidNpadButton_R)))) {
+            UpdTeclas k = {
+                .a = baixo & HidNpadButton_A, .b = baixo & HidNpadButton_B, .x = baixo & HidNpadButton_X,
+                .y = baixo & HidNpadButton_Y, .cima = baixo & HidNpadButton_AnyUp,
+                .baixo = baixo & HidNpadButton_AnyDown, .esq = baixo & HidNpadButton_AnyLeft,
+                .dir = baixo & HidNpadButton_AnyRight,
+            };
+            // segurar cima/baixo repete, como na lista de apps
+            if (k.cima || k.baixo) {
+                segurando = ultimo_passo = agora;
+            } else if ((seg & (HidNpadButton_AnyUp | HidNpadButton_AnyDown)) &&
+                       armTicksToNs(agora - segurando) > REPETIR_1_NS &&
+                       armTicksToNs(agora - ultimo_passo) > REPETIR_NS) {
+                k.cima = seg & HidNpadButton_AnyUp;
+                k.baixo = !k.cima;
+                ultimo_passo = agora;
+            }
+            if (updater_entrada(&k) == UPD_REABRIR_LAUNCHER) {
+                reabrir = true;
+                break;
+            }
+        } else if (dialogo) {
             if (baixo & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight | HidNpadButton_AnyUp | HidNpadButton_AnyDown))
                 dialogo_sel ^= 1;
             if (baixo & HidNpadButton_B) {
@@ -141,6 +182,10 @@ int main(int argc, char *argv[])
                 aba = (Aba)(((int)aba + ((baixo & HidNpadButton_R) ? 1 : ABA_N - 1)) % ABA_N);
                 n = biblioteca_vista(&g_bib, aba, g_ind, RHL_MAX_APPS + RHL_N_FIXOS);
                 sel = topo = 0;
+                if (aba == ABA_UPDATER) {
+                    updater_entrou_na_aba();
+                    goto desenhar;
+                }
             }
             // Cima/baixo com repetição ao segurar
             int passo = 0;
@@ -203,6 +248,7 @@ int main(int argc, char *argv[])
             }
         }
 
+    desenhar:
         if (sel < topo) topo = sel;
         if (sel >= topo + TELA_LINHAS) topo = sel - TELA_LINHAS + 1;
         if (topo < 0) topo = 0;
@@ -212,6 +258,10 @@ int main(int argc, char *argv[])
             .modo_applet = modo_applet, .aviso = g_aviso[0] ? g_aviso : NULL, .aviso_erro = g_aviso_erro,
             .dialogo = dialogo, .dialogo_sel = dialogo_sel, .dialogo_app = dialogo_app,
         };
+        if (aba == ABA_UPDATER) {
+            updater_vista(&upd);
+            t.upd = &upd;
+        }
         tela_desenhar(&t);
         if (tela_pediu_sair()) {
             registro("saída: pedido do sistema");
@@ -219,8 +269,16 @@ int main(int argc, char *argv[])
         }
     }
 
+    if (tocando)
+        appletSetMediaPlaybackState(false);
+    updater_fechar();
     tela_fechar();
-    if (!vai_abrir)
+    if (reabrir) {
+        // O RH Updater trocou o próprio hbmenu.nro: o hbloader abre o novo.
+        Result rc = envHasNextLoad() ? envSetNextLoad("sdmc:/hbmenu.nro", "sdmc:/hbmenu.nro") : 1;
+        registro(R_SUCCEEDED(rc) ? "abrindo o RH Launcher novo" : "RH Launcher novo: abra de novo pelo Álbum");
+    } else if (!vai_abrir) {
         registro("fim");
+    }
     return 0;
 }

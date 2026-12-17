@@ -117,7 +117,7 @@ typedef struct _rhboot_ctx_t
 	int  perg_sel;        // 0 = Sim, 1 = Não
 	lv_obj_t *perg_btn[2];
 	// Atualizar firmware da emuNAND (2.6).
-	bool fw_auto;          // pedido do RH Updater (rhpack/pedido-firmware.ini)
+	bool fw_auto;          // pedido do RH Updater (switch/rh-launcher/pedido-firmware.ini)
 	bool fw_auto_pendente; // pedido esperando a pergunta do undervolt
 	int  fw_etapa;
 	int  fw_pct;
@@ -493,7 +493,7 @@ static lv_obj_t *_criar_popup(lv_coord_t w, lv_coord_t h, lv_obj_t **painel)
 
 /* ------------------------------------------------------------- avisos */
 
-static void _fw_auto();
+static bool _fw_auto();
 static void _task_botoes(void *param);
 
 static lv_res_t _aviso_ok(lv_obj_t *btn)
@@ -2011,7 +2011,7 @@ static void _firmware()
 	lv_obj_set_pos(l, 60, 40);
 
 	l = _label(painel, &st_sub,
-		"Copia o firmware da NAND original para o microSD, em rhpack/firmware-emunand.\n"
+		"Copia o firmware da NAND original para o microSD, em switch/rh-launcher/firmware.\n"
 		"A NAND original só é lida: nada é gravado nela.\n"
 		"As chaves do console ficam só na memória e são apagadas no fim.\n\n"
 		"Depois a emuNAND liga sozinha. Abra o RH Launcher para instalar.\n"
@@ -2038,13 +2038,14 @@ static void _firmware()
 	_chip(painel, x, 450, "B", "Voltar");
 }
 
-// Modo automático: rhpack/pedido-firmware.ini do RH Updater. O pedido é apagado antes de
-// começar (um travamento no meio não vira um ciclo de boots) e a cópia roda sem o menu.
-static void _fw_auto()
+// Modo automático: switch/rh-launcher/pedido-firmware.ini do RH Updater. O pedido é apagado
+// antes de começar (um travamento no meio não vira um ciclo de boots) e a cópia roda sem o menu.
+// Devolve true se havia um pedido (válido ou não).
+static bool _fw_auto()
 {
 	char erro[256];
 	if (sd_mount())
-		return;
+		return false;
 	int r = rh_fw_ler_pedido(erro);
 	if (r)
 		f_unlink(RH_FW_PEDIDO);
@@ -2054,6 +2055,66 @@ static void _fw_auto()
 		_aviso_tam("Pedido do RH Updater", erro, 900, 340);
 	else if (r > 0)
 		_fw_comecar(true);
+	return r != 0;
+}
+
+/* ------------------------- versão da NAND original para o RH Updater (E5-9) */
+
+static u32 sysnand_padrao; // entrada do "Usar padrão" a iniciar depois da leitura (0 = nenhuma)
+
+static void _sysnand_trabalho(void *param)
+{
+	char erro[256];
+	rh_fw_info_t info;
+	manual_system_maintenance(true);
+
+	int r = 1;
+	if (!sd_mount())
+	{
+		r = rh_fw_ler_nand(&info, erro);
+		sd_unmount();
+	}
+
+	// Segurando VOL- (ou sem padrão): fica no menu.
+	bool ficar = (btn_read_vol() & BTN_VOL_DOWN) != 0;
+	if (sysnand_padrao && !ficar)
+	{
+		nyx_launch_entry(sysnand_padrao); // Não volta: o bootloader inicia a entrada padrão.
+		return;
+	}
+
+	_fechar_popup();
+	if (r)
+		_aviso_tam("Versão da NAND original", "Não consegui gravar a versão da NAND original no microSD.\n"
+			"O RH Updater vai pedir para reiniciar o console.", 900, 340);
+}
+
+// Ao abrir o RH Boot: com o sinal do bootloader (a NAND original foi usada e pode ter sido
+// atualizada) ou sem o switch/rh-launcher/sysnand_fw.txt, lê a versão da NAND original.
+// Se o bootloader pulou o autoboot por isso e o "Usar padrão" está ligado, inicia a entrada
+// padrão logo depois (o bootloader só pula o autoboot nesse caso, E5-9).
+static void _sysnand_auto(u32 padrao)
+{
+	if (sd_mount())
+		return;
+	bool precisa = !f_stat(RH_FW_SINAL, NULL) || f_stat(RH_FW_SYSNAND, NULL);
+	sd_unmount();
+	if (!precisa)
+		return;
+
+	sysnand_padrao = padrao;
+	lv_obj_t *painel;
+	_criar_popup(900, 300, &painel);
+	rh.tela = TELA_AVISO;
+	lv_obj_t *l = _label(painel, &st_titulo, "Lendo a versão da NAND original");
+	lv_obj_set_pos(l, 60, 50);
+	l = _label(painel, &st_sub, padrao ?
+		"Só leitura, leva poucos segundos. Depois o padrão liga sozinho.\n"
+		"Segure VOL- para ficar no menu." :
+		"Só leitura, leva poucos segundos (para o RH Updater).");
+	lv_obj_set_pos(l, 60, 130);
+	lv_task_t *t = lv_task_create(_sysnand_trabalho, LV_TASK_ONESHOT, LV_TASK_PRIO_MID, NULL);
+	lv_task_once(t);
 }
 
 /* --------------------------------------------------------- status (topo) */
@@ -2234,8 +2295,12 @@ void rhboot_create_screen(lv_theme_t *th)
 		sd_unmount();
 		rh.fw_auto_pendente = pedido;
 	}
-	else
-		_fw_auto();
+	else if (!_fw_auto())
+	{
+		// E5-9: versão da NAND original para o RH Updater (a cópia do firmware já grava).
+		u32 padrao = padrao_emu ? rh.idx_emu : padrao_nand ? rh.idx_nand : 0;
+		_sysnand_auto(padrao);
+	}
 }
 
 /* ------------------------------------------------------------ Joy-Con */

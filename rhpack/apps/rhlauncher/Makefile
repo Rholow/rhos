@@ -45,7 +45,7 @@ INCLUDES	:=	include
 
 APP_TITLE	:=	RH Launcher
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.1.0
+APP_VERSION	:=	0.2.0
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 
@@ -65,7 +65,8 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:=	`$(PREFIX)pkg-config --libs SDL2_ttf SDL2_image sdl2` -lnx -lm
+# RH Updater: libcurl (GitHub), jansson (JSON) e minizip (zip), todos dos portlibs do devkitPro.
+LIBS	:=	`$(PREFIX)pkg-config --libs SDL2_ttf SDL2_image sdl2` -lcurl -ljansson -lminizip -lz -lnx -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -108,10 +109,12 @@ else
 endif
 #---------------------------------------------------------------------------------
 
-export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES))
+# updater.ini padrão (o mesmo do sd-overlay) dentro do .nro: updater_ini_bin.h
+export UPDATER_INI	:=	$(CURDIR)/../../sd-overlay/switch/rh-launcher/updater.ini
+export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES)) updater_ini.bin.o
 export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
 export OFILES 	:=	$(OFILES_BIN) $(OFILES_SRC)
-export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES)))
+export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES))) updater_ini_bin.h
 
 export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
@@ -220,6 +223,9 @@ $(OFILES_SRC)	: $(HFILES_BIN)
 #---------------------------------------------------------------------------------
 	@echo $(notdir $<)
 	@$(bin2o)
+
+updater_ini.bin	:	$(UPDATER_INI)
+	@cp $< $@
 
 
 -include $(DEPENDS)

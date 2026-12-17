@@ -1,4 +1,4 @@
-# RH Pack v0.1 — Testes no console (RH Boot e RH Launcher)
+# RH Pack v0.1 — Testes no console (RH Boot, RH Launcher e RH Updater)
 
 Checklist na ordem em que os testes devem ser feitos. Cada item depende do anterior.
 Marque `[x]` o que passou e anote embaixo o que deu diferente (foto da tela ajuda: o botão
@@ -102,15 +102,15 @@ normal (item 2, online, sem CFW) antes.
       (cópia) e 2 de 2 (conferência). Tempo: ______ min. (E2.6-1)
 - [ ] Tela final: "Firmware copiado. Abra o RH Launcher para instalar." com as duas versões;
       a emuNAND liga sozinha em 3 s (ou na hora com "Iniciar agora").
-- [ ] No PC: `rhpack/firmware-emunand/` com arquivos `.nca` e ao menos um `.cnmt.nca`;
-      `rhpack/firmware-emunand.ini` com a versão certa; não existe `firmware-emunand.tmp`.
-      (E2.6-4)
-- [ ] Instalar com o Daybreak (o RH Launcher ainda não existe) apontando para a pasta. A
-      emuNAND sobe de versão; a NAND original continua igual.
+- [ ] No PC: `switch/rh-launcher/firmware/` com arquivos `.nca` e ao menos um `.cnmt.nca`;
+      `switch/rh-launcher/firmware.ini` com a versão certa; não existe `firmware.tmp`.
+      (E2.6-4; pasta nova desde E5-8)
+- [ ] Instalar pelo RH Launcher (parte 10, "Firmware"). A emuNAND sobe de versão; a NAND
+      original continua igual.
 - [ ] Repetir com as duas na mesma versão: "Nada a copiar". (E2.6-3)
 - [ ] (Se der) emuNAND mais nova que a NAND original: recusa de downgrade.
-- [ ] Cancelar: VOL+ e VOL- juntos no meio da cópia; não sobra `firmware-emunand.tmp`.
-- [ ] Modo automático: criar `rhpack/pedido-firmware.ini` com `[pedido]` e
+- [ ] Cancelar: VOL+ e VOL- juntos no meio da cópia; não sobra `switch/rh-launcher/firmware.tmp`.
+- [ ] Modo automático: criar `switch/rh-launcher/pedido-firmware.ini` com `[pedido]` e
       `acao=copiar-firmware`, reiniciar: sem contagem, a cópia começa sozinha, o arquivo some e
       a emuNAND liga no fim. Com conteúdo errado: aviso e o arquivo é apagado. (E2.6-6)
 - [ ] (Se tiver um Erista) repetir o primeiro item deste bloco.
@@ -171,7 +171,70 @@ o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt` pe
 - [ ] Mandar `switch/rh-launcher/log.txt` (mostra o tipo de applet, quantos apps e o que foi aberto).
 - [ ] Para voltar ao hbmenu oficial: ver o fim de `instalacao.md`.
 
+## 10. RH Updater (aba do RH Launcher)
+Precisa de internet (Wi-Fi) na emuNAND. Antes, rodar no PC `rhpack/apps/rhlauncher/testes/updater-pc.sh`
+(79 conferências com um GitHub falso; todas passaram na nuvem). Enquanto o Rholow/rhos for
+privado, RH Boot, RH Launcher e RH Transfer aparecem com "Sem release estável (ou repositório
+privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funcionam.
+
+**Ver versões**
+- [ ] R até a aba **RH Updater**: procura sozinha na 1ª vez ("Procurando ..." no rodapé). Cada
+      linha mostra a versão instalada (de `switch/rh-launcher/versoes.ini`), a nova e a pílula
+      ("Atualizar", "Em dia", "Travado", "Erro"). Com o zip recém-instalado: tudo "Em dia". (E5-1)
+- [ ] Bateria no canto de cima; firmware da emuNAND no rodapé.
+- [ ] Wi-Fi desligado + X: aviso "Sem internet" e nada quebra.
+- [ ] L/R e + não funcionam enquanto procura ou baixa; voltam no fim.
+
+**Atualizar um app pequeno**
+- [ ] No PC, editar `switch/rh-launcher/versoes.ini`: `NXThemes Installer=nxt-3.0.0` (uma versão
+      menor que a atual). Abrir a aba, X: a linha fica "Atualizar" com `nxt-3.0.0 → <atual>`.
+- [ ] A na linha: janela "Atualizando" com a barra em MB; no fim "Pronto". Sem reiniciar.
+- [ ] Abrir o NXThemes Installer pelo launcher: abre. `versoes.ini` tem a versão nova;
+      `switch/rh-launcher/tmp/` não existe mais. (E5-7)
+
+**Atualizar tudo**
+- [ ] No PC, baixar a versão de 3 itens no `versoes.ini` (ex.: `DBI=900`, `Hekate oficial=v6.5.5`,
+      `MissionControl=v0.16.0`). X, depois A em "Atualizar tudo (3)": a pergunta lista os 3 e diz
+      que reinicia no RH Boot no fim; A confirma.
+- [ ] Bateria abaixo de 30% sem carregador: janela amarela "Ligue o carregador"; ao ligar, segue
+      sozinho. B cancela. (E5-7)
+- [ ] No fim, contagem "Reiniciando no RH Boot em 5 s" (A reinicia na hora): o console reinicia
+      **no RH Boot** (Erista/V2 com payload em RAM; OLED/Lite pelo modchip). (E5-7)
+- [ ] **O payload continua o RH Boot**: a tela que aparece é a do RH Boot (não a do hekate
+      oficial); no PC, `bootloader/payloads/hekate_oficial.bin` tem a data de hoje e o
+      `payload.bin` não mudou. `bootloader/hekate_ipl.ini` e `config/MissionControl/*.ini`
+      continuam os seus. (D1, E5-7)
+- [ ] Entrar na emuNAND, abrir a aba: os 3 ficam "Em dia".
+
+**Recusas** (no PC, no fim do `switch/rh-launcher/updater.ini`)
+- [ ] Acrescentar `[Teste]`, `repositorio=shchmue/Lockpick_RCM`, `arquivo=Lockpick_RCM.bin`:
+      a linha aparece "Recusado" e A não faz nada. Apagar depois. (E5-3)
+- [ ] Apagar o `updater.ini`: ao abrir o launcher ele é criado de novo, igual ao do zip.
+
+**Firmware da emuNAND (Parte B)** — o teste completo espera sair um firmware novo
+- [ ] Ligar uma vez pela **NAND original** no RH Boot e voltar: no boot seguinte aparece
+      "Lendo a versão da NAND original" por ~1 s e a entrada padrão liga sozinha (segurar VOL-
+      fica no menu). No PC, `switch/rh-launcher/sysnand_fw.txt` tem `versao=` certa e
+      `rhboot_suporta=1`. (E5-9)
+- [ ] Na emuNAND, linha "Firmware": "emuNAND X · NAND original X" (iguais). A → "Preparar":
+      sem nada para atualizar, abre "Pronto para a NAND original" com o texto "Agora você pode
+      atualizar a NAND original pelo jeito normal da Nintendo (...)". (E5-11)
+- [ ] **Botão manual com a mesma versão**: RH Boot > Avançado > "Atualizar firmware da emuNAND"
+      > "Copiar e iniciar": recusa com "Nada a copiar" (as duas na mesma versão). (E2.6-3)
+- [ ] (Quando sair firmware novo) "Preparar" antes de atualizar a NAND original: Atmosphère e RH
+      Boot sobem, o console reinicia, a mensagem aparece. Atualizar a NAND original pela
+      Nintendo (NAND original no RH Boot). Voltar à emuNAND: linha "Firmware" com
+      "Atualizar firmware". A, A: reinicia no RH Boot, que copia sem mostrar o menu e volta para
+      a emuNAND. Abrir o launcher: abre direto em "Instalar o firmware na emuNAND" com o espaço
+      livre e a bateria. Sem carregador, pede o carregador. Instalar: barra; reinicia no fim;
+      emuNAND na versão nova com jogos e saves; `switch/rh-launcher/firmware/` apagada. (E5-10)
+- [ ] Na NAND original, a linha "Firmware" diz "só na emuNAND".
+
+**Se algo der errado**
+- [ ] Mandar `switch/rh-launcher/log.txt` (cada passo do updater fica anotado com "updater:").
+- [ ] Arquivo em uso: se sobrar `*.rhnovo`, abrir o launcher de novo troca; `pendentes.ini` some.
+
 ## Depois dos testes
-- [ ] Nada de `backup/`, `emuMMC/`, `rhpack/firmware-emunand/` ou chaves foi para o PC fora
+- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/` ou chaves foi para o PC fora
       da pasta de backup pessoal, para a nuvem ou para o repositório.
 - [ ] Anotar aqui os problemas e mandar junto com as fotos da tela.

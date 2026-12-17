@@ -22,6 +22,11 @@
    Também põe no pack rhpack/licencas/ (textos das licenças + CREDITOS.txt gerado do
    packages.json e das tags do lock) e rhpack/fonte/RH-Boot-src-v<versão>.zip (código-fonte
    do RH Boot, GPLv2), que também fica solto em build/.
+   RH Updater: antes de baixar, confere o sd-overlay/switch/rh-launcher/updater.ini contra o
+   packages.json e o RH_FW_PKG1_MAX do RH Boot contra as tabelas de package1; grava
+   switch/rh-launcher/versoes.ini no pack e, depois do zip, build/release/ (RH-Boot.zip,
+   RH-Launcher.nro, rh-transfer.nro, hoc.kip, rh-aprovados.ini) para publicar na release
+   v<versão> do Rholow/rhos.
 5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
    por cima, tudo de meus-arquivos como está. meus-arquivos nunca vai para o zip.
 
@@ -72,6 +77,15 @@ APPS_NRO = [
      "switch/rh-transfer/rh-transfer.nro", "switch/rh-transfer/rh-transfer.nro"),
 ]
 AVISO_APPS = BUILD / "AVISO-APPS-NRO-NAO-COMPILARAM.txt"
+# RH Updater (aba do RH Launcher): lista de componentes, versões instaladas e a release do RH.
+UPDATER_INI = RAIZ / "sd-overlay" / "switch" / "rh-launcher" / "updater.ini"
+VERSOES_NO_SD = "switch/rh-launcher/versoes.ini"
+RELEASE = BUILD / "release"               # arquivos para publicar na release do Rholow/rhos
+APROVADOS = "rh-aprovados.ini"
+RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer"}
+RH_FW_H = RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "frontend" / "rhboot_fw.h"
+PKG1_C = [RAIZ / "apps" / "rhboot" / "bootloader" / "hos" / "pkg1.c",
+          RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "hos" / "pkg1.c"]
 VERSAO = RAIZ / "version.json"            # lido pelo RH Boot em sdmc:/rhpack/version.json
 VERSAO_NO_SD = "rhpack/version.json"
 LEIA_ME_BUILD = "LEIA-ME.txt"
@@ -477,8 +491,10 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
         linhas += ["Apps .nro do RH Pack: " + ", ".join(apps_nro),
                    "  Código em rhpack/apps/ do repositório do RH Pack. Feitos com a libnx e as",
                    "  bibliotecas do devkitPro (SDL2, SDL2_ttf, SDL2_image, FreeType, HarfBuzz, libpng,",
-                   "  zlib, bzip2, libjpeg-turbo, libwebp, Mesa, libdrm_nouveau): textos em",
-                   "  Bibliotecas-apps-nro.txt. O RH Launcher substitui o hbmenu.nro do Atmosphère.", ""]
+                   "  zlib, bzip2, libjpeg-turbo, libwebp, Mesa, libdrm_nouveau; no RH Launcher também",
+                   "  libcurl, jansson e minizip): textos em Bibliotecas-apps-nro.txt.",
+                   "  O RH Launcher substitui o hbmenu.nro do Atmosphère. A aba RH Updater usa o cliente",
+                   "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.", ""]
     faltando = []
     for item in cfg["itens"]:
         if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
@@ -496,6 +512,141 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
         raise ErroBuild("sem \"licenca\" no packages.json: " + ", ".join(faltando))
     (destino / "CREDITOS.txt").write_text("\n".join(linhas), encoding="utf-8")
     log(f"  {len(list(destino.iterdir()))} arquivos")
+
+
+# ---------------------------------------------------------------- RH Updater
+
+def ler_updater_ini():
+    """updater.ini -> (geral, [(nome, chaves)]). Mesmo formato que o RH Launcher lê."""
+    geral, itens, atual = {}, [], None
+    for linha in UPDATER_INI.read_text(encoding="utf-8-sig").splitlines():
+        linha = linha.strip()
+        if not linha or linha[0] in "#;":
+            continue
+        if linha.startswith("[") and linha.endswith("]"):
+            nome = linha[1:-1].strip()
+            atual = geral if nome == "geral" else {}
+            if nome != "geral":
+                itens.append((nome, atual))
+            continue
+        if "=" in linha and atual is not None:
+            k, v = linha.split("=", 1)
+            atual[k.strip()] = v.strip()
+    return geral, itens
+
+
+def conferir_updater_ini(cfg):
+    """Confere o updater.ini contra o packages.json (mesmos repositórios e arquivos) e a lista
+    'nunca no zip'. Devolve os itens."""
+    log(f"\n== Conferindo {UPDATER_INI.relative_to(RAIZ).as_posix()} (RH Updater)")
+    geral, itens = ler_updater_ini()
+    por_nome = {i["nome"]: i for i in cfg["itens"]}
+    erros = []
+    for nome, c in itens:
+        if not c.get("repositorio") or not c.get("arquivo"):
+            erros.append(f"[{nome}] sem repositorio= ou arquivo=")
+            continue
+        nomes = [nome, c["repositorio"]] + c["arquivo"].split(";") + [
+            r.split(">")[-1] for r in c.get("renomear", "").split(";") if ">" in r]
+        if c.get("extra_rh"):
+            nomes.append(c["extra_rh"].split(">")[-1])
+        for categoria, achado in proibidos([n.strip().lstrip("/") for n in nomes if n.strip()]):
+            erros.append(f"[{nome}] aponta para {categoria}: {achado}")
+        pacote = c.get("pacote", nome)
+        if pacote in RH_COMPONENTES:
+            if c["repositorio"] != "Rholow/rhos" or c.get("rh") != "1":
+                erros.append(f"[{nome}] componente do RH deve ser repositorio=Rholow/rhos e rh=1")
+            continue
+        if c.get("rh") == "1":
+            erros.append(f"[{nome}] rh=1 só nos componentes do RH")
+        item = por_nome.get(pacote)
+        if not item:
+            erros.append(f"[{nome}] pacote={pacote} não existe no packages.json")
+            continue
+        if item["repositorio"] != c["repositorio"]:
+            erros.append(f"[{nome}] repositório {c['repositorio']} != {item['repositorio']} do packages.json")
+        if sorted(lista(item["arquivo"])) != sorted(a.strip() for a in c["arquivo"].split(";")):
+            erros.append(f"[{nome}] arquivo={c['arquivo']} != {item['arquivo']} do packages.json")
+        if c.get("versao") == "aprovada" and item.get("versao", "latest") == "latest":
+            erros.append(f"[{nome}] versao=aprovada precisa de versão fixa no packages.json")
+    if not geral.get("aprovados", "").startswith("Rholow/rhos:"):
+        erros.append("[geral] aprovados= deve apontar para Rholow/rhos")
+    if erros:
+        for e in erros:
+            log(f"  ERRO {e}")
+        raise ErroBuild("updater.ini não bate com o packages.json")
+    log(f"  {len(itens)} componentes conferidos")
+    return itens
+
+
+def conferir_pkg1():
+    """O RH_FW_PKG1_MAX do RH Boot (último firmware que ele conhece) tem que ser a última
+    entrada das duas tabelas de package1 (bootloader e Nyx). Devolve o valor."""
+    m = re.search(r'#define\s+RH_FW_PKG1_MAX\s+"(\d{8})"', RH_FW_H.read_text(encoding="utf-8"))
+    if not m:
+        raise ErroBuild(f"RH_FW_PKG1_MAX não achado em {RH_FW_H.name}")
+    for arq in PKG1_C:
+        datas = re.findall(r'\{\s*"(\d{8})"', arq.read_text(encoding="utf-8"))
+        if not datas or datas[-1] != m.group(1):
+            raise ErroBuild(f"RH_FW_PKG1_MAX={m.group(1)} mas a última entrada de "
+                            f"{arq.relative_to(RAIZ).as_posix()} é {datas[-1] if datas else '?'}")
+    log(f"\n== RH Boot conhece o package1 até {m.group(1)} (RH_FW_PKG1_MAX confere)")
+    return m.group(1)
+
+
+def tag_rh(pack):
+    return f"v{pack['versao']}"
+
+
+def gravar_versoes(itens, lock, pack, rh_incluidos):
+    """switch/rh-launcher/versoes.ini: o que este zip instala (o RH Updater compara com o GitHub)."""
+    tags = {e["nome"]: e.get("tag") for e in lock["itens"] if e.get("tag")}
+    linhas = ["; Versões instaladas pelo RH Pack (o RH Updater atualiza este arquivo).", "[versoes]"]
+    for nome, c in itens:
+        pacote = c.get("pacote", nome)
+        tag = tag_rh(pack) if pacote in rh_incluidos else tags.get(pacote)
+        if tag:
+            linhas.append(f"{nome}={tag}")
+    linhas += ["", "[estado]", "preparado=0", ""]
+    destino = PACK / VERSOES_NO_SD
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text("\n".join(linhas), encoding="utf-8")
+    log(f"\n== {VERSOES_NO_SD} ({sum('=' in l for l in linhas) - 1} componentes)")
+
+
+def gerar_release(itens, lock, pack, rhboot_ok, apps_nro, pkg1_max):
+    """build/release/: os arquivos que a release do Rholow/rhos precisa ter para o RH Updater."""
+    RELEASE.mkdir(parents=True, exist_ok=True)
+    log(f"\n== {RELEASE.relative_to(RAIZ.parent)} (publicar na release {tag_rh(pack)} do Rholow/rhos)")
+    feitos = []
+    if rhboot_ok:
+        with zipfile.ZipFile(RELEASE / "RH-Boot.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for origem, destinos in RHBOOT_DESTINOS.items():
+                for d in destinos:
+                    z.write(RHBOOT_SAIDA / origem, d)
+        feitos.append("RH-Boot.zip")
+    if "RH Launcher" in apps_nro:
+        shutil.copy2(BUILD / "hbmenu.nro", RELEASE / "RH-Launcher.nro")
+        feitos.append("RH-Launcher.nro")
+    if "RH Transfer" in apps_nro:
+        shutil.copy2(BUILD / "switch" / "rh-transfer" / "rh-transfer.nro", RELEASE / "rh-transfer.nro")
+        feitos.append("rh-transfer.nro")
+    shutil.copy2(PACK / "atmosphere" / "kips" / "hoc.kip", RELEASE / "hoc.kip")
+    feitos.append("hoc.kip")
+    tags = {e["nome"]: e.get("tag") for e in lock["itens"] if e.get("tag")}
+    linhas = ["; Versões aprovadas pelo RH Pack (lidas pelo RH Updater da última release do Rholow/rhos).",
+              "; O Horizon OC é recompilado para cada Atmosphère: os dois só sobem juntos.", "[aprovados]"]
+    for nome, c in itens:
+        if c.get("versao") == "aprovada":
+            linhas.append(f"{nome}={tags[c.get('pacote', nome)]}")
+    linhas += ["", "[rh_boot]", f"pkg1_max={pkg1_max}", ""]
+    (RELEASE / APROVADOS).write_text("\n".join(linhas), encoding="utf-8")
+    feitos.append(APROVADOS)
+    ruins = proibidos(feitos)
+    if ruins:
+        raise ErroBuild(f"arquivo proibido na release: {ruins}")
+    for f in feitos:
+        log(f"  {f}  {(RELEASE / f).stat().st_size} bytes")
 
 
 # ---------------------------------------------------------------- zip
@@ -563,6 +714,8 @@ def main() -> int:
     limpar_build()
     PACK.mkdir(parents=True)
     log(f"RH Pack v{pack['versao']} - build em {BUILD}")
+    componentes = conferir_updater_ini(cfg)
+    pkg1_max = conferir_pkg1()
 
     lock = {"gerado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "pack": pack["versao"], "itens": []}
@@ -602,6 +755,7 @@ def main() -> int:
                         "Precisa do devkitPro (veja acima)."])
     gravar_hoc_kip()
     copiar_overlay()
+    gravar_versoes(componentes, lock, pack, set(apps_nro) | ({"RH Boot"} if rhboot_ok else set()))
     copiar_versao(pack)
     copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
@@ -609,6 +763,7 @@ def main() -> int:
     log(f"\nSHA-256 gravados em {LOCK.name}")
 
     gerar_zip(pack["zip"], pack.get("pastas_vazias", []))
+    gerar_release(componentes, lock, pack, rhboot_ok, apps_nro, pkg1_max)
 
     if MEUS_ARQUIVOS.is_dir():
         microsd = BUILD / "microsd"

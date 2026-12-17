@@ -1,4 +1,4 @@
-# Instalação — RH Launcher e app fixo (RH Pack v0.1)
+# Instalação — RH Launcher, RH Updater e app fixo (RH Pack v0.1)
 
 A instalação do pack (backup, FAT32, cópia do zip) está no `LEIA-ME.txt` da raiz do zip e o RH Boot
 em `como-instalar.md`. Este arquivo explica o **RH Launcher** (o menu de homebrew do pack) e como
@@ -12,15 +12,74 @@ escolher o **app fixo**, o jogo ou demo que abre o RH Launcher com a memória ch
 | `switch/rh-launcher/rhlauncher.ini` | favoritos e últimos 10 abertos (o app cria e grava) |
 | `switch/rh-launcher/pesados.txt` | apps que precisam de memória cheia, um `.nro` por linha |
 | `switch/rh-launcher/log.txt` | registro curto (para mandar junto quando algo der errado) |
+| `switch/rh-launcher/updater.ini` | RH Updater: componentes e repositórios oficiais no GitHub |
+| `switch/rh-launcher/versoes.ini` | RH Updater: versão instalada de cada componente (o app grava) |
+| `switch/rh-launcher/sysnand_fw.txt` | firmware da NAND original, gravado pelo RH Boot |
+| `switch/rh-launcher/tmp/`, `firmware/` | só durante uma atualização; apagados no fim (nunca no zip) |
 | `atmosphere/config/override_config.ini` | por onde o Atmosphère abre o RH Launcher |
 
 O RH Launcher lista os `.nro` de `switch/` e de uma pasta abaixo (`switch/<pasta>/<app>.nro`).
 **NXThemes Installer** e **RH Transfer** ficam sempre fixos no topo (alfinete); depois vêm os
 favoritos (estrela). Controles: **A** abre, **Y** marca/desmarca favorito, **L/R** trocam a aba
-(Todos / Favoritos / Recentes), **+** sai.
+(Todos / Favoritos / Recentes / RH Updater), **+** sai.
 
 Ao atualizar o pack, o `pesados.txt` do zip substitui o seu. Se você editou o seu, guarde uma cópia
 antes e junte as linhas depois. O `rhlauncher.ini` não vem no zip: os favoritos ficam.
+
+## RH Updater (aba do RH Launcher)
+
+Aperte **R** até a aba **RH Updater**. Na primeira vez ela procura sozinha; **X** procura de novo.
+
+- Cada componente mostra a versão instalada, a nova e o botão **Atualizar** (A na linha).
+  **Atualizar tudo** (primeira linha) sobe todos os que têm versão nova.
+- Antes de baixar: internet, espaço livre e bateria. Abaixo de 30% sem carregador aparece
+  "Ligue o carregador" e segue sozinho quando você liga.
+- Baixa em `switch/rh-launcher/tmp/`, confere o SHA-256 que o GitHub informa, extrai e copia por
+  cima. Arquivo em uso fica como `<arquivo>.rhnovo` e é trocado na próxima vez que o launcher abre.
+  Quando precisa (Atmosphère, Horizon OC, RH Boot, sysmodules), reinicia no **RH Boot** no fim.
+- **Nunca** troca o `payload.bin` pelo hekate oficial: o hekate oficial só atualiza
+  `bootloader/payloads/hekate_oficial.bin`. Arquivos do RH Boot só vêm da release do RH e
+  precisam da marca do RH Boot.
+- **Atmosphère e Horizon OC** sobem juntos e só para a versão aprovada na última release do RH
+  Pack (`rh-aprovados.ini`): o Horizon OC é recompilado para cada Atmosphère. Antes, o RH Updater
+  lê o firmware do console e as notas da release do Atmosphère; se não der para confirmar que o
+  firmware é suportado, a linha fica amarela ("Confira") e só atualiza se você escolher
+  "Atualizar mesmo assim".
+- Ao trocar o `hoc.kip` (Horizon OC), o undervolt volta para "Padrão"; escolha de novo no RH Boot.
+- Configurações que já existem (`hekate_ipl.ini`, `config/*.ini`, `atmosphere/config/*`, os `.ini`
+  do RH Launcher) não são trocadas.
+- Nunca baixa chaves, firmware, sigpatches, jogos nem `.nsp`; uma linha do `updater.ini` que aponte
+  para isso aparece **Recusado**.
+
+### Firmware da emuNAND sem refazer a emuNAND
+O firmware só sai da NAND original do próprio console (nunca é baixado). Passo a passo no
+`LEIA-ME.txt` (item 10). Em resumo: **Preparar** (Atmosphère e RH Boot para o firmware novo) →
+atualizar a NAND original pela Nintendo → na emuNAND, **Atualizar firmware** (o RH Boot copia para
+`switch/rh-launcher/firmware/` e volta) → **Instalar** no RH Launcher, com o carregador ligado.
+
+### Publicar uma versão do RH Pack (para quem mantém o pack)
+O RH Updater procura RH Boot, RH Launcher, RH Transfer, o `hoc.kip` com os ajustes do RH e o
+`rh-aprovados.ini` na **última release estável** do repositório `Rholow/rhos`.
+
+1. Rode `python3 rhpack/build.py` (no PC ou na nuvem). Ele confere o `updater.ini` contra o
+   `packages.json` e grava em `rhpack/build/release/`: `RH-Boot.zip`, `RH-Launcher.nro`,
+   `rh-transfer.nro`, `hoc.kip` e `rh-aprovados.ini`.
+2. No GitHub, crie uma release com a tag `v<versão do pack>` (a de `rhpack/version.json`, ex.:
+   `v0.1`), **sem** marcar pre-release, e anexe os 5 arquivos (o `RH-Pack-v*.zip` também pode ir).
+3. Para aprovar um Atmosphère novo: mude a versão do Atmosphère e do Horizon OC no
+   `packages.json` (os dois juntos), rode o build e publique. Quem estiver na versão antiga vê
+   "Atualizar" nos dois.
+
+**Repositório privado:** enquanto o `Rholow/rhos` for privado, o console não consegue ler as
+releases (o GitHub responde "não encontrado" sem login). Nesse caso RH Boot, RH Launcher e RH
+Transfer aparecem com erro e Atmosphère/Horizon OC ficam **Travado**; os outros componentes
+funcionam. Para liberar, publique as releases num repositório público e troque `Rholow/rhos` no
+`updater.ini` (seções do RH e `aprovados=` em `[geral]`).
+
+### Mudar a lista de componentes
+`switch/rh-launcher/updater.ini` (comentado no próprio arquivo). Cada seção é um componente com
+`repositorio=dono/nome` (sempre a página original no GitHub) e `arquivo=` (nome do arquivo da
+release, com `*`). Se o arquivo sumir, o launcher cria de novo com a cópia que vem dentro dele.
 
 ## Dois jeitos de abrir
 

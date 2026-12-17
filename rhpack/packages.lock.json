@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-17T00:16:03Z",
+  "gerado_em": "2026-12-17T00:57:04Z",
   "pack": "0.1",
   "itens": [
     {
@@ -155,13 +155,13 @@
       "arquivos": [
         {
           "nome": "payload.bin",
-          "sha256": "55edc9ae4ac813a6f2f61e0873338576da6ed234f39a48a07ec86fb2f8d02728",
-          "bytes": 111652
+          "sha256": "1a250a7d215854d57446988e8be682dd2256ad25abf8294544fee7a506ab5f13",
+          "bytes": 111832
         },
         {
           "nome": "nyx.bin",
-          "sha256": "f72e7a3bb7b6c148da49e7769f272bab188c0171dd50e4b88a54dff5e872fd66",
-          "bytes": 541957
+          "sha256": "965224cfe82aa3db5fe5ca829ce0853107cea72c64eb5bf02cb91942fd1a0438",
+          "bytes": 545269
         },
         {
           "nome": "libsys_lp0.bso",
@@ -181,8 +181,8 @@
       "arquivos": [
         {
           "nome": "hbmenu.nro",
-          "sha256": "893fb58b828d7267a2aa929560e6307c06a0093e7ca23b607bcbe40903951137",
-          "bytes": 9045367
+          "sha256": "dcc55cd290ad170821958f6d98a1d1a68d6c495a4e9befc18efa253cfde5717d",
+          "bytes": 10278263
         }
       ]
     },

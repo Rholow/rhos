@@ -234,7 +234,7 @@ geração do package1 (BOOT0 da NAND × `BOOT0` da emuNAND) e recusa se a da emu
 comparação da versão exata fica com o RH Launcher; espaço livre (≈ 400–700 MB); o firmware tem
 de ser suportado pelo Atmosphère/Horizon OC do pack; nada é escrito na NAND original (só leitura
 com proteção de escrita do FatFS); manter `autonogc=1`. Nome da pasta de destino no microSD:
-`sdmc:/rhpack/firmware-emunand/` (ver D5).
+`sdmc:/rhpack/firmware-emunand/` (ver D5; **mudou para `sdmc:/switch/rh-launcher/firmware/` em E5-8**).
 
 ---
 
@@ -310,6 +310,8 @@ aviso). O sysmodule também aplica os mesmos níveis em tempo real (`board_freq.
   (no hekate/FatFS: `rhpack/firmware-emunand/` na raiz do microSD). O RH Launcher (prompt 5)
   lê dessa pasta.
 - Essa pasta nunca entra no repositório, na nuvem nem no zip.
+- **Mudou no prompt 5 (E5-8):** a pasta agora é `sdmc:/switch/rh-launcher/firmware/`, como o
+  prompt 5 pede; `firmware.ini` e `pedido-firmware.ini` foram para `switch/rh-launcher/` também.
 
 ---
 
@@ -766,6 +768,9 @@ sem kip. Nada disso mudou.
 O RH Boot **só copia** o firmware da NAND original para o microSD; quem instala na emuNAND é o
 RH Launcher (estilo Daybreak). Nada de firmware é baixado, nem fica no repositório ou no zip: a
 cópia sai do próprio console e vai para `sdmc:/rhpack/firmware-emunand/`.
+**Desde o prompt 5 (E5-8) os caminhos desta etapa são outros:** `rhpack/firmware-emunand*` →
+`switch/rh-launcher/firmware*` (`firmware.tmp/`, `firmware.ini`) e `rhpack/pedido-firmware.ini`
+→ `switch/rh-launcher/pedido-firmware.ini`. O texto abaixo ficou como foi escrito.
 
 ### E2.6-1 — Fluxo (`rhboot_fw.c` `rh_fw_copiar()`)
 1. Lê o `emummc.ini`: precisa de emuNAND **em arquivos** (`emummc/…/eMMC/00`); emuNAND em
@@ -1547,11 +1552,174 @@ Drive (só leitura; nenhum material de menu de homebrew encontrado lá, nada mud
 
 ---
 
+## RH Updater — Etapa 5 (prompt 5): atualizar componentes e firmware da emuNAND (17/12/2026)
+
+Plano em `docs/plano-rhupdater.md`. A pasta "RhOS" do Drive não foi consultada nesta etapa: o
+RhOS antigo não tinha atualizador, e as fontes (Daybreak, API do GitHub) vêm das páginas
+originais.
+
+### E5-1 — Aba "RH Updater" dentro do RH Launcher
+- 4ª aba do L/R (Todos / Favoritos / Recentes / **RH Updater**), mesmo visual. Linhas: "Atualizar
+  tudo (N)", "Firmware" e uma por componente (instalada → nova, pílula com o estado). Controles:
+  A atualiza, X procura de novo, L/R aba, + sai. Na 1ª entrada procura sozinha.
+- O trabalho (rede, zip, microSD, firmware) roda numa thread; a tela só lê uma cópia do estado.
+  Enquanto trabalha ou com janela aberta, L/R e + não valem, e a tela não apaga
+  (`appletSetMediaPlaybackState`).
+- Ao abrir com um firmware copiado esperando, o launcher abre direto nesta aba, na janela de
+  instalação (E5-10). `APP_VERSION` do launcher: 0.2.0.
+
+### E5-2 — Bibliotecas
+- libcurl 7.69.1 (`switch-curl`, TLS pelo serviço ssl do console), jansson 2.11 e minizip 1.3.1,
+  todas dos portlibs do devkitPro. Textos das licenças (das páginas originais, nas tags dessas
+  versões) em `licencas/Bibliotecas-apps-nro.txt`; tabela em `apps/rhlauncher/TERCEIROS.md`.
+- Pedidos com User-Agent genérico (`RH-Launcher-Updater`) e sem login: nada do usuário vai junto.
+  Sem token, a API do GitHub aceita 60 pedidos por hora por IP; uma procura usa ~14.
+
+### E5-3 — `updater.ini` e `versoes.ini`
+- `sdmc:/switch/rh-launcher/updater.ini` vem no zip (`sd-overlay`) e a mesma cópia vai dentro do
+  `.nro` (bin2o); se o arquivo sumir, o launcher cria de novo. Chaves: `repositorio`, `arquivo`,
+  `destino`, `somente`, `excluir`, `renomear`, `versao` (`ultima`/`aprovada`), `grupo`,
+  `reiniciar`, `firmware`, `rh`, `launcher`, `extra_rh`, `pacote` (nome no `packages.json`, só
+  para o build). `[geral]`: `preservar=` e `aprovados=`.
+- Componentes: Atmosphère, Horizon OC, RH Boot, Hekate oficial, RH Launcher, RH Transfer, DBI,
+  MissionControl, Ultrahand, sys-ftpd-light, NXThemes Installer — repositórios os mesmos do
+  `packages.json`; RH Boot/Launcher/Transfer no `Rholow/rhos`. **Padrão escolhido:** o
+  nx-ovlloader não tem linha própria (o `sdout.zip` do Ultrahand já traz) e o `dbi.config` não é
+  atualizado (é configuração do usuário).
+- O `build.py` confere o `updater.ini` contra o `packages.json` (repositório e arquivos iguais) e
+  contra a lista "nunca" antes de baixar qualquer coisa; erro para o build.
+- `versoes.ini` (`[versoes] Nome=tag`, `[estado] preparado=0/1`): o `build.py` grava com as tags
+  do lock (RH: `v<versão do pack>`); o app atualiza a cada instalação.
+- Recusa: item cujo nome, repositório, arquivo ou destino aponte para chaves, firmware,
+  sigpatches/sys-patch, Lockpick, jogos/`.nsp` (a mesma lista do `build.py`, em `regras.c`) fica
+  "Recusado" e nunca é baixado. Um zip que traga um arquivo desses é abortado sem gravar nada
+  (só `*.md` de documentação é pulado, porque `*.md` está na lista como ROM de Mega Drive).
+  Exceções iguais às do build: `atmosphere/hbl.nsp` e `atmosphere/contents/*/exefs.nsp`.
+
+### E5-4 — Atmosphère e Horizon OC: versão aprovada pelo RH
+- O `dist.zip` do Horizon OC traz o `exosphere.bin` e o `hoc.kip` recompilados para **um**
+  Atmosphère (2.6.2 → 1.12.3). Subir só o Atmosphère pela "última release" quebraria o boot da
+  emuNAND. **Padrão escolhido:** os dois têm `versao=aprovada` e `grupo=base`: sobem juntos e só
+  para a versão escrita no `rh-aprovados.ini` da última release do `Rholow/rhos` (o `build.py`
+  gera com as versões fixas do `packages.json`). Sem essa lista os dois ficam "Travado".
+- O `hoc.kip` do `dist.zip` é excluído; vem o `hoc.kip` da release do RH (`extra_rh=`, com os
+  valores do `patch_hoc_kip.py`). Ao trocar, o undervolt volta ao "Padrão".
+- Se um do grupo não pode (erro, travado, aviso de firmware), o outro também não vai.
+
+### E5-5 — Componentes do RH e a release do `Rholow/rhos`
+- O `build.py` grava em `build/release/`: `RH-Boot.zip` (payload.bin, bootloader/update.bin,
+  atmosphere/reboot_payload.bin, bootloader/sys/nyx.bin e os `.bso`), `RH-Launcher.nro`
+  (→ `hbmenu.nro`), `rh-transfer.nro`, `hoc.kip` e `rh-aprovados.ini` (com o `pkg1_max` do RH
+  Boot). Publicar = criar a release `v<versão>` (não pre-release) com esses arquivos
+  (`instalacao.md`).
+- **Em aberto:** o `Rholow/rhos` é privado; sem login o GitHub responde 404 e o console mostra
+  "Sem release estável (ou repositório privado)" no RH Boot/Launcher/Transfer e "Travado" no
+  Atmosphère/Horizon OC. O app não leva token (seria segredo no `.nro`). Para funcionar, as
+  releases precisam ficar num repositório público (trocar `Rholow/rhos` no `updater.ini`).
+
+### E5-6 — Firmware suportado pelo Atmosphère
+- O firmware vem do `setsysGetFirmwareVersion`. As notas das releases do Atmosphère dizem
+  "Basic support was added for X" / "Support was added for X"; o RH Updater lê até 30 releases e
+  usa o **maior** X citado nas releases publicadas até a versão alvo (o texto antigo se repete
+  nas notas novas). Se o firmware do console for maior (ou não der para ler), a linha fica
+  amarela ("Confira"): "Atualizar tudo" pula o grupo, e A na linha pergunta "Atualizar mesmo
+  assim" com **Voltar** marcado.
+
+### E5-7 — Instalação
+- Antes: internet (nifm), espaço (arquivos × 3 + 64 MB, e de novo o total descompactado) e
+  bateria: abaixo de 30% sem carregador, janela "Ligue o carregador" que segue sozinha (B cancela).
+- Baixa em `switch/rh-launcher/tmp/<n>/`, confere o SHA-256 do campo `digest` da API (quando
+  existe), extrai em `tmp/` (CRC do zip conferido) e só então move cada arquivo por cima.
+  `tmp/` é apagado no fim, com erro ou sem.
+- **Protegidos:** `payload.bin`, `bootloader/update.bin`, `atmosphere/reboot_payload.bin`,
+  `bootloader/sys/nyx.bin`, `bootloader/sys/*.bso`, `hbmenu.nro` e `atmosphere/kips/hoc.kip` só
+  podem vir de item `rh=1` (ou do `extra_rh`); de outro item são pulados. Os três payloads
+  precisam da marca `RHBT` (0x118, D1), senão nada do item é instalado. O hekate oficial só grava
+  `bootloader/payloads/hekate_oficial.bin` (`somente=` + `renomear=`), e um `updater.ini` que tente
+  renomear algo de outro item para um protegido é recusado.
+- **Preservados:** arquivos que já existem e casam com `preservar=` (`hekate_ipl.ini`,
+  `bootloader/ini/*`, `atmosphere/config/*`, `config/*.ini`, `exosphere.ini`, os `.ini`/`.txt` do
+  launcher, `dbi.config`) não são trocados.
+- **Arquivo em uso:** se trocar falha, grava `<arquivo>.rhnovo` e anota em `pendentes.ini`; o
+  launcher troca ao abrir de novo (depois do reinício). Reinicia no RH Boot no fim quando algum
+  item tem `reiniciar=1` ou sobrou pendente: lê o `payload.bin`, exige `RHBT`, manda para o
+  `bpc:ams` (SetRebootPayload, 65001; a libnx não tem esse comando, foi escrito à mão) e reinicia
+  (`appletRequestToReboot`, reserva `spsmShutdown(true)`). No Mariko o Atmosphère ignora o
+  payload e o modchip carrega o `payload.bin` (que é o RH Boot) — mesmo resultado.
+- Só o RH Launcher atualizado (sem reiniciar): `envSetNextLoad("sdmc:/hbmenu.nro")` e sai; o
+  hbloader abre a versão nova.
+
+### E5-8 — Caminhos do firmware (muda a D5)
+- Como o prompt 5 pede: `sdmc:/switch/rh-launcher/firmware/` (antes `rhpack/firmware-emunand/`),
+  `firmware.tmp/`, `firmware.ini`, `pedido-firmware.ini`, `sysnand_fw.txt` e
+  `ler-sysnand.flag`, todos em `switch/rh-launcher/`. Mudados no RH Boot (`rhboot_fw.h`,
+  `gui_rhboot.c`, `bootloader/main.c`) e nos textos.
+
+### E5-9 — Versão da NAND original "a cada boot"
+- O bootloader não tem as chaves do BIS nem espaço (≈ 3,5 KB livres no payload) para ler a
+  SYSTEM. **Padrão escolhido:** quando o RH Boot liga a **NAND original**, o bootloader grava
+  `switch/rh-launcher/ler-sysnand.flag` (gancho `// RH Boot (5)` antes dos 3 `hos_launch`). No
+  boot seguinte, com o sinal (ou sem o `sysnand_fw.txt`), o autoboot é cancelado, o Nyx lê a
+  versão (package1 + versão da SYSTEM, só leitura, chaves só na RAM e apagadas no fim; ~1 s),
+  grava `sysnand_fw.txt` e liga a entrada padrão (segurar VOL- fica no menu). A cópia do
+  firmware também grava o arquivo. Assim o arquivo está sempre certo: a NAND original só muda
+  de versão quando é ligada.
+- `sysnand_fw.txt`: `[nand_original]` `versao=`, `versao_num=`, `pkg1=`, `rhboot_suporta=`
+  (o package1 está na tabela do RH Boot), `rhboot_pkg1_max=`, `erro=`.
+- `RH_FW_PKG1_MAX` (`rhboot_fw.h`) = última entrada das tabelas de package1 do bootloader e do
+  Nyx; o `build.py` confere e grava em `rh-aprovados.ini` (`[rh_boot] pkg1_max=`), para o RH
+  Updater saber se já existe RH Boot para um firmware novo.
+
+### E5-10 — Instalação do firmware na emuNAND (lógica do Daybreak)
+- `source/amssu.c` é o cliente do `ams:su` do Daybreak (`troposphere/daybreak`, Atmosphère,
+  **GPLv2**), adaptado e com crédito no cabeçalho. Por isso o `hbmenu.nro` do RH Launcher é
+  distribuído nos termos da GPLv2 (código no repositório; anotado no `CREDITOS.txt`,
+  `TERCEIROS.md` e `Bibliotecas-apps-nro.txt`).
+- Passos como o Daybreak com "Preserve settings": GetUpdateInformation (confere a versão da
+  pasta) → ValidateUpdate → SetupUpdate (1 MiB de memória de transferência, exFAT se a pasta
+  tiver) → RequestPrepareUpdate com progresso → ApplyPreparedUpdate → reinício no RH Boot →
+  apaga `firmware/`. Nada de reset de fábrica.
+- **Padrão escolhido (exFAT):** instala com o driver exFAT quando a cópia tem. Se a cópia não
+  tem e a emuNAND **hoje** tem o driver (título 010000000000081B na NAND do sistema, lido pelo
+  ncm), recusa: o microSD exFAT pararia de abrir. Sem exFAT nos dois lados, instala sem (microSD
+  FAT32, o recomendado do pack).
+- **Só com o carregador ligado** (a janela espera o carregador). A janela mostra a versão
+  copiada, a da emuNAND, o tamanho e o espaço livre.
+- Uma cópia com versão igual ou menor que a da emuNAND é apagada ao abrir o launcher, sem
+  perguntar.
+
+### E5-11 — Estados da linha "Firmware"
+| Situação | Linha | A faz |
+|---|---|---|
+| Ligado na NAND original | "só na emuNAND" | nada |
+| Falta `sysnand_fw.txt` | "reinicie uma vez" | nada |
+| Firmware copiado mais novo que a emuNAND | **Instalar** | janela de instalação (E5-10) |
+| NAND original = emuNAND | **Preparar** | atualiza Atmosphère (+Horizon OC) e RH Boot se houver versão nova, reinicia; depois (ou se já estão em dia) mostra: "Agora você pode atualizar a NAND original pelo jeito normal da Nintendo (Configurações do sistema > Sistema > Atualização do sistema)." e grava `preparado=1` (a mensagem volta ao abrir a aba) |
+| NAND original mais nova, Atmosphère e RH Boot instalados a suportam | **Atualizar firmware** | grava `pedido-firmware.ini` e reinicia no RH Boot (E2.6-6), que copia sem mostrar o menu e volta para a emuNAND |
+| NAND original mais nova, existem versões que a suportam | **Preparar** | atualiza o que falta e reinicia |
+| NAND original mais nova e sem Atmosphère ou RH Boot para ela | **Esperar** | aviso |
+| package1 que o RH Boot instalado não conhece | **Preparar** se o `pkg1_max` da release cobre, senão **Esperar** | |
+| emuNAND mais nova | nada a fazer | |
+- O botão manual pedido no prompt já existia (RH Boot > Avançado > "Atualizar firmware da
+  emuNAND", E2.6); só o caminho mudou.
+
+### E5-12 — Testes no PC e o que só o console mostra
+- `apps/rhlauncher/testes/updater-pc.sh`: compila a lógica com `-DRHL_TESTE_PC` e roda 12
+  cenários (79 conferências) contra um GitHub falso local (`servidor-falso.py`) e um microSD
+  falso: ver versões, atualizar um app, atualizar tudo, recusas, RH Boot sem RHBT, arquivo em
+  uso, SHA-256 errado, bateria baixa, firmware não confirmado, release do RH privada, estados
+  do firmware, instalação do firmware copiado. **Todas passaram.** `tela-pc.sh` desenha 8 telas
+  do updater; `logica-pc.sh` continua 34/34.
+- `.nro` compilado na nuvem com o devkitPro (só avisos de truncamento de texto); RH Boot
+  compilado (payload 111.832 B). Build completo do pack: zip conferido, `build/release/` gerado.
+- Só o console mostra: TLS/curl de verdade, `nifm`, bateria, `ams:su`, reinício pelo `bpc:ams`
+  (Erista) e pelo modchip (Mariko), leitura da SYSTEM da NAND original e o tempo da instalação.
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
-- Instalação do firmware copiado: RH Launcher (lendo `rhpack/firmware-emunand.ini`, E2.6-4).
-  Pedido automático de cópia: RH Updater (E2.6-6).
+- ~~Instalação do firmware copiado: RH Launcher (lendo `rhpack/firmware-emunand.ini`, E2.6-4).
+  Pedido automático de cópia: RH Updater (E2.6-6).~~ Feito na etapa 5 (E5-10, E5-11).
 - E2.4-5: um `nyx.bin` do hekate oficial da **mesma** versão ainda é carregado (sem a tela do
   RH Boot). Exigiria uma marca própria no `nyx.bin`; anotado, sem mudança.
 - Tempo real das cópias (emuNAND e firmware), exFAT e Erista (TSEC) só no console.
@@ -1561,6 +1729,10 @@ Drive (só leitura; nenhum material de menu de homebrew encontrado lá, nada mud
 - ~~RH Transfer: textos das licenças das bibliotecas do `.nro` em `rhpack/licencas/` e linha no `CREDITOS.txt` ao entrar no zip (E3.2-5).~~ Feito na etapa 4 (E4-8).
 - RH Launcher: nada testado no console (seguir `docs/testes.md`, parte 9). Toque na tela fica para depois (E4-1).
 - RH Launcher: confirmar os nomes de arquivo `.nro` do OlympusPort e do RH-Emu no `pesados.txt` quando existirem (E4-5).
-- RH Launcher: instalar o firmware copiado pelo RH Boot (`rhpack/firmware-emunand.ini`, E2.6-4) continua pendente; não entrou neste prompt.
+- ~~RH Launcher: instalar o firmware copiado pelo RH Boot (`rhpack/firmware-emunand.ini`, E2.6-4) continua pendente; não entrou neste prompt.~~ Feito na etapa 5.
+- RH Updater: nada testado no console (seguir `docs/testes.md`, parte 10).
+- RH Updater: publicar as releases do RH num repositório **público** (ou deixar o `Rholow/rhos`
+  público) para RH Boot/Launcher/Transfer e a lista aprovada funcionarem no console (E5-5).
+- RH Updater: criar a primeira release `v0.1` com os arquivos de `build/release/` (E5-5).
 - Forwarder `.nsp` do RH Launcher: prompt 5b, com o ID `0552484C41000000` (E4-7).
 - RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).

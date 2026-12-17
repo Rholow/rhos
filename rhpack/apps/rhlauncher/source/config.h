@@ -18,6 +18,20 @@ const char *rhl_sd(void);
 #define RHL_LOG_ANTIGO  "/switch/rh-launcher/log.1.txt"
 #define RHL_LOG_MAX     (32 * 1024)
 
+// RH Updater (prompt 5)
+#define RHL_UPDATER_INI "/switch/rh-launcher/updater.ini"        // componentes e repositórios
+#define RHL_VERSOES     "/switch/rh-launcher/versoes.ini"        // versões instaladas
+#define RHL_TMP         "/switch/rh-launcher/tmp"                // downloads (apagada no fim)
+#define RHL_PENDENTES   "/switch/rh-launcher/pendentes.ini"      // arquivos em uso a trocar
+#define RHL_SYSNAND     "/switch/rh-launcher/sysnand_fw.txt"     // gravado pelo RH Boot
+#define RHL_FW_PASTA    "/switch/rh-launcher/firmware"           // firmware copiado pelo RH Boot
+#define RHL_FW_INI      "/switch/rh-launcher/firmware.ini"
+#define RHL_FW_PEDIDO   "/switch/rh-launcher/pedido-firmware.ini" // sinal para o RH Boot copiar
+#define RHL_PAYLOAD     "/payload.bin"                           // RH Boot (o modchip carrega este)
+#define RHL_REBOOT_PAYLOAD "/atmosphere/reboot_payload.bin"
+#define RHL_BATERIA_MIN 30      // abaixo disso, sem carregador, pede o carregador
+#define RHL_FOLGA_MB    64      // espaço livre além do que o download precisa
+
 // O próprio launcher, na raiz do microSD, nunca entra na lista.
 #define RHL_PROPRIO     "hbmenu.nro"
 

@@ -20,8 +20,11 @@
 #include <switch.h>
 #endif
 
+#include "config.h"
 #include "registro.h"
 #include "tela.h"
+#include "updater.h"
+#include "util.h"
 
 #define LARGURA 1280
 #define ALTURA  720
@@ -475,13 +478,18 @@ bool tela_grafica(void)
 
 // ------------------------------------------------------------------ desenho gráfico
 
-static const char *NOME_ABA[ABA_N] = { "Todos", "Favoritos", "Recentes" };
+static void desenhar_bateria(int xdir, int y, int pct, bool carregando);
+
+static const char *NOME_ABA[ABA_N] = { "Todos", "Favoritos", "Recentes", "RH Updater" };
 
 static void desenhar_cabecalho(const TelaInfo *t)
 {
     escrever(g_f40, "RH Launcher", 48, 26, BRANCO);
-    escrever(g_f20, "Apps do microSD", 48 + largura(g_f40, "RH Launcher") + 20, 44, CINZA);
-    if (t->modo_applet) {
+    escrever(g_f20, t->aba == ABA_UPDATER ? "Atualizações do RH Pack" : "Apps do microSD",
+             48 + largura(g_f40, "RH Launcher") + 20, 44, CINZA);
+    if (t->aba == ABA_UPDATER && t->upd) {
+        desenhar_bateria(1232, 34, t->upd->bateria, t->upd->carregando);
+    } else if (t->modo_applet) {
         // Aviso pequeno do modo Álbum (memória limitada).
         const char *txt = "Modo Álbum: memória limitada";
         int w = largura(g_f20, txt) + 54;
@@ -656,6 +664,305 @@ static void desenhar_dialogo(const TelaInfo *t)
     }
 }
 
+// ------------------------------------------------------------------ aba RH Updater
+
+// Escreve com quebra de linha (respeita "\n"). Devolve a altura usada.
+static int escrever_bloco(TTF_Font *f, const char *txt, int x, int y, int maxw, SDL_Color cor, int max_linhas)
+{
+    int alt = TTF_FontLineSkip(f), linhas = 0;
+    const char *p = txt ? txt : "";
+    char linha[600];
+    while (*p && linhas < max_linhas) {
+        size_t fim = strcspn(p, "\n");
+        // Maior pedaço até `fim` que cabe, cortando num espaço.
+        size_t n = fim, ultimo_espaco = 0;
+        size_t k = 0;
+        while (k < fim) {
+            size_t prox = k + 1;
+            while (prox < fim && ((unsigned char)p[prox] & 0xC0) == 0x80)
+                prox++;
+            snprintf(linha, sizeof linha, "%.*s", (int)prox, p);
+            if (largura(f, linha) > maxw) {
+                n = ultimo_espaco ? ultimo_espaco : k;
+                break;
+            }
+            if (p[k] == ' ')
+                ultimo_espaco = k;
+            k = prox;
+        }
+        if (n == 0)
+            n = fim ? 1 : 0;
+        bool ultima = linhas == max_linhas - 1 && (p[n] != '\0');
+        snprintf(linha, sizeof linha, "%.*s", (int)n, p);
+        if (ultima) {
+            char cort[640];
+            snprintf(cort, sizeof cort, "%s ...", linha);
+            encaixar(f, cort, maxw, linha, sizeof linha);
+        }
+        escrever(f, linha, x, y + linhas * alt, cor);
+        linhas++;
+        p += n;
+        while (*p == ' ')
+            p++;
+        if (*p == '\n')
+            p++;
+    }
+    return linhas * alt;
+}
+
+// Pílula com texto à direita (xdir). Devolve a largura.
+static int pilula(int xdir, int y, const char *txt, SDL_Color fundo, SDL_Color cor)
+{
+    int w = largura(g_f20, txt) + 28;
+    retangulo(xdir - w, y, w, 34, 17, fundo);
+    escrever_meio(g_f20, txt, xdir - w / 2, y + 4, cor);
+    return w;
+}
+
+static void upd_estado(LinEstado e, const char **txt, SDL_Color *fundo, SDL_Color *cor, SDL_Color *nota)
+{
+    *nota = CINZA;
+    switch (e) {
+    case LIN_NOVA:       *txt = "Atualizar"; *fundo = AZUL; *cor = BRANCO; *nota = AZUL_CL; break;
+    case LIN_EM_DIA:     *txt = "Em dia"; *fundo = VERDE_E; *cor = VERDE; break;
+    case LIN_INSTALADO:  *txt = "Atualizado"; *fundo = VERDE_E; *cor = VERDE; *nota = VERDE; break;
+    case LIN_AVISO_FW:   *txt = "Confira"; *fundo = AMAR_E; *cor = AMARELO; *nota = AMARELO; break;
+    case LIN_TRAVADO:    *txt = "Travado"; *fundo = ESCURO; *cor = CINZA; break;
+    case LIN_RECUSADO:   *txt = "Recusado"; *fundo = VERM_E; *cor = VERM; *nota = VERM; break;
+    case LIN_ERRO:       *txt = "Erro"; *fundo = VERM_E; *cor = VERM; *nota = VERM; break;
+    case LIN_MAIS_NOVA:  *txt = "Mais nova"; *fundo = ESCURO; *cor = CINZA; break;
+    case LIN_PROCURANDO: *txt = "Procurando"; *fundo = ESCURO; *cor = CINZA; break;
+    default:             *txt = "Procurar"; *fundo = ESCURO; *cor = CINZA; break;
+    }
+}
+
+static void upd_fw_estado(FwEstado e, const char **txt, SDL_Color *fundo, SDL_Color *cor)
+{
+    switch (e) {
+    case FWE_COPIAR:   *txt = "Atualizar firmware"; *fundo = AZUL; *cor = BRANCO; break;
+    case FWE_INSTALAR: *txt = "Instalar"; *fundo = VERDE; *cor = ESCURO; break;
+    case FWE_PREPARAR: *txt = "Preparar"; *fundo = AZUL; *cor = BRANCO; break;
+    case FWE_IGUAL:    *txt = "Preparar"; *fundo = ESCURO; *cor = AZUL_CL; break;
+    case FWE_ESPERAR:  *txt = "Esperar"; *fundo = AMAR_E; *cor = AMARELO; break;
+    case FWE_ERRO:     *txt = "Erro"; *fundo = VERM_E; *cor = VERM; break;
+    case FWE_NADA:     *txt = "Procurar"; *fundo = ESCURO; *cor = CINZA; break;
+    default:           *txt = "—"; *fundo = ESCURO; *cor = CINZA; break;
+    }
+}
+
+// Ícone pequeno de cada linha especial: seta (tudo) e chip (firmware).
+static void upd_icone(int x, int y, int tipo, SDL_Color c)
+{
+    retangulo(x, y, 64, 64, 12, tipo == 0 ? AZUL : TRILHO);
+    if (tipo == 0) {   // seta para baixo
+        retangulo(x + 28, y + 14, 8, 24, 0, BRANCO);
+        SDL_Vertex v[3] = {
+            { { (float)x + 18, (float)y + 36 }, BRANCO, { 0, 0 } },
+            { { (float)x + 46, (float)y + 36 }, BRANCO, { 0, 0 } },
+            { { (float)x + 32, (float)y + 50 }, BRANCO, { 0, 0 } },
+        };
+        SDL_RenderGeometry(g_render, NULL, v, 3, NULL, 0);
+    } else {           // chip
+        retangulo(x + 18, y + 18, 28, 28, 4, c);
+        retangulo(x + 23, y + 23, 18, 18, 2, TRILHO);
+        for (int k = 0; k < 3; k++) {
+            retangulo(x + 22 + k * 8, y + 11, 3, 7, 0, c);
+            retangulo(x + 22 + k * 8, y + 46, 3, 7, 0, c);
+            retangulo(x + 11, y + 22 + k * 8, 7, 3, 0, c);
+            retangulo(x + 46, y + 22 + k * 8, 7, 3, 0, c);
+        }
+    }
+}
+
+static void desenhar_updater(const UpdVista *v)
+{
+    const int lx = 48, ly = 152, lw = 1184, lh = 504;
+    const int alt = 80, x0 = lx + 16;
+    retangulo(lx, ly, lw, lh, 18, CARTAO);
+    char buf[600], buf2[600];
+    int total = v->n + 2;
+    for (int r = 0; r < UPD_LINHAS && v->topo + r < total; r++) {
+        int pos = v->topo + r;
+        int y = ly + 12 + r * alt;
+        bool sel = pos == v->sel;
+        if (sel)
+            moldura(x0 - 4, y - 2, lw - 32 - 12, alt - 4, 14, 3, AZUL, TRILHO);
+        int xd = lx + lw - 40;
+        const char *ptxt;
+        SDL_Color fundo, cor, nota;
+        const char *titulo, *linha2;
+        if (pos == 0) {
+            upd_icone(x0 + 10, y + 6, 0, BRANCO);
+            if (v->ocupado && !v->procurou) {
+                ptxt = "Procurando"; fundo = ESCURO; cor = CINZA;
+            } else if (v->n_novas) {
+                snprintf(buf2, sizeof buf2, "Atualizar tudo (%d)", v->n_novas);
+                ptxt = buf2; fundo = AZUL; cor = BRANCO;
+            } else {
+                ptxt = v->procurou ? "Em dia" : "Procurar"; fundo = v->procurou ? VERDE_E : ESCURO;
+                cor = v->procurou ? VERDE : CINZA;
+            }
+            titulo = "Atualizar tudo";
+            linha2 = v->resumo[0] ? v->resumo : (v->procurou ? "" : "Aperte X para procurar atualizações");
+            nota = v->n_novas ? AZUL_CL : CINZA;
+        } else if (pos == 1) {
+            upd_fw_estado(v->fw, &ptxt, &fundo, &cor);
+            upd_icone(x0 + 10, y + 6, 1, v->fw == FWE_INSTALAR ? VERDE : v->fw == FWE_COPIAR ? AZUL_CL : CINZA);
+            titulo = v->fw_titulo;
+            linha2 = v->fw_nota;
+            nota = v->fw == FWE_ESPERAR ? AMARELO : v->fw == FWE_ERRO ? VERM :
+                   (v->fw == FWE_COPIAR || v->fw == FWE_INSTALAR) ? AZUL_CL : CINZA;
+        } else {
+            const UpdLinha *l = &v->lin[pos - 2];
+            upd_estado(l->estado, &ptxt, &fundo, &cor, &nota);
+            icone_padrao(x0 + 10, y + 6, 64, l->estado == LIN_RECUSADO);
+            titulo = l->nome;
+            if (l->nova[0] && strcmp(l->nova, l->instalada) && l->estado != LIN_EM_DIA)
+                snprintf(buf2, sizeof buf2, "%s → %s  ·  %s", l->instalada[0] ? l->instalada : "?", l->nova, l->nota);
+            else
+                snprintf(buf2, sizeof buf2, "%s%s%s", l->instalada[0] ? l->instalada : "Versão desconhecida",
+                         l->nota[0] ? "  ·  " : "", l->nota);
+            linha2 = buf2;
+        }
+        int wp = pilula(xd, y + 22, ptxt, fundo, cor);
+        int tx = x0 + 96, tw = xd - wp - 24 - tx;
+        encaixar(g_f28, titulo, tw, buf, sizeof buf);
+        escrever(g_f28, buf, tx, y + 8, BRANCO);
+        encaixar(g_f20, linha2, tw, buf, sizeof buf);
+        escrever(g_f20, buf, tx, y + 44, nota);
+    }
+    if (total > UPD_LINHAS) {
+        int bx = lx + lw - 14, by = ly + 16, bh = lh - 32;
+        retangulo(bx, by, 6, bh, 3, TRILHO);
+        int ph = bh * UPD_LINHAS / total;
+        int py = by + (bh - ph) * v->topo / (total - UPD_LINHAS);
+        retangulo(bx, py, 6, ph, 3, BORDA);
+    }
+}
+
+static void desenhar_bateria(int xdir, int y, int pct, bool carregando)
+{
+    char txt[32];
+    if (pct >= 0)
+        snprintf(txt, sizeof txt, "%d%%%s", pct, carregando ? " · carregando" : "");
+    else
+        snprintf(txt, sizeof txt, "?%s", carregando ? " · carregando" : "");
+    int wt = largura(g_f24, txt);
+    int x = xdir - wt - 58;
+    SDL_Color c = carregando ? VERDE : (pct >= 0 && pct < RHL_BATERIA_MIN) ? VERM : CINZA;
+    moldura(x, y + 6, 40, 22, 4, 2, c, FUNDO);
+    retangulo(x + 40, y + 12, 4, 10, 1, c);
+    int cheio = pct > 0 ? 34 * (pct > 100 ? 100 : pct) / 100 : 0;
+    if (cheio)
+        retangulo(x + 3, y + 9, cheio, 16, 2, c);
+    escrever(g_f24, txt, x + 56, y + 1, c);
+}
+
+static void barra(int x, int y, int w, uint64_t feito, uint64_t total)
+{
+    retangulo(x, y, w, 20, 10, TRILHO);
+    if (total) {
+        int p = (int)((double)w * (double)(feito > total ? total : feito) / (double)total);
+        if (p > 20)
+            retangulo(x, y, p, 20, 10, AZUL);
+    }
+}
+
+static void desenhar_upd_dialogo(const UpdVista *v)
+{
+    retangulo(0, 0, LARGURA, ALTURA, 0, SOMBRA);
+    const int w = 900, h = 440, x = (LARGURA - w) / 2, y = (ALTURA - h) / 2;
+    SDL_Color faixa = v->dlg == DLG_CARREGADOR ? AMARELO : v->dlg == DLG_FW_INSTALAR ? VERDE :
+                      v->dlg == DLG_REINICIAR ? AZUL_CL : AZUL;
+    retangulo(x, y, w, h, 22, faixa);
+    retangulo(x, y + 6, w, h - 6, 22, CARTAO);
+    char buf[600];
+    const char *titulo = v->dlg == DLG_PROGRESSO ? (v->dlg_titulo[0] ? v->dlg_titulo : "Trabalhando") : v->dlg_titulo;
+    encaixar(g_f36, titulo, w - 80, buf, sizeof buf);
+    escrever(g_f36, buf, x + 40, y + 34, BRANCO);
+    int ty = y + 96;
+
+    if (v->dlg == DLG_PROGRESSO) {
+        encaixar(g_f28, v->passo[0] ? v->passo : "Começando...", w - 80, buf, sizeof buf);
+        escrever(g_f28, buf, x + 40, ty, BRANCO);
+        barra(x + 40, ty + 70, w - 80, v->feito, v->total);
+        if (v->total) {
+            char a[32], b[32];
+            if (v->total > 2 * 1024 * 1024) {
+                util_mb(v->feito, a, sizeof a);
+                util_mb(v->total, b, sizeof b);
+                snprintf(buf, sizeof buf, "%s de %s", a, b);
+            } else {
+                snprintf(buf, sizeof buf, "%llu de %llu", (unsigned long long)v->feito, (unsigned long long)v->total);
+            }
+            escrever(g_f24, buf, x + 40, ty + 104, CINZA);
+            snprintf(buf, sizeof buf, "%d%%", (int)(100.0 * (double)v->feito / (double)v->total));
+            escrever_dir(g_f24, buf, x + w - 40, ty + 104, CINZA);
+        }
+        escrever_bloco(g_f20, "Não desligue o console nem tire o microSD.", x + 40, ty + 170, w - 80, AMARELO, 2);
+        desenhar_bateria(x + w - 40, y + 36, v->bateria, v->carregando);
+        if (v->pode_cancelar)
+            botao(x + 40, y + h - 70, "B", "Cancelar", true);
+        return;
+    }
+    if (v->dlg == DLG_CARREGADOR) {
+        escrever_bloco(g_f28, v->dlg_texto, x + 40, ty, w - 80, BRANCO, 5);
+        desenhar_bateria(x + w - 40, y + 36, v->bateria, v->carregando);
+        botao(x + 40, y + h - 70, "B", "Cancelar", true);
+        return;
+    }
+    escrever_bloco(v->dlg == DLG_FW_INSTALAR ? g_f24 : g_f24, v->dlg_texto, x + 40, ty, w - 80, BRANCO, 8);
+    if (v->dlg == DLG_REINICIAR) {
+        snprintf(buf, sizeof buf, "Reiniciando no RH Boot em %d s", v->conta);
+        escrever(g_f28, buf, x + 40, y + h - 120, AZUL_CL);
+        botao(x + 40, y + h - 70, "A", "Reiniciar agora", true);
+        return;
+    }
+    int nb = v->dlg_nao[0] && v->dlg != DLG_AVISO ? 2 : 1;
+    int bw = 360, bh = 60, by = y + h - bh - 32;
+    if (v->dlg == DLG_FW_INSTALAR)   // em cima dos botões (o título é comprido)
+        desenhar_bateria(x + w - 40, by - 52, v->bateria, v->carregando);
+    for (int k = 0; k < nb; k++) {
+        int bx = nb == 1 ? x + (w - bw) / 2 : x + 40 + k * (bw + (w - 80 - 2 * bw));
+        bool s = nb == 1 || v->dlg_sel == k;
+        if (s)
+            moldura(bx, by, bw, bh, 16, 3, AZUL, AZUL);
+        else
+            moldura(bx, by, bw, bh, 16, 2, BORDA, ESCURO);
+        encaixar(g_f28, k == 0 ? v->dlg_ok : v->dlg_nao, bw - 24, buf, sizeof buf);
+        escrever_meio(g_f28, buf, bx + bw / 2, by + 12, s ? BRANCO : CINZA);
+    }
+}
+
+static void desenhar_upd_rodape(const TelaInfo *t)
+{
+    const UpdVista *v = t->upd;
+    const int fy = 668;
+    int w = botao(0, 0, "A", "Atualizar", false) + 24 + botao(0, 0, "X", "Procurar", false) + 24 +
+            botao(0, 0, "L", NULL, false) + 6 + botao(0, 0, "R", "Aba", false) + 24 +
+            botao(0, 0, "+", "Sair", false);
+    int x = 1232 - w;
+    x += botao(x, fy + 6, "A", "Atualizar", true) + 24;
+    x += botao(x, fy + 6, "X", "Procurar", true) + 24;
+    x += botao(x, fy + 6, "L", NULL, true) + 6;
+    x += botao(x, fy + 6, "R", "Aba", true) + 24;
+    botao(x, fy + 6, "+", "Sair", true);
+    int disp = 1232 - w - 24 - 48;
+    char buf[300];
+    if (t->aviso && t->aviso[0]) {
+        encaixar(g_f20, t->aviso, disp - 32, buf, sizeof buf);
+        int wa = largura(g_f20, buf) + 32;
+        retangulo(48, fy + 4, wa, 38, 12, t->aviso_erro ? VERM_E : VERDE_E);
+        escrever(g_f20, buf, 64, fy + 11, t->aviso_erro ? VERM : VERDE);
+    } else if (v->ocupado && v->passo[0]) {
+        encaixar(g_f20, v->passo, disp, buf, sizeof buf);
+        escrever(g_f20, buf, 52, fy + 12, AZUL_CL);
+    } else {
+        snprintf(buf, sizeof buf, "Firmware da emuNAND: %s", v->fw_emu[0] ? v->fw_emu : "?");
+        escrever(g_f20, buf, 52, fy + 12, CINZA);
+    }
+}
+
 static void desenhar_sdl(const TelaInfo *t)
 {
     g_quadro_n++;
@@ -663,10 +970,17 @@ static void desenhar_sdl(const TelaInfo *t)
     SDL_RenderClear(g_render);
     desenhar_cabecalho(t);
     desenhar_abas(t);
-    desenhar_lista(t);
-    desenhar_rodape(t);
-    if (t->dialogo)
-        desenhar_dialogo(t);
+    if (t->aba == ABA_UPDATER && t->upd) {
+        desenhar_updater(t->upd);
+        desenhar_upd_rodape(t);
+        if (t->upd->dlg != DLG_NENHUM)
+            desenhar_upd_dialogo(t->upd);
+    } else {
+        desenhar_lista(t);
+        desenhar_rodape(t);
+        if (t->dialogo)
+            desenhar_dialogo(t);
+    }
     SDL_RenderPresent(g_render);
     cache_limpar(false);
 }
@@ -712,15 +1026,73 @@ static void linha_console(const char *fmt, ...)
     printf("%.78s\n", limpo);
 }
 
+static void desenhar_upd_console(const TelaInfo *t)
+{
+    const UpdVista *v = t->upd;
+    if (v->dlg != DLG_NENHUM) {
+        linha_console(" == %s ==", v->dlg == DLG_PROGRESSO ? "Trabalhando" : v->dlg_titulo);
+        if (v->dlg == DLG_PROGRESSO) {
+            linha_console(" %s", v->passo);
+            if (v->total)
+                linha_console(" %d%%", (int)(100.0 * (double)v->feito / (double)v->total));
+            linha_console(" Bateria %d%%%s", v->bateria, v->carregando ? " (carregando)" : "");
+            if (v->pode_cancelar)
+                linha_console(" B cancela");
+        } else {
+            char txt[700];
+            snprintf(txt, sizeof txt, "%s", v->dlg_texto);
+            for (char *l = strtok(txt, "\n"); l; l = strtok(NULL, "\n")) {
+                for (size_t k = 0; k < strlen(l); k += 76)
+                    linha_console(" %.76s", l + k);
+            }
+            printf("\n");
+            if (v->dlg == DLG_REINICIAR)
+                linha_console(" Reiniciando em %d s (A agora)", v->conta);
+            else if (v->dlg == DLG_CARREGADOR)
+                linha_console(" Bateria %d%%. B cancela", v->bateria);
+            else if (v->dlg == DLG_AVISO)
+                linha_console(" > %s (A)", v->dlg_ok);
+            else
+                linha_console(" %s %s     %s %s", v->dlg_sel == 0 ? ">" : " ", v->dlg_ok, v->dlg_sel == 1 ? ">" : " ",
+                              v->dlg_nao);
+        }
+        consoleUpdate(NULL);
+        return;
+    }
+    linha_console("%s Atualizar tudo (%d)  %s", v->sel == 0 ? ">" : " ", v->n_novas, v->resumo);
+    linha_console("%s %s", v->sel == 1 ? ">" : " ", v->fw_titulo);
+    linha_console("    %s", v->fw_nota);
+    for (int i = 0; i < v->n; i++) {
+        const UpdLinha *l = &v->lin[i];
+        linha_console("%s %-20.20s %-12.12s %-12.12s %s", v->sel == i + 2 ? ">" : " ", l->nome,
+                      l->instalada[0] ? l->instalada : "?", l->nova, l->estado == LIN_NOVA ? "[Atualizar]" : "");
+        if (v->sel == i + 2)
+            linha_console("    %s", l->nota);
+    }
+    printf("\n");
+    if (t->aviso && t->aviso[0])
+        linha_console(" %s", t->aviso);
+    else if (v->ocupado)
+        linha_console(" %s", v->passo);
+    linha_console(" A atualizar   X procurar   L/R aba   + sair");
+    consoleUpdate(NULL);
+}
+
 static void desenhar_console(const TelaInfo *t)
 {
     consoleClear();
     linha_console(" RH Launcher (tela simples: a fonte do sistema não carregou)");
     if (t->modo_applet)
         linha_console(" Modo Álbum: memória limitada");
-    linha_console(" Aba: %s%s%s%s%s%s   (L/R troca)", t->aba == 0 ? "[" : "", NOME_ABA[0], t->aba == 0 ? "] " : " ",
-                  t->aba == 1 ? "[Favoritos] " : "Favoritos ", t->aba == 2 ? "[Recentes]" : "Recentes", "");
+    char abas[120] = "";
+    for (int a = 0; a < ABA_N; a++)
+        snprintf(abas + strlen(abas), sizeof abas - strlen(abas), (int)t->aba == a ? "[%s] " : "%s ", NOME_ABA[a]);
+    linha_console(" Aba: %s  (L/R troca)", abas);
     printf("\n");
+    if (t->aba == ABA_UPDATER && t->upd) {
+        desenhar_upd_console(t);
+        return;
+    }
     if (t->dialogo) {
         const App *a = &t->b->apps[t->dialogo_app];
         linha_console(" %s", a->nome);

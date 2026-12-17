@@ -117,26 +117,44 @@ Para desligar de novo, apague o boot2.flag.
   rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
 
 
-10. Atualizar o firmware da emuNAND (Avançado > Atualizar firmware da emuNAND)
------------------------------------------------------------------------------
-- Primeiro atualize a NAND original pelo jeito normal (online, sem CFW).
-- Depois, no RH Boot: Avançado > Atualizar firmware da emuNAND > "Copiar e iniciar".
-  O RH Boot copia o firmware da NAND original para rhpack/firmware-emunand/
-  (nada é gravado na NAND original) e liga a emuNAND.
-- Aparece "Firmware copiado. Abra o RH Launcher para instalar." A instalação na
-  emuNAND é feita pelo RH Launcher (próxima versão).
-- Ele recusa, explicando na tela, quando a emuNAND já está na mesma versão, quando
-  ela é mais nova que a NAND original, ou quando o firmware é mais novo do que o
-  RH Boot conhece.
-- Precisa de bateria acima de 20% (ou carregador) e de uns 700 MB livres.
-  Para cancelar, segure VOL+ e VOL- juntos.
-- O firmware copiado é do seu console: não compartilhe a pasta firmware-emunand.
+10. Atualizar o firmware da emuNAND (sem refazer a emuNAND)
+----------------------------------------------------------
+O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
+- Abra o RH Launcher na emuNAND, aba "RH Updater" (L/R). A linha "Firmware" mostra
+  o firmware da emuNAND e o da NAND original (o RH Boot lê a versão a cada boot).
+- Antes de atualizar a NAND original, use "Preparar": o RH Updater sobe o
+  Atmosphère e o RH Boot para versões que suportam o firmware novo e reinicia.
+  Se ainda não existirem, ele pede para esperar.
+- Depois atualize a NAND original pelo jeito normal da Nintendo (Configurações
+  do sistema > Sistema > Atualização do sistema), ligando pela "NAND original"
+  no RH Boot.
+- Volte para a emuNAND, abra o RH Updater e aperte "Atualizar firmware". O console
+  reinicia no RH Boot, que copia o firmware da NAND original para
+  switch/rh-launcher/firmware/ (nada é gravado na NAND original) e volta sozinho
+  para a emuNAND. Ao abrir o RH Launcher, ele vai direto para "Instalar o firmware na emuNAND":
+  com o carregador ligado, aperte Instalar. Jogos, saves e configurações ficam.
+  No fim o console reinicia e a pasta firmware/ é apagada.
+- Também dá para copiar pelo RH Boot: Avançado > Atualizar firmware da emuNAND.
+- Precisa de bateria acima de 20% (ou carregador) para copiar, carregador ligado
+  para instalar e uns 700 MB livres.
+- O firmware copiado é do seu console: não compartilhe a pasta firmware.
 
 
-11. Atualizar o pack
---------------------
-Extraia a versão nova e copie tudo por cima, aceitando substituir.
-NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
+11. Atualizar o pack (RH Updater)
+---------------------------------
+- RH Launcher, aba "RH Updater": cada programa aparece com a versão instalada, a
+  nova e o botão "Atualizar"; "Atualizar tudo" sobe todos de uma vez. X procura
+  de novo. Precisa de internet; abaixo de 30% de bateria ele pede o carregador.
+- O Atmosphère e o Horizon OC só sobem juntos e só para a versão aprovada pelo
+  RH Pack. Se não der para confirmar que o Atmosphère novo suporta o seu firmware,
+  ele avisa e não atualiza sozinho.
+- O payload.bin continua sendo o RH Boot: o hekate oficial só vai para
+  bootloader/payloads/hekate_oficial.bin. Suas configurações (hekate_ipl.ini,
+  config/*.ini) não são trocadas.
+- Quando precisa, o console reinicia no RH Boot no fim.
+- O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
+Também dá para atualizar à mão: extraia a versão nova e copie tudo por cima,
+aceitando substituir. NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
 Ao atualizar, o perfil de clock volta para "Original" e o undervolt volta para
 "Padrão"; escolha de novo se quiser.
 

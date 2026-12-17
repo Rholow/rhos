@@ -105,12 +105,81 @@ int main(int argc, char **argv)
     vista(&t, ABA_TODOS); t.sel = 0; t.topo = 0;
     t.aviso = "NXThemes Installer não está no microSD (falta NXThemesInstaller.nro)"; t.aviso_erro = true;
     erros += quadro(&t, pasta, "9-fixo-faltando");
+    t.aviso = NULL;
+
+    // Aba RH Updater (vista montada à mão, como o updater.c entrega)
+    static UpdVista u;
+    const char *nomes[] = { "Atmosphère", "Horizon OC", "RH Boot", "Hekate oficial", "RH Launcher", "RH Transfer",
+                            "DBI", "MissionControl", "Ultrahand", "sys-ftpd-light", "NXThemes Installer", "Lockpick" };
+    const char *inst[] = { "1.12.2", "2.6.1", "0.1.0", "v6.5.5", "0.1.0", "0.1.0", "860", "v0.13.0", "v2.6.5",
+                           "1.0.4", "v3.0.0", "" };
+    const char *nova[] = { "1.12.3", "2.6.2", "v0.2.0", "v6.5.6", "v0.2.0", "v0.2.0", "864", "v0.13.0", "v2.6.5",
+                           "1.0.5", "v3.1.0", "" };
+    LinEstado est[] = { LIN_NOVA, LIN_NOVA, LIN_NOVA, LIN_NOVA, LIN_NOVA, LIN_EM_DIA, LIN_NOVA, LIN_EM_DIA,
+                        LIN_ERRO, LIN_NOVA, LIN_INSTALADO, LIN_RECUSADO };
+    const char *nota[] = { "Suporta até o firmware 21.0.0 (notas) · reinicia no fim", "Reinicia o console no fim · vai com o grupo",
+                           "Reinicia o console no fim", "Sem reiniciar", "Sem reiniciar", "Em dia", "Sem reiniciar",
+                           "Em dia", "Não consegui falar com o GitHub", "Reinicia o console no fim",
+                           "Atualizado para v3.1.0", "o repositório aponta para chaves/firmware (Lockpick)" };
+    u.n = 12;
+    for (int i = 0; i < u.n; i++) {
+        snprintf(u.lin[i].nome, sizeof u.lin[i].nome, "%s", nomes[i]);
+        snprintf(u.lin[i].instalada, sizeof u.lin[i].instalada, "%s", inst[i]);
+        snprintf(u.lin[i].nova, sizeof u.lin[i].nova, "%s", nova[i]);
+        snprintf(u.lin[i].nota, sizeof u.lin[i].nota, "%s", nota[i]);
+        u.lin[i].estado = est[i];
+    }
+    u.procurou = true; u.n_novas = 7; u.bateria = 64;
+    snprintf(u.resumo, sizeof u.resumo, "7 atualizações disponíveis");
+    snprintf(u.fw_emu, sizeof u.fw_emu, "20.1.0");
+    u.fw = FWE_COPIAR;
+    snprintf(u.fw_titulo, sizeof u.fw_titulo, "Firmware: emuNAND 20.1.0 · NAND original 21.0.0");
+    snprintf(u.fw_nota, sizeof u.fw_nota, "A NAND original está mais nova. A = Atualizar firmware (o RH Boot copia e volta).");
+    vista(&t, ABA_UPDATER); t.upd = &u; t.sel = 0;
+    erros += quadro(&t, pasta, "10-updater-lista");
+    u.sel = 4; u.topo = 2;
+    erros += quadro(&t, pasta, "11-updater-rolagem");
+    u.sel = 0; u.topo = 0;
+    u.dlg = DLG_PERGUNTA; u.dlg_sel = 0;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Atualizar tudo");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "Atmosphère 1.12.3, Horizon OC 2.6.2, RH Boot v0.2.0, Hekate oficial v6.5.6, "
+             "RH Launcher v0.2.0, DBI 864, sys-ftpd-light 1.0.5.\nNo fim o console reinicia no RH Boot.");
+    snprintf(u.dlg_ok, sizeof u.dlg_ok, "Atualizar tudo"); snprintf(u.dlg_nao, sizeof u.dlg_nao, "Voltar");
+    erros += quadro(&t, pasta, "12-updater-pergunta");
+    u.dlg = DLG_PROGRESSO; u.ocupado = true; u.pode_cancelar = true;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Atualizando");
+    snprintf(u.passo, sizeof u.passo, "Baixando atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip");
+    u.feito = 3100000; u.total = 4773348;
+    erros += quadro(&t, pasta, "13-updater-progresso");
+    u.dlg = DLG_CARREGADOR; u.bateria = 22;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Ligue o carregador");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "A bateria está em 22%% (mínimo 30%% sem carregador).\nLigue o carregador: continua sozinho.");
+    snprintf(u.dlg_nao, sizeof u.dlg_nao, "Cancelar");
+    erros += quadro(&t, pasta, "14-updater-carregador");
+    u.dlg = DLG_REINICIAR; u.conta = 4; u.bateria = 64;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Atualizado");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "7 componentes atualizados.\nO console vai reiniciar no RH Boot.");
+    erros += quadro(&t, pasta, "15-updater-reiniciar");
+    u.dlg = DLG_FW_INSTALAR; u.dlg_sel = 1; u.ocupado = false; u.carregando = true; u.bateria = 71;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Instalar o firmware na emuNAND");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "O RH Boot copiou o firmware 21.0.0 da NAND original (312 arquivos, 402,6 MB).\n"
+             "A emuNAND está no 20.1.0. Jogos, saves e configurações ficam.\n"
+             "Espaço livre no microSD: 48.210,3 MB. Ligue o carregador antes de instalar.");
+    snprintf(u.dlg_ok, sizeof u.dlg_ok, "Instalar"); snprintf(u.dlg_nao, sizeof u.dlg_nao, "Depois");
+    erros += quadro(&t, pasta, "16-updater-fw-instalar");
+    u.dlg = DLG_AVISO;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Pronto para a NAND original");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "Agora você pode atualizar a NAND original pelo jeito normal da Nintendo "
+             "(Configurações do sistema > Sistema > Atualização do sistema).\n"
+             "Para isso, reinicie e escolha \"NAND original\" no RH Boot.");
+    snprintf(u.dlg_ok, sizeof u.dlg_ok, "OK");
+    erros += quadro(&t, pasta, "17-updater-nand-original");
     tela_fechar();
     return erros;
 }
 C
 gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" $(pkg-config --cflags sdl2 SDL2_ttf SDL2_image) \
-    -o "$T/teste" "$APP/source/tela.c" "$APP/source/apps.c" "$APP/source/registro.c" "$T/teste.c" \
+    -o "$T/teste" "$APP/source/tela.c" "$APP/source/apps.c" "$APP/source/registro.c" "$APP/source/util.c" "$T/teste.c" \
     $(pkg-config --libs sdl2 SDL2_ttf SDL2_image) -lm
 RHL_SD="$T/sd" SDL_VIDEODRIVER=dummy "$T/teste" "$SAIDA" > "$T/lista.txt"
 python3 -I - "$SAIDA" <<'PY'
@@ -124,5 +193,5 @@ for f in sorted(os.listdir(pasta)):
         os.remove(os.path.join(pasta, f))
         n += 1
 print(n, 'imagens em', pasta)
-sys.exit(0 if n == 9 else 1)
+sys.exit(0 if n == 17 else 1)
 PY

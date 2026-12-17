@@ -637,6 +637,152 @@ static int _gravar_info(rh_fw_info_t *info)
 	return res;
 }
 
+/* ------------------------------------------- versão da NAND original (E5-9) */
+
+static void _criar_pasta_rhl()
+{
+	f_mkdir("switch");
+	f_mkdir(RH_FW_DIR);
+}
+
+// Package1 do BOOT0 da NAND original (eMMC já iniciada). data recebe a data (8 dígitos).
+// 1 = firmware que o RH Boot conhece, 0 = mais novo que o RH Boot, -1 = erro de leitura.
+static int _ler_pkg1(u8 *buf, char *data)
+{
+	strcpy(data, "?");
+	emmc_set_partition(EMMC_BOOT0);
+	if (sdmmc_storage_read(&emmc_storage, PKG1_BOOTLOADER_MAIN_OFFSET, PKG1_BOOTLOADER_SIZE / EMMC_BLOCKSIZE, buf))
+		return -1;
+
+	char id[16];
+	u32 pk1_off = h_cfg.t210b01 ? sizeof(bl_hdr_t210b01_t) : 0;
+	const pkg1_id_t *pkg1 = pkg1_identify(buf + pk1_off, id);
+	id[8] = 0;
+	for (u32 i = 0; i < 8; i++)
+		if (id[i] < '0' || id[i] > '9')
+			id[i] = '?';
+	strcpy(data, id);
+
+	u32 keygen = fuse_read_odm_keygen_rev();
+	return (!pkg1 || keygen > HOS_MKEY_VER_MAX + 1) ? 0 : 1;
+}
+
+// Grava RH_FW_SYSNAND (lido pelo RH Updater) e apaga o sinal do bootloader. 0 = gravado.
+static int _gravar_sysnand(const char *pkg1, u32 versao, bool suporta, const char *falha)
+{
+	char txt[900], v[16], num[24], motivo[300];
+	v[0] = 0;
+	if (versao)
+		rh_fw_versao_txt(v, versao);
+	_dec(num, versao);
+
+	// O motivo vai numa linha só.
+	u32 j = 0;
+	for (u32 i = 0; falha && falha[i] && j < sizeof(motivo) - 1; i++)
+		motivo[j++] = falha[i] == '\n' ? ' ' : falha[i];
+	motivo[j] = 0;
+
+	s_printf(txt,
+		"# Firmware da NAND original, lido pelo RH Boot (ao abrir o menu sem o .txt e no boot\n"
+		"# seguinte a um uso da NAND original). O RH Updater compara com o firmware da emuNAND.\n"
+		"[nand_original]\n"
+		"versao=%s\n"
+		"versao_num=%s\n"
+		"pkg1=%s\n"
+		"rhboot_suporta=%s\n"
+		"rhboot_pkg1_max=%s\n"
+		"erro=%s\n",
+		v, num, pkg1, suporta ? "1" : "0", RH_FW_PKG1_MAX, motivo);
+
+	_criar_pasta_rhl();
+	FIL f;
+	UINT n = 0;
+	if (f_open(&f, RH_FW_SYSNAND, FA_WRITE | FA_CREATE_ALWAYS))
+		return 1;
+	int res = f_write(&f, txt, strlen(txt), &n) || n != strlen(txt);
+	res |= f_close(&f) != FR_OK;
+	if (!res)
+		f_unlink(RH_FW_SINAL);
+	return res;
+}
+
+int rh_fw_ler_nand(rh_fw_info_t *info, char *erro)
+{
+	bool emmc_ok = false, chaves = false, suporta = true;
+	const char *falha = NULL;
+	u8 *buf = (u8 *)malloc(BUF_TAM);
+	LIST_INIT(gpt);
+
+	memset(info, 0, sizeof(*info));
+	strcpy(info->pkg1, "?");
+	erro[0] = 0;
+
+	if (emmc_initialize(false))
+	{
+		falha = "Não consegui ler a NAND do console.";
+		goto gravar;
+	}
+	emmc_ok = true;
+
+	int pk = _ler_pkg1(buf, info->pkg1);
+	if (pk < 0)
+	{
+		falha = "Não consegui ler o BOOT0 da NAND original.";
+		goto gravar;
+	}
+	if (!pk)
+	{
+		suporta = false;
+		falha = "O firmware da NAND original é mais novo do que o RH Boot conhece.";
+		goto gravar;
+	}
+
+	// Só as chaves BIS (o cabeçalho dos NCAs não é lido aqui), sem aparecer na tela.
+	bool mudo = gfx_con.mute;
+	gfx_con.mute = true;
+	chaves = true;
+	int kg = hos_bis_keygen();
+	gfx_con.mute = mudo;
+	if (kg)
+	{
+		falha = "Não consegui gerar as chaves do console.";
+		goto gravar;
+	}
+
+	emmc_set_partition(EMMC_GPP);
+	emmc_gpt_parse(&gpt);
+	emmc_part_t *sys = emmc_part_find(&gpt, "SYSTEM");
+	if (!sys || _montar(sys, false))
+	{
+		falha = "Não consegui abrir a partição SYSTEM da NAND original.";
+		goto gravar;
+	}
+	if (_versao(buf, &info->versao_nand))
+		falha = "Não consegui ler a versão do firmware da NAND original.";
+
+gravar:
+	_desmontar();
+	if (chaves)
+	{
+		hos_bis_keys_clear();
+		for (u32 ks = 0; ks < KS_APAGAR; ks++)
+			se_aes_key_clear(ks);
+	}
+	if (emmc_ok)
+	{
+		emmc_gpt_free(&gpt);
+		emmc_end();
+	}
+	free(buf);
+
+	int res = _gravar_sysnand(info->pkg1, info->versao_nand, suporta, falha);
+	if (res)
+		s_printf(erro, "Não consegui gravar o %s no microSD.", RH_FW_SYSNAND);
+	else if (falha)
+		strcpy(erro, falha);
+	return res;
+}
+
 /* ------------------------------------------------------------ geral */
 
 int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro)
@@ -674,26 +820,18 @@ int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro)
 	}
 	emmc_ok = true;
 
-	emmc_set_partition(EMMC_BOOT0);
-	if (sdmmc_storage_read(&emmc_storage, PKG1_BOOTLOADER_MAIN_OFFSET, PKG1_BOOTLOADER_SIZE / EMMC_BLOCKSIZE, buf))
+	int pk = _ler_pkg1(buf, info->pkg1);
+	if (pk < 0)
 	{
 		strcpy(erro, "Não consegui ler o BOOT0 da NAND original.");
 		goto sair;
 	}
-	char data[16];
-	u32 pk1_off = h_cfg.t210b01 ? sizeof(bl_hdr_t210b01_t) : 0;
-	const pkg1_id_t *pkg1 = pkg1_identify(buf + pk1_off, data);
-	data[8] = 0;
-	for (u32 i = 0; i < 8; i++)
-		if (data[i] < '0' || data[i] > '9')
-			data[i] = '?';
-	strcpy(info->pkg1, data);
-	u32 keygen = fuse_read_odm_keygen_rev();
-	if (!pkg1 || keygen > HOS_MKEY_VER_MAX + 1)
+	if (!pk)
 	{
+		_gravar_sysnand(info->pkg1, 0, false, NULL); // E5-9: o RH Updater fica sabendo
 		s_printf(erro, "O firmware da NAND original (package1 de %s) é mais novo do que\n"
 			"o RH Boot conhece (hekate 6.5.6, até o 23.x). Nada foi copiado.\n"
-			"Espere uma versão nova do RH Pack.", data);
+			"Espere uma versão nova do RH Pack.", info->pkg1);
 		goto sair;
 	}
 
@@ -724,6 +862,7 @@ int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro)
 		strcpy(erro, "Não consegui ler a versão do firmware da NAND original.");
 		goto sair;
 	}
+	_gravar_sysnand(info->pkg1, info->versao_nand, true, NULL); // E5-9
 
 	// 5. Versão da emuNAND.
 	if (_emu_preparar(emu.path, &sys_emu, erro))
@@ -755,7 +894,7 @@ int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro)
 		goto sair;
 	}
 
-	// 6. Lista e espaço livre (a cópia anterior em rhpack/firmware-emunand é trocada).
+	// 6. Lista e espaço livre (a cópia anterior em switch/rh-launcher/firmware é trocada).
 	if (_montar(sys, false))
 	{
 		strcpy(erro, "Não consegui abrir a partição SYSTEM da NAND original.");
@@ -791,7 +930,7 @@ int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro)
 	}
 
 	// 7. Cópia para a pasta temporária, conferência e troca.
-	f_mkdir("rhpack");
+	_criar_pasta_rhl();
 	if (_apagar_pasta(RH_FW_TMP) || _apagar_pasta(RH_FW_PASTA) || (f_unlink(RH_FW_INFO), f_mkdir(RH_FW_TMP)))
 	{
 		s_printf(erro, "Não consegui preparar a pasta %s no microSD.", RH_FW_TMP);

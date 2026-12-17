@@ -11,10 +11,18 @@
 
 #include <utils/types.h>
 
-#define RH_FW_PASTA   "rhpack/firmware-emunand"      // D5: o RH Launcher instala daqui
-#define RH_FW_TMP     "rhpack/firmware-emunand.tmp"  // durante a cópia
-#define RH_FW_INFO    "rhpack/firmware-emunand.ini"  // versão copiada (fora da pasta dos NCAs)
-#define RH_FW_PEDIDO  "rhpack/pedido-firmware.ini"   // modo automático (RH Updater)
+// Etapa 5 (RH Updater): tudo na pasta do RH Launcher (antes em rhpack/, D5 -> E5-8).
+#define RH_FW_DIR      "switch/rh-launcher"
+#define RH_FW_PASTA    "switch/rh-launcher/firmware"            // o RH Launcher instala daqui
+#define RH_FW_TMP      "switch/rh-launcher/firmware.tmp"        // durante a cópia
+#define RH_FW_INFO     "switch/rh-launcher/firmware.ini"        // versão copiada (fora da pasta dos NCAs)
+#define RH_FW_PEDIDO   "switch/rh-launcher/pedido-firmware.ini" // modo automático (RH Updater)
+#define RH_FW_SYSNAND  "switch/rh-launcher/sysnand_fw.txt"      // versão da NAND original (E5-9)
+#define RH_FW_SINAL    "switch/rh-launcher/ler-sysnand.flag"    // gravado pelo bootloader ao ligar a NAND original
+
+// Último package1 que o RH Boot conhece (última linha da tabela de pkg1.c do Nyx e do
+// bootloader). O build.py confere este valor contra as duas tabelas.
+#define RH_FW_PKG1_MAX "20260930"
 
 typedef struct _rh_fw_info_t
 {
@@ -35,6 +43,11 @@ void rh_fw_versao_txt(char *out, u32 versao);
 // Faz tudo (SD montado): chaves na RAM, versões, cópia, conferência e limpeza das chaves.
 // 0 = copiado; senão erro tem a mensagem para a tela e nada fica em RH_FW_PASTA.
 int rh_fw_copiar(rh_fw_info_t *info, rh_fw_progresso_t progresso, char *erro);
+
+// Só lê a versão da NAND original (package1, chaves na RAM, SYSTEM só leitura) e grava
+// RH_FW_SYSNAND; apaga RH_FW_SINAL. SD montado. Firmware desconhecido também é gravado
+// (rhboot_suporta=0). 0 = .txt gravado; 1 = nem o .txt foi gravado (motivo em erro).
+int rh_fw_ler_nand(rh_fw_info_t *info, char *erro);
 
 // Pedido do modo automático (SD montado). 1 = existe e é válido, 0 = não existe,
 // -1 = existe mas não é um pedido de cópia (o motivo vai em erro).
