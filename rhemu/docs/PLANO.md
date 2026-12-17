@@ -115,8 +115,8 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
-| **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro. **Feito:** `rhemu.nro` com OpenGL ES (switch-mesa), audren, HID, log no nxlink e no `log.txt`, aviso do modo Álbum, lista de SNES, pausa com estado, `.srm`, contador e resumo de FPS, SNES (LakeSnes, interpretador). **Falta:** teste no Switch (P-9), barra lateral, velocidade no menu, deko3d | 🔄 |
-| **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements. **Feito:** IR comum em `src/core/jit` (registradores virtuais, flags preguiçosas, memória por console, ciclos, espaço para vetores), gerador ARM64 com `jitCreate`, ligação direta entre blocos, modo de comparação tradutor × interpretador, tradutor 6502 e núcleo de NES (mappers 0, 1, 2, 3, 4, 7). **Falta:** teste no Switch (P-11), 65816 (SNES pelo tradutor), 68000/Z80, gerador x86-64 na IR nova (P2, P-10) | 🔄 |
+| **S1** | App homebrew: `rhemu.nro` (libnx), pastas `bios/` e `cache/`, biblioteca de jogos, entrada, áudio (ritmo pela tela + reamostragem), vídeo deko3d/OpenGL, menu e barra lateral, estados atômicos, saves locais, velocidade, registro. **Feito:** `rhemu.nro` com OpenGL ES (switch-mesa), audren, HID, log no nxlink e no `log.txt`, aviso do modo Álbum, lista de SNES, pausa com estado, `.srm`, contador e resumo de FPS, SNES (LakeSnes, interpretador). **Falta:** barra lateral, velocidade no menu, deko3d | 🔄 |
+| **S2** | Consoles 8/16 bits: **NES** (6502), **SNES** (65816 + SPC700 por HLE/LLE), **Mega Drive** (68000 + Z80); tradutores 65816, 68000 e Z80; PPU/VDP e som; pixel nítido; trapaças `.cht`; RetroAchievements. **Feito:** IR comum em `src/core/jit` (registradores virtuais, flags preguiçosas, memória por console, ciclos, espaço para vetores), gerador ARM64 com `jitCreate`, ligação direta entre blocos, modo de comparação tradutor × interpretador, tradutor 6502 e núcleo de NES (mappers 0, 1, 2, 3, 4, 7). **Falta:** 65816 (SNES pelo tradutor), 68000/Z80, gerador x86-64 na IR nova (P2, P-10) | 🔄 |
 | **S3** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo | ⏳ |
 | **S3b** | **Pré-converter** e **Otimizar jogos**: varredura a partir do ponto de entrada e dos executáveis do disco; fila de reotimização no dock/carregando; tela de progresso; tudo no mesmo cache | ⏳ |
 | **S4** | **PS1**: tradutor MIPS R3000, GTE, HLE da BIOS onde der (BIOS do dono obrigatória), GPU do PS1 em ubershader | ⏳ |
@@ -129,7 +129,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | Fase | Conteúdo | Estado |
 |---|---|---|
 | **P1** | Base do PC: SDL3 (janela, controle, som) + Vulkan, mesmo layout e telas do Switch, pastas `bios/` e `cache/` ao lado do executável (ou em `%APPDATA%`/`~/.local/share`) | ⏳ |
-| **P2** | Consoles 2D e GBA no PC com o gerador x86-64 (o que já roda no Switch)  No começo da P2 sai o tradutor antigo da Fase 1 (`src/tradutor`, `src/cpu`; lista na D-56). | ⏳ |
+| **P2** | Consoles 2D e GBA no PC com o gerador x86-64 (o que já roda no Switch). No começo da P2 sai o tradutor antigo da Fase 1 (`src/tradutor`, `src/cpu`; lista na D-56). | ⏳ |
 | **P3** | PS1, Saturn, Dreamcast e PSP no PC com Vulkan | ⏳ |
 | **P4** | PS2 no PC | ⏳ |
 | **P5** | Recursos de nuvem/RA/FSR completos no PC, instalador/pacote Windows e Linux, builds limpas | ⏳ |
@@ -139,6 +139,9 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 
 ## Regras que valem em todas as fases
 
+- **O dono não roda nada no PC:** compilar, testar e publicar é só na nuvem e no GitHub Actions.
+- **Nenhum teste no Switch entre fases:** um teste só, no fim, depois da release v0.1 do RH Pack
+  (`teste-final.md`). Cada fase acrescenta a seção dela nesse arquivo.
 - Trabalhar só dentro de `rhemu/`; commit e push no `main`.
 - Nunca enviar jogos, BIOS, firmware, `prod.keys` ou qualquer chave ao GitHub.
 - O Drive (`RhOS`) é só consulta; a única exceção será `RhOS/forwarders`, no prompt do forwarder.
@@ -198,5 +201,5 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   Testes: `jit`, `nes` e `app` no x86-64 (a IR interpretada) e no ARM64 pelo qemu (o gerador). O nestest
   bate com o `nestest.log` linha a linha, o Klaus Dormann chega em $3469 e os `instr_test-v5` do blargg
   passam nos três modos e com a comparação ligada. O `.nro` compila sem avisos, mas não rodou num Switch:
-  o dono testa 10 minutos de NES com a comparação ligada (`teste-s2.md`, P-11).
+  o teste no Switch ficou para o teste final único (`teste-final.md`, D-58).
 

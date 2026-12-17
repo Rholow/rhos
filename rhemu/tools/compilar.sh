@@ -42,7 +42,7 @@ switch() {
   cmake --preset switch
   cmake --build build-switch
   ls -la build-switch/*.nro
-  echo "Para o cartão: build-switch/rhemu.nro -> sdmc:/switch/rhemu/rhemu.nro (docs/teste-s1.md; NES com comparação: docs/teste-s2.md)"
+  echo "Para o cartão: build-switch/rhemu.nro -> sdmc:/switch/rhemu/rhemu.nro (teste no Switch, uma vez só depois da v0.1 do RH Pack: docs/teste-final.md)"
 }
 case $alvo in
   pc) pc ;;

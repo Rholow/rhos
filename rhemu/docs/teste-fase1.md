@@ -1,5 +1,9 @@
 # Teste da Fase 1 no PC: God of War com o medidor ligado
 
+> **Histórico, só consulta.** Desde 17/12/2026 o dono não roda nada no PC e não testa no Switch entre
+> fases. O único teste no console é o [`teste-final.md`](teste-final.md), feito uma vez depois da release
+> v0.1 do RH Pack (D-58).
+
 Passo a passo para rodar o God of War no `rhemu-headless`, no seu PC com Windows, com o medidor ligado. O
 headless roda o jogo **sem janela** por 60 segundos de jogo e grava o hash de cada quadro. O medidor grava,
 **por quadro**, quanto tempo foi para **EE**, **VU1**, **GS** e **áudio**.

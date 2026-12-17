@@ -1,5 +1,9 @@
 # Teste da Fase S1 — `rhemu.nro` no Switch, a 60 FPS no portátil e na TV
 
+> **Histórico, só consulta.** Desde 17/12/2026 o dono não roda nada no PC e não testa no Switch entre
+> fases. O único teste no console é o [`teste-final.md`](teste-final.md), feito uma vez depois da release
+> v0.1 do RH Pack (D-58).
+
 Passo a passo para gerar o `rhemu.nro` no seu PC (`C:\RhOS\rhemu`), mandar ao Switch pelo **nxlink** e
 conferir se o SNES roda a 60 FPS no modo portátil e na TV.
 

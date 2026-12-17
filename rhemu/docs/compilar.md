@@ -53,8 +53,8 @@ tools/compilar.sh switch   # preset "switch": build-switch/rhemu.nro e build-swi
 O alvo usa o `Switch.cmake` do próprio devkitPro (D-25). Saem:
 
 - `rhemu.nro`: o app (SNES desde a S1, NES pelo tradutor desde a S2). Vai para
-  `sdmc:/switch/rhemu/rhemu.nro`. Como mandar pelo nxlink e testar os 60 FPS: `docs/teste-s1.md`; o teste
-  de 10 minutos de NES com o modo de comparação: `docs/teste-s2.md`.
+  `sdmc:/switch/rhemu/rhemu.nro`. O teste no Switch é um só, feito uma vez depois da
+  release v0.1 do RH Pack, sem PC nem nxlink: `docs/teste-final.md`.
 - `rhemu-headless.nro`: o front-end de testes da Fase 1. Lê os argumentos de
   `sdmc:/switch/rhemu/headless.txt` (um por linha) e roda o núcleo "teste" se o arquivo não existir.
 

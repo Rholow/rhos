@@ -61,7 +61,10 @@
 - A causa do "conflito" na primeira subida da nuvem (12/12).
 - Os três dependem do código (P-1) ou do cartão do console; nenhum bloqueia as fases seguintes.
 
-## P-7. Windows: rodar os testes e compilar com o Visual Studio — aberta (depende do dono)
+## P-7. Windows: rodar os testes e compilar com o Visual Studio — sem dono por enquanto (D-58)
+
+- **Regra nova (17/12):** o dono não roda nada no PC. O Windows passa a ser conferido só por compilação na
+  nuvem e no GitHub Actions; rodar no Windows fica para quando houver um executor Windows no Actions.
 
 - Nesta sessão o RH-Emu foi **compilado** para Windows com MinGW (GCC 13 cruzado, sem avisos), mas não rodou:
   o Wine do container quebra até num `cmd /c echo` (D-33). O Visual Studio 2022 não foi testado.
@@ -73,14 +76,21 @@
     `headless-teste`).
 - Qualquer erro de compilação ou de execução entra aqui, com a mensagem.
 
-## P-8. God of War com o medidor no PC — aberta (depende do dono)
+## P-8. God of War com o medidor no PC — sem dono por enquanto (D-58)
+
+- **Regra nova (17/12):** o dono não roda nada no PC, e a BIOS e a ISO nunca vão para a nuvem. A medida do
+  PS2 fica para o teste final no Switch, quando o PS2 entrar (S7); o `teste-fase1.md` fica só como consulta.
 
 - Passo a passo em `teste-fase1.md`. Falta o dono rodar no PC (precisa da BIOS e da ISO dele, que nunca
   vêm para a nuvem) e mandar o `resumo.txt` da pasta `logs/`.
 - Os números do PC **não** se comparam 1:1 com o FPS do RhOS (P-5): outra CPU e o GS em software (D-30, D-31).
   Servem de linha de base do medidor e de hash de referência para as fases seguintes.
 
-## P-9. `rhemu.nro` no Switch de verdade: 60 FPS no portátil e na TV — aberta (depende do dono)
+## P-9. `rhemu.nro` no Switch de verdade: 60 FPS no portátil e na TV — junto no teste final (D-58)
+
+- **Regra nova (17/12):** nenhum teste no Switch entre fases. O que esta pendência pedia virou a seção
+  "S1" de `teste-final.md`, feito uma vez só, depois da release v0.1 do RH Pack. O texto abaixo é o
+  histórico.
 
 - Nesta sessão o `rhemu.nro` foi **compilado** (devkitA64 + libnx 4.12 + switch-mesa 20.1), sem avisos.
   Não há Switch na nuvem: vídeo, som, controles, modo Álbum e FPS de verdade **não foram vistos rodando**.
@@ -97,15 +107,19 @@
 - **Quando:** no começo da P2, no mesmo commit que traz o gerador x86-64 da IR nova (`src/core/jit`).
   Até lá, `src/tradutor` e `src/cpu` ficam intocados e os testes `ir` e `6502` continuam rodando.
 
-## P-11. Teste da S2 no Switch: NES por 10 minutos com o modo de comparação — aberta (depende do dono)
+## P-11. Teste da S2 no Switch — junto no teste final (D-58)
 
-- O `rhemu.nro` com o NES compilou. O gerador ARM64 rodou no ARM64 Linux pelo qemu: nestest, Klaus
-  Dormann e `instr_test-v5` passaram, com a comparação ligada e sem diferença. **Não há Switch na
-  nuvem**, então a `jitCreate` de verdade (memória `CodeMemory` com o apelido RW e a limpeza de cache só do
-  trecho) e a velocidade **não foram vistas rodando**.
-- O dono roda `teste-s2.md`. Manda o `Status final`, o `RESUMO` e, se houver, o
-  `comparacao-<jogo>.txt`.
-- Riscos conhecidos:
-  - a `jitCreate` falhar se o app for aberto pelo Álbum. Nesse caso o app segue com a IR interpretada, e o
-    log mostra isso;
-  - o FPS cair com a comparação ligada, porque a CPU roda duas vezes.
+- Nenhum teste no Switch entre fases (regra nova de 17/12). O NES por 10 minutos com o modo de comparação
+  virou a seção "S2" de `teste-final.md`. No Switch, o item **"Teste de 10 minutos"** do menu de pausa
+  dispensa o nxlink e o PC (D-57).
+- **Não há Switch na nuvem:** a `jitCreate` de verdade e a velocidade só serão vistas no teste final. O
+  gerador ARM64 roda em todos os testes da nuvem pelo qemu (`jit`, `nes`, `app`).
+
+## P-12. RH Transfer sem destino para o RH-Emu nem para baixar o log — para o RH Pack
+
+- O RH Transfer da v0.1 (`rhpack/apps/rhtransfer`) só **recebe** arquivos, e só em três destinos:
+  `/rhpack/instalar/`, `/switch/` e `/themes/`. Por isso o `teste-final.md` usa o microSD para pôr os jogos
+  em `switch/rhemu/jogos/<console>/` e para pegar o `log.txt`.
+- Ideia para o RH Pack (fora da pasta `rhemu/`, então não mexi): um destino "Jogos do RH-Emu" que escolhe
+  `jogos/nes` ou `jogos/snes` pela extensão, e uma página "Pegar do console" com o `log.txt`, o
+  `log-anterior.txt` e os `comparacao-*.txt`. Se entrar, o `teste-final.md` troca o microSD por ele.
