@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fase 0 concluída, Fase 1 em andamento (ver "Situação").
+> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (ver "Situação").
 
 ## Visão
 
@@ -86,13 +86,13 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
   `forwarders/`).
 - Estrutura da pasta, CMake do PC, decisões em `docs/decisoes.md`, este plano.
 
-### Fase 1 — Núcleo do tradutor 🔄
+### Fase 1 — Núcleo do tradutor ✅
 
 - IR comum (valores de 32 bits, blocos lineares com saídas laterais, chamadas de ajuda para HLE).
 - Otimizador comum (nível rápido e nível completo).
 - Interpretador da IR (referência).
 - Geradores **x86-64** e **ARM64** (memória executável portável: Linux/Windows/Switch).
-- Cache em disco (xxh3 + versão do tradutor), invalidação por página escrita, reotimizador em
+- Cache em disco (xxh3 + versão do tradutor), invalidação por byte escrito (filtro por página), reotimizador em
   segundo plano.
 - Primeiro tradutor de entrada: **6502** (NES/2A03 sem BCD e 6502 com BCD), validado pelo teste
   funcional público do 6502 nos três caminhos (interpretador da IR, x86-64 e ARM64 sob qemu).
@@ -138,4 +138,11 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 ## Situação
 
 - **17/12/2026** — Fase 0 concluída (inventário pelas notas do Drive; código-fonte do rhos-emu
-  pendente, ver `pendencias.md`). Fase 1 em andamento.
+  pendente, ver `pendencias.md`).
+- **17/12/2026** — Fase 1 concluída. O tradutor 6502 passa no teste funcional público do 6502
+  (Klaus Dormann, decimal ligado, sucesso em $3469, 96.241.370 ciclos) em 4 rodadas nos três
+  caminhos: interpretador da IR, gerador x86-64 e gerador ARM64 (qemu), com cache em disco frio,
+  cache lido do disco e reotimização em segundo plano. Com cache, 305 mil traduções viram 2.639
+  (o teste reescreve o próprio código). `teste_ir`: 3.000 blocos aleatórios sem divergência em
+  x86-64 e ARM64; mutações propositais nos geradores são detectadas. Próximas: S1 (.nro) e P1
+  (base PC).
