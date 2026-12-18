@@ -17,7 +17,7 @@ jobs:
   pc-arm64-windows:
     name: PC, ARM64 (qemu) e Windows
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas

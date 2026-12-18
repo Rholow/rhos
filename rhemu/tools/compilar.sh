@@ -33,7 +33,10 @@ arm64() {
     -DCMAKE_CXX_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
     "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
   cmake --build build-arm64
-  ctest --test-dir build-arm64 --output-on-failure
+  # No qemu os testes são lentos (nes ~15 min, jit ~8 min): rodam em paralelo, menos os dois que medem
+  # quadros acima de 33 ms ("cache" e "preconverter"), que rodam sozinhos depois, sem disputa de CPU.
+  ctest --test-dir build-arm64 --output-on-failure -j"$(nproc)" -E '^(cache|preconverter)$'
+  ctest --test-dir build-arm64 --output-on-failure -R '^(cache|preconverter)$'
 }
 switch() {
   export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}

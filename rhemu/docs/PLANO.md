@@ -258,6 +258,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   SingleStepTests 680x0 29.263 testes e ~190 mil instruções aleatórias sem diferença tradutor × Musashi).
   **Biblioteca** (D-78): tabela `src/core/sistemas.cpp` com pasta e extensões de cada console; GB, GBC, GBA,
   SMS, GG, MD e PS1 aparecem com "(em breve)". PC Engine não estava no RH-Emu antigo e fica de fora.
-  Testes: 18 de 18 no PC; `tools/testar-ci.sh pc` (PC, ARM64 pelo qemu e Windows). **Próximo passo: S4b**,
+  Testes: 18 de 18 no PC; `tools/testar-ci.sh pc` (PC, ARM64 pelo qemu e Windows) passou. No qemu o
+  `nes` leva ~15 min e o `jit` ~8: os testes ARM64 passaram a rodar em paralelo (menos `cache` e
+  `preconverter`, que medem tempo e rodam sozinhos) e o limite do job no Actions subiu de 60 para 90 min. **Próximo passo: S4b**,
   começando pelo GB/GBC com os chips do SameBoy (Expat) e a CPU pelo tradutor SM83, andando junto na fatia
   do executor como o LakeSnes na D-74, com `dmg-acid2`/`cgb-acid2` (MIT) no CI; depois MD/SMS/GG, GBA e PS1.
