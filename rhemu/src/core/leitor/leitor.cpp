@@ -1,5 +1,7 @@
 #include "leitor.hpp"
 
+#include "../sistemas.hpp"
+
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -156,6 +158,60 @@ bool ler_md(std::vector<uint8_t> r, const std::string& ext, InfoJogo& j, std::st
     return true;
 }
 
+// Game Boy / Color: cabeçalho em $100 (logo da Nintendo em $104, título em $134, $143 = Color).
+bool ler_gb(const std::vector<uint8_t>& r, InfoJogo& j, std::string& erro) {
+    if (r.size() < 0x150) {
+        erro = "arquivo pequeno demais para Game Boy";
+        return false;
+    }
+    static const uint8_t logo[8] = {0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B};
+    if (std::memcmp(r.data() + 0x104, logo, 8) != 0) {
+        erro = "cabeçalho de Game Boy (logo em $104) não encontrado";
+        return false;
+    }
+    const uint8_t cgb = r[0x143];
+    j.sistema = (cgb == 0x80 || cgb == 0xC0) ? "gbc" : "gb";
+    j.cpu = "sm83";
+    j.formato = std::string(cgb == 0xC0 ? "Game Boy Color (só Color)" : cgb == 0x80 ? "Game Boy Color (também GB)"
+                                                                                    : "Game Boy") +
+                ", cartucho tipo $" + hex(r[0x147], 2) + ", " + std::to_string(r.size() / 1024) + " KB";
+    j.titulo = campo(r.data() + 0x134, cgb & 0x80 ? 11 : 16);
+    j.tem_tradutor = true;
+    j.entradas = {{"início ($100)", 0x100}, {"vblank", 0x40}, {"lcd", 0x48}, {"timer", 0x50}, {"serial", 0x58},
+                  {"controle", 0x60}};
+    return true;
+}
+
+// Master System / Game Gear: "TMR SEGA" em $7FF0 (ou $3FF0/$1FF0); o Z80 começa em $0000.
+bool ler_sms(const std::vector<uint8_t>& r, const std::string& ext, InfoJogo& j, std::string& erro) {
+    if (r.size() < 0x2000) {
+        erro = "arquivo pequeno demais para Master System/Game Gear";
+        return false;
+    }
+    size_t h = 0;
+    for (size_t c : {0x7FF0u, 0x3FF0u, 0x1FF0u})
+        if (c + 16 <= r.size() && std::memcmp(r.data() + c, "TMR SEGA", 8) == 0) {
+            h = c;
+            break;
+        }
+    const bool gg = ext == ".gg";
+    j.sistema = gg ? "gg" : "sms";
+    j.cpu = "z80";
+    j.formato = std::string(gg ? "Game Gear" : "Master System") + ", " + std::to_string(r.size() / 1024) + " KB";
+    if (h) {
+        const uint32_t prod = (r[h + 12] | r[h + 13] << 8 | (r[h + 14] >> 4) << 16);
+        j.serial = hex(prod, 5);
+        const uint8_t reg = r[h + 15] >> 4;
+        j.regiao = reg == 3 ? "SMS Japão" : reg == 4 ? "SMS exportação" : reg == 5 ? "GG Japão" : reg == 6 ? "GG exportação"
+                                                                                                         : reg == 7 ? "GG internacional" : "";
+    } else {
+        j.avisos.push_back("sem o cabeçalho \"TMR SEGA\" (normal em jogos do Japão)");
+    }
+    j.tem_tradutor = true;
+    j.entradas = {{"reset", 0x0000}, {"irq (IM 1)", 0x0038}, {"nmi (pausa)", 0x0066}};
+    return true;
+}
+
 // ------------------------------------------------------------------ executáveis
 // ELF de 32 bits little-endian (MIPS): entrada, carga e tamanho dos segmentos PT_LOAD.
 bool ler_elf(const std::vector<uint8_t>& d, Executavel& x) {
@@ -276,28 +332,14 @@ void ler_sfo(const std::vector<uint8_t>& d, InfoJogo& j) {
 
 }  // namespace
 
-std::string sistema_pela_extensao(const std::string& caminho) {
-    const std::string e = ext_de(caminho);
-    if (e == ".nes") return "nes";
-    if (e == ".sfc" || e == ".smc") return "snes";
-    if (e == ".gba") return "gba";
-    if (e == ".md" || e == ".gen" || e == ".smd") return "md";
-    if (e == ".iso" || e == ".bin" || e == ".cue" || e == ".img" || e == ".gdi" || e == ".chd" || e == ".cso" ||
-        e == ".cdi" || e == ".pbp")
-        return "disco";
-    return {};
-}
+std::string sistema_pela_extensao(const std::string& caminho) { return sistema_do_caminho(caminho); }
 
 std::string fase_do_tradutor(const std::string& s) {
-    if (s == "nes") return "pronto (S2)";
-    if (s == "snes") return "tradutor 65816 na S2";
-    if (s == "md") return "tradutor 68000/Z80 na S2";
-    if (s == "gba") return "tradutor ARM/Thumb na S3c";
-    if (s == "ps1") return "tradutor MIPS R3000 na S4";
-    if (s == "saturn" || s == "dc") return "tradutores SH-2/SH-4 na S5";
-    if (s == "psp") return "tradutor Allegrex na S6";
-    if (s == "ps2") return "tradutor EE na S7";
-    return "sem fase";
+    const Sistema* x = sistema_por_id(s);
+    if (!x) return "sem fase";
+    if (x->nucleo) return "pronto";
+    if (x->tradutor) return std::string("tradutor pronto; ") + x->fase;
+    return x->fase;
 }
 
 bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJogo& j, std::string& erro) {
@@ -305,12 +347,22 @@ bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJ
     std::string e = ext;
     for (char& x : e)
         if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
-    if (e == ".nes") return ler_nes(rom, j, erro);
-    if (e == ".sfc" || e == ".smc") return ler_snes(rom, j, erro);
-    if (e == ".gba") return ler_gba(rom, j, erro);
-    if (e == ".md" || e == ".gen" || e == ".smd" || e == ".bin") return ler_md(rom, e, j, erro);
-    erro = "extensão de cartucho desconhecida: " + ext;
-    return false;
+    bool ok;
+    if (e == ".nes") ok = ler_nes(rom, j, erro);
+    else if (e == ".sfc" || e == ".smc") ok = ler_snes(rom, j, erro);
+    else if (e == ".gba") ok = ler_gba(rom, j, erro);
+    else if (e == ".gb" || e == ".gbc" || e == ".cgb") ok = ler_gb(rom, j, erro);
+    else if (e == ".sms" || e == ".gg") ok = ler_sms(rom, e, j, erro);
+    else if (e == ".md" || e == ".gen" || e == ".smd" || e == ".bin") ok = ler_md(rom, e, j, erro);
+    else {
+        erro = "extensão de cartucho desconhecida: " + ext;
+        return false;
+    }
+    if (ok) {  // S4: a CPU tem tradutor de entrada (a tabela de sistemas diz)
+        const Sistema* x = sistema_por_id(j.sistema);
+        j.tem_tradutor = x && x->tradutor;
+    }
+    return ok;
 }
 
 bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
@@ -413,6 +465,7 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
     }
     j.sistema = ps2 ? "ps2" : "ps1";
     j.cpu = ps2 ? "ee" : "r3000";
+    j.tem_tradutor = !ps2;  // S4: o tradutor MIPS R3000A está pronto
     j.titulo = d.id_volume();
     j.serial = serial_de(boot);
     j.regiao = vmode;
@@ -463,10 +516,33 @@ bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
         erro = "extensão desconhecida";
         return false;
     }
-    if (s != "disco") {
+    if (s == "ps1" && ext_de(caminho) == ".exe") {  // PS-X EXE solto na pasta ps1/
+        std::vector<uint8_t> d;
+        if (!ler_arquivo(caminho, d, erro)) return false;
+        Executavel x;
+        if (!ler_psx_exe(d, x)) {
+            erro = "não é um PS-X EXE";
+            return false;
+        }
+        j = InfoJogo();
+        j.sistema = "ps1";
+        j.cpu = "r3000";
+        j.formato = "PS-X EXE";
+        j.tem_tradutor = true;
+        x.caminho = caminho;
+        x.principal = true;
+        j.entradas.push_back({"início", x.entrada});
+        j.executaveis.push_back(x);
+        return true;
+    }
+    const Sistema* sis = sistema_por_id(s);
+    if (sis && !sis->disco) {
+        // A extensão do sistema decide o leitor (um .bin na pasta md/ é cartucho de Mega Drive).
+        std::string e = ext_de(caminho);
+        if (e == ".bin") e = std::string(sis->extensoes).substr(0, std::string(sis->extensoes).find(' '));
         std::vector<uint8_t> rom;
         if (!ler_arquivo(caminho, rom, erro)) return false;
-        return ler_cartucho(ext_de(caminho), rom, j, erro);
+        return ler_cartucho(e, rom, j, erro);
     }
     // .bin pode ser cartucho de Mega Drive ou disco: "SEGA" em $100 decide.
     if (ext_de(caminho) == ".bin") {

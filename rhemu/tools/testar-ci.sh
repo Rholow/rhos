@@ -14,7 +14,7 @@ trap 'rm -f "$log"' EXIT
 
 echo "== conferindo o git: nada de chaves, firmware, BIOS, jogos ou ROMs =="
 raiz=$(git rev-parse --show-toplevel)
-proibidos=$(git -C "$raiz" ls-files | grep -iE '\.(keys|nsp|xci|nca|nes|sfc|smc|gba|iso|chd|cso|bin|szs)$|(^|/)bios/[^/]+$|prod\.keys|title\.keys' || true)
+proibidos=$(git -C "$raiz" ls-files | grep -iE '\.(keys|nsp|xci|nca|nes|sfc|smc|gba|gb|gbc|cgb|sms|gg|gen|smd|cue|pbp|img|gdi|cdi|iso|chd|cso|bin|szs)$|(^|/)bios/[^/]+$|prod\.keys|title\.keys' || true)
 if [ -n "$proibidos" ]; then
   echo "ERRO: arquivos proibidos no git:"; echo "$proibidos"; exit 1
 fi

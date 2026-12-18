@@ -87,6 +87,7 @@ add_library(rhemu-core STATIC
   src/core/jit/descoberta.cpp
   src/core/leitor/disco.cpp
   src/core/leitor/leitor.cpp
+  src/core/sistemas.cpp
   src/core/preconversao.cpp
   src/core/cpu6502/tabela.cpp
   src/core/cpu6502/interpretador.cpp

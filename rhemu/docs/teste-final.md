@@ -233,6 +233,33 @@ sempre que um jogo abre. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na 
 - [ ] Se tiver uma ISO de PS1/PS2 ou outro jogo de disco em `jogos/` (não é preciso): ele aparece com o
       sistema certo (PS1, PS2, PSP, SAT, DC) e, no Pré-converter, termina dizendo a fase do tradutor.
 
+### Consoles 2D e PS1 (S4)
+
+Na S4 cada processador ganhou o seu tradutor na IR comum (MIPS R3000A do PS1, ARM7TDMI do GBA, 65C816 do
+SNES, 68000 e Z80 do Mega Drive, Z80 do Master System e Game Gear, SM83 do Game Boy e Color). No Switch, o
+que já dá para jogar é o **SNES pela CPU traduzida**; os outros consoles aparecem na biblioteca e esperam o
+núcleo deles (vídeo e som) na S4b. Ponha, se tiver, um jogo de cada console na pasta dele (não é preciso
+ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba`), `jogos/sms` (`.sms`),
+`jogos/gg` (`.gg`), `jogos/md` (`.md`, `.gen`, `.smd`, `.bin`) e `jogos/ps1` (`.cue`, `.chd`, `.pbp`,
+`.iso`, `.img`, `.exe`). A BIOS do PS1 continua sendo a sua, em `sdmc:/switch/rhemu/bios`.
+
+- [ ] As pastas `jogos/`, `saves/` e `estados/` têm uma subpasta para cada console: `nes`, `snes`, `gb`,
+      `gbc`, `gba`, `sms`, `gg`, `md`, `ps1`, `ps2`, `psp`, `saturn` e `dc`.
+- [ ] O cabeçalho da lista diz **`0.1.0 · NES e SNES`** (os consoles que já abrem).
+- [ ] Cada jogo aparece com a sigla do console dele (**GB**, **GBC**, **GBA**, **SMS**, **GG**, **MD**,
+      **PS1**). Os que ainda não abrem vêm com **"(em breve)"**, em cor apagada.
+- [ ] Ao abrir um desses, aparece um erro claro, por exemplo **`Game Boy: a CPU já tem tradutor; falta o
+      núcleo (vídeo e som) na S4b`**, e o app **não fecha**.
+- [ ] No SNES (4b), as linhas **`Status (N s de jogo): ...`** mostram **`Motor: tradutor (ARM64)`** e
+      **`blocos: N traduzidos`** subindo: a CPU do SNES agora passa pelo tradutor 65C816 (antes era o
+      interpretador do LakeSnes). O FPS médio do `RESUMO portátil` e do `RESUMO TV` continua **≥ 59,5**.
+- [ ] Se puser `comparar=1` no `rhemu.ini` e abrir o SNES por um minuto: **nenhuma** linha
+      `COMPARAÇÃO: DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR` e nenhum arquivo `comparacao-<jogo>.txt`.
+      Volte para `comparar=0` depois.
+- [ ] Na Biblioteca, marque um jogo de GB, GBA, MD, SMS ou PS1 e use o Pré-converter: a linha
+      **`Jogo: ...`** do log diz o processador certo (**`CPU sm83`**, **`arm7tdmi`**, **`68000`**,
+      **`z80`** ou **`r3000`**) e **`Tradutor: tradutor pronto; núcleo (...) na S4b.`**
+
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`

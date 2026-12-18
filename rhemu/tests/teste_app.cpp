@@ -294,6 +294,12 @@ int main(int argc, char** argv) {
 
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
+  // S4: cada console da tabela tem a pasta e as extensões dele; .bin vale pela pasta.
+  CONFERE(sistema_do_arquivo("jogos/gb/a.gb") == "gb" && sistema_do_arquivo("b.cgb") == "gbc" &&
+          sistema_do_arquivo("c.gg") == "gg" && sistema_do_arquivo("jogos/md/d.bin") == "md" &&
+          sistema_do_arquivo("e.gen") == "md" && sistema_do_arquivo("f.sms") == "sms" &&
+          sistema_do_arquivo("g.gba") == "gba" && sistema_do_arquivo("jogos/ps1/h.exe") == "ps1" &&
+          sistema_do_arquivo("i.exe").empty() && sistema_do_arquivo("j.bin").empty());
 
   registro().fechar();
   std::vector<uint8_t> log;

@@ -29,14 +29,14 @@ struct Executavel {
 };
 
 struct InfoJogo {
-    std::string sistema;   // nes, snes, gba, md, ps1, ps2, psp, saturn, dc
+    std::string sistema;   // nes, snes, gb, gbc, gba, sms, gg, md, ps1, ps2, psp, saturn, dc (sistemas.hpp)
     std::string formato;   // "iNES", "SNES LoROM", "ISO (2048 bytes por setor)"...
     std::string cpu;       // 2a03, 65816, arm7tdmi, 68000, r3000, ee, allegrex, sh2, sh4
     std::string titulo, serial, regiao;
     std::vector<Entrada> entradas;
     std::vector<Executavel> executaveis;
     std::vector<std::string> avisos;
-    bool tem_tradutor = false;  // há tradutor de entrada desta CPU hoje (só o 6502 do NES)
+    bool tem_tradutor = false;  // há tradutor de entrada desta CPU hoje (tabela de sistemas, S4)
 };
 
 // Lê o jogo do arquivo (cartucho inteiro na memória; disco por setores). false = erro.

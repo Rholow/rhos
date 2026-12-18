@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../core/leitor/leitor.hpp"
+#include "../core/sistemas.hpp"
 #include "fundo.hpp"
 #include "registro.hpp"
 #include "rhemu/audio.hpp"
@@ -47,12 +48,16 @@ std::string texto_u8(const fs::path& p) {
 struct ItemJogo {
   std::string nome;     // sem extensão
   std::string caminho;
-  std::string sistema;  // "snes" ou "nes"
+  std::string sistema;  // id da tabela de sistemas (sistemas.hpp)
 };
 
+// S4: jogos/<pasta>/ de cada console da tabela de sistemas, e jogos/ solto. Os consoles ainda sem núcleo
+// aparecem também (com o aviso do que falta), para o dono ver que o jogo foi achado.
 std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
   std::vector<ItemJogo> r;
-  for (const char* sub : {"jogos/snes", "jogos/nes", "jogos"}) {
+  std::vector<std::string> subs = {"jogos"};
+  for (const Sistema& x : sistemas()) subs.push_back(std::string("jogos/") + x.pasta);
+  for (const std::string& sub : subs) {
     std::error_code ec;
     fs::path pasta = caminho_u8(juntar(raiz, sub));
     for (fs::directory_iterator it(pasta, ec), fim; !ec && it != fim; it.increment(ec)) {
@@ -133,16 +138,25 @@ std::string cortar(const std::string& t, size_t n) {
 }
 
 // Sistemas cuja CPU roda pelo tradutor do RH-Emu (opções cpu, comparar e cache).
-bool com_tradutor(const std::string& s) { return s == "nes" || s == "snes"; }
+bool com_tradutor(const std::string& s) {
+  const Sistema* x = sistema_por_id(s);
+  return x && x->tradutor && x->nucleo;
+}
+
+// "NES e SNES": os consoles que já têm núcleo.
+std::string consoles_jogaveis() {
+  std::vector<std::string> v;
+  for (const Sistema& x : sistemas())
+    if (x.nucleo) v.push_back(x.sigla);
+  std::string r;
+  for (size_t i = 0; i < v.size(); i++) r += (i ? (i + 1 == v.size() ? " e " : ", ") : "") + v[i];
+  return r;
+}
 
 std::string sigla(const std::string& sistema) {
-  static const std::pair<const char*, const char*> t[] = {{"nes", "NES"},   {"snes", "SNES"},  {"gba", "GBA"},
-                                                          {"md", "MD"},     {"ps1", "PS1"},    {"ps2", "PS2"},
-                                                          {"psp", "PSP"},   {"saturn", "SAT"}, {"dc", "DC"},
-                                                          {"disco", "CD"}};
-  for (auto& [k, v] : t)
-    if (sistema == k) return v;
-  return sistema;
+  if (sistema == "disco") return "CD";
+  const Sistema* x = sistema_por_id(sistema);
+  return x ? x->sigla : sistema;
 }
 
 // Teclas com repetição (segurar para cima/baixo anda a lista).
@@ -407,7 +421,7 @@ class App {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
       }
-      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim (só SNES e NES)    +: sair", cor::Destaque);
+      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim (só " + consoles_jogaveis() + ")    +: sair", cor::Destaque);
       p_.apresentar(false, tela_, true);
     }
     return false;
@@ -419,7 +433,7 @@ class App {
       jogos_ = listar_jogos(cfg_.raiz);
       lista_lida_ = true;
       sel_ = std::min(sel_, std::max(0, static_cast<int>(jogos_.size()) - 1));
-      RLOG("Lista: %lu jogo(s) de SNES e NES.", static_cast<unsigned long>(jogos_.size()));
+      RLOG("Lista: %lu jogo(s).", static_cast<unsigned long>(jogos_.size()));
     }
     int n = static_cast<int>(jogos_.size());
     if (teclas_.apertou(TMais)) sair_ = true;
@@ -447,15 +461,15 @@ class App {
 
     tela_.limpar(cor::Fundo);
     tela_.texto(24, 18, "RH-Emu", cor::Texto, 2);
-    tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · SNES e NES", cor::Apagado);
+    tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · " + consoles_jogaveis(), cor::Apagado);
     tela_.texto(LarguraTela - 24 - Tela::largura_texto(p_.modo()), 26, p_.modo(), cor::Apagado);
     tela_.retangulo(24, 42, LarguraTela - 48, 1, cor::Painel);
     const int linhas = 22, y0 = 52;
     if (!n) {
       int y = y0 + 10;
-      for (auto& l : Tela::quebrar("Nenhum jogo encontrado. Coloque os seus jogos de SNES (.sfc ou .smc) em "
-                                   "sdmc:/switch/rhemu/jogos/snes/ e os de NES (.nes) em "
-                                   "sdmc:/switch/rhemu/jogos/nes/ e aperte Y para ler a pasta de novo.",
+      for (auto& l : Tela::quebrar("Nenhum jogo encontrado. Coloque os seus jogos em sdmc:/switch/rhemu/, uma "
+                                   "pasta por console: " + pastas_e_extensoes(false) +
+                                   ". Depois aperte Y para ler a pasta de novo.",
                                    70)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
@@ -470,8 +484,11 @@ class App {
         auto u = utf8_para_u32(nome);
         if (u.size() > 66) nome = nome.substr(0, 63) + "...";
         tela_.texto(28, y, nome, i == sel_ ? 0xFFFFFFFF : cor::Texto);
-        const std::string sis = jogos_[i].sistema == "nes" ? "NES" : "SNES";
-        tela_.texto(LarguraTela - 28 - Tela::largura_texto(sis), y, sis, i == sel_ ? 0xFFFFFFFF : cor::Apagado);
+        const Sistema* sx = sistema_por_id(jogos_[i].sistema);
+        // console sem núcleo ainda: a sigla vem com "(em breve)" e em cor apagada
+        const std::string sis = sigla(jogos_[i].sistema) + (sx && !sx->nucleo ? " (em breve)" : "");
+        tela_.texto(LarguraTela - 28 - Tela::largura_texto(sis), y, sis,
+                    i == sel_ ? 0xFFFFFFFF : (sx && !sx->nucleo ? cor::Painel : cor::Apagado));
       }
       tela_.texto(LarguraTela - 24 - Tela::largura_texto(std::to_string(sel_ + 1) + "/" + std::to_string(n)),
                   AlturaTela - 44, std::to_string(sel_ + 1) + "/" + std::to_string(n), cor::Apagado);
@@ -713,8 +730,13 @@ class App {
     pastas.saves = juntar(cfg_.raiz, "saves");
     pastas.dados = juntar(cfg_.raiz, "dados");
     const std::string sistema = sistema_do_arquivo(caminho);
-    if (sistema.empty()) {
-      erro = "extensão desconhecida (SNES: .sfc/.smc; NES: .nes)";
+    const Sistema* sx = sistema_por_id(sistema);
+    if (!sx) {
+      erro = "extensão desconhecida (" + pastas_e_extensoes(true) + ")";
+      return false;
+    }
+    if (!sx->nucleo) {  // S4: o jogo aparece, mas o console ainda não tem vídeo e som
+      erro = std::string(sx->nome) + ": " + (sx->tradutor ? "a CPU já tem tradutor; falta o " : "falta o ") + sx->fase;
       return false;
     }
     auto n = abrir_nucleo(sistema, pastas, erro);
@@ -1094,12 +1116,10 @@ class App {
 
 }  // namespace
 
+// Disco só pela extensão não diz o console (PS1, PS2, Saturn...): quem decide é o leitor, pelo conteúdo.
 std::string sistema_do_arquivo(const std::string& caminho) {
-  std::string e = texto_u8(caminho_u8(caminho).extension());
-  for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  if (e == ".sfc" || e == ".smc") return "snes";
-  if (e == ".nes") return "nes";
-  return {};
+  const std::string s = sistema_do_caminho(caminho);
+  return s == "disco" ? std::string() : s;
 }
 
 std::string texto_energia(const Energia& e) {
@@ -1135,9 +1155,11 @@ uint32_t teclas_para_botoes(uint32_t t) {
 
 bool preparar_pastas(const std::string& raiz) {
   bool ok = true;
-  for (const char* sub : {"", "bios", "cache", "jogos/snes", "jogos/nes", "saves/snes", "saves/nes",
-                          "estados/snes", "estados/nes"}) {
-    std::string p = *sub ? juntar(raiz, sub) : raiz;
+  std::vector<std::string> subs = {"", "bios", "cache", "jogos"};
+  for (const Sistema& x : sistemas())  // S4: uma pasta por console (jogos, saves e estados)
+    for (const char* tipo : {"jogos/", "saves/", "estados/"}) subs.push_back(tipo + std::string(x.pasta));
+  for (const std::string& sub : subs) {
+    std::string p = sub.empty() ? raiz : juntar(raiz, sub);
     if (!criar_pastas(p)) ok = false;
   }
   return ok;

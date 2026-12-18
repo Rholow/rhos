@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **17/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 feita** (cache em disco do tradutor, thread de tradução no 3º núcleo, os blocos mais usados primeiro) e **S3b feita**: leitor de jogos, Pré-converter, Otimizar jogos e a tela Biblioteca. O teste no Switch é um só, no fim (`teste-final.md`).
+> Mantido a cada fase. Última atualização: **18/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **Próximo: S4b**, os núcleos (vídeo e som) de GB/GBC, MD/SMS/GG, GBA e PS1. O teste no Switch é um só, no fim (`teste-final.md`).
 
 ## Visão
 
@@ -120,7 +120,8 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S3** | **Cache em disco e thread de tradução** (D-61 a D-65): cada bloco salvo em `cache/<jogo>/` com a chave xxh3 do código original + versão do tradutor (versão diferente = descartado); cache lido e instalado antes da primeira tela; tradução numa thread no 3º núcleo com prioridade baixa; limite por jogo (`cache_mb` no `rhemu.ini`) e limpeza dos blocos velhos; uso registrado e os mais usados otimizados primeiro na sessão seguinte; teste `cache` (a mesma ROM duas vezes, a 2ª com menos quadros acima de 33 ms); `tools/testar-ci.sh` e o workflow do Actions | ✅ |
 | **S3b** | **Pré-converter** e **Otimizar jogos** (D-66 a D-70): leitor de jogos (vetores dos cartuchos; executável do disco no PS1/PS2/PSP/Saturn/Dreamcast e os módulos IRX do PS2; ISO, BIN/CUE e GDI); descoberta estática a partir das entradas, com os bancos do mapper, para o cache da S3; Otimizar termina os blocos rápidos e gera o código que falta; tela **Biblioteca** com marcação, Pré-converter, Otimizar e barra por jogo; só no dock ou carregando (`so_dock_ou_carregando`), com pausa e retomada; teste `preconverter` (pré-convertida, a ROM de estresse tem menos quadros acima de 33 ms em 1 minuto de jogo) | ✅ |
 | **S3c** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo (era a "S3" antes da D-61) | ⏳ |
-| **S4** | **PS1**: tradutor MIPS R3000, GTE, HLE da BIOS onde der (BIOS do dono obrigatória), GPU do PS1 em ubershader | ⏳ |
+| **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
+| **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) | ⏳ |
 | **S5** | **Saturn** (SH-2 ×2 + 68000 de som) e **Dreamcast** (SH-4 + PowerVR2 em ubershader) | ⏳ |
 | **S6** | **PSP**: tradutor Allegrex (+ VFPU), HLE do sistema do PSP, GE em ubershader | ⏳ |
 | **S7** | **PS2**: tradutor EE (MIPS + MMI/COP1), **VU0/VU1** (ideias do ARMSX2), IOP (R3000 reaproveitado), GS em ubershader; banco de ajustes por jogo; saves na nuvem; entrada no **RH Pack v0.1**, forwarder `.nsp` (só no Drive) e RH Updater | ⏳ |
@@ -248,3 +249,15 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   que mudam (o teste do R3000 caiu de 45 s para 7 s). **Próximo passo:** trocar a CPU do LakeSnes pelo
   tradutor no núcleo de SNES; 68000 e Z80 (Mega Drive), SM83 (GB/GBC), Z80 (SMS/GG); núcleos com os chips
   reaproveitados; biblioteca com extensões e pastas; seção "Consoles 2D e PS1 (S4)" do `teste-final.md`.
+- **18/12/2026** — **Fase S4** (tradutores) concluída. SNES pela CPU traduzida 65C816 (D-74). **Z80** (D-75;
+  referência = `z80.h` do floooh/chips, zlib; SingleStepTests z80 sem diferença tradutor × referência e ~780 mil
+  instruções aleatórias). Os aleatórios acharam código que reescreve a instrução seguinte no mesmo bloco: a IR
+  comum ganhou o registrador `kRegCodigoEscrito` e `Montador::fim_instrucao`, que sai do bloco logo depois da
+  escrita (vale para 6502, 65C816, ARM7TDMI, Z80, SM83 e 68000). **SM83** (D-76; interpretador próprio;
+  SingleStepTests sm83 47.936 testes sem diferença). **68000** (D-77; referência = Musashi 4.60, MIT;
+  SingleStepTests 680x0 29.263 testes e ~190 mil instruções aleatórias sem diferença tradutor × Musashi).
+  **Biblioteca** (D-78): tabela `src/core/sistemas.cpp` com pasta e extensões de cada console; GB, GBC, GBA,
+  SMS, GG, MD e PS1 aparecem com "(em breve)". PC Engine não estava no RH-Emu antigo e fica de fora.
+  Testes: 18 de 18 no PC; `tools/testar-ci.sh pc` (PC, ARM64 pelo qemu e Windows). **Próximo passo: S4b**,
+  começando pelo GB/GBC com os chips do SameBoy (Expat) e a CPU pelo tradutor SM83, andando junto na fatia
+  do executor como o LakeSnes na D-74, com `dmg-acid2`/`cgb-acid2` (MIT) no CI; depois MD/SMS/GG, GBA e PS1.
