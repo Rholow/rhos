@@ -1943,6 +1943,7 @@ uma letra em ASCII, terminando em `000` como o do RH Launcher; nenhum repete o d
 - Autor no NACP: Rholow (como o do RH Launcher). Arquivos: `<Nome> [<Title ID>].nsp`.
 - O ícone sai do `.nro` baixado na hora do workflow (o mesmo que o RH Launcher mostra), convertido
   para 256×256 JPEG baseline; nada de ícone de terceiros guardado no repositório.
+- **18/12/2026 — forwarders pelo GitHub Actions:** workflow `forwarders` (só manual: todos, rhemu, rhlauncher, geforcenow, xboxcloud ou moonlight) gera os cinco `.nsp` com a chave do segredo `PROD_KEYS` (arquivo temporário apagado no fim), monta por `tools/nsp_pack.py` (o hacBrewPack original não existe mais), confere com o hactool e publica só como artefato de 1 dia, nunca na release nem no zip; o nome no menu do Moonlight é "Moonlight"; só instala com sigpatches, que não fazem parte do pack; segredo ainda não criado (`rhemu/docs/decisoes.md` D-59, D-60, D-79; `rhemu/docs/pendencias.md` P-4).
 
 ### E7-5 — Documentos
 - `LEIA-ME.txt` parte 15 (os três, abrir pelo app fixo, contas, e a linha do Sunshine

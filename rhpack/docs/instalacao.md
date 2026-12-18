@@ -98,33 +98,27 @@ de verdade.
 
 O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do Switch. Ele abre
 `sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de app fixo.
-O `.nsp` é feito com a sua chave, por isso **não** vem no zip do pack nem no GitHub: fica na pasta
-`RhOS/forwarders` do Google Drive, com o nome `RH Launcher [0552484C41000000].nsp`.
+O `.nsp` é feito com a sua chave pelo GitHub Actions, por isso **não** vem no zip do pack, na release
+nem no repositório: sai só como artefato do workflow **forwarders**, guardado por 1 dia, com o nome
+`RH Launcher [0552484C41000000].nsp` (junto com os do RH-Emu, GeForce NOW, Xbox Cloud Gaming e
+Moonlight, se você escolher "todos").
 
-Instale **só na emuNAND** (nunca na sysNAND):
+Ele **só instala e abre num console que já tenha sigpatches**, que **não fazem parte do RH Pack**.
+Sem eles, use o app fixo.
 
-1. Baixe `RH Launcher [0552484C41000000].nsp` da pasta `RhOS/forwarders` do Drive.
-2. Desligue o console, coloque o microSD no PC e copie o `.nsp` para `switch/rh-launcher/`.
-3. Volte o microSD, ligue o console **na emuNAND** e abra o RH Launcher e depois o **DBI**.
-4. No DBI: **Browse SD Card** → `switch` → `rh-launcher` → o `.nsp` → **Install** → **SD Card**.
-5. Volte ao menu do Switch: o ícone **RH Launcher** aparece. Abra-o e confira que o topo **não**
+Instale **só na emuNAND** (nunca na sysNAND). Passo a passo completo, só pelo celular (criar o segredo
+`PROD_KEYS` uma vez, rodar o workflow, baixar o artefato, mandar pelo RH Transfer e instalar pelo DBI):
+`rhemu/docs/teste-final.md`, seção 10. Em resumo:
+
+1. GitHub → **Actions** → **forwarders** → **Run workflow** → **todos**; baixe o artefato
+   `forwarders-todos` no celular e extraia o zip.
+2. RH Transfer → destino **Jogos para instalar** → o `.nsp` (fica em `rhpack/instalar/`).
+3. No DBI: **Browse SD Card** → `rhpack` → `instalar` → o `.nsp` → **Install** → **SD Card**.
+4. Volte ao menu do Switch: o ícone **RH Launcher** aparece. Abra-o e confira que o topo **não**
    mostra "Modo Álbum: memória limitada".
-6. Depois de instalado, o `.nsp` em `switch/rh-launcher/` pode ser apagado.
+5. Depois de instalado, o `.nsp` em `rhpack/instalar/` pode ser apagado.
 
 Se o ícone abrir e fechar na hora, confira que `hbmenu.nro` está na raiz do microSD.
-
-### Gerar o `.nsp` de novo (para quem mantém o pack)
-
-No PC, com devkitPro instalado e a sua `prod.keys` **fora** do repositório:
-
-```bash
-python3 rhpack/tools/forwarder.py --keyset /caminho/da/prod.keys
-```
-
-O script baixa o nx-hbloader (switchbrew) e o hacBrewPack (The-4n) das páginas originais no GitHub,
-compila tudo em `/tmp/rhforwarder`, salva o `.nsp` em `~/RH-forwarders` e apaga `/tmp/rhforwarder`
-(com a cópia da chave) no fim, mesmo se der erro. Depois envie o `.nsp` para `RhOS/forwarders` no
-Drive. `--so-compilar` testa as ferramentas sem chave e sem gerar `.nsp`.
 
 ## Escolher o app fixo
 

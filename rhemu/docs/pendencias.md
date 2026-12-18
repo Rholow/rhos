@@ -41,16 +41,27 @@
   ficam descritas em `rhemu/pack/rhpack-entrada.md` para serem aplicadas na S7, quando houver um
   `rhemu.nro` de verdade.
 
-## P-4. Forwarder `.nsp` — travado (D-59, D-60)
+## P-4. Forwarders `.nsp` — workflow pronto; falta o segredo `PROD_KEYS` (D-59, D-60, D-79)
 
-- Como ele é: D-59 (nome "RH-Emu", ID `0552484C45000000`, nx-hbloader com `DEFAULT_NRO` trocado).
-  Salvo **só** em `RhOS/forwarders/RH-Emu-forwarder.nsp` (única exceção de escrita no Drive). Nunca no
-  GitHub (`*.nsp`, `*.keys` e `forwarders/` estão no `.gitignore` da raiz e do `rhemu`).
-- Não gerado em 17/12 (D-60): (1) o conector do Drive só entrega a `prod.keys` dentro da conversa;
-  (2) a página original do hacBrewPack não abre na sessão; (3) um `.nsp` caseiro provavelmente precisa
-  de sigpatches/sys-patch para instalar e abrir, o que o RH Pack proíbe. Confirmar no teste final
-  (seção 10) se o forwarder do RH Launcher existir; se precisar de patches, o forwarder sai do plano e
-  fica só o app fixo.
+- **Pronto (18/12):** o workflow `forwarders` (Actions, só manual) gera e confere os cinco: RH-Emu,
+  RH Launcher, GeForce NOW, Xbox Cloud Gaming e Moonlight. Rodou com chave de teste (run 50294908597):
+  os cinco montados e conferidos, e descartados.
+- **O que faltou nesta sessão (Etapa 1 do prompt "forwarders pelo GitHub Actions"):** gravar o segredo
+  `PROD_KEYS`. A sessão **não leu** a `prod.keys` nem gravou o segredo, por dois motivos:
+  1. **Gravar segredo:** o proxy da sessão recusa a API de segredos do GitHub Actions
+     (`gh secret list` → HTTP 403 "Access to this GitHub Actions path is not permitted through this
+     proxy"). `gh secret set` usa a mesma API.
+  2. **Ler a chave sem expor:** o conector do Google Drive só entrega um arquivo **dentro da conversa**
+     (base64 no resultado da ferramenta), e passar isso para o `gh secret set` exigiria colar o conteúdo
+     num comando, que fica no histórico do chat. O prompt proíbe mostrar ou colar a chave em qualquer
+     lugar. Por isso a `RhOS/prod.keys` não foi baixada (nada foi lido, criado ou mudado no Drive).
+- **Para destravar (o dono, uma vez só, pelo navegador do celular):** github.com/Rholow/rhos →
+  **Settings** → **Secrets and variables** → **Actions** → **New repository secret** → Name
+  `PROD_KEYS` → Secret: o **texto inteiro** da `prod.keys` (ou ela em base64; o workflow aceita os dois)
+  → **Add secret**. Depois: **Actions** → **forwarders** → **Run workflow** → "todos". Passo a passo
+  completo na seção 10 do `teste-final.md`.
+- **Continua:** o `.nsp` só instala e abre num console que já tenha sigpatches, que não fazem parte do
+  pack (D-60). Sem eles, fica o app fixo.
 
 ## P-5. FPS "antes" do PS2 no RhOS — aberta (depende do dono)
 

@@ -10,7 +10,6 @@ de verdade, aplicar:
    destino `switch/rhemu/`, licença do RH-Emu + avisos dos componentes reaproveitados.
 3. **RH Updater** (`sd-overlay/switch/rh-launcher/updater.ini`): componente `rhemu`, que atualiza
    **trocando só o `rhemu.nro`** (nunca toca em `bios/` nem `cache/`).
-4. **Forwarder opcional:** como o do RH Launcher (`rhpack/tools/forwarder.py`), apontando para
-   `sdmc:/switch/rhemu/rhemu.nro`; ID do título a definir junto com a decisão do RH Launcher
-   (`0552484C41000000`), por exemplo `0552484C45000000` ("RHE"); `.nsp` salvo só em
-   `RhOS/forwarders` no Drive.
+4. **Forwarder opcional:** gerado pelo workflow `forwarders` do GitHub Actions, apontando para
+   `sdmc:/switch/rhemu/rhemu.nro`, ID `0552484C45000000` (D-59, D-79); o `.nsp` sai só como artefato
+   do workflow (1 dia), nunca no zip nem na release.

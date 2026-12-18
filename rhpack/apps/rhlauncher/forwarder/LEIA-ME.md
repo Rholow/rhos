@@ -14,6 +14,8 @@ pack (`*.nsp` está no `.gitignore` e o `build.py` recusa o zip se achar um `.ns
 
 Aberto pelo forwarder, o RH Launcher roda como aplicativo (memória cheia), como no jogo fixo com R.
 
-Para gerar: `python3 rhpack/tools/forwarder.py --keyset /caminho/da/prod.keys` (no PC, com devkitPro).
-Base: `switchbrew/nx-hbloader` (`DEFAULT_NRO = sdmc:/hbmenu.nro`) + `The-4n/hacBrewPack`. Ver E5b em
-`rhpack/docs/decisoes-v0.1.md` e a instalação em `rhpack/docs/instalacao.md`.
+Para gerar: GitHub → Actions → **forwarders** → Run workflow → `rhlauncher` (ou `todos`); o `.nsp` sai
+como artefato do workflow, guardado 1 dia. Base: `switchbrew/nx-hbloader` (`DEFAULT_NRO =
+sdmc:/hbmenu.nro`), montado por `rhpack/tools/nsp_pack.py` (o hacBrewPack original não existe mais).
+Ver E5b e E7-4 em `rhpack/docs/decisoes-v0.1.md`, D-79 em `rhemu/docs/decisoes.md` e a instalação em
+`rhpack/docs/instalacao.md`.

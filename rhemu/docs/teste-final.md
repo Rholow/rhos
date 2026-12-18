@@ -306,64 +306,87 @@ comentários em português:
 - o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou);
 - se fez a seção 10: o `log-forwarder.txt` e a marcação dela (ou o texto exato do erro do DBI/ao abrir).
 
-## 10. Forwarder (ícone RH-Emu na tela inicial) — opcional, faça depois do teste principal
+## 10. Forwarders (ícones na tela inicial) — opcional, faça depois do teste principal
 
-O forwarder é um `.nsp` que põe um ícone **RH-Emu** na tela inicial do Switch. Ele abre
-`sdmc:/switch/rhemu/rhemu.nro` em modo aplicativo (memória toda), sem passar pelo app fixo.
-Nome: **RH-Emu**. ID do título: **`0552484C45000000`** (D-59). Ele é feito com a sua `prod.keys`, por
-isso **nunca** vem no zip, no GitHub nem na release: fica só no seu Drive, em
-`RhOS/forwarders/RH-Emu-forwarder.nsp`.
+São cinco ícones para a tela inicial do Switch. Cada um é um `.nsp` que abre um `.nro` em modo
+aplicativo (memória toda), sem passar pelo app fixo:
 
-> **Antes de começar, confira duas coisas** (D-60):
+| Ícone (nome no menu) | Arquivo `.nsp` | Abre |
+|---|---|---|
+| **RH-Emu** | `RH-Emu [0552484C45000000].nsp` | `switch/rhemu/rhemu.nro` |
+| **RH Launcher** | `RH Launcher [0552484C41000000].nsp` | `hbmenu.nro` (raiz do microSD) |
+| **GeForce NOW** | `GeForce NOW [0552484C47000000].nsp` | `switch/opennow/opennow.nro` |
+| **Xbox Cloud Gaming** | `Xbox Cloud Gaming [0552484C58000000].nsp` | `switch/green-nx/green-nx.nro` |
+| **Moonlight** | `Moonlight [0552484C4D000000].nsp` | `switch/moonlight/moonlight.nro` |
+
+Eles são gerados pelo **GitHub Actions** com a sua `prod.keys` (segredo `PROD_KEYS` do repositório) e
+saem só como **artefato do workflow, guardado por 1 dia**: nunca vêm no zip, na release, no repositório
+nem no Drive (`rhemu/docs/decisoes.md` D-59, D-60 e D-79).
+
+> **Antes de começar:**
 >
-> 1. **O arquivo existe?** Abra a pasta `RhOS` → `forwarders` no app do Google Drive. Se **não** houver
->    `RH-Emu-forwarder.nsp`, pule esta seção inteira: o teste principal (seções 3 a 5) não depende dele.
->    Até 17/12/2026 ele **ainda não foi gerado** (o motivo está na D-60).
-> 2. **Regra do RH Pack: nunca sigpatches nem sys-patch.** Um `.nsp` feito em casa não tem a assinatura
->    da Nintendo. Se o Switch recusar a instalação ou mostrar um erro ao abrir o ícone, **pare e anote o
->    erro**; não instale sigpatches nem sys-patch para contornar.
+> 1. **Uma vez só: o segredo `PROD_KEYS`.** Sem ele o workflow termina vermelho com "Feito com chave de
+>    TESTE" e não deixa nada para baixar. Para criar, no navegador do celular, logado no GitHub:
+>    `github.com/Rholow/rhos` → **Settings** → **Secrets and variables** → **Actions** →
+>    **New repository secret** → Name: `PROD_KEYS` → Secret: o **texto inteiro** da sua `prod.keys`
+>    (ou ela em base64) → **Add secret**.
+> 2. **Sigpatches.** Um `.nsp` feito em casa não tem a assinatura da Nintendo: ele **só instala e abre
+>    num console que já tenha sigpatches**, que **não fazem parte do RH Pack**. Se o DBI recusar a
+>    instalação ou o ícone mostrar um erro, **pare e anote o erro**; o app fixo continua sendo o jeito
+>    do pack de abrir com memória cheia.
 
 Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
 
-1. **Baixar no celular:** no app do **Google Drive**, abra `RhOS` → `forwarders` →
-   `RH-Emu-forwarder.nsp` → menu **⋮** → **Fazer download**. O arquivo vai para a pasta **Downloads**
-   do celular.
-2. **Abrir o RH Transfer no Switch:** ligue o console **na emuNAND**, abra o **RH Launcher** e escolha
+1. **Gerar no GitHub:** no navegador do celular, abra `github.com/Rholow/rhos` → **Actions** →
+   **forwarders** (na lista da esquerda; no celular, toque em "All workflows" para ver a lista) →
+   **Run workflow** → em "Qual forwarder gerar" escolha **todos** → **Run workflow** (botão verde).
+2. Espere uns 3 minutos e atualize a página: a execução nova fica com o sinal **verde (✓)**. Se ficar
+   **vermelha**, toque nela e leia a mensagem (a mais comum: falta o segredo `PROD_KEYS`, item 1 acima).
+3. **Baixar o artefato no celular:** toque na execução verde → no fim da página, em **Artifacts**, toque
+   em **forwarders-todos**. Baixa um `.zip` para a pasta **Downloads**. Baixe **no mesmo dia**: o
+   artefato some depois de 1 dia (aí é só rodar o workflow de novo).
+4. **Abrir o zip:** no app **Arquivos** do celular, toque em `forwarders-todos.zip` → **Extrair**. Saem
+   os cinco `.nsp` da tabela.
+5. **Abrir o RH Transfer no Switch:** ligue o console **na emuNAND**, abra o **RH Launcher** e escolha
    **RH Transfer** (fica fixo no topo da lista). Deixe a tela dele aberta.
-3. **Mandar pelo celular:** com o celular **na mesma rede Wi-Fi** do Switch, aponte a câmera para o QR
+6. **Mandar pelo celular:** com o celular **na mesma rede Wi-Fi** do Switch, aponte a câmera para o QR
    Code da tela do RH Transfer (ou digite o link que aparece embaixo dele) e, se pedir, digite o código
    mostrado no Switch. Na página que abre:
    - destino: **Jogos para instalar**;
-   - arquivo: `RH-Emu-forwarder.nsp`, da pasta Downloads;
+   - arquivos: os cinco `.nsp`, da pasta onde o zip foi extraído (um de cada vez, se a página aceitar só
+     um);
    - envie e espere a página e o Switch mostrarem que chegou.
 
-   Ele fica no microSD em `rhpack/instalar/RH-Emu-forwarder.nsp`.
-4. Aperte **B** para sair do RH Transfer e volte ao RH Launcher.
-5. **Instalar pelo DBI:** no RH Launcher, abra o **DBI**. Os nomes abaixo são os do menu do DBI em inglês,
-   iguais aos do `rhpack/docs/instalacao.md`:
+   Eles ficam no microSD em `rhpack/instalar/`.
+7. Aperte **B** para sair do RH Transfer e volte ao RH Launcher.
+8. **Instalar pelo DBI:** no RH Launcher, abra o **DBI**. Os nomes abaixo são os do menu do DBI em
+   inglês, iguais aos do `rhpack/docs/instalacao.md`. Para **cada um** dos cinco `.nsp`:
    1. **Browse SD Card**;
    2. a pasta `rhpack` → `instalar`;
-   3. o arquivo `RH-Emu-forwarder.nsp` (A);
+   3. o arquivo (por exemplo `RH-Emu [0552484C45000000].nsp`) e aperte **A**;
    4. **Install**;
    5. **SD Card** (instalar no cartão).
 
-   Espere a barra terminar e saia do DBI com **+** (ou **B** até a saída).
-6. **Abrir pela tela inicial:** volte à tela inicial do Switch (botão **HOME**). Deve aparecer o ícone
-   **RH-Emu**. Abra-o **sem segurar nada**.
-7. Depois de instalado, `rhpack/instalar/RH-Emu-forwarder.nsp` pode ser apagado (no DBI, ou pelo
-   microSD).
+   Espere a barra terminar antes do próximo. No fim, saia do DBI com **+** (ou **B** até a saída).
+9. **Abrir pela tela inicial:** volte à tela inicial do Switch (botão **HOME**). Devem aparecer os ícones
+   **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**. Abra cada um
+   **sem segurar nada**.
+10. Depois de instalados, os `.nsp` de `rhpack/instalar/` podem ser apagados (no DBI, ou pelo microSD).
 
 ### O que conferir
 
-- [ ] A instalação terminou no DBI **sem** sigpatches nem sys-patch. Se deu erro, anote o texto exato e
-      pare aqui.
-- [ ] O ícone **RH-Emu** apareceu na tela inicial, com o nome **RH-Emu**.
-- [ ] O ícone abriu o RH-Emu **direto**, sem passar pela lista do RH Launcher, e **sem** a tela
-      "Aberto pelo Álbum (modo applet)".
-- [ ] Abra um jogo de NES, jogue 1 minuto e saia com **+**. O `log.txt` (que agora é desta abertura; o do
-      teste principal virou `log-anterior.txt`) começa com **`RH-Emu 0.1.0 — modo portátil, memória ...`**,
-      **sem** "APPLET", e a linha `Status` diz **`Motor: tradutor (ARM64); memória executável: jitCreate`**.
-- [ ] Se o ícone abrir e fechar na hora: confira que `switch/rhemu/rhemu.nro` existe no microSD.
+- [ ] A instalação dos cinco terminou no DBI sem erro. Se deu erro, anote o texto exato e pare aqui.
+- [ ] Os cinco ícones apareceram na tela inicial, cada um com o nome da tabela e o ícone do próprio app.
+- [ ] **RH-Emu:** abriu **direto**, sem passar pela lista do RH Launcher e **sem** a tela "Aberto pelo
+      Álbum (modo applet)". Abra um jogo de NES, jogue 1 minuto e saia com **+**. O `log.txt` (que agora é
+      desta abertura; o do teste principal virou `log-anterior.txt`) começa com
+      **`RH-Emu 0.1.0 — modo portátil, memória ...`**, **sem** "APPLET", e a linha `Status` diz
+      **`Motor: tradutor (ARM64); memória executável: jitCreate`**.
+- [ ] **RH Launcher:** abriu e o topo **não** mostra "Modo Álbum: memória limitada".
+- [ ] **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight:** cada um abriu o próprio app (OpenNOW,
+      green-nx e Moonlight), sem o aviso de abrir pelo app fixo.
+- [ ] Se um ícone abrir e fechar na hora: confira que o `.nro` da coluna "Abre" existe no microSD.
+- [ ] Na sysNAND nenhum desses ícones aparece (não foram instalados lá).
 
 **Atenção à ordem dos logs:** faça esta seção **só depois** de copiar os arquivos da seção 5. Senão o
 `log.txt` do teste principal vira `log-anterior.txt` e o do Álbum se perde. Depois desta seção, copie o

@@ -14,8 +14,8 @@ vira um **app próprio**, na pasta `rhemu/` do repositório `Rholow/rhos`, em du
 
 No Switch, o RH-Emu entra no **RH Pack v0.1** como `rhemu.nro`, com as pastas
 `sdmc:/switch/rhemu/bios` e `sdmc:/switch/rhemu/cache` criadas **vazias**. Um **forwarder `.nsp`
-opcional** na tela inicial abre o `.nro` em modo aplicativo (memória cheia); ele é gerado depois, com o
-`prod.keys` do Drive do dono, e salvo **só no Drive** (`RhOS/forwarders`). O **RH Updater** atualiza o
+opcional** na tela inicial abre o `.nro` em modo aplicativo (memória cheia); ele é gerado pelo workflow
+`forwarders` do GitHub Actions, com a chave do segredo `PROD_KEYS`, e sai só como artefato de 1 dia (D-79). O **RH Updater** atualiza o
 RH-Emu trocando o `rhemu.nro`. O RH-Emu em si **não usa** `prod.keys`.
 
 **Consoles:** NES, SNES, GBA, Mega Drive, PS1, PS2, PSP, Dreamcast e Saturn.
@@ -146,7 +146,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   (`teste-final.md`). Cada fase acrescenta a seção dela nesse arquivo.
 - Trabalhar só dentro de `rhemu/`; commit e push no `main`.
 - Nunca enviar jogos, BIOS, firmware, `prod.keys` ou qualquer chave ao GitHub.
-- O Drive (`RhOS`) é só consulta; a única exceção será `RhOS/forwarders`, no prompt do forwarder.
+- O Drive (`RhOS`) é só consulta; sem exceção (os forwarders saem pelo Actions, não pelo Drive; D-79).
 - Ao gerar uma build nova, apagar as builds antigas (`rhemu/build*`); **nunca** apagar código de
   consulta.
 - Nada pode depender só desta sessão: o código vai para `C:\RhOS\rhemu` no PC do dono. Dependências
@@ -263,3 +263,12 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   `preconverter`, que medem tempo e rodam sozinhos) e o limite do job no Actions subiu de 60 para 90 min. **Próximo passo: S4b**,
   começando pelo GB/GBC com os chips do SameBoy (Expat) e a CPU pelo tradutor SM83, andando junto na fatia
   do executor como o LakeSnes na D-74, com `dmg-acid2`/`cgb-acid2` (MIT) no CI; depois MD/SMS/GG, GBA e PS1.
+- **18/12/2026** — **Forwarders pelo GitHub Actions** (prompt à parte, D-79; D-59 e D-60 atualizadas).
+  Workflow `forwarders` (só manual: todos, rhemu, rhlauncher, geforcenow, xboxcloud, moonlight) gera e confere
+  os cinco `.nsp` e publica só como artefato de 1 dia. O hacBrewPack original não existe mais: o `.nsp` é montado
+  por `rhpack/tools/nsp_pack.py` e conferido pelo hactool original. Rodou com chave de teste: os cinco saíram e
+  passaram na conferência (Title ID, nome, ícone, hashes, CNMT). O segredo `PROD_KEYS` **não** foi criado pela
+  sessão (proxy recusa a API de segredos; o Drive só entrega a chave dentro da conversa): P-4 diz como o dono
+  cria. `teste-final.md` seção 10 e `rhpack/docs/testes.md` seção 15 trocadas pelo passo a passo do Actions.
+  **Próximo passo:** o dono cria o segredo `PROD_KEYS` e roda o workflow com "todos"; o desenvolvimento segue na
+  **S4b** (GB/GBC primeiro), como acima.
