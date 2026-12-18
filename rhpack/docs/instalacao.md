@@ -100,8 +100,8 @@ O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do
 `sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de app fixo.
 O `.nsp` é feito com a sua chave pelo GitHub Actions, por isso **não** vem no zip do pack, na release
 nem no repositório: sai só como artefato do workflow **forwarders**, guardado por 1 dia, com o nome
-`RH Launcher [0552484C41000000].nsp` (junto com os do RH-Emu, GeForce NOW, Xbox Cloud Gaming e
-Moonlight, se você escolher "todos").
+`RH-Launcher.nsp` (junto com `RH-Emu.nsp`, `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp` e
+`Moonlight.nsp`, num artefato só, `forwarders-todos`, se você escolher "todos").
 
 Ele **só instala e abre num console que já tenha sigpatches**, que **não fazem parte do RH Pack**.
 Sem eles, use o app fixo.

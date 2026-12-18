@@ -42,31 +42,31 @@ VERSAO = "1.0.0"
 HBLOADER = "https://github.com/switchbrew/nx-hbloader.git"
 HACTOOL = "https://github.com/SciresM/hactool.git"
 
-# nome no menu, Title ID, .nro que abre, nome curto do npdm (até 16 bytes), de onde vem o ícone
+# nome no menu, nome do .nsp (único, sem espaço; D-79), Title ID, .nro que abre, nome curto do npdm (até 16 bytes), de onde vem o ícone
 APPS = {
     "rhemu": {
-        "nome": "RH-Emu", "tid": "0552484C45000000", "nro": "sdmc:/switch/rhemu/rhemu.nro",
+        "nome": "RH-Emu", "arquivo": "RH-Emu.nsp", "tid": "0552484C45000000", "nro": "sdmc:/switch/rhemu/rhemu.nro",
         "npdm": "RHEmu",
         # O rhemu.nro é feito sem ICON no CMake: o ícone dele é o padrão da libnx (D-79).
         "icone": ("libnx", "default_icon.jpg"),
     },
     "rhlauncher": {
-        "nome": "RH Launcher", "tid": "0552484C41000000", "nro": "sdmc:/hbmenu.nro",
+        "nome": "RH Launcher", "arquivo": "RH-Launcher.nsp", "tid": "0552484C41000000", "nro": "sdmc:/hbmenu.nro",
         "npdm": "RHLauncher",
         "icone": ("repo", "rhpack/apps/rhlauncher/forwarder/icon.jpg"),
     },
     "geforcenow": {
-        "nome": "GeForce NOW", "tid": "0552484C47000000", "nro": "sdmc:/switch/opennow/opennow.nro",
+        "nome": "GeForce NOW", "arquivo": "GeForce-NOW.nsp", "tid": "0552484C47000000", "nro": "sdmc:/switch/opennow/opennow.nro",
         "npdm": "RHGeForceNOW",
         "icone": ("release", "OpenCloudGaming/OpenNOW-Switch", "SwitchNOW-*.nro"),
     },
     "xboxcloud": {
-        "nome": "Xbox Cloud Gaming", "tid": "0552484C58000000", "nro": "sdmc:/switch/green-nx/green-nx.nro",
+        "nome": "Xbox Cloud Gaming", "arquivo": "Xbox-Cloud-Gaming.nsp", "tid": "0552484C58000000", "nro": "sdmc:/switch/green-nx/green-nx.nro",
         "npdm": "RHXboxCloud",
         "icone": ("release", "rmrf404/green-nx", "green-nx.nro"),
     },
     "moonlight": {
-        "nome": "Moonlight", "tid": "0552484C4D000000", "nro": "sdmc:/switch/moonlight/moonlight.nro",
+        "nome": "Moonlight", "arquivo": "Moonlight.nsp", "tid": "0552484C4D000000", "nro": "sdmc:/switch/moonlight/moonlight.nro",
         "npdm": "RHMoonlight",
         "icone": ("release", "XITRIX/Moonlight-Switch", "Moonlight-Switch*.nro"),
     },
@@ -299,7 +299,9 @@ def gerar(chave_app, app, ferr, keyset, tmp, saida, env, token):
                         {f.name: f.read_bytes() for f in sorted(control.iterdir())},
                         keyset, nsp)
     conferir_nsp(ferr["hactool"], keyset, nsp, app, t / "conferir")
-    final = saida / f"{app['nome']} [{app['tid']}].nsp"
+    final = saida / app["arquivo"]
+    if final.exists():
+        raise SystemExit(f"[forwarders] {final.name} já existe na saída: nome repetido")
     shutil.move(str(nsp), final)
     shutil.rmtree(t, ignore_errors=True)
     log(f"  pronto: {final.name} ({final.stat().st_size} bytes)")
@@ -334,9 +336,15 @@ def main():
     env.setdefault("DEVKITPRO", "/opt/devkitpro")
     token = os.environ.get("GITHUB_TOKEN")
 
+    nomes = [APPS[x]["arquivo"] for x in APPS]
+    if len(set(nomes)) != len(nomes):
+        raise SystemExit("[forwarders] dois apps com o mesmo nome de .nsp")
     if a.tmp.exists():
         shutil.rmtree(a.tmp)
-    a.saida.mkdir(parents=True, exist_ok=True)
+    # A saída é limpa uma vez, antes do primeiro app; cada app só acrescenta o seu .nsp.
+    if a.saida.exists():
+        shutil.rmtree(a.saida)
+    a.saida.mkdir(parents=True)
     try:
         src = a.tmp / "src"
         src.mkdir(parents=True)
@@ -349,7 +357,10 @@ def main():
         log("ferramentas prontas: nx-hbloader (fonte) e hactool compilado")
         for x in escolha:
             gerar(x, APPS[x], ferr, a.keyset, a.tmp / "apps", a.saida, env, token)
-        log(f"{len(escolha)} forwarder(s) gerado(s) e conferido(s)")
+        feitos = sorted(p.name for p in a.saida.glob("*.nsp"))
+        if feitos != sorted(APPS[x]["arquivo"] for x in escolha):
+            raise SystemExit(f"[forwarders] saída diferente do esperado: {feitos}")
+        log(f"{len(escolha)} forwarder(s) gerado(s) e conferido(s): {', '.join(feitos)}")
     finally:
         shutil.rmtree(a.tmp, ignore_errors=True)
 

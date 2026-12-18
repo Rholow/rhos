@@ -305,11 +305,11 @@ aplicativo (memória toda), sem passar pelo app fixo:
 
 | Ícone (nome no menu) | Arquivo `.nsp` | Abre |
 |---|---|---|
-| **RH-Emu** | `RH-Emu [0552484C45000000].nsp` | `switch/rhemu/rhemu.nro` |
-| **RH Launcher** | `RH Launcher [0552484C41000000].nsp` | `hbmenu.nro` (raiz do microSD) |
-| **GeForce NOW** | `GeForce NOW [0552484C47000000].nsp` | `switch/opennow/opennow.nro` |
-| **Xbox Cloud Gaming** | `Xbox Cloud Gaming [0552484C58000000].nsp` | `switch/green-nx/green-nx.nro` |
-| **Moonlight** | `Moonlight [0552484C4D000000].nsp` | `switch/moonlight/moonlight.nro` |
+| **RH-Emu** | `RH-Emu.nsp` | `switch/rhemu/rhemu.nro` |
+| **RH Launcher** | `RH-Launcher.nsp` | `hbmenu.nro` (raiz do microSD) |
+| **GeForce NOW** | `GeForce-NOW.nsp` | `switch/opennow/opennow.nro` |
+| **Xbox Cloud Gaming** | `Xbox-Cloud-Gaming.nsp` | `switch/green-nx/green-nx.nro` |
+| **Moonlight** | `Moonlight.nsp` | `switch/moonlight/moonlight.nro` |
 
 Eles são gerados pelo **GitHub Actions** com a sua `prod.keys` (segredo `PROD_KEYS` do repositório) e
 saem só como **artefato do workflow, guardado por 1 dia**: nunca vêm no zip, na release, no repositório
@@ -355,7 +355,7 @@ Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
    inglês, iguais aos do `rhpack/docs/instalacao.md`. Para **cada um** dos cinco `.nsp`:
    1. **Browse SD Card**;
    2. a pasta `rhpack` → `instalar`;
-   3. o arquivo (por exemplo `RH-Emu [0552484C45000000].nsp`) e aperte **A**;
+   3. o arquivo (por exemplo `RH-Emu.nsp`) e aperte **A**;
    4. **Install**;
    5. **SD Card** (instalar no cartão).
 

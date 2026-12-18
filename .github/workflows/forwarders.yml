@@ -84,12 +84,36 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Saída limpa uma vez, antes de todos os apps; cada app só acrescenta o seu .nsp.
+          rm -rf "$RUNNER_TEMP/forwarders"
           python3 -I rhpack/tools/forwarders_ci.py \
             --apps "${{ inputs.forwarder }}" \
             --keyset "$RUNNER_TEMP/rhkeys/prod.keys" \
             --tmp "$RUNNER_TEMP/rhfwd" \
             --saida "$RUNNER_TEMP/forwarders"
           ls -l "$RUNNER_TEMP/forwarders"
+
+      - name: Conferir os nomes dos .nsp
+        id: nomes
+        run: |
+          # Um nome fixo por app (D-79); "todos" precisa dos cinco, cada um com o seu nome.
+          export LC_ALL=C
+          case "${{ inputs.forwarder }}" in
+            todos) esperado="GeForce-NOW.nsp Moonlight.nsp RH-Emu.nsp RH-Launcher.nsp Xbox-Cloud-Gaming.nsp" ;;
+            rhemu) esperado="RH-Emu.nsp" ;;
+            rhlauncher) esperado="RH-Launcher.nsp" ;;
+            geforcenow) esperado="GeForce-NOW.nsp" ;;
+            xboxcloud) esperado="Xbox-Cloud-Gaming.nsp" ;;
+            moonlight) esperado="Moonlight.nsp" ;;
+            *) echo "::error::escolha desconhecida"; exit 1 ;;
+          esac
+          echo "esperado=$esperado" >> "$GITHUB_OUTPUT"
+          achado="$(cd "$RUNNER_TEMP/forwarders" && ls -1 | sort | tr '\n' ' ' | sed 's/ $//')"
+          if [ "$achado" != "$esperado" ]; then
+            echo "::error::Saída com [$achado], esperado [$esperado]."
+            exit 1
+          fi
+          echo "Saída certa: $achado"
 
       - name: Apagar a chave
         if: always()
@@ -106,6 +130,32 @@ jobs:
           path: ${{ runner.temp }}/forwarders/*.nsp
           if-no-files-found: error
           retention-days: 1
+
+      # Baixa o artefato que acabou de ser publicado e falha se não tiver exatamente os .nsp esperados
+      # (os cinco, em "todos").
+      - name: Baixar o artefato publicado
+        if: steps.chave.outputs.teste == '0'
+        uses: actions/download-artifact@v4
+        with:
+          name: forwarders-${{ inputs.forwarder }}
+          path: ${{ runner.temp }}/artefato-conferido
+
+      - name: Conferir o artefato publicado
+        if: steps.chave.outputs.teste == '0'
+        run: |
+          export LC_ALL=C
+          esperado="${{ steps.nomes.outputs.esperado }}"
+          achado="$(cd "$RUNNER_TEMP/artefato-conferido" && find . -type f | sed 's|^\./||' | sort | tr '\n' ' ' | sed 's/ $//')"
+          n="$(echo "$achado" | wc -w)"
+          if [ -z "$esperado" ] || [ "$achado" != "$esperado" ]; then
+            echo "::error::Artefato forwarders-${{ inputs.forwarder }} com [$achado] ($n arquivo(s)), esperado [$esperado]."
+            exit 1
+          fi
+          echo "Artefato forwarders-${{ inputs.forwarder }} confere: $n arquivo(s): $achado"
+
+      - name: Apagar as cópias locais dos .nsp
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/forwarders" "$RUNNER_TEMP/artefato-conferido"
 
       - name: Resultado
         if: always()
