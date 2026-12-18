@@ -110,6 +110,14 @@ add_library(rhemu-core STATIC
   src/core/sm83/sm83.cpp
   src/core/sm83/interpretador.cpp
   src/core/sm83/tradutor.cpp
+  src/core/m68k/m68k.cpp
+  src/core/m68k/interpretador.cpp
+  src/core/m68k/tradutor.cpp
+  src/core/m68k/m68k_ponte.c
+  third_party/musashi/m68kcpu.c
+  third_party/musashi/m68kops.c
+  third_party/musashi/m68kdasm.c
+  third_party/musashi/softfloat/softfloat.c
   src/core/mips/gte.cpp
   src/core/mips/interpretador.cpp
   src/core/mips/tradutor.cpp
@@ -119,6 +127,13 @@ target_include_directories(rhemu-core PUBLIC include)
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
 if(NOT MSVC)
   set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+# S4: o Musashi (MIT) é a referência do 68000; compilado como está, sem avisos (código de terceiros).
+set(RHEMU_MUSASHI third_party/musashi/m68kcpu.c third_party/musashi/m68kops.c third_party/musashi/m68kdasm.c
+    third_party/musashi/softfloat/softfloat.c src/core/m68k/m68k_ponte.c)
+set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/musashi)
+if(NOT MSVC)
+  set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
 target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
@@ -263,6 +278,16 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   add_test(NAME sm83 COMMAND teste_sm83 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_SM83_ARGS})
   set_tests_properties(sm83 PROPERTIES TIMEOUT 1500)
+  # S4: tradutor do 68000 (SingleStepTests/680x0 com o modo de comparação; referência = Musashi).
+  add_executable(teste_68000 tests/teste_68000.cpp)
+  target_link_libraries(teste_68000 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_68000_ARGS 3)
+  else()
+    set(RHEMU_68000_ARGS 1000)
+  endif()
+  add_test(NAME 68000 COMMAND teste_68000 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_68000_ARGS})
+  set_tests_properties(68000 PROPERTIES TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

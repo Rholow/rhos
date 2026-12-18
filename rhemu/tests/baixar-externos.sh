@@ -123,4 +123,16 @@ LSM83=$(cat dados/sm83-arquivos.txt)
 baixar_comecos https://raw.githubusercontent.com/SingleStepTests/sm83/main/v1 sm83 32000 \
     03e1abaf6c4e0a6d5636fa3a1a0f2e7434835cfa8f889cecb3a82565997504f1 $LSM83
 
+# S4: SingleStepTests/680x0 (Motorola 68000; os primeiros 48 KB de cada um dos 123 arquivos .json.gz, ~75 testes
+# cada; lista em dados/680x0-arquivos.txt). O começo é descompactado aqui (o gzip avisa do fim cortado; o leitor
+# de JSON do teste para no último teste inteiro).
+L68K=$(cat dados/680x0-arquivos.txt)
+# shellcheck disable=SC2086
+baixar_comecos https://raw.githubusercontent.com/SingleStepTests/680x0/main/68000/v1 680x0 48000 \
+    c449f4f03fe31f5f3c3fac4733683c8a3a89d3d58e79a064cdad4ddbcd22cb0b $L68K
+for f in $L68K; do
+    j=externos/680x0/${f%.gz}
+    [ -s "$j" ] || { gzip -dc "externos/680x0/$f" 2>/dev/null > "$j" || true; }
+done
+
 echo "externos ok"

@@ -75,6 +75,9 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Testes do Z80: SingleStepTests `z80` (começo de cada um dos 1.604 arquivos) | baixados (fora do git); lista em `tests/dados/z80-arquivos.txt` | GitHub `SingleStepTests/z80`, sha256 do conjunto conferido | MIT | só teste |
 | Tradutor SM83 e interpretador de referência | `src/core/sm83/` | Novos, pela documentação pública do Game Boy (Pan Docs) | do dono | D-76 |
 | Testes do SM83: SingleStepTests `sm83` (começo de cada um dos 500 arquivos) | baixados (fora do git); lista em `tests/dados/sm83-arquivos.txt` | GitHub `SingleStepTests/sm83`, sha256 do conjunto conferido | MIT | só teste |
+| Tradutor 68000 | `src/core/m68k/tradutor.*`, `m68k.*` | Novo, pelo manual público do 68000 (M68000 PRM); ciclos-base e extras lidos da tabela do Musashi | do dono | D-77 |
+| Referência do 68000 no modo de comparação | `third_party/musashi/` (sem mudanças; `m68kops.c/h` gerados pelo `m68kmake` dele) + `src/core/m68k/m68k_ponte.*`, `interpretador.*` | GitHub `kstenerud/Musashi` (branch `master`, versão 4.60), sha256 em `third_party/musashi/ORIGEM.md` | **MIT** (SoftFloat 2b na pasta `softfloat/`, licença própria permissiva) | também roda as instruções que o tradutor não traduz |
+| Testes do 68000: SingleStepTests `680x0` (começo de cada um dos 123 arquivos do 68000, descompactado na hora) | baixados (fora do git); lista em `tests/dados/680x0-arquivos.txt` | GitHub `SingleStepTests/680x0`, sha256 do conjunto conferido | sem arquivo de licença no repositório; usado só como dado de teste, nunca redistribuído | só teste |
 
 ## Núcleos de terceiros (não estão no repositório)
 
