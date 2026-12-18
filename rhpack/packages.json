@@ -201,6 +201,44 @@
       "ativo": "sim",
       "nota": "Página original (masagrator). Overlay Tesla: o Ultrahand roda overlays Tesla como estão (README do Ultrahand). Substitui o fork do ppkantorski que vinha no dist.zip do Horizon OC.",
       "nomes_conhecidos": { "1.4.1": ["Status-Monitor-Overlay.zip"] }
+    },
+    {
+      "nome": "OpenNOW",
+      "repositorio": "OpenCloudGaming/OpenNOW-Switch",
+      "licenca": "MIT",
+      "licenca_arquivo": "MIT-OpenNOW-Switch.txt",
+      "arquivo": "SwitchNOW-*.nro",
+      "versao": "latest",
+      "destino": "/switch/opennow/",
+      "ativo": "sim",
+      "renomear": { "SwitchNOW-*.nro": "opennow.nro" },
+      "nota": "Cliente de GeForce NOW. O prompt citava OpenCloudGaming/OpenNOW, que é o cliente do PC; o do Switch é o OpenNOW-Switch, do mesmo dono (link no README do OpenNOW). O app guarda conta e ajustes em switch/SwitchNOW/ (nome herdado, README do OpenNOW-Switch). Nome do arquivo da release pelo workflow switch-release.yml (dist/SwitchNOW-<versão>.nro).",
+      "nomes_conhecidos": { "v0.0.12": ["SwitchNOW-0.0.12.nro"] }
+    },
+    {
+      "nome": "green-nx",
+      "repositorio": "rmrf404/green-nx",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "green-nx.nro",
+      "versao": "latest",
+      "destino": "/switch/green-nx/",
+      "ativo": "sim",
+      "nota": "Cliente de Xbox Cloud Gaming. Guarda conta e lista de jogos em switch/green-nx/ (README). Nome do arquivo da release pelo README (green-nx.nro). As tags vX.Y.Zpre* são pre-release: o build e o RH Updater só pegam a última estável.",
+      "nomes_conhecidos": { "v1.0.30": ["green-nx.nro"] }
+    },
+    {
+      "nome": "Moonlight-Switch",
+      "repositorio": "XITRIX/Moonlight-Switch",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "Moonlight-Switch1-*.nro",
+      "versao": "latest",
+      "destino": "/switch/moonlight/",
+      "ativo": "sim",
+      "renomear": { "Moonlight-Switch1-*.nro": "moonlight.nro" },
+      "nota": "Streaming do PC (no PC: Sunshine, LizardByte/Sunshine, instalado pelo usuário). Só o .nro do Switch 1 (o Moonlight-Switch2-*.zip é do Switch 2). Fica em switch/moonlight/moonlight.nro como o prompt pede; o app grava ajustes e log em switch/Moonlight-Switch/. Nome do arquivo da release pelo scripts/ci/collect_release.py (Moonlight-Switch1-<tag>.nro).",
+      "nomes_conhecidos": { "v1.5.0": ["Moonlight-Switch1-v1.5.0.nro"] }
     }
   ]
 }
