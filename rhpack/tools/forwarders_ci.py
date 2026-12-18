@@ -27,6 +27,7 @@ import struct
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -144,12 +145,30 @@ def obter_icone(app, devkitpro, token):
         p = Path(devkitpro) / "libnx" / fonte[1]
         return p.read_bytes(), f"libnx/{fonte[1]}"
     _, repo, padrao = fonte
-    rel = json.loads(baixar(f"https://api.github.com/repos/{repo}/releases/latest", token))
-    for a in rel.get("assets", []):
-        if fnmatch.fnmatch(a["name"], padrao):
-            nro = baixar(a["url"], token, aceitar="application/octet-stream")
-            return icone_do_nro(nro), f"{repo} {rel.get('tag_name')} {a['name']}"
-    raise SystemExit(f"[forwarders] {repo}: nenhum arquivo {padrao} na última release")
+    # Última release estável primeiro; se ela não tiver o .nro, as estáveis anteriores. Aceita o .nro
+    # solto ou dentro de um .zip; nunca o do Switch 2.
+    rels = json.loads(baixar(f"https://api.github.com/repos/{repo}/releases?per_page=10", token))
+    vistos = []
+    for rel in [r for r in rels if not r.get("prerelease") and not r.get("draft")]:
+        assets = [x for x in rel.get("assets", []) if "switch2" not in x["name"].lower()]
+        vistos.append(f"{rel.get('tag_name')}: " + ", ".join(x["name"] for x in rel.get("assets", [])))
+        ordem = [x for x in assets if fnmatch.fnmatch(x["name"], padrao)] + \
+                [x for x in assets if x["name"].lower().endswith(".nro")] + \
+                [x for x in assets if x["name"].lower().endswith(".zip")]
+        for x in ordem:
+            dados = baixar(x["url"], token, aceitar="application/octet-stream")
+            if x["name"].lower().endswith(".zip"):
+                with zipfile.ZipFile(io.BytesIO(dados)) as z:
+                    nros = [n for n in z.namelist() if n.lower().endswith(".nro") and "switch2" not in n.lower()]
+                    if not nros:
+                        continue
+                    dados = z.read(nros[0])
+                    origem = f"{repo} {rel.get('tag_name')} {x['name']}:{nros[0]}"
+            else:
+                origem = f"{repo} {rel.get('tag_name')} {x['name']}"
+            return icone_do_nro(dados), origem
+    raise SystemExit(f"[forwarders] {repo}: nenhum .nro ({padrao}) nas releases estáveis recentes. "
+                     f"Arquivos vistos: {' | '.join(vistos[:3])}")
 
 
 def jpeg_256(dados, destino):

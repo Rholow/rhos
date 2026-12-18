@@ -1,6 +1,7 @@
 # Forwarders .nsp do RH Pack (ícones no menu do Switch que abrem um .nro como aplicativo).
 # Montagem: rhpack/tools/forwarders_ci.py + nsp_pack.py (a página original do hacBrewPack não existe
-# mais; D-79), conferida pelo hactool original (SciresM/hactool). Só manual. A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
+# mais; D-79), conferida pelo hactool original (SciresM/hactool). Só manual.
+# A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
 # temporário fora do repositório, só do dono, e é apagada no fim do job mesmo se ele falhar.
 # Os .nsp saem só como artefato do workflow, guardado 1 dia; nunca em release, nunca no zip do pack.
 # Nada de sigpatches/sys-patch aqui: o .nsp só instala e abre num console que já os tenha, por conta do

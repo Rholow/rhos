@@ -22,3 +22,5 @@ rhemu-fwd/
 rhforwarder/
 hbp-temp/
 hbp-backup/
+__pycache__/
+*.pyc
