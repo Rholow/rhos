@@ -198,3 +198,15 @@ Se algo der errado, mande switch/rhsetup/log.txt.
   do SysDVR no GitHub (exelix11/SysDVR).
 - Status Monitor: overlay com CPU, GPU, RAM, temperatura e consumo. Abra pelo
   Ultrahand (L + baixo + R3) > Status Monitor.
+
+15. Jogos na nuvem e streaming do PC
+------------------------------------
+Os três precisam de memória cheia: abra pelo app fixo (parte 13) ou pelo
+ícone de cada um no menu (quando houver), nunca pelo Álbum (o RH Launcher avisa).
+- GeForce NOW (switch/opennow/, app OpenNOW): entre com a sua conta da
+  NVIDIA; os ajustes ficam em switch/SwitchNOW/. Precisa de uma boa Wi-Fi 5 GHz.
+- Xbox Cloud Gaming (switch/green-nx/, app green-nx): entre com a conta da
+  Microsoft pelo código mostrado na tela (microsoft.com/link). Precisa do Game
+  Pass, menos nos jogos gratuitos com anúncios.
+- Moonlight (streaming do PC) (switch/moonlight/): joga os jogos do seu PC.
+  No PC ele usa o Sunshine (github.com/LizardByte/Sunshine), que você instala por conta própria.

@@ -1880,6 +1880,75 @@ Todos ativos, das páginas originais. Repositórios conferidos pelo `git ls-remo
   encontrado. Nenhum arquivo teve de sair do pack. Os apps do RH foram compilados na nuvem
   (`tools/preparar-nuvem.sh` já tinha deixado o devkitPro pronto).
 
+## Streaming — Etapa 7 (prompt 7): GeForce NOW, Xbox Cloud Gaming e Moonlight (18/12/2026)
+
+Três clientes de streaming no pack, no RH Launcher e no RH Updater, mais o plano dos forwarders
+(o workflow que gera os `.nsp` vem no próximo prompt). As escolhas feitas sem perguntar estão em
+"Escolhas do Claude Code" (C7-x).
+
+### E7-1 — Repositórios e releases
+Conferidos pelo `git ls-remote`/clone das páginas originais (leitura). Nesta sessão a API e os
+downloads do github.com estavam fechados para repositórios de terceiros (403 do proxy da sessão,
+até para o hekate, que baixava antes), então **nenhum `.nro` foi baixado** e o lock não ganhou os
+SHA-256 (ver Pendências). O nome de cada arquivo da release saiu dos scripts de release de cada
+repositório.
+
+| No pack | Repositório | Arquivo da release | Última tag estável vista | Destino | Licença |
+|---|---|---|---|---|---|
+| GeForce NOW | OpenCloudGaming/OpenNOW-Switch | `SwitchNOW-*.nro` → `opennow.nro` | v0.0.12 | `switch/opennow/` | MIT |
+| Xbox Cloud Gaming | rmrf404/green-nx | `green-nx.nro` | v1.0.30 (há v1.0.31pre2) | `switch/green-nx/` | GPLv3 |
+| Moonlight (streaming do PC) | XITRIX/Moonlight-Switch | `Moonlight-Switch1-*.nro` → `moonlight.nro` | v1.5.0 | `switch/moonlight/` | GPLv3 |
+
+- **OpenNOW mudou de lugar:** `OpenCloudGaming/OpenNOW` (o do prompt) é o cliente do PC e não tem
+  `.nro`. O README dele aponta o cliente do Switch: `OpenCloudGaming/OpenNOW-Switch` (mesmo dono).
+  O `.nro` da release se chama `SwitchNOW-<versão>.nro` (`.github/workflows/switch-release.yml`,
+  `scripts/package-release.sh`) e o app guarda conta e ajustes em `switch/SwitchNOW/` (nome herdado,
+  README). Licença MIT: `licencas/MIT-OpenNOW-Switch.txt` (LICENSE do commit `730704d`).
+- **green-nx:** o README manda copiar `green-nx.nro` e guarda tokens em `switch/green-nx/`. O workflow
+  só gera artefato; o nome da release vem do README. As tags `…preN` devem ser pre-release: o build e
+  o RH Updater só pegam a última estável (`releases/latest`).
+- **Moonlight-Switch:** a release tem `.nro` do Switch 1 e `.zip` do Switch 2
+  (`scripts/ci/collect_release.py`: `Moonlight-Switch1-<tag>.nro`). Só o do Switch 1 entra. O README
+  sugere `switch/Moonlight-Switch/`; o prompt pede `switch/moonlight/moonlight.nro` e assim ficou
+  (o app cria `switch/Moonlight-Switch/` para ajustes e log, como antes).
+- `packages.json`: os três com `versao: latest`, `renomear` e `nomes_conhecidos` (para o build sem API).
+  `nomes_conhecidos` foi **deduzido dos scripts**, não visto na página da release: se o nome não bater,
+  o build para com erro claro (`escolher_assets`) e é só corrigir.
+
+### E7-2 — RH Launcher
+- `config.h`: tabela `RHL_NOMES_*` (nome do arquivo → nome mostrado): `opennow.nro` = "GeForce NOW",
+  `green-nx.nro` = "Xbox Cloud Gaming", `moonlight.nro` = "Moonlight (streaming do PC)". O nome do RH
+  vale no lugar do nome do NACP (`apps.c`, `adicionar`).
+- O aviso "abra pelo app fixo, não pelo Álbum" é o de app pesado (E4-5, E6-4): os três entram no
+  `pesados.txt` do `sd-overlay` e no padrão que o launcher cria (`RHL_PESADOS_PADRAO`).
+- `testes/logica-pc.sh`: 36/36 (2 novas: `pesados.txt` padrão e o nome do Moonlight).
+
+### E7-3 — RH Updater
+- `updater.ini`: seções `[GeForce NOW]`, `[Xbox Cloud Gaming]` e `[Moonlight (streaming do PC)]`, das
+  releases originais, com `pacote=` apontando para o `packages.json`. `build.py` conferiu: 20
+  componentes. `UPD_MAX_COMP` subiu de 20 para 32 (o leitor parava no 20º).
+
+### E7-4 — Forwarders (plano; o workflow vem no próximo prompt)
+Mesma base do RH Launcher (E5b): `switchbrew/nx-hbloader` com o `DEFAULT_NRO` trocado pelo caminho do
+app, `.nsp` com exefs + control, sem romfs e sem logo. IDs na faixa `05…` de homebrew, com "RHL" +
+uma letra em ASCII, terminando em `000` como o do RH Launcher; nenhum repete o do RH Launcher
+(`0552484C41000000`, "RHLA") nem o do RH-Emu (`0552484C45000000`, "RHLE").
+
+| Forwarder (nome no menu) | Abre | Title ID | Letra | Ícone |
+|---|---|---|---|---|
+| GeForce NOW | `sdmc:/switch/opennow/opennow.nro` | `0552484C47000000` | G | o ícone do próprio `.nro` (seção ASET da release) |
+| Xbox Cloud Gaming | `sdmc:/switch/green-nx/green-nx.nro` | `0552484C58000000` | X | o ícone do próprio `.nro` (seção ASET da release) |
+| Moonlight (streaming do PC) | `sdmc:/switch/moonlight/moonlight.nro` | `0552484C4D000000` | M | o ícone do próprio `.nro` (seção ASET da release) |
+
+- Autor no NACP: Rholow (como o do RH Launcher). Arquivos: `<Nome> [<Title ID>].nsp`.
+- O ícone sai do `.nro` baixado na hora do workflow (o mesmo que o RH Launcher mostra), convertido
+  para 256×256 JPEG baseline; nada de ícone de terceiros guardado no repositório.
+
+### E7-5 — Documentos
+- `LEIA-ME.txt` parte 15 (os três, abrir pelo app fixo, contas, e a linha do Sunshine
+  `LizardByte/Sunshine` no PC, que o Rholow instala por conta própria).
+- `docs/testes.md` parte 14 (abrir pelo app fixo, entrar na conta, rodar um jogo de teste).
+
 ## Escolhas do Claude Code
 
 Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão mais razoável, anotar e seguir).
@@ -1909,6 +1978,20 @@ Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão m
 - **C6-11 — JKSV fora do RH Updater** (tags em data, E6-7).
 - **C6-12 — `prod.keys` do PortNX em `switch/prod.keys`** no LEIA-ME (o PortNX não diz o caminho, E6-7).
 
+Escolhas do prompt 7 (streaming):
+
+- **C7-1 — OpenNOW pelo OpenCloudGaming/OpenNOW-Switch** (o link oficial do autor; o OpenNOW é o do PC).
+- **C7-2 — Pasta e nome `switch/opennow/opennow.nro`** (o `.nro` da release é `SwitchNOW-<versão>.nro`;
+  renomeado para o padrão `switch/<nome>/<nome>.nro`). Os dados continuam em `switch/SwitchNOW/`.
+- **C7-3 — Só o `.nro` do Switch 1 do Moonlight** (`Moonlight-Switch1-*.nro`).
+- **C7-4 — Aviso de "abrir pelo app fixo" pelo `pesados.txt`** (o mecanismo que já existe), sem tela nova.
+- **C7-5 — Nomes do RH no lugar do nome do NACP** só para estes três (tabela em `config.h`).
+- **C7-6 — `UPD_MAX_COMP` de 20 para 32** (folga para mais componentes).
+- **C7-7 — Title IDs `0552484C47000000` (G), `0552484C58000000` (X) e `0552484C4D000000` (M)** e ícone tirado
+  do próprio `.nro` da release (E7-4).
+- **C7-8 — Sem os SHA-256 no lock nesta sessão:** downloads do GitHub fechados; nada inventado. O próximo
+  build com acesso grava (o `build.py` já confere com o `digest` do GitHub quando a API responde).
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
@@ -1933,3 +2016,8 @@ Escolhas feitas sem perguntar no prompt 6 (regra do prompt: escolher o padrão m
   ícone, conferir memória cheia abrindo o OlympusPort.
 - ~~RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).~~ Mudou no prompt 6: app fixo em `program_id_0`, Álbum em `program_id_1` (E6-3, C6-1).
 - RH Setup: nada testado no console (seguir `docs/testes.md`, parte 12).
+- Streaming (prompt 7): rodar o `build.py` com acesso às releases do GitHub para baixar OpenNOW-Switch,
+  green-nx e Moonlight-Switch e gravar os SHA-256 no `packages.lock.json`; conferir se os nomes de
+  `nomes_conhecidos` (deduzidos dos scripts de release) batem (E7-1).
+- Streaming: forwarders dos três (workflow no próximo prompt, IDs em E7-4) e testes no console
+  (`docs/testes.md`, parte 14).

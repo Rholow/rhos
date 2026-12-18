@@ -280,6 +280,22 @@ Antes: copiar o zip por cima no microSD, **sem apagar a pasta emuMMC**. No PC, r
 - [ ] sys-con: com um controle USB (DualShock, Xbox), ele funciona; `config/sys-con/` existe.
 - [ ] PortNX: só depois de copiar a sua `prod.keys` para o microSD (ver LEIA-ME); abre e mostra as abas.
 
+## 14. GeForce NOW, Xbox Cloud Gaming e Moonlight
+
+Abrir sempre pelo app fixo (ou pelo ícone do forwarder, quando existir), não pelo Álbum.
+- [ ] RH Launcher: aparecem "GeForce NOW", "Xbox Cloud Gaming" e "Moonlight (streaming do PC)", com a
+      etiqueta "Pesado"; pelo Álbum, A mostra o aviso de abrir pelo app fixo.
+- [ ] GeForce NOW (`switch/opennow/opennow.nro`): abre pelo app fixo; entrar na conta da NVIDIA; rodar um
+      jogo de teste (um gratuito, como Fortnite) por alguns minutos, com imagem, som e controle.
+- [ ] Xbox Cloud Gaming (`switch/green-nx/green-nx.nro`): abre pelo app fixo; entrar na conta da Microsoft
+      pelo código em microsoft.com/link; rodar um jogo de teste (um gratuito com anúncios, se não houver
+      Game Pass) por alguns minutos, com imagem, som e controle.
+- [ ] Moonlight (`switch/moonlight/moonlight.nro`): com o Sunshine rodando no PC, abre pelo app fixo,
+      acha o PC, pareia com o PIN mostrado e roda um jogo de teste (ou a área de trabalho) com imagem,
+      som e controle.
+- [ ] RH Updater: as três linhas aparecem ("GeForce NOW", "Xbox Cloud Gaming", "Moonlight (streaming do
+      PC)") com a versão instalada.
+
 ## Depois dos testes
 - [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/` ou chaves foi para o PC fora
       da pasta de backup pessoal, para a nuvem ou para o repositório.
