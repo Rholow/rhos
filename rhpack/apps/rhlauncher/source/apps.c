@@ -28,6 +28,9 @@
 
 static const char *FIXOS_ARQ[RHL_N_FIXOS]  = { RHL_FIXO_0_ARQ, RHL_FIXO_1_ARQ };
 static const char *FIXOS_NOME[RHL_N_FIXOS] = { RHL_FIXO_0_NOME, RHL_FIXO_1_NOME };
+static const char *NOMES_ARQ[RHL_N_NOMES]   = RHL_NOMES_ARQ;
+static const char *NOMES_NOME[RHL_N_NOMES]  = RHL_NOMES_NOME;
+static const char *PESADOS_PADRAO[RHL_N_PESADOS_PADRAO] = RHL_PESADOS_PADRAO;
 
 static void caminho_sd(char *s, size_t tam, const char *rel)
 {
@@ -163,6 +166,9 @@ static void adicionar(Biblioteca *b, const char *rel, const char *arquivo)
     a->existe = true;
     a->fixo = -1;
     ler_nro(a);
+    for (int k = 0; k < RHL_N_NOMES; k++)   // nome do RH no lugar do nome do NACP
+        if (strcasecmp(arquivo, NOMES_ARQ[k]) == 0)
+            snprintf(a->nome, sizeof a->nome, "%s", NOMES_NOME[k]);
     b->n_apps++;
 }
 
@@ -234,9 +240,9 @@ static void pesados_padrao(const char *arq)
         return;
     fputs("# RH Launcher - apps pesados: um nome de arquivo .nro por linha.\n"
           "# Abertos pelo Album, estes mostram o aviso de que precisam de memoria cheia\n"
-          "# (abrir pelo app fixo escolhido no RH Setup). Linhas com # sao ignoradas.\n"
-          "OlympusPort.nro\n"
-          "RH-Emu.nro\n", f);
+          "# (abrir pelo app fixo escolhido no RH Setup). Linhas com # sao ignoradas.\n", f);
+    for (int k = 0; k < RHL_N_PESADOS_PADRAO; k++)
+        fprintf(f, "%s\n", PESADOS_PADRAO[k]);
     fclose(f);
     registro("pesados.txt criado com o padrão");
 }
@@ -251,9 +257,9 @@ static void ler_pesados(Biblioteca *b)
         f = fopen(arq, "r");
     }
     if (!f) {   // sem SD gravável: usa o padrão só na memória
-        snprintf(b->pesados[0], sizeof b->pesados[0], "OlympusPort.nro");
-        snprintf(b->pesados[1], sizeof b->pesados[1], "RH-Emu.nro");
-        b->n_pesados = 2;
+        for (int k = 0; k < RHL_N_PESADOS_PADRAO; k++)
+            snprintf(b->pesados[k], sizeof b->pesados[0], "%s", PESADOS_PADRAO[k]);
+        b->n_pesados = RHL_N_PESADOS_PADRAO;
         return;
     }
     char l[512];

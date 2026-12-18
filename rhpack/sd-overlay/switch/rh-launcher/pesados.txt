@@ -3,3 +3,6 @@
 # (abrir pelo app fixo escolhido no RH Setup). Linhas com # sao ignoradas.
 OlympusPort.nro
 RH-Emu.nro
+opennow.nro
+green-nx.nro
+moonlight.nro

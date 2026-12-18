@@ -54,6 +54,8 @@ int main(void)
     biblioteca_carregar(&b);
     char *p = ler(RHL_PESADOS);
     CONFERE(p && strstr(p, "OlympusPort.nro\n") && strstr(p, "RH-Emu.nro\n"), "pesados.txt criado com OlympusPort e RH-Emu");
+    CONFERE(p && strstr(p, "opennow.nro\n") && strstr(p, "green-nx.nro\n") && strstr(p, "moonlight.nro\n"),
+            "pesados.txt padrão tem GeForce NOW, Xbox Cloud Gaming e Moonlight");
 
     CONFERE(achar("hbmenu.nro") < 0, "hbmenu.nro não aparece (nem da raiz nem de /switch/)");
     CONFERE(achar("fundo-demais.nro") < 0, "2 níveis abaixo de /switch/ fica de fora");
@@ -79,6 +81,9 @@ int main(void)
     free(ico);
     CONFERE(b.apps[achar("OlympusPort.nro")].pesado && b.apps[achar("RH-Emu.nro")].pesado &&
             !b.apps[achar("DBI.nro")].pesado, "OlympusPort e RH-Emu marcados como pesados");
+    i = achar("moonlight.nro");
+    CONFERE(i >= 0 && !strcmp(b.apps[i].nome, "Moonlight (streaming do PC)") && b.apps[i].pesado,
+            "moonlight.nro: nome do RH no lugar do NACP e marcado como pesado");
 
     n = biblioteca_vista(&b, ABA_TODOS, ind, 600);
     CONFERE(n >= 2 && !strcmp(b.apps[ind[0]].nome, "NXThemes Installer") && !strcmp(b.apps[ind[1]].nome, "RH Transfer"),

@@ -47,6 +47,16 @@ const char *rhl_sd(void);
 #define RHL_FIXO_1_NOME "RH Transfer"
 #define RHL_N_FIXOS     2
 
+// Nomes mostrados no lugar do nome do NACP (nome do arquivo .nro, sem diferenciar maiúsculas).
+// Os três de streaming vêm em sdmc:/switch/<nome>/<nome>.nro e estão no pesados.txt padrão.
+#define RHL_NOMES_ARQ  { "opennow.nro", "green-nx.nro", "moonlight.nro" }
+#define RHL_NOMES_NOME { "GeForce NOW", "Xbox Cloud Gaming", "Moonlight (streaming do PC)" }
+#define RHL_N_NOMES    3
+
+// pesados.txt padrão (o aviso "abra pelo app fixo" quando abertos pelo Álbum).
+#define RHL_PESADOS_PADRAO { "OlympusPort.nro", "RH-Emu.nro", "opennow.nro", "green-nx.nro", "moonlight.nro" }
+#define RHL_N_PESADOS_PADRAO 5
+
 #define RHL_MAX_APPS      512
 #define RHL_MAX_FAVORITOS 128
 #define RHL_MAX_RECENTES  10

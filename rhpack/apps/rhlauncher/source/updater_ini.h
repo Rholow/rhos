@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 
-#define UPD_MAX_COMP    20
+#define UPD_MAX_COMP    32
 #define UPD_MAX_LISTA   24
 
 typedef enum { VERSAO_ULTIMA = 0, VERSAO_APROVADA } VersaoModo;

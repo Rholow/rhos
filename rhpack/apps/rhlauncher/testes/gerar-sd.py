@@ -58,6 +58,8 @@ def nro(caminho, nome=None, autor="", versao="", icone=None, sem_assets=False, p
 def main():
     sd = Path(sys.argv[1])
     sw = sd / "switch"
+    # streaming (prompt 7): o RH Launcher mostra o nome do RH no lugar do NACP
+    nro(sw / "moonlight" / "moonlight.nro", "Moonlight", "XITRIX", "1.5.0", jpeg((90, 90, 90), "ML"))
     nro(sd / "hbmenu.nro", "hbmenu raiz", "x", "1")                       # raiz: nunca listado
     nro(sw / "hbmenu.nro", "hbmenu na switch", "x", "1")                  # nem em /switch/
     nro(sw / "NXThemesInstaller.nro", "NXThemes Installer", "exelix11", "3.0.2", jpeg((200, 60, 60), "NX"))
