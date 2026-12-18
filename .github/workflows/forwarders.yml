@@ -1,5 +1,6 @@
 # Forwarders .nsp do RH Pack (ícones no menu do Switch que abrem um .nro como aplicativo).
-# Só manual. A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
+# Montagem: rhpack/tools/forwarders_ci.py + nsp_pack.py (a página original do hacBrewPack não existe
+# mais; D-79), conferida pelo hactool original (SciresM/hactool). Só manual. A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
 # temporário fora do repositório, só do dono, e é apagada no fim do job mesmo se ele falhar.
 # Os .nsp saem só como artefato do workflow, guardado 1 dia; nunca em release, nunca no zip do pack.
 # Nada de sigpatches/sys-patch aqui: o .nsp só instala e abre num console que já os tenha, por conta do
@@ -33,7 +34,7 @@ jobs:
       - name: Ferramentas
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends git make gcc g++ libc6-dev python3 python3-pil \
+          apt-get install -y -qq --no-install-recommends git make gcc g++ libc6-dev python3 python3-pil python3-cryptography \
             ca-certificates > /dev/null
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 

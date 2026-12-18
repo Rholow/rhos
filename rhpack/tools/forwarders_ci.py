@@ -3,19 +3,21 @@
 
 Um forwarder é um ícone no menu do Switch que abre um .nro pelo caminho, como aplicativo (memória
 cheia). Base: switchbrew/nx-hbloader com o DEFAULT_NRO trocado; .nsp com exefs + control, sem romfs
-e sem logo, montado pelo hacBrewPack (The-4n/hacBrewPack) e conferido pelo hactool (SciresM/hactool).
-Tudo das páginas originais no GitHub, baixado e compilado na hora.
+e sem logo, montado por nsp_pack.py (código do RH Pack: a página original do hacBrewPack não existe
+mais, D-79) e conferido pelo hactool (SciresM/hactool). Terceiros só das páginas originais no GitHub,
+baixados e compilados na hora.
 
     python3 rhpack/tools/forwarders_ci.py --apps todos --keyset ARQ --tmp PASTA --saida PASTA
 
-A chave nunca é lida por este script: só o caminho dela vai para o hacBrewPack e o hactool. A saída
-dessas ferramentas nunca é impressa inteira: só linhas escolhidas, e qualquer sequência hexadecimal
+Da chave, só header_key e key_area_key_application_00 são lidas (por nsp_pack.py, na memória, nunca
+impressas); o hactool recebe só o caminho do arquivo. A saída do hactool nunca é impressa inteira: só linhas escolhidas, e qualquer sequência hexadecimal
 longa (32 ou mais dígitos, o tamanho de uma chave) vira "[oculto]" antes de aparecer no log.
 Decisões: rhemu/docs/decisoes.md (D-59, D-60, D-79) e rhpack/docs/decisoes-v0.1.md (E4-7, E5b, E7-4).
 """
 
 import argparse
 import fnmatch
+import hashlib
 import io
 import json
 import os
@@ -27,6 +29,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nsp_pack  # noqa: E402
+
 RAIZ_PACK = Path(__file__).resolve().parent.parent
 RAIZ_REPO = RAIZ_PACK.parent
 
@@ -34,7 +39,6 @@ AUTOR = "Rholow"
 VERSAO = "1.0.0"
 
 HBLOADER = "https://github.com/switchbrew/nx-hbloader.git"
-HACBREWPACK = "https://github.com/The-4n/hacBrewPack.git"
 HACTOOL = "https://github.com/SciresM/hactool.git"
 
 # nome no menu, Title ID, .nro que abre, nome curto do npdm (até 16 bytes), de onde vem o ícone
@@ -198,12 +202,17 @@ def ler_nacp_nome(nacp):
 
 def conferir_nsp(hactool, keyset, nsp, app, tmp):
     """Abre o .nsp com o hactool e confere Title ID, nome, autor, ícone e o npdm."""
+    tmp.mkdir(parents=True, exist_ok=True)
     pasta = tmp / "nsp"
     rodar([hactool, "-k", keyset, "-t", "pfs0", nsp, f"--outdir={pasta}"], mostrar_erro=False)
     ncas = sorted(pasta.glob("*.nca"))
     tipos = {}
     for nca in ncas:
-        info = rodar([hactool, "-k", keyset, nca], mostrar_erro=False)
+        info = rodar([hactool, "-y", "-k", keyset, nca], mostrar_erro=False)
+        falhas = [l for l in info.splitlines() if "(FAIL)" in l and "Signature" not in l]
+        if falhas or "Superblock Hash (GOOD)" not in info:
+            raise SystemExit(f"[forwarders] hash inválido em {nca.name[:8]}…: "
+                             + "; ".join(l.split(":")[0].strip() for l in falhas))
         tid = re.search(r"Title ID:\s+([0-9a-fA-F]{16})", info)
         tipo = re.search(r"Content Type:\s+(\w+)", info)
         if not tid or not tipo:
@@ -226,9 +235,26 @@ def conferir_nsp(hactool, keyset, nsp, app, tmp):
     tid_npdm = ler_npdm_tid((exefs / "main.npdm").read_bytes())
     if tid_npdm != app["tid"] or not (exefs / "main").is_file():
         raise SystemExit(f"[forwarders] main.npdm com Title ID {tid_npdm}")
+    # CNMT: aplicativo com o Title ID certo, listando o Program e o Control com os hashes das NCAs.
+    meta = tmp / "meta"
+    rodar([hactool, "-k", keyset, f"--section0dir={meta}", tipos["Meta"]], mostrar_erro=False)
+    cnmts = list(meta.glob("Application_*.cnmt"))
+    if len(cnmts) != 1:
+        raise SystemExit("[forwarders] CNMT ausente na NCA Meta")
+    c = cnmts[0].read_bytes()
+    tid_c, tipo_c, n = struct.unpack_from("<Q", c, 0)[0], c[0xC], struct.unpack_from("<H", c, 0x10)[0]
+    if "%016X" % tid_c != app["tid"] or tipo_c != 0x80 or n != 2:
+        raise SystemExit("[forwarders] CNMT com Title ID, tipo ou número de conteúdos errado")
+    esperados = {1: tipos["Program"], 3: tipos["Control"]}
+    for i in range(n):
+        r = c[0x30 + i * 0x38: 0x30 + (i + 1) * 0x38]
+        arq = esperados.pop(r[0x36], None)
+        if arq is None or hashlib.sha256(arq.read_bytes()).digest() != r[:0x20] \
+                or r[0x20:0x30].hex() + ".nca" != arq.name:
+            raise SystemExit("[forwarders] CNMT não bate com as NCAs do .nsp")
     log(f"  conferido: 3 NCAs (Program, Control, Meta) com Title ID {app['tid']}; "
         f"NACP nome '{nome}', autor '{autor}'; ícone JPEG {icone.stat().st_size} bytes; "
-        f"main.npdm {tid_npdm}; exefs/main presente")
+        f"main.npdm {tid_npdm}; exefs/main presente; CNMT lista Program e Control com os hashes certos")
 
 
 def gerar(chave_app, app, ferr, keyset, tmp, saida, env, token):
@@ -248,16 +274,14 @@ def gerar(chave_app, app, ferr, keyset, tmp, saida, env, token):
     dados, origem = obter_icone(app, env["DEVKITPRO"], token)
     jpeg_256(dados, control / "icon_AmericanEnglish.dat")
     log(f"  ícone: {origem}")
-    out = t / "out"
-    rodar([ferr["hacbrewpack"], "--keyset", keyset, "--titleid", app["tid"],
-           "--exefsdir", exefs, "--controldir", control, "--noromfs", "--nologo",
-           "--nspdir", out, "--tempdir", t / "hbp-temp", "--backupdir", t / "hbp-backup"], cwd=t)
-    nsps = list(out.glob("*.nsp"))
-    if len(nsps) != 1:
-        raise SystemExit("[forwarders] o hacBrewPack não gerou exatamente um .nsp")
-    conferir_nsp(ferr["hactool"], keyset, nsps[0], app, t / "conferir")
+    nsp = t / "forwarder.nsp"
+    nsp_pack.montar_nsp(app["tid"],
+                        {f: (exefs / f).read_bytes() for f in ("main", "main.npdm")},
+                        {f.name: f.read_bytes() for f in sorted(control.iterdir())},
+                        keyset, nsp)
+    conferir_nsp(ferr["hactool"], keyset, nsp, app, t / "conferir")
     final = saida / f"{app['nome']} [{app['tid']}].nsp"
-    shutil.move(str(nsps[0]), final)
+    shutil.move(str(nsp), final)
     shutil.rmtree(t, ignore_errors=True)
     log(f"  pronto: {final.name} ({final.stat().st_size} bytes)")
 
@@ -298,14 +322,12 @@ def main():
         src = a.tmp / "src"
         src.mkdir(parents=True)
         clonar(HBLOADER, src / "nx-hbloader")
-        clonar(HACBREWPACK, src / "hacBrewPack")
         clonar(HACTOOL, src / "hactool")
         ferr = {
             "hbloader_src": src / "nx-hbloader",
-            "hacbrewpack": compilar_ferramenta(src / "hacBrewPack", "hacbrewpack"),
             "hactool": compilar_ferramenta(src / "hactool", "hactool"),
         }
-        log("ferramentas compiladas: nx-hbloader (fonte), hacBrewPack, hactool")
+        log("ferramentas prontas: nx-hbloader (fonte) e hactool compilado")
         for x in escolha:
             gerar(x, APPS[x], ferr, a.keyset, a.tmp / "apps", a.saida, env, token)
         log(f"{len(escolha)} forwarder(s) gerado(s) e conferido(s)")
