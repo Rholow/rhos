@@ -68,7 +68,7 @@ APPS = {
     "moonlight": {
         "nome": "Moonlight", "tid": "0552484C4D000000", "nro": "sdmc:/switch/moonlight/moonlight.nro",
         "npdm": "RHMoonlight",
-        "icone": ("release", "XITRIX/Moonlight-Switch", "Moonlight-Switch1-*.nro"),
+        "icone": ("release", "XITRIX/Moonlight-Switch", "Moonlight-Switch*.nro"),
     },
 }
 

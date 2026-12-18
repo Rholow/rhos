@@ -232,13 +232,13 @@
       "repositorio": "XITRIX/Moonlight-Switch",
       "licenca": "GPLv3",
       "licenca_arquivo": "GPL-3.0.txt",
-      "arquivo": "Moonlight-Switch1-*.nro",
+      "arquivo": "Moonlight-Switch*.nro",
       "versao": "latest",
       "destino": "/switch/moonlight/",
       "ativo": "sim",
-      "renomear": { "Moonlight-Switch1-*.nro": "moonlight.nro" },
-      "nota": "Streaming do PC (no PC: Sunshine, LizardByte/Sunshine, instalado pelo usuário). Só o .nro do Switch 1 (o Moonlight-Switch2-*.zip é do Switch 2). Fica em switch/moonlight/moonlight.nro como o prompt pede; o app grava ajustes e log em switch/Moonlight-Switch/. Nome do arquivo da release pelo scripts/ci/collect_release.py (Moonlight-Switch1-<tag>.nro).",
-      "nomes_conhecidos": { "v1.5.0": ["Moonlight-Switch1-v1.5.0.nro"] }
+      "renomear": { "Moonlight-Switch*.nro": "moonlight.nro" },
+      "nota": "Streaming do PC (no PC: Sunshine, LizardByte/Sunshine, instalado pelo usuário). Só o .nro do Switch 1 (o Moonlight-Switch2-*.zip é do Switch 2). Fica em switch/moonlight/moonlight.nro como o prompt pede; o app grava ajustes e log em switch/Moonlight-Switch/. Nome do arquivo na release v1.5.0, visto pelo workflow forwarders em 18/12/2026: Moonlight-Switch.nro (o padrão Moonlight-Switch*.nro também pega o Moonlight-Switch1-<tag>.nro do scripts/ci/collect_release.py, se as próximas releases usarem esse nome).",
+      "nomes_conhecidos": { "v1.5.0": ["Moonlight-Switch.nro"] }
     }
   ]
 }
