@@ -116,4 +116,11 @@ LZ80=$(cat dados/z80-arquivos.txt)
 baixar_comecos https://raw.githubusercontent.com/SingleStepTests/z80/main/v1 z80 16000 \
     92db4bf6fd013b9ebc732e32f8d9bdacd363cbdbc8fcedaaffb38dee2046541b $LZ80
 
+# S4: SingleStepTests/sm83 (Sharp SM83 do Game Boy; os primeiros 32 KB de cada um dos 500 arquivos, ~70 testes
+# cada; lista em dados/sm83-arquivos.txt)
+LSM83=$(cat dados/sm83-arquivos.txt)
+# shellcheck disable=SC2086
+baixar_comecos https://raw.githubusercontent.com/SingleStepTests/sm83/main/v1 sm83 32000 \
+    03e1abaf6c4e0a6d5636fa3a1a0f2e7434835cfa8f889cecb3a82565997504f1 $LSM83
+
 echo "externos ok"

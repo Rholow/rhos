@@ -73,6 +73,8 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Tradutor Z80 | `src/core/z80/tradutor.*`, `z80.*` | Novo, pela documentação pública do Z80 (manual da Zilog, "The Undocumented Z80 Documented"); flags e ciclos conferidos contra a referência abaixo | do dono | D-75 |
 | Referência do Z80 no modo de comparação | `third_party/chips/z80.h` + `src/core/z80/z80_ponte.*`, `interpretador.*` | GitHub `floooh/chips` (branch `master`), sha256 em `third_party/chips/ORIGEM.md`; sem mudanças | **zlib** (`third_party/chips/LICENSE`) | só para comparar |
 | Testes do Z80: SingleStepTests `z80` (começo de cada um dos 1.604 arquivos) | baixados (fora do git); lista em `tests/dados/z80-arquivos.txt` | GitHub `SingleStepTests/z80`, sha256 do conjunto conferido | MIT | só teste |
+| Tradutor SM83 e interpretador de referência | `src/core/sm83/` | Novos, pela documentação pública do Game Boy (Pan Docs) | do dono | D-76 |
+| Testes do SM83: SingleStepTests `sm83` (começo de cada um dos 500 arquivos) | baixados (fora do git); lista em `tests/dados/sm83-arquivos.txt` | GitHub `SingleStepTests/sm83`, sha256 do conjunto conferido | MIT | só teste |
 
 ## Núcleos de terceiros (não estão no repositório)
 

@@ -107,6 +107,9 @@ add_library(rhemu-core STATIC
   src/core/z80/interpretador.cpp
   src/core/z80/tradutor.cpp
   src/core/z80/z80_ponte.c
+  src/core/sm83/sm83.cpp
+  src/core/sm83/interpretador.cpp
+  src/core/sm83/tradutor.cpp
   src/core/mips/gte.cpp
   src/core/mips/interpretador.cpp
   src/core/mips/tradutor.cpp
@@ -250,6 +253,16 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   add_test(NAME z80 COMMAND teste_z80 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_Z80_ARGS})
   set_tests_properties(z80 PROPERTIES TIMEOUT 1500)
+  # S4: tradutor do SM83 (Game Boy; SingleStepTests/sm83 com o modo de comparação; referência própria).
+  add_executable(teste_sm83 tests/teste_sm83.cpp)
+  target_link_libraries(teste_sm83 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_SM83_ARGS 3)
+  else()
+    set(RHEMU_SM83_ARGS 1000)
+  endif()
+  add_test(NAME sm83 COMMAND teste_sm83 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_SM83_ARGS})
+  set_tests_properties(sm83 PROPERTIES TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)
