@@ -195,6 +195,7 @@ public:
         if (!codigo_na_pagina_.count(real)) return;
         sujas_real_.push_back(real);  // a página inteira (uma DMA escreve muitos bytes)
         sujas_.push_back(kPaginaToda);
+        ctx_.regs[kRegCodigoEscrito] = 1;
         pedir_parada();
     }
 

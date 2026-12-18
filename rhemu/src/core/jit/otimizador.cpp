@@ -109,7 +109,8 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
             case Op::Nop: break;
             case Op::Const: novo[i] = constante(in.a); break;
             case Op::LerReg:
-                if (regval[in.aux] != kNenhum) novo[i] = regval[in.aux];
+                if (in.aux == kRegCodigoEscrito) novo[i] = emitir(in, 32);  // muda pelas escritas: sempre lê
+                else if (regval[in.aux] != kNenhum) novo[i] = regval[in.aux];
                 else novo[i] = regval[in.aux] = emitir(in, 32);
                 break;
             case Op::EscReg:

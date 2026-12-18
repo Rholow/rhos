@@ -18,14 +18,14 @@ baixar_comecos() {  # url_base pasta bytes sha256_total arquivo...
     shift 4
     mkdir -p "$dir"
     local soma
-    soma=$( (cd "$dir" && printf '%s\n' "$@" | sort | while read -r f; do if [ -f "$f" ]; then cat "$f"; fi; done) | sha256sum | cut -d' ' -f1)
+    soma=$( (cd "$dir" && printf '%s\n' "$@" | LC_ALL=C sort | while read -r f; do if [ -f "$f" ]; then cat "$f"; fi; done) | sha256sum | cut -d' ' -f1)
     [ "$soma" = "$sha" ] && return 0
     local cfg
     cfg=$(mktemp)
     for f in "$@"; do printf 'url = "%s/%s"\nrange = 0-%s\noutput = "%s/%s"\n' "$base" "$f" $((n - 1)) "$dir" "$f" >> "$cfg"; done
     curl -fsS --retry 3 --parallel --parallel-max 16 -K "$cfg"
     rm -f "$cfg"
-    soma=$( (cd "$dir" && printf '%s\n' "$@" | sort | while read -r f; do cat "$f"; done) | sha256sum | cut -d' ' -f1)
+    soma=$( (cd "$dir" && printf '%s\n' "$@" | LC_ALL=C sort | while read -r f; do cat "$f"; done) | sha256sum | cut -d' ' -f1)
     [ "$soma" = "$sha" ] || { echo "sha256 diferente: $dir" >&2; exit 1; }
 }
 # Teste funcional do 6502 (Klaus Dormann, GPL-3.0): sucesso = laço em $3469, modo decimal ligado.
@@ -108,5 +108,12 @@ for i in $(seq 0 255); do L65="$L65 $(printf '%02x.e.json %02x.n.json' "$i" "$i"
 # shellcheck disable=SC2086
 baixar_comecos https://raw.githubusercontent.com/SingleStepTests/65816/main/v1 65816 25000 \
     6dbf114e5119fb0b15dff74b1a3c013e67764ed28e13bff737891f23ffc8d33b $L65
+
+# S4: SingleStepTests/z80 (Zilog Z80; os primeiros 16 KB de cada um dos 1.604 arquivos, ~10 testes cada; a lista
+# está em dados/z80-arquivos.txt, com os espaços dos nomes como %20)
+LZ80=$(cat dados/z80-arquivos.txt)
+# shellcheck disable=SC2086
+baixar_comecos https://raw.githubusercontent.com/SingleStepTests/z80/main/v1 z80 16000 \
+    92db4bf6fd013b9ebc732e32f8d9bdacd363cbdbc8fcedaaffb38dee2046541b $LZ80
 
 echo "externos ok"

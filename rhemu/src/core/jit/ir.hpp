@@ -137,11 +137,11 @@ public:
     uint32_t carry(uint32_t op) { return emitir(Op::CarryDe, op); }
     uint32_t overflow(uint32_t op) { return emitir(Op::OverflowDe, op); }
     uint32_t ler8(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 8); }
-    void esc8(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 8); }
+    void esc8(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 8); }
     uint32_t ler16(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 16); }
-    void esc16(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 16); }
+    void esc16(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 16); }
     uint32_t ler32(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 32); }
-    void esc32(uint32_t end, uint32_t v) { emitir(Op::Esc, end, v, 0, 0, 32); }
+    void esc32(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 32); }
     void ciclos(uint32_t n) { if (n) emitir(Op::Ciclos, n); }
     void ciclos_v(uint32_t v) { emitir(Op::CiclosV, v); }
     uint32_t ajuda(uint16_t id, uint32_t x, uint32_t y) { return emitir(Op::Ajuda, x, y, 0, id); }
@@ -160,9 +160,16 @@ public:
     uint32_t igualk(uint32_t x, uint32_t v) { return igual(x, k(v)); }
     uint32_t difk(uint32_t x, uint32_t v) { return dif(x, k(v)); }
     uint32_t tamanho() const { return (uint32_t)b_.insts.size(); }
+    // Fim de uma instrução do console que não fecha o bloco: se ela escreveu na memória, sai para prox_pc
+    // quando o executor marcou kRegCodigoEscrito (a escrita caiu numa página com código, talvez a das
+    // próximas instruções deste mesmo bloco). Sem escrita não emite nada (D-75).
+    void fim_instrucao(uint32_t prox_pc);
+    // Esquece a escrita (a instrução foi desfeita pelo tradutor).
+    void esquecer_escrita() { escreveu_ = false; }
 
 private:
     Bloco& b_;
+    bool escreveu_ = false;
 };
 
 // Confere operandos (sempre valores anteriores e do tipo certo), pseudo-operações presas a SomaF/SubF,

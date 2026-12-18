@@ -373,6 +373,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             case Mn::Pla: { uint32_t v = g.desempilhar(); g.w(A, v); g.nz(v); break; }
             case Mn::Plp: g.aplicar_p(g.desempilhar()); break;
         }
+        if (!fim) m.fim_instrucao(prox);  // escrita em página com código: retraduz (D-75)
         pc = prox;
     }
     if (b.instrucoes == 0) return false;

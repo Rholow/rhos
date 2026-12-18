@@ -103,11 +103,20 @@ add_library(rhemu-core STATIC
   src/core/w65816/w65816.cpp
   src/core/w65816/interpretador.cpp
   src/core/w65816/tradutor.cpp
+  src/core/z80/z80.cpp
+  src/core/z80/interpretador.cpp
+  src/core/z80/tradutor.cpp
+  src/core/z80/z80_ponte.c
   src/core/mips/gte.cpp
   src/core/mips/interpretador.cpp
   src/core/mips/tradutor.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
+# S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
+set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
+if(NOT MSVC)
+  set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES COMPILE_OPTIONS "-w")
+endif()
 target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
@@ -231,6 +240,16 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   add_test(NAME 65816 COMMAND teste_65816 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_65816_ARGS})
   set_tests_properties(65816 PROPERTIES TIMEOUT 1500)
+  # S4: tradutor do Z80 (SingleStepTests/z80 com o modo de comparação; referência = z80.h do floooh/chips).
+  add_executable(teste_z80 tests/teste_z80.cpp)
+  target_link_libraries(teste_z80 rhemu-core)
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_Z80_ARGS 3)
+  else()
+    set(RHEMU_Z80_ARGS 1000)
+  endif()
+  add_test(NAME z80 COMMAND teste_z80 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_Z80_ARGS})
+  set_tests_properties(z80 PROPERTIES TIMEOUT 1500)
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

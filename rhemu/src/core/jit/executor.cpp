@@ -139,6 +139,7 @@ void Executor::esc8(uint32_t end, uint32_t v) {
         if (!codigo_na_pagina_.empty() && codigo_na_pagina_.count(p)) {
             sujas_real_.push_back(p);
             sujas_.push_back(end & pm);
+            ctx_.regs[kRegCodigoEscrito] = 1;
             pedir_parada();
         }
         return;
@@ -760,6 +761,7 @@ void Executor::rodar_normal(uint32_t ate) {
     do {
         if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
         ctx_.limite = ate;
+        ctx_.regs[kRegCodigoEscrito] = 0;
         ctx_.pc &= mascara_pc_;
         BlocoX* b = o_.motor == Motor::Referencia || ref_.ocupado(ctx_) ? nullptr : achar(ctx_.pc);
         if (!b) {

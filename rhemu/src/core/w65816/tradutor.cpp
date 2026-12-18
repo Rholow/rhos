@@ -816,6 +816,8 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             return true;
         }
         if (fim) break;
+        // escreveu numa página com código (talvez a próxima instrução deste bloco): sai e o executor retraduz
+        m.fim_instrucao(proximo());
     }
     if (b.instrucoes == 0) return false;
     m.sai_k(g.pc_de(g.pc));

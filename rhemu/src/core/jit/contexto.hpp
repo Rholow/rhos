@@ -13,6 +13,11 @@ using FnEscLento = void (*)(Contexto* ctx, uint32_t endereco, uint32_t valor, ui
 
 constexpr int kMaxRegs = 64;    // S4: 32 → 64 (MIPS tem 32 + HI/LO + atraso de load)
 constexpr int kMaxAjudas = 32;  // S4: 16 → 32
+// S4: registrador reservado: o executor põe 1 quando uma escrita (da CPU ou de fora, como a DMA) cai numa página
+// que tem código traduzido, e zera antes de entrar num bloco. O tradutor que quiser código que se modifica dentro
+// do mesmo bloco lê ele depois de cada instrução que escreve na memória e sai do bloco se for 1 (o otimizador
+// nunca reaproveita uma leitura dele).
+constexpr int kRegCodigoEscrito = kMaxRegs - 1;
 
 struct Contexto {
     uint32_t regs[kMaxRegs] = {};   // registradores do console (cada tradutor define os seus)

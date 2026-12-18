@@ -793,6 +793,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             m.sai(g.pc_saida);
             return true;
         }
+        if (!g.fim) m.fim_instrucao(prox);  // escrita em página com código: retraduz (D-75)
         end += tam;
         if (g.fim) break;
     }

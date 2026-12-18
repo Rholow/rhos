@@ -65,6 +65,12 @@ uint32_t Montador::emitir(Op op, uint32_t a, uint32_t b, uint32_t c, uint16_t au
     return (uint32_t)b_.insts.size() - 1;
 }
 
+void Montador::fim_instrucao(uint32_t prox_pc) {
+    if (!escreveu_) return;
+    escreveu_ = false;
+    sai_se(ler(kRegCodigoEscrito), prox_pc);
+}
+
 bool validar(const Bloco& b, std::string* erro) {
     auto falha = [&](uint32_t i, const char* msg) {
         if (erro) {

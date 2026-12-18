@@ -70,6 +70,9 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Testes do R3000A: SingleStepTests `r3000` | baixados por `tests/baixar-externos.sh` (fora do git) | GitHub `SingleStepTests/r3000`, sha256 conferido | MIT | só teste |
 | Testes do ARM7TDMI: `arm.gba`, `thumb.gba` | baixados (fora do git) | GitHub `jsmolka/gba-tests` (branch `master`), sha256 conferido | **MIT** | só teste |
 | Testes do 65C816: SingleStepTests `65816` (começo de cada um dos 512 arquivos) | baixados (fora do git) | GitHub `SingleStepTests/65816`, sha256 do conjunto conferido | sem arquivo de licença no repositório; usados só como dado de teste baixado na hora, nunca redistribuídos | só teste |
+| Tradutor Z80 | `src/core/z80/tradutor.*`, `z80.*` | Novo, pela documentação pública do Z80 (manual da Zilog, "The Undocumented Z80 Documented"); flags e ciclos conferidos contra a referência abaixo | do dono | D-75 |
+| Referência do Z80 no modo de comparação | `third_party/chips/z80.h` + `src/core/z80/z80_ponte.*`, `interpretador.*` | GitHub `floooh/chips` (branch `master`), sha256 em `third_party/chips/ORIGEM.md`; sem mudanças | **zlib** (`third_party/chips/LICENSE`) | só para comparar |
+| Testes do Z80: SingleStepTests `z80` (começo de cada um dos 1.604 arquivos) | baixados (fora do git); lista em `tests/dados/z80-arquivos.txt` | GitHub `SingleStepTests/z80`, sha256 do conjunto conferido | MIT | só teste |
 
 ## Núcleos de terceiros (não estão no repositório)
 
