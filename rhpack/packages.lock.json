@@ -85,8 +85,8 @@
           "bytes": 16637485
         },
         {
-          "nome": "translation_PTBR.bin",
-          "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/translation_PTBR.bin",
+          "nome": "translation_ptbr.bin",
+          "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/translation_ptbr.bin",
           "sha256": "411172963ec4088613d2bc42375326ef0f280ffbb4805dc75c4055db3621cf5c",
           "bytes": 858108
         }

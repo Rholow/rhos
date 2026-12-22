@@ -171,7 +171,7 @@ def gh_base():
         "hekate_ctcaer_6.5.6.bin": b"HEKATE OFICIAL 6.5.6", "bootloader/update.bin": b"hekate oficial",
         "bootloader/sys/nyx.bin": b"nyx oficial", "bootloader/res/icon.bmp": b"bmp"})})
     release("rashevskyv/DBIPatcher", "864", "2026-10-02T00:00:00Z",
-            {"DBI.nro": b"DBI 864", "translation_PTBR.bin": b"traducao 864"})
+            {"DBI.nro": b"DBI 864", "translation_ptbr.bin": b"traducao 864"})
     release("ndeadly/MissionControl", "v0.13.0", "2026-10-03T00:00:00Z", {"MissionControl-0.13.0-master.zip": zip_bytes({
         "atmosphere/contents/010000000000bd00/exefs.nsp": b"mc 0.13.0",
         "config/MissionControl/missioncontrol.ini": "padrao=1\n", "README.md": "leia"})})
@@ -281,7 +281,7 @@ try:
     confere(ler_sd("config/horizon-oc/config.ini") == b"padrao=1\n", "configuração nova é criada")
     confere(ler_sd("config/horizon-oc/kip/x.kip") is None, "excluir= do Horizon OC respeitado")
     confere(ler_sd("atmosphere/contents/420000000000000E/flags/boot2.flag") is None, "boot2.flag do ftpd fora")
-    confere(ler_sd("switch/DBI/translation.bin") == b"traducao 864", "DBI: translation_PTBR.bin -> translation.bin")
+    confere(ler_sd("switch/DBI/translation.bin") == b"traducao 864", "DBI: translation_ptbr.bin -> translation.bin")
     confere(ler_sd("bootloader/hekate_ipl.ini") == b"[config]\nautoboot=0\n", "hekate_ipl.ini intacto")
     confere(ler_sd("README.md") is None, "README.md não é copiado")
     v = ler_versoes()
