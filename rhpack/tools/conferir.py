@@ -69,7 +69,7 @@ class Pack:
         exigir(not faltam, "falta " + ", ".join(faltam))
 
     def ini(self, nome):
-        c = configparser.RawConfigParser(strict=False, comment_prefixes=(";", "#"))
+        c = configparser.RawConfigParser(strict=False, comment_prefixes=(";", "#", "{"))  # {...} = título no hekate
         c.optionxform = str
         c.read_string(self.texto(nome))
         return c
