@@ -2035,8 +2035,10 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   a S4b mandar depois fica para a próxima versão.
 - **C8-16 — Build do `main` não é mais cancelado por push novo:** o novo espera o atual terminar (só o último
   fica na fila). Com ~40 min de testes do RH-Emu e pushes seguidos da S4b, dois builds foram cancelados perto do
-  fim e a pré-release nunca saía. A v0.1 foi publicada direto pela tag, cujo run não é cancelado e passa pelos
+  fim e a pré-release nunca saía. A v0.1 sai por um run de versão, que não é cancelado e passa pelos
   mesmos testes.
+- **C8-17 — Tag `v0.1` pelo Actions:** o push da tag foi recusado nesta sessão (HTTP 403). A release sai por
+  **Run workflow** com `versao` = `v0.1`, e o próprio Actions cria a tag. O mesmo caminho serve para a v0.2.
 - **C8-11 — A release leva também os arquivos que o RH Updater procura** (`RH-Boot.zip`, os `.nro` do RH,
   `hoc.kip`, `rh-aprovados.ini`). São os mesmos do zip.
 - **C8-12 — RH Updater e repositório privado:** o console não entra no GitHub com conta, então não enxerga as
