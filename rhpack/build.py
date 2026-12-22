@@ -174,8 +174,13 @@ def release_pela_api(repo: str, versao: str):
     return {
         "tag": dados["tag_name"],
         "assets": [{"nome": a["name"], "url": a["browser_download_url"],
-                    "digest": a.get("digest")} for a in dados.get("assets", [])],
+                    "digest": a.get("digest"),
+                    "historico": f"enviado por {(a.get('uploader') or {}).get('login', '?')}, criado em "
+                                 f"{a.get('created_at')}, atualizado em {a.get('updated_at')}"}
+                   for a in dados.get("assets", [])],
         "fonte": "api",
+        "sobre": f"publicada por {(dados.get('author') or {}).get('login', '?')} em {dados.get('published_at')}",
+        "texto": (dados.get("body") or "").strip(),
     }
 
 
@@ -768,19 +773,28 @@ def main() -> int:
         log(f"  release {rel['tag']} via {rel['fonte']}")
         entrada = {"nome": item["nome"], "repositorio": repo, "tag": rel["tag"],
                    "fonte": rel["fonte"], "arquivos": []}
-        baixados = []
+        baixados, mudou = [], []
         try:
             for asset in escolher_assets(item, rel):
                 arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
                 soma = baixar(asset, arq)
                 log(f"  {asset['nome']}  sha256={soma}  {arq.stat().st_size} bytes")
-                conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
+                try:
+                    conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
+                except ErroBuild as e:  # mostra o que dá para saber da troca e confere o resto do item
+                    log(f"  MUDOU: {asset['nome']}: {asset.get('historico', 'sem API')}")
+                    log(f"  release {rel['tag']} {rel.get('sobre', '')}\n{rel.get('texto', '')[:3000]}")
+                    mudou.append(str(e))
+                    continue
                 entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
                                             "sha256": soma, "bytes": arq.stat().st_size})
                 baixados.append(arq)
         except ErroBuild as e:  # confere os outros componentes antes de parar
             log(f"  FALHOU: {e}")
             erros.append(str(e))
+            continue
+        if mudou:
+            erros.extend(mudou)
             continue
         for arq in baixados:
             instalar(item, arq)
