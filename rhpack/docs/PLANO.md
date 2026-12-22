@@ -8,7 +8,7 @@ Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`.
   `v*` (ou Run workflow com `versao`) publica a versão e apaga a pré-release. Só publica com os testes dos apps, o
   `testar-ci.sh` do RH-Emu, a checagem dos zips e o `tools/conferir.py` verdes.
 - **Release v0.1:** `RH-Pack-v0.1-microSD.zip` (o que o Rholow baixa), `RH-Pack-v0.1.zip` e os arquivos do RH Updater.
-- RH-Emu com NES, SNES, Game Boy e Game Boy Color.
+- RH-Emu com NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear e Mega Drive (commit `9a1805b`).
 - Correções e escolhas: `decisoes-v0.1.md`, C8-1 em diante. Nada foi testado num console ainda.
 
 ## Próximo passo

@@ -26,7 +26,10 @@ void Interpretador::passo(Contexto& c, Barramento& b) {
     r.outro_sp = c.regs[OUTRO_SP];
     r.sr = c.regs[SR];
     r.pc = c.pc;
-    c.ciclos += m68kp_passo(&r, ler, esc, &b);
+    // Como no tradutor, os ciclos-base da instrução contam antes dos acessos dela (os chips veem a mesma hora).
+    const uint32_t op = espiar(&b, c.pc & 0xFFFFFE, 16), base = m68kp_existe(op) ? m68kp_ciclos_op(op) : 0;
+    c.ciclos += base;
+    c.ciclos += m68kp_passo(&r, ler, esc, &b) - base;
     for (int i = 0; i < 8; i++) c.regs[D0 + i] = r.d[i], c.regs[A0 + i] = r.a[i];
     c.regs[OUTRO_SP] = r.outro_sp;
     c.regs[SR] = r.sr;

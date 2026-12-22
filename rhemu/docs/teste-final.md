@@ -268,6 +268,17 @@ ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`saves/gb` ou `saves/gbc`).
 - [ ] Salvar e carregar estado pelo menu de pausa funciona.
 
+**Mega Drive, Master System e Game Gear (S4b)**
+
+- [ ] Um jogo de cada um abre com imagem e som certos, a **≥ 59 FPS** (jogo europeu: 50).
+- [ ] No Mega Drive, os botões são **Y = A, B = B, A = C, L = X, X = Y, R = Z**, Start = Start e Select = Mode.
+- [ ] Num jogo com fundo que ondula ou placar fixo no alto (efeito por linha), a divisão fica parada, sem tremer.
+- [ ] A música e os efeitos do Mega Drive tocam juntos (som FM, vozes e PSG).
+- [ ] No Master System, **B = 1** e **A = 2**, e **Start** pausa o jogo. No Game Gear, Start é o Start.
+- [ ] O Game Gear aparece só com a tela pequena dele, cheia, sem borda de lixo em volta.
+- [ ] Um jogo com save (RPG) guarda o progresso depois de fechar e abrir (`saves/md`, `saves/sms`, `saves/gg`).
+- [ ] Salvar e carregar estado pelo menu de pausa funciona nos três.
+
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`

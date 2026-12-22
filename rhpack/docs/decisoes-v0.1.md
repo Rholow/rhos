@@ -2029,8 +2029,14 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   em cache pelo código do RH-Emu, e só estouro do limite de tempo do ctest dá direito a uma 2ª tentativa.
   Entrou no RH Updater (`[RH-Emu]`) e o `pesados.txt` passou de `RH-Emu.nro` para `rhemu.nro`, o nome real (o
   aviso de "abra pelo app fixo" não aparecia).
-  Game Boy e Game Boy Color entraram no `main` durante este fechamento (S4b, D-81, commit `d6fb1cb`) e vão na
-  v0.1: LEIA-ME, pastas de jogos e licença do SameBoy (`RH-Emu-avisos.txt`) acompanharam.
+  Game Boy, Game Boy Color, Mega Drive, Master System e Game Gear entraram no `main` durante este fechamento
+  (S4b, D-81 e D-82, commits `d6fb1cb` e `9a1805b`) e vão na v0.1: LEIA-ME, pastas de jogos e licenças do
+  SameBoy, do ares e do ymfm (`RH-Emu-avisos.txt`) acompanharam. O RH-Emu da v0.1 é o do commit `9a1805b`; o que
+  a S4b mandar depois fica para a próxima versão.
+- **C8-16 — Build do `main` não é mais cancelado por push novo:** o novo espera o atual terminar (só o último
+  fica na fila). Com ~40 min de testes do RH-Emu e pushes seguidos da S4b, dois builds foram cancelados perto do
+  fim e a pré-release nunca saía. A v0.1 foi publicada direto pela tag, cujo run não é cancelado e passa pelos
+  mesmos testes.
 - **C8-11 — A release leva também os arquivos que o RH Updater procura** (`RH-Boot.zip`, os `.nro` do RH,
   `hoc.kip`, `rh-aprovados.ini`). São os mesmos do zip.
 - **C8-12 — RH Updater e repositório privado:** o console não entra no GitHub com conta, então não enxerga as

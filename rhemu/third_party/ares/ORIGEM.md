@@ -1,0 +1,16 @@
+# ares (origem do VDP do Mega Drive, do VDP do Master System/Game Gear e do SN76489)
+
+- Página original: https://github.com/ares-emulator/ares
+- Commit consultado: `99a40a48677075c4b6b120ef69c656fe48fbed98`. Do VDP do Mega Drive foi consultada também a versão
+  por linha da tag `v139` (`ares/md/vdp-performance`).
+- Licença: ISC, `LICENSE` copiado sem mudança.
+- Nenhum arquivo do ares está aqui: o código dele depende da biblioteca e das threads cooperativas do projeto. O que
+  está no RH-Emu foi **reescrito a partir dele**, por eventos:
+
+| No RH-Emu | De onde saiu |
+|---|---|
+| `src/core/sega/vdp_md.*` | `ares/md/vdp/` |
+| `src/core/sega/vdp_ms.*` | `ares/ms/vdp/` |
+| `src/core/sega/psg.hpp` | `ares/component/audio/sn76489/` |
+| controles e mapa em `src/core/nucleo_md.cpp` | `ares/md/controller/`, `ares/md/apu/bus.cpp` |
+| portas e mapeadores em `src/core/nucleo_sms.cpp` | `ares/ms/cpu/memory.cpp`, `ares/ms/cartridge/board/` |
