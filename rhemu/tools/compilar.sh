@@ -15,7 +15,9 @@ pc() {
   rm -rf build
   cmake --preset pc
   cmake --build build
-  ctest --test-dir build --output-on-failure
+  # Em paralelo, menos os dois que medem quadros acima de 33 ms.
+  ctest --test-dir build --output-on-failure -j"$(nproc)" -E '^(cache|preconverter)$'
+  ctest --test-dir build --output-on-failure -R '^(cache|preconverter)$'
 }
 windows() {
   rm -rf build-win

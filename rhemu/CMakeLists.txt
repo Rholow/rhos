@@ -63,6 +63,19 @@ else()
   target_link_libraries(lakesnes PUBLIC m)
 endif()
 
+# Game Boy e Color: chips do SameBoy (Expat, third_party/sameboy/ORIGEM.md). O sm83_cpu.c entra pela ponte, que o
+# inclui. Precisa de GCC ou Clang (extensões GNU do C).
+file(GLOB SAMEBOY_FONTES ${CMAKE_SOURCE_DIR}/third_party/sameboy/*.c)
+list(FILTER SAMEBOY_FONTES EXCLUDE REGEX "/sm83_cpu\\.c$")
+add_library(sameboy STATIC ${SAMEBOY_FONTES} src/core/gb/sameboy_ponte.c)
+target_include_directories(sameboy PRIVATE third_party/sameboy)
+target_compile_definitions(sameboy PRIVATE GB_INTERNAL GB_DISABLE_TIMEKEEPING GB_DISABLE_DEBUGGER GB_DISABLE_REWIND
+  GB_DISABLE_CHEATS GB_DISABLE_CHEAT_SEARCH GB_VERSION="ea667ad" _GNU_SOURCE _USE_MATH_DEFINES)
+target_compile_options(sameboy PRIVATE -w)
+if(NOT MSVC)
+  target_link_libraries(sameboy PUBLIC m)
+endif()
+
 # ---------------------------------------------------------------- rhemu-core
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
@@ -97,6 +110,7 @@ add_library(rhemu-core STATIC
   src/core/nes/apu.cpp
   src/core/nes/nes.cpp
   src/core/nucleo_nes.cpp
+  src/core/nucleo_gb.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/interpretador.cpp
@@ -136,7 +150,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CM
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes Threads::Threads)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -289,6 +303,20 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   add_test(NAME 68000 COMMAND teste_68000 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_68000_ARGS})
   set_tests_properties(68000 PROPERTIES TIMEOUT 1500)
+
+  # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_S4B_ARGS rapido)
+  else()
+    set(RHEMU_S4B_ARGS)
+  endif()
+  foreach(t gb)
+    add_executable(teste_${t} tests/teste_${t}.cpp)
+    target_link_libraries(teste_${t} rhemu-core)
+    add_test(NAME ${t} COMMAND teste_${t} ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-${t}
+             ${RHEMU_S4B_ARGS})
+    set_tests_properties(${t} PROPERTIES TIMEOUT 1500)
+  endforeach()
 
   add_executable(teste_6502 tests/teste_6502.cpp)
   target_link_libraries(teste_6502 rhcpu)

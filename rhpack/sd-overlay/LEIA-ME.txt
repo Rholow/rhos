@@ -202,18 +202,21 @@ Se algo der errado, mande switch/rhsetup/log.txt.
 
 12. RH-Emu (emulador)
 ---------------------
-- Nesta versão rodam: NES (.nes) e Super Nintendo (.sfc ou .smc).
+- Nesta versão rodam: NES (.nes), Super Nintendo (.sfc ou .smc), Game Boy (.gb) e
+  Game Boy Color (.gbc ou .cgb).
 - Os outros aparecem na biblioteca como "(em breve)" e chegam numa atualização pelo
-  RH Updater: Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear,
-  Mega Drive, PlayStation, PlayStation 2, PSP, Saturn e Dreamcast.
+  RH Updater: Game Boy Advance, Master System, Game Gear, Mega Drive,
+  PlayStation, PlayStation 2, PSP, Saturn e Dreamcast.
   (Com o repositório privado, a atualização vem pelo zip da release nova; parte 7.)
 - Os jogos são os seus, nenhum vem no pack. Copie com o microSD no PC ou por FTP:
     switch/rhemu/jogos/nes/     jogos de NES
     switch/rhemu/jogos/snes/    jogos de Super Nintendo
+    switch/rhemu/jogos/gb/      jogos de Game Boy
+    switch/rhemu/jogos/gbc/     jogos de Game Boy Color
   O RH Transfer ainda não manda para essas pastas.
 - Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
-- Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/. NES e Super
-  Nintendo não precisam de BIOS (a pasta bios/ é para os próximos consoles).
+- Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/. Os quatro
+  consoles não precisam de BIOS (a pasta bios/ é para os próximos).
 - Se algo der errado, mande switch/rhemu/log.txt.
 
 

@@ -245,7 +245,7 @@ ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba
 
 - [ ] As pastas `jogos/`, `saves/` e `estados/` têm uma subpasta para cada console: `nes`, `snes`, `gb`,
       `gbc`, `gba`, `sms`, `gg`, `md`, `ps1`, `ps2`, `psp`, `saturn` e `dc`.
-- [ ] O cabeçalho da lista diz **`0.1.0 · NES e SNES`** (os consoles que já abrem).
+- [ ] O cabeçalho da lista diz **`0.1.0 · ...`** com os consoles que já abrem (NES, SNES, Game Boy, Game Boy Color...).
 - [ ] Cada jogo aparece com a sigla do console dele (**GB**, **GBC**, **GBA**, **SMS**, **GG**, **MD**,
       **PS1**). Os que ainda não abrem vêm com **"(em breve)"**, em cor apagada.
 - [ ] Ao abrir um desses, aparece um erro claro, por exemplo **`Game Boy: a CPU já tem tradutor; falta o
@@ -259,6 +259,14 @@ ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba
 - [ ] Na Biblioteca, marque um jogo de GB, GBA, MD, SMS ou PS1 e use o Pré-converter: a linha
       **`Jogo: ...`** do log diz o processador certo (**`CPU sm83`**, **`arm7tdmi`**, **`68000`**,
       **`z80`** ou **`r3000`**) e **`Tradutor: tradutor pronto; núcleo (...) na S4b.`**
+
+**Game Boy e Game Boy Color (S4b)**
+
+- [ ] Um jogo de GB e um de GBC abrem direto no jogo (sem o logotipo da Nintendo descendo: não há ROM de boot),
+      com imagem e som certos, a **≥ 59 FPS** (o Game Boy real roda a 59,7).
+- [ ] O jogo de GBC tem cores; o de GB fica em tons de cinza.
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`saves/gb` ou `saves/gbc`).
+- [ ] Salvar e carregar estado pelo menu de pausa funciona.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 

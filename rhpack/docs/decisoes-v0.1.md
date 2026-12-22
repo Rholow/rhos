@@ -2029,6 +2029,8 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   em cache pelo código do RH-Emu, e só estouro do limite de tempo do ctest dá direito a uma 2ª tentativa.
   Entrou no RH Updater (`[RH-Emu]`) e o `pesados.txt` passou de `RH-Emu.nro` para `rhemu.nro`, o nome real (o
   aviso de "abra pelo app fixo" não aparecia).
+  Game Boy e Game Boy Color entraram no `main` durante este fechamento (S4b, D-81, commit `d6fb1cb`) e vão na
+  v0.1: LEIA-ME, pastas de jogos e licença do SameBoy (`RH-Emu-avisos.txt`) acompanharam.
 - **C8-11 — A release leva também os arquivos que o RH Updater procura** (`RH-Boot.zip`, os `.nro` do RH,
   `hoc.kip`, `rh-aprovados.ini`). São os mesmos do zip.
 - **C8-12 — RH Updater e repositório privado:** o console não entra no GitHub com conta, então não enxerga as

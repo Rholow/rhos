@@ -2,19 +2,30 @@
 
 Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`.
 
-## Último prompt (18/12/2026): forwarders "todos" com os cinco .nsp (D-80)
+## Último prompt (22/12/2026): prompt 8, fechamento da v0.1 — falta publicar a release (run do `build` em andamento)
+- **Tudo no GitHub:** nada roda no PC do Rholow (`tudo-no-github.md`). `meus-arquivos` versionada.
+- **Workflow `build`** (`.github/workflows/build.yml`): push no `main` atualiza a pré-release `rhpack-teste`; tag
+  `v*` (ou Run workflow com `versao`) publica a versão e apaga a pré-release. Só publica com os testes dos apps, o
+  `testar-ci.sh` do RH-Emu, a checagem dos zips e o `tools/conferir.py` verdes.
+- **Release v0.1:** `RH-Pack-v0.1-microSD.zip` (o que o Rholow baixa), `RH-Pack-v0.1.zip` e os arquivos do RH Updater.
+- RH-Emu com NES, SNES, Game Boy e Game Boy Color.
+- Correções e escolhas: `decisoes-v0.1.md`, C8-1 em diante. Nada foi testado num console ainda.
+
+## Próximo passo
+1. O Rholow testa a v0.1 no console (`testes.md` e `rhemu/docs/teste-final.md`) e manda os problemas.
+2. Forwarders: **Actions → forwarders → Run workflow → todos**. Se falhar em "Publicar como artefato" com "quota",
+   a cota de artifacts da conta ainda está cheia (C8-6).
+3. Decidir se o `Rholow/rhos` (ou um repositório só de releases) fica público: sem isso o RH Updater não enxerga as
+   partes do RH Pack (C8-12).
+4. v0.2: consoles novos do RH-Emu conforme a S4b avança (LEIA-ME parte 12, `pastas_vazias` do `packages.json`,
+   `RH-Emu-avisos.txt`), `versao` no `packages.json` e tag `v0.2`.
+
+## Prompt anterior (18/12/2026): forwarders "todos" com os cinco .nsp (D-80)
 - O segredo `PROD_KEYS` já existe: o run 50298456308 publicou `forwarders-todos` com os cinco, mas com
   nomes de espaço e colchetes. Agora cada um tem nome fixo (`RH-Emu.nsp`, `RH-Launcher.nsp`,
   `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp`, `Moonlight.nsp`) e o workflow baixa o artefato publicado e
   falha se não tiver exatamente os esperados. Run 50300030032 verde; artefato conferido com os cinco
   (vale até 19/12 12:59).
-
-## Próximo passo
-1. O Rholow baixa `forwarders-todos` do run 50300030032 (ou roda de novo) e instala pelo DBI
-   (`rhemu/docs/teste-final.md` seção 10), quando liberar testes no console.
-2. Rodar o `build.py` com acesso às releases para gravar os SHA-256 de OpenNOW, green-nx e Moonlight no
-   `packages.lock.json`.
-3. Testes no console (`testes.md`), quando o Rholow liberar.
 
 ## Prompt anterior (18/12/2026): forwarders pelo GitHub Actions
 - Feito: workflow `.github/workflows/forwarders.yml` (só manual; todos, rhemu, rhlauncher, geforcenow,

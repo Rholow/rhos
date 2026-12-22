@@ -79,6 +79,17 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Referência do 68000 no modo de comparação | `third_party/musashi/` (sem mudanças; `m68kops.c/h` gerados pelo `m68kmake` dele) + `src/core/m68k/m68k_ponte.*`, `interpretador.*` | GitHub `kstenerud/Musashi` (branch `master`, versão 4.60), sha256 em `third_party/musashi/ORIGEM.md` | **MIT** (SoftFloat 2b na pasta `softfloat/`, licença própria permissiva) | também roda as instruções que o tradutor não traduz |
 | Testes do 68000: SingleStepTests `680x0` (começo de cada um dos 123 arquivos do 68000, descompactado na hora) | baixados (fora do git); lista em `tests/dados/680x0-arquivos.txt` | GitHub `SingleStepTests/680x0`, sha256 do conjunto conferido | sem arquivo de licença no repositório; usado só como dado de teste, nunca redistribuído | só teste |
 
+### Fase S4b
+
+| Parte | Arquivos no RH-Emu | De onde veio | Licença | Observação |
+|---|---|---|---|---|
+| Núcleo de GB/GBC e a base comum da CPU traduzida | `src/core/nucleo_gb.cpp`, `src/core/cpu_traduzida.hpp` | Novos | do dono | D-81 |
+| Chips do Game Boy e Color (PPU, APU, timer, DMA/HDMA, mappers, relógio) | `third_party/sameboy/` (sem mudanças) + ponte `src/core/gb/sameboy_ponte.*` | GitHub `LIJI32/SameBoy`, commit `ea667ad79aa28409f034b1fd6da7304e1844750d`, pasta `Core/` (ver `ORIGEM.md` ali) | **Expat (MIT)** | a CPU dele só faz HALT, STOP, HDMA e entrada de interrupção; e serve de referência nos testes |
+| Testes do GB/GBC: `dmg-acid2` v1.0, `cgb-acid2` v1.1 | baixados (fora do git) | GitHub `mattcurrie/dmg-acid2` e `mattcurrie/cgb-acid2` | **MIT** | só teste |
+| Testes do GB/GBC: 7 ROMs do blargg | baixados (fora do git) | GitHub `retrio/gb-test-roms` | sem arquivo de licença; distribuídas para teste, nunca redistribuídas aqui | só teste |
+| Testes do GB/GBC: 240p test suite v0.23 | baixado (fora do git) | GitHub `pinobatch/240p-test-mini` | **GPL-2.0** (`LICENSE` da raiz) | só teste |
+| Testes do GB/GBC: µCity v1.3 | baixado (fora do git) | GitHub `AntonioND/ucity` | **GPL-3.0** | só teste |
+
 ## Núcleos de terceiros (não estão no repositório)
 
 | Núcleo | Usado no RhOS | No RH-Emu (Fase 1) | Página original | Licença (conferida) |

@@ -14,12 +14,20 @@ struct Cpu {
     Contexto& c;
     Barramento& b;
     uint32_t pc;
-    uint32_t ciclos = 0;
 
     uint32_t g(Reg x) const { return c.regs[x]; }
     void w(Reg x, uint32_t v) { c.regs[x] = v & 0xFF; }
-    uint32_t rd(uint32_t a) { return b.ler(a & 0xFFFF, 8) & 0xFF; }
-    void wr(uint32_t a, uint32_t v) { b.esc(a & 0xFFFF, v & 0xFF, 8); }
+    // cada acesso acontece no começo do ciclo de máquina dele, e depois passam 4 T-states
+    uint32_t rd(uint32_t a) {
+        const uint32_t v = b.ler(a & 0xFFFF, 8) & 0xFF;
+        c.ciclos += 4;
+        return v;
+    }
+    void wr(uint32_t a, uint32_t v) {
+        b.esc(a & 0xFFFF, v & 0xFF, 8);
+        c.ciclos += 4;
+    }
+    void interno() { c.ciclos += 4; }
     uint32_t imm8() {
         const uint32_t v = rd(pc);
         pc = (pc + 1) & 0xFFFF;
@@ -128,7 +136,6 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
     const uint32_t pc_inst = u.pc;
     const uint32_t op = u.imm8();
     const uint32_t x = op >> 6, y = (op >> 3) & 7, z = op & 7, p = y >> 1, q = y & 1;
-    uint32_t cic = 4;
     bool sair = false;
     switch (x) {
         case 0:
@@ -139,29 +146,26 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                         const uint32_t nn = u.imm16();
                         u.wr(nn, ctx.regs[SP]);
                         u.wr(nn + 1, ctx.regs[SP] >> 8);
-                        cic = 20;
                     } else if (y == 2) {  // STOP
                         ctx.regs[PARADO] = 1;
                         sair = true;
                     } else {  // JR / JR cc
                         const uint32_t d = u.imm8();
-                        cic = 8;
                         if (y == 3 || u.cond(y - 4)) {
                             u.pc = (u.pc + (uint32_t)(int32_t)(int8_t)d) & 0xFFFF;
-                            cic = 12;
+                            u.interno();
                         }
                     }
                     break;
                 case 1:
                     if (q == 0) {
                         u.set_rp(p, u.imm16());
-                        cic = 12;
                     } else {
                         const uint32_t hl = u.hl(), v = u.rp(p), res = hl + v;
                         const bool zf = u.fz();
                         u.flags(zf, false, ((hl & 0xFFF) + (v & 0xFFF)) > 0xFFF, res > 0xFFFF);
                         u.set_hl(res);
-                        cic = 8;
+                        u.interno();
                     }
                     break;
                 case 2: {
@@ -170,12 +174,11 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                     else u.w(A, u.rd(a));
                     if (p == 2) u.set_hl(a + 1);
                     if (p == 3) u.set_hl(a - 1);
-                    cic = 8;
                     break;
                 }
                 case 3:
                     u.set_rp(p, q == 0 ? u.rp(p) + 1 : u.rp(p) - 1);
-                    cic = 8;
+                    u.interno();
                     break;
                 case 4: case 5: {
                     const uint32_t v = u.r8(y);
@@ -183,12 +186,10 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                     const bool h = z == 4 ? (v & 0xF) == 0xF : (v & 0xF) == 0;
                     u.flags(res == 0, z == 5, h, u.fc());
                     u.set_r8(y, res);
-                    cic = y == 6 ? 12 : 4;
                     break;
                 }
                 case 6:
                     u.set_r8(y, u.imm8());
-                    cic = y == 6 ? 12 : 8;
                     break;
                 default: {
                     const uint32_t a = u.g(A);
@@ -227,31 +228,29 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                 sair = true;
             } else {
                 u.set_r8(y, u.r8(z));
-                cic = (y == 6 || z == 6) ? 8 : 4;
             }
             break;
         case 2:
             u.alu(y, u.r8(z));
-            cic = z == 6 ? 8 : 4;
             break;
         default:
             switch (z) {
                 case 0:
                     if (y < 4) {  // RET cc
-                        cic = 8;
+                        u.interno();
                         if (u.cond(y)) {
                             u.pc = u.pop();
-                            cic = 20;
+                            u.interno();
                         }
                     } else if (y == 4 || y == 6) {  // LDH (n),A / LDH A,(n)
                         const uint32_t a = 0xFF00 | u.imm8();
                         if (y == 4) u.wr(a, u.g(A));
                         else u.w(A, u.rd(a));
-                        cic = 12;
                     } else {  // ADD SP,e / LD HL,SP+e
                         const uint32_t v = u.sp_mais(u.imm8());
-                        if (y == 5) ctx.regs[SP] = v, cic = 16;
-                        else u.set_hl(v), cic = 12;
+                        u.interno();
+                        if (y == 5) ctx.regs[SP] = v, u.interno();
+                        else u.set_hl(v);
                     }
                     break;
                 case 1:
@@ -259,44 +258,39 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                         const uint32_t v = u.pop();
                         if (p == 3) u.w(A, v >> 8), ctx.regs[F] = v & 0xF0;
                         else u.set_rp(p, v);
-                        cic = 12;
                     } else if (p == 0 || p == 1) {  // RET / RETI
                         u.pc = u.pop();
                         if (p == 1) ctx.regs[IME] = 1;
-                        cic = 16;
+                        u.interno();
                     } else if (p == 2) {  // JP HL
                         u.pc = u.hl();
                     } else {  // LD SP,HL
                         ctx.regs[SP] = u.hl();
-                        cic = 8;
+                        u.interno();
                     }
                     break;
                 case 2:
                     if (y < 4) {  // JP cc,nn
                         const uint32_t nn = u.imm16();
-                        cic = 12;
-                        if (u.cond(y)) u.pc = nn, cic = 16;
+                        if (u.cond(y)) u.pc = nn, u.interno();
                     } else if (y == 4 || y == 6) {  // LD (C),A / LD A,(C)
                         const uint32_t a = 0xFF00 | u.g(C);
                         if (y == 4) u.wr(a, u.g(A));
                         else u.w(A, u.rd(a));
-                        cic = 8;
                     } else {  // LD (nn),A / LD A,(nn)
                         const uint32_t nn = u.imm16();
                         if (y == 5) u.wr(nn, u.g(A));
                         else u.w(A, u.rd(nn));
-                        cic = 16;
                     }
                     break;
                 case 3:
                     if (y == 0) {  // JP nn
                         u.pc = u.imm16();
-                        cic = 16;
+                        u.interno();
                     } else if (y == 1) {  // CB
                         const uint32_t o = u.imm8();
                         const uint32_t ox = o >> 6, oy = (o >> 3) & 7, oz = o & 7;
                         const uint32_t v = u.r8(oz);
-                        cic = oz == 6 ? (ox == 1 ? 12 : 16) : 8;
                         if (ox == 0) u.set_r8(oz, u.cb_rot(oy, v));
                         else if (ox == 1) u.flags(!(v >> oy & 1), false, true, u.fc());
                         else if (ox == 2) u.set_r8(oz, v & ~(1u << oy));
@@ -312,11 +306,10 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                 case 4:
                     if (y < 4) {  // CALL cc,nn
                         const uint32_t nn = u.imm16();
-                        cic = 12;
                         if (u.cond(y)) {
+                            u.interno();
                             u.push(u.pc);
                             u.pc = nn;
-                            cic = 24;
                         }
                     } else {
                         goto invalido;
@@ -325,25 +318,24 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
                 case 5:
                     if (q == 0) {  // PUSH
                         const uint32_t v = p == 3 ? (u.g(A) << 8 | (ctx.regs[F] & 0xF0)) : u.rp(p);
+                        u.interno();
                         u.push(v);
-                        cic = 16;
                     } else if (p == 0) {  // CALL nn
                         const uint32_t nn = u.imm16();
+                        u.interno();
                         u.push(u.pc);
                         u.pc = nn;
-                        cic = 24;
                     } else {
                         goto invalido;
                     }
                     break;
                 case 6:
                     u.alu(y, u.imm8());
-                    cic = 8;
                     break;
                 default:  // RST
+                    u.interno();
                     u.push(u.pc);
                     u.pc = y * 8;
-                    cic = 16;
                     break;
             }
             break;
@@ -355,7 +347,6 @@ void Interpretador::passo(Contexto& ctx, Barramento& bus) {
         sair = true;
     }
     ctx.pc = u.pc;
-    ctx.ciclos += cic;
     if (sair && ctx.executor) static_cast<jit::Executor*>(ctx.executor)->sair();
 }
 
