@@ -36,6 +36,7 @@ struct G {
         if (!achou) b.trechos.push_back(Trecho{pg, p, off, off + 1});
         pc = (pc + 1) & 0xFFFF;
         b.bytes++;
+        m.ciclos(4);
         return p[off];
     }
     uint32_t op16() {
@@ -49,8 +50,18 @@ struct G {
     uint32_t k(uint32_t v) { return m.k(v); }
     uint32_t m16(uint32_t v) { return m.ek(v, 0xFFFF); }
     uint32_t m8(uint32_t v) { return m.ek(v, 0xFF); }
-    uint32_t rd(uint32_t a) { return m.ler8(a); }
-    void wr(uint32_t a, uint32_t v) { m.esc8(a, m8(v)); }
+    // Cada acesso acontece no começo do ciclo de máquina dele (o console sincroniza os chips por aqui) e
+    // depois passam 4 T-states; interno() é um ciclo de máquina sem acesso.
+    uint32_t rd(uint32_t a) {
+        const uint32_t v = m.ler8(a);
+        m.ciclos(4);
+        return v;
+    }
+    void wr(uint32_t a, uint32_t v) {
+        m.esc8(a, m8(v));
+        m.ciclos(4);
+    }
+    void interno() { m.ciclos(4); }
 
     uint32_t par(Reg hi, Reg lo) { return m.ou(m.shlk(R(hi), 8), R(lo)); }
     void par_w(Reg hi, Reg lo, uint32_t v) {  // v com 16 bits
@@ -207,7 +218,6 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             saida = m.k(pc_saida);
         };
         auto invalido = [&] {
-            m.ciclos(4);
             parar(PARADO, 2, pc_inst);
         };
 
@@ -215,28 +225,24 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             case 0:
                 switch (z) {
                     case 0:
-                        if (y == 0) {
-                            m.ciclos(4);
+                        if (y == 0) {  // NOP
                         } else if (y == 1) {  // LD (nn),SP
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
-                            m.ciclos(20);
                             const uint32_t sp = g.R(SP);
                             g.wr(m.k(nn), sp);
                             g.wr(m.k((nn + 1) & 0xFFFF), m.shrk(sp, 8));
                         } else if (y == 2) {  // STOP
-                            m.ciclos(4);
                             parar(PARADO, 1, g.pc);
                         } else {  // JR / JR cc
                             const uint32_t d = g.op8();
                             if (g.falhou) break;
                             const uint32_t alvo = (g.pc + (uint32_t)(int32_t)(int8_t)d) & 0xFFFF;
                             if (y == 3) {
-                                m.ciclos(12);
+                                g.interno();
                                 saida = m.k(alvo);
                             } else {
                                 const uint32_t c = g.cond(y - 4);
-                                m.ciclos(8);
                                 m.ciclos_v(m.shlk(c, 2));
                                 m.sai_se(c, alvo);
                             }
@@ -246,10 +252,9 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         if (q == 0) {
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
-                            m.ciclos(12);
                             g.rp_w(p, m.k(nn));
                         } else {  // ADD HL,rp
-                            m.ciclos(8);
+                            g.interno();
                             const uint32_t hl = g.hl(), v = g.rp(p);
                             const uint32_t res = m.soma(hl, v);
                             const uint32_t h = m.menor_u(m.k(0xFFF), m.soma(m.ek(hl, 0xFFF), m.ek(v, 0xFFF)));
@@ -258,7 +263,6 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         }
                         break;
                     case 2: {
-                        m.ciclos(8);
                         const uint32_t a = p == 0 ? g.par(B, C) : p == 1 ? g.par(D, E) : g.hl();
                         if (q == 0) g.wr(a, g.R(A));
                         else g.W(A, g.rd(a));
@@ -267,11 +271,10 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         break;
                     }
                     case 3:
-                        m.ciclos(8);
+                        g.interno();
                         g.rp_w(p, g.m16(q == 0 ? m.somak(g.rp(p), 1) : m.subk(g.rp(p), 1)));
                         break;
                     case 4: case 5: {
-                        m.ciclos(y == 6 ? 12 : 4);
                         const uint32_t v = g.r8(y);
                         const uint32_t res = g.m8(z == 4 ? m.somak(v, 1) : m.subk(v, 1));
                         const uint32_t h = m.igualk(m.ek(v, 0xF), z == 4 ? 0xF : 0);
@@ -282,12 +285,10 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     case 6: {
                         const uint32_t n = g.op8();
                         if (g.falhou) break;
-                        m.ciclos(y == 6 ? 12 : 8);
                         g.r8_w(y, m.k(n));
                         break;
                     }
                     default: {
-                        m.ciclos(4);
                         const uint32_t a = g.R(A);
                         switch (y) {
                             case 0: g.W(A, g.m8(m.ou(m.shlk(a, 1), m.shrk(a, 7)))); g.flags(kNada, kNada, kNada, m.shrk(a, 7)); break;
@@ -322,15 +323,12 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                 break;
             case 1:
                 if (op == 0x76) {  // HALT: o PC vai para a instrução seguinte
-                    m.ciclos(4);
                     parar(HALT, 1, g.pc);
                 } else {
-                    m.ciclos((y == 6 || z == 6) ? 8 : 4);
                     g.r8_w(y, g.r8(z));
                 }
                 break;
             case 2:
-                m.ciclos(z == 6 ? 8 : 4);
                 g.alu(y, g.r8(z));
                 break;
             default:
@@ -338,20 +336,19 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     case 0:
                         if (y < 4) {  // RET cc
                             const uint32_t c = g.cond(y);
-                            m.ciclos(8);
-                            m.ciclos_v(m.sel(c, m.k(12), m.k(0)));
+                            g.interno();
                             m.sai_se(m.igualk(c, 0), g.pc);
                             saida = g.desempilhar();
+                            g.interno();
                         } else if (y == 4 || y == 6) {  // LDH (n),A / LDH A,(n)
                             const uint32_t n = g.op8();
                             if (g.falhou) break;
-                            m.ciclos(12);
                             if (y == 4) g.wr(m.k(0xFF00 | n), g.R(A));
                             else g.W(A, g.rd(m.k(0xFF00 | n)));
                         } else {  // ADD SP,e / LD HL,SP+e
                             const uint32_t e8 = g.op8();
                             if (g.falhou) break;
-                            m.ciclos(y == 5 ? 16 : 12);
+                            m.ciclos(y == 5 ? 8 : 4);  // ciclos internos
                             const uint32_t v = g.sp_mais(e8);
                             if (y == 5) g.W(SP, v);
                             else g.par_w(H, L, v);
@@ -359,7 +356,6 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         break;
                     case 1:
                         if (q == 0) {  // POP
-                            m.ciclos(12);
                             const uint32_t v = g.desempilhar();
                             if (p == 3) {
                                 g.W(A, m.shrk(v, 8));
@@ -368,14 +364,13 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                                 g.rp_w(p, v);
                             }
                         } else if (p < 2) {  // RET / RETI
-                            m.ciclos(16);
                             saida = g.desempilhar();
+                            g.interno();
                             if (p == 1) g.W(IME, m.k(1));
                         } else if (p == 2) {  // JP HL
-                            m.ciclos(4);
                             saida = g.hl();
                         } else {  // LD SP,HL
-                            m.ciclos(8);
+                            g.interno();
                             g.W(SP, g.hl());
                         }
                         break;
@@ -384,18 +379,15 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
                             const uint32_t c = g.cond(y);
-                            m.ciclos(12);
                             m.ciclos_v(m.shlk(c, 2));
                             m.sai_se(c, nn);
                         } else if (y == 4 || y == 6) {  // LD (C),A / LD A,(C)
-                            m.ciclos(8);
                             const uint32_t a = m.ouk(g.R(C), 0xFF00);
                             if (y == 4) g.wr(a, g.R(A));
                             else g.W(A, g.rd(a));
                         } else {  // LD (nn),A / LD A,(nn)
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
-                            m.ciclos(16);
                             if (y == 5) g.wr(m.k(nn), g.R(A));
                             else g.W(A, g.rd(m.k(nn)));
                         }
@@ -404,13 +396,12 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         if (y == 0) {  // JP nn
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
-                            m.ciclos(16);
+                            g.interno();
                             saida = m.k(nn);
                         } else if (y == 1) {  // CB
                             const uint32_t o = g.op8();
                             if (g.falhou) break;
                             const uint32_t ox = o >> 6, oy = (o >> 3) & 7, oz = o & 7;
-                            m.ciclos(oz == 6 ? (ox == 1 ? 12 : 16) : 8);
                             const uint32_t v = g.r8(oz);
                             if (ox == 0) {
                                 g.r8_w(oz, g.cb_rot(oy, v));
@@ -423,10 +414,8 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                                 g.r8_w(oz, m.ouk(v, 1u << oy));
                             }
                         } else if (y == 6) {  // DI
-                            m.ciclos(4);
                             g.W(IME, m.k(0));
                         } else if (y == 7) {  // EI: o IME liga depois da instrução seguinte
-                            m.ciclos(4);
                             g.W(EI, m.k(1));
                             fim = true;
                         } else {
@@ -438,9 +427,8 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
                             const uint32_t c = g.cond(y);
-                            m.ciclos(12);
-                            m.ciclos_v(m.sel(c, m.k(12), m.k(0)));
                             m.sai_se(m.igualk(c, 0), g.pc);
+                            g.interno();
                             g.empilhar(m.k(g.pc));
                             saida = m.k(nn);
                         } else {
@@ -449,13 +437,13 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         break;
                     case 5:
                         if (q == 0) {  // PUSH
-                            m.ciclos(16);
+                            g.interno();
                             const uint32_t v = p == 3 ? m.ou(m.shlk(g.R(A), 8), m.ek(g.R(F), 0xF0)) : g.rp(p);
                             g.empilhar(v);
                         } else if (p == 0) {  // CALL nn
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
-                            m.ciclos(24);
+                            g.interno();
                             g.empilhar(m.k(g.pc));
                             saida = m.k(nn);
                         } else {
@@ -465,12 +453,11 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     case 6: {
                         const uint32_t n = g.op8();
                         if (g.falhou) break;
-                        m.ciclos(8);
                         g.alu(y, m.k(n));
                         break;
                     }
                     default:  // RST
-                        m.ciclos(16);
+                        g.interno();
                         g.empilhar(m.k(g.pc));
                         saida = m.k(y * 8);
                         break;

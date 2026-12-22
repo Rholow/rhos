@@ -35,8 +35,8 @@ const std::vector<Sistema>& sistemas() {
     static const std::vector<Sistema> t = {
         {"nes", "NES", "NES", "nes", ".nes", "2a03", false, true, true, ""},
         {"snes", "Super Nintendo", "SNES", "snes", ".sfc .smc", "65816", false, true, true, ""},
-        {"gb", "Game Boy", "GB", "gb", ".gb", "sm83", false, true, false, "núcleo (vídeo e som) na S4b"},
-        {"gbc", "Game Boy Color", "GBC", "gbc", ".gbc .cgb", "sm83", false, true, false, "núcleo (vídeo e som) na S4b"},
+        {"gb", "Game Boy", "GB", "gb", ".gb", "sm83", false, true, true, ""},
+        {"gbc", "Game Boy Color", "GBC", "gbc", ".gbc .cgb", "sm83", false, true, true, ""},
         {"gba", "Game Boy Advance", "GBA", "gba", ".gba", "arm7tdmi", false, true, false, "núcleo (vídeo e som) na S4b"},
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, false, "núcleo (vídeo e som) na S4b"},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, false, "núcleo (vídeo e som) na S4b"},

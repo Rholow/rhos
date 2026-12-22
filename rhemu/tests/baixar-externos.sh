@@ -135,4 +135,20 @@ for f in $L68K; do
     [ -s "$j" ] || { gzip -dc "externos/680x0/$f" 2>/dev/null > "$j" || true; }
 done
 
+# S4b: Game Boy e Color. dmg-acid2 e cgb-acid2 (mattcurrie, MIT), ROMs de teste do blargg (retrio/gb-test-roms,
+# distribuídas para teste, como as do NES; D-52), 240p test suite (pinobatch, GPL-2.0) e µCity (AntonioND, GPL-3.0).
+mkdir -p externos/gb
+baixar https://github.com/mattcurrie/dmg-acid2/releases/download/v1.0/dmg-acid2.gb gb/dmg-acid2.gb 464e14b7d42e7feea0b7ede42be7071dc88913f75b9ffa444299424b63d1dff1
+baixar https://github.com/mattcurrie/cgb-acid2/releases/download/v1.1/cgb-acid2.gbc gb/cgb-acid2.gbc 197fb0bcec544f0400527fc707e0a94f55435974986e6986b424ace5de81720e
+GBB=https://raw.githubusercontent.com/retrio/gb-test-roms/master
+baixar $GBB/cpu_instrs/cpu_instrs.gb gb/cpu_instrs.gb 8c5e12f41e0ba5bbca796944f92ffe6de28809198682c4332e38d1b3cf56fcf2
+baixar $GBB/instr_timing/instr_timing.gb gb/instr_timing.gb 646067b3d6c79fda810e9c3f1cb7c0efd5abb0a7ac06437c54e65720c15d9925
+baixar $GBB/mem_timing-2/mem_timing.gb gb/mem_timing.gb ab9daf4c51f417c468ad0a61dab66872cf8b5a50e6eb08d989b581d15f3cf461
+baixar $GBB/halt_bug.gb gb/halt_bug.gb ddebfb81f992132954a5580e16cfb97346a4e061c762634d7701328e23fea7c6
+baixar $GBB/interrupt_time/interrupt_time.gb gb/interrupt_time.gb 1a8f8f3bc609a92a5838214c00906c81e7cc77b3b9a63be5a1ec6d513f234929
+baixar $GBB/dmg_sound/dmg_sound.gb gb/dmg_sound.gb c34e740664eb14b42c39750434e3e105fc92d774a98fb671594a48e972401630
+baixar $GBB/cgb_sound/cgb_sound.gb gb/cgb_sound.gb de2101eb718a2bf5f778df76e73a63f4598d9b471559f9a85adc26efa692053b
+baixar https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/gb240p.gb gb/gb240p.gb 733eb6e7ec0719752ddd5fcda4e715c2f2e20f4ac4bc971c4bd1d49272f9bb04
+baixar https://github.com/AntonioND/ucity/releases/download/v1.3/ucity.gbc gb/ucity.gbc 9422ee2ca7b7ea1d46b58b2a429fff3f354dfd3e732dee1e7ae6220f148ce6e0
+
 echo "externos ok"

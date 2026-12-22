@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **18/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **Próximo: S4b**, os núcleos (vídeo e som) de GB/GBC, MD/SMS/GG, GBA e PS1. O teste no Switch é um só, no fim (`teste-final.md`).
+> Mantido a cada fase. Última atualização: **22/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **Próximo: S4b**, os núcleos (vídeo e som) de GB/GBC, MD/SMS/GG, GBA e PS1. O teste no Switch é um só, no fim (`teste-final.md`).
 
 ## Visão
 
@@ -121,7 +121,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S3b** | **Pré-converter** e **Otimizar jogos** (D-66 a D-70): leitor de jogos (vetores dos cartuchos; executável do disco no PS1/PS2/PSP/Saturn/Dreamcast e os módulos IRX do PS2; ISO, BIN/CUE e GDI); descoberta estática a partir das entradas, com os bancos do mapper, para o cache da S3; Otimizar termina os blocos rápidos e gera o código que falta; tela **Biblioteca** com marcação, Pré-converter, Otimizar e barra por jogo; só no dock ou carregando (`so_dock_ou_carregando`), com pausa e retomada; teste `preconverter` (pré-convertida, a ROM de estresse tem menos quadros acima de 33 ms em 1 minuto de jogo) | ✅ |
 | **S3c** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo (era a "S3" antes da D-61) | ⏳ |
 | **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
-| **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) | ⏳ |
+| **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) **Feito:** GB/GBC (D-81). **Falta:** MD/SMS/GG, GBA, PS1 | 🔄 |
 | **S5** | **Saturn** (SH-2 ×2 + 68000 de som) e **Dreamcast** (SH-4 + PowerVR2 em ubershader) | ⏳ |
 | **S6** | **PSP**: tradutor Allegrex (+ VFPU), HLE do sistema do PSP, GE em ubershader | ⏳ |
 | **S7** | **PS2**: tradutor EE (MIPS + MMI/COP1), **VU0/VU1** (ideias do ARMSX2), IOP (R3000 reaproveitado), GS em ubershader; banco de ajustes por jogo; saves na nuvem; entrada no **RH Pack v0.1**, forwarder `.nsp` (só no Drive) e RH Updater | ⏳ |
@@ -272,3 +272,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   cria. `teste-final.md` seção 10 e `rhpack/docs/testes.md` seção 15 trocadas pelo passo a passo do Actions.
   **Próximo passo:** o dono cria o segredo `PROD_KEYS` e roda o workflow com "todos"; o desenvolvimento segue na
   **S4b** (GB/GBC primeiro), como acima.
+- **22/12/2026** — **Fase S4b** (em andamento), um console por vez, com commit e push no fim de cada um:
+  - **GB/GBC feito** (D-81): chips do SameBoy, CPU pelo tradutor SM83 (acessos no ciclo de máquina exato);
+    `dmg-acid2`, `cgb-acid2`, blargg, 240p e µCity no teste `gb` do CI. Perderam o "(em breve)".
+  - **Próximo:** Mega Drive, Master System e Game Gear (ares + ymfm); depois GBA (SkyEmu) e PS1.
