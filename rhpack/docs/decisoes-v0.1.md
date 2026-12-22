@@ -2015,9 +2015,13 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   `forwarders.yml` (não mexido) depende de artifact: com a cota cheia, ele falha em "Publicar como artefato".
 - **C8-7 — Versões travadas:** nada mais usa `latest` no `packages.json`; troca de versão só de propósito. Tabela
   "versão usada x mais nova" abaixo.
-- **C8-8 — DBI PT-BR 921:** a mesma release do DBIPatcher passou a ter `translation_ptbr.bin` no lugar de
-  `translation_PTBR.bin`. Nome trocado no `packages.json`, no `updater.ini` e no teste do RH Updater; o SHA-256
-  antigo ficou no lock para o build acusar se o conteúdo também tivesse mudado.
+- **C8-8 — DBI PT-BR 921 foi republicado pelo autor:** a mesma tag 921 do DBIPatcher ganhou arquivos novos em
+  21/12/2026 (v0.0.124, enviados pelo `rashevskyv`, dono do repositório; a página avisa "Release updated" e lista
+  as mudanças: tailandês, árabe e húngaro, correção no Activity log). O `DBI.nro` e a tradução mudaram de
+  SHA-256 e `translation_PTBR.bin` virou `translation_ptbr.bin`. O build parou por causa do lock, como devia. Os
+  arquivos de 17/12 não estão mais na página, então valem os novos: SHA-256 trocados no lock e nome trocado no
+  `packages.json`, no `updater.ini` e no teste do RH Updater. O conteúdo do `DBI.nro` não foi analisado; a
+  origem é a página original. Se a tag for trocada de novo, o build para e mostra quem enviou e quando.
 - **C8-9 — `build.py` confere todos os componentes antes de parar** e lista todos os problemas de uma vez. Ele
   também para se algum app do RH não compilar ou faltar (antes seguia sem o app).
 - **C8-10 — RH-Emu:** o workflow `RH-Emu` só testa, não gera arquivo; o `build.yml` compila o `rhemu.nro` do

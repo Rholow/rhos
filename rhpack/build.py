@@ -783,7 +783,7 @@ def main() -> int:
                     conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
                 except ErroBuild as e:  # mostra o que dá para saber da troca e confere o resto do item
                     log(f"  MUDOU: {asset['nome']}: {asset.get('historico', 'sem API')}")
-                    log(f"  release {rel['tag']} {rel.get('sobre', '')}\n{rel.get('texto', '')[:3000]}")
+                    log(f"  release {rel['tag']} {rel.get('sobre', '')}\n{rel.get('texto', '')[:800]}")
                     mudou.append(str(e))
                     continue
                 entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
