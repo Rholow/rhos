@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Conferência do RH Pack: abre os zips prontos e confere item por item. Roda no workflow build.
+
+    python3 -I rhpack/tools/conferir.py [--build rhpack/build] [--resumo arquivo.md] [--sem-rede]
+
+Só lê. Sai com 1 se algum item falhar. Precisa do histórico completo do git (fetch-depth: 0) para o
+item das chaves; e da API do GitHub (GITHUB_TOKEN) para ler o ams_ver.txt do Horizon OC.
+"""
+import argparse
+import base64
+import configparser
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+RHPACK = Path(__file__).resolve().parent.parent
+REPO = RHPACK.parent
+sys.path[:0] = [str(RHPACK), str(RHPACK / "tools")]
+import build as montador  # noqa: E402  (listas "nunca no zip" e destinos)
+import patch_hoc_kip as kip  # noqa: E402
+
+# Commit do Horizon OC que gerou a release 2.6.2 (docs/horizon-oc.md).
+HOC_COMMIT = "2381f85"
+RESULTADOS = []
+
+
+class Falha(Exception):
+    pass
+
+
+def exigir(cond, msg):
+    if not cond:
+        raise Falha(msg)
+
+
+def item(titulo, funcao, *a):
+    try:
+        detalhe = funcao(*a) or ""
+        ok = True
+    except (Falha, KeyError, OSError, ValueError, configparser.Error, subprocess.CalledProcessError) as e:
+        detalhe, ok = f"{e}", False
+    RESULTADOS.append((ok, titulo, detalhe))
+    print(f"{'ok   ' if ok else 'FALHA'} {titulo}" + (f" — {detalhe}" if detalhe else ""), flush=True)
+
+
+class Pack:
+    def __init__(self, caminho):
+        self.z = zipfile.ZipFile(caminho)
+        self.nomes = self.z.namelist()
+        self.conj = set(self.nomes)
+
+    def ler(self, nome):
+        exigir(nome in self.conj, f"falta {nome}")
+        return self.z.read(nome)
+
+    def texto(self, nome):
+        return self.ler(nome).decode("utf-8-sig")
+
+    def existe(self, *nomes):
+        faltam = [n for n in nomes if n not in self.conj]
+        exigir(not faltam, "falta " + ", ".join(faltam))
+
+    def ini(self, nome):
+        c = configparser.RawConfigParser(strict=False, comment_prefixes=(";", "#"))
+        c.optionxform = str
+        c.read_string(self.texto(nome))
+        return c
+
+    def nro(self, nome):
+        d = self.ler(nome)
+        exigir(d[0x10:0x14] == b"NRO0", f"{nome} não é um .nro")
+        return d
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True).stdout
+
+
+# ---------------------------------------------------------------- itens
+
+def rhboot(p):
+    payload = p.ler("payload.bin")
+    exigir(payload[0x118:0x11C] == b"RHBT", "payload.bin sem a marca RHBT do RH Boot")
+    for n in ("bootloader/update.bin", "atmosphere/reboot_payload.bin"):
+        exigir(p.ler(n) == payload, f"{n} é diferente do payload.bin")
+    oficial = p.ler("bootloader/payloads/hekate_oficial.bin")
+    exigir(oficial[0x118:0x11C] != b"RHBT" and oficial != payload, "hekate_oficial.bin não é o hekate oficial")
+    lock = json.loads((RHPACK / "packages.lock.json").read_text(encoding="utf-8"))
+    hek = next(i for i in lock["itens"] if i["nome"] == "Hekate")
+    pasta = RHPACK / "build/downloads/Hekate" / hek["arquivos"][0]["nome"]
+    if pasta.is_file():
+        with zipfile.ZipFile(pasta) as z:
+            orig = [n for n in z.namelist() if fnmatch.fnmatch(n, "hekate_ctcaer_*.bin")]
+            exigir(len(orig) == 1 and z.read(orig[0]) == oficial, "hekate_oficial.bin não bate com a release")
+    p.existe("bootloader/sys/nyx.bin", "bootloader/sys/libsys_lp0.bso", "bootloader/sys/libsys_minerva.bso",
+             "bootloader/sys/res.pak")
+    return f"payload.bin = RH Boot (marca RHBT, {len(payload)} bytes); hekate oficial {hek['tag']} igual ao da release"
+
+
+def apps_rh(p):
+    d = p.nro("hbmenu.nro")
+    exigir("RH Launcher".encode() in d and b"RH Updater" in d, "hbmenu.nro não é o RH Launcher com o RH Updater")
+    p.nro("switch/rh-transfer/rh-transfer.nro")
+    p.nro("switch/rhsetup/rhsetup.nro")
+    p.existe("switch/rh-launcher/updater.ini", "switch/rh-launcher/versoes.ini", "switch/rh-launcher/pesados.txt")
+    return "RH Launcher (hbmenu.nro, com o RH Updater), RH Transfer e RH Setup"
+
+
+def rhemu(p):
+    d = p.nro("switch/rhemu/rhemu.nro")
+    exigir(b"RH-Emu" in d, "rhemu.nro sem o nome RH-Emu")
+    ini = p.texto("switch/rhemu/rhemu.ini")
+    exigir("cpu=tradutor" in ini and "cache_mb=128" in ini, "rhemu.ini sem os valores padrão")
+    p.existe(*[f"switch/rhemu/{x}/" for x in ("bios", "cache", "jogos/nes", "jogos/snes", "saves", "estados")])
+    sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
+             and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini")]
+    exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
+    tabela = (REPO / "rhemu/src/core/sistemas.cpp").read_text(encoding="utf-8")
+    com, sem = [], []
+    for m in re.finditer(r'\{"\w+", "([^"]+)", "[^"]+", "\w+", "[^"]*", "\w+",\s*\w+,\s*\w+,\s*(\w+),', tabela):
+        (com if m.group(2) == "true" else sem).append(m.group(1))
+    exigir(com, "não li a tabela de consoles do RH-Emu")
+    commit = git("log", "-1", "--format=%h", "--", "rhemu").strip()
+    return f"commit {commit}; roda {', '.join(com)}; em breve: {', '.join(sem)}; pastas vazias"
+
+
+def horizon(p, rede):
+    cfg = json.loads((RHPACK / "packages.json").read_text(encoding="utf-8"))
+    ams = next(i for i in cfg["itens"] if i["nome"] == "Atmosphère")["versao"]
+    hoc = next(i for i in cfg["itens"] if i["nome"] == "Horizon OC")["versao"]
+    pede = "não conferido (sem rede)"
+    if rede:
+        pede = ler_ams_ver()
+        exigir(pede == ams, f"o Horizon OC {hoc} pede o Atmosphère {pede} e o pack usa {ams}")
+    lock = json.loads((RHPACK / "packages.lock.json").read_text(encoding="utf-8"))
+    exigir(next(i for i in lock["itens"] if i["nome"] == "Atmosphère")["tag"] == ams, "Atmosphère baixado é outro")
+    p.existe("atmosphere/package3", "atmosphere/hbl.nsp")
+    d = p.ler("atmosphere/kips/hoc.kip")
+    base = kip.achar_cust(d)
+    kip.conferir_cabecalho(d, base)
+    errados = [f"{c}={kip.ler(d, base, c)}" for c, (_, v) in kip.MUDANCAS.items() if kip.ler(d, base, c) != v]
+    exigir(not errados, "hoc.kip com valores diferentes: " + ", ".join(errados))
+    exigir(p.ler("rhpack/recuperar-oc/hoc.kip") == d, "a cópia de recuperação do hoc.kip é diferente")
+    ini = p.ini("bootloader/hekate_ipl.ini")
+    exigir(ini["emuNAND"]["kip1"] == "atmosphere/kips/hoc.kip" and ini["emuNAND"]["emummcforce"] == "1",
+           "hekate_ipl.ini sem o hoc.kip na emuNAND")
+    exigir("kip1" not in ini["NAND original"] and ini["NAND original"]["stock"] == "1", "NAND original não é stock")
+    perfis = [f"{a}-{b}.ini" for a in ("seguro", "desempenho") for b in ("oled", "lite")]
+    p.existe(*["config/horizon-oc/rhpack/" + x for x in perfis])
+    pacote = p.texto("switch/.packages/RH Perfis/package.ini")
+    for x in ("[Original]", "[Seguro]", "[Desempenho]", "[Seguro (Lite)]", "[Desempenho (Lite)]"):
+        exigir(x in pacote, f"RH Perfis sem {x}")
+    p.existe("switch/.overlays/ovlmenu.ovl")
+    return f"Atmosphère {ams} (ams_ver.txt do Horizon OC {hoc}: {pede}); hoc.kip com {len(kip.MUDANCAS)} valores certos; 4 perfis; RH Perfis"
+
+
+def api(url):
+    req = urllib.request.Request("https://api.github.com/" + url, headers={"User-Agent": "rhpack-conferir",
+                                 "Accept": "application/vnd.github+json"})
+    if os.environ.get("GITHUB_TOKEN"):
+        req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def ler_ams_ver():
+    arv = api(f"repos/Horizon-OC/Horizon-OC/git/trees/{HOC_COMMIT}?recursive=1")
+    alvo = [x for x in arv["tree"] if x["path"].rsplit("/", 1)[-1] == "ams_ver.txt"]
+    exigir(alvo, f"ams_ver.txt não achado no commit {HOC_COMMIT} do Horizon OC")
+    txt = base64.b64decode(api(f"repos/Horizon-OC/Horizon-OC/git/blobs/{alvo[0]['sha']}")["content"]).decode()
+    m = re.search(r"\d+\.\d+\.\d+", txt)
+    exigir(m, "ams_ver.txt sem versão")
+    return m.group(0)
+
+
+def programas(p):
+    p.nro("switch/DBI/DBI.nro")
+    p.existe("switch/DBI/translation.bin", "switch/DBI/dbi.config")
+    p.nro("switch/NXThemesInstaller.nro")
+    p.nro("switch/appstore/appstore.nro")
+    p.nro("switch/PortNX/PortNX.nro")
+    p.nro("switch/JKSV/JKSV.nro")
+    p.nro("switch/SysDVR-conf.nro")
+    p.existe("switch/.overlays/Status-Monitor-Overlay.ovl")
+    # MissionControl: 010000000000bd00; sys-con: 690000000000000D; SysDVR: 00FF0000A53BB665; ftpd: 420000000000000E
+    baixo = {n.lower() for n in p.nomes}
+    for nome, tid, ligado in (("MissionControl", "010000000000bd00", True), ("sys-con", "690000000000000d", True),
+                              ("SysDVR", "00ff0000a53bb665", True), ("sys-ftpd-light", "420000000000000e", False)):
+        pasta = f"atmosphere/contents/{tid}/"
+        exigir(pasta + "exefs.nsp" in baixo, f"{nome}: falta {pasta}exefs.nsp")
+        tem = pasta + "flags/boot2.flag" in baixo
+        exigir(tem == ligado, f"{nome} está {'ligado' if tem else 'desligado'}")
+    ftp = p.texto("config/sys-ftpd/config.ini")
+    exigir(re.search(r"^user:=\s*$", ftp, re.M) and re.search(r"^password:=\s*$", ftp, re.M)
+           and re.search(r"^anonymous:=0\s*$", ftp, re.M), "sys-ftpd com usuário, senha ou acesso anônimo no arquivo")
+    return "DBI, NXThemes, App Store, PortNX, JKSV, SysDVR, Status Monitor; MissionControl e sys-con ligados; sys-ftpd-light desligado"
+
+
+def streaming(p):
+    upd = p.texto("switch/rh-launcher/updater.ini")
+    pes = p.texto("switch/rh-launcher/pesados.txt").split()
+    ver = p.texto("switch/rh-launcher/versoes.ini")
+    cfg = (RHPACK / "apps/rhlauncher/source/config.h").read_text(encoding="utf-8")
+    hb = p.ler("hbmenu.nro")
+    for nome, repo, arq in (("GeForce NOW", "OpenCloudGaming/OpenNOW-Switch", "switch/opennow/opennow.nro"),
+                            ("Xbox Cloud Gaming", "rmrf404/green-nx", "switch/green-nx/green-nx.nro"),
+                            ("Moonlight (streaming do PC)", "XITRIX/Moonlight-Switch", "switch/moonlight/moonlight.nro")):
+        p.nro(arq)
+        exigir(f"[{nome}]" in upd and f"repositorio={repo}" in upd, f"{nome} fora do RH Updater")
+        exigir(f"{nome}=" in ver, f"{nome} sem versão no versoes.ini")
+        exigir(f'"{nome}"' in cfg and nome.encode() in hb, f"{nome} fora do RH Launcher")
+        exigir(arq.rsplit("/", 1)[-1] in pes, f"{nome} fora do pesados.txt")
+    exigir("rhemu.nro" in pes and "[RH-Emu]" in upd, "RH-Emu fora do pesados.txt ou do RH Updater")
+    return "OpenNOW, green-nx e Moonlight-Switch no pack, no RH Launcher e no RH Updater"
+
+
+def nintendo(p):
+    s = p.ini("atmosphere/config/system_settings.ini")
+    exigir(s["atmosphere"]["enable_dns_mitm"].strip() == "u8!0x1", "DNS MITM desligado")
+    hosts = p.texto("atmosphere/hosts/emummc.txt")
+    for h in ("nintendo.com", "nintendo.net", "nintendo-europe.com", "nintendowifi.net", "nintendoswitch.com"):
+        exigir(re.search(r"^127\.0\.0\.1 \*" + re.escape(h) + r"\s*$", hosts, re.M), f"{h} não está bloqueado")
+    e = p.ini("exosphere.ini")["exosphere"]
+    exigir(e["blank_prodinfo_emummc"].strip() == "1", "PRODINFO da emuNAND não está em branco")
+    exigir(e["blank_prodinfo_sysmmc"].strip() == "0" and e["allow_writing_to_cal_sysmmc"].strip() == "0",
+           "o PRODINFO da NAND original seria mexido")
+    return "DNS MITM ligado, hosts da emuNAND bloqueiam a Nintendo, blank_prodinfo_emummc=1"
+
+
+def override(p):
+    c = p.ini("atmosphere/config/override_config.ini")
+    exigir("hbl_config" in c, "sem [hbl_config]")
+    exigir(c["hbl_config"]["override_key_0"].strip() == "!R", "override_key_0 não é !R")
+    exigir(c["hbl_config"]["override_any_app"].strip() == "false", "override_any_app ligado")
+    return f"override_key_0=!R, program_id_0={c['hbl_config']['program_id_0'].strip()} (Álbum; o RH Setup troca)"
+
+
+def topo(_p):
+    cfg = (RHPACK / "apps/rhlauncher/source/config.h").read_text(encoding="utf-8")
+    exigir(re.search(r'RHL_FIXO_0_ARQ\s+"NXThemesInstaller\.nro"', cfg)
+           and re.search(r'RHL_FIXO_1_ARQ\s+"rh-transfer\.nro"', cfg)
+           and re.search(r"RHL_N_FIXOS\s+2", cfg), "fixos do RH Launcher mudaram")
+    return "1º NXThemes Installer, 2º RH Transfer (config.h; testado no logica-pc.sh)"
+
+
+def forwarders(_p):
+    t = (REPO / ".github/workflows/forwarders.yml").read_text(encoding="utf-8")
+    sem = re.sub(r"^\s*#.*$", "", t, flags=re.M)
+    gatilhos = re.search(r"^on:\n((?:[ \t]+.*\n|\n)+)", sem, re.M).group(1)
+    nivel1 = re.findall(r"^  (\w+):", gatilhos, re.M)
+    exigir(nivel1 == ["workflow_dispatch"], f"gatilhos: {nivel1}")
+    exigir(not re.search(r"gh release|action-gh-release|upload-release|contents:\s*write|releases/", sem),
+           "o forwarders.yml mexe em release")
+    b = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+    exigir("PROD_KEYS" not in b, "o build.yml usa o PROD_KEYS")
+    return "só manual (workflow_dispatch), contents: read, só artefato de 1 dia"
+
+
+def segredos_git(_p):
+    exigir(git("rev-parse", "--is-shallow-repository").strip() == "false", "histórico do git incompleto (fetch-depth: 0)")
+    nomes = set(git("log", "--all", "--no-renames", "-m", "--format=", "--name-only", "-z").replace("\n", "\0").split("\0"))
+    ruim = sorted(n for n in nomes if re.search(r"\.(keys|nsp|xci|nsz|xcz|nca|ncz)$|(^|/)(prod|title|dev)\.keys", n, re.I))
+    exigir(not ruim, "no histórico: " + ", ".join(ruim[:20]))
+    r = subprocess.run(["git", "-C", str(REPO), "grep", "-lIE",
+                        r"^[[:space:]]*(header_key|master_key_[0-9a-f]{2}|key_area_key_application_[0-9a-f]{2})[[:space:]]*=[[:space:]]*[0-9a-fA-F]{32}"],
+                       capture_output=True, text=True)
+    exigir(not r.stdout.strip(), "chave escrita em: " + r.stdout.replace("\n", " "))
+    n = git("rev-list", "--all", "--count").strip()
+    return f"nenhum .keys nem .nsp em {n} commits de todos os branches"
+
+
+def limpo(p):
+    ruins = montador.proibidos(p.nomes)
+    exigir(not ruins, "; ".join(f"{c}: {n}" for c, n in ruins))
+    # Zips dentro do zip (código-fonte do RH Boot) também.
+    with tempfile.TemporaryDirectory() as t:
+        for n in p.nomes:
+            if n.lower().endswith(".zip"):
+                p.z.extract(n, t)
+                with zipfile.ZipFile(Path(t) / n) as z:
+                    r = [x for x in montador.proibidos(z.namelist()) if not x[1].lower().endswith(".md")]
+                    exigir(not r, f"dentro de {n}: {r}")
+    nsp = [n for n in p.nomes if n.lower().endswith(".nsp")]
+    return (f"{len(p.nomes)} entradas, {Path(p.z.filename).stat().st_size / 1e6:.1f} MB; sem chaves, firmware, BIOS, jogos, "
+            f"sigpatches ou sys-patch; .nsp só os {len(nsp)} do próprio Atmosphère/sysmodules (hbl e exefs)")
+
+
+def arvore(p):
+    """Pastas até o 2º nível (3º em switch/), com o número de arquivos."""
+    cont = {}
+    for n in p.nomes:
+        partes = n.rstrip("/").split("/")
+        pastas = partes if n.endswith("/") else partes[:-1]
+        lim = 3 if partes[0] == "switch" else 2
+        for k in range(min(len(pastas), lim) + 1):
+            chave = "/".join(pastas[:k])
+            cont.setdefault(chave, 0)
+            if not n.endswith("/"):
+                cont[chave] += 1
+    linhas = ["(raiz)  " + ", ".join(n for n in sorted(p.nomes) if "/" not in n)]
+    for c in sorted(k for k in cont if k):
+        linhas.append("  " * c.count("/") + c.rsplit("/", 1)[-1] + "/" + (f"  ({cont[c]})" if cont[c] else "  (vazia)"))
+    return "\n".join(linhas)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--build", type=Path, default=RHPACK / "build")
+    ap.add_argument("--resumo", type=Path)
+    ap.add_argument("--sem-rede", action="store_true")
+    a = ap.parse_args()
+    micro = sorted(a.build.glob("RH-Pack-v*-microSD.zip"))
+    puro = sorted(set(a.build.glob("RH-Pack-v*.zip")) - set(micro))
+    if len(micro) != 1 or len(puro) != 1:
+        print(f"FALHA esperava um RH-Pack-v*.zip e um -microSD.zip em {a.build}")
+        return 1
+    p, m = Pack(puro[0]), Pack(micro[0])
+    item("RH Boot e hekate oficial", rhboot, p)
+    item("Apps do RH", apps_rh, p)
+    item("RH-Emu", rhemu, p)
+    item("Atmosphère e Horizon OC", horizon, p, not a.sem_rede)
+    item("Programas do pack", programas, p)
+    item("Streaming", streaming, p)
+    item("Bloqueio da Nintendo e PRODINFO", nintendo, p)
+    item("override_config.ini", override, p)
+    item("Topo do RH Launcher", topo, p)
+    item("forwarders.yml", forwarders, p)
+    item("Chaves e .nsp no git", segredos_git, p)
+    item(puro[0].name, limpo, p)
+    item(micro[0].name, limpo, m)
+    # O zip do microSD tem de ter tudo do pack (meus-arquivos só acrescenta ou troca).
+    item("microSD = pack + meus-arquivos", lambda: exigir({n for n in p.nomes if not n.endswith("/")} <= m.conj,
+                                                          "falta arquivo do pack no zip do microSD"))
+    ruins = [r for r in RESULTADOS if not r[0]]
+    arv = arvore(p)
+    print("\nÁrvore do " + puro[0].name + "\n" + arv)
+    somas = "\n".join(f"{hashlib.sha256(z.read_bytes()).hexdigest()}  {z.name}  {z.stat().st_size} bytes" for z in puro + micro)
+    print("\n" + somas)
+    if a.resumo:
+        with open(a.resumo, "a", encoding="utf-8") as f:
+            f.write("## Conferência do RH Pack\n\n" + "\n".join(
+                f"- {'✅' if ok else '❌'} **{t}** {('— ' + d) if d else ''}" for ok, t, d in RESULTADOS))
+            f.write(f"\n\n```\n{somas}\n\n{arv}\n```\n")
+            v = a.build / "versoes.md"
+            if v.is_file():
+                f.write("\n## Versões\n\n" + v.read_text(encoding="utf-8"))
+    print(f"\n{len(RESULTADOS) - len(ruins)}/{len(RESULTADOS)} itens certos")
+    return 1 if ruins else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

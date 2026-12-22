@@ -66,7 +66,7 @@ def main():
     nro(sw / "rh-transfer" / "rh-transfer.nro", "RH Transfer", "RH Pack", "0.1.0", jpeg((75, 141, 248), "RT"))
     nro(sw / "DBI" / "DBI.nro", "DBI", "duckbill", "921", jpeg((90, 90, 90), "DBI"))
     nro(sw / "OlympusPort" / "OlympusPort.nro", "OlympusPort", "RH", "0.3", jpeg((200, 150, 40), "OP"))
-    nro(sw / "RH-Emu.nro", "RH Emu", "RH Pack", "0.1", jpeg((40, 160, 90), "EMU"))
+    nro(sw / "rhemu.nro", "RH Emu", "RH Pack", "0.1", jpeg((40, 160, 90), "EMU"))
     nro(sw / "Goldleaf.nro", "Goldleaf", "XorTroll", "1.0.0", jpeg((220, 180, 0), "GL"))
     nro(sw / "sem-assets.nro", sem_assets=True)                          # sem ASET: nome do arquivo
     nro(sw / "so-icone.nro", nome=None, icone=jpeg((120, 0, 120), "I"))   # ícone sem NACP

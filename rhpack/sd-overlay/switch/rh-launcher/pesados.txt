@@ -2,7 +2,7 @@
 # Abertos pelo Album, estes mostram o aviso de que precisam de memoria cheia
 # (abrir pelo app fixo escolhido no RH Setup). Linhas com # sao ignoradas.
 OlympusPort.nro
-RH-Emu.nro
+rhemu.nro
 opennow.nro
 green-nx.nro
 moonlight.nro

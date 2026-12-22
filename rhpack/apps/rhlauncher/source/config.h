@@ -54,7 +54,7 @@ const char *rhl_sd(void);
 #define RHL_N_NOMES    3
 
 // pesados.txt padrão (o aviso "abra pelo app fixo" quando abertos pelo Álbum).
-#define RHL_PESADOS_PADRAO { "OlympusPort.nro", "RH-Emu.nro", "opennow.nro", "green-nx.nro", "moonlight.nro" }
+#define RHL_PESADOS_PADRAO { "OlympusPort.nro", "rhemu.nro", "opennow.nro", "green-nx.nro", "moonlight.nro" }
 #define RHL_N_PESADOS_PADRAO 5
 
 #define RHL_MAX_APPS      512

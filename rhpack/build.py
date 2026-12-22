@@ -1,39 +1,29 @@
 #!/usr/bin/env python3
-"""Build do RH Pack (só biblioteca padrão do Python).
+"""Build do RH Pack (só biblioteca padrão do Python). Roda no GitHub Actions (.github/workflows/build.yml).
 
-    python3 build.py
+    python3 build.py [--versao v0.1] [--prontos PASTA]
+
+--versao   versão do pack (padrão: a do packages.json). Vale para os nomes dos zips, o version.json do
+           microSD e as versões do RH Updater.
+--prontos  usa os apps já compilados pelos outros jobs do workflow (mesmos caminhos de build/: rhboot/,
+           hbmenu.nro, switch/...). Sem ele, compila cada um aqui (precisa do devkitPro).
 
 1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
-2. Busca as releases pela API do GitHub e baixa só os itens ativos do
-   packages.json; grava o SHA-256 de cada arquivo em packages.lock.json.
-3. Monta build/pack/ com as releases, compila o RH Boot (apps/rhboot/build_rhboot.py)
-   e põe o payload dele como payload.bin, bootloader/update.bin e
-   atmosphere/reboot_payload.bin (o hekate oficial fica em
-   bootloader/payloads/hekate_oficial.bin), grava o hoc.kip
-   (tools/patch_hoc_kip.py), copia sd-overlay/ por cima e põe rhpack/version.json
-   no microSD (o RH Boot mostra a versão no rodapé).
-   Se o RH Boot não compilar, payload.bin = hekate oficial e o build avisa.
-   Compila os apps .nro do RH (apps/*/compilar.sh, precisa do devkitPro): o RH Launcher vira o
-   hbmenu.nro da raiz (no lugar do hbmenu oficial que vem no zip do Atmosphère), o RH Transfer vai
-   para switch/rh-transfer/ e o RH Setup para switch/rhsetup/. Se um deles não compilar, o build avisa em letras grandes e segue
-   (sem o RH Launcher, fica o hbmenu oficial).
-4. Gera build/RH-Pack-v<versão>.zip só com o pack e confere o zip contra a
-   lista "nunca no zip". Se achar algo, apaga o zip e para.
-   Também põe no pack rhpack/licencas/ (textos das licenças + CREDITOS.txt gerado do
-   packages.json e das tags do lock) e rhpack/fonte/RH-Boot-src-v<versão>.zip (código-fonte
-   do RH Boot, GPLv2), que também fica solto em build/.
-   RH Updater: antes de baixar, confere o sd-overlay/switch/rh-launcher/updater.ini contra o
-   packages.json e o RH_FW_PKG1_MAX do RH Boot contra as tabelas de package1; grava
-   switch/rh-launcher/versoes.ini no pack e, depois do zip, build/release/ (RH-Boot.zip,
-   RH-Launcher.nro, rh-transfer.nro, rhsetup.nro, hoc.kip, rh-aprovados.ini) para publicar na release
-   v<versão> do Rholow/rhos.
-5. Se existir rhpack/meus-arquivos (no PC), gera build/microsd com o pack e,
-   por cima, tudo de meus-arquivos como está. meus-arquivos nunca vai para o zip.
-
-Sem acesso à API (por exemplo, numa sessão na nuvem que só libera downloads
-diretos), a tag é descoberta pelo redirecionamento de releases/latest e os
-nomes dos arquivos vêm de "nomes_conhecidos" no packages.json.
+2. Baixa das releases originais no GitHub só os itens ativos do packages.json, nas versões fixas dele.
+   Se o arquivo já está no packages.lock.json, o SHA-256 tem de ser o mesmo. Grava o lock de novo.
+3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
+   atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
+   os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
+   (tools/patch_hoc_kip.py), sd-overlay/ por cima, version.json, licenças e o código-fonte do RH Boot.
+   Se um app do RH não compilar, o build para: nunca sai um zip incompleto.
+4. Gera build/RH-Pack-v<versão>.zip (só o pack) e build/RH-Pack-v<versão>-microSD.zip (o pack com
+   rhpack/meus-arquivos por cima). Os dois são conferidos contra a lista "nunca no zip" (chaves,
+   firmware, BIOS, jogos, .nsp, sigpatches, sys-patch). Se achar algo, apaga o zip e para.
+5. build/release/: os arquivos que o RH Updater lê na release do Rholow/rhos.
+6. build/versoes.md: versão usada e a mais nova de cada item.
+Depois do build, tools/conferir.py confere o conteúdo dos zips item por item.
 """
+import argparse
 import fnmatch
 import hashlib
 import json
@@ -43,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -68,23 +59,25 @@ RHBOOT_DESTINOS = {
     "libsys_lp0.bso": ["bootloader/sys/libsys_lp0.bso"],
     "libsys_minerva.bso": ["bootloader/sys/libsys_minerva.bso"],
 }
-AVISO_RHBOOT = BUILD / "AVISO-RH-BOOT-NAO-COMPILOU.txt"
-# Apps .nro do RH: (nome, script, arquivo que o script deixa em build/, destino no microSD).
-# Os scripts apagam o .nro antigo e gravam o novo no mesmo caminho do microSD, dentro de build/.
+# Apps .nro do RH: (nome, pasta do código, comando, arquivo que o comando gera, destino no microSD).
+# Os scripts apagam o .nro antigo antes de gravar o novo.
+REPO = RAIZ.parent
 APPS_NRO = [
-    ("RH Launcher", RAIZ / "apps" / "rhlauncher" / "compilar.sh", "hbmenu.nro", "hbmenu.nro"),
-    ("RH Transfer", RAIZ / "apps" / "rhtransfer" / "compilar.sh",
-     "switch/rh-transfer/rh-transfer.nro", "switch/rh-transfer/rh-transfer.nro"),
-    ("RH Setup", RAIZ / "apps" / "rhsetup" / "compilar.sh",
-     "switch/rhsetup/rhsetup.nro", "switch/rhsetup/rhsetup.nro"),
+    ("RH Launcher", "rhpack/apps/rhlauncher", ["rhpack/apps/rhlauncher/compilar.sh"],
+     BUILD / "hbmenu.nro", "hbmenu.nro"),
+    ("RH Transfer", "rhpack/apps/rhtransfer", ["rhpack/apps/rhtransfer/compilar.sh"],
+     BUILD / "switch/rh-transfer/rh-transfer.nro", "switch/rh-transfer/rh-transfer.nro"),
+    ("RH Setup", "rhpack/apps/rhsetup", ["rhpack/apps/rhsetup/compilar.sh"],
+     BUILD / "switch/rhsetup/rhsetup.nro", "switch/rhsetup/rhsetup.nro"),
+    ("RH-Emu", "rhemu", ["rhemu/tools/compilar.sh", "switch"],
+     REPO / "rhemu/build-switch/rhemu.nro", "switch/rhemu/rhemu.nro"),
 ]
-AVISO_APPS = BUILD / "AVISO-APPS-NRO-NAO-COMPILARAM.txt"
 # RH Updater (aba do RH Launcher): lista de componentes, versões instaladas e a release do RH.
 UPDATER_INI = RAIZ / "sd-overlay" / "switch" / "rh-launcher" / "updater.ini"
 VERSOES_NO_SD = "switch/rh-launcher/versoes.ini"
 RELEASE = BUILD / "release"               # arquivos para publicar na release do Rholow/rhos
 APROVADOS = "rh-aprovados.ini"
-RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer", "RH Setup"}
+RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer", "RH Setup", "RH-Emu"}
 RH_FW_H = RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "frontend" / "rhboot_fw.h"
 PKG1_C = [RAIZ / "apps" / "rhboot" / "bootloader" / "hos" / "pkg1.c",
           RAIZ / "apps" / "rhboot" / "nyx" / "nyx_gui" / "hos" / "pkg1.c"]
@@ -107,11 +100,13 @@ PERMITIDOS_PADRAO = ["atmosphere/contents/*/exefs.nsp"]
 NUNCA = [
     ("chaves", ["*.keys", "*prod.keys*", "*title.keys*", "*dev.keys*"]),
     ("firmware", ["*firmware*", "*.nca", "*boot0*", "*boot1*", "*prodinfo*.bin", "*.ncz"]),
-    ("BIOS", ["*.bios", "*bios*.bin", "*bios*.rom", "*scph*.bin", "*gba_bios*", "*syscard*.pce"]),
+    ("BIOS", ["*.bios", "*bios*.bin", "*bios*.rom", "*scph*.bin", "*gba_bios*", "*syscard*.pce",
+              "switch/rhemu/bios/?*"]),
     ("jogos/ROMs", ["*.nsp", "*.xci", "*.nsz", "*.xcz", "*.iso", "*.cia", "*.3ds", "*.nds",
                     "*.gba", "*.gbc", "*.gb", "*.nes", "*.sfc", "*.smc", "*.n64", "*.z64",
                     "*.v64", "*.gcm", "*.rvz", "*.wbfs", "*.cso", "*.chd", "*.cue", "*.md",
-                    "*.gen", "*.sms", "*.gg", "*.pce", "*.ws", "*.wsc", "*.ngp"]),
+                    "*.gen", "*.sms", "*.gg", "*.pce", "*.ws", "*.wsc", "*.ngp",
+                    "switch/rhemu/jogos/*/?*"]),
     ("sigpatches/sys-patch", ["*sigpatch*", "*sys-patch*", "*sys_patch*",
                               "atmosphere/exefs_patches/es_patches/*",
                               "atmosphere/exefs_patches/nifm_ctest/*",
@@ -163,13 +158,13 @@ def lista(valor):
 
 def release_pela_api(repo: str, versao: str):
     url = (f"https://api.github.com/repos/{repo}/releases/latest" if versao == "latest"
-           else f"https://api.github.com/repos/{repo}/releases/tags/{versao}")
+           else f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(versao, safe='')}")
     try:
         with http(url, "application/vnd.github+json") as r:
             dados = json.load(r)
     except urllib.error.HTTPError as e:
         corpo = e.read().decode("utf-8", "replace")
-        if e.code == 404 and "not enabled for this session" not in corpo:
+        if e.code == 404 and "/" not in versao and "not enabled for this session" not in corpo:
             raise ErroBuild(f"{repo}: release '{versao}' não encontrada")
         return None  # API indisponível (limite, proxy etc.)
     except (urllib.error.URLError, TimeoutError):
@@ -308,83 +303,63 @@ def gravar_hoc_kip():
     shutil.copy2(kip, copia)
 
 
-def letras_grandes(linhas):
-    largura = max(len(l) for l in linhas) + 4
-    barra = "#" * (largura + 4)
-    log("\n" + barra + "\n" + barra)
-    for l in linhas:
-        log("##  " + l.ljust(largura - 2) + "##")
-    log(barra + "\n" + barra + "\n")
-
-
-def instalar_rhboot():
-    """Compila o RH Boot e põe no pack. Devolve (ok, entrada_do_lock)."""
-    oficial = PACK / HEKATE_OFICIAL
-    if not oficial.exists():
+def instalar_rhboot(prontos=None):
+    """Compila o RH Boot (ou usa o já compilado) e põe no pack. Devolve a entrada do lock."""
+    if not (PACK / HEKATE_OFICIAL).exists():
         raise ErroBuild(f"{HEKATE_OFICIAL} não veio da release do hekate")
-    log("\n== RH Boot (apps/rhboot/build_rhboot.py)")
-    r = subprocess.run([sys.executable, "-I", str(BUILD_RHBOOT), str(RHBOOT_SAIDA)])
+    if prontos:
+        log(f"\n== RH Boot (já compilado, {prontos / 'rhboot'})")
+        if (prontos / "rhboot").is_dir():
+            shutil.copytree(prontos / "rhboot", RHBOOT_SAIDA)
+    else:
+        log("\n== RH Boot (apps/rhboot/build_rhboot.py)")
+        if subprocess.run([sys.executable, "-I", str(BUILD_RHBOOT), str(RHBOOT_SAIDA)]).returncode:
+            raise ErroBuild("o RH Boot não compilou; nenhum zip foi gerado")
     faltando = [n for n in RHBOOT_DESTINOS if not (RHBOOT_SAIDA / n).is_file()]
-    if r.returncode == 0 and not faltando:
-        entrada = {"nome": "RH Boot", "fonte": "compilado de rhpack/apps/rhboot",
-                   "base": (BUILD_RHBOOT.parent / "UPSTREAM.txt").read_text(
-                       encoding="utf-8").splitlines()[0], "arquivos": []}
-        for origem, destinos in RHBOOT_DESTINOS.items():
-            arq = RHBOOT_SAIDA / origem
-            for d in destinos:
-                final = PACK / d
-                final.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(arq, final)
-                log(f"  {d}  <- RH Boot")
-            entrada["arquivos"].append({"nome": origem, "sha256": sha256(arq),
-                                        "bytes": arq.stat().st_size})
-        log(f"  reserva: {HEKATE_OFICIAL} (hekate oficial)")
-        return True, entrada
-    # Plano B: hekate oficial como payload.bin. update.bin, nyx.bin e os .bso
-    # continuam os do zip oficial, todos da mesma versão.
-    shutil.copy2(oficial, PACK / "payload.bin")
-    AVISO_RHBOOT.write_text(
-        "O RH Boot NÃO compilou neste build.\n"
-        "O payload.bin do zip é o hekate OFICIAL (cópia de " + HEKATE_OFICIAL + ").\n"
-        "Veja a saída do build_rhboot.py no console e rode o build de novo.\n",
-        encoding="utf-8")
-    return False, None
+    if faltando:
+        raise ErroBuild("faltam arquivos do RH Boot: " + ", ".join(faltando))
+    entrada = {"nome": "RH Boot", "fonte": "compilado de rhpack/apps/rhboot",
+               "base": (BUILD_RHBOOT.parent / "UPSTREAM.txt").read_text(
+                   encoding="utf-8").splitlines()[0], "arquivos": []}
+    for origem, destinos in RHBOOT_DESTINOS.items():
+        arq = RHBOOT_SAIDA / origem
+        for d in destinos:
+            final = PACK / d
+            final.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(arq, final)
+            log(f"  {d}  <- RH Boot")
+        entrada["arquivos"].append({"nome": origem, "sha256": sha256(arq),
+                                    "bytes": arq.stat().st_size})
+    log(f"  reserva: {HEKATE_OFICIAL} (hekate oficial)")
+    return entrada
 
 
-def instalar_apps_nro():
-    """Compila os apps .nro do RH e põe no pack. Devolve (nomes_incluidos, entradas_do_lock)."""
-    incluidos, entradas, falhas = [], [], []
-    for nome, script, saida, destino in APPS_NRO:
-        log(f"\n== {nome} ({script.relative_to(RAIZ).as_posix()})")
-        arq = BUILD / saida
-        try:
-            r = subprocess.run(["bash", str(script)])
-            ok = r.returncode == 0 and arq.is_file()
-        except OSError as e:
-            log(f"  {e}")
-            ok = False
-        if not ok:
-            falhas.append(nome)
-            continue
+def instalar_apps_nro(prontos=None):
+    """Compila os apps .nro do RH (ou usa os já compilados) e põe no pack. Devolve as entradas do lock."""
+    entradas = []
+    for nome, pasta, comando, arq, destino in APPS_NRO:
+        if prontos:
+            arq = prontos / destino
+            log(f"\n== {nome} (já compilado, {arq})")
+        else:
+            log(f"\n== {nome} ({' '.join(comando)})")
+            if subprocess.run(["bash", str(REPO / comando[0]), *comando[1:]]).returncode:
+                raise ErroBuild(f"o {nome} não compilou (precisa do devkitPro); nenhum zip foi gerado")
+        if not arq.is_file():
+            raise ErroBuild(f"{nome}: {arq} não existe")
+        if arq.read_bytes()[0x10:0x14] != b"NRO0":
+            raise ErroBuild(f"{nome}: {arq} não é um .nro")
         final = PACK / destino
         aviso = " (substitui o hbmenu oficial do Atmosphère)" if final.exists() else ""
         final.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(arq, final)
         log(f"  {destino}  <- {nome}{aviso}")
-        incluidos.append(nome)
-        entradas.append({"nome": nome, "fonte": f"compilado de rhpack/{script.parent.relative_to(RAIZ).as_posix()}",
+        entradas.append({"nome": nome, "fonte": f"compilado de {pasta}",
                          "arquivos": [{"nome": destino, "sha256": sha256(arq), "bytes": arq.stat().st_size}]})
-    if falhas:
-        AVISO_APPS.write_text(
-            "Não compilaram neste build: " + ", ".join(falhas) + ".\n"
-            "Sem o RH Launcher, o hbmenu.nro do zip é o hbmenu OFICIAL do Atmosphère.\n"
-            "Sem o RH Transfer ou o RH Setup, eles não estão no zip.\n"
-            "Precisa do devkitPro (switch-dev + portlibs SDL2): no Actions, a imagem devkitpro/devkita64;\n"
-            "na nuvem, rode tools/preparar-nuvem.sh. Depois rode o build de novo.\n", encoding="utf-8")
-    return incluidos, entradas, falhas
+    return entradas
 
 
-def copiar_overlay():
+def copiar_overlay(versao):
     log("\n== Copiando sd-overlay/ por cima")
     for origem in sorted(OVERLAY.rglob("*")):
         if origem.is_dir() or origem.name == ".gitkeep":
@@ -394,17 +369,19 @@ def copiar_overlay():
         aviso = " (substitui o da release)" if destino.exists() else ""
         destino.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(origem, destino)
+        if rel.as_posix() == "LEIA-ME.txt":  # @VERSAO@ = versão deste build
+            texto = origem.read_text(encoding="utf-8").replace("@VERSAO@", f"v{versao}")
+            # BOM e CRLF: abre certo em qualquer editor de texto do Windows e do celular.
+            destino.write_bytes(b"\xef\xbb\xbf" + texto.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
         log(f"  {rel.as_posix()}{aviso}")
 
 
 def copiar_versao(pack):
     dados = json.loads(VERSAO.read_text(encoding="utf-8"))
-    if str(dados.get("versao")) != str(pack["versao"]):
-        raise ErroBuild(f"version.json diz versão {dados.get('versao')!r} e o packages.json diz "
-                        f"{pack['versao']!r}: deixe as duas iguais")
+    dados["versao"] = str(pack["versao"])
     destino = PACK / VERSAO_NO_SD
     destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(VERSAO, destino)
+    destino.write_text(json.dumps(dados, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\n== {VERSAO_NO_SD} (versão {dados['versao']})")
 
 
@@ -495,7 +472,8 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
                    "  zlib, bzip2, libjpeg-turbo, libwebp, Mesa, libdrm_nouveau; no RH Launcher também",
                    "  libcurl, jansson e minizip): textos em Bibliotecas-apps-nro.txt.",
                    "  O RH Launcher substitui o hbmenu.nro do Atmosphère. A aba RH Updater usa o cliente",
-                   "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.", ""]
+                   "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.",
+                   "  RH-Emu: código em rhemu/ do mesmo repositório; bibliotecas em RH-Emu-avisos.txt.", ""]
     faltando = []
     for item in cfg["itens"]:
         if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
@@ -615,26 +593,22 @@ def gravar_versoes(itens, lock, pack, rh_incluidos):
     log(f"\n== {VERSOES_NO_SD} ({sum('=' in l for l in linhas) - 1} componentes)")
 
 
-def gerar_release(itens, lock, pack, rhboot_ok, apps_nro, pkg1_max):
+def gerar_release(itens, lock, pack, pkg1_max):
     """build/release/: os arquivos que a release do Rholow/rhos precisa ter para o RH Updater."""
     RELEASE.mkdir(parents=True, exist_ok=True)
     log(f"\n== {RELEASE.relative_to(RAIZ.parent)} (publicar na release {tag_rh(pack)} do Rholow/rhos)")
     feitos = []
-    if rhboot_ok:
-        with zipfile.ZipFile(RELEASE / "RH-Boot.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-            for origem, destinos in RHBOOT_DESTINOS.items():
-                for d in destinos:
-                    z.write(RHBOOT_SAIDA / origem, d)
-        feitos.append("RH-Boot.zip")
-    if "RH Launcher" in apps_nro:
-        shutil.copy2(BUILD / "hbmenu.nro", RELEASE / "RH-Launcher.nro")
-        feitos.append("RH-Launcher.nro")
-    if "RH Transfer" in apps_nro:
-        shutil.copy2(BUILD / "switch" / "rh-transfer" / "rh-transfer.nro", RELEASE / "rh-transfer.nro")
-        feitos.append("rh-transfer.nro")
-    if "RH Setup" in apps_nro:
-        shutil.copy2(BUILD / "switch" / "rhsetup" / "rhsetup.nro", RELEASE / "rhsetup.nro")
-        feitos.append("rhsetup.nro")
+    with zipfile.ZipFile(RELEASE / "RH-Boot.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for origem, destinos in RHBOOT_DESTINOS.items():
+            for d in destinos:
+                z.write(RHBOOT_SAIDA / origem, d)
+    feitos.append("RH-Boot.zip")
+    for destino, nome in (("hbmenu.nro", "RH-Launcher.nro"),
+                          ("switch/rh-transfer/rh-transfer.nro", "rh-transfer.nro"),
+                          ("switch/rhsetup/rhsetup.nro", "rhsetup.nro"),
+                          ("switch/rhemu/rhemu.nro", "rhemu.nro")):
+        shutil.copy2(PACK / destino, RELEASE / nome)
+        feitos.append(nome)
     shutil.copy2(PACK / "atmosphere" / "kips" / "hoc.kip", RELEASE / "hoc.kip")
     feitos.append("hoc.kip")
     tags = {e["nome"]: e.get("tag") for e in lock["itens"] if e.get("tag")}
@@ -653,6 +627,36 @@ def gerar_release(itens, lock, pack, rhboot_ok, apps_nro, pkg1_max):
         log(f"  {f}  {(RELEASE / f).stat().st_size} bytes")
 
 
+# ---------------------------------------------------------------- versões
+
+def conferir_lock(antigo: dict, nome: str, tag: str, asset: str, soma: str):
+    """O mesmo arquivo da mesma release tem de ter sempre o mesmo SHA-256."""
+    for e in antigo.get("itens", []):
+        if e["nome"] == nome and e.get("tag") == tag:
+            for a in e["arquivos"]:
+                if a["nome"] == asset and a["sha256"] != soma:
+                    raise ErroBuild(f"{nome}: {asset} da release {tag} mudou (SHA-256 {soma}, "
+                                    f"no packages.lock.json {a['sha256']})")
+
+
+def gravar_versoes_md(cfg: dict, lock: dict):
+    """build/versoes.md: versão usada e a release estável mais nova de cada item (só informa)."""
+    usadas = {e["nome"]: e.get("tag", "?") for e in lock["itens"]}
+    linhas = ["| Item | Repositório | Usada | Mais nova | Situação |", "|---|---|---|---|---|"]
+    for item in cfg["itens"]:
+        if item["nome"] not in usadas:
+            continue
+        try:
+            rel = release_pela_api(item["repositorio"], "latest")
+        except ErroBuild:
+            rel = None
+        nova, usada = rel["tag"] if rel else "?", usadas[item["nome"]]
+        situacao = "?" if not rel else ("em dia" if nova == usada else "há mais nova")
+        linhas.append(f"| {item['nome']} | {item['repositorio']} | {usada} | {nova} | {situacao} |")
+    (BUILD / "versoes.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    log("\n== Versões (usada x mais nova)\n" + "\n".join(linhas))
+
+
 # ---------------------------------------------------------------- zip
 
 def proibidos(nomes):
@@ -669,17 +673,17 @@ def proibidos(nomes):
     return achados
 
 
-def gerar_zip(nome_zip: str, pastas_vazias) -> Path:
+def gerar_zip(nome_zip: str, base: Path, pastas_vazias) -> Path:
     destino = BUILD / nome_zip
-    log(f"\n== Gerando {destino.relative_to(RAIZ.parent)}")
-    arquivos = sorted(p for p in PACK.rglob("*") if p.is_file())
-    pastas = sorted({p.relative_to(PACK).as_posix() + "/" for p in PACK.rglob("*")
+    log(f"\n== Gerando {destino.relative_to(REPO)}")
+    arquivos = sorted(p for p in base.rglob("*") if p.is_file())
+    pastas = sorted({p.relative_to(base).as_posix() + "/" for p in base.rglob("*")
                      if p.is_dir() and not any(p.iterdir())})
     with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for pasta in pastas:
             z.writestr(zipfile.ZipInfo(pasta, (2026, 1, 1, 0, 0, 0)), "")
         for p in arquivos:
-            z.write(p, p.relative_to(PACK).as_posix())
+            z.write(p, p.relative_to(base).as_posix())
     with zipfile.ZipFile(destino) as z:
         nomes = z.namelist()
     ruins = proibidos(nomes)
@@ -696,6 +700,24 @@ def gerar_zip(nome_zip: str, pastas_vazias) -> Path:
     return destino
 
 
+def montar_microsd() -> Path:
+    """build/microsd: o pack com rhpack/meus-arquivos por cima (sem os .gitkeep)."""
+    microsd = BUILD / "microsd"
+    log("\n== microSD: pack + rhpack/meus-arquivos")
+    shutil.copytree(PACK, microsd)
+    n = 0
+    for p in sorted(MEUS_ARQUIVOS.rglob("*")) if MEUS_ARQUIVOS.is_dir() else []:
+        if p.is_file() and p.name != ".gitkeep":
+            rel = p.relative_to(MEUS_ARQUIVOS)
+            final = microsd / rel
+            log(f"  {rel.as_posix()}" + (" (substitui o do pack)" if final.exists() else ""))
+            final.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, final)
+            n += 1
+    log(f"  {n} arquivo(s) de meus-arquivos")
+    return microsd
+
+
 # ---------------------------------------------------------------- etapas
 
 def limpar_build():
@@ -708,19 +730,31 @@ def limpar_build():
     if not leia.exists():
         leia.write_text(
             "Pasta gerada pelo rhpack/build.py. Fica fora do git e é apagada a cada build\n"
-            "(menos este arquivo). Use o RH-Pack-v*.zip; a pasta microsd só aparece\n"
-            "quando existe rhpack/meus-arquivos.\n", encoding="utf-8")
+            "(menos este arquivo). RH-Pack-v*.zip: só o pack. RH-Pack-v*-microSD.zip: o pack\n"
+            "com rhpack/meus-arquivos por cima.\n", encoding="utf-8")
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description="Build do RH Pack.")
+    ap.add_argument("--versao", default="", help="versão do pack (v0.1 ou 0.1); padrão: a do packages.json")
+    ap.add_argument("--prontos", type=Path, help="pasta com o RH Boot e os .nro já compilados")
+    args = ap.parse_args()
     cfg = json.loads((RAIZ / "packages.json").read_text(encoding="utf-8"))
     pack = cfg["pack"]
+    if args.versao:
+        pack["versao"] = args.versao.lstrip("v")
+    if not re.fullmatch(r"\d+(\.\d+)+", str(pack["versao"])):
+        raise ErroBuild(f"versão inválida: {pack['versao']!r} (exemplo: v0.1)")
+    prontos = args.prontos.resolve() if args.prontos else None
+    if prontos and not prontos.is_dir():
+        raise ErroBuild(f"{prontos} não existe")
     limpar_build()
     PACK.mkdir(parents=True)
     log(f"RH Pack v{pack['versao']} - build em {BUILD}")
     componentes = conferir_updater_ini(cfg)
     pkg1_max = conferir_pkg1()
 
+    lock_antigo = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.is_file() else {}
     lock = {"gerado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "pack": pack["versao"], "itens": []}
     for item in cfg["itens"]:
@@ -736,55 +770,32 @@ def main() -> int:
         for asset in escolher_assets(item, rel):
             arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
             soma = baixar(asset, arq)
-            log(f"  {asset['nome']}  sha256={soma}")
+            conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
+            log(f"  {asset['nome']}  sha256={soma}  {arq.stat().st_size} bytes")
             entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
                                         "sha256": soma, "bytes": arq.stat().st_size})
             instalar(item, arq)
         lock["itens"].append(entrada)
 
-    for pasta in pack.get("pastas_vazias", []):
+    vazias = pack.get("pastas_vazias", [])
+    for pasta in vazias:
         (PACK / pasta).mkdir(parents=True, exist_ok=True)
-    rhboot_ok, entrada_rhboot = instalar_rhboot()
-    if rhboot_ok:
-        lock["itens"].append(entrada_rhboot)
-    else:
-        letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
-                        "O payload.bin deste zip e o HEKATE OFICIAL.",
-                        "Veja os erros do build_rhboot.py acima."])
-    apps_nro, entradas_nro, apps_falharam = instalar_apps_nro()
-    lock["itens"].extend(entradas_nro)
-    if apps_falharam:
-        letras_grandes(["ATENCAO: NAO COMPILOU: " + ", ".join(apps_falharam).upper(),
-                        "Sem o RH Launcher, fica o hbmenu oficial.",
-                        "Precisa do devkitPro (veja acima)."])
+    lock["itens"].append(instalar_rhboot(prontos))
+    lock["itens"].extend(instalar_apps_nro(prontos))
+    apps_nro = [a[0] for a in APPS_NRO]
     gravar_hoc_kip()
-    copiar_overlay()
-    gravar_versoes(componentes, lock, pack, set(apps_nro) | ({"RH Boot"} if rhboot_ok else set()))
+    copiar_overlay(pack["versao"])
+    gravar_versoes(componentes, lock, pack, set(apps_nro) | {"RH Boot"})
     copiar_versao(pack)
     copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
     LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 gravados em {LOCK.name}")
 
-    gerar_zip(pack["zip"], pack.get("pastas_vazias", []))
-    gerar_release(componentes, lock, pack, rhboot_ok, apps_nro, pkg1_max)
-
-    if MEUS_ARQUIVOS.is_dir():
-        microsd = BUILD / "microsd"
-        log(f"\n== Gerando {microsd} (pack + meus-arquivos, sem examinar)")
-        shutil.copytree(PACK, microsd)
-        shutil.copytree(MEUS_ARQUIVOS, microsd, dirs_exist_ok=True)
-    else:
-        log("\n(sem rhpack/meus-arquivos: etapa do microsd pulada)")
-    if apps_falharam:
-        letras_grandes(["ATENCAO: NAO COMPILOU: " + ", ".join(apps_falharam).upper(),
-                        f"Detalhes em build/{AVISO_APPS.name}"])
-    if not rhboot_ok:
-        letras_grandes(["ATENCAO: O RH BOOT NAO COMPILOU!",
-                        "O zip saiu com o HEKATE OFICIAL como payload.bin.",
-                        f"Detalhes em build/{AVISO_RHBOOT.name}"])
-        log("Build concluído SEM o RH Boot.")
-        return 0
+    gerar_zip(f"RH-Pack-v{pack['versao']}.zip", PACK, vazias)
+    gerar_zip(f"RH-Pack-v{pack['versao']}-microSD.zip", montar_microsd(), [])
+    gerar_release(componentes, lock, pack, pkg1_max)
+    gravar_versoes_md(cfg, lock)
     log("\nBuild concluído (payload.bin = RH Boot).")
     return 0
 

@@ -53,7 +53,7 @@ int main(void)
     CONFERE(ler(RHL_PESADOS) == NULL, "pesados.txt ainda não existe");
     biblioteca_carregar(&b);
     char *p = ler(RHL_PESADOS);
-    CONFERE(p && strstr(p, "OlympusPort.nro\n") && strstr(p, "RH-Emu.nro\n"), "pesados.txt criado com OlympusPort e RH-Emu");
+    CONFERE(p && strstr(p, "OlympusPort.nro\n") && strstr(p, "rhemu.nro\n"), "pesados.txt criado com OlympusPort e RH-Emu");
     CONFERE(p && strstr(p, "opennow.nro\n") && strstr(p, "green-nx.nro\n") && strstr(p, "moonlight.nro\n"),
             "pesados.txt padrão tem GeForce NOW, Xbox Cloud Gaming e Moonlight");
 
@@ -79,7 +79,7 @@ int main(void)
     void *ico = app_ler_icone(&b.apps[achar("DBI.nro")], &tam);
     CONFERE(ico && tam > 4 && ((unsigned char *)ico)[0] == 0xFF && ((unsigned char *)ico)[1] == 0xD8, "ícone lido é JPEG (FF D8)");
     free(ico);
-    CONFERE(b.apps[achar("OlympusPort.nro")].pesado && b.apps[achar("RH-Emu.nro")].pesado &&
+    CONFERE(b.apps[achar("OlympusPort.nro")].pesado && b.apps[achar("rhemu.nro")].pesado &&
             !b.apps[achar("DBI.nro")].pesado, "OlympusPort e RH-Emu marcados como pesados");
     i = achar("moonlight.nro");
     CONFERE(i >= 0 && !strcmp(b.apps[i].nome, "Moonlight (streaming do PC)") && b.apps[i].pesado,
@@ -134,10 +134,10 @@ int main(void)
     char pp[600];
     snprintf(pp, sizeof pp, "%s%s", rhl_sd(), RHL_PESADOS);
     FILE *f = fopen(pp, "w");
-    fputs("# comentário\nGoldleaf\n/switch/DBI/DBI.nro\n\n  RH-Emu.nro  \r\n", f);
+    fputs("# comentário\nGoldleaf\n/switch/DBI/DBI.nro\n\n  rhemu.nro  \r\n", f);
     fclose(f);
     biblioteca_carregar(&b);
-    CONFERE(b.apps[achar("Goldleaf.nro")].pesado && b.apps[achar("DBI.nro")].pesado && b.apps[achar("RH-Emu.nro")].pesado &&
+    CONFERE(b.apps[achar("Goldleaf.nro")].pesado && b.apps[achar("DBI.nro")].pesado && b.apps[achar("rhemu.nro")].pesado &&
             !b.apps[achar("OlympusPort.nro")].pesado, "pesados.txt editado: sem .nro, com caminho e com espaços");
 
     // Fixo que falta no microSD
