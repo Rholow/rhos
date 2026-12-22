@@ -1,57 +1,67 @@
-RH Pack v0.1 - LEIA-ME
+RH Pack @VERSAO@ - LEIA-ME
 ======================
 
 Pack para o microSD do Switch OLED ou Switch Lite com modchip.
-Não tem instalador: é só extrair e copiar para a raiz do microSD.
+Não tem instalador e nada é compilado no seu PC: é baixar um zip, extrair e copiar
+para a raiz do microSD.
 
-O pack NÃO traz chaves, firmware, BIOS, jogos, Lockpick_RCM, temas .szs,
-sigpatches nem sys-patch.
+O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
+
+O que tem aqui:
+ 1. Instalar                          9. RH Setup (primeira vez) e app fixo
+ 2. Espaço para a emuNAND            10. RH Launcher
+ 3. Demo para o app fixo (opcional)  11. RH Transfer
+ 4. Menu do RH Boot e criar emuNAND  12. RH-Emu (emulador)
+ 5. Ultrahand e perfis de clock      13. GeForce NOW, Xbox e Moonlight
+ 6. Undervolt da CPU                 14. Forwarders (ícones na tela inicial)
+ 7. Atualizar o pack (RH Updater)    15. FTP
+ 8. Atualizar o firmware da emuNAND  16. Extras
+                                     17. Licenças e créditos
 
 
-1. Antes de tudo: backup do microSD
------------------------------------
-Copie TODO o conteúdo do microSD para uma pasta no PC antes de mexer nele.
-Se já existir uma pasta emuMMC (ou Emutendo) no cartão, guarde-a com cuidado:
-é a sua emuNAND.
+1. Instalar
+-----------
+1) Baixe: entre no GitHub com a sua conta (o repositório é privado; sem entrar, a
+   página dá erro 404), abra github.com/Rholow/rhos/releases, a release @VERSAO@, e
+   baixe só o RH-Pack-@VERSAO@-microSD.zip. Os outros arquivos da release são para o
+   RH Updater.
+2) Faça backup: copie TODO o conteúdo do microSD para uma pasta no PC.
+   Se já existir uma pasta emuMMC (ou Emutendo) no cartão, guarde-a com cuidado:
+   é a sua emuNAND.
+3) Formate em FAT32 com o guiformat (FAT32 Format). Isso APAGA tudo o que está no
+   cartão: confira o backup antes.
+   - escolha a letra do microSD;
+   - Allocation unit size: 32768 (o padrão do guiformat);
+   - marque "Quick Format" e clique em Start.
+   Não use exFAT: o FAT32 é o mais seguro para a emuNAND e para o homebrew.
+4) Extraia o zip numa pasta do PC e copie TUDO o que está dentro dela para a RAIZ do
+   microSD (o payload.bin, a pasta bootloader e a pasta atmosphere ficam direto na
+   raiz).
+5) Se quiser manter a emuNAND e os jogos de antes, copie de volta do backup a pasta
+   emuMMC e a pasta Nintendo.
+6) Ejete o cartão pelo Windows, ponha no console e ligue.
 
 
-2. Espaço livre
----------------
+2. Espaço para a emuNAND
+------------------------
 O microSD precisa ter espaço para:
-- o pack (menos de 100 MB);
+- o pack (menos de 200 MB);
 - a emuNAND, que tem o tamanho exato da memória interna do console:
   cerca de 58 GB no Switch OLED (64 GB) e cerca de 30 GB no Switch Lite (32 GB);
 - e uma folga para jogos, saves e atualizações (sugestão: pelo menos 10 GB a mais).
+Na prática: cartão de 128 GB ou mais no OLED e de 64 GB ou mais no Lite.
 
 
-3. Formatar em FAT32 (só se for um cartão novo ou se você quiser começar do zero)
---------------------------------------------------------------------------------
-Formatar APAGA tudo o que está no cartão. Faça o backup do passo 1 antes.
-No Windows, use o guiformat (FAT32 Format) para cartões maiores que 32 GB:
-- escolha a letra do microSD;
-- Allocation unit size: 32768 (o padrão do guiformat);
-- marque "Quick Format" e clique em Start.
-Não use exFAT: o FAT32 é o mais seguro para a emuNAND e para o homebrew.
-
-
-4. Copiar o pack
-----------------
-- Extraia o RH-Pack-v0.1.zip numa pasta do PC.
-- Copie TUDO o que está dentro dessa pasta para a RAIZ do microSD
-  (o payload.bin, a pasta bootloader e a pasta atmosphere ficam direto na raiz).
-- Se o Windows perguntar, aceite substituir os arquivos.
-
-
-5. (Opcional) Demo para ser o app fixo
--------------------------------------
+3. (Opcional) Demo para ser o app fixo
+--------------------------------------
 Antes de criar a emuNAND, você pode baixar uma demo grátis da eShop no sistema
 original e deixar instalada na "Memória do sistema" (não no cartão).
-Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (parte 13)
+Depois de criada a emuNAND, ela também terá a demo, e o RH Setup (parte 9)
 pode usar essa demo como app fixo. Faça isso ANTES de criar a emuNAND, porque
 depois a emuNAND fica sem internet da Nintendo.
 
 
-6. Criar a emuNAND (tela do RH Boot)
+4. Menu do RH Boot e criar a emuNAND
 ------------------------------------
 - Ligue o console: abre a tela do RH Boot, com "NAND original" e "Criar emuNAND".
   Toque nos botões ou use o Joy-Con: direcional esquerda/direita escolhe, A inicia,
@@ -71,9 +81,10 @@ Opções da tela:
   sozinha em 3 segundos. Segure VOL- durante a contagem para voltar à tela.
 No primeiro boot da emuNAND aparece o aviso "Horizon OC has been installed".
 Avançado > Nyx original abre o menu completo do hekate (em inglês).
+A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
 
 
-7. Ultrahand e perfis de clock
+5. Ultrahand e perfis de clock
 ------------------------------
 - L + baixo (direcional) + R3 (apertar o analógico direito) abre o Ultrahand.
 - Em Pacotes > RH Perfis:
@@ -84,23 +95,8 @@ Avançado > Nyx original abre o menu completo do hekate (em inglês).
 - A memória RAM fica sem overclock (no máximo 1600 MHz).
 
 
-8. FTP (sys-ftpd-light) - vem desligado
----------------------------------------
-Para ligar, com o microSD no PC:
-- abra config/sys-ftpd/config.ini e preencha:
-    [User]
-    user:=seu_usuario
-    [Password]
-    password:=sua_senha
-  (sem usuário e senha ele não deixa ninguém entrar);
-- crie a pasta atmosphere/contents/420000000000000E/flags/
-  e, dentro dela, um arquivo vazio chamado boot2.flag;
-- inicie a emuNAND. Conecte no IP do console, porta 5000.
-Para desligar de novo, apague o boot2.flag.
-
-
-9. Undervolt da CPU (Avançado > Undervolt, só OLED e Lite)
----------------------------------------------------------
+6. Undervolt da CPU (Avançado > Undervolt, só OLED e Lite)
+----------------------------------------------------------
 - Vem no "Padrão" (sem undervolt na CPU). Há 5 níveis; cada um só libera depois
   de o anterior ser confirmado como estável.
 - Ao testar um nível, a emuNAND liga com ele. Use o console normalmente; se travar,
@@ -112,7 +108,32 @@ Para desligar de novo, apague o boot2.flag.
   rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
 
 
-10. Atualizar o firmware da emuNAND (sem refazer a emuNAND)
+7. Atualizar o pack (RH Updater)
+--------------------------------
+- RH Launcher, aba "RH Updater": cada programa aparece com a versão instalada, a
+  nova e o botão "Atualizar"; "Atualizar tudo" sobe todos de uma vez. X procura
+  de novo. Precisa de internet; abaixo de 30% de bateria ele pede o carregador.
+- O Atmosphère e o Horizon OC só sobem juntos e só para a versão aprovada pelo
+  RH Pack. Se não der para confirmar que o Atmosphère novo suporta o seu firmware,
+  ele avisa e não atualiza sozinho.
+- O payload.bin continua sendo o RH Boot: o hekate oficial só vai para
+  bootloader/payloads/hekate_oficial.bin. Suas configurações (hekate_ipl.ini,
+  config/*.ini) não são trocadas.
+- Quando precisa, o console reinicia no RH Boot no fim.
+- O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
+- Enquanto o repositório do RH Pack for privado, o console não enxerga as releases:
+  o RH Boot, o RH Launcher, o RH Transfer, o RH Setup e o RH-Emu mostram erro e o
+  Atmosphère com o Horizon OC fica "Travado". Os outros programas atualizam normal.
+  Até lá, atualize o que é do RH Pack pelo zip da release nova.
+Atualizar pelo zip: baixe o RH-Pack-<versão nova>-microSD.zip da release nova (como na
+parte 1), extraia e copie tudo por cima, aceitando substituir (não formate).
+NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
+Ao atualizar, o perfil de clock volta para "Original", o undervolt volta para
+"Padrão" e o app fixo é desfeito (o override_config.ini do zip vem sem app
+fixo); escolha de novo pelo RH Setup se quiser.
+
+
+8. Atualizar o firmware da emuNAND (sem refazer a emuNAND)
 ----------------------------------------------------------
 O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 - Abra o RH Launcher na emuNAND, aba "RH Updater" (L/R). A linha "Firmware" mostra
@@ -135,42 +156,15 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 - O firmware copiado é do seu console: não compartilhe a pasta firmware.
 
 
-11. Atualizar o pack (RH Updater)
----------------------------------
-- RH Launcher, aba "RH Updater": cada programa aparece com a versão instalada, a
-  nova e o botão "Atualizar"; "Atualizar tudo" sobe todos de uma vez. X procura
-  de novo. Precisa de internet; abaixo de 30% de bateria ele pede o carregador.
-- O Atmosphère e o Horizon OC só sobem juntos e só para a versão aprovada pelo
-  RH Pack. Se não der para confirmar que o Atmosphère novo suporta o seu firmware,
-  ele avisa e não atualiza sozinho.
-- O payload.bin continua sendo o RH Boot: o hekate oficial só vai para
-  bootloader/payloads/hekate_oficial.bin. Suas configurações (hekate_ipl.ini,
-  config/*.ini) não são trocadas.
-- Quando precisa, o console reinicia no RH Boot no fim.
-- O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
-Também dá para atualizar à mão: extraia a versão nova e copie tudo por cima,
-aceitando substituir. NUNCA apague a pasta emuMMC: ela é a sua emuNAND.
-Ao atualizar, o perfil de clock volta para "Original", o undervolt volta para
-"Padrão" e o app fixo é desfeito (o override_config.ini do zip vem sem app
-fixo); escolha de novo pelo RH Setup se quiser.
-
-
-12. Licenças, créditos e código-fonte
--------------------------------------
-- rhpack/licencas/CREDITOS.txt: cada programa do pack, autor, página no GitHub,
-  versão e licença (os textos das licenças estão na mesma pasta).
-- O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
-  com a lista de mudanças, está em rhpack/fonte/.
-
-13. RH Setup (assistente da primeira vez)
------------------------------------------
+9. RH Setup (assistente da primeira vez) e app fixo
+---------------------------------------------------
 Na primeira vez que o RH Launcher abre (pelo Álbum), ele abre o RH Setup sozinho.
 Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser.
 São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 - Tela 1, Tema: lista os .nxtheme da pasta themes do microSD. A abre o NXThemes
   Installer já instalando o tema escolhido; quando ele terminar, saia dele e o
   RH Setup continua no passo 2. Sem nenhum tema, a tela explica como mandar um
-  pelo RH Transfer (destino "Temas"). Temas .szs não são aceitos.
+  pelo RH Transfer (destino "Temas"). A tela lista só .nxtheme.
 - Tela 2, Perfil do Horizon OC: Original (padrão), Seguro ou Desempenho. O RH Setup
   vê se o console é OLED ou Lite e usa os clocks certos. É o mesmo que o RH Perfis
   do Ultrahand: vale na hora, sem reiniciar. Não mexe no hoc.kip nem no undervolt.
@@ -183,8 +177,101 @@ São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 Se algo der errado, mande switch/rhsetup/log.txt.
 
 
-14. Extras
+10. RH Launcher
+---------------
+- É a lista de homebrew do pack. Abra pelo Álbum (memória limitada), pelo app fixo
+  ou pelo ícone dele (parte 14), os dois com a memória cheia.
+- O NXThemes e o RH Transfer ficam sempre no topo da lista.
+- L/R troca para a aba "RH Updater" (parte 7).
+- Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
+  avisa que a memória é limitada e pede para abrir pelo app fixo.
+
+
+11. RH Transfer (mandar arquivos pelo celular ou PC)
+----------------------------------------------------
+- O console e o celular (ou PC) precisam estar na mesma rede Wi-Fi. Não precisa de
+  internet nem de programa no PC: é uma página que abre no navegador.
+- Abra o RH Transfer no RH Launcher, aponte a câmera para o QR Code (ou digite o link
+  que aparece embaixo dele) e, se pedir, digite o código de 4 números da tela.
+- Escolha o destino e os arquivos:
+    Jogos para instalar -> rhpack/instalar/ (depois instale pelo DBI: Browse SD Card)
+    Homebrew            -> switch/
+    Temas               -> themes/
+- Deixe a tela aberta até terminar. B sai; Y gera um código novo.
+
+
+12. RH-Emu (emulador)
+---------------------
+- Nesta versão rodam: NES (.nes) e Super Nintendo (.sfc ou .smc).
+- Os outros aparecem na biblioteca como "(em breve)" e chegam numa atualização pelo
+  RH Updater: Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear,
+  Mega Drive, PlayStation, PlayStation 2, PSP, Saturn e Dreamcast.
+  (Com o repositório privado, a atualização vem pelo zip da release nova; parte 7.)
+- Os jogos são os seus, nenhum vem no pack. Copie com o microSD no PC ou por FTP:
+    switch/rhemu/jogos/nes/     jogos de NES
+    switch/rhemu/jogos/snes/    jogos de Super Nintendo
+  O RH Transfer ainda não manda para essas pastas.
+- Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
+- Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/. NES e Super
+  Nintendo não precisam de BIOS (a pasta bios/ é para os próximos consoles).
+- Se algo der errado, mande switch/rhemu/log.txt.
+
+
+13. GeForce NOW, Xbox Cloud Gaming e Moonlight
+----------------------------------------------
+Os três precisam de memória cheia: abra pelo app fixo (parte 9) ou pelo
+ícone de cada um no menu (parte 14), nunca pelo Álbum (o RH Launcher avisa).
+- GeForce NOW (switch/opennow/, app OpenNOW): entre com a sua conta da
+  NVIDIA; os ajustes ficam em switch/SwitchNOW/. Precisa de uma boa Wi-Fi 5 GHz.
+- Xbox Cloud Gaming (switch/green-nx/, app green-nx): entre com a conta da
+  Microsoft pelo código mostrado na tela (microsoft.com/link). Precisa do Game
+  Pass, menos nos jogos gratuitos com anúncios.
+- Moonlight (switch/moonlight/): joga os jogos do seu PC pela rede de casa.
+  Para usar, o PC precisa do Sunshine (github.com/LizardByte/Sunshine), que não vem
+  no pack. O Moonlight mostra um PIN; digite na página do Sunshine, no PC.
+
+
+14. Forwarders (ícones na tela inicial)
+---------------------------------------
+São cinco ícones que abrem direto, com a memória cheia: RH-Emu, RH Launcher,
+GeForce NOW, Xbox Cloud Gaming e Moonlight.
+ATENÇÃO: eles só instalam e abrem num console que já tenha sigpatches, que NÃO vêm
+no pack. Sem sigpatches, use o app fixo (parte 9): faz a mesma coisa.
+1) No GitHub, com a sua conta: github.com/Rholow/rhos > Actions > forwarders >
+   Run workflow > escolha "todos" > Run workflow.
+2) Uns 3 minutos depois, abra a execução com o sinal verde e, no fim da página, em
+   Artifacts, baixe "forwarders-todos". Baixe no mesmo dia: ele some depois de 1 dia.
+   Extraia o zip: saem os cinco .nsp.
+3) Na emuNAND, abra o RH Transfer e mande os cinco com o destino "Jogos para
+   instalar" (parte 11).
+4) No RH Launcher, abra o DBI: Browse SD Card > rhpack > instalar > o arquivo >
+   Install > SD Card. Repita para cada um.
+5) Aperte HOME: os ícones estão na tela inicial.
+Instale só na emuNAND, nunca na NAND original. Os .nsp são feitos com a sua chave:
+não compartilhe.
+
+
+15. FTP (sys-ftpd-light) - vem desligado
+----------------------------------------
+Para ligar, com o microSD no PC:
+- abra config/sys-ftpd/config.ini e preencha:
+    [User]
+    user:=seu_usuario
+    [Password]
+    password:=sua_senha
+  (sem usuário e senha ele não deixa ninguém entrar);
+- crie a pasta atmosphere/contents/420000000000000E/flags/
+  e, dentro dela, um arquivo vazio chamado boot2.flag;
+- inicie a emuNAND. Conecte no IP do console, porta 5000.
+Para desligar de novo, apague o boot2.flag.
+
+
+16. Extras
 ----------
+- DBI (instalar jogos, português): no RH Launcher.
+- NXThemes Installer: aplica temas da pasta themes/.
+- MissionControl: controles Bluetooth de outros consoles; já vem ligado. Pareie em
+  Controles > Mudar ordem/modo de segurar.
 - Homebrew App Store (switch/appstore/): loja de homebrew; precisa de internet.
 - PortNX (switch/PortNX/): instala ports de um catálogo que você configura nele.
   Ele usa a SUA prod.keys, que não vem no pack: copie a sua para switch/prod.keys
@@ -199,14 +286,10 @@ Se algo der errado, mande switch/rhsetup/log.txt.
 - Status Monitor: overlay com CPU, GPU, RAM, temperatura e consumo. Abra pelo
   Ultrahand (L + baixo + R3) > Status Monitor.
 
-15. Jogos na nuvem e streaming do PC
-------------------------------------
-Os três precisam de memória cheia: abra pelo app fixo (parte 13) ou pelo
-ícone de cada um no menu (quando houver), nunca pelo Álbum (o RH Launcher avisa).
-- GeForce NOW (switch/opennow/, app OpenNOW): entre com a sua conta da
-  NVIDIA; os ajustes ficam em switch/SwitchNOW/. Precisa de uma boa Wi-Fi 5 GHz.
-- Xbox Cloud Gaming (switch/green-nx/, app green-nx): entre com a conta da
-  Microsoft pelo código mostrado na tela (microsoft.com/link). Precisa do Game
-  Pass, menos nos jogos gratuitos com anúncios.
-- Moonlight (streaming do PC) (switch/moonlight/): joga os jogos do seu PC.
-  No PC ele usa o Sunshine (github.com/LizardByte/Sunshine), que você instala por conta própria.
+
+17. Licenças, créditos e código-fonte
+-------------------------------------
+- rhpack/licencas/CREDITOS.txt: cada programa do pack, autor, página no GitHub,
+  versão e licença (os textos das licenças estão na mesma pasta).
+- O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
+  com a lista de mudanças, está em rhpack/fonte/.
