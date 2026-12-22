@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 RAIZ="$(cd ../../.. && pwd)"
 export DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
 if [ ! -d "$DEVKITPRO/libnx" ]; then
-    echo "devkitPro não encontrado: rode tools/preparar-nuvem.sh (nuvem) ou instale o switch-dev (PC)" >&2
+    echo "devkitPro não encontrado: rode tools/preparar-nuvem.sh (no Actions, a imagem devkitpro/devkita64 já traz)" >&2
     exit 1
 fi
 make -j"$(nproc)"

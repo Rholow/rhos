@@ -61,18 +61,19 @@ atualizar a NAND original pela Nintendo → na emuNAND, **Atualizar firmware** (
 O RH Updater procura RH Boot, RH Launcher, RH Transfer, o `hoc.kip` com os ajustes do RH e o
 `rh-aprovados.ini` na **última release estável** do repositório `Rholow/rhos`.
 
-1. Rode `python3 rhpack/build.py` (no PC ou na nuvem). Ele confere o `updater.ini` contra o
-   `packages.json` e grava em `rhpack/build/release/`: `RH-Boot.zip`, `RH-Launcher.nro`,
-   `rh-transfer.nro`, `hoc.kip` e `rh-aprovados.ini`.
-2. No GitHub, crie uma release com a tag `v<versão do pack>` (a de `rhpack/version.json`, ex.:
-   `v0.1`), **sem** marcar pre-release, e anexe os 5 arquivos (o `RH-Pack-v*.zip` também pode ir).
+1. Tudo no GitHub, nada no PC: **Actions → build → Run workflow**, com `versao` = `v0.2` (ou um push
+   da tag `v0.2`). O workflow compila os apps, roda o `build.py` (que confere o `updater.ini` contra o
+   `packages.json`), confere os zips e cria a release sozinho, com a tag, sem marcar pre-release.
+2. A release leva o `RH-Pack-<versão>.zip`, o `RH-Pack-<versão>-microSD.zip` e os arquivos do RH Updater:
+   `RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip` e
+   `rh-aprovados.ini`.
 3. Para aprovar um Atmosphère novo: mude a versão do Atmosphère e do Horizon OC no
-   `packages.json` (os dois juntos), rode o build e publique. Quem estiver na versão antiga vê
+   `packages.json` (os dois juntos) e rode o workflow. Quem estiver na versão antiga vê
    "Atualizar" nos dois.
 
 **Repositório privado:** enquanto o `Rholow/rhos` for privado, o console não consegue ler as
-releases (o GitHub responde "não encontrado" sem login). Nesse caso RH Boot, RH Launcher e RH
-Transfer aparecem com erro e Atmosphère/Horizon OC ficam **Travado**; os outros componentes
+releases (o GitHub responde "não encontrado" sem login). Nesse caso RH Boot, RH Launcher, RH Transfer,
+RH Setup e RH-Emu aparecem com erro e Atmosphère/Horizon OC ficam **Travado**; os outros componentes
 funcionam. Para liberar, publique as releases num repositório público e troque `Rholow/rhos` no
 `updater.ini` (seções do RH e `aprovados=` em `[geral]`).
 
@@ -145,12 +146,12 @@ override_any_app=false
 Escolha um jogo ou demo **instalado** (não cartucho que você tira). Uma demo grátis é a melhor
 escolha: fica só para isso.
 
-### À mão, pelo PC (se o RH Setup não abrir)
+### À mão, editando um arquivo do microSD (se o RH Setup não abrir)
 
 1. Descubra o ID (16 dígitos, começa por `01`, termina quase sempre em `000`): no DBI, lista de
    programas instalados; ou no nome do `.nsp`, entre colchetes. Confira que é o ID do **jogo**
    (termina em `000`) e não de uma atualização (termina em `800`).
-2. Com o microSD no PC, abra `atmosphere/config/override_config.ini` num editor de texto simples e
+2. Com o microSD num leitor (celular ou computador, só para editar o arquivo), abra `atmosphere/config/override_config.ini` num editor de texto simples e
    deixe a seção `[hbl_config]` como o exemplo acima, com o seu ID em `program_id_0`.
 3. Salve (no Windows, confira que não virou `override_config.ini.txt`), ponha o microSD no console
    e ligue.

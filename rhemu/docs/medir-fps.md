@@ -1,5 +1,8 @@
 # Como medir o FPS do PS2 no RhOS como ele está (antes do RH-Emu)
 
+> **Opcional, só consulta.** Nada roda no PC do dono: aqui o computador (ou o celular com leitor) serve só para
+> abrir um arquivo de texto do cartão. Nenhuma fase do RH-Emu espera por estes números.
+
 Objetivo: ter o número de **hoje** do God of War e de mais dois jogos de PS2 no RhOS, **sem mudar nada
 no RhOS**. Esses números são a régua para comparar com o RH-Emu depois.
 

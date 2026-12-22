@@ -17,14 +17,15 @@
   - Busca no Drive inteiro por `.rs`, `Cargo.toml`, `Cargo.lock`, `rhos-ui`, `rhos-nuvem` e `armsx2`:
     nenhum código do rhos-emu.
   - As pastas `sgo-os/src` (sistema antigo em C) e `src_ext` (fontes do box64) não são do RH-Emu.
-  - **No PC:** montar o `raiz.ext4` só para leitura (`mount -o ro,loop raiz.ext4 /mnt`) e rodar
+  - Não será feito (seria no PC): montar o `raiz.ext4` só para leitura (`mount -o ro,loop raiz.ext4 /mnt`) e rodar
     `strings` no binário do rhos-emu e no `.so` do ARMSX2. Isso confirma o commit 46f1575 e o JIT
     (P-6), mas não substitui o código-fonte.
 - **Fase 1 (rhemu-core, 17/12/2026):** conferido de novo, só leitura; nada novo do `rhos-emu` no Drive desde
   16/12. Por isso os recursos foram **reescritos** pelas descrições (D-28, `origem.md`). Quando o código
   aparecer, cada parte do `rhemu-core` deve ser conferida com o arquivo Rust que `origem.md` aponta.
 - **Nada foi inventado:** os recursos foram levantados só pelos documentos.
-- **Para resolver** (no PC, à noite, sem mexer no Drive): extrair do backup só as pastas `emu/`,
+- **Fechado sem passo no PC** (nada roda no PC do dono): os recursos já foram reescritos (D-28). Só se um dia
+  o código aparecer no GitHub, conferir. O comando seria extrair do backup só as pastas `emu/`,
   `ui/src/painel.rs`, `lib/nuvem`, `lib/http`, `lib/alsa` e `componentes/emu/` e copiar para
   `rhemu/consulta/rhos-emu/` (só consulta, não compila com o RH-Emu). Exemplo:
   `tar -xzf ubuntu-backup.tar.gz --wildcards '*/rhos/emu/*' '*/rhos/componentes/emu/*'`.
@@ -85,7 +86,7 @@
 
 - Nesta sessão o RH-Emu foi **compilado** para Windows com MinGW (GCC 13 cruzado, sem avisos), mas não rodou:
   o Wine do container quebra até num `cmd /c echo` (D-33). O Visual Studio 2022 não foi testado.
-- O que conferir no PC, seguindo `teste-fase1.md`:
+- O que conferir num executor Windows do Actions, quando houver:
   - o `ctest` passa no Windows;
   - o tempo por thread do Windows (`QueryThreadCycleTime` + `GetThreadDescription`) mostra EE, MTVU e GS
     com o LRPS2 do patch;
@@ -98,8 +99,7 @@
 - **Regra nova (17/12):** o dono não roda nada no PC, e a BIOS e a ISO nunca vão para a nuvem. A medida do
   PS2 fica para o teste final no Switch, quando o PS2 entrar (S7); o `teste-fase1.md` fica só como consulta.
 
-- Passo a passo em `teste-fase1.md`. Falta o dono rodar no PC (precisa da BIOS e da ISO dele, que nunca
-  vêm para a nuvem) e mandar o `resumo.txt` da pasta `logs/`.
+- `teste-fase1.md` fica só como consulta; o dono não roda isso no PC.
 - Os números do PC **não** se comparam 1:1 com o FPS do RhOS (P-5): outra CPU e o GS em software (D-30, D-31).
   Servem de linha de base do medidor e de hash de referência para as fases seguintes.
 
@@ -114,7 +114,7 @@
 - A lógica do app (lista, jogo, pausa, estado, `.srm`, aviso do applet, log, limite de tempo) passou no
   teste `app`, com uma plataforma falsa no PC. O núcleo de SNES passou no teste `snes` e no
   `headless-snes`, com o mesmo hash no x86-64 e no ARM64 (qemu).
-- O dono roda `teste-s1.md` e manda os dois `RESUMO` (portátil e TV). Se algo der errado, manda também o
+- (Trocado pelo `teste-final.md`.) O `teste-s1.md` pedia os dois `RESUMO` (portátil e TV). Se algo der errado, manda também o
   `log.txt`.
 - Risco conhecido: a velocidade do LakeSnes no Cortex-A57 (D-35).
 

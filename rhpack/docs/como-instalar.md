@@ -21,13 +21,13 @@ github.com/CTCaer/hekate, vai junto como reserva:
 Na versão 0.1 (etapa 2.1) o RH Boot ainda funciona igual ao hekate 6.5.6. O menu próprio
 chega nas próximas etapas.
 
-## Se o RH Boot não abrir: voltar para o hekate oficial pelo PC
+## Se o RH Boot não abrir: voltar para o hekate oficial (só copiando arquivos)
 
 Sinais de problema: tela preta depois do logo, o console reinicia em loop ou aparece uma tela
 de erro em vez do menu.
 
 1. Desligue o console. Se ele não desligar, segure o botão POWER por 15 segundos.
-2. Tire o microSD e coloque no PC (leitor de cartão).
+2. Tire o microSD e coloque num leitor de cartão (no computador ou no celular).
 3. Na raiz do microSD, **renomeie** `payload.bin` para `payload-rhboot.bin`. Assim ele fica
    guardado para quando o problema for resolvido.
 4. **Copie** `bootloader/payloads/hekate_oficial.bin` para a raiz do microSD e **renomeie a
@@ -42,10 +42,10 @@ o `bootloader/hekate_ipl.ini` e o resto do pack não mudam.
 O hekate oficial usa o `bootloader/sys/nyx.bin` que estiver no cartão, e no RH Pack esse é o
 do RH Boot. Para voltar tudo ao oficial:
 
-1. No PC, abra **github.com/CTCaer/hekate/releases** (a página original) e baixe o zip
+1. Abra **github.com/CTCaer/hekate/releases** (a página original) e baixe o zip
    `hekate_ctcaer_<versão>_Nyx_<versão>.zip` da mesma versão do pack. Hoje é a v6.5.6; a versão
    está em `rhpack/apps/rhboot/UPSTREAM.txt` e em `packages.lock.json`.
-2. Extraia o zip numa pasta do PC.
+2. Extraia o zip.
 3. Copie a pasta **`bootloader`** do zip para a raiz do microSD e aceite substituir os
    arquivos. O zip oficial não tem `hekate_ipl.ini`, então a sua configuração continua.
 4. Renomeie o `hekate_ctcaer_<versão>.bin` do zip para `payload.bin` e copie para a raiz do

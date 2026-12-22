@@ -3,7 +3,6 @@ build/
 *.nsp
 *.keys
 prod.keys
-meus-arquivos/
 chaves/
 firmware/
 *firmware*/
@@ -14,8 +13,6 @@ scph*.bin
 *.nsz
 *.xcz
 *.iso
-Lockpick_RCM*.bin
-*.szs
 title.keys
 forwarders/
 rhemu-fwd/
@@ -24,3 +21,26 @@ hbp-temp/
 hbp-backup/
 __pycache__/
 *.pyc
+# rhpack/meus-arquivos é versionada (vai no zip -microSD), mas nunca com chaves, firmware, BIOS ou jogos.
+# O build.py confere de novo, com a lista completa.
+rhpack/meus-arquivos/**/*.ncz
+rhpack/meus-arquivos/**/*bios*.bin
+rhpack/meus-arquivos/**/*bios*.rom
+rhpack/meus-arquivos/**/*.cia
+rhpack/meus-arquivos/**/*.3ds
+rhpack/meus-arquivos/**/*.nds
+rhpack/meus-arquivos/**/*.gba
+rhpack/meus-arquivos/**/*.gbc
+rhpack/meus-arquivos/**/*.gb
+rhpack/meus-arquivos/**/*.nes
+rhpack/meus-arquivos/**/*.sfc
+rhpack/meus-arquivos/**/*.smc
+rhpack/meus-arquivos/**/*.n64
+rhpack/meus-arquivos/**/*.z64
+rhpack/meus-arquivos/**/*.v64
+rhpack/meus-arquivos/**/*.cso
+rhpack/meus-arquivos/**/*.chd
+rhpack/meus-arquivos/**/*.cue
+rhpack/meus-arquivos/**/*.sms
+rhpack/meus-arquivos/**/*.gg
+rhpack/meus-arquivos/**/*.gen

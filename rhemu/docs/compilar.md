@@ -18,8 +18,8 @@ cd rhemu
 tools/compilar.sh          # build/ + testes (preset "pc")
 ```
 
-No Windows (`C:\RhOS\rhemu`), no "x64 Native Tools Command Prompt for VS 2022" (passo a passo completo,
-com o LRPS2 e o God of War, em `teste-fase1.md`):
+No Windows, só para referência (nada roda no PC do dono: o Actions já compila o Windows pelo MinGW), no
+"x64 Native Tools Command Prompt for VS 2022":
 
 ```bat
 if exist build rmdir /s /q build
@@ -50,7 +50,7 @@ Compila com `-mcpu=cortex-a57 -mno-outline-atomics` (a CPU do Switch, sem instru
 ## Switch
 
 Precisa do devkitPro (`switch-dev`) com o **switch-mesa** (`switch-mesa` e `switch-libdrm_nouveau`, para o
-OpenGL do app). Na nuvem: `tools/preparar-nuvem.sh` (raiz do repositório). No Windows: `docs/teste-s1.md`.
+OpenGL do app). Na nuvem: `tools/preparar-nuvem.sh` (raiz do repositório). No Actions: a imagem `devkitpro/devkita64` já traz tudo.
 
 ```bash
 tools/compilar.sh switch   # preset "switch": build-switch/rhemu.nro e build-switch/rhemu-headless.nro

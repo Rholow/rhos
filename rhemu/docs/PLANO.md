@@ -149,7 +149,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - O Drive (`RhOS`) é só consulta; sem exceção (os forwarders saem pelo Actions, não pelo Drive; D-79).
 - Ao gerar uma build nova, apagar as builds antigas (`rhemu/build*`); **nunca** apagar código de
   consulta.
-- Nada pode depender só desta sessão: o código vai para `C:\RhOS\rhemu` no PC do dono. Dependências
+- Nada pode depender só desta sessão: o código fica no `main` do `Rholow/rhos` (nada no PC do dono). Dependências
   externas são baixadas por script, com versão fixa (ver `docs/compilar.md`).
 - Decisões tomadas sem perguntar vão para `docs/decisoes.md`; o que ficou faltando, para
   `docs/pendencias.md`.

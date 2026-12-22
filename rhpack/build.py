@@ -112,8 +112,6 @@ NUNCA = [
                     "*.gba", "*.gbc", "*.gb", "*.nes", "*.sfc", "*.smc", "*.n64", "*.z64",
                     "*.v64", "*.gcm", "*.rvz", "*.wbfs", "*.cso", "*.chd", "*.cue", "*.md",
                     "*.gen", "*.sms", "*.gg", "*.pce", "*.ws", "*.wsc", "*.ngp"]),
-    ("Lockpick_RCM", ["*lockpick*"]),
-    ("temas .szs", ["*.szs"]),
     ("sigpatches/sys-patch", ["*sigpatch*", "*sys-patch*", "*sys_patch*",
                               "atmosphere/exefs_patches/es_patches/*",
                               "atmosphere/exefs_patches/nifm_ctest/*",
@@ -210,7 +208,7 @@ def release_sem_api(repo: str, versao: str, item: dict):
     if not nomes:
         raise ErroBuild(
             f"{repo}: sem acesso à API do GitHub e a tag {tag} não está em "
-            "nomes_conhecidos do packages.json. Rode no PC (com API) ou adicione os nomes.")
+            "nomes_conhecidos do packages.json. Rode pelo workflow build (com API) ou adicione os nomes.")
     return {
         "tag": tag,
         "assets": [{"nome": n, "url": f"https://github.com/{repo}/releases/download/{tag}/{n}",
@@ -381,7 +379,7 @@ def instalar_apps_nro():
             "Não compilaram neste build: " + ", ".join(falhas) + ".\n"
             "Sem o RH Launcher, o hbmenu.nro do zip é o hbmenu OFICIAL do Atmosphère.\n"
             "Sem o RH Transfer ou o RH Setup, eles não estão no zip.\n"
-            "Precisa do devkitPro (switch-dev + portlibs SDL2): no PC, instale pelo dkp-pacman;\n"
+            "Precisa do devkitPro (switch-dev + portlibs SDL2): no Actions, a imagem devkitpro/devkita64;\n"
             "na nuvem, rode tools/preparar-nuvem.sh. Depois rode o build de novo.\n", encoding="utf-8")
     return incluidos, entradas, falhas
 

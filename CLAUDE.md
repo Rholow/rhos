@@ -2,8 +2,10 @@
 
 - Responda sempre em português do Brasil.
 - Uma pasta por projeto: rhpack (apps/rhboot, apps/rhtransfer, apps/rhlauncher, apps/rhsetup), rhemu e rhsteam.
-- Chaves (*.keys), firmware, BIOS, jogos, Lockpick_RCM e temas .szs nunca entram no repositório, na nuvem nem no zip. Nunca sigpatches nem sys-patch.
-- Builds saem em rhpack/build, fora do git; builds antigos são apagados a cada build.
+- Nada roda no PC do Rholow: tudo no GitHub (Claude Code na nuvem e GitHub Actions). Instalar, compilar, montar o pack e publicar são feitos lá; o único passo dele é baixar o zip da release e copiar na raiz do microSD.
+- Chaves (*.keys), firmware, BIOS e jogos nunca entram no repositório, na nuvem, no Actions nem no zip. Nunca sigpatches nem sys-patch. Nenhum .nsp no zip nem na release (os forwarders saem só como artefato do workflow forwarders.yml).
+- Builds saem em rhpack/build, fora do git; builds antigos são apagados a cada build. O pack é montado pelo workflow .github/workflows/build.yml: push no main atualiza a pré-release rhpack-teste; tag v* (ou Run workflow com a versão) publica a release.
+- rhpack/meus-arquivos é versionada no git e vai por cima do pack no zip -microSD, com o mesmo bloqueio de chaves, firmware, BIOS e jogos.
 - Componentes de terceiros sempre da página original no GitHub.
 - Não apague nem sobrescreva arquivo existente sem mostrar ao usuário antes.
 - Na nuvem, rode tools/preparar-nuvem.sh primeiro quando o devkitPro não estiver instalado.

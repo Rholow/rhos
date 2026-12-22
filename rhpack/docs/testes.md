@@ -4,15 +4,16 @@ Checklist na ordem em que os testes devem ser feitos. Cada item depende do anter
 Marque `[x]` o que passou e anote embaixo o que deu diferente (foto da tela ajuda: o botão
 Capture do Joy-Con grava um print em `bootloader/screenshots/`).
 
-Nada aqui foi testado num console ainda: na nuvem, tudo foi conferido só no PC (simulador da
-tela e, no Atualizar firmware, chaves de teste falsas). As decisões de cada item estão em
+Nada aqui foi testado num console ainda: tudo foi conferido só na nuvem e no GitHub Actions
+(simulador da tela e, no Atualizar firmware, chaves de teste falsas). Nada roda no seu PC: onde está
+"no leitor", é só abrir ou copiar um arquivo do microSD (celular com leitor ou qualquer computador). As decisões de cada item estão em
 `decisoes-v0.1.md` (número entre parênteses).
 
 ## 0. Antes de começar
-- [ ] Backup do microSD inteiro no PC (se já houver `emuMMC/`, guardar com cuidado).
+- [ ] Backup do microSD inteiro numa pasta fora dele (se já houver `emuMMC/`, guardar com cuidado).
 - [ ] microSD em FAT32 com espaço para a emuNAND (OLED ~58 GB, Lite ~30 GB) + 1 GB de folga.
-- [ ] `RH-Pack-v0.1.zip` extraído e copiado para a raiz do microSD.
-- [ ] Conferir no PC: existem `payload.bin`, `bootloader/update.bin`,
+- [ ] `RH-Pack-v0.1-microSD.zip` (da release v0.1 no GitHub) extraído e copiado para a raiz do microSD.
+- [ ] Conferir no microSD: existem `payload.bin`, `bootloader/update.bin`,
       `bootloader/payloads/hekate_oficial.bin`, `rhpack/licencas/CREDITOS.txt` e
       `rhpack/fonte/RH-Boot-src-v0.1.zip`.
 - [ ] Bateria acima de 20% (ou carregador ligado).
@@ -49,7 +50,7 @@ tela e, no Atualizar firmware, chaves de teste falsas). As decisões de cada ite
 - [ ] (Opcional, num segundo teste) segurar VOL+ e VOL- juntos cancela; a pasta `emuMMC/SDxx`
       incompleta é apagada e nada é ativado. (E2.3-4)
 - [ ] No fim aparece "emuNAND criada" e o cartão vira "Entrar na emuNAND".
-- [ ] No PC: copiar a pasta `backup/` para um lugar seguro (é do console; nunca compartilhar).
+- [ ] No leitor: copiar a pasta `backup/` para um lugar seguro (é do console; nunca compartilhar).
 
 ## 4. Entrar na emuNAND
 - [ ] Caixa desmarcada. "Entrar na emuNAND": inicia com "Iniciando emuNAND...". (E2.3-5)
@@ -91,7 +92,7 @@ tela e, no Atualizar firmware, chaves de teste falsas). As decisões de cada ite
 - [ ] Responder (Sim se não travou): o autoboot volta como estava (se a caixa estava marcada).
 - [ ] Sim: a lista mostra Nível 1 "Em uso"/"Estável" e libera o Nível 2.
 - [ ] (Se travou) Não: volta para o Padrão; a lista mostra "Travou, testar de novo".
-- [ ] No PC: `rhpack/undervolt/hoc.kip.bak` existe e `config/horizon-oc/config.ini` tem
+- [ ] No leitor: `rhpack/undervolt/hoc.kip.bak` existe e `config/horizon-oc/config.ini` tem
       `mariko_cpu_uv_low`/`high` com o nível. Na emuNAND, o Horizon OC não mostra de novo
       "has been installed".
 
@@ -102,7 +103,7 @@ normal (item 2, online, sem CFW) antes.
       (cópia) e 2 de 2 (conferência). Tempo: ______ min. (E2.6-1)
 - [ ] Tela final: "Firmware copiado. Abra o RH Launcher para instalar." com as duas versões;
       a emuNAND liga sozinha em 3 s (ou na hora com "Iniciar agora").
-- [ ] No PC: `switch/rh-launcher/firmware/` com arquivos `.nca` e ao menos um `.cnmt.nca`;
+- [ ] No leitor: `switch/rh-launcher/firmware/` com arquivos `.nca` e ao menos um `.cnmt.nca`;
       `switch/rh-launcher/firmware.ini` com a versão certa; não existe `firmware.tmp`.
       (E2.6-4; pasta nova desde E5-8)
 - [ ] Instalar pelo RH Launcher (parte 10, "Firmware"). A emuNAND sobe de versão; a NAND
@@ -117,8 +118,7 @@ normal (item 2, online, sem CFW) antes.
 
 ## 9. RH Launcher (menu de homebrew)
 Precisa da emuNAND funcionando (itens 3 e 4). O `hbmenu.nro` do zip já é o RH Launcher, compilado
-na nuvem com o devkitPro (para compilar de novo no PC: `rhpack/apps/rhlauncher/compilar.sh`, com o
-devkitPro instalado). Decisões em `decisoes-v0.1.md`, seção "RH Launcher" (E4-x).
+pelo workflow `build` no GitHub Actions. Decisões em `decisoes-v0.1.md`, seção "RH Launcher" (E4-x).
 
 **Pelo Álbum (modo applet)**
 - [ ] Na emuNAND, abrir o Álbum: aparece a tela do RH Launcher (título "RH Launcher", mesmas cores
@@ -151,10 +151,10 @@ devkitPro instalado). Decisões em `decisoes-v0.1.md`, seção "RH Launcher" (E4
 - [ ] Abrir mais de 10 apps diferentes: Recentes mostra só os 10 últimos, sem repetir.
 - [ ] Fechar tudo, abrir o launcher de novo: favoritos e recentes continuam.
 - [ ] Y de novo no DBI: sai dos favoritos (aviso "saiu dos favoritos").
-- [ ] No PC: existe `switch/rh-launcher/rhlauncher.ini` com `[favoritos]` e `[recentes]`.
+- [ ] No leitor: existe `switch/rh-launcher/rhlauncher.ini` com `[favoritos]` e `[recentes]`.
 
 **Aviso de app pesado** (precisa de um `.nro` com nome que esteja no `pesados.txt`; para testar sem
-o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt` pelo PC)
+o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt`, com o microSD no leitor)
 - [ ] Pelo Álbum, o app da lista tem a etiqueta "Pesado". A nele abre a caixa "Este app precisa de
       memória cheia. Abra pelo app fixo (escolhido no RH Setup)." com **Voltar** marcado. (E4-5, E6-3)
 - [ ] A em Voltar (ou B): a caixa fecha, nada abre.
@@ -171,9 +171,9 @@ o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt` pe
 - [ ] Para voltar ao hbmenu oficial: ver o fim de `instalacao.md`.
 
 ## 10. RH Updater (aba do RH Launcher)
-Precisa de internet (Wi-Fi) na emuNAND. Antes, rodar no PC `rhpack/apps/rhlauncher/testes/updater-pc.sh`
-(79 conferências com um GitHub falso; todas passaram na nuvem). Enquanto o Rholow/rhos for
-privado, RH Boot, RH Launcher e RH Transfer aparecem com "Sem release estável (ou repositório
+Precisa de internet (Wi-Fi) na emuNAND. O teste com um GitHub falso
+(`rhpack/apps/rhlauncher/testes/updater-pc.sh`) já roda sozinho no workflow `build`. Enquanto o Rholow/rhos for
+privado, RH Boot, RH Launcher, RH Transfer, RH Setup e RH-Emu aparecem com "Sem release estável (ou repositório
 privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funcionam.
 
 **Ver versões**
@@ -185,14 +185,14 @@ privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funciona
 - [ ] L/R e + não funcionam enquanto procura ou baixa; voltam no fim.
 
 **Atualizar um app pequeno**
-- [ ] No PC, editar `switch/rh-launcher/versoes.ini`: `NXThemes Installer=nxt-3.0.0` (uma versão
+- [ ] No leitor, editar `switch/rh-launcher/versoes.ini`: `NXThemes Installer=nxt-3.0.0` (uma versão
       menor que a atual). Abrir a aba, X: a linha fica "Atualizar" com `nxt-3.0.0 → <atual>`.
 - [ ] A na linha: janela "Atualizando" com a barra em MB; no fim "Pronto". Sem reiniciar.
 - [ ] Abrir o NXThemes Installer pelo launcher: abre. `versoes.ini` tem a versão nova;
       `switch/rh-launcher/tmp/` não existe mais. (E5-7)
 
 **Atualizar tudo**
-- [ ] No PC, baixar a versão de 3 itens no `versoes.ini` (ex.: `DBI=900`, `Hekate oficial=v6.5.5`,
+- [ ] No leitor, baixar a versão de 3 itens no `versoes.ini` (ex.: `DBI=900`, `Hekate oficial=v6.5.5`,
       `MissionControl=v0.16.0`). X, depois A em "Atualizar tudo (3)": a pergunta lista os 3 e diz
       que reinicia no RH Boot no fim; A confirma.
 - [ ] Bateria abaixo de 30% sem carregador: janela amarela "Ligue o carregador"; ao ligar, segue
@@ -200,12 +200,12 @@ privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funciona
 - [ ] No fim, contagem "Reiniciando no RH Boot em 5 s" (A reinicia na hora): o console reinicia
       **no RH Boot** (Erista/V2 com payload em RAM; OLED/Lite pelo modchip). (E5-7)
 - [ ] **O payload continua o RH Boot**: a tela que aparece é a do RH Boot (não a do hekate
-      oficial); no PC, `bootloader/payloads/hekate_oficial.bin` tem a data de hoje e o
+      oficial); no leitor, `bootloader/payloads/hekate_oficial.bin` tem a data de hoje e o
       `payload.bin` não mudou. `bootloader/hekate_ipl.ini` e `config/MissionControl/*.ini`
       continuam os seus. (D1, E5-7)
 - [ ] Entrar na emuNAND, abrir a aba: os 3 ficam "Em dia".
 
-**Recusas** (no PC, no fim do `switch/rh-launcher/updater.ini`)
+**Recusas** (no leitor, no fim do `switch/rh-launcher/updater.ini`)
 - [ ] Acrescentar `[Teste]`, `repositorio=shchmue/Lockpick_RCM`, `arquivo=Lockpick_RCM.bin`:
       a linha aparece "Recusado" e A não faz nada. Apagar depois. (E5-3)
 - [ ] Apagar o `updater.ini`: ao abrir o launcher ele é criado de novo, igual ao do zip.
@@ -213,7 +213,7 @@ privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funciona
 **Firmware da emuNAND (Parte B)** — o teste completo espera sair um firmware novo
 - [ ] Ligar uma vez pela **NAND original** no RH Boot e voltar: no boot seguinte aparece
       "Lendo a versão da NAND original" por ~1 s e a entrada padrão liga sozinha (segurar VOL-
-      fica no menu). No PC, `switch/rh-launcher/sysnand_fw.txt` tem `versao=` certa e
+      fica no menu). No leitor, `switch/rh-launcher/sysnand_fw.txt` tem `versao=` certa e
       `rhboot_suporta=1`. (E5-9)
 - [ ] Na emuNAND, linha "Firmware": "emuNAND X · NAND original X" (iguais). A → "Preparar":
       sem nada para atualizar, abre "Pronto para a NAND original" com o texto "Agora você pode
@@ -238,7 +238,7 @@ privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funciona
 Antes: gere o `.nsp` pelo GitHub Actions e mande para o microSD pelo RH Transfer (seção 15). Tudo
 **na emuNAND**. Ele só instala num console que já tenha sigpatches, que não fazem parte do pack.
 
-1. DBI → Browse SD Card → `rhpack/instalar/RH Launcher [0552484C41000000].nsp` → Install → SD Card:
+1. DBI → Browse SD Card → `rhpack/instalar/RH-Launcher.nsp` → Install → SD Card:
    termina sem erro.
 2. Menu do Switch: aparece o ícone **RH Launcher**, com o ícone do pack e autor Rholow.
 3. Abrir pelo ícone: o RH Launcher abre e o topo **não** mostra "Modo Álbum: memória limitada".
@@ -249,8 +249,8 @@ Antes: gere o `.nsp` pelo GitHub Actions e mande para o microSD pelo RH Transfer
 
 ## 12. RH Setup (assistente da primeira vez)
 
-Antes: copiar o zip por cima no microSD, **sem apagar a pasta emuMMC**. No PC, rodar
-`rhpack/apps/rhsetup/testes/logica-pc.sh` (43 conferências) e `tela-pc.sh` (imagens das telas). Tudo na emuNAND.
+Antes: copiar o zip por cima no microSD, **sem apagar a pasta emuMMC**. O `rhpack/apps/rhsetup/testes/logica-pc.sh`
+já roda sozinho no workflow `build`. Tudo na emuNAND.
 
 - [ ] Abrir o RH Launcher (Álbum) pela primeira vez: abre o **RH Setup** sozinho, no passo "1 Tema". (E6-4)
 - [ ] O canto de cima mostra o modelo certo (Switch OLED ou Switch Lite).

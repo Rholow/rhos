@@ -21,8 +21,8 @@ e grava no microSD em três destinos: **Jogos para instalar**, **Homebrew** e **
 Conclusão: o código do envio do RhOS (servidor web, página HTML, recebimento do upload, gravação, progresso)
 **não está em nenhuma fonte acessível**. Sobraram a descrição do comportamento, as capturas e o QR em C.
 Única chance de recuperar: o `ubuntu-backup.tar.gz` (68 GB) do Drive, que deve ser o backup do WSL com o
-`~/rhos` dentro. Não dá para abrir na nuvem (tamanho); o dono pode extrair no PC só
-`home/*/rhos/emu/src/servir.rs` se quiser comparar. Não é necessário: o app será escrito do zero.
+`~/rhos` dentro. Não dá para abrir na nuvem (tamanho) e nada é feito no PC do dono:
+não é necessário, o app foi escrito do zero.
 
 ---
 

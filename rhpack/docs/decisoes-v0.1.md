@@ -1753,7 +1753,8 @@ cheia. Script no repositório: `rhpack/tools/forwarder.py` (sem chave dentro).
   inventar chave nem baixar de outro lugar. Nada foi lido, criado ou mudado no Drive.
 - Por isso não existe ainda `RhOS/forwarders` no Drive. A subpasta deve ser criada pelo usuário
   ao enviar o primeiro `.nsp`.
-- Caminho escolhido: o script roda **no PC** do usuário, onde a chave já está:
+- (Superado em 18/12/2026: os forwarders saem no GitHub Actions, workflow `forwarders`; nada roda no PC.)
+  Caminho escolhido na época: o script roda **no PC** do usuário, onde a chave já está:
   `python3 rhpack/tools/forwarder.py --keyset /caminho/da/prod.keys`. Ele copia a chave para
   `/tmp/rhforwarder/keys/prod.keys` (permissão 600), nunca a lê nem imprime, e apaga `/tmp/rhforwarder`
   inteira num `finally`. Ele recusa uma chave, um `--tmp` ou uma `--saida` dentro do repositório.
@@ -1993,6 +1994,21 @@ Escolhas do prompt 7 (streaming):
 - **C7-8 — Sem os SHA-256 no lock nesta sessão:** downloads do GitHub fechados; nada inventado. O próximo
   build com acesso grava (o `build.py` já confere com o `digest` do GitHub quando a API responde).
 
+Escolhas do prompt 8 (fechamento, 22/12/2026):
+
+- **C8-1 — A sessão de 18/12 não deixou nada no main.** Não havia `build.yml` nem script de conferência no `main`
+  nem em outro branch (último commit: `0b234a7`). O fechamento foi feito do começo.
+- **C8-2 — `docs/horizon-oc.md` não existia** (já anotado na etapa 6). Criado agora com o que o pack usa do
+  Horizon OC, tirado do `packages.json`, do `patch_hoc_kip.py`, do `sd-overlay` e das E2.5-x.
+- **C8-3 — Lockpick_RCM e `.szs` liberados** nos CLAUDE.md, docs, `.gitignore` e checagem do zip (pedido do
+  Rholow). O pack não traz nenhum dos dois: só entram se estiverem em `rhpack/meus-arquivos`. O RH Updater
+  (`regras.c`) continua recusando baixar os dois e o RH Transfer continua aceitando só `.nxtheme`: são regras
+  dos apps, não da checagem do zip.
+- **C8-4 — `rhpack/tools/forwarder.py` virou histórico:** ao ser chamado, avisa que os forwarders saem no
+  Actions e sai. O arquivo não foi apagado.
+- **C8-5 — `rhemu/docs/teste-fase1.md`, `teste-s1.md` e `medir-fps.md` ficam como histórico.** Os dois primeiros
+  já diziam isso no topo; o que vale é o `teste-final.md`.
+
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
   (simulador da tela; no Atualizar firmware, chaves de teste falsas).
@@ -2012,9 +2028,8 @@ Escolhas do prompt 7 (streaming):
 - RH Updater: publicar as releases do RH num repositório **público** (ou deixar o `Rholow/rhos`
   público) para RH Boot/Launcher/Transfer e a lista aprovada funcionarem no console (E5-5).
 - RH Updater: criar a primeira release `v0.1` com os arquivos de `build/release/` (E5-5).
-- Forwarder `.nsp` do RH Launcher: gerar no PC com `tools/forwarder.py --keyset …` e enviar para
-  `RhOS/forwarders` no Drive (E5b-3). Depois testar no console: instalar pelo DBI na emuNAND, abrir pelo
-  ícone, conferir memória cheia abrindo o OlympusPort.
+- ~~Forwarder `.nsp` do RH Launcher: gerar no PC com `tools/forwarder.py`.~~ Feito no GitHub Actions (workflow
+  `forwarders`, D-79/D-80). Falta só o teste no console (`docs/testes.md`, parte 15).
 - ~~RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).~~ Mudou no prompt 6: app fixo em `program_id_0`, Álbum em `program_id_1` (E6-3, C6-1).
 - RH Setup: nada testado no console (seguir `docs/testes.md`, parte 12).
 - Streaming (prompt 7): rodar o `build.py` com acesso às releases do GitHub para baixar OpenNOW-Switch,

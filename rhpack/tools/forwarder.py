@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Gera o forwarder .nsp do RH Launcher (ícone no menu do Switch que abre sdmc:/hbmenu.nro).
 
-Rode no PC, onde está a sua prod.keys. A chave NÃO vem com o script, e o script nunca imprime,
-registra nem copia o conteúdo dela para fora da pasta temporária.
+HISTÓRICO, não use: nada roda no PC do Rholow, e o hacBrewPack original não existe mais (D-79).
+Os forwarders saem no GitHub: Actions > forwarders > Run workflow > "todos"
+(.github/workflows/forwarders.yml, com tools/forwarders_ci.py e tools/nsp_pack.py).
+Fica no repositório só como consulta; ao ser chamado, mostra este aviso e sai.
 
     python3 rhpack/tools/forwarder.py --keyset /caminho/para/prod.keys [--saida PASTA]
     python3 rhpack/tools/forwarder.py --so-compilar      # testa as ferramentas, sem chave e sem .nsp
@@ -17,7 +19,7 @@ O que o script faz, tudo numa pasta temporária fora do repositório (padrão: /
   4. Salva "RH Launcher [0552484C41000000].nsp" na pasta de saída.
   5. No fim apaga a pasta temporária inteira, com a cópia da chave, mesmo se algo falhar.
 
-Depois, envie o .nsp para a pasta RhOS/forwarders do seu Google Drive. Ele nunca vai para o git, release
+O .nsp nunca vai para o git, release
 nem zip: *.nsp e *.keys estão no .gitignore e o build.py recusa o zip se achar um deles.
 Precisa de: git, make, gcc e devkitPro (devkitA64 + libnx), com DEVKITPRO definido.
 """
@@ -121,6 +123,7 @@ def dentro_do_repo(p):
 
 
 def main():
+    raise SystemExit("forwarder.py é só histórico: gere os .nsp no GitHub em Actions > forwarders > Run workflow.")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--keyset", type=Path, help="caminho da sua prod.keys (fica fora do repositório)")
     ap.add_argument("--saida", type=Path, default=Path.home() / "RH-forwarders",
@@ -183,7 +186,6 @@ def main():
         final = a.saida / f"{NOME} [{TITULO_ID}].nsp"
         shutil.move(str(nsps[0]), final)
         log(f"pronto: {final} ({final.stat().st_size} bytes)")
-        log("envie esse arquivo para RhOS/forwarders no Google Drive")
     finally:
         if tmp.exists():
             shutil.rmtree(tmp, ignore_errors=True)
