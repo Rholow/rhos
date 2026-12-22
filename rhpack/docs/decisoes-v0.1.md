@@ -2036,6 +2036,38 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
 - **C8-13 — `rhpack/meus-arquivos` fora da checagem do RH-Emu:** o `testar-ci.sh` recusa `.bin` e `.szs` no git
   e falharia com um Lockpick_RCM ou tema lá. O `build.yml` e o `rhemu.yml` tiram a pasta só do índice da cópia
   do Actions; a checagem dela é a do `build.py`. O código do RH-Emu não mudou.
+- **C8-14 — `.nsp` que ficam no zip:** só os 8 que fazem parte do próprio Atmosphère e dos sysmodules
+  (`atmosphere/hbl.nsp` e os `exefs.nsp` em `atmosphere/contents`). Sem eles o homebrew e os sysmodules não
+  funcionam. Nenhum forwarder nem jogo; a checagem recusa qualquer outro `.nsp`.
+- **C8-15 — Conferência automática:** `tools/conferir.py` roda em todo build, com os itens da etapa 2 do prompt 8
+  e a checagem dos dois zips, e derruba o build se algum falhar.
+
+Versões da v0.1 (conferidas no Actions em 22/12/2026): **nenhum item tinha release mais nova**. O build refaz esta
+tabela a cada vez (log de "Montar (build.py)"); é por ela que a próxima versão começa.
+
+| Item | Usada | Mais nova em 22/12/2026 |
+|---|---|---|
+| Hekate | v6.5.6 | v6.5.6 |
+| Atmosphère | 1.12.3 | 1.12.3 |
+| Horizon OC | 2.6.2 | 2.6.2 |
+| Ultrahand Overlay | v2.6.5 | v2.6.5 |
+| nx-ovlloader | v2.0.4 | v2.0.4 |
+| DBI (PT-BR) | 921 | 921 |
+| DBI (config) | 912ru | 912ru |
+| MissionControl | v0.16.2 | v0.16.2 |
+| NXThemes Installer | nxt-3.0.2 | nxt-3.0.2 |
+| sys-ftpd-light | 1.0.5 | 1.0.5 |
+| Homebrew App Store | v2.3.2 | v2.3.2 |
+| PortNX | v2.2.0 | v2.2.0 |
+| JKSV | 12/02/2025 | 12/02/2025 |
+| sys-con | v0.6.5 | v0.6.5 |
+| SysDVR | v6.3 | v6.3 |
+| Status Monitor | 1.4.1 | 1.4.1 |
+| OpenNOW | v0.0.12 | v0.0.12 |
+| green-nx | v1.0.30 | v1.0.30 |
+| Moonlight-Switch | v1.5.0 | v1.5.0 |
+
+O Atmosphère 1.12.3 é o que o `ams_ver.txt` do Horizon OC 2.6.2 pede (`tools/conferir.py` lê no commit da release).
 
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
@@ -2055,13 +2087,14 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
 - RH Updater: nada testado no console (seguir `docs/testes.md`, parte 10).
 - RH Updater: publicar as releases do RH num repositório **público** (ou deixar o `Rholow/rhos`
   público) para RH Boot/Launcher/Transfer e a lista aprovada funcionarem no console (E5-5).
-- RH Updater: criar a primeira release `v0.1` com os arquivos de `build/release/` (E5-5).
+- ~~RH Updater: criar a primeira release `v0.1` com os arquivos de `build/release/` (E5-5).~~ Feito no prompt 8 pelo workflow `build`.
 - ~~Forwarder `.nsp` do RH Launcher: gerar no PC com `tools/forwarder.py`.~~ Feito no GitHub Actions (workflow
   `forwarders`, D-79/D-80). Falta só o teste no console (`docs/testes.md`, parte 15).
 - ~~RH Setup (prompt 6): gravar o ID do app fixo em `program_id_1` (não em `program_id_0`, E4-6).~~ Mudou no prompt 6: app fixo em `program_id_0`, Álbum em `program_id_1` (E6-3, C6-1).
 - RH Setup: nada testado no console (seguir `docs/testes.md`, parte 12).
-- Streaming (prompt 7): rodar o `build.py` com acesso às releases do GitHub para baixar OpenNOW-Switch,
+- ~~Streaming (prompt 7): rodar o `build.py` com acesso às releases do GitHub para baixar OpenNOW-Switch,
   green-nx e Moonlight-Switch e gravar os SHA-256 no `packages.lock.json`; conferir se os nomes de
-  `nomes_conhecidos` (deduzidos dos scripts de release) batem (E7-1).
+  `nomes_conhecidos` (deduzidos dos scripts de release) batem (E7-1).~~ Feito no
+  prompt 8: os nomes batem e os SHA-256 estão no lock.
 - Streaming: forwarders dos três (workflow no próximo prompt, IDs em E7-4) e testes no console
   (`docs/testes.md`, parte 14).
