@@ -2008,6 +2008,30 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   Actions e sai. O arquivo não foi apagado.
 - **C8-5 — `rhemu/docs/teste-fase1.md`, `teste-s1.md` e `medir-fps.md` ficam como histórico.** Os dois primeiros
   já diziam isso no topo; o que vale é o `teste-final.md`.
+- **C8-6 — As partes do build passam entre os jobs pelo cache do Actions.** A cota de artifacts da conta estava
+  cheia ("Artifact storage quota has been hit"; este repositório não tinha nenhum artifact guardado) e
+  derrubava o build no envio, com tudo compilado. O artifact de 3 dias continua, mas falhar nele não derruba o
+  build; os builds saem do cache assim que a release é publicada. Release não conta nessa cota. O
+  `forwarders.yml` (não mexido) depende de artifact: com a cota cheia, ele falha em "Publicar como artefato".
+- **C8-7 — Versões travadas:** nada mais usa `latest` no `packages.json`; troca de versão só de propósito. Tabela
+  "versão usada x mais nova" abaixo.
+- **C8-8 — DBI PT-BR 921:** a mesma release do DBIPatcher passou a ter `translation_ptbr.bin` no lugar de
+  `translation_PTBR.bin`. Nome trocado no `packages.json`, no `updater.ini` e no teste do RH Updater; o SHA-256
+  antigo ficou no lock para o build acusar se o conteúdo também tivesse mudado.
+- **C8-9 — `build.py` confere todos os componentes antes de parar** e lista todos os problemas de uma vez. Ele
+  também para se algum app do RH não compilar ou faltar (antes seguia sem o app).
+- **C8-10 — RH-Emu:** o workflow `RH-Emu` só testa, não gera arquivo; o `build.yml` compila o `rhemu.nro` do
+  mesmo código do `main` e só publica se o `testar-ci.sh` passar. Os testes levam uns 40 min: o resultado fica
+  em cache pelo código do RH-Emu, e só estouro do limite de tempo do ctest dá direito a uma 2ª tentativa.
+  Entrou no RH Updater (`[RH-Emu]`) e o `pesados.txt` passou de `RH-Emu.nro` para `rhemu.nro`, o nome real (o
+  aviso de "abra pelo app fixo" não aparecia).
+- **C8-11 — A release leva também os arquivos que o RH Updater procura** (`RH-Boot.zip`, os `.nro` do RH,
+  `hoc.kip`, `rh-aprovados.ini`). São os mesmos do zip.
+- **C8-12 — RH Updater e repositório privado:** o console não entra no GitHub com conta, então não enxerga as
+  releases do `Rholow/rhos` privado. LEIA-ME avisa e ensina a atualizar pelo zip.
+- **C8-13 — `rhpack/meus-arquivos` fora da checagem do RH-Emu:** o `testar-ci.sh` recusa `.bin` e `.szs` no git
+  e falharia com um Lockpick_RCM ou tema lá. O `build.yml` e o `rhemu.yml` tiram a pasta só do índice da cópia
+  do Actions; a checagem dela é a do `build.py`. O código do RH-Emu não mudou.
 
 ## Pendências
 - Nada do RH Boot foi testado num console de verdade: seguir `docs/testes.md`. Só no PC
@@ -2022,7 +2046,7 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
 - RH Transfer: conferir no console o que acontece com o envio ao apertar HOME ou o console dormir (notas 4.9).
 - ~~RH Transfer: textos das licenças das bibliotecas do `.nro` em `rhpack/licencas/` e linha no `CREDITOS.txt` ao entrar no zip (E3.2-5).~~ Feito na etapa 4 (E4-8).
 - RH Launcher: nada testado no console (seguir `docs/testes.md`, parte 9). Toque na tela fica para depois (E4-1).
-- RH Launcher: confirmar os nomes de arquivo `.nro` do OlympusPort e do RH-Emu no `pesados.txt` quando existirem (E4-5).
+- RH Launcher: confirmar o nome de arquivo `.nro` do OlympusPort no `pesados.txt` quando existir (E4-5). O do RH-Emu é `rhemu.nro` (C8-10).
 - ~~RH Launcher: instalar o firmware copiado pelo RH Boot (`rhpack/firmware-emunand.ini`, E2.6-4) continua pendente; não entrou neste prompt.~~ Feito na etapa 5.
 - RH Updater: nada testado no console (seguir `docs/testes.md`, parte 10).
 - RH Updater: publicar as releases do RH num repositório **público** (ou deixar o `Rholow/rhos`

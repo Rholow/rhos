@@ -25,6 +25,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake ninja-build g++ qemu-user \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix
+          # O rhpack/meus-arquivos tem checagem própria (build.yml); a do testar-ci.sh recusa .bin e .szs no
+          # git. Muda só o índice desta cópia; nenhum arquivo é apagado.
+          git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar e testar
         run: rhemu/tools/testar-ci.sh pc
 
@@ -41,6 +44,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends cmake ninja-build git curl ca-certificates
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # O rhpack/meus-arquivos tem checagem própria (build.yml); a do testar-ci.sh recusa .bin e .szs no
+          # git. Muda só o índice desta cópia; nenhum arquivo é apagado.
+          git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar
         env:
           DEVKITPRO: /opt/devkitpro
