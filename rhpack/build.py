@@ -757,6 +757,7 @@ def main() -> int:
     lock_antigo = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.is_file() else {}
     lock = {"gerado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "pack": pack["versao"], "itens": []}
+    erros = []
     for item in cfg["itens"]:
         if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
             log(f"\n-- {item['nome']}: desativado, pulando")
@@ -767,15 +768,25 @@ def main() -> int:
         log(f"  release {rel['tag']} via {rel['fonte']}")
         entrada = {"nome": item["nome"], "repositorio": repo, "tag": rel["tag"],
                    "fonte": rel["fonte"], "arquivos": []}
-        for asset in escolher_assets(item, rel):
-            arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
-            soma = baixar(asset, arq)
-            conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
-            log(f"  {asset['nome']}  sha256={soma}  {arq.stat().st_size} bytes")
-            entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
-                                        "sha256": soma, "bytes": arq.stat().st_size})
+        baixados = []
+        try:
+            for asset in escolher_assets(item, rel):
+                arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
+                soma = baixar(asset, arq)
+                log(f"  {asset['nome']}  sha256={soma}  {arq.stat().st_size} bytes")
+                conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
+                entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
+                                            "sha256": soma, "bytes": arq.stat().st_size})
+                baixados.append(arq)
+        except ErroBuild as e:  # confere os outros componentes antes de parar
+            log(f"  FALHOU: {e}")
+            erros.append(str(e))
+            continue
+        for arq in baixados:
             instalar(item, arq)
         lock["itens"].append(entrada)
+    if erros:
+        raise ErroBuild("componentes com problema:\n  - " + "\n  - ".join(erros))
 
     vazias = pack.get("pastas_vazias", [])
     for pasta in vazias:

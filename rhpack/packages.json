@@ -79,13 +79,13 @@
       "nome": "DBI (PT-BR)",
       "repositorio": "rashevskyv/DBIPatcher",
       "licenca": "DBI: freeware do duckbill, sem arquivo de licença publicado; DBIPatcher e tradução: MIT (selo no README)",
-      "arquivo": ["DBI.nro", "translation_PTBR.bin"],
+      "arquivo": ["DBI.nro", "translation_ptbr.bin"],
       "versao": "921",
       "destino": "/switch/DBI/",
       "ativo": "sim",
-      "renomear": { "translation_PTBR.bin": "translation.bin" },
+      "renomear": { "translation_ptbr.bin": "translation.bin" },
       "nota": "DBI traduzido pelo DBIPatcher (mesmo autor do rashevskyv/dbi). O DBI.nro e a tradução têm de ser da mesma release.",
-      "nomes_conhecidos": { "921": ["DBI.nro", "translation_PTBR.bin"] }
+      "nomes_conhecidos": { "921": ["DBI.nro", "translation_ptbr.bin"] }
     },
     {
       "nome": "DBI (config)",
