@@ -23,9 +23,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Push novo no main cancela o build anterior do main; uma versão nunca é cancelada.
+  # Um build por vez: push novo no main espera o atual terminar (só o último fica na fila). Cancelar no meio
+  # jogava fora os ~40 min de testes do RH-Emu e a pré-release nunca saía (C8-16).
   group: build-${{ inputs.versao || github.ref_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  cancel-in-progress: false
 
 jobs:
   versao:
