@@ -151,4 +151,18 @@ baixar $GBB/cgb_sound/cgb_sound.gb gb/cgb_sound.gb de2101eb718a2bf5f778df76e73a6
 baixar https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/gb240p.gb gb/gb240p.gb 733eb6e7ec0719752ddd5fcda4e715c2f2e20f4ac4bc971c4bd1d49272f9bb04
 baixar https://github.com/AntonioND/ucity/releases/download/v1.3/ucity.gbc gb/ucity.gbc 9422ee2ca7b7ea1d46b58b2a429fff3f354dfd3e732dee1e7ae6220f148ce6e0
 
+# S4b: Mega Drive, Master System e Game Gear. Exemplos prontos do SGDK (Stephane-D, MIT), SMS Test Suite (sverx,
+# distribuído para teste, sem licença escrita) e GG Test Suite (do mesmo autor, no repositório anisse/gears, MIT).
+mkdir -p externos/sega
+SGDK=https://raw.githubusercontent.com/Stephane-D/SGDK/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb
+baixar $SGDK/sample/fx/hilight-shadow/out/release/rom.bin sega/sombra-brilho.md b1fc91c8ff555e9b8ad76e9d9a3e4b44b52e9be11616bea05156f0027d3a60f9
+baixar $SGDK/sample/fx/h-int/wobble/out/release/rom.bin sega/onda.md 269764722d0f7dbdee556a48cf53969c4bf6d43c25b7c0caf204d6f7f48dc0ca
+baixar $SGDK/sample/fx/h-int/scaling/out/release/rom.bin sega/escala.md 5c741fdf926846a303b1f4c0a5ec4aabc18dda1a2041b4a502d405184df713fe
+baixar $SGDK/sample/fx/scroll/linescroll/out/release/rom.bin sega/rolagem-linha.md 6c5db4f5b5913029ff09f680648f7b7538d23bda27562d8fa19984a382b6b5da
+baixar $SGDK/sample/demo/starfield-donut/out/release/rom.bin sega/estrelas.md 564d50968a388c87fece96940c6dd142c31bb14f8445e86f390ae181e2c3ff1a
+baixar $SGDK/sample/bitmap/cube-3D/out/release/rom.bin sega/cubo.md 6f87e1d0d6b4826c6f553296d62d35b8a3db6c4a83fd870c86365ba4ec3c4527
+baixar $SGDK/project/template/out/rom.bin sega/sgdk.md 9615e04c72d6ae4af9fee17f8e61d93e4d0ce52cbeb8b141951b70bb1c513521
+baixar https://github.com/sverx/SMSTestSuite/releases/download/v0.36/SMSTestSuite.sms sega/SMSTestSuite.sms 4b4a81fb60732f9f3cc81fd029120e0bc2df0db39c6aabc08a5c65009e186b4e
+baixar https://raw.githubusercontent.com/anisse/gears/0d576c35e225b369d053f2789bd4172716a4771f/web/resources/GGTestSuite.gg sega/GGTestSuite.gg d297a6f424127546002561ae19ddd590fdfb425fff7c6baeef5a316fc85aae8c
+
 echo "externos ok"

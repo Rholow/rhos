@@ -77,6 +77,14 @@ if(NOT MSVC)
 endif()
 
 # ---------------------------------------------------------------- rhemu-core
+# Mega Drive e Master System: YM2612 e YM2413 do ymfm (BSD-3-Clause, third_party/ymfm/ORIGEM.md).
+file(GLOB YMFM_FONTES ${CMAKE_SOURCE_DIR}/third_party/ymfm/*.cpp)
+add_library(ymfm STATIC ${YMFM_FONTES})
+target_include_directories(ymfm SYSTEM PUBLIC third_party/ymfm)
+if(NOT MSVC)
+  target_compile_options(ymfm PRIVATE -w)
+endif()
+
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -111,6 +119,11 @@ add_library(rhemu-core STATIC
   src/core/nes/nes.cpp
   src/core/nucleo_nes.cpp
   src/core/nucleo_gb.cpp
+  src/core/nucleo_md.cpp
+  src/core/sega/fm.cpp
+  src/core/sega/vdp_md.cpp
+  src/core/sega/vdp_ms.cpp
+  src/core/nucleo_sms.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/interpretador.cpp
@@ -150,7 +163,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CM
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy Threads::Threads)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -310,7 +323,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   else()
     set(RHEMU_S4B_ARGS)
   endif()
-  foreach(t gb)
+  foreach(t gb md)
     add_executable(teste_${t} tests/teste_${t}.cpp)
     target_link_libraries(teste_${t} rhemu-core)
     add_test(NAME ${t} COMMAND teste_${t} ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-${t}

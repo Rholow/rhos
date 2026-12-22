@@ -89,6 +89,13 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Testes do GB/GBC: 7 ROMs do blargg | baixados (fora do git) | GitHub `retrio/gb-test-roms` | sem arquivo de licença; distribuídas para teste, nunca redistribuídas aqui | só teste |
 | Testes do GB/GBC: 240p test suite v0.23 | baixado (fora do git) | GitHub `pinobatch/240p-test-mini` | **GPL-2.0** (`LICENSE` da raiz) | só teste |
 | Testes do GB/GBC: µCity v1.3 | baixado (fora do git) | GitHub `AntonioND/ucity` | **GPL-3.0** | só teste |
+| Núcleos de MD, SMS e GG | `src/core/nucleo_md.cpp`, `src/core/nucleo_sms.cpp`, `src/core/sega/fm.*` | Novos (controles, portas e mapeadores conferidos com o ares) | do dono (e ISC no que veio do ares) | D-82 |
+| VDP do Mega Drive, VDP do SMS/GG e SN76489 | `src/core/sega/vdp_md.*`, `vdp_ms.*`, `psg.hpp` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98` (ver `third_party/ares/ORIGEM.md`) | **ISC** | por eventos, sem as threads do ares |
+| YM2612 e YM2413 | `third_party/ymfm/` (sem mudanças) | GitHub `aaronsgiles/ymfm`, commit `7c14828549bcfc0fde5347aa32518eb25386d68b` (ver `ORIGEM.md` ali) | **BSD-3-Clause** | |
+| Testes do MD: 7 exemplos do SGDK | baixados (fora do git) | GitHub `Stephane-D/SGDK`, commit `d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb` | **MIT** | só teste; os exemplos com arte do Sonic ficaram de fora |
+| Teste do SMS: SMS Test Suite v0.36 | baixado (fora do git) | GitHub `sverx/SMSTestSuite` | sem arquivo de licença; distribuído para teste, nunca redistribuído aqui | só teste |
+| Teste do GG: GG Test Suite v0.13 | baixado (fora do git) | GitHub `anisse/gears`, commit `0d576c35e225b369d053f2789bd4172716a4771f` | repositório **MIT** (a ROM é do sverx) | só teste |
+| Conferência local do MD/SMS | nada no repositório | `ekeeke/Genesis-Plus-GX` compilado só na nuvem, pelo adaptador libretro | não comercial: **não entra no projeto** | só para comparar telas |
 
 ## Núcleos de terceiros (não estão no repositório)
 
