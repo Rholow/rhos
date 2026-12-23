@@ -10,7 +10,7 @@ raiz do microSD.
 |---|---|
 | Gerar e testar o pack | push no `main` que mude algo do pack → workflow **build** → pré-release `rhpack-teste` |
 | Publicar uma versão | tag `v0.1` (ou **Actions → build → Run workflow**, `versao` = `v0.1`) → release `v0.1` |
-| Gerar os forwarders | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-todos` (1 dia) |
+| Gerar os forwarders | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-v0.1` (1 dia) |
 | Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; verde, ele chama o **build**, que só monta se o que vai no pack mudou |
 | Pôr arquivos seus no microSD | `rhpack/meus-arquivos/` no repositório (pelo site do GitHub: Add file → Upload files) → entram no `-microSD.zip`. Chaves, firmware, BIOS e jogos são recusados |
 

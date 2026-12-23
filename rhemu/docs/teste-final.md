@@ -449,9 +449,9 @@ Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
 2. Espere uns 3 minutos e atualize a página: a execução nova fica com o sinal **verde (✓)**. Se ficar
    **vermelha**, toque nela e leia a mensagem (a mais comum: falta o segredo `PROD_KEYS`, item 1 acima).
 3. **Baixar o artefato no celular:** toque na execução verde → no fim da página, em **Artifacts**, toque
-   em **forwarders-todos**. Baixa um `.zip` para a pasta **Downloads**. Baixe **no mesmo dia**: o
+   em **forwarders-v0.1**. Baixa um `.zip` para a pasta **Downloads**. Baixe **no mesmo dia**: o
    artefato some depois de 1 dia (aí é só rodar o workflow de novo).
-4. **Abrir o zip:** no app **Arquivos** do celular, toque em `forwarders-todos.zip` → **Extrair**. Saem
+4. **Abrir o zip:** no app **Arquivos** do celular, toque em `forwarders-v0.1.zip` → **Extrair**. Saem
    os cinco `.nsp` da tabela.
 5. **Abrir o RH Transfer no Switch:** ligue o console **na emuNAND**, abra o **RH Launcher** e escolha
    **RH Transfer** (fica fixo no topo da lista). Deixe a tela dele aberta.

@@ -206,7 +206,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 > instalam num console com sigpatches, que **não** vêm no pack; sem eles, o app fixo faz a mesma coisa.
 
 - [ ] GitHub → **Actions** → **forwarders** → **Run workflow** → **todos** → **Run workflow**. Verde em ~3 min; em
-      **Artifacts**, baixar **forwarders-todos** no mesmo dia e extrair: `RH-Emu.nsp`, `RH-Launcher.nsp`,
+      **Artifacts**, baixar **forwarders-v0.1** no mesmo dia e extrair: `RH-Emu.nsp`, `RH-Launcher.nsp`,
       `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp` e `Moonlight.nsp`.
 - [ ] Na emuNAND, **RH Transfer** → destino **Jogos para instalar** → os cinco. **DBI** → **Browse SD Card** → `rhpack`
       → `instalar` → cada arquivo → **Install** → **SD Card**.

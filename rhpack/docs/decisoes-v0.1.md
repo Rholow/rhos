@@ -2202,3 +2202,18 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   403). O passo "Release da versão" do `build.yml`, num Run workflow com uma versão cuja tag é de outro commit, apaga a
   release e a tag e cria as duas de novo no commit do build, com os arquivos novos. Mesma versão no mesmo commit: só troca
   os arquivos, como antes.
+
+## Prompt Forwarders: os .nsp com o repositório público (23/12/2026)
+
+- **C11-1 — Forwarders com o repositório público, por decisão do dono.** O Prompt B não rodou o `forwarders.yml` porque o
+  repositório estava público (PLANO, item 6). A trava era só essa decisão: o workflow já só avisava (C9-6). O dono decidiu
+  rodar com o repositório público e torná-lo privado ele mesmo logo depois. O workflow continua sem trava de visibilidade
+  e o aviso agora também lembra de deixar o repositório privado.
+- **C11-2 — Nome do artefato com a versão do pack:** `forwarders-v0.1` em "todos" (a versão vem de `versao` no
+  `rhpack/packages.json`) e `forwarders-v0.1-<app>` para um só. Retenção continua 1 dia. Os guias trocaram
+  `forwarders-todos` por `forwarders-v0.1`.
+- **C11-3 — Chave:** o passo da chave roda com `set +x` e um `trap` que apaga os arquivos intermediários (`entrada`,
+  `decod`) se ele falhar no meio; o passo "Apagar a chave" (`if: always()`) passa `shred` em todo arquivo da pasta
+  temporária, não só na `prod.keys`. O resto já estava certo: `umask 077`, pasta 700 e arquivo 600 em `$RUNNER_TEMP`,
+  cada valor com `::add-mask::`, nada impresso, o hactool só com o caminho e a saída dele limpa de hexadecimal longo,
+  e o artefato só com `$RUNNER_TEMP/forwarders/*.nsp`, conferido depois do envio.

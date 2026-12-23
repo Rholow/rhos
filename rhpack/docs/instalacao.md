@@ -106,7 +106,7 @@ O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do
 O `.nsp` é feito com a sua chave pelo GitHub Actions, por isso **não** vem no zip do pack, na release
 nem no repositório: sai só como artefato do workflow **forwarders**, guardado por 1 dia, com o nome
 `RH-Launcher.nsp` (junto com `RH-Emu.nsp`, `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp` e
-`Moonlight.nsp`, num artefato só, `forwarders-todos`, se você escolher "todos").
+`Moonlight.nsp`, num artefato só, `forwarders-v0.1`, se você escolher "todos").
 
 Ele **só instala e abre num console que já tenha sigpatches**, que **não fazem parte do RH Pack**.
 Sem eles, use o app fixo.
@@ -116,7 +116,7 @@ Instale **só na emuNAND** (nunca na sysNAND). Passo a passo completo, só pelo 
 `rhemu/docs/teste-final.md`, seção 10. Em resumo:
 
 1. GitHub → **Actions** → **forwarders** → **Run workflow** → **todos**; baixe o artefato
-   `forwarders-todos` no celular e extraia o zip.
+   `forwarders-v0.1` no celular e extraia o zip.
 2. RH Transfer → destino **Jogos para instalar** → o `.nsp` (fica em `rhpack/instalar/`).
 3. No DBI: **Browse SD Card** → `rhpack` → `instalar` → o `.nsp` → **Install** → **SD Card**.
 4. Volte ao menu do Switch: o ícone **RH Launcher** aparece. Abra-o e confira que o topo **não**

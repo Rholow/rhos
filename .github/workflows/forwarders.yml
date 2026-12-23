@@ -4,6 +4,8 @@
 # A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
 # temporário fora do repositório, só do dono, e é apagada no fim do job mesmo se ele falhar.
 # Os .nsp saem só como artefato do workflow, guardado 1 dia; nunca em release, nunca no zip do pack.
+# Nome do artefato: forwarders-v<versão do pack> ("todos") ou forwarders-v<versão>-<app> (C11-2).
+# Roda com o repositório público ou privado: com ele público só avisa (C9-6); decisão do dono (C11-1).
 # A cota de artifacts é da conta toda: o 1º job apaga os artifacts antigos deste repositório e o último diz
 # com todas as letras quando o envio falhou por cota (rhpack/tools/artefatos.py; C9-5).
 # Nada de sigpatches/sys-patch aqui: o .nsp só instala e abre num console que já os tenha, por conta do
@@ -40,7 +42,8 @@ jobs:
       - name: Repositório público?
         if: github.event.repository.visibility == 'public'
         run: |
-          echo "::warning::O repositório está público: durante 1 dia, qualquer pessoa com conta no GitHub pode baixar o artefato dos forwarders, que é feito com a sua chave. Baixe logo e apague o artefato na página desta execução (ícone da lixeira)."
+          # Só aviso, nunca trava: rodar com o repositório público é decisão do dono (C11-1).
+          echo "::warning::O repositório está público: durante 1 dia, qualquer pessoa com conta no GitHub pode baixar o artefato dos forwarders, que é feito com a sua chave. Baixe logo, apague o artefato na página desta execução (ícone da lixeira) e deixe o repositório privado."
 
   forwarders:
     name: Gerar forwarders (${{ inputs.forwarder }})
@@ -48,6 +51,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       envio: ${{ steps.envio.outcome }}
+      artefato: ${{ steps.nome.outputs.artefato }}
     timeout-minutes: 30
     # Imagem oficial do devkitPro (devkitA64 + libnx + nacptool).
     container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282   # fixada no rhpack/terceiros.lock
@@ -55,6 +59,19 @@ jobs:
       DEVKITPRO: /opt/devkitpro
     steps:
       - uses: actions/checkout@v4
+
+      - name: Nome do artefato
+        id: nome
+        run: |
+          v="$(python3 -I -c 'import json; print(json.load(open("rhpack/packages.json"))["versao"])' 2>/dev/null || true)"
+          [ -n "$v" ] || v="$(sed -n 's/.*"versao": *"\([^"]*\)".*/\1/p' rhpack/packages.json | head -n1)"
+          [ -n "$v" ] || { echo "::error::Sem a versão do pack em rhpack/packages.json."; exit 1; }
+          case "${{ inputs.forwarder }}" in
+            todos) n="forwarders-v$v" ;;
+            *) n="forwarders-v$v-${{ inputs.forwarder }}" ;;
+          esac
+          echo "artefato=$n" >> "$GITHUB_OUTPUT"
+          echo "Artefato: $n"
 
       - name: Ferramentas
         run: |
@@ -69,9 +86,12 @@ jobs:
           PROD_KEYS: ${{ secrets.PROD_KEYS }}
         run: |
           # Nada aqui imprime a chave: sem set -x, sem cat, sem echo do conteúdo.
+          set +x
           umask 077
           K="$RUNNER_TEMP/rhkeys"
           rm -rf "$K"; mkdir -m 700 "$K"
+          # Se este passo falhar no meio, nada fica para trás (o passo "Apagar a chave" também roda).
+          trap 'rm -f "$K/entrada" "$K/decod"' EXIT
           if [ -z "$PROD_KEYS" ]; then
             # Sem o segredo: chave de TESTE aleatória, só para conferir o caminho todo.
             # Os .nsp feitos com ela não instalam e são descartados no fim (passo "Resultado").
@@ -142,7 +162,9 @@ jobs:
       - name: Apagar a chave
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/rhkeys/prod.keys" ]; then shred -u "$RUNNER_TEMP/rhkeys/prod.keys" || true; fi
+          if [ -d "$RUNNER_TEMP/rhkeys" ]; then
+            find "$RUNNER_TEMP/rhkeys" -type f -exec shred -u {} + 2>/dev/null || true
+          fi
           rm -rf "$RUNNER_TEMP/rhkeys" "$RUNNER_TEMP/rhfwd"
           test ! -e "$RUNNER_TEMP/rhkeys" && echo "Chave temporária apagada."
 
@@ -153,7 +175,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: forwarders-${{ inputs.forwarder }}
+          name: ${{ steps.nome.outputs.artefato }}
           path: ${{ runner.temp }}/forwarders/*.nsp
           if-no-files-found: error
           retention-days: 1
@@ -164,7 +186,7 @@ jobs:
         if: steps.envio.outcome == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: forwarders-${{ inputs.forwarder }}
+          name: ${{ steps.nome.outputs.artefato }}
           path: ${{ runner.temp }}/artefato-conferido
 
       - name: Conferir o artefato publicado
@@ -175,10 +197,10 @@ jobs:
           achado="$(cd "$RUNNER_TEMP/artefato-conferido" && find . -type f | sed 's|^\./||' | sort | tr '\n' ' ' | sed 's/ $//')"
           n="$(echo "$achado" | wc -w)"
           if [ -z "$esperado" ] || [ "$achado" != "$esperado" ]; then
-            echo "::error::Artefato forwarders-${{ inputs.forwarder }} com [$achado] ($n arquivo(s)), esperado [$esperado]."
+            echo "::error::Artefato ${{ steps.nome.outputs.artefato }} com [$achado] ($n arquivo(s)), esperado [$esperado]."
             exit 1
           fi
-          echo "Artefato forwarders-${{ inputs.forwarder }} confere: $n arquivo(s): $achado"
+          echo "Artefato ${{ steps.nome.outputs.artefato }} confere: $n arquivo(s): $achado"
 
       - name: Apagar as cópias locais dos .nsp
         if: always()
