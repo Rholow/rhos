@@ -15,12 +15,20 @@ uint32_t aj_overflow(Contexto* c, uint32_t ov, uint32_t pc_bd) {
     return ov ? entrar_excecao(*c, ExcOv, pc_bd & ~3u, pc_bd & 1) : 0;
 }
 uint32_t aj_mfc0(Contexto* c, uint32_t r, uint32_t) { return ler_cop0(*c, r); }
+// A interrupção que estava mascarada passou a valer: o console precisa parar a fatia.
+void ver_interrupcao(Contexto& c) {
+    if (!(c.regs[SR] & 1) || !(c.regs[SR] & c.regs[CAUSE] & 0xFF00) || !c.usuario) return;
+    auto* g = static_cast<Ganchos*>(c.usuario);
+    if (g->interrupcao) g->interrupcao(g->dono);
+}
 uint32_t aj_mtc0(Contexto* c, uint32_t r, uint32_t v) {
     esc_cop0(*c, r, v);
+    ver_interrupcao(*c);
     return 0;
 }
 uint32_t aj_rfe(Contexto* c, uint32_t, uint32_t) {
     c->regs[SR] = (c->regs[SR] & ~0x0Fu) | ((c->regs[SR] >> 2) & 0x0F);
+    ver_interrupcao(*c);
     return 0;
 }
 uint32_t aj_div(Contexto* c, uint32_t a, uint32_t b) {

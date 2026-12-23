@@ -22,6 +22,7 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         return;
     }
     const uint32_t i = bus.ler(pc, 32);
+    c.ciclos += custo_extra(i, pc);
     uint32_t prox = no_slot ? alvo_slot : pc + 4;
     uint32_t novo_reg = 0, novo_val = 0;  // load desta instrução
     int64_t excecao = -1;                 // vetor
@@ -42,6 +43,7 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
     };
     auto atual_rt = [&]() { return pend == rt && rt ? pend_val : vt; };  // LWL/LWR enxergam o load pendente
     const uint32_t ea = vs + imm_s(i);
+    if (eh_carga(i)) c.ciclos += (uint32_t)(int32_t)c.espera[EspCarga][(ea >> 24) & 15];
     switch (op_de(i)) {
         case 0x00:
             switch (fn_de(i)) {
@@ -111,7 +113,7 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         case 0x0F: w(rt, imm_u(i) << 16); break;
         case 0x10:  // COP0
             if (rs == 0x00) carregar(rt, ler_cop0(c, rd));
-            else if (rs == 0x04) esc_cop0(c, rd, vt);
+            else if (rs == 0x04) c.ajudas[AjMtc0](&c, rd, vt);
             else if (rs == 0x10 && fn_de(i) == 0x10) c.ajudas[AjRfe](&c, 0, 0);
             else excecao_de(ExcRI);
             break;
