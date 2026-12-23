@@ -14,7 +14,11 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
 - [x] 3. RH Updater e RH Setup: nada a corrigir (C11-10). `updater-pc.sh` 115 certos, incluindo o repositório privado
 - [x] 4. `teste-final.md` (parte 0 com a pasta e o Title ID de cada forwarder; parte 9 com os ícones), este PLANO,
   `tudo-no-github.md`, LEIA-ME parte 14 e um aviso nos guias antigos dos forwarders
-- [ ] 5. Release v0.1 refeita no lugar pelo `build.yml` com os forwarders
+- [x] 5. [v0.1](https://github.com/Rholow/rhos/releases/tag/v0.1) refeita no lugar (C10-4) pelo
+  [run 51395679468](https://github.com/Rholow/rhos/actions/runs/51395679468), tag no `c76ffac`, conferência 18/18 (logs
+  sem chave). `RH-Pack-v0.1.zip` e `RH-Pack-v0.1-microSD.zip` com 92.707.518 bytes cada (iguais: `meus-arquivos` só tem o
+  `.gitkeep`), os dois com os cinco em `rhpack/instalar/`; na release, só esses dois zips e os sete arquivos do RH Updater
+  (C11-11), nenhum `.nsp` solto. Pré-release `rhpack-teste`, o artefato `forwarders-v0.1` e o cache do build apagados
 
 ## Prompt Forwarders (23/12/2026): os .nsp com o repositório público — feito
 - [x] 1. `forwarders.yml` roda com o repositório público (só avisa; decisão do dono, C11-1). Artefato `forwarders-v0.1`
@@ -45,6 +49,8 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
 - **RH-Emu:** a lista vem só de `rhemu/consoles.json` (C10-1). Prontos: NES, Super Nintendo, Game Boy, Game Boy Color,
   Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn,
   Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
+- **Forwarders:** os cinco `.nsp` (RH-Emu, RH Launcher, GeForce NOW, Xbox Cloud Gaming, Moonlight) em `rhpack/instalar/`
+  nos dois zips (C11-4).
 - **Tudo no GitHub** (`tudo-no-github.md`), arquivos de terceiros fixados em `rhpack/terceiros.lock`, `meus-arquivos`
   versionada. Nada foi testado num console ainda.
 
