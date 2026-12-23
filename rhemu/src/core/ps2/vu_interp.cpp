@@ -187,8 +187,8 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         case L::Fmor: wi(f.it, t_.mac.visto(t) | vi(f.is)); break;
         case L::B: saltar(rel()); break;
         case L::Bal: wi(f.it, (pc + 16) >> 3), saltar(rel()); break;
-        case L::Jr: saltar(vb(f.is) << 3); break;
-        case L::Jalr: { const uint32_t a = vb(f.is) << 3; wi(f.it, (pc + 16) >> 3), saltar(a); break; }
+        case L::Jr: saltar(vi(f.is) << 3); break;   // sem o atraso dos desvios condicionais
+        case L::Jalr: { const uint32_t a = vi(f.is) << 3; wi(f.it, (pc + 16) >> 3), saltar(a); break; }
         case L::Ibeq: saltar(vb(f.is) == vb(f.it) ? rel() : pc + 16); break;
         case L::Ibne: saltar(vb(f.is) != vb(f.it) ? rel() : pc + 16); break;
         case L::Ibltz: saltar(sb(f.is) < 0 ? rel() : pc + 16); break;

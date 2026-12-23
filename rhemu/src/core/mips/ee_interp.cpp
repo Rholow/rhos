@@ -222,7 +222,7 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
                 case 0x26: w(rd, s ^ t); break;
                 case 0x27: w(rd, ~(s | t)); break;
                 case 0x28: w(rd, r[SA]); break;
-                case 0x29: r[SA] = s32; break;
+                case 0x29: r[SA] = s32 & 15; break;
                 case 0x2A: w(rd, (int64_t)s < (int64_t)t); break;
                 case 0x2B: w(rd, s < t); break;
                 case 0x2C: case 0x2D: w(rd, s + t); break;
@@ -275,7 +275,7 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         case 0x10:
             if (rs == 0) w32(rt, c.ajudas[AjMfc0](&c, rd | (i & 0x3F) << 8, 0));
             else if (rs == 4) c.ajudas[AjMtc0](&c, rd | (i & 0x3F) << 8, t32);
-            else if (rs == 8) desvio(!(rt & 1), rel, rt & 2);  // CPCOND0: o HLE não usa; sempre falso
+            else if (rs == 8) desvio((bus.ler(0x1000E0F0, 32) & 1) == (rt & 1), rel, rt & 2);  // CPCOND0: o DMAC acabou o que se espera
             else if (rs == 16 && fn == 0x18) prox = c.ajudas[AjEret](&c, 0, 0);
             else if (rs == 16 && fn == 0x38) c.ajudas[AjMtc0](&c, C0Status, r[C0 + C0Status] | kStEIE);
             else if (rs == 16 && fn == 0x39) c.ajudas[AjMtc0](&c, C0Status, r[C0 + C0Status] & ~kStEIE);

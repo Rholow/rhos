@@ -259,11 +259,11 @@ bool zero(F a) { return !(a.v & 0x7F800000u); }
 F operator/(F a, F b) { return zero(b) ? F{((a.v ^ b.v) & 0x80000000u) | 0x7F7FFFFFu} : conta(Op::FDiv, a, b); }
 F raiz(F a) { return F{jit::prender(jit::fp_conta(Op::FRaiz, jit::prender(a.v & 0x7FFFFFFFu)))}; }
 F atan_de(F num, F den) {
-    static const float c[8] = {0.999999344348907f, -0.333298563957214f, 0.199465364217758f, -0.130853369832039f, 0.096420042216778f, -0.055909886956215f, 0.021861229091883f, -0.004054057877511f};
+    static const float c[8] = {0.999999344348907f, -0.333298563957214f, 0.199465364217758f, -0.139085337519646f, 0.096420042216778f, -0.055909886956215f, 0.021861229091883f, -0.004054057877511f};
     const F t = num / den, t2 = t * t;
     F p = t, s = F::de(c[0]) * t;
     for (int k = 1; k < 8; k++) p = p * t2, s = s + F::de(c[k]) * p;
-    return s + F::de(0.785398185253143f);
+    return s + F{0x3F490FDAu};
 }
 }  // namespace
 uint32_t efu(L op, const uint32_t* fs, uint32_t fsf) {

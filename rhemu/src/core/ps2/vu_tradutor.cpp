@@ -228,7 +228,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
             case L::Bal: g.wi(f.it, m.k((pc + 16) >> 3)); [[fallthrough]];
             case L::B: ir(Fixo); break;
             case L::Jr: case L::Jalr: {
-                const uint32_t a = m.shlk(vb(f.is), 3);
+                const uint32_t a = m.shlk(g.vi(f.is), 3);
                 if (f.op == L::Jalr) g.wi(f.it, m.k((pc + 16) >> 3));
                 if (desvio == Sem) alvo_v = a, ir(Calc);
                 break;

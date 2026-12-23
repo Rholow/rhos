@@ -1,0 +1,226 @@
+// RH-Emu — PlayStation 2 (S6): o console inteiro. O EE, as duas VUs e o IOP rodam no tradutor universal; o kernel do EE
+// e o sistema do IOP são em HLE, sem precisar da BIOS (a do dono, se houver, só empresta os módulos "rom0:").
+//
+// Tempo: tudo é contado em ciclos do EE (294,912 MHz). O EE anda até o próximo evento e o IOP alcança. Um DMA é feito de
+// uma vez no fim do bloco que o ligou e fica "ocupado" pelo tempo que levaria.
+#pragma once
+#include <array>
+#include <deque>
+
+#include "../leitor/disco.hpp"
+#include "../mips/ee.hpp"
+#include "gs.hpp"
+#include "iop.hpp"
+#include "spu2.hpp"
+#include "vu.hpp"
+
+namespace rhemu::ps2 {
+
+constexpr uint32_t kRam = 0x2000000;
+constexpr uint64_t kEeHz = 294912000;
+
+struct Arquivos {   // host0/cdrom0/mc0/rom0, comum ao EE e ao IOP
+    std::string pasta_host, pasta_mc;
+    leitor::Disco* disco = nullptr;
+    std::vector<uint8_t> bios;
+    std::function<void(const std::string&)> texto;
+    int abrir(const std::string& nome, int modo);
+    int fechar(int fd);
+    int ler(int fd, uint8_t* p, uint32_t n);
+    int escrever(int fd, const uint8_t* p, uint32_t n);
+    int andar(int fd, int desloc, int de);
+    int tamanho(int fd);
+    void fechar_todos() { abertos_.clear(); }
+    ~Arquivos() { fechar_todos(); }
+
+private:
+    struct Aberto { std::vector<uint8_t> d; uint32_t lba = 0, tam = 0, pos = 0; bool do_disco = false, sujo = false; std::string caminho; };
+    bool do_rom0(const std::string& nome, std::vector<uint8_t>& d) const;
+    std::map<int, Aberto> abertos_;
+    int prox_ = 3;
+};
+
+class Ps2 {
+public:
+    Ps2();
+    ~Ps2();
+    CpuTraduzida ee, vu0, vu1;
+    Iop iop;
+    Gs gs;
+    Spu2 spu;
+    Arquivos arq;
+    std::function<void(const std::string&)> texto;
+    uint32_t botoes[2] = {0xFFFF, 0xFFFF};          // como o controle manda: 0 = apertado
+    uint8_t eixos[2][4] = {{128, 128, 128, 128}, {128, 128, 128, 128}};
+
+    bool controle2 = false;
+
+    void configurar(const OpcoesCpu& op);
+    void reiniciar();
+    bool carregar_elf(const std::vector<uint8_t>& elf, const std::string& nome, const std::vector<std::string>& args, std::string& erro);
+    void quadro();                                   // até o começo do próximo apagamento vertical
+    void rodar(uint64_t ate);
+    uint64_t agora() const { return t_ + (uint64_t)(uint32_t)(ee.ctx.ciclos - base_) * 100 / ajuste.ciclos_ee; }
+    bool acabou() const { return acabou_; }
+    bool diferenca() const;
+    std::string relatorio() const;
+    double fps() const { return gs.modo() == 3 ? 50.0 : 59.94; }
+    const std::string& diario() const { return diario_; }
+    void falta(const std::string& s) { if (diario_.size() < 8000 && diario_.find(s) == std::string::npos) diario_ += s + "\n"; }
+    // Perfil por jogo (perfis.hpp).
+    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true; bool espera_vu1 = true; } ajuste;
+    uint8_t* ram() { return ram_; }
+
+private:
+    static Ps2* eu(void* p) { return static_cast<Ps2*>(p); }
+    // ---- memória
+    uint8_t* p(uint32_t a) { return (a & 0x70000000) == 0x70000000 ? spr_ + (a & 0x3FFF) : ram_ + (a & (kRam - 1)); }
+    uint32_t r32(uint32_t a) { uint32_t v; std::memcpy(&v, p(a & ~3u), 4); return v; }
+    void w32(uint32_t a, uint32_t v) { std::memcpy(p(a & ~3u), &v, 4); mudou(a, 4); }
+    void mudou(uint32_t a, uint32_t n);
+    std::string str(uint32_t a) { std::string s; while (*p(a) && s.size() < 1024) s += (char)*p(a++); return s; }
+    uint32_t ler_reg(uint32_t e, uint32_t l);
+    void esc_reg(uint32_t e, uint32_t v, uint32_t l);
+    uint32_t* R() { return ee.ctx.regs; }
+    void parar() { if (ee.exec) ee.exec->sair(); }
+
+    // ---- kernel do EE (kernel.cpp)
+    enum { Roda = 1, Pronta = 2, Espera = 4, Suspensa = 8, Parada = 16 };
+    struct Th {
+        int id;
+        uint32_t entrada = 0, pilha = 0, tam = 0, gp = 0, attr = 0, option = 0;
+        int prio_ini = 0, prio = 0, estado = Parada, esp = 0, esp_id = 0, acordadas = 0;
+        uint64_t ordem = 0;
+        uint32_t regs[ee::ATRASO] = {}, pc = 0;
+    };
+    struct Sema { int conta, max, ini; uint32_t attr, option; };
+    struct Trat { int id; uint32_t f, arg; bool dois; };
+    struct Alarme { int id; uint64_t t; uint32_t f, arg, tempo; };
+    Th* th(uint32_t id) { auto i = ths_.find((int)id); return i == ths_.end() ? nullptr : &i->second; }
+    void syscall();
+    uint32_t chamar(uint32_t f, uint32_t a0 = 0, uint32_t a1 = 0, uint32_t a2 = 0);
+    void guardar();
+    void escolher();
+    void pronta(Th& t) { t.estado = Pronta, t.ordem = ordem_++; }
+    void acordar(Th& t, uint32_t ret);
+    void comecar(Th& t, uint32_t arg);
+    void zerar(Th& t) { t.estado = Parada, t.esp = t.esp_id = 0, t.acordadas = 0, t.prio = t.prio_ini; }
+    void ret(uint32_t v) { R()[8] = v, R()[9] = (uint32_t)((int32_t)v >> 31); }
+    void intc(int causa) { i_stat_ |= 1u << causa; }
+    void atender_irq();
+    bool irq_aberta();
+    int por_tratador(std::vector<Trat>& l, uint32_t f, int antes, uint32_t arg, bool dois);
+    bool executar(const std::string& nome, const std::vector<std::string>& args);
+    void sif_dma(uint32_t lista, uint32_t n);
+    void entregar_comandos();
+    void servidores();
+    void servidores_disco();
+
+    // ---- DMA, VIF e relógios (dma.cpp)
+    struct Canal { uint32_t chcr = 0, madr = 0, qwc = 0, tadr = 0, asr[2] = {}, sadr = 0; uint64_t fim = 0; bool ativo = false, pendente = false, tag_fim = false; uint32_t gasto = 0; };
+    struct Vif {
+        int n = 0;
+        uint32_t stat = 0, err = 0, mark = 0, cycle = 0x0404, mode = 0, num = 0, mask = 0, code = 0, itops = 0, base = 0, ofst = 0, tops = 0, itop = 0, top = 0;
+        uint32_t row[4] = {}, col[4] = {};
+        uint32_t cmd = 0, faltam = 0;        // comando de agora e quantas palavras faltam dele
+        uint32_t pos = 0;
+        std::vector<uint32_t> dados;         // do UNPACK, MPG ou DIRECT ainda incompleto
+        std::vector<uint32_t> fifo;          // parado: o que ficou para depois
+        bool parado = false, parar_depois = false;
+    } vif_[2];
+    void rodar_canal(int k);
+    bool buscar_tag(int k);
+    void continuar_vif(int n);
+    void escrever_micro(int n, uint32_t a, const void* d, uint32_t b);
+    void kick(uint32_t qw);
+    void correr(uint64_t n);
+    void gif3(uint32_t v);
+    uint32_t ler_canal(int k, uint32_t r);
+    void esc_canal(int k, uint32_t r, uint32_t v);
+    void vblank(bool inicio);
+    void comecar_programa(uint32_t entrada, uint32_t gp, const std::vector<std::string>& args);
+    void reiniciar_iop(const std::string& args);
+    uint32_t mover(int k, uint32_t& madr, uint32_t qwc);
+    void fim_canal(int k);
+    void ligar_dma();
+    void vif(int n, const uint32_t* w, uint32_t palavras);
+    void vif_dados(Vif& v);
+    void vif_codigo(Vif& v, uint32_t c);
+    void desempacotar(Vif& v);
+    void rodar_vu(int n, uint32_t pc, bool continua);
+    void vu0_macro(uint32_t inst, uint32_t valor);
+    void iniciar_vu0(uint32_t pc);
+    void preparar_vu(int n);
+    uint64_t passo_relogio(int k) const;
+    uint32_t contagem(int k);
+    uint64_t proximo_relogio(int k) const;
+    void vencer_relogio(int k);
+    uint64_t proximo(uint64_t ate) const;
+    void vencer();
+
+    alignas(16) uint8_t ram_[kRam + 16];
+    alignas(16) uint8_t spr_[0x4000 + 16];
+    alignas(16) uint8_t micro_[2][0x4000 + 16], dados_[2][0x4000 + 16];
+    ee::Tradutor trad_;
+    ee::Interpretador ref_;
+    ee::Ganchos ganchos_;
+    vu::Tradutor trad_vu_[2] = {vu::Tradutor(0xFF0, 0xFF8, "VU0"), vu::Tradutor()};
+    vu::Interpretador ref_vu_[2] = {vu::Interpretador(0xFF0, 0xFF8), vu::Interpretador()};
+    vu::GanchosVu ganchos_vu_;
+    int vu_agora_ = 0;
+    bool vu_fim_ = false, micro_mudou_[2] = {true, true};
+    uint32_t leitores_[2] = {};
+    uint64_t gasto_vu_ = 0;
+
+    uint64_t t_ = 0, proximo_vbl_ = 0, fim_vbl_ = 0;
+    uint32_t base_ = 0, campo_ = 0;
+    bool quadro_novo_ = false, acabou_ = false;
+    bool sys_ = false, sys_ret_ = false;
+    uint32_t sys_cod_ = 0;
+    struct ChamadaVu { uint32_t inst, valor; };
+    std::vector<ChamadaVu> vu_pedidos_;
+    std::vector<std::pair<int, std::array<uint32_t, 4>>> fifo_ee_;   // escritas nos FIFOs do VIF e do GIF, atendidas entre fatias
+    uint64_t iop_volta_ = 0, iop_desde_ = 0;
+    std::string args_iop_;
+    std::vector<std::string> args_ee_;
+    int saida_ = 0, sif_espera_ = 0;
+    uint32_t vif_volta_ = 0;
+    void atualizar_controles();
+    int em_irq_ = 0;
+    std::map<int, Th> ths_;
+    Th* atual_ = nullptr;
+    int ids_ = 1, sids_ = 1, hids_ = 1, aids_ = 1;
+    uint64_t ordem_ = 1ull << 62, frente_ = 1ull << 62;
+    bool sem_troca_ = false, se_suspendeu_ = false;
+    std::map<int, Sema> semas_;
+    std::vector<Trat> trat_intc_[16], trat_dma_[16];
+    std::vector<Alarme> alarmes_;
+    std::map<uint32_t, uint32_t> sys_jogo_;
+    uint32_t i_stat_ = 0, i_mask_ = 0, d_ctrl_ = 0, d_stat_ = 0, d_pcr_ = 0, d_sqwc_ = 0, d_rbsr_ = 0, d_rbor_ = 0, d_stadr_ = 0, d_enable_ = 0x1201;
+    Canal can_[10];
+    struct Relogio { uint32_t modo = 0, comp = 0xFFFF, hold = 0, base = 0; uint64_t desde = 0; bool passou = false; } rel_[4];
+    uint32_t sif_reg_[8] = {}, sif_soft_[32] = {};
+    std::deque<std::array<uint32_t, 28>> comandos_;
+    uint32_t gif_ctrl_ = 0, gif_mode_ = 0, m3p_ = 0, fifo_[4] = {};
+    uint32_t fim_heap_ = 0, osd_[2] = {};
+    uint32_t vsync_flag_[2] = {};
+    std::map<uint32_t, uint32_t> outros_;   // registradores sem efeito aqui: o que foi escrito volta
+    std::string diario_, nome_elf_;
+    uint32_t area_pad_[2] = {}, quadro_pad_ = 0, estado_pad_ = 0;   // área: bit 31 = formato velho
+    struct Pad { int quadros = 0; bool analogico = false, pressao = false; } pad_[2];
+    std::string mc_pasta_;
+    std::vector<std::array<uint8_t, 64>> mc_lista_;
+    bool mc_visto_ = false;
+    int mod_hle_ = 100;
+    // disco
+    struct Adiado { uint64_t t; uint32_t motivo; Rpc r; };   // motivo 0 = resposta ao EE; outro = aviso ao módulo do IOP
+    std::vector<Adiado> adiados_;
+    uint64_t cd_livre_ = 0, st_livre_ = 0;
+    uint32_t cd_pos_ = 0, cd_erro_ = 0, cd_volta_ = 0, st_pos_ = 0, st_tam_ = 0;
+    bool st_anda_ = false;
+    bool ler_setores(uint32_t lba, uint32_t n, uint8_t* m, uint32_t cabe);
+    uint32_t achar_no_disco(const std::string& nome, uint8_t* saida);
+    uint32_t fluxo(uint32_t lba, uint32_t n, uint32_t cmd, uint8_t* m, uint32_t cabe);
+    void vencer_disco();
+};
+}  // namespace rhemu::ps2

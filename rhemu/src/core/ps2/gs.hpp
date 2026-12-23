@@ -1,0 +1,132 @@
+// RH-Emu — Graphics Synthesizer do PS2 (S6, D-104): GIF, registradores, transferências e a montagem das primitivas.
+// O desenho em si é de um Desenhista: o de software (gs_software.cpp, a referência exata) ou o da placa de vídeo
+// (gs_gpu.cpp + gs.comp, um sombreador só). Os dois fazem as mesmas contas inteiras sobre a mesma memória de 4 MB.
+#pragma once
+#include <cstdint>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace rhemu::ps2 {
+
+constexpr uint32_t kVram = 4u << 20;
+
+// O estado que uma primitiva usa, já em palavras: é o mesmo bloco que vai para o sombreador.
+struct EstadoGs {
+    uint32_t fbp, fbw, fpsm, fbmsk;             // base em blocos (256 bytes), largura em 64 pixels
+    uint32_t zbp, zpsm, zmsk, prim;             // prim: bits do PRIM (IIP 3, TME 4, FGE 5, ABE 6, AA1 7, FST 8)
+    uint32_t test_lo, alpha_lo, fix, pabe;      // TEST e ALPHA como no registrador; FIX
+    uint32_t fba, colclamp, dthe, fogcol;
+    uint32_t tex0_lo, tex0_hi, tex1_lo, tex1_k; // TEX0; TEX1 (bits baixos) e K
+    uint32_t clamp_lo, clamp_hi, texa_lo, texa_hi;
+    uint32_t mip[4];                            // MIPTBP1 e MIPTBP2
+    uint32_t dimx_lo, dimx_hi, paleta, livre;   // paleta: índice da tabela de cores já pronta
+    int32_t sx0, sx1, sy0, sy1;                 // SCISSOR
+    bool operator==(const EstadoGs& o) const { return !std::memcmp(this, &o, sizeof *this); }
+};
+struct VerticeGs {
+    int32_t x, y;           // 12.4, já sem o XYOFFSET
+    uint32_t z;
+    uint32_t rgba;
+    float s, t, q;
+    uint32_t uv;            // U 10.4 | V 10.4 << 16
+    uint32_t fog;
+};
+static_assert(sizeof(EstadoGs) == 144 && sizeof(VerticeGs) == 36);
+
+enum FormatoGs : uint32_t {
+    PSMCT32 = 0, PSMCT24 = 1, PSMCT16 = 2, PSMCT16S = 10, PSMT8 = 19, PSMT4 = 20, PSMT8H = 27, PSMT4HL = 36, PSMT4HH = 44,
+    PSMZ32 = 48, PSMZ24 = 49, PSMZ16 = 50, PSMZ16S = 58,
+};
+// Endereço de um pixel em meios bytes. `bp` em blocos de 256 bytes, `bw` em 64 pixels.
+uint32_t endereco_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y);
+uint32_t bits_gs(uint32_t psm);
+inline uint32_t abrir16_gs(uint32_t v) { return (v & 0x1F) << 3 | (v & 0x3E0) << 6 | (v & 0x7C00) << 9 | (v & 0x8000) << 16; }
+
+// Primitiva pronta para desenhar, a mesma para os dois desenhistas: cada um só passa pelos pixels dela.
+struct PrimGs {
+    int32_t tipo = 0, estado = 0;               // 0 ponto, 1 linha, 3 triângulo, 6 retângulo
+    int32_t x0 = 0, y0 = 0, x1 = -1, y1 = -1;   // com as pontas, já dentro da tesoura
+    int32_t a[3] = {}, b[3] = {}, c[3] = {};    // dentro: a*x + b*y + c >= 0. Linha: a[0] = eixo
+    float r[3] = {}, g[3] = {}, bl[3] = {}, al[3] = {}, fog[3] = {}, s[3] = {}, t[3] = {}, q[3] = {};  // valor no canto, d/dx, d/dy
+    uint32_t z = 0;
+    float dz[3] = {};
+    float ini = 0, inc = 0;                     // linha
+    int32_t sobra[1] = {};
+};
+static_assert(sizeof(PrimGs) % 4 == 0);
+bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p);
+
+class Desenhista {
+public:
+    virtual ~Desenhista() = default;
+    virtual const char* nome() const = 0;
+    virtual void primitiva(const EstadoGs& e, const VerticeGs* v, int tipo) = 0;
+    virtual uint32_t paleta(const uint32_t* cores) = 0;                            // guarda 256 cores e devolve o índice
+    // A memória do GS para o processador, com o que já foi desenhado naquele pedaço (em bytes; pode passar do fim e voltar).
+    virtual uint8_t* para_cpu(bool vai_escrever, uint32_t ini, uint32_t n) = 0;
+    virtual void fim_do_quadro() {}
+    uint64_t pixels = 0;
+};
+std::unique_ptr<Desenhista> desenhista_software();
+std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva
+
+struct TelaGs { uint32_t largura = 640, altura = 448; std::vector<uint32_t> pixels; bool ligada = false; };
+
+class Gs {
+public:
+    Gs();
+    std::function<void()> interrupcao;                      // INTC 0
+    void trocar_desenhista(std::unique_ptr<Desenhista> d);  // leva a memória junto
+    void reiniciar();
+    uint32_t gif(int caminho, const uint8_t* d, uint32_t qwc, bool um_pacote = false);  // quantos blocos de 16 bytes usou
+    bool no_meio(int caminho) const { return via_[caminho].laco > 0 || !via_[caminho].fim; }
+    void soltar(int caminho) { via_[caminho] = {}; }
+    uint32_t ler_priv(uint32_t a);
+    void esc_priv(uint32_t a, uint32_t v);
+    void crt(uint32_t entrelaca, uint32_t modo, uint32_t quadro) { entrelaca_ = entrelaca, modo_ = modo, por_quadro_ = quadro; }
+    uint32_t modo() const { return modo_; }
+    void vsync(bool campo);                                 // começo do apagamento vertical
+    void descarregar(uint8_t* d, uint32_t qwc);             // memória do GS -> EE (VIF1 ao contrário)
+    void tela(TelaGs& t);
+    uint8_t* vram(bool escrever = false) { return des_->para_cpu(escrever, 0, kVram); }
+    Desenhista& desenhista() { return *des_; }
+    void estado(const std::function<void(void*, size_t)>& f);
+    uint64_t primitivas = 0;
+
+private:
+    struct Via { uint32_t laco = 0, regs = 0, n = 0, i = 0, modo = 0; uint64_t desc = 0; bool fim = true; uint32_t dado[4] = {}, tem = 0; };
+    void reg(uint32_t r, uint64_t v);
+    void empacotado(uint32_t r, const uint32_t* w);
+    void vertice(uint32_t x, uint32_t y, uint32_t z, uint32_t fog, bool desenha);
+    void montar();
+    void carregar_paleta(uint64_t tex0);
+    void imagem(const uint8_t* d, uint32_t bytes);
+    void copiar();
+    const EstadoGs& estado_atual();
+
+    std::unique_ptr<Desenhista> des_;
+    Via via_[4];
+    uint64_t r_[0x80] = {};
+    uint64_t priv_[32] = {};
+    uint64_t siglblid_ = 0;
+    uint32_t csr_ = 0, imr_ = 0xFF00;
+    uint32_t modo_ = 2, entrelaca_ = 1, por_quadro_ = 0;
+    uint32_t rgbaq_ = 0;
+    float s_ = 0, t_ = 0, q_ = 1;
+    VerticeGs fila_[3] = {};
+    int nv_ = 0;
+    EstadoGs est_{};
+    bool sujo_ = true;
+    uint32_t cbp_[2] = {~0u, ~0u}, paleta_idx_ = 0;
+    uint16_t clut_[512] = {};
+    uint32_t cores_[256] = {};
+    bool paleta_suja_ = true;
+    // transferência
+    uint32_t tx_ = 0, ty_ = 0, resto_bits_ = 0, resto_ = 0;
+    int trans_ = 3;
+};
+}  // namespace rhemu::ps2

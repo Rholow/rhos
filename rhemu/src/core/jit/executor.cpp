@@ -241,7 +241,8 @@ ConfigGerador Executor::config_gerador() const {
     cfg.desloc_pc = t_.desloc_pc();
     cfg.grande_endian = ctx_.grande_endian != 0;
     cfg.fp = t_.usa_fp();
-    if (mapa_.ram) cfg.fora_da_ram = mapa_.fora_da_ram, cfg.mascara_ram = mapa_.mascara_ram;
+    // A máscara vira uma instrução só: se os bits não forem contíguos, fica a tabela de páginas.
+    if (uint32_t c; mapa_.ram && imediato_logico32(mapa_.fora_da_ram, c)) cfg.fora_da_ram = mapa_.fora_da_ram, cfg.mascara_ram = mapa_.mascara_ram;
     return cfg;
 }
 

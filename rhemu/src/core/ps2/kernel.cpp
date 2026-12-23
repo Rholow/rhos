@@ -1,0 +1,433 @@
+// RH-Emu — kernel do EE em HLE (S6): threads, semáforos, tratadores de interrupção, alarmes e o SIF visto do EE. Números
+// e estruturas: cabeçalhos do ps2sdk; o comportamento vem dos resultados do console de verdade no ps2autotests.
+#include <algorithm>
+
+#include "ps2.hpp"
+
+namespace rhemu::ps2 {
+namespace {
+constexpr uint32_t kFimThread = 0x1008, kFimTrat = 0x1010, kPilhaKernel = 0x7F000;
+constexpr uint32_t kErro = ~0u;
+}
+
+// ---------------------------------------------------------------- threads
+void Ps2::guardar() { std::memcpy(atual_->regs, R(), sizeof atual_->regs), atual_->pc = ee.ctx.pc; }
+void Ps2::acordar(Th& t, uint32_t r) {
+    t.esp = t.esp_id = 0;
+    t.regs[8] = r, t.regs[9] = (uint32_t)((int32_t)r >> 31);
+    if (t.estado & Suspensa) t.estado = Suspensa;
+    else pronta(t);
+}
+void Ps2::comecar(Th& t, uint32_t arg) {
+    zerar(t);
+    std::memset(t.regs, 0, sizeof t.regs);
+    t.pc = t.entrada;
+    t.regs[4 * 4] = arg, t.regs[4 * 28] = t.gp, t.regs[4 * 31] = kFimThread;
+    t.regs[4 * 29] = t.regs[4 * 30] = t.pilha + t.tam - 0x2A0;
+    t.regs[ee::FCR31] = 0x01000001;
+    pronta(t);
+}
+void Ps2::escolher() {
+    if (em_irq_) return;
+    if (atual_ && atual_->estado == Roda && sem_troca_) return;
+    Th* m = nullptr;
+    for (auto& [k, t] : ths_)
+        if (t.estado == Pronta && (!m || t.prio < m->prio || (t.prio == m->prio && t.ordem < m->ordem))) m = &t;
+    if (atual_ && atual_->estado == Roda) {
+        if (!m || m->prio >= atual_->prio) return;
+        guardar();
+        atual_->estado = Pronta, atual_->ordem = --frente_;
+    } else if (atual_) {
+        guardar();
+    }
+    atual_ = m, se_suspendeu_ = false;
+    if (!m) return;
+    m->estado = Roda;
+    // O COP0 é um só para todas.
+    std::memcpy(R(), m->regs, 4 * ee::C0);
+    std::memcpy(R() + ee::FPR, m->regs + ee::FPR, 4 * (ee::ATRASO - ee::FPR));
+    ee.ctx.pc = m->pc;
+}
+void Ps2::comecar_programa(uint32_t entrada, uint32_t gp, const std::vector<std::string>& args) {
+    ths_.clear(), semas_.clear(), alarmes_.clear();
+    for (auto& t : trat_intc_) t.clear();
+    for (auto& t : trat_dma_) t.clear();
+    ids_ = 1, atual_ = nullptr, i_mask_ = 0, d_stat_ &= 0xFFFF;
+    Th& t = ths_[ids_] = Th{ids_};
+    ids_++;
+    t.entrada = entrada, t.gp = gp, t.pilha = kRam - 0x20000, t.tam = 0x20000, t.prio_ini = 1;
+    comecar(t, 0);
+    // Os argumentos ficam guardados para o SetupThread, que os entrega ao crt0.
+    args_ee_ = args;
+    escolher();
+}
+bool Ps2::irq_aberta() {
+    if (em_irq_) return false;
+    if (!atual_) return true;
+    const uint32_t s = R()[ee::C0 + ee::C0Status];
+    return (s & (ee::kStIE | ee::kStEIE)) == (ee::kStIE | ee::kStEIE) && !(s & (ee::kStEXL | ee::kStERL)) && !R()[ee::ATRASO];
+}
+uint32_t Ps2::chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2) {
+    static thread_local uint32_t guarda[8][ee::ATRASO + 1];
+    if (em_irq_ >= 8) return 0;
+    uint32_t* g = guarda[em_irq_];
+    std::memcpy(g, R(), 4 * ee::ATRASO);
+    const uint32_t pc = ee.ctx.pc, gp = atual_ ? atual_->gp : ths_.empty() ? 0 : ths_.begin()->second.gp;
+    const bool visto = sys_ret_;
+    sys_ret_ = false;
+    R()[4 * 4] = a0, R()[4 * 4 + 1] = (uint32_t)((int32_t)a0 >> 31), R()[4 * 5] = a1, R()[4 * 5 + 1] = 0, R()[4 * 6] = a2, R()[4 * 6 + 1] = 0;
+    R()[4 * 28] = gp, R()[4 * 29] = kPilhaKernel - 0x2000 * (uint32_t)em_irq_, R()[4 * 29 + 1] = 0, R()[4 * 31] = kFimTrat, R()[4 * 31 + 1] = 0;
+    ee.ctx.pc = f;
+    em_irq_++;
+    for (int n = 0; !sys_ret_ && n < 100000 && !acabou_ && !diferenca(); n++) correr(1000);
+    if (!sys_ret_ && !acabou_ && !diferenca()) falta("EE: tratador sem fim"), acabou_ = true;
+    em_irq_--;
+    const uint32_t v = R()[8];
+    const uint32_t conta = R()[ee::C0 + ee::C0Count];
+    std::memcpy(R(), g, 4 * ee::ATRASO);
+    R()[ee::C0 + ee::C0Count] = conta;
+    ee.ctx.pc = pc, sys_ret_ = visto;
+    return v;
+}
+void Ps2::atender_irq() {
+    for (int volta = 0; volta < 16 && irq_aberta() && !acabou_; volta++) {
+        const uint32_t i = i_stat_ & i_mask_, d = d_stat_ & d_stat_ >> 16 & 0x3FF;
+        if (!i && !d) return;
+        std::vector<Trat> l;
+        uint32_t causa;
+        if (i) {
+            causa = (uint32_t)__builtin_ctz(i);
+            i_stat_ &= ~(1u << causa);
+            l = trat_intc_[causa];
+        } else {
+            causa = (uint32_t)__builtin_ctz(d);
+            d_stat_ &= ~(1u << causa);
+            l = trat_dma_[causa];
+        }
+        for (const Trat& t : l) if ((int32_t)chamar(t.f, causa, t.arg, 0) < 0) break;   // negativo: os próximos não rodam
+    }
+}
+int Ps2::por_tratador(std::vector<Trat>& l, uint32_t f, int antes, uint32_t arg, bool dois) {
+    const Trat t{hids_++, f, arg, dois};
+    auto i = l.end();
+    if (antes == 0) i = l.begin();
+    else if (antes > 0) {
+        i = std::find_if(l.begin(), l.end(), [&](const Trat& x) { return x.id == antes; });
+        if (i == l.end()) return -1;
+    }
+    l.insert(i, t);
+    return t.id;
+}
+
+// ---------------------------------------------------------------- SIF
+void Ps2::sif_dma(uint32_t lista, uint32_t n) {
+    for (uint32_t k = 0; k < n && k < 64; k++) {
+        const uint32_t e = lista + 16 * k, de = r32(e), para = r32(e + 4) & (kIopRam - 1), attr = r32(e + 12);
+        uint32_t tam = (r32(e + 8) + 15) & ~15u;
+        if (!tam) continue;
+        if ((attr & 4) && para == (sif_reg_[1] & (kIopRam - 1))) {
+            uint8_t c[128] = {};
+            for (uint32_t o = 0; o < 112; o++) c[o] = *p(de + o);
+            iop.comando_do_ee(c);
+            continue;
+        }
+        const bool spr = (de & 0x70000000) == 0x70000000;
+        tam = std::min({tam, kIopRam - para, spr ? 0x4000 - (de & 0x3FFF) : kRam - (de & (kRam - 1))});
+        std::memcpy(iop.ram() + para, p(de), tam);
+        iop.escrita_externa(para, tam);
+    }
+}
+void Ps2::entregar_comandos() {
+    // Um pacote de cada vez: o próximo só vai quando o EE já leu o anterior (o tamanho volta a zero).
+    if (comandos_.empty() || !iop.ee_comandos || (d_stat_ >> 5 & 1) || em_irq_ || !irq_aberta()) return;
+    const uint32_t b = iop.ee_comandos & 0x1FFFFFFF;
+    if (r32(b) & 0xFF) { if (++sif_espera_ < 4000) return; }
+    sif_espera_ = 0;
+    std::memcpy(p(b), comandos_.front().data(), 112);
+    mudou(b, 112);
+    comandos_.pop_front();
+    d_stat_ |= 1u << 5;
+}
+
+// ---------------------------------------------------------------- chamadas do sistema
+void Ps2::syscall() {
+    sys_ = false;
+    if (sys_cod_ == 2) { sys_ret_ = true; return; }
+    int32_t n = (int32_t)R()[4 * 3];
+    if (sys_cod_ == 1) n = 35;
+    const bool i_ = n < 0;
+    if (i_) n = -n;
+    const auto A = [&](int k) { return R()[4 * (4 + k)]; };
+    ee.ctx.ciclos += 60;
+    if (n != 48 && n != 49 && n != 55) se_suspendeu_ = false;
+    if (const auto j = sys_jogo_.find((uint32_t)n); j != sys_jogo_.end() && j->second) { ee.ctx.pc = j->second; return; }
+    switch (n) {
+        case 2: gs.crt(A(0), A(1) & 255, A(2)); break;
+        case 4: case 5: acabou_ = true, saida_ = (int)A(0), parar(); break;
+        case 6: case 7: {   // LoadExecPS2, ExecPS2
+            std::vector<std::string> a;
+            const uint32_t nome = A(0), gp = A(1), argc = n == 6 ? A(1) : A(2), argv = n == 6 ? A(2) : A(3);
+            for (uint32_t k = 0; k < std::min(argc, 16u); k++) a.push_back(str(r32(argv + 4 * k)));
+            if (n == 7) { comecar_programa(nome, gp, a); return; }
+            const std::string s = str(nome);
+            if (!executar(s, a)) acabou_ = true;
+            return;
+        }
+        case 16: case 18: {
+            const uint32_t c = A(0) & 15;
+            auto& l = n == 16 ? trat_intc_[c] : trat_dma_[c];
+            ret((uint32_t)por_tratador(l, A(1), (int)A(2), A(3), true));
+            break;
+        }
+        case 17: case 19: {
+            auto& l = n == 17 ? trat_intc_[A(0) & 15] : trat_dma_[A(0) & 15];
+            const auto j = std::find_if(l.begin(), l.end(), [&](const Trat& t) { return t.id == (int)A(1); });
+            if (j == l.end()) { ret(kErro); break; }
+            l.erase(j);
+            ret((uint32_t)l.size());
+            break;
+        }
+        case 20: case 26: { const uint32_t b = 1u << (A(0) & 15); ret(!(i_mask_ & b)), i_mask_ |= b; break; }
+        case 21: case 27: { const uint32_t b = 1u << (A(0) & 15); ret(!!(i_mask_ & b)), i_mask_ &= ~b; break; }
+        case 22: case 28: { const uint32_t b = 0x10000u << (A(0) & 15); ret(!(d_stat_ & b)), d_stat_ |= b; break; }
+        case 23: case 29: { const uint32_t b = 0x10000u << (A(0) & 15); ret(!!(d_stat_ & b)), d_stat_ &= ~b; break; }
+        case 24: case 30: case 252: case 253:   // SetAlarm: em linhas da tela
+            alarmes_.push_back({aids_, agora() + (uint64_t)(A(0) & 0xFFFF) * 18743, A(1), A(2), A(0) & 0xFFFF});
+            ret((uint32_t)aids_++);
+            break;
+        case 25: case 31: case 254: case 255: {
+            const auto j = std::find_if(alarmes_.begin(), alarmes_.end(), [&](const Alarme& a) { return a.id == (int)A(0); });
+            if (j == alarmes_.end()) { ret(kErro); break; }
+            alarmes_.erase(j), ret(0);
+            break;
+        }
+        case 32: {
+            const uint32_t q = A(0);
+            const int id = ids_++;
+            Th& t = ths_[id] = Th{id};
+            t.entrada = r32(q + 4), t.pilha = r32(q + 8), t.tam = r32(q + 12), t.gp = r32(q + 16), t.prio_ini = t.prio = (int)r32(q + 20), t.attr = r32(q + 28), t.option = r32(q + 32);
+            if (t.prio_ini < 0 || t.prio_ini > 127) { ths_.erase(id), ret(kErro); break; }
+            ret((uint32_t)id);
+            break;
+        }
+        case 33: {
+            Th* t = th(A(0));
+            if (!t || t == atual_ || t->estado != Parada) { ret(kErro); break; }
+            const uint32_t id = A(0);
+            ths_.erase((int)id), ret(id);
+            break;
+        }
+        case 34: {
+            Th* t = th(A(0));
+            if (!t || t == atual_ || t->estado != Parada) { ret(kErro); break; }
+            const uint32_t id = A(0);
+            comecar(*t, A(1)), ret(id);
+            break;
+        }
+        case 35: case 36: {
+            if (!atual_) break;
+            Th& t = *atual_;
+            zerar(t);
+            atual_ = nullptr;
+            if (n == 36) ths_.erase(t.id);
+            break;
+        }
+        case 37: case 38: {
+            Th* t = th(A(0));
+            if (!t || t == atual_ || t->estado == Parada) { ret(kErro); break; }
+            const uint32_t id = A(0);
+            zerar(*t), ret(id);
+            break;
+        }
+        case 39: sem_troca_ = true, ret(0); break;
+        case 40: sem_troca_ = false, ret(0); break;
+        case 41: case 42: {
+            Th* t = A(0) ? th(A(0)) : atual_;
+            if (!t || A(1) > 127 || t->estado == Parada) { ret(kErro); break; }
+            const uint32_t velha = (uint32_t)t->prio;
+            t->prio = (int)A(1);
+            if (t->estado == Pronta) t->ordem = ordem_++;
+            ret(velha);
+            break;
+        }
+        case 43: case 44: {
+            const int q = (int)A(0);
+            ret((uint32_t)q);
+            if (atual_ && atual_->prio == q && atual_->estado == Roda && !em_irq_) {
+                guardar(), pronta(*atual_);
+                atual_ = nullptr;
+                break;
+            }
+            Th* m = nullptr;
+            for (auto& [k, t] : ths_) if (t.estado == Pronta && t.prio == q && (!m || t.ordem < m->ordem)) m = &t;
+            if (m) m->ordem = ordem_++;
+            break;
+        }
+        case 45: case 46: {
+            Th* t = th(A(0));
+            if (!t || !(t->estado & Espera)) { ret(kErro); break; }
+            ret(A(0)), acordar(*t, kErro);
+            break;
+        }
+        case 47: ret(atual_ ? (uint32_t)atual_->id : 0); break;
+        case 48: case 49: {
+            Th* t = A(0) ? th(A(0)) : atual_;
+            if (!t) { ret(kErro); break; }
+            const uint32_t q = A(1), st = t == atual_ && se_suspendeu_ ? (uint32_t)Suspensa : (uint32_t)t->estado;
+            if (q) {
+                const uint32_t v[12] = {st, t->entrada, t->pilha, t->tam, t->gp, (uint32_t)t->prio_ini, (uint32_t)t->prio, t->attr, t->option, (uint32_t)t->esp, (uint32_t)t->esp_id, (uint32_t)t->acordadas};
+                for (uint32_t k = 0; k < 12; k++) w32(q + 4 * k, v[k]);
+            }
+            ret(st);
+            break;
+        }
+        case 50:
+            if (!atual_) break;
+            ret((uint32_t)atual_->id);
+            if (atual_->acordadas > 0) atual_->acordadas--;
+            else atual_->estado = Espera, atual_->esp = 1, atual_->ordem = ordem_++;
+            break;
+        case 51: case 52: {
+            Th* t = th(A(0));
+            if (!t || t == atual_ || t->estado == Parada) { ret(kErro); break; }
+            ret(A(0));
+            if (t->esp == 1) acordar(*t, (uint32_t)t->id);
+            else t->acordadas++;
+            break;
+        }
+        case 53: case 54: {
+            Th* t = A(0) ? th(A(0)) : atual_;
+            if (!t) { ret(kErro); break; }
+            ret((uint32_t)t->acordadas), t->acordadas = 0;
+            break;
+        }
+        case 55: case 56: {
+            Th* t = th(A(0));
+            if (!t || t->estado == Parada || (t->estado & Suspensa)) { ret(kErro); break; }
+            ret(A(0));
+            if (t == atual_) { se_suspendeu_ = true; break; }   // continua rodando até a próxima troca
+            t->estado = t->estado == Espera ? Espera | Suspensa : Suspensa;
+            break;
+        }
+        case 57: case 58: {
+            Th* t = th(A(0));
+            if (!t || t == atual_ || !(t->estado & Suspensa)) { ret(kErro); break; }
+            ret(A(0));
+            if (t->estado == Suspensa) pronta(*t);
+            else t->estado = Espera;
+            break;
+        }
+        case 60: {   // SetupThread(gp, pilha, tamanho, argumentos, raiz)
+            if (!atual_) break;
+            Th& t = *atual_;
+            t.gp = A(0), t.tam = A(2);
+            t.pilha = A(1) == ~0u ? kRam - t.tam : A(1);
+            const uint32_t a = A(3);
+            if (a) {
+                uint32_t txt = a + 4 + 16 * 4;
+                w32(a, (uint32_t)std::min<size_t>(args_ee_.size(), 16));
+                for (size_t k = 0; k < args_ee_.size() && k < 16; k++) {
+                    w32(a + 4 + 4 * (uint32_t)k, txt);
+                    for (const char c : args_ee_[k]) *p(txt++) = (uint8_t)c;
+                    *p(txt++) = 0;
+                }
+                mudou(a, 512);
+            }
+            ret((t.pilha + t.tam - 0x2A0) & ~15u);
+            break;
+        }
+        case 61: fim_heap_ = A(1) == ~0u ? (atual_ ? atual_->pilha : kRam) : A(0) + A(1), ret(fim_heap_); break;
+        case 62: ret(fim_heap_); break;
+        case 64: {
+            const uint32_t q = A(0);
+            Sema s{(int)r32(q + 8), (int)r32(q + 4), (int)r32(q + 8), r32(q + 16), r32(q + 20)};
+            if (s.ini < 0) { ret(kErro); break; }
+            semas_[sids_] = s, ret((uint32_t)sids_++);
+            break;
+        }
+        case 65: case 73: {
+            const auto j = semas_.find((int)A(0));
+            if (j == semas_.end()) { ret(kErro); break; }
+            ret(A(0));
+            semas_.erase(j);
+            for (auto& [k, t] : ths_) if (t.esp == 2 && t.esp_id == (int)A(0)) acordar(t, kErro);
+            break;
+        }
+        case 66: case 67: {
+            const auto j = semas_.find((int)A(0));
+            if (j == semas_.end()) { ret(kErro); break; }
+            Th* m = nullptr;
+            for (auto& [k, t] : ths_) if (t.esp == 2 && t.esp_id == (int)A(0) && (!m || t.ordem < m->ordem)) m = &t;
+            ret(A(0));
+            if (m) acordar(*m, A(0));
+            else j->second.conta++;
+            break;
+        }
+        case 68: case 69: case 70: {
+            const auto j = semas_.find((int)A(0));
+            if (j == semas_.end()) { ret(kErro); break; }
+            if (j->second.conta > 0) j->second.conta--, ret(A(0));
+            else if (n != 68 || !atual_) ret(kErro);
+            else ret(A(0)), atual_->estado = Espera, atual_->esp = 2, atual_->esp_id = (int)A(0), atual_->ordem = ordem_++;
+            break;
+        }
+        case 71: case 72: {
+            const auto j = semas_.find((int)A(0));
+            if (j == semas_.end()) { ret(kErro); break; }
+            uint32_t esperam = 0;
+            for (auto& [k, t] : ths_) esperam += t.esp == 2 && t.esp_id == (int)A(0);
+            const uint32_t q = A(1), v[6] = {(uint32_t)j->second.conta, (uint32_t)j->second.max, (uint32_t)j->second.ini, esperam, j->second.attr, j->second.option};
+            for (uint32_t k = 0; k < 6; k++) w32(q + 4 * k, v[k]);
+            ret(A(0));
+            break;
+        }
+        case 74: osd_[0] = r32(A(0)); break;
+        case 75: w32(A(0), osd_[0]); break;
+        case 110: case 111: for (uint32_t k = 0; n == 111 && k < A(1) && k < 64; k++) *p(A(0) + k) = 0; mudou(A(0), 64); break;
+        case 76: for (int k = 0; k < 3; k++) if (A(k)) w32(A(k), 0); break;
+        case 77: ret(0); break;
+        case 78: case 79: break;
+        case 85: case 86: case 87: case 88: case 89: case 130: ret(0); break;   // TLB: o mapa é fixo
+        case 90: for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k); mudou(A(0), A(2)); break;
+        case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() ? 0 : j->second); break; }
+        case 96: case 97: case 98: case 99: case 100: case 101: case 102: case 103: case 104: case 105: ret(0); break;   // cache
+        case 112: ret(gs.ler_priv(0x1010)); break;
+        case 113: ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;
+        case 114: ret(0); break;
+        case 115: vsync_flag_[0] = A(0), vsync_flag_[1] = A(1); break;
+        case 116:
+            // Remendos de biblioteca que trocam serviços daqui são ignorados: o HLE já se comporta como o kernel remendado.
+            if (A(0) > 131 && A(0) < 252) sys_jogo_[A(0)] = A(1);
+            break;
+        case 117: if (texto) texto(str(A(0))); ret(0); break;
+        case 118: ret(kErro); break;                                            // SifDmaStat: já acabou
+        case 119: sif_dma(A(0), A(1)), ret(1), ee.ctx.ciclos += 300; break;
+        case 120: can_[5].chcr |= 0x100; break;
+        case 121: {
+            const uint32_t r = A(0), v = A(1);
+            if (r >> 31) sif_soft_[r & 31] = v;
+            else if (r == 1) sif_reg_[0] = v;
+            else if (r == 3) sif_reg_[2] |= v;
+            else if (r == 4) sif_reg_[3] &= ~v;
+            ret(0);
+            break;
+        }
+        case 122: {
+            const uint32_t r = A(0);
+            ret(r >> 31 ? sif_soft_[r & 31] : r == 1 ? sif_reg_[0] : r == 2 ? sif_reg_[1] : r == 3 ? sif_reg_[2] : r == 4 ? sif_reg_[3] : 0);
+            break;
+        }
+        case 123: acabou_ = true, parar(); break;
+        case 124: {   // Deci2Call: a escrita no console de depuração
+            const uint32_t q = A(1);
+            if (A(0) == 0x10 && texto) texto(str(r32(q)));
+            ret(1);
+            break;
+        }
+        case 126: ret(0); break;
+        case 127: ret(kRam); break;
+        default: falta("EE: syscall " + std::to_string(i_ ? -n : n)), ret(0);
+    }
+    escolher();
+}
+}  // namespace rhemu::ps2

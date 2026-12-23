@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/ps2/vu.cpp src/core/ps2/vu_interp.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/ps2/vu.cpp src/core/ps2/vu_interp.cpp src/core/ps2/gs.cpp src/core/ps2/gs_software.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -180,6 +180,13 @@ add_library(rhemu-core STATIC
   src/core/ps2/vu_tradutor.cpp
   src/core/ps2/iop.cpp
   src/core/ps2/iop_libs.cpp
+  src/core/ps2/spu2.cpp
+  src/core/ps2/gs.cpp
+  src/core/ps2/gs_software.cpp
+  src/core/ps2/dma.cpp
+  src/core/ps2/kernel.cpp
+  src/core/ps2/rpc.cpp
+  src/core/ps2/ps2.cpp
   src/core/sh/sh.cpp
   src/core/sh/interpretador.cpp
   src/core/sh/tradutor.cpp
@@ -422,6 +429,11 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ee rhemu-core)
   add_test(NAME ee COMMAND teste_ee ${RHEMU_S5_ARGS})
   set_tests_properties(ee PROPERTIES TIMEOUT 1500)
+  add_executable(teste_ps2 tests/teste_ps2.cpp)
+  target_link_libraries(teste_ps2 rhemu-core)
+  foreach(parte cpu dma kernel memory gs vu)
+    add_test(NAME ps2-${parte} COMMAND teste_ps2 ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests ${parte}/ --lista ${CMAKE_SOURCE_DIR}/tests/ps2_conhecidos.txt)
+  endforeach()
   add_executable(teste_iop tests/teste_iop.cpp)
   target_link_libraries(teste_iop rhemu-core)
   add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)

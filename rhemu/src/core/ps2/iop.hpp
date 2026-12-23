@@ -48,7 +48,7 @@ public:
         std::function<int(int fd, int desloc, int de)> andar;
         std::function<uint32_t(uint32_t e, uint32_t larg)> chip_ler;       // SPU2 e o que não é daqui
         std::function<void(uint32_t e, uint32_t v, uint32_t larg)> chip_esc;
-        std::function<void(int canal, uint32_t madr, uint32_t palavras, bool para_chip)> dma_spu;
+        std::function<uint64_t(int canal, uint32_t madr, uint32_t palavras, bool para_chip)> dma_spu;  // devolve quanto demora
         std::function<bool(const std::string& lib, int fn, uint32_t& ret)> outra;  // biblioteca que não é do sistema
     };
     Elos elo;
@@ -82,6 +82,8 @@ public:
     uint32_t alocar(uint32_t n, uint32_t modo = 0, uint32_t end = 0);
     bool liberar(uint32_t a);
     uint32_t memoria_livre(bool maior) const;
+    uint32_t arg(int n) { return A(n); }                                              // da chamada de agora (elo.outra)
+    void chamar_de_fora(uint32_t f, uint32_t a0) { chamar(f, a0); }
 
 private:
     enum { Roda = 1, Pronta = 2, Espera = 4, Suspensa = 8, Parada = 16 };
@@ -153,6 +155,7 @@ private:
     // tempo e interrupções
     uint64_t proximo(uint64_t ate) const;
     void vencer();
+    void fim_dma(int banco, int k);
     void atender_irq();
     uint64_t passo_relogio(int k) const;
     uint32_t contagem(int k) const;
@@ -198,6 +201,7 @@ private:
     Trat trat_[64], vbl_[2][8];
     uint64_t irq_pend_ = 0, irq_masc_ = 0;
     uint32_t reg_istat_ = 0, reg_imask_ = 0, reg_dma_[2][4 * 7] = {}, reg_dpcr_[3] = {}, reg_dicr_[2] = {}, reg_outro_[0x100] = {};
+    uint64_t dma_volta_[2] = {};   // DMA do som andando: quando acaba
     std::vector<Lib> libs_;
     std::map<std::string, uint32_t> exportadas_;   // biblioteca de um módulo do jogo -> tabela
     std::map<int, Modulo> mods_;

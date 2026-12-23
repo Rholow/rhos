@@ -46,6 +46,7 @@ void Iop::reiniciar() {
     std::memset(reg_dma_, 0, sizeof reg_dma_), std::memset(reg_dicr_, 0, sizeof reg_dicr_), std::memset(reg_dpcr_, 0, sizeof reg_dpcr_);
     std::memset(reg_outro_, 0, sizeof reg_outro_), std::memset(sreg, 0, sizeof sreg);
     reg_istat_ = reg_imask_ = 0;
+    dma_volta_[0] = dma_volta_[1] = 0;
     atual_ = nullptr;
     irq_pend_ = irq_masc_ = 0;
     irq_on_ = true, sem_troca_ = chamada_ = ret_visto_ = false;
@@ -298,12 +299,14 @@ uint64_t Iop::estouro(int k, bool alvo) const {
 uint64_t Iop::proximo(uint64_t ate) const {
     uint64_t t = ate;
     for (const auto& a : alarmes_) t = std::min(t, a.t);
+    for (const uint64_t d : dma_volta_) if (d) t = std::min(t, d);
     for (const auto& [k, h] : ths_) if (h->esp == EspTempo) t = std::min(t, h->acorda);
     for (int k = 0; k < 6; k++) t = std::min({t, estouro(k, true), estouro(k, false)});
     return t;
 }
 void Iop::vencer() {
     const uint64_t t = agora();
+    for (int b = 0; b < 2; b++) if (dma_volta_[b] && dma_volta_[b] <= t) dma_volta_[b] = 0, fim_dma(b, b ? 0 : 4);
     for (size_t k = 0; k < alarmes_.size();) {
         if (alarmes_[k].t > t) { k++; continue; }
         const Alarme a = alarmes_[k];
@@ -332,6 +335,11 @@ void Iop::vencer() {
             }
         }
     }
+}
+void Iop::fim_dma(int b, int k) {
+    reg_dma_[b][4 * k + 2] &= ~0x01000000u;
+    reg_dicr_[b] |= 1u << (24 + k);
+    interrupcao(linha_dma(7 * b + k));
 }
 void Iop::vblank(bool inicio) {
     interrupcao(inicio ? 0 : 11);
@@ -391,13 +399,14 @@ void Iop::esc_chip(uint32_t e, uint32_t v, uint32_t l) {
         if ((i & 3) != 2 || !(c[2] >> 24 & 1)) return;
         const int canal = 7 * b + (int)(i >> 2);
         if ((canal == 4 || canal == 7) && elo.dma_spu) {
-            elo.dma_spu(canal == 7, c[0], (c[1] & 0xFFFF) * std::max(1u, c[1] >> 16), c[2] & 1);
-            escrita_externa(c[0], (c[2] & 1) ? 0 : (c[1] & 0xFFFF) * std::max(1u, c[1] >> 16) * 4);
+            const uint32_t n = (c[1] & 0xFFFF) * std::max(1u, c[1] >> 16);
+            const uint64_t demora = elo.dma_spu(canal == 7, c[0], n, c[2] & 1);
+            if (!(c[2] & 1)) escrita_externa(c[0], n * 4);
+            dma_volta_[b] = agora() + std::max<uint64_t>(1, demora);
+            parar();
+            return;
         }
-        c[2] &= ~0x01000000u;
-        uint32_t& d = reg_dicr_[b];
-        d |= 1u << (24 + (i >> 2));
-        interrupcao(linha_dma(canal));
+        fim_dma(b, (int)(i >> 2));
     };
     const auto dicr = [&](uint32_t& d) { const uint32_t f = d & 0x7F000000 & ~(v << s & m); por(d); d = (d & 0x00FFFFFF) | f; };
     if (a == 0x070) reg_istat_ &= v << s | ~m;

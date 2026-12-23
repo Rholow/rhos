@@ -126,7 +126,7 @@ uint32_t aj_muldiv(Contexto* c, uint32_t i, uint32_t) {
     if (s == 0x1D) {  // PDIVBW: as 4 palavras pela meia-palavra de baixo de rt
         const int32_t d = b[0];
         uint32_t q[4], t[4];
-        for (int k = 0; k < 4; k++) dividir(r[rs + (uint32_t)k], (uint32_t)d, true, q[k], t[k]), t[k] = (uint32_t)(int32_t)(int16_t)t[k];
+        for (int k = 0; k < 4; k++) dividir(r[rs + (uint32_t)k], (uint32_t)d, true, q[k], t[k]), t[k] = d ? (uint32_t)(int32_t)(int16_t)t[k] : t[k];
         std::memcpy(r + LO, q, 16), std::memcpy(r + HI, t, 16);
         return 0;
     }

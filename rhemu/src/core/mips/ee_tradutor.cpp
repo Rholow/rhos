@@ -144,7 +144,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
                     case 0x26: logico(Op::Xou, rd, G(rs), G(rt)); break;
                     case 0x27: { const Par x = G(rs), y = G(rt); W(rd, Par{m.nao(m.ou(x.b, y.b)), m.nao(m.ou(x.a, y.a))}); break; }
                     case 0x28: W0(rd, L(SA)); break;
-                    case 0x29: E(SA, B(rs)); break;
+                    case 0x29: E(SA, m.ek(B(rs), 15)); break;
                     case 0x2A: W0(rd, menor64(G(rs), G(rt), true)); break;
                     case 0x2B: W0(rd, menor64(G(rs), G(rt), false)); break;
                     case 0x2C: case 0x2D: if (!rt) W(rd, G(rs)); else if (!rs) W(rd, G(rt)); else W(rd, soma64(G(rs), G(rt))); break;

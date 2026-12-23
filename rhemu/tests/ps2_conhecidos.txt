@@ -1,0 +1,13 @@
+# Programas do ps2autotests cujo texto ainda difere do console de verdade, com o motivo. O teste falha se um deles passar
+# (para sair daqui) e se qualquer outro falhar. Tradutor e interpretador têm de concordar em todos, sem exceção.
+cpu/ee_cop0/performance.elf contadores de desempenho do COP0 não andam (nenhum jogo depende deles)
+cpu/ee_fpu/arithmetic.elf modo rápido (D-101): expoente 255 é preso em 7F7FFFFF; marcas O e U não são geradas
+cpu/ee_fpu/branchdelay.elf desvio dentro do atraso de outro desvio
+cpu/ee_fpu/compare.elf modo rápido: expoente 255 preso antes de comparar
+cpu/ee_fpu/fcr.elf modo rápido: expoente 255 preso
+cpu/ee_fpu/muldiv.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
+cpu/ee_fpu/sqrt.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
+cpu/vu0_macro/transfer.elf lixo dos registradores reservados 19, 24 e 31
+vu/games/triace.elf último bit da multiplicação da VU (o somador e o multiplicador dela não seguem o IEEE)
+vu/lower/efu.elf último bit do EATAN; expoente 255 preso
+vu/lower/fdivdelay.elf espera por VF não passa de um bloco para o outro (até 3 ciclos), e Q aparece mais tarde
