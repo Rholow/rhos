@@ -23,6 +23,7 @@
 #include "../app/app.hpp"
 #include "../app/registro.hpp"
 #include "rhemu/libretro_core.hpp"
+#include "sysclk.hpp"
 
 #ifndef RHEMU_VERSAO
 #define RHEMU_VERSAO "0.1.0"
@@ -412,7 +413,9 @@ class PlataformaSwitch final : public Plataforma {
     }
     return e;
   }
+  std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return sysclk.pedir(mhz); }
   bool psm_ok = false;
+  SysClk sysclk;
   std::string memoria() override {
     u64 total = 0, usada = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -476,6 +479,7 @@ int main(int argc, char** argv) {
   } else {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
+  p.sysclk.fechar();
   p.video.encerrar();
   if (p.psm_ok) psmExit();
   registro().fechar();

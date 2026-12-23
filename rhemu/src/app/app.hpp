@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -64,6 +65,9 @@ class Plataforma {
     e.pc = true;
     return e;
   }
+  // S6 (D-106): clocks em MHz que o jogo pede ("cpu", "gpu", "mem"); vazio = devolve os de antes. Só é chamada com
+  // overclock=1. Devolve o texto para o log. Padrão: não há o que mudar.
+  virtual std::string clocks(const std::map<std::string, uint32_t>&) { return {}; }
 };
 
 struct ConfigApp {
@@ -77,6 +81,7 @@ struct ConfigApp {
   long cache_mb = 128;          // S3: limite do cache de tradução por jogo em <raiz>/cache (0 = sem cache)
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
   bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
+  bool overclock = false;  // S6: pede ao sys-clk os clocks do perfil do jogo (só PS2; D-106)
   std::string versao = "0.1.0";
 };
 
@@ -87,7 +92,7 @@ std::string sistema_do_arquivo(const std::string& caminho);
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
 
-// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, video3d, so_dock_ou_carregando) para dentro de "cfg". Se o arquivo não existir, cria
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, video3d, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);

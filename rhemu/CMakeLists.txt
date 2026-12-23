@@ -287,7 +287,7 @@ if(RHEMU_ALVO STREQUAL "switch")
   foreach(lib GLESv2 EGL glapi drm_nouveau)
     find_library(RHEMU_LIB_${lib} ${lib} REQUIRED)
   endforeach()
-  add_executable(rhemu src/switch/main.cpp)
+  add_executable(rhemu src/switch/main.cpp src/switch/sysclk.cpp)
   target_compile_definitions(rhemu PRIVATE RHEMU_VERSAO="${PROJECT_VERSION}")
   target_include_directories(rhemu PRIVATE ${RHEMU_EGL_INCLUDE})
   target_link_libraries(rhemu PRIVATE rhemu-app ${RHEMU_LIB_GLESv2} ${RHEMU_LIB_EGL} ${RHEMU_LIB_glapi}

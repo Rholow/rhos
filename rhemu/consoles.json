@@ -11,7 +11,7 @@
     {"id": "gg", "nome": "Game Gear", "pasta": "gg", "extensoes": [".gg"], "pronto": true},
     {"id": "md", "nome": "Mega Drive", "pasta": "md", "extensoes": [".md", ".gen", ".smd"], "pronto": true},
     {"id": "ps1", "nome": "PlayStation", "pasta": "ps1", "extensoes": [".cue", ".iso", ".img"], "pronto": true, "aviso": "no .cue, deixe os .bin ao lado"},
-    {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso"], "pronto": false},
+    {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso"], "pronto": true, "aviso": "ainda sem os vídeos dos jogos e sem estado salvo (use o save do próprio jogo); nenhum jogo comercial foi testado"},
     {"id": "psp", "nome": "PSP", "pasta": "psp", "extensoes": [".iso"], "pronto": true, "aviso": "ainda sem os vídeos e parte das músicas dos jogos"},
     {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue"], "pronto": false},
     {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi"], "pronto": false},

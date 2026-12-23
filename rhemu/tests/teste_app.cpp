@@ -19,9 +19,11 @@
 #include <chrono>
 #include <functional>
 #include <thread>
+#include <map>
 #include <string>
 #include <vector>
 
+#include "disco_ps2.hpp"
 #include "../src/app/app.hpp"
 #include "../src/core/sistemas.hpp"
 #include "../src/app/registro.hpp"
@@ -87,6 +89,11 @@ class Falsa final : public Plataforma {
   void audio(const int16_t*, size_t n) override { amostras += n; }
   double ocupacao_audio() override { return 0.5; }
   unsigned faltas_audio() override { return 0; }
+  std::vector<std::map<std::string, uint32_t>> pedidos;  // S6: o que o app pediu de clocks
+  std::string clocks(const std::map<std::string, uint32_t>& m) override {
+    pedidos.push_back(m);
+    return m.empty() ? "clocks devolvidos" : "clocks pedidos";
+  }
   std::string modo() override { return "PC"; }
   bool modo_applet() override { return applet; }
   std::string memoria() override { return "teste"; }
@@ -252,17 +259,17 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.so_dock_ou_carregando);
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.so_dock_ou_carregando && !d.overclock);
     CONFERE(l.size() == 1 && l[0].find("lido") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
-        "so_dock_ou_carregando=0\r\n";
+        "so_dock_ou_carregando=0\r\noverclock=1\r\n";
     std::string erro;
     CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
     ConfigApp e;
     l = ler_ini(raiz, e);
-    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && e.video3d == "processador" && !e.so_dock_ou_carregando);
-    CONFERE(l.size() == 2 && l[0].find("linha 5") != std::string::npos);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && e.video3d == "processador" && !e.so_dock_ou_carregando && e.overclock);
+    CONFERE(l.size() == 3 && l[0].find("linha 5") != std::string::npos);
     fs::remove(u8(raiz + "/rhemu.ini"), ec);
   }
 
@@ -323,6 +330,30 @@ int main(int argc, char** argv) {
       if (fs::exists(d.path() / "preconversao.txt")) marcador = true;
     CONFERE(marcador);
     testou_bib = true;
+  }
+
+  // 10. PS2 (S6) pelo app, com o nosso disco: abre pela pasta, toca som e, só com overclock=1, pede os clocks do perfil,
+  // devolve na pausa, pede de novo ao voltar e devolve ao sair.
+  {
+    std::string e2;
+    CONFERE(gravar_atomico(raiz + "/jogos/ps2/disco.iso", disco_ps2::montar_iso(), e2));
+    const std::string perfil = "clock_gpu = 768\n";
+    fs::create_directories(raiz + "/config/ps2", ec);
+    CONFERE(gravar_atomico(raiz + "/config/ps2/RHPS-00001.conf", std::vector<uint8_t>(perfil.begin(), perfil.end()), e2));
+    for (const bool liga : {false, true}) {
+      Falsa f;
+      f.roteiro = [](long q) -> uint32_t { return q == 20 ? TMais | TMenos : q == 25 ? TB : 0u; };
+      ConfigApp c;
+      c.raiz = raiz;
+      c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
+      c.quadros = 40;
+      c.overclock = liga;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(f.viu_pausa && f.quadros_jogo >= 40 && f.amostras > 20000);
+      CONFERE(f.pedidos.size() == (liga ? 4u : 0u));
+      for (size_t i = 0; i < f.pedidos.size(); i++) CONFERE(f.pedidos[i].empty() == (i % 2 == 1));
+      if (liga && !f.pedidos.empty()) CONFERE(f.pedidos[0]["cpu"] == 1785 && f.pedidos[0]["gpu"] == 768 && !f.pedidos[0]["mem"]);
+    }
   }
 
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&

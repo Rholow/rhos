@@ -422,11 +422,11 @@ static void teste_leitor(const std::string& externos, const std::string& tmp) {
     // Formatos ainda não lidos: erro claro, sem travar.
     gravar(d + "/x.chd", std::vector<uint8_t>(4096, 0));
     CONFERE(!leitor::ler_jogo(d + "/x.chd", j, erro) && erro.find("ainda não") != std::string::npos, "CHD: %s", erro.c_str());
-    // Sem tradutor: o trabalho de pré-conversão termina dizendo a fase.
+    // Console pronto, mas sem pré-conversão (S6: PS2): o trabalho termina dizendo que a tradução é feita jogando.
     auto t = criar_trabalho(TipoTrabalho::PreConverter, d + "/ps2.iso", tmp + "/cache-leitor", 128ull << 20);
     t->passo(100);
-    CONFERE(t->estado().fase == EstadoTrabalho::SemTradutor && t->estado().texto.find("S7") != std::string::npos,
-            "PS2 sem tradutor: %s", t->estado().texto.c_str());
+    CONFERE(t->estado().fase == EstadoTrabalho::SemTradutor && t->estado().texto.find("ainda sem pré-conversão") != std::string::npos,
+            "PS2 sem pré-conversão: %s", t->estado().texto.c_str());
     fs::remove_all(d);
 }
 

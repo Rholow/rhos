@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "cpu6502/tradutor.hpp"
+#include "sistemas.hpp"
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/fila_traducao.hpp"
@@ -334,7 +335,14 @@ private:
     EstadoTrabalho est_;
 };
 
-// Sistemas ainda sem tradutor: o leitor roda (o ponto de entrada já aparece) e o trabalho termina dizendo
+// Pré-converter e Otimizar só existem para o NES. Console pronto: diz que a tradução é feita jogando.
+std::string sem_preconversao(const std::string& sis) {
+    const Sistema* x = sistema_por_id(sis);
+    if (x && x->nucleo) return "traduz enquanto joga e guarda no cache; ainda sem pré-conversão";
+    return leitor::fase_do_tradutor(sis);
+}
+
+// Sistemas sem pré-conversão: o leitor roda (o ponto de entrada já aparece) e o trabalho termina dizendo
 // em que fase o tradutor entra.
 class SemTradutor final : public TrabalhoJogo {
 public:
@@ -349,7 +357,7 @@ public:
             return true;
         }
         est_.fase = EstadoTrabalho::SemTradutor;
-        est_.texto = info_.sistema + ": " + leitor::fase_do_tradutor(info_.sistema);
+        est_.texto = info_.sistema + ": " + sem_preconversao(info_.sistema);
         return true;
     }
     void suspender() override {}
@@ -387,7 +395,7 @@ SituacaoCache situacao_cache(const std::string& jogo, const std::string& pasta_c
         std::string erro;
         if (leitor::ler_jogo(jogo, info, erro)) {
             s.sistema = info.sistema;
-            s.texto = leitor::fase_do_tradutor(info.sistema);
+            s.texto = sem_preconversao(info.sistema);
         } else {
             s.texto = "não lido: " + erro;
         }

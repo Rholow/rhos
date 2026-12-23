@@ -511,7 +511,7 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
     }
     j.sistema = ps2 ? "ps2" : "ps1";
     j.cpu = ps2 ? "ee" : "r3000";
-    j.tem_tradutor = !ps2;  // S4: o tradutor MIPS R3000A está pronto
+    j.tem_tradutor = true;  // S4: MIPS R3000A; S6: EE
     j.titulo = d.id_volume();
     j.serial = serial_de(boot);
     j.regiao = vmode;

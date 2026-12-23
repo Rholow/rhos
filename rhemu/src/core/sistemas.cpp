@@ -42,7 +42,8 @@ const std::vector<Sistema>& sistemas() {
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
         {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin ao lado"},
-        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, false, false, "tradutor EE na S7"},
+        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, true, true, "",
+         "ainda sem os vídeos dos jogos e sem estado salvo (use o save do próprio jogo); nenhum jogo comercial foi testado"},
         {"psp", "PSP", "PSP", "psp", ".iso .cso .pbp", "allegrex", true, true, true, "",
          "ainda sem os vídeos e parte das músicas dos jogos"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
