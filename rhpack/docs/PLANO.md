@@ -3,6 +3,19 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt Forwarders + Rejunção (23/12/2026): v0.1 completa com os forwarders
+- [x] 1. `forwarders.yml` sem o aviso de repositório público e sem `retention-days: 1`; pode ser chamado pelo `build.yml`
+  (C11-4, C11-5). [Run 51393457485](https://github.com/Rholow/rhos/actions/runs/51393457485) verde no `e0f12ae` com a
+  `prod.keys` real: `RH-Emu.nsp` 0552484C45000000, `RH-Launcher.nsp` 0552484C41000000, `GeForce-NOW.nsp` 0552484C47000000,
+  `Xbox-Cloud-Gaming.nsp` 0552484C58000000, `Moonlight.nsp` 0552484C4D000000 (os mesmos de antes)
+- [x] 2. `build.yml` chama o `forwarders.yml` e põe os cinco em `rhpack/instalar/` nos dois zips (C11-7). A conferência
+  espera os forwarders, liga cada um ao Title ID conferido pelo hactool (C11-6) e procura chave nos logs do Actions
+  (C11-8). Pré-release do `0185368` com 18/18
+- [x] 3. RH Updater e RH Setup: nada a corrigir (C11-10). `updater-pc.sh` 115 certos, incluindo o repositório privado
+- [x] 4. `teste-final.md` (parte 0 com a pasta e o Title ID de cada forwarder; parte 9 com os ícones), este PLANO,
+  `tudo-no-github.md`, LEIA-ME parte 14 e um aviso nos guias antigos dos forwarders
+- [ ] 5. Release v0.1 refeita no lugar pelo `build.yml` com os forwarders
+
 ## Prompt Forwarders (23/12/2026): os .nsp com o repositório público — feito
 - [x] 1. `forwarders.yml` roda com o repositório público (só avisa; decisão do dono, C11-1). Artefato `forwarders-v0.1`
   (1 dia, C11-2)
@@ -13,7 +26,7 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
   `Moonlight.nsp` 0552484C4D000000 (os mesmos do run 50300030032). Nada da chave no log
 - [x] 4. RH Updater com o repositório privado: funciona pelo código (C9-1/C9-2): 404 vira "Atualize pelo zip da release"
   nas partes do RH, Atmosphère e Horizon OC ficam na combinação instalada; nada mudado
-- **Só o Rholow:** baixar o artefato, apagá-lo no run e deixar o repositório privado
+- (Valia até o Prompt Forwarders + Rejunção: agora os forwarders vêm no zip e o artefato é apagado pelo build.)
 
 ## Prompt B (23/12/2026): unificação e v0.1 até o PSP — feito
 - [x] 1. Estado conferido: S5 e Prompt A terminados; o RH-Emu do `7139bb8` (run 51358327515: PC, ARM64 e Windows) e o
@@ -40,10 +53,10 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
   Nintendo 64, Nintendo DS e Nintendo 3DS (`rhemu/docs/PLANO.md`, "Versões").
 
 ## Próximo passo
-1. O Rholow testa no console uma vez só, com `teste-final.md`, e manda os problemas.
-2. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança, repositório público ou privado,
-   deixar o repositório privado depois de baixar o `forwarders-v0.1`).
-3. Depois do teste: corrigir o que ele achar e começar a v0.2.
+1. **Prompt 11: RH-Emu S6 (PS2)**, primeiro passo da v0.2.
+2. O Rholow testa no console uma vez só, com `teste-final.md` (os forwarders já vêm no zip), e manda os problemas.
+3. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança; deixar o repositório privado quando
+   terminar o projeto: o RH Updater continua funcionando, C11-10).
 
 ## Prompt anterior: Prompt A (23/12/2026), auditoria e correções da v0.1 — feito
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):

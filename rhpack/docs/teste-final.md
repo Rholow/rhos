@@ -2,7 +2,8 @@
 
 Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps (RH Setup, RH Launcher com o RH Updater,
 RH Transfer), o RH-Emu, o GeForce NOW, o Xbox Cloud Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo:
-cada parte depende das anteriores. É feito **uma vez**, com a release **v0.1** (a refeita em 23/12/2026 no Prompt B).
+cada parte depende das anteriores. É feito **uma vez**, com a release **v0.1** (a refeita em 23/12/2026 com os
+forwarders dentro dos zips, no Prompt Forwarders + Rejunção).
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
@@ -25,6 +26,16 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
 - [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
       `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
       `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt` e `rhpack/fonte/RH-Boot-src-v0.1.zip`.
+- [ ] Em `rhpack/instalar/` estão os cinco forwarders (já vêm no zip; não precisa gerar nem baixar nada):
+
+  | Ícone na tela inicial | Arquivo no microSD | Title ID | Abre |
+  |---|---|---|---|
+  | RH-Emu | `rhpack/instalar/RH-Emu.nsp` | `0552484C45000000` | `switch/rhemu/rhemu.nro` |
+  | RH Launcher | `rhpack/instalar/RH-Launcher.nsp` | `0552484C41000000` | `hbmenu.nro` |
+  | GeForce NOW | `rhpack/instalar/GeForce-NOW.nsp` | `0552484C47000000` | `switch/opennow/opennow.nro` |
+  | Xbox Cloud Gaming | `rhpack/instalar/Xbox-Cloud-Gaming.nsp` | `0552484C58000000` | `switch/green-nx/green-nx.nro` |
+  | Moonlight | `rhpack/instalar/Moonlight.nsp` | `0552484C4D000000` | `switch/moonlight/moonlight.nro` |
+
 - [ ] Em `switch/rhemu/jogos/` existem as dez pastas dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
       `gg`, `md`, `ps1` e `psp` (não precisa criar nenhuma).
 - [ ] Copie **um jogo de cada console que tiver** para a pasta dele (não é preciso ter todos):
@@ -201,19 +212,20 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 
 ## 9. Forwarders (opcional, por último; detalhes em `testes.md`, parte 15)
 
-> Rode o workflow **forwarders** **só com o repositório privado**: o artefato tem `.nsp` feitos com a sua `prod.keys`, e
-> com o repositório público qualquer pessoa com conta no GitHub pode baixar enquanto ele existe (1 dia). Eles só
-> instalam num console com sigpatches, que **não** vêm no pack; sem eles, o app fixo faz a mesma coisa.
+> Os cinco `.nsp` já estão no microSD, em `rhpack/instalar/` (parte 0). Eles só instalam num console com
+> sigpatches, que **não** vêm no pack; sem eles, o app fixo faz a mesma coisa. Se o DBI recusar, anote o erro e pare
+> aqui.
 
-- [ ] GitHub → **Actions** → **forwarders** → **Run workflow** → **todos** → **Run workflow**. Verde em ~3 min; em
-      **Artifacts**, baixar **forwarders-v0.1** no mesmo dia e extrair: `RH-Emu.nsp`, `RH-Launcher.nsp`,
-      `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp` e `Moonlight.nsp`.
-- [ ] Na emuNAND, **RH Transfer** → destino **Jogos para instalar** → os cinco. **DBI** → **Browse SD Card** → `rhpack`
-      → `instalar` → cada arquivo → **Install** → **SD Card**.
+- [ ] Na emuNAND, **RH Launcher** → **DBI** → **Browse SD Card** → `rhpack` → `instalar` → cada um dos cinco →
+      **Install** → **SD Card**.
 - [ ] **HOME**: os ícones **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**. Cada um
       abre direto, sem "Modo Álbum" nem o aviso do app fixo. No RH-Emu, 1 minuto de NES e **+**: o `log.txt` não diz
       "APPLET" e o `Status` diz `Motor: tradutor (ARM64); memória executável: jitCreate`. Copie esse log como
       `log-forwarder.txt`.
+- [ ] **Ícones na tela inicial:** os cinco aparecem com o nome certo (RH-Emu, RH Launcher, GeForce NOW, Xbox Cloud
+      Gaming, Moonlight) e cada um com o seu desenho: o RH Launcher com o ícone do RH, o GeForce NOW, o Xbox Cloud Gaming
+      e o Moonlight com o ícone do próprio programa, e o RH-Emu com o ícone padrão do homebrew. Nenhum fica em branco ou
+      com o desenho de outro. Foto da tela inicial.
 - [ ] Na NAND original nenhum desses ícones aparece.
 
 ## 10. O que mandar de volta

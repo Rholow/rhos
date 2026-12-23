@@ -101,6 +101,10 @@ de verdade.
 
 ## Ícone "RH Launcher" no menu do Switch (forwarder)
 
+> **Desde a v0.1 refeita em 23/12/2026 (C11-4 do `rhpack/docs/decisoes-v0.1.md`), os cinco `.nsp` já vêm nos zips,
+> em `rhpack/instalar/`:** não precisa do segredo, do workflow nem do RH Transfer; vá direto ao DBI (Browse SD Card →
+> `rhpack` → `instalar`). O passo a passo abaixo fica para gerar de novo, se um dia precisar.
+
 O forwarder é um `.nsp` que põe um ícone **RH Launcher** no menu principal do Switch. Ele abre
 `sdmc:/hbmenu.nro` (o próprio RH Launcher) com memória cheia, sem precisar de app fixo.
 O `.nsp` é feito com a sua chave pelo GitHub Actions, por isso **não** vem no zip do pack, na release

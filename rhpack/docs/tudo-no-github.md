@@ -10,7 +10,8 @@ raiz do microSD.
 |---|---|
 | Gerar e testar o pack | push no `main` que mude algo do pack → workflow **build** → pré-release `rhpack-teste` |
 | Publicar uma versão | tag `v0.1` (ou **Actions → build → Run workflow**, `versao` = `v0.1`) → release `v0.1` |
-| Gerar os forwarders | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-v0.1` (1 dia) |
+| Os forwarders | já vêm nos dois zips, em `rhpack/instalar/`: o **build** chama o **forwarders** (só ele usa o segredo `PROD_KEYS`) e apaga o artefato depois de publicar (C11-4, C11-5) |
+| Gerar os forwarders de novo, à parte | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-v0.1` (sem prazo próprio; vale o padrão do repositório) |
 | Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; verde, ele chama o **build**, que só monta se o que vai no pack mudou |
 | Pôr arquivos seus no microSD | `rhpack/meus-arquivos/` no repositório (pelo site do GitHub: Add file → Upload files) → entram no `-microSD.zip`. Chaves, firmware, BIOS e jogos são recusados |
 
@@ -20,7 +21,7 @@ raiz do microSD.
 |---|---|
 | só textos `.md`, `rhsteam/` | nada |
 | só `rhemu/` | **RH-Emu** (testes, ~26 min); depois o **build** (~3 min) se o `rhemu.nro` mudou |
-| `rhpack/` | **build** (~3 min): compila só o app que mudou; o resto vem do cache |
+| `rhpack/` ou `forwarders.yml` | **build** (~5 min): compila só o app que mudou, o resto vem do cache; os forwarders (~2 min) saem de novo a cada pack |
 | versão nova (tag ou Run workflow) | **build**; os testes do RH-Emu só se esse código ainda não passou |
 
 Aceitar um arquivo de terceiros que mudou, ou subir a versão de um: `rhpack/tools/terceiros.py` (decisões C9-7 e C9-8).
@@ -34,7 +35,8 @@ Aceitar um arquivo de terceiros que mudou, ou subir a versão de um: `rhpack/too
 | `rhpack/docs/PLANO.md`, próximo passo 2 | rodar o `build.py` à mão para gravar os SHA-256 | o workflow baixa das releases e confere os SHA-256 do `terceiros.lock` |
 | `rhpack/docs/testes.md`, partes 9, 10 e 12 | compilar com `compilar.sh`, rodar `updater-pc.sh`, `logica-pc.sh` e `tela-pc.sh` no PC | os apps são compilados e os testes de lógica rodam no workflow **build** |
 | `rhpack/docs/testes.md`, demais partes | "no PC" para olhar ou editar arquivo do microSD | "no leitor": só abrir ou copiar arquivo, nada é instalado nem rodado |
-| `rhpack/docs/testes.md`, parte 11 | `RH Launcher [0552484C41000000].nsp` | `RH-Launcher.nsp`, do artefato do workflow **forwarders** |
+| `rhpack/docs/testes.md`, parte 11 | `RH Launcher [0552484C41000000].nsp` | `RH-Launcher.nsp`, já no zip em `rhpack/instalar/` |
+| `rhpack/docs/teste-final.md`, parte 9 | rodar o workflow **forwarders**, baixar o artefato no mesmo dia e mandar pelo RH Transfer | nada: os cinco `.nsp` vêm no zip; só instalar pelo DBI |
 | `rhpack/docs/como-instalar.md`, volta ao hekate oficial | "pelo PC" | só copiar e renomear arquivos no microSD, em qualquer leitor |
 | `rhpack/docs/rhtransfer-notas.md` | extrair o `servir.rs` do backup no PC | não é necessário; app escrito do zero |
 | `rhpack/docs/decisoes-v0.1.md`, E5b-3 e Pendências | gerar o forwarder no PC e enviar para `RhOS/forwarders` no Drive | workflow **forwarders** |

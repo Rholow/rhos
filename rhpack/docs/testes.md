@@ -304,6 +304,10 @@ Abrir sempre pelo app fixo (ou pelo ícone do forwarder, seção 15), não pelo 
 
 O mesmo passo a passo da seção 10 do `rhemu/docs/teste-final.md`; se já fez lá, só marque aqui.
 
+> **Desde a v0.1 refeita em 23/12/2026 (C11-4 do `rhpack/docs/decisoes-v0.1.md`), os cinco `.nsp` já vêm nos zips,
+> em `rhpack/instalar/`:** não precisa do segredo, do workflow nem do RH Transfer; vá direto ao DBI (Browse SD Card →
+> `rhpack` → `instalar`). O passo a passo abaixo fica para gerar de novo, se um dia precisar.
+
 São cinco ícones para a tela inicial do Switch. Cada um é um `.nsp` que abre um `.nro` em modo
 aplicativo (memória toda), sem passar pelo app fixo:
 
