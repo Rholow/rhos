@@ -4,6 +4,7 @@
 # O Cloudflare do devkitPro costuma recusar (403) IPs de nuvem; aí usa as
 # imagens Docker oficiais devkitpro/devkita64 (switch-dev) e devkitpro/devkitarm (gba-dev).
 set -euo pipefail
+"$(dirname "$0")/preparar-testes.sh" || echo "aviso: não instalei o que os testes no PC usam (tools/preparar-testes.sh)"
 if [ -x /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc ] && [ -d /opt/devkitpro/libgba ]; then
   echo "devkitPro já instalado."; exit 0
 fi

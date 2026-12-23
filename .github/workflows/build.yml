@@ -22,6 +22,7 @@ on:
       - '!rhpack/**/*.md'
       - 'tools/compilar.sh'
       - 'tools/chaves-cache.sh'
+      - 'tools/preparar-testes.sh'
       - '.github/workflows/build.yml'
   workflow_run:
     workflows: [RH-Emu]
@@ -194,10 +195,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc libcurl4-openssl-dev libjansson-dev libminizip-dev \
-            zlib1g-dev python3-pil curl > /dev/null
+        run: tools/preparar-testes.sh
+      - name: RH Boot (menu inteiro, com hardware falso)
+        run: rhpack/apps/rhboot/testes/menu-pc.sh
       - name: RH Launcher (lista, fixos, pesados)
         run: rhpack/apps/rhlauncher/testes/logica-pc.sh
       - name: RH Updater (GitHub falso)
@@ -206,6 +206,8 @@ jobs:
         run: rhpack/apps/rhsetup/testes/logica-pc.sh
       - name: RH Transfer (servidor)
         run: rhpack/apps/rhtransfer/testes/servidor-pc.sh
+      - name: Telas do RH Launcher, RH Setup e RH Transfer
+        run: for a in rhlauncher rhsetup rhtransfer; do echo "== $a"; rhpack/apps/$a/testes/tela-pc.sh; done
       - name: Ferramentas do build (listas de terceiros, artifacts, decisão do que rodar)
         run: for t in rhpack/tools/testes/*_teste.py; do echo "== $t"; python3 -I "$t"; done
       - run: mkdir -p build && date -u > build/testes-ok

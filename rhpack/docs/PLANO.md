@@ -2,7 +2,7 @@
 
 Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`; auditoria em `auditoria-v0.1.md`.
 
-## Prompt A (23/12/2026): auditoria e correções da v0.1 — em andamento
+## Prompt A (23/12/2026): auditoria e correções da v0.1 — feito
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 1. Auditoria completa (`auditoria-v0.1.md`)
 - [x] 2. RH Updater sem enxergar as releases do RH Pack
@@ -11,7 +11,7 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 5. Arquivos de terceiros fixados numa lista só
 - [x] 6. Consoles do RH-Emu lidos de um arquivo só
 - [x] 7. LEIA-ME e documentação
-- [ ] 8. O resto da auditoria
+- [x] 8. O resto da auditoria
 
 ## O que o pack tem hoje
 - **Release v0.1** publicada (23/12/2026, commit `f401256`, run 51274753429), sem as correções deste prompt. A

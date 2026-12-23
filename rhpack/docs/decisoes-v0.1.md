@@ -2173,3 +2173,12 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
 - **C9-17 — Pré-release nunca fica vazia:** o build de `d0b089f` falhou ao publicar. O GitHub recusa (403) mover a tag para
   um commit com workflows diferentes dos do `main` atual, e os arquivos já tinham sido apagados. Agora a tag vem
   primeiro, os arquivos são trocados um a um, e o `decidir.py alvo` escolhe um commit que o GitHub aceita.
+- **C9-18 — Teste do RH Boot** (`rhpack/apps/rhboot/testes/menu-pc.sh`): o simulador das etapas 2.x não tinha sido
+  guardado; este fica no repositório e roda no `build`. Usa o código de verdade do menu, do undervolt e dos `.ini` com o
+  LVGL do hekate; só o hardware é falso. São 18 situações (criar emuNAND, falta de espaço, cancelar, Usar padrão, sem
+  hoc.kip, só com VOL/POWER, undervolt com Sim e Não, pedido de firmware) e nenhum texto pode sair da janela. Não
+  cobre a cópia da NAND, o boot nem o toque de verdade: isso é do teste no console.
+- **C9-19 — `_ler_ini()` do RH Boot olha o tipo da seção antes do nome:** linha em branco do `hekate_ipl.ini` não tem nome
+  e o código lia o endereço 0. No console não travava; achado pelo teste novo.
+- **C9-20 — Os testes de tela rodam no `build`**, com SDL2 e OpenCV; a lista do que instalar está em
+  `tools/preparar-testes.sh`, que o `preparar-nuvem.sh` também roda.

@@ -24,7 +24,7 @@ Nada foi testado num console. Situação: **A** = aberto, **OK (item N)** = corr
 | Segredos no git | nenhum, em nenhum branch nem no histórico (nomes de arquivo e conteúdo) |
 
 Testes: RH Launcher 36/36, RH Updater 79/79, RH Setup e RH Transfer certos, telas dos três geradas, compilação dos
-cinco apps sem erro. O RH Boot não tem teste automático no repositório (achado 20).
+cinco apps sem erro. O RH Boot não tinha teste automático no repositório (achado 20, resolvido no item 8).
 
 ## Achados
 
@@ -49,10 +49,13 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 17 | `rhpack/packages.json:21` | A nota diz que o `payload.bin` vira o hekate oficial se o RH Boot não compilar. Hoje o build para. | OK (item 5) |
 | 18 | `docs/como-instalar.md:21`, `docs/instalacao.md:56` | "O RH Boot ainda funciona igual ao hekate" e "LEIA-ME item 10" (é a parte 8): textos velhos. | OK (item 7) |
 | 19 | `LEIA-ME.txt:24,124,211`, `instalacao.md:74`, `testes.md:176` | Falam do repositório como privado. Desde 23/12/2026 a API do GitHub o mostra como **público**. | OK (item 7) |
-| 20 | `rhpack/apps/rhboot` | Sem teste automático: o simulador da tela usado nas etapas 2.x não foi guardado. | A |
-| 21 | `rhtransfer/testes/tela-pc.sh:6` | O teste da tela precisa do OpenCV, que nem o `preparar-nuvem.sh` nem o `build.yml` instalam; os `tela-pc.sh` não rodam no Actions. | A |
+| 20 | `rhpack/apps/rhboot` | Sem teste automático: o simulador da tela usado nas etapas 2.x não foi guardado. | OK (item 8) |
+| 21 | `rhtransfer/testes/tela-pc.sh:6` | O teste da tela precisa do OpenCV, que nem o `preparar-nuvem.sh` nem o `build.yml` instalam; os `tela-pc.sh` não rodam no Actions. | OK (item 8) |
 | 22 | `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt:1` | Título "pelo PC": serve qualquer leitor de microSD. | OK (item 7) |
 | 23 | `LEIA-ME.txt`, parte 1 | Não explica por que os dois zips saem iguais (`meus-arquivos` vazia). | OK (item 7) |
+| 24 | `rhpack/apps/rhboot/nyx/nyx_gui/frontend/gui_rhboot.c:203` | Comparava o nome da seção antes do tipo: linha em branco do ini não tem nome (lia o endereço 0; sem efeito no console). Achado pelo teste novo. | OK (item 8) |
+| 25 | `.github/workflows/build.yml`, Publicar | Apagava os arquivos da pré-release antes de mover a tag; se o GitHub recusava a tag, ela ficava vazia. | OK (item 7) |
+| 26 | `rhpack/apps/rhtransfer/testes/servidor-pc.sh:189` | Falhava de vez em quando (401): o teste lia o código da tela com o arquivo vazio ou do servidor anterior. O servidor estava certo; o teste agora troca o arquivo de uma vez e espera o servidor. | OK (item 8) |
 
 ## Para o Prompt B (pasta `rhemu`)
 - **B-1.** Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack

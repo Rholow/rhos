@@ -200,7 +200,8 @@ static void _ler_ini()
 	u32 idx = 1;
 	LIST_FOREACH_ENTRY(ini_sec_t, sec, &secoes, link)
 	{
-		if (!strcmp(sec->name, "config") || sec->type != INI_CHOICE)
+		// O tipo primeiro: linha em branco e comentário vazio não têm nome (NULL).
+		if (sec->type != INI_CHOICE || !strcmp(sec->name, "config"))
 			continue;
 
 		if (!rh.idx_nand && !strcmp(sec->name, ENTRADA_NAND))

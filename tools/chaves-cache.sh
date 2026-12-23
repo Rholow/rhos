@@ -4,8 +4,11 @@
 # Usado pelo build.yml e pelo rhemu.yml: os dois têm de chegar na mesma chave do rhemu.nro.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-h() {  # hash do conteúdo dos caminhos no commit atual, sem os .md
+tudo() {  # hash do conteúdo dos caminhos no commit atual, sem os .md
   { git ls-tree -r HEAD -- "$@" | grep -vE '\.md$' || true; } | sha256sum | cut -c1-40
+}
+h() {  # o mesmo, sem os testes: mudar um teste não recompila o app
+  { git ls-tree -r HEAD -- "$@" | grep -vE '\.md$|/testes/' || true; } | sha256sum | cut -c1-40
 }
 git cat-file -e HEAD:rhpack/terceiros.lock   # tem o digest das imagens do devkitPro
 imagem() { git show HEAD:rhpack/terceiros.lock | grep -A1 "\"$1\"" | sha256sum | cut -c1-8; }
@@ -15,4 +18,4 @@ echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rh
   rhpack/sd-overlay/switch/rh-launcher tools/compilar.sh)"
 echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
   rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)"
-echo "testes=rhpack-testes-$(h rhpack tools .github/workflows/build.yml)"
+echo "testes=rhpack-testes-$(tudo rhpack tools .github/workflows/build.yml)"

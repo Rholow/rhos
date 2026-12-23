@@ -46,9 +46,10 @@ int main(int c, char **v)
   for (int i = 0; i < s * 10 && access("parar", F_OK) != 0; i++) {
     char cod[8];
     servidor_codigo(cod);
-    FILE *f = fopen("codigo", "w");
+    FILE *f = fopen("codigo.novo", "w");   // troca de uma vez: o script nunca lê o arquivo vazio
     fputs(cod, f);
     fclose(f);
+    rename("codigo.novo", "codigo");
     usleep(100000);
   }
   servidor_parar();
@@ -64,10 +65,18 @@ SD="$T/sd"
 mkdir -p "$SD/switch"
 : > "$SD/switch/sobra.nro.rht-parcial"   # sobra de um envio interrompido: deve sumir ao abrir
 export RHT_SD="$SD"
+U=http://127.0.0.1:8478
+# Espera o servidor novo atender e escrever o código dele (antes de abrir, apague o ./codigo do anterior).
+pronto() {
+  for _ in $(seq 100); do
+    [ -s "$T/codigo" ] && (echo > /dev/tcp/127.0.0.1/8478) 2>/dev/null && return
+    sleep 0.1
+  done
+  echo "o servidor não abriu em 10 s"; exit 1
+}
 (cd "$T" && ./teste 60 2>log.txt) &
 PID=$!
-sleep 0.5
-U=http://127.0.0.1:8478
+pronto
 falhas=0
 confere() { # nome esperado obtido
   if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FALHA $1: esperado $2, veio $3"; falhas=$((falhas+1)); fi; }
@@ -164,9 +173,10 @@ confere "parado: motivo no log"    sim "$(grep -q 'erro "parado.nsp": o RH Trans
 confere "porta liberada ao parar"  sim "$( (echo > /dev/tcp/127.0.0.1/8478) 2>/dev/null && echo não || echo sim)"
 echo "--- log ---"; cat "$T/log.txt"
 echo "--- sem espaço (RHT_LIVRE=1000) ---"
+rm -f "$T/codigo"
 RHT_LIVRE=1000 bash -c "cd '$T' && ./teste 60 2>log2.txt" &
 PID=$!
-sleep 0.4
+pronto
 curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
 confere "sem espaço → 507"         507 "$(put "$T/pequeno.nro" homebrew novo.nro)"
 confere "mensagem de espaço"       sim "$(grep -q 'Falta espaço no microSD' "$T/resp" && echo sim || echo não)"
@@ -183,9 +193,10 @@ cp "$T/grande4.nsp" "$T/grande4.nro"
 head -c 2999999 /dev/urandom > "$T/limite.nsp"
 iniciar() { # log [variáveis...]
   local log=$1; shift
+  rm -f "$T/codigo"
   env "$@" bash -c "cd '$T' && ./teste 60 2>$log" &
   PID=$!
-  sleep 0.5
+  pronto
   curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
 }
 ver() { curl -s --noproxy '*' -b "$J" -o "$T/resp" -w '%{http_code}' "$U/api/verificar?d=$1&n=$2&t=$3"; }
