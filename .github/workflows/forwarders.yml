@@ -4,6 +4,8 @@
 # A chave vem do segredo PROD_KEYS (texto da prod.keys ou ela em base64), vira um arquivo
 # temporário fora do repositório, só do dono, e é apagada no fim do job mesmo se ele falhar.
 # Os .nsp saem só como artefato do workflow, guardado 1 dia; nunca em release, nunca no zip do pack.
+# A cota de artifacts é da conta toda: o 1º job apaga os artifacts antigos deste repositório e o último diz
+# com todas as letras quando o envio falhou por cota (rhpack/tools/artefatos.py; C9-5).
 # Nada de sigpatches/sys-patch aqui: o .nsp só instala e abre num console que já os tenha, por conta do
 # dono, fora do pack (rhemu/docs/decisoes.md D-59, D-60 e D-79).
 name: forwarders
@@ -21,9 +23,31 @@ permissions:
   contents: read
 
 jobs:
+  # Separado para o job que tem a chave continuar só com leitura.
+  limpar:
+    name: Apagar os artifacts antigos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apagar os artifacts antigos deste repositório
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I rhpack/tools/artefatos.py limpar
+      - name: Repositório público?
+        if: github.event.repository.visibility == 'public'
+        run: |
+          echo "::warning::O repositório está público: durante 1 dia, qualquer pessoa com conta no GitHub pode baixar o artefato dos forwarders, que é feito com a sua chave. Baixe logo e apague o artefato na página desta execução (ícone da lixeira)."
+
   forwarders:
     name: Gerar forwarders (${{ inputs.forwarder }})
+    needs: limpar
     runs-on: ubuntu-24.04
+    outputs:
+      envio: ${{ steps.envio.outcome }}
     timeout-minutes: 30
     # Imagem oficial do devkitPro (devkitA64 + libnx + nacptool).
     container: devkitpro/devkita64:latest
@@ -122,8 +146,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/rhkeys" "$RUNNER_TEMP/rhfwd"
           test ! -e "$RUNNER_TEMP/rhkeys" && echo "Chave temporária apagada."
 
+      # Se falhar, o job "Resultado" lê a mensagem do GitHub e diz se foi a cota.
       - name: Publicar como artefato (1 dia)
+        id: envio
         if: steps.chave.outputs.teste == '0'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: forwarders-${{ inputs.forwarder }}
@@ -134,14 +161,14 @@ jobs:
       # Baixa o artefato que acabou de ser publicado e falha se não tiver exatamente os .nsp esperados
       # (os cinco, em "todos").
       - name: Baixar o artefato publicado
-        if: steps.chave.outputs.teste == '0'
+        if: steps.envio.outcome == 'success'
         uses: actions/download-artifact@v4
         with:
           name: forwarders-${{ inputs.forwarder }}
           path: ${{ runner.temp }}/artefato-conferido
 
       - name: Conferir o artefato publicado
-        if: steps.chave.outputs.teste == '0'
+        if: steps.envio.outcome == 'success'
         run: |
           export LC_ALL=C
           esperado="${{ steps.nomes.outputs.esperado }}"
@@ -165,3 +192,22 @@ jobs:
             echo "::error::Feito com chave de TESTE (segredo PROD_KEYS ausente): .nsp montados e conferidos, mas descartados. Crie o segredo PROD_KEYS e rode de novo."
             exit 1
           fi
+
+  resultado:
+    name: Resultado
+    needs: forwarders
+    # Falha nos passos anteriores (ou chave de teste) já tem a própria mensagem no job de cima.
+    if: always() && needs.forwarders.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read   # as anotações do job, onde o upload-artifact deixa o motivo
+    steps:
+      - uses: actions/checkout@v4
+      - name: O artefato foi publicado?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ENVIO: ${{ needs.forwarders.outputs.envio }}
+        run: python3 -I rhpack/tools/artefatos.py explicar --job "Gerar forwarders" --envio "$ENVIO"

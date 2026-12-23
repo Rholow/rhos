@@ -6,7 +6,7 @@ Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`; aud
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 1. Auditoria completa (`auditoria-v0.1.md`)
 - [x] 2. RH Updater sem enxergar as releases do RH Pack
-- [ ] 3. Forwarders e cota de artifacts
+- [x] 3. Forwarders e cota de artifacts
 - [ ] 4. Economia de minutos do Actions
 - [ ] 5. Arquivos de terceiros fixados numa lista só
 - [ ] 6. Consoles do RH-Emu lidos de um arquivo só
@@ -26,7 +26,7 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 ## Próximo passo
 1. O Rholow testa a v0.1 no console (`testes.md` e `rhemu/docs/teste-final.md`) e manda os problemas.
 2. Forwarders: **Actions → forwarders → Run workflow → todos**. Se falhar em "Publicar como artefato" com "quota",
-   a cota de artifacts da conta ainda está cheia (C8-6).
+   a cota de artifacts da conta ainda está cheia (C8-6, C9-5).
 3. Decidir se o `Rholow/rhos` (ou um repositório só de releases) fica público: sem isso o RH Updater não enxerga as
    partes do RH Pack (C8-12).
 4. v0.2: consoles novos do RH-Emu conforme a S4b avança (LEIA-ME parte 12, `pastas_vazias` do `packages.json`,

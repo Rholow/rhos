@@ -2132,3 +2132,9 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   vazio ou inválido = tudo pelo zip. Continua apontando para `Rholow/rhos`. Se sumir, o RH Launcher cria de novo.
 - **C9-4 — `extra_rh` com dois destinos:** o `hoc.kip` novo também vai para `rhpack/recuperar-oc/`, para a cópia de
   recuperação ser sempre da mesma versão do Atmosphère instalado.
+- **C9-5 — Forwarders e cota de artifacts.** O `forwarders.yml` começa num job à parte (sem a chave) que apaga pela API
+  todos os artifacts antigos do repositório, menos os de execuções em andamento. Se o envio falhar, o job "Resultado"
+  lê a anotação do upload e termina com "COTA DE ARTIFACTS CHEIA" e o que fazer, ou com a mensagem do GitHub se for
+  outra coisa. Tudo em `tools/artefatos.py`, testado com uma API falsa (`tools/testes/artefatos_teste.py`).
+- **C9-6 — Forwarders com o repositório público:** o workflow avisa que o artefato fica visível por 1 dia para quem tem
+  conta no GitHub. Não bloqueia: publicar ou não é escolha do Rholow.

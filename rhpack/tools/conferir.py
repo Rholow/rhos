@@ -265,9 +265,16 @@ def forwarders(_p):
     exigir(nivel1 == ["workflow_dispatch"], f"gatilhos: {nivel1}")
     exigir(not re.search(r"gh release|action-gh-release|upload-release|contents:\s*write|releases/", sem),
            "o forwarders.yml mexe em release")
+    jobs = re.split(r"^  (?=\w+:\n)", sem.split("\njobs:\n", 1)[1], flags=re.M)
+    com_chave = [j for j in jobs if "secrets.PROD_KEYS" in j]
+    exigir(len(com_chave) == 1, "a chave tem de ficar num job só")
+    exigir("write" not in com_chave[0], "o job com a chave tem permissão de escrita")
+    exigir(re.search(r"name: Apagar a chave\n\s+if: always\(\)", com_chave[0]), "a chave não é apagada com if: always()")
+    exigir(set(re.findall(r"retention-days:\s*(\S+)", sem)) == {"1"}, "artefato com mais de 1 dia")
+    exigir("set -x" not in sem, "set -x mostraria a chave no log")
     b = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
     exigir("PROD_KEYS" not in b, "o build.yml usa o PROD_KEYS")
-    return "só manual (workflow_dispatch), contents: read, só artefato de 1 dia"
+    return "só manual; chave num job só de leitura, apagada com always(); artefato de 1 dia; nada em release"
 
 
 def segredos_git(_p):

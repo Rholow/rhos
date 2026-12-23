@@ -39,7 +39,7 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 7 | `updater.ini:47` | O `hoc.kip` novo só ia para `atmosphere/kips/`. A cópia de `rhpack/recuperar-oc/` ficava velha: usá-la depois de atualizar poria um `hoc.kip` de outra versão. | OK (item 2) |
 | 8 | `rhlauncher/source/updater.c:1387` | "Preparar" diz que tudo já está na versão mais nova mesmo quando a consulta falhou. | OK (item 2) |
 | 9 | `rhlauncher/source/updater.c` (`fazer_procurar`) | A mesma release do RH é pedida uma vez por componente; gasta o limite de 60 pedidos por hora do GitHub. | OK (item 2) |
-| 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | A |
+| 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | OK (item 3) |
 | 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | A |
 | 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | A |
 | 13 | `.github/workflows/build.yml:15`, `rhemu.yml` | Todo push no RH-Emu dispara o build do pack, e os testes do RH-Emu (~26 min) rodam nos dois workflows. | A |
