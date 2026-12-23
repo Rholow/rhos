@@ -1,5 +1,6 @@
 // Compilado com -frounding-math e -ffp-contract=off (CMakeLists.txt): o modo muda rodando.
 #include "fp_host.hpp"
+#include "vetor.hpp"
 
 #include <cfenv>
 #include <cmath>
@@ -69,6 +70,7 @@ uint32_t fp_conta(Op op, uint32_t a, uint32_t b, uint32_t c, uint16_t aux) {
         case Op::FIgual: return x == y;
         case Op::FDeInt: return U((float)(int32_t)a);
         case Op::FParaInt: return para_int(x, aux);
+        case Op::FPrende: return prender(a);
         default: return 0;
     }
 }

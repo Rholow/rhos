@@ -1,7 +1,10 @@
 #include "interp.hpp"
 
+#include <cstring>
+
 #include "fp_host.hpp"
 #include "otimizador.hpp"
+#include "vetor.hpp"
 
 namespace rhemu::jit {
 
@@ -9,6 +12,8 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
     const uint32_t n = (uint32_t)b.insts.size();
     if (v.size() < n) v.resize(n);
     const uint32_t pm = (1u << ctx.bits_pagina) - 1;
+    static thread_local std::vector<Vet> vv;  // S6: os valores V128 (um interpretador por thread)
+    if (vv.size() < v.size()) vv.resize(v.size());
     for (uint32_t i = 0; i < n; i++) {
         const Inst& in = b.insts[i];
         switch (in.op) {
@@ -44,13 +49,37 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             case Op::Ajuda: v[i] = ctx.ajudas[in.aux](&ctx, v[in.a], v[in.b]); break;
             case Op::FModo: ctx.fp_modo = v[in.a]; fp_aplicar(ctx.fp_modo); break;
             case Op::FSoma: case Op::FSub: case Op::FMul: case Op::FDiv: case Op::FRaiz: case Op::FMulSoma: case Op::FMenor:
-            case Op::FMenorIg: case Op::FIgual: case Op::FDeInt: case Op::FParaInt:
+            case Op::FMenorIg: case Op::FIgual: case Op::FDeInt: case Op::FParaInt: case Op::FPrende:
                 v[i] = fp_avaliar(in, v[in.a], v[in.b], v[in.c]);
                 break;
+            case Op::VLerReg: std::memcpy(&vv[i], ctx.regs + in.aux, 16); break;
+            case Op::VEscReg: std::memcpy(ctx.regs + in.aux, &vv[in.a], in.larg / 8); break;
+            case Op::VLer: case Op::VEsc: {
+                const uint32_t nb = in.larg >> 3, end = v[in.a] & ctx.mascara_end & ~(nb - 1);
+                if (in.op == Op::VLer) {
+                    vv[i] = Vet{};
+                    if (const uint8_t* p = ctx.ler_pag[end >> ctx.bits_pagina]) std::memcpy(&vv[i], p + (end & pm), nb);
+                    else ctx.vler_lento(&ctx, end, in.larg), std::memcpy(&vv[i], ctx.vet, nb);
+                } else {
+                    if (uint8_t* p = ctx.esc_pag[end >> ctx.bits_pagina]) std::memcpy(p + (end & pm), &vv[in.b], nb);
+                    else std::memcpy(ctx.vet, &vv[in.b], 16), ctx.vesc_lento(&ctx, end, in.larg);
+                }
+                break;
+            }
             case Op::SaiSeK: if (v[in.a]) return in.b; break;
             case Op::SaiK: return in.a;
             case Op::Sai: return v[in.a];
-            default: v[i] = avaliar(in, v[in.a], v[in.b], v[in.c]); break;
+            default:
+                if (eh_vetor(in.op)) {
+                    static const Vet zero{};
+                    const int n = info(in.op).operandos;
+                    const auto w = [&](int k, uint32_t o) -> const Vet& { return k < n && tipo_operando(in.op, k) == Tipo::V128 ? vv[o] : zero; };
+                    const Vet r = vetor_avaliar(in, w(0, in.a), w(1, in.b), w(2, in.c), in.op == Op::VSplat ? v[in.a] : in.op == Op::VPoe ? v[in.b] : 0);
+                    if (info(in.op).tipo == Tipo::I32) v[i] = r.w[0];
+                    else vv[i] = r;
+                    break;
+                }
+                v[i] = avaliar(in, v[in.a], v[in.b], v[in.c]); break;
         }
     }
     return 0;  // validar() garante que não chega aqui

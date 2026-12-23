@@ -14,7 +14,8 @@
 //  * Ciclos: Ciclos (constante) e CiclosV (valor) somam em ctx.ciclos (D-48).
 //  * Saídas: SaiK/SaiSeK têm destino fixo e podem ser ligadas direto ao próximo bloco; Sai tem destino
 //    calculado e passa pelo despacho rápido.
-//  * Vetores: tipo V128 e a faixa 0xC0–0xFF de operações ficam reservados (recusados hoje).
+//  * Vetores (S6): valores V128 na faixa 0xC0–0xFF, para a MMI do EE e as VUs do PS2. No Contexto, um vetor são 4
+//    registradores seguidos (o de baixo primeiro).
 #pragma once
 #include <cstdint>
 #include <string>
@@ -23,7 +24,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 5;  // 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
+constexpr uint32_t kVersaoIR = 6;  // 6: S6 (512 registradores, vetores de 128 bits, FPrende); 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -73,9 +74,38 @@ enum class Op : uint8_t {
     FDeInt,      // int32 -> float
     FParaInt,    // float -> int32; aux = 0 perto (par), 1 zero, 2 +inf, 3 -inf, 4 modo de agora; satura; NaN = 0
     FModo,       // ctx.fp_modo = v[a], e a conta seguinte já sai nesse modo
+    // S6 (PS2, que não tem infinito nem NaN): expoente 255 vira o maior número finito, com o mesmo sinal.
+    FPrende,
     Total,
-    // Reservado para vetores (S6/S7): 0xC0–0xFF.
+    // S6: vetores. larg = largura do elemento (8, 16, 32 ou 64).
     VetorPrimeira = 0xC0,
+    VLerReg = VetorPrimeira,  // v = regs[aux .. aux+3]
+    VEscReg,     // regs[aux ..] = v[a]; larg = 128, ou 64 (só a metade de baixo)
+    VLer,        // v = mem[v[a]], alinhado para baixo; larg = 128, ou 64 (o resto fica zero)
+    VEsc,        // mem[v[a]] = v[b]; idem
+    VSplat,      // todos os elementos = v[a] (I32)
+    VTira,       // I32 = elemento aux de v[a], sem sinal
+    VPoe,        // v[a] com o elemento aux (32 bits) = v[b] (I32)
+    VE, VOu, VXou, VNao,
+    VSel,        // bit a bit: a ? b : c
+    VMescla,     // elementos de 32 bits: os de aux (bit k = elemento k) vêm de b, os outros de a
+    VSoma, VSub,
+    VSomaSS, VSomaSU, VSubSS, VSubSU,  // saturadas, com e sem sinal
+    VIgual, VMaiorS,                   // máscara de uns ou zero
+    VMaxS, VMinS,
+    VAbsSS,      // valor absoluto; o menor número vira o maior
+    VShl, VShr, VSar,        // contagem fixa em aux
+    VZip1, VZip2,            // intercala as metades de baixo / de cima: a0 b0 a1 b1 ...
+    VUzp1, VUzp2,            // junta os pares / ímpares: os de a embaixo, os de b em cima
+    VPerm,       // elementos de 32 bits: o k vem de (aux >> 2k) & 3
+    VPermH,      // elementos de 16 bits, dentro de cada metade: idem
+    VFSoma, VFSub, VFMul,    // no modo de Contexto::fp_modo
+    VFPrende,
+    VFMax, VFMin,            // pela ordem dos bits (sinal e magnitude), como o PS2 compara
+    VFDeInt, VFParaInt,      // com sinal; para inteiro corta e satura
+    VMascS,      // I32: bit de sinal de cada elemento de 32 bits, o elemento 0 no bit 3 (a ordem da VU)
+    VMascZ,      // I32: idem, 1 onde o float é +0 ou -0
+    VTotal,
 };
 
 struct Inst {
@@ -97,6 +127,8 @@ struct InfoOp {
     bool termina;        // última instrução do bloco
 };
 const InfoOp& info(Op op);
+Tipo tipo_operando(Op op, int k);
+inline bool eh_vetor(Op op) { return op >= Op::VetorPrimeira && op < Op::VTotal; }
 
 // Um trecho de código do console já na memória do aparelho: usado para saber quando o código mudou.
 struct Trecho {
@@ -173,6 +205,19 @@ public:
     uint32_t fdeint(uint32_t x) { return emitir(Op::FDeInt, x); }
     uint32_t fparaint(uint32_t x, uint16_t modo) { return emitir(Op::FParaInt, x, 0, 0, modo); }
     void fmodo(uint32_t v) { emitir(Op::FModo, v); }
+    uint32_t fprende(uint32_t x) { return emitir(Op::FPrende, x); }
+    // S6: vetores
+    uint32_t vler(uint16_t r) { return emitir(Op::VLerReg, 0, 0, 0, r, 128); }
+    void vesc(uint16_t r, uint32_t v, uint8_t larg = 128) { emitir(Op::VEscReg, v, 0, 0, r, larg); }
+    uint32_t vmem(uint32_t end, uint8_t larg = 128) { return emitir(Op::VLer, end, 0, 0, 0, larg); }
+    void vmem_esc(uint32_t end, uint32_t v, uint8_t larg = 128) { escreveu_ = true; emitir(Op::VEsc, end, v, 0, 0, larg); }
+    uint32_t v2(Op o, uint8_t larg, uint32_t x, uint32_t y) { return emitir(o, x, y, 0, 0, larg); }
+    uint32_t v1(Op o, uint8_t larg, uint32_t x, uint16_t aux = 0) { return emitir(o, x, 0, 0, aux, larg); }
+    uint32_t splat(uint32_t v, uint8_t larg = 32) { return emitir(Op::VSplat, v, 0, 0, 0, larg); }
+    uint32_t tira(uint32_t v, uint16_t k, uint8_t larg = 32) { return emitir(Op::VTira, v, 0, 0, k, larg); }
+    uint32_t poe(uint32_t v, uint16_t k, uint32_t x) { return emitir(Op::VPoe, v, x, 0, k, 32); }
+    uint32_t mescla(uint32_t x, uint32_t y, uint16_t de_y) { return de_y == 15 ? y : emitir(Op::VMescla, x, y, 0, de_y, 32); }
+    uint32_t vsel(uint32_t c, uint32_t x, uint32_t y) { return emitir(Op::VSel, c, x, y); }
     uint32_t fneg(uint32_t x) { return xou(x, k(0x80000000u)); }
     uint32_t fabs(uint32_t x) { return e(x, k(0x7FFFFFFFu)); }
     // atalhos com constante

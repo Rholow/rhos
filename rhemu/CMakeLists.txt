@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -102,6 +102,7 @@ add_library(rhemu-core STATIC
   src/core/jit/otimizador.cpp
   src/core/jit/interp.cpp
   src/core/jit/fp_host.cpp
+  src/core/jit/vetor.cpp
   src/core/jit/gerador_arm64.cpp
   src/core/jit/memexec.cpp
   src/core/jit/executor.cpp
@@ -171,6 +172,9 @@ add_library(rhemu-core STATIC
   src/core/mips/vr4300.cpp
   src/core/mips/vr4300_interp.cpp
   src/core/mips/vr4300_tradutor.cpp
+  src/core/mips/ee.cpp
+  src/core/mips/ee_interp.cpp
+  src/core/mips/ee_tradutor.cpp
   src/core/sh/sh.cpp
   src/core/sh/interpretador.cpp
   src/core/sh/tradutor.cpp
@@ -408,6 +412,11 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME vr4300 COMMAND teste_vr4300 ${CMAKE_SOURCE_DIR}/tests/dados/vr4300-ouro.txt ${RHEMU_S5_ARGS})
   set_tests_properties(vr4300 PROPERTIES TIMEOUT 900)
   # DS e 3DS: gabarito do qemu e programas aleatórios.
+  # S6: Emotion Engine (PS2).
+  add_executable(teste_ee tests/teste_ee.cpp)
+  target_link_libraries(teste_ee rhemu-core)
+  add_test(NAME ee COMMAND teste_ee ${RHEMU_S5_ARGS})
+  set_tests_properties(ee PROPERTIES TIMEOUT 1500)
   add_executable(teste_arm_novas tests/teste_arm_novas.cpp)
   target_link_libraries(teste_arm_novas rhemu-core)
   add_test(NAME arm_novas COMMAND teste_arm_novas ${CMAKE_SOURCE_DIR}/tests/dados ${RHEMU_S5_ARGS})

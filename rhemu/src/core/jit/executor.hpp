@@ -51,6 +51,11 @@ struct Mapa {
     // Nulo = o acesso vira bytes pelo chip_ler/chip_esc.
     uint32_t (*chip_ler_larg)(void* chip, uint32_t endereco, uint32_t larg) = nullptr;
     void (*chip_esc_larg)(void* chip, uint32_t endereco, uint32_t valor, uint32_t larg) = nullptr;
+    // S6: RAM num bloco só ("fastmem"): o endereço que não tem nenhum destes bits cai em ram[endereço & mascara_ram],
+    // e o código gerado lê dali sem passar pela tabela. As páginas do mapa continuam valendo para o resto e para as
+    // escritas (que precisam saber se há código na página). Zero = desligado.
+    uint8_t* ram = nullptr;
+    uint32_t fora_da_ram = 0, mascara_ram = 0;
     uint32_t mascara_end() const { return bits_endereco >= 32 ? 0xFFFFFFFFu : (1u << bits_endereco) - 1; }
     uint32_t mascara_pc() const {
         const uint32_t b = bits_pc ? bits_pc : bits_endereco;
@@ -236,6 +241,8 @@ public:
     // Usados pelo código gerado e pelo interpretador da IR (caminho lento).
     uint32_t ler_lento(uint32_t endereco, uint32_t larg);
     void esc_lento(uint32_t endereco, uint32_t valor, uint32_t larg);
+    void vler_lento(uint32_t endereco, uint32_t larg);  // S6: 64 ou 128 bits, por Contexto::vet
+    void vesc_lento(uint32_t endereco, uint32_t larg);
 
 private:
     struct Site { uint32_t alvo; uint32_t deslocamento; };

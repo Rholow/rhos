@@ -2,7 +2,7 @@
 //
 // Convenção dentro do código gerado (montada pelo trampolim de entrada):
 //   x19 = Contexto*, x20 = ctx.ler_pag, x22 = ctx.esc_pag, w21 = ctx.ciclos (sem os ciclos ainda
-//   pendentes do bloco), sp = área de 16 KB para valores que não couberam em registrador.
+//   pendentes do bloco), sp = 16 KB para os valores que não couberam em registrador e mais 16 KB para os vetores (S6).
 //   Valores da IR ("registradores virtuais") moram em x9–x15 e x23–x28; w0–w8, x16 e x17 são rascunho.
 // Os blocos não têm prólogo: o trampolim entra no primeiro, e os blocos pulam uns para os outros pelos
 // pontos de ligação ou pelo despacho rápido. A saída volta ao trampolim com w0 = próximo PC.
@@ -15,7 +15,8 @@
 
 namespace rhemu::jit {
 
-constexpr uint32_t kMaxValoresArm64 = 4000;  // valores por bloco (área de 16 KB na pilha)
+constexpr uint32_t kMaxValoresArm64 = 4000;  // valores por bloco (16 KB da pilha)
+constexpr uint32_t kMaxVetoresArm64 = 1000;  // desses, os de 128 bits (mais 16 KB)
 
 struct ConfigGerador {
     uint32_t bits_pagina = 8;
@@ -26,6 +27,7 @@ struct ConfigGerador {
     uint32_t mascara_pc = 0xFFFF;
     uint32_t desloc_pc = 0;
     bool grande_endian = false;
+    uint32_t fora_da_ram = 0, mascara_ram = 0;  // S6: Mapa::ram; zero = só pela tabela de páginas
     bool fp = false;  // S5: o tradutor usa ponto flutuante (s8–s31, e o FPCR do console durante a fatia)
 };
 

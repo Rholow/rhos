@@ -80,8 +80,29 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
         if (regval[r] == kNenhum) sabidos.push_back(r);
         regval[r] = v;
     };
+    uint32_t vetval[kMaxRegs / 4];  // S6: vetor inteiro já conhecido em regs[4k .. 4k+3]
+    std::fill(std::begin(vetval), std::end(vetval), kNenhum);
+    std::vector<uint16_t> vets;
 
+    // S6: floats que com certeza não têm expoente 255: o que já foi preso, e as contas entre eles (quem usa
+    // FPrende corta para o zero, e aí a conta para no maior finito em vez do infinito).
+    std::vector<uint8_t> limpa;
+    auto eh_limpa = [&](const Inst& in, bool k, uint32_t kv) -> bool {
+        switch (in.op) {
+            case Op::FPrende: case Op::VFPrende: case Op::FDeInt: case Op::VFDeInt: return true;
+            case Op::Const: return k && (kv >> 23 & 255) != 255;
+            case Op::FSoma: case Op::FSub: case Op::FMul: case Op::VFSoma: case Op::VFSub: case Op::VFMul:
+            case Op::VFMax: case Op::VFMin: case Op::VMescla: return limpa[in.a] && limpa[in.b];
+            case Op::VPerm: return limpa[in.a];
+            case Op::VSplat: return in.larg == 32 && limpa[in.a];
+            case Op::VTira: return in.larg == 32 && limpa[in.a];
+            case Op::VPoe: return limpa[in.a] && limpa[in.b];
+            case Op::Sel: case Op::VSel: return in.op == Op::Sel && limpa[in.b] && limpa[in.c];
+            default: return false;
+        }
+    };
     auto emitir = [&](const Inst& in, uint8_t nbits, bool k = false, uint32_t kv = 0) {
+        limpa.push_back(eh_limpa(in, k, kv));
         out.push_back(in);
         eh_k.push_back(k);
         kval.push_back(kv);
@@ -121,9 +142,26 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
             case Op::EscReg:
                 emitir(in, 0);
                 sabe(in.aux, in.a);
+                vetval[in.aux / 4] = kNenhum;
                 break;
+            case Op::VLerReg:
+                if (vetval[in.aux / 4] != kNenhum) novo[i] = vetval[in.aux / 4];
+                else vetval[in.aux / 4] = novo[i] = emitir(in, 32), vets.push_back(in.aux / 4);
+                break;
+            case Op::VEscReg:
+                emitir(in, 0);
+                for (int k = 0; k < in.larg / 32; k++) regval[in.aux + k] = kNenhum;
+                vetval[in.aux / 4] = in.larg == 128 ? in.a : kNenhum;
+                if (in.larg == 128) vets.push_back(in.aux / 4);
+                break;
+            case Op::FPrende: case Op::VFPrende:
+                novo[i] = limpa[in.a] ? in.a : emitir(in, 32);
+                break;
+            case Op::VEsc: emitir(in, 0); break;
             case Op::Ajuda:
                 novo[i] = emitir(in, 32);
+                for (uint16_t r : vets) vetval[r] = kNenhum;
+                vets.clear();
                 for (uint16_t r : sabidos) regval[r] = kNenhum;
                 sabidos.clear();
                 break;
@@ -161,6 +199,11 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 }
                 break;
             default: {
+                if (eh_vetor(in.op)) {
+                    if (in.op == Op::VMescla && in.a == in.b) novo[i] = in.a;
+                    else novo[i] = emitir(in, in.op == Op::VTira ? in.larg : in.op == Op::VMascS || in.op == Op::VMascZ ? 4 : 32);
+                    break;
+                }
                 // operação pura
                 bool todos_k = true;
                 for (int k = 0; k < f.operandos; k++) todos_k = todos_k && ek(k);
@@ -228,6 +271,14 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 else coberto[in.aux] = geracao;
                 break;
             case Op::LerReg: coberto[in.aux] = 0; break;
+            case Op::VEscReg: {
+                bool todos = true;
+                for (int k = 0; k < in.larg / 32; k++) todos = todos && coberto[in.aux + k] == geracao;
+                if (todos) { in.op = Op::Nop; break; }
+                for (int k = 0; k < in.larg / 32; k++) coberto[in.aux + k] = geracao;
+                break;
+            }
+            case Op::VLerReg: for (int k = 0; k < 4; k++) coberto[in.aux + k] = 0; break;
             default: break;
         }
     }

@@ -33,6 +33,8 @@ Motor motor_padrao() {
 namespace {
 uint32_t ler_lento_c(Contexto* c, uint32_t e, uint32_t l) { return static_cast<Executor*>(c->executor)->ler_lento(e, l); }
 void esc_lento_c(Contexto* c, uint32_t e, uint32_t v, uint32_t l) { static_cast<Executor*>(c->executor)->esc_lento(e, v, l); }
+void vler_lento_c(Contexto* c, uint32_t e, uint32_t l) { static_cast<Executor*>(c->executor)->vler_lento(e, l); }
+void vesc_lento_c(Contexto* c, uint32_t e, uint32_t l) { static_cast<Executor*>(c->executor)->vesc_lento(e, l); }
 using FnEntrar = void (*)(Contexto*, const void*);
 
 uint64_t chave(const uint8_t* p, uint32_t pc) { return (uint64_t)(uintptr_t)p * 0x9E3779B97F4A7C15ull ^ pc; }
@@ -61,6 +63,9 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
     ctx_.executor = this;
     ctx_.ler_lento = ler_lento_c;
     ctx_.esc_lento = esc_lento_c;
+    ctx_.vler_lento = vler_lento_c;
+    ctx_.vesc_lento = vesc_lento_c;
+    ctx_.ram = mapa_.ram;
     ctx_.bits_pagina = mapa_.bits_pagina;
     ctx_.mascara_end = mapa_.mascara_end();
     ctx_.grande_endian = mapa_.grande_endian ? 1 : 0;
@@ -218,6 +223,15 @@ void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
         esc8((end + k) & ctx_.mascara_end, valor >> (8 * (ctx_.grande_endian ? nb - 1 - k : k)));
 }
 
+// Em pedaços de 32 bits, do endereço menor para o maior: é o que o interpretador de referência também faz.
+void Executor::vler_lento(uint32_t end, uint32_t larg) {
+    for (uint32_t k = 0; k < larg / 32; k++) ctx_.vet[k] = ler_lento(end + 4 * k, 32);
+}
+void Executor::vesc_lento(uint32_t end, uint32_t larg) {
+    const uint32_t v[4] = {ctx_.vet[0], ctx_.vet[1], ctx_.vet[2], ctx_.vet[3]};
+    for (uint32_t k = 0; k < larg / 32; k++) esc_lento(end + 4 * k, v[k], 32);
+}
+
 ConfigGerador Executor::config_gerador() const {
     ConfigGerador cfg;
     cfg.bits_pagina = mapa_.bits_pagina;
@@ -227,6 +241,7 @@ ConfigGerador Executor::config_gerador() const {
     cfg.desloc_pc = t_.desloc_pc();
     cfg.grande_endian = ctx_.grande_endian != 0;
     cfg.fp = t_.usa_fp();
+    if (mapa_.ram) cfg.fora_da_ram = mapa_.fora_da_ram, cfg.mascara_ram = mapa_.mascara_ram;
     return cfg;
 }
 

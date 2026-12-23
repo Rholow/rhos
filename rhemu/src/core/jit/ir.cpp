@@ -58,12 +58,66 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"fdeint",       1, Tipo::I32,  false, false, false, false},
     {"fparaint",     1, Tipo::I32,  false, false, false, false},
     {"fmodo",        1, Tipo::Nada, true,  false, false, false},
+    {"fprende",      1, Tipo::I32,  false, false, false, false},
+};
+constexpr InfoOp kInfoV[(int)Op::VTotal - (int)Op::VetorPrimeira] = {
+    {"vlerreg",      0, Tipo::V128, false, false, false, false},
+    {"vescreg",      1, Tipo::Nada, true,  false, false, false},
+    {"vler",         1, Tipo::V128, true,  true,  false, false},
+    {"vesc",         2, Tipo::Nada, true,  true,  false, false},
+    {"vsplat",       1, Tipo::V128, false, false, false, false},
+    {"vtira",        1, Tipo::I32,  false, false, false, false},
+    {"vpoe",         2, Tipo::V128, false, false, false, false},
+    {"ve",           2, Tipo::V128, false, false, false, false},
+    {"vou",          2, Tipo::V128, false, false, false, false},
+    {"vxou",         2, Tipo::V128, false, false, false, false},
+    {"vnao",         1, Tipo::V128, false, false, false, false},
+    {"vsel",         3, Tipo::V128, false, false, false, false},
+    {"vmescla",      2, Tipo::V128, false, false, false, false},
+    {"vsoma",        2, Tipo::V128, false, false, false, false},
+    {"vsub",         2, Tipo::V128, false, false, false, false},
+    {"vsomass",      2, Tipo::V128, false, false, false, false},
+    {"vsomasu",      2, Tipo::V128, false, false, false, false},
+    {"vsubss",       2, Tipo::V128, false, false, false, false},
+    {"vsubsu",       2, Tipo::V128, false, false, false, false},
+    {"vigual",       2, Tipo::V128, false, false, false, false},
+    {"vmaiors",      2, Tipo::V128, false, false, false, false},
+    {"vmaxs",        2, Tipo::V128, false, false, false, false},
+    {"vmins",        2, Tipo::V128, false, false, false, false},
+    {"vabsss",       1, Tipo::V128, false, false, false, false},
+    {"vshl",         1, Tipo::V128, false, false, false, false},
+    {"vshr",         1, Tipo::V128, false, false, false, false},
+    {"vsar",         1, Tipo::V128, false, false, false, false},
+    {"vzip1",        2, Tipo::V128, false, false, false, false},
+    {"vzip2",        2, Tipo::V128, false, false, false, false},
+    {"vuzp1",        2, Tipo::V128, false, false, false, false},
+    {"vuzp2",        2, Tipo::V128, false, false, false, false},
+    {"vperm",        1, Tipo::V128, false, false, false, false},
+    {"vpermh",       1, Tipo::V128, false, false, false, false},
+    {"vfsoma",       2, Tipo::V128, false, false, false, false},
+    {"vfsub",        2, Tipo::V128, false, false, false, false},
+    {"vfmul",        2, Tipo::V128, false, false, false, false},
+    {"vfprende",     1, Tipo::V128, false, false, false, false},
+    {"vfmax",        2, Tipo::V128, false, false, false, false},
+    {"vfmin",        2, Tipo::V128, false, false, false, false},
+    {"vfdeint",      1, Tipo::V128, false, false, false, false},
+    {"vfparaint",    1, Tipo::V128, false, false, false, false},
+    {"vmascs",       1, Tipo::I32,  false, false, false, false},
+    {"vmascz",       1, Tipo::I32,  false, false, false, false},
 };
 const InfoOp kInvalida = {"invalida", 0, Tipo::Nada, true, false, false, false};
 }  // namespace
 
 const InfoOp& info(Op op) {
+    if (eh_vetor(op)) return kInfoV[(int)op - (int)Op::VetorPrimeira];
     return (int)op < (int)Op::Total ? kInfo[(int)op] : kInvalida;
+}
+
+Tipo tipo_operando(Op op, int k) {
+    if (!eh_vetor(op) || op == Op::VLer || op == Op::VSplat) return Tipo::I32;
+    if (op == Op::VEsc) return k == 0 ? Tipo::I32 : Tipo::V128;
+    if (op == Op::VPoe) return k == 0 ? Tipo::V128 : Tipo::I32;
+    return Tipo::V128;
 }
 
 uint32_t Montador::emitir(Op op, uint32_t a, uint32_t b, uint32_t c, uint16_t aux, uint8_t larg) {
@@ -98,12 +152,12 @@ bool validar(const Bloco& b, std::string* erro) {
     if (n == 0) return falha(0, "bloco vazio");
     for (uint32_t i = 0; i < n; i++) {
         const Inst& in = b.insts[i];
-        if ((int)in.op >= (int)Op::Total) return falha(i, "operação reservada (vetor) ou inválida");
+        if ((int)in.op >= (int)Op::Total && !eh_vetor(in.op)) return falha(i, "operação inválida");
         const InfoOp& f = info(in.op);
         const uint32_t ops[3] = {in.a, in.b, in.c};
         for (int k = 0; k < f.operandos; k++) {
             if (ops[k] >= i) return falha(i, "operando não é um valor anterior");
-            if (info(b.insts[ops[k]].op).tipo != Tipo::I32) return falha(i, "operando sem valor I32");
+            if (info(b.insts[ops[k]].op).tipo != tipo_operando(in.op, k)) return falha(i, "operando do tipo errado");
         }
         if (f.pseudo) {
             Op mae = b.insts[in.a].op;
@@ -112,6 +166,8 @@ bool validar(const Bloco& b, std::string* erro) {
         if (in.op == Op::SomaF || in.op == Op::SubF || in.op == Op::Ler || in.op == Op::Esc)
             if (in.larg != 8 && in.larg != 16 && in.larg != 32) return falha(i, "largura inválida");
         if ((in.op == Op::LerReg || in.op == Op::EscReg) && in.aux >= kMaxRegs) return falha(i, "registrador fora do contexto");
+        if ((in.op == Op::VLerReg || in.op == Op::VEscReg) && (in.aux % 4 || in.aux + 4 > kMaxRegs)) return falha(i, "vetor fora do contexto");
+        if ((in.op == Op::VLer || in.op == Op::VEsc || in.op == Op::VEscReg) && in.larg != 64 && in.larg != 128) return falha(i, "largura inválida");
         if (in.op == Op::Ajuda && in.aux >= kMaxAjudas) return falha(i, "ajuda fora do contexto");
         if (in.op == Op::FParaInt && in.aux > 4) return falha(i, "arredondamento inválido");
         if (f.termina != (i + 1 == n)) return falha(i, f.termina ? "saída no meio do bloco" : "bloco não termina em SaiK/Sai");
@@ -141,6 +197,7 @@ std::string listar(const Bloco& b) {
                 for (int j = 0; j < f.operandos; j++) k += std::snprintf(t + k, sizeof t - k, "%sv%u", j ? ", " : " ", ops[j]);
                 if (in.op == Op::SomaF || in.op == Op::SubF || in.op == Op::Ler || in.op == Op::Esc)
                     k += std::snprintf(t + k, sizeof t - k, " (%u bits)", in.larg);
+                if (eh_vetor(in.op)) k += std::snprintf(t + k, sizeof t - k, " (%u bits, aux %u)", in.larg, in.aux);
                 if (in.op == Op::Ajuda) k += std::snprintf(t + k, sizeof t - k, " [ajuda %u]", in.aux);
             }
         }
