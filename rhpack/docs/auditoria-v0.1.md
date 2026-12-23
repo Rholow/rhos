@@ -42,7 +42,7 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | OK (item 3) |
 | 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | OK (item 5) |
 | 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | OK (item 5) |
-| 13 | `.github/workflows/build.yml:15`, `rhemu.yml` | Todo push no RH-Emu dispara o build do pack, e os testes do RH-Emu (~26 min) rodam nos dois workflows. | A |
+| 13 | `.github/workflows/build.yml:15`, `rhemu.yml` | Todo push no RH-Emu dispara o build do pack, e os testes do RH-Emu (~26 min) rodam nos dois workflows. | OK (item 4) |
 | 14 | `build.yml:59,80`, `forwarders.yml:29`, `rhemu.yml:41` | Imagens do devkitPro em `:latest`: o compilador pode mudar sozinho. | OK (item 5) |
 | 15 | `rhpack/build.py` (`conferir_lock`) | Um item fora do `packages.lock.json` é aceito calado, e o build regrava o próprio lock: não é uma trava de verdade. | OK (item 5) |
 | 16 | `rhpack/packages.json` (`nomes_conhecidos`) | O nome do arquivo está em dois lugares (aqui e no lock). | OK (item 5) |

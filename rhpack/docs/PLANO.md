@@ -7,7 +7,7 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 1. Auditoria completa (`auditoria-v0.1.md`)
 - [x] 2. RH Updater sem enxergar as releases do RH Pack
 - [x] 3. Forwarders e cota de artifacts
-- [ ] 4. Economia de minutos do Actions
+- [x] 4. Economia de minutos do Actions
 - [x] 5. Arquivos de terceiros fixados numa lista só
 - [ ] 6. Consoles do RH-Emu lidos de um arquivo só
 - [ ] 7. LEIA-ME e documentação

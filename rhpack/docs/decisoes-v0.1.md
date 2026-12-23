@@ -2150,3 +2150,15 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   `c600be16cc4835129ed28d441e2cfc56a5dbdbe208f2117c4254dd07a041a3ae`; `translation_ptbr.bin`
   `9d6ae5758333575d24321060eda135cb2b1c2370017ad1388cc4929f09809dd2`.
 - **C9-10 — Ícones dos forwarders de streaming** saem do mesmo `.nro` que está no pack, não da última release.
+- **C9-11 — Minutos do Actions** (troca a C8-16 e a parte de testes da C8-10): o `build` roda por push só quando muda
+  `rhpack/` (sem `.md`), os scripts de compilar ou o próprio workflow. Push só em `rhemu/` roda só o `RH-Emu`; quando ele
+  fica verde no `main`, chama o `build`, e o `rhpack/tools/decidir.py` só deixa montar se o que vai no pack mudou desde
+  a última pré-release. Os testes do RH-Emu não se repetem no `build`: ele procura um run verde do `RH-Emu` com o mesmo
+  código. Sem esse run, monta e confere mas não atualiza a pré-release; numa versão final, roda os testes ali mesmo.
+- **C9-12 — Cache:** cada parte compilada (RH Boot, os três `.nro` do RH, `rhemu.nro`) fica guardada pelo código dela e
+  pela imagem (`tools/chaves-cache.sh`), dividida entre os dois workflows. A imagem do devkitPro (2 a 3 GB) não vai para
+  o cache: baixar do cache leva o mesmo que baixar do Docker Hub e tomaria a cota de 10 GB. O ganho vem de nem baixar a
+  imagem quando a parte já está compilada. Downloads de terceiros ficam no cache pelo `terceiros.lock`.
+- **C9-13 — Concurrency por job:** um run repetido do mesmo commit cancela o anterior enquanto ele compila, monta ou
+  testa. O job Publicar tem grupo próprio e nunca é cancelado; e um build mais velho que termina depois não volta a
+  pré-release para trás. O artifact de 3 dias saiu: só gastava a cota.

@@ -14,8 +14,11 @@ else
   echo "devkitpro.org recusou; usando imagens Docker oficiais."
   docker info >/dev/null 2>&1 || { (dockerd >/tmp/dockerd.log 2>&1 &); sleep 5; }
   for img in devkita64 devkitarm; do
-    docker pull -q devkitpro/$img
-    c=$(docker create devkitpro/$img)
+    # A mesma imagem dos workflows, pelo digest do rhpack/terceiros.lock.
+    fixa="$(python3 -I -c 'import json,sys; print(next(i["nome"]+"@"+i["digest"] for i in json.load(open(sys.argv[1]))["imagens"] if i["nome"]==sys.argv[2]))' \
+      "$(dirname "$0")/../rhpack/terceiros.lock" "devkitpro/$img")"
+    docker pull -q "$fixa"
+    c=$(docker create "$fixa")
     docker cp "$c":/opt/devkitpro - | tar -x -C /opt --skip-old-files
     docker rm "$c" >/dev/null
   done

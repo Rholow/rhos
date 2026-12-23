@@ -1,24 +1,48 @@
 # RH-Emu: compila e testa na nuvem (o dono não roda nada no PC). Só testa: não gera artefato nem release,
 # e nunca baixa jogo, BIOS de fábrica, firmware ou chave (só os programas de teste livres de tests/baixar-externos.sh,
-# entre eles a OpenBIOS, BIOS livre do PS1; D-84).
+# entre eles a OpenBIOS, BIOS livre do PS1; D-84). Verde no main, chama o workflow build, que põe o rhemu.nro novo
+# no pack; o rhemu.nro compilado aqui fica no cache para ele não compilar de novo (C9-11).
 name: RH-Emu
 
 on:
   push:
     branches: [main]
-    paths: ['rhemu/**', '.github/workflows/rhemu.yml']
+    paths: ['rhemu/**', '.github/workflows/rhemu.yml', 'tools/testar-rhemu.sh', 'tools/compilar.sh', 'tools/chaves-cache.sh']
   pull_request:
-    paths: ['rhemu/**', '.github/workflows/rhemu.yml']
+    paths: ['rhemu/**', '.github/workflows/rhemu.yml', 'tools/testar-rhemu.sh', 'tools/compilar.sh', 'tools/chaves-cache.sh']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:   # run repetido do mesmo commit cancela o anterior
+  group: rhemu-${{ github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  chaves:
+    name: O que já está compilado
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rhemu: ${{ steps.c.outputs.rhemu }}
+      tem: ${{ steps.cache.outputs.cache-hit == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        shell: bash   # com pipefail
+        run: tools/chaves-cache.sh | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: build/apps/switch/rhemu
+          key: ${{ steps.c.outputs.rhemu }}
+          lookup-only: true
+
   pc-arm64-windows:
     name: PC, ARM64 (qemu) e Windows
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150   # cabe uma 2ª tentativa por limite de tempo
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
@@ -31,10 +55,12 @@ jobs:
           # git. Muda só o índice desta cópia; nenhum arquivo é apagado.
           git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar e testar
-        run: rhemu/tools/testar-ci.sh pc
+        run: tools/testar-rhemu.sh
 
   switch:
     name: Switch (rhemu.nro)
+    needs: chaves
+    if: needs.chaves.outputs.tem != 'true'   # mesmo código = mesmo rhemu.nro
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Imagem oficial do devkitPro (devkitA64 + libnx + switch-mesa).
@@ -44,7 +70,7 @@ jobs:
       - name: Ferramentas
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends cmake ninja-build git curl ca-certificates
+          apt-get install -y --no-install-recommends cmake ninja-build git curl ca-certificates zstd
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # O rhpack/meus-arquivos tem checagem própria (build.yml); a do testar-ci.sh recusa .bin e .szs no
           # git. Muda só o índice desta cópia; nenhum arquivo é apagado.
@@ -52,4 +78,8 @@ jobs:
       - name: Compilar
         env:
           DEVKITPRO: /opt/devkitpro
-        run: rhemu/tools/testar-ci.sh switch
+        run: tools/compilar.sh switch rhemu   # chama o rhemu/tools/testar-ci.sh switch
+      - uses: actions/cache/save@v4
+        with:
+          path: build/apps/switch/rhemu
+          key: ${{ needs.chaves.outputs.rhemu }}

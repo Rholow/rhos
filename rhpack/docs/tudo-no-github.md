@@ -8,11 +8,22 @@ raiz do microSD.
 
 | Para fazer | Onde |
 |---|---|
-| Gerar e testar o pack | push no `main` → workflow **build** → pré-release `rhpack-teste` |
+| Gerar e testar o pack | push no `main` que mude algo do pack → workflow **build** → pré-release `rhpack-teste` |
 | Publicar uma versão | tag `v0.1` (ou **Actions → build → Run workflow**, `versao` = `v0.1`) → release `v0.1` |
 | Gerar os forwarders | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-todos` (1 dia) |
-| Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; o **build** também roda o `testar-ci.sh` |
+| Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; verde, ele chama o **build**, que só monta se o que vai no pack mudou |
 | Pôr arquivos seus no microSD | `rhpack/meus-arquivos/` no repositório (pelo site do GitHub: Add file → Upload files) → entram no `-microSD.zip`. Chaves, firmware, BIOS e jogos são recusados |
+
+## Minutos do Actions
+
+| Mudou | O que roda |
+|---|---|
+| só textos `.md`, `rhsteam/` | nada |
+| só `rhemu/` | **RH-Emu** (testes, ~26 min); depois o **build** (~3 min) se o `rhemu.nro` mudou |
+| `rhpack/` | **build** (~3 min): compila só o app que mudou; o resto vem do cache |
+| versão nova (tag ou Run workflow) | **build**; os testes do RH-Emu só se esse código ainda não passou |
+
+Aceitar um arquivo de terceiros que mudou, ou subir a versão de um: `rhpack/tools/terceiros.py` (decisões C9-7 e C9-8).
 
 ## O que era feito no PC e o que ficou no lugar
 

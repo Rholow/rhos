@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Chaves do cache do GitHub Actions: cada parte compilada vale enquanto o código dela for o mesmo (C9-11).
+# Imprime "nome=chave", uma por linha (vai direto para o GITHUB_OUTPUT). Lê o último commit, não a pasta.
+# Usado pelo build.yml e pelo rhemu.yml: os dois têm de chegar na mesma chave do rhemu.nro.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+h() {  # hash do conteúdo dos caminhos no commit atual, sem os .md
+  { git ls-tree -r HEAD -- "$@" | grep -vE '\.md$' || true; } | sha256sum | cut -c1-40
+}
+git cat-file -e HEAD:rhpack/terceiros.lock   # tem o digest das imagens do devkitPro
+imagem() { git show HEAD:rhpack/terceiros.lock | grep -A1 "\"$1\"" | sha256sum | cut -c1-8; }
+a64="$(imagem devkitpro/devkita64)" arm="$(imagem devkitpro/devkitarm)"
+echo "rhboot=rhpack-rhboot-$arm-$(h rhpack/apps/rhboot tools/compilar.sh)"
+echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rhpack/apps/rhsetup \
+  rhpack/sd-overlay/switch/rh-launcher tools/compilar.sh)"
+echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
+  rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)"
+echo "testes=rhpack-testes-$(h rhpack tools .github/workflows/build.yml)"

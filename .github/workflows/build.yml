@@ -2,16 +2,31 @@
 #   push no main              -> pré-release "rhpack-teste" (os arquivos antigos dela são apagados antes)
 #   tag v* (ex.: v0.1)        -> release v0.1 e apaga a pré-release
 #   Run workflow, versao=v0.2 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
+#   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
 # Não usa chave nenhuma nem gera .nsp: os forwarders são do forwarders.yml.
-# As partes passam de um job para o outro pelo cache do Actions, não por artifact: a cota de artifacts é da
-# conta toda e, cheia, derrubava o build (C8-6). O artifact de 3 dias continua, mas só como cópia extra.
+#
+# Para gastar poucos minutos (C9-11):
+#   - só roda quando muda algo que entra no pack; push só no rhemu/ roda o workflow RH-Emu, não este;
+#   - cada parte compilada fica no cache pelo código dela (tools/chaves-cache.sh). Se já existe, nem a imagem do
+#     devkitPro é baixada;
+#   - os testes do RH-Emu (~26 min) são do workflow RH-Emu. Aqui só rodam numa versão ainda não testada;
+#   - as partes passam de um job para o outro pelo cache, sem artifact: não gasta a cota da conta (C8-6).
 name: build
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
-    paths-ignore: ['**/*.md', 'rhemu/docs/**', 'rhsteam/**', '.github/workflows/forwarders.yml', '.github/workflows/rhemu.yml']
+    tags: ['v*']   # os filtros de caminho não valem para tag
+    paths:
+      - 'rhpack/**'
+      - '!rhpack/**/*.md'
+      - 'tools/compilar.sh'
+      - 'tools/chaves-cache.sh'
+      - '.github/workflows/build.yml'
+  workflow_run:
+    workflows: [RH-Emu]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       versao:
@@ -22,38 +37,87 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  # Um build por vez: push novo no main espera o atual terminar (só o último fica na fila). Cancelar no meio
-  # jogava fora os ~40 min de testes do RH-Emu e a pré-release nunca saía (C8-16).
-  group: build-${{ inputs.versao || github.ref_name }}
-  cancel-in-progress: false
+# Concurrency por job, não do workflow: um run repetido do mesmo commit cancela o anterior enquanto ele compila,
+# monta ou testa, mas nunca o job Publicar, que fica num grupo só dele e termina sempre.
 
 jobs:
   versao:
-    name: Versão
+    name: O que fazer
+    # O RH-Emu de um pull request ou que falhou não chama o build.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read   # ver se o RH-Emu deste commit já passou
+    concurrency:
+      group: build-versao-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     outputs:
       versao: ${{ steps.v.outputs.versao }}
       final: ${{ steps.v.outputs.final }}
+      montar: ${{ steps.v.outputs.montar }}
+      rhemu_ok: ${{ steps.v.outputs.rhemu_ok }}
+      publicar: ${{ steps.v.outputs.montar == '1' && (steps.v.outputs.final == '1' || steps.v.outputs.rhemu_ok == '1') }}
+      chave_rhboot: ${{ steps.c.outputs.rhboot }}
+      chave_nros: ${{ steps.c.outputs.nros }}
+      chave_rhemu: ${{ steps.c.outputs.rhemu }}
+      chave_testes: ${{ steps.c.outputs.testes }}
+      tem_rhboot: ${{ steps.rhboot.outputs.cache-hit == 'true' }}
+      tem_nros: ${{ steps.nros.outputs.cache-hit == 'true' }}
+      tem_rhemu: ${{ steps.rhemu.outputs.cache-hit == 'true' }}
+      tem_testes: ${{ steps.testes.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - id: v
         env:
           ENTRADA: ${{ inputs.versao }}
-        run: |
-          if [ -n "$ENTRADA" ]; then v="$ENTRADA"; final=1
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then v="$GITHUB_REF_NAME"; final=1
-          else v="v$(python3 -c 'import json; print(json.load(open("rhpack/packages.json"))["pack"]["versao"])')"; final=0
-          fi
-          if ! printf '%s' "$v" | grep -qxE 'v[0-9]+(\.[0-9]+)+'; then
-            echo "::error::Versão inválida (exemplo: v0.1)"; exit 1
-          fi
-          echo "versao=$v" >> "$GITHUB_OUTPUT"; echo "final=$final" >> "$GITHUB_OUTPUT"
-          echo "Versão $v (final=$final)"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I rhpack/tools/decidir.py
+      - id: c
+        shell: bash   # com pipefail
+        run: tools/chaves-cache.sh | tee -a "$GITHUB_OUTPUT"
+      # Só olha se existe, sem baixar.
+      - uses: actions/cache/restore@v4
+        id: rhboot
+        with:
+          path: build/apps/rhboot
+          key: ${{ steps.c.outputs.rhboot }}
+          lookup-only: true
+      - uses: actions/cache/restore@v4
+        id: nros
+        with:
+          path: |
+            build/apps/hbmenu.nro
+            build/apps/switch/rh-transfer
+            build/apps/switch/rhsetup
+          key: ${{ steps.c.outputs.nros }}
+          lookup-only: true
+      - uses: actions/cache/restore@v4
+        id: rhemu
+        with:
+          path: build/apps/switch/rhemu
+          key: ${{ steps.c.outputs.rhemu }}
+          lookup-only: true
+      - uses: actions/cache/restore@v4
+        id: testes
+        with:
+          path: build/testes-ok
+          key: ${{ steps.c.outputs.testes }}
+          lookup-only: true
 
   rhboot:
     name: RH Boot
+    needs: versao
+    if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_rhboot != 'true'
+    concurrency:
+      group: build-rhboot-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5   # fixada no rhpack/terceiros.lock
@@ -70,17 +134,22 @@ jobs:
         run: tools/compilar.sh switch rhboot
       - uses: actions/cache/save@v4
         with:
-          path: build/apps
-          key: rhpack-parte-rhboot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/apps/rhboot
+          key: ${{ needs.versao.outputs.chave_rhboot }}
 
   apps:
     name: Apps .nro (RH Launcher, RH Transfer, RH Setup, RH-Emu)
+    needs: versao
+    if: needs.versao.outputs.montar == '1' && (needs.versao.outputs.tem_nros != 'true' || needs.versao.outputs.tem_rhemu != 'true')
+    concurrency:
+      group: build-apps-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282   # fixada no rhpack/terceiros.lock
     env:
       DEVKITPRO: /opt/devkitpro
-      PORTLIBS_PEDIDAS: switch-mesa switch-libdrm_nouveau switch-sdl2 switch-sdl2_ttf switch-sdl2_image switch-freetype switch-harfbuzz switch-curl switch-jansson switch-zlib
+      PORTLIBS: switch-mesa switch-libdrm_nouveau switch-sdl2 switch-sdl2_ttf switch-sdl2_image switch-freetype switch-harfbuzz switch-curl switch-jansson switch-zlib
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
@@ -91,31 +160,35 @@ jobs:
           # O rhpack/meus-arquivos tem checagem própria (build.py); a do RH-Emu, que recusa qualquer .bin e
           # .szs no git, olha só o resto. Muda só o índice desta cópia; nenhum arquivo é apagado.
           git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
-      - name: Pacotes do dkp-pacman (cache)
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/dkp-cache
-          key: dkp-portlibs-${{ env.PORTLIBS_PEDIDAS }}
-      - name: Portlibs
-        run: |
-          faltam=""
-          for p in $PORTLIBS_PEDIDAS; do dkp-pacman -Q "$p" || faltam="$faltam $p"; done
-          mkdir -p "$RUNNER_TEMP/dkp-cache"
-          if [ -n "$faltam" ]; then
-            echo "Instalando:$faltam"
-            dkp-pacman -Sy --noconfirm --needed --cachedir "$RUNNER_TEMP/dkp-cache" $faltam
-          else
-            echo "Todas já vêm na imagem oficial; nada para baixar."
-          fi
-      - name: Compilar (apaga a build antiga antes)
-        run: tools/compilar.sh switch rhlauncher rhtransfer rhsetup rhemu
+      - name: Portlibs (já vêm na imagem fixada)
+        run: dkp-pacman -Q $PORTLIBS
+      - name: RH Launcher, RH Transfer e RH Setup
+        if: needs.versao.outputs.tem_nros != 'true'
+        run: tools/compilar.sh switch rhlauncher rhtransfer rhsetup
       - uses: actions/cache/save@v4
+        if: needs.versao.outputs.tem_nros != 'true'
         with:
-          path: build/apps
-          key: rhpack-parte-apps-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/apps/hbmenu.nro
+            build/apps/switch/rh-transfer
+            build/apps/switch/rhsetup
+          key: ${{ needs.versao.outputs.chave_nros }}
+      - name: RH-Emu
+        if: needs.versao.outputs.tem_rhemu != 'true'
+        run: tools/compilar.sh switch rhemu
+      - uses: actions/cache/save@v4
+        if: needs.versao.outputs.tem_rhemu != 'true'
+        with:
+          path: build/apps/switch/rhemu
+          key: ${{ needs.versao.outputs.chave_rhemu }}
 
   testes-apps:
     name: Testes dos apps do RH
+    needs: versao
+    if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_testes != 'true'
+    concurrency:
+      group: build-testes-apps-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -133,96 +206,82 @@ jobs:
         run: rhpack/apps/rhsetup/testes/logica-pc.sh
       - name: RH Transfer (servidor)
         run: rhpack/apps/rhtransfer/testes/servidor-pc.sh
+      - name: Ferramentas do build (listas de terceiros, artifacts, decisão do que rodar)
+        run: for t in rhpack/tools/testes/*_teste.py; do echo "== $t"; python3 -I "$t"; done
+      - run: mkdir -p build && date -u > build/testes-ok
+      - uses: actions/cache/save@v4
+        with:
+          path: build/testes-ok
+          key: ${{ needs.versao.outputs.chave_testes }}
 
   testes-rhemu:
-    name: Testes do RH-Emu (testar-ci.sh)
+    name: Testes do RH-Emu (só versão ainda não testada)
+    needs: versao
+    if: needs.versao.outputs.montar == '1' && needs.versao.outputs.final == '1' && needs.versao.outputs.rhemu_ok != '1'
+    concurrency:
+      group: build-testes-rhemu-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - name: O código do RH-Emu já passou antes?
-        id: codigo
-        run: |
-          git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
-          h="$(git ls-tree -r HEAD rhemu | grep -vE '\.md$' | sha256sum | cut -c1-40)"
-          echo "chave=rhemu-testado-$h" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/rhemu-testado"
-          date -u > "$RUNNER_TEMP/rhemu-testado/ok"
-      # São ~40 min de testes: o mesmo código do RH-Emu é testado uma vez só.
-      - uses: actions/cache/restore@v4
-        id: feito
-        with:
-          path: ${{ runner.temp }}/rhemu-testado
-          key: ${{ steps.codigo.outputs.chave }}
       - name: Ferramentas
-        if: steps.feito.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends cmake ninja-build g++ qemu-user \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix \
             libegl-dev libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri > /dev/null
+          git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar e testar (PC, ARM64 pelo qemu, Windows)
-        if: steps.feito.outputs.cache-hit != 'true'
-        run: |
-          set -o pipefail
-          if rhemu/tools/testar-ci.sh pc 2>&1 | tee "$RUNNER_TEMP/rhemu.log"; then exit 0; fi
-          # Só o limite de tempo do ctest (1500 s, máquina do Actions lenta no qemu) dá direito a uma 2ª vez.
-          falhas="$(sed -n '/The following tests FAILED/,/Errors while/p' "$RUNNER_TEMP/rhemu.log" | grep -E ' - ' || true)"
-          if [ -n "$falhas" ] && ! printf '%s\n' "$falhas" | grep -qv '(Timeout)'; then
-            echo "::warning::Teste do RH-Emu passou do limite de tempo no qemu; rodando de novo uma vez."
-            rhemu/tools/testar-ci.sh pc
-          else
-            exit 1
-          fi
-      - uses: actions/cache/save@v4
-        if: steps.feito.outputs.cache-hit != 'true'
-        with:
-          path: ${{ runner.temp }}/rhemu-testado
-          key: ${{ steps.codigo.outputs.chave }}
+        run: tools/testar-rhemu.sh
 
   pack:
     name: Montar e conferir o pack
     needs: [versao, rhboot, apps]
+    # Parte que já estava no cache = job pulado, e isso é certo; job que falhou ou foi cancelado, não.
+    if: >-
+      !cancelled() && needs.versao.outputs.montar == '1' &&
+      contains(fromJSON('["success", "skipped"]'), needs.rhboot.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.apps.result)
+    concurrency:
+      group: build-pack-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: write   # apagar os artifacts dos builds antigos
     env:
-      GH_TOKEN: ${{ github.token }}
       GITHUB_TOKEN: ${{ github.token }}
       VERSAO: ${{ needs.versao.outputs.versao }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # a conferência procura chaves em todo o histórico
-      # Prefixo sem a tentativa: em "Re-run failed jobs" vale a parte que já tinha compilado.
       - uses: actions/cache/restore@v4
         with:
-          path: build/apps
-          key: rhpack-parte-rhboot-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: rhpack-parte-rhboot-${{ github.run_id }}-
+          path: build/apps/rhboot
+          key: ${{ needs.versao.outputs.chave_rhboot }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
-          path: build/apps
-          key: rhpack-parte-apps-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: rhpack-parte-apps-${{ github.run_id }}-
+          path: |
+            build/apps/hbmenu.nro
+            build/apps/switch/rh-transfer
+            build/apps/switch/rhsetup
+          key: ${{ needs.versao.outputs.chave_nros }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/apps/switch/rhemu
+          key: ${{ needs.versao.outputs.chave_rhemu }}
+          fail-on-cache-miss: true
+      - name: Downloads de terceiros (cache)
+        uses: actions/cache@v4
+        with:
+          path: build/terceiros
+          key: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
       - name: Montar (build.py)
-        run: python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps
+        run: python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros
       - name: Conferir (conferir.py)
         run: python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY"
-      - name: Apagar os artifacts dos builds antigos
-        run: |
-          # Só os deste workflow (rhpack-*), de execuções já terminadas; os forwarders-* ficam.
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("rhpack-")) | [.id, .workflow_run.id, .name] | @tsv' |
-          while IFS="$(printf '\t')" read -r id run nome; do
-            [ "$run" = "$GITHUB_RUN_ID" ] && continue
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)" = completed ] || continue
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "apagado: $nome (run $run)"
-          done
       - name: Juntar os arquivos da release
         run: |
           mkdir -p saida
@@ -231,27 +290,24 @@ jobs:
           echo "===== montado.json ====="; cat rhpack/build/montado.json
           echo "===== versoes.md ====="; cat rhpack/build/versoes.md
       - uses: actions/cache/save@v4
+        if: needs.versao.outputs.publicar == 'true'
         with:
           path: saida
           key: rhpack-saida-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true   # cota de artifacts da conta cheia não derruba o build
-        with:
-          name: rhpack-${{ needs.versao.outputs.versao }}
-          path: saida
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
 
   publicar:
     name: Publicar
     needs: [versao, pack, testes-apps, testes-rhemu]
+    if: >-
+      !cancelled() && needs.versao.outputs.publicar == 'true' && needs.pack.result == 'success' &&
+      (needs.testes-apps.result == 'success' || needs.versao.outputs.tem_testes == 'true') &&
+      (needs.testes-rhemu.result == 'success' || needs.versao.outputs.rhemu_ok == '1')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
       actions: write   # apagar os caches dos builds
-    concurrency:
+    concurrency:   # um de cada vez, e nunca cancelado no meio
       group: rhpack-publicar
       cancel-in-progress: false
     env:
@@ -291,6 +347,12 @@ jobs:
               echo "::notice::Este commit já saiu na $t: pré-release não atualizada."; exit 0
             fi
           done
+          # Nem um build mais velho, que terminou depois, volta a pré-release para trás.
+          git fetch -q --force origin 'refs/tags/rhpack-teste:refs/tags/rhpack-teste' || true
+          atual="$(git rev-parse -q --verify 'refs/tags/rhpack-teste^{commit}' || true)"
+          if [ -n "$atual" ] && [ "$atual" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$atual"; then
+            echo "::notice::A pré-release já é de um commit mais novo ($atual): não atualizada."; exit 0
+          fi
           if gh release view rhpack-teste > /dev/null 2>&1; then
             gh release view rhpack-teste --json assets --jq '.assets[].name' | while read -r a; do
               gh release delete-asset rhpack-teste "$a" --yes
@@ -323,7 +385,7 @@ jobs:
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO-microSD.zip"
       - name: Apagar os builds do cache
         run: |
-          # Já está na release: as partes e a saída deste build e dos anteriores saem do cache.
+          # Já está na release: a saída deste build e dos anteriores sai do cache (as partes compiladas ficam).
           for prefixo in rhpack-parte- rhpack-saida-; do
             gh api "repos/$GH_REPO/actions/caches?per_page=100&key=$prefixo" --jq '.actions_caches[] | [.id, .key] | @tsv'
           done |
