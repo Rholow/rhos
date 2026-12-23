@@ -800,6 +800,7 @@ void Executor::rodar_normal(uint32_t ate) {
         if (b->codigo) entrar(b);
         else ctx_.pc = interpretar(b->ir, ctx_, rascunho_valores_);
     } while (!passou(ctx_.ciclos, ate) && relatorio_.empty() && !sair_pedido_);
+    ref_.arrumar(ctx_);
     if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
 }
 

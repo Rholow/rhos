@@ -30,6 +30,8 @@ public:
     // S4: true = a CPU está no meio de algo que só o interpretador sabe continuar (ex.: o delay slot de um
     // desvio do MIPS ou um load pendente); o executor continua pelo interpretador até sair disso.
     virtual bool ocupado(const Contexto&) const { return false; }
+    // S5: fim da fatia. Tira do PC marcas que só valem dentro dela (VR4300: "o interpretador faz a próxima").
+    virtual void arrumar(Contexto&) const {}
 };
 
 }  // namespace rhemu::jit
