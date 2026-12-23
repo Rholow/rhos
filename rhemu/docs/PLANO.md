@@ -1,5 +1,7 @@
 # RH-Emu — Plano
 
+> **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
+
 > Mantido a cada fase. Última atualização: **23/12/2026 (Prompt 11, fase S6)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e

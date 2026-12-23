@@ -1,5 +1,8 @@
 # RH Pack — onde parou
 
+> **Comece pelo `ESTADO.md`** (resumo de tudo: versão publicada, o que existe, pendências, regras e próximo passo).
+> Este PLANO guarda o histórico de cada prompt.
+
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 

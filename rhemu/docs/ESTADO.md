@@ -1,0 +1,83 @@
+# RH-Emu — estado atual (resumo)
+
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-107; novas de D-108 em diante), `PLANO.md`
+(visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 23/12/2026 (Prompt 1 da
+v0.3).
+
+## Versão publicada
+
+- **RH-Emu 0.2.0** (`CMakeLists.txt`), dentro do **RH Pack v0.2**: [release](https://github.com/Rholow/rhos/releases/tag/v0.2),
+  tag `v0.2` no commit `6643a4c`. O `rhemu.nro` vai nos dois zips (`switch/rhemu/rhemu.nro`) e solto na release para o
+  RH Updater. Fases feitas: 0, 1, S1 a S6 (S6 = PS2).
+- Forwarder `RH-Emu.nsp` (Title ID `0552484C45000000`) em `rhpack/instalar/` nos dois zips (C11-4); ele só abre
+  `sdmc:/switch/rhemu/rhemu.nro`, então mudar o RH-Emu não refaz o forwarder.
+
+## O que existe e onde fica
+
+| O quê | Onde |
+|---|---|
+| Interface dos núcleos (`rhemu::Core`) | `rhemu/include/rhemu/` |
+| Núcleos e chips por console | `rhemu/src/core/` (`nucleo_*.cpp`, pastas `nes`, `gb`, `gba`, `sega`, `ps1`, `ps2`, `psp`, `g3d`...) |
+| Tradutor universal (IR, otimizador, geradores ARM64 e x86-64, cache em disco) | `rhemu/src/core/jit`, tradutores de entrada em `src/core/{cpu6502,w65816,m68k,z80,sm83,arm,mips,sh}` |
+| Lista de consoles (fonte única) | `rhemu/src/core/sistemas.cpp` → `rhemu/consoles.json` (gerado; o pack lê só ele, C10-1) |
+| App do Switch (menu, vídeo, som, controle) | `rhemu/src/switch`, `rhemu/src/app` |
+| Front-end de teste | `rhemu/src/headless` |
+| Tradutor antigo da Fase 1 (sai na P2, D-56) | `rhemu/src/tradutor`, `rhemu/src/cpu` |
+| Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, chips, cult-of-gba, font8x8, lakesnes, libretro, musashi, sameboy, skyemu, xxhash, ymfm) |
+| Testes | `rhemu/tests` (um `teste_*.cpp` por parte; programas livres baixados por `tests/baixar-externos.sh`) |
+| Compilar e testar | `rhemu/tools/testar-ci.sh`, `rhemu/tools/compilar.sh`, `tools/testar-rhemu.sh` (raiz) |
+| Workflow | `.github/workflows/rhemu.yml`: PC, ARM64 (qemu), Windows (MinGW) e Switch (`rhemu.nro`, guardado no cache para o build do pack) |
+| Teste no console | `rhemu/docs/teste-final.md` (dentro do roteiro único `rhpack/docs/teste-final.md`) |
+
+## Consoles (do `rhemu/consoles.json`)
+
+| Pronto | Console | Pasta | Formatos |
+|---|---|---|---|
+| sim | NES | `nes` | `.nes` |
+| sim | Super Nintendo | `snes` | `.sfc`, `.smc` |
+| sim | Game Boy | `gb` | `.gb` |
+| sim | Game Boy Color | `gbc` | `.gbc`, `.cgb` |
+| sim | Game Boy Advance | `gba` | `.gba` |
+| sim | Master System | `sms` | `.sms` |
+| sim | Game Gear | `gg` | `.gg` |
+| sim | Mega Drive | `md` | `.md`, `.gen`, `.smd` |
+| sim | PlayStation | `ps1` | `.cue`, `.iso`, `.img` |
+| sim | PlayStation 2 | `ps2` | `.iso` (sem vídeos dos jogos e sem estado salvo ainda) |
+| sim | PSP | `psp` | `.iso` |
+| em breve | Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS | — | — |
+
+## Pendências abertas (`pendencias.md`)
+
+- **P-1** — Código Rust do rhos-emu inacessível; recursos reescritos pelas descrições (só conferir se aparecer).
+- **P-5** — FPS "antes" do PS2 no RhOS antigo (depende do dono).
+- **P-6** — Conferências do diagnóstico que dependem do código antigo.
+- **P-7** — Windows com Visual Studio: sem executor Windows no Actions (D-58).
+- **P-8** — God of War com o medidor no PC (sem dono, D-58).
+- **P-9** — `rhemu.nro` a 60 FPS no Switch de verdade: no teste final.
+- **P-10** — Retirar o tradutor antigo da Fase 1: decidido (D-56), na P2.
+- **P-11**, **P-13**, **P-15** — S2, cache (S3) e Pré-converter/Otimizar (S3b) no Switch: no teste final.
+- **P-12** — RH Transfer sem destino para o RH-Emu nem para baixar o log (Prompt 2 da v0.3).
+- **P-16** — Formatos `.chd`, `.cso`, `.cdi`, `.pbp` ainda não lidos (D-66).
+- **P-17** — PSP comercial: `EBOOT.BIN` descriptografado (depende do dono, teste final).
+- **P-18** — PSP: o que falta no núcleo (D-90, D-99).
+- **P-19** — Chips de vídeo e som de Dreamcast, N64, Saturn, DS e 3DS (D-96): Prompt 5 da v0.3.
+- **P-20** — O que falta no PS2 (S6): Prompt 4 da v0.3.
+- Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
+
+## Regras que valem sempre
+
+- Nada roda no PC do dono e nada é testado no Switch entre fases: um teste só, depois da release (`teste-final.md`);
+  cada fase acrescenta a sua seção nele.
+- Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
+  de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
+- Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
+- Decisões sem perguntar vão para `decisoes.md` (D-108 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+  falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
+- O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
+
+## Próximo passo
+
+A **v0.3**: Prompt 3 (S7 inteira: barra lateral, velocidade no menu e deko3d da S1, saves na nuvem,
+RetroAchievements, FSR, voltar no tempo), Prompt 4 (PS2 e PSP), Prompt 5 (N64, DS, Dreamcast, Saturn e 3DS). Depois o
+Prompt 6 junta e publica a v0.3 do RH Pack.

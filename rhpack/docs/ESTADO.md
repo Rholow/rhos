@@ -1,0 +1,81 @@
+# RH Pack — estado atual (resumo)
+
+**Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
+`decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
+`grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
+`rhemu/docs/ESTADO.md`. Última atualização: 23/12/2026 (Prompt 1 da v0.3).
+
+## Versão publicada
+
+- **v0.2**, publicada em 23/12/2026: [release](https://github.com/Rholow/rhos/releases/tag/v0.2), tag `v0.2` no commit
+  `6643a4c`. Arquivos: `RH-Pack-v0.2-microSD.zip` (o que o Rholow baixa), `RH-Pack-v0.2.zip` e os sete do RH Updater
+  (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
+- Não existe mais v0.1 (release e tag apagadas pelo `limpeza.yml`, D2-11).
+- `rhpack/packages.json` continua com `"versao": "0.2"` até o Prompt 6, que sobe para 0.3 e publica (D3-2).
+- Pré-release `rhpack-teste`: atualizada por todo build do `main` que muda o pack; zips com o nome da versão do
+  `packages.json` (hoje `RH-Pack-v0.2*.zip`).
+
+## O que existe e onde fica
+
+| O quê | Onde |
+|---|---|
+| RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
+| RH Launcher 0.2.0 (menu de apps, RH Updater) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
+| RH Transfer 0.1.0 (enviar arquivos pelo navegador) | `rhpack/apps/rhtransfer` |
+| RH Setup 0.1.0 (primeira configuração, tema) | `rhpack/apps/rhsetup` |
+| RH-Emu 0.2.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
+| Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
+| Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
+| Terceiros fixados por SHA-256 | `rhpack/terceiros.lock`: `itens` (19 releases do GitHub: Hekate, Atmosphère, Horizon OC, Ultrahand, nx-ovlloader, DBI PT-BR e config, MissionControl, NXThemes Installer, sys-ftpd-light, Homebrew App Store, PortNX, JKSV, sys-con, SysDVR, Status Monitor, OpenNOW, green-nx, Moonlight-Switch), `ferramentas` (nx-hbloader, hactool), `imagens` (devkita64, devkitarm), `temas` (5 do Themezer) |
+| Créditos e licenças | `rhpack/licencas/` |
+| Ferramentas do build | `rhpack/tools/`: `terceiros.py`, `conferir.py` (conferência do pack), `decidir.py` (o que o build faz), `artefatos.py`, `forwarders_ci.py` + `nsp_pack.py` (os .nsp), `consoles.py`, `patch_hoc_kip.py`; testes em `rhpack/tools/testes/*_teste.py` |
+| Scripts da raiz | `tools/compilar.sh`, `tools/chaves-cache.sh` (chaves do cache), `tools/preparar-nuvem.sh`, `tools/preparar-testes.sh`, `tools/testar-rhemu.sh` |
+| Teste no console (único) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
+| Caminho tudo no GitHub | `rhpack/docs/tudo-no-github.md` |
+
+### Workflows (`.github/workflows`)
+
+- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, logs sem chave) e publica:
+  push no `main` que mude o pack → pré-release `rhpack-teste`; tag `v*` ou Run workflow com `versao` → release.
+  Também roda quando o RH-Emu termina verde (só monta se o pack mudou e ainda não há build desse commit).
+- **forwarders.yml** — os 5 `.nsp` (RH-Emu, RH Launcher, GeForce NOW, Xbox Cloud Gaming, Moonlight) com o segredo
+  `PROD_KEYS`; chamado pelo build só quando os forwarders mudam (os `.nsp` ficam no cache do Actions, D3-x da Parte B).
+  Os 5 vão em `rhpack/instalar/` nos dois zips (C11-4).
+- **rhemu.yml** — compila e testa o RH-Emu (PC, ARM64 pelo qemu, Windows e Switch).
+- **limpeza.yml** — só manual: apaga versões antigas, artefatos e caches velhos (D2-11).
+
+## Consoles do RH-Emu (lidos do `rhemu/consoles.json`)
+
+- **Prontos (11):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
+  Drive, PlayStation, PlayStation 2 e PSP.
+- **(em breve) (5):** Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
+
+## Pendências abertas
+
+- **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` e manda a lista e os logs.
+- **R-1** — Cobrança do Actions (auditoria-v0.1.md): só o Rholow resolve, se voltar a faltar minuto.
+- **R-2** — Repositório público: o dono decide se fica privado no fim (o RH Updater continua funcionando, C11-10).
+- **E-1** — Correção emuNAND no RH Boot: sessão própria, anotada em `decisoes-v0.2.md` (seção Correção emuNAND) ou
+  `decisoes-v0.3.md`.
+- **E2.4-5** — um `nyx.bin` do hekate oficial da mesma versão ainda é carregado (anotado, sem mudança).
+- **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
+- **P-12** (RH-Emu) — RH Transfer sem destino para o RH-Emu nem para baixar o log (Prompt 2 da v0.3).
+
+## Regras que valem sempre
+
+- Nada roda no PC do Rholow; nada é testado no Switch pela nuvem: o que precisa de console vai para `teste-final.md`.
+- Nunca chaves (`prod.keys` e outras), firmware, BIOS, jogos, backups da NAND ou número de série no repositório, logs,
+  artefatos, cache, release ou zip. Nunca sigpatches nem sys-patch. Nada de loja de jogos comerciais.
+- Nenhum `.nsp` na release nem solto: só os 5 forwarders, dentro dos dois zips (C11-4).
+- Terceiros só da página original no GitHub (os temas, do Themezer), com SHA-256 no `terceiros.lock` e licença
+  conferida.
+- Builds em `rhpack/build`, fora do git. Não mudar a visibilidade do repositório.
+- Não pedir confirmação: decidir, anotar no `decisoes-v0.3.md` e seguir. Ao fim de cada item: `git pull --rebase`,
+  commit e push no `main`.
+- Depois de cada release nova, rodar o `limpeza.yml` com a versão nova.
+
+## Próximo passo
+
+A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND; Prompt 1 (base e Actions); Prompt 2 (terceiros, RH
+Boot, RH Transfer e relatório); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
+Saturn e 3DS); Prompt 6 (juntar e publicar a v0.3).
