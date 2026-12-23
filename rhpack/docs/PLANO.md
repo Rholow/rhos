@@ -3,6 +3,18 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt C (23/12/2026): temas e Desligar no RH Boot, para a v0.2
+Decisões em `decisoes-v0.2.md` (D2-1 a D2-5). Nada publicado: a v0.1 fica como está; a v0.2 sai no Prompt Unificação v0.2.
+- [x] 1. Os 5 temas "TOTK Pattern by Nui" do Themezer (11B10 Home, 11B0F All Apps, 11B11 Lockscreen, 11B12 Player
+  Select, 11B13 Settings) baixados de `api.themezer.net` no build, fixados por SHA-256 na lista `temas` do
+  `terceiros.lock`, em `themes/totk-*.nxtheme` nos dois zips; nenhum aplicado (D2-1, D2-2)
+- [x] 2. **Desligar** no menu principal do RH Boot, a última opção (D2-3); casos `desligar` e `desligar_botoes` no
+  `menu-pc.sh` (20 casos, 0 falhas); compilado na nuvem com o devkitARM (payload 111.832 bytes, dentro do limite)
+- [x] 3. Conferência com os temas e o RH Boot novo (D2-5); `teste-final.md` (parte 1: Desligar; parte 3b: aplicar os
+  5 temas no NXThemes) e este PLANO
+- [ ] 4. Build de teste (pré-release `rhpack-teste`)
+- [ ] 5. Resumo
+
 ## Prompt Forwarders + Rejunção (23/12/2026): v0.1 completa com os forwarders
 - [x] 1. `forwarders.yml` sem o aviso de repositório público e sem `retention-days: 1`; pode ser chamado pelo `build.yml`
   (C11-4, C11-5). [Run 51393457485](https://github.com/Rholow/rhos/actions/runs/51393457485) verde no `e0f12ae` com a
@@ -55,6 +67,7 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
   versionada. Nada foi testado num console ainda.
 
 ## v0.2 (próxima)
+- Já no main (Prompt C): os 5 temas em `themes/` e o **Desligar** do RH Boot.
 - RH-Emu **S6** (PS2), **S7** (saves na nuvem e o que sobrou do app) e os **chips de vídeo e som** de Dreamcast, Saturn,
   Nintendo 64, Nintendo DS e Nintendo 3DS (`rhemu/docs/PLANO.md`, "Versões").
 

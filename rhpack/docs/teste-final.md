@@ -13,6 +13,8 @@ forwarders dentro dos zips, no Prompt Forwarders + Rejunção).
 - Nada roda no seu PC: "no leitor" é só abrir ou copiar um arquivo do microSD, num celular com adaptador ou em qualquer
   computador com leitor.
 - Nada aqui foi testado num console ainda. Tudo foi conferido só na nuvem e no GitHub Actions.
+- Os passos marcados **(v0.2)** (o "Desligar" do RH Boot e os 5 temas em `themes/`) só existem a partir da release
+  **v0.2**; com a v0.1, pule esses passos.
 
 Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a emuNAND (OLED ~58 GB, Lite ~30 GB) +
 1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console.
@@ -36,6 +38,9 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
   | Xbox Cloud Gaming | `rhpack/instalar/Xbox-Cloud-Gaming.nsp` | `0552484C58000000` | `switch/green-nx/green-nx.nro` |
   | Moonlight | `rhpack/instalar/Moonlight.nsp` | `0552484C4D000000` | `switch/moonlight/moonlight.nro` |
 
+- [ ] **(v0.2)** Em `themes/` estão os cinco temas do pacote "TOTK Pattern" (de Nui, do Themezer), nenhum aplicado
+      ainda: `totk-home.nxtheme`, `totk-all-apps.nxtheme`, `totk-lockscreen.nxtheme`, `totk-player-select.nxtheme` e
+      `totk-settings.nxtheme`.
 - [ ] Em `switch/rhemu/jogos/` existem as dez pastas dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
       `gg`, `md`, `ps1` e `psp` (não precisa criar nenhuma).
 - [ ] Copie **um jogo de cada console que tiver** para a pasta dele (não é preciso ter todos):
@@ -64,7 +69,12 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 ## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
 
 - [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e **Criar emuNAND**, sem
-      contagem. Rodapé **"RH Pack v0.1"**. Acentos certos.
+      contagem. Rodapé **"RH Pack v0.1"** (ou **"RH Pack v0.2"**). Acentos certos. **(v0.2)** Embaixo, à direita, os
+      botões **Avançado** e **Desligar**.
+- [ ] **(v0.2)** **Desligar**: com o direcional para a direita (depois do cartão da emuNAND) ou para baixo, o botão
+      **Desligar** fica com a borda azul; A desliga o console na hora, sem abrir o Nyx. Ligue de novo: o RH Boot volta
+      igual (a caixa **Usar padrão** como estava, nada apagado). Repita sem Joy-Con: **VOL-** até o **Desligar** e
+      **POWER**; e pelo toque no botão.
 - [ ] Controles: toque; Joy-Con (direcional escolhe, A inicia, X marca a caixa, + abre **Avançado**, B volta); sem
       Joy-Con, VOL+/VOL- escolhem, os dois juntos abrem **Avançado** e POWER confirma.
 - [ ] **NAND original** com a caixa **Usar padrão** desmarcada: "Iniciando NAND original..." e o sistema liga sem
@@ -101,8 +111,8 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 
 - [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
       (Switch OLED ou Switch Lite).
-- [ ] **Tema:** com o `.nxtheme` da parte 2, A > **Abrir o NXThemes** abre já na tela de instalar; instalar e sair volta
-      ao RH Setup no passo 2 com "Voltou do NXThemes".
+- [ ] **Tema:** com o `.nxtheme` da parte 2 (na v0.2, a lista também mostra os cinco `totk-...`), A > **Abrir o
+      NXThemes** abre já na tela de instalar; instalar e sair volta ao RH Setup no passo 2 com "Voltou do NXThemes".
 - [ ] **Perfil:** **Desempenho** (no Status Monitor, num jogo: OLED portátil 1963/768 MHz; Lite 1785/614 MHz); voltar
       com B e escolher **Original** volta ao de fábrica.
 - [ ] **App fixo:** a lista mostra jogos e apps com nome e ID, demos primeiro com a etiqueta **"Demo"**. Escolha a
@@ -110,6 +120,18 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 - [ ] Abrir o app fixo **sem segurar R**: abre o RH Launcher **sem** a pílula "Modo Álbum: memória limitada".
       Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
       verdade.
+
+## 3b. NXThemes: aplicar os 5 temas (v0.2)
+
+O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na emuNAND.
+- [ ] Abra o **NXThemes Installer** (fixo no topo do RH Launcher). Em **Themes**, aparecem os cinco `totk-...`.
+- [ ] Instale um de cada vez: `totk-home` (Home Menu), `totk-all-apps` (Todos os apps), `totk-lockscreen` (tela de
+      bloqueio), `totk-player-select` (escolher usuário) e `totk-settings` (Configurações). Cada um instala sem erro.
+- [ ] Reinicie (o NXThemes pede) e confira as cinco telas com o desenho "TOTK Pattern": a tela inicial, **Todos os
+      apps**, a tela de bloqueio (aperte o botão POWER e volte), a escolha de usuário (abra um jogo) e as Configurações.
+- [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
+      Anote qual tema deu problema.
+- [ ] Na NAND original nada muda (os temas são só da emuNAND).
 
 ## 4. RH Launcher (detalhes em `testes.md`, parte 9)
 

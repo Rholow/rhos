@@ -14,6 +14,7 @@ import base64
 import configparser
 import fnmatch
 import hashlib
+import io
 import json
 import os
 import re
@@ -66,7 +67,7 @@ def item(titulo, funcao, *a):
     try:
         detalhe = funcao(*a) or ""
         ok = True
-    except (Falha, KeyError, OSError, ValueError, StopIteration, configparser.Error, consoles.ErroConsoles, subprocess.CalledProcessError) as e:
+    except (Falha, KeyError, OSError, ValueError, StopIteration, zipfile.BadZipFile, configparser.Error, consoles.ErroConsoles, subprocess.CalledProcessError) as e:
         detalhe, ok = f"{e}", False
     RESULTADOS.append((ok, titulo, detalhe))
     print(f"{'ok   ' if ok else 'FALHA'} {titulo}" + (f" — {detalhe}" if detalhe else ""), flush=True)
@@ -123,7 +124,16 @@ def rhboot(p):
             exigir(len(orig) == 1 and z.read(orig[0]) == oficial, "hekate_oficial.bin não bate com a release")
     p.existe("bootloader/sys/nyx.bin", "bootloader/sys/libsys_lp0.bso", "bootloader/sys/libsys_minerva.bso",
              "bootloader/sys/res.pak")
-    return f"payload.bin = RH Boot (marca RHBT, {len(payload)} bytes); hekate oficial {hek['tag']} igual ao da release"
+    # O RH Boot novo (v0.2): o compilado neste build, com o "Desligar" no menu (o menu fica no nyx.bin, D2-3).
+    montado = json.loads((RHPACK / "build/montado.json").read_text(encoding="utf-8"))
+    rh = {a["nome"]: a["sha256"] for a in next(i for i in montado["itens"] if i["nome"] == "RH Boot")["arquivos"]}
+    nyx = p.ler("bootloader/sys/nyx.bin")
+    for nome, dado in (("payload.bin", payload), ("nyx.bin", nyx)):
+        exigir(hashlib.sha256(dado).hexdigest() == rh.get(nome), f"{nome} não é o RH Boot compilado neste build")
+    for txt in ("Desligar", "NAND original", "Avançado"):
+        exigir(txt.encode() in nyx, f"o nyx.bin do RH Boot não tem a opção '{txt}'")
+    return (f"payload.bin = RH Boot deste build (marca RHBT, {len(payload)} bytes), menu com Desligar; "
+            f"hekate oficial {hek['tag']} igual ao da release")
 
 
 def apps_rh(p):
@@ -178,13 +188,38 @@ def leia_me(p, m):
     # As opções do RH Boot, com o nome exato do código dele.
     menu = "".join(f.read_text(encoding="utf-8", errors="replace") for f in (RHPACK / "apps/rhboot/nyx/nyx_gui/frontend").glob("*.c"))
     for nome in ("NAND original", "Criar emuNAND", "Entrar na emuNAND", "Usar padrão", "Avançado", "Nyx original",
-                 "Undervolt", "Atualizar firmware da emuNAND"):
+                 "Undervolt", "Atualizar firmware da emuNAND", "Desligar"):
         exigir(nome in t and nome in menu, f"a opção '{nome}' não está igual no LEIA-ME e no RH Boot")
     puro, micro = ({i.filename: i.CRC for i in x.z.infolist()} for x in (p, m))
     meus = [f for f in (RHPACK / "meus-arquivos").rglob("*") if f.is_file() and f.name != ".gitkeep"]
     exigir((puro == micro) or meus, "meus-arquivos vazia, mas os dois zips são diferentes")
     return f"{len(citados)} caminhos e as opções do RH Boot certos; " + (
         f"{len(meus)} arquivo(s) de meus-arquivos no -microSD.zip" if meus else "meus-arquivos vazia: os dois zips iguais por dentro")
+
+
+def temas(p, m):
+    """Os 5 temas do Themezer em themes/ nos dois zips, com o SHA-256 do terceiros.lock (D2-1)."""
+    cfg = json.loads((RHPACK / "packages.json").read_text(encoding="utf-8"))
+    fixos = {t["codigo"]: t for t in json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8")).get("temas", [])}
+    lista = cfg.get("temas", [])
+    exigir(len(lista) == 5, f"o packages.json tem {len(lista)} temas; esperado 5")
+    esperados = sorted(t["arquivo"] for t in lista)
+    for z in (p, m):
+        achados = sorted(n for n in z.nomes if n.lower().endswith(".nxtheme"))
+        exigir(achados == esperados, f"{Path(z.z.filename).name}: temas {achados}; esperado {esperados}")
+        for t in lista:
+            f = fixos.get(t["codigo"])
+            exigir(f and f["url"] == f"https://api.themezer.net/switch/themes/{t['codigo']}/download",
+                   f"{t['arquivo']}: fora do Themezer no terceiros.lock")
+            d = z.ler(t["arquivo"])
+            exigir(hashlib.sha256(d).hexdigest() == f["sha256"] and len(d) == f["bytes"],
+                   f"{Path(z.z.filename).name}: {t['arquivo']} diferente do terceiros.lock")
+            with zipfile.ZipFile(io.BytesIO(d)) as nx:
+                info = json.loads(nx.read("info.json").decode("utf-8-sig"))
+            exigir(f":{t['codigo']}:" in str(info.get("Id")) and info.get("Target") == t["alvo"],
+                   f"{t['arquivo']}: info.json com Id {info.get('Id')!r} e Target {info.get('Target')!r}")
+    return ", ".join(f"{t['arquivo'].split('/')[-1]} ({fixos[t['codigo']]['bytes'] // 1000} KB)" for t in lista) + \
+        "; iguais nos dois zips e ao terceiros.lock; nenhum aplicado"
 
 
 def terceiros_fixos(_p):
@@ -515,6 +550,7 @@ def main():
     item("RH-Emu", rhemu, p)
     item("LEIA-ME.txt", leia_me, p, m)
     item("Arquivos de terceiros (terceiros.lock)", terceiros_fixos, p)
+    item("Temas do Themezer (themes/)", temas, p, m)
     item("Atmosphère e Horizon OC", horizon, p, not a.sem_rede)
     item("Programas do pack", programas, p)
     item("Streaming", streaming, p)
