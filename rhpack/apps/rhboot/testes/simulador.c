@@ -333,7 +333,7 @@ static bool existe(const char *c) { return !f_stat(c, NULL); }
 static void caso_primeira()   // cartão novo, sem emuNAND
 {
 	ligar();
-	TEM("NAND original"); TEM("Criar emuNAND"); TEM("Usar padrão"); TEM("Avançado"); TEM("Desligar"); TEM("RH Pack v0.1"); TEM("12:34");
+	TEM("NAND original"); TEM("Criar emuNAND"); TEM("Usar padrão"); TEM("Avançado"); TEM("Desligar"); TEM("RH Pack v0.2"); TEM("12:34");
 	EXIGIR(!tem("Entrar na emuNAND") && existe(RH_FW_SYSNAND));
 	foto("inicial");
 	joy(BTN_A);

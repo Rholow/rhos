@@ -40,7 +40,7 @@ novo_sd() {  # pasta, com-emunand 0/1
 	mkdir -p "$1/bootloader" "$1/rhpack" "$1/atmosphere/kips" "$1/config/horizon-oc" "$1/switch/rh-launcher"
 	cp "$OVERLAY/bootloader/hekate_ipl.ini" "$1/bootloader/"
 	cp "$OVERLAY/config/horizon-oc/config.ini" "$1/config/horizon-oc/"
-	echo '{ "versao": "0.1" }' > "$1/rhpack/version.json"
+	echo '{ "versao": "0.2" }' > "$1/rhpack/version.json"
 	# hoc.kip de mentira: só a tabela CUST, com os valores que o rhboot_uv.c confere.
 	python3 -I - "$1/atmosphere/kips/hoc.kip" <<-'PY'
 		import struct, sys

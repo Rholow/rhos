@@ -98,6 +98,7 @@ LICENCAS = RAIZ / "licencas"             # textos das licenças (copiados das p�
 LICENCAS_NO_SD = "rhpack/licencas"
 FONTE_NO_SD = "rhpack/fonte"
 DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
+DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
 # Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
@@ -326,7 +327,8 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         "RH Boot - código-fonte\n"
         "======================\n\n"
         "Fork do hekate (CTCaer), licença GPLv2 (arquivo LICENSE). Base e commit: UPSTREAM.txt.\n"
-        "As mudanças sobre o hekate estão em RH-BOOT-MUDANCAS.txt (uma entrada por mudança)\n"
+        "As mudanças sobre o hekate estão em RH-BOOT-MUDANCAS.txt e RH-BOOT-MUDANCAS-v0.2.txt\n"
+        "(uma entrada por mudança)\n"
         "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n\n"
         "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
         "    python3 build_rhboot.py <pasta_de_saida>\n"
@@ -335,6 +337,7 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         for n in nomes:
             z.write(pasta / n, f"{nome}/{n}")
         z.write(DECISOES, f"{nome}/RH-BOOT-MUDANCAS.txt")
+        z.write(DECISOES_V02, f"{nome}/RH-BOOT-MUDANCAS-v0.2.txt")
         z.writestr(f"{nome}/LEIA-ME-FONTE.txt", leia)
     with zipfile.ZipFile(destino) as z:
         dentro = z.namelist()

@@ -59,3 +59,13 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
   Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, **PlayStation 2** e PSP. "(em breve)"
   (5): Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. `consoles.diferencas` sem diferença. A linha da BIOS
   do LEIA-ME passou a dizer que o PS2 não precisa de BIOS (a S6 usa o kernel em HLE); o `teste-final.md` segue a lista.
+- **D2-9 — Versões da v0.2.** Pack `0.2` no `packages.json` e no `version.json` (zips `RH-Pack-v0.2.zip` e
+  `RH-Pack-v0.2-microSD.zip`, rodapé "RH Pack v0.2" do RH Boot, `RH-Boot-src-v0.2.zip`). Só mudaram desde a v0.1 o
+  **RH Boot** (Desligar) e o **RH-Emu** (S6, PS2): o RH-Emu vai para **0.2.0** (`CMakeLists.txt` e o padrão do
+  `main.cpp`); o RH Boot não tem número próprio (mostra a versão do pack; a base continua o hekate 6.5.6), e o zip do
+  fonte leva agora também `RH-BOOT-MUDANCAS-v0.2.txt` (este arquivo, com o D2-3). RH Launcher (0.2.0 desde o Prompt
+  A), RH Transfer (0.1.0) e RH Setup (0.1.0) não mudaram desde a tag `v0.1` e ficam como estão. No RH Updater, todo
+  componente do RH (`rh=1`) usa a tag do pack: `versoes.ini` com `v0.2` e os arquivos (`RH-Boot.zip`,
+  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `aprovados.ini`) na release `v0.2`.
+  O simulador do menu do RH Boot espera "RH Pack v0.2". `updater-pc.sh` 115 certos, `menu-pc.sh` e os testes de
+  `rhpack/tools/testes` sem falha.

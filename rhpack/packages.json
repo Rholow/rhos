@@ -1,7 +1,7 @@
 {
   "pack": {
     "nome": "RH Pack",
-    "versao": "0.1",
+    "versao": "0.2",
     "pastas_vazias": ["switch/rhemu/bios", "switch/rhemu/cache", "switch/rhemu/saves", "switch/rhemu/estados"]
   },
   "temas_nota": "Temas do pacote \"TOTK Pattern by Nui\" no Themezer (themezer.net), escolhidos pelo dono (D2-1). Baixados de https://api.themezer.net/switch/themes/<codigo>/download e fixados por SHA-256 no terceiros.lock (lista temas). Vão para themes/ nos dois zips; nenhum é aplicado sozinho: o dono aplica no NXThemes Installer. alvo = Target do info.json do tema.",
