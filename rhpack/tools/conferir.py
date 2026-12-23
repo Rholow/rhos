@@ -21,6 +21,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -400,18 +401,25 @@ def ler_logs(run):
     jobs = api(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'Rholow/rhos')}/actions/runs/{run}/jobs?per_page=100&filter=latest")["jobs"]
     abrir = urllib.request.build_opener(SemRedirecionar)
     for j in jobs:
-        if j["status"] != "completed":
+        # Job pulado não tem log; o de um job que acabou de terminar pode levar alguns segundos para existir.
+        if j["status"] != "completed" or j["conclusion"] == "skipped":
             continue
-        req = urllib.request.Request(j["url"] + "/logs", headers={"User-Agent": "rhpack-conferir"})
-        if os.environ.get("GITHUB_TOKEN"):
-            req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
-        try:
-            r = abrir.open(req, timeout=60)
-            texto = r.read()
-        except urllib.error.HTTPError as e:   # 302: o log fica num endereço assinado, sem o token
-            exigir(e.code in (301, 302, 303, 307) and e.headers.get("Location"), f"log do job {j['name']}: HTTP {e.code}")
-            with urllib.request.urlopen(e.headers["Location"], timeout=120) as r2:
-                texto = r2.read()
+        for tentativa in range(8):
+            req = urllib.request.Request(j["url"] + "/logs", headers={"User-Agent": "rhpack-conferir"})
+            if os.environ.get("GITHUB_TOKEN"):
+                req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
+            try:
+                try:
+                    texto = abrir.open(req, timeout=60).read()
+                except urllib.error.HTTPError as e:   # 302: o log fica num endereço assinado, sem o token
+                    if e.code not in (301, 302, 303, 307) or not e.headers.get("Location"):
+                        raise
+                    with urllib.request.urlopen(e.headers["Location"], timeout=120) as r2:
+                        texto = r2.read()
+                break
+            except urllib.error.HTTPError as e:
+                exigir(e.code == 404 and tentativa < 7, f"log do job '{j['name']}': HTTP {e.code}")
+                time.sleep(10)
         LOGS[j["name"]] = texto.decode("utf-8", "replace")
     exigir(LOGS, f"nenhum job terminado no run {run}")
 
