@@ -58,7 +58,7 @@ cinco apps sem erro. O RH Boot não tinha teste automático no repositório (ach
 | 26 | `rhpack/apps/rhtransfer/testes/servidor-pc.sh:189` | Falhava de vez em quando (401): o teste lia o código da tela com o arquivo vazio ou do servidor anterior. O servidor estava certo; o teste agora troca o arquivo de uma vez e espera o servidor. | OK (item 8) |
 
 ## Para o Prompt B (pasta `rhemu`)
-- **B-1.** Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack
+- **B-1.** *(Feito no Prompt B, item 2: C10-1.)* Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack
   lê está em `rhpack/consoles-reserva.json` (`"formato": 1`; por console: `id`, `nome`, `pasta`, `extensoes`, `pronto` e,
   se quiser, `aviso`, que sai no LEIA-ME). Em `extensoes`, só os formatos que abrem: a tabela do `sistemas.cpp` também lista
   `.chd`, `.pbp` e `.cso`, que hoje dão erro (P-16). Precisa estar no git e um teste do CI deve falhar se ele não bater

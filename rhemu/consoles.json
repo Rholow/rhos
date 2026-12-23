@@ -1,5 +1,5 @@
 {
-  "leia": "Usado só enquanto o rhemu/consoles.json não existir (C9-14). 'extensoes': só os formatos que abrem de verdade. 'pronto': false aparece como (em breve). 'aviso' é opcional e sai no LEIA-ME.",
+  "leia": "Gerado pelo build do RH-Emu (rhemu-consoles) a partir de src/core/sistemas.cpp: não edite à mão. 'extensoes': só os formatos que abrem de verdade. 'pronto': false aparece como (em breve). 'aviso' é opcional e sai no LEIA-ME.",
   "formato": 1,
   "consoles": [
     {"id": "nes", "nome": "NES", "pasta": "nes", "extensoes": [".nes"], "pronto": true},
@@ -11,8 +11,8 @@
     {"id": "gg", "nome": "Game Gear", "pasta": "gg", "extensoes": [".gg"], "pronto": true},
     {"id": "md", "nome": "Mega Drive", "pasta": "md", "extensoes": [".md", ".gen", ".smd"], "pronto": true},
     {"id": "ps1", "nome": "PlayStation", "pasta": "ps1", "extensoes": [".cue", ".iso", ".img"], "pronto": true, "aviso": "no .cue, deixe os .bin ao lado"},
-    {"id": "psp", "nome": "PSP", "pasta": "psp", "extensoes": [".iso"], "pronto": true, "aviso": "ainda sem os vídeos e parte das músicas dos jogos"},
     {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso"], "pronto": false},
+    {"id": "psp", "nome": "PSP", "pasta": "psp", "extensoes": [".iso"], "pronto": true, "aviso": "ainda sem os vídeos e parte das músicas dos jogos"},
     {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue"], "pronto": false},
     {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi"], "pronto": false},
     {"id": "n64", "nome": "Nintendo 64", "pasta": "n64", "extensoes": [".z64", ".n64", ".v64"], "pronto": false},

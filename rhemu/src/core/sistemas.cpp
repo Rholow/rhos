@@ -41,9 +41,10 @@ const std::vector<Sistema>& sistemas() {
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, true, ""},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
-        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .iso .img .exe", "r3000", true, true, true, ""},
+        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin ao lado"},
         {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, false, false, "tradutor EE na S7"},
-        {"psp", "PSP", "PSP", "psp", ".iso .cso .pbp", "allegrex", true, true, true, ""},
+        {"psp", "PSP", "PSP", "psp", ".iso .cso .pbp", "allegrex", true, true, true, "",
+         "ainda sem os vídeos e parte das músicas dos jogos"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
         {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"dc", "Dreamcast", "DC", "dc", ".gdi .cdi .chd", "sh4", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
@@ -83,6 +84,49 @@ std::string pastas_e_extensoes(bool so_com_nucleo) {
         r += std::string("jogos/") + s.pasta + "/ (" + s.extensoes + ")";
     }
     return r;
+}
+
+std::vector<std::string> extensoes_que_abrem(const Sistema& s) {
+    static const char* const nao_abrem[] = {".chd", ".cso", ".cdi", ".pbp", ".exe"};
+    std::vector<std::string> r;
+    std::istringstream in(s.extensoes);
+    std::string x;
+    while (in >> x) {
+        bool fora = false;
+        for (const char* n : nao_abrem) fora = fora || x == n;
+        if (!fora) r.push_back(x);
+    }
+    return r;
+}
+
+namespace {
+std::string texto_json(const std::string& s) {
+    std::string r = "\"";
+    for (char c : s) {
+        if (c == '"' || c == '\\') r += '\\';
+        r += c;
+    }
+    return r + "\"";
+}
+}  // namespace
+
+std::string consoles_json() {
+    std::string r =
+        "{\n  \"leia\": \"Gerado pelo build do RH-Emu (rhemu-consoles) a partir de src/core/sistemas.cpp: não edite à mão. "
+        "'extensoes': só os formatos que abrem de verdade. 'pronto': false aparece como (em breve). 'aviso' é opcional "
+        "e sai no LEIA-ME.\",\n  \"formato\": 1,\n  \"consoles\": [\n";
+    const auto& t = sistemas();
+    for (size_t i = 0; i < t.size(); i++) {
+        const Sistema& s = t[i];
+        r += "    {\"id\": " + texto_json(s.id) + ", \"nome\": " + texto_json(s.nome) + ", \"pasta\": " +
+             texto_json(s.pasta) + ", \"extensoes\": [";
+        const auto ex = extensoes_que_abrem(s);
+        for (size_t k = 0; k < ex.size(); k++) r += (k ? ", " : "") + texto_json(ex[k]);
+        r += std::string("], \"pronto\": ") + (s.nucleo ? "true" : "false");
+        if (*s.aviso) r += ", \"aviso\": " + texto_json(s.aviso);
+        r += i + 1 < t.size() ? "},\n" : "}\n";
+    }
+    return r + "  ]\n}\n";
 }
 
 }  // namespace rhemu

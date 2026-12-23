@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testa o tools/consoles.py: arquivo do rhemu, reserva, erros, textos e a comparação com o código."""
+"""Testa o tools/consoles.py: arquivo do rhemu, erros, textos e a comparação com o código."""
 import json
 import sys
 import tempfile
@@ -29,7 +29,13 @@ with tempfile.TemporaryDirectory() as t:
         except consoles.ErroConsoles as e:
             return str(e), None
 
-    confere(consoles.carregar(Path(t) / "nao-existe.json")[1] == consoles.RESERVA, "sem o arquivo do rhemu: usa a reserva")
+    try:
+        consoles.carregar(Path(t) / "nao-existe.json")
+        confere(False, "sem o arquivo do rhemu: para")
+    except consoles.ErroConsoles:
+        confere(True, "sem o arquivo do rhemu: para")
+    cs_git, arq_git = consoles.carregar()
+    confere(arq_git == consoles.DO_RHEMU and any(c["pronto"] for c in cs_git), "o rhemu/consoles.json do git é lido")
     cs, arq = ler([C, {**C, "id": "n64", "nome": "Nintendo 64", "pasta": "n64", "pronto": False}])
     confere(arq == j, "com o arquivo do rhemu: usa ele")
     confere(consoles.pastas(cs) == ["switch/rhemu/jogos/nes"], "só o que está pronto ganha pasta")
@@ -40,7 +46,7 @@ with tempfile.TemporaryDirectory() as t:
                       ("nenhum pronto", {"consoles_": [{**C, "pronto": False}]}), ("pasta com barra", {"consoles_": [{**C, "pasta": "../x"}]}),
                       ("pronto que não é true/false", {"consoles_": [{**C, "pronto": "sim"}]}), ("pasta repetida", {"consoles_": [C, {**C, "id": "x"}]}),
                       ("campo faltando", {"consoles_": [{"id": "nes"}]})):
-        confere(ler(**arg)[1] is None, f"{nome}: para, sem cair na reserva calado")
+        confere(ler(**arg)[1] is None, f"{nome}: para")
     cpp = Path(t) / "s.cpp"
     cpp.write_text('{"nes", "NES", "NES", "nes", ".nes", "2a03", false, true, false, ""},\n'
                    '{"nds", "Nintendo DS", "DS", "nds", ".nds", "arm946e-s", false, true, false, "x"},\n')

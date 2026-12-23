@@ -2182,3 +2182,12 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   e o código lia o endereço 0. No console não travava; achado pelo teste novo.
 - **C9-20 — Os testes de tela rodam no `build`**, com SDL2 e OpenCV; a lista do que instalar está em
   `tools/preparar-testes.sh`, que o `preparar-nuvem.sh` também roda.
+
+## Prompt B: unificação e v0.1 até o PSP (23/12/2026)
+
+- **C10-1 — `rhemu/consoles.json` sai da tabela do RH-Emu.** A ferramenta `rhemu-consoles` (`rhemu/src/tools/consoles.cpp`)
+  escreve o arquivo a partir de `rhemu/src/core/sistemas.cpp`: `pronto` = o console tem núcleo (vídeo, som e controle);
+  `extensoes` = as da tabela menos `.chd`, `.cso`, `.cdi`, `.pbp` (P-16) e o `.exe` solto do PS1, que é programa de teste;
+  `aviso` = campo novo da tabela (PS1 e PSP). O build do PC grava `rhemu/build/consoles.json` a cada compilação e o teste
+  `consoles` do CI falha se o arquivo do git não for igual. O primeiro arquivo gerado saiu igual à reserva, então o pack e o
+  LEIA-ME não mudam. A reserva `rhpack/consoles-reserva.json` foi apagada; sem o arquivo do RH-Emu o build para.

@@ -21,6 +21,7 @@ struct Sistema {
     bool tradutor;           // a CPU já tem tradutor de entrada no RH-Emu
     bool nucleo;             // já tem núcleo jogável (vídeo, som e controle)
     const char* fase;        // o que falta, para a biblioteca ("núcleo na S4b")
+    const char* aviso = "";  // o que o dono precisa saber, no LEIA-ME do RH Pack (consoles.json)
 };
 
 const std::vector<Sistema>& sistemas();
@@ -30,5 +31,10 @@ const Sistema* sistema_por_id(const std::string& id);
 std::string sistema_do_caminho(const std::string& caminho);
 // "jogos/snes/ (.sfc .smc), jogos/nes/ (.nes), …" para as mensagens.
 std::string pastas_e_extensoes(bool so_com_nucleo);
+// Extensões que o RH-Emu abre de verdade: as da tabela menos as que o leitor ainda não lê (P-16) e o .exe
+// solto do PS1 (programa de teste, não jogo).
+std::vector<std::string> extensoes_que_abrem(const Sistema& s);
+// O rhemu/consoles.json que o RH Pack lê (C9-14 do rhpack): gerado daqui pela ferramenta rhemu-consoles.
+std::string consoles_json();
 
 }  // namespace rhemu

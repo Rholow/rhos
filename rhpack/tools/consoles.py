@@ -1,7 +1,7 @@
 """Consoles do RH-Emu no pack, lidos de um arquivo só: rhemu/consoles.json, gerado pelo build do rhemu.
 
-Enquanto ele não existir, vale o rhpack/consoles-reserva.json, no mesmo formato. Daqui saem as pastas de jogos
-do microSD, a lista do LEIA-ME.txt e o que o conferir.py exige. O pack só lê o rhemu/ (C9-14).
+Daqui saem as pastas de jogos do microSD, a lista do LEIA-ME.txt e o que o conferir.py exige. O pack só lê o
+rhemu/ (C9-14). Sem o arquivo, o build para (a reserva rhpack/consoles-reserva.json saiu na C10-1).
 """
 import json
 import re
@@ -9,7 +9,6 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 DO_RHEMU = RAIZ.parent / "rhemu" / "consoles.json"
-RESERVA = RAIZ / "consoles-reserva.json"
 TABELA = RAIZ.parent / "rhemu" / "src" / "core" / "sistemas.cpp"
 LARGURA = 88
 
@@ -18,9 +17,11 @@ class ErroConsoles(Exception):
     pass
 
 
-def carregar(do_rhemu: Path = DO_RHEMU, reserva: Path = RESERVA):
-    """(consoles, caminho do arquivo usado). Arquivo com erro para o build: não cai na reserva calado."""
-    arq = do_rhemu if do_rhemu.is_file() else reserva
+def carregar(do_rhemu: Path = DO_RHEMU):
+    """(consoles, caminho do arquivo usado). Arquivo faltando ou com erro para o build."""
+    arq = do_rhemu
+    if not arq.is_file():
+        raise ErroConsoles(f"{arq}: não existe (é gerado pelo build do rhemu: rhemu/build/rhemu-consoles rhemu/consoles.json)")
     try:
         dados = json.loads(arq.read_text(encoding="utf-8"))
         if dados["formato"] != 1:

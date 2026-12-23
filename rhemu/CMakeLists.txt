@@ -272,9 +272,22 @@ if(RHEMU_ALVO STREQUAL "switch")
   nx_create_nro(rhemu-headless NACP rhemu-headless.nacp)
 endif()
 
+# ---------------------------------------------------------------- rhemu/consoles.json (só no PC)
+# A lista de consoles que o RH Pack lê, gerada da tabela de src/core/sistemas.cpp a cada build. O arquivo do git
+# (rhemu/consoles.json) é conferido pelo teste "consoles"; para trocar: build/rhemu-consoles consoles.json.
+if(RHEMU_ALVO STREQUAL "pc")
+  add_executable(rhemu-consoles src/tools/consoles.cpp src/core/sistemas.cpp)
+  if(NOT CMAKE_CROSSCOMPILING)
+    add_custom_command(TARGET rhemu-consoles POST_BUILD
+      COMMAND rhemu-consoles ${CMAKE_BINARY_DIR}/consoles.json VERBATIM)
+  endif()
+endif()
+
 # ---------------------------------------------------------------- testes (só no PC)
 if(RHEMU_ALVO STREQUAL "pc")
   enable_testing()
+  add_test(NAME consoles COMMAND rhemu-consoles --conferir ${CMAKE_SOURCE_DIR}/consoles.json)
+
   add_executable(teste_ir tests/teste_ir.cpp)
   target_link_libraries(teste_ir rhtradutor)
   add_test(NAME ir COMMAND teste_ir)
