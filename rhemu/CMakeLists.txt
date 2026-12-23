@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -163,6 +163,10 @@ add_library(rhemu-core STATIC
   src/core/mips/gte.cpp
   src/core/mips/interpretador.cpp
   src/core/mips/tradutor.cpp
+  src/core/mips/allegrex.cpp
+  src/core/mips/allegrex_vfpu.cpp
+  src/core/mips/allegrex_interp.cpp
+  src/core/mips/allegrex_tradutor.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
 # S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
@@ -336,6 +340,17 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   add_test(NAME 68000 COMMAND teste_68000 ${CMAKE_SOURCE_DIR}/tests/externos ${RHEMU_68000_ARGS})
   set_tests_properties(68000 PROPERTIES TIMEOUT 1500)
+
+  # S5: tradutores dos consoles 3D, com o modo de comparação (no ARM64 pelo qemu, menos programas).
+  if(CMAKE_CROSSCOMPILING)
+    set(RHEMU_S5_ARGS 12)
+  else()
+    set(RHEMU_S5_ARGS 60)
+  endif()
+  add_executable(teste_allegrex tests/teste_allegrex.cpp)
+  target_link_libraries(teste_allegrex rhemu-core)
+  add_test(NAME allegrex COMMAND teste_allegrex ${RHEMU_S5_ARGS})
+  set_tests_properties(allegrex PROPERTIES TIMEOUT 900)
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
   if(CMAKE_CROSSCOMPILING)
