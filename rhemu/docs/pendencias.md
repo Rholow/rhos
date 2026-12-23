@@ -35,14 +35,20 @@
 - `tools/preparar-nuvem.sh` (raiz) instalou o devkitPro pelas imagens Docker oficiais. O alvo `switch` do
   CMake gera `build-switch/rhemu-headless.nro`. Ele foi compilado, mas **não rodou** num Switch nesta sessão.
 
-## P-3. Integração com o RH Pack — para a S7
+## P-3. Integração com o RH Pack — fechada (23/12/2026)
+
+- **Fechada em 23/12/2026:** o `rhemu.nro` entrou no pack nos Prompts A e B (lista do `rhemu/consoles.json`, pastas
+  `bios/` e `cache/`, RH Updater) e saiu nas releases v0.1 e v0.2.
 
 - O pedido é trabalhar **só em `rhemu/`**. A entrada do `rhemu.nro` no `rhpack/packages.json`, no
   `updater.ini` do RH Updater e as pastas vazias `switch/rhemu/bios` e `switch/rhemu/cache` no zip
   ficam descritas em `rhemu/pack/rhpack-entrada.md` para serem aplicadas na S7, quando houver um
   `rhemu.nro` de verdade.
 
-## P-4. Forwarders `.nsp` — workflow pronto; falta o segredo `PROD_KEYS` (D-59, D-60, D-79)
+## P-4. Forwarders `.nsp` — fechada (23/12/2026) (D-59, D-60, D-79)
+
+- **Fechada em 23/12/2026:** o segredo `PROD_KEYS` existe e os cinco forwarders saem no build, em `rhpack/instalar/`
+  nos dois zips (C11-4 do `rhpack/docs/decisoes-v0.1.md`). O texto abaixo é o histórico.
 
 - **Pronto (18/12):** o workflow `forwarders` (Actions, só manual) gera e confere os cinco: RH-Emu,
   RH Launcher, GeForce NOW, Xbox Cloud Gaming e Moonlight. Rodou com chave de teste (run 50294908597):
@@ -148,7 +154,10 @@ nuvem (x86 e ARM64 pelo qemu). No Switch falta ver: a thread aceita o núcleo 2 
 `RECUSADO`/`RECUSADA` se não), o arquivo é gravado ao voltar à lista e lido na 2ª abertura (`sessão 2`), e
 quanto tempo a leitura leva (`lidos do disco em X ms`). Está na seção 6, "Cache (S3)", do `teste-final.md`.
 
-## P-14. Primeira execução do workflow do Actions — conferir
+## P-14. Primeira execução do workflow do Actions — fechada (23/12/2026)
+
+- **Fechada em 23/12/2026:** o workflow RH-Emu roda verde no Actions desde a S3 (PC, ARM64 pelo qemu, Windows e
+  Switch), até o run 51446910558 da v0.2. O texto abaixo é o histórico.
 
 O `.github/workflows/rhemu.yml` foi criado na S3 e roda o `tools/testar-ci.sh` (PC, ARM64 pelo qemu e
 Windows) e a build do Switch na imagem oficial `devkitpro/devkita64`. A medida dos quadros acima de 33 ms

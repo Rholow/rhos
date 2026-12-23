@@ -3,7 +3,7 @@
 > **Comece pelo `ESTADO.md`** (resumo de tudo: versão publicada, o que existe, pendências, regras e próximo passo).
 > Este PLANO guarda o histórico de cada prompt.
 
-Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
+Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
 ## Prompt Unificação v0.2 (23/12/2026): juntar tudo e publicar a v0.2
@@ -27,8 +27,8 @@ Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
   vez. O `limpeza.yml` agora guarda o mais novo de cada um desses
 - [x] 7. Resumo enviado
 
-**Próximo passo:** o Rholow faz o teste único no console com a v0.2 (`teste-final.md`) e manda a lista, os logs e a tabela
-de FPS. Depois, a **v0.3** com a **S7** do RH-Emu (`rhemu/docs/PLANO.md`, "Versões"). Versões antigas: depois de cada
+**Próximo passo (na época):** o Rholow faz o teste único no console com a v0.2 (`teste-final.md`) e manda a lista, os logs e a tabela
+de FPS. Depois, a **v0.3** (lista em "Próximo passo: a v0.3", abaixo) com a **S7** do RH-Emu (`rhemu/docs/PLANO.md`, "Versões"). Versões antigas: depois de cada
 release nova, rodar o `limpeza.yml` com a versão nova.
 
 ## Prompt C (23/12/2026): temas e Desligar no RH Boot, para a v0.2
@@ -92,7 +92,7 @@ que sobe a versão para 0.2 e publica.
 - [x] 6. Forwarders **não rodados**: o repositório está público. O workflow **forwarders** só deve rodar com o repositório
   privado (o artefato tem `.nsp` feitos com a `prod.keys` do Rholow)
 
-## O que a v0.1 tem
+## O que a v0.1 tinha (histórico; a versão atual é a v0.2, resumo no `ESTADO.md`)
 - **RH-Emu:** a lista vem só de `rhemu/consoles.json` (C10-1). Prontos: NES, Super Nintendo, Game Boy, Game Boy Color,
   Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn,
   Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
@@ -109,11 +109,19 @@ que sobe a versão para 0.2 e publica.
 - RH-Emu **S7** (saves na nuvem e o que sobrou do app); os chips de vídeo e som de Dreamcast, Saturn, Nintendo 64,
   Nintendo DS e Nintendo 3DS quando o dono pedir (`rhemu/docs/PLANO.md`, "Versões").
 
-## Próximo passo
-1. **Prompt 11: RH-Emu S6 (PS2)**, primeiro passo da v0.2.
-2. O Rholow testa no console uma vez só, com `teste-final.md` (os forwarders já vêm no zip), e manda os problemas.
-3. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança; deixar o repositório privado quando
-   terminar o projeto: o RH Updater continua funcionando, C11-10).
+## Próximo passo: a v0.3
+Cada prompt anota as decisões em `decisoes-v0.3.md` (D3-1...) ou, no que é só do RH-Emu, em `rhemu/docs/decisoes.md`
+(D-108...). A versão fica 0.2 no `packages.json` até o Prompt 6 (D3-2).
+1. **Correção emuNAND** (RH Boot)
+2. **Prompt 1:** base leve (ESTADO.md, documentos em dia) e Actions mais rápido
+3. **Prompt 2:** terceiros, RH Boot, RH Transfer e relatório
+4. **Prompt 3:** S7 inteira do RH-Emu
+5. **Prompt 4:** PS2 e PSP
+6. **Prompt 5:** N64, DS, Dreamcast, Saturn e 3DS
+7. **Prompt 6:** juntar e publicar a v0.3
+
+Fora dos prompts: o Rholow faz o teste único no console (`teste-final.md`); só ele resolve o que está em
+`auditoria-v0.1.md`, "Só o Rholow resolve".
 
 ## Prompt anterior: Prompt A (23/12/2026), auditoria e correções da v0.1 — feito
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):

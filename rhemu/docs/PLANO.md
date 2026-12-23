@@ -18,13 +18,16 @@ vira um **app próprio**, na pasta `rhemu/` do repositório `Rholow/rhos`, em du
 | **Switch** | homebrew nativo do Nintendo Switch | devkitPro + libnx (CMake, alvo `switch`), vídeo em deko3d/OpenGL (ubershaders) | `sdmc:/switch/rhemu/rhemu.nro` |
 | **PC** | Windows e Linux | SDL3 + Vulkan | `rhemu.exe` / `rhemu` |
 
-No Switch, o RH-Emu entra no **RH Pack v0.1** como `rhemu.nro`, com as pastas
+No Switch, o RH-Emu entra no **RH Pack** (hoje a v0.2) como `rhemu.nro`, com as pastas
 `sdmc:/switch/rhemu/bios` e `sdmc:/switch/rhemu/cache` criadas **vazias**. Um **forwarder `.nsp`
 opcional** na tela inicial abre o `.nro` em modo aplicativo (memória cheia); ele é gerado pelo workflow
-`forwarders` do GitHub Actions, com a chave do segredo `PROD_KEYS`, e sai só como artefato de 1 dia (D-79). O **RH Updater** atualiza o
+`forwarders` do GitHub Actions, com a chave do segredo `PROD_KEYS`, e vem **nos dois zips**, em `rhpack/instalar/`
+(`RH-Emu.nsp`, com os outros quatro forwarders; C11-4 do `rhpack/docs/decisoes-v0.1.md`). O **RH Updater** atualiza o
 RH-Emu trocando o `rhemu.nro`. O RH-Emu em si **não usa** `prod.keys`.
 
-**Consoles:** NES, SNES, GBA, Mega Drive, PS1, PS2, PSP, Dreamcast e Saturn.
+**Consoles:** os 16 do `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`). Prontos: NES, Super Nintendo, Game
+Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e PSP. "(em
+breve)": Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
 
 **BIOS:** a de PS1/PS2 (e Saturn/Dreamcast quando o sistema pedir) é **sempre a do console do dono**,
 colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no pacote.
@@ -157,7 +160,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 ## Regras que valem em todas as fases
 
 - **O dono não roda nada no PC:** compilar, testar e publicar é só na nuvem e no GitHub Actions.
-- **Nenhum teste no Switch entre fases:** um teste só, no fim, depois da release v0.1 do RH Pack
+- **Nenhum teste no Switch entre fases:** um teste só, no fim, depois da release do RH Pack
   (`teste-final.md`). Cada fase acrescenta a seção dela nesse arquivo.
 - Trabalhar só dentro de `rhemu/`; commit e push no `main`.
 - Nunca enviar jogos, BIOS, firmware, `prod.keys` ou qualquer chave ao GitHub.
