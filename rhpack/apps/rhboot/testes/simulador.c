@@ -3,7 +3,8 @@
  *
  * É de verdade: gui_rhboot.c, rhboot_uv.c, config.c, ini.c, a leitura e a gravação do emummc.ini, a leitura do
  * pedido de firmware e o LVGL do hekate. É de mentira: a eMMC, a cópia da NAND, a cópia do firmware, a bateria, o
- * relógio e os botões. O microSD é uma pasta. nyx_launch_entry() só anota a entrada que seria iniciada.
+ * relógio e os botões. O microSD é uma pasta. nyx_launch_entry() só anota a entrada que seria iniciada e
+ * power_set_state() (o "Desligar") só anota o pedido.
  *
  *   simulador <caso> <pasta do microSD> [pasta das imagens]
  *
@@ -32,6 +33,7 @@ FATFS sd_fs;
 
 static const char *g_sd, *g_img, *g_caso;
 static u32 g_ms, g_livre_mib = 64 * 1024, g_lancou;
+static int g_desligou = -1;   // power_state_t pedido ao power_set_state(), -1 = nenhum
 static int g_bateria = 80, g_carregando, g_falhas, g_n_img;
 static u8 g_botoes;
 static bool g_sem_sd, g_cancelar, g_fw_falha, g_gravacao_falha;
@@ -49,6 +51,7 @@ u8 btn_read() { return g_botoes; }
 u8 btn_read_vol() { return g_botoes & (BTN_VOL_UP | BTN_VOL_DOWN); }
 dirlist_t *dirlist(const char *d, const char *p, u32 f) { return NULL; }
 void nyx_launch_entry(u8 idx) { g_lancou = idx; }
+void power_set_state(power_state_t s) { if (g_desligou < 0) g_desligou = s; }
 
 int max17050_get_property(enum MAX17050_reg r, int *v) { *v = g_bateria << 8; return 0; }
 int bq24193_get_property(enum BQ24193_reg_prop r, int *v) { *v = g_carregando; return 0; }
@@ -330,7 +333,7 @@ static bool existe(const char *c) { return !f_stat(c, NULL); }
 static void caso_primeira()   // cartão novo, sem emuNAND
 {
 	ligar();
-	TEM("NAND original"); TEM("Criar emuNAND"); TEM("Usar padrão"); TEM("Avançado"); TEM("RH Pack v0.1"); TEM("12:34");
+	TEM("NAND original"); TEM("Criar emuNAND"); TEM("Usar padrão"); TEM("Avançado"); TEM("Desligar"); TEM("RH Pack v0.1"); TEM("12:34");
 	EXIGIR(!tem("Entrar na emuNAND") && existe(RH_FW_SYSNAND));
 	foto("inicial");
 	joy(BTN_A);
@@ -453,6 +456,36 @@ static void caso_botoes()   // só VOL+, VOL- e POWER; e o toque
 	joy(BTN_MAIS); joy(DIR_CIMA); joy(DIR_CIMA); joy(BTN_A);   // o Avançado lembra a última opção; Nyx original
 	EXIGIR(!rh.ativo && !rh.raiz);
 }
+static void caso_desligar()   // Joy-Con: direita até o Desligar (a última opção) e A; desliga e não grava nada
+{
+	ligar();
+	EXIGIR(rh.sel == CARTAO_EMU);
+	joy(DIR_ESQ); joy(DIR_DIR); EXIGIR(rh.sel == CARTAO_EMU);
+	joy(DIR_DIR); EXIGIR(rh.sel == SEL_DESLIGAR);
+	joy(DIR_DIR); EXIGIR(rh.sel == SEL_DESLIGAR);   // não passa da última
+	joy(DIR_ESQ); EXIGIR(rh.sel == CARTAO_EMU);
+	joy(DIR_BAIXO); EXIGIR(rh.sel == SEL_DESLIGAR);
+	joy(DIR_CIMA); EXIGIR(rh.sel == CARTAO_EMU);
+	joy(DIR_BAIXO);
+	joy(BTN_X); joy(BTN_X);   // mexer na caixa e desmarcar: o ini só é gravado ao iniciar uma opção
+	TEM("Desligar");
+	foto("selecionado");
+	EXIGIR(g_desligou < 0);
+	joy(BTN_A);
+	EXIGIR(g_desligou == POWER_OFF_RESET && !g_lancou && rh.tela == TELA_INICIAL);
+}
+static void caso_desligar_botoes()   // sem Joy-Con: VOL- duas vezes e POWER; e o toque
+{
+	ligar();
+	fisico(BTN_VOL_DOWN); EXIGIR(rh.sel == SEL_DESLIGAR);
+	fisico(BTN_VOL_UP); EXIGIR(rh.sel == CARTAO_EMU);
+	fisico(BTN_VOL_DOWN); fisico(BTN_POWER);
+	EXIGIR(g_desligou == POWER_OFF_RESET && !g_lancou);
+	g_desligou = -1;
+	joy(DIR_ESQ); joy(DIR_ESQ); EXIGIR(rh.sel == CARTAO_NAND);
+	toque(rh.btn_desligar);
+	EXIGIR(g_desligou == POWER_OFF_RESET && !g_lancou && rh.sel == SEL_DESLIGAR);
+}
 static void caso_uv_testar()   // autoboot ligado antes; testa o nível 1
 {
 	ligar();
@@ -554,7 +587,7 @@ int main(int n, char **a)
 
 	static const struct { const char *nome; void (*f)(); } casos[] = {
 #define C(x) { #x, caso_##x }
-		C(primeira), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
+		C(primeira), C(desligar), C(desligar_botoes), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
 		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
 	};
 	for (u32 i = 0; i < ARRAY_SIZE(casos); i++)

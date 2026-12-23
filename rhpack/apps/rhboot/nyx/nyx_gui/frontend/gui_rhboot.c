@@ -3,7 +3,11 @@
  *
  * Topo: logo e nome à esquerda, hora e bateria à direita.
  * Meio: cartões "NAND original" e "Entrar na emuNAND" (ou "Criar emuNAND").
- * Embaixo: caixa "Usar padrão" e botão "Avançado". Rodapé: botões do Joy-Con e versão.
+ * Embaixo: caixa "Usar padrão" e os botões "Avançado" e "Desligar". Rodapé: botões do Joy-Con e versão.
+ *
+ * "Desligar" (v0.2): última opção do menu (direcional para a direita/baixo, VOL-, ou toque). Desliga o console
+ * direto com power_set_state(POWER_OFF_RESET), a mesma chamada do botão "Power Off" do Nyx, sem abrir o Nyx.
+ * Não grava nada no microSD.
  *
  * As entradas são achadas pelo nome no bootloader/hekate_ipl.ini e iniciadas como o botão
  * "Launch" do Nyx faz (nyx_launch_entry -> _launch_hos).
@@ -54,7 +58,7 @@ extern lv_font_t rhboot_pt_30;
 #define ESPERA_PADRAO    3      // segundos da contagem do "Usar padrão" (bootwait)
 #define VERIFICA_BACKUP  2      // n_cfg.verification durante o backup: "Full" (sem .sha256sums)
 
-enum { CARTAO_NAND = 0, CARTAO_EMU = 1 };
+enum { CARTAO_NAND = 0, CARTAO_EMU = 1, SEL_DESLIGAR = 2 };
 enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
        TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM };
 
@@ -83,6 +87,7 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *cartao[2];
 	lv_obj_t *cartao_tit[2];
 	lv_obj_t *cartao_lin[2];
+	lv_obj_t *btn_desligar;
 	lv_obj_t *cb_padrao;
 	lv_obj_t *cb_caixa;
 	lv_obj_t *cb_check;
@@ -132,7 +137,7 @@ static rhboot_ctx_t rh;
 static lv_style_t st_fundo, st_linha, st_logo, st_logo_txt, st_nome;
 static lv_style_t st_cartao, st_cartao_sel, st_cartao_toque;
 static lv_style_t st_icone, st_titulo, st_sub;
-static lv_style_t st_botao, st_botao_toque, st_botao_txt;
+static lv_style_t st_botao, st_botao_sel, st_botao_toque, st_botao_txt;
 static lv_style_t st_chip, st_chip_txt, st_rodape;
 static lv_style_t st_cb_bg, st_cb_box;
 static lv_style_t st_painel, st_item, st_item_sel, st_item_toque;
@@ -343,6 +348,12 @@ static void _estilos()
 	st_botao.body.border.width = 2;
 	st_botao.body.border.opa = LV_OPA_COVER;
 
+	lv_style_copy(&st_botao_sel, &st_botao);
+	st_botao_sel.body.main_color = COR(RH_COR_CARTAO_SEL);
+	st_botao_sel.body.grad_color = st_botao_sel.body.main_color;
+	st_botao_sel.body.border.color = COR(RH_COR_DESTAQUE);
+	st_botao_sel.body.border.width = 4;
+
 	lv_style_copy(&st_botao_toque, &st_botao);
 	st_botao_toque.body.main_color = COR(RH_COR_BOTAO_TOQUE);
 	st_botao_toque.body.grad_color = st_botao_toque.body.main_color;
@@ -458,6 +469,8 @@ static void _atualizar_selecao()
 {
 	for (int i = 0; i < 2; i++)
 		lv_btn_set_style(rh.cartao[i], LV_BTN_STYLE_REL, i == rh.sel ? &st_cartao_sel : &st_cartao);
+	if (rh.btn_desligar)
+		lv_btn_set_style(rh.btn_desligar, LV_BTN_STYLE_REL, rh.sel == SEL_DESLIGAR ? &st_botao_sel : &st_botao);
 }
 
 static void _fechar_popup()
@@ -1232,6 +1245,20 @@ static lv_res_t _cartao_acao(lv_obj_t *btn)
 	rh.sel = btn == rh.cartao[CARTAO_NAND] ? CARTAO_NAND : CARTAO_EMU;
 	_atualizar_selecao();
 	_iniciar(rh.sel);
+	return LV_RES_OK;
+}
+
+// Desligar: o mesmo do "Power Off" do Nyx (gui.c, _poweroff_action). Não volta.
+static void _desligar()
+{
+	power_set_state(POWER_OFF_RESET);
+}
+
+static lv_res_t _desligar_acao(lv_obj_t *btn)
+{
+	rh.sel = SEL_DESLIGAR;
+	_atualizar_selecao();
+	_desligar();
 	return LV_RES_OK;
 }
 
@@ -2242,7 +2269,7 @@ void rhboot_create_screen(lv_theme_t *th)
 	rh.sel = padrao_nand ? CARTAO_NAND : CARTAO_EMU;
 	_atualizar_selecao();
 
-	// Caixa "Usar padrão" e botão "Avançado".
+	// Caixa "Usar padrão" e os botões "Avançado" e "Desligar".
 	// (O Nyx não compila o lv_cb: a caixa é um botão com um quadrado e o texto.)
 	rh.cb_padrao = lv_btn_create(rh.raiz, NULL);
 	lv_btn_set_style(rh.cb_padrao, LV_BTN_STYLE_REL, &st_cb_bg);
@@ -2263,10 +2290,19 @@ void rhboot_create_screen(lv_theme_t *th)
 	lv_obj_t *b = lv_btn_create(rh.raiz, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
-	lv_obj_set_size(b, 200, 56);
-	lv_obj_set_pos(b, 1200 - 200, 496);
+	lv_obj_set_size(b, 170, 56);
+	lv_obj_set_pos(b, 1200 - 170 - 20 - 170, 496);
 	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _avancado_acao);
 	_label(b, &st_botao_txt, "Avançado");
+
+	// "Desligar": a última opção, à direita de tudo.
+	rh.btn_desligar = lv_btn_create(rh.raiz, NULL);
+	lv_btn_set_style(rh.btn_desligar, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(rh.btn_desligar, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(rh.btn_desligar, 170, 56);
+	lv_obj_set_pos(rh.btn_desligar, 1200 - 170, 496);
+	lv_btn_set_action(rh.btn_desligar, LV_BTN_ACTION_CLICK, _desligar_acao);
+	_label(rh.btn_desligar, &st_botao_txt, "Desligar");
 
 	// Rodapé.
 	_retangulo(rh.raiz, &st_linha, 48, 628, LV_HOR_RES - 96, 1);
@@ -2375,18 +2411,34 @@ static void _acao(u32 novos)
 	switch (rh.tela)
 	{
 	case TELA_INICIAL:
+		// Ordem: NAND original, emuNAND, Desligar (a última).
 		if (novos & DIR_ESQ)
 		{
-			rh.sel = CARTAO_NAND;
+			rh.sel = rh.sel == SEL_DESLIGAR ? CARTAO_EMU : CARTAO_NAND;
 			_atualizar_selecao();
 		}
 		else if (novos & DIR_DIR)
+		{
+			rh.sel = rh.sel == CARTAO_NAND ? CARTAO_EMU : SEL_DESLIGAR;
+			_atualizar_selecao();
+		}
+		else if (novos & DIR_BAIXO)
+		{
+			rh.sel = SEL_DESLIGAR;
+			_atualizar_selecao();
+		}
+		else if (novos & DIR_CIMA && rh.sel == SEL_DESLIGAR)
 		{
 			rh.sel = CARTAO_EMU;
 			_atualizar_selecao();
 		}
 		else if (novos & BTN_A)
-			_iniciar(rh.sel);
+		{
+			if (rh.sel == SEL_DESLIGAR)
+				_desligar();
+			else
+				_iniciar(rh.sel);
+		}
 		else if (novos & BTN_X)
 			_usar_padrao();
 		else if (novos & BTN_MAIS)
@@ -2485,7 +2537,7 @@ static void _acao(u32 novos)
 /* ------------------------------------------- botões do console (2.7) */
 
 // VOL+/VOL-/POWER fazem o mesmo que o Joy-Con, para quem usa o OLED sem Joy-Con:
-// VOL- = próximo (direita/baixo), VOL+ = anterior (esquerda/cima), POWER = A,
+// VOL- = próximo (direita/baixo; na tela inicial vai até o Desligar), VOL+ = anterior (esquerda/cima), POWER = A,
 // VOL+ e VOL- juntos = B (voltar; na tela inicial abre o Avançado, como o +). Durante a cópia nada muda (VOL+ e VOL- juntos cancelam,
 // como no Nyx). Lidos a cada 50 ms; só conta o apertar (borda).
 static void _task_botoes(void *param)

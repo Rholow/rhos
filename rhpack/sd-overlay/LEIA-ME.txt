@@ -67,7 +67,7 @@ depois a emuNAND fica sem internet da Nintendo.
 ------------------------------------
 - Ligue o console: abre a tela do RH Boot, com "NAND original" e "Criar emuNAND".
   Toque nos botões ou use o Joy-Con: direcional esquerda/direita escolhe, A inicia,
-  X marca "Usar padrão", + abre "Avançado".
+  X marca "Usar padrão", + abre "Avançado". A última opção, à direita, é "Desligar".
   Sem Joy-Con: VOL- e VOL+ escolhem, POWER inicia, VOL+ e VOL- juntos abrem
   o "Avançado" (dentro dele, voltam).
 - Toque em "Criar emuNAND". Deixe marcada a caixa do backup de BOOT0, BOOT1 e
@@ -81,6 +81,7 @@ Opções da tela:
 - "Entrar na emuNAND": Atmosphère na emuNAND, com o Horizon OC.
 - "Usar padrão": marque a caixa e inicie uma opção; nas próximas vezes ela liga
   sozinha em 3 segundos. Segure VOL- durante a contagem para voltar à tela.
+- "Desligar": desliga o console ali mesmo, sem abrir o Nyx. Não apaga nada.
 No primeiro boot da emuNAND aparece o aviso "Horizon OC has been installed".
 Avançado > Nyx original abre o menu completo do hekate (em inglês).
 A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
@@ -167,8 +168,10 @@ Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser
 São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 - Tela 1, Tema: lista os .nxtheme da pasta themes do microSD. A abre o NXThemes
   Installer já instalando o tema escolhido; quando ele terminar, saia dele e o
-  RH Setup continua no passo 2. Sem nenhum tema, a tela explica como mandar um
-  pelo RH Transfer (destino "Temas"). A tela lista só .nxtheme.
+  RH Setup continua no passo 2. O pack já traz 5 temas (pacote "TOTK Pattern" de
+  Nui, do Themezer): totk-home, totk-all-apps, totk-lockscreen, totk-player-select
+  e totk-settings. Nenhum é aplicado sozinho; aplique os que quiser. Outros temas
+  vão pelo RH Transfer (destino "Temas"). A tela lista só .nxtheme.
 - Tela 2, Perfil do Horizon OC: Original (padrão), Seguro ou Desempenho. O RH Setup
   vê se o console é OLED ou Lite e usa os clocks certos. É o mesmo que o RH Perfis
   do Ultrahand: vale na hora, sem reiniciar. Não mexe no hoc.kip nem no undervolt.
@@ -265,7 +268,8 @@ Para desligar de novo, apague o boot2.flag.
 16. Extras
 ----------
 - DBI (instalar jogos, português): no RH Launcher.
-- NXThemes Installer: aplica temas da pasta themes/.
+- NXThemes Installer: aplica temas da pasta themes/ (os 5 do pack já estão lá:
+  um para cada tela, Home, Todos os apps, Bloqueio, Escolher usuário e Configurações).
 - MissionControl: controles Bluetooth de outros consoles; já vem ligado. Pareie em
   Controles > Mudar ordem/modo de segurar.
 - Homebrew App Store (switch/appstore/): loja de homebrew; precisa de internet.

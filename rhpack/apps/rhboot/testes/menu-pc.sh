@@ -24,8 +24,10 @@ compilar() {  # arquivo, saída, opções a mais
 export -f compilar; export T FE
 {
 	echo "testes/simulador.c simulador"
-	for f in $FE/rhboot_uv.c $FE/rhboot_fonte_pt.c bdk/utils/ini.c bdk/utils/sprintf.c bdk/utils/util.c \
+	for f in $FE/rhboot_uv.c $FE/rhboot_fonte_pt.c bdk/utils/ini.c bdk/utils/sprintf.c \
 		$(find bdk/libs/lvgl -name '*.c'); do echo "$f $(basename "$f" .c)"; done
+	# O desligar de verdade é trocado pelo falso (só anota o pedido).
+	echo "bdk/utils/util.c util -Dpower_set_state=de_verdade_4"
 	echo "nyx/nyx_gui/config.c config -Dstrcmp=strcmp_nulo"
 	# As cópias da NAND e do firmware destes dois são trocadas pelas falsas; o resto deles é o de verdade.
 	echo "$FE/fe_emummc_tools.c emummc -Ddump_emummc_file=de_verdade_1"
@@ -59,6 +61,11 @@ rodar() { "$T/simulador" "$1" "$2" ${IMG:+"$IMG"} || falhas=$((falhas + 1)); }
 exigir() { if ! eval "$2"; then echo "FALHA $1: $2"; falhas=$((falhas + 1)); fi; }
 
 for c in primeira criar sem_espaco cancelar; do novo_sd "$T/$c" 0; rodar $c "$T/$c"; done
+# Desligar: desliga e não grava nada no microSD (nem o hekate_ipl.ini).
+for c in desligar desligar_botoes; do
+	novo_sd "$T/$c" 1; cp -r "$T/$c" "$T/$c.antes"; rodar $c "$T/$c"
+	exigir $c 'diff -r "$T/$c.antes" "$T/$c" > /dev/null'
+done
 exigir primeira 'cmp -s "$OVERLAY/bootloader/hekate_ipl.ini" "$T/primeira/bootloader/hekate_ipl.ini"'
 
 novo_sd "$T/p" 1; rodar padrao "$T/p"
