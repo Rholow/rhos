@@ -504,6 +504,26 @@ bool Gerador::gerar(std::string* erro) {
                 else e_.rrr(0x0B000000u, 21, 21, operando(in.a, 2));
                 break;
             }
+            case Op::CiclosTab: {
+                const Val& x = val_[in.a];
+                uint32_t off = kOffEspera + 16u * in.aux;
+                if (x.loc == Loc::Constante) {
+                    off += (x.k >> 24) & 15;
+                    e_.w(0x39C00000u | off << 10 | 19u << 5 | 16);  // ldrsb w16, [x19, #off]
+                } else {
+                    const int r = operando(in.a, 2);
+                    e_.w(0x53000000u | 24u << 16 | 27u << 10 | (uint32_t)r << 5 | 16);  // ubfx w16, wr, #24, #4
+                    e_.w(0x8B000000u | 16u << 16 | 19u << 5 | 17);                      // add x17, x19, x16
+                    e_.w(0x39C00000u | off << 10 | 17u << 5 | 16);                      // ldrsb w16, [x17, #off]
+                }
+                if (in.b == 1) {
+                    e_.rrr(0x0B000000u, 21, 21, 16);
+                } else {
+                    e_.mov_imm(17, in.b);
+                    e_.w(0x1B000000u | 17u << 16 | 21u << 10 | 16u << 5 | 21);  // madd w21, w16, w17, w21
+                }
+                break;
+            }
             case Op::Ler: case Op::Esc: {
                 const bool esc = in.op == Op::Esc;
                 const uint32_t nb = in.larg / 8;

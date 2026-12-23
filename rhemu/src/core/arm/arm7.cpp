@@ -137,6 +137,7 @@ uint32_t excecao(Contexto& c, uint32_t tipo, uint32_t volta) {
     por_cpsr(c, novo);
     c.regs[14] = volta;
     c.regs[indice_spsr(modo)] = antigo;
+    c.regs[EM_BIOS] = 1;
     return vetor_de[tipo & 3];
 }
 
@@ -151,6 +152,8 @@ void reiniciar(Contexto& c, uint32_t pc, bool gba_sem_bios) {
     for (int i = 0; i < kRegsVisiveis; i++) c.regs[i] = 0;
     c.regs[CTRL] = M_SVC | I_BIT | F_BIT;
     c.pc = pc;
+    c.regs[EM_BIOS] = pc < kFimBios;
+    c.regs[BIOS_ABERTA] = 0xE129F000u;  // o que a BIOS buscou por último ao pular para o cartucho
     if (gba_sem_bios) {  // o que a BIOS do GBA deixa ao pular para o cartucho
         c.regs[B_SVC] = 0x03007FE0u;
         c.regs[B_IRQ] = 0x03007FA0u;

@@ -99,6 +99,10 @@ static int rodar_instr(const std::vector<uint8_t>& rom, nes::ModoCpu modo, bool 
 
 int main(int argc, char** argv) {
     const std::string pasta = argc > 1 ? argv[1] : "tests/externos";
+    // Terceira parte opcional: "cpus", "comparar" ou "quadros" roda só aquele bloco (no ctest, um teste cada um: no
+    // ARM64 pelo qemu os três em sequência passavam dos 25 min numa máquina lenta do Actions).
+    const std::string parte = argc > 2 ? argv[2] : "";
+    auto roda = [&](const char* p) { return parte.empty() || parte == p; };
     std::vector<uint8_t> oficial, todas;
     if (!ler(pasta + "/instr_official_only.nes", oficial) || !ler(pasta + "/instr_all_instrs.nes", todas)) {
         std::printf("instr_test ausente em %s: rode tests/baixar-externos.sh (pulado)\n", pasta.c_str());
@@ -106,14 +110,14 @@ int main(int argc, char** argv) {
     }
 
     std::printf("1. instr_test-v5\n");
-    for (auto modo : {nes::ModoCpu::Interpretador, nes::ModoCpu::IR, nes::ModoCpu::Tradutor}) {
+    if (roda("cpus")) for (auto modo : {nes::ModoCpu::Interpretador, nes::ModoCpu::IR, nes::ModoCpu::Tradutor}) {
         rodar_instr(oficial, modo, false, "official_only");
     }
-    rodar_instr(oficial, nes::ModoCpu::Tradutor, true, "official_only");
-    rodar_instr(todas, nes::ModoCpu::Tradutor, true, "all_instrs");
+    if (roda("cpus")) rodar_instr(oficial, nes::ModoCpu::Tradutor, true, "official_only");
+    if (roda("comparar")) rodar_instr(todas, nes::ModoCpu::Tradutor, true, "all_instrs");
 
     std::printf("2. mesmo quadro: IR x tradutor\n");
-    {
+    if (roda("quadros")) {
         nes::Console a, b;
         std::string erro;
         a.configurar(nes::ModoCpu::IR, false);
@@ -132,7 +136,7 @@ int main(int argc, char** argv) {
     }
 
     std::printf("3. estado\n");
-    {
+    if (roda("quadros")) {
         nes::Console n;
         std::string erro;
         n.carregar(oficial, erro);

@@ -45,6 +45,7 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"mulaltou",     2, Tipo::I32,  false, false, false, false},
     {"mulaltos",     2, Tipo::I32,  false, false, false, false},
     {"ror",          2, Tipo::I32,  false, false, false, false},
+    {"ciclostab",    1, Tipo::Nada, true,  false, false, false},
 };
 const InfoOp kInvalida = {"invalida", 0, Tipo::Nada, true, false, false, false};
 }  // namespace

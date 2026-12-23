@@ -13,6 +13,12 @@ uint32_t ror(uint32_t v, uint32_t n) {
     return n ? (v >> n) | (v << (32 - n)) : v;
 }
 
+// Ciclos a mais da multiplicação: um por byte com valor do segundo número (os de cima iguais ao sinal não contam).
+uint32_t ciclos_mul(uint32_t b, bool com_sinal) {
+    if (com_sinal && (b >> 31)) b = ~b;
+    return b < 0x100 ? 1 : b < 0x10000 ? 2 : b < 0x1000000 ? 3 : 4;
+}
+
 // Uma instrução, escrita de forma direta (independente do tradutor: é a referência do modo de comparação).
 struct Cpu {
     Contexto& c;
@@ -20,12 +26,32 @@ struct Cpu {
     bool t;           // estado Thumb
     uint32_t pc;      // endereço da instrução
     uint32_t prox;    // próximo endereço
-    uint32_t ciclos = 1;
+    uint32_t& ciclos;  // contados antes do acesso, como no tradutor: o chip vê a mesma hora
+    bool saltou = false;
 
-    Cpu(Contexto& cc, Barramento& bb) : c(cc), b(bb) {
+    Cpu(Contexto& cc, Barramento& bb) : c(cc), b(bb), ciclos(cc.ciclos) {
         t = c.regs[CTRL] & T_BIT;
         pc = c.pc & ~1u;
         prox = pc + (t ? 2 : 4);
+        ciclos++;
+        espera(t ? EspBusca16 : EspBusca32, pc);
+    }
+    void espera(int linha, uint32_t end) { ciclos += (uint32_t)c.espera[linha][(end >> 24) & 15]; }
+    void interno(uint32_t i) {  // a busca depois de um ciclo interno (veja o tradutor)
+        if (regiao_rom(pc) && (t || (i >> 28) == 14)) espera(EspRom16, 0);
+    }
+    uint32_t ler(uint32_t e, uint32_t larg) {
+        espera(larg == 32 ? (regiao_rom(pc) ? EspRom32 : EspDado32) : (regiao_rom(pc) ? EspRom16 : EspDado16), e);
+        return b.ler(e, larg);
+    }
+    void esc(uint32_t e, uint32_t v, uint32_t larg) {
+        espera(larg == 32 ? (regiao_rom(pc) ? EspRom32 : EspDado32) : (regiao_rom(pc) ? EspRom16 : EspDado16), e);
+        b.esc(e, v, larg);
+    }
+    // LDM/STM: a espera é toda contada antes, pela região do começo.
+    void espera_bloco(uint32_t e, uint32_t n) {
+        espera(regiao_rom(pc) ? EspRom32 : EspDado32, e);
+        ciclos += (n - 1) * (uint32_t)c.espera[EspSeq32][(e >> 24) & 15];
     }
     uint32_t& N() { return c.regs[FN]; }
     uint32_t& Z() { return c.regs[FZ]; }
@@ -38,25 +64,28 @@ struct Cpu {
     // r15 lido = endereço + 8 (ARM) ou + 4 (Thumb)
     uint32_t R(uint32_t r) const { return r == 15 ? pc + (t ? 4 : 8) : c.regs[r]; }
     void desviar(uint32_t alvo) {  // muda o PC sem mudar o estado
+        const bool t0 = c.pc & 1;
         prox = alvo & (t ? ~1u : ~3u);
         ciclos += 2;
+        espera(t0 ? EspSalto16 : EspSalto32, prox);
+        saltou = true;
     }
     void W(uint32_t r, uint32_t v) {
         if (r == 15) desviar(v);
         else c.regs[r] = v;
     }
     // Memória
-    uint32_t ld32(uint32_t e) { return ror(b.ler(e & ~3u, 32), 8 * (e & 3)); }
-    uint32_t ldh(uint32_t e) { return ror(b.ler(e & ~1u, 16), 8 * (e & 1)); }
+    uint32_t ld32(uint32_t e) { return ror(ler(e & ~3u, 32), 8 * (e & 3)); }
+    uint32_t ldh(uint32_t e) { return ror(ler(e & ~1u, 16), 8 * (e & 1)); }
     // LDRSH desalinhado = o byte de cima da meia palavra, com sinal (o barramento lê a meia palavra).
     uint32_t ldsh(uint32_t e) {
-        const uint32_t h = b.ler(e & ~1u, 16);
+        const uint32_t h = ler(e & ~1u, 16);
         return (e & 1) ? (uint32_t)(int32_t)(int8_t)(h >> 8) : (uint32_t)(int32_t)(int16_t)h;
     }
-    uint32_t ldsb(uint32_t e) { return (uint32_t)(int32_t)(int8_t)b.ler(e, 8); }
-    void st32(uint32_t e, uint32_t v) { b.esc(e & ~3u, v, 32); }
-    void st16(uint32_t e, uint32_t v) { b.esc(e & ~1u, v & 0xFFFF, 16); }
-    void st8(uint32_t e, uint32_t v) { b.esc(e, v & 0xFF, 8); }
+    uint32_t ldsb(uint32_t e) { return (uint32_t)(int32_t)(int8_t)ler(e, 8); }
+    void st32(uint32_t e, uint32_t v) { esc(e & ~3u, v, 32); }
+    void st16(uint32_t e, uint32_t v) { esc(e & ~1u, v & 0xFFFF, 16); }
+    void st8(uint32_t e, uint32_t v) { esc(e, v & 0xFF, 8); }
 
     // Deslocamentos (com o carry do deslocador)
     uint32_t desl_imm(uint32_t tipo, uint32_t v, uint32_t n, uint32_t& carry) {
@@ -121,6 +150,7 @@ struct Cpu {
     void excecao_em(uint32_t tipo) {
         prox = arm::excecao(c, tipo, pc + (t ? 2 : 4));
         t = false;
+        saltou = true;
         ciclos += 2;
     }
 
@@ -143,6 +173,7 @@ void Cpu::dados(uint32_t i) {
         a = R(rn);
     } else if (i & 0x10) {  // deslocamento por registrador: r15 lido = endereço + 12
         ciclos++;
+        interno(i);
         const uint32_t rm = i & 15;
         const uint32_t vm = rm == 15 ? pc + 12 : c.regs[rm];
         const uint32_t rs = (i >> 8) & 15;
@@ -207,7 +238,7 @@ void Cpu::simples(uint32_t i) {
     const uint32_t end = p ? novo : base;
     if (l) {
         ciclos += 2;
-        const uint32_t v = bb ? b.ler(end, 8) : ld32(end);
+        const uint32_t v = bb ? ler(end, 8) : ld32(end);
         if (!p || w) W(rn, novo);
         W(rd, v);
     } else {
@@ -257,6 +288,7 @@ void Cpu::bloco(uint32_t i) {
     const bool usuario = s && (!l || !(lista & 0x8000));
     if (l) {
         ciclos += n + 1;
+        espera_bloco(end, n);
         if (w) c.regs[rn] = novo;
         for (uint32_t r = 0; r < 16; r++) {
             if (!((lista >> r) & 1)) continue;
@@ -273,6 +305,7 @@ void Cpu::bloco(uint32_t i) {
         }
     } else {
         ciclos += n;
+        espera_bloco(end, n);
         bool primeiro = true;
         for (uint32_t r = 0; r < 16; r++) {
             if (!((lista >> r) & 1)) continue;
@@ -301,11 +334,9 @@ void Cpu::arm(uint32_t i) {
         case ClasseArm::Mul: {
             const uint32_t rd = (i >> 16) & 15, rn = (i >> 12) & 15, rs = (i >> 8) & 15, rm = i & 15;
             uint32_t v = c.regs[rm] * c.regs[rs];
-            ciclos += 1;
-            if (i & (1u << 21)) {
-                v += c.regs[rn];
-                ciclos += 1;
-            }
+            ciclos += ciclos_mul(c.regs[rs], true) + (i >> 21 & 1);
+            interno(i);
+            if (i & (1u << 21)) v += c.regs[rn];
             if (i & (1u << 20)) nz(v);
             W(rd, v);
             break;
@@ -314,11 +345,9 @@ void Cpu::arm(uint32_t i) {
             const uint32_t hi = (i >> 16) & 15, lo = (i >> 12) & 15, rs = (i >> 8) & 15, rm = i & 15;
             uint64_t v = (i & (1u << 22)) ? (uint64_t)((int64_t)(int32_t)c.regs[rm] * (int32_t)c.regs[rs])
                                           : (uint64_t)c.regs[rm] * c.regs[rs];
-            ciclos += 2;
-            if (i & (1u << 21)) {
-                v += ((uint64_t)c.regs[hi] << 32) | c.regs[lo];
-                ciclos += 1;
-            }
+            ciclos += ciclos_mul(c.regs[rs], i >> 22 & 1) + 1 + (i >> 21 & 1);
+            interno(i);
+            if (i & (1u << 21)) v += ((uint64_t)c.regs[hi] << 32) | c.regs[lo];
             if (i & (1u << 20)) {
                 N() = (uint32_t)(v >> 63);
                 Z() = v == 0;
@@ -332,7 +361,7 @@ void Cpu::arm(uint32_t i) {
             ciclos += 3;
             const uint32_t e = c.regs[rn];
             if (i & (1u << 22)) {
-                const uint32_t v = b.ler(e, 8);
+                const uint32_t v = ler(e, 8);
                 st8(e, c.regs[rm]);
                 W(rd, v);
             } else {
@@ -405,6 +434,7 @@ void Cpu::thumb(uint32_t i) {
                 case 2: case 3: case 4: case 7: {
                     static const uint32_t tipo[] = {0, 0, 0, 1, 2, 0, 0, 3};
                     ciclos++;
+                    interno(i);
                     v = desl_reg(tipo[op], a, x, carry);
                     c.regs[rd] = v;
                     nz(v);
@@ -418,7 +448,7 @@ void Cpu::thumb(uint32_t i) {
                 case 10: subtrai(a, x, 1, true); break;
                 case 11: soma(a, x, 0, true); break;
                 case 12: v = a | x; c.regs[rd] = v; nz(v); break;
-                case 13: v = a * x; ciclos++; c.regs[rd] = v; nz(v); break;
+                case 13: v = a * x; ciclos += ciclos_mul(a, true); interno(i); c.regs[rd] = v; nz(v); break;
                 case 14: v = a & ~x; c.regs[rd] = v; nz(v); break;
                 default: v = ~x; c.regs[rd] = v; nz(v); break;
             }
@@ -441,7 +471,7 @@ void Cpu::thumb(uint32_t i) {
         }
         case ClasseThumb::LerPc:
             ciclos += 2;
-            c.regs[(i >> 8) & 7] = b.ler(((pc + 4) & ~3u) + (i & 0xFF) * 4, 32);
+            c.regs[(i >> 8) & 7] = ler(((pc + 4) & ~3u) + (i & 0xFF) * 4, 32);
             break;
         case ClasseThumb::RegOff: {
             const uint32_t rd = i & 7, e = c.regs[(i >> 3) & 7] + c.regs[(i >> 6) & 7];
@@ -449,7 +479,7 @@ void Cpu::thumb(uint32_t i) {
                 case 0: ciclos++; st32(e, c.regs[rd]); break;
                 case 1: ciclos++; st8(e, c.regs[rd]); break;
                 case 2: ciclos += 2; c.regs[rd] = ld32(e); break;
-                default: ciclos += 2; c.regs[rd] = b.ler(e, 8); break;
+                default: ciclos += 2; c.regs[rd] = ler(e, 8); break;
             }
             break;
         }
@@ -469,7 +499,7 @@ void Cpu::thumb(uint32_t i) {
             const uint32_t e = c.regs[rb] + (byte ? off : off * 4);
             if (l) {
                 ciclos += 2;
-                c.regs[rd] = byte ? b.ler(e, 8) : ld32(e);
+                c.regs[rd] = byte ? ler(e, 8) : ld32(e);
             } else {
                 ciclos++;
                 if (byte) st8(e, c.regs[rd]);
@@ -515,19 +545,20 @@ void Cpu::thumb(uint32_t i) {
             if (n == 0) {  // lista vazia: o r15, andando 0x40
                 if (l) {
                     ciclos += 2;
-                    const uint32_t v = b.ler(c.regs[13] & ~3u, 32);
+                    const uint32_t v = ler(c.regs[13] & ~3u, 32);
                     c.regs[13] += 0x40;
                     desviar(v);
                 } else {
                     ciclos += 1;
                     c.regs[13] -= 0x40;
-                    b.esc(c.regs[13] & ~3u, pc + 6, 32);
+                    esc(c.regs[13] & ~3u, pc + 6, 32);
                 }
                 break;
             }
             if (l) {
                 ciclos += n + 1;
                 uint32_t e = c.regs[13];
+                espera_bloco(e, n);
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
                         c.regs[r] = b.ler(e & ~3u, 32);
@@ -543,6 +574,7 @@ void Cpu::thumb(uint32_t i) {
             } else {
                 ciclos += n;
                 uint32_t e = c.regs[13] - n * 4;
+                espera_bloco(e, n);
                 c.regs[13] = e;
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
@@ -562,10 +594,10 @@ void Cpu::thumb(uint32_t i) {
                 if (i & 0x800) {
                     ciclos += 2;
                     c.regs[rb] = base + 0x40;
-                    desviar(b.ler(base & ~3u, 32));
+                    desviar(ler(base & ~3u, 32));
                 } else {
                     ciclos += 1;
-                    b.esc(base & ~3u, pc + 6, 32);
+                    esc(base & ~3u, pc + 6, 32);
                     c.regs[rb] = base + 0x40;
                 }
                 break;
@@ -574,6 +606,7 @@ void Cpu::thumb(uint32_t i) {
             uint32_t e = base;
             if (i & 0x800) {
                 ciclos += n + 1;
+                espera_bloco(e, n);
                 c.regs[rb] = novo;
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
@@ -582,6 +615,7 @@ void Cpu::thumb(uint32_t i) {
                     }
             } else {
                 ciclos += n;
+                espera_bloco(e, n);
                 bool primeiro = true;
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
@@ -614,11 +648,24 @@ const char* kCond[] = {"eq", "ne", "cs", "cc", "mi", "pl", "vs", "vc", "hi", "ls
 }  // namespace
 
 void Interpretador::passo(Contexto& ctx, Barramento& b) {
+    const uint8_t* cod = nullptr;
+    auto codigo = [&](uint32_t e) -> const uint8_t* {
+        if (!mapa || mapa->codigo.empty()) return nullptr;
+        e &= mapa->mascara_end();
+        const uint8_t* p = mapa->codigo[e >> mapa->bits_pagina];
+        return p ? p + (e & (mapa->tamanho_pagina() - 1)) : nullptr;
+    };
     Cpu cpu(ctx, b);
-    if (cpu.t) cpu.thumb(b.ler(cpu.pc, 16));
-    else cpu.arm(b.ler(cpu.pc, 32));
+    cod = codigo(cpu.pc);
+    if (cpu.t) cpu.thumb(cod ? jit::ler_direto(cod, 2, 0) : b.ler(cpu.pc, 16));
+    else cpu.arm(cod ? jit::ler_direto(cod, 4, 0) : b.ler(cpu.pc, 32));
+    if (cpu.saltou && cpu.pc < kFimBios) {
+        const bool dentro = cpu.prox < kFimBios;
+        ctx.regs[EM_BIOS] = dentro;
+        if (!dentro)
+            if (const uint8_t* p = codigo((cpu.pc & ~3u) + 8)) ctx.regs[BIOS_ABERTA] = jit::ler_direto(p, 4, 0);
+    }
     ctx.pc = cpu.prox | (cpu.t ? 1u : 0u);
-    ctx.ciclos += cpu.ciclos;
 }
 
 bool Interpretador::iguais(const Contexto& a, const Contexto& b) const {

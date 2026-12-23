@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 
 #include "cache_disco.hpp"
@@ -145,11 +146,15 @@ void Executor::esc8(uint32_t end, uint32_t v) {
         return;
     }
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
+    uint8_t* lida = gravando_ ? palavra_lida(end) : nullptr;
+    uint8_t antes[4] = {};
+    if (lida) std::memcpy(antes, lida, 4);
     if (mapa_.chip_esc) mapa_.chip_esc(mapa_.chip, end, v);
     if (gravando_) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{true, 8, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        anotar_lida(lida, antes);
     }
 }
 
@@ -166,11 +171,15 @@ uint32_t Executor::ler_chip_larg(uint32_t end, uint32_t larg) {
 
 void Executor::esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg) {
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
+    uint8_t* lida = gravando_ ? palavra_lida(end) : nullptr;
+    uint8_t antes[4] = {};
+    if (lida) std::memcpy(antes, lida, 4);
     mapa_.chip_esc_larg(mapa_.chip, end, v, larg);
     if (gravando_) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{true, (uint8_t)larg, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        anotar_lida(lida, antes);
     }
 }
 
@@ -192,8 +201,7 @@ uint32_t Executor::ler_lento(uint32_t end, uint32_t larg) {
 void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
     end &= ctx_.mascara_end;
     const uint32_t nb = larg / 8;
-    if (nb > 1 && (end & (nb - 1)) == 0 && mapa_.chip_esc_larg && !mapa_.esc[end >> mapa_.bits_pagina] &&
-        !mapa_.ler[end >> mapa_.bits_pagina]) {
+    if (nb > 1 && (end & (nb - 1)) == 0 && mapa_.chip_esc_larg && !mapa_.esc[end >> mapa_.bits_pagina]) {
         esc_chip_larg(end, larg == 32 ? valor : valor & ((1u << larg) - 1), larg);
         return;
     }
@@ -216,13 +224,13 @@ ConfigGerador Executor::config_gerador() const {
 
 bool Executor::valido(const BlocoX& b) const {
     for (const Trecho& t : b.trechos)
-        if (mapa_.ler[t.pagina] != t.real) return false;
+        if (mapa_.de_codigo()[t.pagina] != t.real) return false;
     return true;
 }
 
 Executor::BlocoX* Executor::achar(uint32_t pc) {
     if (BlocoX* b = ativo_.get(pc)) return b;
-    const uint8_t* p = mapa_.ler[(pc & ctx_.mascara_end) >> mapa_.bits_pagina];
+    const uint8_t* p = mapa_.de_codigo()[(pc & ctx_.mascara_end) >> mapa_.bits_pagina];
     if (!p) return nullptr;
     auto it = por_chave_.find(chave(p, pc));
     if (it != por_chave_.end()) {
@@ -246,7 +254,7 @@ Executor::BlocoX* Executor::traduzir(uint32_t pc) {
     est_.traduzidos++;
     bx->pc = pc;
     bx->trechos = bx->ir.trechos;
-    if (usar_cache() || fila_) bx->hash = hash_codigo(bx->trechos, mapa_.ler);
+    if (usar_cache() || fila_) bx->hash = hash_codigo(bx->trechos, mapa_.de_codigo());
     std::string erro;
     if (fila_ && bx->hash) {
         // S3: roda já pela IR sem otimizar; a thread faz o resto.
@@ -329,7 +337,7 @@ uint8_t* Executor::codigo_para(BlocoX* b, const std::vector<uint8_t>& codigo, co
 Executor::BlocoX* Executor::registrar(std::unique_ptr<BlocoX> bx) {
     BlocoX* b = bx.get();
     blocos_.push_back(std::move(bx));
-    const uint8_t* p0 = mapa_.ler[(b->pc & ctx_.mascara_end) >> mapa_.bits_pagina];
+    const uint8_t* p0 = mapa_.de_codigo()[(b->pc & ctx_.mascara_end) >> mapa_.bits_pagina];
     por_chave_[chave(p0, b->pc)] = b;
     for (const Trecho& t : b->trechos) blocos_da_pagina_[t.real].push_back(b);
     marcar_codigo(b, +1);
@@ -384,7 +392,7 @@ Executor::BlocoX* Executor::do_cache(uint32_t pc) {
     const auto* l = o_.cache->candidatos(pc);
     if (!l) return nullptr;
     for (const EntradaCache& e : *l)
-        if (hash_codigo(e.ir.trechos, mapa_.ler) == e.hash) return instalar(e);
+        if (hash_codigo(e.ir.trechos, mapa_.de_codigo()) == e.hash) return instalar(e);
     return nullptr;
 }
 
@@ -394,7 +402,7 @@ Executor::BlocoX* Executor::instalar(const EntradaCache& e) {
     bx->hash = e.hash;
     bx->nivel = e.nivel;
     bx->ir = e.ir;
-    for (Trecho& t : bx->ir.trechos) t.real = mapa_.ler[t.pagina];
+    for (Trecho& t : bx->ir.trechos) t.real = mapa_.de_codigo()[t.pagina];
     bx->trechos = bx->ir.trechos;
     bool falta = e.nivel == 0;
     if (gerador()) {
@@ -531,7 +539,7 @@ void Executor::precarregar() {
         if (geracao_ != g0) return;  // a memória executável encheu: os ponteiros da lista podem não valer mais
         const uint32_t pc = e->pc & mascara_pc_;
         const bool cabe = !mem_ || mem_->usado() < mem_->tamanho() / 2;
-        const bool vale = cabe && !ativo_.get(pc) && hash_codigo(e->ir.trechos, mapa_.ler) == e->hash;
+        const bool vale = cabe && !ativo_.get(pc) && hash_codigo(e->ir.trechos, mapa_.de_codigo()) == e->hash;
         if (vale) {
             if (BlocoX* b = instalar(*e)) {
                 ativar(b);
@@ -805,8 +813,10 @@ void Executor::rodar_comparando(uint32_t ate) {
     }
 
     // Desfaz as escritas na RAM: o interpretador refaz a fatia a partir do mesmo estado.
-    for (auto it = registro_.rbegin(); it != registro_.rend(); ++it)
+    for (auto it = registro_.rbegin(); it != registro_.rend(); ++it) {
         if (it->escrita && it->ram) *it->ram = it->antigo;
+        if (it->lida) std::memcpy(it->lida, it->antes, 4);
+    }
 
     Contexto r = antes;
     std::string motivo;
@@ -834,8 +844,7 @@ void Executor::rodar_comparando(uint32_t ate) {
         void esc(uint32_t end, uint32_t v, uint32_t larg) override {
             end &= r_.mascara_end;
             const uint32_t nb = larg / 8;
-            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_esc_larg && !pagina(end >> e_.mapa_.bits_pagina) &&
-                !e_.mapa_.esc[end >> e_.mapa_.bits_pagina]) {
+            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_esc_larg && !e_.mapa_.esc[end >> e_.mapa_.bits_pagina]) {
                 chip_larg(true, end, larg == 32 ? v : v & ((1u << larg) - 1), larg);
                 return;
             }
@@ -879,6 +888,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return 0;
             }
             idx++;
+            if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;
             if (a.foto >= 0) avancar((size_t)a.foto);
             return a.valor;
@@ -922,6 +932,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             }
             idx++;
             if (a.ram) *a.ram = (uint8_t)v;
+            if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;
             if (a.foto >= 0) avancar((size_t)a.foto);
         }

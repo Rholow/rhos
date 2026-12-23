@@ -132,7 +132,7 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 break;
             }
             case Op::Ler: novo[i] = emitir(in, in.larg); break;
-            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::SaiK: case Op::Sai:
+            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::CiclosTab: case Op::SaiK: case Op::Sai:
                 emitir(in, 0);
                 if (f.termina) terminou = true;
                 break;

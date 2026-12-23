@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 
+#include "../jit/executor.hpp"
 #include "../jit/referencia.hpp"
 #include "arm7.hpp"
 
@@ -13,6 +14,7 @@ public:
     bool iguais(const jit::Contexto& a, const jit::Contexto& b) const override;
     std::string registradores(const jit::Contexto& c) const override;
     std::string desmontar(uint32_t pc, jit::Barramento& b) const override;
+    const jit::Mapa* mapa = nullptr;  // S4b: de onde vem o código, quando Mapa::codigo está em uso
 };
 
 std::string desmontar_arm(uint32_t inst, uint32_t pc);

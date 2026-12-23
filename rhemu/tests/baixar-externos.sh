@@ -165,4 +165,19 @@ baixar $SGDK/project/template/out/rom.bin sega/sgdk.md 9615e04c72d6ae4af9fee17f8
 baixar https://github.com/sverx/SMSTestSuite/releases/download/v0.36/SMSTestSuite.sms sega/SMSTestSuite.sms 4b4a81fb60732f9f3cc81fd029120e0bc2df0db39c6aabc08a5c65009e186b4e
 baixar https://raw.githubusercontent.com/anisse/gears/0d576c35e225b369d053f2789bd4172716a4771f/web/resources/GGTestSuite.gg sega/GGTestSuite.gg d297a6f424127546002561ae19ddd590fdfb425fff7c6baeef5a316fc85aae8c
 
+# S4b: Game Boy Advance. Mais do gba-tests (paleta, texto, memória, BIOS e saves), 240p Test Suite (pinobatch,
+# GPL-2.0) e µCity Advance (AntonioND, código GPL-3.0; jogo livre com som por DMA).
+mkdir -p externos/gba
+GBAF=https://raw.githubusercontent.com/jsmolka/gba-tests/a7113b67e63f83a9b321696ddd7042ccfad6c881
+baixar $GBAF/ppu/shades.gba gba-tests/shades.gba 127ce348f17e4d5fd8a0821a7af757eda6109c66c9f7b8f7d1e0fa31831b407d
+baixar $GBAF/ppu/stripes.gba gba-tests/stripes.gba 80d6cc05b5f289b9a2392621fc245270f08e9f0d77fd33982120cef240f5a504
+baixar $GBAF/ppu/hello.gba gba-tests/hello.gba 38aed48b67bc0f701e8aa222b0c3334bd306bd29888707bb7224d81f5576c264
+baixar $GBAF/memory/memory.gba gba-tests/memory.gba 21024fb6aae6343f5f0466dd54e3149de1fbeb23f78e7d85a015c983684d2f87
+baixar $GBAF/bios/bios.gba gba-tests/bios.gba 9d7b369fa1aa661ff03692b3d79c6f644b623d72983d0fc890e6d87a0409a3c9
+baixar $GBAF/save/flash64.gba gba-tests/flash64.gba 7e2aa32e943aedde88bd750eadcdbf55152d3a1ec61385011b7f15cd85b07c02
+baixar $GBAF/save/flash128.gba gba-tests/flash128.gba 9ac50e51d3ce4209dbdf85e472e70c067d5827e9af1bb3e707f6bd9059d5f0c6
+baixar $GBAF/save/none.gba gba-tests/none.gba edb34ba6590d070c8a50cf0f3566b1e3cc679377b978224ff1b872d27f2b1630
+baixar https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee_mb.gba gba/240pee_mb.gba 47844f7140738a06f8f3bc09780da3ab095539a250b870f614feed561d9d6f34
+baixar https://github.com/AntonioND/ucity-advance/releases/download/v1.0.1/ucity-advance-v1.0.1.gba gba/ucity-advance.gba c94413b46c45af5d4ba050f69a53db0df7a4bd5f58b13e347f64f8eed03cff7a
+
 echo "externos ok"

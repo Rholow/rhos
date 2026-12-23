@@ -96,6 +96,14 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Teste do SMS: SMS Test Suite v0.36 | baixado (fora do git) | GitHub `sverx/SMSTestSuite` | sem arquivo de licença; distribuído para teste, nunca redistribuído aqui | só teste |
 | Teste do GG: GG Test Suite v0.13 | baixado (fora do git) | GitHub `anisse/gears`, commit `0d576c35e225b369d053f2789bd4172716a4771f` | repositório **MIT** (a ROM é do sverx) | só teste |
 | Conferência local do MD/SMS | nada no repositório | `ekeeke/Genesis-Plus-GX` compilado só na nuvem, pelo adaptador libretro | não comercial: **não entra no projeto** | só para comparar telas |
+| Núcleo de GBA | `src/core/nucleo_gba.cpp` | Novo; DMA, timers, esperas, saves e relógio reescritos a partir do SkyEmu | do dono (e MIT no que veio do SkyEmu) | D-83 |
+| Vídeo e som do GBA | `src/core/gba/ppu.*`, `src/core/gba/apu.*` | Reescritos a partir do GitHub `skylersaleh/SkyEmu`, commit `c40cef7797143a37ae57dc771cd32899e02191f9`, `src/gba.h` (ver `third_party/skyemu/ORIGEM.md`) | **MIT** | por eventos |
+| BIOS livre do GBA | `third_party/cult-of-gba/bios_livre.hpp` | GitHub `Cult-of-GBA/BIOS`, commit `61158c3ca38e5742425c65ae3d7080c02f59df57` (ver `ORIGEM.md` ali) | **MIT** | escrita do zero pelos autores; não é a da Nintendo |
+| Testes do GBA: 8 ROMs do gba-tests | baixados (fora do git) | GitHub `jsmolka/gba-tests`, commit `a7113b67e63f83a9b321696ddd7042ccfad6c881` | **MIT** | só teste |
+| Teste do GBA: 240p test suite v0.23 (`240pee_mb.gba`) | baixado (fora do git) | GitHub `pinobatch/240p-test-mini` | **GPL-2.0** | só teste |
+| Teste do GBA: µCity Advance v1.0.1 | baixado (fora do git) | GitHub `AntonioND/ucity-advance` | código **GPL-3.0**, arte CC BY-NC-SA 4.0 e música do Mod Archive | só teste |
+| Teste do GBA: EEPROM e relógio | `tests/dados/gba-cartucho.c` e `.hpp` | Novo | do dono | |
+| Conferência local do GBA | nada no repositório | `mgba-emu/mgba` e `mgba-emu/suite` (MPL-2.0), `nba-emu/hw-test` (BSD-3), `gbadev-org/libtonc-examples` (CC0) e `devkitPro/gba-examples`, compilados só na nuvem | não entram no projeto | só para comparar telas, som e tempos |
 
 ## Núcleos de terceiros (não estão no repositório)
 

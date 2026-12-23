@@ -279,6 +279,18 @@ ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba
 - [ ] Um jogo com save (RPG) guarda o progresso depois de fechar e abrir (`saves/md`, `saves/sms`, `saves/gg`).
 - [ ] Salvar e carregar estado pelo menu de pausa funciona nos três.
 
+**Game Boy Advance (S4b)**
+
+- [ ] Um jogo de GBA abre com imagem e som certos, a **≥ 59 FPS**.
+- [ ] Com o seu `gba_bios.bin` (16 KB) em `sdmc:/switch/rhemu/bios`, a linha **`Status`** do log diz
+      **`BIOS: do dono (gba_bios.bin)`**. Sem ele o jogo abre do mesmo jeito e a linha diz **`BIOS: livre (Cult-of-GBA)`**.
+- [ ] A mesma linha diz o tipo de save certo do jogo (**SRAM**, **flash 64 KB**, **flash 128 KB** ou **EEPROM**).
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`saves/gba`).
+- [ ] Num jogo com cenário que gira ou aumenta (Mario Kart, F-Zero, tela de abertura), o chão gira sem rasgar nem tremer.
+- [ ] A música toca sem chiado e sem estalar.
+- [ ] Num jogo com relógio (Pokémon Ruby, Sapphire ou Emerald), a hora do jogo anda e bate com a do Switch.
+- [ ] Os botões são **A = A, B = B, L = L, R = R**, Start e Select. Salvar e carregar estado pelo menu de pausa funciona.
+
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`

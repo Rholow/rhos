@@ -37,7 +37,7 @@ const std::vector<Sistema>& sistemas() {
         {"snes", "Super Nintendo", "SNES", "snes", ".sfc .smc", "65816", false, true, true, ""},
         {"gb", "Game Boy", "GB", "gb", ".gb", "sm83", false, true, true, ""},
         {"gbc", "Game Boy Color", "GBC", "gbc", ".gbc .cgb", "sm83", false, true, true, ""},
-        {"gba", "Game Boy Advance", "GBA", "gba", ".gba", "arm7tdmi", false, true, false, "núcleo (vídeo e som) na S4b"},
+        {"gba", "Game Boy Advance", "GBA", "gba", ".gba", "arm7tdmi", false, true, true, ""},
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, true, ""},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
