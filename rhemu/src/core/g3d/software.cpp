@@ -5,13 +5,11 @@
 #include <cstring>
 #include <vector>
 
-#include "g3d.hpp"
+#include "preparo.hpp"
 
 namespace rhemu::g3d {
 
 namespace {
-
-constexpr int kMaxLinha = 1024;
 
 bool compara(int f, uint32_t a, uint32_t b) {
     switch (f) {
@@ -75,10 +73,6 @@ uint32_t logica(int op, uint32_t s, uint32_t d) {
     }
 }
 
-struct Grad {
-    float v, dx;
-};
-
 class Software final : public Desenhista {
 public:
     const char* nome() const override { return "processador"; }
@@ -88,12 +82,17 @@ public:
         if (!a_.cor || !a_.passo) return;
         e_ = &e, t_ = &t;
         tem_tex_ = e.textura && t.px && !e.limpar;
-        if (p == Prim::Triangulos)
-            for (uint32_t i = 0; i + 2 < n; i += 3) triangulo(v[i], v[i + 1], v[i + 2]);
-        else if (p == Prim::Linhas)
-            for (uint32_t i = 0; i + 1 < n; i += 2) linha(v[i], v[i + 1]);
-        else
-            for (uint32_t i = 0; i < n; i++) ponto(v[i]);
+        const int L = (int)a_.passo, A = (int)a_.linhas;
+        const auto fn = [&](const Tri& r) { desenhar_tri(r); };
+        if (p == Prim::Triangulos) {
+            Tri r;
+            for (uint32_t i = 0; i + 2 < n; i += 3)
+                if (preparar(e, tem_tex_, L, A, v[i], v[i + 1], v[i + 2], r)) triangulos++, desenhar_tri(r);
+        } else if (p == Prim::Linhas) {
+            for (uint32_t i = 0; i + 1 < n; i += 2) preparar_linha(e, tem_tex_, L, A, v[i], v[i + 1], fn);
+        } else {
+            for (uint32_t i = 0; i < n; i++) preparar_ponto(e, tem_tex_, L, A, v[i], fn);
+        }
     }
 
 private:
@@ -107,138 +106,58 @@ private:
     alignas(16) uint32_t z_[kMaxLinha], tx_[kMaxLinha], d_[kMaxLinha], s_[kMaxLinha];
     alignas(16) uint8_t m_[kMaxLinha];
 
-    static int64_t aresta(int64_t ax, int64_t ay, int64_t bx, int64_t by, int64_t px, int64_t py) {
-        return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
-    }
-
-    void triangulo(const Vertice& a, const Vertice& b0, const Vertice& c0) {
-        const Vertice *b = &b0, *c = &c0;
-        const uint32_t cor_plana = c0.cor, cor2_plana = c0.cor2;
-        int64_t X[3], Y[3];
-        const auto fixo = [](float f) { return (int64_t)std::lrintf(std::clamp(f, -8192.f, 8192.f) * 16.f); };
-        X[0] = fixo(a.x), Y[0] = fixo(a.y), X[1] = fixo(b->x), Y[1] = fixo(b->y), X[2] = fixo(c->x), Y[2] = fixo(c->y);
-        int64_t area = aresta(X[0], Y[0], X[1], Y[1], X[2], Y[2]);
-        if (!area) return;
-        if (area < 0) std::swap(b, c), std::swap(X[1], X[2]), std::swap(Y[1], Y[2]), area = -area;
+    void desenhar_tri(const Tri& t) {
         const Estado& e = *e_;
-        const int x0 = (int)std::max<int64_t>((std::min({X[0], X[1], X[2]}) + 7) >> 4, std::max(e.tes_x0, 0));
-        const int x1 = (int)std::min<int64_t>((std::max({X[0], X[1], X[2]}) + 7) >> 4, std::min({e.tes_x1, (int)a_.passo - 1, kMaxLinha - 1}));
-        const int y0 = (int)std::max<int64_t>((std::min({Y[0], Y[1], Y[2]}) + 7) >> 4, std::max(e.tes_y0, 0));
-        const int y1 = (int)std::min<int64_t>((std::max({Y[0], Y[1], Y[2]}) + 7) >> 4, std::min(e.tes_y1, (int)a_.linhas - 1));
-        if (x0 > x1 || y0 > y1) return;
-        triangulos++;
-
-        // Arestas: w0 oposta a `a`, w1 a `b`, w2 a `c`. Pontas de cima e da esquerda incluem o pixel.
-        int64_t dx[3], dy[3], w[3];
-        const int ia[3] = {1, 2, 0}, ib[3] = {2, 0, 1};
-        const int64_t px = ((int64_t)x0 << 4) + 8, py = ((int64_t)y0 << 4) + 8;
-        for (int i = 0; i < 3; i++) {
-            const int64_t ex = X[ib[i]] - X[ia[i]], ey = Y[ib[i]] - Y[ia[i]];
-            const bool inclui = ey < 0 || (ey == 0 && ex > 0);
-            w[i] = aresta(X[ia[i]], Y[ia[i]], X[ib[i]], Y[ib[i]], px, py) - (inclui ? 0 : 1);
-            dx[i] = -ey * 16, dy[i] = ex * 16;
-        }
-        // Gradientes na tela.
-        const float inv = 1.0f / (float)area;
-        const float gx1 = (float)dx[1] * inv, gx2 = (float)dx[2] * inv, gy1 = (float)dy[1] * inv, gy2 = (float)dy[2] * inv;
-        const float l1 = (float)aresta(X[2], Y[2], X[0], Y[0], px, py) * inv, l2 = (float)aresta(X[0], Y[0], X[1], Y[1], px, py) * inv;
-        struct Plano { float v, dx, dy; };
-        const auto plano = [&](float p, float q, float r) {
-            return Plano{p + (q - p) * l1 + (r - p) * l2, (q - p) * gx1 + (r - p) * gx2, (q - p) * gy1 + (r - p) * gy2};
-        };
-        const Plano z = plano(a.z, b->z, c->z);
-        const auto canal = [](uint32_t k, int s) { return (float)(k >> s & 255); };
-        Plano cor[4], cor2[3];
-        const uint32_t ca = e.plano ? cor_plana : a.cor, cb = e.plano ? cor_plana : b->cor, cc = e.plano ? cor_plana : c->cor;
-        const uint32_t sa = e.plano ? cor2_plana : a.cor2, sb = e.plano ? cor2_plana : b->cor2, sc = e.plano ? cor2_plana : c->cor2;
-        const bool cor_fixa = ca == cb && cb == cc, tem2 = (sa | sb | sc) & 0xFFFFFF;
-        for (int i = 0; i < 4; i++) cor[i] = plano(canal(ca, 8 * i), canal(cb, 8 * i), canal(cc, 8 * i));
-        for (int i = 0; i < 3; i++) cor2[i] = plano(canal(sa, 8 * i), canal(sb, 8 * i), canal(sc, 8 * i));
-        const Plano neb = plano(a.neblina * 255, b->neblina * 255, c->neblina * 255);
-        const bool persp = a.w != b->w || b->w != c->w;
-        const float qa = persp ? 1 / a.w : 1, qb = persp ? 1 / b->w : 1, qc = persp ? 1 / c->w : 1;
-        const Plano q = plano(qa, qb, qc), U = plano(a.u * qa, b->u * qb, c->u * qc), V = plano(a.v * qa, b->v * qb, c->v * qc);
-        if (tem_tex_) {
-            // Ampliação ou redução: quantos texels por pixel no meio do triângulo.
-            const float qm = (qa + qb + qc) / 3, um = (a.u + b->u + c->u) / 3, vm = (a.v + b->v + c->v) / 3;
-            const float ux = (U.dx - um * q.dx) / qm, vx = (V.dx - vm * q.dx) / qm, uy = (U.dy - um * q.dy) / qm, vy = (V.dy - vm * q.dy) / qm;
-            linear_ = std::max({std::fabs(ux), std::fabs(vx), std::fabs(uy), std::fabs(vy)}) > 1.0f ? e.min_linear : e.mag_linear;
-        }
-
-        for (int y = y0; y <= y1; y++, w[0] += dy[0], w[1] += dy[1], w[2] += dy[2]) {
+        const bool tem2 = t.opcoes & TriCor2, persp = t.opcoes & TriPersp;
+        linear_ = t.opcoes & TriLinear;
+        int32_t w[3] = {t.w[0], t.w[1], t.w[2]};
+        bool cor_fixa = true;
+        for (const Plano& p : t.cor) cor_fixa &= p.dx == 0 && p.dy == 0;
+        for (int y = t.y0; y <= t.y1; y++, w[0] += t.dy[0], w[1] += t.dy[1], w[2] += t.dy[2]) {
             // Trecho da linha dentro das três arestas.
-            int64_t i0 = 0, i1 = x1 - x0;
+            int32_t i0 = 0, i1 = t.x1 - t.x0;
             for (int k = 0; k < 3; k++) {
-                if (dx[k] > 0) {
-                    if (w[k] < 0) i0 = std::max(i0, (-w[k] + dx[k] - 1) / dx[k]);
-                } else if (dx[k] < 0) {
-                    i1 = w[k] < 0 ? -1 : std::min(i1, w[k] / -dx[k]);
+                const int32_t d = t.dx[k];
+                if (d > 0) {
+                    if (w[k] < 0) i0 = std::max(i0, (-w[k] + d - 1) / d);
+                } else if (d < 0) {
+                    i1 = w[k] < 0 ? -1 : std::min(i1, w[k] / -d);
                 } else if (w[k] < 0) {
                     i1 = -1;
                 }
             }
             if (i0 > i1) continue;
-            const int n = (int)(i1 - i0) + 1, x = x0 + (int)i0;
-            const float fx = (float)i0, fy = (float)(y - y0);
-            const auto em = [&](const Plano& p) { return p.v + p.dx * fx + p.dy * fy; };
-            const float zi = em(z) + 0.5f;
-            for (int i = 0; i < n; i++) z_[i] = (uint32_t)(int32_t)std::clamp(zi + z.dx * (float)i, 0.f, 65535.f);
-            if (cor_fixa) {
-                std::fill_n(r_, n, (int32_t)(ca & 255)), std::fill_n(g_, n, (int32_t)(ca >> 8 & 255));
-                std::fill_n(b_, n, (int32_t)(ca >> 16 & 255)), std::fill_n(al_, n, (int32_t)(ca >> 24));
-            } else {
-                int32_t* const d[4] = {r_, g_, b_, al_};
-                for (int k = 0; k < 4; k++) interpola(d[k], em(cor[k]), cor[k].dx, n);
+            const int n = i1 - i0 + 1, x = t.x0 + i0;
+            const float fy = (float)(y - t.y0);
+            const auto em = [&](const Plano& p) { return p.v + p.dy * fy; };  // no começo da linha
+            const float zi = em(t.z) + 0.5f;
+            for (int i = 0; i < n; i++) z_[i] = (uint32_t)(int32_t)std::clamp(zi + t.z.dx * (float)(i0 + i), 0.f, 65535.f);
+            int32_t* const d[4] = {r_, g_, b_, al_};
+            for (int k = 0; k < 4; k++) {
+                if (cor_fixa) std::fill_n(d[k], n, (int32_t)t.cor[k].v);
+                else interpola(d[k], em(t.cor[k]), t.cor[k].dx, i0, n);
             }
             if (tem2)
-                for (int k = 0; k < 3; k++) interpola(e2_[k], em(cor2[k]), cor2[k].dx, n);
-            if (e.neblina) interpola(nb_, em(neb), neb.dx, n);
+                for (int k = 0; k < 3; k++) interpola(e2_[k], em(t.cor2[k]), t.cor2[k].dx, i0, n);
+            if (e.neblina) interpola(nb_, em(t.neb), t.neb.dx, i0, n);
             if (tem_tex_) {
-                const float ui = em(U), vi = em(V);
+                const float ui = em(t.u), vi = em(t.v);
                 if (!persp) {
-                    for (int i = 0; i < n; i++) u_[i] = ui + U.dx * (float)i, v_[i] = vi + V.dx * (float)i;
+                    for (int i = 0; i < n; i++) u_[i] = ui + t.u.dx * (float)(i0 + i), v_[i] = vi + t.v.dx * (float)(i0 + i);
                 } else {
-                    const float qi = em(q);
+                    const float qi = em(t.q);
                     for (int i = 0; i < n; i++) {
-                        const float k = 1.0f / (qi + q.dx * (float)i);
-                        u_[i] = (ui + U.dx * (float)i) * k, v_[i] = (vi + V.dx * (float)i) * k;
+                        const float f = (float)(i0 + i), k = 1.0f / (qi + t.q.dx * f);
+                        u_[i] = (ui + t.u.dx * f) * k, v_[i] = (vi + t.v.dx * f) * k;
                     }
                 }
             }
             trecho(x, y, n, tem2);
         }
     }
-    static void interpola(int32_t* d, float v, float dv, int n) {
-        for (int i = 0; i < n; i++) d[i] = (int32_t)std::clamp(v + dv * (float)i + 0.001f, 0.f, 255.f);
+    static void interpola(int32_t* d, float v, float dv, int i0, int n) {
+        for (int i = 0; i < n; i++) d[i] = (int32_t)std::clamp(v + dv * (float)(i0 + i) + 0.001f, 0.f, 255.f);
     }
-    void um_pixel(int x, int y, float z, uint32_t cor, uint32_t cor2, float u, float v, float nb) {
-        const Estado& e = *e_;
-        if (x < std::max(e.tes_x0, 0) || y < std::max(e.tes_y0, 0) || x > e.tes_x1 || y > e.tes_y1 || x >= (int)a_.passo || y >= (int)a_.linhas) return;
-        r_[0] = cor & 255, g_[0] = cor >> 8 & 255, b_[0] = cor >> 16 & 255, al_[0] = (int32_t)(cor >> 24);
-        for (int k = 0; k < 3; k++) e2_[k][0] = (int32_t)(cor2 >> 8 * k & 255);
-        z_[0] = (uint32_t)std::clamp(z + 0.5f, 0.f, 65535.f), nb_[0] = (int32_t)(std::clamp(nb, 0.f, 1.f) * 255), u_[0] = u, v_[0] = v;
-        linear_ = e.mag_linear;
-        trecho(x, y, 1, (cor2 & 0xFFFFFF) != 0);
-    }
-    void ponto(const Vertice& a) { um_pixel((int)std::floor(a.x), (int)std::floor(a.y), a.z, a.cor, a.cor2, a.u, a.v, a.neblina); }
-    void linha(const Vertice& a, const Vertice& b) {
-        const float dx = b.x - a.x, dy = b.y - a.y;
-        const int n = (int)std::ceil(std::max(std::fabs(dx), std::fabs(dy)));
-        if (n <= 0 || n > 8192) return;
-        for (int i = 0; i < n; i++) {
-            const float t = (float)i / (float)n, s = 1 - t;
-            const auto mistura = [&](uint32_t p, uint32_t q) {
-                uint32_t r = 0;
-                for (int k = 0; k < 32; k += 8) r |= (uint32_t)((float)(p >> k & 255) * s + (float)(q >> k & 255) * t) << k;
-                return r;
-            };
-            const float q = s / a.w + t / b.w;
-            um_pixel((int)std::floor(a.x + dx * t), (int)std::floor(a.y + dy * t), a.z * s + b.z * t, e_->plano ? b.cor : mistura(a.cor, b.cor),
-                     e_->plano ? b.cor2 : mistura(a.cor2, b.cor2), (a.u * s / a.w + b.u * t / b.w) / q, (a.v * s / a.w + b.v * t / b.w) / q,
-                     a.neblina * s + b.neblina * t);
-        }
-    }
-
     void ler_alvo(int x, int y, int n) {
         const uint32_t k = (uint32_t)y * a_.passo + (uint32_t)x;
         if (a_.formato == F8888) return void(std::memcpy(d_, a_.cor + 4 * k, 4 * (size_t)n));

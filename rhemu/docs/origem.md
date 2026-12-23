@@ -112,6 +112,7 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Tradutor Allegrex (PSP) com VFPU e referência | `src/core/mips/allegrex*` | Novos, pela documentação pública do Allegrex e da VFPU; dúvidas resolvidas consultando o comportamento do PPSSPP | do dono | D-86 |
 | Sistema do PSP em HLE, GE e som | `src/core/psp/`, `src/core/nucleo_psp.cpp` | Novos. O GitHub `hrydgard/ppsspp`, commit `facf1f401c5fe1cf56c66463352c80ec1f2f7419` (**GPL-2.0 ou posterior**), foi só consultado; nada dele foi copiado (D-27) | do dono | D-87 |
 | Camada 3D comum | `src/core/g3d/` | Nova | do dono | D-89 |
+| Ubershader dos consoles 3D | `src/core/g3d/ubershader.comp`, `lote.*`, `gpu.cpp` | Novos, pela documentação da libdeko3d; compilado pelo UAM do devkitPro (que não entra no app) | do dono; a libdeko3d ligada ao `.nro` é zlib | D-99; os testes usam o OpenGL do Mesa da máquina |
 | Testes do PSP: pspautotests | baixados (fora do git) | GitHub `hrydgard/pspautotests`, commit `49ed32cd5890d3817d18d253fa7ea95b7faa8279` | sem arquivo de licença; usados só como teste baixado na hora, nunca redistribuídos | saídas gravadas num PSP |
 | Tradutores SH-4 e SH-2 e referência | `src/core/sh/` | Novos, pelos manuais públicos da Hitachi/Renesas (SH-4 e SH7604) | do dono | D-91, D-92 |
 | Testes do SH-4 (e do que o SH-2 tem igual): SingleStepTests `sh4` | baixados (fora do git) | GitHub `SingleStepTests/sh4`, commit `48975cb1a9569abb5a0cba587013ea54edf79100` | MIT | gerados pelo interpretador do Reicast |

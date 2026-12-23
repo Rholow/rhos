@@ -159,7 +159,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends cmake ninja-build g++ qemu-user \
-            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix > /dev/null
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix \
+            libegl-dev libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri > /dev/null
       - name: Compilar e testar (PC, ARM64 pelo qemu, Windows)
         if: steps.feito.outputs.cache-hit != 'true'
         run: |

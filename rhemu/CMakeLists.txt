@@ -176,6 +176,7 @@ add_library(rhemu-core STATIC
   src/core/sh/tradutor.cpp
   src/core/g3d/software.cpp
   src/core/g3d/gpu.cpp
+  src/core/g3d/lote.cpp
   src/core/psp/sistema.cpp
   src/core/psp/threads.cpp
   src/core/psp/esperas.cpp
@@ -213,6 +214,23 @@ endif()
 target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
+endif()
+
+if(RHEMU_ALVO STREQUAL "switch")
+  # S5: o ubershader dos consoles 3D, compilado aqui (na nuvem e no GitHub Actions) pelo UAM do devkitPro e posto dentro
+  # do .nro: nada é compilado durante o jogo.
+  find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
+  find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
+  set(RHEMU_DKSH ${CMAKE_BINARY_DIR}/ubershader.dksh)
+  add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/ubershader.cpp
+    COMMAND ${RHEMU_UAM} -s comp -o ${RHEMU_DKSH} ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp
+    COMMAND ${CMAKE_COMMAND} -DENTRA=${RHEMU_DKSH} -DSAI=${CMAKE_BINARY_DIR}/ubershader.cpp -DNOME=kUbershader
+            -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+    VERBATIM)
+  target_sources(rhemu-core PRIVATE ${CMAKE_BINARY_DIR}/ubershader.cpp)
+  target_link_libraries(rhemu-core PUBLIC ${RHEMU_LIB_deko3d})
 endif()
 
 # ---------------------------------------------------------------- app (igual no Switch e no PC)
@@ -403,6 +421,25 @@ if(RHEMU_ALVO STREQUAL "pc")
     set_tests_properties(psp-estado PROPERTIES TIMEOUT 900)
   endif()
   set_tests_properties(psp PROPERTIES TIMEOUT 1500)
+
+  # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
+  # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
+  find_library(RHEMU_LIB_EGL_PC EGL)
+  find_path(RHEMU_EGL_INC EGL/egl.h)
+  if(RHEMU_LIB_EGL_PC AND RHEMU_EGL_INC AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(teste_g3d tests/teste_g3d.cpp)
+    target_include_directories(teste_g3d PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_g3d rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME g3d COMMAND teste_g3d ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp)
+    set_tests_properties(g3d PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
+    target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
+    target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_psp ${RHEMU_LIB_EGL_PC})
+    add_test(NAME psp-placa COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-placa
+             --placa ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp --so gpu/ @${CMAKE_SOURCE_DIR}/tests/dados/psp-aprovados.txt)
+    set_tests_properties(psp-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+  endif()
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
   if(CMAKE_CROSSCOMPILING)

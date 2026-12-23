@@ -42,5 +42,11 @@ if [ "$alvo" != switch ]; then
       echo "ERRO: o teste \"$t\" não passou no ARM64 (qemu)"; exit 1
     fi
   done
+  # E o ubershader (D-99) tem de rodar de verdade no PC: sem OpenGL ele seria pulado.
+  for t in g3d psp-placa; do
+    if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" "$log"; then
+      echo "ERRO: o teste \"$t\" não passou (pacotes: libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri)"; exit 1
+    fi
+  done
 fi
 echo "testar-ci: tudo certo ($alvo)"

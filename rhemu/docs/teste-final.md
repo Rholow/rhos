@@ -170,7 +170,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 
 ### S2: tradutor universal (IR, gerador ARM64, ligação de blocos, comparação) com o NES
 
-- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128.`**, ou, na primeira
+- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, so_dock_ou_carregando=1.`**, ou, na primeira
       abertura, `rhemu.ini não existia: criado com os valores padrão`.
 - [ ] Há **`TESTE DE 10 MINUTOS COMEÇOU (600 s de jogo, NES com o modo de comparação LIGADO)`**.
 - [ ] A cada 60 s há uma linha **`Status (N s de jogo): NES: ... CPU tradutor com comparação ...`** com:
@@ -315,6 +315,7 @@ comentários em português:
 | `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU do NES: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
 | `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
+| `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
 | `so_dock_ou_carregando` | `0` ou `1` | `1` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre) |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.

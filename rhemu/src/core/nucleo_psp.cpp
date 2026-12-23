@@ -2,7 +2,7 @@
 // 3D comum. Não usa BIOS nem chave nenhuma: jogos cujo EBOOT está criptografado precisam do EBOOT descriptografado
 // (D-88).
 //
-// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | gpu | processador; teste = 0 | 1 (o dispositivo
+// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; teste = 0 | 1 (o dispositivo
 // "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados).
 #include <chrono>
 #include <cstring>

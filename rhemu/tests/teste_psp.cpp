@@ -2,6 +2,7 @@
 // .expected do mesmo projeto).
 // Uso: teste_psp <pasta dos testes> <pasta temporária> [opções] nome...
 //   nome = "cpu/cpu_alu/cpu_alu" (sem .prx); "@arquivo" = lista de nomes, um por linha, com # para comentário.
+//   --placa <ubershader.comp> = desenha pelo ubershader (só onde há EGL; sem OpenGL 4.5 o teste é pulado).
 //   --cpu X, --comparar = opções do núcleo; --tudo = todos os .prx da pasta, só relatório; --ver = mostra as diferenças.
 #include <algorithm>
 #include <cstdio>
@@ -11,6 +12,9 @@
 #include <sstream>
 
 #include "rhemu/core.hpp"
+#ifdef RHEMU_COM_EGL
+#include "placa_gl.hpp"
+#endif
 
 using namespace rhemu;
 namespace fs = std::filesystem;
@@ -43,7 +47,7 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const fs::path raiz = argv[1], tmp = argv[2];
     std::vector<std::string> nomes;
-    std::string cpu = "tradutor";
+    std::string cpu = "tradutor", so;
     bool comparar = false, tudo = false, ver = false, rastro = false, estado = false;
     int quadros = 1200, parte = 0, partes = 1;
     for (int i = 3; i < argc; i++) {
@@ -55,6 +59,18 @@ int main(int argc, char** argv) {
         else if (a == "--rastro") rastro = true;
         else if (a == "--estado") estado = true;  // salva e carrega a cada 3 quadros: o resultado não pode mudar
         else if (a == "--parte" && i + 2 < argc) parte = std::atoi(argv[i + 1]), partes = std::atoi(argv[i + 2]), i += 2;
+#ifdef RHEMU_COM_EGL
+        else if (a == "--placa" && i + 1 < argc) {
+            static std::string fonte = placa_gl::ler_fonte(argv[++i]);
+            if (!placa_gl::contexto()) return std::printf("sem OpenGL 4.5 nesta máquina: pulado\n"), 77;
+            g3d::fabrica_de_teste = []() -> std::unique_ptr<g3d::Desenhista> {
+                auto a = std::make_unique<placa_gl::Gl>();
+                if (!a->abrir(fonte)) std::exit(1);
+                return g3d::criar_por_lote(std::move(a));
+            };
+        }
+#endif
+        else if (a == "--so" && i + 1 < argc) so = argv[++i];
         else if (a == "--quadros" && i + 1 < argc) quadros = std::atoi(argv[++i]);
         else if (a[0] == '@') {
             std::ifstream f(a.substr(1));
@@ -62,6 +78,7 @@ int main(int argc, char** argv) {
                 if (!l.empty() && l[0] != '#') nomes.push_back(l);
         } else nomes.push_back(a);
     }
+    std::erase_if(nomes, [&](const std::string& n) { return n.rfind(so, 0) != 0; });  // --so gpu/ = só os que começam assim
     if (partes > 1) {
         std::vector<std::string> v;
         for (size_t i = (size_t)parte; i < nomes.size(); i += (size_t)partes) v.push_back(nomes[i]);

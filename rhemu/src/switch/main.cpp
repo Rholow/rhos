@@ -382,8 +382,8 @@ class PlataformaSwitch final : public Plataforma {
   }
   uint32_t cruz() override {
     const u64 k = padGetButtons(&pad);
-    return (k & HidNpadButton_Up ? TCima : 0) | (k & HidNpadButton_Down ? TBaixo : 0) | (k & HidNpadButton_Left ? TEsquerda : 0) |
-           (k & HidNpadButton_Right ? TDireita : 0);
+    const auto t = [k](u64 b, uint32_t tecla) { return k & b ? tecla : 0u; };
+    return t(HidNpadButton_Up, TCima) | t(HidNpadButton_Down, TBaixo) | t(HidNpadButton_Left, TEsquerda) | t(HidNpadButton_Right, TDireita);
   }
 
   void video_jogo(const Quadro& q) override { video.subir_jogo(q); }

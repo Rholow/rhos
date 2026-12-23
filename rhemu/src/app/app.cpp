@@ -761,6 +761,7 @@ class App {
       // S3: cache de tradução em <raiz>/cache/<jogo>/ e a thread de tradução no 3º núcleo.
       n->definir_opcao("cache", juntar(cfg_.raiz, "cache"));
       n->definir_opcao("cache_mb", std::to_string(cfg_.cache_mb));
+      n->definir_opcao("video3d", cfg_.video3d);
     }
     if (!n->carregar_jogo(caminho, erro)) return false;
     nucleo_ = std::move(n);
@@ -1219,12 +1220,16 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; 0 = sem cache. Padrão: 128. Pode apagar a pasta cache/ quando quiser: ela é refeita jogando.\n"
         "cache_mb=128\n"
         "\n"
+        "; Quem desenha o 3D (PSP): auto (padrão: a placa de vídeo, se ela passar na conferência; senão o\n"
+        "; processador) ou processador. Se a imagem sair errada ou lenta, tente processador.\n"
+        "video3d=auto\n"
+        "\n"
         "; Pré-converter e Otimizar jogos (tela Biblioteca, X na lista de jogos): 1 = só com o Switch no dock\n"
         "; ou carregando (padrão; na bateria fica em pausa e continua sozinho depois); 0 = sempre.\n"
         "so_dock_ou_carregando=1\n";
     const std::string t = padrao;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
-      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, "
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, "
                     "so_dock_ou_carregando=1).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
@@ -1271,15 +1276,17 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     } else if (chave == "cache_mb" && !valor.empty() &&
                valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 5) {
       cfg.cache_mb = std::atol(valor.c_str());
+    } else if (chave == "video3d" && (valor == "auto" || valor == "processador")) {
+      cfg.video3d = valor;
     } else {
       log.push_back(onde + "\"" + linha +
-                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N, "
+                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N, video3d=auto|processador, "
                     "so_dock_ou_carregando=0|1).");
     }
   }
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
-                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) +
+                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ", video3d=" + cfg.video3d +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
   return log;
 }

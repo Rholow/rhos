@@ -1,0 +1,236 @@
+#version 450
+// RH-Emu — o desenhista 3D da placa de vídeo (S5, D-99): um shader só, para qualquer estado de qualquer console, compilado
+// antes (pelo UAM, na nuvem e no GitHub Actions). Cada grupo é um quadrado de 8×8 pixels e passa pelos triângulos dele na
+// ordem do jogo, com o que já está no alvo à mão: mistura, estêncil no alfa e operações lógicas saem iguais às do
+// desenhista por software (software.cpp), que é a referência. Mudou lá, muda aqui.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, binding = 0) readonly buffer Estados { int est[]; };       // 16 palavras do alvo; 64 por estado
+layout(std430, binding = 1) readonly buffer Triangulos { int tri[]; };    // Tri (preparo.hpp), 52 palavras
+layout(std430, binding = 2) readonly buffer Quadrados { uint qua[]; };    // 4 por quadrado: posição, começo, quantos; depois os índices
+layout(std430, binding = 3) readonly buffer Texels { uint tex[]; };
+layout(std430, binding = 4) buffer Cor { uint cor[]; };                   // RGBA8888, 1.024 por linha
+layout(std430, binding = 5) buffer Fundo { uint fun[]; };
+
+const uint PRIMEIRO_ESTADO = 16u, POR_ESTADO = 64u, POR_TRI = 52u;
+// Posição de cada campo de g3d::Estado.
+const uint FUNC = 1u, USA_ALFA = 2u, DOBRA = 3u, BORDA_S = 6u, BORDA_T = 7u, COR_AMB = 10u;
+const uint TESTA_ALFA = 12u, REF_ALFA = 13u, MASC_ALFA = 14u, NEBLINA = 15u, TESTA_COR = 16u, REF_COR = 17u, MASC_COR = 18u, COR_NEB = 19u;
+const uint TESTA_Z = 20u, GRAVA_Z = 21u, Z_MIN = 22u, Z_MAX = 23u, ESTENCIL = 24u, EST_FUNC = 25u, EST_REF = 26u, EST_MASC = 27u;
+const uint EST_FALHA = 28u, EST_ZFALHA = 29u, EST_PASSA = 30u, LOGICA = 31u, MISTURA = 32u, EQ = 33u, FATOR_S = 34u, FATOR_D = 35u;
+const uint FIXO_S = 36u, FIXO_D = 37u, PROTEGE = 38u, PONTILHA = 39u, PONT = 40u, LIMPAR = 48u, LIMPA_COR = 49u, LIMPA_ALFA = 50u, LIMPA_Z = 51u;
+const uint ALFA_EST = 53u, TEX_INI = 56u, TEX_LARG = 57u, TEX_ALT = 58u;
+
+uint eb, tb;   // estado e triângulo de agora
+int formato;
+int E(uint k) { return est[eb + k]; }
+int I(uint k) { return tri[tb + k]; }
+float F(uint k) { return intBitsToFloat(tri[tb + k]); }
+
+bool compara(int f, uint a, uint b) {
+    switch (f) {
+        case 0: return false;
+        case 2: return a == b;
+        case 3: return a != b;
+        case 4: return a < b;
+        case 5: return a <= b;
+        case 6: return a > b;
+        case 7: return a >= b;
+        default: return true;
+    }
+}
+int borda(int modo, int x, int t) {
+    if (modo == 1) return clamp(x, 0, t - 1);
+    if (modo == 2 && (x & t) != 0) return t - 1 - (x & (t - 1));
+    return x & (t - 1);
+}
+uint op_estencil(int op, uint v, uint ref) {
+    uint passo = formato == 1 ? 255u : formato == 2 ? 17u : 1u;
+    switch (op) {
+        case 1: return 0u;
+        case 2: return ref & 255u;
+        case 3: return ~v & 255u;
+        case 4: return formato == 0 ? v : min(v + passo, 255u);
+        case 5: return formato == 0 ? v : uint(max(int(v) - int(passo), 0));
+        default: return v;
+    }
+}
+uint logica(int op, uint s, uint d) {
+    switch (op) {
+        case 0: return 0u;
+        case 1: return s & d;
+        case 2: return s & ~d;
+        case 3: return s;
+        case 4: return ~s & d;
+        case 5: return d;
+        case 6: return s ^ d;
+        case 7: return s | d;
+        case 8: return ~(s | d);
+        case 9: return ~(s ^ d);
+        case 10: return ~d;
+        case 11: return s | ~d;
+        case 12: return ~s;
+        case 13: return ~s | d;
+        case 14: return ~(s & d);
+        default: return ~0u;
+    }
+}
+ivec4 abre(uint c) { return ivec4(c & 255u, c >> 8 & 255u, c >> 16 & 255u, c >> 24); }
+uint fecha(ivec3 c, uint a) { return uint(c.r) | uint(c.g) << 8 | uint(c.b) << 16 | a << 24; }
+// O que sobra da cor depois de passar pelo formato do alvo.
+uint no_formato(uint c) {
+    if (formato == 3) return c;
+    if (formato == 0) {
+        uint r = c >> 3 & 31u, g = c >> 10 & 63u, b = c >> 19 & 31u;
+        return (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16;
+    }
+    if (formato == 1) {
+        uint r = c >> 3 & 31u, g = c >> 11 & 31u, b = c >> 19 & 31u;
+        return (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16 | ((c >> 31) != 0u ? 0xFF000000u : 0u);
+    }
+    uint k = c >> 4 & 0x0F0F0F0Fu;
+    return k | k << 4;
+}
+// Valor de um plano neste pixel (f = distância do canto do triângulo). A ordem das contas é a do software.
+float plano(uint k, vec2 f) {
+    precise float base = F(k) + F(k + 2u) * f.y;
+    precise float r = base + F(k + 1u) * f.x;
+    return r;
+}
+int canal(uint k, vec2 f) {
+    precise float r = plano(k, f) + 0.001;
+    return int(clamp(r, 0.0, 255.0));
+}
+uint texel(int x, int y) { return tex[uint(E(TEX_INI)) + uint(y * E(TEX_LARG) + x)]; }
+ivec4 amostra(vec2 f, int op) {
+    precise float u = plano(21u, f), v = plano(24u, f);
+    if ((op & 2) != 0) {
+        precise float k = 1.0 / plano(18u, f);
+        u = u * k, v = v * k;
+    }
+    int L = E(TEX_LARG), A = E(TEX_ALT), bs = E(BORDA_S), bt = E(BORDA_T);
+    if ((op & 1) == 0) return abre(texel(borda(bs, int(floor(u)), L), borda(bt, int(floor(v)), A)));
+    int iu = int(floor(u * 16.0)) - 8, iv = int(floor(v * 16.0)) - 8, fu = iu & 15, fv = iv & 15;
+    int u0 = borda(bs, iu >> 4, L), u1 = borda(bs, (iu >> 4) + 1, L), v0 = borda(bt, iv >> 4, A), v1 = borda(bt, (iv >> 4) + 1, A);
+    return (abre(texel(u0, v0)) * ((16 - fu) * (16 - fv)) + abre(texel(u1, v0)) * (fu * (16 - fv)) + abre(texel(u0, v1)) * ((16 - fu) * fv) +
+            abre(texel(u1, v1)) * (fu * fv)) >> 8;
+}
+ivec4 combina(ivec4 c, ivec4 t) {
+    int dobro = E(DOBRA) != 0 ? 1 : 0;
+    bool A = E(USA_ALFA) != 0;
+    ivec3 r;
+    switch (E(FUNC)) {
+        case 0: r = ((c.rgb + 1) * t.rgb << dobro) >> 8; break;
+        case 1: r = A ? (((c.rgb + 1) * (255 - t.a) + (t.rgb + 1) * t.a) << dobro) >> 8 : t.rgb << dobro; break;
+        case 2: r = (((255 - t.rgb) * c.rgb + t.rgb * abre(uint(E(COR_AMB))).rgb + 255) << dobro) >> 8; break;
+        case 3: r = t.rgb << dobro; break;
+        default: r = (c.rgb + t.rgb) << dobro; break;
+    }
+    int a = c.a;
+    if (A && E(FUNC) != 1) a = E(FUNC) == 3 ? t.a : (c.a + 1) * t.a >> 8;
+    return ivec4(min(r, ivec3(255)), a);
+}
+ivec3 fator(int f, ivec3 outra, int as, int ad, int fixo) {
+    switch (f) {
+        case 0: return outra;
+        case 1: return 255 - outra;
+        case 2: return ivec3(as);
+        case 3: return ivec3(255 - as);
+        case 4: return ivec3(ad);
+        case 5: return ivec3(255 - ad);
+        case 6: return ivec3(2 * as);
+        case 7: return ivec3(255 - min(2 * as, 255));
+        case 8: return ivec3(2 * ad);
+        case 9: return ivec3(255 - min(2 * ad, 255));
+        default: return abre(uint(fixo)).rgb;
+    }
+}
+ivec3 mistura(ivec4 s, ivec4 d) {
+    ivec3 ps = (s.rgb * 2 + 1) * (fator(E(FATOR_S), d.rgb, s.a, d.a, E(FIXO_S)) * 2 + 1) >> 10;
+    ivec3 pd = (d.rgb * 2 + 1) * (fator(E(FATOR_D), s.rgb, s.a, d.a, E(FIXO_D)) * 2 + 1) >> 10;
+    ivec3 r;
+    switch (E(EQ)) {
+        case 1: r = ps - pd; break;
+        case 2: r = pd - ps; break;
+        case 3: r = min(s.rgb, d.rgb); break;
+        case 4: r = max(s.rgb, d.rgb); break;
+        case 5: r = abs(s.rgb - d.rgb); break;
+        default: r = ps + pd;
+    }
+    return clamp(r, ivec3(0), ivec3(255));
+}
+ivec3 pontilha(ivec3 c, ivec2 p) {
+    int k = E(PONT + uint(p.y & 3)) >> 4 * (p.x & 3) & 15;
+    return clamp(c + (k >= 8 ? k - 16 : k), ivec3(0), ivec3(255));
+}
+
+void main() {
+    uint q = gl_WorkGroupID.x * 4u;
+    ivec2 p = ivec2(qua[q] & 0xFFFFu, qua[q] >> 16) * 8 + ivec2(gl_LocalInvocationID.xy);
+    uint onde = uint(p.y * 1024 + p.x), ini = qua[q + 1u], fim = ini + qua[q + 2u];
+    formato = est[1];
+    bool tem_z = p.x < est[2] && p.y < est[3];
+    uint d = cor[onde], zd = fun[onde];
+    for (uint n = ini; n < fim; n++) {
+        tb = qua[n] * POR_TRI;
+        ivec2 i = p - ivec2(I(9u), I(10u));
+        if (i.x < 0 || i.y < 0 || p.x > I(11u) || p.y > I(12u)) continue;
+        if ((I(0u) + I(3u) * i.x + I(6u) * i.y | I(1u) + I(4u) * i.x + I(7u) * i.y | I(2u) + I(5u) * i.x + I(8u) * i.y) < 0) continue;
+        eb = PRIMEIRO_ESTADO + uint(I(13u)) * POR_ESTADO;
+        int op = I(14u);
+        vec2 f = vec2(i);
+        precise float zz = F(15u) + F(17u) * f.y;
+        zz = zz + 0.5;
+        zz = zz + F(16u) * f.x;
+        uint z = uint(int(clamp(zz, 0.0, 65535.0)));
+        ivec4 c = ivec4(canal(30u, f), canal(33u, f), canal(36u, f), canal(39u, f));
+        if (E(LIMPAR) != 0) {
+            if (E(LIMPA_Z) != 0 && tem_z) zd = z;
+            uint m = (E(LIMPA_COR) != 0 ? 0xFFFFFFu : 0u) | (E(LIMPA_ALFA) != 0 ? 0xFF000000u : 0u);
+            if (m == 0u) continue;
+            if (E(PONTILHA) != 0) c.rgb = pontilha(c.rgb, p);
+            d = no_formato((fecha(c.rgb, uint(c.a)) & m) | (d & ~m));
+            continue;
+        }
+        if (int(z) < E(Z_MIN) || int(z) > E(Z_MAX)) continue;
+        bool testa_z = E(TESTA_Z) != 1 && tem_z, passou_z = !testa_z || compara(E(TESTA_Z), z, zd);
+        if (!passou_z && E(ESTENCIL) == 0) continue;
+        if ((op & 8) != 0) c = combina(c, amostra(f, op));
+        else if (E(DOBRA) != 0) c.rgb = min(2 * c.rgb, ivec3(255));
+        if ((op & 4) != 0) c.rgb = min(c.rgb + ivec3(canal(42u, f), canal(45u, f), canal(48u, f)), ivec3(255));
+        if (E(TESTA_COR) != 1) {
+            uint m = uint(E(MASC_COR)) & 0xFFFFFFu;
+            if (!compara(E(TESTA_COR), fecha(c.rgb, 0u) & m, uint(E(REF_COR)) & m)) continue;
+        }
+        if (E(TESTA_ALFA) != 1 && !compara(E(TESTA_ALFA), uint(c.a & E(MASC_ALFA)), uint(E(REF_ALFA) & E(MASC_ALFA)))) continue;
+        if (E(NEBLINA) != 0) {
+            int k = canal(27u, f);
+            c.rgb = (c.rgb * k + abre(uint(E(COR_NEB))).rgb * (255 - k) + 255) >> 8;
+        }
+        // O alfa que fica no alvo; só_estencil = a cor não muda.
+        uint alfa = uint(c.a);
+        bool so_estencil = false;
+        if (E(ESTENCIL) != 0) {
+            uint m = uint(E(EST_MASC)), v = d >> 24;
+            int o = E(EST_PASSA);
+            if (!compara(E(EST_FUNC), uint(E(EST_REF)) & m, v & m)) o = E(EST_FALHA), so_estencil = true;
+            else if (!passou_z) o = E(EST_ZFALHA), so_estencil = true;
+            alfa = op_estencil(o, v, uint(E(EST_REF)));
+        } else if (E(ALFA_EST) != 0) {
+            alfa = d >> 24;
+        }
+        if (E(GRAVA_Z) != 0 && tem_z && !so_estencil) zd = z;
+        uint s;
+        if (so_estencil) {
+            s = (d & 0xFFFFFFu) | alfa << 24;
+        } else {
+            if (E(MISTURA) != 0) c.rgb = mistura(c, abre(d));
+            if (E(PONTILHA) != 0) c.rgb = pontilha(c.rgb, p);
+            s = fecha(c.rgb, alfa);
+            if (E(LOGICA) >= 0) s = (s & 0xFF000000u) | (logica(E(LOGICA), s, d) & 0xFFFFFFu);
+        }
+        uint k = uint(E(PROTEGE));
+        d = no_formato((s & ~k) | (d & k));
+    }
+    cor[onde] = d;
+    fun[onde] = zd;
+}
