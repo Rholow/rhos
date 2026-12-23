@@ -1,0 +1,309 @@
+// RH-Emu — GS na placa de vídeo: os lotes (S6, D-104). Ver gs_gpu.hpp.
+#include "gs_gpu.hpp"
+
+#include <array>
+#include <random>
+#include <unordered_map>
+
+namespace rhemu::ps2 {
+std::unique_ptr<Desenhista> (*fabrica_gs_de_teste)() = nullptr;
+namespace {
+
+constexpr uint32_t kFim = ~0u, kQx = 128, kQy = 256, kMaxAlvos = 32;   // quadrados de 16×8 num plano de 2048×2048
+bool e16(uint32_t psm) { return bits_gs(psm) == 16; }
+uint32_t classe(uint32_t psm) { return e16(psm) ? psm : psm & 0x30; }     // 32 e 24 bits dividem os endereços
+
+class PorLote final : public Desenhista {
+public:
+    explicit PorLote(std::unique_ptr<PlacaGs> p) : p_(std::move(p)), m_(kVram + 16), pals_(kGuardadas * 256) {
+        for (auto& s : suja_) s = true;
+        abrir_lote();
+    }
+    const char* nome() const override { return p_->nome(); }
+    bool falhou() const override { return falhou_; }
+    bool pela_placa() const override { return true; }
+
+    void primitiva(const EstadoGs& e, const VerticeGs* v, int tipo) override {
+        PrimGs p;
+        if (!preparar_gs(e, v, tipo, p)) return;
+        const bool usa_z = !e.zmsk || ((e.test_lo >> 16 & 1) && (e.test_lo >> 17 & 3) >= 2);
+        const bool mesmo = tem_ult_ && ult_ == e;
+        // Páginas novas para este lote? Compara a caixa com a que este estado já marcou.
+        if (!mesmo || p.x0 < cx0_ || p.y0 < cy0_ || p.x1 > cx1_ || p.y1 > cy1_ || (realimenta_ && tipo == 6)) {
+            if (!mesmo) cx0_ = p.x0, cy0_ = p.y0, cx1_ = p.x1, cy1_ = p.y1;
+            else cx0_ = std::min(cx0_, p.x0), cy0_ = std::min(cy0_, p.y0), cx1_ = std::max(cx1_, p.x1), cy1_ = std::max(cy1_, p.y1);
+            marcar(e, usa_z);
+        }
+        const uint32_t quads = (uint32_t)(((p.x1 >> 4) - (p.x0 >> 4) + 1) * ((p.y1 >> 3) - (p.y0 >> 3) + 1));
+        if (nprim_ >= kMaxPrimsGs || nest_ >= kMaxEstadosGs || nlista_ + quads > kMaxListaGs || nnos_ + quads > kMaxNosGs || npal_ >= kMaxPaletasGs) {
+            fechar();
+            marcar(e, usa_z);
+        }
+        if (!est_posto_ || !mesmo) por_estado(e), ult_ = e, tem_ult_ = true, est_posto_ = true;
+        p.estado = (int32_t)nest_ - 1;
+        const uint32_t np = nprim_++;
+        std::memcpy(bl(BgPrims) + 46 * np, &p, sizeof p);
+        Alvo& a = alvos_[alvo_];
+        const uint32_t bits = bits_gs(e.fpsm);
+        const bool cobre = tipo == 6 && !(e.prim & 64) && !(e.test_lo & 1) && !(e.test_lo >> 14 & 1) && !((e.test_lo >> 16 & 1) && (e.test_lo >> 17 & 3) != 1) && !e.fbmsk &&
+                           bits != 24 && (!a.tem_z || (!e.zmsk && bits_gs(e.zpsm) != 24));
+        uint32_t* nos = bl(BgNos);
+        for (int32_t qy = p.y0 >> 3; qy <= p.y1 >> 3; qy++) {
+            const int32_t ty0 = std::max(qy << 3, p.y0), ty1 = std::min((qy << 3) + 7, p.y1);
+            for (int32_t qx = p.x0 >> 4; qx <= p.x1 >> 4; qx++) {
+                if (tipo == 3) {
+                    const int32_t tx0 = std::max(qx << 4, p.x0), tx1 = std::min((qx << 4) + 15, p.x1);
+                    bool fora = false;
+                    for (int k = 0; k < 3 && !fora; k++) fora = p.a[k] * (p.a[k] > 0 ? tx1 : tx0) + p.b[k] * (p.b[k] > 0 ? ty1 : ty0) + p.c[k] < 0;
+                    if (fora) continue;
+                }
+                const uint32_t q = (uint32_t)qy * kQx + (uint32_t)qx, no = nnos_++;
+                nos[2 * no] = np, nos[2 * no + 1] = kFim;
+                uint32_t& l = a.onde[q];
+                if (l < a.primeiro || l >= nlista_ || quem_[l] != (alvo_ << 16 | q)) {
+                    l = nlista_++;
+                    quem_[l] = alvo_ << 16 | q;
+                    uint32_t* i = bl(BgLista) + 8 * l;
+                    i[0] = (uint32_t)qx | (uint32_t)qy << 16, i[1] = no, i[2] = 0;
+                } else if (cobre && qx << 4 >= p.x0 && (qx << 4) + 15 <= p.x1 && qy << 3 >= p.y0 && (qy << 3) + 7 <= p.y1) {
+                    bl(BgLista)[8 * l + 1] = no;   // tampa tudo o que veio antes neste quadrado
+                } else {
+                    nos[2 * cauda_[l] + 1] = no;
+                }
+                cauda_[l] = no;
+            }
+        }
+        pixels += (uint64_t)(p.x1 - p.x0 + 1) * (uint64_t)(p.y1 - p.y0 + 1) / (tipo == 3 ? 2 : 1);
+    }
+    uint32_t paleta(const uint32_t* c) override {
+        uint64_t h = 1469598103934665603ull;
+        for (int k = 0; k < 256; k++) h = (h ^ c[k]) * 1099511628211ull;
+        const auto i = achar_.find(h);
+        if (i != achar_.end() && !std::memcmp(&pals_[i->second * 256], c, 1024)) return i->second;
+        const uint32_t id = prox_pal_++ % kGuardadas;
+        if (hash_[id]) achar_.erase(hash_[id]);
+        std::memcpy(&pals_[id * 256], c, 1024);
+        achar_[h] = id, hash_[id] = h, no_lote_[id] = kFim;
+        tem_ult_ = false;   // o mesmo número pode ser outra tabela
+        return id;
+    }
+    uint8_t* para_cpu(bool escreve, uint32_t ini, uint32_t n) override {
+        if (!n) return m_.data();
+        const uint32_t p0 = ini >> 13, np = std::min(kPaginasGs, ((ini & 8191) + n + 8191) >> 13);
+        bool volta = false, fecha = false;
+        for (uint32_t k = 0; k < np; k++) {
+            const uint32_t q = (p0 + k) & (kPaginasGs - 1);
+            volta |= na_placa_[q] || dono_[q], fecha |= dono_[q] || (escreve && lida_[q]);
+        }
+        if (volta || fecha) fechar();
+        if (volta) {
+            for (int f = 0; f < kFatiasGs; f++) falhou_ |= !p_->esperar(f);
+            esperas++;
+            for (uint32_t k = 0; k < np; k++) {
+                const uint32_t q = (p0 + k) & (kPaginasGs - 1);
+                if (na_placa_[q]) falhou_ |= !p_->trazer(m_.data() + (q << 13), q << 13, 8192), na_placa_[q] = false;
+            }
+        }
+        if (escreve) for (uint32_t k = 0; k < np; k++) suja_[(p0 + k) & (kPaginasGs - 1)] = true;
+        return m_.data();
+    }
+    void fim_do_quadro() override { fechar(); }
+
+private:
+    static constexpr uint32_t kGuardadas = 1024;
+    struct Alvo {
+        uint32_t fbp, fbw, fpsm, zbp, zpsm;
+        bool tem_z;
+        uint32_t primeiro;
+        std::vector<uint32_t> onde;
+    };
+    uint32_t* bl(BlocoGs b) { return p_->bloco(fatia_, b); }
+
+    void abrir_lote() {
+        falhou_ |= !p_->esperar(fatia_);
+        nest_ = nprim_ = nnos_ = npal_ = 0, nlista_ = kPaginasGs;   // o começo da lista é das cópias de páginas
+        nalvos_ = alvo_ = 0, tem_ult_ = est_posto_ = realimenta_ = false;
+        dono_.fill(0), lida_.fill(false), no_lote_.fill(kFim);
+    }
+    void fechar() {
+        if (nlista_ == kPaginasGs) return abrir_lote();   // nada a desenhar
+        uint32_t copias = 0;
+        uint32_t *l = bl(BgLista), *pg = bl(BgPaginas);
+        for (uint32_t q = 0; q < kPaginasGs; q++) {
+            if (!suja_[q]) continue;
+            // Só as que o lote usa: as outras esperam a vez delas.
+            if (!dono_[q] && !lida_[q]) continue;
+            std::memcpy(pg + 2048 * copias, m_.data() + (q << 13), 8192);
+            uint32_t* i = l + 8 * copias;
+            i[0] = q, i[1] = copias++, i[2] = 1;
+            suja_[q] = false;
+        }
+        for (uint32_t k = kPaginasGs; k < nlista_; k++) {
+            const Alvo& a = alvos_[quem_[k] >> 16];
+            uint32_t* i = l + 8 * k;
+            i[3] = a.fbp, i[4] = a.fbw, i[5] = a.fpsm, i[6] = a.zbp, i[7] = a.zpsm | (uint32_t)a.tem_z << 8;
+        }
+        const uint32_t usadas[kBlocosGs] = {0, 36 * nest_, 46 * nprim_, 8 * nlista_, 2 * nnos_, 256 * npal_, 2048 * copias};
+        falhou_ |= !p_->enviar(fatia_, copias, kPaginasGs, nlista_ - kPaginasGs, usadas);
+        for (uint32_t q = 0; q < kPaginasGs; q++) if (dono_[q]) na_placa_[q] = true;
+        envios++;
+        fatia_ = (fatia_ + 1) % kFatiasGs;
+        abrir_lote();
+    }
+    void por_estado(const EstadoGs& e) {
+        EstadoGs c = e;
+        uint32_t& s = no_lote_[e.paleta];
+        if ((e.prim & 16) && bits_gs(e.tex0_lo >> 20 & 63) <= 8) {
+            if (s == kFim) s = npal_++, std::memcpy(bl(BgPaletas) + 256 * s, &pals_[e.paleta * 256], 1024);
+            c.paleta = s;
+        }
+        std::memcpy(bl(BgEstados) + 36 * nest_++, &c, sizeof c);
+    }
+    template <class F>
+    static void paginas(uint32_t psm, uint32_t bp, uint32_t bw, int x0, int y0, int x1, int y1, F f) {
+        const uint32_t b = bits_gs(psm), lx = psm == PSMT8 || psm == PSMT4 ? 7 : 6, ly = psm == PSMT4 ? 7 : psm == PSMT8 || b == 16 ? 6 : 5;
+        const uint32_t por = lx == 7 ? bw >> 1 : bw, base = bp >> 5, extra = bp & 31 ? 1 : 0;
+        for (uint32_t y = (uint32_t)y0 >> ly; y <= (uint32_t)y1 >> ly; y++)
+            for (uint32_t x = (uint32_t)x0 >> lx; x <= ((uint32_t)x1 >> lx) + extra; x++) f((base + y * por + x) & (kPaginasGs - 1));
+    }
+    template <class F>
+    static void da_textura(const EstadoGs& e, F f) {
+        if (!(e.prim & 16)) return;
+        const uint32_t psm = e.tex0_lo >> 20 & 63, tw = std::min(e.tex0_lo >> 26 & 15, 10u), th = std::min(e.tex0_lo >> 30 | (e.tex0_hi & 3) << 2, 10u);
+        int x0 = 0, y0 = 0, x1 = (1 << tw) - 1, y1 = (1 << th) - 1;
+        if ((e.clamp_lo & 3) == 2) x0 = (int)(e.clamp_lo >> 4 & 1023), x1 = std::max(x0, (int)(e.clamp_lo >> 14 & 1023));
+        if ((e.clamp_lo >> 2 & 3) == 2) y0 = (int)((e.clamp_lo >> 24 | e.clamp_hi << 8) & 1023), y1 = std::max(y0, (int)(e.clamp_hi >> 2 & 1023));
+        if ((e.clamp_lo & 3) == 3) x1 = 1023;
+        if ((e.clamp_lo >> 2 & 3) == 3) y1 = 1023;
+        paginas(psm, e.tex0_lo & 0x3FFF, e.tex0_lo >> 14 & 63, x0, y0, x1, y1, f);
+        const uint32_t mxl = std::min(e.tex1_lo >> 2 & 7, 6u);
+        if ((e.tex1_lo >> 6 & 7) >= 2) for (uint32_t n = 1; n <= mxl; n++) {
+            const uint32_t k = (n - 1) % 3, w = (n - 1) / 3 * 2, m0 = e.mip[w], m1 = e.mip[w + 1];
+            paginas(psm, k == 0 ? m0 & 0x3FFF : k == 1 ? (m0 >> 20 | m1 << 12) & 0x3FFF : m1 >> 8 & 0x3FFF, k == 0 ? m0 >> 14 & 63 : k == 1 ? m1 >> 2 & 63 : m1 >> 22 & 63,
+                    x0 >> n, y0 >> n, x1 >> n, y1 >> n, f);
+        }
+    }
+    bool achar_alvo(const EstadoGs& e, bool usa_z) {
+        const uint32_t fc = classe(e.fpsm), zc = classe(e.zpsm);
+        for (uint32_t k = 0; k < nalvos_; k++) {
+            Alvo& a = alvos_[k];
+            if (a.fbp != e.fbp || a.fbw != e.fbw || classe(a.fpsm) != fc) continue;
+            if (usa_z && a.tem_z && (a.zbp != e.zbp || classe(a.zpsm) != zc)) continue;
+            if (usa_z && !a.tem_z) a.tem_z = true, a.zbp = e.zbp, a.zpsm = e.zpsm;
+            alvo_ = k;
+            return true;
+        }
+        if (nalvos_ >= kMaxAlvos) return false;
+        if (alvos_.size() <= nalvos_) alvos_.emplace_back().onde.assign(kQx * kQy, 0);
+        Alvo& a = alvos_[nalvos_];
+        a.fbp = e.fbp, a.fbw = e.fbw, a.fpsm = e.fpsm, a.zbp = e.zbp, a.zpsm = e.zpsm, a.tem_z = usa_z, a.primeiro = nlista_;
+        alvo_ = nalvos_++;
+        return true;
+    }
+    // Anota as páginas que este estado lê e escreve, fechando o lote antes se alguma delas ainda depende dele.
+    void marcar(const EstadoGs& e, bool usa_z) {
+        for (int volta = 0;; volta++) {
+            bool bate = !achar_alvo(e, usa_z);
+            const uint32_t eu = alvo_ * 2 + 1;
+            const auto cor = [&](uint32_t q) { bate |= lida_[q] || (dono_[q] && dono_[q] != eu); };
+            const auto prof = [&](uint32_t q) { bate |= lida_[q] || (dono_[q] && dono_[q] != eu + 1); };
+            if (!bate && !volta && nprim_) {
+                da_textura(e, [&](uint32_t q) { bate |= dono_[q] != 0; });
+                paginas(e.fpsm, e.fbp, e.fbw, cx0_, cy0_, cx1_, cy1_, cor);
+                if (usa_z) paginas(e.zpsm, e.zbp, e.fbw, cx0_, cy0_, cx1_, cy1_, prof);
+            }
+            if (!bate || volta) break;
+            fechar();
+        }
+        const uint16_t eu = (uint16_t)(alvo_ * 2 + 1);
+        da_textura(e, [&](uint32_t q) { lida_[q] = true; });
+        bool re = false;
+        paginas(e.fpsm, e.fbp, e.fbw, cx0_, cy0_, cx1_, cy1_, [&](uint32_t q) { re |= lida_[q], dono_[q] = eu; });
+        if (usa_z) paginas(e.zpsm, e.zbp, e.fbw, cx0_, cy0_, cx1_, cy1_, [&](uint32_t q) { re |= lida_[q], dono_[q] = (uint16_t)(eu + 1); });
+        realimenta_ = re;
+    }
+
+    std::unique_ptr<PlacaGs> p_;
+    std::vector<uint8_t> m_;
+    std::array<bool, kPaginasGs> na_placa_{}, suja_{}, lida_{};
+    std::array<uint16_t, kPaginasGs> dono_{};
+    std::vector<uint32_t> pals_;
+    std::unordered_map<uint64_t, uint32_t> achar_;
+    std::array<uint64_t, kGuardadas> hash_{};
+    std::array<uint32_t, kGuardadas> no_lote_{};
+    uint32_t prox_pal_ = 0;
+    int fatia_ = 0;
+    uint32_t nest_ = 0, nprim_ = 0, nnos_ = 0, npal_ = 0, nlista_ = 0, nalvos_ = 0, alvo_ = 0;
+    std::vector<Alvo> alvos_;
+    std::vector<uint32_t> quem_ = std::vector<uint32_t>(kMaxListaGs), cauda_ = std::vector<uint32_t>(kMaxListaGs);
+    EstadoGs ult_{};
+    bool tem_ult_ = false, est_posto_ = false, realimenta_ = false, falhou_ = false;
+    int cx0_ = 0, cy0_ = 0, cx1_ = 0, cy1_ = 0;
+};
+}  // namespace
+
+std::unique_ptr<Desenhista> desenhista_por_lote(std::unique_ptr<PlacaGs> p) { return std::make_unique<PorLote>(std::move(p)); }
+
+int conferir_gs(Desenhista& a, Desenhista& b, int folga, uint32_t semente, uint32_t desenhos) {
+    std::mt19937 g(semente);
+    const auto R = [&](uint32_t n) { return (uint32_t)(g() % n); };
+    // Memória com um fundo ao acaso, igual nos dois.
+    {
+        std::vector<uint32_t> f(kVram / 4);
+        for (uint32_t& x : f) x = g();
+        std::memcpy(a.para_cpu(true, 0, kVram), f.data(), kVram), std::memcpy(b.para_cpu(true, 0, kVram), f.data(), kVram);
+    }
+    static const uint32_t cores[] = {PSMCT32, PSMCT32, PSMCT24, PSMCT16, PSMCT16S}, profs[] = {PSMZ32, PSMZ24, PSMZ16, PSMZ16S}, texs[] = {PSMCT32, PSMCT24, PSMCT16, PSMCT16S, PSMT8, PSMT4, PSMT8H, PSMT4HL, PSMT4HH};
+    const uint32_t fpsm = cores[R(5)], zpsm = profs[R(4)], fbw = 4 + R(7);
+    std::vector<uint32_t> pal(256);
+    for (uint32_t k = 0; k < desenhos; k++) {
+        EstadoGs e{};
+        e.fbp = R(6) ? 0 : 0x0E00, e.fbw = fbw, e.fpsm = fpsm, e.fbmsk = R(4) ? 0 : g();
+        e.zbp = 0x1C00, e.zpsm = zpsm, e.zmsk = !R(3);
+        const int tipo = R(8) == 0 ? (int)R(2) : R(3) ? 3 : 6;
+        e.prim = R(256) & 0xF8, e.prim |= R(2) << 8;
+        e.test_lo = R(4) ? 0 : R(1u << 16);
+        e.test_lo |= 1u << 16 | (R(3) ? 2 + R(2) : 1) << 17;
+        e.alpha_lo = R(3) | R(3) << 2 | R(3) << 4 | R(3) << 6, e.fix = R(256), e.pabe = !R(8);
+        e.fba = !R(8), e.colclamp = R(4) != 0, e.dthe = !R(3), e.fogcol = g() & 0xFFFFFF, e.dimx_lo = g() & 0x77777777, e.dimx_hi = g() & 0x77777777;
+        const uint32_t tw = 3 + R(6), th = 3 + R(6), tpsm = texs[R(9)];
+        const uint32_t tbp = R(10) ? 0x2800 + R(0x800) : e.fbp ? 0 : 0x0E00;   // de vez em quando lê o que acabou de ser desenhado
+        e.tex0_lo = tbp | std::max(2u, 1u << tw >> 6) << 14 | tpsm << 20 | tw << 26 | th << 30, e.tex0_hi = th >> 2 | R(8) << 2;
+        e.tex1_lo = R(2) | (R(3) ? 0 : R(4)) << 2 | R(2) << 5 | R(6) << 6 | R(4) << 19, e.tex1_k = R(4096);
+        e.clamp_lo = R(4) | R(4) << 2 | R(1024) << 4 | R(1024) << 14 | R(256) << 24, e.clamp_hi = R(4) | R(1024) << 2;
+        e.texa_lo = R(256) | R(2) << 15, e.texa_hi = R(256);
+        for (uint32_t& x : e.mip) x = g();
+        e.sx0 = (int)R(64), e.sx1 = 128 + (int)R(fbw * 64 - 128), e.sy0 = (int)R(64), e.sy1 = 128 + (int)R(128);
+        for (uint32_t& c : pal) c = g();
+        const uint32_t pa = a.paleta(pal.data()), pb = b.paleta(pal.data());
+        for (uint32_t n = 1 + R(6); n--;) {
+            VerticeGs v[3];
+            const int cx = (int)R(fbw * 1024), cy = (int)R(4096), raio = 64 << R(6);
+            for (VerticeGs& q : v) {
+                q.x = cx + (int)R((uint32_t)raio) - raio / 2, q.y = cy + (int)R((uint32_t)raio) - raio / 2;
+                q.z = R(4) ? R(1u << 24) : g(), q.rgba = g(), q.fog = R(256), q.uv = R(8192) | R(8192) << 16;
+                q.q = 0.25f + (float)R(1000) / 500.f, q.s = (float)R(2000) / 700.f * q.q, q.t = (float)R(2000) / 700.f * q.q;
+            }
+            if (R(4)) v[1].z = v[2].z = v[0].z;
+            e.paleta = pa, a.primitiva(e, v, tipo);
+            e.paleta = pb, b.primitiva(e, v, tipo);
+        }
+    }
+    const uint8_t *x = a.para_cpu(false, 0, kVram), *y = b.para_cpu(false, 0, kVram);
+    const bool c16 = bits_gs(fpsm) == 16, z16 = bits_gs(zpsm) == 16;
+    uint64_t ruins = 0, vistos = 0;
+    for (uint32_t o = 0; o < 0x280000; o += 4) {
+        uint32_t p, q;
+        std::memcpy(&p, x + o, 4), std::memcpy(&q, y + o, 4);
+        vistos++;
+        if (p == q) continue;
+        bool ruim = false;
+        const bool prof = o >= 0x1C0000;
+        if (prof) ruim = z16 ? std::abs((int)(p & 0xFFFF) - (int)(q & 0xFFFF)) > 1 || std::abs((int)(p >> 16) - (int)(q >> 16)) > 1 : (p > q ? p - q : q - p) > 256;
+        else if (c16) for (uint32_t h : {0u, 16u}) { const uint32_t p2 = abrir16_gs(p >> h), q2 = abrir16_gs(q >> h); for (int s = 0; s < 32; s += 8) ruim |= std::abs((int)(p2 >> s & 255) - (int)(q2 >> s & 255)) > folga + 8; }
+        else for (int s = 0; s < 32; s += 8) ruim |= std::abs((int)(p >> s & 255) - (int)(q >> s & 255)) > folga;
+        ruins += ruim;
+    }
+    return (int)(ruins * 1000 / vistos);
+}
+}  // namespace rhemu::ps2

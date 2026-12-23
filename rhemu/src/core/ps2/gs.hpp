@@ -69,7 +69,9 @@ public:
     // A memória do GS para o processador, com o que já foi desenhado naquele pedaço (em bytes; pode passar do fim e voltar).
     virtual uint8_t* para_cpu(bool vai_escrever, uint32_t ini, uint32_t n) = 0;
     virtual void fim_do_quadro() {}
-    uint64_t pixels = 0;
+    virtual bool falhou() const { return false; }      // a placa parou de responder: quem usa troca de desenhista
+    virtual bool pela_placa() const { return false; }  // copiar dentro da memória do GS sai mais barato desenhando
+    uint64_t pixels = 0, envios = 0, esperas = 0;
 };
 std::unique_ptr<Desenhista> desenhista_software();
 std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva

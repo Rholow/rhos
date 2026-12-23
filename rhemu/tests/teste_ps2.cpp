@@ -1,7 +1,7 @@
 // RH-Emu — console PS2 (S6): roda os programas .elf livres do ps2autotests (ISC) no console inteiro e compara o texto com
 // o do console de verdade (arquivos .expected), com os tradutores do EE, do IOP e das VUs conferidos contra os
 // interpretadores a cada fatia.
-// Uso: teste_ps2 <pasta tests do ps2autotests> [filtro] [--texto] [--rapido] [--lista arquivo de esperados]
+// Uso: teste_ps2 <pasta tests do ps2autotests> [filtro] [--texto] [--rapido] [--thread] [--lista arquivo de esperados]
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -17,11 +17,12 @@ namespace fs = std::filesystem;
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     std::string filtro, lista;
-    bool mostra = false, rapido = false;
+    bool mostra = false, rapido = false, fio = false;
     for (int k = 2; k < argc; k++) {
         const std::string a = argv[k];
         if (a == "--texto") mostra = true;
         else if (a == "--rapido") rapido = true;
+        else if (a == "--thread") fio = rapido = true;   // VU1 e GS na thread deles: o texto tem de ser o mesmo
         else if (a == "--lista" && k + 1 < argc) lista = argv[++k];
         else filtro = a;
     }
@@ -48,6 +49,7 @@ int main(int argc, char** argv) {
         auto o = std::make_unique<ps2::Ps2>();
         OpcoesCpu op;
         op.comparar = !rapido;
+        o->ajuste.vu_thread = fio;
         o->configurar(op);
         std::string texto;
         bool fim = false;

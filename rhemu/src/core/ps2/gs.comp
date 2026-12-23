@@ -1,0 +1,266 @@
+#version 450
+// RH-Emu — o GS do PS2 na placa de vídeo (S6, D-104): um sombreador só, para qualquer estado, compilado antes pelo UAM.
+// Nada é compilado durante o jogo. Cada grupo é um quadrado de 16×8 pixels de um alvo e passa pelas primitivas dele na
+// ordem do jogo, com a cor e a profundidade em registradores: lê a memória do GS uma vez, desenha tudo e grava uma vez. As
+// contas são as do desenhista por software (gs_software.cpp), que é a referência: mudou lá, muda aqui.
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(std430, binding = 0) buffer Vram { uint vram[]; };                 // os 4 MB do GS
+layout(std430, binding = 1) readonly buffer Estados { uint est[]; };      // EstadoGs, 36 palavras
+layout(std430, binding = 2) readonly buffer Prims { uint pri[]; };        // PrimGs, 46 palavras
+layout(std430, binding = 3) readonly buffer Lista { uint lis[]; };        // 8 por grupo: quadrado ou página que o processador mudou
+layout(std430, binding = 4) readonly buffer Nos { uint nos[]; };          // primitiva e o próximo nó
+layout(std430, binding = 5) readonly buffer Paletas { uint pal[]; };      // 256 cores por tabela
+layout(std430, binding = 6) readonly buffer Paginas { uint pag[]; };      // páginas de 8 KB escritas pelo processador
+
+const uint POR_EST = 36u, POR_PRIM = 46u, FIM = 0xFFFFFFFFu;
+// EstadoGs
+const uint FBMSK = 3u, FPSM = 2u, ZPSM = 5u, ZMSK = 6u, PRIM = 7u, TESTE = 8u, ALFA = 9u, FIX = 10u, PABE = 11u, FBA = 12u, COLCLAMP = 13u;
+const uint DTHE = 14u, FOGCOL = 15u, TEX0L = 16u, TEX0H = 17u, TEX1L = 18u, TEX1K = 19u, CLAMPL = 20u, CLAMPH = 21u, TEXAL = 22u, TEXAH = 23u;
+const uint MIP = 24u, DIMXL = 28u, DIMXH = 29u, PALETA = 30u;
+// PrimGs
+const uint TIPO = 0u, PESTADO = 1u, X0 = 2u, Y0 = 3u, X1 = 4u, Y1 = 5u, PA = 6u, PB = 9u, PC = 12u, PR = 15u, PG = 18u, PBL = 21u, PAL = 24u;
+const uint PFOG = 27u, PS = 30u, PT = 33u, PQ = 36u, PZ = 39u, PDZ = 40u, INI = 43u, INC = 44u;
+const uint SOBRA = 45u;
+
+uint eb, pb;
+uint E(uint k) { return est[eb + k]; }
+int I(uint k) { return int(pri[pb + k]); }
+float F(uint k) { return uintBitsToFloat(pri[pb + k]); }
+
+uint bits_de(uint psm) {
+    switch (psm) {
+        case 1u: case 49u: return 24u;
+        case 2u: case 10u: case 50u: case 58u: return 16u;
+        case 19u: case 27u: return 8u;
+        case 20u: case 36u: case 44u: return 4u;
+        default: return 32u;
+    }
+}
+uint endereco(uint psm, uint bp, uint bw, uint x, uint y) {   // em meios bytes
+    uint z = (psm & 0x30u) == 0x30u ? 24u : 0u, pg, blo, col;
+    if (psm == 19u) {
+        pg = (y >> 6) * (bw >> 1) + (x >> 7);
+        blo = (x >> 4 & 1u) | (y >> 4 & 1u) << 1 | (x >> 5 & 1u) << 2 | (y >> 5 & 1u) << 3 | (x >> 6 & 1u) << 4;
+        col = ((x & 1u) << 2 | (x & 2u) << 3 | ((x >> 2 ^ y >> 1 ^ y >> 2) & 1u) << 5 | (x >> 3 & 1u) << 1 | (y & 1u) << 3 | (y >> 1 & 1u) | (y >> 2 & 3u) << 6) << 1;
+    } else if (psm == 20u) {
+        pg = (y >> 7) * (bw >> 1) + (x >> 7);
+        blo = (y >> 4 & 1u) | (x >> 5 & 1u) << 1 | (y >> 5 & 1u) << 2 | (x >> 6 & 1u) << 3 | (y >> 6 & 1u) << 4;
+        col = (x & 1u) << 3 | (x & 2u) << 4 | ((x >> 2 ^ y >> 1 ^ y >> 2) & 1u) << 6 | (x >> 3 & 3u) << 1 | (y & 1u) << 4 | (y >> 1 & 1u) | (y >> 2 & 3u) << 7;
+    } else if (bits_de(psm) == 16u) {
+        pg = (y >> 6) * bw + (x >> 6);
+        if ((psm & 0xFu) == 2u) blo = (y >> 3 & 1u) | (x >> 4 & 1u) << 1 | (y >> 4 & 1u) << 2 | (x >> 5 & 1u) << 3 | (y >> 5 & 1u) << 4;
+        else blo = (y >> 3 & 1u) | (x >> 4 & 1u) << 1 | (y >> 5 & 1u) << 2 | (y >> 4 & 1u) << 3 | (x >> 5 & 1u) << 4;
+        col = ((x & 1u) << 1 | (x & 6u) << 2 | (x >> 3 & 1u) | (y & 1u) << 2 | (y & 6u) << 4) << 2;
+    } else {
+        pg = (y >> 5) * bw + (x >> 6);
+        blo = (x >> 3 & 1u) | (y >> 3 & 1u) << 1 | (x >> 4 & 1u) << 2 | (y >> 4 & 1u) << 3 | (x >> 5 & 1u) << 4;
+        col = ((x & 1u) | (y & 1u) << 1 | (x & 6u) << 1 | (y & 6u) << 3) << 3;
+        if (psm == 27u || psm == 36u) col += 6u;
+        else if (psm == 44u) col += 7u;
+    }
+    return (((bp + (pg << 5)) << 9) + ((blo ^ z) << 9) + col) & 0x7FFFFFu;
+}
+uint le(uint a, uint b) {
+    uint w = vram[a >> 3] >> (4u * (a & 7u));
+    return b == 32u ? w : w & ((1u << b) - 1u);
+}
+uint abrir16(uint v) { return (v & 0x1Fu) << 3 | (v & 0x3E0u) << 6 | (v & 0x7C00u) << 9 | (v & 0x8000u) << 16; }
+uint fechar16(uint v) { return (v >> 3 & 31u) | (v >> 6 & 0x3E0u) | (v >> 9 & 0x7C00u) | (v >> 16 & 0x8000u); }
+
+float plano(uint k, float fx, float fy) {
+    precise float base = F(k) + F(k + 2u) * fy;
+    precise float r = base + F(k + 1u) * fx;
+    return r;
+}
+int canal(uint k, float fx, float fy) { return int(min(max(plano(k, fx, fy), 0.0), 255.0)); }
+int borda(uint modo, int x, uint t, uint mn, uint mx) {
+    if (modo == 0u) return x & int(t - 1u);
+    if (modo == 1u) return clamp(x, 0, int(t) - 1);
+    if (modo == 2u) return min(max(x, int(mn)), int(mx));
+    return int((uint(x) & mn) | mx);
+}
+uint tpsm, tbits, ta0, ta1, aem, tpal;
+uint texel(uint bp, uint bw, int x, int y) {
+    uint v = le(endereco(tpsm, bp, bw, uint(x), uint(y)), tbits);
+    if (tbits == 32u) return v;
+    if (tbits == 24u) return v | (aem != 0u && v == 0u ? 0u : ta0) << 24;
+    if (tbits == 16u) return (abrir16(v) & 0xFFFFFFu) | ((v >> 15) != 0u ? ta1 : aem != 0u && v == 0u ? 0u : ta0) << 24;
+    return pal[tpal + v];
+}
+uint amostra(int tipo, bool fst, float fx, float fy) {
+    precise float u = plano(PS, fx, fy);
+    precise float v = plano(PT, fx, fy);
+    precise float q = plano(PQ, fx, fy);
+    if (!fst && tipo != 6) { u = u / q; v = v / q; }
+    uint t0 = E(TEX0L), t1 = E(TEX1L), cl = E(CLAMPL), ch = E(CLAMPH);
+    uint mxl = t1 >> 2 & 7u, mmag = t1 >> 5 & 1u, mmin = t1 >> 6 & 7u, nivel = 0u;
+    bool linear = mmag != 0u;
+    if (mxl != 0u || (mmin & 1u) != mmag || mmin == 4u) {
+        int lod = int(E(TEX1K) << 20) >> 20;
+        if ((t1 & 1u) == 0u) {
+            uint b = fst ? 0x3F800000u : tipo == 6 ? uint(I(SOBRA)) : floatBitsToUint(q);
+            lod -= (int(b >> 19 & 0xFFFu) - (127 << 4)) * (1 << int(t1 >> 19 & 3u));
+        }
+        if (lod > 0) {
+            linear = mmin == 1u || mmin >= 4u;
+            if (mmin >= 2u) nivel = min(min(uint(lod + 8) >> 4, mxl), 6u);
+        }
+    }
+    uint bp = t0 & 0x3FFFu, bw = t0 >> 14 & 63u;
+    if (nivel != 0u) {
+        uint k = (nivel - 1u) % 3u, w = (nivel - 1u) / 3u * 2u, m0 = E(MIP + w), m1 = E(MIP + w + 1u);
+        bp = k == 0u ? m0 & 0x3FFFu : k == 1u ? (m0 >> 20 | m1 << 12) & 0x3FFFu : m1 >> 8 & 0x3FFFu;
+        bw = k == 0u ? m0 >> 14 & 63u : k == 1u ? m1 >> 2 & 63u : m1 >> 22 & 63u;
+        float esc = 1.0 / float(1u << nivel);
+        u = u * esc; v = v * esc;
+    }
+    uint tw = min(t0 >> 26 & 15u, 10u), th = min(t0 >> 30 | (E(TEX0H) & 3u) << 2, 10u);
+    uint l = max(1u, (1u << tw) >> nivel), a = max(1u, (1u << th) >> nivel);
+    uint wms = cl & 3u, wmt = cl >> 2 & 3u, minu = (cl >> 4 & 1023u) >> nivel, maxu = (cl >> 14 & 1023u) >> nivel;
+    uint minv = ((cl >> 24 | ch << 8) & 1023u) >> nivel, maxv = (ch >> 2 & 1023u) >> nivel;
+    u = min(max(u, -65536.0), 65536.0);
+    v = min(max(v, -65536.0), 65536.0);
+    if (!linear) return texel(bp, bw, borda(wms, int(floor(u)), l, minu, maxu), borda(wmt, int(floor(v)), a, minv, maxv));
+    int iu = int(floor(u * 16.0)) - 8, iv = int(floor(v * 16.0)) - 8;
+    uint fu = uint(iu & 15), fv = uint(iv & 15);
+    int u0 = borda(wms, iu >> 4, l, minu, maxu), u1 = borda(wms, (iu >> 4) + 1, l, minu, maxu);
+    int v0 = borda(wmt, iv >> 4, a, minv, maxv), v1 = borda(wmt, (iv >> 4) + 1, a, minv, maxv);
+    uint t00 = texel(bp, bw, u0, v0), t10 = texel(bp, bw, u1, v0), t01 = texel(bp, bw, u0, v1), t11 = texel(bp, bw, u1, v1);
+    // Dois canais de cada vez: cabem 16 bits em cada metade.
+    uint p00 = (16u - fu) * (16u - fv), p10 = fu * (16u - fv), p01 = (16u - fu) * fv, p11 = fu * fv, m = 0x00FF00FFu;
+    uint rb = ((t00 & m) * p00 + (t10 & m) * p10 + (t01 & m) * p01 + (t11 & m) * p11) >> 8 & m;
+    uint ga = ((t00 >> 8 & m) * p00 + (t10 >> 8 & m) * p10 + (t01 >> 8 & m) * p01 + (t11 >> 8 & m) * p11) & 0xFF00FF00u;
+    return rb | ga;
+}
+
+// A cor (como está na memória, no formato do alvo) e a profundidade deste pixel.
+uint cor, fundo;
+bool mudou_cor, mudou_z;
+
+void desenhar(uint quem, int x, int y) {
+    pb = quem * POR_PRIM;
+    if (x < I(X0) || x > I(X1) || y < I(Y0) || y > I(Y1)) return;
+    int tipo = I(TIPO);
+    if (tipo == 3) {
+        int w0 = I(PA) * x + I(PB) * y + I(PC), w1 = I(PA + 1u) * x + I(PB + 1u) * y + I(PC + 1u), w2 = I(PA + 2u) * x + I(PB + 2u) * y + I(PC + 2u);
+        if ((w0 | w1 | w2) < 0) return;
+    }
+    float fx = float(x - I(X0)), fy = float(y - I(Y0));
+    if (tipo == 1) {
+        precise float k = F(INI) + F(INC) * (I(PA) != 0 ? fy : fx) + 0.5;
+        if ((I(PA) != 0 ? x : y) != int(floor(k))) return;
+    }
+    eb = uint(I(PESTADO)) * POR_EST;
+    uint bits = bits_de(E(FPSM)), zbits = bits_de(E(ZPSM)), prim = E(PRIM), teste = E(TESTE);
+    uint z = uint(I(PZ));
+    if (tipo == 1 || tipo == 3) {
+        precise float d = plano(PDZ, fx, fy);
+        precise float alto = floor(d * (1.0 / 256.0));
+        uint z0 = z;
+        z += (uint(int(alto)) << 8) + uint(int(floor(d - alto * 256.0)));
+        if (d < 0.0 ? z > z0 : z < z0) z = d < 0.0 ? 0u : 0xFFFFFFFFu;
+    }
+    if (zbits != 32u) z = min(z, (1u << zbits) - 1u);
+    // O teste de profundidade não depende da textura: o que ele reprova nem é amostrado.
+    uint zt = (teste >> 16 & 1u) != 0u ? teste >> 17 & 3u : 1u;
+    if (zt == 0u) return;
+    if (zt >= 2u) {
+        uint zd = zbits == 32u ? fundo : fundo & ((1u << zbits) - 1u);
+        if (zt == 2u ? z < zd : z <= zd) return;
+    }
+    if ((teste >> 14 & 1u) != 0u && bits != 24u && (bits == 32u ? cor >> 31 : cor >> 15 & 1u) != (teste >> 15 & 1u)) return;
+    ivec4 c = ivec4(canal(PR, fx, fy), canal(PG, fx, fy), canal(PBL, fx, fy), canal(PAL, fx, fy));
+    if ((prim & 16u) != 0u) {
+        uint th = E(TEX0H), t0 = E(TEX0L), tfx = th >> 3 & 3u, xl = E(TEXAL);
+        tpsm = t0 >> 20 & 63u; tbits = bits_de(tpsm); ta0 = xl & 255u; aem = xl >> 15 & 1u; ta1 = E(TEXAH); tpal = E(PALETA) * 256u;
+        uint t = amostra(tipo, (prim & 256u) != 0u, fx, fy);
+        ivec3 v = ivec3(int(t & 255u), int(t >> 8 & 255u), int(t >> 16 & 255u));
+        int ta = int(t >> 24), fa = c.a;
+        c.rgb = tfx == 1u ? v : tfx == 0u ? min(v * c.rgb >> 7, ivec3(255)) : min((v * c.rgb >> 7) + fa, ivec3(255));
+        if ((th >> 2 & 1u) != 0u) c.a = tfx == 0u ? min(ta * fa >> 7, 255) : tfx == 2u ? min(ta + fa, 255) : ta;
+    }
+    if ((prim & 32u) != 0u) {
+        int f = canal(PFOG, fx, fy);
+        uint n = E(FOGCOL);
+        c.rgb = (c.rgb * f + ivec3(int(n & 255u), int(n >> 8 & 255u), int(n >> 16 & 255u)) * (255 - f)) >> 8;
+    }
+    bool grava_cor = true, grava_z = E(ZMSK) == 0u, so_rgb = false;
+    if ((teste & 1u) != 0u) {
+        int ref = int(teste >> 4 & 255u), a = c.a;
+        bool ok = true;
+        switch (teste >> 1 & 7u) {
+            case 0u: ok = false; break;
+            case 2u: ok = a < ref; break;
+            case 3u: ok = a <= ref; break;
+            case 4u: ok = a == ref; break;
+            case 5u: ok = a >= ref; break;
+            case 6u: ok = a > ref; break;
+            case 7u: ok = a != ref; break;
+            default: break;
+        }
+        if (!ok) {
+            uint af = teste >> 12 & 3u;
+            if (af == 0u) return;
+            if (af == 1u) grava_z = false;
+            else if (af == 2u) grava_cor = false;
+            else { grava_z = false; so_rgb = bits == 32u; }
+        }
+    }
+    if (grava_z) {
+        fundo = zbits == 24u ? (fundo & 0xFF000000u) | z : z;
+        mudou_z = true;
+    }
+    if (!grava_cor) return;
+    uint dc = bits == 16u ? abrir16(cor) : bits == 24u ? (cor & 0xFFFFFFu) | 0x80000000u : cor;
+    if ((prim & 64u) != 0u && !(E(PABE) != 0u && c.a < 128)) {
+        uint al = E(ALFA), A = al & 3u, B = al >> 2 & 3u, C = al >> 4 & 3u, D = al >> 6 & 3u;
+        ivec3 cd = ivec3(int(dc & 255u), int(dc >> 8 & 255u), int(dc >> 16 & 255u)), zero = ivec3(0);
+        int f = C == 0u ? c.a : C == 1u ? int(dc >> 24) : int(E(FIX));
+        ivec3 va = A == 0u ? c.rgb : A == 1u ? cd : zero, vb = B == 0u ? c.rgb : B == 1u ? cd : zero, vd = D == 0u ? c.rgb : D == 1u ? cd : zero;
+        c.rgb = ((va - vb) * f >> 7) + vd;
+    }
+    if (bits == 16u && E(DTHE) != 0u) {
+        int k = int(((y & 2) != 0 ? E(DIMXH) : E(DIMXL)) >> uint(4 * (x & 3) + 16 * (y & 1)) & 7u);
+        c.rgb += k >= 4 ? k - 8 : k;
+    }
+    c.rgb = E(COLCLAMP) != 0u ? clamp(c.rgb, ivec3(0), ivec3(255)) : c.rgb & 255;
+    uint s = uint(c.r) | uint(c.g) << 8 | uint(c.b) << 16 | (uint(c.a) | (E(FBA) != 0u ? 128u : 0u)) << 24;
+    uint masc = E(FBMSK) | (so_rgb || bits == 24u ? 0xFF000000u : 0u);
+    if (bits == 16u) { masc = fechar16(masc); s = fechar16(s); }
+    cor = (s & ~masc) | (cor & masc);
+    mudou_cor = true;
+}
+
+void main() {
+    uint g = gl_WorkGroupID.x * 8u;
+    if (lis[g + 2u] != 0u) {   // página que o processador escreveu: 2.048 palavras, 16 por invocação
+        uint o = gl_LocalInvocationIndex * 16u, para = lis[g] * 2048u + o, de = lis[g + 1u] * 2048u + o;
+        for (uint k = 0u; k < 16u; k++) vram[para + k] = pag[de + k];
+        return;
+    }
+    int x = int((lis[g] & 0xFFFFu) * 16u + gl_LocalInvocationID.x), y = int((lis[g] >> 16) * 8u + gl_LocalInvocationID.y);
+    uint ea = endereco(lis[g + 5u], lis[g + 3u], lis[g + 4u], uint(x), uint(y)), bc = bits_de(lis[g + 5u]) == 16u ? 16u : 32u;
+    uint zpsm = lis[g + 7u] & 63u, za = 0u, bz = bits_de(zpsm) == 16u ? 16u : 32u;
+    bool tem_z = (lis[g + 7u] >> 8) != 0u;
+    cor = le(ea, bc);
+    fundo = 0u;
+    if (tem_z) { za = endereco(zpsm, lis[g + 6u], lis[g + 4u], uint(x), uint(y)); fundo = le(za, bz); }
+    mudou_cor = mudou_z = false;
+    for (uint no = lis[g + 1u]; no != FIM; no = nos[no * 2u + 1u]) desenhar(nos[no * 2u], x, y);
+    if (mudou_cor) {
+        if (bc == 32u) vram[ea >> 3] = cor;
+        else {   // dois pixels na mesma palavra: o outro é de outra invocação deste grupo
+            uint d = 4u * (ea & 7u);
+            atomicAnd(vram[ea >> 3], ~(0xFFFFu << d));
+            atomicOr(vram[ea >> 3], cor << d);
+        }
+    }
+    if (mudou_z && tem_z) {
+        if (bz == 32u) vram[za >> 3] = fundo;
+        else {
+            uint d = 4u * (za & 7u);
+            atomicAnd(vram[za >> 3], ~(0xFFFFu << d));
+            atomicOr(vram[za >> 3], fundo << d);
+        }
+    }
+}

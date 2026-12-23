@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../src/core/g3d/lote.hpp"
+#include "../src/core/ps2/gs_gpu.hpp"
 
 namespace placa_gl {
 using namespace rhemu::g3d;
@@ -26,7 +27,7 @@ using FuncErro = GLenum(APIENTRYP)();
     X(PFNGLATTACHSHADERPROC, glAttachShader) X(PFNGLLINKPROGRAMPROC, glLinkProgram) X(PFNGLGETPROGRAMIVPROC, glGetProgramiv) \
     X(PFNGLUSEPROGRAMPROC, glUseProgram) X(PFNGLGENBUFFERSPROC, glGenBuffers) X(PFNGLBINDBUFFERPROC, glBindBuffer) \
     X(PFNGLBUFFERDATAPROC, glBufferData) X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) X(PFNGLGETBUFFERSUBDATAPROC, glGetBufferSubData) \
-    X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLDISPATCHCOMPUTEPROC, glDispatchCompute) X(PFNGLMEMORYBARRIERPROC, glMemoryBarrier) \
+    X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase) X(PFNGLBINDBUFFERRANGEPROC, glBindBufferRange) X(PFNGLDISPATCHCOMPUTEPROC, glDispatchCompute) X(PFNGLMEMORYBARRIERPROC, glMemoryBarrier) \
     X(FuncTexto, glGetString) X(FuncErro, glGetError) \
     X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers) X(PFNGLDELETEPROGRAMPROC, glDeleteProgram)
 namespace gl {
@@ -51,30 +52,35 @@ inline bool contexto() {
     return c && eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, c) && gl::achar();
 }
 
+inline GLuint compilar(const std::string& fonte) {
+    const GLuint s = gl::glCreateShader(GL_COMPUTE_SHADER);
+    const char* t = fonte.c_str();
+    gl::glShaderSource(s, 1, &t, nullptr), gl::glCompileShader(s);
+    GLint ok = 0;
+    gl::glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[4000] = {};
+        gl::glGetShaderInfoLog(s, sizeof log, nullptr, log);
+        std::printf("shader: %s\n", log);
+        return 0;
+    }
+    const GLuint p = gl::glCreateProgram();
+    gl::glAttachShader(p, s), gl::glLinkProgram(p);
+    gl::glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    return ok ? p : 0;
+}
+
 class Gl final : public Aparelho {
 public:
     bool abrir(const std::string& fonte) {
-        const GLuint s = gl::glCreateShader(GL_COMPUTE_SHADER);
-        const char* t = fonte.c_str();
-        gl::glShaderSource(s, 1, &t, nullptr), gl::glCompileShader(s);
-        GLint ok = 0;
-        gl::glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-        if (!ok) {
-            char log[4000] = {};
-            gl::glGetShaderInfoLog(s, sizeof log, nullptr, log);
-            std::printf("shader: %s\n", log);
-            return false;
-        }
-        prog_ = gl::glCreateProgram();
-        gl::glAttachShader(prog_, s), gl::glLinkProgram(prog_);
-        gl::glGetProgramiv(prog_, GL_LINK_STATUS, &ok);
+        if (!(prog_ = compilar(fonte))) return false;
         gl::glGenBuffers(kNumBlocos, b_);
         for (int k = 0; k < kNumBlocos; k++) {
             m_[k].resize(kPalavras[k]);
             gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[k]);
             gl::glBufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)kPalavras[k] * 4, nullptr, GL_DYNAMIC_COPY);
         }
-        return ok != 0;
+        return true;
     }
     const char* nome() const override { return "OpenGL"; }
     uint32_t* bloco(Bloco b) override { return m_[b].data(); }
@@ -101,6 +107,52 @@ public:
 private:
     std::vector<uint32_t> m_[kNumBlocos];
     GLuint b_[kNumBlocos] = {}, prog_ = 0;
+};
+
+// O GS do PS2 (src/core/ps2/gs.comp).
+class GlGs final : public rhemu::ps2::PlacaGs {
+public:
+    bool abrir(const std::string& fonte) {
+        using namespace rhemu::ps2;
+        if (!(prog_ = compilar(fonte))) return false;
+        gl::glGenBuffers(kBlocosGs, b_);
+        for (int k = 0; k < kBlocosGs; k++) {
+            if (k != BgVram) m_[k].resize(kPalavrasGs[k]);
+            gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[k]);
+            const std::vector<uint32_t> zero(kPalavrasGs[k]);
+            gl::glBufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)kPalavrasGs[k] * 4, zero.data(), GL_DYNAMIC_COPY);
+        }
+        return true;
+    }
+    ~GlGs() override { gl::glDeleteBuffers(rhemu::ps2::kBlocosGs, b_), gl::glDeleteProgram(prog_); }
+    const char* nome() const override { return "OpenGL"; }
+    uint32_t* bloco(int, rhemu::ps2::BlocoGs b) override { return m_[b].data(); }   // aqui a cópia sai na hora: uma fatia só
+    bool enviar(int, uint32_t copias, uint32_t inicio, uint32_t grupos, const uint32_t (&usadas)[rhemu::ps2::kBlocosGs]) override {
+        using namespace rhemu::ps2;
+        gl::glUseProgram(prog_);
+        for (int k = 0; k < kBlocosGs; k++) {
+            gl::glBindBufferBase(GL_SHADER_STORAGE_BUFFER, (GLuint)k, b_[k]);
+            if (usadas[k]) gl::glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (GLsizeiptr)usadas[k] * 4, m_[k].data());
+        }
+        if (copias) gl::glDispatchCompute(copias, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS);
+        gl::glBindBufferRange(GL_SHADER_STORAGE_BUFFER, BgLista, b_[BgLista], (GLintptr)inicio * 32, (GLsizeiptr)grupos * 32);
+        gl::glDispatchCompute(grupos, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS);
+        const GLenum e = gl::glGetError();
+        if (e) std::printf("enviar: erro %x (%u páginas, %u grupos)\n", e, copias, grupos);
+        return e == GL_NO_ERROR;
+    }
+    bool esperar(int) override { return true; }
+    bool trazer(uint8_t* para, uint32_t ini, uint32_t n) override {
+        gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[0]);
+        gl::glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, ini, n, para);
+        const GLenum e = gl::glGetError();
+        if (e) std::printf("trazer: erro %x\n", e);
+        return e == GL_NO_ERROR;
+    }
+
+private:
+    std::vector<uint32_t> m_[rhemu::ps2::kBlocosGs];
+    GLuint b_[rhemu::ps2::kBlocosGs] = {}, prog_ = 0;
 };
 
 inline std::string ler_fonte(const char* arquivo) {

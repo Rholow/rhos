@@ -187,3 +187,15 @@ ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comer
 
 Os tradutores dos processadores estão prontos e conferidos no CI. Falta trazer os chips das bases escolhidas em `origem.md` e
 ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o PS2 (S6); estes cinco entram quando o dono pedir.
+
+## P-20. O que falta no PlayStation 2 (S6) — aberta
+
+- **Jogos de verdade:** nenhum rodou, porque jogo não entra na nuvem (P-17). Os testes são os programas livres do ps2autotests e um
+  disco nosso.
+- **IPU:** os vídeos dos jogos (`.pss`, MPEG-2) não aparecem; o jogo vê o decodificador sempre livre. É o primeiro lugar para olhar se
+  um jogo parar na abertura.
+- **Estado salvo:** o kernel em HLE ainda não vai para arquivo; no PS2 só vale o save do próprio jogo, no cartão.
+- **`.chd` e `.cso`**, multitap, vibração, segundo cartão e USB.
+- **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
+- **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
+- **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".

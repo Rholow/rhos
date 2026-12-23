@@ -166,6 +166,8 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | `unknownbrackets/ps2autotests` (`97469ff`) | ISC | programas de teste já compilados e a saída de um PS2 de verdade | baixado pelos testes (`tests/externos`), nunca redistribuído |
 | `ps2dev/ps2sdk` | AFL-2.0 | números de função, estruturas e registradores (cabeçalhos) | só consulta |
 | `ARMSX2/ARMSX2` e `PCSX2/pcsx2` | GPL-3.0 | ideias sobre EE, VU e ritmo do console | só consulta; nenhum trecho copiado (D-21) |
+| `ares-emulator/ares` (via `src/core/ps1/spu.cpp`) | ISC | regras das vozes, do envelope e da reverberação do SPU do PS1, que o SPU2 repete duas vezes | `src/core/ps1/spu_contas.hpp`, usado pelos dois |
+| Nosso | do dono | GS (`gs*.cpp`, `gs.comp`), DMA, VIF, kernel em HLE, thread da VU1, disco e programas de teste (`tests/dados/ps2-*.c`) | os formatos da memória do GS e os registradores vêm da documentação pública do console e dos cabeçalhos do ps2sdk |
 
 ## O que ainda não foi trazido (e por quê)
 

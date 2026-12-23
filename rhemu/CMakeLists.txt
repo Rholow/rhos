@@ -183,7 +183,10 @@ add_library(rhemu-core STATIC
   src/core/ps2/spu2.cpp
   src/core/ps2/gs.cpp
   src/core/ps2/gs_software.cpp
+  src/core/ps2/gs_gpu.cpp
+  src/core/ps2/gs_lote.cpp
   src/core/ps2/dma.cpp
+  src/core/ps2/fio.cpp
   src/core/ps2/kernel.cpp
   src/core/ps2/rpc.cpp
   src/core/ps2/ps2.cpp
@@ -204,6 +207,7 @@ add_library(rhemu-core STATIC
   src/core/psp/audio.cpp
   src/core/psp/utilidade.cpp
   src/core/psp/estado.cpp
+  src/core/nucleo_ps2.cpp
   src/core/nucleo_psp.cpp
   src/app/tela.cpp
   src/app/fonte8x8.c
@@ -233,19 +237,26 @@ if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
 endif()
 
 if(RHEMU_ALVO STREQUAL "switch")
-  # S5: o ubershader dos consoles 3D, compilado aqui (na nuvem e no GitHub Actions) pelo UAM do devkitPro e posto dentro
+  # S5 e S6: os ubershaders (consoles 3D e GS do PS2), compilados aqui (na nuvem e no GitHub Actions) pelo UAM do devkitPro e posto dentro
   # do .nro: nada é compilado durante o jogo.
   find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
   find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
-  set(RHEMU_DKSH ${CMAKE_BINARY_DIR}/ubershader.dksh)
-  add_custom_command(
-    OUTPUT ${CMAKE_BINARY_DIR}/ubershader.cpp
-    COMMAND ${RHEMU_UAM} -s comp -o ${RHEMU_DKSH} ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp
-    COMMAND ${CMAKE_COMMAND} -DENTRA=${RHEMU_DKSH} -DSAI=${CMAKE_BINARY_DIR}/ubershader.cpp -DNOME=kUbershader
-            -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
-    DEPENDS ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
-    VERBATIM)
-  target_sources(rhemu-core PRIVATE ${CMAKE_BINARY_DIR}/ubershader.cpp)
+  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp")
+    separate_arguments(par UNIX_COMMAND "${par}")
+    list(GET par 0 caminho)
+    list(GET par 1 simbolo)
+    get_filename_component(nome ${caminho} NAME)
+    set(fonte ${CMAKE_SOURCE_DIR}/src/core/${caminho}.comp)
+    set(pronto ${CMAKE_BINARY_DIR}/${nome}_comp)
+    add_custom_command(
+      OUTPUT ${pronto}.cpp
+      COMMAND ${RHEMU_UAM} -s comp -o ${pronto}.dksh ${fonte}
+      COMMAND ${CMAKE_COMMAND} -DENTRA=${pronto}.dksh -DSAI=${pronto}.cpp -DNOME=${simbolo}
+              -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+      DEPENDS ${fonte} ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+      VERBATIM)
+    target_sources(rhemu-core PRIVATE ${pronto}.cpp)
+  endforeach()
   target_link_libraries(rhemu-core PUBLIC ${RHEMU_LIB_deko3d})
 endif()
 
@@ -434,6 +445,11 @@ if(RHEMU_ALVO STREQUAL "pc")
   foreach(parte cpu dma kernel memory gs vu)
     add_test(NAME ps2-${parte} COMMAND teste_ps2 ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests ${parte}/ --lista ${CMAKE_SOURCE_DIR}/tests/ps2_conhecidos.txt)
   endforeach()
+  # O console inteiro pelo núcleo do app, com um disco nosso: vídeo, som, controle e leitura do disco.
+  add_executable(teste_ps2_disco tests/teste_ps2_disco.cpp)
+  target_link_libraries(teste_ps2_disco rhemu-core)
+  add_test(NAME ps2-disco COMMAND teste_ps2_disco ${CMAKE_BINARY_DIR}/tmp-ps2 ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
+  set_tests_properties(ps2-disco PROPERTIES TIMEOUT 900)
   add_executable(teste_iop tests/teste_iop.cpp)
   target_link_libraries(teste_iop rhemu-core)
   add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)
@@ -479,6 +495,15 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_g3d rhemu-core ${RHEMU_LIB_EGL_PC})
     add_test(NAME g3d COMMAND teste_g3d ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp)
     set_tests_properties(g3d PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # S6: o mesmo para o GS do PS2.
+    add_executable(teste_gs tests/teste_gs.cpp)
+    target_include_directories(teste_gs PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_gs rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME gs-placa COMMAND teste_gs ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
+    set_tests_properties(gs-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    target_compile_definitions(teste_ps2_disco PRIVATE RHEMU_TEM_EGL)
+    target_include_directories(teste_ps2_disco PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_ps2_disco ${RHEMU_LIB_EGL_PC})
     # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
     target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})

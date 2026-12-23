@@ -475,11 +475,24 @@ void Gs::copiar() {
     const uint32_t sp = campo(b, 0, 14), sw = campo(b, 16, 6), sf = campo(b, 24, 6), dp = campo(b, 32, 14), dw = campo(b, 48, 6), df = campo(b, 56, 6);
     const uint32_t sx = campo(pos, 0, 11), sy = campo(pos, 16, 11), dx = campo(pos, 32, 11), dy = campo(pos, 48, 11), dir = campo(pos, 59, 2), L = campo(tam, 0, 12), A = campo(tam, 32, 12);
     if (!L || !A) return;
-    uint32_t ini, n;
+    uint32_t ini, n, ini2, n2;
     faixa(sf, sp, sw, sy, std::min(sy + A, 2047u), sx + L, ini, n);
+    faixa(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L, ini2, n2);
+    if (des_->pela_placa() && sf == df && bits_gs(sf) >= 16 && !dir && sw && dw && sx + L <= 1024 && sy + A <= 1024 && dx + L <= 2048 && dy + A <= 2048 && (ini + n <= ini2 || ini2 + n2 <= ini)) {
+        // Um retângulo com a própria memória de textura, texel por texel: a placa faz na ordem, sem ninguém esperar.
+        EstadoGs e{};
+        e.fbp = dp, e.fbw = dw, e.fpsm = sf, e.zpsm = PSMZ32, e.zmsk = 1, e.prim = 16 | 256, e.test_lo = 3u << 16, e.colclamp = 1;
+        e.tex0_lo = sp | sw << 14 | sf << 20 | 10u << 26 | 10u << 30, e.tex0_hi = 10u >> 2 | 1u << 2 | 1u << 3, e.texa_hi = 0x80;
+        e.sx1 = e.sy1 = 2047;
+        VerticeGs v[2] = {};
+        v[0].x = (int32_t)dx * 16, v[0].y = (int32_t)dy * 16, v[1].x = (int32_t)(dx + L) * 16, v[1].y = (int32_t)(dy + A) * 16;
+        v[0].uv = (sx * 16 + 8) | (sy * 16 + 8) << 16, v[1].uv = ((sx + L) * 16 + 8) | ((sy + A) * 16 + 8) << 16;
+        v[0].q = v[1].q = 1;
+        des_->primitiva(e, v, 6);
+        return;
+    }
     des_->para_cpu(false, ini, n);
-    faixa(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L, ini, n);
-    uint8_t* m = des_->para_cpu(true, ini, n);
+    uint8_t* m = des_->para_cpu(true, ini2, n2);
     for (uint32_t j = 0; j < A; j++)
         for (uint32_t i = 0; i < L; i++) {
             const uint32_t x = dir & 2 ? L - 1 - i : i, y = dir & 1 ? A - 1 - j : j;
@@ -562,7 +575,14 @@ void Gs::tela(TelaGs& t) {
     t.largura = (uint32_t)std::min(x1 - x0, 1920), t.altura = (uint32_t)std::min(y1 - y0, 1080);
     const uint32_t fundo = (uint32_t)priv_[14] & 0xFFFFFF;
     t.pixels.assign((size_t)t.largura * t.altura, fundo);
-    const uint8_t* m = des_->para_cpu(false, 0, kVram);
+    // Só o pedaço que aparece: o resto fica na placa.
+    const uint8_t* m = nullptr;
+    for (const Circ& q : c) {
+        if (!q.on) continue;
+        uint32_t ini, n;
+        faixa(q.psm, q.bp, q.bw, q.dby & 2047, std::min(q.dby + (uint32_t)q.a, 2047u), q.dbx + (uint32_t)q.l, ini, n);
+        m = des_->para_cpu(false, ini, n);
+    }
     const uint32_t alp = pmode >> 8 & 255;
     const bool usa_alp = pmode >> 5 & 1, sem2 = pmode >> 7 & 1;
     for (int k = 1; k >= 0; k--) {

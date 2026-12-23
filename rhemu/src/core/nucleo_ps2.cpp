@@ -1,0 +1,256 @@
+// RH-Emu — núcleo do PS2 (S6, D-101 a D-106): EE, VU0, VU1 e IOP pelo tradutor universal, sistema em HLE (ps2/) e o GS
+// na placa de vídeo. Funciona sem BIOS; a do dono, em bios/, só empresta os módulos "rom0:" que algum jogo pedir.
+//
+// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; vu_thread, prender_vu = 0 | 1;
+// ciclos_ee = 50 a 150; teste = 0 | 1 (o texto do programa no status).
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+
+#include "cpu_traduzida.hpp"
+#include "ps2/perfis.hpp"
+#include "ps2/ps2.hpp"
+#include "rhemu/ajustes.hpp"
+#include "rhemu/util.hpp"
+
+namespace rhemu {
+namespace {
+namespace fs = std::filesystem;
+
+fs::path de(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+std::string para(const fs::path& c) {
+    const auto u = c.u8string();
+    return {u.begin(), u.end()};
+}
+
+class NucleoPs2 final : public NucleoTraduzido {
+public:
+    explicit NucleoPs2(Pastas p) : pastas_(std::move(p)) {}
+    ~NucleoPs2() override { descarregar_jogo(); }
+
+    InfoNucleo info() const override { return {"ps2", "RH-Emu S6 (EE, VUs e IOP traduzidos, HLE)", "iso|elf"}; }
+
+    bool carregar_jogo(const std::string& caminho, std::string& erro) override {
+        descarregar_jogo();
+        caminho_ = caminho;
+        p_ = std::make_unique<ps2::Ps2>();
+        if (!iniciar(erro)) return p_.reset(), false;
+        aberto_ = true;
+        return true;
+    }
+    void descarregar_jogo() override {
+        aberto_ = false;
+        if (p_) p_->fechar();
+        p_.reset();
+        disco_.reset();
+        som_.clear(), texto_.clear();
+    }
+    InfoAV av() const override {
+        InfoAV a;
+        a.fps = p_ ? p_->fps() : 59.94;
+        a.taxa_audio = 48000;
+        a.largura = 640, a.altura = 448;
+        a.largura_max = 1920, a.altura_max = 1080;
+        a.proporcao = 4.f / 3.f;
+        return a;
+    }
+    void ligar_medidor(Medidor* m) override {
+        medidor_ = m;
+        if (!m) return;
+        m->definir_partes({"EE", "VU1+GS", "espera", "video", "audio"});
+        parte_cpu_ = m->indice("EE"), parte_vu_ = m->indice("VU1+GS"), parte_espera_ = m->indice("espera"), parte_video_ = m->indice("video"), parte_audio_ = m->indice("audio");
+    }
+    void definir_entrada(const Entrada& en) override {
+        if (!p_) return;
+        static constexpr std::pair<int, int> kBotoes[] = {
+            {BotaoSelect, 0}, {BotaoL3, 1}, {BotaoR3, 2}, {BotaoStart, 3}, {BotaoCima, 4}, {BotaoDireita, 5}, {BotaoBaixo, 6}, {BotaoEsquerda, 7},
+            {BotaoL2, 8}, {BotaoR2, 9}, {BotaoL, 10}, {BotaoR, 11}, {BotaoX, 12}, {BotaoA, 13}, {BotaoB, 14}, {BotaoY, 15},
+        };
+        for (int k = 0; k < 2; k++) {
+            const EntradaJogador& j = en.jogador[k];
+            const uint32_t b = sem_opostas(j.botoes);
+            uint32_t v = 0xFFFF;
+            for (const auto& [de_, para_] : kBotoes)
+                if (b >> de_ & 1) v &= ~(1u << para_);
+            p_->botoes[k] = v;
+            const auto e = [](int x) { return (uint8_t)std::clamp((x >> 8) + 128, 0, 255); };
+            p_->eixos[k][0] = e(j.analogico[1][0]), p_->eixos[k][1] = e(j.analogico[1][1]);   // o direito vem primeiro
+            p_->eixos[k][2] = e(j.analogico[0][0]), p_->eixos[k][3] = e(j.analogico[0][1]);
+            if (k && b) p_->controle2 = true;   // o segundo controle aparece quando alguém mexe nele
+        }
+    }
+    void rodar_quadro(Saida& s) override {
+        if (!aberto_) return;
+        const ps2::Ps2::Tempos t0 = p_->tempos();
+        {
+            Medidor::Trecho t(medidor_, parte_cpu_);
+            if (!p_->acabou()) p_->quadro();
+        }
+        const ps2::Ps2::Tempos t1 = p_->tempos();
+        if (medidor_) {
+            // Sem a thread, a VU1 e o GS correm dentro do EE: saem da conta dele.
+            const double vu = t1.vu_ms - t0.vu_ms, esp = t1.espera_ms - t0.espera_ms;
+            medidor_->somar(parte_vu_, vu), medidor_->somar(parte_espera_, esp);
+            medidor_->somar(parte_cpu_, -(p_->com_thread() ? esp : vu));
+        }
+        p_->tela(tela_);
+        entregar(s, tela_.pixels.data(), tela_.largura, tela_.altura, (size_t)tela_.largura * 4);
+        som_.swap(p_->spu.som());
+        p_->spu.som().clear();
+        entregar_som(s);
+    }
+    void reiniciar() override {
+        std::string e;
+        if (aberto_ && !iniciar(e)) erro_ = e;
+    }
+    // O estado do kernel em HLE (threads, semáforos, arquivos abertos) ainda não vai para arquivo (P-20).
+    bool salvar_estado(std::vector<uint8_t>&) override { return false; }
+    bool carregar_estado(std::span<const uint8_t>) override { return false; }
+
+    void definir_opcao(const std::string& k, const std::string& v) override {
+        bool refazer = false;
+        if (op_.definir(k, v, refazer)) {
+            if (p_ && refazer) p_->configurar(op_);
+        } else if (k == "video3d") {
+            video3d_ = v;
+            if (p_) escolher_video();
+        } else if (k == "teste") {
+            teste_ = v == "1" || v == "sim";
+        } else if (k == "ciclos_ee" || k == "vu_thread" || k == "prender_vu") {
+            linha_[k] = v;
+            if (p_) aplicar();
+        }
+    }
+    std::map<std::string, uint32_t> clocks() const override {
+        if (!p_) return {};
+        return {{"cpu", perfil_.clock_cpu}, {"gpu", perfil_.clock_gpu}, {"mem", perfil_.clock_mem}};
+    }
+    std::string status() const override {
+        if (!p_) return {};
+        if (teste_) return texto_;
+        std::string s;
+        const std::pair<const char*, const CpuTraduzida*> cpus[] = {{"EE", &p_->ee}, {"VU0", &p_->vu0}, {"VU1", &p_->vu1}, {"IOP", &p_->iop.cpu()}};
+        for (const auto& [n, c] : cpus) s += std::string(n) + ": " + c->status();
+        s += std::string("GS: ") + p_->gs.desenhista().nome() + (p_->com_thread() ? ", VU1 e GS na thread deles\n" : "\n");
+        if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(perfil_.ciclos_ee) + "%)\n";
+        if (!p_->diario().empty()) s += "O que o jogo pediu e falta:\n" + p_->diario();
+        if (!p_->iop.diario().empty()) s += "No IOP:\n" + p_->iop.diario();
+        return s;
+    }
+    std::string parada() const override {
+        if (!p_) return {};
+        if (p_->diferenca()) return p_->relatorio();
+        if (!erro_.empty()) return erro_;
+        return p_->acabou() && !teste_ ? "o jogo pediu para sair" : std::string();
+    }
+
+private:
+    bool iniciar(std::string& erro) {
+        ps2::Ps2& p = *p_;
+        erro_.clear(), texto_.clear();
+        std::vector<uint8_t> elf;
+        std::string nome;
+        const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
+        serial_.clear();
+        p.fechar();
+        p.arq.disco = nullptr;
+        if (ext == ".ELF") {
+            if (!ler_arquivo(caminho_, elf, erro)) return false;
+            p.arq.pasta_host = para(de(caminho_).parent_path());
+            nome = "host0:" + para(de(caminho_).filename());
+        } else {
+            disco_ = std::make_unique<leitor::Disco>();
+            if (!disco_->abrir(caminho_, erro) || !disco_->iso(erro)) return false;
+            leitor::Disco::Arquivo a;
+            std::vector<uint8_t> cnf;
+            if (!disco_->achar("SYSTEM.CNF", a) || !disco_->ler_arquivo(a, cnf, 4096)) return erro = "o disco não tem SYSTEM.CNF: não é um jogo de PS2", false;
+            nome = programa(std::string(cnf.begin(), cnf.end()));
+            if (nome.empty()) return erro = "o SYSTEM.CNF do disco não diz o programa (BOOT2): não é um jogo de PS2", false;
+            if (!disco_->achar(nome.substr(nome.find(':') + 1), a) || !disco_->ler_arquivo(a, elf)) return erro = "o programa do jogo (" + nome + ") não está no disco", false;
+            serial_ = serial(a.caminho);
+            p.arq.disco = disco_.get();
+        }
+        std::error_code ec;
+        p.arq.pasta_mc = pastas_.saves + "/ps2/cartao";
+        fs::create_directories(de(p.arq.pasta_mc), ec);
+        abrir_bios(p.arq.bios);
+        std::string pasta = serial_.empty() ? para(de(caminho_).stem()) : serial_;
+        for (char& ch : pasta)
+            if (!std::isalnum((unsigned char)ch) && ch != '-') ch = '_';
+        arq_perfil_ = para(de(pastas_.dados).parent_path()) + "/config/ps2/" + pasta + ".conf";
+        aplicar();
+        p.abrir_caches(op_, "ps2-" + pasta);
+        p.configurar(op_);
+        p.reiniciar();
+        p.texto = [this](const std::string& s) {
+            texto_ += s;
+            if (texto_.size() > 1u << 16) texto_.erase(0, texto_.size() - (1u << 15));
+        };
+        escolher_video();
+        return p.carregar_elf(elf, nome, {}, erro);
+    }
+    void aplicar() {
+        perfil_ = ps2::perfil_de_fabrica(serial_);
+        MapaAjustes m;
+        std::string e;
+        if (std::error_code ec; !arq_perfil_.empty() && fs::is_regular_file(de(arq_perfil_), ec)) {
+            if (ler_ajustes_arquivo(arq_perfil_, m, e)) ps2::aplicar_perfil(perfil_, m);
+        }
+        const std::string de_onde = perfil_.de;
+        ps2::aplicar_perfil(perfil_, linha_);
+        perfil_.de = de_onde;
+        p_->ajuste.ciclos_ee = perfil_.ciclos_ee, p_->ajuste.prender_vu = perfil_.prender_vu, p_->ajuste.vu_thread = perfil_.vu_thread;
+    }
+    void escolher_video() {
+        std::unique_ptr<ps2::Desenhista> d;
+        if (video3d_ != "processador") d = ps2::desenhista_gpu();
+        p_->trocar_desenhista(d ? std::move(d) : ps2::desenhista_software());
+    }
+    // BIOS do dono: qualquer arquivo de 4 MB com a tabela de módulos ("RESET"). Só leitura e só na memória.
+    void abrir_bios(std::vector<uint8_t>& b) {
+        b.clear();
+        std::error_code ec;
+        for (fs::directory_iterator i(de(pastas_.bios), ec), f; !ec && i != f; i.increment(ec)) {
+            if (!i->is_regular_file(ec) || i->file_size(ec) != 4u << 20) continue;
+            std::string e;
+            if (!ler_arquivo(para(i->path()), b, e)) continue;
+            static const char r[] = "RESET";
+            if (std::search(b.begin(), b.end(), r, r + 6) != b.end()) return;
+            b.clear();
+        }
+    }
+    static std::string programa(const std::string& cnf) {
+        size_t i = 0;
+        while (i < cnf.size()) {
+            const size_t f = std::min(cnf.find('\n', i), cnf.size());
+            const std::string l = cnf.substr(i, f - i);
+            i = f + 1;
+            const size_t ig = l.find('=');
+            if (ig == std::string::npos || leitor::maiusculas(leitor::aparar(l.substr(0, ig))) != "BOOT2") continue;
+            std::string v = leitor::aparar(l.substr(ig + 1));
+            return v.substr(0, v.find(' '));
+        }
+        return {};
+    }
+    static std::string serial(std::string b) {   // "SLUS_203.12" -> "SLUS-20312"
+        b = b.substr(b.find_last_of("/\\") + 1);
+        std::string r;
+        for (const char c : b) if (c == '_') r += '-'; else if (std::isalnum((unsigned char)c) || c == '-') r += c;
+        return leitor::maiusculas(r);
+    }
+
+    Pastas pastas_;
+    std::string caminho_, serial_, video3d_ = "auto", texto_, erro_, arq_perfil_;
+    std::unique_ptr<leitor::Disco> disco_;
+    std::unique_ptr<ps2::Ps2> p_;
+    ps2::Perfil perfil_;
+    MapaAjustes linha_;
+    ps2::TelaGs tela_;
+    bool aberto_ = false, teste_ = false;
+    int parte_vu_ = -1, parte_espera_ = -1;
+};
+}  // namespace
+
+std::unique_ptr<Core> criar_nucleo_ps2(const Pastas& p) { return std::make_unique<NucleoPs2>(p); }
+}  // namespace rhemu

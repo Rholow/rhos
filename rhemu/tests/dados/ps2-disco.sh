@@ -1,0 +1,36 @@
+#!/bin/sh
+# Monta ps2-disco.hpp a partir de ps2-disco.c (EE) e ps2-som.c (IOP). Só para quem mudar um deles: o .hpp vai no git.
+# Precisa do pacote gcc-mipsel-linux-gnu.
+set -e
+cd "$(dirname "$0")"
+t=$(mktemp -d)
+C="mipsel-linux-gnu-gcc -mno-abicalls -fno-pic -G0 -ffreestanding -nostdlib -mno-shared -fno-builtin -fno-toplevel-reorder -Wall -Wl,--build-id=none -Wl,-z,max-page-size=4096"
+$C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/ee.elf ps2-disco.c
+$C -Os -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -o $t/iop.elf ps2-som.c
+python3 - "$t" <<'P'
+import struct, sys
+t = sys.argv[1]
+def elf(nome, irx):
+    d = open(nome, 'rb').read()
+    ph, n = struct.unpack_from('<I', d, 28)[0], struct.unpack_from('<H', d, 44)[0]
+    segs = [struct.unpack_from('<8I', d, ph + 32 * k) for k in range(n)]
+    segs = [s for s in segs if s[0] == 1 and s[5] and (s[6] & 1 or s[6] & 2)]   # programa e dados; nada de notas
+    r, corpo, o = [], b'', 52 + 32 * len(segs)
+    for s in segs:
+        r.append(struct.pack('<8I', 1, o + len(corpo), s[2], s[3], s[4], s[5], 7, 16))
+        corpo += d[s[1]:s[1] + s[4]]
+    ent = struct.unpack_from('<I', d, 24)[0]
+    cab = b'\x7fELF\x01\x01\x01' + bytes(9) + struct.pack('<HHIIIIIHHHHHH', 0xFF80 if irx else 2, 8, 1, ent, 52, 0, 0x20924001, 52, 32, len(segs), 40, 0, 0)
+    s = cab + b''.join(r) + corpo
+    return s + bytes(-len(s) % 4)
+with open('ps2-disco.hpp', 'w') as f:
+    f.write('// Montado por ps2-disco.sh de ps2-disco.c (EE) e ps2-som.c (IOP): não edite à mão.\n#pragma once\n#include <cstdint>\n')
+    for nome, arq, irx in (('kPs2Disco', 'ee', False), ('kPs2Som', 'iop', True)):
+        d = elf(f'{t}/{arq}.elf', irx)
+        w = struct.unpack(f'<{len(d) // 4}I', d)
+        f.write(f'\ninline constexpr uint32_t {nome}[{len(w)}] = {{\n')
+        for k in range(0, len(w), 12): f.write('    ' + ', '.join(f'0x{x:X}' for x in w[k:k + 12]) + ',\n')
+        f.write('};\n')
+P
+cp $t/ee.elf $t/iop.elf "${1:-$t}" 2>/dev/null || true
+rm -rf "$t"

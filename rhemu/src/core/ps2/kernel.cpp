@@ -391,8 +391,8 @@ void Ps2::syscall() {
         case 90: for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k); mudou(A(0), A(2)); break;
         case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() ? 0 : j->second); break; }
         case 96: case 97: case 98: case 99: case 100: case 101: case 102: case 103: case 104: case 105: ret(0); break;   // cache
-        case 112: ret(gs.ler_priv(0x1010)); break;
-        case 113: ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;
+        case 112: juntar(), ret(gs.ler_priv(0x1010)); break;
+        case 113: juntar(), ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;
         case 114: ret(0); break;
         case 115: vsync_flag_[0] = A(0), vsync_flag_[1] = A(1); break;
         case 116:

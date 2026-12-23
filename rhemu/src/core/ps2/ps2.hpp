@@ -3,9 +3,16 @@
 //
 // Tempo: tudo é contado em ciclos do EE (294,912 MHz). O EE anda até o próximo evento e o IOP alcança. Um DMA é feito de
 // uma vez no fim do bloco que o ligou e fica "ocupado" pelo tempo que levaria.
+//
+// Thread da VU1 e do GS (D-105): o DMA copia os dados do VIF1 e do GIF para uma fila e o EE segue; a thread desempacota,
+// roda a VU1 e desenha. O EE só espera por ela no fim do DMA (que tem hora marcada) ou quando olha para algo que ela
+// mexe, então o resultado não depende de qual das duas correu mais.
 #pragma once
 #include <array>
+#include <condition_variable>
 #include <deque>
+#include <mutex>
+#include <thread>
 
 #include "../leitor/disco.hpp"
 #include "../mips/ee.hpp"
@@ -66,10 +73,20 @@ public:
     std::string relatorio() const;
     double fps() const { return gs.modo() == 3 ? 50.0 : 59.94; }
     const std::string& diario() const { return diario_; }
-    void falta(const std::string& s) { if (diario_.size() < 8000 && diario_.find(s) == std::string::npos) diario_ += s + "\n"; }
+    void falta(const std::string& s) {
+        std::string& d = std::this_thread::get_id() == id_fio_ ? diario_vu_ : diario_;
+        if (d.size() < 8000 && d.find(s) == std::string::npos) d += s + "\n";
+    }
     // Perfil por jogo (perfis.hpp).
-    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true; bool espera_vu1 = true; } ajuste;
+    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false; } ajuste;
     uint8_t* ram() { return ram_; }
+    void abrir_caches(const OpcoesCpu& op, const std::string& pasta);   // antes de configurar()
+    void fechar();                                                      // guarda os caches e para a thread
+    void trocar_desenhista(std::unique_ptr<Desenhista> d);
+    void tela(TelaGs& t);
+    bool com_thread() const { return fio_.joinable(); }
+    struct Tempos { double vu_ms = 0, espera_ms = 0; };
+    Tempos tempos() const { return tempos_; }
 
 private:
     static Ps2* eu(void* p) { return static_cast<Ps2*>(p); }
@@ -80,6 +97,7 @@ private:
     void mudou(uint32_t a, uint32_t n);
     std::string str(uint32_t a) { std::string s; while (*p(a) && s.size() < 1024) s += (char)*p(a++); return s; }
     uint32_t ler_reg(uint32_t e, uint32_t l);
+    uint32_t valor_reg(uint32_t e, uint32_t l);
     void esc_reg(uint32_t e, uint32_t v, uint32_t l);
     uint32_t* R() { return ee.ctx.regs; }
     void parar() { if (ee.exec) ee.exec->sair(); }
@@ -117,7 +135,7 @@ private:
     void servidores_disco();
 
     // ---- DMA, VIF e relógios (dma.cpp)
-    struct Canal { uint32_t chcr = 0, madr = 0, qwc = 0, tadr = 0, asr[2] = {}, sadr = 0; uint64_t fim = 0; bool ativo = false, pendente = false, tag_fim = false; uint32_t gasto = 0; };
+    struct Canal { uint32_t chcr = 0, madr = 0, qwc = 0, tadr = 0, asr[2] = {}, sadr = 0; uint64_t fim = 0; bool ativo = false, pendente = false, tag_fim = false, pela_fila = false; uint32_t gasto = 0; uint64_t desde = 0; };
     struct Vif {
         int n = 0;
         uint32_t stat = 0, err = 0, mark = 0, cycle = 0x0404, mode = 0, num = 0, mask = 0, code = 0, itops = 0, base = 0, ofst = 0, tops = 0, itop = 0, top = 0;
@@ -166,14 +184,40 @@ private:
     ee::Ganchos ganchos_;
     vu::Tradutor trad_vu_[2] = {vu::Tradutor(0xFF0, 0xFF8, "VU0"), vu::Tradutor()};
     vu::Interpretador ref_vu_[2] = {vu::Interpretador(0xFF0, 0xFF8), vu::Interpretador()};
-    vu::GanchosVu ganchos_vu_;
-    int vu_agora_ = 0;
-    bool vu_fim_ = false, micro_mudou_[2] = {true, true};
+    vu::GanchosVu ganchos_vu_[2];
+    bool vu_fim_[2] = {}, micro_mudou_[2] = {true, true};
     uint32_t leitores_[2] = {};
-    uint64_t gasto_vu_ = 0;
+    uint64_t gasto_vu_ = 0;             // da VU1, desde a última vez que o canal 1 acertou as contas
+
+    // ---- a thread da VU1 e do GS (fio.cpp)
+    struct Pedido { int via; std::vector<uint32_t> d; };   // 1 = VIF1, 3 = GIF pelo caminho 3
+    void ligar_fio();
+    void parar_fio();
+    void trabalhar();
+    void juntar();                      // espera a fila esvaziar e recolhe o que ela anotou
+    bool mandar(int via, const uint32_t* w, uint32_t palavras);   // falso = tem de ser feito aqui, na hora
+    bool simples(const uint32_t* w, uint32_t palavras);
+    std::thread fio_;
+    std::mutex mu_;
+    std::condition_variable tem_, vazia_;
+    std::deque<Pedido> fila_;
+    std::vector<std::vector<uint32_t>> livres_;
+    size_t na_fila_ = 0;                // palavras
+    bool fazendo_ = false, sair_ = false, usou_fio_ = false;
+    std::thread::id id_fio_;
+    bool gs_irq_ = false;
+    std::string diario_vu_;
+    bool olho_certo_ = false;
+    struct Olheiro { uint32_t faltam = 0, cycle = 0; } olho_;   // onde o VIF1 vai estar quando a fila acabar
+    uint32_t est_dma_ = 0, est_vu_ = 0;                         // a conta do último DMA do canal 1: transferência e VU1
+    Tempos tempos_;
 
     uint64_t t_ = 0, proximo_vbl_ = 0, fim_vbl_ = 0;
     uint32_t base_ = 0, campo_ = 0;
+    // Espera vazia: o mesmo registrador lido várias vezes seguidas, com o mesmo valor e quase nada no meio.
+    uint32_t esp_end_ = 0, esp_valor_ = 0, esp_vezes_ = 0;
+    uint64_t esp_t_ = 0;
+    bool ocioso_ = false;
     bool quadro_novo_ = false, acabou_ = false;
     bool sys_ = false, sys_ret_ = false;
     uint32_t sys_cod_ = 0;

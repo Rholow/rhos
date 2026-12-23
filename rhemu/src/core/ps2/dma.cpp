@@ -31,7 +31,11 @@ void Ps2::esc_canal(int k, uint32_t r, uint32_t v) {
             c.chcr = v;
             if (!(v & 0x100)) { c.ativo = c.pendente = false; return; }
             if (k == 5) return;   // SIF0: quem manda é o IOP
-            c.ativo = c.pendente = true, c.tag_fim = false, c.gasto = 0;
+            c.ativo = c.pendente = true, c.tag_fim = c.pela_fila = false, c.gasto = 0;
+            if (k == 1) {
+                if (usou_fio_ && olho_certo_) juntar();   // o jogo parou o canal e o ligou de novo
+                gasto_vu_ = 0;
+            }
             // Encadeado com QWC cheio: a etiqueta de antes já está no CHCR e diz se esta é a última.
             if ((v >> 2 & 3) == 1 && c.qwc) {
                 const uint32_t id = v >> 28 & 7;
@@ -52,6 +56,7 @@ void Ps2::ligar_dma() {
     if (!fifo_ee_.empty()) {
         std::vector<std::pair<int, std::array<uint32_t, 4>>> f;
         f.swap(fifo_ee_);
+        juntar();
         for (const auto& [q, d] : f) {
             if (q == 2) gs.gif(3, reinterpret_cast<const uint8_t*>(d.data()), 1);
             else vif(q, d.data(), 4);
@@ -78,7 +83,9 @@ uint32_t Ps2::mover(int k, uint32_t& madr, uint32_t qwc) {
         switch (k) {
             case 0: case 1: {
                 Vif& v = vif_[k];
+                if (k == 1 && (can_[1].chcr & 1) && mandar(1, reinterpret_cast<const uint32_t*>(m), n * 4)) break;
                 if (k == 1 && !(can_[1].chcr & 1)) {   // do GS para a memória
+                    juntar();
                     gs.descarregar(m, n);
                     mudou(a, n * 16);
                     break;
@@ -94,6 +101,8 @@ uint32_t Ps2::mover(int k, uint32_t& madr, uint32_t qwc) {
                 break;
             }
             case 2: {
+                if (!m3p_ && !(gif_mode_ & 1) && mandar(3, reinterpret_cast<const uint32_t*>(m), n * 4)) break;
+                juntar();
                 if ((m3p_ || (gif_mode_ & 1)) && !gs.no_meio(3)) return feitos;
                 n = (m3p_ || (gif_mode_ & 1)) ? gs.gif(3, m, n, true) : gs.gif(3, m, n);
                 break;
@@ -145,7 +154,7 @@ bool Ps2::buscar_tag(int k) {
     c.chcr = (c.chcr & 0xFFFF) | (t[0] & 0xFFFF0000u), c.qwc = t[0] & 0xFFFF;
     const uint32_t end = t[1] & 0xFFFFFFF0u;
     if ((c.chcr & 0x40) && k <= 2) {   // as duas palavras de cima da etiqueta também vão
-        if (k < 2) vif(k, t + 2, 2);
+        if (k == 0 || (k == 1 && !mandar(1, t + 2, 2))) vif(k, t + 2, 2);
     }
     switch (id) {
         case 0: c.madr = end, c.tadr = prox, c.tag_fim = true; break;                     // REFE
@@ -177,7 +186,11 @@ void Ps2::rodar_canal(int k) {
     const uint32_t modo = c.chcr >> 2 & 3;
     const auto acaba = [&] {
         c.pendente = false;
-        c.fim = agora() + c.gasto;
+        c.desde = agora();
+        if (k == 1 && !c.pela_fila) c.gasto += (uint32_t)gasto_vu_, gasto_vu_ = 0;
+        c.fim = c.desde + c.gasto;
+        // Pela fila ainda não se sabe quanto a VU1 vai levar: a hora do fim parte da conta do DMA anterior.
+        if (c.pela_fila && est_dma_) c.fim += (uint64_t)c.gasto * est_vu_ / est_dma_;
     };
     c.pendente = false;   // um MSKPATH3 pode chamar este mesmo canal de dentro do VIF
     for (int volta = 0; volta < 1 << 20; volta++) {
@@ -421,12 +434,12 @@ void Ps2::rodar_vu(int n, uint32_t pc, bool continua) {
     if (!n && !continua) for (const uint32_t m : {(uint32_t)vu::MAC, (uint32_t)vu::STATUS, (uint32_t)vu::CLIP}) for (uint32_t q = 0; q < 3; q++) u.ctx.regs[m + q] = u.ctx.regs[m + 3];
     u.ctx.pc = ((continua ? u.ctx.regs[vu::TPC] * 8 : pc) & lim) | leitores_[n];
     const uint32_t ini = u.ctx.ciclos;
-    vu_fim_ = false, vu_agora_ = n;
-    for (int k = 0; k < 4096 && !vu_fim_ && !u.exec->diferenca(); k++) u.exec->rodar(u.ctx.ciclos + 1024);
-    if (!vu_fim_) falta("VU" + std::to_string(n) + ": programa sem fim");
+    vu_fim_[n] = false;
+    for (int k = 0; k < 4096 && !vu_fim_[n] && !u.exec->diferenca(); k++) u.exec->rodar(u.ctx.ciclos + 1024);
+    if (!vu_fim_[n]) falta("VU" + std::to_string(n) + ": programa sem fim");
     u.ctx.regs[vu::TPC] = (u.ctx.pc & lim) >> 3;
     const uint32_t g = u.ctx.ciclos - ini;
-    if (n) gasto_vu_ += g, can_[1].gasto += g;
+    if (n) gasto_vu_ += g;
     else {
         std::memcpy(ee.ctx.regs + 256, u.ctx.regs + 256, 4 * (vu::kFim - 256));
         ee.ctx.regs[vu::VPU_STAT] = 0;
@@ -449,7 +462,7 @@ void Ps2::vu0_macro(uint32_t inst, uint32_t valor) {
     const uint32_t f = inst & 63;
     if ((inst >> 25 & 1) && f == 0x38) rodar_vu(0, (inst >> 6 & 0x7FFF) * 8, false);
     else if ((inst >> 25 & 1) && f == 0x39) rodar_vu(0, ee.ctx.regs[vu::CMSAR0] * 8, false);
-    else if ((inst >> 11 & 31) == 31) rodar_vu(1, valor, false);
+    else if ((inst >> 11 & 31) == 31) juntar(), rodar_vu(1, valor, false);
 }
 
 // ---------------------------------------------------------------- relógios do EE

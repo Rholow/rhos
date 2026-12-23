@@ -48,12 +48,16 @@ Ps2::Ps2() {
 
     vu::preparar_mapa(vu0.mapa, micro_[0], dados_[0], 0x1000, this, [](void*, uint32_t, uint32_t, uint32_t) {});
     vu::preparar_mapa(vu1.mapa, micro_[1], dados_[1], 0x4000, this, [](void* o, uint32_t e, uint32_t v, uint32_t) { if (e == vu::kChip) eu(o)->kick(v); });
-    ganchos_vu_.dono = this;
-    ganchos_vu_.fim = [](void* o) { Ps2& p = *eu(o); p.vu_fim_ = true, (p.vu_agora_ ? p.vu1 : p.vu0).exec->sair(); };
-    vu0.ctx.usuario = vu1.ctx.usuario = &ganchos_vu_;
+    ganchos_vu_[0].dono = ganchos_vu_[1].dono = this;
+    ganchos_vu_[0].fim = [](void* o) { eu(o)->vu_fim_[0] = true, eu(o)->vu0.exec->sair(); };
+    ganchos_vu_[1].fim = [](void* o) { eu(o)->vu_fim_[1] = true, eu(o)->vu1.exec->sair(); };
+    vu0.ctx.usuario = &ganchos_vu_[0], vu1.ctx.usuario = &ganchos_vu_[1];
     vif_[1].n = 1;
 
-    gs.interrupcao = [this] { intc(0), parar(); };
+    gs.interrupcao = [this] {
+        if (std::this_thread::get_id() == id_fio_) gs_irq_ = true;   // entregue em juntar()
+        else intc(0), parar();
+    };
     Iop::Elos& e = iop.elo;
     e.ee_ram = ram_;
     e.ee_escrita = [this](uint32_t a, uint32_t n) { mudou(a, n); };
@@ -69,16 +73,27 @@ Ps2::Ps2() {
     spu.ligar(iop);
     servidores();
 }
-Ps2::~Ps2() = default;
+Ps2::~Ps2() { parar_fio(); }
 
 void Ps2::configurar(const OpcoesCpu& op) {
+    parar_fio();
     trad_vu_[0].prender = trad_vu_[1].prender = ajuste.prender_vu;
     ee.criar(op, trad_, ref_, 48u << 20);
     vu0.criar(op, trad_vu_[0], ref_vu_[0], 4u << 20);
     vu1.criar(op, trad_vu_[1], ref_vu_[1], 16u << 20);
     iop.configurar(op);
+    if (ajuste.vu_thread && !op.comparar) ligar_fio();
+}
+void Ps2::abrir_caches(const OpcoesCpu& op, const std::string& pasta) {
+    trad_vu_[0].prender = trad_vu_[1].prender = ajuste.prender_vu;
+    ee.abrir_cache(op, pasta, trad_), vu0.abrir_cache(op, pasta, trad_vu_[0]), vu1.abrir_cache(op, pasta, trad_vu_[1]);
+}
+void Ps2::fechar() {
+    parar_fio();
+    ee.fechar(), vu0.fechar(), vu1.fechar();
 }
 void Ps2::reiniciar() {
+    juntar();
     std::memset(ram_, 0, sizeof ram_), std::memset(spr_, 0, sizeof spr_), std::memset(micro_, 0, sizeof micro_), std::memset(dados_, 0, sizeof dados_);
     ee::reiniciar(ee.ctx, 0x100000);
     vu::reiniciar(vu0.ctx), vu::reiniciar(vu1.ctx);
@@ -97,7 +112,7 @@ void Ps2::reiniciar() {
     gif_ctrl_ = gif_mode_ = m3p_ = 0, fim_heap_ = kRam, vsync_flag_[0] = vsync_flag_[1] = 0;
     osd_[0] = 0x4001 | 1u << 16, osd_[1] = 0;   // inglês, 4:3, sem cronômetro
     t_ = 0, base_ = ee.ctx.ciclos, proximo_vbl_ = kQuadro60, fim_vbl_ = ~0ull, campo_ = 0, iop_volta_ = 0;
-    iop_desde_ = 0, vif_volta_ = 0, gasto_vu_ = 0;
+    iop_desde_ = 0, vif_volta_ = 0, gasto_vu_ = 0, est_dma_ = est_vu_ = 0;
     quadro_novo_ = acabou_ = sys_ = false;
     area_pad_[0] = area_pad_[1] = 0, quadro_pad_ = estado_pad_ = 0, mc_visto_ = false, mod_hle_ = 100;
     cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false;
@@ -138,10 +153,24 @@ void Ps2::mudou(uint32_t a, uint32_t n) {
 
 // ---------------------------------------------------------------- registradores
 uint32_t Ps2::ler_reg(uint32_t e, uint32_t l) {
+    const uint32_t v = valor_reg(e, l);
+    const uint64_t t = agora();
+    if (e == esp_end_ && v == esp_valor_ && t - esp_t_ < 64) {
+        // O resto da fatia seria só isto: pula até o próximo acontecimento (rodar()).
+        if (++esp_vezes_ >= 24) esp_vezes_ = 0, ocioso_ = true, parar();
+    } else {
+        esp_end_ = e, esp_valor_ = v, esp_vezes_ = 0;
+    }
+    esp_t_ = t;
+    return v;
+}
+uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
     const uint32_t s = 8 * (e & 3), bits = l == 8 ? 0xFF : l == 16 ? 0xFFFF : ~0u, a = e & ~3u;
     uint32_t v = 0;
     e &= 0x1FFFFFFF;
+    if ((e >= 0x12000000 && e < 0x12002000) || (e >= 0x10003000 && e < 0x10004000) || (e >= 0x11008000 && e < 0x11010000)) juntar();
     if (e >= 0x12000000 && e < 0x12002000) v = gs.ler_priv(a & 0x1FFF);
+    else if (e >= 0x11008000 && e < 0x11010000) std::memcpy(&v, (e & 0x4000 ? dados_ : micro_)[1] + (a & 0x3FFC), 4);   // só com a thread
     else if (e >= 0x10000000 && e < 0x10002000) {
         const int k = (int)(e >> 11 & 3);
         switch (e >> 4 & 0x7F) {
@@ -209,7 +238,10 @@ uint32_t Ps2::ler_reg(uint32_t e, uint32_t l) {
     return v >> s & bits;
 }
 void Ps2::esc_reg(uint32_t e, uint32_t v, uint32_t l) {
+    esp_vezes_ = 0;
     const uint32_t s = 8 * (e & 3), m = (l == 8 ? 0xFFu : l == 16 ? 0xFFFFu : ~0u) << s, a = e & 0x1FFFFFFC;
+    if ((a >= 0x12000000 && a < 0x12002000) || (a >= 0x10003000 && a < 0x10004000) || (a >= 0x11008000 && a < 0x11010000)) juntar();
+    if (a >= 0x1100C000 && a < 0x11010000) { std::memcpy(dados_[1] + (a & 0x3FFC) + (e & 3), &v, l / 8); return; }   // só com a thread
     if (a >= 0x11000000 && a < 0x11010000) {
         const int n = a >= 0x11008000;
         escrever_micro(n, a + (e & 3), &v, l / 8);
@@ -312,6 +344,7 @@ void Ps2::correr(uint64_t n) {
 }
 void Ps2::vblank(bool inicio) {
     if (inicio) {
+        juntar();
         campo_ ^= 1;
         gs.vsync(campo_);
         intc(2);
@@ -343,7 +376,19 @@ void Ps2::vencer() {
     if (iop_volta_ && iop_volta_ <= t) iop_volta_ = 0, reiniciar_iop(args_iop_);
     vencer_disco();
     for (int k = 0; k < 4; k++) for (int n = 0; n < 64 && proximo_relogio(k) <= t; n++) vencer_relogio(k);
-    for (int k = 0; k < 10; k++) if (can_[k].ativo && !can_[k].pendente && can_[k].fim && can_[k].fim <= t) fim_canal(k);
+    for (int k = 0; k < 10; k++) {
+        Canal& c = can_[k];
+        if (!c.ativo || c.pendente || !c.fim || c.fim > t) continue;
+        if (k == 1 || k == 2) juntar();
+        if (k == 1 && c.pela_fila) {
+            // Agora se sabe quanto a VU1 levou: se foi mais do que a conta, o canal ainda está ocupado.
+            c.pela_fila = false;
+            est_dma_ = c.gasto, est_vu_ = (uint32_t)std::min<uint64_t>(gasto_vu_, 4000000), gasto_vu_ = 0;
+            c.fim = std::max(c.fim, c.desde + est_dma_ + est_vu_);
+            if (c.fim > t) continue;
+        }
+        fim_canal(k);
+    }
     for (size_t k = 0; k < alarmes_.size() && !em_irq_;) {
         if (alarmes_[k].t > t) { k++; continue; }
         const Alarme a = alarmes_[k];
@@ -355,6 +400,7 @@ void Ps2::vencer() {
 void Ps2::rodar(uint64_t ate) {
     if (acabou_) return;
     do {
+        if (vif_volta_) juntar();
         for (int k = 0; k < 2; k++) if (vif_volta_ >> k & 1) vif_volta_ &= ~(1u << k), continuar_vif(k);
         ligar_dma();
         vencer();
@@ -362,7 +408,11 @@ void Ps2::rodar(uint64_t ate) {
         atender_irq();
         escolher();
         const uint64_t t = agora(), prox = std::min(proximo(ate), t + kFatia);
-        if (atual_) correr(prox > t ? prox - t : 1);
+        if (atual_) {
+            ocioso_ = false;
+            correr(prox > t ? prox - t : 1);
+            if (const uint64_t d = agora(); ocioso_ && d < prox) ee.ctx.ciclos += (uint32_t)((prox - d) * ajuste.ciclos_ee / 100);
+        }
         else ee.ctx.ciclos += (uint32_t)std::max<uint64_t>(1, (prox > t ? prox - t : 1) * ajuste.ciclos_ee / 100);
         t_ = agora(), base_ = ee.ctx.ciclos;
         const uint64_t alvo = t_ / 8;

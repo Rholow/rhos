@@ -138,6 +138,7 @@ std::unique_ptr<Core> criar_nucleo_sms(const std::string& id);  // nucleo_sms.cp
 std::unique_ptr<Core> criar_nucleo_gba(const std::string& pasta_bios);  // nucleo_gba.cpp
 std::unique_ptr<Core> criar_nucleo_ps1(const std::string& pasta_bios);  // nucleo_ps1.cpp
 std::unique_ptr<Core> criar_nucleo_psp(const std::string& pasta_dados);  // nucleo_psp.cpp
+std::unique_ptr<Core> criar_nucleo_ps2(const Pastas& pastas);  // nucleo_ps2.cpp
 
 std::unique_ptr<Core> abrir_nucleo(const std::string& nome, const Pastas& pastas, std::string& erro) {
   if (nome == "teste") return std::make_unique<NucleoTeste>();
@@ -148,6 +149,7 @@ std::unique_ptr<Core> abrir_nucleo(const std::string& nome, const Pastas& pastas
   if (nome == "sms" || nome == "gg") return criar_nucleo_sms(nome);
   if (nome == "gba") return criar_nucleo_gba(pastas.bios);
   if (nome == "ps1") return criar_nucleo_ps1(pastas.bios);
+  if (nome == "ps2") return criar_nucleo_ps2(pastas);
   if (nome == "psp") return criar_nucleo_psp(pastas.dados);
   auto n = NucleoLibretro::abrir(nome, pastas, erro);
   return n;
