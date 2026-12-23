@@ -12,7 +12,7 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
 - [x] 4. Unificação: os dois PLANO, o roteiro único `teste-final.md`, o LEIA-ME
 - [x] 5. Release v0.1 refeita no lugar pelo Actions (C10-4): [v0.1](https://github.com/Rholow/rhos/releases/tag/v0.1),
   tag no `9dc3f43`, run 51369046489 (conferência 16/16). `RH-Pack-v0.1.zip` e `RH-Pack-v0.1-microSD.zip` com 91.883.638
-  bytes cada (iguais: `meus-arquivos` só tem o LEIA-ME dela). Pré-release `rhpack-teste` e o artifact antigo apagados
+  bytes cada (iguais: `meus-arquivos` só tem o `.gitkeep`). Pré-release `rhpack-teste` e o artifact antigo apagados
 - [x] 6. Forwarders **não rodados**: o repositório está público. O workflow **forwarders** só deve rodar com o repositório
   privado (o artefato tem `.nsp` feitos com a `prod.keys` do Rholow)
 
