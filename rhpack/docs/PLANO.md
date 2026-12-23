@@ -13,6 +13,9 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 7. LEIA-ME e documentação
 - [x] 8. O resto da auditoria
 
+Fechado em 23/12/2026: conferência 16/16, todos os testes certos e o
+[build do `7139bb8`](https://github.com/Rholow/rhos/actions/runs/51358327569) verde, com a pré-release atualizada.
+
 ## O que o pack tem hoje
 - **Release v0.1** publicada (23/12/2026, commit `f401256`, run 51274753429), sem as correções deste prompt. A
   pré-release `rhpack-teste` tem tudo e se atualiza sozinha a cada build verde do `main`.
