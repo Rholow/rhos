@@ -244,10 +244,11 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 (`gba_bios.bin`) é opcional.
 
 - [ ] As pastas `jogos/`, `saves/` e `estados/` têm uma subpasta para cada console: `nes`, `snes`, `gb`,
-      `gbc`, `gba`, `sms`, `gg`, `md`, `ps1`, `ps2`, `psp`, `saturn` e `dc`.
-- [ ] O cabeçalho da lista diz **`0.1.0 · ...`** com os consoles que já abrem, do NES ao PS1.
+      `gbc`, `gba`, `sms`, `gg`, `md`, `ps1`, `ps2`, `psp`, `saturn`, `dc`, `n64`, `nds` e `3ds`.
+- [ ] O cabeçalho da lista diz **`0.1.0 · ...`** com os consoles que já abrem, do NES ao PS1 e o PSP.
 - [ ] Cada jogo aparece com a sigla do console dele (**GB**, **GBC**, **GBA**, **SMS**, **GG**, **MD**,
-      **PS1**), **sem** "(em breve)". Só PS2, PSP, Saturn e Dreamcast ainda têm "(em breve)", em cor apagada.
+      **PS1**), **sem** "(em breve)". Os que ainda têm "(em breve)", em cor apagada,
+      estão na seção "Consoles 3D (S5)".
 - [ ] No SNES (4b), as linhas **`Status (N s de jogo): ...`** mostram **`Motor: tradutor (ARM64)`** e
       **`blocos: N traduzidos`** subindo: a CPU do SNES agora passa pelo tradutor 65C816 (antes era o
       interpretador do LakeSnes). O FPS médio do `RESUMO portátil` e do `RESUMO TV` continua **≥ 59,5**.
@@ -301,6 +302,50 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 - [ ] Num jogo que liga o analógico sozinho (Ape Escape, Gran Turismo 2), os dois direcionais respondem. (Ainda não há vibração.)
 - [ ] Salvar e carregar estado pelo menu de pausa funciona, inclusive no meio de uma música do CD.
 - [ ] Um jogo em `.chd` ou `.pbp` mostra um erro claro dizendo que o formato ainda não abre. Não é defeito.
+
+### Consoles 3D (S5)
+
+Dos consoles 3D, **só o PSP abre jogos nesta versão**. Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS já têm
+o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
+ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
+
+Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
+
+| Console | Pasta | Arquivo | Abrir | Salvar | FPS no portátil | FPS na TV |
+|---|---|---|---|---|---|---|
+| **PSP** | `jogos/psp` | `.iso`, `.elf` ou `.prx` | [ ] | [ ] | ______ | ______ |
+| Saturn | `jogos/saturn` | `.cue` com os `.bin` ao lado | "(em breve)" | — | — | — |
+| Dreamcast | `jogos/dc` | `.gdi` com as faixas ao lado | "(em breve)" | — | — | — |
+| Nintendo 64 | `jogos/n64` | `.z64`, `.n64` ou `.v64` | "(em breve)" | — | — | — |
+| Nintendo DS | `jogos/nds` | `.nds` | "(em breve)" | — | — | — |
+| Nintendo 3DS | `jogos/3ds` | `.3ds` ou `.cci` | "(em breve)" | — | — | — |
+
+**Antes: o `EBOOT.BIN` do PSP.** Quase todo jogo comercial de PSP vem com o programa criptografado, e o RH-Emu não traz
+chaves. Se o jogo mostrar o erro **`o executável está criptografado (~PSP)`**, ponha o `EBOOT.BIN` já descriptografado (um
+PSP seu com CFW faz isso) ao lado da ISO, com o nome do jogo: para `MeuJogo.iso`, o arquivo é `MeuJogo.EBOOT.BIN`. Jogo
+feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
+
+**PSP**
+
+- [ ] Um jogo em 3D abre, passa da tela de título e chega ao jogo, com a imagem certa. Anote o FPS do `RESUMO` na tabela.
+      A tela do PSP roda a 60; muitos jogos em 3D rodam a 30 ou a 20 no PSP de verdade.
+- [ ] A linha **`Status`** do log diz **`Vídeo 3D: placa de vídeo (deko3d)`**. Se disser `processador`, a placa não passou na
+      conferência da abertura: anote, é importante. Se disser `falhou: seguindo pelo processador`, também.
+- [ ] Se a imagem sair errada ou lenta, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou
+      (imagem e FPS). Depois volte para `video3d=auto`.
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/dados/psp/ms/PSP/SAVEDATA`). O RH-Emu
+      não mostra a tela do PSP para escolher o save: ao carregar pega o mais novo; ao salvar usa o primeiro espaço livre e, se
+      não houver, grava por cima do mais antigo.
+- [ ] Salvar e carregar estado pelo menu de pausa funciona.
+- [ ] O analógico esquerdo é o do PSP. Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L e R, Start e Select.
+- [ ] Se aparecer `Funções do PSP que faltam:` no `Status`, mande o log: é a lista do que falta para aquele jogo.
+- **Não é defeito nesta versão:** sem música e voz nos formatos ATRAC3, ATRAC3+ e MP3 (a maioria das músicas de jogo
+  comercial), sem os vídeos de abertura (a tela fica parada ou preta e o jogo segue) e sem rede.
+
+**Os outros cinco**
+
+- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **N64**, **DS**, **3DS**) e "(em breve)", em cor apagada.
+- [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 

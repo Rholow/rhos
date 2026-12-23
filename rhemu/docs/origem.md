@@ -19,7 +19,7 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
    linha com o original.
 2. **Núcleos:** os 11 núcleos do `rhos-emu` são todos de terceiros (libretro). Pela regra da raiz, eles vêm da
    **página original no GitHub**, não do Drive, e **não entram no repositório**. O `rhemu-core` carrega esses
-   núcleos pelo adaptador libretro (só no PC). O núcleo próprio de PS2 continua na S7 (`decisoes.md`, D-21).
+   núcleos pelo adaptador libretro (só no PC). O núcleo próprio de PS2 fica na S6 (`decisoes.md`, D-21).
 
 ## Tabela
 
@@ -172,6 +172,6 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | #25–#29 FSR, pixel nítido, resolução automática, limite e contador de FPS | S1–S3/P1 | passes de sombreador do app |
 | #31 controles por jogo | S1/P1 | entrada do app |
 | #34, #35 RetroAchievements | S2 | rcheevos (licença a conferir, D-23) |
-| #37 correções do PS2 | S7 | núcleo próprio de PS2 |
+| #37 correções do PS2 | S6 | núcleo próprio de PS2 |
 | #38–#43 nuvem, rede local | S7/P5 | plano |
 | #46, #47 coleta/RESUMO e estresse | — | eram do sistema RhOS |

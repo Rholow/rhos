@@ -97,7 +97,7 @@
 ## P-8. God of War com o medidor no PC — sem dono por enquanto (D-58)
 
 - **Regra nova (17/12):** o dono não roda nada no PC, e a BIOS e a ISO nunca vão para a nuvem. A medida do
-  PS2 fica para o teste final no Switch, quando o PS2 entrar (S7); o `teste-fase1.md` fica só como consulta.
+  PS2 fica para o teste final no Switch, quando o PS2 entrar (S6); o `teste-fase1.md` fica só como consulta.
 
 - `teste-fase1.md` fica só como consulta; o dono não roda isso no PC.
 - Os números do PC **não** se comparam 1:1 com o FPS do RhOS (P-5): outra CPU e o GS em software (D-30, D-31).
@@ -169,3 +169,21 @@ do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.
 O leitor dá erro claro neles. O `.chd` precisa da libchdr (da página original no GitHub, licença
 BSD-3) e o `.cso` de zlib/lz4; entram quando o primeiro console de disco rodar (S4), com o mesmo
 `leitor::Disco`.
+
+## P-17. Jogos comerciais de PSP: `EBOOT.BIN` descriptografado (D-88) — depende do dono, só no teste final
+
+O RH-Emu não traz chaves. Para o jogo comercial abrir, o dono põe `<nome da ISO>.EBOOT.BIN`, já descriptografado, ao lado da
+ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comercial foi testado.
+
+## P-18. PSP: o que falta no núcleo (D-90, D-99) — aberta
+
+- Decodificadores de ATRAC3, ATRAC3+ e MP3 e o vídeo PMF: hoje respondem no tempo certo, sem som nem imagem. É o que mais
+  aparece nos jogos comerciais. Precisa de fonte com licença permissiva (o FFmpeg é LGPL e ainda não foi avaliado).
+- Mipmaps interpolados, eco do SAS, fontes do sistema, rede, tela de escolha de saves, saves criptografados.
+- A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
+  textura no mesmo quadro: hoje a placa para e a imagem volta para a memória do processador.
+
+## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta, sem fase marcada
+
+Os tradutores dos processadores estão prontos e conferidos no CI. Falta trazer os chips das bases escolhidas em `origem.md` e
+ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o PS2 (S6); estes cinco entram quando o dono pedir.

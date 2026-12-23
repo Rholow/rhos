@@ -487,7 +487,7 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
                 if (x.principal) j.entradas.push_back({"início", x.entrada});
             } else if (e.size() >= 4 && std::memcmp(e.data(), "~PSP", 4) == 0) {
                 x.tipo = "PRX criptografado";
-                x.aviso = "criptografado: a entrada só aparece depois de decifrar (S6)";
+                x.aviso = "criptografado: precisa do EBOOT.BIN descriptografado pelo dono";
             } else {
                 x.tipo = "binário";
                 x.aviso = "sem cabeçalho ELF (vazio ou zerado)";

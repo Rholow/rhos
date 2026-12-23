@@ -110,8 +110,8 @@ Programas do RhOS que aparecem na tabela: `rhos-emu` (o emulador, Rust, pasta `e
 
 - **Mods** (13.5): descartados pelo dono.
 - **Sincronia da pasta de jogos do Drive** (13.6, parte 2): deixada de lado pelo dono.
-- GB/GBC, N64, DS e 3DS ficam fora da lista de consoles desta versão (`decisoes.md`, D-12). Os recursos
-  acima continuam valendo para os consoles que entram.
+- Nenhum console ficou de fora: GB e GBC entraram na S4b; N64, DS e 3DS ganharam o tradutor na S5 e esperam os chips
+  (`decisoes.md`, D-97, que muda a D-12).
 
 ## Atalhos e botões (os que os documentos citam)
 

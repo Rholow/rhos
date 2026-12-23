@@ -1,6 +1,6 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **23/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **S4b feita**: GB/GBC, MD/SMS/GG, GBA e PS1 com vídeo, som e controle. **Próximo: S5** (Saturn e Dreamcast). O teste no Switch é um só, no fim (`teste-final.md`).
+> Mantido a cada fase. Última atualização: **23/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **S4b feita**: GB/GBC, MD/SMS/GG, GBA e PS1 com vídeo, som e controle. **S5 feita**: PSP com vídeo, som e controle, tradutores de Saturn, Dreamcast, N64, DS e 3DS, e o 3D na placa de vídeo. **Próximo: S6** (PS2). O teste no Switch é um só, no fim (`teste-final.md`).
 
 ## Visão
 
@@ -122,9 +122,9 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S3c** | **GBA** (tradutor ARM/Thumb, com Dynarmic como referência ou back-end); FSR; voltar no tempo (era a "S3" antes da D-61) | ⏳ |
 | **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
 | **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) **Feito:** GB/GBC (D-81), MD/SMS/GG (D-82), GBA (D-83), PS1 (D-84; GPU por software, o ubershader fica para depois) | ✅ |
-| **S5** | **Saturn** (SH-2 ×2 + 68000 de som) e **Dreamcast** (SH-4 + PowerVR2 em ubershader) | ⏳ |
-| **S6** | **PSP**: tradutor Allegrex (+ VFPU), HLE do sistema do PSP, GE em ubershader | ⏳ |
-| **S7** | **PS2**: tradutor EE (MIPS + MMI/COP1), **VU0/VU1** (ideias do ARMSX2), IOP (R3000 reaproveitado), GS em ubershader; banco de ajustes por jogo; saves na nuvem; entrada no **RH Pack v0.1**, forwarder `.nsp` (só no Drive) e RH Updater | ⏳ |
+| **S5** | **Consoles 3D** (D-85 a D-100): **PSP** (Allegrex com VFPU, sistema em HLE, GE, som; abre jogos, com as faltas da P-18); tradutores **SH-4** (Dreamcast) e **SH-2** duplo (Saturn), **VR4300** (N64), **ARMv5TE** (DS) e **ARMv6K com VFPv2** (3DS), todos na IR comum; camada 3D comum com ubershader compilado pelo UAM; chips dos outros cinco escolhidos (`origem.md`), ainda não trazidos: eles aparecem com "(em breve)" (P-19) | ✅ |
+| **S6** | **PS2**: tradutor EE (MIPS de 64 bits + MMI/COP1, a partir do VR4300 e da ponto flutuante da S5), **VU0/VU1** (ideias do ARMSX2), IOP (R3000A da S4), GS sobre a camada 3D comum e o ubershader da S5, SPU2, disco, BIOS do dono; banco de ajustes por jogo | ⏳ |
+| **S7** | Entrada no **RH Pack v0.1**, forwarder `.nsp`, saves na nuvem, RH Updater e o teste final | ⏳ |
 
 ### Trilha PC
 
@@ -288,3 +288,16 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   - **Próximo passo: S5**, Saturn (dois SH-2, 68000 de som, VDP1/VDP2, SCSP) e Dreamcast (SH-4, PowerVR2, AICA): os
     tradutores SH-2 e SH-4 na IR comum, com testes livres e o modo de comparação, e depois os chips. Pendente da S4b, sem
     travar a S5: `.chd` e `.pbp`, troca de disco, vibração e segundo cartão no PS1; medir o PS1 no Switch no teste final.
+- **23/12/2026** — **Fase S5** concluída, um item por commit:
+  - **PSP** (D-85 a D-90): ponto flutuante e vetores na IR comum, tradutor Allegrex com VFPU, sistema em HLE, GE e som.
+    Programas livres do pspautotests, com a saída de um PSP de verdade, nos testes `psp-*` do CI. Perdeu o "(em breve)".
+  - **SH-4 e SH-2** (D-91, D-92), com os dois SH-2 do Saturn; SingleStepTests `sh4` e programas aleatórios no teste `sh`.
+  - **VR4300, ARMv5TE e ARMv6K** (D-93 a D-95), com gabaritos nossos do qemu nos testes `vr4300` e `arm_novas`.
+  - **Chips avaliados** (D-96) e **biblioteca** (D-97, D-98): Saturn, Dreamcast, N64, DS e 3DS com "(em breve)".
+  - **Ubershader** (D-99): um shader de computação só, compilado pelo UAM no CMake do Switch. No CI roda no OpenGL por
+    software do Mesa contra o desenhista por software (`g3d`) e com os programas de vídeo do PSP (`psp-placa`).
+  - **Ficou de fora:** os chips de vídeo e som de Saturn, Dreamcast, N64, DS e 3DS (P-19); no PSP, ATRAC3/3+, MP3, vídeo PMF
+    e o resto da P-18. Nenhum jogo comercial foi testado (P-17) e a velocidade no Switch não foi medida.
+  - **Próximo passo: S6, o PS2.** Começar pelo tradutor do EE: partir de `src/core/mips/vr4300*` (registradores de 64 bits em
+    pares) e acrescentar os de 128 bits, a MMI e o COP1 (que não tem NaN nem infinito); gabaritos do `qemu` e programas do
+    ps2autotests (`unknownbrackets/ps2autotests`; conferir a licença); depois VU0/VU1, o IOP com o R3000A da S4 e o GS sobre `src/core/g3d`.
