@@ -2,8 +2,9 @@
 # A sessão da nuvem não pode apagar release, tag, artefato nem cache (o proxy recusa); o Actions pode (como no C10-4).
 #   - apaga todas as releases e tags v* menos a "manter", e a pré-release rhpack-teste;
 #   - apaga todos os artefatos;
-#   - apaga os caches, menos as partes compiladas do código atual (tools/chaves-cache.sh) e os arquivos de terceiros
-#     do terceiros.lock atual, para o próximo build não compilar nem baixar tudo de novo.
+#   - apaga os caches, menos as partes compiladas do código atual (tools/chaves-cache.sh), os arquivos de terceiros
+#     do terceiros.lock atual e o mais novo de cada cache de fora do pack (rhemu-testado-*, dkp-*), para o próximo
+#     build não compilar nem baixar tudo de novo.
 # Recusa rodar se a "manter" não existir como release publicada (nunca fica sem versão).
 name: limpeza
 
@@ -65,10 +66,18 @@ jobs:
         env:
           TERCEIROS: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
         run: |
+          declare -A visto
           manter="$(tools/chaves-cache.sh | cut -d= -f2-; echo "$TERCEIROS")"
           echo "Ficam:"; printf '  %s\n' $manter
-          gh api "repos/$GH_REPO/actions/caches?per_page=100" --jq '.actions_caches[] | [.id, .key] | @tsv' |
+          # Os caches de fora do pack (rhemu-testado-*, dkp-*) ficam no mais novo de cada nome (mais novo primeiro).
+          gh api "repos/$GH_REPO/actions/caches?per_page=100&sort=last_accessed_at&direction=desc" \
+            --jq '.actions_caches[] | [.id, .key] | @tsv' |
           while IFS=$'\t' read -r id chave; do
             if printf '%s\n' $manter | grep -qxF "$chave"; then continue; fi
+            case "$chave" in
+              rhpack-*) ;;
+              *) nome="${chave%%-[0-9a-f]*}"; nome="${nome%% *}"
+                 if [ -z "${visto[$nome]:-}" ]; then visto[$nome]=1; echo "fica (o mais novo de $nome): $chave"; continue; fi ;;
+            esac
             gh api -X DELETE "repos/$GH_REPO/actions/caches/$id" > /dev/null && echo "cache apagado: $chave"
           done

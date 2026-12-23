@@ -17,11 +17,16 @@ Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
   forwarders em `rhpack/instalar/`, os 5 temas em `themes/`, o `payload.bin` e o `nyx.bin` com o Desligar deste build e o
   `rhemu.nro` 0.2.0 do RH-Emu verde (SHA-256 `822b4afd…`, o mesmo da release). Na release, só os dois zips e os sete
   arquivos do RH Updater; `releases/latest` é a v0.2. A `rhpack-teste` foi apagada pelo Publicar
-- [ ] 6. Limpeza: apagar a release v0.1 e a tag, artefatos e cache antigos (a `rhpack-teste` o próprio Publicar apaga)
-- [ ] 7. Resumo
+- [x] 6. Limpeza pelo workflow novo `limpeza.yml` com `manter=v0.2` (D2-11;
+  [run 51454853158](https://github.com/Rholow/rhos/actions/runs/51454853158)): release e tag **v0.1** apagadas; só a v0.2
+  e a tag `v0.2` ficam. Artefatos: nenhum. Caches: ficaram só as partes do código atual e os terceiros do `terceiros.lock`;
+  saíram também os `rhemu-testado-*` e o `dkp-portlibs`, então o próximo RH-Emu refaz os testes e baixa as portlibs uma
+  vez. O `limpeza.yml` agora guarda o mais novo de cada um desses
+- [x] 7. Resumo enviado
 
-**Próximo passo:** Actions > build > Run workflow com `versao=v0.2` (ou a tag `v0.2` no main); conferir a release; depois
-o item 6 pelo Actions, como no C10-4.
+**Próximo passo:** o Rholow faz o teste único no console com a v0.2 (`teste-final.md`) e manda a lista, os logs e a tabela
+de FPS. Depois, a **v0.3** com a **S7** do RH-Emu (`rhemu/docs/PLANO.md`, "Versões"). Versões antigas: depois de cada
+release nova, rodar o `limpeza.yml` com a versão nova.
 
 ## Prompt C (23/12/2026): temas e Desligar no RH Boot, para a v0.2
 Decisões em `decisoes-v0.2.md` (D2-1 a D2-5). Nada publicado: a v0.1 fica como está; a v0.2 sai no Prompt Unificação v0.2.
@@ -93,10 +98,13 @@ que sobe a versão para 0.2 e publica.
 - **Tudo no GitHub** (`tudo-no-github.md`), arquivos de terceiros fixados em `rhpack/terceiros.lock`, `meus-arquivos`
   versionada. Nada foi testado num console ainda.
 
-## v0.2 (próxima)
-- Já no main (Prompt C): os 5 temas em `themes/` e o **Desligar** do RH Boot.
-- RH-Emu **S6** (PS2), **S7** (saves na nuvem e o que sobrou do app) e os **chips de vídeo e som** de Dreamcast, Saturn,
-  Nintendo 64, Nintendo DS e Nintendo 3DS (`rhemu/docs/PLANO.md`, "Versões").
+## v0.2 (publicada em 23/12/2026)
+- Os 5 temas em `themes/`, o **Desligar** do RH Boot e o RH-Emu 0.2.0 com o **PS2** (S6). 11 consoles prontos; "(em
+  breve)": Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
+
+## v0.3 (próxima)
+- RH-Emu **S7** (saves na nuvem e o que sobrou do app); os chips de vídeo e som de Dreamcast, Saturn, Nintendo 64,
+  Nintendo DS e Nintendo 3DS quando o dono pedir (`rhemu/docs/PLANO.md`, "Versões").
 
 ## Próximo passo
 1. **Prompt 11: RH-Emu S6 (PS2)**, primeiro passo da v0.2.

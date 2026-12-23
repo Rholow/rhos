@@ -3,7 +3,7 @@
 > Mantido a cada fase. Última atualização: **23/12/2026 (Prompt 11, fase S6)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
-> PSP). **Próximo passo: o Prompt Unificação v0.2** (junta a S6 no pack e publica a v0.2); **depois, a S7, na v0.3**. O teste no
+> PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **Próximo passo: a S7, na v0.3**. O teste no
 > Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
 
 ## Visão
@@ -83,7 +83,7 @@ colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no 
 | Versão | O que tem | Estado |
 |---|---|---|
 | **v0.1** | Fases 0, 1, S1 a S5. Prontos (vídeo, som e controle nos testes da nuvem): NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. Lista no `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`, C10-1 do rhpack) | ✅ fechada em 23/12/2026 |
-| **v0.2** | **S6**: PlayStation 2 pronto nos testes da nuvem, com vídeo na placa, som, controle, cartão e perfis por jogo. Sai pelo Prompt Unificação v0.2 | 🔄 código pronto; falta publicar |
+| **v0.2** | **S6**: PlayStation 2 pronto nos testes da nuvem, com vídeo na placa, som, controle, cartão e perfis por jogo. Sai pelo Prompt Unificação v0.2 | ✅ publicada em 23/12/2026 (release v0.2 do RH Pack, tag no `6643a4c`) |
 | **v0.3** | **S7**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo. Os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) entram quando o dono pedir | ⏳ |
 
 ## Fases
