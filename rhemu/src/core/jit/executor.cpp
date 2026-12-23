@@ -942,11 +942,15 @@ void Executor::rodar_comparando(uint32_t ate) {
     };
 
     Repeticao bus(*this, r, motivo);
-    std::deque<std::string> rastro;
+    // As últimas instruções, só com o que muda; o texto é montado se houver diferença.
+    struct Passo { uint32_t regs[kMaxRegs], pc, ciclos; };
+    constexpr uint64_t kRastro = 24;
+    Passo rastro[kRastro];
     uint64_t instr = 0;
     while (!passou(r.ciclos, depois.ciclos)) {
-        if (rastro.size() >= 24) rastro.pop_front();
-        rastro.push_back(ref_.desmontar(r.pc, bus) + "   " + ref_.registradores(r));
+        Passo& x = rastro[instr % kRastro];
+        std::memcpy(x.regs, r.regs, sizeof x.regs);
+        x.pc = r.pc, x.ciclos = r.ciclos;
         ref_.passo(r, bus);
         instr++;
         if (!motivo.empty()) break;
@@ -977,7 +981,14 @@ void Executor::rodar_comparando(uint32_t ate) {
     est_.janelas++;
     est_.instrucoes_comparadas += instr;
     if (!motivo.empty()) {
-        std::vector<std::string> v(rastro.begin(), rastro.end());
+        std::vector<std::string> v;
+        Contexto c = antes;
+        for (uint64_t k = instr > kRastro ? instr - kRastro : 0; k < instr; k++) {
+            const Passo& x = rastro[k % kRastro];
+            std::memcpy(c.regs, x.regs, sizeof c.regs);
+            c.pc = x.pc, c.ciclos = x.ciclos;
+            v.push_back(ref_.desmontar(c.pc, bus) + "   " + ref_.registradores(c));
+        }
         montar_relatorio(motivo, antes, depois, r, v);
     }
 }

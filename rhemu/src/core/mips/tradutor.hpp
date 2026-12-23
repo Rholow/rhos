@@ -12,7 +12,7 @@ public:
     const char* nome() const override { return "r3000"; }
     bool traduzir(uint32_t pc, const jit::Mapa& mapa, jit::Bloco& b) override;
     void instalar_ajudas(jit::Contexto& ctx) override { mips::instalar_ajudas(ctx); }
-    uint32_t versao() const override { return 1; }
+    uint32_t versao() const override { return 2; }
     // O PC desalinhado (busca com erro de endereço) também é um "bloco": desloc 0.
     uint32_t desloc_pc() const override { return 0; }
 

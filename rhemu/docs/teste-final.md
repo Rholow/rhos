@@ -235,30 +235,26 @@ sempre que um jogo abre. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na 
 
 ### Consoles 2D e PS1 (S4)
 
-Na S4 cada processador ganhou o seu tradutor na IR comum (MIPS R3000A do PS1, ARM7TDMI do GBA, 65C816 do
-SNES, 68000 e Z80 do Mega Drive, Z80 do Master System e Game Gear, SM83 do Game Boy e Color). No Switch, o
-que já dá para jogar é o **SNES pela CPU traduzida**; os outros consoles aparecem na biblioteca e esperam o
-núcleo deles (vídeo e som) na S4b. Ponha, se tiver, um jogo de cada console na pasta dele (não é preciso
-ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba`), `jogos/sms` (`.sms`),
-`jogos/gg` (`.gg`), `jogos/md` (`.md`, `.gen`, `.smd`, `.bin`) e `jogos/ps1` (`.cue`, `.chd`, `.pbp`,
-`.iso`, `.img`, `.exe`). A BIOS do PS1 continua sendo a sua, em `sdmc:/switch/rhemu/bios`.
+Na S4 cada processador ganhou o seu tradutor na IR comum, e na S4b cada console ganhou vídeo, som e controle.
+Já dá para jogar **NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive
+e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é preciso ter todos): `jogos/gb` (`.gb`),
+`jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba`), `jogos/sms` (`.sms`), `jogos/gg` (`.gg`), `jogos/md` (`.md`,
+`.gen`, `.smd`, `.bin`) e `jogos/ps1` (`.cue` com os `.bin` ao lado, `.iso`, `.img`). A BIOS do PS1 é a sua, em
+`sdmc:/switch/rhemu/bios` (arquivo de 512 KB, por exemplo `scph1001.bin`; sem ela o PS1 não abre). A do GBA
+(`gba_bios.bin`) é opcional.
 
 - [ ] As pastas `jogos/`, `saves/` e `estados/` têm uma subpasta para cada console: `nes`, `snes`, `gb`,
       `gbc`, `gba`, `sms`, `gg`, `md`, `ps1`, `ps2`, `psp`, `saturn` e `dc`.
-- [ ] O cabeçalho da lista diz **`0.1.0 · ...`** com os consoles que já abrem (NES, SNES, Game Boy, Game Boy Color...).
+- [ ] O cabeçalho da lista diz **`0.1.0 · ...`** com os consoles que já abrem, do NES ao PS1.
 - [ ] Cada jogo aparece com a sigla do console dele (**GB**, **GBC**, **GBA**, **SMS**, **GG**, **MD**,
-      **PS1**). Os que ainda não abrem vêm com **"(em breve)"**, em cor apagada.
-- [ ] Ao abrir um desses, aparece um erro claro, por exemplo **`Game Boy: a CPU já tem tradutor; falta o
-      núcleo (vídeo e som) na S4b`**, e o app **não fecha**.
+      **PS1**), **sem** "(em breve)". Só PS2, PSP, Saturn e Dreamcast ainda têm "(em breve)", em cor apagada.
 - [ ] No SNES (4b), as linhas **`Status (N s de jogo): ...`** mostram **`Motor: tradutor (ARM64)`** e
       **`blocos: N traduzidos`** subindo: a CPU do SNES agora passa pelo tradutor 65C816 (antes era o
       interpretador do LakeSnes). O FPS médio do `RESUMO portátil` e do `RESUMO TV` continua **≥ 59,5**.
-- [ ] Se puser `comparar=1` no `rhemu.ini` e abrir o SNES por um minuto: **nenhuma** linha
+- [ ] Com um jogo de cada console, a linha **`Status`** também diz **`Motor: tradutor (ARM64)`**.
+- [ ] Se puser `comparar=1` no `rhemu.ini` e abrir um jogo de cada console por um minuto: **nenhuma** linha
       `COMPARAÇÃO: DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR` e nenhum arquivo `comparacao-<jogo>.txt`.
-      Volte para `comparar=0` depois.
-- [ ] Na Biblioteca, marque um jogo de GB, GBA, MD, SMS ou PS1 e use o Pré-converter: a linha
-      **`Jogo: ...`** do log diz o processador certo (**`CPU sm83`**, **`arm7tdmi`**, **`68000`**,
-      **`z80`** ou **`r3000`**) e **`Tradutor: tradutor pronto; núcleo (...) na S4b.`**
+      O jogo fica lento nesse modo. Volte para `comparar=0` depois.
 
 **Game Boy e Game Boy Color (S4b)**
 
@@ -290,6 +286,21 @@ ter todos): `jogos/gb` (`.gb`), `jogos/gbc` (`.gbc`, `.cgb`), `jogos/gba` (`.gba
 - [ ] A música toca sem chiado e sem estalar.
 - [ ] Num jogo com relógio (Pokémon Ruby, Sapphire ou Emerald), a hora do jogo anda e bate com a do Switch.
 - [ ] Os botões são **A = A, B = B, L = L, R = R**, Start e Select. Salvar e carregar estado pelo menu de pausa funciona.
+
+**PlayStation (S4b)**
+
+- [ ] Sem BIOS em `sdmc:/switch/rhemu/bios`, abrir um jogo de PS1 mostra um erro que fala da BIOS, e o app **não fecha**.
+- [ ] Com a BIOS, aparece a abertura do PlayStation com o som dela, e o jogo começa. A linha **`Status`** do log diz
+      **`BIOS: `** com o nome do seu arquivo.
+- [ ] Um jogo 2D e um 3D rodam com imagem e som certos. Anote o FPS do `RESUMO`: americano ou japonês deve ficar em
+      **≥ 59**, europeu em **≥ 49**. É o console mais pesado desta fase e ainda não foi medido no Switch.
+- [ ] Um vídeo do jogo (abertura) toca inteiro, com o som junto da imagem.
+- [ ] Num jogo com faixa de música no CD (`.cue` com vários `.bin` ou várias faixas), a música toca e repete.
+- [ ] Salve no cartão de memória do **slot 1** dentro do jogo, feche, abra de novo: o save continua lá (`saves/ps1`).
+- [ ] Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L/R = L1/R1, ZL/ZR = L2/R2, Start e Select.
+- [ ] Num jogo que liga o analógico sozinho (Ape Escape, Gran Turismo 2), os dois direcionais respondem. (Ainda não há vibração.)
+- [ ] Salvar e carregar estado pelo menu de pausa funciona, inclusive no meio de uma música do CD.
+- [ ] Um jogo em `.chd` ou `.pbp` mostra um erro claro dizendo que o formato ainda não abre. Não é defeito.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 

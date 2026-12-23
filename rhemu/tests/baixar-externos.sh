@@ -180,4 +180,25 @@ baixar $GBAF/save/none.gba gba-tests/none.gba edb34ba6590d070c8a50cf0f3566b1e3cc
 baixar https://github.com/pinobatch/240p-test-mini/releases/download/v0.23/240pee_mb.gba gba/240pee_mb.gba 47844f7140738a06f8f3bc09780da3ab095539a250b870f614feed561d9d6f34
 baixar https://github.com/AntonioND/ucity-advance/releases/download/v1.0.1/ucity-advance-v1.0.1.gba gba/ucity-advance.gba c94413b46c45af5d4ba050f69a53db0df7a4bd5f58b13e347f64f8eed03cff7a
 
+# S4b: PlayStation. ps1-tests (JaCzekanski, MIT: GPU, MDEC, DMA, SPU, com capturas do console), 240p Test Suite
+# (Filip Aláč, GPL-2.0, imagem de CD) e a OpenBIOS (nugget/PCSX-Redux, MIT) compilada pelo Libreboot: é uma BIOS livre,
+# só para os testes; a de verdade é do dono e nunca passa por aqui (D-84).
+mkdir -p externos/ps1/bios
+desempacotar() {  # zip pasta
+    [ "$2" -nt "$1" ] && return 0
+    rm -rf "$2"
+    mkdir -p "$2"
+    unzip -qo "$1" -d "$2"
+    touch "$2"
+}
+baixar https://github.com/JaCzekanski/ps1-tests/releases/download/build-98/tests.zip ps1/tests.zip 43de48261b9fc0e7185ae235138d5ffa1833c4131319cd626ad6fd9814b7b6bc
+baixar https://github.com/filipalac/240pTestSuite-PS1/releases/download/19122020/240pTestSuitePS1-EMU.zip ps1/240p.zip 63f64dcd61bd35d277f9164d17563afc2de8e1adcd316a8e0a45ea753bfbf542
+desempacotar externos/ps1/tests.zip externos/ps1/tests
+desempacotar externos/ps1/240p.zip externos/ps1/240p
+OB=57253fe00a1b2148e61da9955d0f327e21400ae84324e27c09a15c26252710ca
+for m in https://mirrors.mit.edu/libreboot https://www.mirrorservice.org/sites/libreboot.org/release https://mirror.math.princeton.edu/pub/libreboot; do
+    (baixar $m/stable/20241206/roms/playstation/openbios.bin ps1/bios/openbios.bin $OB) && break
+done
+[ -f externos/ps1/bios/openbios.bin ] || { echo "a OpenBIOS não baixou" >&2; exit 1; }
+
 echo "externos ok"

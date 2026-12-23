@@ -111,6 +111,12 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 |---|---|---|---|---|
 | PS2 | ARMSX2 (commit `46f1575`), com 3 patches do RhOS | **LRPS2** `libretro/ps2` (nome interno "ParaLLEl PS2 v2.0.0"), commit fixado `fc64d5527a76772954cf6f062df4d3ea113e0208`, só no PC, com o patch `0001` acima (D-31). Compilado com o patch e carregado pelo adaptador nesta fase (sem BIOS: só até a carga do jogo) | github.com/libretro/ps2 | **GPL-3.0** (`COPYING.GPLv3` na raiz, lido nesta fase) |
 | NES, SNES, GBA, MD, PS1, PSP | fceumm, snes9x, mgba, genesis_plus_gx, pcsx_rearmed, ppsspp | o adaptador já carrega; nenhum fixado ainda (entram como referência na P2/P3) | página de cada um no GitHub | conferir antes de usar (D-23) |
+| Núcleo de PS1 | `src/core/nucleo_ps1.cpp`, `src/core/ps1/disco.*` | Novos (DMA e contadores conferidos com o ares) | do dono (e ISC no que veio do ares) | D-84 |
+| GPU, SPU, MDEC, CD-ROM, contadores e portas do PS1 | `src/core/ps1/` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98`, `ares/ps1/` (ver `third_party/ares/ORIGEM.md`) | **ISC** | por eventos |
+| Testes do PS1: ps1-tests (build-98) | baixados (fora do git) | GitHub `JaCzekanski/ps1-tests` | **MIT** | só teste; capturas feitas num console |
+| Teste do PS1: 240p Test Suite (19122020) | baixado (fora do git) | GitHub `filipalac/240pTestSuite-PS1` | **GPL-2.0** | só teste |
+| BIOS livre dos testes do PS1: OpenBIOS | baixada (fora do git) | Código no GitHub `grumpycoders/pcsx-redux` (`src/mips/openbios`); binário do Libreboot 20241206 (`roms/playstation/openbios.bin`), sha256 conferido | **MIT** | só teste; nunca vai no app; não é a da Sony |
+| Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
 | GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | fora (D-12) | — | — |
 
 O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo e

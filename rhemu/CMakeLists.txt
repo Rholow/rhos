@@ -127,6 +127,15 @@ add_library(rhemu-core STATIC
   src/core/gba/ppu.cpp
   src/core/gba/apu.cpp
   src/core/nucleo_gba.cpp
+  src/core/ps1/disco.cpp
+  src/core/ps1/cdrom.cpp
+  src/core/ps1/desenho.cpp
+  src/core/ps1/gpu.cpp
+  src/core/ps1/tempos.cpp
+  src/core/ps1/mdec.cpp
+  src/core/ps1/spu.cpp
+  src/core/ps1/sio.cpp
+  src/core/nucleo_ps1.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/interpretador.cpp
@@ -328,7 +337,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   else()
     set(RHEMU_S4B_ARGS)
   endif()
-  foreach(t gb md gba)
+  foreach(t gb md gba ps1)
     add_executable(teste_${t} tests/teste_${t}.cpp)
     target_link_libraries(teste_${t} rhemu-core)
     add_test(NAME ${t} COMMAND teste_${t} ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-${t}

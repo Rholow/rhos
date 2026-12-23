@@ -7,6 +7,7 @@
 //      "Salvar estado" grava estados/snes/<jogo>.1.state, "Sair" fecha e grava o save (.srm).
 //   5. Jogo inicial + limite de quadros (o modo do teste de FPS pelo nxlink).
 //   6. NES com o modo de comparação ligado (nestest.nes de tests/externos, argv[3]; pulado sem ele).
+//   6b. PS1: CD solto reconhecido pelo conteúdo, erro claro sem BIOS, joga com a BIOS livre do teste.
 //   7. rhemu.ini: criado com os padrões quando falta; lido (comparar, cpu, segundos, cache_mb); linha ruim
 //      ignorada. O NES grava o cache de tradução em cache/nes-<xxh3>/ e a 2ª abertura é a sessão 2.
 //   9. Biblioteca (S3b): X na lista abre; A marca o nestest e X o põe no Pré-converter; na bateria fica em
@@ -23,6 +24,8 @@
 
 #include "../src/app/app.hpp"
 #include "../src/app/registro.hpp"
+#include "dados/ps1-disco.hpp"
+#include "ps1_disco.hpp"
 #include "rhemu/util.hpp"
 
 using namespace rhemu;
@@ -209,6 +212,27 @@ int main(int argc, char** argv) {
   }
   CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
 
+  // 6b. PS1 (S4b): um CD solto em jogos/ é reconhecido pelo conteúdo; a BIOS (livre, só do teste) vem de bios/.
+  if (argc > 3 && fs::exists(u8(std::string(argv[3]) + "/ps1/bios/openbios.bin"))) {
+    ps1_disco::gravar(raiz + "/jogos", ps1_disco::exe_de(kPs1Disco, std::size(kPs1Disco), 0x80010000));
+    const std::string cue = raiz + "/jogos/teste.cue", outra = raiz + "/jogos/psp/teste.cue";
+    CONFERE(sistema_do_arquivo(cue) == "ps1" && sistema_do_arquivo(outra) == "psp");
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = cue;
+    c.quadros = 60;
+    Falsa sem;
+    CONFERE(rodar_app(sem, c) == 1);  // sem BIOS não abre
+    fs::copy_file(u8(std::string(argv[3]) + "/ps1/bios/openbios.bin"), u8(raiz + "/bios/openbios.bin"),
+                  fs::copy_options::overwrite_existing, ec);
+    Falsa f;
+    c.quadros = 720;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros_jogo == 720 && f.ultimo_jogo_l >= 256 && f.ultimo_jogo_a >= 240);
+    CONFERE(fs::exists(u8(raiz + "/saves/ps1/teste.srm")));  // o programa grava no cartão de memória
+    for (const char* x : {"/jogos/teste.cue", "/jogos/teste.bin", "/bios/openbios.bin"}) fs::remove(u8(raiz + x), ec);
+  }
+
   // 7. rhemu.ini
   {
     ConfigApp c;
@@ -299,6 +323,7 @@ int main(int argc, char** argv) {
           sistema_do_arquivo("c.gg") == "gg" && sistema_do_arquivo("jogos/md/d.bin") == "md" &&
           sistema_do_arquivo("e.gen") == "md" && sistema_do_arquivo("f.sms") == "sms" &&
           sistema_do_arquivo("g.gba") == "gba" && sistema_do_arquivo("jogos/ps1/h.exe") == "ps1" &&
+          sistema_do_arquivo("jogos/ps1/k.cue") == "ps1" &&
           sistema_do_arquivo("i.exe").empty() && sistema_do_arquivo("j.bin").empty());
 
   registro().fechar();
