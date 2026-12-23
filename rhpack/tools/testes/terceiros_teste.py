@@ -99,6 +99,55 @@ for nome, muda in (("item fora da lista", lambda c, f: f["itens"].pop(0)),
         confere(False, nome)
     except terceiros.ErroTerceiros as e:
         confere(True, f"{nome}: para")
+
+# Temas do Themezer (D2-1): lista, SHA-256 e o info.json. O download é do servidor falso.
+import io  # noqa: E402
+import zipfile  # noqa: E402
+
+
+def nxtheme(codigo, alvo):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("info.json", json.dumps({"Id": f"Themezer:{codigo}:1", "Target": alvo}))
+        z.writestr("layout.json", "{}")
+    return b.getvalue()
+
+
+pares = terceiros.conferir_temas(cfg, fixos)
+confere(len(pares) == 5 and all(f["url"] == terceiros.url_tema(t["codigo"]) for t, f in pares),
+        "os 5 temas do terceiros.lock batem com o packages.json, todos do Themezer")
+for nome, muda in (("tema fora do terceiros.lock", lambda c, f: f["temas"].pop(0)),
+                   ("tema com SHA-256 faltando", lambda c, f: f["temas"][0].update(sha256="")),
+                   ("tema fora do Themezer", lambda c, f: f["temas"][0].update(url="https://x/y.nxtheme")),
+                   ("tema com nome especial", lambda c, f: c["temas"][0].update(arquivo="themes/TOTK (Home).nxtheme")),
+                   ("tema fora de themes/", lambda c, f: c["temas"][0].update(arquivo="switch/totk.nxtheme"))):
+    c2, f2 = json.loads(json.dumps(cfg)), json.loads(json.dumps(fixos))
+    muda(c2, f2)
+    try:
+        terceiros.conferir_temas(c2, f2)
+        confere(False, nome)
+    except terceiros.ErroTerceiros:
+        confere(True, f"{nome}: para")
+TEMA = {"nome": "Tema de teste", "codigo": "11B10", "alvo": "home", "arquivo": "themes/totk-home.nxtheme"}
+certo = nxtheme("11B10", "home")
+with tempfile.TemporaryDirectory() as t:
+    def tema(dado, fixo_dado=certo, alvo="home"):
+        E["arquivos"] = {"download": dado} if dado is not None else {}
+        f = {"codigo": "11B10", "url": f"{BASE}/switch/themes/11B10/download", "sha256": soma(fixo_dado),
+             "bytes": len(fixo_dado)}
+        try:
+            terceiros.obter_tema(dict(TEMA, alvo=alvo), f, Path(t) / "x.nxtheme")
+            return ""
+        except terceiros.ErroTerceiros as e:
+            return str(e)
+    confere(tema(certo) == "", "tema certo: baixa e confere")
+    e = tema(nxtheme("11B10", "lock"), nxtheme("11B10", "lock"))
+    confere("Target" in e, "tema com outra tela no info.json: para", e)
+    e = tema(nxtheme("11B11", "home"))
+    confere("MUDOU NO THEMEZER" in e and "fixar-temas" in e, "tema trocado no Themezer: para", e)
+    e = tema(None)
+    confere("recusou" in e, "Themezer recusa (404): para com mensagem clara", e)
+
 srv.shutdown()
 print(f"{len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

@@ -280,5 +280,37 @@
       "digest": "sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5",
       "uso": "RH Boot"
     }
+  ],
+  "temas": [
+    {
+      "codigo": "11B10",
+      "url": "https://api.themezer.net/switch/themes/11B10/download",
+      "sha256": "456605187c54ab38adef291f0b2be12ac284d8c608f938446c63cdaf08af5747",
+      "bytes": 632574
+    },
+    {
+      "codigo": "11B0F",
+      "url": "https://api.themezer.net/switch/themes/11B0F/download",
+      "sha256": "f89901167aa066b66080976ac2ff1129a41bfd7a5612ea02aa48906c6c30c180",
+      "bytes": 913063
+    },
+    {
+      "codigo": "11B11",
+      "url": "https://api.themezer.net/switch/themes/11B11/download",
+      "sha256": "2a901e15fe9f5cc7f803fdd0aeb8c704756df330d14c2fd27599ee3a4e31f95f",
+      "bytes": 602322
+    },
+    {
+      "codigo": "11B12",
+      "url": "https://api.themezer.net/switch/themes/11B12/download",
+      "sha256": "9ddf71118a527c7992000af67396d7d4326d70e8a2f3192fb9d5477cc493668b",
+      "bytes": 29785
+    },
+    {
+      "codigo": "11B13",
+      "url": "https://api.themezer.net/switch/themes/11B13/download",
+      "sha256": "de4ea87191e7b2bd1f5bdedd738da2798717b9028da75d9e6e13bb83dc1d5780",
+      "bytes": 582000
+    }
   ]
 }

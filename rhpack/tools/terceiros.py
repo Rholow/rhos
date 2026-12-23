@@ -11,18 +11,27 @@ só lê esse arquivo: baixa pelo endereço fixo e para se qualquer byte for dife
         Depois de mudar a versão no packages.json, ou para aceitar um arquivo que o autor trocou: baixa a
         release da versão do packages.json, mostra o antes e o depois e grava no terceiros.lock. Precisa da
         API do GitHub (GITHUB_TOKEN); sem ela, os nomes de arquivo têm de ser os mesmos que já estão lá.
+    python3 -I rhpack/tools/terceiros.py fixar-temas
+        Baixa os temas da lista "temas" do packages.json pela API do Themezer e grava o SHA-256 e o tamanho de
+        cada um na lista "temas" do terceiros.lock (D2-1).
+
+Temas (D2-1): não vêm do GitHub, vêm do Themezer (themezer.net), a fonte original. O endereço é sempre
+https://api.themezer.net/switch/themes/<código>/download, o mesmo do botão "Download" do site; o build baixa a
+cada vez (sem cache) e para se o SHA-256 ou o tamanho mudarem.
 """
 import argparse
 import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -87,6 +96,92 @@ def release(repo: str, tag: str):
 
 def carregar(caminho: Path = LISTA) -> dict:
     return json.loads(caminho.read_text(encoding="utf-8"))
+
+
+THEMEZER = "https://api.themezer.net/switch/themes/{}/download"
+
+
+def url_tema(codigo: str) -> str:
+    return THEMEZER.format(codigo)
+
+
+def conferir_temas(cfg: dict, fixos: dict):
+    """packages.json x terceiros.lock nos temas: mesmos códigos, endereço do Themezer e SHA-256. Devolve [(tema, fixo)]."""
+    temas, por_codigo = cfg.get("temas", []), {t["codigo"]: t for t in fixos.get("temas", [])}
+    erros, pares = [], []
+    como = "rode: python3 -I rhpack/tools/terceiros.py fixar-temas"
+    nomes = [t["arquivo"] for t in temas]
+    if len(set(nomes)) != len(nomes):
+        erros.append("dois temas com o mesmo arquivo")
+    for t in temas:
+        fixo = por_codigo.get(t["codigo"])
+        if not re.fullmatch(r"[0-9A-F]+", t["codigo"]):
+            erros.append(f"{t['nome']}: código inválido {t['codigo']!r}")
+        elif not re.fullmatch(r"themes/[a-z0-9-]+\.nxtheme", t["arquivo"]):
+            erros.append(f"{t['nome']}: nome {t['arquivo']!r} fora de themes/ ou com caractere especial")
+        elif not fixo:
+            erros.append(f"{t['nome']} ({t['codigo']}): não está no terceiros.lock; {como}")
+        elif fixo["url"] != url_tema(t["codigo"]) or len(fixo["sha256"]) != 64:
+            erros.append(f"{t['nome']}: sem SHA-256 ou fora do Themezer ({fixo['url']})")
+        else:
+            pares.append((t, fixo))
+    sobra = set(por_codigo) - {t["codigo"] for t in temas}
+    if sobra:
+        erros.append("tema no terceiros.lock, mas não no packages.json: " + ", ".join(sorted(sobra)))
+    if erros:
+        raise ErroTerceiros("temas do terceiros.lock não batem com o packages.json:\n  - " + "\n  - ".join(erros))
+    return pares
+
+
+def conferir_nxtheme(caminho: Path, tema: dict):
+    """O .nxtheme do Themezer é um zip com info.json; o Id tem o código e o Target é a tela do tema."""
+    try:
+        with zipfile.ZipFile(caminho) as z:
+            info = json.loads(z.read("info.json").decode("utf-8-sig"))
+    except (zipfile.BadZipFile, KeyError, ValueError) as e:
+        raise ErroTerceiros(f"{tema['nome']}: o arquivo baixado não é um .nxtheme ({e})")
+    if f":{tema['codigo']}:" not in str(info.get("Id", "")) or info.get("Target") != tema["alvo"]:
+        raise ErroTerceiros(f"{tema['nome']}: o info.json diz Id={info.get('Id')!r} e Target={info.get('Target')!r}; "
+                            f"esperado o código {tema['codigo']} e a tela {tema['alvo']!r}")
+    return info
+
+
+def obter_tema(tema: dict, fixo: dict, destino: Path):
+    """Baixa um tema do Themezer e confere SHA-256, tamanho e o info.json. Sem cache (D2-1)."""
+    pagina = f"https://themezer.net/switch/themes/{tema['codigo']}"
+    try:
+        baixar(fixo["url"], destino)
+    except urllib.error.HTTPError as e:
+        raise ErroTerceiros(f"{tema['nome']}: o Themezer recusou o download (HTTP {e.code}): {fixo['url']}")
+    except (urllib.error.URLError, OSError) as e:
+        raise ErroTerceiros(f"{tema['nome']}: não consegui baixar do Themezer ({e}): {fixo['url']}")
+    soma, tam = sha256(destino), destino.stat().st_size
+    if soma != fixo["sha256"] or tam != fixo["bytes"]:
+        raise ErroTerceiros(f"{tema['nome']} ({tema['codigo']}) MUDOU NO THEMEZER\n"
+                            f"      esperado (terceiros.lock): {fixo['sha256']}  {fixo['bytes']} bytes\n"
+                            f"      no Themezer agora:         {soma}  {tam} bytes\n"
+                            f"      Veja em {pagina} se a troca é do autor. Se for, aceite com:\n"
+                            f"      python3 -I rhpack/tools/terceiros.py fixar-temas  (e commit do terceiros.lock)")
+    conferir_nxtheme(destino, tema)
+    return destino
+
+
+def fixar_temas():
+    cfg, fixos = json.loads(PACOTES.read_text(encoding="utf-8")), carregar()
+    antes = {t["codigo"]: t["sha256"] for t in fixos.get("temas", [])}
+    novos = []
+    for t in cfg.get("temas", []):
+        with tempfile.TemporaryDirectory() as d:
+            arq = Path(d) / "tema.nxtheme"
+            baixar(url_tema(t["codigo"]), arq)
+            conferir_nxtheme(arq, t)
+            novo = {"codigo": t["codigo"], "url": url_tema(t["codigo"]), "sha256": sha256(arq), "bytes": arq.stat().st_size}
+        print(f"{t['nome']} ({t['codigo']}): {antes.get(t['codigo'], '(novo)')} -> {novo['sha256']}  {novo['bytes']} bytes"
+              + ("  (igual)" if antes.get(t["codigo"]) == novo["sha256"] else ""))
+        novos.append(novo)
+    fixos["temas"] = novos
+    LISTA.write_text(json.dumps(fixos, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"gravado em {LISTA.name}")
 
 
 def ativos(cfg: dict):
@@ -237,9 +332,13 @@ def main():
     sub = ap.add_subparsers(dest="acao", required=True)
     sub.add_parser("conferir")
     sub.add_parser("fixar").add_argument("itens", nargs="+")
+    sub.add_parser("fixar-temas")
     a = ap.parse_args()
     if a.acao == "fixar":
         fixar(a.itens)
+        return 0
+    if a.acao == "fixar-temas":
+        fixar_temas()
         return 0
     cfg, erros = json.loads(PACOTES.read_text(encoding="utf-8")), []
     for fixo in conferir_lista(cfg, carregar()).values():
@@ -247,6 +346,13 @@ def main():
             try:
                 for arq, _, _ in obter(fixo, Path(t)):
                     print(f"ok    {fixo['nome']} {fixo['tag']}: {arq['nome']}")
+            except ErroTerceiros as e:
+                erros.append(str(e))
+    for tema, fixo in conferir_temas(cfg, carregar()):
+        with tempfile.TemporaryDirectory() as t:
+            try:
+                obter_tema(tema, fixo, Path(t) / "tema.nxtheme")
+                print(f"ok    tema {tema['nome']} ({tema['codigo']}): {tema['arquivo']}")
             except ErroTerceiros as e:
                 erros.append(str(e))
     if erros:

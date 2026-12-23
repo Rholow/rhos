@@ -2,8 +2,16 @@
   "pack": {
     "nome": "RH Pack",
     "versao": "0.1",
-    "pastas_vazias": ["themes", "switch/rhemu/bios", "switch/rhemu/cache", "switch/rhemu/saves", "switch/rhemu/estados"]
+    "pastas_vazias": ["switch/rhemu/bios", "switch/rhemu/cache", "switch/rhemu/saves", "switch/rhemu/estados"]
   },
+  "temas_nota": "Temas do pacote \"TOTK Pattern by Nui\" no Themezer (themezer.net), escolhidos pelo dono (D2-1). Baixados de https://api.themezer.net/switch/themes/<codigo>/download e fixados por SHA-256 no terceiros.lock (lista temas). Vão para themes/ nos dois zips; nenhum é aplicado sozinho: o dono aplica no NXThemes Installer. alvo = Target do info.json do tema.",
+  "temas": [
+    { "nome": "TOTK Pattern - Home", "codigo": "11B10", "alvo": "home", "arquivo": "themes/totk-home.nxtheme" },
+    { "nome": "TOTK Pattern - All Apps", "codigo": "11B0F", "alvo": "apps", "arquivo": "themes/totk-all-apps.nxtheme" },
+    { "nome": "TOTK Pattern - Lockscreen", "codigo": "11B11", "alvo": "lock", "arquivo": "themes/totk-lockscreen.nxtheme" },
+    { "nome": "TOTK Pattern - Player Select", "codigo": "11B12", "alvo": "psl", "arquivo": "themes/totk-player-select.nxtheme" },
+    { "nome": "TOTK Pattern - Settings", "codigo": "11B13", "alvo": "set", "arquivo": "themes/totk-settings.nxtheme" }
+  ],
   "itens": [
     {
       "nome": "Hekate",

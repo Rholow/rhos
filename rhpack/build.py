@@ -16,6 +16,8 @@
 2. Baixa das releases originais no GitHub só os itens ativos do packages.json, pelo endereço e com o
    SHA-256 do terceiros.lock. Se um arquivo mudou, sumiu ou não está na lista, para e diz qual (C9-7).
    Os consoles do RH-Emu (pastas de jogos e texto do LEIA-ME) saem do rhemu/consoles.json (tools/consoles.py).
+   Os 5 temas (lista "temas" do packages.json) vêm do Themezer, a fonte original, com o SHA-256 do terceiros.lock,
+   e vão para themes/ (D2-1). Nenhum é aplicado: o dono aplica no NXThemes Installer.
 3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
    os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
@@ -350,6 +352,28 @@ def gerar_fonte_rhboot(versao: str) -> Path:
     return destino
 
 
+def instalar_temas(cfg: dict):
+    """Os temas do Themezer em themes/ (D2-1). Devolve as entradas do montado.json."""
+    pares = terceiros.conferir_temas(cfg, terceiros.carregar())
+    log(f"\n== Temas (themes/, {len(pares)} do Themezer)")
+    itens, erros = [], []
+    for tema, fixo in pares:
+        destino = PACK / tema["arquivo"]
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            terceiros.obter_tema(tema, fixo, destino)
+        except terceiros.ErroTerceiros as e:   # confere os outros antes de parar
+            log(f"  PROBLEMA: {e}")
+            erros.append(str(e))
+            continue
+        log(f"  {tema['arquivo']}  sha256={fixo['sha256']}  {fixo['bytes']} bytes  ({tema['nome']}, {tema['codigo']})")
+        itens.append({"nome": f"Tema {tema['nome']}", "fonte": fixo["url"],
+                      "arquivos": [{"nome": tema["arquivo"], "sha256": fixo["sha256"], "bytes": fixo["bytes"]}]})
+    if erros:
+        raise ErroBuild("temas com problema:\n  - " + "\n  - ".join(erros))
+    return itens
+
+
 def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
     """rhpack/licencas/ no microSD: textos das licenças + CREDITOS.txt."""
     destino = PACK / LICENCAS_NO_SD
@@ -394,6 +418,14 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
         linhas.append("")
     if faltando:
         raise ErroBuild("sem \"licenca\" no packages.json: " + ", ".join(faltando))
+    if cfg.get("temas"):
+        linhas += ["Temas em themes/ (pacote \"TOTK Pattern by Nui\", do Themezer)",
+                   "  Feitos por Nui e baixados sem mudança do Themezer (https://themezer.net), onde o",
+                   "  autor publicou para download. Sem arquivo de licença publicado. O pack não aplica",
+                   "  nenhum: aplique no NXThemes Installer."]
+        for t in cfg["temas"]:
+            linhas.append(f"  {t['arquivo']}: {t['nome']} (https://themezer.net/switch/themes/{t['codigo']})")
+        linhas.append("")
     (destino / "CREDITOS.txt").write_text("\n".join(linhas), encoding="utf-8")
     log(f"  {len(list(destino.iterdir()))} arquivos")
 
@@ -718,6 +750,7 @@ def main() -> int:
     vazias = pack.get("pastas_vazias", []) + consoles.pastas(lista_consoles)
     for pasta in vazias:
         (PACK / pasta).mkdir(parents=True, exist_ok=True)
+    lock["itens"].extend(instalar_temas(cfg))
     lock["itens"].append(instalar_rhboot(prontos))
     lock["itens"].extend(instalar_apps_nro(prontos))
     apps_nro = [a[0] for a in APPS_NRO]

@@ -1,0 +1,46 @@
+# RH Pack v0.2 — decisões
+
+Continuação de `decisoes-v0.1.md` (até C11-11). Numeração D2-1, D2-2...; cada prompt da v0.2 acrescenta a sua parte.
+Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unificação v0.2.
+
+## Prompt C: temas e Desligar no RH Boot (23/12/2026)
+
+- **D2-1 — Temas do Themezer, fonte original, fixados por SHA-256.** Os 5 temas escolhidos pelo dono (pacote
+  "TOTK Pattern by Nui") não estão no GitHub: a fonte original é o Themezer. O build baixa cada um pelo endereço do
+  botão "Download" do site, `https://api.themezer.net/switch/themes/<código>/download` (redireciona para o
+  armazenamento do próprio Themezer), sem login. O Themezer não recusou: os 5 baixaram iguais pelo `curl` e pelo
+  Python. Ficam numa lista própria, `temas`, no `packages.json` (nome, código, tela, arquivo) e no `terceiros.lock`
+  (código, endereço, SHA-256, bytes), fora de `itens`, porque o resto do build (RH Updater, `versoes.md`, créditos com
+  a tag) é feito para releases do GitHub. O `terceiros.py` confere a lista (`conferir_temas`), baixa e confere cada um
+  (`obter_tema`: SHA-256, tamanho e o `info.json` do `.nxtheme`, que tem de ter o código no `Id` e a tela certa no
+  `Target`) e tem o comando `fixar-temas`. Sem cache: o Themezer não tem uma API como a do GitHub para dizer se o
+  arquivo mudou, então o build baixa sempre (2,7 MB) e para com "MUDOU NO THEMEZER" se algo for diferente.
+
+  | Código | Tela (`Target`) | Arquivo no microSD | Bytes | SHA-256 |
+  |---|---|---|---|---|
+  | 11B10 | Home Menu (`home`) | `themes/totk-home.nxtheme` | 632.574 | `456605187c54ab38adef291f0b2be12ac284d8c608f938446c63cdaf08af5747` |
+  | 11B0F | All Apps (`apps`) | `themes/totk-all-apps.nxtheme` | 913.063 | `f89901167aa066b66080976ac2ff1129a41bfd7a5612ea02aa48906c6c30c180` |
+  | 11B11 | Lockscreen (`lock`) | `themes/totk-lockscreen.nxtheme` | 602.322 | `2a901e15fe9f5cc7f803fdd0aeb8c704756df330d14c2fd27599ee3a4e31f95f` |
+  | 11B12 | Player Select (`psl`) | `themes/totk-player-select.nxtheme` | 29.785 | `9ddf71118a527c7992000af67396d7d4326d70e8a2f3192fb9d5477cc493668b` |
+  | 11B13 | Settings (`set`) | `themes/totk-settings.nxtheme` | 582.000 | `de4ea87191e7b2bd1f5bdedd738da2798717b9028da75d9e6e13bb83dc1d5780` |
+
+- **D2-2 — Nomes e lugar dos temas.** `themes/totk-<tela>.nxtheme`: só letras minúsculas, números e hífen (o
+  `terceiros.py` recusa outro nome e qualquer pasta fora de `themes/`). Vão nos dois zips (o `-microSD.zip` é o pack com
+  `meus-arquivos` por cima). Nenhum é aplicado: o pack não mexe em nada do sistema; o dono aplica no NXThemes
+  Installer (ou pelo passo "Tema" do RH Setup, que já lista a pasta `themes/`). `themes` saiu de `pastas_vazias` do
+  `packages.json`, porque agora a pasta vem com os 5. Os créditos (`rhpack/licencas/CREDITOS.txt`) dizem o autor (Nui),
+  a página de cada um no Themezer e que não há arquivo de licença publicado; o tema vai sem mudança.
+- **D2-3 — "Desligar" no menu principal do RH Boot.** Botão à direita do "Avançado", a última opção da tela:
+  direcional para a direita (depois da emuNAND) ou para baixo, VOL- (depois da emuNAND) e POWER, ou toque. Chama
+  `power_set_state(POWER_OFF_RESET)`, a mesma chamada do botão "Power Off" do Nyx (`gui.c`, `_poweroff_action`), sem
+  abrir o Nyx nem pedir confirmação ("desliga direto"). Não grava nada no microSD (nem o `hekate_ipl.ini`: a caixa
+  "Usar padrão" só é gravada ao iniciar uma opção). O "Avançado" encolheu de 200 para 170 px para os dois caberem ao
+  lado do texto "Liga sozinho em 3 s..." sem encostar. O menu fica no `nyx.bin` (é a GUI); o `payload.bin` é o mesmo
+  código do bootloader recompilado. "payload.bin novo" na conferência = o `payload.bin` e o `nyx.bin` dos zips são os
+  compilados neste build (SHA-256 do `montado.json`) e o `nyx.bin` tem a opção "Desligar".
+- **D2-4 — Teste do menu:** casos `desligar` (Joy-Con: a ordem NAND, emuNAND, Desligar, não passa da última, A desliga)
+  e `desligar_botoes` (VOL-, VOL+, POWER e o toque), com o `power_set_state` falso que só anota o pedido (o de verdade é
+  renomeado na compilação do `util.c` do simulador). O `menu-pc.sh` confere que o microSD ficou igual, byte a byte.
+- **D2-5 — Conferência:** item novo "Temas do Themezer (themes/)" (os 5 nos dois zips, nem mais nem menos, com o SHA-256
+  e o endereço do `terceiros.lock` e o `info.json` certo); o item "RH Boot e hekate oficial" exige o RH Boot deste build
+  com o "Desligar"; o item do LEIA-ME exige a opção "Desligar" igual no LEIA-ME e no código. As outras checagens ficam.
