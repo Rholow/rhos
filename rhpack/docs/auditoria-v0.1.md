@@ -30,9 +30,9 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 
 | # | Onde | O que está errado, falta ou dá para melhorar | Situação |
 |---|---|---|---|
-| 1 | `rhemu/src/core/sistemas.cpp:46`, `rhpack/packages.json:5`, `rhpack/sd-overlay/LEIA-ME.txt:210` | O PSP já roda, mas o pack não traz `switch/rhemu/jogos/psp`, o LEIA-ME diz "(em breve)" e a conferência não cobra. N64, DS e 3DS nem aparecem no texto. | A |
-| 2 | `rhpack/tools/conferir.py:129` | A leitura da tabela de consoles não vê o Nintendo DS (`arm946e-s` tem hífen). | A |
-| 3 | `rhpack/packages.json:5`, `rhpack/tools/conferir.py:122`, `LEIA-ME.txt:203-223` | A lista de consoles está escrita à mão em três lugares; foi assim que o PSP ficou para trás. | A |
+| 1 | `rhemu/src/core/sistemas.cpp:46`, `rhpack/packages.json:5`, `rhpack/sd-overlay/LEIA-ME.txt:210` | O PSP já roda, mas o pack não traz `switch/rhemu/jogos/psp`, o LEIA-ME diz "(em breve)" e a conferência não cobra. N64, DS e 3DS nem aparecem no texto. | OK (item 6) |
+| 2 | `rhpack/tools/conferir.py:129` | A leitura da tabela de consoles não vê o Nintendo DS (`arm946e-s` tem hífen). | OK (item 6) |
+| 3 | `rhpack/packages.json:5`, `rhpack/tools/conferir.py:122`, `LEIA-ME.txt:203-223` | A lista de consoles está escrita à mão em três lugares; foi assim que o PSP ficou para trás. | OK (item 6) |
 | 4 | `rhlauncher/source/updater.c:495`, `github.c:75` | Sem enxergar as releases do RH Pack, os cinco componentes do RH dão erro. | OK (item 2) |
 | 5 | `rhlauncher/source/updater.c:509-514` | Atmosphère e Horizon OC ficam "Travado" pelo mesmo motivo, sem mostrar que já estão certos. | OK (item 2) |
 | 6 | `sd-overlay/switch/rh-launcher/updater.ini` | O endereço das releases do RH está repetido em cada seção e o `build.py` o exige fixo. Trocar para um repositório só de releases exigiria mexer em tudo. | OK (item 2) |
@@ -56,7 +56,10 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 
 ## Para o Prompt B (pasta `rhemu`)
 - **B-1.** Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack
-  lê está em `rhpack/consoles-reserva.json` (item 6).
+  lê está em `rhpack/consoles-reserva.json` (`"formato": 1`; por console: `id`, `nome`, `pasta`, `extensoes`, `pronto` e,
+  se quiser, `aviso`, que sai no LEIA-ME). Em `extensoes`, só os formatos que abrem: a tabela do `sistemas.cpp` também lista
+  `.chd`, `.pbp` e `.cso`, que hoje dão erro (P-16). Precisa estar no git e um teste do CI deve falhar se ele não bater
+  com a tabela. O pack passa a usar sozinho; depois disso a reserva pode sair.
 - **B-2.** `rhemu/docs/teste-final.md`, passo 1: a tabela de pastas só tem NES e SNES e manda criar as pastas. O pack já
   traz as pastas prontas, e hoje rodam dez consoles.
 

@@ -2,10 +2,7 @@
   "pack": {
     "nome": "RH Pack",
     "versao": "0.1",
-    "pastas_vazias": ["themes", "switch/rhemu/bios", "switch/rhemu/cache", "switch/rhemu/jogos/nes", "switch/rhemu/jogos/snes",
-                      "switch/rhemu/jogos/gb", "switch/rhemu/jogos/gbc", "switch/rhemu/jogos/sms", "switch/rhemu/jogos/gg", "switch/rhemu/jogos/md",
-                      "switch/rhemu/jogos/gba", "switch/rhemu/jogos/ps1",
-                      "switch/rhemu/saves", "switch/rhemu/estados"]
+    "pastas_vazias": ["themes", "switch/rhemu/bios", "switch/rhemu/cache", "switch/rhemu/saves", "switch/rhemu/estados"]
   },
   "itens": [
     {

@@ -2162,3 +2162,9 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
 - **C9-13 — Concurrency por job:** um run repetido do mesmo commit cancela o anterior enquanto ele compila, monta ou
   testa. O job Publicar tem grupo próprio e nunca é cancelado; e um build mais velho que termina depois não volta a
   pré-release para trás. O artifact de 3 dias saiu: só gastava a cota.
+- **C9-14 — Consoles do RH-Emu num arquivo só:** o pack lê `rhemu/consoles.json` (o Prompt B cria, gerado pelo build do
+  `rhemu`). Dele saem as pastas de jogos, a lista do LEIA-ME e a conferência. Enquanto não existir, vale
+  `rhpack/consoles-reserva.json`, no mesmo formato. Se o arquivo do `rhemu` existir com erro, o build para em vez de usar
+  a reserva calado. Diferença com o `sistemas.cpp` vira aviso, não erro.
+- **C9-15 — PSP entra como pronto**, com a pasta `jogos/psp`: já roda desde a S5, e o LEIA-ME avisa que faltam os vídeos e
+  parte das músicas (P-18 do RH-Emu). `extensoes` lista só o que abre de verdade: `.chd`, `.pbp` e `.cso` ficam de fora.

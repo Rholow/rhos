@@ -24,6 +24,7 @@ from pathlib import Path
 RHPACK = Path(__file__).resolve().parent.parent
 REPO = RHPACK.parent
 sys.path[:0] = [str(RHPACK), str(RHPACK / "tools")]
+import consoles  # noqa: E402
 import build as montador  # noqa: E402  (listas "nunca no zip" e destinos)
 import patch_hoc_kip as kip  # noqa: E402
 
@@ -45,7 +46,7 @@ def item(titulo, funcao, *a):
     try:
         detalhe = funcao(*a) or ""
         ok = True
-    except (Falha, KeyError, OSError, ValueError, configparser.Error, subprocess.CalledProcessError) as e:
+    except (Falha, KeyError, OSError, ValueError, configparser.Error, consoles.ErroConsoles, subprocess.CalledProcessError) as e:
         detalhe, ok = f"{e}", False
     RESULTADOS.append((ok, titulo, detalhe))
     print(f"{'ok   ' if ok else 'FALHA'} {titulo}" + (f" — {detalhe}" if detalhe else ""), flush=True)
@@ -124,18 +125,20 @@ def rhemu(p):
     exigir(b"RH-Emu" in d, "rhemu.nro sem o nome RH-Emu")
     ini = p.texto("switch/rhemu/rhemu.ini")
     exigir("cpu=tradutor" in ini and "cache_mb=128" in ini, "rhemu.ini sem os valores padrão")
-    p.existe(*[f"switch/rhemu/{x}/" for x in ("bios", "cache", "jogos/nes", "jogos/snes", "jogos/gb", "jogos/gbc", "jogos/sms", "jogos/gg",
-                                             "jogos/md", "jogos/gba", "jogos/ps1", "saves", "estados")])
+    lista, de_onde = consoles.carregar()
+    p.existe(*[f"switch/rhemu/{x}/" for x in ("bios", "cache", "saves", "estados")], *[f"{x}/" for x in consoles.pastas(lista)])
+    jogos = {n for n in p.nomes if re.fullmatch(r"switch/rhemu/jogos/[^/]+/", n)}
+    exigir(jogos == {f"{x}/" for x in consoles.pastas(lista)}, "pasta de jogos de console que não está pronto")
+    leia = p.texto("LEIA-ME.txt").replace("\r\n", "\n")
+    exigir(consoles.texto_prontos(lista) in leia and consoles.texto_em_breve(lista) in leia, "LEIA-ME com outra lista de consoles")
     sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
              and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini")]
     exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
-    tabela = (REPO / "rhemu/src/core/sistemas.cpp").read_text(encoding="utf-8")
-    com, sem = [], []
-    for m in re.finditer(r'\{"\w+", "([^"]+)", "[^"]+", "\w+", "[^"]*", "\w+",\s*\w+,\s*\w+,\s*(\w+),', tabela):
-        (com if m.group(2) == "true" else sem).append(m.group(1))
-    exigir(com, "não li a tabela de consoles do RH-Emu")
     commit = git("log", "-1", "--format=%h", "--", "rhemu").strip()
-    return f"commit {commit}; roda {', '.join(com)}; em breve: {', '.join(sem)}; pastas vazias"
+    com, sem = ([c["nome"] for c in lista if c["pronto"] is x] for x in (True, False))
+    difs = consoles.diferencas(lista)
+    return (f"commit {commit}; {de_onde.relative_to(REPO)}: roda {', '.join(com)}; em breve: {', '.join(sem) or 'nenhum'}; pastas vazias"
+            + (f"; AVISO, não bate com o sistemas.cpp: {'; '.join(difs)}" if difs else ""))
 
 
 def terceiros_fixos(_p):

@@ -1,0 +1,96 @@
+"""Consoles do RH-Emu no pack, lidos de um arquivo só: rhemu/consoles.json, gerado pelo build do rhemu.
+
+Enquanto ele não existir, vale o rhpack/consoles-reserva.json, no mesmo formato. Daqui saem as pastas de jogos
+do microSD, a lista do LEIA-ME.txt e o que o conferir.py exige. O pack só lê o rhemu/ (C9-14).
+"""
+import json
+import re
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+DO_RHEMU = RAIZ.parent / "rhemu" / "consoles.json"
+RESERVA = RAIZ / "consoles-reserva.json"
+TABELA = RAIZ.parent / "rhemu" / "src" / "core" / "sistemas.cpp"
+LARGURA = 88
+
+
+class ErroConsoles(Exception):
+    pass
+
+
+def carregar(do_rhemu: Path = DO_RHEMU, reserva: Path = RESERVA):
+    """(consoles, caminho do arquivo usado). Arquivo com erro para o build: não cai na reserva calado."""
+    arq = do_rhemu if do_rhemu.is_file() else reserva
+    try:
+        dados = json.loads(arq.read_text(encoding="utf-8"))
+        if dados["formato"] != 1:
+            raise ErroConsoles(f"{arq.name}: formato {dados['formato']} desconhecido (este pack lê o 1)")
+        cs = dados["consoles"]
+        for c in cs:
+            if not (re.fullmatch(r"[a-z0-9]+", c["id"]) and re.fullmatch(r"[a-z0-9]+", c["pasta"]) and c["nome"].strip()
+                    and type(c["pronto"]) is bool and c["extensoes"]
+                    and all(re.fullmatch(r"\.[a-z0-9]+", e) for e in c["extensoes"])):
+                raise ErroConsoles(f"{arq.name}: console com campo errado: {c}")
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise ErroConsoles(f"{arq}: não consegui ler ({type(e).__name__}: {e})") from e
+    for campo in ("id", "pasta"):
+        if len({c[campo] for c in cs}) != len(cs):
+            raise ErroConsoles(f"{arq.name}: {campo} repetido")
+    if not any(c["pronto"] for c in cs):
+        raise ErroConsoles(f"{arq.name}: nenhum console pronto")
+    return cs, arq
+
+
+def pastas(cs):
+    return [f"switch/rhemu/jogos/{c['pasta']}" for c in cs if c["pronto"]]
+
+
+def _junta(itens, ultimo):
+    return itens[0] if len(itens) == 1 else ", ".join(itens[:-1]) + f" {ultimo} " + itens[-1]
+
+
+def texto_prontos(cs):
+    """Uma linha por console pronto: a pasta, o nome e os arquivos que ele abre."""
+    prontos = [c for c in cs if c["pronto"]]
+    coluna = max(len(c["pasta"]) for c in prontos) + len("switch/rhemu/jogos/") + 3   # a barra e 2 espaços
+    linhas = []
+    for c in prontos:
+        linha = f"    {'switch/rhemu/jogos/' + c['pasta'] + '/':<{coluna}}{c['nome']} ({_junta(c['extensoes'], 'ou')})"
+        aviso = c.get("aviso", "")
+        if aviso and len(linha) + len(aviso) + 2 > LARGURA:
+            linhas += [linha + ":", " " * (4 + coluna) + aviso]
+        else:
+            linhas.append(linha + (f": {aviso}" if aviso else ""))
+    return "\n".join(linhas)
+
+
+def texto_em_breve(cs):
+    nomes = [c["nome"] for c in cs if not c["pronto"]]
+    if not nomes:
+        return "- Todos os consoles da biblioteca já rodam."
+    palavras = ("- Aparecem na biblioteca como \"(em breve)\" e ainda não abrem: " + _junta(nomes, "e")
+                + ". Chegam numa versão nova do RH-Emu (parte 7).").split(" ")
+    linhas = [palavras[0]]
+    for p in palavras[1:]:
+        if len(linhas[-1]) + 1 + len(p) > LARGURA:
+            linhas.append(" ")
+        linhas[-1] += " " + p
+    return "\n".join(linhas)
+
+
+def diferencas(cs, tabela: Path = TABELA):
+    """Compara com a tabela do código do RH-Emu. Só aviso: é o arquivo que vale."""
+    if not tabela.is_file():
+        return []
+    linha = r'\{"([^"]+)", "([^"]+)", "[^"]+", "([^"]+)", "[^"]*", "[^"]+",\s*\w+,\s*\w+,\s*(true|false),'
+    codigo = {m[0]: (m[1], m[2], m[3] == "true") for m in re.findall(linha, tabela.read_text(encoding="utf-8"))}
+    if not codigo:
+        return []
+    lista = {c["id"]: (c["nome"], c["pasta"], c["pronto"]) for c in cs}
+    como = {True: "pronto", False: "em breve"}
+    difs = [f"{i}: falta na lista" for i in codigo if i not in lista] + [f"{i}: não existe no código" for i in lista if i not in codigo]
+    for i in codigo.keys() & lista.keys():
+        if codigo[i] != lista[i]:
+            a, b = codigo[i], lista[i]
+            difs.append(f"{i}: no código {a[0]}, {a[1]}/, {como[a[2]]}; na lista {b[0]}, {b[1]}/, {como[b[2]]}")
+    return sorted(difs)

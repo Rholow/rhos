@@ -12,6 +12,7 @@
 1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
 2. Baixa das releases originais no GitHub só os itens ativos do packages.json, pelo endereço e com o
    SHA-256 do terceiros.lock. Se um arquivo mudou, sumiu ou não está na lista, para e diz qual (C9-7).
+   Os consoles do RH-Emu (pastas de jogos e texto do LEIA-ME) saem do rhemu/consoles.json (tools/consoles.py).
 3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
    os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
@@ -37,6 +38,7 @@ from pathlib import Path, PurePosixPath
 
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ / "tools"))
+import consoles  # noqa: E402
 import terceiros  # noqa: E402
 from terceiros import lista, sha256  # noqa: E402
 
@@ -248,7 +250,7 @@ def instalar_apps_nro(prontos=None):
     return entradas
 
 
-def copiar_overlay(versao):
+def copiar_overlay(versao, lista_consoles):
     log("\n== Copiando sd-overlay/ por cima")
     for origem in sorted(OVERLAY.rglob("*")):
         if origem.is_dir() or origem.name == ".gitkeep":
@@ -258,8 +260,13 @@ def copiar_overlay(versao):
         aviso = " (substitui o da release)" if destino.exists() else ""
         destino.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(origem, destino)
-        if rel.as_posix() == "LEIA-ME.txt":  # @VERSAO@ = versão deste build
-            texto = origem.read_text(encoding="utf-8").replace("@VERSAO@", f"v{versao}")
+        if rel.as_posix() == "LEIA-ME.txt":  # @VERSAO@ = versão deste build; @CONSOLES_...@ = tools/consoles.py
+            texto = origem.read_text(encoding="utf-8")
+            for marca, valor in (("@VERSAO@", f"v{versao}"), ("@CONSOLES_PRONTOS@", consoles.texto_prontos(lista_consoles)),
+                                 ("@CONSOLES_EM_BREVE@", consoles.texto_em_breve(lista_consoles))):
+                if marca not in texto:
+                    raise ErroBuild(f"o sd-overlay/LEIA-ME.txt não tem {marca}")
+                texto = texto.replace(marca, valor)
             # BOM e CRLF: abre certo em qualquer editor de texto do Windows e do celular.
             destino.write_bytes(b"\xef\xbb\xbf" + texto.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
         log(f"  {rel.as_posix()}{aviso}")
@@ -660,14 +667,18 @@ def main() -> int:
     if erros:
         raise ErroBuild("arquivos de terceiros com problema:\n  - " + "\n  - ".join(erros))
 
-    vazias = pack.get("pastas_vazias", [])
+    lista_consoles, de_onde = consoles.carregar()
+    log(f"\n== Consoles do RH-Emu ({de_onde.relative_to(REPO)})")
+    for d in consoles.diferencas(lista_consoles):
+        log(f"  AVISO: a lista não bate com o rhemu/src/core/sistemas.cpp: {d}")
+    vazias = pack.get("pastas_vazias", []) + consoles.pastas(lista_consoles)
     for pasta in vazias:
         (PACK / pasta).mkdir(parents=True, exist_ok=True)
     lock["itens"].append(instalar_rhboot(prontos))
     lock["itens"].extend(instalar_apps_nro(prontos))
     apps_nro = [a[0] for a in APPS_NRO]
     gravar_hoc_kip()
-    copiar_overlay(pack["versao"])
+    copiar_overlay(pack["versao"], lista_consoles)
     gravar_versoes(componentes, lock, pack, set(apps_nro) | {"RH Boot"})
     copiar_versao(pack)
     copiar_licencas(cfg, lock, apps_nro)
@@ -686,6 +697,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ErroBuild, terceiros.ErroTerceiros) as e:
+    except (ErroBuild, terceiros.ErroTerceiros, consoles.ErroConsoles) as e:
         print(f"\nERRO: {e}", file=sys.stderr)
         sys.exit(1)
