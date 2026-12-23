@@ -4,14 +4,18 @@
 
 #include "../jit/executor.hpp"
 #include "arm7.hpp"
+#include "novas.hpp"
 
 namespace rhemu::arm {
 
-class Tradutor final : public jit::Tradutor {
+class Tradutor : public jit::Tradutor {
 public:
-    const char* nome() const override { return "arm7tdmi"; }
+    explicit Tradutor(Variante v = Variante::V4T) : variante(v) {}
+    const Variante variante;
+    const char* nome() const override { return variante == Variante::V4T ? "arm7tdmi" : variante == Variante::V5TE ? "arm946e-s" : "arm11"; }
+    bool usa_fp() const override { return variante == Variante::V6K; }
     bool traduzir(uint32_t pc, const jit::Mapa& mapa, jit::Bloco& b) override;
-    void instalar_ajudas(jit::Contexto& ctx) override { arm::instalar_ajudas(ctx); }
+    void instalar_ajudas(jit::Contexto& ctx) override { instalar_novas(ctx); }
     uint32_t versao() const override { return 4; }
     uint32_t desloc_pc() const override { return 0; }  // Thumb vai como endereço|1
 

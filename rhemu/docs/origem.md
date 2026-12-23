@@ -115,6 +115,8 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Testes do PSP: pspautotests | baixados (fora do git) | GitHub `hrydgard/pspautotests`, commit `49ed32cd5890d3817d18d253fa7ea95b7faa8279` | sem arquivo de licença; usados só como teste baixado na hora, nunca redistribuídos | saídas gravadas num PSP |
 | Tradutores SH-4 e SH-2 e referência | `src/core/sh/` | Novos, pelos manuais públicos da Hitachi/Renesas (SH-4 e SH7604) | do dono | D-91, D-92 |
 | Testes do SH-4 (e do que o SH-2 tem igual): SingleStepTests `sh4` | baixados (fora do git) | GitHub `SingleStepTests/sh4`, commit `48975cb1a9569abb5a0cba587013ea54edf79100` | MIT | gerados pelo interpretador do Reicast |
+| Tradutor e interpretador do VR4300 (N64) | `src/core/mips/vr4300*` | Novo, pelo manual público do VR4300 | do dono | conferido com `tests/dados/vr4300-ouro.txt`, gerado por nós no `qemu-mips64 -cpu R4000`; D-93 a D-95 |
+| ARMv5TE (DS) e ARMv6K com VFPv2 (3DS) | `src/core/arm/novas.*` e o tradutor do GBA | Novo, pelo manual público da ARM | do dono | conferido com `tests/dados/arm-v5.txt` e `arm-v6.txt`, gerados por nós no `qemu-arm` (arm946 e arm1176); D-93 a D-95 |
 
 ## Núcleos de terceiros (não estão no repositório)
 

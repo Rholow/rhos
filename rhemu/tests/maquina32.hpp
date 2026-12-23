@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -80,6 +82,15 @@ struct Maquina32 {
         exec->esquecer_tudo();
     }
 };
+
+// Gabarito em texto hexadecimal (tests/dados/*-ouro.c); vazio se não abrir.
+inline std::vector<uint8_t> ler_hex(const std::string& arquivo) {
+    std::ifstream f(arquivo);
+    std::vector<uint8_t> d;
+    for (std::string l; std::getline(f, l);)
+        for (size_t k = 0; k + 1 < l.size(); k += 2) d.push_back((uint8_t)std::stoul(l.substr(k, 2), nullptr, 16));
+    return d;
+}
 
 // Valores de registrador que acham mais erros: pequenos, extremos, floats comuns e bits quaisquer.
 template <class Rng>

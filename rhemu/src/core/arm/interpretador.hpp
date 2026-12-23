@@ -5,11 +5,14 @@
 #include "../jit/executor.hpp"
 #include "../jit/referencia.hpp"
 #include "arm7.hpp"
+#include "novas.hpp"
 
 namespace rhemu::arm {
 
-class Interpretador final : public jit::Referencia {
+class Interpretador : public jit::Referencia {
 public:
+    explicit Interpretador(Variante v = Variante::V4T) : variante(v) {}
+    const Variante variante;
     void passo(jit::Contexto& ctx, jit::Barramento& b) override;
     bool iguais(const jit::Contexto& a, const jit::Contexto& b) const override;
     std::string registradores(const jit::Contexto& c) const override;

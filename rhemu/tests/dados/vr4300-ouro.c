@@ -1,7 +1,7 @@
-// RH-Emu — gera tests/dados/vr4300-ouro.bin: roda cada caso de casos_vr4300.h num R4000 do qemu e grava só o que
+// RH-Emu — gera tests/dados/vr4300-ouro.txt: roda cada caso de casos_vr4300.h num R4000 do qemu e grava só o que
 // mudou. Refazer (na nuvem):
 //   mips64-linux-gnuabi64-gcc -O1 -mips3 -mabi=64 -static -nostdlib -ffreestanding -fno-pic -mno-abicalls -o /tmp/ouro tests/dados/vr4300-ouro.c
-//   qemu-mips64 -cpu R4000 /tmp/ouro > tests/dados/vr4300-ouro.bin
+//   qemu-mips64 -cpu R4000 /tmp/ouro > tests/dados/vr4300-ouro.txt
 
 #include "../casos_vr4300.h"
 
@@ -16,7 +16,13 @@ void* memset(void* d, int v, size_t n) { for (size_t k = 0; k < n; k++) ((volati
 void* memcpy(void* d, const void* o, size_t n) { for (size_t k = 0; k < n; k++) ((volatile uint8_t*)d)[k] = ((const uint8_t*)o)[k]; return d; }
 static uint8_t saida[1 << 20];
 static long tam;
-static void grava(const void* p, int n) { memcpy(saida + tam, p, (size_t)n), tam += n; }
+// Em texto hexadecimal, uma linha por caso.
+static void grava(const void* p, int n) {
+    for (int k = 0; k < n; k++) {
+        const uint8_t v = ((const uint8_t*)p)[k];
+        saida[tam++] = (uint8_t)"0123456789abcdef"[v >> 4], saida[tam++] = (uint8_t)"0123456789abcdef"[v & 15];
+    }
+}
 
 void rodar(CasoVr* c, void* codigo);
 __asm__(
@@ -48,6 +54,7 @@ void __start(void) {
         grava((uint8_t[]){(uint8_t)q}, 1);
         for (j = 0; j < (int)sizeof a / 4; j++)
             if (x[j] != y[j]) grava((uint8_t[]){(uint8_t)j}, 1), grava(y + j, 4);
+        saida[tam++] = '\n';
     }
     kernel(5001, 1, (long)saida, tam, 0, 0, 0);
     kernel(5205, 0, 0, 0, 0, 0, 0);

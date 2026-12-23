@@ -2,10 +2,9 @@
 //  1. cada instrução contra o gabarito do qemu (tests/dados/vr4300-ouro.c), pela referência e pelo tradutor;
 //  2. o tradutor contra a referência, com programas aleatórios: desvios comuns e "likely", exceções, troca do FR,
 //     FPU desligada, memória desalinhada.
-// Uso: teste_vr4300 <vr4300-ouro.bin> [programas]
+// Uso: teste_vr4300 <vr4300-ouro.txt> [programas]
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
 #include <random>
 
 #include "../src/core/mips/vr4300_cpu.hpp"
@@ -31,8 +30,7 @@ void palavras(const CasoVr& c, uint32_t* w) {
 bool nan32(uint32_t v) { return (v & 0x7FFFFFFF) > 0x7F800000; }
 
 void gabarito(const char* arquivo, jit::Motor motor) {
-    std::ifstream f(arquivo, std::ios::binary);
-    const std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {});
+    const std::vector<uint8_t> d = ler_hex(arquivo);
     CONFERE(!d.empty(), "falta %s", arquivo);
     size_t p = 0;
     Maq mq(false, true, 16, motor);
@@ -191,8 +189,8 @@ void aleatorios(int rodadas) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    gabarito(argc > 1 ? argv[1] : "tests/dados/vr4300-ouro.bin", jit::Motor::Referencia);
-    gabarito(argc > 1 ? argv[1] : "tests/dados/vr4300-ouro.bin", jit::motor_padrao());
+    gabarito(argc > 1 ? argv[1] : "tests/dados/vr4300-ouro.txt", jit::Motor::Referencia);
+    gabarito(argc > 1 ? argv[1] : "tests/dados/vr4300-ouro.txt", jit::motor_padrao());
     aleatorios((argc > 2 ? std::atoi(argv[2]) : 60) * 3);
     std::printf(falhas ? "%d falha(s)\n" : "teste_vr4300: tudo certo\n", falhas);
     return falhas != 0;

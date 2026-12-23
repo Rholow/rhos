@@ -10,6 +10,7 @@ constexpr uint32_t kNada = 0xFFFFFFFFu;
 // Estado da tradução de uma instrução.
 struct Gerar {
     Montador m;
+    Variante var = Variante::V4T;
     bool t = false;       // Thumb
     uint32_t pc = 0;      // endereço da instrução
     uint32_t cv = kNada;  // condição (valor da IR) das escritas com Sel; kNada = incondicional
@@ -28,7 +29,7 @@ struct Gerar {
     // Ciclo interno (deslocamento por registrador, multiplicação): com código no cartucho, a busca seguinte sai de
     // sequência, ou já está pronta no prefetch, como depois de um acesso à memória. Só nas instruções sem condição.
     void interno(uint32_t i) {
-        if (regiao_rom(pc) && (t || (i >> 28) == 14)) m.ciclos_tab(EspRom16, m.k(0));
+        if (var == Variante::V4T && regiao_rom(pc) && (t || (i >> 28) == 14)) m.ciclos_tab(EspRom16, m.k(0));
     }
     // A multiplicação dura de 1 a 4 ciclos, conforme os bytes com valor do segundo número (`fixo` = os outros).
     void cic_mul(uint32_t b, bool com_sinal, uint32_t fixo) {
@@ -43,13 +44,14 @@ struct Gerar {
         buscas = 0;
     }
     void espera_dado(uint32_t e, uint32_t larg) {
+        if (var != Variante::V4T) return;  // só o GBA conta esperas
         pagar_buscas();
         const bool rom = regiao_rom(pc);
         m.ciclos_tab(larg == 32 ? (rom ? EspRom32 : EspDado32) : (rom ? EspRom16 : EspDado16), e);
     }
     void espera_bloco(uint32_t e, uint32_t n) {
         espera_dado(e, 32);
-        m.ciclos_tab(EspSeq32, e, n - 1);
+        if (var == Variante::V4T) m.ciclos_tab(EspSeq32, e, n - 1);
     }
     uint32_t le(uint32_t e, uint8_t larg) {
         espera_dado(e, larg);
@@ -175,16 +177,37 @@ struct Gerar {
         return r;
     }
     uint32_t nao_c() { return m.xouk(F(FC), 1); }
-    // Memória
-    uint32_t ld32(uint32_t e) { return m.ror(le(m.ek(e, ~3u), 32), m.shlk(m.ek(e, 3), 3)); }
-    uint32_t ldh(uint32_t e) { return m.ror(le(m.ek(e, ~1u), 16), m.shlk(m.ek(e, 1), 3)); }
+    // O bit 0 do endereço diz o estado: BX, e as cargas no r15 do ARMv5 em diante.
+    void trocar(uint32_t x) {
+        const uint32_t tb = m.ek(x, 1);
+        m.esc(CTRL, m.ou(m.ek(m.ler(CTRL), ~(uint32_t)T_BIT), m.shlk(tb, 5)));
+        cic(2);
+        saltou = true;
+        pc_saida = m.sel(tb, m.ouk(x, 1), m.ek(x, ~3u));
+    }
+    void trocar_k(uint32_t alvo, bool para_t) {
+        const uint32_t c = m.ler(CTRL);
+        m.esc(CTRL, para_t ? m.ouk(c, T_BIT) : m.ek(c, ~(uint32_t)T_BIT));
+        cic(2);
+        saltou = true;
+        pc_saida = m.k(para_t ? alvo | 1 : alvo & ~3u);
+    }
+    void Wcarga(uint32_t r, uint32_t v) {
+        if (r == 15 && var != Variante::V4T) trocar(v);
+        else W(r, v);
+    }
+    // Memória. O ARM7 gira o dado desalinhado, o ARMv5 só gira a palavra e o ARMv6 lê de onde for.
+    bool v6() const { return var == Variante::V6K; }
+    uint32_t ld32(uint32_t e) { if (v6()) return le(e, 32); return m.ror(le(m.ek(e, ~3u), 32), m.shlk(m.ek(e, 3), 3)); }
+    uint32_t ldh(uint32_t e) { if (var != Variante::V4T) return le(v6() ? e : m.ek(e, ~1u), 16); return m.ror(le(m.ek(e, ~1u), 16), m.shlk(m.ek(e, 1), 3)); }
     uint32_t ldsh(uint32_t e) {
+        if (var != Variante::V4T) return m.ext16(le(v6() ? e : m.ek(e, ~1u), 16));
         const uint32_t h = le(m.ek(e, ~1u), 16);
         return m.sel(m.ek(e, 1), m.ext8(m.shrk(h, 8)), m.ext16(h));
     }
     uint32_t ldsb(uint32_t e) { return m.ext8(le(e, 8)); }
-    void st32(uint32_t e, uint32_t v) { es(m.ek(e, ~3u), v, 32); }
-    void st16(uint32_t e, uint32_t v) { es(m.ek(e, ~1u), m.ek(v, 0xFFFF), 16); }
+    void st32(uint32_t e, uint32_t v) { es(v6() ? e : m.ek(e, ~3u), v, 32); }
+    void st16(uint32_t e, uint32_t v) { es(v6() ? e : m.ek(e, ~1u), m.ek(v, 0xFFFF), 16); }
     void st8(uint32_t e, uint32_t v) { es(e, m.ek(v, 0xFF), 8); }
     void excecao(uint32_t tipo) {
         cic(2);
@@ -198,6 +221,12 @@ struct Gerar {
     void bloco(uint32_t i);
     void arm(uint32_t i, ClasseArm cl);
     void thumb(uint32_t i, ClasseThumb cl);
+    void nova(uint32_t i, Nova n);
+    void vfp_conta(uint32_t i);
+    void nova_thumb(uint32_t i, NovaT n);
+    void flags_de(uint32_t v) {  // N, Z, C e V dos 4 bits de cima
+        m.esc(FN, m.shrk(v, 31)), m.esc(FZ, m.ek(m.shrk(v, 30), 1)), m.esc(FC, m.ek(m.shrk(v, 29), 1)), m.esc(FV, m.ek(m.shrk(v, 28), 1));
+    }
 };
 
 void Gerar::dados(uint32_t i) {
@@ -285,7 +314,7 @@ void Gerar::simples(uint32_t i) {
         cic(2);
         const uint32_t v = bb ? le(end, 8) : ld32(end);
         if (!p || w) W(rn, novo);
-        W(rd, v);
+        Wcarga(rd, v);
     } else {
         cic(1);
         const uint32_t v = rd == 15 ? m.k(pc + 12) : m.ler((uint16_t)rd);
@@ -340,7 +369,9 @@ void Gerar::bloco(uint32_t i) {
             if (!((lista >> r) & 1)) continue;
             const uint32_t v = m.ler32(m.somak(alinhado, off));
             off += 4;
-            if (r == 15) {
+            if (r == 15 && !s && var != Variante::V4T) {
+                trocar(v);
+            } else if (r == 15) {
                 cic(2);
                 saltou = true;
                 if (s) {
@@ -468,6 +499,7 @@ void Gerar::arm(uint32_t i, ClasseArm cl) {
                     W(FZ, m.ek(m.shrk(v, 30), 1));
                     W(FC, m.ek(m.shrk(v, 29), 1));
                     W(FV, m.ek(m.shrk(v, 28), 1));
+                    if (var != Variante::V4T) m.esc(CTRL, m.ou(m.ek(m.ler(CTRL), ~Q_BIT), m.ek(v, Q_BIT)));
                 }
             } else {
                 m.ajuda(AjEscCpsr, v, m.k(mk));
@@ -672,7 +704,7 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
                     off += 4;
                 }
                 W(13, m.somak(sp, off));
-                if (extra) W(15, alvo);
+                if (extra) Wcarga(15, alvo);
             } else {
                 cic(n);
                 const uint32_t e = m.subk(sp, n * 4);
@@ -748,6 +780,186 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
     }
 }
 
+void Gerar::vfp_conta(uint32_t i) {
+    const bool dup = i >> 8 & 1;
+    const uint32_t op = (i >> 20 & 8) | (i >> 19 & 6) | (i >> 6 & 1), f = (i >> 15 & 30) | (i >> 7 & 1);
+    const auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
+    const auto E = [&](uint32_t r, uint32_t v) { m.esc((uint16_t)r, v); };
+    if (op == 8 || (op > 8 && f == 3)) cic(14);
+    if (dup) {
+        const uint32_t D = vd(i, 12), M = vd(i, 0);
+        if (op > 8 && f < 3) {  // cópia, módulo e sinal
+            const uint32_t b = L(M), a = L(M + 1);
+            E(D, b), E(D + 1, f == 0 ? a : f == 1 ? m.fabs(a) : m.fneg(a));
+        } else m.ajuda(AjVfp, m.k(i), m.k(0));
+        return;
+    }
+    const uint32_t D = vs(i, 12, 22), N = vs(i, 16, 7), M = vs(i, 0, 5);
+    if (op < 9) {
+        const auto p = [&] { return m.fmul(L(N), L(M)); };
+        switch (op) {
+            case 0: { const uint32_t x = p(); E(D, m.fsoma(L(D), x)); break; }
+            case 1: { const uint32_t x = p(); E(D, m.fsub(L(D), x)); break; }
+            case 2: { const uint32_t x = p(); E(D, m.fsub(x, L(D))); break; }
+            case 3: { const uint32_t x = p(); E(D, m.fsub(m.fneg(L(D)), x)); break; }
+            case 4: E(D, p()); break;
+            case 5: E(D, m.fneg(p())); break;
+            case 6: E(D, m.fsoma(L(N), L(M))); break;
+            case 7: E(D, m.fsub(L(N), L(M))); break;
+            default: E(D, m.fdiv(L(N), L(M)));
+        }
+        return;
+    }
+    switch (f) {
+        case 0: E(D, L(M)); break;
+        case 1: E(D, m.fabs(L(M))); break;
+        case 2: E(D, m.fneg(L(M))); break;
+        case 3: E(D, m.fraiz(L(M))); break;
+        case 8: case 9: case 10: case 11: {
+            const uint32_t a = L(D), b = f >= 10 ? m.k(0) : L(M);
+            const uint32_t menor = m.fmenor(a, b), igual = m.figual(a, b), ord = m.ou(m.fmenorig(a, b), m.fmenorig(b, a));
+            const uint32_t nz1 = m.ou(m.shlk(menor, 31), m.shlk(igual, 30)), cv1 = m.ou(m.shlk(m.xouk(menor, 1), 29), m.shlk(m.xouk(ord, 1), 28));
+            E(FPSCR, m.ou(m.ek(L(FPSCR), 0x0FFFFFFF), m.ou(nz1, cv1)));
+            break;
+        }
+        case 17: E(D, m.fdeint(L(M))); break;
+        case 26: case 27: { const uint32_t x = L(M); E(D, m.sel(m.figual(x, x), m.fparaint(x, f & 1 ? 1 : 4), m.k(0))); break; }
+        default: m.ajuda(AjVfp, m.k(i), m.k(0));
+    }
+}
+
+void Gerar::nova(uint32_t i, Nova n) {
+    const uint32_t rn = i >> 16 & 15, rd = i >> 12 & 15, rs = i >> 8 & 15, rm = i & 15;
+    const auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
+    const auto E = [&](uint32_t r, uint32_t v) { m.esc((uint16_t)r, v); };
+    const auto rodar = [&](uint32_t v) { const uint32_t k = 8 * (i >> 10 & 3); return k ? m.ror(v, m.k(k)) : v; };
+    switch (n) {
+        case Nova::BlxImm: E(14, m.k(pc + 4)), trocar_k(pc + 8 + (uint32_t)((int32_t)(i << 8) >> 6) + (i >> 23 & 2), true); break;
+        case Nova::BlxReg: { const uint32_t v = L(rm); E(14, m.k(pc + 4)), trocar(v); break; }
+        case Nova::Midia: cic(1), m.ajuda(AjMidia, m.k(i), m.k(0)); break;
+        case Nova::SmMul: cic(1), E(rn, m.emitir(Op::MulAltoS, L(rm), L(rs))); break;
+        case Nova::MulMeia: {
+            cic(1);
+            const auto met = [&](uint32_t r, bool alta) { return alta ? m.sark(L(r), 16) : m.ext16(L(r)); };
+            const uint32_t p = m.mul(met(rm, i >> 5 & 1), met(rs, i >> 6 & 1));
+            if (i >> 21 & 1) { E(rn, p); break; }
+            const uint32_t v = m.somaf(32, p, L(rd), m.k(0));
+            E(CTRL, m.ou(L(CTRL), m.shlk(m.overflow(v), 27))), E(rn, v);
+            break;
+        }
+        case Nova::Estende: {
+            const uint32_t v = rodar(L(rm)), k = i >> 20 & 7;
+            uint32_t x;
+            if (k == 0 || k == 4) {
+                const uint32_t alta = m.shrk(v, 16);
+                uint32_t l = k ? m.ek(v, 255) : m.ext8(v), h = k ? m.ek(alta, 255) : m.ext8(alta);
+                if (rn != 15) l = m.soma(l, L(rn)), h = m.soma(h, m.shrk(L(rn), 16));
+                E(rd, m.ou(m.ek(l, 0xFFFF), m.shlk(h, 16)));
+                break;
+            }
+            x = k == 2 ? m.ext8(v) : k == 3 ? m.ext16(v) : m.ek(v, k == 6 ? 255 : 0xFFFF);
+            E(rd, rn == 15 ? x : m.soma(L(rn), x));
+            break;
+        }
+        case Nova::Rev: case Nova::Rev16: {
+            const uint32_t v = L(rm), x = m.ou(m.ek(m.shrk(v, 8), 0x00FF00FF), m.shlk(m.ek(v, 0x00FF00FF), 8));
+            E(rd, n == Nova::Rev ? m.ror(x, m.k(16)) : x);
+            break;
+        }
+        case Nova::Revsh: { const uint32_t v = L(rm); E(rd, m.ou(m.shlk(m.ext8(v), 8), m.ek(m.shrk(v, 8), 255))); break; }
+        case Nova::LdrD: case Nova::StrD: {
+            const bool p = i >> 24 & 1, u = i >> 23 & 1, w = i >> 21 & 1;
+            const uint32_t off = i >> 22 & 1 ? m.k((i >> 4 & 0xF0) | rm) : L(rm), base = R(rn), novo = u ? m.soma(base, off) : m.sub(base, off);
+            const uint32_t e = m.ek(p ? novo : base, ~3u);
+            if (n == Nova::LdrD) {
+                cic(3);
+                const uint32_t a = m.ler32(e), z = m.ler32(m.somak(e, 4));
+                if (!p || w) W(rn, novo);
+                E(rd & 14, a), W(rd | 1, z);
+            } else {
+                cic(2);
+                m.esc32(e, L(rd & 14)), m.esc32(m.somak(e, 4), R(rd | 1));
+                if (!p || w) W(rn, novo);
+            }
+            break;
+        }
+        case Nova::Cps:
+            if (i >> 19 & 1) m.ajuda(AjEscCpsr, m.k(i >> 18 & 1 ? 0x1C0 : 0), m.k(i & 0x1C0));
+            if (i >> 17 & 1) m.ajuda(AjEscCpsr, m.k(i & 31), m.k(31));
+            fim = true;
+            break;
+        case Nova::Cop:
+            if (i >> 20 & 1) {
+                const uint32_t v = m.ajuda(AjCopLer, m.k(i), m.k(0));
+                if (rd == 15) flags_de(v);
+                else E(rd, v);
+            } else {
+                m.ajuda(AjCopEsc, m.k(i), R(rd));
+                fim = true;  // cache, espera de interrupção, vetores
+            }
+            break;
+        case Nova::Swi: E(SVC_NUM, m.k((i & 0xFFFFFF) + 1)), fim = true; break;
+        case Nova::VfpConta: vfp_conta(i); break;
+        case Nova::VfpMemUm: case Nova::VfpMemVarios: {
+            const bool u = i >> 23 & 1, l = i >> 20 & 1, um = n == Nova::VfpMemUm;
+            const uint32_t k = i & 255, q = um ? (i >> 8 & 1) + 1 : i >> 8 & 1 ? k & ~1u : k;
+            const uint32_t base = um ? m.ek(R(rn), ~3u) : L(rn), s = i >> 8 & 1 ? vd(i, 12) : vs(i, 12, 22);
+            const uint32_t novo = u ? m.somak(base, 4 * k) : m.subk(base, 4 * k), e = um || !u ? novo : base;
+            cic(q + (uint32_t)l);
+            for (uint32_t z = 0; z < q; z++) {
+                const uint32_t reg = S0 + ((s - S0 + z) & 31);
+                if (l) E(reg, m.ler32(m.somak(e, 4 * z)));
+                else m.esc32(m.somak(e, 4 * z), L(reg));
+            }
+            if (!um && (i >> 21 & 1)) E(rn, novo);
+            break;
+        }
+        case Nova::VfpDois: {
+            const uint32_t s = i >> 8 & 1 ? vd(i, 0) : vs(i, 0, 5);
+            if (i >> 20 & 1) E(rd, L(s)), E(rn, L(s + 1));
+            else E(s, L(rd)), E(s + 1, L(rn));
+            break;
+        }
+        case Nova::VfpReg: {
+            const uint32_t f = i >> 21 & 7;
+            const bool l = i >> 20 & 1;
+            if (f == 7) {
+                if (l && rd == 15) flags_de(L(FPSCR));
+                else if (l) E(rd, rn == 1 ? L(FPSCR) : m.k(rn == 0 ? 0x410120B4 : rn == 8 ? 0x40000000 : 0));
+                else if (rn == 1) {
+                    const uint32_t v = L(rd), rm2 = m.ek(m.shrk(v, 22), 3);
+                    m.ajuda(AjFpscr, v, m.k(0));
+                    // 0 perto, 1 +inf, 2 -inf, 3 zero -> 0, 2, 3, 1
+                    m.fmodo(m.ou(m.ek(m.shr(m.k(0x78), m.shlk(rm2, 1)), 3), m.ek(m.shrk(v, 22), 4)));
+                }
+                break;
+            }
+            const uint32_t s = i >> 8 & 1 ? vd(i, 16) + (f & 1) : vs(i, 16, 7);
+            if (l) E(rd, L(s));
+            else E(s, L(rd));
+            break;
+        }
+        case Nova::Indefinida: excecao(ExcUnd); break;
+        default: break;
+    }
+}
+
+void Gerar::nova_thumb(uint32_t i, NovaT n) {
+    const auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
+    const uint32_t rd = i & 7, rm = i >> 3 & 7;
+    switch (n) {
+        case NovaT::BlxSufixo: { const uint32_t a = m.ek(m.somak(L(14), (i & 0x7FE) * 2), ~3u); W(14, m.k((pc + 2) | 1)), trocar(a); break; }
+        case NovaT::BlxReg: { const uint32_t a = R(i >> 3 & 15); W(14, m.k((pc + 2) | 1)), trocar(a); break; }
+        case NovaT::Estende: { const uint32_t v = L(rm), k = i >> 6 & 3; W(rd, k == 0 ? m.ext16(v) : k == 1 ? m.ext8(v) : m.ek(v, k == 2 ? 0xFFFF : 255)); break; }
+        case NovaT::Rev: nova(0x06BF0F30 | rd << 12 | rm, Nova::Rev); break;
+        case NovaT::Rev16: nova(0x06BF0FB0 | rd << 12 | rm, Nova::Rev16); break;
+        case NovaT::Revsh: nova(0x06FF0FB0 | rd << 12 | rm, Nova::Revsh); break;
+        case NovaT::Cps: m.ajuda(AjEscCpsr, m.k(i & 16 ? 0x1C0 : 0), m.k((i & 7) << 6)), fim = true; break;
+        case NovaT::Swi: m.esc(SVC_NUM, m.k((i & 255) + 1)), fim = true; break;
+        default: break;
+    }
+}
+
 // Instruções que, condicionais, viram escritas com Sel (sem saída do bloco).
 bool cabe_em_sel(uint32_t i, ClasseArm cl) {
     switch (cl) {
@@ -794,12 +1006,13 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
     };
     Gerar g(b);
     Montador& m = g.m;
-    g.t = t;
-    const bool lenta = !regiao_rapida(pc0);  // a busca do código tem espera
+    g.t = t, g.var = variante;
+    const bool v4 = variante == Variante::V4T;
+    const bool lenta = v4 && !regiao_rapida(pc0);  // a busca do código tem espera
     // Desvio condicional: com espera no destino, o caminho tomado sai por último para pagar ela.
     auto desviar_se = [&](uint32_t cv, uint32_t alvo, uint32_t prox) {
         g.pagar_buscas();
-        if (regiao_rapida(alvo)) {
+        if (!v4 || regiao_rapida(alvo)) {
             m.ciclos_v(m.shlk(cv, 1));
             m.sai_se(cv, alvo);
             m.sai_k(prox);
@@ -815,6 +1028,8 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         if (b.instrucoes >= max_instrucoes) break;
         uint32_t i = 0;
         if (!buscar(end, i)) break;
+        Nova nv = t ? Nova::Nenhuma : decodificar(i, variante);
+        if (nv == Nova::SoRef) break;  // LDREX, STREX, SRS, RFE: a referência faz
         b.instrucoes++;
         b.bytes += tam;
         g.pc = end;
@@ -828,11 +1043,14 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         if (!t) {
             const uint32_t c = i >> 28;
             const ClasseArm cl = classificar_arm(i);
-            if (c == 15) {  // NV: nunca executa
+            if (nv != Nova::Nenhuma) {
+                if (c < 14) m.sai_se(g.cond(c ^ 1), prox);
+                g.nova(i, nv);
+            } else if (c == 15) {  // NV: nunca executa
                 end += 4;
                 continue;
             }
-            if (c != 14) {
+            if (nv == Nova::Nenhuma && c != 14) {
                 if (cl == ClasseArm::Desvio) {  // desvio condicional: termina o bloco
                     const uint32_t cv = g.cond(c);
                     if (i & (1u << 24)) {
@@ -851,7 +1069,9 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     m.sai_se(g.cond(c ^ 1), prox);
                 }
             }
-            g.arm(i, cl);
+            if (nv == Nova::Nenhuma) g.arm(i, cl);
+        } else if (const NovaT nt = decodificar_thumb(i, variante); nt != NovaT::Nenhuma) {
+            g.nova_thumb(i, nt);
         } else {
             const ClasseThumb cl = classificar_thumb(i);
             if (cl == ClasseThumb::DesvioCond) {
@@ -863,7 +1083,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         }
         if (g.pc_saida != kNada) {
             g.pagar_buscas();
-            if (g.saltou) {
+            if (g.saltou && v4) {
                 m.ciclos_tab(t ? EspSalto16 : EspSalto32, g.pc_saida);
                 uint32_t aberta = 0;
                 if (end < kFimBios && palavra((end & ~3u) + 8, aberta)) {

@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/sh/sh.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -140,6 +140,7 @@ add_library(rhemu-core STATIC
   src/core/nucleo_ps1.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
+  src/core/arm/novas.cpp
   src/core/arm/interpretador.cpp
   src/core/arm/tradutor.cpp
   src/core/w65816/w65816.cpp
@@ -373,8 +374,13 @@ if(RHEMU_ALVO STREQUAL "pc")
   set_tests_properties(allegrex PROPERTIES TIMEOUT 900)
   add_executable(teste_vr4300 tests/teste_vr4300.cpp)
   target_link_libraries(teste_vr4300 rhemu-core)
-  add_test(NAME vr4300 COMMAND teste_vr4300 ${CMAKE_SOURCE_DIR}/tests/dados/vr4300-ouro.bin ${RHEMU_S5_ARGS})
+  add_test(NAME vr4300 COMMAND teste_vr4300 ${CMAKE_SOURCE_DIR}/tests/dados/vr4300-ouro.txt ${RHEMU_S5_ARGS})
   set_tests_properties(vr4300 PROPERTIES TIMEOUT 900)
+  # DS e 3DS: gabarito do qemu e programas aleatórios.
+  add_executable(teste_arm_novas tests/teste_arm_novas.cpp)
+  target_link_libraries(teste_arm_novas rhemu-core)
+  add_test(NAME arm_novas COMMAND teste_arm_novas ${CMAKE_SOURCE_DIR}/tests/dados ${RHEMU_S5_ARGS})
+  set_tests_properties(arm_novas PROPERTIES TIMEOUT 900)
   add_executable(teste_sh tests/teste_sh.cpp)
   target_link_libraries(teste_sh rhemu-core)
   add_test(NAME sh COMMAND teste_sh ${CMAKE_SOURCE_DIR}/tests/externos/sh4 ${RHEMU_S5_ARGS})

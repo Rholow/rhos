@@ -1,5 +1,7 @@
 #include "arm7.hpp"
 
+#include "novas.hpp"
+
 namespace rhemu::arm {
 using jit::Contexto;
 
@@ -85,11 +87,11 @@ static void por_cpsr(Contexto& c, uint32_t v) {
     c.regs[FZ] = (v >> 30) & 1;
     c.regs[FC] = (v >> 29) & 1;
     c.regs[FV] = (v >> 28) & 1;
-    c.regs[CTRL] = v & 0xFFu;  // os bits reservados (8–27) leem 0
+    c.regs[CTRL] = v & (0xFFu | c.regs[CPSR_MAIS]);  // no ARM7TDMI os bits reservados (8–27) leem 0
 }
 
 void esc_cpsr(Contexto& c, uint32_t v, uint32_t mascara) {
-    if ((c.regs[CTRL] & 0x1F) == M_USR) mascara &= 0xFF000000u;  // no modo usuário só as flags
+    if ((c.regs[CTRL] & 0x1F) == M_USR) mascara &= 0xFF000000u | (c.regs[CPSR_MAIS] & 0xF0000);  // no modo usuário só as flags
     mascara &= ~(uint32_t)T_BIT;                                  // o MSR não muda o estado (D-72)
     const uint32_t novo = (ler_cpsr(c) & ~mascara) | (v & mascara);
     por_cpsr(c, novo | 0x10u);  // o bit 4 do modo é sempre 1 no ARM7TDMI
@@ -137,8 +139,8 @@ uint32_t excecao(Contexto& c, uint32_t tipo, uint32_t volta) {
     por_cpsr(c, novo);
     c.regs[14] = volta;
     c.regs[indice_spsr(modo)] = antigo;
-    c.regs[EM_BIOS] = 1;
-    return vetor_de[tipo & 3];
+    c.regs[EM_BIOS] = c.regs[CPSR_MAIS] == 0;  // só no GBA
+    return c.regs[VETOR] + vetor_de[tipo & 3];
 }
 
 bool interromper(Contexto& c) {
@@ -149,7 +151,7 @@ bool interromper(Contexto& c) {
 }
 
 void reiniciar(Contexto& c, uint32_t pc, bool gba_sem_bios) {
-    for (int i = 0; i < kRegsVisiveis; i++) c.regs[i] = 0;
+    for (int i = 0; i < kRegsNovos; i++) c.regs[i] = 0;
     c.regs[CTRL] = M_SVC | I_BIT | F_BIT;
     c.pc = pc;
     c.regs[EM_BIOS] = pc < kFimBios;
