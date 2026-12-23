@@ -22,7 +22,7 @@ uint32_t aj_break(Contexto* c, uint32_t codigo, uint32_t pc) {
 uint32_t aj_div(Contexto* c, uint32_t a, uint32_t b) {
     const int32_t n = (int32_t)a, d = (int32_t)b;
     if (d == 0) c->regs[LO] = n < 0 ? 1u : 0xFFFFFFFFu, c->regs[HI] = a;
-    else if (a == 0x80000000u && d == -1) c->regs[LO] = 0x80000000u, c->regs[HI] = 0xFFFFFFFFu;
+    else if (a == 0x80000000u && d == -1) c->regs[LO] = 0x80000000u, c->regs[HI] = 0;
     else c->regs[LO] = (uint32_t)(n / d), c->regs[HI] = (uint32_t)(n % d);
     return 0;
 }

@@ -1,0 +1,288 @@
+// RH-Emu — núcleo do PSP (S5, D-87): o Allegrex pelo tradutor universal, o sistema por HLE (psp/) e o GE pela camada
+// 3D comum. Não usa BIOS nem chave nenhuma: jogos cujo EBOOT está criptografado precisam do EBOOT descriptografado
+// (D-88).
+//
+// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | gpu | processador; teste = 0 | 1 (o dispositivo
+// "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados).
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+
+#include "../app/tela.hpp"
+#include "cpu_traduzida.hpp"
+#include "psp/audio.hpp"
+#include "psp/ge.hpp"
+#include "psp/io.hpp"
+#include "psp/psp.hpp"
+#include "psp/utilidade.hpp"
+#include "rhemu/util.hpp"
+
+namespace rhemu {
+
+namespace {
+
+namespace fs = std::filesystem;
+constexpr uint64_t kQuadro = 3703700;  // ciclos de 222 MHz por quadro (59,94 Hz)
+constexpr unsigned kL = 480, kA = 272;
+
+fs::path de(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+std::string para(const fs::path& c) {
+    const auto u = c.u8string();
+    return {u.begin(), u.end()};
+}
+
+class NucleoPsp final : public NucleoTraduzido {
+public:
+    explicit NucleoPsp(std::string pasta_dados) : pasta_(std::move(pasta_dados)) {}
+    ~NucleoPsp() override { descarregar_jogo(); }
+
+    InfoNucleo info() const override { return {"psp", "RH-Emu S5 (Allegrex traduzido, HLE)", "iso|pbp|elf|prx"}; }
+
+    bool carregar_jogo(const std::string& caminho, std::string& erro) override {
+        descarregar_jogo();
+        caminho_ = caminho;
+        p_ = std::make_unique<psp::Psp>();
+        if (!iniciar(erro)) return p_.reset(), false;
+        aberto_ = true;
+        return true;
+    }
+    void descarregar_jogo() override {
+        aberto_ = false;
+        p_.reset();
+        som_.clear();
+    }
+    InfoAV av() const override {
+        InfoAV a;
+        a.fps = 222000000.0 / kQuadro;
+        a.taxa_audio = 44100;
+        a.largura = a.largura_max = kL;
+        a.altura = a.altura_max = kA;
+        a.proporcao = 480.f / 272.f;
+        return a;
+    }
+    void definir_entrada(const Entrada& en) override {
+        if (!p_) return;
+        const EntradaJogador& j = en.jogador[0];
+        const uint32_t b = sem_opostas(j.botoes);
+        static constexpr std::pair<int, uint32_t> kBotoes[] = {
+            {BotaoSelect, 0x1}, {BotaoStart, 0x8}, {BotaoCima, 0x10}, {BotaoDireita, 0x20}, {BotaoBaixo, 0x40}, {BotaoEsquerda, 0x80},
+            {BotaoL, 0x100}, {BotaoR, 0x200}, {BotaoX, 0x1000}, {BotaoA, 0x2000}, {BotaoB, 0x4000}, {BotaoY, 0x8000},
+        };
+        uint32_t k = 0;
+        for (const auto& [de_, para_] : kBotoes)
+            if (b >> de_ & 1) k |= para_;
+        p_->botoes = k;
+        p_->lx = (uint32_t)std::clamp((j.analogico[0][0] >> 8) + 128, 0, 255);
+        p_->ly = (uint32_t)std::clamp((j.analogico[0][1] >> 8) + 128, 0, 255);
+    }
+    void rodar_quadro(Saida& s) override {
+        if (!aberto_) return;
+        {
+            Medidor::Trecho t(medidor_, parte_cpu_);
+            if (p_->parou.empty() && !p_->saiu) p_->rodar_ate(p_->t + kQuadro - (p_->t - inicio_) % kQuadro);
+            if (p_->saiu && !p_->trocar_por.empty()) trocar_programa();
+        }
+        mostrar(s);
+        p_->som->levar(*p_, som_);
+        entregar_som(s);
+    }
+    void reiniciar() override {
+        std::string e;
+        if (aberto_ && !iniciar(e)) p_->parou = e;
+    }
+
+    bool salvar_estado(std::vector<uint8_t>& d) override {
+        if (!aberto_) return false;
+        // Interrupções na espera são chamadas do C++ e não cabem no arquivo: anda até elas saírem.
+        for (int i = 0; i < 200 && !p_->pendentes.empty() && p_->parou.empty(); i++) p_->rodar_ate(p_->t + 222 * 100);
+        if (!p_->pendentes.empty()) return false;
+        d.assign({'R', 'H', 'P', 'S', 1, 0, 0, 0});
+        psp::Arq a;
+        a.s = &d;
+        p_->ge->d->terminar();
+        p_->arq(a);
+        a.v(inicio_);
+        return true;
+    }
+    bool carregar_estado(std::span<const uint8_t> d) override {
+        if (!aberto_ || d.size() < 8 || std::memcmp(d.data(), "RHPS\1", 5)) return false;
+        std::vector<uint8_t> antes;
+        salvar_estado(antes);
+        if (ler_estado(d)) return true;
+        ler_estado(antes);
+        return false;
+    }
+
+    void definir_opcao(const std::string& k, const std::string& v) override {
+        bool refazer = false;
+        if (op_.definir(k, v, refazer)) {
+            if (p_) {
+                if (refazer) p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
+            }
+        } else if (k == "video3d") {
+            video3d_ = v;
+            if (p_) escolher_video();
+        } else if (k == "teste") {
+            teste_ = v == "1" || v == "sim";
+            if (p_) p_->teste = teste_;
+        } else if (k == "rastro") {
+            rastro_ = v == "1";
+            if (p_) p_->rastro = rastro_;
+        }
+    }
+    std::string status() const override {
+        if (!p_) return {};
+        if (teste_) return p_->saida_teste;
+        std::string s = p_->c.status();
+        s += std::string("Vídeo 3D: ") + p_->ge->d->nome() + "\n";
+        if (!p_->faltou.empty()) {
+            s += "Funções do PSP que faltam:";
+            int n = 0;
+            for (const auto& [i, vezes] : p_->faltou) {
+                char b[96];
+                std::snprintf(b, sizeof b, " %s_%08X (%u)", p_->funcoes[i].lib.c_str(), (unsigned)p_->funcoes[i].nid, (unsigned)vezes);
+                if (++n <= 12) s += b;
+            }
+            s += "\n";
+        }
+        return s;
+    }
+    std::string parada() const override {
+        if (!p_) return {};
+        if (p_->c.exec && p_->c.exec->diferenca()) return p_->c.exec->relatorio();
+        if (!p_->parou.empty()) return p_->parou;
+        return p_->saiu && p_->trocar_por.empty() ? "o jogo pediu para sair" : std::string();
+    }
+
+private:
+    bool iniciar(std::string& erro) {
+        psp::Psp& p = *p_;
+        p.reiniciar();
+        p.teste = teste_, p.rastro = rastro_;
+        inicio_ = 0;
+        p.pasta_ms = pasta_ + "/psp/ms";
+        std::error_code ec;
+        for (const char* q : {"/PSP/SAVEDATA", "/PSP/GAME"}) fs::create_directories(de(p.pasta_ms + q), ec);
+        p.hora_base = teste_ ? 1600000000000000ull
+                             : (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        std::vector<uint8_t> exec;
+        std::string argv0 = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN", nome = para(de(caminho_).stem());
+        const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
+        p.io->tem_disco = false;
+        if (ext == ".ISO") {
+            if (!p.io->disco.abrir(caminho_, erro) || !p.io->disco.iso(erro)) return false;
+            p.io->tem_disco = true;
+            leitor::Disco::Arquivo a;
+            // O EBOOT.BIN costuma estar criptografado; o BOOT.BIN, quando o disco traz ele inteiro, é o mesmo programa.
+            for (const char* q : {"PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/SYSDIR/BOOT.BIN"}) {
+                std::vector<uint8_t> d;
+                if (!p.io->disco.achar(q, a) || !p.io->disco.ler_arquivo(a, d) || d.size() < 64) continue;
+                if (exec.empty()) exec = d;
+                if (!std::memcmp(d.data(), "\x7f" "ELF", 4)) { exec = d; break; }
+            }
+            if (exec.empty()) return erro = "a imagem não tem PSP_GAME/SYSDIR/EBOOT.BIN: não é um jogo de PSP", false;
+            // Ao lado da ISO, "<nome do jogo>.EBOOT.BIN" vale no lugar do criptografado.
+            if (std::ifstream f(de(caminho_).replace_extension(".EBOOT.BIN"), std::ios::binary); f)
+                exec.assign(std::istreambuf_iterator<char>(f), {});
+        } else {
+            std::ifstream f(de(caminho_), std::ios::binary);
+            if (!f) return erro = "não consegui abrir " + caminho_, false;
+            exec.assign(std::istreambuf_iterator<char>(f), {});
+            p.io->pasta_host = para(de(caminho_).parent_path());
+            argv0 = "host0:/" + para(de(caminho_).filename());
+        }
+        // A pasta do jogo no cache de código traduzido: o nome do arquivo.
+        std::string pasta = nome;
+        for (char& ch : pasta)
+            if (!std::isalnum((unsigned char)ch) && ch != '-') ch = '_';
+        p.c.abrir_cache(op_, "psp-" + pasta, p.trad);
+        p.c.criar(op_, p.trad, p.ref, 32u << 20);
+        escolher_video();
+        return p.iniciar_jogo(exec, argv0, erro);
+    }
+    void escolher_video() {
+        std::unique_ptr<g3d::Desenhista> d;
+        if (video3d_ != "processador") d = g3d::criar_gpu();
+        p_->ge->d->terminar();
+        p_->ge->usar(d ? std::move(d) : g3d::criar_software());
+    }
+    void trocar_programa() {
+        // sceKernelLoadExec: outro programa toma o lugar, com o mesmo disco e o mesmo cartão.
+        const std::vector<uint8_t> d = std::move(p_->trocar_por);
+        const std::string arg = p_->trocar_arg;
+        const uint64_t hora = p_->hora_base + p_->us();
+        const auto host = p_->io->pasta_host;
+        p_->reiniciar();
+        inicio_ = 0;
+        p_->hora_base = hora, p_->io->pasta_host = host;
+        p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
+        escolher_video();
+        std::string e;
+        if (!p_->iniciar_jogo(d, arg, e)) p_->parou = e;
+    }
+    bool ler_estado(std::span<const uint8_t> d) {
+        psp::Arq a;
+        a.lendo = true, a.p = d.data() + 8, a.fim = d.data() + d.size();
+        p_->arq(a);
+        a.v(inicio_);
+        if (!a.ok || a.p != a.fim) return false;
+        p_->c.exec->esquecer_tudo();
+        som_.clear();
+        return true;
+    }
+    void mostrar(Saida& s) {
+        const psp::Psp::Tela& t = p_->tela;
+        const uint32_t passo = t.largura ? t.largura : 512, bpp = t.formato == 3 ? 4 : 2;
+        const uint8_t* b = t.end ? p_->ptr(t.end, (passo * (kA - 1) + kL) * bpp) : nullptr;
+        if (b && (t.end & 0x0F000000) == 0x04000000) p_->ge->d->terminar();
+        for (unsigned y = 0; y < kA; y++) {
+            uint32_t* o = &px_[y * kL];
+            if (!b) {
+                std::fill_n(o, kL, 0u);
+                continue;
+            }
+            const uint8_t* l = b + (size_t)y * passo * bpp;
+            for (unsigned x = 0; x < kL; x++) {
+                uint32_t c;
+                uint16_t c16;
+                if (bpp == 4) std::memcpy(&c, l + 4 * x, 4);
+                else std::memcpy(&c16, l + 2 * x, 2), c = t.formato == 0 ? g3d::abrir565(c16) : t.formato == 1 ? g3d::abrir5551(c16) : g3d::abrir4444(c16);
+                o[x] = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+            }
+        }
+        if (p_->util->aberto()) desenhar_dialogo();
+        entregar(s, px_.data(), kL, kA, kL * 4);
+    }
+    // A mensagem do sistema por cima do jogo (sceUtilityMsgDialog).
+    void desenhar_dialogo() {
+        const psp::Utilidade& u = *p_->util;
+        app::Tela tela(kL, kA);
+        tela.limpar(0xB0000000);
+        const auto l = app::Tela::quebrar(u.texto, 56);
+        int y = 136 - (int)l.size() * 6 - 10;
+        for (const auto& k : l) tela.texto_sombra((int)(kL - (unsigned)app::Tela::largura_texto(k)) / 2, y, k, 0xFFFFFFFF), y += 12;
+        const std::string op = u.sim_nao ? (u.resposta ? "  Sim   [Não]" : " [Sim]   Não ") : std::string();
+        if (!op.empty()) tela.texto_sombra((int)(kL - (unsigned)app::Tela::largura_texto(op)) / 2, y + 12, op, 0xFFFFE080);
+        const std::string dica = "B (X do PSP) = confirmar    A (O do PSP) = voltar";
+        tela.texto_sombra((int)(kL - (unsigned)app::Tela::largura_texto(dica)) / 2, 250, dica, 0xFFB0B0B0);
+        for (unsigned i = 0; i < kL * kA; i++) {
+            const uint32_t c = tela.pixels()[i], a = c >> 24;
+            uint32_t r = 0;
+            for (int k = 0; k < 24; k += 8) r |= (((c >> k & 255) * a + (px_[i] >> k & 255) * (255 - a)) / 255) << k;
+            px_[i] = r;
+        }
+    }
+
+    std::string pasta_, caminho_, video3d_ = "auto";
+    std::unique_ptr<psp::Psp> p_;
+    std::vector<uint32_t> px_ = std::vector<uint32_t>(kL * kA);
+    bool aberto_ = false, teste_ = false, rastro_ = false;
+    uint64_t inicio_ = 0;
+};
+
+}  // namespace
+
+std::unique_ptr<Core> criar_nucleo_psp(const std::string& pasta_dados) { return std::make_unique<NucleoPsp>(pasta_dados); }
+
+}  // namespace rhemu

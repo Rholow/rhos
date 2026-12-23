@@ -1,0 +1,117 @@
+// RH-Emu — PSP (S5): programas livres do pspautotests, com a saída conferida contra a do PSP de verdade (arquivos
+// .expected do mesmo projeto).
+// Uso: teste_psp <pasta dos testes> <pasta temporária> [opções] nome...
+//   nome = "cpu/cpu_alu/cpu_alu" (sem .prx); "@arquivo" = lista de nomes, um por linha, com # para comentário.
+//   --cpu X, --comparar = opções do núcleo; --tudo = todos os .prx da pasta, só relatório; --ver = mostra as diferenças.
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "rhemu/core.hpp"
+
+using namespace rhemu;
+namespace fs = std::filesystem;
+
+namespace {
+struct Nada final : Saida {
+    void video(const Quadro&) override {}
+    void audio(const int16_t*, size_t) override {}
+};
+std::string ler(const fs::path& c) {
+    std::ifstream f(c, std::ios::binary);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+std::vector<std::string> linhas(const std::string& t) {
+    std::vector<std::string> r;
+    std::string l;
+    std::istringstream s(t);
+    while (std::getline(s, l)) {
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        r.push_back(l);
+    }
+    while (!r.empty() && r.back().empty()) r.pop_back();
+    return r;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 3) return 2;
+    const fs::path raiz = argv[1], tmp = argv[2];
+    std::vector<std::string> nomes;
+    std::string cpu = "tradutor";
+    bool comparar = false, tudo = false, ver = false, rastro = false;
+    int quadros = 1200;
+    for (int i = 3; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a == "--cpu" && i + 1 < argc) cpu = argv[++i];
+        else if (a == "--comparar") comparar = true;
+        else if (a == "--tudo") tudo = true;
+        else if (a == "--ver") ver = true;
+        else if (a == "--rastro") rastro = true;
+        else if (a == "--quadros" && i + 1 < argc) quadros = std::atoi(argv[++i]);
+        else if (a[0] == '@') {
+            std::ifstream f(a.substr(1));
+            for (std::string l; std::getline(f, l);)
+                if (!l.empty() && l[0] != '#') nomes.push_back(l);
+        } else nomes.push_back(a);
+    }
+    if (tudo) {
+        std::vector<std::string> v;
+        for (const auto& e : fs::recursive_directory_iterator(raiz)) {
+            fs::path c = e.path();
+            if (c.extension() != ".prx" || !fs::exists(fs::path(c).replace_extension(".expected"))) continue;
+            const std::string n = fs::relative(c.replace_extension(""), raiz).generic_string();
+            if (nomes.empty() || std::any_of(nomes.begin(), nomes.end(), [&](auto& p) { return n.rfind(p, 0) == 0; })) v.push_back(n);
+        }
+        std::sort(v.begin(), v.end());
+        nomes = v;
+    }
+    int ruins = 0;
+    for (const auto& n : nomes) {
+        const fs::path prx = raiz / (n + ".prx");
+        if (!fs::exists(prx)) {
+            std::printf("FALTA  %s (rode tests/baixar-externos.sh)\n", n.c_str());
+            ruins++;
+            continue;
+        }
+        fs::remove_all(tmp);
+        Pastas p;
+        p.dados = tmp.string();
+        std::string erro;
+        auto c = abrir_nucleo("psp", p, erro);
+        c->definir_opcao("teste", "1");
+        c->definir_opcao("cpu", cpu);
+        if (rastro) c->definir_opcao("rastro", "1");
+        if (comparar) c->definir_opcao("comparar", "1");
+        if (!c->carregar_jogo(prx.string(), erro)) {
+            std::printf("FALHOU %s: %s\n", n.c_str(), erro.c_str());
+            ruins++;
+            continue;
+        }
+        Nada s;
+        int q = 0;
+        for (; q < quadros && c->parada().empty(); q++) c->rodar_quadro(s);
+        const auto tem = linhas(c->status()), quer = linhas(ler(raiz / (n + ".expected")));
+        size_t dif = std::max(tem.size(), quer.size()) - std::min(tem.size(), quer.size()), mostrou = 0;
+        for (size_t i = 0; i < std::min(tem.size(), quer.size()); i++) dif += tem[i] != quer[i];
+        const std::string fim = c->parada();
+        const bool ok = dif == 0 && fim == "o jogo pediu para sair";
+        std::printf("%s %s (%zu linhas, %zu diferentes, %d quadros%s%s)\n", ok ? "ok    " : "FALHOU", n.c_str(), quer.size(), dif, q,
+                    ok ? "" : ", fim: ", ok ? "" : fim.empty() ? "não terminou" : fim.substr(0, 300).c_str());
+        if (ver)
+            for (size_t i = 0; i < std::max(tem.size(), quer.size()) && mostrou < 40; i++) {
+                const std::string a = i < quer.size() ? quer[i] : "<fim>", b = i < tem.size() ? tem[i] : "<fim>";
+                if (a != b) std::printf("  %4zu PSP: %s\n       aqui: %s\n", i + 1, a.c_str(), b.c_str()), mostrou++;
+            }
+        ruins += !ok;
+        std::fflush(stdout);
+    }
+    fs::remove_all(tmp);
+    std::printf("%s: %zu programas, %d com problema\n", ruins ? "FALHOU" : "PASSOU", nomes.size(), ruins);
+    return ruins ? 1 : 0;
+}

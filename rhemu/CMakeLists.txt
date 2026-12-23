@@ -167,8 +167,26 @@ add_library(rhemu-core STATIC
   src/core/mips/allegrex_vfpu.cpp
   src/core/mips/allegrex_interp.cpp
   src/core/mips/allegrex_tradutor.cpp
+  src/core/g3d/software.cpp
+  src/core/g3d/gpu.cpp
+  src/core/psp/sistema.cpp
+  src/core/psp/threads.cpp
+  src/core/psp/esperas.cpp
+  src/core/psp/modulos.cpp
+  src/core/psp/servicos.cpp
+  src/core/psp/io.cpp
+  src/core/psp/ge.cpp
+  src/core/psp/ge_desenho.cpp
+  src/core/psp/audio.cpp
+  src/core/psp/utilidade.cpp
+  src/core/psp/estado.cpp
+  src/core/nucleo_psp.cpp
+  src/app/tela.cpp
+  src/app/fonte8x8.c
 )
 target_include_directories(rhemu-core PUBLIC include)
+# A tela de texto do app também escreve as mensagens do sistema do PSP.
+set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/font8x8)
 # S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
@@ -195,13 +213,9 @@ endif()
 add_library(rhemu-app STATIC
   src/app/app.cpp
   src/app/fundo.cpp
-  src/app/tela.cpp
   src/app/registro.cpp
-  src/app/fonte8x8.c
 )
-target_include_directories(rhemu-app PRIVATE third_party/font8x8)
 target_link_libraries(rhemu-app PUBLIC rhemu-core)
-set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w")
 
 # ---------------------------------------------------------------- front-end headless
 add_executable(rhemu-headless src/headless/main.cpp)
@@ -351,6 +365,9 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_allegrex rhemu-core)
   add_test(NAME allegrex COMMAND teste_allegrex ${RHEMU_S5_ARGS})
   set_tests_properties(allegrex PROPERTIES TIMEOUT 900)
+
+  add_executable(teste_psp tests/teste_psp.cpp)
+  target_link_libraries(teste_psp rhemu-core)
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
   if(CMAKE_CROSSCOMPILING)
