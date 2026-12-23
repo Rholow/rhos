@@ -66,6 +66,10 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
   fonte leva agora também `RH-BOOT-MUDANCAS-v0.2.txt` (este arquivo, com o D2-3). RH Launcher (0.2.0 desde o Prompt
   A), RH Transfer (0.1.0) e RH Setup (0.1.0) não mudaram desde a tag `v0.1` e ficam como estão. No RH Updater, todo
   componente do RH (`rh=1`) usa a tag do pack: `versoes.ini` com `v0.2` e os arquivos (`RH-Boot.zip`,
-  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `aprovados.ini`) na release `v0.2`.
+  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`) na release `v0.2`.
   O simulador do menu do RH Boot espera "RH Pack v0.2". `updater-pc.sh` 115 certos, `menu-pc.sh` e os testes de
   `rhpack/tools/testes` sem falha.
+- **D2-10 — Teste final da v0.2.** Continua um roteiro só (`teste-final.md`), na mesma ordem da v0.1; o que mudou está
+  marcado "(novo na v0.2)": Desligar (parte 1), os 5 temas (partes 0 e 3b), PS2 (partes 0 e 7c). Parte 7e nova: tabela do
+  FPS de cada console; o log é `sdmc:/switch/rhemu/log.txt`, e o do PS2 é copiado como `log-ps2.txt` antes da abertura
+  seguinte (o log recomeça a cada abertura). O `rhemu/docs/teste-final.md` passa a falar da v0.2.

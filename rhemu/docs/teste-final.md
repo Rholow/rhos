@@ -1,18 +1,17 @@
-# Teste final do RH-Emu no Switch (uma vez só, com a release v0.1 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.2 do RH Pack)
 
 > **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
 > streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
 > tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-com a **release v0.1 do RH Pack refeita em 23/12/2026** (a do Prompt B, com o PSP e as correções do Prompt A; a v0.1
-da manhã, do commit `f401256`, foi trocada no lugar). Entre as fases ninguém testa nada no Switch: cada fase
+com a **release v0.2 do RH Pack** (RH-Emu 0.2.0, com o PS2 da S6; a v0.1 foi apagada quando a v0.2 saiu). Entre as fases ninguém testa nada no Switch: cada fase
 roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com essa release v0.1 do RH Pack instalada;
+- o Switch com essa release v0.2 do RH Pack instalada;
 - os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
@@ -21,14 +20,14 @@ O RH-Emu vem no zip do RH Pack em `sdmc:/switch/rhemu/rhemu.nro`.
 
 ## 1. Pôr os jogos no microSD
 
-O **RH Transfer** da v0.1 **não serve** para este passo. Ele só recebe arquivos para três destinos:
+O **RH Transfer** da v0.2 **não serve** para este passo. Ele só recebe arquivos para três destinos:
 "Jogos para instalar" (`.nsp`), "Homebrew" (`.nro`) e "Temas". Não tem um destino para os jogos do
 RH-Emu. Por isso, use o microSD:
 
 1. Desligue o Switch: segure o botão **POWER** por 3 segundos → **Opções de energia** → **Desligar**.
 2. Tire o microSD e ponha no leitor do celular ou do computador.
 3. Copie os jogos para estas pastas. Elas **já vêm no zip do RH Pack** (não precisa criar): uma por console
-   pronto na v0.1. A lista sai do `rhemu/consoles.json`, o mesmo arquivo que monta o pack e o `LEIA-ME.txt`.
+   pronto na v0.2. A lista sai do `rhemu/consoles.json`, o mesmo arquivo que monta o pack e o `LEIA-ME.txt`.
 
    | Console | Pasta no microSD | Arquivo |
    |---|---|---|
@@ -147,7 +146,7 @@ Desligue o Switch: **POWER** por 3 segundos → **Opções de energia** → **De
 
 ## 5. Pegar os arquivos
 
-O RH Transfer da v0.1 só recebe arquivos; ele **não manda** arquivos do Switch para o celular. Use o
+O RH Transfer da v0.2 só recebe arquivos; ele **não manda** arquivos do Switch para o celular. Use o
 microSD:
 
 1. Tire o microSD e ponha no leitor.

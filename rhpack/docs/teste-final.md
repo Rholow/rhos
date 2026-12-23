@@ -1,9 +1,9 @@
-# RH Pack v0.1 — Teste final no console (o roteiro único)
+# RH Pack v0.2 — Teste final no console (o roteiro único)
 
 Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps (RH Setup, RH Launcher com o RH Updater,
 RH Transfer), o RH-Emu, o GeForce NOW, o Xbox Cloud Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo:
-cada parte depende das anteriores. É feito **uma vez**, com a release **v0.1** (a refeita em 23/12/2026 com os
-forwarders dentro dos zips, no Prompt Forwarders + Rejunção).
+cada parte depende das anteriores. É feito **uma vez**, com a release **v0.2** (que substitui a v0.1: a v0.1 foi
+apagada quando a v0.2 saiu).
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
@@ -13,21 +13,26 @@ forwarders dentro dos zips, no Prompt Forwarders + Rejunção).
 - Nada roda no seu PC: "no leitor" é só abrir ou copiar um arquivo do microSD, num celular com adaptador ou em qualquer
   computador com leitor.
 - Nada aqui foi testado num console ainda. Tudo foi conferido só na nuvem e no GitHub Actions.
-- Os passos marcados **(v0.2)** (o "Desligar" do RH Boot e os 5 temas em `themes/`) só existem a partir da release
-  **v0.2**; com a v0.1, pule esses passos.
+- **O que mudou desde a v0.1** está marcado com **(novo na v0.2)**: o **Desligar** no RH Boot (parte 1), os **5 temas**
+  em `themes/` aplicados pelo **NXThemes** (partes 0 e 3b) e o **PlayStation 2** no RH-Emu (partes 0 e 7c). O resto é o
+  mesmo roteiro da v0.1.
+- **O que anotar:** o **FPS** de cada console (na tabela da parte 7e) e, de cada abertura do RH-Emu, o log
+  **`sdmc:/switch/rhemu/log.txt`** (no leitor: `switch/rhemu/log.txt`; ele recomeça a cada abertura e o anterior vira
+  `log-anterior.txt`, então copie antes de abrir de novo quando a parte pedir).
 
 Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a emuNAND (OLED ~58 GB, Lite ~30 GB) +
-1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console.
+1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console
+(o PlayStation 2 não precisa de BIOS).
 
 ## 0. Preparar o microSD
 
-- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.1**, e baixe **`RH-Pack-v0.1-microSD.zip`** (o
-      `RH-Pack-v0.1.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
+- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.2**, e baixe **`RH-Pack-v0.2-microSD.zip`** (o
+      `RH-Pack-v0.2.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
 - [ ] Backup do microSD inteiro numa pasta fora dele. Se já houver `emuMMC/`, guarde com cuidado.
 - [ ] Formate em FAT32 e copie **tudo** o que está dentro do zip para a **raiz** do microSD (`LEIA-ME.txt`, parte 1).
 - [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
       `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
-      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt` e `rhpack/fonte/RH-Boot-src-v0.1.zip`.
+      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt` e `rhpack/fonte/RH-Boot-src-v0.2.zip`.
 - [ ] Em `rhpack/instalar/` estão os cinco forwarders (já vêm no zip; não precisa gerar nem baixar nada):
 
   | Ícone na tela inicial | Arquivo no microSD | Title ID | Abre |
@@ -38,11 +43,11 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
   | Xbox Cloud Gaming | `rhpack/instalar/Xbox-Cloud-Gaming.nsp` | `0552484C58000000` | `switch/green-nx/green-nx.nro` |
   | Moonlight | `rhpack/instalar/Moonlight.nsp` | `0552484C4D000000` | `switch/moonlight/moonlight.nro` |
 
-- [ ] **(v0.2)** Em `themes/` estão os cinco temas do pacote "TOTK Pattern" (de Nui, do Themezer), nenhum aplicado
+- [ ] **(novo na v0.2)** Em `themes/` estão os cinco temas do pacote "TOTK Pattern" (de Nui, do Themezer), nenhum aplicado
       ainda: `totk-home.nxtheme`, `totk-all-apps.nxtheme`, `totk-lockscreen.nxtheme`, `totk-player-select.nxtheme` e
       `totk-settings.nxtheme`.
-- [ ] Em `switch/rhemu/jogos/` existem as dez pastas dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
-      `gg`, `md`, `ps1` e `psp` (não precisa criar nenhuma).
+- [ ] Em `switch/rhemu/jogos/` existem as onze pastas dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
+      `gg`, `md`, `ps1`, `ps2` **(novo na v0.2)** e `psp` (não precisa criar nenhuma).
 - [ ] Copie **um jogo de cada console que tiver** para a pasta dele (não é preciso ter todos):
 
   | Console | Pasta no microSD | Arquivo |
@@ -56,10 +61,11 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
   | Game Gear | `switch/rhemu/jogos/gg/` | `.gg` |
   | Mega Drive | `switch/rhemu/jogos/md/` | `.md`, `.gen` ou `.smd` |
   | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.iso` ou `.img` |
+  | PlayStation 2 **(novo na v0.2)** | `switch/rhemu/jogos/ps2/` | `.iso` (de preferência o God of War II (USA), parte 7c) |
   | PSP | `switch/rhemu/jogos/psp/` | `.iso` (veja o `EBOOT.BIN` na parte 7c) |
 
 - [ ] BIOS do PlayStation (a do seu console, 512 KB, por exemplo `scph1001.bin`) em `switch/rhemu/bios/`. A do Game Boy
-      Advance (`gba_bios.bin`, 16 KB) é opcional.
+      Advance (`gba_bios.bin`, 16 KB) é opcional. O PlayStation 2 não precisa de BIOS.
 - [ ] (Opcional) Instale uma demo gratuita da eShop na NAND original: ela vira o app fixo na parte 3 (`LEIA-ME.txt`,
       parte 3).
 - [ ] Bateria acima de 20% ou carregador ligado. Ponha o microSD no console.
@@ -69,9 +75,9 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 ## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
 
 - [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e **Criar emuNAND**, sem
-      contagem. Rodapé **"RH Pack v0.1"** (ou **"RH Pack v0.2"**). Acentos certos. **(v0.2)** Embaixo, à direita, os
+      contagem. Rodapé **"RH Pack v0.2"**. Acentos certos. **(novo na v0.2)** Embaixo, à direita, os
       botões **Avançado** e **Desligar**.
-- [ ] **(v0.2)** **Desligar**: com o direcional para a direita (depois do cartão da emuNAND) ou para baixo, o botão
+- [ ] **(novo na v0.2)** **Desligar**: com o direcional para a direita (depois do cartão da emuNAND) ou para baixo, o botão
       **Desligar** fica com a borda azul; A desliga o console na hora, sem abrir o Nyx. Ligue de novo: o RH Boot volta
       igual (a caixa **Usar padrão** como estava, nada apagado). Repita sem Joy-Con: **VOL-** até o **Desligar** e
       **POWER**; e pelo toque no botão.
@@ -111,7 +117,7 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 
 - [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
       (Switch OLED ou Switch Lite).
-- [ ] **Tema:** com o `.nxtheme` da parte 2 (na v0.2, a lista também mostra os cinco `totk-...`), A > **Abrir o
+- [ ] **Tema:** com o `.nxtheme` da parte 2 (a lista também mostra os cinco `totk-...`), A > **Abrir o
       NXThemes** abre já na tela de instalar; instalar e sair volta ao RH Setup no passo 2 com "Voltou do NXThemes".
 - [ ] **Perfil:** **Desempenho** (no Status Monitor, num jogo: OLED portátil 1963/768 MHz; Lite 1785/614 MHz); voltar
       com B e escolher **Original** volta ao de fábrica.
@@ -121,7 +127,7 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
       Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
       verdade.
 
-## 3b. NXThemes: aplicar os 5 temas (v0.2)
+## 3b. NXThemes: aplicar os 5 temas (novo na v0.2)
 
 O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na emuNAND.
 - [ ] Abra o **NXThemes Installer** (fixo no topo do RH Launcher). Em **Themes**, aparecem os cinco `totk-...`.
@@ -182,7 +188,7 @@ cada abertura e o anterior vira `log-anterior.txt`.
 
 **7b. O teste principal, numa abertura só** (seção 4: uns 35 minutos sem fechar o RH-Emu)
 - [ ] No portátil, abra pelo app fixo. A lista mostra cada jogo com a sigla (**NES**, **SNES**, **GB**, **GBC**, **GBA**,
-      **SMS**, **GG**, **MD**, **PS1**, **PSP**), sem "(em breve)".
+      **SMS**, **GG**, **MD**, **PS1**, **PS2**, **PSP**), sem "(em breve)".
 - [ ] **NES:** Pausa → **Teste de 10 minutos** → A ("Teste: falta 9:59"). No meio, **Salvar estado (slot 1)** e
       **Carregar estado (slot 1)**. No fim: **"Teste de 10 minutos terminou"** com **"Nenhuma diferença entre o tradutor
       e o interpretador."**. A, Pausa → **Voltar à lista de jogos**.
@@ -209,8 +215,16 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
       `switch/rhemu/dados/psp/ms/PSP/SAVEDATA`; analógico esquerdo e B = X, A = círculo, Y = quadrado, X = triângulo.
       Se aparecer **`o executável está criptografado (~PSP)`**, ponha o `EBOOT.BIN` descriptografado ao lado da ISO como
       `<nome do jogo>.EBOOT.BIN`. Sem música ATRAC3/MP3 e sem vídeos de abertura: não é defeito nesta versão.
-- [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS ou PlayStation 2,
-      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **N64**, **DS**, **3DS** ou **PS2** e
+- [ ] **PlayStation 2 (novo na v0.2)** (detalhes em `rhemu/docs/teste-final.md`, seção 6, "PS2 (S6)"): nenhum jogo
+      comercial de PS2 rodou ainda; **se não abrir, anote a mensagem: também é resultado**. Abra o God of War II (USA) no
+      portátil, chegue ao começo da primeira fase (o vídeo de abertura não aparece nesta versão: espere ou pule com
+      **+**), jogue 1 minuto e, na Pausa, **Medir 3 minutos (FPS e som)**; faça duas medidas. Anote o FPS médio, o 1%
+      pior, as travadas e as falhas de som da linha `RESUMO portátil` do log. O `Status` deve dizer
+      **`GS: placa de vídeo (deko3d), VU1 e GS na thread deles`**. Save do jogo em `saves/ps2/cartao`; B = X, A = círculo,
+      Y = quadrado, X = triângulo, L/R = L1/R1, ZL/ZR = L2/R2. Sem vídeos dos jogos e sem salvar estado pela pausa: não é
+      defeito nesta versão. **Copie o `switch/rhemu/log.txt` como `log-ps2.txt`** antes de abrir o RH-Emu de novo.
+- [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo 64, Nintendo DS ou Nintendo 3DS,
+      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **N64**, **DS** ou **3DS** e
       "(em breve)", em cor apagada; ao escolher, uma mensagem diz o que falta e o app **não fecha**.
 
 **7d. Pegar os arquivos** (seção 5)
@@ -218,7 +232,21 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
       `log.txt`, `log-anterior.txt`, `rhemu.ini` e `comparacao-<jogo>.txt` (só se existir). Não copie `bios/`, `cache/`,
       `jogos/`, `saves/` nem `estados/`.
 - [ ] Confira as linhas do log com a seção 6 do `rhemu/docs/teste-final.md` (S1, S2, Cache, Pré-converter e Otimizar,
-      Consoles 2D e PS1, Consoles 3D).
+      Consoles 2D e PS1, Consoles 3D, PS2).
+
+**7e. O que anotar: FPS de cada console** (o RH-Emu escreve tudo em `sdmc:/switch/rhemu/log.txt`)
+
+| Console | Jogo | FPS (portátil) | Observação |
+|---|---|---|---|
+| NES | | | |
+| Super Nintendo | | | |
+| Game Boy / Game Boy Color | | | |
+| Game Boy Advance | | | |
+| Master System / Game Gear | | | |
+| Mega Drive | | | |
+| PlayStation | | | |
+| **PlayStation 2 (novo na v0.2)** | | médio ____ · 1% pior ____ | travadas ____ · falhas de som ____ |
+| PSP | | | |
 
 ## 8. GeForce NOW, Xbox Cloud Gaming e Moonlight (detalhes em `testes.md`, parte 14)
 
@@ -253,9 +281,9 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 ## 10. O que mandar de volta
 
 - [ ] Esta lista marcada, com o que deu diferente e as fotos.
-- [ ] `switch/rhemu/log.txt`, `log-anterior.txt`, `rhemu.ini` e `comparacao-<jogo>.txt` (se existir); `log-forwarder.txt`
-      se fez a parte 9.
+- [ ] `switch/rhemu/log.txt` (o `sdmc:/switch/rhemu/log.txt`), `log-anterior.txt`, `log-ps2.txt`, `rhemu.ini` e
+      `comparacao-<jogo>.txt` (se existir); `log-forwarder.txt` se fez a parte 9.
 - [ ] `switch/rh-launcher/log.txt` e `switch/rhsetup/log.txt` (e `switch/rhsetup/estado.ini`) se algo der errado.
-- [ ] O nome dos jogos usados em cada console e o FPS anotado.
+- [ ] A tabela da parte 7e (jogo e FPS de cada console).
 - [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/`, BIOS, jogos ou chaves foi para a nuvem ou para o
       repositório.
