@@ -2029,16 +2029,22 @@ Escolhas do prompt 8 (fechamento, 22/12/2026):
   em cache pelo código do RH-Emu, e só estouro do limite de tempo do ctest dá direito a uma 2ª tentativa.
   Entrou no RH Updater (`[RH-Emu]`) e o `pesados.txt` passou de `RH-Emu.nro` para `rhemu.nro`, o nome real (o
   aviso de "abra pelo app fixo" não aparecia).
-  Game Boy, Game Boy Color, Mega Drive, Master System e Game Gear entraram no `main` durante este fechamento
-  (S4b, D-81 e D-82, commits `d6fb1cb` e `9a1805b`) e vão na v0.1: LEIA-ME, pastas de jogos e licenças do
-  SameBoy, do ares e do ymfm (`RH-Emu-avisos.txt`) acompanharam. O RH-Emu da v0.1 é o do commit `9a1805b`; o que
-  a S4b mandar depois fica para a próxima versão.
+  Game Boy, Game Boy Color, Mega Drive, Master System, Game Gear, Game Boy Advance e PlayStation entraram no
+  `main` durante este fechamento (S4b, D-81 a D-84, completa) e vão na v0.1: LEIA-ME, pastas de jogos e licenças
+  (SameBoy, ares, ymfm, SkyEmu e Cult-of-GBA, em `RH-Emu-avisos.txt`) acompanharam. A BIOS do GBA dentro do
+  `rhemu.nro` é a livre do Cult-of-GBA (MIT), escrita do zero, não a da Nintendo; a do PlayStation é a do dono.
 - **C8-16 — Build do `main` não é mais cancelado por push novo:** o novo espera o atual terminar (só o último
   fica na fila). Com ~40 min de testes do RH-Emu e pushes seguidos da S4b, dois builds foram cancelados perto do
   fim e a pré-release nunca saía. A v0.1 sai por um run de versão, que não é cancelado e passa pelos
   mesmos testes.
 - **C8-17 — Tag `v0.1` pelo Actions:** o push da tag foi recusado nesta sessão (HTTP 403). A release sai por
   **Run workflow** com `versao` = `v0.1`, e o próprio Actions cria a tag. O mesmo caminho serve para a v0.2.
+- **C8-18 — 1ª tentativa da v0.1 parada pelo teste `nes`:** passou de 25 min no qemu duas vezes seguidas (máquina
+  lenta do Actions; o mesmo código passou em outro run). Nada foi publicado. A sessão do RH-Emu dividiu o teste em
+  três, que correm juntos, e o problema sumiu.
+- **C8-19 — "Resource not accessible by integration" ao publicar:** o token do Actions não cria tag num commit cujos
+  workflows são diferentes dos do `main` atual. Acontece se um push mudar `.github/workflows` enquanto um build antigo
+  termina; o build seguinte publica. Para uma versão: não mudar workflow enquanto ela roda, ou rodar de novo.
 - **C8-11 — A release leva também os arquivos que o RH Updater procura** (`RH-Boot.zip`, os `.nro` do RH,
   `hoc.kip`, `rh-aprovados.ini`). São os mesmos do zip.
 - **C8-12 — RH Updater e repositório privado:** o console não entra no GitHub com conta, então não enxerga as
