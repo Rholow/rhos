@@ -216,8 +216,9 @@ Se algo der errado, mande switch/rhsetup/log.txt.
 - Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
 - Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/.
 - BIOS: o PlayStation só abre com a BIOS do seu próprio console (arquivo de 512 KB)
-  em switch/rhemu/bios/. A do Game Boy Advance (gba_bios.bin) é opcional. Os outros
-  não precisam. Nenhuma BIOS da Nintendo ou da Sony vem no pack.
+  em switch/rhemu/bios/. O PlayStation 2 não precisa de BIOS. A do Game Boy Advance
+  (gba_bios.bin) é opcional. Os outros não precisam. Nenhuma BIOS da Nintendo ou da
+  Sony vem no pack.
 - Se algo der errado, mande switch/rhemu/log.txt.
 
 

@@ -47,3 +47,15 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
 - **D2-6 — Versão continua 0.1 no `packages.json`.** O build de teste sai como `RH-Pack-v0.1*.zip` na pré-release
   `rhpack-teste` (título "RH Pack v0.1 (teste)"). Subir para 0.2 (nome dos zips, rodapé do RH Boot, `version.json`) fica
   para o Prompt Unificação v0.2, que é quem publica; assim nada aqui parece uma v0.2 pronta.
+
+## Prompt Unificação v0.2 (23/12/2026)
+
+- **D2-7 — Estado de partida.** Prompt C e S6 terminados no `b83dae2`: RH-Emu verde em PC, ARM64 (qemu) e Windows
+  ([run 51425710876](https://github.com/Rholow/rhos/actions/runs/51425710876)) e o build verde com a pré-release
+  `rhpack-teste` ([run 51430276919](https://github.com/Rholow/rhos/actions/runs/51430276919)). O run 51425894882 falhou
+  só nos forwarders e o seguinte, do mesmo commit, passou: nada a corrigir.
+- **D2-8 — Consoles da v0.2.** Fonte única: `rhemu/src/core/sistemas.cpp` → `rhemu/consoles.json` (C10-1) → LEIA-ME
+  (`@CONSOLES_PRONTOS@`/`@CONSOLES_EM_BREVE@`) e as pastas `jogos/`. Prontos (11): NES, Super Nintendo, Game Boy, Game
+  Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, **PlayStation 2** e PSP. "(em breve)"
+  (5): Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. `consoles.diferencas` sem diferença. A linha da BIOS
+  do LEIA-ME passou a dizer que o PS2 não precisa de BIOS (a S6 usa o kernel em HLE); o `teste-final.md` segue a lista.
