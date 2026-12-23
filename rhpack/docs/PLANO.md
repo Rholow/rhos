@@ -3,7 +3,7 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
-## Prompt Unificação v0.2 (23/12/2026): juntar tudo e publicar a v0.2 — em andamento
+## Prompt Unificação v0.2 (23/12/2026): juntar tudo e publicar a v0.2
 Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
 - [x] 1. Estado verde no `b83dae2`: RH-Emu (PC, ARM64, Windows) e build com a pré-release (D2-7)
 - [x] 2. Consoles: 11 prontos (com o PS2) e 5 "(em breve)" (Saturn, Dreamcast, N64, DS, 3DS); LEIA-ME diz que o PS2 não
@@ -11,11 +11,12 @@ Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
 - [x] 3. Versão 0.2 (pack, `version.json`, RH-Emu 0.2.0, fonte do RH Boot com `RH-BOOT-MUDANCAS-v0.2.txt`) (D2-9).
   RH-Emu do `17eb174` verde ([run 51446910558](https://github.com/Rholow/rhos/actions/runs/51446910558))
 - [x] 4. `teste-final.md` da v0.2, com "(novo na v0.2)" e a tabela de FPS (D2-10)
-- [ ] 5. Publicar a v0.2. **Parou aqui:** a sessão não teve permissão para disparar o `build.yml` com `versao=v0.2`.
-  Já conferido: a pré-release `rhpack-teste` no `9d64ae9` ([run 51452998519](https://github.com/Rholow/rhos/actions/runs/51452998519),
-  conferência **19/19**) tem `RH-Pack-v0.2.zip` e `RH-Pack-v0.2-microSD.zip` (95.760.878 bytes cada, 283 entradas), os 5
-  forwarders, os 5 temas, o `payload.bin` e o `nyx.bin` com o Desligar, `jogos/ps2/`, `versoes.ini` com `v0.2` e o
-  `rhemu.nro` 0.2.0 igual ao da release (SHA-256 `822b4afd…`)
+- [x] 5. [v0.2](https://github.com/Rholow/rhos/releases/tag/v0.2) publicada pelo build com `versao=v0.2`
+  ([run 51453802539](https://github.com/Rholow/rhos/actions/runs/51453802539)), tag no `6643a4c`, conferência **19/19**
+  (logs sem chave). `RH-Pack-v0.2.zip` e `RH-Pack-v0.2-microSD.zip` com 95.760.874 bytes cada (iguais), os dois com os 5
+  forwarders em `rhpack/instalar/`, os 5 temas em `themes/`, o `payload.bin` e o `nyx.bin` com o Desligar deste build e o
+  `rhemu.nro` 0.2.0 do RH-Emu verde (SHA-256 `822b4afd…`, o mesmo da release). Na release, só os dois zips e os sete
+  arquivos do RH Updater; `releases/latest` é a v0.2. A `rhpack-teste` foi apagada pelo Publicar
 - [ ] 6. Limpeza: apagar a release v0.1 e a tag, artefatos e cache antigos (a `rhpack-teste` o próprio Publicar apaga)
 - [ ] 7. Resumo
 
