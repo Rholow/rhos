@@ -6,9 +6,13 @@
 # Os .nsp saem como artefato do workflow, sem prazo próprio (vale o padrão do repositório). O build.yml chama
 # este workflow (workflow_call), baixa o artefato, põe os .nsp em rhpack/instalar/ nos dois zips e apaga o
 # artefato depois de publicar (C11-4 e C11-5). Este workflow nunca mexe em release.
-# Nome do artefato: forwarders-v<versão do pack> ("todos") ou forwarders-v<versão>-<app> (C11-2).
+# Nome do artefato, único por execução (D3-4): forwarders-v<versão do pack>-<run_id>-<tentativa> ("todos") ou
+# forwarders-v<versão>-<app>-<run_id>-<tentativa>. O build.yml baixa pelo nome que este workflow devolve.
+# O GitHub às vezes não acha o artefato logo depois de enviado (run 51425894882): cada download tenta de novo depois
+# de 20 s e de 60 s.
 # Roda igual com o repositório público ou privado, sem trava nem aviso (decisão do dono, C11-4).
-# A cota de artifacts é da conta toda: o 1º job apaga os artifacts antigos deste repositório e o último diz
+# A cota de artifacts é da conta toda: o 1º job apaga os artifacts antigos deste repositório (nunca os de execução em
+# andamento nem os de execução criada há menos de 2 horas, D3-4) e o último diz
 # com todas as letras quando o envio falhou por cota (rhpack/tools/artefatos.py; C9-5).
 # Nada de sigpatches/sys-patch aqui: o .nsp só instala e abre num console que já os tenha, por conta do
 # dono, fora do pack (rhemu/docs/decisoes.md D-59, D-60 e D-79).
@@ -77,8 +81,8 @@ jobs:
           [ -n "$v" ] || v="$(sed -n 's/.*"versao": *"\([^"]*\)".*/\1/p' rhpack/packages.json | head -n1)"
           [ -n "$v" ] || { echo "::error::Sem a versão do pack em rhpack/packages.json."; exit 1; }
           case "${{ inputs.forwarder }}" in
-            todos) n="forwarders-v$v" ;;
-            *) n="forwarders-v$v-${{ inputs.forwarder }}" ;;
+            todos) n="forwarders-v$v-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ;;
+            *) n="forwarders-v$v-${{ inputs.forwarder }}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ;;
           esac
           echo "artefato=$n" >> "$GITHUB_OUTPUT"
           echo "Artefato: $n"
@@ -192,7 +196,29 @@ jobs:
       # Baixa o artefato que acabou de ser publicado e falha se não tiver exatamente os .nsp esperados
       # (os cinco, em "todos").
       - name: Baixar o artefato publicado
+        id: baixar1
         if: steps.envio.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.nome.outputs.artefato }}
+          path: ${{ runner.temp }}/artefato-conferido
+      - name: Esperar o GitHub (o artefato ainda não aparece)
+        if: steps.envio.outcome == 'success' && steps.baixar1.outcome == 'failure'
+        run: sleep 20
+      - name: Baixar o artefato publicado (2ª tentativa)
+        id: baixar2
+        if: steps.envio.outcome == 'success' && steps.baixar1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.nome.outputs.artefato }}
+          path: ${{ runner.temp }}/artefato-conferido
+      - name: Esperar o GitHub de novo
+        if: steps.envio.outcome == 'success' && steps.baixar1.outcome == 'failure' && steps.baixar2.outcome == 'failure'
+        run: sleep 60
+      - name: Baixar o artefato publicado (3ª tentativa)
+        if: steps.envio.outcome == 'success' && steps.baixar1.outcome == 'failure' && steps.baixar2.outcome == 'failure'
         uses: actions/download-artifact@v4
         with:
           name: ${{ steps.nome.outputs.artefato }}

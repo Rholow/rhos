@@ -39,7 +39,7 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(200, {"jobs": [{"id": 7, "name": "Limpar"}, {"id": 8, "name": "Gerar forwarders (todos)"}]})
         if p.startswith("actions/runs/"):
             s = E["runs"].get(p.rsplit("/", 1)[-1])
-            return self.responder(200, {"status": s}) if s else self.responder(404, {})
+            return self.responder(200, {"status": s[0], "created_at": s[1]}) if s else self.responder(404, {})
         if p == "check-runs/8/annotations":
             return self.responder(200, [{"message": m} for m in E["anotacoes"]])
         self.responder(404, {})
@@ -51,7 +51,8 @@ class Pedido(BaseHTTPRequestHandler):
 
 def rodar(*args):
     env = {**os.environ, "GITHUB_API_URL": f"http://127.0.0.1:{srv.server_port}", "GITHUB_REPOSITORY": "dono/repo",
-           "GITHUB_RUN_ID": "99", "GITHUB_TOKEN": "x", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+           "GITHUB_RUN_ID": "99", "GITHUB_TOKEN": "x", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+           "RHPACK_AGORA": "2026-12-23T20:00:00+00:00"}
     r = subprocess.run([sys.executable, "-I", str(ALVO), *args], env=env, capture_output=True, text=True, timeout=60)
     return r.returncode, r.stdout + r.stderr
 
@@ -69,14 +70,18 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
 def art(i, run, **k):
-    return {"id": i, "name": f"a{i}", "size_in_bytes": 1000000, "expired": False, "workflow_run": {"id": run}, **k}
+    return {"id": i, "name": f"a{i}", "size_in_bytes": 1000000, "expired": False, "workflow_run": {"id": run},
+            "created_at": "2026-12-23T10:00:00Z", **k}
 
 
-E.update(artifacts=[art(i, 10) for i in range(1, 121)] + [art(200, 99), art(201, 11), art(202, 12), art(203, 10, expired=True)],
-         runs={"10": "completed", "11": "in_progress"}, anotacoes=[], apagados=[])
+VELHA, NOVA = "2026-12-23T09:00:00Z", "2026-12-23T19:00:00Z"   # "agora" nos testes: 20:00
+E.update(artifacts=[art(i, 10) for i in range(1, 121)] + [art(200, 99), art(201, 11), art(202, 12), art(203, 10, expired=True),
+                                                          art(204, 13), art(205, 10, created_at="2026-12-23T19:59:30Z")],
+         runs={"10": ("completed", VELHA), "11": ("in_progress", VELHA), "13": ("completed", NOVA)}, anotacoes=[], apagados=[])
 rc, s = rodar("limpar")
 confere(rc == 0 and sorted(E["apagados"]) == list(range(1, 121)) + [202],
-        "limpar: apaga os antigos (2 páginas e o de execução já apagada); ficam o desta execução e o de uma em andamento", s)
+        "limpar: apaga os antigos (2 páginas e o de execução já apagada); ficam o desta execução, o de uma em andamento, "
+        "o de uma execução terminada criada há menos de 2 horas e o enviado há 30 s", s)
 E["fora"] = True
 rc, s = rodar("limpar")
 confere(rc == 0 and "::warning::" in s, "limpar: API fora do ar só avisa", s)

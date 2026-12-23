@@ -8,7 +8,7 @@
 --prontos  usa os apps já compilados pelos outros jobs do workflow (mesmos caminhos de build/: rhboot/,
            hbmenu.nro, switch/...). Sem ele, compila cada um aqui (precisa do devkitPro).
 --cache    guarda os downloads de terceiros nesta pasta e usa os que já estão lá (tools/terceiros.py).
---forwarders  pasta com os 5 .nsp do workflow forwarders (artefato forwarders-v<versão>); vão para
+--forwarders  pasta com os 5 .nsp do workflow forwarders (artefato forwarders-v<versão>-<run_id>-<tentativa>); vão para
            rhpack/instalar/ nos dois zips (C11-4). Obrigatório, menos com --sem-forwarders (só para teste
            local: a conferência falha sem eles).
 

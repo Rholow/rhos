@@ -5,8 +5,10 @@ A cota de armazenamento de artifacts é da conta toda (C8-6). Cheia, o upload-ar
 em inglês no meio do log; aqui ela vira um aviso que diz o que aconteceu e o que fazer.
 
     python3 -I rhpack/tools/artefatos.py limpar
-        Apaga todos os artifacts do repositório, menos os desta execução e os de execuções ainda em andamento.
-        Se a API recusar, avisa e segue: a limpeza nunca derruba o workflow.
+        Apaga os artifacts do repositório, menos os desta execução, os de execuções ainda em andamento e os de
+        qualquer execução criada há menos de 2 horas (ou enviados há menos de 2 horas): um build que acabou de
+        enviar os forwarders ainda pode estar baixando (D3-4). Se a API recusar, avisa e segue: a limpeza nunca
+        derruba o workflow.
     python3 -I rhpack/tools/artefatos.py explicar --job "Gerar forwarders" --envio failure
         Termina com 0 se o envio deu certo. Se falhou, lê as anotações do job pela API e termina com erro
         dizendo se foi a cota ou outra coisa.
@@ -15,6 +17,7 @@ Usa GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID e GITHUB_API_URL (o Actions d
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -26,6 +29,17 @@ API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 RUN = os.environ.get("GITHUB_RUN_ID", "")
 COTA = re.compile(r"quota|storage limit", re.I)
+# Artifact (ou execução) mais novo que isto fica, mesmo de execução terminada (D3-4).
+NOVO = datetime.timedelta(hours=2)
+
+
+def recente(quando, agora):
+    """Data da API ("2026-12-23T20:04:11Z") há menos de 2 horas. Sem data, conta como recente (não apaga)."""
+    try:
+        t = datetime.datetime.fromisoformat(str(quando).replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return agora - t < NOVO
 
 
 def pedir(caminho, metodo="GET"):
@@ -62,6 +76,9 @@ def limpar():
         comando("warning", f"Não consegui listar os artifacts antigos ({e}); seguindo sem limpar.")
         return 0
     situacao, apagados, bytes_ = {}, 0, 0
+    agora = datetime.datetime.now(datetime.timezone.utc)
+    if os.environ.get("RHPACK_AGORA"):   # só nos testes
+        agora = datetime.datetime.fromisoformat(os.environ["RHPACK_AGORA"])
     for a in lista:
         run = str((a.get("workflow_run") or {}).get("id") or "")
         if a.get("expired"):
@@ -69,15 +86,23 @@ def limpar():
         if run == RUN:
             continue
         try:
+            if recente(a.get("created_at"), agora):
+                print(f"fica (enviado há menos de 2 horas): {a['name']}")
+                continue
             if run and run not in situacao:
                 try:
-                    situacao[run] = pedir(f"actions/runs/{run}")["status"]
+                    r = pedir(f"actions/runs/{run}")
+                    situacao[run] = (r["status"], r.get("created_at"))
                 except urllib.error.HTTPError as e:
                     if e.code != 404:
                         raise
-                    situacao[run] = "completed"   # a execução já foi apagada
-            if situacao.get(run, "completed") != "completed":
+                    situacao[run] = ("completed", "2000-01-01T00:00:00Z")   # a execução já foi apagada
+            estado, criada = situacao.get(run, ("completed", "2000-01-01T00:00:00Z"))
+            if estado != "completed":
                 print(f"fica (execução {run} em andamento): {a['name']}")
+                continue
+            if recente(criada, agora):
+                print(f"fica (execução {run} criada há menos de 2 horas): {a['name']}")
                 continue
             pedir(f"actions/artifacts/{a['id']}", "DELETE")
         except (urllib.error.URLError, OSError) as e:

@@ -304,7 +304,31 @@ jobs:
         with:
           path: build/terceiros
           key: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
+      # Pelo nome que o job Forwarders devolveu (único por execução, D3-4). O GitHub às vezes demora a mostrar um
+      # artefato recém-enviado: tenta de novo depois de 20 s e de 60 s.
       - name: Forwarders (artefato do job Forwarders)
+        id: fwd1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.forwarders.outputs.artefato }}
+          path: build/forwarders
+      - name: Esperar o GitHub (o artefato ainda não aparece)
+        if: steps.fwd1.outcome == 'failure'
+        run: sleep 20
+      - name: Forwarders (2ª tentativa)
+        id: fwd2
+        if: steps.fwd1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.forwarders.outputs.artefato }}
+          path: build/forwarders
+      - name: Esperar o GitHub de novo
+        if: steps.fwd1.outcome == 'failure' && steps.fwd2.outcome == 'failure'
+        run: sleep 60
+      - name: Forwarders (3ª tentativa)
+        if: steps.fwd1.outcome == 'failure' && steps.fwd2.outcome == 'failure'
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.forwarders.outputs.artefato }}
