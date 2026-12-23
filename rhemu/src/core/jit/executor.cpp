@@ -102,7 +102,14 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
         fila_ = std::make_unique<FilaTraducao>(o_.nucleo_thread, o_.fila_pausada);
 }
 
+void Executor::juntar(Executor& outro) {
+    par_ = &outro, outro.par_ = this;
+    for (uint32_t i = 0; i < mapa_.paginas(); i++) recalcular_escrita(i);
+    for (uint32_t i = 0; i < outro.mapa_.paginas(); i++) outro.recalcular_escrita(i);
+}
+
 Executor::~Executor() {
+    if (par_) par_->par_ = nullptr;
     receber();
     exportar_para_cache();
     fila_.reset();  // para e junta a thread (o que estava na fila fica no nível rápido no cache)
@@ -144,6 +151,7 @@ void Executor::esc8(uint32_t end, uint32_t v) {
             ctx_.regs[kRegCodigoEscrito] = 1;
             pedir_parada();
         }
+        if (par_ && par_->codigo_na_pagina_.count(p)) par_->sujas_real_.push_back(p), par_->sujas_.push_back(end & pm);
         return;
     }
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
@@ -659,11 +667,16 @@ void Executor::marcar_codigo(const BlocoX* b, int delta) {
         const bool depois = c > 0;
         if (!depois) codigo_na_pagina_.erase(t.real);
         if (antes != depois) {
-            auto it = esc_por_real_.find(t.real);
-            if (it != esc_por_real_.end())
-                for (uint32_t i : it->second) recalcular_escrita(i);
+            recalcular_real(t.real);
+            if (par_) par_->recalcular_real(t.real);
         }
     }
+}
+
+void Executor::recalcular_real(const uint8_t* real) {
+    auto it = esc_por_real_.find(real);
+    if (it != esc_por_real_.end())
+        for (uint32_t i : it->second) recalcular_escrita(i);
 }
 
 void Executor::indexar_escrita(uint32_t i) {
@@ -684,7 +697,7 @@ void Executor::indexar_escrita(uint32_t i) {
 
 void Executor::recalcular_escrita(uint32_t i) {
     uint8_t* p = mapa_.esc[i];
-    esc_rapida_[i] = (p && !codigo_na_pagina_.count(p)) ? p : nullptr;
+    esc_rapida_[i] = (p && !codigo_na_pagina_.count(p) && !(par_ && par_->codigo_na_pagina_.count(p))) ? p : nullptr;
 }
 
 void Executor::mapa_mudou(uint32_t pagina, uint32_t n) {
@@ -757,9 +770,8 @@ void Executor::esquecer_tudo() {
     sujas_.clear();
     sujas_real_.clear();
     for (const uint8_t* real : com_codigo) {
-        auto it = esc_por_real_.find(real);
-        if (it != esc_por_real_.end())
-            for (uint32_t i : it->second) recalcular_escrita(i);
+        recalcular_real(real);
+        if (par_) par_->recalcular_real(real);
     }
     if (mem_) mem_->limpar();
     est_.limpezas++;

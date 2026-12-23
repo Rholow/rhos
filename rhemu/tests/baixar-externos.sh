@@ -212,5 +212,7 @@ clonar() {  # url commit pasta
     [ "$(git -C "externos/$3" rev-parse HEAD)" = "$2" ] || { echo "commit diferente: $3" >&2; exit 1; }
 }
 clonar https://github.com/hrydgard/pspautotests 49ed32cd5890d3817d18d253fa7ea95b7faa8279 pspautotests
+# SH-4 e SH-2: 231 instruções, 500 casos cada
+clonar https://github.com/SingleStepTests/sh4 48975cb1a9569abb5a0cba587013ea54edf79100 sh4
 
 echo "externos ok"

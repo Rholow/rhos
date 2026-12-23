@@ -105,6 +105,17 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Teste do GBA: EEPROM e relógio | `tests/dados/gba-cartucho.c` e `.hpp` | Novo | do dono | |
 | Conferência local do GBA | nada no repositório | `mgba-emu/mgba` e `mgba-emu/suite` (MPL-2.0), `nba-emu/hw-test` (BSD-3), `gbadev-org/libtonc-examples` (CC0) e `devkitPro/gba-examples`, compilados só na nuvem | não entram no projeto | só para comparar telas, som e tempos |
 
+### Fase S5
+
+| Parte | Arquivos no RH-Emu | De onde veio | Licença | Observação |
+|---|---|---|---|---|
+| Tradutor Allegrex (PSP) com VFPU e referência | `src/core/mips/allegrex*` | Novos, pela documentação pública do Allegrex e da VFPU; dúvidas resolvidas consultando o comportamento do PPSSPP | do dono | D-86 |
+| Sistema do PSP em HLE, GE e som | `src/core/psp/`, `src/core/nucleo_psp.cpp` | Novos. O GitHub `hrydgard/ppsspp`, commit `facf1f401c5fe1cf56c66463352c80ec1f2f7419` (**GPL-2.0 ou posterior**), foi só consultado; nada dele foi copiado (D-27) | do dono | D-87 |
+| Camada 3D comum | `src/core/g3d/` | Nova | do dono | D-89 |
+| Testes do PSP: pspautotests | baixados (fora do git) | GitHub `hrydgard/pspautotests`, commit `49ed32cd5890d3817d18d253fa7ea95b7faa8279` | sem arquivo de licença; usados só como teste baixado na hora, nunca redistribuídos | saídas gravadas num PSP |
+| Tradutores SH-4 e SH-2 e referência | `src/core/sh/` | Novos, pelos manuais públicos da Hitachi/Renesas (SH-4 e SH7604) | do dono | D-91, D-92 |
+| Testes do SH-4 (e do que o SH-2 tem igual): SingleStepTests `sh4` | baixados (fora do git) | GitHub `SingleStepTests/sh4`, commit `48975cb1a9569abb5a0cba587013ea54edf79100` | MIT | gerados pelo interpretador do Reicast |
+
 ## Núcleos de terceiros (não estão no repositório)
 
 | Núcleo | Usado no RhOS | No RH-Emu (Fase 1) | Página original | Licença (conferida) |

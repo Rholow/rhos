@@ -205,6 +205,10 @@ public:
         pedir_parada();
     }
 
+    // S5: dois processadores na mesma memória (os SH-2 do Saturn), cada um com o seu executor e o seu mapa. A escrita de
+    // um numa página com código do outro vai pelo caminho lento e derruba os blocos do outro.
+    void juntar(Executor& outro);
+
     // S3. Instala os blocos do cache que valem para a memória de agora (os mais usados primeiro) e
     // manda para a thread os que ainda estão no nível rápido. Chamado ao abrir o jogo e ao reiniciar.
     void precarregar();
@@ -326,6 +330,8 @@ private:
     // (o PS1 e o GBA têm dezenas de milhares de páginas).
     std::unordered_map<const uint8_t*, std::vector<uint32_t>> esc_por_real_;
     void indexar_escrita(uint32_t pagina);
+    void recalcular_real(const uint8_t* real);
+    Executor* par_ = nullptr;
     std::vector<uint32_t> paginas_mudadas_;
     std::vector<uint32_t> sujas_;   // endereços (reais) de código escrito
     static constexpr uint32_t kPaginaToda = 0xFFFFFFFFu;

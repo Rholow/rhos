@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/mips/allegrex_vfpu.cpp src/core/sh/sh.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -167,6 +167,9 @@ add_library(rhemu-core STATIC
   src/core/mips/allegrex_vfpu.cpp
   src/core/mips/allegrex_interp.cpp
   src/core/mips/allegrex_tradutor.cpp
+  src/core/sh/sh.cpp
+  src/core/sh/interpretador.cpp
+  src/core/sh/tradutor.cpp
   src/core/g3d/software.cpp
   src/core/g3d/gpu.cpp
   src/core/psp/sistema.cpp
@@ -365,6 +368,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_allegrex rhemu-core)
   add_test(NAME allegrex COMMAND teste_allegrex ${RHEMU_S5_ARGS})
   set_tests_properties(allegrex PROPERTIES TIMEOUT 900)
+  add_executable(teste_sh tests/teste_sh.cpp)
+  target_link_libraries(teste_sh rhemu-core)
+  add_test(NAME sh COMMAND teste_sh ${CMAKE_SOURCE_DIR}/tests/externos/sh4 ${RHEMU_S5_ARGS})
+  set_tests_properties(sh PROPERTIES TIMEOUT 900)
 
   add_executable(teste_psp tests/teste_psp.cpp)
   target_link_libraries(teste_psp rhemu-core)
