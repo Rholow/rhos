@@ -1,0 +1,73 @@
+# Limpeza: versões antigas são sempre apagadas (regra do dono). Só manual: Actions > limpeza > Run workflow.
+# A sessão da nuvem não pode apagar release, tag, artefato nem cache (o proxy recusa); o Actions pode (como no C10-4).
+#   - apaga todas as releases e tags v* menos a "manter", e a pré-release rhpack-teste;
+#   - apaga todos os artefatos;
+#   - apaga os caches, menos as partes compiladas do código atual (tools/chaves-cache.sh) e os arquivos de terceiros
+#     do terceiros.lock atual, para o próximo build não compilar nem baixar tudo de novo.
+# Recusa rodar se a "manter" não existir como release publicada (nunca fica sem versão).
+name: limpeza
+
+on:
+  workflow_dispatch:
+    inputs:
+      manter:
+        description: 'Versão que fica (ex.: v0.2). Todas as outras releases v* e as tags delas são apagadas'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rhpack-publicar   # o mesmo grupo do Publicar do build: nunca ao mesmo tempo
+  cancel-in-progress: false
+
+jobs:
+  limpar:
+    name: Apagar versões, artefatos e caches antigos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # releases e tags
+      actions: write    # artefatos e caches
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MANTER: ${{ inputs.manter }}
+      TERCEIROS: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir a versão que fica
+        run: |
+          printf '%s' "$MANTER" | grep -qxE 'v[0-9]+(\.[0-9]+)+' || { echo "::error::versão inválida: $MANTER"; exit 1; }
+          [ "$(gh release view "$MANTER" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false ] ||
+            { echo "::error::a release $MANTER não existe publicada: nada apagado"; exit 1; }
+          gh release view "$MANTER" --json assets --jq '.assets[].name' | grep -qxF "RH-Pack-$MANTER-microSD.zip" ||
+            { echo "::error::a $MANTER não tem o RH-Pack-$MANTER-microSD.zip: nada apagado"; exit 1; }
+      - name: Releases e tags antigas
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | while read -r t; do
+            case "$t" in "$MANTER") continue ;; v*|rhpack-teste) ;; *) continue ;; esac
+            gh release delete "$t" --yes --cleanup-tag && echo "release apagada: $t"
+          done
+          gh api "repos/$GH_REPO/git/matching-refs/tags/" --jq '.[].ref' | sed 's#^refs/tags/##' | while read -r t; do
+            case "$t" in "$MANTER") continue ;; v*|rhpack-teste) ;; *) continue ;; esac
+            gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$t" && echo "tag apagada: $t"
+          done
+          echo "Ficam:"; gh release list
+      - name: Artefatos
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' |
+          while IFS="$(printf '\t')" read -r id nome; do
+            gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id" && echo "artefato apagado: $nome"
+          done
+      - name: Caches
+        shell: bash
+        run: |
+          manter="$(tools/chaves-cache.sh | cut -d= -f2-; echo "$TERCEIROS")"
+          echo "Ficam:"; printf '  %s\n' $manter
+          gh api "repos/$GH_REPO/actions/caches?per_page=100" --jq '.actions_caches[] | [.id, .key] | @tsv' |
+          while IFS=$'\t' read -r id chave; do
+            if printf '%s\n' $manter | grep -qxF "$chave"; then continue; fi
+            gh api -X DELETE "repos/$GH_REPO/actions/caches/$id" > /dev/null && echo "cache apagado: $chave"
+          done

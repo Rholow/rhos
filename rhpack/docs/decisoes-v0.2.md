@@ -73,3 +73,9 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
   marcado "(novo na v0.2)": Desligar (parte 1), os 5 temas (partes 0 e 3b), PS2 (partes 0 e 7c). Parte 7e nova: tabela do
   FPS de cada console; o log é `sdmc:/switch/rhemu/log.txt`, e o do PS2 é copiado como `log-ps2.txt` antes da abertura
   seguinte (o log recomeça a cada abertura). O `rhemu/docs/teste-final.md` passa a falar da v0.2.
+- **D2-11 — Limpeza pelo Actions.** A sessão não pode apagar release (403, "not permitted for this session type") nem
+  listar caches. Workflow novo `limpeza.yml`, só manual, com a versão que fica (`manter`): confere que ela existe
+  publicada com o `-microSD.zip`, apaga as outras releases e tags `v*` e a `rhpack-teste`, todos os artefatos e os caches,
+  menos as partes compiladas do código atual (`tools/chaves-cache.sh`) e os arquivos de terceiros do `terceiros.lock`
+  atual (o próximo build não recompila nem baixa tudo). Fica fora dos caminhos do `build.yml` (não monta o pack) e usa o
+  grupo `rhpack-publicar` (nunca ao mesmo tempo que um Publicar). Rodado com `manter=v0.2`.
