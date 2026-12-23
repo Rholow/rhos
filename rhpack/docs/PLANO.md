@@ -3,6 +3,18 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt Forwarders (23/12/2026): os .nsp com o repositório público — feito
+- [x] 1. `forwarders.yml` roda com o repositório público (só avisa; decisão do dono, C11-1). Artefato `forwarders-v0.1`
+  (1 dia, C11-2)
+- [x] 2. Chave: `set +x`, `trap` nos intermediários, `shred` em toda a pasta temporária (C11-3); artefato só com os `.nsp`
+- [x] 3. [Run 51391451387](https://github.com/Rholow/rhos/actions/runs/51391451387) verde no `ebcf87e`, com a `prod.keys`
+  real: `forwarders-v0.1` (822.035 bytes, expira 24/12/2026 17:14 UTC) com `RH-Emu.nsp` 0552484C45000000,
+  `RH-Launcher.nsp` 0552484C41000000, `GeForce-NOW.nsp` 0552484C47000000, `Xbox-Cloud-Gaming.nsp` 0552484C58000000,
+  `Moonlight.nsp` 0552484C4D000000 (os mesmos do run 50300030032). Nada da chave no log
+- [x] 4. RH Updater com o repositório privado: funciona pelo código (C9-1/C9-2): 404 vira "Atualize pelo zip da release"
+  nas partes do RH, Atmosphère e Horizon OC ficam na combinação instalada; nada mudado
+- **Só o Rholow:** baixar o artefato, apagá-lo no run e deixar o repositório privado
+
 ## Prompt B (23/12/2026): unificação e v0.1 até o PSP — feito
 - [x] 1. Estado conferido: S5 e Prompt A terminados; o RH-Emu do `7139bb8` (run 51358327515: PC, ARM64 e Windows) e o
   build do `9fcddb6` verdes. Nada a corrigir
@@ -30,7 +42,7 @@ parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); 
 ## Próximo passo
 1. O Rholow testa no console uma vez só, com `teste-final.md`, e manda os problemas.
 2. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança, repositório público ou privado,
-   quando rodar o workflow **forwarders**: só com o repositório privado).
+   deixar o repositório privado depois de baixar o `forwarders-v0.1`).
 3. Depois do teste: corrigir o que ele achar e começar a v0.2.
 
 ## Prompt anterior: Prompt A (23/12/2026), auditoria e correções da v0.1 — feito
