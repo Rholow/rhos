@@ -276,7 +276,14 @@ def gerar(chave_app, app, ferr, keyset, tmp, saida, env, fixos):
         raise SystemExit(f"[forwarders] {final.name} já existe na saída: nome repetido")
     shutil.move(str(nsp), final)
     shutil.rmtree(t, ignore_errors=True)
-    log(f"  pronto: {final.name} ({final.stat().st_size} bytes)")
+    # O SHA-256 vai direto para o log (o log() esconderia como se fosse chave): a conferência do build compara
+    # com o .nsp que entrou nos zips (C11-6).
+    print(f"[forwarders]   pronto: {final.name} [{app['tid']}] ({final.stat().st_size} bytes, sha256 {sha256_arq(final)})",
+          flush=True)
+
+
+def sha256_arq(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
 def dentro_do_repo(p):

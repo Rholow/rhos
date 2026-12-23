@@ -2217,3 +2217,24 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   temporária, não só na `prod.keys`. O resto já estava certo: `umask 077`, pasta 700 e arquivo 600 em `$RUNNER_TEMP`,
   cada valor com `::add-mask::`, nada impresso, o hactool só com o caminho e a saída dele limpa de hexadecimal longo,
   e o artefato só com `$RUNNER_TEMP/forwarders/*.nsp`, conferido depois do envio.
+
+## Prompt Forwarders + Rejunção: v0.1 completa com os forwarders (23/12/2026)
+
+O prompt pede para anotar como C11-1, C11-2...; esses números já eram do Prompt Forwarders acima, então a numeração
+continua no C11-4.
+
+- **C11-4 — Os forwarders entram nos zips da release (decisão do dono; o prompt chama de C11-1).** Substitui a regra
+  antiga (D-59, D-60, E5b e a raiz do `CLAUDE.md`) de que os `.nsp` dos forwarders nunca iam para release ou zip: os
+  cinco entram em `rhpack/instalar/` nos dois zips (`RH-Pack-v0.1.zip` e `RH-Pack-v0.1-microSD.zip`), com o repositório
+  público e sem prazo de retenção. O `forwarders.yml` perdeu o passo que avisava do repositório público e o
+  `retention-days: 1` (o artefato fica com o padrão do repositório e o build apaga depois de publicar). Continua proibido:
+  `.nsp` solto na release, qualquer outro `.nsp` (jogo) no zip ou em `meus-arquivos`, e chave, firmware, BIOS ou jogo em
+  qualquer lugar.
+- **C11-5 — O `build.yml` chama o `forwarders.yml` (`workflow_call`)** a cada pack montado, passando só o segredo
+  `PROD_KEYS` (nada de `secrets: inherit`). A chave continua só no job dos forwarders: arquivo em `$RUNNER_TEMP` com
+  `umask 077`, pasta 700 e arquivo 600, cada valor com `::add-mask::`, nunca impressa, `trap` nos intermediários e
+  `shred` no passo "Apagar a chave" com `if: always()`. O job do pack só baixa o artefato com os `.nsp`.
+- **C11-6 — Title ID ligado ao zip.** Sem a chave, o `.nsp` não mostra o Title ID. O `forwarders_ci.py` agora escreve
+  no log, para cada um, `pronto: <arquivo> [<Title ID>] (<bytes>, sha256 <SHA-256>)` logo depois de o hactool conferir
+  Title ID, NACP, ícone, npdm e CNMT. A conferência do build lê esse log e exige que cada `.nsp` dos dois zips tenha o
+  mesmo SHA-256 e o Title ID esperado.

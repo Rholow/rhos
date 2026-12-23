@@ -304,19 +304,28 @@ def forwarders(_p):
     sem = re.sub(r"^\s*#.*$", "", t, flags=re.M)
     gatilhos = re.search(r"^on:\n((?:[ \t]+.*\n|\n)+)", sem, re.M).group(1)
     nivel1 = re.findall(r"^  (\w+):", gatilhos, re.M)
-    exigir(nivel1 == ["workflow_dispatch"], f"gatilhos: {nivel1}")
+    exigir(nivel1 == ["workflow_dispatch", "workflow_call"], f"gatilhos: {nivel1}")
     exigir(not re.search(r"gh release|action-gh-release|upload-release|contents:\s*write|releases/", sem),
            "o forwarders.yml mexe em release")
-    jobs = re.split(r"^  (?=\w+:\n)", sem.split("\njobs:\n", 1)[1], flags=re.M)
+    exigir("visibility" not in sem, "o forwarders.yml ainda olha se o repositório é público (C11-4)")
+    jobs = re.split(r"^  (?=[\w-]+:\n)", sem.split("\njobs:\n", 1)[1], flags=re.M)
     com_chave = [j for j in jobs if "secrets.PROD_KEYS" in j]
     exigir(len(com_chave) == 1, "a chave tem de ficar num job só")
     exigir("write" not in com_chave[0], "o job com a chave tem permissão de escrita")
     exigir(re.search(r"name: Apagar a chave\n\s+if: always\(\)", com_chave[0]), "a chave não é apagada com if: always()")
-    exigir(set(re.findall(r"retention-days:\s*(\S+)", sem)) == {"1"}, "artefato com mais de 1 dia")
+    exigir("umask 077" in com_chave[0] and "::add-mask::" in com_chave[0] and "shred" in com_chave[0],
+           "a chave sem umask 077, add-mask ou shred")
+    exigir("retention-days" not in sem, "artefato com prazo de retenção (C11-4: sem prazo)")
     exigir("set -x" not in sem, "set -x mostraria a chave no log")
-    b = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
-    exigir("PROD_KEYS" not in b, "o build.yml usa o PROD_KEYS")
-    return "só manual; chave num job só de leitura, apagada com always(); artefato de 1 dia; nada em release"
+    # No build.yml o segredo só passa para o forwarders.yml, num job que não faz mais nada (C11-5).
+    b = re.sub(r"^\s*#.*$", "", (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8"), flags=re.M)
+    bjobs = re.split(r"^  (?=[\w-]+:\n)", b.split("\njobs:\n", 1)[1], flags=re.M)
+    usam = [j for j in bjobs if "PROD_KEYS" in j]
+    exigir(all("uses: ./.github/workflows/forwarders.yml" in j and "steps:" not in j for j in usam),
+           "o build.yml usa o PROD_KEYS fora da chamada ao forwarders.yml")
+    return ("manual ou chamado pelo build.yml; chave num job só de leitura, com umask 077, add-mask e shred, apagada com "
+            "always(); sem trava de repositório público; artefato sem prazo; nada em release"
+            + ("; o build.yml passa o PROD_KEYS só para ele" if usam else ""))
 
 
 def segredos_git(_p):
