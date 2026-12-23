@@ -12,8 +12,15 @@ Decisões em `decisoes-v0.2.md` (D2-1 a D2-5). Nada publicado: a v0.1 fica como 
   `menu-pc.sh` (20 casos, 0 falhas); compilado na nuvem com o devkitARM (payload 111.832 bytes, dentro do limite)
 - [x] 3. Conferência com os temas e o RH Boot novo (D2-5); `teste-final.md` (parte 1: Desligar; parte 3b: aplicar os
   5 temas no NXThemes) e este PLANO
-- [ ] 4. Build de teste (pré-release `rhpack-teste`)
-- [ ] 5. Resumo
+- [x] 4. Build de teste: [run 51406011756](https://github.com/Rholow/rhos/actions/runs/51406011756) verde no `7014b29`,
+  conferência **19/19** (logs sem chave). Pré-release `rhpack-teste` no `7014b29`: `RH-Pack-v0.1.zip` e
+  `RH-Pack-v0.1-microSD.zip` com 95.469.667 bytes cada (iguais), 282 entradas, os 5 temas em `themes/`, os 5 forwarders
+  em `rhpack/instalar/` e o `payload.bin` novo (111.808 bytes, RHBT; o `nyx.bin` com o Desligar). Os zips ainda se
+  chamam v0.1 (D2-6). A release v0.1 (tag no `c76ffac`) não mudou
+- [x] 5. Resumo enviado
+
+**Próximo passo:** Prompt 11 (RH-Emu S6, PS2), que roda em paralelo na pasta `rhemu`; depois o Prompt Unificação v0.2,
+que sobe a versão para 0.2 e publica.
 
 ## Prompt Forwarders + Rejunção (23/12/2026): v0.1 completa com os forwarders
 - [x] 1. `forwarders.yml` sem o aviso de repositório público e sem `retention-days: 1`; pode ser chamado pelo `build.yml`

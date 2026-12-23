@@ -44,3 +44,6 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
 - **D2-5 — Conferência:** item novo "Temas do Themezer (themes/)" (os 5 nos dois zips, nem mais nem menos, com o SHA-256
   e o endereço do `terceiros.lock` e o `info.json` certo); o item "RH Boot e hekate oficial" exige o RH Boot deste build
   com o "Desligar"; o item do LEIA-ME exige a opção "Desligar" igual no LEIA-ME e no código. As outras checagens ficam.
+- **D2-6 — Versão continua 0.1 no `packages.json`.** O build de teste sai como `RH-Pack-v0.1*.zip` na pré-release
+  `rhpack-teste` (título "RH Pack v0.1 (teste)"). Subir para 0.2 (nome dos zips, rodapé do RH Boot, `version.json`) fica
+  para o Prompt Unificação v0.2, que é quem publica; assim nada aqui parece uma v0.2 pronta.
