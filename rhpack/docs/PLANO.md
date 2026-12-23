@@ -3,15 +3,18 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
-## Prompt B (23/12/2026): unificação e v0.1 até o PSP — em andamento
+## Prompt B (23/12/2026): unificação e v0.1 até o PSP — feito
 - [x] 1. Estado conferido: S5 e Prompt A terminados; o RH-Emu do `7139bb8` (run 51358327515: PC, ARM64 e Windows) e o
   build do `9fcddb6` verdes. Nada a corrigir
 - [x] 2. `rhemu/consoles.json` gerado pelo build do RH-Emu; o pack lê só ele; `consoles-reserva.json` apagado (C10-1)
 - [x] 3. RH-Emu na v0.1 com os dez consoles prontos: o `rhemu.nro` do RH-Emu verde do `6320182` (run 51362939941, com o
   teste `consoles`) já está na pré-release do `a6b699f`, com as dez pastas e o LEIA-ME certos
 - [x] 4. Unificação: os dois PLANO, o roteiro único `teste-final.md`, o LEIA-ME
-- [ ] 5. Release v0.1 refeita no lugar
-- [ ] 6. Forwarders
+- [x] 5. Release v0.1 refeita no lugar pelo Actions (C10-4): [v0.1](https://github.com/Rholow/rhos/releases/tag/v0.1),
+  tag no `9dc3f43`, run 51369046489 (conferência 16/16). `RH-Pack-v0.1.zip` e `RH-Pack-v0.1-microSD.zip` com 91.883.638
+  bytes cada (iguais: `meus-arquivos` só tem o LEIA-ME dela). Pré-release `rhpack-teste` e o artifact antigo apagados
+- [x] 6. Forwarders **não rodados**: o repositório está público. O workflow **forwarders** só deve rodar com o repositório
+  privado (o artefato tem `.nsp` feitos com a `prod.keys` do Rholow)
 
 ## O que a v0.1 tem
 - **RH-Emu:** a lista vem só de `rhemu/consoles.json` (C10-1). Prontos: NES, Super Nintendo, Game Boy, Game Boy Color,
