@@ -1,9 +1,10 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **23/12/2026 (Prompt B)**. **A v0.1 está fechada**: Fases 0 e 1, S2, S3, S3b,
-> S4, S4b e S5 feitas, e o RH-Emu entra no RH Pack v0.1 com dez consoles prontos (NES, Super Nintendo, Game Boy, Game Boy
-> Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP). **Próximo: a v0.2** (abaixo). O teste
-> no Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
+> Mantido a cada fase. Última atualização: **23/12/2026 (Prompt 11, fase S6)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
+> Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
+> PSP). **Próximo passo: o Prompt Unificação v0.2** (junta a S6 no pack e publica a v0.2); **depois, a S7, na v0.3**. O teste no
+> Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
 
 ## Visão
 
@@ -82,7 +83,8 @@ colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no 
 | Versão | O que tem | Estado |
 |---|---|---|
 | **v0.1** | Fases 0, 1, S1 a S5. Prontos (vídeo, som e controle nos testes da nuvem): NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. Lista no `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`, C10-1 do rhpack) | ✅ fechada em 23/12/2026 |
-| **v0.2** | **S6** (PS2), **S7** (o que sobrou: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo) e os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) | ⏳ |
+| **v0.2** | **S6**: PlayStation 2 pronto nos testes da nuvem, com vídeo na placa, som, controle, cartão e perfis por jogo. Sai pelo Prompt Unificação v0.2 | 🔄 código pronto; falta publicar |
+| **v0.3** | **S7**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo. Os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) entram quando o dono pedir | ⏳ |
 
 ## Fases
 
@@ -133,9 +135,9 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
 | **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) **Feito:** GB/GBC (D-81), MD/SMS/GG (D-82), GBA (D-83), PS1 (D-84; GPU por software, o ubershader fica para depois) | ✅ |
 | **S5** | **Consoles 3D** (D-85 a D-100): **PSP** (Allegrex com VFPU, sistema em HLE, GE, som; abre jogos, com as faltas da P-18); tradutores **SH-4** (Dreamcast) e **SH-2** duplo (Saturn), **VR4300** (N64), **ARMv5TE** (DS) e **ARMv6K com VFPv2** (3DS), todos na IR comum; camada 3D comum com ubershader compilado pelo UAM; chips dos outros cinco escolhidos (`origem.md`), ainda não trazidos: eles aparecem com "(em breve)" (P-19) | ✅ |
-| **S6** (v0.2) | **PS2**: tradutor EE (MIPS de 64 bits + MMI/COP1, a partir do VR4300 e da ponto flutuante da S5), **VU0/VU1** (ideias do ARMSX2), IOP (R3000A da S4), GS sobre a camada 3D comum e o ubershader da S5, SPU2, disco, BIOS do dono; banco de ajustes por jogo | ⏳ |
-| **S7** (v0.2) | A entrada no **RH Pack v0.1**, o forwarder `.nsp`, o RH Updater e o roteiro do teste final já foram feitos (Prompts A e B). Fica para a v0.2: saves na nuvem, RetroAchievements, FSR, voltar no tempo e o que faltou da S1 (barra lateral, velocidade no menu, deko3d no app) | ⏳ |
-| **Chips 3D** (v0.2) | Vídeo e som de **Dreamcast**, **Saturn**, **Nintendo 64**, **Nintendo DS** e **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
+| **S6** (v0.2) | **PS2** (D-101 a D-107): tradutor EE com MMI e FPU, VU0/VU1 na mesma IR, IOP com o R3000A da S4 e o sistema em HLE, kernel do EE em HLE, GS num sombreador de computação só, SPU2, disco, cartão, VU1 e GS em thread própria, perfis por jogo e overclock opcional pelo sys-clk. **Falta** (P-20): vídeos dos jogos (IPU), estado salvo, `.chd`/`.cso` | ✅ |
+| **S7** (v0.3) | A entrada no **RH Pack v0.1**, o forwarder `.nsp`, o RH Updater e o roteiro do teste final já foram feitos (Prompts A e B). Fica para a v0.3: saves na nuvem, RetroAchievements, FSR, voltar no tempo e o que faltou da S1 (barra lateral, velocidade no menu, deko3d no app) | ⏳ |
+| **Chips 3D** (sem data) | Vídeo e som de **Dreamcast**, **Saturn**, **Nintendo 64**, **Nintendo DS** e **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
 
 ### Trilha PC
 
@@ -318,3 +320,16 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   tabela de pastas mostra os dez consoles que já vêm no pack. Release v0.1 refeita no lugar (veja `rhpack/docs/PLANO.md`).
   **Próximo passo: a v0.2**, começando pela S6 (PS2): o tradutor do EE a partir de `src/core/mips/vr4300*` (registradores de
   64 bits em pares) com os de 128 bits, a MMI e o COP1; gabaritos do `qemu` e do ps2autotests (conferir a licença).
+- **23/12/2026** — **Prompt 11: fase S6 (PS2)**, um item por commit:
+  - **EE** (D-101), **VUs** (D-102) e **IOP** (D-103) na IR comum, com o modo de comparação no CI.
+  - **Console e GS** (D-104): kernel em HLE, DMA, VIF, GIF, SPU2, cartão e disco; o GS desenha na placa, com o desenhista por
+    software de referência; fastmem na RAM.
+  - **O que travava o God of War** (D-105): nada compila durante o jogo, VU1 e GS em thread própria com resultado sempre igual,
+    ritmo pela tela e espera vazia do EE pulada.
+  - **Perfis e overclock** (D-106), com `overclock=0` de fábrica.
+  - **PS2 pronto na tabela** (D-107), com aviso do que falta, e "Medir 3 minutos" no menu de pausa.
+  - **Testes livres:** ps2autotests (44 dos 55 programas iguais ao console, 11 diferenças conhecidas; 23 módulos do IOP) e um disco
+    nosso que confere imagem, som, controle e leitura. No PC e no ARM64 pelo qemu.
+  - **Não dá para saber na nuvem:** se um jogo comercial abre, e a velocidade no Switch. O roteiro é "PS2 (S6)" no `teste-final.md`.
+  - **Próximo passo: Prompt Unificação v0.2** (o pack já lê o `consoles.json`; pôr o PS2 no roteiro único do rhpack e publicar).
+    **Depois, a S7, na v0.3.** Se um jogo de PS2 parar na abertura, começar pela IPU (P-20).

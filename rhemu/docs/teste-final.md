@@ -43,8 +43,9 @@ RH-Emu. Por isso, use o microSD:
    | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.iso` ou `.img` |
    | PSP | `switch/rhemu/jogos/psp/` | `.iso` |
 
-   Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS e PlayStation 2 aparecem como "(em breve)" e ficam para a
-   v0.2; as pastas deles o RH-Emu cria na primeira vez que abre.
+   | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso` |
+
+   Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
 
    - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
      estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
@@ -249,7 +250,7 @@ sempre que um jogo abre. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na 
 - [ ] **`Pré-converter/Otimizar: pausado pela pessoa`** e **`retomado pela pessoa`** (o **L** do passo 4).
 - [ ] O jogo de SNES aparece na biblioteca com **SNES** e "tradutor 65816 na S2" (ainda sem tradutor).
 - [ ] Se tiver uma ISO de PS1/PS2 ou outro jogo de disco em `jogos/` (não é preciso): ele aparece com o
-      sistema certo (PS1, PS2, PSP, SAT, DC) e, no Pré-converter, termina dizendo a fase do tradutor.
+      sistema certo (PS1, PS2, PSP, SAT, DC) e, no Pré-converter, termina dizendo que ainda não há pré-conversão dele.
 
 ### Consoles 2D e PS1 (S4)
 
@@ -365,6 +366,56 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 - [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **N64**, **DS**, **3DS**) e "(em breve)", em cor apagada.
 - [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
+### PS2 (S6)
+
+Vale para a **release v0.2 em diante**. Nenhum jogo comercial de PS2 rodou ainda neste emulador, e a velocidade no Switch
+nunca foi medida: a nuvem só tem programas de teste livres. **O jogo pode não abrir, e isso também é resultado.**
+
+**Preparar:** a ISO do **God of War II (USA)**, a mesma das medidas antigas, em `switch/rhemu/jogos/ps2/`. Se quiser, mais dois
+jogos de PS2 seus, um pesado e um leve. Não precisa de BIOS. Se você tiver a do seu console, em `switch/rhemu/bios/`, ela
+só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` no padrão (`overclock=0`).
+
+**Medir** (o mesmo trecho e as mesmas medidas do `medir-fps.md`), no modo portátil, com bateria acima de 50% e fora da tomada:
+
+1. Abra o jogo e chegue ao **começo da primeira fase**, depois do vídeo de abertura. O vídeo não aparece nesta versão: espere
+   ou pule com **+**.
+2. Jogue **1 minuto** sem anotar nada.
+3. Aperte **+ e −** juntos e escolha **`Medir 3 minutos (FPS e som)`**. Jogue nesse trecho até aparecer "Medida de 3 minutos
+   terminada". Não use o "Teste de 10 minutos" para o FPS: ele liga a comparação, que deixa o PS2 muito mais lento.
+4. Repita uma vez (duas medidas por jogo). Se diferirem em mais de 3 FPS, faça uma terceira.
+5. No `log.txt`, logo depois de `MEDIDA DE 3 MINUTOS TERMINOU`, estão as linhas `RESUMO portátil`.
+
+| God of War II (USA) | FPS médio | 1% pior | Travadas | Falhas de som |
+|---|---|---|---|---|
+| **RhOS** v25, 03/12 (registro da partida) | 25,9 | 14,2 FPS | 1.596 em 5 min | — |
+| **RhOS** v25, 03/12 (MangoHud) | 27,4 | 15,1 FPS | — | — |
+| **RhOS** alfa 27, 12/12 | 21,8 | mais de 250 ms (menos de 4 FPS) | 576 em 2 min (168 por sombreador) | 304 |
+| **RH-Emu**, 1ª medida (portátil) | ______ | ______ | ______ em 3 min | ______ |
+| **RH-Emu**, 2ª medida (portátil) | ______ | ______ | ______ em 3 min | ______ |
+| **RH-Emu**, na TV (opcional) | ______ | ______ | ______ em 3 min | ______ |
+| **RH-Emu**, com overclock (opcional, abaixo) | ______ | ______ | ______ em 3 min | ______ |
+
+- "FPS médio" e "1% pior" se comparam direto: são os quadros que chegaram à tela por segundo, e 60 é a velocidade cheia.
+- "Travada" no RH-Emu é um quadro que ficou mais de 50 ms na tela. A conta exata do RhOS não está nos documentos dele, então
+  compare só a ordem de grandeza, por minuto: 319 por minuto na v25 e 288 na alfa 27.
+
+**Conferir**
+
+- [ ] O jogo aparece com a sigla **PS2** e abre. Se não abrir, anote a mensagem.
+- [ ] A imagem está certa, sem partes faltando, e o som não picota.
+- [ ] O `Status` do log diz **`GS: placa de vídeo (deko3d), VU1 e GS na thread deles`**. Se disser `processador`, a placa não
+      passou na conferência da abertura: anote, é importante, e o jogo fica bem mais lento.
+- [ ] O `Status` diz `Jogo SCUS-97481, perfil: tabela do RH-Emu` no God of War II (USA).
+- [ ] Se aparecer `O que o jogo pediu e falta:`, mande o log: é a lista do que falta para aquele jogo.
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/ps2/cartao`).
+- [ ] Os dois analógicos funcionam. **B = X, A = círculo, Y = quadrado, X = triângulo**; L e R = L1 e R1; ZL e ZR = L2 e R2.
+- [ ] Na **segunda vez** que o jogo abre, o começo trava menos que na primeira (o código já traduzido vem do cache).
+- [ ] *Opcional, só se você já usa o sys-clk:* com o RH-Emu fechado, troque para `overclock=1` no `rhemu.ini` e meça de novo. O
+      log diz `overclock pedido ao sys-clk: cpu 1785 MHz gpu 768 MHz mem 1600 MHz`, e `clocks devolvidos ao sys-clk` na pausa e ao
+      sair. No portátil o próprio sys-clk segura o vídeo num valor menor. Esquenta e gasta mais bateria; volte para `0` depois.
+- **Não é defeito nesta versão:** os vídeos dos jogos não aparecem, salvar e carregar estado pela pausa não funciona no PS2 (use
+  o save do jogo), sem `.chd` nem `.cso` e sem vibração.
+
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
 ## 7. O `rhemu.ini`
@@ -378,8 +429,9 @@ comentários em português:
 | `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU do NES: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
 | `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
-| `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
+| `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP e o vídeo do PS2: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
 | `so_dock_ou_carregando` | `0` ou `1` | `1` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre) |
+| `overclock` | `0` ou `1` | `0` | Nos jogos de PS2, pede ao sys-clk (se você o tiver) os clocks do perfil do jogo enquanto joga, e devolve na pausa e ao sair |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.
