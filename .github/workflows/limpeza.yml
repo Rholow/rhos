@@ -34,7 +34,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       MANTER: ${{ inputs.manter }}
-      TERCEIROS: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
     steps:
       - uses: actions/checkout@v4
       - name: Conferir a versão que fica
@@ -63,6 +62,8 @@ jobs:
           done
       - name: Caches
         shell: bash
+        env:
+          TERCEIROS: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
         run: |
           manter="$(tools/chaves-cache.sh | cut -d= -f2-; echo "$TERCEIROS")"
           echo "Ficam:"; printf '  %s\n' $manter
