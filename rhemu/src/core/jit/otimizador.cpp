@@ -75,6 +75,11 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
     std::unordered_map<uint32_t, uint32_t> consts;
     uint32_t regval[kMaxRegs];
     std::fill(std::begin(regval), std::end(regval), kNenhum);
+    std::vector<uint16_t> sabidos;  // registradores com regval válido (esquecer só estes)
+    auto sabe = [&](uint16_t r, uint32_t v) {
+        if (regval[r] == kNenhum) sabidos.push_back(r);
+        regval[r] = v;
+    };
 
     auto emitir = [&](const Inst& in, uint8_t nbits, bool k = false, uint32_t kv = 0) {
         out.push_back(in);
@@ -111,15 +116,16 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
             case Op::LerReg:
                 if (in.aux == kRegCodigoEscrito) novo[i] = emitir(in, 32);  // muda pelas escritas: sempre lê
                 else if (regval[in.aux] != kNenhum) novo[i] = regval[in.aux];
-                else novo[i] = regval[in.aux] = emitir(in, 32);
+                else sabe(in.aux, novo[i] = emitir(in, 32));
                 break;
             case Op::EscReg:
                 emitir(in, 0);
-                regval[in.aux] = in.a;
+                sabe(in.aux, in.a);
                 break;
             case Op::Ajuda:
                 novo[i] = emitir(in, 32);
-                std::fill(std::begin(regval), std::end(regval), kNenhum);
+                for (uint16_t r : sabidos) regval[r] = kNenhum;
+                sabidos.clear();
                 break;
             case Op::CarryDe: case Op::OverflowDe: {
                 const Inst& mae_orig = ent[ent[i].a];
@@ -132,7 +138,12 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 break;
             }
             case Op::Ler: novo[i] = emitir(in, in.larg); break;
-            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::CiclosTab: case Op::SaiK: case Op::Sai:
+            case Op::FSoma: case Op::FSub: case Op::FMul: case Op::FDiv: case Op::FRaiz: case Op::FMulSoma: case Op::FDeInt:
+            case Op::FParaInt:
+                novo[i] = emitir(in, 32);
+                break;
+            case Op::FMenor: case Op::FMenorIg: case Op::FIgual: novo[i] = emitir(in, 1); break;
+            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::CiclosTab: case Op::FModo: case Op::SaiK: case Op::Sai:
                 emitir(in, 0);
                 if (f.termina) terminou = true;
                 break;
@@ -206,19 +217,17 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
     }
 
     // --- 2. escritas de registrador sobrescritas ---
-    bool preciso[kMaxRegs];
-    std::fill(std::begin(preciso), std::end(preciso), true);
+    // coberto[r] == geracao: r ainda vai ser escrito antes de alguém ler ou o bloco sair.
+    uint32_t coberto[kMaxRegs] = {}, geracao = 1;
     for (size_t j = out.size(); j-- > 0;) {
         Inst& in = out[j];
         switch (in.op) {
-            case Op::Sai: case Op::SaiK: case Op::SaiSeK: case Op::Ajuda:
-                std::fill(std::begin(preciso), std::end(preciso), true);
-                break;
+            case Op::Sai: case Op::SaiK: case Op::SaiSeK: case Op::Ajuda: geracao++; break;
             case Op::EscReg:
-                if (!preciso[in.aux]) in.op = Op::Nop;
-                else preciso[in.aux] = false;
+                if (coberto[in.aux] == geracao) in.op = Op::Nop;
+                else coberto[in.aux] = geracao;
                 break;
-            case Op::LerReg: preciso[in.aux] = true; break;
+            case Op::LerReg: coberto[in.aux] = 0; break;
             default: break;
         }
     }

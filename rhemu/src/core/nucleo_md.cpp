@@ -254,7 +254,7 @@ private:
         uint8_t sram_ligada, banco[8];
         uint8_t serie[8];
     };
-    static constexpr size_t kTamCpu = 4 * (jit::kMaxRegs + 2);
+    static constexpr size_t kTamCpu = 4 * (jit::kRegsEstado + 2);
     static void por(std::vector<uint8_t>& d, const void* p, size_t n) {
         const auto* b = static_cast<const uint8_t*>(p);
         d.insert(d.end(), b, b + n);
@@ -266,12 +266,12 @@ private:
         return true;
     }
     static void por_cpu(std::vector<uint8_t>& d, const CpuTraduzida& c) {
-        por(d, c.ctx.regs, sizeof c.ctx.regs);
+        por(d, c.ctx.regs, 4 * jit::kRegsEstado);
         por(d, &c.ctx.pc, 4);
         por(d, &c.ctx.ciclos, 4);
     }
     static void tirar_cpu(std::span<const uint8_t> d, size_t& o, CpuTraduzida& c) {
-        tirar(d, o, c.ctx.regs, sizeof c.ctx.regs);
+        tirar(d, o, c.ctx.regs, 4 * jit::kRegsEstado);
         tirar(d, o, &c.ctx.pc, 4);
         tirar(d, o, &c.ctx.ciclos, 4);
     }

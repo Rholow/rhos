@@ -1,5 +1,6 @@
 #include "interp.hpp"
 
+#include "fp_host.hpp"
 #include "otimizador.hpp"
 
 namespace rhemu::jit {
@@ -41,6 +42,11 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             case Op::CiclosV: ctx.ciclos += v[in.a]; break;
             case Op::CiclosTab: ctx.ciclos += in.b * (uint32_t)ctx.espera[in.aux][(v[in.a] >> 24) & 15]; break;
             case Op::Ajuda: v[i] = ctx.ajudas[in.aux](&ctx, v[in.a], v[in.b]); break;
+            case Op::FModo: ctx.fp_modo = v[in.a]; fp_aplicar(ctx.fp_modo); break;
+            case Op::FSoma: case Op::FSub: case Op::FMul: case Op::FDiv: case Op::FRaiz: case Op::FMulSoma: case Op::FMenor:
+            case Op::FMenorIg: case Op::FIgual: case Op::FDeInt: case Op::FParaInt:
+                v[i] = fp_avaliar(in, v[in.a], v[in.b], v[in.c]);
+                break;
             case Op::SaiSeK: if (v[in.a]) return in.b; break;
             case Op::SaiK: return in.a;
             case Op::Sai: return v[in.a];

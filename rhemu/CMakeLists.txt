@@ -85,6 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -100,6 +101,7 @@ add_library(rhemu-core STATIC
   src/core/jit/ir.cpp
   src/core/jit/otimizador.cpp
   src/core/jit/interp.cpp
+  src/core/jit/fp_host.cpp
   src/core/jit/gerador_arm64.cpp
   src/core/jit/memexec.cpp
   src/core/jit/executor.cpp
@@ -163,6 +165,10 @@ add_library(rhemu-core STATIC
   src/core/mips/tradutor.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
+# S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
+if(NOT MSVC)
+  set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
+endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
 if(NOT MSVC)

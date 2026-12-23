@@ -18,6 +18,7 @@
 #include "../src/core/cpu6502/interpretador.hpp"
 #include "../src/core/cpu6502/tradutor.hpp"
 #include "../src/core/jit/executor.hpp"
+#include "../src/core/jit/fp_host.hpp"
 #include "../src/core/jit/gerador_arm64.hpp"
 #include "../src/core/jit/interp.hpp"
 #include "../src/core/jit/memexec.hpp"
@@ -83,7 +84,7 @@ struct Maquina {
     }
 };
 
-Bloco gerar_bloco(std::mt19937& rng) {
+Bloco gerar_bloco(std::mt19937& rng, bool fp) {
     Bloco b;
     Montador m(b);
     std::vector<uint32_t> vals;
@@ -94,6 +95,23 @@ Bloco gerar_bloco(std::mt19937& rng) {
     vals.push_back(m.ler((uint16_t)(rng() % 12)));
     const int n = 10 + rng() % 60;
     for (int i = 0; i < n; i++) {
+        if (fp && rng() % 2) {  // S5: contas de ponto flutuante, com valores comuns e padrões de bits quaisquer
+            switch (rng() % 8) {
+                case 0: case 1: case 2: case 3: {
+                    const Op ops[] = {Op::FSoma, Op::FSub, Op::FMul, Op::FDiv, Op::FMenor, Op::FMenorIg, Op::FIgual};
+                    vals.push_back(m.emitir(ops[rng() % 7], qualquer(), qualquer()));
+                    break;
+                }
+                case 4: vals.push_back(m.fraiz(m.fabs(qualquer()))); break;
+                case 5: vals.push_back(m.fmulsoma(qualquer(), qualquer(), qualquer())); break;
+                case 6: vals.push_back(m.fdeint(m.sark(qualquer(), rng() % 32))); break;
+                default:
+                    if (rng() % 4 == 0) m.fmodo(rng() & 1 ? m.k(rng() & 7) : m.ek(qualquer(), 7));
+                    else vals.push_back(m.fparaint(qualquer(), (uint16_t)(rng() % 5)));
+                    break;
+            }
+            continue;
+        }
         switch (rng() % 16) {
             case 0: vals.push_back(m.k(rng() % 4 == 0 ? rng() % 300 : rng())); break;
             case 1: vals.push_back(m.ler((uint16_t)(rng() % 12))); break;
@@ -157,14 +175,15 @@ std::string estado(const Maquina& mq, uint32_t pc) {
     return s;
 }
 
-void testar(int quantos) {
-    std::mt19937 rng(1234);
+void testar(int quantos, bool fp) {
+    std::mt19937 rng(fp ? 4321 : 1234);
+    const FpDoConsole volta(fp, 0);
     std::vector<uint32_t> rasc;
 #if defined(__aarch64__)
     MemoriaExec mem(8u << 20);
     std::vector<uint8_t> tr;
     uint32_t off_saida = 0;
-    gerar_trampolim_arm64(tr, off_saida);
+    gerar_trampolim_arm64(tr, off_saida, fp);
     uint8_t* trampolim = mem.colocar(tr.data(), tr.size());
     mem.fixar_inicio();
     int gerados = 0;
@@ -174,16 +193,21 @@ void testar(int quantos) {
     int dif_ger = 0;
 #endif
     for (int k = 0; k < quantos; k++) {
-        Bloco b = gerar_bloco(rng);
+        Bloco b = gerar_bloco(rng, fp);
+        const uint32_t modo = rng() & 7;
         std::string erro;
         if (!validar(b, &erro)) { CONFERE(false, "bloco aleatório inválido: %s", erro.c_str()); return; }
         const bool gr = k & 1;  // metade dos blocos com a memória big-endian (68000)
         Maquina a(gr);
+        a.ctx.fp_modo = modo;
+        if (fp) fp_aplicar(modo);
         const uint32_t pa = interpretar(b, a.ctx, rasc);
         Bloco o = b;
         otimizar(o);
         if (!validar(o, &erro)) { CONFERE(false, "bloco otimizado inválido: %s\n%s", erro.c_str(), listar(o).c_str()); return; }
         Maquina c(gr);
+        c.ctx.fp_modo = modo;
+        if (fp) fp_aplicar(modo);
         const uint32_t pc_o = interpretar(o, c.ctx, rasc);
         if (estado(a, pa) != estado(c, pc_o)) {
             if (dif_otim++ < 3)
@@ -196,10 +220,13 @@ void testar(int quantos) {
             ConfigGerador cfg;
             cfg.despacho_rapido = false;
             cfg.grande_endian = gr;
+            cfg.fp = fp;
             if (!gerar_arm64(*bl, cfg, cg, &erro)) { CONFERE(false, "gerador recusou: %s", erro.c_str()); continue; }
             if (mem.usado() + cg.codigo.size() + 64 > mem.tamanho()) mem.limpar();
             uint8_t* cod = mem.colocar(cg.codigo.data(), cg.codigo.size());
             Maquina g(gr);
+            g.ctx.fp_modo = modo;
+            if (fp) fp_aplicar(modo);
             g.ctx.saida = trampolim + off_saida;
             reinterpret_cast<void (*)(Contexto*, const void*)>(trampolim)(&g.ctx, cod);
             gerados++;
@@ -212,7 +239,8 @@ void testar(int quantos) {
 #endif
     }
 #if defined(__aarch64__)
-    std::printf("IR aleatória: %d blocos, %d gerados em ARM64; diferenças: otimizador %d, gerador %d\n", quantos,
+    std::printf("IR aleatória%s: %d blocos, %d gerados em ARM64; diferenças: otimizador %d, gerador %d\n",
+                fp ? " com ponto flutuante" : "", quantos,
                 gerados, dif_otim, dif_ger);
 #else
     std::printf("IR aleatória: %d blocos (sem ARM64 aqui: só otimizador); diferenças: %d\n", quantos, dif_otim);
@@ -387,7 +415,8 @@ int main(int argc, char** argv) {
     CONFERE(imediato_logico32(0xFF, campos) && imediato_logico32(0xFFFF, campos) && imediato_logico32(0x80000001u, campos) &&
                 !imediato_logico32(0, campos) && !imediato_logico32(0x1234, campos),
             "imediatos lógicos");
-    ir_aleatoria::testar(3000);
+    ir_aleatoria::testar(3000, false);
+    ir_aleatoria::testar(3000, true);
     if (argc > 2 && std::string(argv[2]) == "so-ir") {  // conferência rápida do gerador (qemu)
         std::printf(falhas ? "%d falha(s)\n" : "teste_jit (só a IR aleatória): tudo certo\n", falhas);
         return falhas ? 1 : 0;

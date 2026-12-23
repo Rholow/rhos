@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include "contexto.hpp"
+#include "fp_host.hpp"
 
 namespace rhemu::jit {
 
@@ -104,6 +105,12 @@ public:
     void sbfm(int rd, int rn, uint32_t immr, uint32_t imms) { w(0x13000000u | (immr << 16) | (imms << 10) | (rn << 5) | rd); }
     void ubfx(int rd, int rn, uint32_t lsb, uint32_t larg) { ubfm(rd, rn, lsb, lsb + larg - 1); }
     void logico_imm(uint32_t base, int rd, int rn, uint32_t campos) { w(base | (campos << 10) | (rn << 5) | rd); }
+    // S5: ponto flutuante de 32 bits
+    void ldr_s(int rt, int rn, uint32_t off) { w(0xBD400000u | ((off / 4) << 10) | (rn << 5) | rt); }
+    void str_s(int rt, int rn, uint32_t off) { w(0xBD000000u | ((off / 4) << 10) | (rn << 5) | rt); }
+    void fmov_sw(int sd, int wn) { w(0x1E270000u | (wn << 5) | sd); }
+    void fmov_ws(int wd, int sn) { w(0x1E260000u | (sn << 5) | wd); }
+    void fmov_ss(int sd, int sn) { if (sd != sn) w(0x1E204000u | (sn << 5) | sd); }
     void blr(int rn) { w(0xD63F0000u | (rn << 5)); }
     void br(int rn) { w(0xD61F0000u | (rn << 5)); }
 
@@ -111,13 +118,16 @@ private:
     std::vector<uint8_t>& c_;
 };
 
-enum Cond { EQ = 0, NE = 1, CS = 2, CC = 3, MI = 4, PL = 5, VS = 6, VC = 7, GE = 10, LT = 11 };
+enum Cond { EQ = 0, NE = 1, CS = 2, CC = 3, MI = 4, PL = 5, VS = 6, VC = 7, LS = 9, GE = 10, LT = 11 };
 
 constexpr int kRegsCalleeSalvos[] = {23, 24, 25, 26, 27, 28};
 constexpr int kRegsChamadorSalva[] = {9, 10, 11, 12, 13, 14, 15};
 constexpr int kRascunhoDestino = 7;
+// S5: valores de ponto flutuante moram em s8–s15 (sobrevivem a uma chamada) e s16–s31; s0–s3 são rascunho.
+constexpr int kFpSalvos[] = {8, 9, 10, 11, 12, 13, 14, 15};
+constexpr int kFpLivres[] = {16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 
-enum class Loc : uint8_t { Nenhum, Reg, Pilha, Constante };
+enum class Loc : uint8_t { Nenhum, Reg, RegF, Pilha, Constante };
 struct Val {
     Loc loc = Loc::Nenhum;
     int reg = -1;
@@ -127,6 +137,7 @@ struct Val {
 struct Salvo {
     int reg;
     uint32_t valor;
+    bool fp = false;
 };
 
 struct Lento {  // caminho lento de Ler/Esc, gerado depois do corpo
@@ -163,7 +174,8 @@ private:
     std::vector<int32_t> ultimo_uso_;
     std::vector<uint32_t> prox_chamada_;
     std::vector<std::vector<uint32_t>> morre_em_;
-    int ocupante_[32];
+    int ocupante_[32], ocupante_f_[32];
+    std::vector<uint8_t> classe_f_;  // S5: 1 = o valor mora em registrador de ponto flutuante
     uint32_t pend_ = 0;
     std::vector<Lento> lentos_;
     std::vector<SaidaFora> foras_;
@@ -175,12 +187,21 @@ private:
         const Val& x = val_[v];
         switch (x.loc) {
             case Loc::Reg: return x.reg;
+            case Loc::RegF: e_.fmov_ws(rascunho, x.reg); return rascunho;
             case Loc::Constante:
                 if (x.k == 0) return 31;  // wzr (só vale como registrador de origem)
                 e_.mov_imm(rascunho, x.k);
                 return rascunho;
             case Loc::Pilha: e_.ldr_w(rascunho, 31, slot(v)); return rascunho;
             default: return rascunho;
+        }
+    }
+    int operando_f(uint32_t v, int rascunho) {
+        const Val& x = val_[v];
+        switch (x.loc) {
+            case Loc::RegF: return x.reg;
+            case Loc::Pilha: e_.ldr_s(rascunho, 31, slot(v)); return rascunho;
+            default: e_.fmov_sw(rascunho, operando(v, 2)); return rascunho;
         }
     }
     // Operando que precisa ser registrador de verdade (não wzr: ex. base de lsr/ubfm aceita wzr? sim;
@@ -197,10 +218,32 @@ private:
     void guardar(uint32_t i, int r) {
         if (val_[i].loc == Loc::Pilha) e_.str_w(r, 31, slot(i));
         else if (val_[i].loc == Loc::Reg && val_[i].reg != r) e_.mov(val_[i].reg, r);
+        else if (val_[i].loc == Loc::RegF) e_.fmov_sw(val_[i].reg, r);
+    }
+    int destino_f(uint32_t i) { return val_[i].loc == Loc::RegF ? val_[i].reg : 3; }
+    void guardar_f(uint32_t i, int s) {
+        if (val_[i].loc == Loc::Pilha) e_.str_s(s, 31, slot(i));
+        else if (val_[i].loc == Loc::RegF) e_.fmov_ss(val_[i].reg, s);
+        else if (val_[i].loc == Loc::Reg) e_.fmov_ws(val_[i].reg, s);
     }
     void alocar(uint32_t i) {
         if (ultimo_uso_[i] < 0) { val_[i].loc = Loc::Nenhum; return; }
         const bool cruza = prox_chamada_[i] < (uint32_t)ultimo_uso_[i];
+        if (classe_f_[i]) {
+            auto tenta_f = [&](const auto& lista) {
+                for (int r : lista)
+                    if (ocupante_f_[r] < 0) {
+                        ocupante_f_[r] = (int)i;
+                        val_[i].loc = Loc::RegF;
+                        val_[i].reg = r;
+                        return true;
+                    }
+                return false;
+            };
+            if (!(cruza ? (tenta_f(kFpSalvos) || tenta_f(kFpLivres)) : (tenta_f(kFpLivres) || tenta_f(kFpSalvos))))
+                val_[i].loc = Loc::Pilha;
+            return;
+        }
         auto tenta = [&](const int* lista, size_t n) {
             for (size_t k = 0; k < n; k++)
                 if (ocupante_[lista[k]] < 0) {
@@ -221,10 +264,13 @@ private:
         std::vector<Salvo> v;
         for (int r : kRegsChamadorSalva)
             if (ocupante_[r] >= 0 && (uint32_t)ocupante_[r] != exceto) v.push_back({r, (uint32_t)ocupante_[r]});
+        if (cfg_.fp)
+            for (int r : kFpLivres)
+                if (ocupante_f_[r] >= 0 && (uint32_t)ocupante_f_[r] != exceto) v.push_back({r, (uint32_t)ocupante_f_[r], true});
         return v;
     }
-    void salvar(const std::vector<Salvo>& s) { for (auto& x : s) e_.str_w(x.reg, 31, slot(x.valor)); }
-    void restaurar(const std::vector<Salvo>& s) { for (auto& x : s) e_.ldr_w(x.reg, 31, slot(x.valor)); }
+    void salvar(const std::vector<Salvo>& s) { for (auto& x : s) x.fp ? e_.str_s(x.reg, 31, slot(x.valor)) : e_.str_w(x.reg, 31, slot(x.valor)); }
+    void restaurar(const std::vector<Salvo>& s) { for (auto& x : s) x.fp ? e_.ldr_s(x.reg, 31, slot(x.valor)) : e_.ldr_w(x.reg, 31, slot(x.valor)); }
     void gravar_ciclos(uint32_t pend) {
         if (pend) {
             e_.add_imm(16, 21, pend);
@@ -268,6 +314,8 @@ private:
     }
     void chamada(uint32_t off_fn, uint32_t i, int nargs, uint32_t a, uint32_t b, uint32_t c_imm, bool tem_c);
     bool alu(uint32_t i, const Inst& in);
+    bool fpu(uint32_t i, const Inst& in);
+    void classificar();
 };
 
 void Gerador::chamada(uint32_t off_fn, uint32_t i, int nargs, uint32_t a, uint32_t b, uint32_t c_imm, bool tem_c) {
@@ -299,6 +347,93 @@ void Gerador::chamada(uint32_t off_fn, uint32_t i, int nargs, uint32_t a, uint32
     reler_ciclos(pend_);
     if (val_[i].loc != Loc::Nenhum && info(b_.insts[i].op).tipo == Tipo::I32) guardar(i, 0);
     restaurar(salvos);
+}
+
+bool eh_fp(Op op) { return op >= Op::FSoma && op <= Op::FParaInt && op != Op::FDeInt; }  // operandos em float
+
+// O que fica em registrador de ponto flutuante: resultado de conta e registrador do console só usado em conta.
+void Gerador::classificar() {
+    const uint32_t n = (uint32_t)b_.insts.size();
+    classe_f_.assign(n, 0);
+    if (!cfg_.fp) return;
+    std::vector<uint8_t> uso(n, 0);  // 1 = usado numa conta, 2 = usado fora dela
+    for (uint32_t i = 0; i < n; i++) {
+        const Inst& in = b_.insts[i];
+        const uint32_t ops[3] = {in.a, in.b, in.c};
+        const uint8_t u = eh_fp(in.op) ? 1 : in.op == Op::EscReg ? 0 : 2;
+        for (int k = 0; k < info(in.op).operandos; k++) uso[ops[k]] |= u;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const Op op = b_.insts[i].op;
+        if ((op >= Op::FSoma && op <= Op::FMulSoma) || op == Op::FDeInt) classe_f_[i] = 1;
+        else if (op == Op::LerReg && uso[i] == 1) classe_f_[i] = 1;
+    }
+}
+
+bool Gerador::fpu(uint32_t i, const Inst& in) {
+    switch (in.op) {
+        case Op::FSoma: case Op::FSub: case Op::FMul: case Op::FDiv: {
+            const uint32_t base = in.op == Op::FSoma ? 0x1E202800u : in.op == Op::FSub ? 0x1E203800u
+                                  : in.op == Op::FMul ? 0x1E200800u : 0x1E201800u;
+            const int a = operando_f(in.a, 0), b = operando_f(in.b, 1), d = destino_f(i);
+            e_.rrr(base, d, a, b);
+            guardar_f(i, d);
+            return true;
+        }
+        case Op::FRaiz: {
+            const int a = operando_f(in.a, 0), d = destino_f(i);
+            e_.w(0x1E21C000u | (a << 5) | d);
+            guardar_f(i, d);
+            return true;
+        }
+        case Op::FMulSoma: {
+            const int a = operando_f(in.a, 0), b = operando_f(in.b, 1), c = operando_f(in.c, 2), d = destino_f(i);
+            e_.w(0x1F000000u | (b << 16) | (c << 10) | (a << 5) | d);  // fmadd
+            guardar_f(i, d);
+            return true;
+        }
+        case Op::FMenor: case Op::FMenorIg: case Op::FIgual: {
+            const int a = operando_f(in.a, 0), b = operando_f(in.b, 1), d = destino(i);
+            e_.w(0x1E202000u | (b << 16) | (a << 5));  // fcmp
+            e_.cset(d, in.op == Op::FMenor ? MI : in.op == Op::FMenorIg ? LS : EQ);
+            guardar(i, d);
+            return true;
+        }
+        case Op::FDeInt: {
+            const int a = operando(in.a, 2), d = destino_f(i);
+            e_.w(0x1E220000u | (a << 5) | d);  // scvtf
+            guardar_f(i, d);
+            return true;
+        }
+        case Op::FParaInt: {
+            int a = operando_f(in.a, 0);
+            const int d = destino(i);
+            if (in.aux == 4) e_.w(0x1E27C000u | (a << 5) | 0), a = 0;  // frinti: o modo de agora
+            static constexpr uint32_t base[5] = {0x1E200000u, 0x1E380000u, 0x1E280000u, 0x1E300000u, 0x1E380000u};
+            e_.w(base[in.aux] | (a << 5) | d);  // fcvt{n,z,p,m,z}s
+            guardar(i, d);
+            return true;
+        }
+        case Op::FModo: {
+            const int r = operando(in.a, 2);
+            e_.str_w(r, 19, kOffFpModo);
+            if (val_[in.a].loc == Loc::Constante) {
+                e_.mov_imm(16, fpcr_do_modo(val_[in.a].k));
+            } else {  // como fpcr_do_modo: RMode sai da tabela {0, 3, 1, 2} (0x9C, 2 bits cada)
+                e_.w(0x53000000u | (31u << 16) | (1u << 10) | ((uint32_t)r << 5) | 16u);   // ubfiz w16, wr, #1, #2
+                e_.mov_imm(17, 0x9C);
+                e_.rrr(0x1AC02400u, 16, 17, 16);                                          // lsr w16, w17, w16
+                e_.ubfm(16, 16, 0, 1);                                                    // and #3
+                e_.ubfx(17, r, 2, 1);
+                e_.w(0x2A000000u | (17u << 16) | (2u << 10) | (16u << 5) | 16u);          // orr w16, w16, w17, lsl #2
+                e_.ubfm(16, 16, 10, 9);                                                   // lsl w16, w16, #22
+                e_.w(0x32000000u | (7u << 16) | (16u << 5) | 16u);                        // orr w16, w16, #1<<25
+            }
+            e_.w(0xD51B4410u);  // msr fpcr, x16
+            return true;
+        }
+        default: return false;
+    }
 }
 
 bool Gerador::alu(uint32_t i, const Inst& in) {
@@ -452,6 +587,8 @@ bool Gerador::gerar(std::string* erro) {
     ultimo_uso_.assign(n, -1);
     morre_em_.assign(n, {});
     for (int& o : ocupante_) o = -1;
+    for (int& o : ocupante_f_) o = -1;
+    classificar();
 
     // Último uso de cada valor (a pseudo-operação usa também os operandos da mãe).
     for (uint32_t i = 0; i < n; i++) {
@@ -479,6 +616,7 @@ bool Gerador::gerar(std::string* erro) {
         // Libera os valores que morrem aqui e aloca o destino (pode reaproveitar o registrador).
         for (uint32_t v : morre_em_[i])
             if (val_[v].loc == Loc::Reg && ocupante_[val_[v].reg] == (int)v) ocupante_[val_[v].reg] = -1;
+            else if (val_[v].loc == Loc::RegF && ocupante_f_[val_[v].reg] == (int)v) ocupante_f_[val_[v].reg] = -1;
         if (in.op == Op::Const) {
             val_[i].loc = Loc::Constante;
             val_[i].k = in.a;
@@ -489,6 +627,12 @@ bool Gerador::gerar(std::string* erro) {
         switch (in.op) {
             case Op::Nop: break;
             case Op::LerReg: {
+                if (classe_f_[i] && val_[i].loc != Loc::Nenhum) {
+                    const int d = destino_f(i);
+                    e_.ldr_s(d, 19, 4u * in.aux);
+                    guardar_f(i, d);
+                    break;
+                }
                 const int d = destino(i);
                 if (val_[i].loc != Loc::Nenhum) {
                     e_.ldr_w(d, 19, 4u * in.aux);
@@ -496,7 +640,9 @@ bool Gerador::gerar(std::string* erro) {
                 }
                 break;
             }
-            case Op::EscReg: e_.str_w(operando(in.a, 2), 19, 4u * in.aux); break;
+            case Op::EscReg:
+                if (val_[in.a].loc == Loc::RegF) { e_.str_s(val_[in.a].reg, 19, 4u * in.aux); break; }
+                e_.str_w(operando(in.a, 2), 19, 4u * in.aux); break;
             case Op::Ciclos: pend_ += in.a; break;
             case Op::CiclosV: {
                 const Val& x = val_[in.a];
@@ -623,7 +769,7 @@ bool Gerador::gerar(std::string* erro) {
                 break;
             }
             default:
-                if (!alu(i, in)) {
+                if (!(cfg_.fp && fpu(i, in)) && !alu(i, in)) {
                     if (erro) {
                         char t[96];
                         std::snprintf(t, sizeof t, "operação sem gerador: %s", info(in.op).nome);
@@ -677,7 +823,7 @@ bool gerar_arm64(const Bloco& b, const ConfigGerador& cfg, CodigoGerado& saida, 
     return g.gerar(erro);
 }
 
-void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida) {
+void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida, bool fp) {
     codigo.clear();
     Emissor e(codigo);
     auto stp = [&](int a, int b, int imm) { e.w(0xA9000000u | ((uint32_t)(imm / 8) << 15) | (b << 10) | (31u << 5) | a); };
@@ -688,6 +834,8 @@ void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida) {
     stp(23, 24, 48);
     stp(25, 26, 64);
     stp(27, 28, 80);
+    if (fp) for (int k = 0; k < 4; k++)  // stp d8, d9 ... d14, d15, [sp, #-16]!
+        e.w(0x6D800000u | (0x7Eu << 15) | ((9u + 2 * k) << 10) | (31u << 5) | (8u + 2 * k));
     e.w(0x910003FDu);  // mov x29, sp
     e.w(0xD14013FFu);  // sub sp, sp, #16384
     e.w(0xAA0003F3u);  // mov x19, x0
@@ -699,6 +847,8 @@ void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida) {
     e.str_w(21, 19, kOffCiclos);
     e.str_w(0, 19, kOffPc);
     e.w(0x910003BFu);  // mov sp, x29
+    if (fp) for (int k = 3; k >= 0; k--)  // ldp d8, d9 ..., [sp], #16
+        e.w(0x6CC00000u | (2u << 15) | ((9u + 2 * k) << 10) | (31u << 5) | (8u + 2 * k));
     ldp(27, 28, 80);
     ldp(25, 26, 64);
     ldp(23, 24, 48);

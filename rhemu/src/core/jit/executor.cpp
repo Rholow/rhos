@@ -7,6 +7,7 @@
 
 #include "cache_disco.hpp"
 #include "fila_traducao.hpp"
+#include "fp_host.hpp"
 #include "gerador_arm64.hpp"
 #include "interp.hpp"
 #include "memexec.hpp"
@@ -84,7 +85,7 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
         if (mem_->ok()) {
             std::vector<uint8_t> tr;
             uint32_t off_saida = 0;
-            gerar_trampolim_arm64(tr, off_saida);
+            gerar_trampolim_arm64(tr, off_saida, t_.usa_fp());
             trampolim_ = mem_->colocar(tr.data(), tr.size());
             ctx_.saida = trampolim_ + off_saida;
             mem_->fixar_inicio();
@@ -217,6 +218,7 @@ ConfigGerador Executor::config_gerador() const {
     cfg.mascara_pc = mascara_pc_;
     cfg.desloc_pc = t_.desloc_pc();
     cfg.grande_endian = ctx_.grande_endian != 0;
+    cfg.fp = t_.usa_fp();
     return cfg;
 }
 
@@ -765,6 +767,7 @@ void Executor::esquecer_tudo() {
 void Executor::entrar(BlocoX* b) { reinterpret_cast<FnEntrar>(trampolim_)(&ctx_, b->codigo); }
 
 void Executor::rodar_normal(uint32_t ate) {
+    const FpDoConsole fp(t_.usa_fp(), ctx_.fp_modo);
     sair_pedido_ = false;
     do {
         if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
@@ -942,6 +945,7 @@ void Executor::rodar_comparando(uint32_t ate) {
     };
 
     Repeticao bus(*this, r, motivo);
+    const FpDoConsole fp(t_.usa_fp(), r.fp_modo);
     // As últimas instruções, só com o que muda; o texto é montado se houver diferença.
     struct Passo { uint32_t regs[kMaxRegs], pc, ciclos; };
     constexpr uint64_t kRastro = 24;

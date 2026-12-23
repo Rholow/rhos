@@ -23,7 +23,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 4;  // 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
+constexpr uint32_t kVersaoIR = 5;  // 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -64,6 +64,15 @@ enum class Op : uint8_t {
     Ror,         // gira a para a direita (b & 31) bits
     // S4b (GBA): estados de espera da memória, pela região do endereço (bits 24-27).
     CiclosTab,   // ctx.ciclos += b (imediato) * ctx.espera[aux][(v[a] >> 24) & 15]
+    // S5: ponto flutuante de 32 bits (os bits do float vão num valor I32), no modo de Contexto::fp_modo. NaN de
+    // resultado é sempre 0x7FC00000. O otimizador não dobra constantes aqui (o modo só se sabe rodando).
+    FSoma, FSub, FMul, FDiv,
+    FRaiz,
+    FMulSoma,    // a * b + c com um arredondamento só
+    FMenor, FMenorIg, FIgual,  // 0 ou 1; com NaN, 0
+    FDeInt,      // int32 -> float
+    FParaInt,    // float -> int32; aux = 0 perto (par), 1 zero, 2 +inf, 3 -inf, 4 modo de agora; satura; NaN = 0
+    FModo,       // ctx.fp_modo = v[a], e a conta seguinte já sai nesse modo
     Total,
     // Reservado para vetores (S6/S7): 0xC0–0xFF.
     VetorPrimeira = 0xC0,
@@ -151,6 +160,21 @@ public:
     void sai_se(uint32_t cond, uint32_t pc) { emitir(Op::SaiSeK, cond, pc); }
     void sai_k(uint32_t pc) { emitir(Op::SaiK, pc); }
     void sai(uint32_t v) { emitir(Op::Sai, v); }
+    // S5: ponto flutuante
+    uint32_t fsoma(uint32_t x, uint32_t y) { return emitir(Op::FSoma, x, y); }
+    uint32_t fsub(uint32_t x, uint32_t y) { return emitir(Op::FSub, x, y); }
+    uint32_t fmul(uint32_t x, uint32_t y) { return emitir(Op::FMul, x, y); }
+    uint32_t fdiv(uint32_t x, uint32_t y) { return emitir(Op::FDiv, x, y); }
+    uint32_t fraiz(uint32_t x) { return emitir(Op::FRaiz, x); }
+    uint32_t fmulsoma(uint32_t x, uint32_t y, uint32_t z) { return emitir(Op::FMulSoma, x, y, z); }
+    uint32_t fmenor(uint32_t x, uint32_t y) { return emitir(Op::FMenor, x, y); }
+    uint32_t fmenorig(uint32_t x, uint32_t y) { return emitir(Op::FMenorIg, x, y); }
+    uint32_t figual(uint32_t x, uint32_t y) { return emitir(Op::FIgual, x, y); }
+    uint32_t fdeint(uint32_t x) { return emitir(Op::FDeInt, x); }
+    uint32_t fparaint(uint32_t x, uint16_t modo) { return emitir(Op::FParaInt, x, 0, 0, modo); }
+    void fmodo(uint32_t v) { emitir(Op::FModo, v); }
+    uint32_t fneg(uint32_t x) { return xou(x, k(0x80000000u)); }
+    uint32_t fabs(uint32_t x) { return e(x, k(0x7FFFFFFFu)); }
     // atalhos com constante
     uint32_t somak(uint32_t x, uint32_t v) { return soma(x, k(v)); }
     uint32_t ek(uint32_t x, uint32_t v) { return e(x, k(v)); }

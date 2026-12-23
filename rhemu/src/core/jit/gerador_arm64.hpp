@@ -26,6 +26,7 @@ struct ConfigGerador {
     uint32_t mascara_pc = 0xFFFF;
     uint32_t desloc_pc = 0;
     bool grande_endian = false;
+    bool fp = false;  // S5: o tradutor usa ponto flutuante (s8–s31, e o FPCR do console durante a fatia)
 };
 
 struct SiteGerado {
@@ -41,7 +42,7 @@ struct CodigoGerado {
 bool gerar_arm64(const Bloco& b, const ConfigGerador& cfg, CodigoGerado& saida, std::string* erro = nullptr);
 
 // Trampolim: void entrar(Contexto* ctx, const void* codigo). `off_saida` = onde fica a saída.
-void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida);
+void gerar_trampolim_arm64(std::vector<uint8_t>& codigo, uint32_t& off_saida, bool fp = false);
 
 // Instrução "b" de `de` para `para` (endereços executáveis; distância < 128 MB).
 uint32_t instrucao_b(uintptr_t de, uintptr_t para);

@@ -123,7 +123,7 @@ public:
         c.ym = (uint32_t)ym.size();
         d.clear();
         por(d, &c, sizeof c);
-        por(d, z_.ctx.regs, sizeof z_.ctx.regs);
+        por(d, z_.ctx.regs, 4 * jit::kRegsEstado);
         por(d, &z_.ctx.pc, 4);
         por(d, &z_.ctx.ciclos, 4);
         por(d, &m_, sizeof m_);
@@ -141,9 +141,9 @@ public:
         size_t o = 0;
         if (!tirar(d, o, &c, sizeof c) || std::memcmp(c.marca, "RHMS", 4) || c.versao != 1 || c.gg != gg_ ||
             (c.ym != 0) != fm_ligado_ ||
-            d.size() != sizeof c + sizeof z_.ctx.regs + 8 + sizeof m_ + sizeof ram_ + sizeof sram_ + vdp_.tamanho_estado() + c.ym)
+            d.size() != sizeof c + 4 * jit::kRegsEstado + 8 + sizeof m_ + sizeof ram_ + sizeof sram_ + vdp_.tamanho_estado() + c.ym)
             return false;
-        tirar(d, o, z_.ctx.regs, sizeof z_.ctx.regs);
+        tirar(d, o, z_.ctx.regs, 4 * jit::kRegsEstado);
         tirar(d, o, &z_.ctx.pc, 4);
         tirar(d, o, &z_.ctx.ciclos, 4);
         tirar(d, o, &m_, sizeof m_);

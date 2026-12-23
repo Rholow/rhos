@@ -87,6 +87,8 @@ public:
     // S4: os bits de baixo do PC que são sempre zero (MIPS 2, 68000 1; ARM/Thumb 0, porque o Thumb vai
     // como PC|1). O despacho em dois níveis usa as folhas menores.
     virtual uint32_t desloc_pc() const { return 0; }
+    // S5: a CPU usa as contas de ponto flutuante da IR: a fatia roda no modo de Contexto::fp_modo.
+    virtual bool usa_fp() const { return false; }
     // Muda quando a IR que o tradutor gera muda (o cache de versão diferente é descartado).
     virtual uint32_t versao() const { return 1; }
 };

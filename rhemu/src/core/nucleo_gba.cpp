@@ -122,7 +122,7 @@ public:
         const Cabeca c{{'R', 'H', 'G', 'A'}, 1, (uint32_t)tipo_save_, eeprom_bits_};
         d.clear();
         por(d, &c, sizeof c);
-        por(d, c_.ctx.regs, sizeof c_.ctx.regs);
+        por(d, c_.ctx.regs, 4 * jit::kRegsEstado);
         por(d, &c_.ctx.pc, 4);
         por(d, &c_.ctx.ciclos, 4);
         por(d, &m_, sizeof m_);
@@ -138,11 +138,11 @@ public:
         Cabeca c;
         size_t o = 0;
         if (!tirar(d, o, &c, sizeof c) || std::memcmp(c.marca, "RHGA", 4) || c.versao != 1 || c.save != tipo_save_ ||
-            d.size() != sizeof c + sizeof c_.ctx.regs + 8 + sizeof m_ + sizeof ppu_.e + sizeof apu_.e + sizeof ewram_ +
+            d.size() != sizeof c + 4 * jit::kRegsEstado + 8 + sizeof m_ + sizeof ppu_.e + sizeof apu_.e + sizeof ewram_ +
                             sizeof iwram_ + tam_save())
             return false;
         eeprom_bits_ = c.eeprom_bits;
-        tirar(d, o, c_.ctx.regs, sizeof c_.ctx.regs);
+        tirar(d, o, c_.ctx.regs, 4 * jit::kRegsEstado);
         tirar(d, o, &c_.ctx.pc, 4);
         tirar(d, o, &c_.ctx.ciclos, 4);
         tirar(d, o, &m_, sizeof m_);

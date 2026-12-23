@@ -226,7 +226,7 @@ private:
         d.insert(d.end(), b, b + n);
     }
     template <class F> void partes(F f) {
-        f(c_.ctx.regs, sizeof c_.ctx.regs);
+        f(c_.ctx.regs, 4 * jit::kRegsEstado);
         f(&c_.ctx.pc, 4);
         f(&c_.ctx.ciclos, 4);
         f(&gte_, sizeof gte_);

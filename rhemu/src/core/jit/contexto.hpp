@@ -11,9 +11,10 @@ using FnAjuda = uint32_t (*)(Contexto* ctx, uint32_t a, uint32_t b);
 using FnLerLento = uint32_t (*)(Contexto* ctx, uint32_t endereco, uint32_t larg);
 using FnEscLento = void (*)(Contexto* ctx, uint32_t endereco, uint32_t valor, uint32_t larg);
 
-constexpr int kMaxRegs = 64;    // S4: 32 → 64 (MIPS tem 32 + HI/LO + atraso de load)
+constexpr int kMaxRegs = 256;   // S4: 32 → 64; S5: 256 (Allegrex com os 128 do VFPU, VR4300 de 64 bits em pares, SH-4 com XF)
+constexpr int kRegsEstado = 64;  // S5: quantos vão para o estado salvo dos consoles da S4b (formato da v0.1)
 constexpr int kLinhasEspera = 12;
-constexpr int kMaxAjudas = 32;  // S4: 16 → 32
+constexpr int kMaxAjudas = 64;  // S4: 16 → 32; S5: 64
 // S4: registrador reservado: o executor põe 1 quando uma escrita (da CPU ou de fora, como a DMA) cai numa página
 // que tem código traduzido, e zera antes de entrar num bloco. O tradutor que quiser código que se modifica dentro
 // do mesmo bloco lê ele depois de cada instrução que escreve na memória e sai do bloco se for 1 (o otimizador
@@ -46,6 +47,9 @@ struct Contexto {
     // S4b: ciclos a mais por região do endereço (bits 24-27), somados por Op::CiclosTab. O console preenche; pode ser
     // negativo. Só mudar entre fatias do executor (o modo de comparação refaz a fatia com a tabela de agora).
     int8_t espera[kLinhasEspera][16] = {};
+    // S5: modo da conta em ponto flutuante do console (fp_host.hpp): bits 0-1 = arredondamento (0 perto, 1 zero,
+    // 2 +inf, 3 -inf), bit 2 = denormal vira zero. Só vale quando Tradutor::usa_fp(); muda por Op::FModo.
+    uint32_t fp_modo = 0;
 };
 
 // Deslocamentos usados pelo gerador.
@@ -61,7 +65,9 @@ constexpr uint32_t kOffEscLento = offsetof(Contexto, esc_lento);
 constexpr uint32_t kOffAjudas = offsetof(Contexto, ajudas);
 constexpr uint32_t kOffEspera = offsetof(Contexto, espera);
 static_assert(kOffEspera + kLinhasEspera * 16 < 4096, "cabe no imediato do ldrsb");
-static_assert(kOffPc == 256 && kOffCiclos == 260 && kOffLimite == 264, "layout do Contexto");
+constexpr uint32_t kOffFpModo = offsetof(Contexto, fp_modo);
+static_assert(kOffFpModo < 16384, "cabe no imediato do ldr");
+static_assert(kOffPc == 1024 && kOffCiclos == 1028 && kOffLimite == 1032, "layout do Contexto");
 static_assert(kOffLerPag % 8 == 0 && kOffAjudas % 8 == 0, "ponteiros alinhados");
 
 // Memória direta de 1, 2 ou 4 bytes na ordem do console (S4).

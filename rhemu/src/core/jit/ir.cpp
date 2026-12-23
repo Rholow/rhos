@@ -46,6 +46,18 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"mulaltos",     2, Tipo::I32,  false, false, false, false},
     {"ror",          2, Tipo::I32,  false, false, false, false},
     {"ciclostab",    1, Tipo::Nada, true,  false, false, false},
+    {"fsoma",        2, Tipo::I32,  false, false, false, false},
+    {"fsub",         2, Tipo::I32,  false, false, false, false},
+    {"fmul",         2, Tipo::I32,  false, false, false, false},
+    {"fdiv",         2, Tipo::I32,  false, false, false, false},
+    {"fraiz",        1, Tipo::I32,  false, false, false, false},
+    {"fmulsoma",     3, Tipo::I32,  false, false, false, false},
+    {"fmenor",       2, Tipo::I32,  false, false, false, false},
+    {"fmenorig",     2, Tipo::I32,  false, false, false, false},
+    {"figual",       2, Tipo::I32,  false, false, false, false},
+    {"fdeint",       1, Tipo::I32,  false, false, false, false},
+    {"fparaint",     1, Tipo::I32,  false, false, false, false},
+    {"fmodo",        1, Tipo::Nada, true,  false, false, false},
 };
 const InfoOp kInvalida = {"invalida", 0, Tipo::Nada, true, false, false, false};
 }  // namespace
@@ -101,6 +113,7 @@ bool validar(const Bloco& b, std::string* erro) {
             if (in.larg != 8 && in.larg != 16 && in.larg != 32) return falha(i, "largura inválida");
         if ((in.op == Op::LerReg || in.op == Op::EscReg) && in.aux >= kMaxRegs) return falha(i, "registrador fora do contexto");
         if (in.op == Op::Ajuda && in.aux >= kMaxAjudas) return falha(i, "ajuda fora do contexto");
+        if (in.op == Op::FParaInt && in.aux > 4) return falha(i, "arredondamento inválido");
         if (f.termina != (i + 1 == n)) return falha(i, f.termina ? "saída no meio do bloco" : "bloco não termina em SaiK/Sai");
     }
     return true;
