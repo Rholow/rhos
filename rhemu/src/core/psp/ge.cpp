@@ -78,12 +78,12 @@ void Ge::rodar() {
     while (!fila.empty() && !espera_evento) {
         Lista& q = l[fila[0]];
         if (q.estado == LstFila) comecar(q);
-        if (q.estado != LstRodando || q.no_tratador) return;
+        if (q.estado != LstRodando || q.no_tratador || q.presa) return;
         custo = 0;
         uint32_t n = 0;
         bool segue = true;
         while (segue) {
-            if (q.pc == q.stall) break;
+            if (parou_em(q)) break;
             const uint8_t* b = p.ptr(q.pc, 4);
             if (!b || ++n > 20000000) {
                 q.pc = q.stall;  // lista estragada: fica parada
@@ -94,7 +94,7 @@ void Ge::rodar() {
             q.pc += 4;
             segue = executar(q, op);
         }
-        if (segue || q.pc == q.stall) d->terminar();
+        if (segue || parou_em(q)) d->terminar();
         t_ge = std::max(t_ge, p.t) + n * 2 + custo;
         if (segue) return;
     }
@@ -140,7 +140,7 @@ bool Ge::executar(Lista& q, uint32_t op) {
             if (tipo == 0x0F) {
                 espera_evento = 1;
                 d->terminar();
-                p.marcar(std::max(t_ge, p.t) + custo + 200, EvGe, 0, (ant & 0xFFFF) | 0x80000000);
+                p.marcar(std::max(t_ge, p.t) + custo, EvGe, 0, (ant & 0xFFFF) | 0x80000000);
                 return false;
             }
             if (tipo != 0x0E) return true;
@@ -150,7 +150,7 @@ bool Ge::executar(Lista& q, uint32_t op) {
                 case 1: case 2: case 3:
                     espera_evento = 1;
                     q.sinal_arg = arg;
-                    p.marcar(std::max(t_ge, p.t) + custo + 200, EvGe, 0, arg | qual << 16);
+                    p.marcar(std::max(t_ge, p.t) + custo, EvGe, 0, arg | qual << 16);
                     return false;
                 case 8: return true;
                 case 0x10: q.pc = alvo & ~3u; return true;
@@ -269,7 +269,7 @@ uint32_t Ge::estado(int id) const {
         case LstRodando:
             if (q.no_tratador && !sdk_novo(p)) return 4;
             if (q.pausa_pedida && !espera_evento) return 4;
-            return q.pc == q.stall && !espera_evento && !q.presa ? 3 : 2;
+            return parou_em(q) && !espera_evento && !q.presa ? 3 : 2;
         case LstParada: return 4;
         default: return 0;
     }
@@ -278,7 +278,7 @@ uint32_t Ge::estado_geral() const {
     if (fila.empty()) return 0;
     const Lista& q = l[fila[0]];
     if (q.estado == LstParada || q.presa || q.no_tratador || espera_evento) return 2;
-    return q.pc == q.stall ? 3 : 2;
+    return parou_em(q) ? 3 : 2;
 }
 
 int Ge::enfileirar(bool cabeca) {
@@ -400,7 +400,6 @@ const Funcao kGe[] = {
         }
         p.gastar(220);
         p.ret(g.estado_geral());
-        if (g.fila.empty() && !p.em_intr) soltar_prontas(g);
     }},
     {"sceGeBreak", [](Psp& p) {
         Ge& g = *p.ge;

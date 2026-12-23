@@ -251,6 +251,9 @@ Executor::BlocoX* Executor::achar(uint32_t pc) {
 }
 
 Executor::BlocoX* Executor::traduzir(uint32_t pc) {
+    // Um jogo que se perde e sai executando dados criaria blocos sem fim.
+    constexpr size_t kMaxBlocos = 100000;
+    if (blocos_.size() >= kMaxBlocos) esquecer_tudo();
     auto bx = std::make_unique<BlocoX>();
     if (!t_.traduzir(pc, mapa_, bx->ir)) return nullptr;
     est_.traduzidos++;
@@ -958,7 +961,7 @@ void Executor::rodar_comparando(uint32_t ate) {
         ref_.passo(r, bus);
         instr++;
         if (!motivo.empty()) break;
-        if (instr > 2000000) {
+        if (instr > 20000000) {  // um quadro inteiro do PSP tem 3,7 milhões de ciclos
             motivo = "o interpretador não chegou aos ciclos do tradutor";
             break;
         }

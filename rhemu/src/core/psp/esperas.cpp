@@ -55,6 +55,7 @@ struct Sema : Objeto {
         if (v && !((attr & kPorPrio) && th.prio < v->prio)) return false;
         return conta >= (int)th.esp.w[0] ? (conta -= (int)th.esp.w[0], true) : false;
     }
+    void repassar(Psp& p) override { soltar(p); }
     void soltar(Psp& p) {
         while (Thread* th = p.primeiro(*this, attr & kPorPrio)) {
             if (conta < (int)th->esp.w[0]) break;
@@ -153,9 +154,9 @@ void espera_evf(Psp& p, bool cb) {
     Evf* o = p.pega<Evf>(p.s(0), ObjEvf);
     if (!o) return p.ret(ErrSemEvf);
     if (o->serve(p, p.a(1), p.a(2), p.a(3))) return p.ret(0), cb_agora(p, cb);
-    if (p.valido4(p.a(3))) p.w32(p.a(3), o->atual);
     if (!o->fila.empty() && !(o->attr & 0x200)) return p.ret(ErrEvfMulti);
     if (prazo_na_hora(p, p.a(4))) return;
+    if (p.valido4(p.a(3))) p.w32(p.a(3), o->atual);
     p.esperar(EspEvf, o->uid, p.a(4), cb, p.a(1), p.a(2), p.a(3));
 }
 const Funcao kEvf[] = {
@@ -212,39 +213,35 @@ const Funcao kEvf[] = {
 
 // ------------------------------------------------------------------ caixa de mensagens (lista circular na memória do jogo)
 struct Mbx : Objeto {
-    uint32_t primeira = 0, n = 0;
-    void arq(Arq& a) override { Objeto::arq(a), a.vs(primeira, n); }
-    uint32_t ultima(Psp& p) const {
-        uint32_t m = primeira;
-        for (uint32_t i = 1; i < n; i++) m = p.r32(m);
-        return m;
-    }
-    uint32_t tirar(Psp& p) {
-        const uint32_t m = primeira;
-        if (--n == 0) {
-            primeira = 0;
+    // O PSP guarda só a última mensagem; a lista é circular e fica na memória do jogo.
+    uint32_t ultima = 0, n = 0;
+    void arq(Arq& a) override { Objeto::arq(a), a.vs(ultima, n); }
+    uint32_t primeira(Psp& p) const { return ultima ? p.r32(ultima) : 0; }
+    // 0 ou o erro de uma lista que o jogo estragou.
+    uint32_t tirar(Psp& p, uint32_t onde) {
+        const uint32_t m = primeira(p);
+        if (!p.valido4(m)) return ErrEndereco;
+        if (m == ultima) {
+            if (n > 1) return ErrMbxRepetida;
+            ultima = 0;
         } else {
-            const uint32_t u = [&] {
-                uint32_t k = m;
-                for (uint32_t i = 0; i < n; i++) k = p.r32(k);
-                return k;
-            }();
-            primeira = p.r32(m);
-            p.w32(u, primeira);
+            p.w32(ultima, p.r32(m));
         }
-        return m;
+        n--;
+        p.w32(onde, m);
+        return 0;
     }
     bool tentar(Psp& p, Thread& th, uint32_t& r) override {
         r = 0;
         if (!n) return false;
-        p.w32(th.esp.w[0], tirar(p));
+        r = tirar(p, th.esp.w[0]);
         return true;
     }
 };
 void recebe_mbx(Psp& p, bool cb) {
     Mbx* o = p.pega<Mbx>(p.s(0), ObjMbx);
     if (!o) return p.ret(ErrSemMbx);
-    if (o->n) return p.w32(p.a(1), o->tirar(p)), p.ret(0), cb_agora(p, cb);
+    if (o->n) return p.ret(o->tirar(p, p.a(1))), cb_agora(p, cb);
     if (prazo_na_hora(p, p.a(2))) return;
     p.esperar(EspMbx, o->uid, p.a(2), cb, p.a(1));
 }
@@ -272,24 +269,19 @@ const Funcao kMbx[] = {
         }
         if (!o->n) {
             p.w32(m, m);
-            o->primeira = m;
+            o->ultima = m;
         } else {
-            uint32_t k = o->primeira;
-            for (uint32_t i = 0; i < o->n; i++, k = p.r32(k))
+            uint32_t k = o->primeira(p);
+            for (uint32_t i = 0; i < o->n && p.valido4(k); i++, k = p.r32(k))
                 if (k == m) return p.ret(ErrMbxRepetida);
-            const uint32_t u = o->ultima(p);
+            const uint32_t u = o->ultima;
+            uint32_t ant = u, x = o->primeira(p), i = o->n;
             if (o->attr & 0x400) {  // por prioridade da mensagem
-                uint32_t ant = u, x = o->primeira;
                 const uint8_t mp = p.r8(m + 4);
-                uint32_t i = 0;
-                while (i < o->n && p.r8(x + 4) <= mp) ant = x, x = p.r32(x), i++;
-                p.w32(m, i == o->n ? o->primeira : x);
-                p.w32(ant, m);
-                if (i == 0) o->primeira = m;
-            } else {
-                p.w32(m, o->primeira);
-                p.w32(u, m);
+                for (i = 0; i < o->n && p.valido4(x) && p.r8(x + 4) <= mp; i++) ant = x, x = p.r32(x);
             }
+            p.w32(m, x), p.w32(ant, m);
+            if (i == o->n) o->ultima = m;
         }
         o->n++;
     }},
@@ -299,8 +291,7 @@ const Funcao kMbx[] = {
         Mbx* o = p.pega<Mbx>(p.s(0), ObjMbx);
         if (!o) return p.ret(ErrSemMbx);
         if (!o->n) return p.ret(ErrMbxVazia);
-        p.w32(p.a(1), o->tirar(p));
-        p.ret(0);
+        p.ret(o->tirar(p, p.a(1)));
     }},
     {"sceKernelCancelReceiveMbx", [](Psp& p) {
         Mbx* o = p.pega<Mbx>(p.s(0), ObjMbx);
@@ -312,7 +303,7 @@ const Funcao kMbx[] = {
     {"sceKernelReferMbxStatus", [](Psp& p) {
         Mbx* o = p.pega<Mbx>(p.s(0), ObjMbx);
         if (!o) return p.ret(ErrSemMbx);
-        referir(p, p.a(1), *o, {o->attr, esperando(*o), o->n, o->primeira});
+        referir(p, p.a(1), *o, {o->attr, esperando(*o), o->n, o->primeira(p)});
     }},
 };
 
@@ -596,7 +587,6 @@ const Funcao kMutex[] = {
     {"sceKernelReferMutexStatus", [](Psp& p) {
         Mutex* o = p.pega<Mutex>(p.s(0), ObjMutex);
         if (!o) return p.ret(ErrSemMutex);
-        if (p.r32(p.a(1)) > 56) return p.ret(ErrTamanho);
         referir(p, p.a(1), *o, {o->attr, (uint32_t)o->ini, (uint32_t)o->conta, (uint32_t)o->dono, esperando(*o)});
     }},
 };
@@ -628,7 +618,6 @@ uint32_t pegar_lw(Psp& p, uint32_t e, int n) {
         p.w32(e + LwConta, (uint32_t)(conta + n));
         return 0;
     }
-    if (!p.pega<LwMutex>((int)p.r32(e + LwUid), ObjLwMutex)) return ErrSemLw;
     if (conta) return 1;
     p.w32(e + LwConta, (uint32_t)n), p.w32(e + LwDono, (uint32_t)p.atual);
     return 0;
@@ -637,19 +626,16 @@ void trava_lw(Psp& p, bool cb) {
     const uint32_t e = p.a(0);
     if (!p.valido4(e, 32)) return p.ret(ErrEndereco);
     const uint32_t r = pegar_lw(p, e, p.s(1));
-    if (r != 1) {
-        p.ret(r);
-        return cb_agora(p, cb && !r);
-    }
-    if (prazo_na_hora(p, p.a(2))) return;
+    if (r != 1) return p.ret(r);  // sem disputa nem entra no sistema: os callbacks ficam para depois
     LwMutex* o = p.pega<LwMutex>((int)p.r32(e + LwUid), ObjLwMutex);
+    if (!o) return p.ret(ErrSemLw);
+    if (prazo_na_hora(p, p.a(2))) return;
     p.esperar(EspLwMutex, o->uid, p.a(2), cb, p.a(1));
     o->contar(p);
 }
 void refere_lw(Psp& p, LwMutex* o, uint32_t e) {
     if (!o) return p.ret(ErrSemLw);
-    if (p.r32(e) > 64) return p.ret(ErrTamanho);
-    referir(p, e, *o, {o->attr, (uint32_t)o->uid, o->area, (uint32_t)o->ini, p.r32(o->area + LwConta), p.r32(o->area + LwDono), esperando(*o)});
+    referir(p, e, *o, {o->attr, (uint32_t)o->uid, o->area, (uint32_t)o->ini, p.r32(o->area + LwConta), p.r32(o->area + LwConta) ? p.r32(o->area + LwDono) : ~0u, esperando(*o)});
 }
 const Funcao kLw[] = {
     {"sceKernelCreateLwMutex", [](Psp& p) {
@@ -819,8 +805,8 @@ struct Vpl : Objeto {
     static constexpr uint32_t kUsadas = 16, kCabeca = 20, kPrimeiro = 24;
     void iniciar(Psp& p) const {
         const uint32_t fim = mem + tam - 8;
-        const uint32_t v[10] = {mem + kPrimeiro, mem + kPrimeiro, mem + 7, tam - 8, 0, mem + kPrimeiro, mem + 0x20, 0, fim, (tam - 0x28) / 8};
-        for (int i = 0; i < 10; i++) p.w32(mem + 4 * (uint32_t)i, v[i]);
+        const uint32_t v[8] = {mem + 1, mem + 1, mem + 8, tam - 8, 0, mem + kPrimeiro, fim, (tam - 0x20) / 8};
+        for (int i = 0; i < 8; i++) p.w32(mem + 4 * (uint32_t)i, v[i]);
         p.w32(fim, mem + kPrimeiro), p.w32(fim + 4, 0);
     }
     uint32_t livre(Psp& p) const { return tam - 0x20 - 8 * p.r32(mem + kUsadas); }
@@ -839,7 +825,7 @@ struct Vpl : Objeto {
                     b += (s - q) * 8;
                     p.w32(b + 4, q);
                 }
-                p.w32(b, mem + 7);
+                p.w32(b, mem + 8);
                 p.w32(mem + kUsadas, p.r32(mem + kUsadas) + q);
                 p.w32(mem + kCabeca, ant);
                 return b + 8;
@@ -851,15 +837,16 @@ struct Vpl : Objeto {
     }
     bool soltar(Psp& p, uint32_t e) const {
         const uint32_t b = e - 8;
-        if (e < mem + 0x28 || e >= mem + tam || (b & 7) || p.r32(b) != mem + 7) return false;
+        if (e < mem + 0x20 || e >= mem + tam || (b & 7) || p.r32(b) != mem + 8) return false;
         const uint32_t s = p.r32(b + 4);
-        uint32_t ant = mem + kPrimeiro;
-        for (;;) {
+        uint32_t ant = p.r32(mem + kCabeca);
+        for (uint32_t voltas = 0; voltas < tam / 8 + 4; voltas++) {
             const uint32_t prox = p.r32(ant);
-            if (prox > b || prox <= ant) break;
+            if ((ant < b && b < prox) || (prox <= ant && (b > ant || b < prox))) break;
             ant = prox;
         }
         uint32_t prox = p.r32(ant), n = s;
+        p.w32(b, 0);
         if (b + s * 8 == prox && p.r32(prox + 4)) n += p.r32(prox + 4), prox = p.r32(prox);
         if (p.r32(ant + 4) && ant + p.r32(ant + 4) * 8 == b) {
             p.w32(ant + 4, p.r32(ant + 4) + n);
@@ -878,13 +865,25 @@ struct Vpl : Objeto {
         if (e) p.w32(th.esp.w[1], e);
         return e != 0;
     }
+    void repassar(Psp& p) override {
+        // Na ordem de chegada para no primeiro que não cabe; por prioridade tenta todos.
+        std::vector<int> f = fila;
+        if (attr & kPorPrio)
+            std::stable_sort(f.begin(), f.end(), [&](int a, int b) { return p.thread(a)->prio < p.thread(b)->prio; });
+        for (int id : f) {
+            Thread* th = p.thread(id);
+            uint32_t r = 0;
+            if (th && tentar(p, *th, r)) p.acordar(*th, 0);
+            else if (!(attr & kPorPrio)) break;
+        }
+    }
 };
 void pega_vpl(Psp& p, bool tenta, bool cb) {
     Vpl* o = p.pega<Vpl>(p.s(0), ObjVpl);
     if (!o) return p.ret(ErrSemVpl);
     const uint32_t n = p.a(1);
     if (!n || n > o->tam - 0x20) return p.ret(ErrTamMem);
-    if (tenta || (o->attr & kPorPrio) || o->fila.empty())
+    if (tenta || (o->attr & 0x300) || o->fila.empty())
         if (const uint32_t e = o->pegar(p, n)) return p.w32(p.a(2), e), p.ret(0), cb_agora(p, cb);
     if (tenta) return p.ret(ErrMemoria);
     if (prazo_na_hora(p, p.a(3))) return;
@@ -924,16 +923,7 @@ const Funcao kVpl[] = {
         if (!o) return p.ret(ErrSemVpl);
         if (!o->soltar(p, p.a(1))) return p.ret(ErrBlocoMem);
         p.ret(0);
-        // Na ordem de chegada para no primeiro que não cabe; por prioridade tenta todos.
-        std::vector<int> f = o->fila;
-        if (o->attr & kPorPrio)
-            std::stable_sort(f.begin(), f.end(), [&](int a, int b) { return p.thread(a)->prio < p.thread(b)->prio; });
-        for (int id : f) {
-            Thread* th = p.thread(id);
-            uint32_t r = 0;
-            if (th && o->tentar(p, *th, r)) p.acordar(*th, 0);
-            else if (!(o->attr & kPorPrio)) break;
-        }
+        o->repassar(p);
     }},
     {"sceKernelCancelVpl", [](Psp& p) {
         Vpl* o = p.pega<Vpl>(p.s(0), ObjVpl);
@@ -966,20 +956,26 @@ struct Tls : Objeto {
             prox = (prox + 1) % total;
             if (dono[k]) continue;
             dono[k] = th;
-            const uint32_t e = mem + k * passo;
-            if (uint8_t* d = p.ptr(e, bloco)) std::memset(d, 0, bloco), p.mudou(e, bloco);
-            return e;
+            return mem + k * passo;
         }
         return 0;
     }
-    bool tentar(Psp& p, Thread& th, uint32_t& r) override { return (r = pegar(p, th.uid)) != 0; }
+    bool tentar(Psp& p, Thread& th, uint32_t& r) override { return entregar(p, th, r), r || th.esp.w[0]; }
+    void entregar(Psp& p, Thread& th, uint32_t& r) {
+        r = pegar(p, th.uid);
+        if (th.esp.w[0] && r) p.w32(th.esp.w[0], r), r = 0;
+    }
     void soltar(Psp& p, int th) {
         for (uint32_t i = 0; i < total; i++) {
             if (dono[i] != th) continue;
             dono[i] = 0;
+            const uint32_t e = mem + i * passo;
+            if (uint8_t* d = p.ptr(e, bloco)) std::memset(d, 0, bloco), p.mudou(e, bloco);
             if (Thread* q = p.primeiro(*this, attr & kPorPrio)) {
                 prox = i;
-                p.acordar(*q, pegar(p, q->uid));
+                uint32_t r = 0;
+                entregar(p, *q, r);
+                p.acordar(*q, r);
             }
         }
     }
@@ -1008,6 +1004,7 @@ const Funcao kTls[] = {
         if (!mem) return p.ret(ErrMemoria);
         Tls* o = p.novo<Tls>(ObjTls, p.txt(p.a(0), 32));
         o->attr = at, o->mem = mem, o->bloco = tam, o->passo = passo, o->total = n, o->dono.assign(n, 0);
+        if (uint8_t* d = p.ptr(mem, passo * n)) std::memset(d, 0, passo * n), p.mudou(mem, passo * n);
         while (usado >> o->indice & 1) o->indice++;
         p.ret((uint32_t)o->uid);
     }},
@@ -1017,7 +1014,9 @@ const Funcao kTls[] = {
         for (int d : o->dono)
             if (d && d != p.atual) return p.ret(ErrTlsEmUso);
         soltar_mem(p, o->mem);
-        apagar_objeto(p, *o);
+        p.acordar_todas(*o, 0);  // sceKernelGetTlsAddr devolve nulo
+        p.apagar(o->uid);
+        p.ret(0);
     }},
     {"sceKernelFreeTlspl", [](Psp& p) {
         Tls* o = p.pega<Tls>(p.s(0), ObjTls);
@@ -1026,11 +1025,14 @@ const Funcao kTls[] = {
         o->soltar(p, p.atual);
     }},
     {"_sceKernelAllocateTlspl", [](Psp& p) {
+        // (pool, onde guardar o endereço, tempo)
         Tls* o = p.pega<Tls>(p.s(0), ObjTls);
+        if ((p.a(1) | p.a(2)) & 0x80000000) return p.ret(ErrEndereco);
         if (!o) return p.ret(ErrSemTls);
-        const uint32_t e = o->pegar(p, p.atual);
-        if (!e) return p.ret(ErrMemoria);
-        p.w32(p.a(1), e), p.ret(0);
+        if (!p.despacho || !p.intr) return p.ret(ErrNaoPodeEsperar);
+        if (const uint32_t e = o->pegar(p, p.atual)) return p.w32(p.a(1), e), p.ret(0);
+        if (prazo_na_hora(p, p.a(2))) return;
+        p.esperar(EspTls, o->uid, p.a(2), false, p.a(1));
     }},
     {"sceKernelReferTlsplStatus", [](Psp& p) {
         Tls* o = p.pega<Tls>(p.s(0), ObjTls);
@@ -1059,26 +1061,28 @@ struct Alarme : Objeto {
         if (p.pega<Alarme>(id, ObjAlarme) != this) return;
         if (!r) return p.apagar(id);
         quando = p.us() + r;
-        p.marcar(quando * 222, EvAlarme, id);
+        p.marcar((p.us() + std::max<uint64_t>(r, 205) + 5) * 222, EvAlarme, id);
     }
 };
 void novo_alarme(Psp& p, uint64_t us) {
     if (!p.valido(p.a(1), 4)) return p.ret(ErrEndereco);
     Alarme* o = p.novo<Alarme>(ObjAlarme, "alarme");
-    o->func = p.a(1), o->comum = p.a(2), o->quando = p.us() + us;
-    p.marcar(o->quando * 222, EvAlarme, o->uid);
+    o->func = p.a(1), o->comum = p.a(2);
+    o->quando = p.us() + us;
+    p.marcar((p.us() + std::min<uint64_t>(std::max<uint64_t>(us, 205), 1ull << 50) + 30) * 222, EvAlarme, o->uid);
+    p.gastar_us(35);
     p.ret((uint32_t)o->uid);
 }
 struct Vtimer : Objeto {
-    uint32_t ativo = 0, func = 0, comum = 0;
+    uint32_t ativo = 0, func = 0, comum = 0, rodando = 0;
     uint64_t base = 0, corrido = 0, prazo = 0;  // us
-    void arq(Arq& a) override { Objeto::arq(a), a.vs(ativo, func, comum, base, corrido, prazo); }
+    void arq(Arq& a) override { Objeto::arq(a), a.vs(ativo, func, comum, rodando, base, corrido, prazo); }
     uint64_t agora(const Psp& p) const { return corrido + (ativo ? p.us() - base : 0); }
     void agendar(Psp& p) {
         p.desmarcar(EvVtimer, uid);
         if (!ativo || !func) return;
         const uint64_t n = agora(p);
-        p.marcar((p.us() + (prazo > n ? prazo - n : 0)) * 222, EvVtimer, uid);
+        p.marcar((p.us() + std::min<uint64_t>(std::max<uint64_t>(prazo > n ? prazo - n : 0, 205), 1ull << 50) + 5) * 222, EvVtimer, uid);
     }
     void disparar(Psp& p, uint32_t) override {
         if (!ativo || !func) return;
@@ -1086,8 +1090,10 @@ struct Vtimer : Objeto {
         // Dois tempos de 64 bits na pilha das interrupções: o prazo e a hora de agora.
         const uint32_t e = kPilhaIntr + 0x40;
         p.w64(e, prazo), p.w64(e + 8, agora(p));
+        rodando = 1;
         const uint32_t r = p.chamar(func, (uint32_t)id, e, e + 8, comum);
         if (p.pega<Vtimer>(id, ObjVtimer) != this) return;
+        rodando = 0;
         if (!r) return void(func = 0);
         prazo += r;
         agendar(p);
@@ -1102,7 +1108,8 @@ void tratador_vt(Psp& p, uint64_t prazo, uint32_t func, uint32_t comum) {
     Vtimer* o = vt(p);
     if (!o) return;
     o->prazo = prazo;
-    o->func = func, o->comum = func ? comum : 0;
+    o->func = func;
+    if (func) o->comum = comum;
     o->agendar(p);
     p.ret(0);
 }
@@ -1129,7 +1136,7 @@ const Funcao kTempo[] = {
         if (!p.valido(e, 20)) return p.ret(~0u);
         const uint32_t tam = p.r32(e);
         const uint32_t v[5] = {20, (uint32_t)o->quando, (uint32_t)(o->quando >> 32), o->func, o->comum};
-        for (uint32_t i = 0; i < 5 && 4 * i + 4 <= std::max<uint32_t>(tam, tam ? 4 : 0); i++) p.w32(e + 4 * i, v[i]);
+        for (uint32_t i = 0; i < 5 && 4 * i < tam; i++) p.w32(e + 4 * i, v[i]);
         p.ret(0);
     }},
     {"sceKernelCreateVTimer", [](Psp& p) {
@@ -1184,21 +1191,27 @@ const Funcao kTempo[] = {
         }
     }},
     {"sceKernelSetVTimerTimeWide", [](Psp& p) {
-        Vtimer* o = p.pega<Vtimer>(p.s(0), ObjVtimer);
+        Vtimer* o = p.em_intr ? nullptr : p.pega<Vtimer>(p.s(0), ObjVtimer);
         if (!o) return p.ret64(~0ull);
         const uint64_t antes = o->agora(p);
         hora_vt(p, *o, p.a64(2));
         p.ret64(antes);
     }},
     {"sceKernelSetVTimerHandler", [](Psp& p) {
-        if (!p.valido(p.a(1), 8)) return p.ret(p.pega<Vtimer>(p.s(0), ObjVtimer) ? (uint32_t)ErrGeral : (uint32_t)ErrSemVt);
+        if (!p.s(0)) return p.ret(ErrVtIlegal);
+        if (!p.valido(p.a(1), 8)) return p.ret(vt(p) ? (uint32_t)ErrGeral : (uint32_t)ErrSemVt);
         tratador_vt(p, p.ler<uint64_t>(p.a(1)), p.a(2), p.a(3));
     }},
-    {"sceKernelSetVTimerHandlerWide", [](Psp& p) { tratador_vt(p, p.a64(2), p.a(4), p.a(5)); }},
+    {"sceKernelSetVTimerHandlerWide", [](Psp& p) {
+        if (!p.s(0)) return p.ret(ErrVtIlegal);
+        tratador_vt(p, p.a64(2), p.a(4), p.a(5));
+    }},
     {"sceKernelCancelVTimerHandler", [](Psp& p) {
+        if (!p.s(0)) return p.ret(ErrVtIlegal);
         if (Vtimer* o = vt(p)) {
+            if (o->rodando) return p.ret(ErrVtIlegal);
             p.desmarcar(EvVtimer, o->uid);
-            o->prazo = 0, o->func = o->comum = 0;
+            o->func = 0;
             p.ret(0);
         }
     }},

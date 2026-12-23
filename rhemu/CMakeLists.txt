@@ -368,6 +368,21 @@ if(RHEMU_ALVO STREQUAL "pc")
 
   add_executable(teste_psp tests/teste_psp.cpp)
   target_link_libraries(teste_psp rhemu-core)
+  # Programas de teste livres rodados num PSP de verdade (pspautotests): a lista dos que têm de bater linha a linha.
+  set(PSP_T teste_psp ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/tests)
+  set(PSP_L ${CMAKE_SOURCE_DIR}/tests/dados)
+  if(CMAKE_CROSSCOMPILING)
+    add_test(NAME psp COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp @${PSP_L}/psp-curta.txt)
+  else()
+    foreach(k 0 1 2 3)
+      add_test(NAME psp-${k} COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-${k} --parte ${k} 4 @${PSP_L}/psp-aprovados.txt)
+      set_tests_properties(psp-${k} PROPERTIES TIMEOUT 900)
+    endforeach()
+    add_test(NAME psp COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp --comparar @${PSP_L}/psp-curta.txt)
+    add_test(NAME psp-estado COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-estado --estado @${PSP_L}/psp-aprovados.txt)
+    set_tests_properties(psp-estado PROPERTIES TIMEOUT 900)
+  endif()
+  set_tests_properties(psp PROPERTIES TIMEOUT 1500)
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
   if(CMAKE_CROSSCOMPILING)

@@ -223,6 +223,7 @@ int64_t Io::escrever(Psp& p, ArqAberto& f, uint32_t e, uint32_t n) {
     if (f.flags & FAnexa) f.pos = f.tam;
     ir(f.f, f.pos);
     std::fwrite(d, 1, n, f.f);
+    std::fflush(f.f);  // o tamanho aparece na hora para quem consulta
     f.pos += n;
     f.tam = std::max(f.tam, f.pos);
     return n;
@@ -405,7 +406,7 @@ void recolher(Psp& p, uint32_t pr, bool esperar, bool cb) {
     a->op = 0;
     if (a->fechar) fechar(p, a);
     p.ret(0);
-    if (cb) p.rodar_callbacks(*p.eu(), true);
+    if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
 }
 // Caminho de um pedido que mexe em arquivos do Memory Stick; false = já respondeu o erro.
 bool caminho_real(Psp& p, const std::string& c, std::string& real, bool escrever, Disp* qual = nullptr) {

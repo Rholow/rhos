@@ -201,4 +201,16 @@ for m in https://mirrors.mit.edu/libreboot https://www.mirrorservice.org/sites/l
 done
 [ -f externos/ps1/bios/openbios.bin ] || { echo "a OpenBIOS não baixou" >&2; exit 1; }
 
+# S5: programas de teste do PSP com a saída de um PSP de verdade (hrydgard/pspautotests; sem licença escrita: só para
+# testar, nunca redistribuído). O número do commit do git já confere o conteúdo.
+clonar() {  # url commit pasta
+    [ "$(git -C "externos/$3" rev-parse HEAD 2>/dev/null)" = "$2" ] && return 0
+    rm -rf "externos/$3"
+    git init -q "externos/$3"
+    git -C "externos/$3" fetch -q --depth 1 "$1" "$2"
+    git -C "externos/$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    [ "$(git -C "externos/$3" rev-parse HEAD)" = "$2" ] || { echo "commit diferente: $3" >&2; exit 1; }
+}
+clonar https://github.com/hrydgard/pspautotests 49ed32cd5890d3817d18d253fa7ea95b7faa8279 pspautotests
+
 echo "externos ok"

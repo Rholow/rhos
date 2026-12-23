@@ -201,7 +201,7 @@ void Psp::atender_eventos() {
                 Thread* th = thread(e.id);
                 if (!th || !(th->estado & Esperando) || th->esp.prazo > t) break;
                 if (th->esp.tipo == EspAtraso || th->esp.tipo == EspOcupada) {
-                    acordar(*th, 0);
+                    acordar(*th, th->ctx.r[2]);
                 } else {
                     th->esp.avisou = 1;
                     acordar(*th, ErrTempo);
@@ -260,6 +260,7 @@ void Psp::repor_ctx(const ContextoCpu& k) {
 }
 void Psp::por_na_fila(Thread& th, bool frente) {
     auto& f = prontas[th.prio & 127];
+    if (const Thread* cur = eu(); cur && th.prio < cur->prio) adiado = false;
     if (frente) f.push_front(th.uid);
     else f.push_back(th.uid);
 }
@@ -275,14 +276,14 @@ void Psp::escolher() {
     if (em_intr) return;
     Thread* cur = eu();
     if (cur && cur->estado == Rodando) {
-        if (!despacho || !intr) return;
+        if (!despacho || !intr || adiado) return;
         if (pior_prio() >= cur->prio) return;
         salvar_ctx(cur->ctx);
         cur->estado = Pronta;
         cur->preemp_thr++;
         por_na_fila(*cur, true);
     }
-    atual = 0;
+    atual = 0, adiado = false;
     const int p = pior_prio();
     if (p == 128) return;
     Thread* th = thread(prontas[p].front());
@@ -291,8 +292,22 @@ void Psp::escolher() {
     th->estado = Rodando;
     th->rodou++;
     atual = th->uid;
-    repor_ctx(th->ctx);
     t += 300;
+    if (th->cb_vem) {
+        th->cb_vem = 0;
+        for (int id : th->cbs)
+            if (Callback* cb = pega<Callback>(id, ObjCallback); cb && cb->conta) {
+                entrar_callback(*th, *cb);
+                return repor_ctx(th->ctx);
+            }
+        // O callback foi cancelado ou apagado antes de começar: volta à espera.
+        repor_ctx(th->ctx);
+        c.ctx.regs[2] = 0;
+        th->molduras.back().cb = 0;
+        fim_callback();
+        return escolher();
+    }
+    repor_ctx(th->ctx);
 }
 Thread* Psp::primeiro(Objeto& o, bool por_prio) {
     Thread* m = nullptr;
@@ -305,11 +320,13 @@ Thread* Psp::primeiro(Objeto& o, bool por_prio) {
 }
 void Psp::esperar_ate(int tipo, int id, uint64_t prazo, bool cb) {
     esperar(tipo, id, 0, cb);
-    if (Thread* th = nullptr; (th = thread(ultima_espera_)) && (th->estado & Esperando) && th->molduras.empty()) {
+    Thread* th = thread(ultima_espera_);
+    if (!th) return;
+    if (th->cb_vem) {
+        th->molduras.back().esp.prazo = prazo;  // um callback pendente entrou na frente da espera
+    } else if (th->estado & Esperando) {
         th->esp.prazo = prazo;
         marcar(prazo, EvPrazo, th->uid);
-    } else if (th && !th->molduras.empty()) {
-        th->molduras.back().esp.prazo = prazo;
     }
 }
 void Psp::esperar(int tipo, int id, uint32_t pont, bool cb, uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3, uint32_t w4) {
@@ -329,7 +346,11 @@ void Psp::esperar(int tipo, int id, uint32_t pont, bool cb, uint32_t w0, uint32_
     atual = 0;
     if (id)
         if (auto it = objetos.find(id); it != objetos.end()) it->second->fila.push_back(th->uid);
-    if (cb) rodar_callbacks(*th, false);
+    if (cb) {
+        ultima_viva_ = th->uid;
+        rodar_callbacks(*th, false);
+        ultima_viva_ = 0;
+    }
 }
 void Psp::sair_da_espera(Thread& th) {
     if (th.esp.id)
@@ -341,6 +362,7 @@ void Psp::sair_da_espera(Thread& th) {
 }
 void Psp::acordar(Thread& th, uint32_t r) {
     if (!(th.estado & Esperando)) return;
+    const int obj = r == ErrTempo || r == ErrSolta ? th.esp.id : 0;
     sair_da_espera(th);
     if (th.esp.pont && valido4(th.esp.pont))
         w32(th.esp.pont, th.esp.avisou || th.esp.prazo <= t || th.esp.prazo == kNunca ? 0 : (uint32_t)((th.esp.prazo - t) / 222));
@@ -352,6 +374,8 @@ void Psp::acordar(Thread& th, uint32_t r) {
         th.estado = Pronta;
         por_na_fila(th);
     }
+    if (obj)
+        if (const auto it = objetos.find(obj); it != objetos.end()) it->second->repassar(*this);
 }
 void Psp::acordar_todas(Objeto& o, uint32_t r) {
     const std::vector<int> f = o.fila;
@@ -384,7 +408,6 @@ bool Psp::rodar_callbacks(Thread& th, bool conferir) {
     if (viva) salvar_ctx(th.ctx);
     Moldura m;
     m.ctx = th.ctx;
-    m.cb = cb->uid;
     m.esperando = !conferir && (th.estado & Esperando);
     if (m.esperando) {
         m.esp = th.esp;
@@ -392,26 +415,35 @@ bool Psp::rodar_callbacks(Thread& th, bool conferir) {
     }
     th.molduras.push_back(m);
     th.esp = Espera{};
+    if (viva) {
+        entrar_callback(th, *cb);
+        repor_ctx(th.ctx);
+    } else {
+        // As notificações se somam até a thread ganhar o processador; só aí o callback começa.
+        th.cb_vem = 1;
+        if (th.estado & Esperando) {
+            th.estado = Pronta;
+            por_na_fila(th, th.uid == ultima_viva_);
+        }
+    }
+    return true;
+}
+void Psp::entrar_callback(Thread& th, Callback& c0) {
+    Callback* cb = &c0;
+    th.molduras.back().cb = cb->uid;
     ContextoCpu& k = th.ctx;
     k.r[29] = (k.r[29] - 0x40) & ~15u;
     k.r[31] = kRetCallback;
     k.r[4] = cb->conta, k.r[5] = cb->arg, k.r[6] = cb->comum;
     k.pc = cb->func;
     cb->conta = 0, cb->arg = 0;
-    if (viva) {
-        repor_ctx(k);
-    } else if (th.estado & Esperando) {
-        th.estado = Pronta;
-        por_na_fila(th);
-    }
-    return true;
 }
 void Psp::fim_callback() {
     Thread* th = eu();
     if (!th || th->molduras.empty()) return;
     Moldura m = th->molduras.back();
     th->molduras.pop_back();
-    if (c.ctx.regs[2] != 0) {
+    if (m.cb && c.ctx.regs[2] != 0) {
         th->cbs.erase(std::remove(th->cbs.begin(), th->cbs.end(), m.cb), th->cbs.end());
         apagar(m.cb);
     }
@@ -537,7 +569,7 @@ void Psp::atender_syscall(uint32_t k) {
         case SysFimThread:
             if (Thread* th = eu()) {
                 th->molduras.clear();
-                fim_da_thread(*th, c.ctx.regs[2], false);
+                fim_da_thread(*th, (int32_t)c.ctx.regs[2] < 0 ? (uint32_t)ErrArgumento : c.ctx.regs[2], false);
             }
             return escolher();
         case SysFimCallback: fim_callback(); return escolher();
@@ -599,6 +631,7 @@ void Psp::reiniciar() {
     tratadores.clear();
     exportados.clear();
     sem_dono.clear();
+    adiado = false, curtas = 0;
     atual = 0, despacho = intr = true, em_intr = 0, syscall_pend = -1, fim_chamada = false;
     parou.clear(), saiu = false, saida_teste.clear();
     t = 0, t_quadro = 0, vcount = 0, no_vblank = 0, hcount_base = 0;

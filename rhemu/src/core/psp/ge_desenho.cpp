@@ -13,8 +13,15 @@ float f24(uint32_t v) {
     std::memcpy(&f, &v, 4);
     return f;
 }
+// O chip calcula potências com log2 e 2^x por partes retas (medido pelo gpu/lighting/specular).
+float potencia(float x, float e) {
+    if (x <= 0) return e == 0 ? 1.f : 0.f;
+    int k;
+    const float m = std::frexp(x, &k) * 2, l = ((float)(k - 1) + m - 1) * e, i = std::floor(l);
+    return std::ldexp(1 + l - i, (int)std::clamp(i, -120.f, 120.f));
+}
 uint32_t junta(float r, float g, float b, uint32_t a) {
-    const auto k = [](float x) { return (uint32_t)std::clamp((int)x, 0, 255); };
+    const auto k = [](float x) { return (uint32_t)std::clamp((int)(x + 0.01f), 0, 255); };
     return k(r) | k(g) << 8 | k(b) << 16 | a << 24;
 }
 void vezes43(const float* m, const float* v, float* s) {
@@ -75,11 +82,15 @@ void Ge::preparar() {
     e.plano = !lig(0x50);
     const bool limpa = lig(0xD3);
     e.limpar = limpa;
+    if (lig(0x20)) {
+        e.pontilha = 1;
+        for (int i = 0; i < 4; i++) e.pont[i] = (int32_t)(cmd[0xE2 + i] & 0xFFFF);
+    }
     if (limpa) {
         e.limpa_cor = cmd[0xD3] >> 8 & 1, e.limpa_alfa = cmd[0xD3] >> 9 & 1, e.limpa_z = cmd[0xD3] >> 10 & 1;
         return;
     }
-    e.z_min = (int32_t)(cmd[0xD6] & 0xFFFF), e.z_max = (int32_t)(cmd[0xD7] & 0xFFFF);
+    if (!(cmd[0x12] >> 23 & 1)) e.z_min = (int32_t)(cmd[0xD6] & 0xFFFF), e.z_max = (int32_t)(cmd[0xD7] & 0xFFFF);
     if (lig(0x1E)) preparar_textura();
     else tex = {};
     if (e.textura) {
@@ -105,10 +116,6 @@ void Ge::preparar() {
     }
     if (lig(0x28) && (cmd[0xE6] & 15) != 3) e.logica = (int32_t)(cmd[0xE6] & 15);
     e.protege = (int32_t)((cmd[0xE8] & 0xFFFFFF) | cmd[0xE9] << 24);
-    if (lig(0x20)) {
-        e.pontilha = 1;
-        for (int i = 0; i < 4; i++) e.pont[i] = (int32_t)(cmd[0xE2 + i] & 0xFFFF);
-    }
 }
 
 void Ge::carregar_clut() {
@@ -127,6 +134,7 @@ void Ge::preparar_textura() {
     const uint32_t end = (cmd[0xA0 + nv] & 0xFFFFF0) | (cmd[0xA8 + nv] & 0x0F0000) << 8, f = cmd[0xC3] & 15;
     uint32_t passo = cmd[0xA8 + nv] & 0x7FF;
     const uint32_t L = 1u << std::min(cmd[0xB8 + nv] & 15, 9u), A = 1u << std::min(cmd[0xB8 + nv] >> 8 & 15, 9u);
+    tex_escala[0] = (float)(1u << (cmd[0xB8 + nv] & 15)), tex_escala[1] = (float)(1u << (cmd[0xB8 + nv] >> 8 & 15));
     const bool emb = cmd[0xC2] & 1;
     tex = {};
     if (!kBitsTex[f]) return;
@@ -223,7 +231,7 @@ void Ge::preparar_textura() {
                     for (int i = 0; i < 24; i += 8) s |= (((k[0] >> i & 255) * p1 + (k[1] >> i & 255) * p2) / dv) << i;
                     return s;
                 };
-                if (c0 > c1 || f != 8) k[2] = mix(2, 1, 3), k[3] = mix(1, 2, 3);
+                if (c0 > c1) k[2] = mix(2, 1, 3), k[3] = mix(1, 2, 3);
                 else k[2] = mix(1, 1, 2), k[3] = 0;
                 uint8_t al[8] = {};
                 uint64_t ia = 0;
@@ -336,7 +344,7 @@ void Ge::iluminar(const float pos[3], const float n[3], uint32_t cor, uint32_t& 
                 float dir[3] = {f24(cmd[0x6F + 3 * k]), f24(cmd[0x70 + 3 * k]), f24(cmd[0x71 + 3 * k])};
                 normaliza(dir);
                 const float ang = escalar(dir, L);
-                foco = ang >= f24(cmd[0x8B + k]) ? std::pow(std::max(ang, 0.f), std::max(f24(cmd[0x87 + k]), 0.f)) : 0;
+                foco = ang >= f24(cmd[0x8B + k]) ? potencia(std::max(ang, 0.f), std::max(f24(cmd[0x87 + k]), 0.f)) : 0;
             }
         } else {
             normaliza(L);
@@ -345,14 +353,14 @@ void Ge::iluminar(const float pos[3], const float n[3], uint32_t cor, uint32_t& 
         float la[3], ld[3], ls[3];
         rgb(cmd[0x8F + 3 * k], la), rgb(cmd[0x90 + 3 * k], ld), rgb(cmd[0x91 + 3 * k], ls);
         float dif = std::max(escalar(L, n), 0.f);
-        if (modo == 2 && dif > 0) dif = std::pow(dif, f24(cmd[0x5B]));
+        if (modo == 2 && dif > 0) dif = potencia(dif, f24(cmd[0x5B]));
         for (int i = 0; i < 3; i++) soma[i] += (ma[i] * la[i] + md[i] * ld[i] * dif) * f / 255.f;
         if (modo == 1) {
             float h[3] = {L[0] + olho[0], L[1] + olho[1], L[2] + olho[2]};
             normaliza(h);
             const float s = escalar(h, n);
             if (dif > 0 && s > 0) {
-                const float g = std::pow(s, f24(cmd[0x5B])) * f;
+                const float g = potencia(s, f24(cmd[0x5B])) * f;
                 for (int i = 0; i < 3; i++) esp[i] += ms[i] * ls[i] * g / 255.f;
             }
         }
@@ -390,7 +398,7 @@ Ge::VertRec Ge::transformar(const FormatoVert& f, const VertLido& v) const {
     for (int i = 0; i < 4; i++) (&s.x)[i] = c[0] * proj[i] + c[1] * proj[4 + i] + c[2] * proj[8 + i] + proj[12 + i];
     if (e.neblina) s.neb = std::clamp((c[2] + f24(cmd[0xCD])) * f24(cmd[0xCE]), 0.f, 1.f);
     if (e.textura) {
-        const float L = (float)tex.larg, A = (float)tex.alt;
+        const float L = tex_escala[0], A = tex_escala[1];
         switch (cmd[0xC0] & 3) {
             case 1: {
                 float o[3], t[3];
@@ -408,7 +416,11 @@ Ge::VertRec Ge::transformar(const FormatoVert& f, const VertLido& v) const {
             case 2: {
                 const auto luz = [&](uint32_t k) {
                     float L3[3] = {f24(cmd[0x63 + 3 * k]), f24(cmd[0x64 + 3 * k]), f24(cmd[0x65 + 3 * k])};
-                    normaliza(L3);
+                    if (L3[0] != 0 || L3[1] != 0 || L3[2] != 0) normaliza(L3);
+                    if ((cmd[0x5F + k] & 3) == 1) {  // luz com brilho: vale o vetor do meio
+                        L3[0] += camera[2], L3[1] += camera[5], L3[2] += camera[8];
+                        normaliza(L3);
+                    }
                     return (1 + escalar(L3, nm)) * 0.5f;
                 };
                 s.u = luz(cmd[0xC1] & 3) * L, s.v = luz(cmd[0xC1] >> 8 & 3) * A;
@@ -433,11 +445,14 @@ bool Ge::ler_vertices(uint32_t n, std::vector<VertLido>& s, FormatoVert& f) {
         uint32_t k = i;
         if (f.idx == 1) k = ix[i];
         else if (f.idx == 2) k = ix[2 * i] | ix[2 * i + 1] << 8;
-        else if (f.idx == 3) std::memcpy(&k, ix + 4 * i, 4);
+        else if (f.idx == 3) k = ix[4 * i] | ix[4 * i + 1] << 8;  // só 16 bits valem
         if (k == ultimo) { s[i] = s[i - 1]; continue; }
         const uint8_t* b = p.ptr(vaddr + k * f.tam, f.tam);
         if (!b) return false;
         ler_vertice(f, b, s[i]);
+        // Sem coordenada de textura vale a do último vértice que teve.
+        if (f.uv) uv_ant[0] = s[i].uv[0], uv_ant[1] = s[i].uv[1];
+        else s[i].uv[0] = uv_ant[0], s[i].uv[1] = uv_ant[1];
         ultimo = k;
     }
     return true;
@@ -458,18 +473,31 @@ void Ge::emitir(const VertRec& a, bool direto) {
     s.u = a.u, s.v = a.v, s.neblina = a.neb, s.cor = a.cor, s.cor2 = a.cor2;
     saida.push_back(s);
 }
+// Tudo além do mesmo lado do volume de visão: o GE nem desenha.
+bool Ge::fora_dos_lados(std::initializer_list<const VertRec*> v) {
+    int k = 15;
+    for (const auto* p : v) k &= (p->x > p->w) | (p->x < -p->w) << 1 | (p->y > p->w) << 2 | (p->y < -p->w) << 3;
+    return k != 0;
+}
 void Ge::tri(const VertRec& a, const VertRec& b, const VertRec& c, bool inverte, bool direto, bool culling) {
+    const auto oculta = [&](const auto& p0, const auto& p1, const auto& p2) {
+        if (!culling || !(cmd[0x1D] & 1) || e.limpar) return false;
+        const float area = (p1.x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (p1.y - p0.y);
+        return ((area > 0) != inverte) != ((cmd[0x9B] & 1) != 0);
+    };
     if (direto) {
+        if (oculta(a, b, c)) return;
         emitir(a, true), emitir(b, true), emitir(c, true);
         return;
     }
+    if (fora_dos_lados({&a, &b, &c})) return;
     // Recorte pelo plano da frente (z = -w); os outros lados ficam com a tesoura.
     const VertRec* v[3] = {&a, &b, &c};
     float dd[3];
     int fora = 0, longe = 0;
     for (int i = 0; i < 3; i++) dd[i] = v[i]->z + v[i]->w, fora += dd[i] < 0, longe += v[i]->z > v[i]->w;
     if (fora == 3 || ((cmd[0x1C] & 1) && longe == 3)) return;
-    if (fora && !(cmd[0x1C] & 1)) return;  // sem recorte o GE descarta
+    if ((fora || longe) && !(cmd[0x1C] & 1)) return;  // sem recorte o GE descarta
     VertRec poli[4];
     int n = 0;
     if (!fora) {
@@ -506,11 +534,7 @@ void Ge::tri(const VertRec& a, const VertRec& b, const VertRec& c, bool inverte,
     const float ox = (float)(cmd[0x4C] & 0xFFFF) / 16.f, oy = (float)(cmd[0x4D] & 0xFFFF) / 16.f;
     for (int i = 0; i < n; i++)
         if (q[i].x + ox < 0 || q[i].x + ox >= 4096 || q[i].y + oy < 0 || q[i].y + oy >= 4096) return;
-    if (culling && (cmd[0x1D] & 1)) {
-        const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[1].y - q[0].y);
-        const bool horario = (area > 0) != inverte;
-        if (horario != ((cmd[0x9B] & 1) != 0)) return;
-    }
+    if (oculta(q[0], q[1], q[2])) return;
     for (int i = 1; i + 1 < n; i++) saida.push_back(q[0]), saida.push_back(q[i]), saida.push_back(q[i + 1]);
 }
 void Ge::mandar(g3d::Prim q) {
@@ -527,11 +551,11 @@ void Ge::montar(uint32_t tipo, const FormatoVert& f) {
     switch (tipo) {
         case 0:
             for (auto& a : verts)
-                if (!fora(a)) emitir(a, D);
+                if (!fora(a) && (D || !fora_dos_lados({&a}))) emitir(a, D);
             return mandar(g3d::Prim::Pontos);
         case 1: case 2:
             for (size_t i = 0; i + 1 < n; i += tipo == 1 ? 2 : 1)
-                if (!fora(verts[i]) && !fora(verts[i + 1])) emitir(verts[i], D), emitir(verts[i + 1], D);
+                if (!fora(verts[i]) && !fora(verts[i + 1]) && (D || !fora_dos_lados({&verts[i], &verts[i + 1]}))) emitir(verts[i], D), emitir(verts[i + 1], D);
             return mandar(g3d::Prim::Linhas);
         case 3:
             for (size_t i = 0; i + 2 < n; i += 3) tri(verts[i], verts[i + 1], verts[i + 2], false, D);
@@ -545,7 +569,7 @@ void Ge::montar(uint32_t tipo, const FormatoVert& f) {
         case 6:
             // Retângulos: a cor, o z e a neblina são do segundo vértice; os cantos trocados giram a textura.
             for (size_t i = 0; i + 1 < n; i += 2) {
-                if (fora(verts[i]) || fora(verts[i + 1])) continue;
+                if (fora(verts[i]) || fora(verts[i + 1]) || (!D && fora_dos_lados({&verts[i], &verts[i + 1]}))) continue;
                 emitir(verts[i], D), emitir(verts[i + 1], D);
                 g3d::Vertice b = saida.back();
                 saida.pop_back();

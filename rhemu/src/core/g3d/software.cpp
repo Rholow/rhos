@@ -307,7 +307,7 @@ private:
             case Decalque:
                 faz([&](int i, int tr, int tg, int tb, int ta) {
                     const int k = A ? ta : 255, j = 255 - k;
-                    const auto m = [&](int p, int t) { return std::min((((p + 1) * j + (t + 1) * k) >> 8) << dobro, 255); };
+                    const auto m = [&](int p, int t) { return std::min((((p + 1) * j + (t + 1) * k) << dobro) >> 8, 255); };
                     r_[i] = A ? m(r_[i], tr) : std::min(tr << dobro, 255), g_[i] = A ? m(g_[i], tg) : std::min(tg << dobro, 255);
                     b_[i] = A ? m(b_[i], tb) : std::min(tb << dobro, 255);
                 });
@@ -315,7 +315,7 @@ private:
             case Mistura: {
                 const int er = e.cor_ambiente & 255, eg = e.cor_ambiente >> 8 & 255, eb = e.cor_ambiente >> 16 & 255;
                 faz([&](int i, int tr, int tg, int tb, int ta) {
-                    const auto m = [&](int p, int t, int q) { return std::min((((255 - t) * p + t * q + 255) >> 8) << dobro, 255); };
+                    const auto m = [&](int p, int t, int q) { return std::min((((255 - t) * p + t * q + 255) << dobro) >> 8, 255); };
                     r_[i] = m(r_[i], tr, er), g_[i] = m(g_[i], tg, eg), b_[i] = m(b_[i], tb, eb);
                     if (A) al_[i] = (al_[i] + 1) * ta >> 8;
                 });
@@ -345,9 +345,9 @@ private:
                 case UmMenosAlfaFonte: return 255 - as;
                 case AlfaDestino: return ad;
                 case UmMenosAlfaDestino: return 255 - ad;
-                case DobroAlfaFonte: return std::min(2 * as, 255);
+                case DobroAlfaFonte: return 2 * as;
                 case DobroUmMenosAlfaFonte: return 255 - std::min(2 * as, 255);
-                case DobroAlfaDestino: return std::min(2 * ad, 255);
+                case DobroAlfaDestino: return 2 * ad;
                 case DobroUmMenosAlfaDestino: return 255 - std::min(2 * ad, 255);
                 default: return (int)(fixo >> 8 * k & 255);
             }
@@ -388,6 +388,14 @@ private:
         }
     }
 
+    void pontilhar(int x, int y, int n) {
+        for (int i = 0; i < n; i++) {
+            int k = e_->pont[y & 3] >> 4 * ((x + i) & 3) & 15;
+            k = k >= 8 ? k - 16 : k;
+            r_[i] = std::clamp(r_[i] + k, 0, 255), g_[i] = std::clamp(g_[i] + k, 0, 255), b_[i] = std::clamp(b_[i] + k, 0, 255);
+        }
+    }
+
     void trecho(int x, int y, int n, bool tem2) {
         const Estado& e = *e_;
         pixels += (uint64_t)n;
@@ -398,6 +406,7 @@ private:
             if (!e.limpa_cor && !e.limpa_alfa) return;
             const uint32_t masc = (e.limpa_cor ? 0xFFFFFFu : 0) | (e.limpa_alfa ? 0xFF000000u : 0);
             if (masc != ~0u) ler_alvo(x, y, n);
+            if (e.pontilha) pontilhar(x, y, n);
             for (int i = 0; i < n; i++) {
                 const uint32_t c = (uint32_t)(r_[i] | g_[i] << 8 | b_[i] << 16) | (uint32_t)al_[i] << 24;
                 s_[i] = masc == ~0u ? c : (c & masc) | (d_[i] & ~masc);
@@ -460,12 +469,7 @@ private:
         if (e.grava_z && zp)
             for (int i = 0; i < n; i++) zp[i] = m_[i] == 1 ? (uint16_t)z_[i] : zp[i];
         if (e.mistura) misturar(n);
-        if (e.pontilha)
-            for (int i = 0; i < n; i++) {
-                int k = e.pont[y & 3] >> 4 * ((x + i) & 3) & 15;
-                k = k >= 8 ? k - 16 : k;
-                r_[i] = std::clamp(r_[i] + k, 0, 255), g_[i] = std::clamp(g_[i] + k, 0, 255), b_[i] = std::clamp(b_[i] + k, 0, 255);
-            }
+        if (e.pontilha) pontilhar(x, y, n);
         // Pixels só de estêncil (m = 2) ficam com a cor que tinham.
         for (int i = 0; i < n; i++) {
             const uint32_t c = (uint32_t)(r_[i] | g_[i] << 8 | b_[i] << 16);

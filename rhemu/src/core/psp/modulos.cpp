@@ -488,10 +488,10 @@ const Funcao kModulos[] = {
         p.apagar(id);
         p.ret((uint32_t)id);
     }},
-    {"sceKernelStopUnloadSelfModule", [](Psp& p) { p.ret(0), p.fim_da_thread(*p.eu(), 0, true); }},
-    {"sceKernelSelfStopUnloadModule", [](Psp& p) { p.ret(0), p.fim_da_thread(*p.eu(), p.a(0), true); }},
-    {"sceKernelStopUnloadSelfModuleWithStatus", [](Psp& p) { p.ret(0), p.fim_da_thread(*p.eu(), p.a(0), true); }},
-    {"sceKernelGetModuleId", [](Psp& p) { p.ret((uint32_t)p.eu()->modulo); }},
+    {"sceKernelStopUnloadSelfModule", [](Psp& p) { p.ret(0), p.eu() ? p.fim_da_thread(*p.eu(), 0, true) : void(); }},
+    {"sceKernelSelfStopUnloadModule", [](Psp& p) { p.ret(0), p.eu() ? p.fim_da_thread(*p.eu(), p.a(0), true) : void(); }},
+    {"sceKernelStopUnloadSelfModuleWithStatus", [](Psp& p) { p.ret(0), p.eu() ? p.fim_da_thread(*p.eu(), p.a(0), true) : void(); }},
+    {"sceKernelGetModuleId", [](Psp& p) { p.ret(p.eu() ? (uint32_t)p.eu()->modulo : (uint32_t)ErrContexto); }},
     {"sceKernelGetModuleIdByAddress", [](Psp& p) {
         for (auto& [id, o] : p.objetos)
             if (o->tipo == ObjModulo)

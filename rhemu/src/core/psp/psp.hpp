@@ -115,6 +115,7 @@ struct Objeto {
     virtual void arq(Arq& a) { a.vs(uid, tipo, nome, attr, fila); }
     // A thread tenta terminar a espera agora (depois de um callback). true = terminou, com o resultado em `r`.
     virtual bool tentar(Psp&, Thread&, uint32_t& r) { return r = 0, false; }
+    virtual void repassar(Psp&) {}  // quem estava na frente da fila desistiu: os próximos podem caber
     virtual void disparar(Psp&, uint32_t) {}  // alarme ou temporizador vencido
 };
 
@@ -144,6 +145,7 @@ struct Thread : Objeto {
     uint64_t ciclos = 0;
     uint32_t pilha_ext = 0;
     uint8_t suspensa = 0, apagar = 0;
+    uint8_t cb_vem = 0;         // saiu da espera para um callback, que começa quando a thread ganhar o processador
     ContextoCpu ctx;
     Espera esp;
     std::vector<int> cbs;       // callbacks desta thread
@@ -151,7 +153,7 @@ struct Thread : Objeto {
     void arq(Arq& a) override {
         Objeto::arq(a);
         a.vs(estado, prio, prio_ini, exit, modulo, entrada, pilha, tam_pilha, gp, acordares, rodou, preemp_int, preemp_thr, soltas, ciclos,
-             pilha_ext, suspensa, apagar, ctx, esp, cbs, molduras);
+             pilha_ext, suspensa, apagar, cb_vem, ctx, esp, cbs, molduras);
     }
 };
 
@@ -271,6 +273,7 @@ struct Psp {
     // ---------------------------------------------------------------- objetos
     std::map<int, std::unique_ptr<Objeto>> objetos;
     int prox_uid = 0x101;
+    bool adiado = false;  // sceKernelTerminateThread acorda quem esperava, mas não troca de thread
     uint32_t curtas = 0;  // esperas de 0 ou 1 us já feitas
     template <class T> T* novo(int tipo, const std::string& nome) {
         auto o = std::make_unique<T>();
@@ -327,10 +330,11 @@ struct Psp {
     void fim_da_thread(Thread& th, uint32_t exit, bool apagar);
     void encerrar_thread(Thread& th);    // solta memória, callbacks e o objeto
     uint32_t frente_pilha(Thread& th);
+    void entrar_callback(Thread& th, Callback& cb);
     bool rodar_callbacks(Thread& th, bool conferir);
     void fim_callback();
     void notificar(int cb, uint32_t arg);
-    int ultima_espera_ = 0;
+    int ultima_espera_ = 0, ultima_viva_ = 0;
     // Roda uma função do jogo como interrupção (não pode esperar) e devolve o v0.
     uint32_t chamar(uint32_t func, uint32_t a0 = 0, uint32_t a1 = 0, uint32_t a2 = 0, uint32_t a3 = 0);
     bool fim_chamada = false;

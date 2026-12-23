@@ -42,7 +42,7 @@ template <class M, class F> static void mapa(Arq& a, M& m, F&& valor) {
 void Psp::arq(Arq& a) {
     a.bytes(ram.data(), ram.size()), a.bytes(vram.data(), vram.size()), a.bytes(rapida.data(), rapida.size());
     a.bytes(c.ctx.regs, sizeof c.ctx.regs);
-    a.vs(c.ctx.pc, c.ctx.ciclos, c.ctx.fp_modo);
+    a.vs(c.ctx.pc, c.ctx.ciclos, c.ctx.fp_modo, tty, saida_teste);
 
     // As funções sem implementação ganham número na ordem em que os módulos carregam.
     uint32_t extras = (uint32_t)(funcoes.size() - funcoes_base);

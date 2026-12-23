@@ -15,6 +15,11 @@ const Funcao kIntr[] = {
         const uint32_t n = p.a(0), k = p.a(1);
         if (n >= 67 || k >= 32) return p.ret(ErrIntr);
         if (!p.a(2)) return p.ret(ErrIntr);
+        // Só o GE (25) e o VBLANK (30) têm subtratadores livres; outras existem mas não têm, e o resto é inválido.
+        if (n != 25 && n != 30) {
+            static const uint64_t existem = 0xC0FBFFEF38006B2Full;
+            return p.ret(n == 66 || (n < 64 && (existem >> n & 1)) || n == 64 ? (uint32_t)ErrSemTratador : (uint32_t)ErrIntr);
+        }
         SubIntr& s = p.subintr[n << 8 | k];
         if (s.existe) return p.ret(ErrJaTemTratador);
         s = {p.a(2), p.a(3), 0, 1};
@@ -542,7 +547,7 @@ void espera_umd(Psp& p, bool cb, uint32_t us) {
     if (p.em_intr) return p.ret(ErrContexto);
     p.ret(0);
     if (p.a(0) & estado_umd(p)) {
-        if (cb) p.rodar_callbacks(*p.eu(), true);
+        if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
     if (us) p.esperar_ate(EspUmd, 0, p.t + (uint64_t)std::max(us, 240u) * 222, cb);
@@ -704,7 +709,7 @@ void espera_vblank(Psp& p, bool comeco, bool cb) {
     if (p.em_intr) return p.ret(ErrContexto);
     if (!comeco && p.no_vblank) {
         p.ret(1);
-        if (cb) p.rodar_callbacks(*p.eu(), true);
+        if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
     p.ret(0);

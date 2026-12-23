@@ -44,8 +44,8 @@ int main(int argc, char** argv) {
     const fs::path raiz = argv[1], tmp = argv[2];
     std::vector<std::string> nomes;
     std::string cpu = "tradutor";
-    bool comparar = false, tudo = false, ver = false, rastro = false;
-    int quadros = 1200;
+    bool comparar = false, tudo = false, ver = false, rastro = false, estado = false;
+    int quadros = 1200, parte = 0, partes = 1;
     for (int i = 3; i < argc; i++) {
         const std::string a = argv[i];
         if (a == "--cpu" && i + 1 < argc) cpu = argv[++i];
@@ -53,12 +53,19 @@ int main(int argc, char** argv) {
         else if (a == "--tudo") tudo = true;
         else if (a == "--ver") ver = true;
         else if (a == "--rastro") rastro = true;
+        else if (a == "--estado") estado = true;  // salva e carrega a cada 3 quadros: o resultado não pode mudar
+        else if (a == "--parte" && i + 2 < argc) parte = std::atoi(argv[i + 1]), partes = std::atoi(argv[i + 2]), i += 2;
         else if (a == "--quadros" && i + 1 < argc) quadros = std::atoi(argv[++i]);
         else if (a[0] == '@') {
             std::ifstream f(a.substr(1));
             for (std::string l; std::getline(f, l);)
                 if (!l.empty() && l[0] != '#') nomes.push_back(l);
         } else nomes.push_back(a);
+    }
+    if (partes > 1) {
+        std::vector<std::string> v;
+        for (size_t i = (size_t)parte; i < nomes.size(); i += (size_t)partes) v.push_back(nomes[i]);
+        nomes = v;
     }
     if (tudo) {
         std::vector<std::string> v;
@@ -95,7 +102,14 @@ int main(int argc, char** argv) {
         }
         Nada s;
         int q = 0;
-        for (; q < quadros && c->parada().empty(); q++) c->rodar_quadro(s);
+        std::vector<uint8_t> salvo;
+        for (; q < quadros && c->parada().empty(); q++) {
+            c->rodar_quadro(s);
+            if (!estado || q % 3) continue;
+            if (!c->salvar_estado(salvo)) continue;  // com uma interrupção presa o núcleo pede para tentar de novo
+            c->rodar_quadro(s);
+            if (!c->carregar_estado(salvo)) { std::printf("FALHOU %s: o estado não carregou\n", n.c_str()); break; }
+        }
         const auto tem = linhas(c->status()), quer = linhas(ler(raiz / (n + ".expected")));
         size_t dif = std::max(tem.size(), quer.size()) - std::min(tem.size(), quer.size()), mostrou = 0;
         for (size_t i = 0; i < std::min(tem.size(), quer.size()); i++) dif += tem[i] != quer[i];

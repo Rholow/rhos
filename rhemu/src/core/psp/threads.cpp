@@ -164,6 +164,7 @@ uint64_t prazo_atraso(Psp& p, uint64_t us) {
 }
 void dormir(Psp& p, bool cb) {
     Thread* th = p.eu();
+    if (!th) return p.ret(ErrContexto);
     p.ret(0);
     if (th->acordares) {
         th->acordares--;
@@ -186,7 +187,7 @@ void esperar_fim(Psp& p, bool cb) {
     if (!th) return p.ret(ErrSemThid);
     if (th->estado == Dormente) {
         p.ret((uint32_t)th->exit);
-        if (cb) p.rodar_callbacks(*p.eu(), true);
+        if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
     p.esperar(EspFim, id, p.a(1), cb);
@@ -194,13 +195,13 @@ void esperar_fim(Psp& p, bool cb) {
 Thread* alvo(Psp& p, int id) { return p.thread(id ? id : p.atual); }
 
 void info_thread(Psp& p, const Thread& th, uint32_t e, uint32_t max) {
-    uint8_t b[104] = {};
+    uint8_t b[108] = {};
     const auto u = [&](int o, uint32_t v) { std::memcpy(b + o, &v, 4); };
     u(0, 104);
     std::memcpy(b + 4, th.nome.data(), th.nome.size());
     u(36, th.attr);
     const uint32_t est = (uint32_t)(th.estado == Rodando && th.uid != p.atual ? Pronta : th.estado) | (th.suspensa ? Suspensa : 0);
-    u(40, est), u(44, th.entrada), u(48, th.pilha), u(52, th.tam_pilha), u(56, th.gp), u(60, (uint32_t)th.prio_ini), u(64, (uint32_t)th.prio);
+    u(40, est), u(44, th.entrada), u(48, th.pilha_ext ? th.pilha_ext : th.pilha), u(52, th.tam_pilha), u(56, th.gp), u(60, (uint32_t)th.prio_ini), u(64, (uint32_t)th.prio);
     u(68, th.esp.tipo < 32 ? (uint32_t)th.esp.tipo : 1), u(72, (uint32_t)th.esp.id), u(76, th.acordares), u(80, (uint32_t)th.exit);
     const uint64_t us = th.ciclos / 222;
     std::memcpy(b + 84, &us, 8);
@@ -264,6 +265,7 @@ const Funcao kThreads[] = {
         p.ret(0);
         th->prio = th->prio_ini;
         p.fim_da_thread(*th, ErrTerminada, false);
+        p.adiado = true;
     }},
     {"sceKernelTerminateDeleteThread", [](Psp& p) {
         const int id = p.s(0);
@@ -273,7 +275,7 @@ const Funcao kThreads[] = {
         if (!th) return p.ret(ErrSemThid);
         p.ret(0);
         if (th->estado == Dormente) p.encerrar_thread(*th);
-        else p.fim_da_thread(*th, ErrTerminada, true);
+        else p.fim_da_thread(*th, ErrTerminada, true), p.adiado = true;
     }},
     {"sceKernelSleepThread", [](Psp& p) { dormir(p, false); }, NI | ND},
     {"sceKernelSleepThreadCB", [](Psp& p) { dormir(p, true); }, NI | ND},
@@ -341,10 +343,10 @@ const Funcao kThreads[] = {
     {"sceKernelGetThreadId", [](Psp& p) { p.ret((uint32_t)p.atual); }, NI},
     {"sceKernelGetThreadCurrentPriority", [](Psp& p) {
         if (p.em_intr) return p.ret(ErrContexto);
-        p.ret((uint32_t)p.eu()->prio);
+        p.ret(p.eu() ? (uint32_t)p.eu()->prio : 0x7F);
     }},
     {"sceKernelGetThreadExitStatus", [](Psp& p) {
-        Thread* th = alvo(p, p.s(0));
+        Thread* th = p.thread(p.s(0));
         if (!th) return p.ret(ErrSemThid);
         p.ret(th->estado == Dormente ? (uint32_t)th->exit : (uint32_t)ErrNaoDormente);
     }},
@@ -375,7 +377,9 @@ const Funcao kThreads[] = {
         if (th->estado == Pronta) p.por_na_fila(*th);
         p.ret(0);
         // Mudar a própria prioridade deixa quem já esperava na mesma prioridade passar na frente.
-        if (th->uid == p.atual && prio >= antes && p.despacho && p.intr && !p.prontas[prio].empty() && prio != antes) {
+        p.adiado = false;
+        (void)antes;
+        if (th->uid == p.atual && p.despacho && p.intr && !p.prontas[prio].empty()) {
             p.salvar_ctx(th->ctx);
             th->estado = Pronta;
             p.por_na_fila(*th);
@@ -388,6 +392,7 @@ const Funcao kThreads[] = {
         if (!prio && cur) prio = cur->prio;
         if (prio < 8 || prio > 0x77) return p.ret(ErrPrioridade);
         p.ret(0);
+        p.adiado = false;
         auto& f = p.prontas[prio];
         if (f.empty()) return;
         if (cur && cur->prio == prio && cur->estado == Rodando) {
@@ -404,6 +409,7 @@ const Funcao kThreads[] = {
     {"sceKernelChangeCurrentThreadAttr", [](Psp& p) {
         if ((p.a(0) | p.a(1)) & ~0x4000u) return p.ret(ErrAtributo);
         Thread* th = p.eu();
+        if (!th) return p.ret(ErrContexto);
         th->attr = (th->attr & ~p.a(0)) | p.a(1);
         p.ret(0);
     }},
@@ -412,6 +418,7 @@ const Funcao kThreads[] = {
         const uint32_t tam = p.a(0), func = p.a(1), arg = p.a(2);
         if (tam < 512) return p.ret(ErrTamPilha);
         Thread* th = p.eu();
+        if (!th) return p.ret(ErrContexto);
         const uint32_t pi = p.part_usuario.alocar(tam, true, "stack/ext");
         if (!pi) return p.ret(ErrMemoria);
         std::memset(p.ptr(pi, tam & ~3u), 0xFF, tam & ~3u);
@@ -442,9 +449,10 @@ const Funcao kThreads[] = {
         if (!th) return p.ret(ErrSemThid);
         if (!p.valido(p.a(1), 4)) return p.ret(ErrEndereco);
         const uint32_t tam = p.r32(p.a(1));
-        if (p.versao_sdk > 0x02060010 && tam > 0x68) return p.ret(ErrTamanho);
-        info_thread(p, *th, p.a(1), std::min<uint32_t>(tam, 104));
-        if (tam) p.w32(p.a(1), std::min<uint32_t>(tam, 104) == tam ? 104 : tam);
+        const uint32_t cheio = p.versao_sdk > 0x02060010 ? 108 : 104;
+        if (cheio == 108 && tam > 108) return p.ret(ErrTamanho);
+        info_thread(p, *th, p.a(1), std::min<uint32_t>(tam, cheio));
+        if (tam) p.w32(p.a(1), cheio);
         p.ret(0);
     }},
     {"sceKernelReferThreadRunStatus", [](Psp& p) {
@@ -548,7 +556,7 @@ const Funcao kThreads[] = {
     {"sceKernelCancelCallback", [](Psp& p) {
         Callback* cb = p.pega<Callback>(p.s(0), ObjCallback);
         if (!cb) return p.ret(ErrSemCb);
-        cb->arg = 0;
+        cb->conta = cb->arg = 0;
         p.ret(0);
     }},
     {"sceKernelGetCallbackCount", [](Psp& p) {
@@ -558,6 +566,8 @@ const Funcao kThreads[] = {
     {"sceKernelCheckCallback", [](Psp& p) {
         Thread* th = p.eu();
         if (!th) return p.ret(0);
+        for (const Moldura& m : th->molduras)
+            if (m.cb > 0) return p.ret(ErrContexto);
         p.ret(1);
         if (!p.rodar_callbacks(*th, true)) p.ret(0);
     }},

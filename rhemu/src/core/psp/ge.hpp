@@ -86,6 +86,7 @@ private:
     uint64_t clut_resumo = 0;
     std::vector<g3d::Vertice> saida;
     std::vector<VertRec> verts;
+    float tex_escala[2] = {1, 1}, uv_ant[2] = {};
     uint64_t custo = 0;
 
     bool executar(Lista& q, uint32_t op);
@@ -93,6 +94,7 @@ private:
     void preparar_textura();
     FormatoVert formato() const;
     void ler_vertice(const FormatoVert& f, const uint8_t* b, VertLido& v) const;
+    static bool fora_dos_lados(std::initializer_list<const VertRec*> v);
     VertRec transformar(const FormatoVert& f, const VertLido& v) const;
     void iluminar(const float pos[3], const float n[3], uint32_t cor, uint32_t& c1, uint32_t& c2) const;
     bool ler_vertices(uint32_t n, std::vector<VertLido>& s, FormatoVert& f);
@@ -105,6 +107,8 @@ private:
     void caixa(uint32_t n);
     void copiar_bloco();
     void carregar_clut();
+    // O endereço da parada pode vir pelo espelho sem cache.
+    static bool parou_em(const Lista& q) { return ((q.pc ^ q.stall) & 0x0FFFFFFF) == 0; }
     uint32_t end_rel(const Lista& q, uint32_t v) const { return ((cmd[0x10] & 0x0F0000) << 8 | (v & 0xFFFFFF)) + q.base; }
 };
 
