@@ -79,3 +79,29 @@ Nada daqui foi publicado: a v0.1 fica como está e a v0.2 só sai no Prompt Unif
   menos as partes compiladas do código atual (`tools/chaves-cache.sh`) e os arquivos de terceiros do `terceiros.lock`
   atual (o próximo build não recompila nem baixa tudo). Fica fora dos caminhos do `build.yml` (não monta o pack) e usa o
   grupo `rhpack-publicar` (nunca ao mesmo tempo que um Publicar). Rodado com `manter=v0.2`.
+
+## Correção emuNAND (23/12/2026, entra na v0.3)
+
+Problema achado pelo Rholow no console: "Criar emuNAND" copia por ~40 minutos e termina em "Não deu certo / A emuNAND
+não foi criada", com 118 GB livres. Nada publicado aqui: a correção vai na próxima versão (v0.3); a v0.2 fica como está.
+
+- **CE-1 — Pasta prevista igual à do Nyx.** Causa: o `_pasta_nova()` do `gui_rhboot.c` só parava quando o `f_stat()`
+  devolvia `FR_NO_FILE`; num microSD sem a pasta `emuMMC` o FatFs devolve `FR_NO_PATH` (`bdk/libs/fatfs/ff.c`, no
+  `follow_path`, "not last segment"), então a pasta prevista virava `emuMMC/SD99`. O `dump_emummc_file()` do Nyx faz
+  `f_mkdir("emuMMC")` antes do mesmo laço e copiava para `emuMMC/SD00`, gravando `path=emuMMC/SD00`; o RH Boot comparava
+  com a SD99, dava "Não deu certo", apagava a SD99 (que não existia) e dizia "A pasta incompleta foi apagada", o que era
+  falso: a emuNAND completa e o `emummc.ini` ligado ficavam no microSD. Agora: `_pasta_nova()` faz `f_mkdir("emuMMC")`
+  antes, como o Nyx, e trata `FR_NO_FILE` e `FR_NO_PATH` como "não existe" (`_nao_existe()`); o mesmo no
+  `_limpar_pasta()`. Os outros `f_stat` do `gui_rhboot.c`, `rhboot_fw.c` e `rhboot_uv.c` já tratam qualquer erro como
+  "não existe" (`if (f_stat(...))`), então não confundem os dois e ficaram como estão. Se SD00 a SD99 já existem, o
+  RH Boot para antes de copiar (o Nyx usaria a SD99 por cima). O `fe_emummc_tools.c` do hekate não mudou.
+- **CE-2 — Conferência do resultado pelo `emummc.ini`.** Depois do `dump_emummc_file()` vale a pasta para onde o
+  `emummc.ini` aponta, se todas estas passam (cada uma vai para o log, CE-5): o Nyx terminou com "Finished!"
+  (`label_finish`); `emummc.ini` com `enabled=1`, `sector=0x0` e `path`; o `path` é `emuMMC/SDxx`; essa pasta não existia
+  antes da cópia; tem `file_based`, `eMMC/BOOT0` e `eMMC/BOOT1` de 4 MiB, `eMMC/00`; as partes 00, 01… somam a GPP deste
+  console; e o `_tem_emummc()` do RH Boot acha a emuNAND. Se o `path` não bate com a pasta prevista, vale o do
+  `emummc.ini` e isso vai para o log. Se alguma falha: o `emummc.ini` volta a ser o de antes da cópia (ou é apagado, se
+  não havia), então nada fica ativado; das pastas `emuMMC/SDxx` que **esta** cópia criou, sai só o que é de cópia
+  incompleta (o `_limpar_pasta()` nunca apaga uma pasta com `file_based`), e a tela diz exatamente o que foi apagado e o
+  que ficou ("Nenhuma pasta nova ficou no microSD" se nada foi criado). O `_limpar_pasta()` agora diz se a pasta não
+  existia, foi apagada ou ficou.

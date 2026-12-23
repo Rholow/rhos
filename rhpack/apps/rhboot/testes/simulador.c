@@ -194,8 +194,9 @@ void dump_emummc_file(emmc_tool_gui_t *g)
 	lv_bar_set_value(g->bar, 45);
 	if (g_cancelar) { lv_label_set_text(g->label_log, "#FFDD00 The emuMMC was cancelled!#"); return; }
 	sprintf(q, "%s/eMMC/BOOT1", p); criar_arq(q, 4 << 20);
-	sprintf(q, "%s/eMMC/00", p); criar_arq(q, 1 << 20);
+	sprintf(q, "%s/eMMC/00", p); criar_arq(q, (u64)emmc_storage.sec_cnt << 9);
 	sprintf(q, "%s/file_based", p); criar_arq(q, 0);
+	lv_label_set_text(g->label_finish, "Time taken: 0m 0s.\nFinished!");
 	save_emummc_cfg(0, 0, p);
 }
 int rh_fw_copiar(rh_fw_info_t *i, rh_fw_progresso_t prog, char *erro)
@@ -383,7 +384,7 @@ static void caso_cancelar()
 	joy(BTN_A); joy(BTN_X);
 	EXIGIR(!rh.backup);
 	joy(BTN_A); passar(500);
-	TEM("Cópia cancelada"); TEM("A pasta incompleta foi apagada");
+	TEM("Cópia cancelada"); TEM("A pasta incompleta emuMMC/SD00 foi apagada");
 	foto("cancelada");
 	EXIGIR(!existe("emuMMC/SD00") && !existe("backup/0a1b2c3d/BOOT0") && !rh.tem_emummc);
 }

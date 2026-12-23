@@ -51,6 +51,7 @@ extern lv_font_t rhboot_pt_30;
 #define ARQ_INI          "bootloader/hekate_ipl.ini"
 #define ARQ_VERSAO       "rhpack/version.json"
 #define ARQ_HOC_KIP      "atmosphere/kips/hoc.kip"
+#define ARQ_EMUMMC_INI   "emuMMC/emummc.ini"
 
 // Criar emuNAND.
 #define FOLGA_MIB        1024   // folga além do tamanho exato da emuNAND
@@ -560,6 +561,8 @@ typedef struct _rh_medida_t
 	bool emmc_ok;
 	u32  livre_mib;     // livre no microSD
 	u32  emu_mib;       // tamanho exato da emuNAND: BOOT0 + BOOT1 (4 MiB cada) + GPP
+	u32  gpp_sec;       // setores da GPP (o dump_emummc_file() copia todos para eMMC/00, 01...)
+	u32  boot_mib;      // BOOT0 e BOOT1 de verdade (o dump_emummc_file() grava sempre 4 MiB de cada)
 	u32  backup_mib;    // backup que ainda falta fazer
 	bool backup_estranho; // há um arquivo de backup com tamanho diferente do esperado
 } rh_medida_t;
@@ -647,6 +650,8 @@ static void _medir(rh_medida_t *m)
 	m->emmc_ok = true;
 
 	emmc_set_partition(EMMC_GPP);
+	m->gpp_sec = emmc_storage.sec_cnt;
+	m->boot_mib = emmc_storage.ext_csd.boot_mult / 8; // boot_mult << 17 bytes
 	m->emu_mib = (emmc_storage.sec_cnt >> 11) + 8; // + BOOT0/BOOT1 de 4 MiB (dump_emummc_file)
 
 	char caminho[128];
@@ -667,28 +672,83 @@ static void _medir(rh_medida_t *m)
 	emmc_end();
 }
 
-// Próxima pasta emuMMC/SDxx livre: a mesma conta do dump_emummc_file().
-static void _pasta_nova(char *pasta)
+// O FatFs diz "não existe" de dois jeitos: FR_NO_FILE (só o último nome falta) e FR_NO_PATH (falta uma pasta no
+// meio do caminho, como emuMMC/SD00 num microSD sem a pasta emuMMC). Correção emuNAND, CE-1.
+static bool _nao_existe(FRESULT r)
 {
-	strcpy(pasta, "emuMMC/SD");
-	u32 base = strlen(pasta);
-	for (int j = 0; j < 100; j++)
-	{
-		update_emummc_base_folder(pasta, base, j);
-		if (f_stat(pasta, NULL) == FR_NO_FILE)
-			break;
-	}
+	return r == FR_NO_FILE || r == FR_NO_PATH;
 }
 
-// Apaga só o que a cópia que falhou deixou numa pasta nova (BOOT0, BOOT1, 00..99), e as pastas
-// se ficarem vazias. Nunca mexe numa emuNAND completa (com o marcador file_based).
-// Devolve true se a pasta não existe mais.
-static bool _limpar_pasta(const char *pasta)
+static bool _existe(const char *caminho)
 {
-	char c[64];
+	return f_stat(caminho, NULL) == FR_OK;
+}
+
+// emuMMC/SDxx -> xx (0..99); qualquer outro caminho -> -1.
+static int _num_pasta(const char *pasta)
+{
+	if (strlen(pasta) != 11 || memcmp(pasta, "emuMMC/SD", 9))
+		return -1;
+	char a = pasta[9], b = pasta[10];
+	if (a < '0' || a > '9' || b < '0' || b > '9')
+		return -1;
+	return (a - '0') * 10 + (b - '0');
+}
+
+static void _nome_pasta(char *out, int n)
+{
+	s_printf(out, "emuMMC/SD%c%c", '0' + n / 10, '0' + n % 10);
+}
+
+// Próxima pasta emuMMC/SDxx livre, com a mesma conta do dump_emummc_file(): ele cria a pasta emuMMC antes de
+// procurar. false = SD00 a SD99 já existem (o Nyx usaria a SD99 por cima).
+static bool _pasta_nova(char *pasta)
+{
+	f_mkdir("emuMMC");
+	for (int j = 0; j < 100; j++)
+	{
+		_nome_pasta(pasta, j);
+		if (_nao_existe(f_stat(pasta, NULL)))
+			return true;
+	}
+	return false;
+}
+
+// Soma do tamanho de BOOT0, BOOT1 e das partes 00..99 (para de contar na primeira parte que falta), em MiB.
+static u32 _tam_pasta_mib(const char *pasta)
+{
+	char c[48];
+	FILINFO fi;
+	u64 tam = 0;
+	for (int i = 0; i < 102; i++)
+	{
+		if (i < 2)
+			s_printf(c, "%s/eMMC/BOOT%d", pasta, i);
+		else
+			s_printf(c, "%s/eMMC/%c%c", pasta, '0' + (i - 2) / 10, '0' + (i - 2) % 10);
+		if (f_stat(c, &fi))
+		{
+			if (i < 2)
+				continue;
+			break;
+		}
+		tam += fi.fsize;
+	}
+	return (u32)((tam + SZ_1M - 1) >> 20);
+}
+
+// Apaga só o que uma cópia que não terminou deixou numa pasta emuMMC/SDxx (BOOT0, BOOT1, 00..99), e as pastas se
+// ficarem vazias. Nunca mexe numa pasta com o marcador file_based (emuNAND completa).
+// 0 = a pasta não existia, 1 = foi apagada, -1 = ficou (tem file_based ou outros arquivos).
+static int _limpar_pasta(const char *pasta)
+{
+	char c[48];
+	if (_nao_existe(f_stat(pasta, NULL)))
+		return 0;
+
 	s_printf(c, "%s/file_based", pasta);
-	if (!f_stat(c, NULL))
-		return false;
+	if (_existe(c))
+		return -1;
 
 	s_printf(c, "%s/eMMC/BOOT0", pasta);
 	f_unlink(c);
@@ -696,14 +756,96 @@ static bool _limpar_pasta(const char *pasta)
 	f_unlink(c);
 	for (int i = 0; i < 100; i++)
 	{
-		s_printf(c, "%s/eMMC/%02d", pasta, i);
+		s_printf(c, "%s/eMMC/%c%c", pasta, '0' + i / 10, '0' + i % 10);
 		f_unlink(c);
 	}
 	s_printf(c, "%s/eMMC", pasta);
 	f_unlink(c); // só apaga pasta vazia
 	f_unlink(pasta);
 
-	return f_stat(pasta, NULL) == FR_NO_FILE;
+	return _nao_existe(f_stat(pasta, NULL)) ? 1 : -1;
+}
+
+/* Pastas emuMMC/SDxx no microSD. Completa = tem file_based, eMMC/BOOT0 e BOOT1 de 4 MiB, eMMC/00 e as partes somam
+   a GPP deste console. Incompleta = sem file_based (sobra de uma cópia que não terminou). */
+enum { PASTA_NAO = 0, PASTA_INCOMPLETA, PASTA_COMPLETA, PASTA_ESTRANHA /* file_based, mas não confere */ };
+
+typedef struct _rh_pastas_t
+{
+	u8  estado[100];
+	u32 mib[100];
+} rh_pastas_t;
+
+static rh_pastas_t rh_antes;   // como estavam antes da cópia
+
+// Conferências: a primeira que falha fica em rh_conf_falha.
+static const char *rh_conf_falha;
+static bool _conf(const char *nome, bool ok)
+{
+	if (!ok && !rh_conf_falha)
+		rh_conf_falha = nome;
+	return ok;
+}
+
+static bool _tam_igual(const char *caminho, u64 tam)
+{
+	FILINFO fi;
+	return !f_stat(caminho, &fi) && fi.fsize == tam;
+}
+
+// Confere uma pasta emuMMC/SDxx como emuNAND em arquivo completa (gpp_sec = 0: não confere o tamanho da GPP).
+// true = passou; senão rh_conf_falha diz qual falhou.
+static bool _conferir_pasta(const char *pasta, u32 gpp_sec)
+{
+	char c[48];
+	bool ok = true;
+
+	s_printf(c, "%s/file_based", pasta);
+	ok &= _conf("marcador file_based", _existe(c));
+	s_printf(c, "%s/eMMC/BOOT0", pasta);
+	ok &= _conf("eMMC/BOOT0 com 4 MiB", _tam_igual(c, SZ_4M));
+	s_printf(c, "%s/eMMC/BOOT1", pasta);
+	ok &= _conf("eMMC/BOOT1 com 4 MiB", _tam_igual(c, SZ_4M));
+	s_printf(c, "%s/eMMC/00", pasta);
+	ok &= _conf("eMMC/00", _existe(c));
+
+	if (gpp_sec)
+	{
+		u64 tam = 0;
+		FILINFO fi;
+		for (int i = 0; i < 100; i++)
+		{
+			s_printf(c, "%s/eMMC/%c%c", pasta, '0' + i / 10, '0' + i % 10);
+			if (f_stat(c, &fi))
+				break;
+			tam += fi.fsize;
+		}
+		ok &= _conf("partes 00, 01... do tamanho da NAND", tam == (u64)gpp_sec * EMMC_BLOCKSIZE);
+	}
+
+	return ok;
+}
+
+static void _ver_pastas(rh_pastas_t *p, u32 gpp_sec)
+{
+	char pasta[16], c[48];
+	memset(p, 0, sizeof(*p));
+	for (int j = 0; j < 100; j++)
+	{
+		_nome_pasta(pasta, j);
+		if (f_stat(pasta, NULL))
+			continue;
+		s_printf(c, "%s/file_based", pasta);
+		if (!_existe(c))
+			p->estado[j] = PASTA_INCOMPLETA;
+		else
+		{
+			const char *ant = rh_conf_falha;
+			p->estado[j] = _conferir_pasta(pasta, gpp_sec) ? PASTA_COMPLETA : PASTA_ESTRANHA;
+			rh_conf_falha = ant;
+		}
+		p->mib[j] = _tam_pasta_mib(pasta);
+	}
 }
 
 // Últimas linhas do registro do Nyx (em inglês), sem as cores, para "Detalhes".
@@ -910,6 +1052,69 @@ static int _fazer_backup(char *erro)
 	return res;
 }
 
+// Lê um arquivo pequeno (até 4 KiB) inteiro. NULL se não existe.
+static char *_ler_pequeno(const char *caminho, u32 *tam)
+{
+	FIL f;
+	*tam = 0;
+	if (f_open(&f, caminho, FA_READ))
+		return NULL;
+	char *buf = (char *)malloc(SZ_4K + 1);
+	UINT lidos = 0;
+	f_read(&f, buf, SZ_4K, &lidos);
+	f_close(&f);
+	buf[lidos] = 0;
+	*tam = lidos;
+	return buf;
+}
+
+// Põe de volta o emummc.ini de antes da cópia (ou apaga o novo, se antes não havia).
+static void _restaurar_ini(const char *antes, u32 tam)
+{
+	if (!antes)
+	{
+		f_unlink(ARQ_EMUMMC_INI);
+		return;
+	}
+	FIL f;
+	if (f_open(&f, ARQ_EMUMMC_INI, FA_WRITE | FA_CREATE_ALWAYS))
+		return;
+	UINT escritos;
+	f_write(&f, antes, tam, &escritos);
+	f_close(&f);
+}
+
+// Confere o que o dump_emummc_file() deixou. Vale a pasta do emummc.ini se ela é uma emuMMC/SDxx que não existia
+// antes da cópia, está completa e o Nyx terminou com "Finished!". A pasta prevista é só a conta do RH Boot: se o
+// Nyx usou outra, vale a do emummc.ini (CE-2). true = passou (usada = a pasta).
+static bool _conferir_resultado(const char *prevista, u32 gpp_sec, char *usada)
+{
+	rh_conf_falha = NULL;
+	usada[0] = 0;
+
+	const char *fim = rh_gui.label_finish ? lv_label_get_text(rh_gui.label_finish) : "";
+	bool ok = _conf("o Nyx terminou com \"Finished!\"", strstr(fim, "Finished!") != NULL);
+
+	emummc_cfg_t emu;
+	load_emummc_cfg(&emu);
+	ok &= _conf("emummc.ini ligado (enabled=1, sector=0x0, path)", emu.enabled && !emu.sector && emu.path);
+	int n = emu.path ? _num_pasta(emu.path) : -1;
+	ok &= _conf("path do emummc.ini é uma pasta emuMMC/SDxx", n >= 0);
+	if (n >= 0)
+	{
+		ok &= _conf("a pasta não existia antes da cópia", !rh_antes.estado[n]);
+		strcpy(usada, emu.path);
+		ok &= _conferir_pasta(usada, gpp_sec);
+	}
+	free(emu.path);
+	free(emu.nintendo_path);
+
+	ok &= _conf("o Nyx acha a emuNAND (emummc.ini + eMMC/00)", _tem_emummc());
+
+	(void)prevista;
+	return ok;
+}
+
 static void _fim_trabalho(const char *titulo, const char *texto)
 {
 	// A janela de progresso (com as etiquetas do Nyx) é apagada aqui.
@@ -977,20 +1182,24 @@ static void _trabalho(void *param)
 	}
 
 	// 3. emuMMC em arquivo, com o código do Nyx (cria emuMMC/SDxx e grava o emummc.ini no fim).
-	_pasta_nova(pasta);
+	if (!_pasta_nova(pasta))
+	{
+		_fim_trabalho("Não deu certo", "Já há 100 pastas em emuMMC (SD00 a SD99).\n"
+			"Apague as que não usa pelo PC. A emuNAND não foi criada.");
+		sd_unmount();
+		return;
+	}
+	_ver_pastas(&rh_antes, m.gpp_sec);
+	u32 ini_tam = 0;
+	char *ini_antes = _ler_pequeno(ARQ_EMUMMC_INI, &ini_tam);
+
 	_passo(rh.backup ? "Passo 2 de 2: copiando a NAND para o microSD" : "Copiando a NAND para o microSD");
 	dump_emummc_file(&rh_gui);
 
-	// 4. Resultado: só vale se o emummc.ini aponta para a pasta nova e ela está completa.
+	// 4. Resultado: a pasta que vale é a do emummc.ini, se for uma emuMMC/SDxx nova e completa e o Nyx terminou.
 	sd_mount();
-	emummc_cfg_t emu;
-	load_emummc_cfg(&emu);
-	char marca[48];
-	s_printf(marca, "%s/file_based", pasta);
-	bool ok = emu.enabled && !emu.sector && emu.path && !strcmp(emu.path, pasta) && !f_stat(marca, NULL);
-	free(emu.path);
-	free(emu.nintendo_path);
-	ok = ok && _tem_emummc();
+	char usada[32];
+	bool ok = _conferir_resultado(pasta, m.gpp_sec, usada);
 
 	if (ok)
 	{
@@ -998,18 +1207,41 @@ static void _trabalho(void *param)
 		_textos_cartao_emu();
 		s_printf(txt, "A cópia da NAND está no microSD, em %s.\n"
 			"Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
-			"a Atmosphère com o Horizon OC.", pasta);
+			"a Atmosphère com o Horizon OC.", usada);
 		_fim_trabalho("emuNAND criada", txt);
 	}
 	else
 	{
 		_resumo_log(det, sizeof(det));
 		bool cancelada = strstr(lv_label_get_text(rh_gui.label_log), "cancelled") != NULL;
-		char pasta_txt[96];
-		if (_limpar_pasta(pasta))
-			strcpy(pasta_txt, "A pasta incompleta foi apagada.");
-		else
-			s_printf(pasta_txt, "A pasta %s ficou no microSD.", pasta);
+
+		// O emummc.ini volta a ser o de antes: nada fica ativado.
+		emummc_cfg_t emu;
+		load_emummc_cfg(&emu);
+		int n = emu.path ? _num_pasta(emu.path) : -1;
+		bool ini_novo = n >= 0 && !rh_antes.estado[n];
+		free(emu.path);
+		free(emu.nintendo_path);
+		if (ini_novo)
+			_restaurar_ini(ini_antes, ini_tam);
+
+		// Pastas que esta cópia criou: só sai o que é de uma cópia incompleta (nunca uma com file_based).
+		char pasta_txt[160];
+		pasta_txt[0] = 0;
+		for (int j = 0; j < 100; j++)
+		{
+			char p[16];
+			_nome_pasta(p, j);
+			if (rh_antes.estado[j] || f_stat(p, NULL))
+				continue;
+			int r = _limpar_pasta(p);
+			if (strlen(pasta_txt) < sizeof(pasta_txt) - 64)
+				s_printf(pasta_txt + strlen(pasta_txt), r > 0 ? "%sA pasta incompleta %s foi apagada." :
+					"%sA pasta %s ficou no microSD.", pasta_txt[0] ? "\n" : "", p);
+		}
+		if (!pasta_txt[0])
+			strcpy(pasta_txt, "Nenhuma pasta nova ficou no microSD.");
+
 		if (cancelada)
 		{
 			s_printf(txt, "A cópia foi cancelada (VOL+ e VOL-) e nada foi ativado.\n%s", pasta_txt);
@@ -1022,6 +1254,7 @@ static void _trabalho(void *param)
 			_fim_trabalho("Não deu certo", txt);
 		}
 	}
+	free(ini_antes);
 
 	sd_unmount();
 }
