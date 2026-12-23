@@ -20,6 +20,7 @@ const char *rhl_sd(void);
 
 // RH Updater (prompt 5)
 #define RHL_UPDATER_INI "/switch/rh-launcher/updater.ini"        // componentes e repositórios
+#define RHL_FONTE_RH    "/switch/rh-launcher/fonte-rh.ini"       // repositório das partes do RH Pack
 #define RHL_VERSOES     "/switch/rh-launcher/versoes.ini"        // versões instaladas
 #define RHL_TMP         "/switch/rh-launcher/tmp"                // downloads (apagada no fim)
 #define RHL_PENDENTES   "/switch/rh-launcher/pendentes.ini"      // arquivos em uso a trocar

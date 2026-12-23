@@ -172,9 +172,10 @@ o OlympusPort, ponha `DBI.nro` numa linha do `switch/rh-launcher/pesados.txt`, c
 
 ## 10. RH Updater (aba do RH Launcher)
 Precisa de internet (Wi-Fi) na emuNAND. O teste com um GitHub falso
-(`rhpack/apps/rhlauncher/testes/updater-pc.sh`) já roda sozinho no workflow `build`. Enquanto o Rholow/rhos for
-privado, RH Boot, RH Launcher, RH Transfer, RH Setup e RH-Emu aparecem com "Sem release estável (ou repositório
-privado)" e Atmosphère/Horizon OC aparecem "Travado" (E5-5); os outros funcionam.
+(`rhpack/apps/rhlauncher/testes/updater-pc.sh`) já roda sozinho no workflow `build`. Se o console
+não enxergar as releases do RH Pack (repositório privado), RH Boot, RH Launcher, RH Transfer, RH Setup e RH-Emu
+mostram **Pelo zip** e "Atualize pelo zip da release"; Atmosphère e Horizon OC mostram a versão instalada e
+**Em dia**, ou **Travado** com o motivo (A abre o texto inteiro) quando já saiu um mais novo (C9-1).
 
 **Ver versões**
 - [ ] R até a aba **RH Updater**: procura sozinha na 1ª vez ("Procurando ..." no rodapé). Cada

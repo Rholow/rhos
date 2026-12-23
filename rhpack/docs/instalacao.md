@@ -71,11 +71,15 @@ O RH Updater procura RH Boot, RH Launcher, RH Transfer, o `hoc.kip` com os ajust
    `packages.json` (os dois juntos) e rode o workflow. Quem estiver na versão antiga vê
    "Atualizar" nos dois.
 
-**Repositório privado:** enquanto o `Rholow/rhos` for privado, o console não consegue ler as
-releases (o GitHub responde "não encontrado" sem login). Nesse caso RH Boot, RH Launcher, RH Transfer,
-RH Setup e RH-Emu aparecem com erro e Atmosphère/Horizon OC ficam **Travado**; os outros componentes
-funcionam. Para liberar, publique as releases num repositório público e troque `Rholow/rhos` no
-`updater.ini` (seções do RH e `aprovados=` em `[geral]`).
+**Repositório que o console não enxerga (privado):** o GitHub responde "não encontrado" sem login. RH Boot,
+RH Launcher, RH Transfer, RH Setup e RH-Emu mostram **Pelo zip** ("Atualize pelo zip da release"); o
+Atmosphère e o Horizon OC mostram a versão instalada, **Em dia**, ou **Travado** com o motivo quando já saiu um
+mais novo que não pode entrar sozinho; os outros componentes funcionam normal.
+
+**Repositório só de releases:** o endereço fica num arquivo só, `switch/rh-launcher/fonte-rh.ini`
+(`repositorio=dono/nome`; também aceita o link colado do GitHub). No microSD, basta trocar a linha. Para
+todos os próximos zips, troque em `rhpack/sd-overlay/switch/rh-launcher/fonte-rh.ini`. As releases desse
+repositório precisam dos mesmos arquivos do passo 2.
 
 ### Mudar a lista de componentes
 `switch/rh-launcher/updater.ini` (comentado no próprio arquivo). Cada seção é um componente com

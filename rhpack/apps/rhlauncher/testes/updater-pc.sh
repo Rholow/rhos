@@ -13,4 +13,4 @@ gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$S" -o "$T/motori
     "$APP/testes/updater-driver.c" "$S/updater.c" "$S/updater_ini.c" "$S/util.c" "$S/github.c" \
     "$S/rede.c" "$S/zipx.c" "$S/sistema.c" "$S/firmware.c" "$S/regras.c" "$S/registro.c" \
     -lcurl -ljansson -lminizip -lz -lpthread
-python3 -I "$APP/testes/updater-pc.py" "$T/motorista" "$T" "$APP/../../sd-overlay/switch/rh-launcher/updater.ini"
+python3 -I "$APP/testes/updater-pc.py" "$T/motorista" "$T" "$APP/../../sd-overlay/switch/rh-launcher"

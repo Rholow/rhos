@@ -109,12 +109,13 @@ else
 endif
 #---------------------------------------------------------------------------------
 
-# updater.ini padrão (o mesmo do sd-overlay) dentro do .nro: updater_ini_bin.h
+# updater.ini e fonte-rh.ini padrão (os mesmos do sd-overlay) dentro do .nro: updater_ini_bin.h, fonte_rh_ini_bin.h
 export UPDATER_INI	:=	$(CURDIR)/../../sd-overlay/switch/rh-launcher/updater.ini
-export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES)) updater_ini.bin.o
+export FONTE_RH_INI	:=	$(CURDIR)/../../sd-overlay/switch/rh-launcher/fonte-rh.ini
+export OFILES_BIN	:=	$(addsuffix .o,$(BINFILES)) updater_ini.bin.o fonte_rh_ini.bin.o
 export OFILES_SRC	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
 export OFILES 	:=	$(OFILES_BIN) $(OFILES_SRC)
-export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES))) updater_ini_bin.h
+export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES))) updater_ini_bin.h fonte_rh_ini_bin.h
 
 export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
@@ -225,6 +226,9 @@ $(OFILES_SRC)	: $(HFILES_BIN)
 	@$(bin2o)
 
 updater_ini.bin	:	$(UPDATER_INI)
+	@cp $< $@
+
+fonte_rh_ini.bin	:	$(FONTE_RH_INI)
 	@cp $< $@
 
 

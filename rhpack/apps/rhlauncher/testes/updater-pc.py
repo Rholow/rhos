@@ -3,7 +3,7 @@
 
 Monta um microSD falso e um GitHub falso (servidor-falso.py), roda o motorista
 (updater-driver.c compilado) e confere o microSD depois de cada cenário.
-Uso: updater-pc.py <motorista> <pasta-de-trabalho> <updater.ini do sd-overlay>
+Uso: updater-pc.py <motorista> <pasta-de-trabalho> <pasta switch/rh-launcher do sd-overlay>
 """
 import json
 import os
@@ -14,7 +14,9 @@ import sys
 import time
 import zipfile
 
-MOTORISTA, TRAB, UPDATER_INI = sys.argv[1], sys.argv[2], sys.argv[3]
+MOTORISTA, TRAB = sys.argv[1], sys.argv[2]
+UPDATER_INI = os.path.join(sys.argv[3], "updater.ini")
+FONTE_INI = os.path.join(sys.argv[3], "fonte-rh.ini")
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SD = os.path.join(TRAB, "sd")
 GH = os.path.join(TRAB, "gh")
@@ -59,7 +61,7 @@ def release(repo, tag, data, assets, body="", pre=False):
                            "assets": list(assets)})
 
 
-EXTRA = {"privados": [], "digest_errado": []}
+EXTRA = {"privados": [], "limite": [], "digest_errado": []}
 
 
 def gravar_estado():
@@ -129,6 +131,8 @@ def sd_base(com_updater_ini=True):
     versoes(VERSOES_VELHAS)
     if com_updater_ini:
         shutil.copy(UPDATER_INI, sd("switch/rh-launcher/updater.ini"))
+        shutil.copy(FONTE_INI, sd("switch/rh-launcher/fonte-rh.ini"))
+    escrever_sd("rhpack/recuperar-oc/hoc.kip", b"hoc.kip do RH 2.6.1")
     escrever_sd("switch/rh-launcher/sysnand_fw.txt",
                 "[nand_original]\nversao=20.1.0\npkg1=20250101\nrhboot_suporta=1\nrhboot_pkg1_max=20260930\n")
 
@@ -137,8 +141,8 @@ def gh_base():
     shutil.rmtree(GH, ignore_errors=True)
     os.makedirs(GH)
     RELEASES.clear()
-    EXTRA["privados"] = []
-    EXTRA["digest_errado"] = []
+    for k in EXTRA:
+        EXTRA[k] = []
     release("Rholow/rhos", "v0.2.0", "2026-12-10T00:00:00Z", {
         "RH-Boot.zip": zip_bytes({"payload.bin": rhbt("RH Boot 0.2.0"),
                                   "bootloader/update.bin": rhbt("RH Boot 0.2.0"),
@@ -205,7 +209,7 @@ def rodar(*cmds, **amb):
             os.remove(m)
     env = dict(os.environ)
     env.update({"RHL_SD": SD, "RHL_API": f"http://127.0.0.1:{PORTA}", "RHL_REINICIO": REINICIO,
-                "RHL_FW_INSTALADO": FW_INST, "RHL_UPDATER_INI_PADRAO": UPDATER_INI,
+                "RHL_FW_INSTALADO": FW_INST, "RHL_UPDATER_INI_PADRAO": UPDATER_INI, "RHL_FONTE_RH_PADRAO": FONTE_INI,
                 "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
                 "RHL_FW": "20.1.0", "RHL_EMUNAND": "1", "RHL_BATERIA": "80", "RHL_CARREGADOR": "0"})
     env.update({k: str(v) for k, v in amb.items()})
@@ -213,6 +217,23 @@ def rodar(*cmds, **amb):
     if r.returncode != 0:
         print(r.stdout, r.stderr)
     return r.stdout
+
+
+def pedidos(repo):
+    """Quantas vezes o RH Updater perguntou por este repositório à API (zera a conta)."""
+    p = os.path.join(GH, "pedidos.txt")
+    n = open(p, encoding="utf-8").read().count(f"/repos/{repo}/") if os.path.exists(p) else 0
+    if os.path.exists(p):
+        os.remove(p)
+    return n
+
+
+def fonte(texto):
+    escrever_sd("switch/rh-launcher/fonte-rh.ini", f"[fonte]\nrepositorio={texto}\n")
+
+
+PARTES_RH = ["RH Boot", "RH Launcher", "RH Transfer"]      # as que o GitHub falso publica
+OS_CINCO = PARTES_RH + ["RH Setup", "RH-Emu"]
 
 
 def linha(saida, nome):
@@ -247,6 +268,9 @@ try:
     sd_base(com_updater_ini=False)
     s = rodar("estado", "aba", "estado")
     confere(os.path.exists(sd("switch/rh-launcher/updater.ini")), "updater.ini recriado")
+    confere(ler_sd("switch/rh-launcher/fonte-rh.ini") == open(FONTE_INI, "rb").read(), "fonte-rh.ini recriado")
+    n = pedidos("Rholow/rhos")
+    confere(n == 1, f"a release do RH Pack é pedida uma vez só ({n})")
     confere(linha(s, "RH Boot") and linha(s, "RH Boot")[3] == "0.1.0", "mostra a versão instalada do RH Boot")
     for nome, est, nova in [("Atmosphère", "NOVA", "1.12.3"), ("Horizon OC", "NOVA", "2.6.2"),
                             ("RH Boot", "NOVA", "v0.2.0"), ("Hekate oficial", "NOVA", "v6.5.6"),
@@ -276,6 +300,7 @@ try:
     confere(ler_sd("hbmenu.nro") == b"RH Launcher 0.2.0", "hbmenu.nro = RH Launcher novo (não o hbmenu oficial)")
     confere(ler_sd("atmosphere/package3") == b"package3 1.12.3", "Atmosphère 1.12.3 (aprovado)")
     confere(ler_sd("atmosphere/kips/hoc.kip") == b"hoc.kip do RH 2.6.2", "hoc.kip vem da release do RH")
+    confere(ler_sd("rhpack/recuperar-oc/hoc.kip") == b"hoc.kip do RH 2.6.2", "e a cópia de recuperação também muda")
     confere(ler_sd("atmosphere/exosphere.bin") == b"exosphere hoc 2.6.2", "exosphere.bin do Horizon OC")
     confere(ler_sd("config/MissionControl/missioncontrol.ini") == b"meu=1\n", "configuração existente preservada")
     confere(ler_sd("config/horizon-oc/config.ini") == b"padrao=1\n", "configuração nova é criada")
@@ -364,16 +389,116 @@ try:
             ler_sd("atmosphere/kips/hoc.kip") == b"hoc.kip do RH 2.6.2",
             "Atualizar mesmo assim: Atmosphère e Horizon OC juntos")
 
-    print("10. Sem a release aprovada do RH: Atmosphère e Horizon OC travados")
+    print("10. Releases do RH Pack fora do alcance do console (repositório privado)")
+    BASE_V01 = {**VERSOES_VELHAS, "Atmosphère": "1.12.3", "Horizon OC": "2.6.2"}   # o que o zip instala
     gh_base()
     sd_base()
+    versoes(BASE_V01)
     EXTRA["privados"] = ["Rholow/rhos"]
     gravar_estado()
+    pedidos("Rholow/rhos")
     s = rodar("procurar", "estado")
-    confere(linha(s, "Atmosphère")[2] == "TRAVADO" and linha(s, "Horizon OC")[2] == "TRAVADO", "travados")
-    confere(linha(s, "RH Boot")[2] == "ERRO", "RH Boot: sem acesso ao repositório")
+    for nome in OS_CINCO:
+        l = linha(s, nome)
+        confere(l[2] == "PELO_ZIP" and l[5] == "Atualize pelo zip da release", f"{nome}: pelo zip ({l[2:]})")
+    for nome, ver in [("Atmosphère", "1.12.3"), ("Horizon OC", "2.6.2")]:
+        l = linha(s, nome)
+        confere(l[2] == "EM_DIA" and l[3] == ver, f"{nome} {ver}: em dia, com a versão certa ({l[2:]})")
+    confere(pedidos("Rholow/rhos") == 1, "um pedido só ao repositório do RH Pack")
+    confere(linha(s, "NXThemes Installer")[2] == "NOVA", "os outros programas atualizam normal")
+    s = rodar("procurar", "item:RH Boot", "estado")
+    d = campo(s, "dlg")
+    confere(d[1] == "AVISO" and "microSD.zip" in d[3] and "fonte-rh.ini" in d[3], "A no RH Boot explica o zip")
+    s = rodar("procurar", "tudo", "sim", "estado")
+    confere(ler_sd("payload.bin") == rhbt("RH Boot 0.1.0") and ler_sd("atmosphere/package3") is None,
+            "Atualizar tudo não mexe no RH Boot nem no Atmosphère")
+    s = rodar("procurar", "fw", "estado")
+    confere("release nova do RH Pack" in campo(s, "dlg")[3], "Preparar manda conferir o RH Pack antes")
+    confere("preparado=1" not in (ler_sd("switch/rh-launcher/versoes.ini") or b"").decode(), "e não marca como pronto")
+    # O GitHub falso não tem todos os repositórios do updater.ini: tira os que dariam erro por isso.
+    partes = ler_sd("switch/rh-launcher/updater.ini").decode().split("\n[")
+    partes = partes[:1] + [p for p in partes[1:] if "repositorio=" not in p or
+                           any(f"repositorio={r}\n" in p + "\n" for r in RELEASES)]
+    escrever_sd("switch/rh-launcher/updater.ini", "\n[".join(partes))
+    s = rodar("procurar", "estado")
+    confere(campo(s, "resumo")[1].startswith("Tudo em dia; o que é do RH Pack"), f"resumo ({campo(s, 'resumo')[1]})")
+
+    print("    Saiu um Atmosphère que o Horizon OC instalado não aceita")
+    release("Atmosphere-NX/Atmosphere", "1.13.0", "2026-12-20T00:00:00Z", {"atmosphere-1.13.0-master.zip": b"zip"},
+            body="Support was added for 22.0.0.\n")
+    gravar_estado()
+    s = rodar("procurar", "item:Atmosphère", "estado")
+    l, h = linha(s, "Atmosphère"), linha(s, "Horizon OC")
+    confere(l[2:5] == ["TRAVADO", "1.12.3", "1.13.0"] and "Horizon OC 2.6.2" in l[5], f"Atmosphère travado, com o motivo ({l[2:]})")
+    confere(h[2:4] == ["EM_DIA", "2.6.2"], f"Horizon OC 2.6.2 em dia ({h[2:]})")
+    d = campo(s, "dlg")
+    confere(d[1] == "AVISO" and "1.13.0" in d[3] and "zip da release" in d[3], "A mostra o motivo inteiro")
     EXTRA["privados"] = []
     gravar_estado()
+    s = rodar("procurar", "estado")
+    confere(linha(s, "Atmosphère")[2] == "TRAVADO", "com a release visível e sem aprovar a 1.13.0: travado também")
+    versoes({**VERSOES_VELHAS, "Atmosphère": "1.12.3"})
+    s = rodar("procurar", "estado")
+    confere(linha(s, "Horizon OC")[2] == "NOVA" and linha(s, "Atmosphère")[2] == "TRAVADO",
+            f"o Atmosphère já certo não segura o Horizon OC 2.6.1 -> 2.6.2 ({linha(s, 'Horizon OC')[2:]})")
+    versoes(VERSOES_VELHAS)
+    s = rodar("procurar", "estado")
+    confere(linha(s, "Atmosphère")[2] == "NOVA" and linha(s, "Atmosphère")[4] == "1.12.3",
+            "1.12.2: atualiza para a aprovada (1.12.3), não para a 1.13.0")
+
+    print("    Limite de pedidos do GitHub (403) não é \"pelo zip\"")
+    gh_base()
+    versoes(BASE_V01)
+    EXTRA["limite"] = ["Rholow/rhos"]
+    gravar_estado()
+    s = rodar("procurar", "fw", "estado")
+    l = linha(s, "RH Boot")
+    confere(l[2] == "ERRO" and "Limite de pedidos" in l[5], f"RH Boot: erro de limite ({l[2:]})")
+    confere(linha(s, "Atmosphère")[2] == "EM_DIA", "Atmosphère na versão mais nova: em dia")
+    confere(campo(s, "dlg")[1] == "NENHUM" and campo(s, "fw")[1] == "IGUAL" and
+            "preparado=1" not in ler_sd("switch/rh-launcher/versoes.ini").decode(),
+            "Preparar não diz que está tudo na versão mais nova")
+    confere("com erro" in campo(s, "resumo")[1], f"resumo avisa dos erros ({campo(s, 'resumo')[1]})")
+
+    print("    fonte-rh.ini: outro repositório, só de releases")
+    gh_base()
+    sd_base()
+    RELEASES["alguem/rh-pack-releases"] = []
+    shutil.copytree(os.path.join(GH, "assets", "Rholow__rhos"), os.path.join(GH, "assets", "alguem__rh-pack-releases"))
+    RELEASES["alguem/rh-pack-releases"] = [dict(x) for x in RELEASES["Rholow/rhos"]]
+    EXTRA["privados"] = ["Rholow/rhos"]
+    gravar_estado()
+    for texto in ("alguem/rh-pack-releases", "https://github.com/alguem/rh-pack-releases/releases"):
+        fonte(texto)
+        pedidos("Rholow/rhos")
+        s = rodar("procurar", "estado")
+        confere(all(linha(s, n)[2] == "NOVA" for n in PARTES_RH + ["Atmosphère", "Horizon OC"]),
+                f"repositorio={texto}: partes do RH e versões aprovadas vêm dele")
+        confere(pedidos("Rholow/rhos") == 0, "e o Rholow/rhos nem é consultado")
+    s = rodar("procurar", "tudo", "sim", "estado")
+    confere(ler_sd("payload.bin") == rhbt("RH Boot 0.2.0") and ler_sd("atmosphere/kips/hoc.kip") == b"hoc.kip do RH 2.6.2",
+            "Atualizar tudo instala do repositório novo")
+
+    print("    fonte-rh.ini vazio, inválido ou faltando; updater.ini no formato antigo")
+    sd_base()
+    versoes(BASE_V01)
+    for texto in ("", "não é endereço", "so-um-nome", "alguem/prod.keys", "../../x"):
+        fonte(texto)
+        s = rodar("procurar", "estado")
+        confere(linha(s, "RH Boot")[2] == "PELO_ZIP" and linha(s, "Atmosphère")[2] == "EM_DIA",
+                f"repositorio=[{texto}]: pelo zip, sem erro")
+    os.remove(sd("switch/rh-launcher/fonte-rh.ini"))
+    EXTRA["privados"] = []
+    gravar_estado()
+    ini = ler_sd("switch/rh-launcher/updater.ini").decode()
+    ini = ini.replace("aprovados=rh-aprovados.ini", "aprovados=Rholow/rhos:rh-aprovados.ini")
+    ini = ini.replace("pacote=RH Boot\n", "pacote=RH Boot\nrepositorio=Rholow/rhos\n")
+    ini = ini.replace(";rhpack/recuperar-oc/hoc.kip", "")
+    escrever_sd("switch/rh-launcher/updater.ini", ini)
+    versoes(VERSOES_VELHAS)
+    s = rodar("procurar", "tudo", "sim", "estado")
+    confere(ler_sd("payload.bin") == rhbt("RH Boot 0.2.0") and ler_sd("atmosphere/package3") == b"package3 1.12.3",
+            "updater.ini antigo e sem fonte-rh.ini: continua funcionando")
 
     print("11. Firmware da emuNAND (Parte B)")
     gh_base()

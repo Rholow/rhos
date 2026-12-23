@@ -728,6 +728,7 @@ static void upd_estado(LinEstado e, const char **txt, SDL_Color *fundo, SDL_Colo
     case LIN_INSTALADO:  *txt = "Atualizado"; *fundo = VERDE_E; *cor = VERDE; *nota = VERDE; break;
     case LIN_AVISO_FW:   *txt = "Confira"; *fundo = AMAR_E; *cor = AMARELO; *nota = AMARELO; break;
     case LIN_TRAVADO:    *txt = "Travado"; *fundo = ESCURO; *cor = CINZA; break;
+    case LIN_PELO_ZIP:   *txt = "Pelo zip"; *fundo = ESCURO; *cor = AZUL_CL; break;
     case LIN_RECUSADO:   *txt = "Recusado"; *fundo = VERM_E; *cor = VERM; *nota = VERM; break;
     case LIN_ERRO:       *txt = "Erro"; *fundo = VERM_E; *cor = VERM; *nota = VERM; break;
     case LIN_MAIS_NOVA:  *txt = "Mais nova"; *fundo = ESCURO; *cor = CINZA; break;
@@ -798,6 +799,8 @@ static void desenhar_updater(const UpdVista *v)
             } else if (v->n_novas) {
                 snprintf(buf2, sizeof buf2, "Atualizar tudo (%d)", v->n_novas);
                 ptxt = buf2; fundo = AZUL; cor = BRANCO;
+            } else if (v->procurou && v->n_erros) {
+                ptxt = "Veja a lista"; fundo = AMAR_E; cor = AMARELO;
             } else {
                 ptxt = v->procurou ? "Em dia" : "Procurar"; fundo = v->procurou ? VERDE_E : ESCURO;
                 cor = v->procurou ? VERDE : CINZA;
@@ -1065,7 +1068,7 @@ static void desenhar_upd_console(const TelaInfo *t)
     for (int i = 0; i < v->n; i++) {
         const UpdLinha *l = &v->lin[i];
         linha_console("%s %-20.20s %-12.12s %-12.12s %s", v->sel == i + 2 ? ">" : " ", l->nome,
-                      l->instalada[0] ? l->instalada : "?", l->nova, l->estado == LIN_NOVA ? "[Atualizar]" : "");
+                      l->instalada[0] ? l->instalada : "?", l->nova, l->estado == LIN_NOVA ? "[Atualizar]" : l->estado == LIN_PELO_ZIP ? "[pelo zip]" : "");
         if (v->sel == i + 2)
             linha_console("    %s", l->nota);
     }

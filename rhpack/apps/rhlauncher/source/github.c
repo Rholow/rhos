@@ -80,10 +80,12 @@ static void erro_http(long http, const char *corpo, const char *repo, char *erro
     registro("github: %s: http %ld %.120s", repo, http, corpo ? corpo : "");
 }
 
-static char *pedir(const char *url, const char *repo, char *erro, int tam_erro)
+static char *pedir(const char *url, const char *repo, char *erro, int tam_erro, long *codigo)
 {
     long http = 0;
     char *corpo = rede_get(url, true, NULL, &http, erro, (size_t)tam_erro);
+    if (codigo)
+        *codigo = http;
     if (corpo && http != 200) {
         erro_http(http, corpo, repo, erro, tam_erro);
         free(corpo);
@@ -92,11 +94,11 @@ static char *pedir(const char *url, const char *repo, char *erro, int tam_erro)
     return corpo;
 }
 
-bool gh_ultima(const char *repo, GhRelease *r, char *erro, int tam_erro)
+bool gh_ultima(const char *repo, GhRelease *r, char *erro, int tam_erro, long *http)
 {
     char url[256];
     snprintf(url, sizeof url, "%s/repos/%s/releases/latest", api_base(), repo);
-    char *c = pedir(url, repo, erro, tam_erro);
+    char *c = pedir(url, repo, erro, tam_erro, http);
     if (!c)
         return false;
     bool ok = gh_ler_json_release(c, r);
@@ -116,7 +118,7 @@ bool gh_por_tag(const char *repo, const char *tag, GhRelease *r, char *erro, int
 {
     char url[256];
     snprintf(url, sizeof url, "%s/repos/%s/releases/tags/%s", api_base(), repo, tag);
-    char *c = pedir(url, repo, erro, tam_erro);
+    char *c = pedir(url, repo, erro, tam_erro, NULL);
     if (!c)
         return false;
     bool ok = gh_ler_json_release(c, r);
@@ -130,7 +132,7 @@ int gh_lista(const char *repo, GhRelease *out, int max, char *erro, int tam_erro
 {
     char url[256];
     snprintf(url, sizeof url, "%s/repos/%s/releases?per_page=%d", api_base(), repo, max > 100 ? 100 : max);
-    char *c = pedir(url, repo, erro, tam_erro);
+    char *c = pedir(url, repo, erro, tam_erro, NULL);
     if (!c)
         return -1;
     json_error_t e;

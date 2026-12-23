@@ -24,7 +24,8 @@ typedef struct {
 
 // Erros: http 404 (sem release ou repositório privado), 403 (limite da API) etc.
 // Última release estável (o /releases/latest do GitHub já pula pre-release e rascunho).
-bool gh_ultima(const char *repo, GhRelease *r, char *erro, int tam_erro);
+// http recebe o código da resposta (0 = nem chegou no GitHub); pode ser NULL.
+bool gh_ultima(const char *repo, GhRelease *r, char *erro, int tam_erro, long *http);
 bool gh_por_tag(const char *repo, const char *tag, GhRelease *r, char *erro, int tam_erro);
 // Até max releases (mais nova primeiro), com pre-releases. Devolve quantas (-1 = erro).
 int  gh_lista(const char *repo, GhRelease *out, int max, char *erro, int tam_erro);

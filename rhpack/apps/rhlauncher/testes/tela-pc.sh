@@ -174,6 +174,36 @@ int main(int argc, char **argv)
              "Para isso, reinicie e escolha \"NAND original\" no RH Boot.");
     snprintf(u.dlg_ok, sizeof u.dlg_ok, "OK");
     erros += quadro(&t, pasta, "17-updater-nand-original");
+    // Repositório do RH Pack fora do alcance e Atmosphère novo que o Horizon OC não aceita (C9-1)
+    u.dlg = DLG_NENHUM; u.sel = 2; u.topo = 0; u.n_novas = 0; u.carregando = false; u.fw = FWE_IGUAL;
+    snprintf(u.resumo, sizeof u.resumo, "Tudo em dia; o que é do RH Pack atualiza pelo zip da release");
+    snprintf(u.fw_titulo, sizeof u.fw_titulo, "Firmware: emuNAND 20.1.0 · NAND original 20.1.0");
+    snprintf(u.fw_nota, sizeof u.fw_nota, "Iguais. A prepara para atualizar a NAND original.");
+    LinEstado est2[] = { LIN_TRAVADO, LIN_EM_DIA, LIN_PELO_ZIP, LIN_EM_DIA };
+    const char *inst2[] = { "1.12.3", "2.6.2", "v0.1", "v6.5.6" }, *nova2[] = { "1.13.0", "", "", "" };
+    const char *nota2[] = { "Só funciona com o Horizon OC 2.6.2; espere um RH Pack novo", "Em dia",
+                            "Atualize pelo zip da release", "Em dia" };
+    for (int i = 0; i < 4; i++) {
+        u.lin[i].estado = est2[i];
+        snprintf(u.lin[i].instalada, sizeof u.lin[i].instalada, "%s", inst2[i]);
+        snprintf(u.lin[i].nova, sizeof u.lin[i].nova, "%s", nova2[i]);
+        snprintf(u.lin[i].nota, sizeof u.lin[i].nota, "%s", nota2[i]);
+    }
+    erros += quadro(&t, pasta, "18-updater-pelo-zip");
+    u.dlg = DLG_AVISO;
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "Atmosphère");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "O Atmosphère 1.12.3 que está instalado é o certo para este RH Pack.\n"
+             "Já existe o 1.13.0, mas ele não pode entrar sozinho: o Horizon OC é feito para uma versão só do "
+             "Atmosphère, e trocar um sem o outro pode impedir a emuNAND de ligar.\n"
+             "Quando sair um RH Pack com os dois novos, atualize pelo zip da release.");
+    erros += quadro(&t, pasta, "19-updater-travado");
+    snprintf(u.dlg_titulo, sizeof u.dlg_titulo, "RH Boot");
+    snprintf(u.dlg_texto, sizeof u.dlg_texto, "O console não enxerga releases em Rholow/rhos (privado ou sem release).\n"
+             "Baixe no GitHub, com a sua conta, o RH-Pack-<versão>-microSD.zip da release nova e copie por cima "
+             "(LEIA-ME.txt, parte 7).\n"
+             "O endereço fica em switch/rh-launcher/fonte-rh.ini: com um repositório público, esta parte "
+             "atualiza por aqui.");
+    erros += quadro(&t, pasta, "20-updater-explica-zip");
     tela_fechar();
     return erros;
 }
@@ -193,5 +223,5 @@ for f in sorted(os.listdir(pasta)):
         os.remove(os.path.join(pasta, f))
         n += 1
 print(n, 'imagens em', pasta)
-sys.exit(0 if n == 17 else 1)
+sys.exit(0 if n == 20 else 1)
 PY

@@ -6,6 +6,8 @@
 // Regras de segurança (E5-x em docs/decisoes-v0.1.md):
 // - só releases estáveis (/releases/latest; Atmosphère e Horizon OC só na versão aprovada pela
 //   última release do RH Pack, porque o Horizon OC é recompilado para cada Atmosphère);
+// - as partes do RH vêm do repositório do fonte-rh.ini; se o console não o enxerga (privado), elas
+//   vêm pelo zip da release e a combinação aprovada é a que já está instalada (C9-1);
 // - nada de chaves, firmware, sigpatches ou jogos (regras.c), item recusado no updater.ini;
 // - payload.bin, update.bin, reboot_payload.bin, nyx.bin, .bso, hbmenu.nro e hoc.kip só vêm do RH,
 //   e os payloads precisam da marca RHBT (o hekate oficial só vai para bootloader/payloads/);
@@ -34,6 +36,13 @@
 
 typedef enum { JOB_NENHUM = 0, JOB_PROCURAR, JOB_ATUALIZAR, JOB_FW_PEDIDO, JOB_FW_INSTALAR, JOB_FW_PREPARAR } Job;
 typedef enum { ACAO_NENHUMA = 0, ACAO_TUDO, ACAO_AMS_MESMO_ASSIM, ACAO_FW_COPIAR, ACAO_FW_PREPARAR } Acao;
+
+// O console enxerga as releases do RH Pack?
+typedef enum {
+    FONTE_OK = 0,
+    FONTE_ZIP,      // não (privado, sem release, endereço vazio ou inválido): só pelo zip
+    FONTE_FALHA,    // não deu agora (sem rede, limite de pedidos): tente de novo
+} Fonte;
 
 // Release achada para cada componente (só a thread mexe).
 typedef struct {
@@ -66,12 +75,16 @@ static struct {
 
     // da procura (só a thread escreve; lido com o lock)
     Alvo            alvo[UPD_MAX_COMP];
+    bool            no_aprovado[UPD_MAX_COMP];   // já está na versão aprovada (não segura o grupo)
+    Fonte           fonte;
+    char            fonte_txt[200];  // por que não deu para ler (FONTE_ZIP e FONTE_FALHA)
+    bool            aprov_falha;     // a lista existe, mas não deu para baixar agora
     bool            tem_aprovados;
     char            aprov_nome[UPD_MAX_COMP][64];
     char            aprov_tag[UPD_MAX_COMP][48];
     int             n_aprov;
     char            aprov_pkg1_max[16];
-    GhRelease       rel_rh;          // release do RH com o rh-aprovados.ini (para extra_rh)
+    GhRelease       rel_rh;          // última release do RH: uma consulta só para todas as partes
     bool            tem_rel_rh;
     uint32_t        ams_fw_max_inst, ams_fw_max_alvo;
     uint32_t        emu_num;
@@ -207,14 +220,33 @@ static void ler_aprovados(void)
     if (G.tem_rel_rh)
         gh_liberar(&G.rel_rh);
     G.tem_rel_rh = false;
-    if (!G.ini.aprovados_repo[0])
-        return;
-    char erro[200];
-    GhRelease r;
-    if (!gh_ultima(G.ini.aprovados_repo, &r, erro, sizeof erro)) {
-        registro("aprovados: %s: %s", G.ini.aprovados_repo, erro);
+    G.aprov_falha = false;
+    G.fonte = FONTE_ZIP;
+    if (!G.ini.fonte[0]) {
+        if (G.ini.fonte_erro[0])
+            snprintf(G.fonte_txt, sizeof G.fonte_txt, "fonte-rh.ini: %s", G.ini.fonte_erro);
+        else
+            snprintf(G.fonte_txt, sizeof G.fonte_txt, "O fonte-rh.ini está sem repositório");
+        registro("aprovados: %s", G.fonte_txt);
         return;
     }
+    char erro[200] = "";
+    GhRelease r;
+    long http = 0;
+    if (!gh_ultima(G.ini.fonte, &r, erro, sizeof erro, &http)) {
+        registro("aprovados: %s: http %ld %s", G.ini.fonte, http, erro);
+        // 404 = repositório privado, inexistente ou sem release. O resto passa (rede, limite de pedidos).
+        if (http == 404) {
+            snprintf(G.fonte_txt, sizeof G.fonte_txt, "O console não enxerga releases em %s (privado ou sem release)",
+                     G.ini.fonte);
+        } else {
+            G.fonte = FONTE_FALHA;
+            G.aprov_falha = true;
+            snprintf(G.fonte_txt, sizeof G.fonte_txt, "%s", erro[0] ? erro : "Não consegui falar com o GitHub");
+        }
+        return;
+    }
+    G.fonte = FONTE_OK;
     G.rel_rh = r;
     G.tem_rel_rh = true;
     int achados = 0;
@@ -223,10 +255,11 @@ static void ler_aprovados(void)
         registro("aprovados: a release %s não tem %s", r.tag, G.ini.aprovados_arquivo);
         return;
     }
-    long http = 0;
+    http = 0;
     char *t = rede_get(a->url, false, NULL, &http, erro, sizeof erro);
     if (!t || http != 200) {
         registro("aprovados: download falhou (%ld %s)", http, erro);
+        G.aprov_falha = true;
         free(t);
         return;
     }
@@ -399,15 +432,102 @@ static void linha_estado(int i, LinEstado e, const char *nova, const char *fmt, 
     va_start(ap, fmt);
     vsnprintf(l->nota, sizeof l->nota, fmt, ap);
     va_end(ap);
+    l->motivo[0] = '\0';
     soltar();
+}
+
+static void linha_motivo(int i, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void linha_motivo(int i, const char *fmt, ...)
+{
+    trancar();
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(G.v.lin[i].motivo, sizeof G.v.lin[i].motivo, fmt, ap);
+    va_end(ap);
+    soltar();
+}
+
+static int contar(LinEstado e)
+{
+    int n = 0;
+    for (int i = 0; i < G.v.n; i++)
+        n += G.v.lin[i].estado == e;
+    return n;
 }
 
 static void contar_novas(void)
 {
-    int n = 0;
-    for (int i = 0; i < G.v.n; i++)
-        n += G.v.lin[i].estado == LIN_NOVA;
-    G.v.n_novas = n;
+    G.v.n_novas = contar(LIN_NOVA);
+    G.v.n_erros = contar(LIN_ERRO);
+}
+
+// Parte do RH Pack: a release já foi lida uma vez em ler_aprovados. false = a linha já foi preenchida.
+static bool release_rh(int i, GhRelease *r)
+{
+    if (G.fonte == FONTE_OK) {
+        *r = G.rel_rh;
+        r->notas = NULL;   // é da G.rel_rh
+        return true;
+    }
+    if (G.fonte == FONTE_FALHA) {
+        linha_estado(i, LIN_ERRO, NULL, "%s", G.fonte_txt);
+        return false;
+    }
+    linha_estado(i, LIN_PELO_ZIP, NULL, "Atualize pelo zip da release");
+    linha_motivo(i, "%s.\n"
+                 "Baixe no GitHub, com a sua conta, o RH-Pack-<versão>-microSD.zip da release nova e copie por cima "
+                 "(LEIA-ME.txt, parte 7).\n"
+                 "O endereço fica em switch/rh-launcher/fonte-rh.ini: com um repositório público, esta parte "
+                 "atualiza por aqui.", G.fonte_txt);
+    return false;
+}
+
+// Atmosphère e Horizon OC na versão aprovada: Em dia, ou Travado se já saiu uma mais nova que ainda não
+// pode entrar (o Horizon OC é feito para um Atmosphère só).
+static void linha_no_aprovado(int i, const char *inst)
+{
+    const Componente *c = &G.ini.c[i];
+    G.no_aprovado[i] = true;
+    char erro[200] = "";
+    char nova[48] = "";
+    GhRelease *r = calloc(1, sizeof *r);   // fora da pilha: a da thread é pequena no console
+    if (r && gh_ultima(c->repo, r, erro, sizeof erro, NULL)) {
+        snprintf(nova, sizeof nova, "%s", r->tag);
+        gh_liberar(r);
+    }
+    free(r);
+    if (!nova[0]) {
+        if (G.tem_aprovados)
+            linha_estado(i, LIN_EM_DIA, inst, "Em dia (versão aprovada pelo RH Pack)");
+        else
+            linha_estado(i, LIN_ERRO, NULL, "%s", erro[0] ? erro : "Não consegui falar com o GitHub");
+        return;
+    }
+    if (util_versao_cmp(nova, inst) <= 0) {
+        linha_estado(i, LIN_EM_DIA, inst, "Em dia");
+        return;
+    }
+    if (G.aprov_falha) {
+        linha_estado(i, LIN_ERRO, nova, "Não consegui ler a lista aprovada do RH Pack: aperte X de novo");
+        return;
+    }
+    // O outro do grupo, com a versão dele.
+    char par[120] = "";
+    for (int k = 0; k < G.ini.n && !par[0]; k++)
+        if (k != i && c->grupo[0] && !strcmp(G.ini.c[k].grupo, c->grupo)) {
+            const char *v = versoes_de(&G.ver, G.ini.c[k].nome);
+            snprintf(par, sizeof par, "%s%s%s", G.ini.c[k].nome, v[0] ? " " : "", v);
+        }
+    if (par[0])
+        linha_estado(i, LIN_TRAVADO, nova, "Só funciona com o %s; espere um RH Pack novo", par);
+    else
+        linha_estado(i, LIN_TRAVADO, nova, "Espere um RH Pack novo que aprove esta versão");
+    linha_motivo(i, "O %s %s que está instalado é o certo para este RH Pack.\n"
+                 "Já existe o %s, mas ele não pode entrar sozinho: o Horizon OC é feito para uma versão só do "
+                 "Atmosphère, e trocar um sem o outro pode impedir a emuNAND de ligar.\n%s",
+                 c->nome, inst, nova,
+                 G.fonte == FONTE_ZIP ? "Quando sair um RH Pack com os dois novos, atualize pelo zip da release."
+                                      : "Quando sair um RH Pack com os dois novos, o botão Atualizar aparece aqui.");
 }
 
 // Grupos (Atmosphère + Horizon OC): se um membro não pode, nenhum vai sozinho.
@@ -418,13 +538,14 @@ static void conferir_grupos(void)
         if (!c->grupo[0] || G.v.lin[i].estado != LIN_NOVA)
             continue;
         for (int k = 0; k < G.ini.n; k++) {
-            if (k == i || strcmp(G.ini.c[k].grupo, c->grupo))
+            if (k == i || strcmp(G.ini.c[k].grupo, c->grupo) || G.no_aprovado[k])
                 continue;
             LinEstado e = G.v.lin[k].estado;
             if (e == LIN_TRAVADO || e == LIN_ERRO || e == LIN_AVISO_FW || e == LIN_RECUSADO) {
                 G.v.lin[i].estado = e == LIN_AVISO_FW ? LIN_AVISO_FW : LIN_TRAVADO;
                 snprintf(G.v.lin[i].nota, sizeof G.v.lin[i].nota, "Vai junto com %s, que não pode agora",
                          G.ini.c[k].nome);
+                G.v.lin[i].motivo[0] = '\0';
             }
         }
     }
@@ -469,10 +590,10 @@ static void fazer_procurar(void)
     for (int i = 0; i < G.ini.n; i++) {
         if (G.alvo[i].ok)
             gh_liberar(&G.alvo[i].rel);
-        G.alvo[i].ok = false;
+        G.alvo[i].ok = G.no_aprovado[i] = false;
     }
 
-    int falhas_rede = 0;
+    int falhas_rede = 0, tentou = 0;
     for (int i = 0; i < G.ini.n; i++) {
         const Componente *c = &G.ini.c[i];
         if (c->recusa[0])
@@ -481,17 +602,39 @@ static void fazer_procurar(void)
         char erro[200] = "";
         GhRelease r;
         bool ok;
-        if (c->modo == VERSAO_APROVADA) {
-            const char *tag = aprovada(c->nome);
-            if (!tag) {
-                linha_estado(i, LIN_TRAVADO, NULL, "%s", G.tem_aprovados ?
-                             "A release do RH Pack não aprovou uma versão" :
-                             "Travado: espere uma release do RH Pack que aprove uma versão");
+        tentou++;
+        if (c->rh) {
+            if (!release_rh(i, &r)) {
+                falhas_rede += G.fonte == FONTE_FALHA;
+                continue;
+            }
+            ok = true;
+        } else if (c->modo == VERSAO_APROVADA) {
+            char inst[48];
+            snprintf(inst, sizeof inst, "%s", versoes_de(&G.ver, c->nome));
+            // Sem a lista da release, a combinação aprovada é a que veio no pack: a instalada.
+            const char *tag = G.tem_aprovados ? aprovada(c->nome) : inst;
+            if (!tag || !tag[0]) {
+                if (G.aprov_falha)
+                    linha_estado(i, LIN_ERRO, NULL, "Não consegui ler a lista aprovada do RH Pack: aperte X de novo");
+                else if (G.tem_aprovados)
+                    linha_estado(i, LIN_TRAVADO, NULL, "A release %s do RH Pack não aprovou uma versão", G.rel_rh.tag);
+                else
+                    linha_estado(i, LIN_TRAVADO, NULL, "Sem a versão instalada nem a aprovada: atualize pelo zip da release");
+                continue;
+            }
+            if (inst[0] && !strcmp(inst, tag)) {
+                linha_no_aprovado(i, inst);
+                falhas_rede += G.v.lin[i].estado == LIN_ERRO;
+                continue;
+            }
+            if (inst[0] && util_versao_cmp(inst, tag) > 0) {
+                linha_estado(i, LIN_MAIS_NOVA, tag, "A instalada é mais nova que a aprovada pelo RH Pack");
                 continue;
             }
             ok = gh_por_tag(c->repo, tag, &r, erro, sizeof erro);
         } else {
-            ok = gh_ultima(c->repo, &r, erro, sizeof erro);
+            ok = gh_ultima(c->repo, &r, erro, sizeof erro, NULL);
         }
         if (!ok) {
             linha_estado(i, LIN_ERRO, NULL, "%s", erro[0] ? erro : "Não consegui falar com o GitHub");
@@ -527,7 +670,7 @@ static void fazer_procurar(void)
         if (inst[0] && !strcmp(inst, r.tag))
             linha_estado(i, LIN_EM_DIA, r.tag, "Em dia");
         else if (inst[0] && util_versao_cmp(inst, r.tag) > 0)
-            linha_estado(i, LIN_MAIS_NOVA, r.tag, "A instalada é mais nova que a %s", c->modo == VERSAO_APROVADA ? "aprovada" : "release");
+            linha_estado(i, LIN_MAIS_NOVA, r.tag, "A instalada é mais nova que a release");
         else
             linha_estado(i, LIN_NOVA, r.tag, "%s%s", c->reiniciar ? "Reinicia o console no fim" : "Sem reiniciar",
                          c->grupo[0] ? " · vai com o grupo" : "");
@@ -573,11 +716,18 @@ static void fazer_procurar(void)
     contar_novas();
     G.v.procurou = true;
     calcular_fw();
-    if (falhas_rede == G.ini.n)
+    if (tentou && falhas_rede == tentou)
         snprintf(G.v.resumo, sizeof G.v.resumo, "Não consegui falar com o GitHub");
-    else if (G.v.n_novas)
-        snprintf(G.v.resumo, sizeof G.v.resumo, "%d atualizaç%s disponíve%s", G.v.n_novas,
-                 G.v.n_novas == 1 ? "ão" : "ões", G.v.n_novas == 1 ? "l" : "is");
+    else if (G.v.n_novas) {
+        int n = snprintf(G.v.resumo, sizeof G.v.resumo, "%d atualizaç%s disponíve%s", G.v.n_novas,
+                         G.v.n_novas == 1 ? "ão" : "ões", G.v.n_novas == 1 ? "l" : "is");
+        if (G.v.n_erros)
+            snprintf(G.v.resumo + n, sizeof G.v.resumo - (size_t)n, "; %d com erro", G.v.n_erros);
+    } else if (G.v.n_erros)
+        snprintf(G.v.resumo, sizeof G.v.resumo, "%d ite%s com erro: veja a lista", G.v.n_erros,
+                 G.v.n_erros == 1 ? "m" : "ns");
+    else if (G.fonte == FONTE_ZIP)
+        snprintf(G.v.resumo, sizeof G.v.resumo, "Tudo em dia; o que é do RH Pack atualiza pelo zip da release");
     else
         snprintf(G.v.resumo, sizeof G.v.resumo, "Tudo em dia");
     soltar();
@@ -601,7 +751,7 @@ typedef struct {
     char    tmp[600];
     char    erro[300];
     uint64_t total;
-    bool    rh_extra;    // arquivo extra da release do RH (pode gravar protegido)
+    const char *rh_extra;   // destino do arquivo extra da release do RH (pode gravar protegido)
 } Inst;
 
 // Destino de um arquivo: renomear com "/" é relativo à raiz; sem "/", fica na pasta do item.
@@ -648,7 +798,7 @@ static bool planejar(Inst *in, const char *entrada, const char *origem, uint64_t
         return false;
     }
     if (in->rh_extra) {
-        snprintf(rel, sizeof rel, "%s", c->extra_rh_destino);
+        snprintf(rel, sizeof rel, "%s", in->rh_extra);
     } else {
         if (c->n_somente) {
             bool quer = false;
@@ -908,9 +1058,26 @@ static bool instalar(int i, bool *pendente, bool *reiniciar, bool *launcher)
         int achados;
         const GhAsset *a = G.tem_rel_rh ? gh_achar(&G.rel_rh, c->extra_rh, &achados) : NULL;
         char arq[700];
-        in.rh_extra = true;
-        ok = a && baixar(&in, a, 0, 1, arq, sizeof arq) && preparar_arquivo(&in, arq, a->nome);
-        in.rh_extra = false;
+        ok = a && baixar(&in, a, 0, 1, arq, sizeof arq);
+        for (int k = 0; ok && k < c->n_extra_destinos; k++) {
+            // O arquivo baixado é movido para o 1º destino; os outros recebem uma cópia.
+            char copia[720];
+            snprintf(copia, sizeof copia, "%s", arq);
+            if (k) {
+                snprintf(copia, sizeof copia, "%s.%d", arq, k);
+                size_t tam = 0;
+                char *b = util_ler(arq, &tam, 16 << 20);
+                ok = b && util_gravar(copia, b, tam);
+                free(b);
+                if (!ok) {
+                    snprintf(in.erro, sizeof in.erro, "Não consegui copiar o %s", a->nome);
+                    break;
+                }
+            }
+            in.rh_extra = c->extra_rh_destino[k];
+            ok = preparar_arquivo(&in, copia, a->nome);
+        }
+        in.rh_extra = NULL;
         if (!a)
             snprintf(in.erro, sizeof in.erro, "Falta o %s na release do RH Pack", c->extra_rh);
     }
@@ -1369,6 +1536,15 @@ static void acao_fw(void)
             if (G.ini.c[i].firmware)
                 ams = i;
         int rhb = achar_nome("RH Boot");
+        // Sem saber a versão nova de um dos dois, não dá para dizer que está pronto.
+        for (int k = 0; k < 2; k++) {
+            int i = k ? rhb : ams;
+            if (i >= 0 && G.v.lin[i].estado == LIN_ERRO) {
+                avisar(true, "%s: %s", G.v.lin[i].nome, G.v.lin[i].nota);
+                return;
+            }
+        }
+        bool rhb_zip = rhb >= 0 && G.v.lin[rhb].estado == LIN_PELO_ZIP;
         if (ams >= 0 && (G.v.lin[ams].estado == LIN_NOVA || G.v.lin[ams].estado == LIN_AVISO_FW)) {
             marcar_grupo(lista, ams);
             n++;
@@ -1378,13 +1554,19 @@ static void acao_fw(void)
             n++;
         }
         if (!n) {
-            if (G.v.fw == FWE_IGUAL) {
+            if (G.v.fw == FWE_IGUAL && rhb_zip) {
+                janela(DLG_AVISO, "Confira se há um RH Pack novo",
+                       "O RH Boot e a lista aprovada atualizam pelo zip da release, e daqui não dá para ver se já "
+                       "saiu um mais novo.\n"
+                       "Antes de atualizar a NAND original, veja no GitHub se há uma release nova do RH Pack e, se "
+                       "houver, instale pelo zip (LEIA-ME.txt, parte 7).", "OK", NULL, 0);
+            } else if (G.v.fw == FWE_IGUAL) {
                 G.ver.preparado = true;
                 versoes_salvar(&G.ver);
                 char b[16];
                 util_fw_txt(G.ams_fw_max_inst, b, sizeof b);
                 snprintf(txt, sizeof txt,
-                         "O Atmosphère e o RH Boot já estão nas versões mais novas%s%s%s.\n"
+                         "O Atmosphère e o RH Boot já estão nas versões mais novas aprovadas%s%s%s.\n"
                          "Agora você pode atualizar a NAND original pelo jeito normal da Nintendo "
                          "(Configurações do sistema > Sistema > Atualização do sistema).\n"
                          "Para isso, reinicie e escolha \"NAND original\" no RH Boot.",
@@ -1438,6 +1620,10 @@ static void acao_comp(int i)
     }
     case LIN_ESPERA:
         pedir(JOB_PROCURAR, NULL);
+        break;
+    case LIN_TRAVADO:
+    case LIN_PELO_ZIP:
+        janela(DLG_AVISO, l->nome, l->motivo[0] ? l->motivo : l->nota, "OK", NULL, 0);
         break;
     case LIN_EM_DIA:
     case LIN_INSTALADO:
@@ -1552,7 +1738,7 @@ UpdAcao updater_entrada(const UpdTeclas *t)
                 if (!v->procurou)
                     pedir(JOB_PROCURAR, NULL);
                 else if (!v->n_novas)
-                    avisar(false, "Nada para atualizar");
+                    avisar(v->n_erros > 0, "%s", v->n_erros ? v->resumo : "Nada para atualizar");
                 else {
                     char txt[600] = "";
                     size_t n = 0;

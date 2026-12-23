@@ -2114,3 +2114,21 @@ O Atmosphère 1.12.3 é o que o `ams_ver.txt` do Horizon OC 2.6.2 pede (`tools/c
   prompt 8: os nomes batem e os SHA-256 estão no lock.
 - Streaming: forwarders dos três (workflow no próximo prompt, IDs em E7-4) e testes no console
   (`docs/testes.md`, parte 14).
+
+## Prompt A: auditoria e correções da v0.1 (23/12/2026)
+
+A lista do que estava errado está em `auditoria-v0.1.md`.
+
+- **C9-1 — RH Updater quando o console não enxerga as releases do RH Pack.** 404 no repositório do RH = privado,
+  inexistente ou sem release: as cinco partes do RH mostram "Pelo zip" / "Atualize pelo zip da release" (não é erro, não
+  entra na contagem de erros). Limite de pedidos (403/429) e falha de rede continuam erro, porque passam sozinhos.
+  A release do RH é pedida uma vez só por procura.
+- **C9-2 — Atmosphère e Horizon OC.** Sem a lista aprovada, a combinação aprovada é a que está instalada (o zip só traz
+  pares aprovados). "Em dia" se não há mais nova na página original; "Travado" só se há, com o motivo na linha e o texto
+  inteiro no A. Um dos dois já certo não segura mais o outro. O "Preparar" do firmware não diz mais que está pronto
+  quando uma consulta falhou ou quando o RH Boot só atualiza pelo zip.
+- **C9-3 — `switch/rh-launcher/fonte-rh.ini`** é o único lugar com o endereço das partes do RH e da lista aprovada. Vale
+  para tudo que tem `rh=1`; um `repositorio=` antigo nessas seções é ignorado. Aceita `dono/nome` ou o link colado;
+  vazio ou inválido = tudo pelo zip. Continua apontando para `Rholow/rhos`. Se sumir, o RH Launcher cria de novo.
+- **C9-4 — `extra_rh` com dois destinos:** o `hoc.kip` novo também vai para `rhpack/recuperar-oc/`, para a cópia de
+  recuperação ser sempre da mesma versão do Atmosphère instalado.

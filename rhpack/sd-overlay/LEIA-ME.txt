@@ -114,17 +114,19 @@ A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
   nova e o botão "Atualizar"; "Atualizar tudo" sobe todos de uma vez. X procura
   de novo. Precisa de internet; abaixo de 30% de bateria ele pede o carregador.
 - O Atmosphère e o Horizon OC só sobem juntos e só para a versão aprovada pelo
-  RH Pack. Se não der para confirmar que o Atmosphère novo suporta o seu firmware,
+  RH Pack. "Travado" quer dizer que já saiu um mais novo, mas ele ainda não pode
+  entrar; A mostra o motivo. Se não der para confirmar que o Atmosphère novo suporta o seu firmware,
   ele avisa e não atualiza sozinho.
 - O payload.bin continua sendo o RH Boot: o hekate oficial só vai para
   bootloader/payloads/hekate_oficial.bin. Suas configurações (hekate_ipl.ini,
   config/*.ini) não são trocadas.
 - Quando precisa, o console reinicia no RH Boot no fim.
 - O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
-- Enquanto o repositório do RH Pack for privado, o console não enxerga as releases:
-  o RH Boot, o RH Launcher, o RH Transfer, o RH Setup e o RH-Emu mostram erro e o
-  Atmosphère com o Horizon OC fica "Travado". Os outros programas atualizam normal.
-  Até lá, atualize o que é do RH Pack pelo zip da release nova.
+- "Pelo zip": o console não enxerga as releases do RH Pack (ele não entra com conta,
+  então só vê repositório público). O RH Boot, o RH Launcher, o RH Transfer, o RH Setup
+  e o RH-Emu atualizam pelo zip da release nova; os outros, pelo RH Updater mesmo.
+- O endereço das partes do RH Pack fica em switch/rh-launcher/fonte-rh.ini. Para usar
+  outro repositório público, só com as releases, troque a linha repositorio=.
 Atualizar pelo zip: baixe o RH-Pack-<versão nova>-microSD.zip da release nova (como na
 parte 1), extraia e copie tudo por cima, aceitando substituir (não formate).
 NUNCA apague a pasta emuMMC: ela é a sua emuNAND.

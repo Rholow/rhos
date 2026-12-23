@@ -74,6 +74,7 @@ APPS_NRO = [
 ]
 # RH Updater (aba do RH Launcher): lista de componentes, versões instaladas e a release do RH.
 UPDATER_INI = RAIZ / "sd-overlay" / "switch" / "rh-launcher" / "updater.ini"
+FONTE_RH_INI = UPDATER_INI.with_name("fonte-rh.ini")   # de onde o console baixa as partes do RH (C9-1)
 VERSOES_NO_SD = "switch/rh-launcher/versoes.ini"
 RELEASE = BUILD / "release"               # arquivos para publicar na release do Rholow/rhos
 APROVADOS = "rh-aprovados.ini"
@@ -527,19 +528,20 @@ def conferir_updater_ini(cfg):
     por_nome = {i["nome"]: i for i in cfg["itens"]}
     erros = []
     for nome, c in itens:
-        if not c.get("repositorio") or not c.get("arquivo"):
+        do_rh = c.get("pacote", nome) in RH_COMPONENTES
+        if (not c.get("repositorio") and not do_rh) or not c.get("arquivo"):
             erros.append(f"[{nome}] sem repositorio= ou arquivo=")
             continue
-        nomes = [nome, c["repositorio"]] + c["arquivo"].split(";") + [
+        nomes = [nome, c.get("repositorio", "")] + c["arquivo"].split(";") + [
             r.split(">")[-1] for r in c.get("renomear", "").split(";") if ">" in r]
         if c.get("extra_rh"):
-            nomes.append(c["extra_rh"].split(">")[-1])
+            nomes += c["extra_rh"].split(">")[-1].split(";")
         for categoria, achado in proibidos([n.strip().lstrip("/") for n in nomes if n.strip()]):
             erros.append(f"[{nome}] aponta para {categoria}: {achado}")
         pacote = c.get("pacote", nome)
-        if pacote in RH_COMPONENTES:
-            if c["repositorio"] != "Rholow/rhos" or c.get("rh") != "1":
-                erros.append(f"[{nome}] componente do RH deve ser repositorio=Rholow/rhos e rh=1")
+        if do_rh:
+            if "repositorio" in c or c.get("rh") != "1":
+                erros.append(f"[{nome}] componente do RH leva rh=1 e não leva repositorio= (vem do fonte-rh.ini)")
             continue
         if c.get("rh") == "1":
             erros.append(f"[{nome}] rh=1 só nos componentes do RH")
@@ -553,8 +555,13 @@ def conferir_updater_ini(cfg):
             erros.append(f"[{nome}] arquivo={c['arquivo']} != {item['arquivo']} do packages.json")
         if c.get("versao") == "aprovada" and item.get("versao", "latest") == "latest":
             erros.append(f"[{nome}] versao=aprovada precisa de versão fixa no packages.json")
-    if not geral.get("aprovados", "").startswith("Rholow/rhos:"):
-        erros.append("[geral] aprovados= deve apontar para Rholow/rhos")
+    if geral.get("aprovados") != APROVADOS:
+        erros.append(f"[geral] aprovados= deve ser {APROVADOS} (o repositório vem do fonte-rh.ini)")
+    m = re.findall(r"^repositorio=(.*)$", FONTE_RH_INI.read_text(encoding="utf-8"), re.M)
+    if len(m) != 1 or not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*", m[0].strip()):
+        erros.append(f"{FONTE_RH_INI.name}: precisa de um repositorio=dono/nome")
+    else:
+        log(f"  partes do RH Pack em {m[0].strip()} ({FONTE_RH_INI.name})")
     if erros:
         for e in erros:
             log(f"  ERRO {e}")

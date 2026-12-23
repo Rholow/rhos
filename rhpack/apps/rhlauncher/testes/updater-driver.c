@@ -10,7 +10,7 @@
 #include "updater.h"
 
 static const char *LIN[] = { "ESPERA", "PROCURANDO", "EM_DIA", "NOVA", "AVISO_FW", "TRAVADO",
-                             "RECUSADO", "ERRO", "MAIS_NOVA", "INSTALADO" };
+                             "RECUSADO", "ERRO", "MAIS_NOVA", "INSTALADO", "PELO_ZIP" };
 static const char *FW[] = { "NADA", "SEM_EMUNAND", "SEM_LEITURA", "IGUAL", "ESPERAR", "PREPARAR",
                             "COPIAR", "INSTALAR", "EMU_MAIS_NOVA", "ERRO" };
 static const char *DLG[] = { "NENHUM", "PROGRESSO", "CARREGADOR", "PERGUNTA", "AVISO", "REINICIAR",
@@ -60,6 +60,7 @@ static void estado(void)
         printf("linha|%s|%s|%s|%s|%s\n", v.lin[i].nome, LIN[v.lin[i].estado], v.lin[i].instalada, v.lin[i].nova,
                v.lin[i].nota);
     printf("novas|%d\n", v.n_novas);
+    printf("resumo|%s\n", v.resumo);
     printf("fw|%s|%s|%s\n", FW[v.fw], v.fw_titulo, v.fw_nota);
     char texto[700];
     snprintf(texto, sizeof texto, "%s", v.dlg_texto);

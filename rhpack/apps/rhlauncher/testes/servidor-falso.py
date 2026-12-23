@@ -9,7 +9,8 @@ Responde como a API de releases do GitHub, lendo <pasta>/releases.json a cada pe
 
 Os arquivos ficam em <pasta>/assets/<dono>__<repo>/<tag>/<arquivo>.
 Rotas: /repos/<dono>/<repo>/releases/latest, /releases/tags/<tag>, /releases?per_page=N
-e /dl/<dono>__<repo>/<tag>/<arquivo> (download). Um repo em "privados" responde 404.
+e /dl/<dono>__<repo>/<tag>/<arquivo> (download). Um repo em "privados" responde 404;
+um em "limite", 403 (o limite de pedidos). Cada pedido vai para <pasta>/pedidos.txt.
 
 Uso: servidor-falso.py <pasta> <porta>
 """
@@ -71,6 +72,8 @@ class Pedido(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         partes = [unquote(p) for p in u.path.split("/") if p]
         e = estado()
+        with open(os.path.join(PASTA, "pedidos.txt"), "a", encoding="utf-8") as f:
+            f.write(u.path + "\n")
         errado = set(e.get("digest_errado", []))
         if partes[:1] == ["dl"] and len(partes) == 4:
             caminho = os.path.join(PASTA, "assets", partes[1], partes[2], partes[3])
@@ -80,6 +83,8 @@ class Pedido(BaseHTTPRequestHandler):
         if len(partes) < 4 or partes[0] != "repos" or partes[3] != "releases":
             return self.responder(404, {"message": "Not Found"})
         repo = partes[1] + "/" + partes[2]
+        if repo in e.get("limite", []):
+            return self.responder(403, {"message": "API rate limit exceeded"})
         if repo in e.get("privados", []) or repo not in e.get("repos", {}):
             return self.responder(404, {"message": "Not Found"})
         rels = e["repos"][repo]

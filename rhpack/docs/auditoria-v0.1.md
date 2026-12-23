@@ -33,12 +33,12 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 1 | `rhemu/src/core/sistemas.cpp:46`, `rhpack/packages.json:5`, `rhpack/sd-overlay/LEIA-ME.txt:210` | O PSP já roda, mas o pack não traz `switch/rhemu/jogos/psp`, o LEIA-ME diz "(em breve)" e a conferência não cobra. N64, DS e 3DS nem aparecem no texto. | A |
 | 2 | `rhpack/tools/conferir.py:129` | A leitura da tabela de consoles não vê o Nintendo DS (`arm946e-s` tem hífen). | A |
 | 3 | `rhpack/packages.json:5`, `rhpack/tools/conferir.py:122`, `LEIA-ME.txt:203-223` | A lista de consoles está escrita à mão em três lugares; foi assim que o PSP ficou para trás. | A |
-| 4 | `rhlauncher/source/updater.c:495`, `github.c:75` | Sem enxergar as releases do RH Pack, os cinco componentes do RH dão erro. | A |
-| 5 | `rhlauncher/source/updater.c:509-514` | Atmosphère e Horizon OC ficam "Travado" pelo mesmo motivo, sem mostrar que já estão certos. | A |
-| 6 | `sd-overlay/switch/rh-launcher/updater.ini` | O endereço das releases do RH está repetido em cada seção e o `build.py` o exige fixo. Trocar para um repositório só de releases exigiria mexer em tudo. | A |
-| 7 | `updater.ini:47` | O `hoc.kip` novo só ia para `atmosphere/kips/`. A cópia de `rhpack/recuperar-oc/` ficava velha: usá-la depois de atualizar poria um `hoc.kip` de outra versão. | A |
-| 8 | `rhlauncher/source/updater.c:1387` | "Preparar" diz que tudo já está na versão mais nova mesmo quando a consulta falhou. | A |
-| 9 | `rhlauncher/source/updater.c` (`fazer_procurar`) | A mesma release do RH é pedida uma vez por componente; gasta o limite de 60 pedidos por hora do GitHub. | A |
+| 4 | `rhlauncher/source/updater.c:495`, `github.c:75` | Sem enxergar as releases do RH Pack, os cinco componentes do RH dão erro. | OK (item 2) |
+| 5 | `rhlauncher/source/updater.c:509-514` | Atmosphère e Horizon OC ficam "Travado" pelo mesmo motivo, sem mostrar que já estão certos. | OK (item 2) |
+| 6 | `sd-overlay/switch/rh-launcher/updater.ini` | O endereço das releases do RH está repetido em cada seção e o `build.py` o exige fixo. Trocar para um repositório só de releases exigiria mexer em tudo. | OK (item 2) |
+| 7 | `updater.ini:47` | O `hoc.kip` novo só ia para `atmosphere/kips/`. A cópia de `rhpack/recuperar-oc/` ficava velha: usá-la depois de atualizar poria um `hoc.kip` de outra versão. | OK (item 2) |
+| 8 | `rhlauncher/source/updater.c:1387` | "Preparar" diz que tudo já está na versão mais nova mesmo quando a consulta falhou. | OK (item 2) |
+| 9 | `rhlauncher/source/updater.c` (`fazer_procurar`) | A mesma release do RH é pedida uma vez por componente; gasta o limite de 60 pedidos por hora do GitHub. | OK (item 2) |
 | 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | A |
 | 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | A |
 | 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | A |

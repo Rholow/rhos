@@ -11,11 +11,12 @@ typedef enum {
     LIN_EM_DIA,
     LIN_NOVA,           // tem versão nova: botão Atualizar
     LIN_AVISO_FW,       // tem versão nova, mas não deu para confirmar o firmware (não vai sozinha)
-    LIN_TRAVADO,        // esperando a lista aprovada do RH Pack
+    LIN_TRAVADO,        // a combinação de versões não pode ser trocada agora (o motivo vai na nota)
     LIN_RECUSADO,       // item do updater.ini recusado (chaves, firmware, sigpatches, jogos)
     LIN_ERRO,
     LIN_MAIS_NOVA,      // instalada é mais nova que a disponível
     LIN_INSTALADO,      // atualizado agora
+    LIN_PELO_ZIP,       // parte do RH Pack que o console não enxerga: vem pelo zip da release
 } LinEstado;
 
 typedef enum {
@@ -47,6 +48,7 @@ typedef struct {
     char      instalada[48];
     char      nova[48];
     char      nota[200];
+    char      motivo[600];              // texto completo da janela do A (Travado e Pelo zip)
     bool      reiniciar;
 } UpdLinha;
 
@@ -57,7 +59,7 @@ typedef struct {
     int       sel;                      // 0 = Atualizar tudo, 1 = firmware, 2.. = componentes
     int       topo;
     bool      procurou, ocupado;
-    int       n_novas;
+    int       n_novas, n_erros;
     char      fw_emu[16];               // firmware da emuNAND (em uso)
     char      resumo[200];              // linha de cima da lista
     FwEstado  fw;

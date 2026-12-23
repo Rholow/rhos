@@ -111,7 +111,12 @@ def apps_rh(p):
     p.nro("switch/rh-transfer/rh-transfer.nro")
     p.nro("switch/rhsetup/rhsetup.nro")
     p.existe("switch/rh-launcher/updater.ini", "switch/rh-launcher/versoes.ini", "switch/rh-launcher/pesados.txt")
-    return "RH Launcher (hbmenu.nro, com o RH Updater), RH Transfer e RH Setup"
+    # O endereço das partes do RH fica só no fonte-rh.ini, e o RH Launcher leva os dois arquivos dentro dele.
+    for n in ("updater.ini", "fonte-rh.ini"):
+        exigir(p.ler("switch/rh-launcher/" + n) in d, f"o RH Launcher não leva o {n} do pack")
+    fonte = p.ini("switch/rh-launcher/fonte-rh.ini")["fonte"]["repositorio"].strip()
+    exigir(re.fullmatch(r"[\w-]+/[\w.-]+", fonte), "fonte-rh.ini sem repositorio=dono/nome")
+    return f"RH Launcher (hbmenu.nro, com o RH Updater), RH Transfer e RH Setup; atualizações do RH em {fonte}"
 
 
 def rhemu(p):

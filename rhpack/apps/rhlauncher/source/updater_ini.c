@@ -10,32 +10,30 @@
 #include "util.h"
 
 #ifdef RHL_TESTE_PC
-// No PC o texto embutido vem do arquivo do sd-overlay (RHL_UPDATER_INI_PADRAO).
-static const char *padrao_texto(void)
+// No PC os textos embutidos vêm dos arquivos do sd-overlay (RHL_UPDATER_INI_PADRAO e RHL_FONTE_RH_PADRAO).
+static char *embutido(const char *var)
 {
-    static char *t;
-    if (!t) {
-        const char *p = getenv("RHL_UPDATER_INI_PADRAO");
-        t = p ? util_ler(p, NULL, 1 << 20) : NULL;
-        if (!t)
-            t = strdup("");
-    }
-    return t;
+    const char *p = getenv(var);
+    char *t = p ? util_ler(p, NULL, 1 << 20) : NULL;
+    return t ? t : strdup("");
 }
+#define TEXTO_UPDATER() embutido("RHL_UPDATER_INI_PADRAO")
+#define TEXTO_FONTE()   embutido("RHL_FONTE_RH_PADRAO")
 #else
-#include "updater_ini_bin.h"   // gerado do sd-overlay/switch/rh-launcher/updater.ini (Makefile)
-static const char *padrao_texto(void)
+// Gerados do sd-overlay/switch/rh-launcher/ (Makefile).
+#include "fonte_rh_ini_bin.h"
+#include "updater_ini_bin.h"
+static char *embutido(const void *dados, size_t tam)
 {
-    static char *t;
-    if (!t) {
-        t = malloc(updater_ini_bin_size + 1);
-        if (!t)
-            return "";
-        memcpy(t, updater_ini_bin, updater_ini_bin_size);
-        t[updater_ini_bin_size] = '\0';
-    }
+    char *t = malloc(tam + 1);
+    if (!t)
+        return NULL;
+    memcpy(t, dados, tam);
+    t[tam] = '\0';
     return t;
 }
+#define TEXTO_UPDATER() embutido(updater_ini_bin, updater_ini_bin_size)
+#define TEXTO_FONTE()   embutido(fonte_rh_ini_bin, fonte_rh_ini_bin_size)
 #endif
 
 // "a;b;c" -> lista
@@ -60,7 +58,9 @@ static bool sim(const char *v)
 static void conferir(Componente *c)
 {
     const char *m;
-    if (!c->repo[0] || !strchr(c->repo, '/') || !c->n_arquivos) {
+    if (c->rh)
+        c->repo[0] = '\0';   // o repositório das partes do RH é o do fonte-rh.ini
+    if ((!c->rh && (!c->repo[0] || !strchr(c->repo, '/'))) || !c->n_arquivos) {
         snprintf(c->recusa, sizeof c->recusa, "faltam repositorio= ou arquivo=");
         return;
     }
@@ -82,11 +82,11 @@ static void conferir(Componente *c)
         snprintf(c->recusa, sizeof c->recusa, "o destino %s não é aceito", c->destino);
         return;
     }
-    if (c->extra_rh[0] && ((m = regras_item_proibido(c->extra_rh_destino)) ||
-                           !regras_caminho_seguro(c->extra_rh_destino))) {
-        snprintf(c->recusa, sizeof c->recusa, "o destino %s não é aceito", c->extra_rh_destino);
-        return;
-    }
+    for (int i = 0; i < c->n_extra_destinos; i++)
+        if ((m = regras_item_proibido(c->extra_rh_destino[i])) || !regras_caminho_seguro(c->extra_rh_destino[i])) {
+            snprintf(c->recusa, sizeof c->recusa, "o destino %.120s não é aceito", c->extra_rh_destino[i]);
+            return;
+        }
     // O hekate oficial nunca vira o payload.bin nem o RH Boot (D1): só um item do RH grava ali.
     if (!c->rh) {
         for (int i = 0; i < c->n_renomear; i++)
@@ -126,13 +126,9 @@ void updini_ler_texto(UpdaterIni *u, const char *texto)
             if (!strcmp(k, "preservar"))
                 u->n_preservar = separar(v, u->preservar, UPD_MAX_LISTA);
             else if (!strcmp(k, "aprovados")) {
-                // aprovados=dono/repo:arquivo
+                // aprovados=arquivo (o formato antigo, dono/repo:arquivo, ainda vale; o repo é o do fonte-rh.ini)
                 char *dp = strchr(v, ':');
-                if (dp) {
-                    *dp = '\0';
-                    snprintf(u->aprovados_repo, sizeof u->aprovados_repo, "%s", v);
-                    snprintf(u->aprovados_arquivo, sizeof u->aprovados_arquivo, "%s", dp + 1);
-                }
+                snprintf(u->aprovados_arquivo, sizeof u->aprovados_arquivo, "%s", dp ? dp + 1 : v);
             }
             continue;
         }
@@ -176,11 +172,15 @@ void updini_ler_texto(UpdaterIni *u, const char *texto)
             char *seta = strchr(v, '>');
             if (seta) {
                 *seta = '\0';
-                char *para = seta + 1;
-                while (*para == '/')
-                    para++;
                 snprintf(c->extra_rh, sizeof c->extra_rh, "%s", v);
-                snprintf(c->extra_rh_destino, sizeof c->extra_rh_destino, "%s", para);
+                int n = separar(seta + 1, lista, 2);
+                for (int i = 0; i < n; i++) {
+                    const char *para = lista[i];
+                    while (*para == '/')
+                        para++;
+                    snprintf(c->extra_rh_destino[i], sizeof c->extra_rh_destino[i], "%s", para);
+                }
+                c->n_extra_destinos = n;
             }
         } else if (!strcmp(k, "grupo"))
             snprintf(c->grupo, sizeof c->grupo, "%s", v);
@@ -203,7 +203,66 @@ void updini_ler_texto(UpdaterIni *u, const char *texto)
             registro("updater.ini: [%s] recusado: %s", u->c[i].nome, u->c[i].recusa);
 }
 
-void updini_carregar(UpdaterIni *u)
+bool updini_repo(const char *txt, char *out, size_t tam)
+{
+    char b[256];
+    snprintf(b, sizeof b, "%s", txt);
+    char *p = b;
+    if (!strncmp(p, "https://", 8))
+        p += 8;
+    else if (!strncmp(p, "http://", 7))
+        p += 7;
+    if (!strncmp(p, "www.", 4))
+        p += 4;
+    if (!strncmp(p, "github.com/", 11))
+        p += 11;
+    char *barra = strchr(p, '/');
+    if (!barra || barra == p)
+        return false;
+    char *fim = strchr(barra + 1, '/');   // .../releases ou "/" no fim
+    if (fim)
+        *fim = '\0';
+    size_t n = strlen(p);
+    if (n > 4 && !strcmp(p + n - 4, ".git"))
+        p[n - 4] = '\0';
+    if (!barra[1] || barra[1] == '.' || strlen(p) >= tam || regras_item_proibido(p))
+        return false;
+    for (const char *c = p; *c; c++)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || strchr("/-_.", *c)))
+            return false;
+    snprintf(out, tam, "%s", p);
+    return true;
+}
+
+// fonte-rh.ini: de onde vêm as partes do RH Pack. Sem o arquivo, cria com o endereço embutido.
+static void ler_fonte(UpdaterIni *u)
+{
+    char p[512];
+    util_sd(p, sizeof p, RHL_FONTE_RH);
+    u->fonte[0] = u->fonte_erro[0] = '\0';
+    char *t = util_ler(p, NULL, 64 * 1024);
+    if (!t) {
+        t = TEXTO_FONTE();
+        if (t && util_gravar(p, t, strlen(t)))
+            registro("fonte-rh.ini criado com o endereço embutido");
+    }
+    char secao[64] = "", valor[256] = "";
+    char *salvo = NULL;
+    for (char *l = t ? strtok_r(t, "\n", &salvo) : NULL; l; l = strtok_r(NULL, "\n", &salvo)) {
+        char *k, *v;
+        if (util_ini_linha(l, &k, &v, secao, sizeof secao) && !strcmp(secao, "fonte") && !strcmp(k, "repositorio"))
+            snprintf(valor, sizeof valor, "%s", v);
+    }
+    free(t);
+    if (valor[0] && !updini_repo(valor, u->fonte, sizeof u->fonte))
+        snprintf(u->fonte_erro, sizeof u->fonte_erro, "%.80s não é um endereço dono/nome do GitHub", valor);
+    for (int i = 0; i < u->n; i++)
+        if (u->c[i].rh)
+            snprintf(u->c[i].repo, sizeof u->c[i].repo, "%s", u->fonte);
+    registro("fonte-rh.ini: %s", u->fonte_erro[0] ? u->fonte_erro : u->fonte[0] ? u->fonte : "vazio (só pelo zip)");
+}
+
+static void ler_componentes(UpdaterIni *u)
 {
     char p[512];
     util_sd(p, sizeof p, RHL_UPDATER_INI);
@@ -215,11 +274,18 @@ void updini_carregar(UpdaterIni *u)
             return;
         registro("updater.ini sem componentes: usando a cópia embutida");
     }
-    const char *padrao = padrao_texto();
+    char *padrao = TEXTO_UPDATER();
     updini_ler_texto(u, padrao);
     u->embutido = true;
-    if (!t && util_gravar(p, padrao, strlen(padrao)))
+    if (!t && padrao && util_gravar(p, padrao, strlen(padrao)))
         registro("updater.ini criado com a cópia embutida");
+    free(padrao);
+}
+
+void updini_carregar(UpdaterIni *u)
+{
+    ler_componentes(u);
+    ler_fonte(u);
 }
 
 const Componente *updini_achar(const UpdaterIni *u, const char *nome)

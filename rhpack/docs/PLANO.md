@@ -5,7 +5,7 @@ Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`; aud
 ## Prompt A (23/12/2026): auditoria e correções da v0.1 — em andamento
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 1. Auditoria completa (`auditoria-v0.1.md`)
-- [ ] 2. RH Updater sem enxergar as releases do RH Pack
+- [x] 2. RH Updater sem enxergar as releases do RH Pack
 - [ ] 3. Forwarders e cota de artifacts
 - [ ] 4. Economia de minutos do Actions
 - [ ] 5. Arquivos de terceiros fixados numa lista só
