@@ -2238,3 +2238,14 @@ continua no C11-4.
   no log, para cada um, `pronto: <arquivo> [<Title ID>] (<bytes>, sha256 <SHA-256>)` logo depois de o hactool conferir
   Title ID, NACP, ícone, npdm e CNMT. A conferência do build lê esse log e exige que cada `.nsp` dos dois zips tenha o
   mesmo SHA-256 e o Title ID esperado.
+- **C11-7 — Pasta dos forwarders no microSD: `rhpack/instalar/`**, a mesma do destino "Jogos para instalar" do RH Transfer,
+  que o `teste-final.md` (parte 9) e o LEIA-ME (parte 14) mandam abrir no DBI (Browse SD Card > rhpack > instalar). Só os
+  cinco nomes do `forwarders_ci.py` são liberados, e só nessa pasta; um `.nsp` (ou `.xci`, `.nsz`, `.nca`) em
+  `meus-arquivos` para o build. O LEIA-ME, parte 14, diz que eles já vêm no zip.
+- **C11-8 — A conferência lê os logs do Actions.** `conferir.py --logs-run <run>` (no `build.yml`) e `--so-logs <run>`
+  (no fim do `forwarders.yml`) baixam os logs dos jobs já terminados do run e falham se acharem um nome de chave da
+  `prod.keys` seguido de valor, uma linha de `title.keys` ou a `prod.keys` em base64. Só o número da linha aparece, nunca
+  o conteúdo. O segredo o GitHub já troca por `***`; esta é a segunda trava. Arquivo de chave, firmware, BIOS ou jogo nos
+  zips continua pela lista "nunca no zip" do `build.py`, agora com os forwarders liberados só pelo nome e pelo lugar.
+- **C11-9 — Raiz do `CLAUDE.md`:** a regra "Nenhum .nsp no zip nem na release" ganhou a exceção dos cinco forwarders em
+  `rhpack/instalar/` dentro dos zips (C11-4). `.nsp` solto na release continua proibido.

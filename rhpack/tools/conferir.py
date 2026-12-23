@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Conferência do RH Pack: abre os zips prontos e confere item por item. Roda no workflow build.
 
-    python3 -I rhpack/tools/conferir.py [--build rhpack/build] [--resumo arquivo.md] [--sem-rede]
+    python3 -I rhpack/tools/conferir.py [--build rhpack/build] [--resumo arquivo.md] [--sem-rede] [--logs-run ID]
+    python3 -I rhpack/tools/conferir.py --so-logs ID     (só os logs de um run; usado pelo forwarders.yml)
 
 Só lê. Sai com 1 se algum item falhar. Precisa do histórico completo do git (fetch-depth: 0) para o
-item das chaves; e da API do GitHub (GITHUB_TOKEN) para ler o ams_ver.txt do Horizon OC.
+item das chaves; e da API do GitHub (GITHUB_TOKEN) para ler o ams_ver.txt do Horizon OC e, com --logs-run, os
+logs dos jobs já terminados daquele run (procura chave escrita e lê o Title ID e o SHA-256 dos forwarders, C11-6).
 """
 import argparse
+import ast
 import base64
 import configparser
 import fnmatch
@@ -14,9 +17,11 @@ import hashlib
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -27,6 +32,20 @@ sys.path[:0] = [str(RHPACK), str(RHPACK / "tools")]
 import consoles  # noqa: E402
 import build as montador  # noqa: E402  (listas "nunca no zip" e destinos)
 import patch_hoc_kip as kip  # noqa: E402
+
+# Logs do Actions já lidos (--logs-run): {nome do job: texto}.
+LOGS = {}
+# Chave escrita num log: nome de chave da prod.keys seguido do valor, linha de title.keys (rights ID = chave) ou a
+# prod.keys em base64 ("header_key" no começo). O GitHub já troca o segredo por ***; isto é a segunda trava.
+CHAVE_NO_LOG = [
+    re.compile(r"(?i)\b(header_ke[ky]\w*|key_area_key\w*|master_ke[ky]\w*|titlekek\w*|package[12]_key\w*|bis_ke[ky]\w*|"
+               r"eticket_rsa_kek\w*|mariko_\w+|tsec_\w+|sd_card_\w+|save_mac_\w+|aes_ke[ky]\w*|keyblob\w*|"
+               r"ssl_rsa_kek\w*|retail_specific_aes_key_source|per_console_key_source)\s*[=:]\s*[0-9a-f]{32}"),
+    re.compile(r"^\s*[0-9a-fA-F]{32}\s*[=,]\s*[0-9a-fA-F]{32}\s*$"),
+    re.compile(r"aGVhZGVyX2tleS|aGVhZGVyX2tleSA9"),
+]
+# "[forwarders]   pronto: RH-Emu.nsp [0552484C45000000] (822035 bytes, sha256 ...)" (tools/forwarders_ci.py)
+PRONTO = re.compile(r"\[forwarders\]\s+pronto: (\S+\.nsp) \[([0-9A-F]{16})\] \((\d+) bytes, sha256 ([0-9a-f]{64})\)")
 
 # Commit do Horizon OC que gerou a release 2.6.2 (docs/horizon-oc.md).
 HOC_COMMIT = "2381f85"
@@ -46,7 +65,7 @@ def item(titulo, funcao, *a):
     try:
         detalhe = funcao(*a) or ""
         ok = True
-    except (Falha, KeyError, OSError, ValueError, configparser.Error, consoles.ErroConsoles, subprocess.CalledProcessError) as e:
+    except (Falha, KeyError, OSError, ValueError, StopIteration, configparser.Error, consoles.ErroConsoles, subprocess.CalledProcessError) as e:
         detalhe, ok = f"{e}", False
     RESULTADOS.append((ok, titulo, detalhe))
     print(f"{'ok   ' if ok else 'FALHA'} {titulo}" + (f" — {detalhe}" if detalhe else ""), flush=True)
@@ -328,6 +347,93 @@ def forwarders(_p):
             + ("; o build.yml passa o PROD_KEYS só para ele" if usam else ""))
 
 
+def apps_forwarders():
+    """A tabela APPS do tools/forwarders_ci.py, lida sem importar (ele precisa do pacote cryptography)."""
+    arv = ast.parse((RHPACK / "tools/forwarders_ci.py").read_text(encoding="utf-8"))
+    no = next(n for n in arv.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "APPS")
+    return ast.literal_eval(no.value)
+
+
+def forwarders_zips(p, m):
+    """Os 5 .nsp em rhpack/instalar/ nos dois zips, iguais, PFS0 com as 3 NCAs, e com o SHA-256 e o Title ID que o
+    job dos forwarders conferiu com o hactool (C11-4, C11-6)."""
+    apps = apps_forwarders()
+    esperado = {a["arquivo"]: a["tid"] for a in apps.values()}
+    exigir(sorted(esperado) == sorted(montador.FORWARDERS), "build.py e forwarders_ci.py com nomes diferentes")
+    pasta = montador.FORWARDERS_NO_SD + "/"
+    for z in (p, m):
+        achados = sorted(n[len(pasta):] for n in z.nomes if n.startswith(pasta) and not n.endswith("/"))
+        exigir(achados == sorted(esperado), f"{Path(z.z.filename).name}: {pasta} com {achados}, esperado {sorted(esperado)}")
+        fora = [n for n in z.nomes if n.lower().endswith(".nsp") and not n.startswith(pasta)
+                and n.lower() not in montador.PERMITIDOS and not any(fnmatch.fnmatch(n.lower(), x) for x in montador.PERMITIDOS_PADRAO)]
+        exigir(not fora, f"{Path(z.z.filename).name}: .nsp fora do lugar: {fora}")
+    prontos = {}
+    for texto in LOGS.values():
+        for nome, tid, tam, h in PRONTO.findall(texto):
+            prontos[nome] = (tid, int(tam), h)
+    linhas = []
+    for nome, tid in esperado.items():
+        d = p.ler(pasta + nome)
+        exigir(m.ler(pasta + nome) == d, f"{nome} diferente nos dois zips")
+        exigir(d[:4] == b"PFS0" and struct.unpack_from("<I", d, 4)[0] == 3, f"{nome} não é PFS0 com 3 arquivos")
+        n, tab = struct.unpack_from("<II", d, 4)
+        nomes = d[0x10 + n * 0x18: 0x10 + n * 0x18 + tab].split(b"\0")[:n]
+        exigir(sorted(x.decode()[-9:] == ".cnmt.nca" for x in nomes) == [False, False, True]
+               and all(x.endswith(b".nca") for x in nomes), f"{nome}: dentro não tem Program, Control e Meta (.nca)")
+        h = hashlib.sha256(d).hexdigest()
+        if LOGS:
+            exigir(nome in prontos, f"{nome}: o log do job dos forwarders não tem a linha 'pronto' (hactool)")
+            exigir(prontos[nome][0] == tid, f"{nome}: Title ID {prontos[nome][0]} no log, esperado {tid}")
+            exigir(prontos[nome][1:] == (len(d), h), f"{nome}: o .nsp do zip não é o que o hactool conferiu")
+        linhas.append(f"{nome} {tid}")
+    return (f"os 5 em {pasta} nos dois zips, iguais: " + ", ".join(linhas)
+            + ("; SHA-256 e Title ID iguais aos conferidos pelo hactool no log" if LOGS else "; sem --logs-run: Title ID não lido"))
+
+
+class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def ler_logs(run):
+    """Logs dos jobs já terminados do run (o do próprio job da conferência ainda não existe)."""
+    jobs = api(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'Rholow/rhos')}/actions/runs/{run}/jobs?per_page=100&filter=latest")["jobs"]
+    abrir = urllib.request.build_opener(SemRedirecionar)
+    for j in jobs:
+        if j["status"] != "completed":
+            continue
+        req = urllib.request.Request(j["url"] + "/logs", headers={"User-Agent": "rhpack-conferir"})
+        if os.environ.get("GITHUB_TOKEN"):
+            req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
+        try:
+            r = abrir.open(req, timeout=60)
+            texto = r.read()
+        except urllib.error.HTTPError as e:   # 302: o log fica num endereço assinado, sem o token
+            exigir(e.code in (301, 302, 303, 307) and e.headers.get("Location"), f"log do job {j['name']}: HTTP {e.code}")
+            with urllib.request.urlopen(e.headers["Location"], timeout=120) as r2:
+                texto = r2.read()
+        LOGS[j["name"]] = texto.decode("utf-8", "replace")
+    exigir(LOGS, f"nenhum job terminado no run {run}")
+
+
+def chave_nos_logs(texto):
+    """Linhas com cara de chave (só os números das linhas; o conteúdo nunca é impresso)."""
+    achadas = []
+    for i, linha in enumerate(texto.splitlines(), 1):
+        linha = re.sub(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ", "", linha)
+        if any(x.search(linha) for x in CHAVE_NO_LOG):
+            achadas.append(i)
+    return achadas
+
+
+def logs_actions(run):
+    ler_logs(run)
+    ruins = {nome: n for nome, texto in LOGS.items() if (n := chave_nos_logs(texto))}
+    exigir(not ruins, "chave escrita no log: " + "; ".join(f"job '{k}', linha(s) {v[:10]}" for k, v in ruins.items()))
+    tam = sum(len(t) for t in LOGS.values())
+    return f"run {run}: {len(LOGS)} job(s) terminados, {tam // 1000} kB de log, nenhuma chave escrita"
+
+
 def segredos_git(_p):
     exigir(git("rev-parse", "--is-shallow-repository").strip() == "false", "histórico do git incompleto (fetch-depth: 0)")
     nomes = set(git("log", "--all", "--no-renames", "-m", "--format=", "--name-only", "-z").replace("\n", "\0").split("\0"))
@@ -353,8 +459,10 @@ def limpo(p):
                     r = [x for x in montador.proibidos(z.namelist()) if not x[1].lower().endswith(".md")]
                     exigir(not r, f"dentro de {n}: {r}")
     nsp = [n for n in p.nomes if n.lower().endswith(".nsp")]
+    fwd = [n for n in nsp if n.startswith(montador.FORWARDERS_NO_SD + "/")]
     return (f"{len(p.nomes)} entradas, {Path(p.z.filename).stat().st_size / 1e6:.1f} MB; sem chaves, firmware, BIOS, jogos, "
-            f"sigpatches ou sys-patch; .nsp só os {len(nsp)} do próprio Atmosphère/sysmodules (hbl e exefs)")
+            f"sigpatches ou sys-patch; .nsp só os {len(fwd)} forwarders e os {len(nsp) - len(fwd)} do próprio "
+            "Atmosphère/sysmodules (hbl e exefs)")
 
 
 def arvore(p):
@@ -380,13 +488,20 @@ def main():
     ap.add_argument("--build", type=Path, default=RHPACK / "build")
     ap.add_argument("--resumo", type=Path)
     ap.add_argument("--sem-rede", action="store_true")
+    ap.add_argument("--logs-run", help="id do run do Actions cujos logs são conferidos (e de onde vêm os Title IDs)")
+    ap.add_argument("--so-logs", metavar="ID", help="só confere os logs deste run")
     a = ap.parse_args()
+    if a.so_logs:
+        item("Logs do Actions sem chave", logs_actions, a.so_logs)
+        return 0 if RESULTADOS[-1][0] else 1
     micro = sorted(a.build.glob("RH-Pack-v*-microSD.zip"))
     puro = sorted(set(a.build.glob("RH-Pack-v*.zip")) - set(micro))
     if len(micro) != 1 or len(puro) != 1:
         print(f"FALHA esperava um RH-Pack-v*.zip e um -microSD.zip em {a.build}")
         return 1
     p, m = Pack(puro[0]), Pack(micro[0])
+    if a.logs_run:
+        item("Logs do Actions sem chave", logs_actions, a.logs_run)
     item("RH Boot e hekate oficial", rhboot, p)
     item("Apps do RH", apps_rh, p)
     item("RH-Emu", rhemu, p)
@@ -399,6 +514,7 @@ def main():
     item("override_config.ini", override, p)
     item("Topo do RH Launcher", topo, p)
     item("forwarders.yml", forwarders, p)
+    item("Forwarders nos dois zips", forwarders_zips, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
     item(puro[0].name, limpo, p)
     item(micro[0].name, limpo, m)

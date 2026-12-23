@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Build do RH Pack (só biblioteca padrão do Python). Roda no GitHub Actions (.github/workflows/build.yml).
 
-    python3 build.py [--versao v0.1] [--prontos PASTA] [--cache PASTA]
+    python3 build.py [--versao v0.1] [--prontos PASTA] [--cache PASTA] [--forwarders PASTA | --sem-forwarders]
 
 --versao   versão do pack (padrão: a do packages.json). Vale para os nomes dos zips, o version.json do
            microSD e as versões do RH Updater.
 --prontos  usa os apps já compilados pelos outros jobs do workflow (mesmos caminhos de build/: rhboot/,
            hbmenu.nro, switch/...). Sem ele, compila cada um aqui (precisa do devkitPro).
 --cache    guarda os downloads de terceiros nesta pasta e usa os que já estão lá (tools/terceiros.py).
+--forwarders  pasta com os 5 .nsp do workflow forwarders (artefato forwarders-v<versão>); vão para
+           rhpack/instalar/ nos dois zips (C11-4). Obrigatório, menos com --sem-forwarders (só para teste
+           local: a conferência falha sem eles).
 
 1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
 2. Baixa das releases originais no GitHub só os itens ativos do packages.json, pelo endereço e com o
@@ -16,11 +19,13 @@
 3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
    os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
-   (tools/patch_hoc_kip.py), sd-overlay/ por cima, version.json, licenças e o código-fonte do RH Boot.
+   (tools/patch_hoc_kip.py), sd-overlay/ por cima, version.json, licenças, o código-fonte do RH Boot e os
+   5 forwarders em rhpack/instalar/.
    Se um app do RH não compilar, o build para: nunca sai um zip incompleto.
 4. Gera build/RH-Pack-v<versão>.zip (só o pack) e build/RH-Pack-v<versão>-microSD.zip (o pack com
    rhpack/meus-arquivos por cima). Os dois são conferidos contra a lista "nunca no zip" (chaves,
-   firmware, BIOS, jogos, .nsp, sigpatches, sys-patch). Se achar algo, apaga o zip e para.
+   firmware, BIOS, jogos, .nsp que não seja um dos forwarders, sigpatches, sys-patch). Se achar algo, apaga o zip
+   e para.
 5. build/release/: os arquivos que o RH Updater lê na release do Rholow/rhos.
 6. build/versoes.md: versão usada e a mais nova de cada item; build/montado.json: SHA-256 de tudo que entrou.
 Depois do build, tools/conferir.py confere o conteúdo dos zips item por item.
@@ -96,8 +101,12 @@ FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositór
 # Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
 PERMITIDOS = {"atmosphere/hbl.nsp"}  # o hbl do Atmosphère é .nsp mas não é jogo
 # Sysmodules (sys-ftpd, MissionControl...) vêm como exefs.nsp; só nesse caminho o .nsp passa.
-# Um forwarder (.nsp do RH Launcher, prompt 5b) nunca entra no zip.
 PERMITIDOS_PADRAO = ["atmosphere/contents/*/exefs.nsp"]
+# Os forwarders do workflow forwarders (decisão do dono, C11-4): só estes nomes e só nesta pasta, onde o RH Transfer
+# também põe "Jogos para instalar" e o DBI instala (Browse SD Card). Os nomes são os do tools/forwarders_ci.py.
+FORWARDERS_NO_SD = "rhpack/instalar"
+FORWARDERS = ["RH-Emu.nsp", "RH-Launcher.nsp", "GeForce-NOW.nsp", "Xbox-Cloud-Gaming.nsp", "Moonlight.nsp"]
+PERMITIDOS |= {f"{FORWARDERS_NO_SD}/{n}".lower() for n in FORWARDERS}
 NUNCA = [
     ("chaves", ["*.keys", "*prod.keys*", "*title.keys*", "*dev.keys*"]),
     ("firmware", ["*firmware*", "*.nca", "*boot0*", "*boot1*", "*prodinfo*.bin", "*.ncz"]),
@@ -589,6 +598,32 @@ def gerar_zip(nome_zip: str, base: Path, pastas_vazias) -> Path:
     return destino
 
 
+def instalar_forwarders(pasta):
+    """Os 5 .nsp do artefato forwarders em rhpack/instalar/. Nada a mais, nada a menos (C11-4)."""
+    log(f"\n== Forwarders ({FORWARDERS_NO_SD}/)")
+    if pasta is None:
+        log("  AVISO: --sem-forwarders: os zips saem sem os forwarders (a conferência vai falhar)")
+        return []
+    achados = sorted(p.name for p in pasta.rglob("*") if p.is_file())
+    if achados != sorted(FORWARDERS):
+        raise ErroBuild(f"a pasta dos forwarders tem {achados}; esperado exatamente {sorted(FORWARDERS)}")
+    destino = PACK / FORWARDERS_NO_SD
+    destino.mkdir(parents=True, exist_ok=True)
+    itens = []
+    for nome in FORWARDERS:
+        origem = next(pasta.rglob(nome))
+        d = origem.read_bytes()
+        # PFS0 com 3 arquivos (Program, Control e Meta), como o nsp_pack.py monta.
+        if d[:4] != b"PFS0" or int.from_bytes(d[4:8], "little") != 3:
+            raise ErroBuild(f"{nome} não é o .nsp de um forwarder (PFS0 com 3 NCAs)")
+        shutil.copy2(origem, destino / nome)
+        h = sha256(destino / nome)
+        log(f"  {nome}  sha256={h}  {len(d)} bytes")
+        itens.append({"nome": f"Forwarder {nome}", "arquivos": [{"nome": f"{FORWARDERS_NO_SD}/{nome}",
+                                                                  "sha256": h, "bytes": len(d)}]})
+    return itens
+
+
 def montar_microsd() -> Path:
     """build/microsd: o pack com rhpack/meus-arquivos por cima (sem os .gitkeep)."""
     microsd = BUILD / "microsd"
@@ -598,6 +633,9 @@ def montar_microsd() -> Path:
     for p in sorted(MEUS_ARQUIVOS.rglob("*")) if MEUS_ARQUIVOS.is_dir() else []:
         if p.is_file() and p.name != ".gitkeep":
             rel = p.relative_to(MEUS_ARQUIVOS)
+            # Os forwarders do pack são liberados só pelo nome; um .nsp em meus-arquivos é sempre recusado (C11-4).
+            if p.suffix.lower() in {".nsp", ".nsz", ".xci", ".xcz", ".nca", ".ncz"}:
+                raise ErroBuild(f"meus-arquivos/{rel.as_posix()}: .nsp e jogos nunca entram no zip")
             final = microsd / rel
             log(f"  {rel.as_posix()}" + (" (substitui o do pack)" if final.exists() else ""))
             final.parent.mkdir(parents=True, exist_ok=True)
@@ -628,7 +666,13 @@ def main() -> int:
     ap.add_argument("--versao", default="", help="versão do pack (v0.1 ou 0.1); padrão: a do packages.json")
     ap.add_argument("--prontos", type=Path, help="pasta com o RH Boot e os .nro já compilados")
     ap.add_argument("--cache", type=Path, help="pasta com os downloads de terceiros de outros builds")
+    ap.add_argument("--forwarders", type=Path, help="pasta com os 5 .nsp do workflow forwarders")
+    ap.add_argument("--sem-forwarders", action="store_true", help="só para teste local: zips sem os forwarders")
     args = ap.parse_args()
+    if bool(args.forwarders) == args.sem_forwarders:
+        raise ErroBuild("passe --forwarders PASTA (o artefato do workflow forwarders) ou, só para teste, --sem-forwarders")
+    if args.forwarders and not args.forwarders.is_dir():
+        raise ErroBuild(f"{args.forwarders} não existe")
     cfg = json.loads((RAIZ / "packages.json").read_text(encoding="utf-8"))
     pack = cfg["pack"]
     if args.versao:
@@ -683,6 +727,7 @@ def main() -> int:
     copiar_versao(pack)
     copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
+    lock["itens"].extend(instalar_forwarders(args.forwarders.resolve() if args.forwarders else None))
     MONTADO.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 de tudo que entrou em build/{MONTADO.name}")
 

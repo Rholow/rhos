@@ -242,3 +242,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ENVIO: ${{ needs.forwarders.outputs.envio }}
         run: python3 -I rhpack/tools/artefatos.py explicar --job "Gerar forwarders" --envio "$ENVIO"
+      # Segunda trava: nenhum log dos jobs já terminados tem chave escrita (o GitHub já mascara o segredo).
+      - name: Logs sem chave
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I rhpack/tools/conferir.py --so-logs "$GITHUB_RUN_ID"

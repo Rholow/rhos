@@ -3,7 +3,8 @@
 #   tag v* (ex.: v0.1)        -> release v0.1 e apaga a pré-release
 #   Run workflow, versao=v0.2 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
-# Não usa chave nenhuma nem gera .nsp: os forwarders são do forwarders.yml.
+# Os forwarders: o job "Forwarders" chama o forwarders.yml (só ele recebe o segredo PROD_KEYS), o pack baixa o
+# artefato com os 5 .nsp e põe em rhpack/instalar/ nos dois zips; depois de publicar, o artefato é apagado (C11-4, C11-5).
 #
 # Para gastar poucos minutos (C9-11):
 #   - só roda quando muda algo que entra no pack; push só no rhemu/ roda o workflow RH-Emu, não este;
@@ -24,6 +25,7 @@ on:
       - 'tools/chaves-cache.sh'
       - 'tools/preparar-testes.sh'
       - '.github/workflows/build.yml'
+      - '.github/workflows/forwarders.yml'
   workflow_run:
     workflows: [RH-Emu]
     types: [completed]
@@ -237,19 +239,41 @@ jobs:
       - name: Compilar e testar (PC, ARM64 pelo qemu, Windows)
         run: tools/testar-rhemu.sh
 
+  # Os 5 .nsp (C11-5). O segredo só vai para o forwarders.yml, que o guarda num job sem escrita e apaga no fim.
+  forwarders:
+    name: Forwarders
+    needs: versao
+    if: needs.versao.outputs.montar == '1'
+    concurrency:
+      group: build-forwarders-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: write   # o forwarders.yml apaga os artifacts antigos
+      checks: read
+    uses: ./.github/workflows/forwarders.yml
+    with:
+      forwarder: todos
+    secrets:
+      PROD_KEYS: ${{ secrets.PROD_KEYS }}
+
   pack:
     name: Montar e conferir o pack
-    needs: [versao, rhboot, apps]
+    needs: [versao, rhboot, apps, forwarders]
     # Parte que já estava no cache = job pulado, e isso é certo; job que falhou ou foi cancelado, não.
     if: >-
       !cancelled() && needs.versao.outputs.montar == '1' &&
       contains(fromJSON('["success", "skipped"]'), needs.rhboot.result) &&
-      contains(fromJSON('["success", "skipped"]'), needs.apps.result)
+      contains(fromJSON('["success", "skipped"]'), needs.apps.result) &&
+      needs.forwarders.result == 'success'
     concurrency:
       group: build-pack-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # baixar o artefato dos forwarders e ler os logs deste run na conferência
     env:
       GITHUB_TOKEN: ${{ github.token }}
       VERSAO: ${{ needs.versao.outputs.versao }}
@@ -280,10 +304,18 @@ jobs:
         with:
           path: build/terceiros
           key: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
+      - name: Forwarders (artefato do job Forwarders)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.forwarders.outputs.artefato }}
+          path: build/forwarders
       - name: Montar (build.py)
-        run: python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros
+        run: |
+          python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros \
+            --forwarders build/forwarders
+          rm -rf build/forwarders
       - name: Conferir (conferir.py)
-        run: python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY"
+        run: python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY" --logs-run "$GITHUB_RUN_ID"
       - name: Juntar os arquivos da release
         run: |
           mkdir -p saida
@@ -329,9 +361,14 @@ jobs:
       - name: Nada proibido na release
         run: |
           ls -l saida
+          # .nsp só dentro dos zips (os 5 forwarders, C11-4); nada solto.
           if ls saida | grep -iE '\.(nsp|xci|nca|keys)$'; then echo "::error::arquivo proibido"; exit 1; fi
-          test -s "saida/RH-Pack-$VERSAO.zip"
-          test -s "saida/RH-Pack-$VERSAO-microSD.zip"
+          for z in "saida/RH-Pack-$VERSAO.zip" "saida/RH-Pack-$VERSAO-microSD.zip"; do
+            test -s "$z"
+            n="$(unzip -Z1 "$z" | grep -cxE 'rhpack/instalar/(RH-Emu|RH-Launcher|GeForce-NOW|Xbox-Cloud-Gaming|Moonlight)\.nsp')"
+            [ "$n" = 5 ] || { echo "::error::$z com $n dos 5 forwarders"; exit 1; }
+            echo "$z: os 5 forwarders em rhpack/instalar/"
+          done
           {
             echo "**Baixe só o \`RH-Pack-$VERSAO-microSD.zip\`**, extraia e copie tudo na raiz do microSD (passo a passo no LEIA-ME.txt dentro dele)."
             echo
@@ -400,6 +437,13 @@ jobs:
           echo "$nomes"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO.zip"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO-microSD.zip"
+      - name: Apagar o artefato dos forwarders
+        run: |
+          # Os .nsp já estão nos zips publicados: o artefato deste run sai (C11-4).
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' |
+          while IFS="$(printf '\t')" read -r id nome; do
+            case "$nome" in forwarders-*) gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id" && echo "apagado: $nome" ;; esac
+          done
       - name: Apagar os builds do cache
         run: |
           # Já está na release: a saída deste build e dos anteriores sai do cache (as partes compiladas ficam).

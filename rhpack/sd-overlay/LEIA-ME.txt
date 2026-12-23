@@ -238,18 +238,13 @@ São cinco ícones que abrem direto, com a memória cheia: RH-Emu, RH Launcher,
 GeForce NOW, Xbox Cloud Gaming e Moonlight.
 ATENÇÃO: eles só instalam e abrem num console que já tenha sigpatches, que NÃO vêm
 no pack. Sem sigpatches, use o app fixo (parte 9): faz a mesma coisa.
-1) No GitHub, com a sua conta: github.com/Rholow/rhos > Actions > forwarders >
-   Run workflow > escolha "todos" > Run workflow.
-2) Uns 3 minutos depois, abra a execução com o sinal verde e, no fim da página, em
-   Artifacts, baixe "forwarders-todos". Baixe no mesmo dia: ele some depois de 1 dia.
-   Extraia o zip: saem os cinco .nsp.
-3) Na emuNAND, abra o RH Transfer e mande os cinco com o destino "Jogos para
-   instalar" (parte 11).
-4) No RH Launcher, abra o DBI: Browse SD Card > rhpack > instalar > o arquivo >
-   Install > SD Card. Repita para cada um.
-5) Aperte HOME: os ícones estão na tela inicial.
-Instale só na emuNAND, nunca na NAND original. Os .nsp são feitos com a sua chave:
-não compartilhe.
+Os cinco já vêm no zip, em rhpack/instalar/: RH-Emu.nsp, RH-Launcher.nsp,
+GeForce-NOW.nsp, Xbox-Cloud-Gaming.nsp e Moonlight.nsp. Não precisa baixar nada.
+1) Na emuNAND, abra o RH Launcher e o DBI: Browse SD Card > rhpack > instalar >
+   o arquivo > Install > SD Card. Repita para cada um.
+2) Aperte HOME: os ícones estão na tela inicial.
+Instale só na emuNAND, nunca na NAND original. Se um dia precisar de novo, os .nsp
+também saem no GitHub: Actions > forwarders > Run workflow > "todos".
 
 
 15. FTP (sys-ftpd-light) - vem desligado
