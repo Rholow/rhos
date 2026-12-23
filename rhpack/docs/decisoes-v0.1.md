@@ -2138,3 +2138,15 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   outra coisa. Tudo em `tools/artefatos.py`, testado com uma API falsa (`tools/testes/artefatos_teste.py`).
 - **C9-6 — Forwarders com o repositório público:** o workflow avisa que o artefato fica visível por 1 dia para quem tem
   conta no GitHub. Não bloqueia: publicar ou não é escolha do Rholow.
+- **C9-7 — `rhpack/terceiros.lock`** (era `packages.lock.json`) é a lista única do que vem de fora: 20 arquivos dos 19
+  itens com endereço, SHA-256 e tamanho; `nx-hbloader` e `hactool` por commit; imagens do devkitPro por digest. O build
+  só lê (antes regravava a própria trava). Para com o motivo se um arquivo mudou, sumiu ou não está na lista, e olha
+  todos os itens antes de parar. O cache de downloads só vale se a API confirmar que a origem continua igual. O que
+  entrou em cada build fica em `rhpack/build/montado.json`, fora do git.
+- **C9-8 — Aceitar uma troca ou subir uma versão:** mudar `versao` no `packages.json` (se for o caso) e rodar
+  `python3 -I rhpack/tools/terceiros.py fixar "Item"` na nuvem; ele mostra o antes e o depois.
+- **C9-9 — DBI PT-BR 921**, republicado pelo autor em 21/12/2026 (C8-8). SHA-256 fixados e conferidos de novo em
+  23/12/2026, baixando da página original: `DBI.nro`
+  `c600be16cc4835129ed28d441e2cfc56a5dbdbe208f2117c4254dd07a041a3ae`; `translation_ptbr.bin`
+  `9d6ae5758333575d24321060eda135cb2b1c2370017ad1388cc4929f09809dd2`.
+- **C9-10 — Ícones dos forwarders de streaming** saem do mesmo `.nro` que está no pack, não da última release.

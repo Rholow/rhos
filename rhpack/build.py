@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Build do RH Pack (só biblioteca padrão do Python). Roda no GitHub Actions (.github/workflows/build.yml).
 
-    python3 build.py [--versao v0.1] [--prontos PASTA]
+    python3 build.py [--versao v0.1] [--prontos PASTA] [--cache PASTA]
 
 --versao   versão do pack (padrão: a do packages.json). Vale para os nomes dos zips, o version.json do
            microSD e as versões do RH Updater.
 --prontos  usa os apps já compilados pelos outros jobs do workflow (mesmos caminhos de build/: rhboot/,
            hbmenu.nro, switch/...). Sem ele, compila cada um aqui (precisa do devkitPro).
+--cache    guarda os downloads de terceiros nesta pasta e usa os que já estão lá (tools/terceiros.py).
 
 1. Apaga tudo em rhpack/build (menos o LEIA-ME.txt).
-2. Baixa das releases originais no GitHub só os itens ativos do packages.json, nas versões fixas dele.
-   Se o arquivo já está no packages.lock.json, o SHA-256 tem de ser o mesmo. Grava o lock de novo.
+2. Baixa das releases originais no GitHub só os itens ativos do packages.json, pelo endereço e com o
+   SHA-256 do terceiros.lock. Se um arquivo mudou, sumiu ou não está na lista, para e diz qual (C9-7).
 3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
    os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
@@ -20,32 +21,31 @@
    rhpack/meus-arquivos por cima). Os dois são conferidos contra a lista "nunca no zip" (chaves,
    firmware, BIOS, jogos, .nsp, sigpatches, sys-patch). Se achar algo, apaga o zip e para.
 5. build/release/: os arquivos que o RH Updater lê na release do Rholow/rhos.
-6. build/versoes.md: versão usada e a mais nova de cada item.
+6. build/versoes.md: versão usada e a mais nova de cada item; build/montado.json: SHA-256 de tudo que entrou.
 Depois do build, tools/conferir.py confere o conteúdo dos zips item por item.
 """
 import argparse
 import fnmatch
-import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 RAIZ = Path(__file__).resolve().parent
+sys.path.insert(0, str(RAIZ / "tools"))
+import terceiros  # noqa: E402
+from terceiros import lista, sha256  # noqa: E402
+
 BUILD = RAIZ / "build"
 DOWNLOADS = BUILD / "downloads"
 PACK = BUILD / "pack"
 OVERLAY = RAIZ / "sd-overlay"
 MEUS_ARQUIVOS = RAIZ / "meus-arquivos"
-LOCK = RAIZ / "packages.lock.json"
+MONTADO = BUILD / "montado.json"          # o que entrou neste build, com SHA-256 (fora do git)
 PATCH_KIP = RAIZ / "tools" / "patch_hoc_kip.py"
 BUILD_RHBOOT = RAIZ / "apps" / "rhboot" / "build_rhboot.py"
 RHBOOT_SAIDA = BUILD / "rhboot"
@@ -91,8 +91,6 @@ FONTE_NO_SD = "rhpack/fonte"
 DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
-UA = "rhpack-build"
-
 # Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
 PERMITIDOS = {"atmosphere/hbl.nsp"}  # o hbl do Atmosphère é .nsp mas não é jogo
 # Sysmodules (sys-ftpd, MissionControl...) vêm como exefs.nsp; só nesse caminho o .nsp passa.
@@ -126,121 +124,6 @@ class ErroBuild(Exception):
 
 def log(msg=""):
     print(msg, flush=True)
-
-
-def sha256(caminho: Path) -> str:
-    h = hashlib.sha256()
-    with open(caminho, "rb") as f:
-        for bloco in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloco)
-    return h.hexdigest()
-
-
-def http(url: str, accept: str = None):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    if accept:
-        req.add_header("Accept", accept)
-    token = os.environ.get("GITHUB_TOKEN")
-    if token and url.startswith("https://api.github.com/"):
-        req.add_header("Authorization", f"Bearer {token}")
-    return urllib.request.urlopen(req, timeout=60)
-
-
-class SemRedirecionar(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
-
-
-def lista(valor):
-    return valor if isinstance(valor, list) else [valor]
-
-
-# ---------------------------------------------------------------- releases
-
-def release_pela_api(repo: str, versao: str):
-    url = (f"https://api.github.com/repos/{repo}/releases/latest" if versao == "latest"
-           else f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(versao, safe='')}")
-    try:
-        with http(url, "application/vnd.github+json") as r:
-            dados = json.load(r)
-    except urllib.error.HTTPError as e:
-        corpo = e.read().decode("utf-8", "replace")
-        if e.code == 404 and "/" not in versao and "not enabled for this session" not in corpo:
-            raise ErroBuild(f"{repo}: release '{versao}' não encontrada")
-        return None  # API indisponível (limite, proxy etc.)
-    except (urllib.error.URLError, TimeoutError):
-        return None
-    if "tag_name" not in dados:
-        return None
-    return {
-        "tag": dados["tag_name"],
-        "assets": [{"nome": a["name"], "url": a["browser_download_url"],
-                    "digest": a.get("digest"),
-                    "historico": f"enviado por {(a.get('uploader') or {}).get('login', '?')}, criado em "
-                                 f"{a.get('created_at')}, atualizado em {a.get('updated_at')}"}
-                   for a in dados.get("assets", [])],
-        "fonte": "api",
-        "sobre": f"publicada por {(dados.get('author') or {}).get('login', '?')} em {dados.get('published_at')}",
-        "texto": (dados.get("body") or "").strip(),
-    }
-
-
-def release_sem_api(repo: str, versao: str, item: dict):
-    tag = versao
-    if versao == "latest":
-        abridor = urllib.request.build_opener(SemRedirecionar())
-        req = urllib.request.Request(
-            f"https://github.com/{repo}/releases/latest/download/rhpack-sonda",
-            headers={"User-Agent": UA})
-        try:
-            abridor.open(req, timeout=60)
-            raise ErroBuild(f"{repo}: sem redirecionamento para descobrir a tag")
-        except urllib.error.HTTPError as e:
-            destino = e.headers.get("Location", "")
-            # a tag pode ter "/" (JKSV: "12/02/2025"): tudo entre /download/ e o nome da sonda
-            m = re.search(r"/releases/download/(.+)/rhpack-sonda$", destino)
-            if e.code not in (301, 302) or not m:
-                raise ErroBuild(f"{repo}: não deu para descobrir a última tag ({e.code})")
-            tag = m.group(1)
-            real = re.match(r"https://github.com/([^/]+/[^/]+)/", destino)
-            if real and real.group(1).lower() != repo.lower():
-                log(f"  AVISO: {repo} redireciona para {real.group(1)}")
-    nomes = item.get("nomes_conhecidos", {}).get(tag)
-    if not nomes:
-        raise ErroBuild(
-            f"{repo}: sem acesso à API do GitHub e a tag {tag} não está em "
-            "nomes_conhecidos do packages.json. Rode pelo workflow build (com API) ou adicione os nomes.")
-    return {
-        "tag": tag,
-        "assets": [{"nome": n, "url": f"https://github.com/{repo}/releases/download/{tag}/{n}",
-                    "digest": None} for n in nomes],
-        "fonte": "download direto (sem API)",
-    }
-
-
-def escolher_assets(item: dict, rel: dict):
-    escolhidos = []
-    for padrao in lista(item["arquivo"]):
-        achados = [a for a in rel["assets"] if fnmatch.fnmatch(a["nome"], padrao)]
-        if len(achados) != 1:
-            nomes = ", ".join(a["nome"] for a in rel["assets"]) or "(nenhum)"
-            raise ErroBuild(f"{item['nome']}: o padrão '{padrao}' achou {len(achados)} arquivos "
-                            f"na release {rel['tag']} (há: {nomes})")
-        escolhidos.append(achados[0])
-    return escolhidos
-
-
-def baixar(asset: dict, destino: Path):
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp = destino.with_suffix(destino.suffix + ".parcial")
-    with http(asset["url"]) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f)
-    tmp.rename(destino)
-    soma = sha256(destino)
-    if asset.get("digest", "") and asset["digest"].startswith("sha256:"):
-        if asset["digest"].split(":", 1)[1] != soma:
-            raise ErroBuild(f"{asset['nome']}: SHA-256 não bate com o informado pelo GitHub")
-    return soma
 
 
 # ---------------------------------------------------------------- montagem
@@ -553,7 +436,7 @@ def conferir_updater_ini(cfg):
             erros.append(f"[{nome}] repositório {c['repositorio']} != {item['repositorio']} do packages.json")
         if sorted(lista(item["arquivo"])) != sorted(a.strip() for a in c["arquivo"].split(";")):
             erros.append(f"[{nome}] arquivo={c['arquivo']} != {item['arquivo']} do packages.json")
-        if c.get("versao") == "aprovada" and item.get("versao", "latest") == "latest":
+        if c.get("versao") == "aprovada" and not item.get("versao"):
             erros.append(f"[{nome}] versao=aprovada precisa de versão fixa no packages.json")
     if geral.get("aprovados") != APROVADOS:
         erros.append(f"[geral] aprovados= deve ser {APROVADOS} (o repositório vem do fonte-rh.ini)")
@@ -641,16 +524,6 @@ def gerar_release(itens, lock, pack, pkg1_max):
 
 # ---------------------------------------------------------------- versões
 
-def conferir_lock(antigo: dict, nome: str, tag: str, asset: str, soma: str):
-    """O mesmo arquivo da mesma release tem de ter sempre o mesmo SHA-256."""
-    for e in antigo.get("itens", []):
-        if e["nome"] == nome and e.get("tag") == tag:
-            for a in e["arquivos"]:
-                if a["nome"] == asset and a["sha256"] != soma:
-                    raise ErroBuild(f"{nome}: {asset} da release {tag} mudou (SHA-256 {soma}, "
-                                    f"no packages.lock.json {a['sha256']})")
-
-
 def gravar_versoes_md(cfg: dict, lock: dict):
     """build/versoes.md: versão usada e a release estável mais nova de cada item (só informa)."""
     usadas = {e["nome"]: e.get("tag", "?") for e in lock["itens"]}
@@ -658,10 +531,7 @@ def gravar_versoes_md(cfg: dict, lock: dict):
     for item in cfg["itens"]:
         if item["nome"] not in usadas:
             continue
-        try:
-            rel = release_pela_api(item["repositorio"], "latest")
-        except ErroBuild:
-            rel = None
+        rel = terceiros.release(item["repositorio"], "latest")
         nova, usada = rel["tag"] if rel else "?", usadas[item["nome"]]
         situacao = "?" if not rel else ("em dia" if nova == usada else "há mais nova")
         linhas.append(f"| {item['nome']} | {item['repositorio']} | {usada} | {nova} | {situacao} |")
@@ -750,6 +620,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Build do RH Pack.")
     ap.add_argument("--versao", default="", help="versão do pack (v0.1 ou 0.1); padrão: a do packages.json")
     ap.add_argument("--prontos", type=Path, help="pasta com o RH Boot e os .nro já compilados")
+    ap.add_argument("--cache", type=Path, help="pasta com os downloads de terceiros de outros builds")
     args = ap.parse_args()
     cfg = json.loads((RAIZ / "packages.json").read_text(encoding="utf-8"))
     pack = cfg["pack"]
@@ -766,48 +637,28 @@ def main() -> int:
     componentes = conferir_updater_ini(cfg)
     pkg1_max = conferir_pkg1()
 
-    lock_antigo = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.is_file() else {}
     lock = {"gerado_em": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "pack": pack["versao"], "itens": []}
     erros = []
+    fixos = terceiros.conferir_lista(cfg, terceiros.carregar())
     for item in cfg["itens"]:
-        if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):
+        if item not in terceiros.ativos(cfg):
             log(f"\n-- {item['nome']}: desativado, pulando")
             continue
-        repo, versao = item["repositorio"], item.get("versao", "latest")
-        log(f"\n== {item['nome']} ({repo}, {versao})")
-        rel = release_pela_api(repo, versao) or release_sem_api(repo, versao, item)
-        log(f"  release {rel['tag']} via {rel['fonte']}")
-        entrada = {"nome": item["nome"], "repositorio": repo, "tag": rel["tag"],
-                   "fonte": rel["fonte"], "arquivos": []}
-        baixados, mudou = [], []
+        fixo = fixos[item["nome"]]
+        log(f"\n== {item['nome']} ({fixo['repositorio']}, {fixo['tag']})")
         try:
-            for asset in escolher_assets(item, rel):
-                arq = DOWNLOADS / item["nome"].replace(" ", "_") / asset["nome"]
-                soma = baixar(asset, arq)
-                log(f"  {asset['nome']}  sha256={soma}  {arq.stat().st_size} bytes")
-                try:
-                    conferir_lock(lock_antigo, item["nome"], rel["tag"], asset["nome"], soma)
-                except ErroBuild as e:  # mostra o que dá para saber da troca e confere o resto do item
-                    log(f"  MUDOU: {asset['nome']}: {asset.get('historico', 'sem API')}")
-                    log(f"  release {rel['tag']} {rel.get('sobre', '')}\n{rel.get('texto', '')[:800]}")
-                    mudou.append(str(e))
-                    continue
-                entrada["arquivos"].append({"nome": asset["nome"], "url": asset["url"],
-                                            "sha256": soma, "bytes": arq.stat().st_size})
-                baixados.append(arq)
-        except ErroBuild as e:  # confere os outros componentes antes de parar
-            log(f"  FALHOU: {e}")
+            prontos_3 = terceiros.obter(fixo, DOWNLOADS / item["nome"].replace(" ", "_"), args.cache)
+        except terceiros.ErroTerceiros as e:   # confere os outros antes de parar
+            log(f"  PROBLEMA: {e}")
             erros.append(str(e))
             continue
-        if mudou:
-            erros.extend(mudou)
-            continue
-        for arq in baixados:
-            instalar(item, arq)
-        lock["itens"].append(entrada)
+        for arq, caminho, de_onde in prontos_3:
+            log(f"  {arq['nome']}  sha256={arq['sha256']}  {arq['bytes']} bytes ({de_onde})")
+            instalar(item, caminho)
+        lock["itens"].append(fixo)
     if erros:
-        raise ErroBuild("componentes com problema:\n  - " + "\n  - ".join(erros))
+        raise ErroBuild("arquivos de terceiros com problema:\n  - " + "\n  - ".join(erros))
 
     vazias = pack.get("pastas_vazias", [])
     for pasta in vazias:
@@ -821,8 +672,8 @@ def main() -> int:
     copiar_versao(pack)
     copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
-    LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    log(f"\nSHA-256 gravados em {LOCK.name}")
+    MONTADO.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    log(f"\nSHA-256 de tudo que entrou em build/{MONTADO.name}")
 
     gerar_zip(f"RH-Pack-v{pack['versao']}.zip", PACK, vazias)
     gerar_zip(f"RH-Pack-v{pack['versao']}-microSD.zip", montar_microsd(), [])
@@ -835,6 +686,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except ErroBuild as e:
+    except (ErroBuild, terceiros.ErroTerceiros) as e:
         print(f"\nERRO: {e}", file=sys.stderr)
         sys.exit(1)

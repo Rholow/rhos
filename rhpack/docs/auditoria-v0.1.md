@@ -40,13 +40,13 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 8 | `rhlauncher/source/updater.c:1387` | "Preparar" diz que tudo já está na versão mais nova mesmo quando a consulta falhou. | OK (item 2) |
 | 9 | `rhlauncher/source/updater.c` (`fazer_procurar`) | A mesma release do RH é pedida uma vez por componente; gasta o limite de 60 pedidos por hora do GitHub. | OK (item 2) |
 | 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | OK (item 3) |
-| 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | A |
-| 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | A |
+| 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | OK (item 5) |
+| 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | OK (item 5) |
 | 13 | `.github/workflows/build.yml:15`, `rhemu.yml` | Todo push no RH-Emu dispara o build do pack, e os testes do RH-Emu (~26 min) rodam nos dois workflows. | A |
-| 14 | `build.yml:59,80`, `forwarders.yml:29`, `rhemu.yml:41` | Imagens do devkitPro em `:latest`: o compilador pode mudar sozinho. | A |
-| 15 | `rhpack/build.py` (`conferir_lock`) | Um item fora do `packages.lock.json` é aceito calado, e o build regrava o próprio lock: não é uma trava de verdade. | A |
-| 16 | `rhpack/packages.json` (`nomes_conhecidos`) | O nome do arquivo está em dois lugares (aqui e no lock). | A |
-| 17 | `rhpack/packages.json:21` | A nota diz que o `payload.bin` vira o hekate oficial se o RH Boot não compilar. Hoje o build para. | A |
+| 14 | `build.yml:59,80`, `forwarders.yml:29`, `rhemu.yml:41` | Imagens do devkitPro em `:latest`: o compilador pode mudar sozinho. | OK (item 5) |
+| 15 | `rhpack/build.py` (`conferir_lock`) | Um item fora do `packages.lock.json` é aceito calado, e o build regrava o próprio lock: não é uma trava de verdade. | OK (item 5) |
+| 16 | `rhpack/packages.json` (`nomes_conhecidos`) | O nome do arquivo está em dois lugares (aqui e no lock). | OK (item 5) |
+| 17 | `rhpack/packages.json:21` | A nota diz que o `payload.bin` vira o hekate oficial se o RH Boot não compilar. Hoje o build para. | OK (item 5) |
 | 18 | `docs/como-instalar.md:21`, `docs/instalacao.md:56` | "O RH Boot ainda funciona igual ao hekate" e "LEIA-ME item 10" (é a parte 8): textos velhos. | A |
 | 19 | `LEIA-ME.txt:24,124,211`, `instalacao.md:74`, `testes.md:176` | Falam do repositório como privado. Desde 23/12/2026 a API do GitHub o mostra como **público**. | A |
 | 20 | `rhpack/apps/rhboot` | Sem teste automático: o simulador da tela usado nas etapas 2.x não foi guardado. | A |

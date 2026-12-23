@@ -50,7 +50,7 @@ jobs:
       envio: ${{ steps.envio.outcome }}
     timeout-minutes: 30
     # Imagem oficial do devkitPro (devkitA64 + libnx + nacptool).
-    container: devkitpro/devkita64:latest
+    container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282   # fixada no rhpack/terceiros.lock
     env:
       DEVKITPRO: /opt/devkitpro
     steps:

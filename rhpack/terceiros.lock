@@ -1,12 +1,10 @@
 {
-  "gerado_em": "2026-12-23T03:46:40Z",
-  "pack": "0.1",
+  "leia": "Arquivos de terceiros do RH Pack, fixados por versão e SHA-256. O build só lê; para mudar: rhpack/tools/terceiros.py fixar \"Item\".",
   "itens": [
     {
       "nome": "Hekate",
       "repositorio": "CTCaer/hekate",
       "tag": "v6.5.6",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "hekate_ctcaer_6.5.6_Nyx_1.9.5.zip",
@@ -20,7 +18,6 @@
       "nome": "Atmosphère",
       "repositorio": "Atmosphere-NX/Atmosphere",
       "tag": "1.12.3",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip",
@@ -34,7 +31,6 @@
       "nome": "Horizon OC",
       "repositorio": "Horizon-OC/Horizon-OC",
       "tag": "2.6.2",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "dist.zip",
@@ -48,7 +44,6 @@
       "nome": "Ultrahand Overlay",
       "repositorio": "ppkantorski/Ultrahand-Overlay",
       "tag": "v2.6.5",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "sdout.zip",
@@ -62,7 +57,6 @@
       "nome": "nx-ovlloader",
       "repositorio": "ppkantorski/nx-ovlloader",
       "tag": "v2.0.4",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "nx-ovlloader.zip",
@@ -76,7 +70,6 @@
       "nome": "DBI (PT-BR)",
       "repositorio": "rashevskyv/DBIPatcher",
       "tag": "921",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "DBI.nro",
@@ -96,7 +89,6 @@
       "nome": "DBI (config)",
       "repositorio": "rashevskyv/dbi",
       "tag": "912ru",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "dbi.config",
@@ -110,7 +102,6 @@
       "nome": "MissionControl",
       "repositorio": "ndeadly/MissionControl",
       "tag": "v0.16.2",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "MissionControl-0.16.2-master-ae377e66.zip",
@@ -124,7 +115,6 @@
       "nome": "NXThemes Installer",
       "repositorio": "exelix11/SwitchThemeInjector",
       "tag": "nxt-3.0.2",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "NXThemesInstaller.nro",
@@ -138,7 +128,6 @@
       "nome": "sys-ftpd-light",
       "repositorio": "cathery/sys-ftpd",
       "tag": "1.0.5",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "sys-ftpd-1.0.5.zip",
@@ -152,7 +141,6 @@
       "nome": "Homebrew App Store",
       "repositorio": "fortheusers/hb-appstore",
       "tag": "v2.3.2",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "appstore.nro",
@@ -166,7 +154,6 @@
       "nome": "PortNX",
       "repositorio": "CostelaCNX/PortNX",
       "tag": "v2.2.0",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "PortNX-v2.2.0.zip",
@@ -180,7 +167,6 @@
       "nome": "JKSV",
       "repositorio": "J-D-K/JKSV",
       "tag": "12/02/2025",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "JKSV.nro",
@@ -194,7 +180,6 @@
       "nome": "sys-con",
       "repositorio": "cathery/sys-con",
       "tag": "v0.6.5",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "sys-con-0.6.5.zip",
@@ -208,7 +193,6 @@
       "nome": "SysDVR",
       "repositorio": "exelix11/SysDVR",
       "tag": "v6.3",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "SysDVR.zip",
@@ -222,7 +206,6 @@
       "nome": "Status Monitor",
       "repositorio": "masagrator/Status-Monitor-Overlay",
       "tag": "1.4.1",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "Status-Monitor-Overlay.zip",
@@ -236,7 +219,6 @@
       "nome": "OpenNOW",
       "repositorio": "OpenCloudGaming/OpenNOW-Switch",
       "tag": "v0.0.12",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "SwitchNOW-0.0.12.nro",
@@ -250,7 +232,6 @@
       "nome": "green-nx",
       "repositorio": "rmrf404/green-nx",
       "tag": "v1.0.30",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "green-nx.nro",
@@ -264,7 +245,6 @@
       "nome": "Moonlight-Switch",
       "repositorio": "XITRIX/Moonlight-Switch",
       "tag": "v1.5.0",
-      "fonte": "api",
       "arquivos": [
         {
           "nome": "Moonlight-Switch.nro",
@@ -273,77 +253,32 @@
           "bytes": 17677907
         }
       ]
+    }
+  ],
+  "ferramentas": [
+    {
+      "nome": "nx-hbloader",
+      "repositorio": "switchbrew/nx-hbloader",
+      "commit": "82b95122c5ae8dc059bf23893ba7623c72c86773",
+      "uso": "forwarders.yml (tag v2.4.5)"
     },
     {
-      "nome": "RH Boot",
-      "fonte": "compilado de rhpack/apps/rhboot",
-      "base": "hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780",
-      "arquivos": [
-        {
-          "nome": "payload.bin",
-          "sha256": "ba2454321048ed973e29bec45f0ac9b604b2bbeaea684dd2fc5ad2aecef4932a",
-          "bytes": 111808
-        },
-        {
-          "nome": "nyx.bin",
-          "sha256": "cd3f43706da8c157edb5bcf246fb5f441a068751cd1bab643ebe4733ca670207",
-          "bytes": 543469
-        },
-        {
-          "nome": "libsys_lp0.bso",
-          "sha256": "8b0d547438083b63986687d487454a591e7b558cf3f9147cea015412c8eccaad",
-          "bytes": 33372
-        },
-        {
-          "nome": "libsys_minerva.bso",
-          "sha256": "18e43c399914362afcf3666ef9c2524ba647c2fcd400edaffee9b082eb5467f4",
-          "bytes": 147380
-        }
-      ]
+      "nome": "hactool",
+      "repositorio": "SciresM/hactool",
+      "commit": "1d64a83450e025622f3468c28fc4164dad2c5ef6",
+      "uso": "forwarders.yml (recebe o caminho da chave)"
+    }
+  ],
+  "imagens": [
+    {
+      "nome": "devkitpro/devkita64",
+      "digest": "sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282",
+      "uso": "apps .nro, RH-Emu e forwarders"
     },
     {
-      "nome": "RH Launcher",
-      "fonte": "compilado de rhpack/apps/rhlauncher",
-      "arquivos": [
-        {
-          "nome": "hbmenu.nro",
-          "sha256": "d661be1bef57bb4775207d1b09c6800956d2429e0ae16ad4e0dc2212da0cde6c",
-          "bytes": 10708343
-        }
-      ]
-    },
-    {
-      "nome": "RH Transfer",
-      "fonte": "compilado de rhpack/apps/rhtransfer",
-      "arquivos": [
-        {
-          "nome": "switch/rh-transfer/rh-transfer.nro",
-          "sha256": "9c18ed3e64c51047f8bcba8ccdeb922f20746166b0a724d3853ddbbe0b38e1f5",
-          "bytes": 8484642
-        }
-      ]
-    },
-    {
-      "nome": "RH Setup",
-      "fonte": "compilado de rhpack/apps/rhsetup",
-      "arquivos": [
-        {
-          "nome": "switch/rhsetup/rhsetup.nro",
-          "sha256": "a9f220af61c7df388e89eb69e1b5511ac265bb567b4c2bac37ba9f9e97b19591",
-          "bytes": 8443633
-        }
-      ]
-    },
-    {
-      "nome": "RH-Emu",
-      "fonte": "compilado de rhemu",
-      "arquivos": [
-        {
-          "nome": "switch/rhemu/rhemu.nro",
-          "sha256": "d5562da2a5666fe0ba0b13155ca0a9486bb8e3527231e11ae8e67ce23326869c",
-          "bytes": 8505541
-        }
-      ]
+      "nome": "devkitpro/devkitarm",
+      "digest": "sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5",
+      "uso": "RH Boot"
     }
   ]
 }

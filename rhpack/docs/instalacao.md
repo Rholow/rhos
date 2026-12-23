@@ -178,6 +178,6 @@ escolha: fica só para isso.
 ## Se o RH Launcher não abrir
 
 Copie o `hbmenu.nro` do zip do Atmosphère da mesma versão (página original:
-github.com/Atmosphere-NX/Atmosphere/releases, versão em `packages.lock.json`) para a raiz do
+github.com/Atmosphere-NX/Atmosphere/releases, versão em `rhpack/terceiros.lock`) para a raiz do
 microSD. É o hbmenu oficial; os seus apps continuam em `switch/`. Mande o
 `switch/rh-launcher/log.txt` junto com a descrição do problema.

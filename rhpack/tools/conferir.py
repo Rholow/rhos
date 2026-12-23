@@ -93,7 +93,7 @@ def rhboot(p):
         exigir(p.ler(n) == payload, f"{n} é diferente do payload.bin")
     oficial = p.ler("bootloader/payloads/hekate_oficial.bin")
     exigir(oficial[0x118:0x11C] != b"RHBT" and oficial != payload, "hekate_oficial.bin não é o hekate oficial")
-    lock = json.loads((RHPACK / "packages.lock.json").read_text(encoding="utf-8"))
+    lock = json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8"))
     hek = next(i for i in lock["itens"] if i["nome"] == "Hekate")
     pasta = RHPACK / "build/downloads/Hekate" / hek["arquivos"][0]["nome"]
     if pasta.is_file():
@@ -138,6 +138,19 @@ def rhemu(p):
     return f"commit {commit}; roda {', '.join(com)}; em breve: {', '.join(sem)}; pastas vazias"
 
 
+def terceiros_fixos(_p):
+    fixos = json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8"))
+    montado = json.loads((RHPACK / "build/montado.json").read_text(encoding="utf-8"))
+    tags = {i["nome"]: i for i in montado["itens"] if i.get("tag")}
+    exigir(tags == {i["nome"]: i for i in fixos["itens"] if i["nome"] in tags}, "o pack montado não usou o terceiros.lock")
+    imagens = {f"{i['nome']}@{i['digest']}" for i in fixos["imagens"]}
+    for w in sorted((REPO / ".github/workflows").glob("*.yml")):
+        usadas = set(re.findall(r"container:\s*(\S+)", w.read_text(encoding="utf-8")))
+        exigir(usadas <= imagens, f"{w.name} usa imagem fora do terceiros.lock: {', '.join(sorted(usadas - imagens))}")
+    n = sum(len(i["arquivos"]) for i in fixos["itens"])
+    return f"{n} arquivos por SHA-256, {len(fixos['ferramentas'])} ferramentas por commit e {len(imagens)} imagens por digest"
+
+
 def horizon(p, rede):
     cfg = json.loads((RHPACK / "packages.json").read_text(encoding="utf-8"))
     ams = next(i for i in cfg["itens"] if i["nome"] == "Atmosphère")["versao"]
@@ -146,7 +159,7 @@ def horizon(p, rede):
     if rede:
         pede = ler_ams_ver()
         exigir(pede == ams, f"o Horizon OC {hoc} pede o Atmosphère {pede} e o pack usa {ams}")
-    lock = json.loads((RHPACK / "packages.lock.json").read_text(encoding="utf-8"))
+    lock = json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8"))
     exigir(next(i for i in lock["itens"] if i["nome"] == "Atmosphère")["tag"] == ams, "Atmosphère baixado é outro")
     p.existe("atmosphere/package3", "atmosphere/hbl.nsp")
     d = p.ler("atmosphere/kips/hoc.kip")
@@ -339,6 +352,7 @@ def main():
     item("RH Boot e hekate oficial", rhboot, p)
     item("Apps do RH", apps_rh, p)
     item("RH-Emu", rhemu, p)
+    item("Arquivos de terceiros (terceiros.lock)", terceiros_fixos, p)
     item("Atmosphère e Horizon OC", horizon, p, not a.sem_rede)
     item("Programas do pack", programas, p)
     item("Streaming", streaming, p)

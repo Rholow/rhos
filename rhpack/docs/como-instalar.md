@@ -44,7 +44,7 @@ do RH Boot. Para voltar tudo ao oficial:
 
 1. Abra **github.com/CTCaer/hekate/releases** (a página original) e baixe o zip
    `hekate_ctcaer_<versão>_Nyx_<versão>.zip` da mesma versão do pack. Hoje é a v6.5.6; a versão
-   está em `rhpack/apps/rhboot/UPSTREAM.txt` e em `packages.lock.json`.
+   está em `rhpack/apps/rhboot/UPSTREAM.txt` e a do hekate oficial em `rhpack/terceiros.lock`.
 2. Extraia o zip.
 3. Copie a pasta **`bootloader`** do zip para a raiz do microSD e aceite substituir os
    arquivos. O zip oficial não tem `hekate_ipl.ini`, então a sua configuração continua.

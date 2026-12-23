@@ -4,8 +4,8 @@
 Um forwarder é um ícone no menu do Switch que abre um .nro pelo caminho, como aplicativo (memória
 cheia). Base: switchbrew/nx-hbloader com o DEFAULT_NRO trocado; .nsp com exefs + control, sem romfs
 e sem logo, montado por nsp_pack.py (código do RH Pack: a página original do hacBrewPack não existe
-mais, D-79) e conferido pelo hactool (SciresM/hactool). Terceiros só das páginas originais no GitHub,
-baixados e compilados na hora.
+mais, D-79) e conferido pelo hactool (SciresM/hactool). Terceiros só das páginas originais no GitHub, no
+commit ou com o SHA-256 do rhpack/terceiros.lock, compilados na hora.
 
     python3 rhpack/tools/forwarders_ci.py --apps todos --keyset ARQ --tmp PASTA --saida PASTA
 
@@ -16,7 +16,6 @@ Decisões: rhemu/docs/decisoes.md (D-59, D-60, D-79) e rhpack/docs/decisoes-v0.1
 """
 
 import argparse
-import fnmatch
 import hashlib
 import io
 import json
@@ -26,21 +25,17 @@ import shutil
 import struct
 import subprocess
 import sys
-import urllib.request
-import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nsp_pack  # noqa: E402
+import terceiros  # noqa: E402
 
 RAIZ_PACK = Path(__file__).resolve().parent.parent
 RAIZ_REPO = RAIZ_PACK.parent
 
 AUTOR = "Rholow"
 VERSAO = "1.0.0"
-
-HBLOADER = "https://github.com/switchbrew/nx-hbloader.git"
-HACTOOL = "https://github.com/SciresM/hactool.git"
 
 # nome no menu, nome do .nsp (único, sem espaço; D-79), Title ID, .nro que abre, nome curto do npdm (até 16 bytes), de onde vem o ícone
 APPS = {
@@ -58,17 +53,17 @@ APPS = {
     "geforcenow": {
         "nome": "GeForce NOW", "arquivo": "GeForce-NOW.nsp", "tid": "0552484C47000000", "nro": "sdmc:/switch/opennow/opennow.nro",
         "npdm": "RHGeForceNOW",
-        "icone": ("release", "OpenCloudGaming/OpenNOW-Switch", "SwitchNOW-*.nro"),
+        "icone": ("pack", "OpenNOW"),
     },
     "xboxcloud": {
         "nome": "Xbox Cloud Gaming", "arquivo": "Xbox-Cloud-Gaming.nsp", "tid": "0552484C58000000", "nro": "sdmc:/switch/green-nx/green-nx.nro",
         "npdm": "RHXboxCloud",
-        "icone": ("release", "rmrf404/green-nx", "green-nx.nro"),
+        "icone": ("pack", "green-nx"),
     },
     "moonlight": {
         "nome": "Moonlight", "arquivo": "Moonlight.nsp", "tid": "0552484C4D000000", "nro": "sdmc:/switch/moonlight/moonlight.nro",
         "npdm": "RHMoonlight",
-        "icone": ("release", "XITRIX/Moonlight-Switch", "Moonlight-Switch*.nro"),
+        "icone": ("pack", "Moonlight-Switch"),
     },
 }
 
@@ -95,11 +90,16 @@ def rodar(cmd, cwd=None, env=None, mostrar_erro=True):
     return r.stdout
 
 
-def clonar(url, destino):
-    rodar(["git", "clone", "-q", "--depth", "1", url, destino])
-    rev = rodar(["git", "rev-parse", "--short", "HEAD"], cwd=destino).strip()
-    log(f"{url} commit {rev}")
-    return rev
+def clonar(fixos, nome, destino):
+    """Baixa a ferramenta no commit do terceiros.lock (o git confere o conteúdo pelo próprio commit)."""
+    f = next(x for x in fixos["ferramentas"] if x["nome"] == nome)
+    url = f"https://github.com/{f['repositorio']}.git"
+    rodar(["git", "init", "-q", destino])
+    rodar(["git", "fetch", "-q", "--depth", "1", url, f["commit"]], cwd=destino)
+    rodar(["git", "checkout", "-q", "FETCH_HEAD"], cwd=destino)
+    if rodar(["git", "rev-parse", "HEAD"], cwd=destino).strip() != f["commit"]:
+        raise SystemExit(f"[forwarders] {url}: não veio o commit {f['commit']}")
+    log(f"{url} commit {f['commit'][:12]}")
 
 
 def compilar_ferramenta(src, exe_nome):
@@ -114,16 +114,6 @@ def compilar_ferramenta(src, exe_nome):
 
 # ---------- ícone ----------
 
-def baixar(url, token=None, aceitar=None):
-    req = urllib.request.Request(url, headers={"User-Agent": "rhpack-forwarders"})
-    if token and url.startswith("https://api.github.com/"):
-        req.add_header("Authorization", f"Bearer {token}")
-    if aceitar:
-        req.add_header("Accept", aceitar)
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return r.read()
-
-
 def icone_do_nro(dados):
     """Lê o ícone JPEG da seção ASET de um .nro (logo depois do fim do NRO)."""
     if dados[0x10:0x14] != b"NRO0":
@@ -137,38 +127,20 @@ def icone_do_nro(dados):
     return dados[tam + off: tam + off + size]
 
 
-def obter_icone(app, devkitpro, token):
+def obter_icone(app, devkitpro, fixos, tmp):
     fonte = app["icone"]
     if fonte[0] == "repo":
         return (RAIZ_REPO / fonte[1]).read_bytes(), fonte[1]
     if fonte[0] == "libnx":
         p = Path(devkitpro) / "libnx" / fonte[1]
         return p.read_bytes(), f"libnx/{fonte[1]}"
-    _, repo, padrao = fonte
-    # Última release estável primeiro; se ela não tiver o .nro, as estáveis anteriores. Aceita o .nro
-    # solto ou dentro de um .zip; nunca o do Switch 2.
-    rels = json.loads(baixar(f"https://api.github.com/repos/{repo}/releases?per_page=10", token))
-    vistos = []
-    for rel in [r for r in rels if not r.get("prerelease") and not r.get("draft")]:
-        assets = [x for x in rel.get("assets", []) if "switch2" not in x["name"].lower()]
-        vistos.append(f"{rel.get('tag_name')}: " + ", ".join(x["name"] for x in rel.get("assets", [])))
-        ordem = [x for x in assets if fnmatch.fnmatch(x["name"], padrao)] + \
-                [x for x in assets if x["name"].lower().endswith(".nro")] + \
-                [x for x in assets if x["name"].lower().endswith(".zip")]
-        for x in ordem:
-            dados = baixar(x["url"], token, aceitar="application/octet-stream")
-            if x["name"].lower().endswith(".zip"):
-                with zipfile.ZipFile(io.BytesIO(dados)) as z:
-                    nros = [n for n in z.namelist() if n.lower().endswith(".nro") and "switch2" not in n.lower()]
-                    if not nros:
-                        continue
-                    dados = z.read(nros[0])
-                    origem = f"{repo} {rel.get('tag_name')} {x['name']}:{nros[0]}"
-            else:
-                origem = f"{repo} {rel.get('tag_name')} {x['name']}"
-            return icone_do_nro(dados), origem
-    raise SystemExit(f"[forwarders] {repo}: nenhum .nro ({padrao}) nas releases estáveis recentes. "
-                     f"Arquivos vistos: {' | '.join(vistos[:3])}")
+    # O mesmo .nro que está no pack (versão e SHA-256 do terceiros.lock).
+    fixo = next(x for x in fixos["itens"] if x["nome"] == fonte[1])
+    try:
+        arq, caminho, _ = terceiros.obter(fixo, tmp)[0]
+    except terceiros.ErroTerceiros as e:
+        raise SystemExit(f"[forwarders] {e}")
+    return icone_do_nro(caminho.read_bytes()), f"{fixo['repositorio']} {fixo['tag']} {arq['nome']}"
 
 
 def jpeg_256(dados, destino):
@@ -276,7 +248,7 @@ def conferir_nsp(hactool, keyset, nsp, app, tmp):
         f"main.npdm {tid_npdm}; exefs/main presente; CNMT lista Program e Control com os hashes certos")
 
 
-def gerar(chave_app, app, ferr, keyset, tmp, saida, env, token):
+def gerar(chave_app, app, ferr, keyset, tmp, saida, env, fixos):
     log(f"== {app['nome']} [{app['tid']}] -> {app['nro']}")
     t = tmp / chave_app
     t.mkdir(parents=True)
@@ -290,7 +262,7 @@ def gerar(chave_app, app, ferr, keyset, tmp, saida, env, token):
         raise SystemExit("[forwarders] Title ID errado no hbl.npdm")
     rodar([Path(env["DEVKITPRO"]) / "tools" / "bin" / "nacptool", "--create", app["nome"], AUTOR, VERSAO,
            control / "control.nacp", f"--titleid={app['tid']}"])
-    dados, origem = obter_icone(app, env["DEVKITPRO"], token)
+    dados, origem = obter_icone(app, env["DEVKITPRO"], fixos, t / "icone")
     jpeg_256(dados, control / "icon_AmericanEnglish.dat")
     log(f"  ícone: {origem}")
     nsp = t / "forwarder.nsp"
@@ -334,7 +306,7 @@ def main():
         ap.error("o arquivo de --keyset não existe")
     env = dict(os.environ)
     env.setdefault("DEVKITPRO", "/opt/devkitpro")
-    token = os.environ.get("GITHUB_TOKEN")
+    fixos = terceiros.carregar()
 
     nomes = [APPS[x]["arquivo"] for x in APPS]
     if len(set(nomes)) != len(nomes):
@@ -348,15 +320,15 @@ def main():
     try:
         src = a.tmp / "src"
         src.mkdir(parents=True)
-        clonar(HBLOADER, src / "nx-hbloader")
-        clonar(HACTOOL, src / "hactool")
+        clonar(fixos, "nx-hbloader", src / "nx-hbloader")
+        clonar(fixos, "hactool", src / "hactool")
         ferr = {
             "hbloader_src": src / "nx-hbloader",
             "hactool": compilar_ferramenta(src / "hactool", "hactool"),
         }
         log("ferramentas prontas: nx-hbloader (fonte) e hactool compilado")
         for x in escolha:
-            gerar(x, APPS[x], ferr, a.keyset, a.tmp / "apps", a.saida, env, token)
+            gerar(x, APPS[x], ferr, a.keyset, a.tmp / "apps", a.saida, env, fixos)
         feitos = sorted(p.name for p in a.saida.glob("*.nsp"))
         if feitos != sorted(APPS[x]["arquivo"] for x in escolha):
             raise SystemExit(f"[forwarders] saída diferente do esperado: {feitos}")

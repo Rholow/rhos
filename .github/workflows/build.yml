@@ -56,7 +56,7 @@ jobs:
     name: RH Boot
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: devkitpro/devkitarm:latest   # imagem oficial do devkitPro (devkitARM)
+    container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5   # fixada no rhpack/terceiros.lock
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
@@ -77,7 +77,7 @@ jobs:
     name: Apps .nro (RH Launcher, RH Transfer, RH Setup, RH-Emu)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    container: devkitpro/devkita64:latest   # imagem oficial do devkitPro (devkitA64 + libnx + portlibs)
+    container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282   # fixada no rhpack/terceiros.lock
     env:
       DEVKITPRO: /opt/devkitpro
       PORTLIBS_PEDIDAS: switch-mesa switch-libdrm_nouveau switch-sdl2 switch-sdl2_ttf switch-sdl2_image switch-freetype switch-harfbuzz switch-curl switch-jansson switch-zlib
@@ -228,7 +228,7 @@ jobs:
           mkdir -p saida
           cp "rhpack/build/RH-Pack-$VERSAO.zip" "rhpack/build/RH-Pack-$VERSAO-microSD.zip" rhpack/build/release/* saida/
           ls -l saida
-          echo "===== packages.lock.json ====="; cat rhpack/packages.lock.json
+          echo "===== montado.json ====="; cat rhpack/build/montado.json
           echo "===== versoes.md ====="; cat rhpack/build/versoes.md
       - uses: actions/cache/save@v4
         with:

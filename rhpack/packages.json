@@ -18,8 +18,7 @@
       "destino": "/",
       "ativo": "sim",
       "renomear": { "hekate_ctcaer_*.bin": "bootloader/payloads/hekate_oficial.bin" },
-      "nota": "O payload oficial fica como reserva em bootloader/payloads/hekate_oficial.bin. O build.py compila o RH Boot (apps/rhboot) e grava payload.bin, bootloader/update.bin, bootloader/sys/nyx.bin e os .bso por cima; res.pak, thk.bin, emummc.kipm, l4t/ e res/ vêm deste zip. Se o RH Boot não compilar, payload.bin = hekate oficial (com aviso).",
-      "nomes_conhecidos": { "v6.5.6": ["hekate_ctcaer_6.5.6_Nyx_1.9.5.zip"] }
+      "nota": "O payload oficial fica como reserva em bootloader/payloads/hekate_oficial.bin. O build.py compila o RH Boot (apps/rhboot) e grava payload.bin, bootloader/update.bin, bootloader/sys/nyx.bin e os .bso por cima; res.pak, thk.bin, emummc.kipm, l4t/ e res/ vêm deste zip. Se o RH Boot não compilar, o build para."
     },
     {
       "nome": "Atmosphère",
@@ -30,8 +29,7 @@
       "versao": "1.12.3",
       "destino": "/",
       "ativo": "sim",
-      "nota": "Versão pedida pelo Horizon OC 2.6.2: ams_ver.txt do commit 2381f85 (branch 2.6.0) que gerou a release. A tag 2.6.2 aponta para a main, cujo ams_ver.txt (1.11.2) está desatualizado.",
-      "nomes_conhecidos": { "1.12.3": ["atmosphere-1.12.3-master-5a18bc2f0+hbl-2.4.5+hbmenu-3.6.1.zip"] }
+      "nota": "Versão pedida pelo Horizon OC 2.6.2: ams_ver.txt do commit 2381f85 (branch 2.6.0) que gerou a release. A tag 2.6.2 aponta para a main, cujo ams_ver.txt (1.11.2) está desatualizado."
     },
     {
       "nome": "Horizon OC",
@@ -51,8 +49,7 @@
         "config/horizon-oc/profiles/*",
         "switch/.overlays/Status-Monitor-Overlay.ovl"
       ],
-      "nota": "Versão fixa: o tools/patch_hoc_kip.py confere os padrões desta versão (custRev 7, kipVersion 262). Os templates excluídos são do layout da 3.0 e o sysmodule 2.6.2 não lê esses arquivos (ele usa só config/horizon-oc/config.ini). O Status-Monitor-Overlay.ovl do dist.zip (fork do ppkantorski) fica fora: o pack usa o original (item Status Monitor).",
-      "nomes_conhecidos": { "2.6.2": ["dist.zip"] }
+      "nota": "Versão fixa: o tools/patch_hoc_kip.py confere os padrões desta versão (custRev 7, kipVersion 262). Os templates excluídos são do layout da 3.0 e o sysmodule 2.6.2 não lê esses arquivos (ele usa só config/horizon-oc/config.ini). O Status-Monitor-Overlay.ovl do dist.zip (fork do ppkantorski) fica fora: o pack usa o original (item Status Monitor)."
     },
     {
       "nome": "Ultrahand Overlay",
@@ -62,8 +59,7 @@
       "arquivo": "sdout.zip",
       "versao": "v2.6.5",
       "destino": "/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "v2.6.5": ["sdout.zip"] }
+      "ativo": "sim"
     },
     {
       "nome": "nx-ovlloader",
@@ -74,8 +70,7 @@
       "versao": "v2.0.4",
       "destino": "/",
       "ativo": "sim",
-      "nota": "O nx-ovlloader que o Ultrahand pede (README do Ultrahand).",
-      "nomes_conhecidos": { "v2.0.4": ["nx-ovlloader.zip"] }
+      "nota": "O nx-ovlloader que o Ultrahand pede (README do Ultrahand)."
     },
     {
       "nome": "DBI (PT-BR)",
@@ -86,8 +81,7 @@
       "destino": "/switch/DBI/",
       "ativo": "sim",
       "renomear": { "translation_ptbr.bin": "translation.bin" },
-      "nota": "DBI traduzido pelo DBIPatcher (mesmo autor do rashevskyv/dbi). O DBI.nro e a tradução têm de ser da mesma release.",
-      "nomes_conhecidos": { "921": ["DBI.nro", "translation_ptbr.bin"] }
+      "nota": "DBI traduzido pelo DBIPatcher (mesmo autor do rashevskyv/dbi). O DBI.nro e a tradução têm de ser da mesma release."
     },
     {
       "nome": "DBI (config)",
@@ -96,8 +90,7 @@
       "arquivo": "dbi.config",
       "versao": "912ru",
       "destino": "/switch/DBI/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "912ru": ["dbi.config"] }
+      "ativo": "sim"
     },
     {
       "nome": "MissionControl",
@@ -107,8 +100,7 @@
       "arquivo": "MissionControl-*.zip",
       "versao": "v0.16.2",
       "destino": "/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "v0.16.2": ["MissionControl-0.16.2-master-ae377e66.zip"] }
+      "ativo": "sim"
     },
     {
       "nome": "NXThemes Installer",
@@ -118,8 +110,7 @@
       "arquivo": "NXThemesInstaller.nro",
       "versao": "nxt-3.0.2",
       "destino": "/switch/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "nxt-3.0.2": ["NXThemesInstaller.nro"] }
+      "ativo": "sim"
     },
     {
       "nome": "sys-ftpd-light",
@@ -131,8 +122,7 @@
       "destino": "/",
       "ativo": "sim",
       "excluir": ["atmosphere/contents/420000000000000E/flags/boot2.flag"],
-      "nota": "Repositório renomeado de cathery/sys-ftpd-light para cathery/sys-ftpd (mesmo dono). Vai no pack desligado: sem boot2.flag e com usuário e senha vazios.",
-      "nomes_conhecidos": { "1.0.5": ["sys-ftpd-1.0.5.zip"] }
+      "nota": "Repositório renomeado de cathery/sys-ftpd-light para cathery/sys-ftpd (mesmo dono). Vai no pack desligado: sem boot2.flag e com usuário e senha vazios."
     },
     {
       "nome": "Homebrew App Store",
@@ -142,8 +132,7 @@
       "arquivo": "appstore.nro",
       "versao": "v2.3.2",
       "destino": "/switch/appstore/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "v2.3.2": ["appstore.nro"] }
+      "ativo": "sim"
     },
     {
       "nome": "PortNX",
@@ -154,8 +143,7 @@
       "versao": "v2.2.0",
       "destino": "/",
       "ativo": "sim",
-      "nota": "Como vem na release (switch/PortNX/PortNX.nro), sem config.json nem catálogo. A prod.keys é do usuário e nunca entra no pack: ver o LEIA-ME.",
-      "nomes_conhecidos": { "v2.2.0": ["PortNX-v2.2.0.zip"] }
+      "nota": "Como vem na release (switch/PortNX/PortNX.nro), sem config.json nem catálogo. A prod.keys é do usuário e nunca entra no pack: ver o LEIA-ME."
     },
     {
       "nome": "JKSV",
@@ -166,8 +154,7 @@
       "versao": "12/02/2025",
       "destino": "/switch/JKSV/",
       "ativo": "sim",
-      "nota": "As tags do JKSV são datas MM/DD/AAAA (ex.: 12/02/2025): fora do updater.ini, porque o RH Updater compara versões pelos números.",
-      "nomes_conhecidos": { "12/02/2025": ["JKSV.nro"] }
+      "nota": "As tags do JKSV são datas MM/DD/AAAA (ex.: 12/02/2025): fora do updater.ini, porque o RH Updater compara versões pelos números."
     },
     {
       "nome": "sys-con",
@@ -177,8 +164,7 @@
       "arquivo": "sys-con-*.zip",
       "versao": "v0.6.5",
       "destino": "/",
-      "ativo": "sim",
-      "nomes_conhecidos": { "v0.6.5": ["sys-con-0.6.5.zip"] }
+      "ativo": "sim"
     },
     {
       "nome": "SysDVR",
@@ -189,8 +175,7 @@
       "versao": "v6.3",
       "destino": "/",
       "ativo": "sim",
-      "nota": "Parte do console (sysmodule + SysDVR-conf.nro). O cliente do PC fica na página do SysDVR.",
-      "nomes_conhecidos": { "v6.3": ["SysDVR.zip"] }
+      "nota": "Parte do console (sysmodule + SysDVR-conf.nro). O cliente do PC fica na página do SysDVR."
     },
     {
       "nome": "Status Monitor",
@@ -201,8 +186,7 @@
       "versao": "1.4.1",
       "destino": "/",
       "ativo": "sim",
-      "nota": "Página original (masagrator). Overlay Tesla: o Ultrahand roda overlays Tesla como estão (README do Ultrahand). Substitui o fork do ppkantorski que vinha no dist.zip do Horizon OC.",
-      "nomes_conhecidos": { "1.4.1": ["Status-Monitor-Overlay.zip"] }
+      "nota": "Página original (masagrator). Overlay Tesla: o Ultrahand roda overlays Tesla como estão (README do Ultrahand). Substitui o fork do ppkantorski que vinha no dist.zip do Horizon OC."
     },
     {
       "nome": "OpenNOW",
@@ -214,8 +198,7 @@
       "destino": "/switch/opennow/",
       "ativo": "sim",
       "renomear": { "SwitchNOW-*.nro": "opennow.nro" },
-      "nota": "Cliente de GeForce NOW. O prompt citava OpenCloudGaming/OpenNOW, que é o cliente do PC; o do Switch é o OpenNOW-Switch, do mesmo dono (link no README do OpenNOW). O app guarda conta e ajustes em switch/SwitchNOW/ (nome herdado, README do OpenNOW-Switch). Nome do arquivo da release pelo workflow switch-release.yml (dist/SwitchNOW-<versão>.nro).",
-      "nomes_conhecidos": { "v0.0.12": ["SwitchNOW-0.0.12.nro"] }
+      "nota": "Cliente de GeForce NOW. O prompt citava OpenCloudGaming/OpenNOW, que é o cliente do PC; o do Switch é o OpenNOW-Switch, do mesmo dono (link no README do OpenNOW). O app guarda conta e ajustes em switch/SwitchNOW/ (nome herdado, README do OpenNOW-Switch). Nome do arquivo da release pelo workflow switch-release.yml (dist/SwitchNOW-<versão>.nro)."
     },
     {
       "nome": "green-nx",
@@ -226,8 +209,7 @@
       "versao": "v1.0.30",
       "destino": "/switch/green-nx/",
       "ativo": "sim",
-      "nota": "Cliente de Xbox Cloud Gaming. Guarda conta e lista de jogos em switch/green-nx/ (README). Nome do arquivo da release pelo README (green-nx.nro). As tags vX.Y.Zpre* são pre-release: o build e o RH Updater só pegam a última estável.",
-      "nomes_conhecidos": { "v1.0.30": ["green-nx.nro"] }
+      "nota": "Cliente de Xbox Cloud Gaming. Guarda conta e lista de jogos em switch/green-nx/ (README). Nome do arquivo da release pelo README (green-nx.nro). As tags vX.Y.Zpre* são pre-release: o build e o RH Updater só pegam a última estável."
     },
     {
       "nome": "Moonlight-Switch",
@@ -239,8 +221,7 @@
       "destino": "/switch/moonlight/",
       "ativo": "sim",
       "renomear": { "Moonlight-Switch*.nro": "moonlight.nro" },
-      "nota": "Streaming do PC (no PC: Sunshine, LizardByte/Sunshine, instalado pelo usuário). Só o .nro do Switch 1 (o Moonlight-Switch2-*.zip é do Switch 2). Fica em switch/moonlight/moonlight.nro como o prompt pede; o app grava ajustes e log em switch/Moonlight-Switch/. Nome do arquivo na release v1.5.0, visto pelo workflow forwarders em 18/12/2026: Moonlight-Switch.nro (o padrão Moonlight-Switch*.nro também pega o Moonlight-Switch1-<tag>.nro do scripts/ci/collect_release.py, se as próximas releases usarem esse nome).",
-      "nomes_conhecidos": { "v1.5.0": ["Moonlight-Switch.nro"] }
+      "nota": "Streaming do PC (no PC: Sunshine, LizardByte/Sunshine, instalado pelo usuário). Só o .nro do Switch 1 (o Moonlight-Switch2-*.zip é do Switch 2). Fica em switch/moonlight/moonlight.nro como o prompt pede; o app grava ajustes e log em switch/Moonlight-Switch/. Nome do arquivo na release v1.5.0, visto pelo workflow forwarders em 18/12/2026: Moonlight-Switch.nro (o padrão Moonlight-Switch*.nro também pega o Moonlight-Switch1-<tag>.nro do scripts/ci/collect_release.py, se as próximas releases usarem esse nome)."
     }
   ]
 }

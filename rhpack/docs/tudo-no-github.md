@@ -20,7 +20,7 @@ raiz do microSD.
 |---|---|---|
 | `rhpack/docs/instalacao.md`, "Publicar uma versão" | rodar `python3 rhpack/build.py` no PC e criar a release à mão, anexando 5 arquivos | workflow **build**, que cria a tag, a release e anexa tudo |
 | `rhpack/docs/instalacao.md`, "À mão, pelo PC" | editar o `override_config.ini` no PC | o RH Setup faz; à mão, só edita um arquivo de texto no microSD (celular com leitor serve) |
-| `rhpack/docs/PLANO.md`, próximo passo 2 | rodar o `build.py` à mão para gravar os SHA-256 | o workflow baixa das releases e confere os SHA-256 do `packages.lock.json` |
+| `rhpack/docs/PLANO.md`, próximo passo 2 | rodar o `build.py` à mão para gravar os SHA-256 | o workflow baixa das releases e confere os SHA-256 do `terceiros.lock` |
 | `rhpack/docs/testes.md`, partes 9, 10 e 12 | compilar com `compilar.sh`, rodar `updater-pc.sh`, `logica-pc.sh` e `tela-pc.sh` no PC | os apps são compilados e os testes de lógica rodam no workflow **build** |
 | `rhpack/docs/testes.md`, demais partes | "no PC" para olhar ou editar arquivo do microSD | "no leitor": só abrir ou copiar arquivo, nada é instalado nem rodado |
 | `rhpack/docs/testes.md`, parte 11 | `RH Launcher [0552484C41000000].nsp` | `RH-Launcher.nsp`, do artefato do workflow **forwarders** |
