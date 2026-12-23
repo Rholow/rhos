@@ -3,6 +3,25 @@
 Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt Unificação v0.2 (23/12/2026): juntar tudo e publicar a v0.2 — em andamento
+Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
+- [x] 1. Estado verde no `b83dae2`: RH-Emu (PC, ARM64, Windows) e build com a pré-release (D2-7)
+- [x] 2. Consoles: 11 prontos (com o PS2) e 5 "(em breve)" (Saturn, Dreamcast, N64, DS, 3DS); LEIA-ME diz que o PS2 não
+  precisa de BIOS (D2-8)
+- [x] 3. Versão 0.2 (pack, `version.json`, RH-Emu 0.2.0, fonte do RH Boot com `RH-BOOT-MUDANCAS-v0.2.txt`) (D2-9).
+  RH-Emu do `17eb174` verde ([run 51446910558](https://github.com/Rholow/rhos/actions/runs/51446910558))
+- [x] 4. `teste-final.md` da v0.2, com "(novo na v0.2)" e a tabela de FPS (D2-10)
+- [ ] 5. Publicar a v0.2. **Parou aqui:** a sessão não teve permissão para disparar o `build.yml` com `versao=v0.2`.
+  Já conferido: a pré-release `rhpack-teste` no `9d64ae9` ([run 51452998519](https://github.com/Rholow/rhos/actions/runs/51452998519),
+  conferência **19/19**) tem `RH-Pack-v0.2.zip` e `RH-Pack-v0.2-microSD.zip` (95.760.878 bytes cada, 283 entradas), os 5
+  forwarders, os 5 temas, o `payload.bin` e o `nyx.bin` com o Desligar, `jogos/ps2/`, `versoes.ini` com `v0.2` e o
+  `rhemu.nro` 0.2.0 igual ao da release (SHA-256 `822b4afd…`)
+- [ ] 6. Limpeza: apagar a release v0.1 e a tag, artefatos e cache antigos (a `rhpack-teste` o próprio Publicar apaga)
+- [ ] 7. Resumo
+
+**Próximo passo:** Actions > build > Run workflow com `versao=v0.2` (ou a tag `v0.2` no main); conferir a release; depois
+o item 6 pelo Actions, como no C10-4.
+
 ## Prompt C (23/12/2026): temas e Desligar no RH Boot, para a v0.2
 Decisões em `decisoes-v0.2.md` (D2-1 a D2-5). Nada publicado: a v0.1 fica como está; a v0.2 sai no Prompt Unificação v0.2.
 - [x] 1. Os 5 temas "TOTK Pattern by Nui" do Themezer (11B10 Home, 11B0F All Apps, 11B11 Lockscreen, 11B12 Player
