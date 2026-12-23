@@ -2249,3 +2249,15 @@ continua no C11-4.
   zips continua pela lista "nunca no zip" do `build.py`, agora com os forwarders liberados só pelo nome e pelo lugar.
 - **C11-9 — Raiz do `CLAUDE.md`:** a regra "Nenhum .nsp no zip nem na release" ganhou a exceção dos cinco forwarders em
   `rhpack/instalar/` dentro dos zips (C11-4). `.nsp` solto na release continua proibido.
+- **C11-10 — RH Updater e RH Setup com o repositório público e depois privado: nada a corrigir.** Conferido em
+  23/12/2026: sem login, `api.github.com/repos/Rholow/rhos/releases/latest` responde 200 com a v0.1 e os sete arquivos
+  que o RH Updater lê (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`,
+  `rh-aprovados.ini`); os zips com os forwarders não mudam esses nomes. Com o repositório privado a mesma consulta dá
+  404, e o código já trata (C9-1, C9-2): as cinco partes do RH mostram "Atualize pelo zip da release", o Atmosphère e o
+  Horizon OC ficam na combinação instalada, e os outros programas seguem pelas páginas originais, que são públicas. O
+  `updater-pc.sh` testa os dois casos (parte 10, "repositório privado"): 115 certos, 0 falhas. O RH Setup não usa a
+  rede (só lê e grava arquivos do microSD), então não depende do repositório: `logica-pc.sh` sem falha. O `payload.bin`
+  continua sendo o RH Boot.
+- **C11-11 — "A release tem só os dois zips"** = os únicos zips do pack são `RH-Pack-v0.1.zip` e
+  `RH-Pack-v0.1-microSD.zip`, os dois com os forwarders, e nenhum `.nsp` solto. Os sete arquivos do RH Updater (C11-10)
+  ficam: sem eles o console não acha as partes do RH (C9-1).
