@@ -26,11 +26,28 @@ enum Reg : uint16_t {
     B_FIQ = 28,       // r8–r14 do FIQ: 28..34
     B_SVC = 35, B_ABT = 37, B_IRQ = 39, B_UND = 41,  // r13, r14
     SPSR_FIQ = 43, SPSR_SVC = 44, SPSR_ABT = 45, SPSR_IRQ = 46, SPSR_UND = 47,
-    kRegsVisiveis = 48,
+    // S4b: a BIOS do GBA só se deixa ler por ela mesma. EM_BIOS = 1 enquanto o código dela roda; fora dela, a leitura
+    // da área devolve BIOS_ABERTA, a última palavra que ela buscou (o console cuida disso nas leituras de 0–3FFF).
+    EM_BIOS = 48, BIOS_ABERTA = 49,
+    kRegsVisiveis = 50,
 };
 
 constexpr uint32_t M_USR = 0x10, M_FIQ = 0x11, M_IRQ = 0x12, M_SVC = 0x13, M_ABT = 0x17, M_UND = 0x1B, M_SYS = 0x1F;
 constexpr uint32_t T_BIT = 0x20, F_BIT = 0x40, I_BIT = 0x80;
+
+// S4b: linhas de Contexto::espera (tudo zero = sem esperas). São os ciclos além de 1 por acesso, pela região. As de
+// "ROM" valem para o código que roda no cartucho e já somam a busca seguinte, que perde a sequência (ou, com o
+// prefetch ligado, sai de graça).
+enum Espera : uint16_t {
+    EspDado16 = 0, EspDado32, EspSeq32,  // LDRB/LDRH/STR… ; LDR/STR e o 1º do LDM/STM; os outros do LDM/STM
+    EspRom16, EspRom32,
+    EspBusca16, EspBusca32,              // cada instrução Thumb e ARM
+    EspSalto16, EspSalto32,              // desvio tomado, pela região do destino
+};
+// Regiões em que buscar código não tem espera nenhuma (BIOS e IWRAM).
+inline bool regiao_rapida(uint32_t end) { return ((end >> 24) & 15) == 0 || ((end >> 24) & 15) == 3; }
+inline bool regiao_rom(uint32_t end) { return ((end >> 24) & 15) >= 8; }
+constexpr uint32_t kFimBios = 0x4000;
 
 enum AjudaArm : uint16_t {
     AjExcecao = 0,  // (tipo, endereço de volta) -> vetor

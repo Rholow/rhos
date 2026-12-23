@@ -510,6 +510,23 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
     return true;
 }
 
+std::string sistema_do_disco(const std::string& caminho) {
+    Disco d;
+    std::string erro;
+    uint8_t s0[2048] = {};
+    if (!d.abrir(caminho, erro)) return {};
+    d.ler_setor(d.base_lba(), s0);
+    if (!std::memcmp(s0, "SEGA SEGASATURN ", 16)) return "saturn";
+    if (!std::memcmp(s0, "SEGA SEGAKATANA ", 16)) return "dc";
+    if (!d.iso(erro)) return {};
+    Disco::Arquivo a;
+    if (d.achar("PSP_GAME/PARAM.SFO", a)) return "psp";
+    std::vector<uint8_t> cnf;
+    if (d.achar("SYSTEM.CNF", a) && d.ler_arquivo(a, cnf, 2048))
+        return maiusculas(std::string(cnf.begin(), cnf.end())).find("BOOT2") != std::string::npos ? "ps2" : "ps1";
+    return d.achar("PSX.EXE", a) ? "ps1" : "";
+}
+
 bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
     const std::string s = sistema_pela_extensao(caminho);
     if (s.empty()) {

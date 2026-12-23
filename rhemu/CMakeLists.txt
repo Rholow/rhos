@@ -124,6 +124,18 @@ add_library(rhemu-core STATIC
   src/core/sega/vdp_md.cpp
   src/core/sega/vdp_ms.cpp
   src/core/nucleo_sms.cpp
+  src/core/gba/ppu.cpp
+  src/core/gba/apu.cpp
+  src/core/nucleo_gba.cpp
+  src/core/ps1/disco.cpp
+  src/core/ps1/cdrom.cpp
+  src/core/ps1/desenho.cpp
+  src/core/ps1/gpu.cpp
+  src/core/ps1/tempos.cpp
+  src/core/ps1/mdec.cpp
+  src/core/ps1/spu.cpp
+  src/core/ps1/sio.cpp
+  src/core/nucleo_ps1.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/interpretador.cpp
@@ -225,8 +237,10 @@ if(RHEMU_ALVO STREQUAL "pc")
 
   add_executable(teste_nes tests/teste_nes.cpp)
   target_link_libraries(teste_nes rhemu-core)
-  add_test(NAME nes COMMAND teste_nes ${CMAKE_SOURCE_DIR}/tests/externos)
-  set_tests_properties(nes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+  foreach(p cpus comparar quadros)
+    add_test(NAME nes-${p} COMMAND teste_nes ${CMAKE_SOURCE_DIR}/tests/externos ${p})
+    set_tests_properties(nes-${p} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+  endforeach()
 
   # S3: cache em disco e thread de tradução; a mesma ROM livre duas vezes (a 2ª com menos quadros > 33 ms).
   add_executable(teste_cache tests/teste_cache.cpp)
@@ -323,7 +337,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   else()
     set(RHEMU_S4B_ARGS)
   endif()
-  foreach(t gb md)
+  foreach(t gb md gba ps1)
     add_executable(teste_${t} tests/teste_${t}.cpp)
     target_link_libraries(teste_${t} rhemu-core)
     add_test(NAME ${t} COMMAND teste_${t} ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-${t}

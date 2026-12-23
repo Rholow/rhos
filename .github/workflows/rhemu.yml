@@ -1,5 +1,6 @@
 # RH-Emu: compila e testa na nuvem (o dono não roda nada no PC). Só testa: não gera artefato nem release,
-# e nunca baixa jogo, BIOS, firmware ou chave (só as ROMs de teste livres de tests/baixar-externos.sh).
+# e nunca baixa jogo, BIOS de fábrica, firmware ou chave (só os programas de teste livres de tests/baixar-externos.sh,
+# entre eles a OpenBIOS, BIOS livre do PS1; D-84).
 name: RH-Emu
 
 on:

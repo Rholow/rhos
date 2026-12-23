@@ -45,6 +45,12 @@ std::string texto_u8(const fs::path& p) {
   return std::string(u.begin(), u.end());
 }
 
+std::string extensao_minuscula(const std::string& c) {
+  std::string e = texto_u8(caminho_u8(c).extension());
+  for (auto& x : e) x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
+  return e;
+}
+
 struct ItemJogo {
   std::string nome;     // sem extensão
   std::string caminho;
@@ -60,12 +66,19 @@ std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
   for (const std::string& sub : subs) {
     std::error_code ec;
     fs::path pasta = caminho_u8(juntar(raiz, sub));
+    std::vector<std::string> aqui;
+    bool tem_indice = false;  // com .cue ou .gdi na pasta, as faixas (.bin, .img) não aparecem sozinhas
     for (fs::directory_iterator it(pasta, ec), fim; !ec && it != fim; it.increment(ec)) {
       if (!it->is_regular_file(ec)) continue;
-      std::string c = texto_u8(it->path());
-      std::string sis = sistema_do_arquivo(c);
-      if (sis.empty()) continue;
-      r.push_back({nome_sem_extensao(c), c, sis});
+      aqui.push_back(texto_u8(it->path()));
+      const std::string e = extensao_minuscula(aqui.back());
+      tem_indice |= e == ".cue" || e == ".gdi";
+    }
+    for (const std::string& c : aqui) {
+      const std::string e = extensao_minuscula(c);
+      if (tem_indice && (e == ".bin" || e == ".img")) continue;
+      const std::string sis = sistema_do_arquivo(c);
+      if (!sis.empty()) r.push_back({nome_sem_extensao(c), c, sis});
     }
   }
   std::sort(r.begin(), r.end(), [](const ItemJogo& a, const ItemJogo& b) { return a.nome < b.nome; });
@@ -96,8 +109,7 @@ std::vector<ItemBiblioteca> listar_biblioteca(const std::string& raiz) {
       const std::string c = texto_u8(it->path());
       const std::string sis = leitor::sistema_pela_extensao(c);
       if (sis.empty()) continue;
-      std::string e = texto_u8(it->path().extension());
-      for (auto& x : e) x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
+      const std::string e = extensao_minuscula(c);
       if (e == ".cue" || e == ".gdi") tem_indice = true;
       ItemBiblioteca i;
       i.nome = nome_sem_extensao(c);
@@ -106,8 +118,7 @@ std::vector<ItemBiblioteca> listar_biblioteca(const std::string& raiz) {
       aqui.push_back(i);
     }
     for (auto& i : aqui) {
-      std::string e = texto_u8(caminho_u8(i.caminho).extension());
-      for (auto& x : e) x = static_cast<char>(std::tolower(static_cast<unsigned char>(x)));
+      const std::string e = extensao_minuscula(i.caminho);
       if (tem_indice && (e == ".bin" || e == ".img")) continue;
       r.push_back(i);
     }
@@ -1116,10 +1127,15 @@ class App {
 
 }  // namespace
 
-// Disco só pela extensão não diz o console (PS1, PS2, Saturn...): quem decide é o leitor, pelo conteúdo.
+// Disco só pela extensão não diz o console (PS1, PS2, Saturn...): decide a pasta (jogos/ps1/) ou, solto, o
+// conteúdo.
 std::string sistema_do_arquivo(const std::string& caminho) {
   const std::string s = sistema_do_caminho(caminho);
-  return s == "disco" ? std::string() : s;
+  if (s != "disco") return s;
+  const std::string pasta = texto_u8(caminho_u8(caminho).parent_path().filename());
+  for (const Sistema& x : sistemas())
+    if (x.disco && pasta == x.pasta) return x.id;
+  return leitor::sistema_do_disco(caminho);
 }
 
 std::string texto_energia(const Energia& e) {

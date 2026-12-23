@@ -44,6 +44,8 @@ bool ler_jogo(const std::string& caminho, InfoJogo& info, std::string& erro);
 // Cartucho já na memória. `ext` = extensão com ponto (".nes", ".sfc"...).
 bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJogo& info, std::string& erro);
 class Disco;
+// Só o console de uma imagem de disco, sem ler os executáveis ("" = não deu para saber). Rápido: é para a lista.
+std::string sistema_do_disco(const std::string& caminho);
 // Disco já aberto (testes e ler_jogo).
 bool ler_disco(Disco& d, InfoJogo& info, std::string& erro);
 

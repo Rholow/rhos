@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-12-22T22:22:47Z",
+  "gerado_em": "2026-12-23T03:46:40Z",
   "pack": "0.1",
   "itens": [
     {
@@ -340,8 +340,8 @@
       "arquivos": [
         {
           "nome": "switch/rhemu/rhemu.nro",
-          "sha256": "35f6a71738bd89f88ab32dc7b2f0c280781bb384b9b03921bdd947050470f778",
-          "bytes": 7252165
+          "sha256": "d5562da2a5666fe0ba0b13155ca0a9486bb8e3527231e11ae8e67ce23326869c",
+          "bytes": 8505541
         }
       ]
     }

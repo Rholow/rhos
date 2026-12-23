@@ -58,6 +58,14 @@ struct Gba {
         mapa.chip = this;
         mapa.chip_ler = [](void* p, uint32_t e) -> uint32_t { return static_cast<Gba*>(p)->ler_io(e); };
         mapa.chip_esc = [](void* p, uint32_t e, uint32_t v) { static_cast<Gba*>(p)->esc_io(e, v); };
+        // S4b: a BIOS só é lida pelo código dela, e cada região tem as suas esperas (valores quaisquer, até negativos).
+        mapa.codigo = mapa.ler;
+        for (uint32_t k = 0; k < 4; k++) mapa.ler[k] = nullptr;
+        ref.mapa = &mapa;
+        for (int l = 0; l < kLinhasEspera; l++)
+            for (int r = 0; r < 16; r++)
+                ctx.espera[l][r] = (int8_t)(l < arm::EspBusca16 ? (l * 5 + r * 3) % 9 - 1  // busca: nunca negativa
+                                            : arm::regiao_rapida((uint32_t)r << 24) ? 0 : (l * 5 + r * 3) % 9);
         OpcoesExecutor o;
         o.memoria = 8u << 20;
         exec = std::make_unique<Executor>(trad, ref, ctx, mapa, o);
@@ -79,7 +87,7 @@ struct Gba {
         else if ((e >> 24) == 4 && (e & 0xFFFFFF) < 0x100) io[e & 0xFF] = v;
     }
     uint32_t inst(uint32_t pc) const {  // instrução no cartucho/BIOS (para achar o laço final)
-        const uint8_t* p = mapa.ler[(pc & 0x0FFFFFFF) >> 12];
+        const uint8_t* p = mapa.codigo[(pc & 0x0FFFFFFF) >> 12];
         if (!p) return 0;
         const uint32_t o = pc & 0xFFF;
         return (pc & 1) ? (uint32_t)(p[o - 1] | p[o] << 8) : (uint32_t)(p[o] | p[o + 1] << 8 | p[o + 2] << 16 | p[o + 3] << 24);

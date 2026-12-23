@@ -8,7 +8,8 @@
 //    slot" de um desvio, onde o valor entra no fim do slot (o interpretador faz igual).
 //  * Exceções de endereço de dados desalinhado não são emuladas (os jogos não as usam); estouro do
 //    ADD/ADDI/SUB, SYSCALL, BREAK, instrução reservada e busca em endereço desalinhado são.
-//  * 1 ciclo por instrução (o PS1 calibra o resto pelo relógio do console).
+//  * 1 ciclo por instrução, mais um custo fixo por instrução (custo_extra: MULT, DIV, GTE e código fora do cache) e
+//    o da leitura da memória, por região (Contexto::espera, linha EspCarga, preenchida pelo console).
 #pragma once
 #include <cstdint>
 
@@ -41,10 +42,14 @@ enum AjudaR3000 : uint16_t {
     kNumAjudas,
 };
 
+// Linhas de Contexto::espera.
+enum Espera : uint16_t { EspCarga = 0 };
+
 // Ganchos do console (Contexto::usuario aponta para isto, ou é nulo).
 struct Ganchos {
     void* dono = nullptr;
     void (*isolar_cache)(void* dono, bool isolada) = nullptr;  // SR.IsC (bit 16)
+    void (*interrupcao)(void* dono) = nullptr;  // MTC0 ou RFE deixou passar uma interrupção que já estava pedida
 };
 
 void instalar_ajudas(jit::Contexto& ctx);
@@ -66,5 +71,26 @@ inline uint32_t sa_de(uint32_t i) { return (i >> 6) & 31; }
 inline uint32_t fn_de(uint32_t i) { return i & 63; }
 inline uint32_t imm_s(uint32_t i) { return (uint32_t)(int32_t)(int16_t)(i & 0xFFFF); }
 inline uint32_t imm_u(uint32_t i) { return i & 0xFFFF; }
+
+// Ciclos além de 1. MULT, DIV e GTE andam junto com a CPU no console e ela só espera se pedir o resultado cedo; aqui
+// a espera vai toda na instrução, com um pequeno desconto. Código em KSEG1 (sem cache) busca cada instrução na
+// memória: 25 ciclos na BIOS, 5 na RAM.
+inline uint32_t custo_extra(uint32_t i, uint32_t pc) {
+    static constexpr uint8_t kGte[64] = {
+        16, 15, 13, 12, 5, 18, 8, 7, 6, 5, 19, 18, 6, 5, 19, 18, 8, 8, 8, 19, 13, 8, 44, 31, 17, 13, 8, 17, 11, 5, 14, 8,
+        30, 17, 15, 14, 12, 8, 6, 5, 5, 8, 17, 13, 8, 5, 6, 18, 23, 22, 20, 19, 17, 16, 14, 13, 11, 7, 6, 5, 18, 5, 5, 39};
+    uint32_t c = 0;
+    if ((pc >> 29) == 5) c = (pc & 0x1FFFFFFF) >= 0x1F000000 ? 24 : 4;
+    if (op_de(i) == 0) {
+        if ((fn_de(i) & 0x3E) == 0x18) c += 5;
+        if ((fn_de(i) & 0x3E) == 0x1A) c += 28;
+    } else if (op_de(i) == 0x12 && (i >> 25 & 1)) {
+        c += kGte[i & 63] - 3u;
+    } else if ((op_de(i) & 0x38) == 0x28 || op_de(i) == 0x3A) {
+        c += 1;  // a fila de escrita segura as próximas leituras da RAM
+    }
+    return c;
+}
+inline bool eh_carga(uint32_t i) { return (op_de(i) >= 0x20 && op_de(i) <= 0x26) || op_de(i) == 0x32; }
 
 }  // namespace rhemu::mips

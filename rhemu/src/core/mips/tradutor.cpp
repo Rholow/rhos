@@ -56,7 +56,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
 
     auto buscar = [&](uint32_t pc, uint32_t& inst) -> bool {
         const uint32_t fis = pc & mask_end, pg = fis >> bits;
-        const uint8_t* p = mapa.ler[pg];
+        const uint8_t* p = mapa.de_codigo()[pg];
         if (!p) return false;
         const uint32_t off = fis & mask_pag;
         if (off + 4 > (1u << bits)) return false;
@@ -96,11 +96,15 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         }
         b.instrucoes++;
         b.bytes += 4;
-        m.ciclos(1);
+        m.ciclos(1 + custo_extra(i, pc));
         const uint32_t rs = rs_de(i), rt = rt_de(i), rd = rd_de(i);
         auto vs = [&]() { return g.R(rs); };
         auto vt = [&]() { return g.R(rt); };
-        auto ea = [&]() { return m.somak(g.R(rs), imm_s(i)); };
+        auto ea = [&]() {
+            const uint32_t e = m.somak(g.R(rs), imm_s(i));
+            if (eh_carga(i)) m.ciclos_tab(EspCarga, e);
+            return e;
+        };
         uint32_t novo_reg = 0, novo_val = 0;
         bool terminar = false;  // o bloco acaba depois desta instrução (fora de delay slot)
         bool exc = false;       // a instrução gerou uma exceção (saída calculada)

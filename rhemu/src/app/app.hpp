@@ -75,7 +75,7 @@ struct ConfigApp {
   std::string versao = "0.1.0";
 };
 
-// Sistema pelo nome do arquivo: "snes" (.sfc/.smc), "nes" (.nes) ou vazio.
+// Sistema do arquivo: pela extensão e pela pasta; disco solto, pelo conteúdo. Vazio = não é jogo.
 std::string sistema_do_arquivo(const std::string& caminho);
 
 // Cria as pastas do RH-Emu (bios/ e cache/ vazias, jogos/<sistema>, saves, estados). Devolve false se

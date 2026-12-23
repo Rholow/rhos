@@ -23,7 +23,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 3;  // 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
+constexpr uint32_t kVersaoIR = 4;  // 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -62,6 +62,8 @@ enum class Op : uint8_t {
     MulAltoU,    // (uint64(a) * uint64(b)) >> 32
     MulAltoS,    // (int64(a) * int64(b)) >> 32
     Ror,         // gira a para a direita (b & 31) bits
+    // S4b (GBA): estados de espera da memória, pela região do endereço (bits 24-27).
+    CiclosTab,   // ctx.ciclos += b (imediato) * ctx.espera[aux][(v[a] >> 24) & 15]
     Total,
     // Reservado para vetores (S6/S7): 0xC0–0xFF.
     VetorPrimeira = 0xC0,
@@ -144,6 +146,7 @@ public:
     void esc32(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 32); }
     void ciclos(uint32_t n) { if (n) emitir(Op::Ciclos, n); }
     void ciclos_v(uint32_t v) { emitir(Op::CiclosV, v); }
+    void ciclos_tab(uint16_t linha, uint32_t end, uint32_t n = 1) { if (n) emitir(Op::CiclosTab, end, n, 0, linha); }
     uint32_t ajuda(uint16_t id, uint32_t x, uint32_t y) { return emitir(Op::Ajuda, x, y, 0, id); }
     void sai_se(uint32_t cond, uint32_t pc) { emitir(Op::SaiSeK, cond, pc); }
     void sai_k(uint32_t pc) { emitir(Op::SaiK, pc); }

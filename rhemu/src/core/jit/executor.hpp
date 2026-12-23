@@ -40,6 +40,10 @@ struct Mapa {
     uint32_t bits_pc = 0;
     bool grande_endian = false;      // S4: 68000
     std::vector<uint8_t*> ler, esc;  // por página: ponteiro do começo da página, ou nulo (chip)
+    // S4b: de onde vem o código, quando não é o que a CPU lê como dado (a BIOS do GBA só se deixa ler por ela mesma).
+    // Vazio = `ler`. Não muda depois de o executor ser criado.
+    std::vector<uint8_t*> codigo;
+    const std::vector<uint8_t*>& de_codigo() const { return codigo.empty() ? ler : codigo; }
     void* chip = nullptr;
     uint32_t (*chip_ler)(void* chip, uint32_t endereco) = nullptr;   // 8 bits
     void (*chip_esc)(void* chip, uint32_t endereco, uint32_t valor) = nullptr;
@@ -249,7 +253,20 @@ private:
         uint8_t antigo;
         uint32_t ciclos_extra;     // o chip mudou ctx.ciclos (DMA)
         int32_t foto;              // nº de mudanças do mapa já feitas depois do acesso (-1 = não mudou)
+        // Escrita pelo chip numa página que se lê direto (VRAM do GBA): os 4 bytes de antes e de depois.
+        uint8_t* lida = nullptr;
+        uint8_t antes[4] = {}, depois[4] = {};
     };
+    void anotar_lida(uint8_t* p, const uint8_t* antes) {
+        if (!p) return;
+        Acesso& a = registro_.back();
+        a.lida = p;
+        for (int k = 0; k < 4; k++) a.antes[k] = antes[k], a.depois[k] = p[k];
+    }
+    uint8_t* palavra_lida(uint32_t end) const {
+        uint8_t* p = mapa_.ler[end >> mapa_.bits_pagina];
+        return p ? p + (end & (mapa_.tamanho_pagina() - 1) & ~3u) : nullptr;
+    }
 
     BlocoX* achar(uint32_t pc);
     bool valido(const BlocoX& b) const;

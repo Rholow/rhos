@@ -77,6 +77,7 @@ struct Maquina {
         };
         ctx.ajudas[0] = [](Contexto* c, uint32_t a, uint32_t b) -> uint32_t { return a * 31 + b + c->regs[3]; };
         for (int i = 0; i < kMaxRegs; i++) ctx.regs[i] = 0x1000u * i + 0x55u;
+        for (int i = 0; i < kLinhasEspera * 16; i++) ctx.espera[i / 16][i % 16] = (int8_t)(i * 37 % 23 - 5);
         ctx.ciclos = 100;
         ctx.limite = 0;  // a ligação nunca pula: os pontos de ligação saem
     }
@@ -125,7 +126,10 @@ Bloco gerar_bloco(std::mt19937& rng) {
                 break;
             }
             case 11: m.ciclos(1 + rng() % 7); break;
-            case 12: m.ciclos_v(m.ek(qualquer(), 7)); break;
+            case 12:
+                if (rng() & 1) m.ciclos_v(m.ek(qualquer(), 7));
+                else m.ciclos_tab((uint16_t)(rng() % kLinhasEspera), qualquer(), 1 + rng() % 9);
+                break;
             case 13: vals.push_back(m.ajuda(0, qualquer(), qualquer())); break;
             case 14: if (rng() % 3 == 0) m.sai_se(m.ek(qualquer(), 1), rng() & 0xFFFF); break;
             default: vals.push_back(m.soma(m.shlk(qualquer(), rng() % 32), m.k(rng() % 5000))); break;

@@ -1,4 +1,4 @@
-# ares (origem do VDP do Mega Drive, do VDP do Master System/Game Gear e do SN76489)
+# ares (origem do VDP do Mega Drive, do VDP do Master System/Game Gear, do SN76489 e dos chips do PS1)
 
 - Página original: https://github.com/ares-emulator/ares
 - Commit consultado: `99a40a48677075c4b6b120ef69c656fe48fbed98`. Do VDP do Mega Drive foi consultada também a versão
@@ -14,3 +14,10 @@
 | `src/core/sega/psg.hpp` | `ares/component/audio/sn76489/` |
 | controles e mapa em `src/core/nucleo_md.cpp` | `ares/md/controller/`, `ares/md/apu/bus.cpp` |
 | portas e mapeadores em `src/core/nucleo_sms.cpp` | `ares/ms/cpu/memory.cpp`, `ares/ms/cartridge/board/` |
+| `src/core/ps1/gpu.*`, `src/core/ps1/desenho.*` | `ares/ps1/gpu/` |
+| `src/core/ps1/spu.*` | `ares/ps1/spu/` |
+| `src/core/ps1/mdec.*` | `ares/ps1/mdec/` |
+| `src/core/ps1/cdrom.*` | `ares/ps1/disc/` |
+| `src/core/ps1/tempos.*`, `src/core/ps1/irq.hpp` | `ares/ps1/timer/`, `ares/ps1/interrupt/` |
+| `src/core/ps1/sio.*` | `ares/ps1/peripheral/` |
+| DMA e mapa em `src/core/nucleo_ps1.cpp` | `ares/ps1/dma/`, `ares/ps1/memory/` |

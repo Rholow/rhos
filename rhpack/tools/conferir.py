@@ -120,7 +120,7 @@ def rhemu(p):
     ini = p.texto("switch/rhemu/rhemu.ini")
     exigir("cpu=tradutor" in ini and "cache_mb=128" in ini, "rhemu.ini sem os valores padrão")
     p.existe(*[f"switch/rhemu/{x}/" for x in ("bios", "cache", "jogos/nes", "jogos/snes", "jogos/gb", "jogos/gbc", "jogos/sms", "jogos/gg",
-                                             "jogos/md", "saves", "estados")])
+                                             "jogos/md", "jogos/gba", "jogos/ps1", "saves", "estados")])
     sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
              and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini")]
     exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
