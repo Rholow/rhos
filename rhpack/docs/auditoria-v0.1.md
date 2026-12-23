@@ -1,0 +1,68 @@
+# Auditoria da v0.1 (Prompt A, 23/12/2026)
+
+Feita na nuvem sobre o commit `e4faa69`: apps compilados com o devkitPro, pack montado com o `build.py`,
+`conferir.py`, testes dos apps e a árvore do zip olhada arquivo por arquivo. Os números de linha são desse commit.
+Nada foi testado num console. Situação: **A** = aberto, **OK (item N)** = corrigido no item N deste prompt,
+**B** = fica para o Prompt B (pasta `rhemu`, que este prompt só lê), **R** = só o Rholow resolve.
+
+## O que está certo
+
+| Pedido | Conferido |
+|---|---|
+| `payload.bin` = RH Boot | sim (marca `RHBT`, 111.832 bytes), igual em `bootloader/update.bin` e `atmosphere/reboot_payload.bin` |
+| hekate oficial de reserva | `bootloader/payloads/hekate_oficial.bin`, igual ao da release v6.5.6 |
+| Menu do RH Boot | NAND original, Criar emuNAND / Entrar na emuNAND, Usar padrão (3 s, VOL- cancela) e Avançado |
+| Bloqueio da Nintendo só na emuNAND | `atmosphere/hosts/emummc.txt` (sem `default.txt`) e `blank_prodinfo_emummc=1` no `exosphere.ini` |
+| Horizon OC | perfil Original com o UV do pack, um `hoc.kip` para OLED e Lite, RAM em 1600 MHz |
+| MissionControl e sys-con | ligados (`boot2.flag` presente) |
+| sys-ftpd-light | desligado, sem usuário nem senha |
+| NXThemes e RH Transfer | fixos no topo do RH Launcher |
+| `override_config.ini` | `!R` |
+| RH-Emu | `rhemu.nro`, `rhemu.ini` e pastas vazias (falta a do PSP, achado 1) |
+| OpenNOW, green-nx, Moonlight | no pack, no RH Launcher e no RH Updater |
+| Proibidos | nenhuma chave, firmware, BIOS, jogo, sigpatch ou sys-patch; os 8 `.nsp` são os do Atmosphère e dos sysmodules |
+| Segredos no git | nenhum, em nenhum branch nem no histórico (nomes de arquivo e conteúdo) |
+
+Testes: RH Launcher 36/36, RH Updater 79/79, RH Setup e RH Transfer certos, telas dos três geradas, compilação dos
+cinco apps sem erro. O RH Boot não tem teste automático no repositório (achado 20).
+
+## Achados
+
+| # | Onde | O que está errado, falta ou dá para melhorar | Situação |
+|---|---|---|---|
+| 1 | `rhemu/src/core/sistemas.cpp:46`, `rhpack/packages.json:5`, `rhpack/sd-overlay/LEIA-ME.txt:210` | O PSP já roda, mas o pack não traz `switch/rhemu/jogos/psp`, o LEIA-ME diz "(em breve)" e a conferência não cobra. N64, DS e 3DS nem aparecem no texto. | A |
+| 2 | `rhpack/tools/conferir.py:129` | A leitura da tabela de consoles não vê o Nintendo DS (`arm946e-s` tem hífen). | A |
+| 3 | `rhpack/packages.json:5`, `rhpack/tools/conferir.py:122`, `LEIA-ME.txt:203-223` | A lista de consoles está escrita à mão em três lugares; foi assim que o PSP ficou para trás. | A |
+| 4 | `rhlauncher/source/updater.c:495`, `github.c:75` | Sem enxergar as releases do RH Pack, os cinco componentes do RH dão erro. | A |
+| 5 | `rhlauncher/source/updater.c:509-514` | Atmosphère e Horizon OC ficam "Travado" pelo mesmo motivo, sem mostrar que já estão certos. | A |
+| 6 | `sd-overlay/switch/rh-launcher/updater.ini` | O endereço das releases do RH está repetido em cada seção e o `build.py` o exige fixo. Trocar para um repositório só de releases exigiria mexer em tudo. | A |
+| 7 | `updater.ini:47` | O `hoc.kip` novo só ia para `atmosphere/kips/`. A cópia de `rhpack/recuperar-oc/` ficava velha: usá-la depois de atualizar poria um `hoc.kip` de outra versão. | A |
+| 8 | `rhlauncher/source/updater.c:1387` | "Preparar" diz que tudo já está na versão mais nova mesmo quando a consulta falhou. | A |
+| 9 | `rhlauncher/source/updater.c` (`fazer_procurar`) | A mesma release do RH é pedida uma vez por componente; gasta o limite de 60 pedidos por hora do GitHub. | A |
+| 10 | `.github/workflows/forwarders.yml:142` | Com a cota de artifacts cheia, o erro é genérico; nada apaga os artifacts velhos antes. | A |
+| 11 | `rhpack/tools/forwarders_ci.py:53,98` | O `hactool` (que recebe o caminho da chave) e o `nx-hbloader` vêm do último commit, sem versão fixa. | A |
+| 12 | `rhpack/tools/forwarders_ci.py:179` | Os ícones de streaming vêm da última release, não da versão que está no pack. | A |
+| 13 | `.github/workflows/build.yml:15`, `rhemu.yml` | Todo push no RH-Emu dispara o build do pack, e os testes do RH-Emu (~26 min) rodam nos dois workflows. | A |
+| 14 | `build.yml:59,80`, `forwarders.yml:29`, `rhemu.yml:41` | Imagens do devkitPro em `:latest`: o compilador pode mudar sozinho. | A |
+| 15 | `rhpack/build.py` (`conferir_lock`) | Um item fora do `packages.lock.json` é aceito calado, e o build regrava o próprio lock: não é uma trava de verdade. | A |
+| 16 | `rhpack/packages.json` (`nomes_conhecidos`) | O nome do arquivo está em dois lugares (aqui e no lock). | A |
+| 17 | `rhpack/packages.json:21` | A nota diz que o `payload.bin` vira o hekate oficial se o RH Boot não compilar. Hoje o build para. | A |
+| 18 | `docs/como-instalar.md:21`, `docs/instalacao.md:56` | "O RH Boot ainda funciona igual ao hekate" e "LEIA-ME item 10" (é a parte 8): textos velhos. | A |
+| 19 | `LEIA-ME.txt:24,124,211`, `instalacao.md:74`, `testes.md:176` | Falam do repositório como privado. Desde 23/12/2026 a API do GitHub o mostra como **público**. | A |
+| 20 | `rhpack/apps/rhboot` | Sem teste automático: o simulador da tela usado nas etapas 2.x não foi guardado. | A |
+| 21 | `rhtransfer/testes/tela-pc.sh:6` | O teste da tela precisa do OpenCV, que nem o `preparar-nuvem.sh` nem o `build.yml` instalam; os `tela-pc.sh` não rodam no Actions. | A |
+| 22 | `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt:1` | Título "pelo PC": serve qualquer leitor de microSD. | A |
+| 23 | `LEIA-ME.txt`, parte 1 | Não explica por que os dois zips saem iguais (`meus-arquivos` vazia). | A |
+
+## Para o Prompt B (pasta `rhemu`)
+- **B-1.** Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack
+  lê está em `rhpack/consoles-reserva.json` (item 6).
+- **B-2.** `rhemu/docs/teste-final.md`, passo 1: a tabela de pastas só tem NES e SNES e manda criar as pastas. O pack já
+  traz as pastas prontas, e hoje rodam dez consoles.
+
+## Só o Rholow resolve
+- **R-1. Cobrança do Actions.** Em 23/12/2026, 13:27, o GitHub não iniciou o job "Montar e conferir o pack" do run
+  51343058571: "recent account payments have failed or your spending limit needs to be increased". Antes das 14h o
+  repositório apareceu como público, e em repositório público o Actions não cobra minutos.
+- **R-2. Repositório público.** Com ele público, qualquer pessoa com conta no GitHub pode baixar o artefato dos
+  forwarders durante o dia em que ele existe, e esses `.nsp` são feitos com a chave do Rholow. Veja o item 3.

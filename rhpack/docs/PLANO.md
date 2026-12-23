@@ -1,8 +1,19 @@
 # RH Pack — onde parou
 
-Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`.
+Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`; auditoria em `auditoria-v0.1.md`.
 
-## Último prompt (22/12/2026): prompt 8, fechamento da v0.1 — feito, release publicada
+## Prompt A (23/12/2026): auditoria e correções da v0.1 — em andamento
+Itens feitos (cada um tem o seu commit "Prompt A, item N"):
+- [x] 1. Auditoria completa (`auditoria-v0.1.md`)
+- [ ] 2. RH Updater sem enxergar as releases do RH Pack
+- [ ] 3. Forwarders e cota de artifacts
+- [ ] 4. Economia de minutos do Actions
+- [ ] 5. Arquivos de terceiros fixados numa lista só
+- [ ] 6. Consoles do RH-Emu lidos de um arquivo só
+- [ ] 7. LEIA-ME e documentação
+- [ ] 8. O resto da auditoria
+
+## Prompt 8 (22/12/2026): prompt 8, fechamento da v0.1 — feito, release publicada
 - **Tudo no GitHub:** nada roda no PC do Rholow (`tudo-no-github.md`). `meus-arquivos` versionada.
 - **Workflow `build`** (`.github/workflows/build.yml`): push no `main` atualiza a pré-release `rhpack-teste`; tag
   `v*` (ou Run workflow com `versao`) publica a versão e apaga a pré-release. Só publica com os testes dos apps, o
