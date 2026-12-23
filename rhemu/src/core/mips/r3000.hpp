@@ -50,6 +50,8 @@ struct Ganchos {
     void* dono = nullptr;
     void (*isolar_cache)(void* dono, bool isolada) = nullptr;  // SR.IsC (bit 16)
     void (*interrupcao)(void* dono) = nullptr;  // MTC0 ou RFE deixou passar uma interrupção que já estava pedida
+    // S6: SYSCALL dentro de uma importação do IOP. true = o console atende entre fatias e o PC fica na instrução.
+    bool (*chamada)(void* dono, uint32_t pc) = nullptr;
 };
 
 void instalar_ajudas(jit::Contexto& ctx);

@@ -178,6 +178,8 @@ add_library(rhemu-core STATIC
   src/core/ps2/vu.cpp
   src/core/ps2/vu_interp.cpp
   src/core/ps2/vu_tradutor.cpp
+  src/core/ps2/iop.cpp
+  src/core/ps2/iop_libs.cpp
   src/core/sh/sh.cpp
   src/core/sh/interpretador.cpp
   src/core/sh/tradutor.cpp
@@ -420,6 +422,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ee rhemu-core)
   add_test(NAME ee COMMAND teste_ee ${RHEMU_S5_ARGS})
   set_tests_properties(ee PROPERTIES TIMEOUT 1500)
+  add_executable(teste_iop tests/teste_iop.cpp)
+  target_link_libraries(teste_iop rhemu-core)
+  add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)
+  set_tests_properties(iop PROPERTIES TIMEOUT 600)
   add_executable(teste_vu tests/teste_vu.cpp)
   target_link_libraries(teste_vu rhemu-core)
   add_test(NAME vu COMMAND teste_vu ${RHEMU_S5_ARGS})

@@ -159,6 +159,14 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 **Nenhum desses chips foi copiado nesta fase.** Por isso Saturn, Dreamcast, N64, DS e 3DS aparecem na biblioteca com
 "(em breve)" e ainda não abrem jogos. Ordem sugerida: Dreamcast, N64, Saturn, DS, 3DS.
 
+### PlayStation 2 (S6)
+
+| Fonte | Licença | O que veio | Como |
+|---|---|---|---|
+| `unknownbrackets/ps2autotests` (`97469ff`) | ISC | programas de teste já compilados e a saída de um PS2 de verdade | baixado pelos testes (`tests/externos`), nunca redistribuído |
+| `ps2dev/ps2sdk` | AFL-2.0 | números de função, estruturas e registradores (cabeçalhos) | só consulta |
+| `ARMSX2/ARMSX2` e `PCSX2/pcsx2` | GPL-3.0 | ideias sobre EE, VU e ritmo do console | só consulta; nenhum trecho copiado (D-21) |
+
 ## O que ainda não foi trazido (e por quê)
 
 | Recurso (`recursos.md`) | Para quando | Motivo |

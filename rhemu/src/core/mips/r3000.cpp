@@ -96,6 +96,8 @@ uint32_t entrar_excecao(Contexto& c, uint32_t codigo, uint32_t pc, bool bd, uint
         c.regs[c.regs[PEND_REG]] = c.regs[PEND_VAL];
         c.regs[PEND_REG] = c.regs[PEND_VAL] = 0;
     }
+    if (codigo == ExcSyscall && c.usuario)
+        if (const auto* g = static_cast<const Ganchos*>(c.usuario); g->chamada && g->chamada(g->dono, pc)) return pc;
     c.regs[EPC] = bd ? pc - 4 : pc;
     c.regs[CAUSE] = (c.regs[CAUSE] & ~0xB000007Cu) | (codigo << 2) | (bd ? 0x80000000u : 0) | (cop << 28);
     const uint32_t sr = c.regs[SR];
