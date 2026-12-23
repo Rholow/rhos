@@ -444,6 +444,12 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ps2 rhemu-core)
   foreach(parte cpu dma kernel memory gs vu)
     add_test(NAME ps2-${parte} COMMAND teste_ps2 ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests ${parte}/ --lista ${CMAKE_SOURCE_DIR}/tests/ps2_conhecidos.txt)
+    set_tests_properties(ps2-${parte} PROPERTIES TIMEOUT 1800)
+  endforeach()
+  # Os mesmos programas com a VU1 e o GS na thread deles (D-105), nas partes em que ela muda o caminho.
+  foreach(parte dma gs vu)
+    add_test(NAME ps2-${parte}-thread COMMAND teste_ps2 ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests ${parte}/ --thread --lista ${CMAKE_SOURCE_DIR}/tests/ps2_conhecidos.txt)
+    set_tests_properties(ps2-${parte}-thread PROPERTIES TIMEOUT 1800)
   endforeach()
   # O console inteiro pelo núcleo do app, com um disco nosso: vídeo, som, controle e leitura do disco.
   add_executable(teste_ps2_disco tests/teste_ps2_disco.cpp)

@@ -219,6 +219,7 @@ class MedidaFps {
     quadros_ = 0;
     soma_ms_ = pior_ms_ = 0;
     acima_ = 0;
+    t_ant_ = 0;
   }
   // Um quadro apresentado; "nucleo_ms" é o tempo do núcleo neste quadro.
   // Devolve true quando fechou um segundo (fps() e os outros números foram atualizados).
@@ -233,6 +234,8 @@ class MedidaFps {
       comecar(modo);
       return false;
     }
+    if (t_ant_ > 0) por_modo_[modo_ == "TV" ? 1 : 0].intervalo((t - t_ant_) * 1000);
+    t_ant_ = t;
     if (t - t_janela_ < 1.0) return false;
     fps_ = quadros_ / (t - t_janela_);
     media_ms_ = soma_ms_ / quadros_;
@@ -248,6 +251,7 @@ class MedidaFps {
     m.acima += acima_;
     m.quadros += quadros_;
     comecar(modo_);
+    t_ant_ = t;  // o próximo intervalo começa neste quadro
     return true;
   }
   double fps() const { return fps_; }
@@ -264,6 +268,8 @@ class MedidaFps {
            "núcleo %s ms/quadro em média, pior quadro %s ms, %ld quadros acima de 16,7 ms",
            nomes[i], m.segundos, num(m.soma_fps / m.segundos, 2).c_str(), num(m.pior_fps, 1).c_str(),
            100 * m.a_60 / m.segundos, num(m.soma_ms / m.segundos, 2).c_str(), num(m.pior_ms, 2).c_str(), m.acima);
+      RLOG("RESUMO %s, ritmo: 1%% pior %s FPS (%s ms), maior intervalo %s ms, %ld travadas (quadro na tela por mais de 50 ms)",
+           nomes[i], num(1000 / m.p99(), 1).c_str(), num(m.p99(), 1).c_str(), num(m.maior, 0).c_str(), m.travadas);
     }
   }
 
@@ -272,10 +278,26 @@ class MedidaFps {
     int segundos = 0, a_60 = 0;
     double soma_fps = 0, pior_fps = 0, soma_ms = 0, pior_ms = 0;
     long acima = 0, quadros = 0;
+    // Tempo entre dois quadros na tela (S6, para comparar com o registro do RhOS): faixas de meio milissegundo até 1 s.
+    std::vector<uint32_t> faixas = std::vector<uint32_t>(2001);
+    double maior = 0;
+    long travadas = 0;
+    void intervalo(double ms) {
+      faixas[static_cast<size_t>(std::clamp(ms * 2, 0.0, 2000.0))]++;
+      maior = std::max(maior, ms);
+      if (ms > 50) travadas++;
+    }
+    double p99() const {  // 99% dos quadros ficaram na tela por este tempo ou menos
+      uint64_t total = 0, soma = 0;
+      for (const uint32_t n : faixas) total += n;
+      for (size_t i = 0; i < faixas.size(); i++)
+        if ((soma += faixas[i]) * 100 >= total * 99 && soma) return static_cast<double>(i + 1) / 2;
+      return 0.5;
+    }
   };
   PorModo por_modo_[2];
   std::string modo_;
-  double t_janela_ = 0, soma_ms_ = 0, pior_ms_ = 0;
+  double t_janela_ = 0, t_ant_ = 0, soma_ms_ = 0, pior_ms_ = 0;
   int quadros_ = 0, acima_ = 0;
   double fps_ = 0, media_ms_ = 0, pior_janela_ms_ = 0;
   int acima_janela_ = 0;
@@ -419,6 +441,10 @@ class App {
 
   // "Teste de 10 minutos" (menu de pausa): conta só o tempo de jogo, sem o tempo parado no menu.
   bool teste_ativo_ = false, teste_fim_ = false;
+  bool medida_ = false;          // o teste é o "Medir 3 minutos": só FPS e som, sem comparação
+  unsigned faltas_antes_ = 0;
+  const char* nome_teste() const { return medida_ ? "Medida de 3 minutos" : "Teste de 10 minutos"; }
+  double dura_teste() const { return medida_ ? cfg_.segundos_medida : cfg_.segundos_teste; }
   double teste_s_ = 0, t_ultimo_quadro_ = 0;
   std::vector<std::string> linhas_teste_;
 
@@ -822,7 +848,7 @@ class App {
 
   void fechar_jogo() {
     if (!nucleo_) return;
-    if (teste_ativo_) RLOG("Teste de 10 minutos INTERROMPIDO aos %s s (o jogo foi fechado).", num(teste_s_, 0).c_str());
+    if (teste_ativo_) RLOG("%s INTERROMPIDO aos %s s (o jogo foi fechado).", nome_teste(), num(teste_s_, 0).c_str());
     teste_ativo_ = teste_fim_ = false;
     gravar_save();
     fps_.resumo();
@@ -872,13 +898,13 @@ class App {
     }
     if (std::string r = nucleo_->parada(); !r.empty()) {
       if (teste_ativo_) {
-        RLOG("Teste de 10 minutos PAROU aos %s s: o modo de comparação achou uma diferença.", num(teste_s_, 0).c_str());
+        RLOG("%s PAROU aos %s s: o modo de comparação achou uma diferença.", nome_teste(), num(teste_s_, 0).c_str());
         teste_ativo_ = false;
       }
       registrar_parada(r);
       return;
     }
-    if (teste_ativo_ && teste_s_ >= cfg_.segundos_teste) {
+    if (teste_ativo_ && teste_s_ >= dura_teste()) {
       terminar_teste();
       return;
     }
@@ -896,9 +922,9 @@ class App {
         tela_.texto(8, 7, texto_fps_, cor::Texto);
       }
       if (teste_ativo_) {
-        const int falta = std::max(0, static_cast<int>(std::ceil(cfg_.segundos_teste - teste_s_)));
+        const int falta = std::max(0, static_cast<int>(std::ceil(dura_teste() - teste_s_)));
         char b[64];
-        std::snprintf(b, sizeof b, "Teste: falta %d:%02d", falta / 60, falta % 60);
+        std::snprintf(b, sizeof b, "%s: falta %d:%02d", medida_ ? "Medida" : "Teste", falta / 60, falta % 60);
         const int l = Tela::largura_texto(b) + 8;
         tela_.retangulo(LarguraTela - 4 - l, 4, l, 14, 0x90000000);
         tela_.texto(LarguraTela - l, 7, b, cor::Destaque);
@@ -993,16 +1019,23 @@ class App {
   }
 
   // ------------------------------------------------------------------ "Teste de 10 minutos"
-  void comecar_teste() {
-    if (com_tradutor(sistema_) && !comparar_) {
-      comparar_ = true;
-      nucleo_->definir_opcao("comparar", "1");
+  void comecar_teste(bool medida) {
+    medida_ = medida;
+    if (com_tradutor(sistema_) && comparar_ == medida) {
+      comparar_ = !medida;
+      nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
     }
+    faltas_antes_ = p_.faltas_audio();
     teste_ativo_ = true;
     teste_fim_ = false;
     teste_s_ = 0;
     t_ultimo_quadro_ = 0;
     fps_.zerar(p_.modo());  // o RESUMO do fim mede só o teste
+    if (medida) {
+      RLOG("MEDIDA DE 3 MINUTOS COMEÇOU (%s, %s s de jogo, sem comparação).", sigla(sistema_).c_str(), num(dura_teste(), 0).c_str());
+      avisar("Medida de 3 minutos começou");
+      return;
+    }
     RLOG("TESTE DE 10 MINUTOS COMEÇOU (%s s de jogo, %s%s).", num(cfg_.segundos_teste, 0).c_str(),
          (com_tradutor(sistema_) ? sigla(sistema_) + " com o modo de comparação LIGADO" : sigla(sistema_) + ", só FPS e som").c_str(),
          cfg_.cpu.empty() ? "" : (", CPU " + cfg_.cpu).c_str());
@@ -1012,7 +1045,10 @@ class App {
   void terminar_teste() {
     teste_ativo_ = false;
     teste_fim_ = true;
-    RLOG("TESTE DE 10 MINUTOS TERMINOU: %s s de jogo, %ld quadros desde que o jogo abriu%s.", num(teste_s_, 0).c_str(),
+    if (medida_)
+      RLOG("MEDIDA DE 3 MINUTOS TERMINOU: %s s de jogo; faltas de som: %u.", num(teste_s_, 0).c_str(), p_.faltas_audio() - faltas_antes_);
+    else
+      RLOG("TESTE DE 10 MINUTOS TERMINOU: %s s de jogo, %ld quadros desde que o jogo abriu%s.", num(teste_s_, 0).c_str(),
          quadros_jogo_, com_tradutor(sistema_) ? ", nenhuma diferença entre tradutor e interpretador" : "");
     fps_.resumo();
     std::string st = nucleo_->status();
@@ -1020,7 +1056,7 @@ class App {
     if (!st.empty()) RLOG("Status final: %s", st.c_str());
     linhas_teste_.clear();
     linhas_teste_.push_back(num(teste_s_ / 60, 1) + " minutos de jogo.");
-    if (com_tradutor(sistema_)) linhas_teste_.push_back("Nenhuma diferença entre o tradutor e o interpretador.");
+    if (com_tradutor(sistema_) && !medida_) linhas_teste_.push_back("Nenhuma diferença entre o tradutor e o interpretador.");
     if (fps_.fps() > 0) linhas_teste_.push_back("Último segundo: " + num(fps_.fps(), 1) + " FPS (" + p_.modo() + ").");
     linhas_teste_.push_back("");
     linhas_teste_.push_back("O Status final e o RESUMO foram gravados em sdmc:/switch/rhemu/log.txt.");
@@ -1040,7 +1076,7 @@ class App {
       return;
     }
     tela_.limpar(0xE0101418);
-    tela_.texto(24, 24, "Teste de 10 minutos terminou", cor::Destaque, 2);
+    tela_.texto(24, 24, std::string(nome_teste()) + (medida_ ? " terminada" : " terminou"), cor::Destaque, 2);
     int y = 64;
     for (auto& l : linhas_teste_) {
       for (auto& q : Tela::quebrar(l, 74)) {
@@ -1054,17 +1090,18 @@ class App {
 
   // ------------------------------------------------------------------ menu de pausa
   void quadro_pausa() {
-    enum Acao { Continuar, Teste, Salvar, Carregar, Fps, Comparar, Reiniciar, Lista, Sair };
-    std::vector<Acao> acoes = {Continuar, Teste, Salvar, Carregar, Fps};
+    enum Acao { Continuar, Teste, Salvar, Carregar, Fps, Medir, Comparar, Reiniciar, Lista, Sair };
+    std::vector<Acao> acoes = {Continuar, Teste, Salvar, Carregar, Fps, Medir};
     if (com_tradutor(sistema_)) acoes.push_back(Comparar);
     acoes.insert(acoes.end(), {Reiniciar, Lista, Sair});
     auto nome = [&](Acao a) -> std::string {
       switch (a) {
         case Continuar: return "Continuar";
-        case Teste: return teste_ativo_ ? "Teste de 10 minutos: rodando" : "Teste de 10 minutos";
+        case Teste: return teste_ativo_ && !medida_ ? "Teste de 10 minutos: rodando" : "Teste de 10 minutos";
         case Salvar: return "Salvar estado (slot 1)";
         case Carregar: return "Carregar estado (slot 1)";
         case Fps: return std::string("Mostrar FPS") + (mostrar_fps_ ? ": sim" : ": não");
+        case Medir: return teste_ativo_ && medida_ ? "Medir 3 minutos: medindo" : "Medir 3 minutos (FPS e som)";
         case Comparar: return std::string("Comparar tradutor e interpretador") + (comparar_ ? ": sim" : ": não");
         case Reiniciar: return "Reiniciar o jogo";
         case Lista: return "Voltar à lista de jogos";
@@ -1082,7 +1119,11 @@ class App {
       switch (acoes[sel_pausa_]) {
         case Continuar: fechar = true; break;
         case Teste:
-          if (!teste_ativo_) comecar_teste();
+          if (!teste_ativo_) comecar_teste(false);
+          fechar = true;
+          break;
+        case Medir:
+          if (!teste_ativo_) comecar_teste(true);
           fechar = true;
           break;
         case Salvar:
@@ -1105,8 +1146,8 @@ class App {
         case Comparar:
           comparar_ = !comparar_;
           nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
-          if (!comparar_ && teste_ativo_) {
-            RLOG("Teste de 10 minutos INTERROMPIDO aos %s s (a comparação foi desligada).", num(teste_s_, 0).c_str());
+          if (teste_ativo_ && comparar_ == medida_) {
+            RLOG("%s INTERROMPIDO aos %s s (a comparação mudou).", nome_teste(), num(teste_s_, 0).c_str());
             teste_ativo_ = false;
           }
           RLOG("Modo de comparação %s pelo menu de pausa.", comparar_ ? "LIGADO" : "desligado");

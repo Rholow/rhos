@@ -356,6 +356,26 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 11. "Medir 3 minutos" (S6): o sexto item da pausa; desliga a comparação e grava o ritmo no RESUMO.
+  {
+    Falsa f;
+    f.limite = 200000;
+    f.dorme_ms = 1;
+    f.roteiro = [](long q) -> uint32_t {
+      if (q == 10) return TMais | TMenos;
+      if (q >= 13 && q < 23) return q % 2 ? TBaixo : 0u;
+      if (q == 25) return TA;
+      return q > 40 && q % 50 == 0 ? TMais : 0u;
+    };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.comparar = true;
+    c.jogo_inicial = testou_nes ? raiz + "/jogos/nes/nestest.nes" : raiz + "/jogos/snes/Teste Ação.sfc";
+    c.segundos_medida = 2.5;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros < f.limite);
+  }
+
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
   // S4: cada console da tabela tem a pasta e as extensões dele; .bin vale pela pasta.
@@ -386,6 +406,12 @@ int main(int argc, char** argv) {
       CONFERE(texto.find("nenhuma diferença entre tradutor e interpretador") != std::string::npos);
       CONFERE(texto.find("com comparação", b) != std::string::npos);
     }
+  }
+  {
+    const auto a = texto.find("MEDIDA DE 3 MINUTOS COMEÇOU"), b = texto.find("MEDIDA DE 3 MINUTOS TERMINOU");
+    CONFERE(a != std::string::npos && b != std::string::npos && a < b);
+    CONFERE(b != std::string::npos && texto.find("ritmo: 1% pior", b) != std::string::npos);
+    CONFERE(b != std::string::npos && texto.find("faltas de som: 0", b) != std::string::npos);
   }
   if (testou_bib) {
     const auto a = texto.find("Biblioteca aberta");

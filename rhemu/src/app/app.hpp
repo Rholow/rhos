@@ -74,6 +74,7 @@ struct ConfigApp {
   std::string raiz = ".";       // sdmc:/switch/rhemu no Switch
   std::string jogo_inicial;     // abre direto este jogo (argumento do nxlink)
   double segundos = 0;          // > 0: sai do app depois deste tempo de jogo (rhemu.ini ou --segundos)
+  double segundos_medida = 180;  // "Medir 3 minutos" do menu de pausa: só FPS, sem comparação (S6)
   double segundos_teste = 600;  // duração do "Teste de 10 minutos" do menu de pausa (os testes encurtam)
   long quadros = 0;             // > 0: sai depois deste número de quadros de jogo (testes no PC)
   bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
