@@ -85,7 +85,7 @@ if(NOT MSVC)
   target_compile_options(ymfm PRIVATE -w)
 endif()
 
-set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
+set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/ps2/vu.cpp src/core/ps2/vu_interp.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -175,6 +175,9 @@ add_library(rhemu-core STATIC
   src/core/mips/ee.cpp
   src/core/mips/ee_interp.cpp
   src/core/mips/ee_tradutor.cpp
+  src/core/ps2/vu.cpp
+  src/core/ps2/vu_interp.cpp
+  src/core/ps2/vu_tradutor.cpp
   src/core/sh/sh.cpp
   src/core/sh/interpretador.cpp
   src/core/sh/tradutor.cpp
@@ -417,6 +420,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ee rhemu-core)
   add_test(NAME ee COMMAND teste_ee ${RHEMU_S5_ARGS})
   set_tests_properties(ee PROPERTIES TIMEOUT 1500)
+  add_executable(teste_vu tests/teste_vu.cpp)
+  target_link_libraries(teste_vu rhemu-core)
+  add_test(NAME vu COMMAND teste_vu ${RHEMU_S5_ARGS})
+  set_tests_properties(vu PROPERTIES TIMEOUT 1500)
   add_executable(teste_arm_novas tests/teste_arm_novas.cpp)
   target_link_libraries(teste_arm_novas rhemu-core)
   add_test(NAME arm_novas COMMAND teste_arm_novas ${CMAKE_SOURCE_DIR}/tests/dados ${RHEMU_S5_ARGS})

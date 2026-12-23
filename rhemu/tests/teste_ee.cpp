@@ -6,6 +6,7 @@
 #include <random>
 
 #include "../src/core/mips/ee.hpp"
+#include "../src/core/ps2/vu.hpp"
 #include "maquina32.hpp"
 
 using namespace rhemu;
@@ -21,6 +22,7 @@ struct Maq {
     V::Tradutor trad;
     V::Interpretador ref;
     std::vector<uint8_t> ram = std::vector<uint8_t>(kRam + 16);
+    std::vector<uint8_t> vu0 = std::vector<uint8_t>(0x1000);
     V::Ganchos g;
     int syscalls = 0, paradas = 0;
     std::unique_ptr<jit::Executor> exec;
@@ -30,6 +32,7 @@ struct Maq {
         mapa.chip_ler = [](void*, uint32_t) -> uint32_t { return 0; };
         mapa.chip_esc = [](void*, uint32_t, uint32_t) {};
         for (uint32_t e = 0; e < 0x2000000; e += kRam) mapa.ligar(e, kRam, ram.data(), true, true);
+        mapa.ligar(0x11004000, 0x1000, vu0.data(), true, true);
         if (rapida) mapa.ram = ram.data(), mapa.fora_da_ram = 0x1E000000, mapa.mascara_ram = kRam - 1;
         g.dono = this;
         g.syscall = [](void* d, uint32_t) { static_cast<Maq*>(d)->syscalls++; };
@@ -105,7 +108,20 @@ struct Gerador {
             default: return a(2) ? 0x0000000C : 0x0000000D;
         }
     }
-    uint32_t simples() { const uint32_t k = a(24); return k < 7 ? alu() : k < 12 ? mem() : k < 17 ? fpu() : k < 23 ? mmi() : cop0(); }
+    uint32_t cop2() {
+        static const uint8_t mov[] = {1, 1, 2, 5, 5, 6}, cr[] = {1, 2, 3, 4, 15, 16, 17, 18, 20, 21, 22, 27}, baixas[] = {0x30, 0x31, 0x32, 0x34, 0x35};
+        static const uint8_t esp[] = {0x30, 0x31, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43};
+        const uint32_t co = 1u << 25 | 0x12u << 26;
+        switch (a(8)) {
+            case 0: { const uint32_t o = um(mov); return R(o, reg(), o & 2 ? um(cr) : a(32), 0, 0, 0x12); }
+            case 1: return I(a(2) ? 0x36 : 0x3E, 28, a(32), a(0x100) * 16);
+            case 2: return co | R(a(16), a(16), a(16), a(16), um(baixas));
+            case 3: { const uint32_t n = um(esp); return co | R(a(16), a(32), a(32), n >> 2, 0x3C | (n & 3)); }
+            case 4: case 5: { const uint32_t n = a(0x30); return n == 0x2B ? 0 : co | R(a(16), a(32), a(32), n >> 2, 0x3C | (n & 3)); }
+            default: return co | R(a(16), a(32), a(32), a(32), a(0x30));
+        }
+    }
+    uint32_t simples() { if (a(6) == 0) return cop2(); const uint32_t k = a(24); return k < 7 ? alu() : k < 12 ? mem() : k < 17 ? fpu() : k < 23 ? mmi() : cop0(); }
     std::vector<uint32_t> programa(size_t n) {
         std::vector<uint32_t> p;
         while (p.size() < n) {
@@ -146,6 +162,9 @@ void aleatorios(int rodadas) {
         for (int j = V::HI; j < V::C0; j++) r[j] = valor(rng);
         for (int j = 0; j < 33; j++) r[V::FPR + j] = valor(rng);
         r[V::ACC] &= 0xFF7FFFFF;
+        for (int j = rhemu::vu::VF + 4; j < rhemu::vu::VI; j++) r[j] = valor(rng);
+        for (int j = 1; j < 16; j++) r[rhemu::vu::VI + j] = rng() & 0xFFFF;
+        for (int j = 0; j < 7; j++) r[rhemu::vu::ACC + j] = valor(rng) & 0xFF7FFFFF;
         r[4 * 28] = kDados;
         const uint32_t fim = kBase + 4 * (uint32_t)(p.size() - 2);
         for (int f = 0; f < 9000 && mq.ctx.pc != fim && !mq.exec->diferenca(); f++) mq.exec->rodar(mq.ctx.ciclos + 1 + rng() % 300);

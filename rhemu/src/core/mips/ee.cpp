@@ -1,5 +1,7 @@
 #include "ee.hpp"
 
+#include "../ps2/vu.hpp"
+
 #include <bit>
 #include <cstring>
 
@@ -235,9 +237,11 @@ void instalar_ajudas(Contexto& c) {
     c.ajudas[AjMmi] = aj_mmi;
     c.ajudas[AjDesal] = aj_desal;
     c.ajudas[AjEret] = aj_eret;
+    vu::instalar_ajudas(c, AjVu);
 }
 void reiniciar(Contexto& c, uint32_t pc) {
     std::memset(c.regs, 0, sizeof c.regs);
+    vu::reiniciar(c);
     c.pc = pc;
     c.regs[C0 + C0Status] = 0x70010C01;  // como o kernel deixa um programa: IE e EIE ligados, COP0/1/2 liberados
     c.regs[C0 + C0PRId] = 0x2E20;

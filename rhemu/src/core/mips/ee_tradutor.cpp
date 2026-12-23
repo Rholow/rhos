@@ -265,7 +265,8 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
             case 0x12:
                 if (rs == 8) condicional(rt & 1 ? m.k(0) : m.k(1), rt & 2);  // BC2: a VU1 nunca está ocupada para o EE
                 else vu::macro_traduzir(m, i), fim = vu::macro_fecha(i);
-                if (rs < 4 && rt) em_palavras &= ~(1u << rt);
+                if (rs == 1) em_palavras &= ~(1u << rt);
+                else if (rs == 2 && rt) em_palavras |= 1u << rt;
                 break;
             case 0x18: case 0x19: W(rt, rs ? soma64(G(rs), IMM()) : IMM()); break;
             case 0x1A: case 0x1B: case 0x2C: case 0x2D: {

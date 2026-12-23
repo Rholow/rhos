@@ -5,6 +5,7 @@
 
 #include "../jit/fp_host.hpp"
 #include "../jit/vetor.hpp"
+#include "../ps2/vu.hpp"
 #include "ee.hpp"
 
 namespace rhemu::ee {
@@ -291,6 +292,12 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
                 default: parar();
             }
             break;
+        case 0x12:
+            if (rs == 8) desvio(!(rt & 1), rel, rt & 2);  // a VU1 nunca está ocupada para o EE
+            else vu::macro_interpretar(c, i, bus);
+            break;
+        case 0x36: { uint32_t v[4]; for (uint32_t k = 0; k < 4; k++) v[k] = bus.ler((ea & ~15u) + 4 * k, 32); if (rt) std::memcpy(r + vu::VF + 4 * rt, v, 16); break; }
+        case 0x3E: for (uint32_t k = 0; k < 4; k++) bus.esc((ea & ~15u) + 4 * k, r[vu::VF + 4 * rt + k], 32); break;
         case 0x18: case 0x19: w(rt, s + imm); break;
         case 0x1A: case 0x1B: {
             const uint64_t v = ler64(ea & ~7u);
