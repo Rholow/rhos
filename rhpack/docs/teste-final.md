@@ -1,0 +1,227 @@
+# RH Pack v0.1 — Teste final no console (o roteiro único)
+
+Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps (RH Setup, RH Launcher com o RH Updater,
+RH Transfer), o RH-Emu, o GeForce NOW, o Xbox Cloud Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo:
+cada parte depende das anteriores. É feito **uma vez**, com a release **v0.1** (a refeita em 23/12/2026 no Prompt B).
+
+- Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
+  em `bootloader/screenshots/`; no sistema, vai para o Álbum.
+- Os detalhes de cada item (o que cada tela mostra e o número da decisão) estão em `testes.md` (partes do pack) e em
+  `rhemu/docs/teste-final.md` (RH-Emu, com as linhas exatas do log). Este roteiro diz **o que fazer e em que ordem**;
+  quando um passo diz "detalhes em ...", é lá que estão as linhas para conferir.
+- Nada roda no seu PC: "no leitor" é só abrir ou copiar um arquivo do microSD, num celular com adaptador ou em qualquer
+  computador com leitor.
+- Nada aqui foi testado num console ainda. Tudo foi conferido só na nuvem e no GitHub Actions.
+
+Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a emuNAND (OLED ~58 GB, Lite ~30 GB) +
+1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console.
+
+## 0. Preparar o microSD
+
+- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.1**, e baixe **`RH-Pack-v0.1-microSD.zip`** (o
+      `RH-Pack-v0.1.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
+- [ ] Backup do microSD inteiro numa pasta fora dele. Se já houver `emuMMC/`, guarde com cuidado.
+- [ ] Formate em FAT32 e copie **tudo** o que está dentro do zip para a **raiz** do microSD (`LEIA-ME.txt`, parte 1).
+- [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
+      `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
+      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt` e `rhpack/fonte/RH-Boot-src-v0.1.zip`.
+- [ ] Em `switch/rhemu/jogos/` existem as dez pastas dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
+      `gg`, `md`, `ps1` e `psp` (não precisa criar nenhuma).
+- [ ] Copie **um jogo de cada console que tiver** para a pasta dele (não é preciso ter todos):
+
+  | Console | Pasta no microSD | Arquivo |
+  |---|---|---|
+  | NES | `switch/rhemu/jogos/nes/` | `.nes` (de preferência um de mapper 4, MMC3) |
+  | Super Nintendo | `switch/rhemu/jogos/snes/` | `.sfc` ou `.smc` (um jogo pesado) |
+  | Game Boy | `switch/rhemu/jogos/gb/` | `.gb` |
+  | Game Boy Color | `switch/rhemu/jogos/gbc/` | `.gbc` ou `.cgb` |
+  | Game Boy Advance | `switch/rhemu/jogos/gba/` | `.gba` |
+  | Master System | `switch/rhemu/jogos/sms/` | `.sms` |
+  | Game Gear | `switch/rhemu/jogos/gg/` | `.gg` |
+  | Mega Drive | `switch/rhemu/jogos/md/` | `.md`, `.gen` ou `.smd` |
+  | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.iso` ou `.img` |
+  | PSP | `switch/rhemu/jogos/psp/` | `.iso` (veja o `EBOOT.BIN` na parte 7c) |
+
+- [ ] BIOS do PlayStation (a do seu console, 512 KB, por exemplo `scph1001.bin`) em `switch/rhemu/bios/`. A do Game Boy
+      Advance (`gba_bios.bin`, 16 KB) é opcional.
+- [ ] (Opcional) Instale uma demo gratuita da eShop na NAND original: ela vira o app fixo na parte 3 (`LEIA-ME.txt`,
+      parte 3).
+- [ ] Bateria acima de 20% ou carregador ligado. Ponha o microSD no console.
+
+Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para o GitHub, a nuvem ou o zip.
+
+## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
+
+- [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e **Criar emuNAND**, sem
+      contagem. Rodapé **"RH Pack v0.1"**. Acentos certos.
+- [ ] Controles: toque; Joy-Con (direcional escolhe, A inicia, X marca a caixa, + abre **Avançado**, B volta); sem
+      Joy-Con, VOL+/VOL- escolhem, os dois juntos abrem **Avançado** e POWER confirma.
+- [ ] **NAND original** com a caixa **Usar padrão** desmarcada: "Iniciando NAND original..." e o sistema liga sem
+      Atmosphère (Configurações > Sistema sem "AMS"). Desligar e ligar: o menu volta, sem contagem.
+- [ ] **Criar emuNAND**: a janela mostra o tamanho, o espaço livre e o backup marcado. Iniciar: backup
+      (`backup/<número>/BOOT0`, `BOOT1`, `partitions/PRODINFO`), depois a cópia com barra e porcentagem. Tempo: ____ min.
+      No fim, **"emuNAND criada"** e o cartão vira **Entrar na emuNAND**.
+- [ ] No leitor, guarde a pasta `backup/` num lugar seguro (é do seu console; nunca compartilhe).
+- [ ] **Entrar na emuNAND**: "Iniciando emuNAND...", primeiro boot com "Horizon OC has been installed", Configurações >
+      Sistema com "AMS" e "E". Ultrahand abre com L + baixo + R3; **RH Perfis** troca o perfil.
+- [ ] **Usar padrão** marcada: "Liga sozinho em 3 s. Segure VOL- para voltar aqui."; no boot seguinte, "Iniciando
+      emuNAND em 3...", e segurar **VOL-** abre o menu. Deixe no fim como preferir.
+- [ ] **Avançado > Nyx original**: abre o Nyx; aba **About** com a linha "RH Boot (RH Pack), baseado no hekate do
+      CTCaer"; **Home > Reload > Reload** volta ao RH Boot. Não abra o `hekate_oficial.bin`.
+- [ ] (Só OLED/Lite) **Avançado > Undervolt**: Nível 1 **Testar e iniciar**, jogar 10–15 min, responder "O nível 1 ficou
+      estável?" (detalhes em `testes.md`, parte 7).
+
+## 2. RH Transfer (antes do RH Setup, para mandar um tema)
+
+- [ ] Na emuNAND, abra o **Álbum**: abre o **RH Setup** sozinho (é a primeira vez). Aperte **+** > **Sair** só para
+      chegar ao RH Launcher agora; o RH Setup é testado na parte 3. Abra **RH Transfer** (fixo no topo da lista).
+- [ ] A tela mostra o QR Code, o link e o código de 4 números. Com o celular na mesma Wi-Fi, abra o link (ou a câmera
+      no QR), digite o código se pedir.
+- [ ] Destino **Temas**: mande um `.nxtheme` → chega em `themes/`.
+- [ ] Destino **Homebrew**: mande um `.nro` qualquer → chega em `switch/` e aparece na lista do RH Launcher.
+- [ ] Destino **Jogos para instalar**: mande um `.nsp` seu (jogo ou demo) → chega em `rhpack/instalar/`; instale pelo
+      **DBI**: **Browse SD Card** > `rhpack` > `instalar` > o arquivo > **Install** > **SD Card**.
+- [ ] **Y** gera um código novo (o antigo deixa de valer); **B** sai e volta ao RH Launcher.
+- [ ] Se algo der errado: mande `switch/rh-transfer/log.txt` e a foto da tela.
+
+> Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
+
+## 3. RH Setup (detalhes em `testes.md`, parte 12)
+
+- [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
+      (Switch OLED ou Switch Lite).
+- [ ] **Tema:** com o `.nxtheme` da parte 2, A > **Abrir o NXThemes** abre já na tela de instalar; instalar e sair volta
+      ao RH Setup no passo 2 com "Voltou do NXThemes".
+- [ ] **Perfil:** **Desempenho** (no Status Monitor, num jogo: OLED portátil 1963/768 MHz; Lite 1785/614 MHz); voltar
+      com B e escolher **Original** volta ao de fábrica.
+- [ ] **App fixo:** a lista mostra jogos e apps com nome e ID, demos primeiro com a etiqueta **"Demo"**. Escolha a
+      demo (ou um jogo que você não use). A tela **Fim** pede para reiniciar; reinicie.
+- [ ] Abrir o app fixo **sem segurar R**: abre o RH Launcher **sem** a pílula "Modo Álbum: memória limitada".
+      Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
+      verdade.
+
+## 4. RH Launcher (detalhes em `testes.md`, parte 9)
+
+- [ ] Pelo Álbum: título "RH Launcher", pílula amarela **"Modo Álbum: memória limitada"** no topo.
+- [ ] Os dois primeiros são **NXThemes Installer** e **RH Transfer**, com o alfinete e "Fixo". `hbmenu.nro` não aparece.
+- [ ] Rodapé: **A Abrir · Y Favorito · L R Aba · + Sair**. Y num app comum (DBI): "DBI entrou nos favoritos"; Y no RH
+      Transfer: "RH Transfer é fixo e não pode ser desfixado". Abas **Favoritos** e **Recentes** com L/R.
+- [ ] Pelo Álbum, **RH-Emu**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight (streaming do PC)** têm a etiqueta
+      **"Pesado"**; A abre a caixa "Este app precisa de memória cheia. Abra pelo app fixo (escolhido no RH Setup)." com
+      **Voltar** marcado. Pelo app fixo, abrem direto.
+- [ ] Sair de um app volta ao RH Launcher; **+** no RH Launcher sai.
+
+## 5. RH Updater (aba do RH Launcher; detalhes em `testes.md`, parte 10)
+
+- [ ] Com Wi-Fi, **R** até a aba **RH Updater**: procura sozinha ("Procurando ..."). Com o zip recém-instalado, tudo
+      **"Em dia"**. Atmosphère e Horizon OC: **Em dia**, ou **Travado** com o motivo (A mostra o texto).
+- [ ] RH Boot, RH Launcher, RH Transfer, RH Setup e RH-Emu: **Em dia**; se aparecer **Pelo zip** ("Atualize pelo zip da
+      release"), o console não enxergou as releases (repositório privado): não é erro.
+- [ ] No leitor, `switch/rh-launcher/fonte-rh.ini` tem `repositorio=Rholow/rhos`.
+- [ ] Wi-Fi desligado + **X**: "Sem internet", nada quebra.
+- [ ] **Um app:** no leitor, `switch/rh-launcher/versoes.ini` com `NXThemes Installer=nxt-3.0.0`; X, a linha fica
+      **Atualizar**; A: janela "Atualizando" e "Pronto"; o NXThemes abre.
+- [ ] **Atualizar tudo:** no leitor, `DBI=900`, `Hekate oficial=v6.5.5`, `MissionControl=v0.16.0`; X, **Atualizar tudo
+      (3)**, A; no fim "Reiniciando no RH Boot em 5 s" e o console volta **no RH Boot** (o `payload.bin` continua o RH
+      Boot). Os 3 ficam **Em dia**.
+- [ ] **Recusa:** `[Teste]` com `repositorio=shchmue/Lockpick_RCM` e `arquivo=Lockpick_RCM.bin` no fim do
+      `updater.ini` → **Recusado**. Apague depois.
+- [ ] **Firmware:** a linha "Firmware" mostra "emuNAND X · NAND original X". Com as duas iguais, **Preparar** abre
+      "Pronto para a NAND original". O teste completo de **Atualizar firmware da emuNAND** espera sair um firmware novo
+      (`testes.md`, partes 8 e 10, "Firmware da emuNAND (Parte B)").
+
+## 6. Extras (detalhes em `testes.md`, parte 13)
+
+- [ ] Homebrew App Store (`switch/appstore/`) carrega a lista; JKSV lista os saves; SysDVR Settings
+      (`switch/SysDVR-conf.nro`) abre; Ultrahand > **Status Monitor** mostra CPU/GPU/RAM/temperatura; um controle USB
+      funciona pelo sys-con.
+- [ ] PortNX só depois de copiar a sua `prod.keys` para `switch/prod.keys` (opcional).
+
+## 7. RH-Emu, um console de cada vez (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
+
+O RH-Emu é sempre aberto pelo **app fixo**: na tela inicial, abra o app fixo **sem segurar R** → RH Launcher →
+**RH-Emu**. O menu de pausa abre com **−** e **+** juntos. A ordem abaixo deixa os logs certos: o `log.txt` recomeça a
+cada abertura e o anterior vira `log-anterior.txt`.
+
+**7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
+- [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
+      **"Aberto pelo Álbum (modo applet)"**. **+** sai.
+
+**7b. O teste principal, numa abertura só** (seção 4: uns 35 minutos sem fechar o RH-Emu)
+- [ ] No portátil, abra pelo app fixo. A lista mostra cada jogo com a sigla (**NES**, **SNES**, **GB**, **GBC**, **GBA**,
+      **SMS**, **GG**, **MD**, **PS1**, **PSP**), sem "(em breve)".
+- [ ] **NES:** Pausa → **Teste de 10 minutos** → A ("Teste: falta 9:59"). No meio, **Salvar estado (slot 1)** e
+      **Carregar estado (slot 1)**. No fim: **"Teste de 10 minutos terminou"** com **"Nenhuma diferença entre o tradutor
+      e o interpretador."**. A, Pausa → **Voltar à lista de jogos**.
+- [ ] **Cache:** abra o mesmo jogo de NES de novo, 1 minuto, Pausa → **Voltar à lista de jogos**.
+- [ ] **Biblioteca no portátil:** **X** na lista, A no NES (`[x]`), **X** (Pré-converter): barra **amarela** e "Em pausa:
+      o Switch não está no dock nem carregando". **B** volta.
+- [ ] **SNES:** Pausa → **Teste de 10 minutos**; 5 minutos no portátil e, sem pausar, os outros 5 na base com a TV.
+      No fim, A, Pausa → **Voltar à lista de jogos**. Continue na base.
+- [ ] **Biblioteca na base:** **X**; a barra do NES fica **azul**, depois **verde** com "pré pronto". **R** (Otimizar
+      jogos): "otim pronto" ou "nada a otimizar". **L** duas vezes: **Continuar** e **Pausar**. **+** sai do RH-Emu.
+
+**7c. Os outros consoles prontos** (seção 6: "Consoles 2D e PS1 (S4)" e "Consoles 3D (S5)"), uma abertura por console,
+uns 5 minutos cada, no portátil. Em cada um: abre com imagem e som certos, anote o FPS, salve dentro do jogo, feche,
+abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
+- [ ] **Game Boy** e **Game Boy Color** (≥ 59 FPS; GBC com cores, GB em tons de cinza; saves em `saves/gb`, `saves/gbc`).
+- [ ] **Game Boy Advance** (≥ 59 FPS; `Status` diz `BIOS: do dono (gba_bios.bin)` ou `BIOS: livre (Cult-of-GBA)` e o
+      tipo de save; `saves/gba`).
+- [ ] **Master System** e **Game Gear** (≥ 59 FPS, europeu 50; no SMS B = 1, A = 2; o GG com a tela pequena cheia).
+- [ ] **Mega Drive** (botões Y = A, B = B, A = C, L = X, X = Y, R = Z; som FM, vozes e PSG juntos; `saves/md`).
+- [ ] **PlayStation**: sem BIOS, erro que fala da BIOS e o app não fecha; com a BIOS, a abertura do PlayStation e o
+      jogo (≥ 59 FPS americano/japonês, ≥ 49 europeu); vídeo de abertura com som; cartão de memória do slot 1
+      (`saves/ps1`); B = X, A = círculo, Y = quadrado, X = triângulo; `.chd`/`.pbp` dão erro claro (não é defeito).
+- [ ] **PSP**: jogo em 3D chega ao jogo; `Status` diz **`Vídeo 3D: placa de vídeo (deko3d)`**; save em
+      `switch/rhemu/dados/psp/ms/PSP/SAVEDATA`; analógico esquerdo e B = X, A = círculo, Y = quadrado, X = triângulo.
+      Se aparecer **`o executável está criptografado (~PSP)`**, ponha o `EBOOT.BIN` descriptografado ao lado da ISO como
+      `<nome do jogo>.EBOOT.BIN`. Sem música ATRAC3/MP3 e sem vídeos de abertura: não é defeito nesta versão.
+- [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS ou PlayStation 2,
+      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **N64**, **DS**, **3DS** ou **PS2** e
+      "(em breve)", em cor apagada; ao escolher, uma mensagem diz o que falta e o app **não fecha**.
+
+**7d. Pegar os arquivos** (seção 5)
+- [ ] Desligue o Switch (POWER 3 s → **Opções de energia** → **Desligar**), e no leitor copie de `switch/rhemu/`:
+      `log.txt`, `log-anterior.txt`, `rhemu.ini` e `comparacao-<jogo>.txt` (só se existir). Não copie `bios/`, `cache/`,
+      `jogos/`, `saves/` nem `estados/`.
+- [ ] Confira as linhas do log com a seção 6 do `rhemu/docs/teste-final.md` (S1, S2, Cache, Pré-converter e Otimizar,
+      Consoles 2D e PS1, Consoles 3D).
+
+## 8. GeForce NOW, Xbox Cloud Gaming e Moonlight (detalhes em `testes.md`, parte 14)
+
+Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo Álbum.
+- [ ] **GeForce NOW** (`switch/opennow/opennow.nro`): entrar na conta da NVIDIA, rodar um jogo gratuito alguns minutos
+      com imagem, som e controle.
+- [ ] **Xbox Cloud Gaming** (`switch/green-nx/green-nx.nro`): entrar na conta da Microsoft pelo código em
+      `microsoft.com/link`, rodar um jogo (gratuito com anúncios, se não houver Game Pass) alguns minutos.
+- [ ] **Moonlight (streaming do PC)** (`switch/moonlight/moonlight.nro`): com o Sunshine no PC, achar o PC, parear com o
+      PIN e rodar um jogo ou a área de trabalho.
+- [ ] No **RH Updater**, as três linhas ("GeForce NOW", "Xbox Cloud Gaming", "Moonlight (streaming do PC)") com a versão
+      instalada.
+
+## 9. Forwarders (opcional, por último; detalhes em `testes.md`, parte 15)
+
+> Rode o workflow **forwarders** **só com o repositório privado**: o artefato tem `.nsp` feitos com a sua `prod.keys`, e
+> com o repositório público qualquer pessoa com conta no GitHub pode baixar enquanto ele existe (1 dia). Eles só
+> instalam num console com sigpatches, que **não** vêm no pack; sem eles, o app fixo faz a mesma coisa.
+
+- [ ] GitHub → **Actions** → **forwarders** → **Run workflow** → **todos** → **Run workflow**. Verde em ~3 min; em
+      **Artifacts**, baixar **forwarders-todos** no mesmo dia e extrair: `RH-Emu.nsp`, `RH-Launcher.nsp`,
+      `GeForce-NOW.nsp`, `Xbox-Cloud-Gaming.nsp` e `Moonlight.nsp`.
+- [ ] Na emuNAND, **RH Transfer** → destino **Jogos para instalar** → os cinco. **DBI** → **Browse SD Card** → `rhpack`
+      → `instalar` → cada arquivo → **Install** → **SD Card**.
+- [ ] **HOME**: os ícones **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**. Cada um
+      abre direto, sem "Modo Álbum" nem o aviso do app fixo. No RH-Emu, 1 minuto de NES e **+**: o `log.txt` não diz
+      "APPLET" e o `Status` diz `Motor: tradutor (ARM64); memória executável: jitCreate`. Copie esse log como
+      `log-forwarder.txt`.
+- [ ] Na NAND original nenhum desses ícones aparece.
+
+## 10. O que mandar de volta
+
+- [ ] Esta lista marcada, com o que deu diferente e as fotos.
+- [ ] `switch/rhemu/log.txt`, `log-anterior.txt`, `rhemu.ini` e `comparacao-<jogo>.txt` (se existir); `log-forwarder.txt`
+      se fez a parte 9.
+- [ ] `switch/rh-launcher/log.txt` e `switch/rhsetup/log.txt` (e `switch/rhsetup/estado.ini`) se algo der errado.
+- [ ] O nome dos jogos usados em cada console e o FPS anotado.
+- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/`, BIOS, jogos ou chaves foi para a nuvem ou para o
+      repositório.

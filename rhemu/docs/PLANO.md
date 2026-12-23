@@ -1,6 +1,9 @@
 # RH-Emu — Plano
 
-> Mantido a cada fase. Última atualização: **23/12/2026**, Fases 0 e 1 concluídas (com os complementos), **S1 em andamento** (o `rhemu.nro` com SNES compila, e falta o teste no Switch), **S2 começada** (o tradutor universal novo com o 6502 do NES), **S3 e S3b feitas** (cache em disco, thread de tradução, leitor de jogos, Pré-converter, Otimizar e a tela Biblioteca) e **S4 feita na parte dos tradutores**: R3000A, ARM7TDMI, 65C816 (o SNES já roda por ele), 68000, Z80 e SM83, todos na IR comum e com o modo de comparação no CI; os consoles aparecem na biblioteca. **S4b feita**: GB/GBC, MD/SMS/GG, GBA e PS1 com vídeo, som e controle. **S5 feita**: PSP com vídeo, som e controle, tradutores de Saturn, Dreamcast, N64, DS e 3DS, e o 3D na placa de vídeo. **Próximo: S6** (PS2). O teste no Switch é um só, no fim (`teste-final.md`).
+> Mantido a cada fase. Última atualização: **23/12/2026 (Prompt B)**. **A v0.1 está fechada**: Fases 0 e 1, S2, S3, S3b,
+> S4, S4b e S5 feitas, e o RH-Emu entra no RH Pack v0.1 com dez consoles prontos (NES, Super Nintendo, Game Boy, Game Boy
+> Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP). **Próximo: a v0.2** (abaixo). O teste
+> no Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
 
 ## Visão
 
@@ -74,6 +77,13 @@ colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no 
 - **Chips de vídeo e som de núcleos existentes** (PPU/APU, VDP/YM2612, SPU, GPU do PS1...) adaptados
   ao nosso laço quando a licença permitir.
 
+## Versões
+
+| Versão | O que tem | Estado |
+|---|---|---|
+| **v0.1** | Fases 0, 1, S1 a S5. Prontos (vídeo, som e controle nos testes da nuvem): NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. Lista no `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`, C10-1 do rhpack) | ✅ fechada em 23/12/2026 |
+| **v0.2** | **S6** (PS2), **S7** (o que sobrou: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo) e os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) | ⏳ |
+
 ## Fases
 
 Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
@@ -123,8 +133,9 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
 | **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) **Feito:** GB/GBC (D-81), MD/SMS/GG (D-82), GBA (D-83), PS1 (D-84; GPU por software, o ubershader fica para depois) | ✅ |
 | **S5** | **Consoles 3D** (D-85 a D-100): **PSP** (Allegrex com VFPU, sistema em HLE, GE, som; abre jogos, com as faltas da P-18); tradutores **SH-4** (Dreamcast) e **SH-2** duplo (Saturn), **VR4300** (N64), **ARMv5TE** (DS) e **ARMv6K com VFPv2** (3DS), todos na IR comum; camada 3D comum com ubershader compilado pelo UAM; chips dos outros cinco escolhidos (`origem.md`), ainda não trazidos: eles aparecem com "(em breve)" (P-19) | ✅ |
-| **S6** | **PS2**: tradutor EE (MIPS de 64 bits + MMI/COP1, a partir do VR4300 e da ponto flutuante da S5), **VU0/VU1** (ideias do ARMSX2), IOP (R3000A da S4), GS sobre a camada 3D comum e o ubershader da S5, SPU2, disco, BIOS do dono; banco de ajustes por jogo | ⏳ |
-| **S7** | Entrada no **RH Pack v0.1**, forwarder `.nsp`, saves na nuvem, RH Updater e o teste final | ⏳ |
+| **S6** (v0.2) | **PS2**: tradutor EE (MIPS de 64 bits + MMI/COP1, a partir do VR4300 e da ponto flutuante da S5), **VU0/VU1** (ideias do ARMSX2), IOP (R3000A da S4), GS sobre a camada 3D comum e o ubershader da S5, SPU2, disco, BIOS do dono; banco de ajustes por jogo | ⏳ |
+| **S7** (v0.2) | A entrada no **RH Pack v0.1**, o forwarder `.nsp`, o RH Updater e o roteiro do teste final já foram feitos (Prompts A e B). Fica para a v0.2: saves na nuvem, RetroAchievements, FSR, voltar no tempo e o que faltou da S1 (barra lateral, velocidade no menu, deko3d no app) | ⏳ |
+| **Chips 3D** (v0.2) | Vídeo e som de **Dreamcast**, **Saturn**, **Nintendo 64**, **Nintendo DS** e **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
 
 ### Trilha PC
 
@@ -301,3 +312,9 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   - **Próximo passo: S6, o PS2.** Começar pelo tradutor do EE: partir de `src/core/mips/vr4300*` (registradores de 64 bits em
     pares) e acrescentar os de 128 bits, a MMI e o COP1 (que não tem NaN nem infinito); gabaritos do `qemu` e programas do
     ps2autotests (`unknownbrackets/ps2autotests`; conferir a licença); depois VU0/VU1, o IOP com o R3000A da S4 e o GS sobre `src/core/g3d`.
+- **23/12/2026** — **Prompt B: unificação e v0.1 fechada.** `rhemu/consoles.json` gerado pela ferramenta `rhemu-consoles` a partir
+  de `src/core/sistemas.cpp` (campo novo `aviso`), com o teste `consoles` no CI; o pack lê só ele (a reserva do rhpack saiu).
+  O roteiro do teste final passou a ser um só, `rhpack/docs/teste-final.md`; `teste-final.md` daqui aponta para ele e a
+  tabela de pastas mostra os dez consoles que já vêm no pack. Release v0.1 refeita no lugar (veja `rhpack/docs/PLANO.md`).
+  **Próximo passo: a v0.2**, começando pela S6 (PS2): o tradutor do EE a partir de `src/core/mips/vr4300*` (registradores de
+  64 bits em pares) com os de 128 bits, a MMI e o COP1; gabaritos do `qemu` e do ps2autotests (conferir a licença).

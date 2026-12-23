@@ -1,8 +1,34 @@
 # RH Pack — onde parou
 
-Decisões completas em `decisoes-v0.1.md`; testes no console em `testes.md`; auditoria em `auditoria-v0.1.md`.
+Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
+parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
-## Prompt A (23/12/2026): auditoria e correções da v0.1 — feito
+## Prompt B (23/12/2026): unificação e v0.1 até o PSP — em andamento
+- [x] 1. Estado conferido: S5 e Prompt A terminados; build e RH-Emu do `main` verdes
+- [x] 2. `rhemu/consoles.json` gerado pelo build do RH-Emu; o pack lê só ele; `consoles-reserva.json` apagado (C10-1)
+- [ ] 3. RH-Emu na v0.1 com os dez consoles prontos
+- [x] 4. Unificação: os dois PLANO, o roteiro único `teste-final.md`, o LEIA-ME
+- [ ] 5. Release v0.1 refeita no lugar
+- [ ] 6. Forwarders
+
+## O que a v0.1 tem
+- **RH-Emu:** a lista vem só de `rhemu/consoles.json` (C10-1). Prontos: NES, Super Nintendo, Game Boy, Game Boy Color,
+  Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn,
+  Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS.
+- **Tudo no GitHub** (`tudo-no-github.md`), arquivos de terceiros fixados em `rhpack/terceiros.lock`, `meus-arquivos`
+  versionada. Nada foi testado num console ainda.
+
+## v0.2 (próxima)
+- RH-Emu **S6** (PS2), **S7** (saves na nuvem e o que sobrou do app) e os **chips de vídeo e som** de Dreamcast, Saturn,
+  Nintendo 64, Nintendo DS e Nintendo 3DS (`rhemu/docs/PLANO.md`, "Versões").
+
+## Próximo passo
+1. O Rholow testa no console uma vez só, com `teste-final.md`, e manda os problemas.
+2. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança, repositório público ou privado,
+   quando rodar o workflow **forwarders**: só com o repositório privado).
+3. Depois do teste: corrigir o que ele achar e começar a v0.2.
+
+## Prompt anterior: Prompt A (23/12/2026), auditoria e correções da v0.1 — feito
 Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 1. Auditoria completa (`auditoria-v0.1.md`)
 - [x] 2. RH Updater sem enxergar as releases do RH Pack
@@ -15,22 +41,6 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 
 Fechado em 23/12/2026: conferência 16/16, todos os testes certos e o
 [build do `7139bb8`](https://github.com/Rholow/rhos/actions/runs/51358327569) verde, com a pré-release atualizada.
-
-## O que o pack tem hoje
-- **Release v0.1** publicada (23/12/2026, commit `f401256`, run 51274753429), sem as correções deste prompt. A
-  pré-release `rhpack-teste` tem tudo e se atualiza sozinha a cada build verde do `main`.
-- **RH-Emu:** a lista vem de `rhemu/consoles.json` ou, enquanto ele não existe, de `rhpack/consoles-reserva.json`. Rodam
-  NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP.
-- **Tudo no GitHub** (`tudo-no-github.md`), arquivos de terceiros fixados em `rhpack/terceiros.lock`, `meus-arquivos`
-  versionada. Nada foi testado num console ainda.
-
-## Próximo passo
-1. **Prompt B** (pasta `rhemu`): o que está em `auditoria-v0.1.md`, "Para o Prompt B".
-2. Publicar a versão com estas correções: **Actions → build → Run workflow**, `versao` = a escolhida (e a mesma no
-   `packages.json`).
-3. O Rholow testa no console uma vez só (`testes.md` e `rhemu/docs/teste-final.md`) e manda os problemas.
-4. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança, repositório público ou privado,
-   quando rodar o workflow **forwarders**).
 
 ## Prompt anterior (18/12/2026): forwarders "todos" com os cinco .nsp (D-80)
 - O segredo `PROD_KEYS` já existe: o run 50298456308 publicou `forwarders-todos` com os cinco, mas com

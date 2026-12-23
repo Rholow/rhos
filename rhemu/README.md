@@ -15,7 +15,7 @@ com cache em disco (xxh3 + versão do tradutor) reotimizado em segundo plano.
 - Como compilar e testar: [`docs/compilar.md`](docs/compilar.md)
 - Biblioteca `rhemu-core` (interface `rhemu::Core`, adaptador libretro, medidor): [`include/rhemu/`](include/rhemu/) ·
   origem de cada parte: [`docs/origem.md`](docs/origem.md)
-- **Teste no Switch (o único, uma vez, depois da release v0.1 do RH Pack):** [`docs/teste-final.md`](docs/teste-final.md)
+- **Teste no Switch (o único, uma vez, com a release v0.1 do RH Pack):** o roteiro único é [`rhpack/docs/teste-final.md`](../rhpack/docs/teste-final.md); o detalhe do RH-Emu fica em [`docs/teste-final.md`](docs/teste-final.md)
 - Históricos (só consulta, de antes da regra do teste único): [`docs/teste-fase1.md`](docs/teste-fase1.md), [`docs/teste-s1.md`](docs/teste-s1.md)
 - Tradutor universal da S2 (`src/core/jit`: IR, gerador ARM64, ligação de blocos, modo de comparação) e NES:
   conferido no Switch pela seção "S2" do `teste-final.md` ("Teste de 10 minutos" do menu de pausa)

@@ -63,9 +63,9 @@ cinco apps sem erro. O RH Boot não tinha teste automático no repositório (ach
   se quiser, `aviso`, que sai no LEIA-ME). Em `extensoes`, só os formatos que abrem: a tabela do `sistemas.cpp` também lista
   `.chd`, `.pbp` e `.cso`, que hoje dão erro (P-16). Precisa estar no git e um teste do CI deve falhar se ele não bater
   com a tabela. O pack passa a usar sozinho; depois disso a reserva pode sair.
-- **B-2.** `rhemu/docs/teste-final.md`, passo 1: a tabela de pastas só tem NES e SNES e manda criar as pastas. O pack já
+- **B-2.** *(Feito no Prompt B, item 4.)* `rhemu/docs/teste-final.md`, passo 1: a tabela de pastas só tem NES e SNES e manda criar as pastas. O pack já
   traz as pastas prontas, e hoje rodam dez consoles.
-- **B-3.** `rhemu/docs/teste-final.md`, título e linhas 4 e 10: mandam testar "a release v0.1". A v0.1 publicada
+- **B-3.** *(Feito no Prompt B, item 4.)* `rhemu/docs/teste-final.md`, título e linhas 4 e 10: mandam testar "a release v0.1". A v0.1 publicada
   (`f401256`) não tem o PSP nem as correções do Prompt A; trocar pela versão que sair depois dos dois prompts. O resto do
   arquivo (nomes do RH Setup, RH Transfer, DBI, forwarders e do menu do RH-Emu) foi conferido e bate com o pack.
 

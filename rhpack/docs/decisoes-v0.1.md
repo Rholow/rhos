@@ -2191,3 +2191,10 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   `aviso` = campo novo da tabela (PS1 e PSP). O build do PC grava `rhemu/build/consoles.json` a cada compilação e o teste
   `consoles` do CI falha se o arquivo do git não for igual. O primeiro arquivo gerado saiu igual à reserva, então o pack e o
   LEIA-ME não mudam. A reserva `rhpack/consoles-reserva.json` foi apagada; sem o arquivo do RH-Emu o build para.
+- **C10-2 — Um roteiro só para o teste no console: `rhpack/docs/teste-final.md`.** Ele dá a ordem (preparar o microSD,
+  RH Boot, RH Transfer, RH Setup, RH Launcher, RH Updater, extras, RH-Emu console por console, streaming, forwarders, o
+  que mandar) com os nomes exatos. `testes.md` e `rhemu/docs/teste-final.md` não foram apagados: viraram o detalhe de cada
+  parte (o que a tela mostra, as linhas do log, o número da decisão), com um aviso no topo apontando para o roteiro único.
+  O RH Transfer vem antes do RH Setup para o passo "Tema" ter um `.nxtheme`.
+- **C10-3 — v0.2 = S6 (PS2), S7 e os chips de vídeo e som de Dreamcast, Saturn, N64, DS e 3DS.** Da S7 antiga, a entrada
+  no pack, o forwarder, o RH Updater e o roteiro já estão feitos; ficam os saves na nuvem e o que sobrou do app.

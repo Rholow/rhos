@@ -1,5 +1,8 @@
 # RH Pack v0.1 — Testes no console (RH Boot, RH Launcher e RH Updater)
 
+> **O roteiro a seguir é o único: `teste-final.md`** (nesta pasta), que junta o pack, os apps, o RH-Emu e o streaming
+> numa ordem só. Este arquivo fica como o detalhe de cada parte do pack, com o número da decisão.
+
 Checklist na ordem em que os testes devem ser feitos. Cada item depende do anterior.
 Marque `[x]` o que passou e anote embaixo o que deu diferente (foto da tela ajuda: o botão
 Capture do Joy-Con grava um print em `bootloader/screenshots/`).

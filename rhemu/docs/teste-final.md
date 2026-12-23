@@ -1,14 +1,19 @@
-# Teste final do RH-Emu no Switch (uma vez só, depois da release v0.1 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.1 do RH Pack)
+
+> **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
+> streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
+> tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-depois de instalar a **release v0.1 do RH Pack**. Entre as fases ninguém testa nada no Switch: cada fase
+com a **release v0.1 do RH Pack refeita em 23/12/2026** (a do Prompt B, com o PSP e as correções do Prompt A; a v0.1
+da manhã, do commit `f401256`, foi trocada no lugar). Entre as fases ninguém testa nada no Switch: cada fase
 roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com o RH Pack v0.1 instalado;
-- os seus jogos (cópias dos seus cartuchos);
+- o Switch com essa release v0.1 do RH Pack instalada;
+- os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
 
@@ -22,18 +27,31 @@ RH-Emu. Por isso, use o microSD:
 
 1. Desligue o Switch: segure o botão **POWER** por 3 segundos → **Opções de energia** → **Desligar**.
 2. Tire o microSD e ponha no leitor do celular ou do computador.
-3. Copie os jogos para estas pastas. Crie as pastas se ainda não existirem: o RH-Emu também cria na
-   primeira vez que abre.
+3. Copie os jogos para estas pastas. Elas **já vêm no zip do RH Pack** (não precisa criar): uma por console
+   pronto na v0.1. A lista sai do `rhemu/consoles.json`, o mesmo arquivo que monta o pack e o `LEIA-ME.txt`.
 
-   | Console | Pasta no microSD | Extensão |
+   | Console | Pasta no microSD | Arquivo |
    |---|---|---|
    | NES | `switch/rhemu/jogos/nes/` | `.nes` |
-   | SNES | `switch/rhemu/jogos/snes/` | `.sfc` ou `.smc` |
+   | Super Nintendo | `switch/rhemu/jogos/snes/` | `.sfc` ou `.smc` |
+   | Game Boy | `switch/rhemu/jogos/gb/` | `.gb` |
+   | Game Boy Color | `switch/rhemu/jogos/gbc/` | `.gbc` ou `.cgb` |
+   | Game Boy Advance | `switch/rhemu/jogos/gba/` | `.gba` |
+   | Master System | `switch/rhemu/jogos/sms/` | `.sms` |
+   | Game Gear | `switch/rhemu/jogos/gg/` | `.gg` |
+   | Mega Drive | `switch/rhemu/jogos/md/` | `.md`, `.gen` ou `.smd` |
+   | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.iso` ou `.img` |
+   | PSP | `switch/rhemu/jogos/psp/` | `.iso` |
+
+   Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS e PlayStation 2 aparecem como "(em breve)" e ficam para a
+   v0.2; as pastas deles o RH-Emu cria na primeira vez que abre.
 
    - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
      estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
      tradutor: troca de banco o tempo todo e usa a interrupção por linha.
    - **SNES:** escolha **um** jogo pesado, com bastante coisa na tela.
+   - **Os outros:** um jogo de cada um que você tiver, para a seção 6 ("Consoles 2D e PS1 (S4)" e "Consoles 3D (S5)").
+     A BIOS do PlayStation vai em `switch/rhemu/bios/`.
 4. Ponha o microSD de volta e ligue o Switch.
 
 Os jogos ficam só no seu cartão. **Nunca** vão para o GitHub, para a nuvem ou para a release.
