@@ -13,6 +13,7 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -370,6 +371,19 @@ class PlataformaSwitch final : public Plataforma {
     m(HidNpadButton_StickL, TL3);
     m(HidNpadButton_StickR, TR3);
     return t;
+  }
+
+  void analogicos(int16_t (&e)[2][2]) override {
+    for (int k = 0; k < 2; k++) {
+      const HidAnalogStickState s = padGetStickPos(&pad, (unsigned)k);
+      e[k][0] = (int16_t)std::clamp<s32>(s.x, -32767, 32767);
+      e[k][1] = (int16_t)std::clamp<s32>(-s.y, -32767, 32767);  // no libnx o y cresce para cima
+    }
+  }
+  uint32_t cruz() override {
+    const u64 k = padGetButtons(&pad);
+    return (k & HidNpadButton_Up ? TCima : 0) | (k & HidNpadButton_Down ? TBaixo : 0) | (k & HidNpadButton_Left ? TEsquerda : 0) |
+           (k & HidNpadButton_Right ? TDireita : 0);
   }
 
   void video_jogo(const Quadro& q) override { video.subir_jogo(q); }

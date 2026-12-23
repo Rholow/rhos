@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "../src/app/app.hpp"
+#include "../src/core/sistemas.hpp"
 #include "../src/app/registro.hpp"
 #include "dados/ps1-disco.hpp"
 #include "ps1_disco.hpp"
@@ -211,6 +212,14 @@ int main(int argc, char** argv) {
     testou_nes = true;
   }
   CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
+  // S5: os consoles 3D têm pasta e lugar na biblioteca; os que ainda não têm vídeo e som dizem o que falta.
+  for (const char* s : {"psp", "saturn", "dc", "n64", "nds", "3ds"}) {
+    CONFERE(fs::is_directory(u8(raiz + "/jogos/" + s)));
+    const Sistema* x = sistema_por_id(s);
+    CONFERE(x && x->tradutor && x->nucleo == (std::string(s) == "psp") && x->nucleo == !*x->fase);
+  }
+  CONFERE(sistema_do_arquivo(raiz + "/jogos/a.z64") == "n64" && sistema_do_arquivo(raiz + "/jogos/a.nds") == "nds" &&
+          sistema_do_arquivo(raiz + "/jogos/a.3ds") == "3ds" && sistema_do_arquivo(raiz + "/jogos/psp/a.iso") == "psp");
 
   // 6b. PS1 (S4b): um CD solto em jogos/ é reconhecido pelo conteúdo; a BIOS (livre, só do teste) vem de bios/.
   if (argc > 3 && fs::exists(u8(std::string(argv[3]) + "/ps1/bios/openbios.bin"))) {

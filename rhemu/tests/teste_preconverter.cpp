@@ -388,6 +388,37 @@ static void teste_leitor(const std::string& externos, const std::string& tmp) {
     CONFERE(j.sistema == "dc" && j.cpu == "sh4" && tem_entrada(j, "1st read", 0x8C010000) && !j.executaveis.empty() &&
                 j.executaveis[0].tamanho == 7000, "Dreamcast: sistema %s", j.sistema.c_str());
 
+    // N64 (nas três ordens de bytes), DS e 3DS: só o cabeçalho.
+    {
+        std::vector<uint8_t> z(0x1000, 0);
+        const uint8_t ini[] = {0x80, 0x37, 0x12, 0x40, 0, 0, 0, 15, 0x80, 0, 4, 0};
+        std::copy(std::begin(ini), std::end(ini), z.begin());
+        texto(z, 0x20, "RH-EMU TESTE N64    "), texto(z, 0x3B, "NTSE");
+        std::vector<uint8_t> v = z, n = z;
+        for (size_t k = 0; k < z.size(); k += 2) std::swap(v[k], v[k + 1]);
+        for (size_t k = 0; k < z.size(); k += 4) std::swap(n[k], n[k + 3]), std::swap(n[k + 1], n[k + 2]);
+        gravar(d + "/a.z64", z), gravar(d + "/b.v64", v), gravar(d + "/c.n64", n);
+        for (const char* a : {"/a.z64", "/b.v64", "/c.n64"}) {
+            CONFERE(leitor::ler_jogo(d + a, j, erro), "N64 %s: %s", a, erro.c_str());
+            CONFERE(j.sistema == "n64" && j.serial == "NUS-NTSE" && j.titulo == "RH-EMU TESTE N64" && tem_entrada(j, "início", 0x80000400) && j.tem_tradutor,
+                    "N64 %s: %s", a, leitor::descrever(j).c_str());
+        }
+        std::vector<uint8_t> ds(0x4000, 0);
+        texto(ds, 0, "RHEMU TESTE"), texto(ds, 12, "ATSE");
+        ds[0x15C] = 0x56, ds[0x15D] = 0xCF, ds[0x27] = 2, ds[0x37] = 3;
+        gravar(d + "/a.nds", ds);
+        CONFERE(leitor::ler_jogo(d + "/a.nds", j, erro) && j.sistema == "nds" && j.serial == "NTR-ATSE" && tem_entrada(j, "ARM9", 0x02000000) &&
+                    tem_entrada(j, "ARM7", 0x03000000), "DS: %s", leitor::descrever(j).c_str());
+        std::vector<uint8_t> t3(0x6000, 0);
+        texto(t3, 0x100, "NCSD"), t3[0x120] = 0x20;
+        texto(t3, 0x4100, "NCCH"), texto(t3, 0x4150, "CTR-P-TSTE");
+        gravar(d + "/a.3ds", t3);
+        CONFERE(leitor::ler_jogo(d + "/a.3ds", j, erro) && j.sistema == "3ds" && j.serial == "CTR-P-TSTE" && j.avisos.size() == 1,
+                "3DS: %s", leitor::descrever(j).c_str());
+        gravar(d + "/ruim.nds", std::vector<uint8_t>(0x200, 0));
+        CONFERE(!leitor::ler_jogo(d + "/ruim.nds", j, erro), "DS sem cabeçalho foi aceito");
+    }
+
     // Formatos ainda não lidos: erro claro, sem travar.
     gravar(d + "/x.chd", std::vector<uint8_t>(4096, 0));
     CONFERE(!leitor::ler_jogo(d + "/x.chd", j, erro) && erro.find("ainda não") != std::string::npos, "CHD: %s", erro.c_str());

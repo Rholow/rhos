@@ -130,10 +130,33 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Teste do PS1: 240p Test Suite (19122020) | baixado (fora do git) | GitHub `filipalac/240pTestSuite-PS1` | **GPL-2.0** | só teste |
 | BIOS livre dos testes do PS1: OpenBIOS | baixada (fora do git) | Código no GitHub `grumpycoders/pcsx-redux` (`src/mips/openbios`); binário do Libreboot 20241206 (`roms/playstation/openbios.bin`), sha256 conferido | **MIT** | só teste; nunca vai no app; não é a da Sony |
 | Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
-| GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | fora (D-12) | — | — |
+| GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64, DS e 3DS: tradutor próprio (S5); os chips, na seção abaixo | — | — |
 
 O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo e
 não liga código GPL dentro do próprio executável (D-27).
+
+## Chips dos consoles 3D: o que há pronto e o que foi escolhido (S5, D-96)
+
+Conferido em 23/12/2026 no GitHub de cada projeto, lendo o arquivo de licença ou o cabeçalho dos arquivos. Regra: nada
+GPL dentro do executável (D-27). O que é GPL serve só para consultar o comportamento.
+
+| Console | Projeto (commit) | Licença | O que cobre | Escolha |
+|---|---|---|---|---|
+| PSP | `hrydgard/ppsspp` (`facf1f4`) | GPL-2.0+ | tudo | só consulta; GE, som e sistema são nossos e **já rodam** |
+| Dreamcast | `mamedev/mame` (`a9ce991`): `sega/powervr2` (4.429 linhas), `sound/aica` + `aicadsp` (2.067), `bus/ata/gdrom` (901) | **BSD-3-Clause** (`dccons` é LGPL-2.1+) | vídeo, som, leitor de GD | **base escolhida** para vídeo, som e disco |
+| Dreamcast | `flyinghead/flycast` (`6c97987`), `inolen/redream` (`ffb7302`) | GPL-2.0, GPL-3.0 | tudo | só consulta |
+| Saturn | `mamedev/mame` (`a9ce991`): `sega/saturn*`, `saturn_scu`, `saturn_vdp2`, `smpc` (880), `saturn_cd_hle` (3.062), `sound/scsp` + `scspdsp` (1.998) | **BSD-3-Clause** nos arquivos lidos | som, disco em HLE, controle; o vídeo é parcial | **base escolhida** para SCSP, SMPC e CD em HLE; VDP1 e VDP2 serão nossos, sobre a camada 3D comum |
+| Saturn | `ares-emulator/ares` (`99a40a4`), `ares/saturn` | ISC | só o esqueleto do sistema | não serve ainda |
+| Saturn | `ymir-emu/Ymir` (`e12c868`), Mednafen (`f0ee9d5`) | GPL-3.0; GPL-2.0+ | tudo | só consulta |
+| N64 | `ares-emulator/ares` (`99a40a4`), `ares/n64` | **ISC** | RSP, RDP por software, som, cartucho, saves | **base escolhida** |
+| N64 | `Themaister/parallel-rdp` (`1cecd04`) | **MIT** | RDP na placa de vídeo | exige Vulkan; o Switch com libnx só tem deko3d e OpenGL. Fica de referência para o shader |
+| N64 | `ata4/angrylion-rdp-plus` (`9c8b9ed`), `mupen64plus-core` (`eb40331`) | MAME antiga (não comercial); GPL-2.0 | RDP exato; tudo | fora |
+| DS | `melonDS-emu/melonDS` (`068ef39`) | GPL-3.0 | tudo | só consulta |
+| DS | `mamedev/mame` (`a9ce991`), `nintendo/nds.cpp` (3.294) | **BSD-3-Clause** | registradores e parte do 2D | ajuda no começo; o 3D e o som serão nossos |
+| 3DS | `azahar-emu/azahar` (`47578f8`) | GPL-3.0 | tudo | só consulta; não há alternativa livre de GPL, e o console é o mais pesado: fica por último |
+
+**Nenhum desses chips foi copiado nesta fase.** Por isso Saturn, Dreamcast, N64, DS e 3DS aparecem na biblioteca com
+"(em breve)" e ainda não abrem jogos. Ordem sugerida: Dreamcast, N64, Saturn, DS, 3DS.
 
 ## O que ainda não foi trazido (e por quê)
 

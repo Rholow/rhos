@@ -29,7 +29,7 @@ struct Executavel {
 };
 
 struct InfoJogo {
-    std::string sistema;   // nes, snes, gb, gbc, gba, sms, gg, md, ps1, ps2, psp, saturn, dc (sistemas.hpp)
+    std::string sistema;   // nes, snes, gb, gbc, gba, sms, gg, md, ps1, ps2, psp, saturn, dc, n64, nds, 3ds (sistemas.hpp)
     std::string formato;   // "iNES", "SNES LoROM", "ISO (2048 bytes por setor)"...
     std::string cpu;       // 2a03, 65816, arm7tdmi, 68000, r3000, ee, allegrex, sh2, sh4
     std::string titulo, serial, regiao;

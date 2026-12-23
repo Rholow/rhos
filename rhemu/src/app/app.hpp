@@ -41,6 +41,10 @@ class Plataforma {
   virtual bool continuar() = 0;
   // Teclas seguradas agora (jogador 1, controle em modo portátil ou o primeiro controle).
   virtual uint32_t teclas() = 0;
+  // S5: analógicos de agora, depois de teclas(): [esquerdo, direito][x, y], de -32768 a 32767, y para baixo.
+  virtual void analogicos(int16_t (&eixos)[2][2]) { eixos[0][0] = eixos[0][1] = eixos[1][0] = eixos[1][1] = 0; }
+  // Só o direcional de verdade (TCima, TBaixo, TEsquerda, TDireita), sem o analógico.
+  virtual uint32_t cruz() { return teclas(); }
   // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).
   virtual void video_jogo(const Quadro& q) = 0;
   // Desenha o quadro e troca (espera o vsync). com_jogo: a última imagem do jogo ao fundo;

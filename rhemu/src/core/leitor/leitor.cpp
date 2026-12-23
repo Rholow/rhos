@@ -2,9 +2,11 @@
 
 #include "../sistemas.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 
 #include "../nes/cartucho.hpp"
 #include "disco.hpp"
@@ -330,6 +332,47 @@ void ler_sfo(const std::vector<uint8_t>& d, InfoJogo& j) {
     }
 }
 
+// S5: N64, DS e 3DS. Só o cabeçalho (o jogo pode ter gigabytes).
+bool ler_n64(std::vector<uint8_t> r, InfoJogo& j, std::string& erro) {
+    if (r.size() < 0x40) return erro = "arquivo de N64 cortado", false;
+    // A ordem dos bytes muda com o aparelho que copiou o cartucho; o primeiro número diz qual é.
+    const char* ordem = "ordem do cartucho";
+    if (r[0] == 0x37 && r[1] == 0x80) {
+        for (size_t i = 0; i + 1 < r.size(); i += 2) std::swap(r[i], r[i + 1]);
+        ordem = "bytes trocados aos pares";
+    } else if (r[0] == 0x40 && r[3] == 0x80) {
+        for (size_t i = 0; i + 3 < r.size(); i += 4) std::swap(r[i], r[i + 3]), std::swap(r[i + 1], r[i + 2]);
+        ordem = "palavras ao contrário";
+    }
+    if (r[0] != 0x80 || r[1] != 0x37) return erro = "cabeçalho de N64 não encontrado", false;
+    j.sistema = "n64", j.cpu = "vr4300", j.formato = std::string("N64, ") + ordem;
+    j.titulo = campo(r.data() + 0x20, 20);
+    if (const std::string cod = campo(r.data() + 0x3B, 4); !cod.empty()) j.serial = "NUS-" + cod;
+    j.entradas.push_back({"início", (uint32_t)r[8] << 24 | (uint32_t)r[9] << 16 | (uint32_t)r[10] << 8 | r[11]});
+    return true;
+}
+bool ler_nds(const std::vector<uint8_t>& r, InfoJogo& j, std::string& erro) {
+    // O endereço do logotipo e a soma dele são sempre os mesmos.
+    if (r.size() < 0x160 || r[0x15C] != 0x56 || r[0x15D] != 0xCF) return erro = "cabeçalho de DS não encontrado", false;
+    j.sistema = "nds", j.cpu = "arm946e-s", j.formato = "Nintendo DS";
+    j.titulo = campo(r.data(), 12);
+    if (const std::string cod = campo(r.data() + 12, 4); !cod.empty()) j.serial = "NTR-" + cod;
+    j.entradas.push_back({"ARM9", le32(r.data() + 0x24)});
+    j.entradas.push_back({"ARM7", le32(r.data() + 0x34)});
+    return true;
+}
+bool ler_3ds(const std::vector<uint8_t>& r, InfoJogo& j, std::string& erro) {
+    if (r.size() < 0x200 || std::memcmp(r.data() + 0x100, "NCSD", 4) != 0) return erro = "cabeçalho de 3DS (NCSD) não encontrado", false;
+    j.sistema = "3ds", j.cpu = "arm11", j.formato = "Nintendo 3DS";
+    const uint64_t p = (uint64_t)le32(r.data() + 0x120) * 0x200;
+    if (p + 0x200 <= r.size() && !std::memcmp(r.data() + p + 0x100, "NCCH", 4)) {
+        j.serial = campo(r.data() + p + 0x150, 16);
+        if (!(r[p + 0x18F] & 4)) j.avisos.push_back("jogo criptografado: o RH-Emu não traz chaves");
+    }
+    return true;
+}
+bool so_cabecalho(const std::string& sistema) { return sistema == "n64" || sistema == "nds" || sistema == "3ds"; }
+
 }  // namespace
 
 std::string sistema_pela_extensao(const std::string& caminho) { return sistema_do_caminho(caminho); }
@@ -354,6 +397,9 @@ bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJ
     else if (e == ".gb" || e == ".gbc" || e == ".cgb") ok = ler_gb(rom, j, erro);
     else if (e == ".sms" || e == ".gg") ok = ler_sms(rom, e, j, erro);
     else if (e == ".md" || e == ".gen" || e == ".smd" || e == ".bin") ok = ler_md(rom, e, j, erro);
+    else if (e == ".z64" || e == ".n64" || e == ".v64") ok = ler_n64(rom, j, erro);
+    else if (e == ".nds") ok = ler_nds(rom, j, erro);
+    else if (e == ".3ds" || e == ".cci") ok = ler_3ds(rom, j, erro);
     else {
         erro = "extensão de cartucho desconhecida: " + ext;
         return false;
@@ -558,7 +604,14 @@ bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
         std::string e = ext_de(caminho);
         if (e == ".bin") e = std::string(sis->extensoes).substr(0, std::string(sis->extensoes).find(' '));
         std::vector<uint8_t> rom;
-        if (!ler_arquivo(caminho, rom, erro)) return false;
+        if (so_cabecalho(s)) {
+            std::ifstream f(std::filesystem::path(std::u8string(caminho.begin(), caminho.end())), std::ios::binary);
+            rom.resize(0x8000);
+            f.read(reinterpret_cast<char*>(rom.data()), (std::streamsize)rom.size());
+            rom.resize((size_t)std::max<std::streamsize>(f.gcount(), 0));
+        } else if (!ler_arquivo(caminho, rom, erro)) {
+            return false;
+        }
         return ler_cartucho(e, rom, j, erro);
     }
     // .bin pode ser cartucho de Mega Drive ou disco: "SEGA" em $100 decide.

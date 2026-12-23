@@ -154,6 +154,9 @@ bool com_tradutor(const std::string& s) {
   return x && x->tradutor && x->nucleo;
 }
 
+// Consoles com analógico de verdade: nele, o esquerdo do Switch não vale como direcional.
+bool tem_analogico(const std::string& s) { return s == "psp"; }
+
 // "NES e SNES": os consoles que já têm núcleo.
 std::string consoles_jogaveis() {
   std::vector<std::string> v;
@@ -836,7 +839,13 @@ class App {
       return;  // o menu aparece no próximo quadro (as mesmas teclas não o fecham)
     }
     Entrada e;
-    e.jogador[0].botoes = teclas_para_botoes(teclas_agora_);
+    uint32_t t = teclas_agora_;
+    if (tem_analogico(sistema_)) {  // o analógico esquerdo não vale também como direcional
+      constexpr uint32_t dir = TCima | TBaixo | TEsquerda | TDireita;
+      t = (t & ~dir) | (p_.cruz() & dir);
+    }
+    e.jogador[0].botoes = teclas_para_botoes(t);
+    p_.analogicos(e.jogador[0].analogico);
     nucleo_->definir_entrada(e);
     double t0 = agora_s();
     nucleo_->rodar_quadro(saida_);

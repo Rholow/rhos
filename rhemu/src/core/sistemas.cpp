@@ -43,9 +43,13 @@ const std::vector<Sistema>& sistemas() {
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
         {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .iso .img .exe", "r3000", true, true, true, ""},
         {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, false, false, "tradutor EE na S7"},
-        {"psp", "PSP", "PSP", "psp", ".iso .cso", "allegrex", true, false, false, "tradutor Allegrex na S6"},
-        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, false, false, "tradutores SH-2 na S5"},
-        {"dc", "Dreamcast", "DC", "dc", ".gdi .cdi .chd", "sh4", true, false, false, "tradutor SH-4 na S5"},
+        {"psp", "PSP", "PSP", "psp", ".iso .cso .pbp", "allegrex", true, true, true, ""},
+        // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
+        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
+        {"dc", "Dreamcast", "DC", "dc", ".gdi .cdi .chd", "sh4", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
+        {"n64", "Nintendo 64", "N64", "n64", ".z64 .n64 .v64", "vr4300", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
+        {"nds", "Nintendo DS", "DS", "nds", ".nds", "arm946e-s", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
+        {"3ds", "Nintendo 3DS", "3DS", "3ds", ".3ds .cci", "arm11", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
     };
     return t;
 }
