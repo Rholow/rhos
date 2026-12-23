@@ -4,9 +4,11 @@ Decisões completas em `decisoes-v0.1.md`; **roteiro único do teste no console 
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
 ## Prompt B (23/12/2026): unificação e v0.1 até o PSP — em andamento
-- [x] 1. Estado conferido: S5 e Prompt A terminados; build e RH-Emu do `main` verdes
+- [x] 1. Estado conferido: S5 e Prompt A terminados; o RH-Emu do `7139bb8` (run 51358327515: PC, ARM64 e Windows) e o
+  build do `9fcddb6` verdes. Nada a corrigir
 - [x] 2. `rhemu/consoles.json` gerado pelo build do RH-Emu; o pack lê só ele; `consoles-reserva.json` apagado (C10-1)
-- [ ] 3. RH-Emu na v0.1 com os dez consoles prontos
+- [x] 3. RH-Emu na v0.1 com os dez consoles prontos: o `rhemu.nro` do RH-Emu verde do `6320182` (run 51362939941, com o
+  teste `consoles`) já está na pré-release do `a6b699f`, com as dez pastas e o LEIA-ME certos
 - [x] 4. Unificação: os dois PLANO, o roteiro único `teste-final.md`, o LEIA-ME
 - [ ] 5. Release v0.1 refeita no lugar
 - [ ] 6. Forwarders
