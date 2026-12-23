@@ -105,3 +105,16 @@ não foi criada", com 118 GB livres. Nada publicado aqui: a correção vai na pr
   incompleta (o `_limpar_pasta()` nunca apaga uma pasta com `file_based`), e a tela diz exatamente o que foi apagado e o
   que ficou ("Nenhuma pasta nova ficou no microSD" se nada foi criado). O `_limpar_pasta()` agora diz se a pasta não
   existia, foi apagada ou ficou.
+- **CE-3 — Recuperar quem já rodou a v0.1 ou a v0.2.** Quem passou pelo erro do CE-1 tem uma emuNAND completa em
+  `emuMMC/SDxx` e o `emummc.ini` ligado nela (o Nyx o grava no fim): o cartão já mostra "Entrar na emuNAND" no boot
+  seguinte, sem nada a fazer (caso `antiga_ligada` do `menu-pc.sh`). Se a pasta completa está lá mas o `emummc.ini`
+  falta ou está desligado (`enabled=0`), a janela "Criar emuNAND" oferece primeiro **"Usar a emuNAND que já está no
+  microSD (emuMMC/SDxx)"**, já escolhida: confere a pasta de novo (as mesmas conferências do CE-2, incluindo o tamanho
+  da NAND deste console) e só grava o `emummc.ini` com o `save_emummc_cfg()` do Nyx; nada é copiado. O `emummc.ini`
+  anterior, se havia, fica como `emuMMC/emummc-anterior.ini`. Com mais de uma pasta completa, vale a de número maior (o
+  Nyx sempre usa a primeira pasta livre, então é a mais nova). Uma pasta com `file_based` que não confere (outro
+  tamanho, de outro console) não é oferecida nem apagada. Pastas sem `file_based` (cópias incompletas) aparecem num botão
+  **"Apagar cópias incompletas (SDxx: X GB)"** (ou "N pastas: X GB"), que usa o `_limpar_pasta()` do CE-1 e nunca apaga
+  uma pasta com `file_based`; o aviso diz o que foi apagado e o que ficou, e o OK volta para a janela "Criar emuNAND".
+  Na janela, o direcional (ou VOL-/VOL+) escolhe entre "Usar", "Apagar" e "Criar nova", A (ou POWER) confirma, X marca
+  o backup e B volta. Sem nenhuma dessas pastas a janela é a de antes, com "Iniciar".

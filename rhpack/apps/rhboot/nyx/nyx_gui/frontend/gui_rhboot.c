@@ -52,6 +52,7 @@ extern lv_font_t rhboot_pt_30;
 #define ARQ_VERSAO       "rhpack/version.json"
 #define ARQ_HOC_KIP      "atmosphere/kips/hoc.kip"
 #define ARQ_EMUMMC_INI   "emuMMC/emummc.ini"
+#define ARQ_EMUMMC_INI_ANT "emuMMC/emummc-anterior.ini"
 
 // Criar emuNAND.
 #define FOLGA_MIB        1024   // folga além do tamanho exato da emuNAND
@@ -60,6 +61,7 @@ extern lv_font_t rhboot_pt_30;
 #define VERIFICA_BACKUP  2      // n_cfg.verification durante o backup: "Full" (sem .sha256sums)
 
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1, SEL_DESLIGAR = 2 };
+enum { ITEM_USAR = 0, ITEM_APAGAR, ITEM_INICIAR };   // opções da janela Criar emuNAND
 enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
        TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM };
 
@@ -111,6 +113,12 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *bk_caixa;
 	lv_obj_t *bk_check;
 	lv_obj_t *lbl_passo;
+	int  criar_n;           // opções da janela que o direcional escolhe (Usar, Apagar, Iniciar)
+	int  criar_sel;
+	int  criar_tipo[3];
+	lv_obj_t *criar_btn[3];
+	char usar_pasta[16];    // emuNAND completa que já está no microSD e não está ligada ("" = nenhuma)
+	bool reabrir_criar;     // o OK do aviso volta para a janela Criar emuNAND
 	// Avançado e Undervolt.
 	int  av_sel;
 	lv_obj_t *av_item[3];
@@ -511,9 +519,17 @@ static lv_obj_t *_criar_popup(lv_coord_t w, lv_coord_t h, lv_obj_t **painel)
 static bool _fw_auto();
 static void _task_botoes(void *param);
 
+static void _criar_emunand();
+
 static lv_res_t _aviso_ok(lv_obj_t *btn)
 {
 	_fechar_popup();
+	if (rh.reabrir_criar)
+	{
+		rh.reabrir_criar = false;
+		_criar_emunand();
+		return LV_RES_INV;
+	}
 	// Pedido do RH Updater que esperou a pergunta do undervolt (2.6).
 	if (rh.fw_auto_pendente)
 	{
@@ -1115,6 +1131,14 @@ static bool _conferir_resultado(const char *prevista, u32 gpp_sec, char *usada)
 	return ok;
 }
 
+// Fim de "Usar" e "Apagar": aviso (o log entra na CE-5).
+static void _fim_aviso(const char *titulo, const char *texto, bool falha)
+{
+	(void)falha;
+	rh.primeira_leitura = true;
+	_aviso_tam(titulo, texto, 1000, 360);
+}
+
 static void _fim_trabalho(const char *titulo, const char *texto)
 {
 	// A janela de progresso (com as etiquetas do Nyx) é apagada aqui.
@@ -1280,9 +1304,44 @@ static void _comecar_criar()
 	lv_task_once(t);
 }
 
-static lv_res_t _criar_iniciar_acao(lv_obj_t *btn)
+static rh_pastas_t rh_agora;   // pastas emuMMC/SDxx vistas ao abrir a janela Criar emuNAND
+
+static void _usar_existente();
+static void _apagar_incompletas();
+
+static void _criar_selecao()
 {
-	_comecar_criar();
+	for (int i = 0; i < rh.criar_n; i++)
+		lv_btn_set_style(rh.criar_btn[i], LV_BTN_STYLE_REL, i == rh.criar_sel ? &st_item_sel : &st_item);
+}
+
+static void _criar_escolher(int i)
+{
+	switch (rh.criar_tipo[i])
+	{
+	case ITEM_USAR:
+		_usar_existente();
+		break;
+	case ITEM_APAGAR:
+		_apagar_incompletas();
+		break;
+	default:
+		_comecar_criar();
+		break;
+	}
+}
+
+static lv_res_t _criar_item_acao(lv_obj_t *btn)
+{
+	for (int i = 0; i < rh.criar_n; i++)
+	{
+		if (rh.criar_btn[i] == btn)
+		{
+			rh.criar_sel = i;
+			_criar_escolher(i);
+			break;
+		}
+	}
 	return LV_RES_INV;
 }
 
@@ -1298,11 +1357,29 @@ static lv_res_t _criar_caixa_acao(lv_obj_t *btn)
 	return LV_RES_OK;
 }
 
-// Janela de confirmação: tamanhos, caixa do backup (marcada) e botões.
+static lv_obj_t *_criar_item(lv_obj_t *painel, int tipo, lv_coord_t x, lv_coord_t y, lv_coord_t w, const char *txt)
+{
+	lv_obj_t *b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_item);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_obj_set_size(b, w, 56);
+	lv_obj_set_pos(b, x, y);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _criar_item_acao);
+	_label(b, &st_botao_txt, txt);
+	rh.criar_tipo[rh.criar_n] = tipo;
+	rh.criar_btn[rh.criar_n++] = b;
+	return b;
+}
+
+/* Janela de confirmação: tamanhos, caixa do backup (marcada) e botões. Com uma emuNAND completa que não está ligada,
+   oferece primeiro "Usar a emuNAND que já está no microSD" (só grava o emummc.ini); com cópias incompletas de
+   tentativas antigas, "Apagar cópias incompletas" (Correção emuNAND, CE-3). */
 static void _criar_emunand()
 {
 	rh_medida_t m;
 	_medir(&m);
+	if (m.sd_ok && m.emmc_ok)
+		_ver_pastas(&rh_agora, m.gpp_sec);
 	sd_unmount();
 	if (!m.sd_ok || !m.emmc_ok)
 	{
@@ -1310,25 +1387,80 @@ static void _criar_emunand()
 		return;
 	}
 
+	// A emuNAND completa mais nova (a de número maior: o Nyx sempre usa a primeira pasta livre) e as incompletas.
+	rh.usar_pasta[0] = 0;
+	u32 n_inc = 0, mib_inc = 0;
+	int ult_inc = -1;
+	for (int j = 0; j < 100; j++)
+	{
+		if (rh_agora.estado[j] == PASTA_COMPLETA)
+			_nome_pasta(rh.usar_pasta, j);
+		else if (rh_agora.estado[j] == PASTA_INCOMPLETA)
+		{
+			n_inc++;
+			mib_inc += rh_agora.mib[j];
+			ult_inc = j;
+		}
+	}
+	bool usar = rh.usar_pasta[0] != 0;
+	bool extra = usar || n_inc;
+
 	lv_obj_t *painel;
-	_criar_popup(1040, 560, &painel);
-	rh.tela = TELA_CRIAR;
-
-	lv_obj_t *l = _label(painel, &st_titulo, "Criar emuNAND");
-	lv_obj_set_pos(l, 60, 36);
-
-	l = _label(painel, &st_sub,
-		"Copia a NAND do console para o microSD, na pasta emuMMC. Leva de 20 a 40 minutos.\n"
-		"Nada é apagado nem formatado: só são criados arquivos novos.");
-	lv_obj_set_pos(l, 60, 96);
-
 	char a[16], b[16], c[16], txt[200];
 	u32 precisa = m.emu_mib + FOLGA_MIB + m.backup_mib;
+
+	// Sem as opções, a janela é a de sempre (s = linha dos tamanhos).
+	lv_coord_t s = 176;
+	if (extra)
+		s = 84 + 34 + (usar ? 68 : 0) + (n_inc ? 68 : 0) + 4 + 40;
+	lv_coord_t h = s + 384;
+	_criar_popup(1040, h, &painel);
+	rh.tela = TELA_CRIAR;
+	rh.criar_n = 0;
+
+	lv_obj_t *l = _label(painel, &st_titulo, "Criar emuNAND");
+	lv_obj_set_pos(l, 60, extra ? 26 : 36);
+
+	if (extra)
+	{
+		l = _label(painel, &st_sub, usar ? "Já há uma emuNAND completa no microSD: dá para usar sem copiar de novo." :
+			"Há cópias incompletas de tentativas antigas no microSD.");
+		lv_obj_set_pos(l, 60, 84);
+		lv_coord_t y = 118;
+		if (usar)
+		{
+			s_printf(txt, "Usar a emuNAND que já está no microSD (%s)", rh.usar_pasta);
+			_criar_item(painel, ITEM_USAR, 56, y, 928, txt);
+			y += 68;
+		}
+		if (n_inc)
+		{
+			_gb(a, mib_inc);
+			char p[16];
+			_nome_pasta(p, ult_inc);
+			if (n_inc == 1)
+				s_printf(txt, "Apagar cópias incompletas (%s: %s)", p + 7, a);
+			else
+				s_printf(txt, "Apagar cópias incompletas (%d pastas: %s)", n_inc, a);
+			_criar_item(painel, ITEM_APAGAR, 56, y, 928, txt);
+			y += 68;
+		}
+		l = _label(painel, &st_sub, "Ou crie uma nova: copia a NAND de novo (20 a 40 minutos). Nada é apagado.");
+		lv_obj_set_pos(l, 60, y + 4);
+	}
+	else
+	{
+		l = _label(painel, &st_sub,
+			"Copia a NAND do console para o microSD, na pasta emuMMC. Leva de 20 a 40 minutos.\n"
+			"Nada é apagado nem formatado: só são criados arquivos novos.");
+		lv_obj_set_pos(l, 60, 96);
+	}
+
 	_gb(a, m.emu_mib);
 	_gb(b, m.livre_mib);
 	s_printf(txt, "Tamanho da emuNAND: %s      Livre no microSD: %s", a, b);
 	l = _label(painel, &st_botao_txt, txt);
-	lv_obj_set_pos(l, 60, 176);
+	lv_obj_set_pos(l, 60, s);
 
 	if (m.livre_mib < precisa)
 	{
@@ -1338,7 +1470,7 @@ static void _criar_emunand()
 	}
 	else
 		l = _label(painel, &st_sub, "Espaço livre suficiente (com folga de 1 GB).");
-	lv_obj_set_pos(l, 60, 216);
+	lv_obj_set_pos(l, 60, s + 40);
 
 	// Caixa "backup antes" (começa marcada).
 	lv_obj_t *cb = lv_btn_create(painel, NULL);
@@ -1346,7 +1478,7 @@ static void _criar_emunand()
 	lv_btn_set_style(cb, LV_BTN_STYLE_PR, &st_cb_bg);
 	lv_btn_set_layout(cb, LV_LAYOUT_OFF);
 	lv_obj_set_size(cb, 900, 56);
-	lv_obj_set_pos(cb, 56, 272);
+	lv_obj_set_pos(cb, 56, s + 96);
 	lv_btn_set_action(cb, LV_BTN_ACTION_CLICK, _criar_caixa_acao);
 	rh.bk_caixa = _retangulo(cb, &st_cb_box, 4, 10, 36, 36);
 	rh.bk_check = _label(rh.bk_caixa, &st_check, SYMBOL_OK);
@@ -1359,28 +1491,125 @@ static void _criar_emunand()
 		"Há um backup antigo com tamanho diferente em backup/. Confira pelo PC." :
 		m.backup_mib ? "Fica em backup/<número da NAND>/. Guarde no PC depois." :
 		"O backup já está no microSD e será mantido como está.");
-	lv_obj_set_pos(l, 116, 332);
+	lv_obj_set_pos(l, 116, s + 156);
 
 	// Botões.
 	lv_obj_t *bt = lv_btn_create(painel, NULL);
 	lv_btn_set_style(bt, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(bt, 200, 60);
-	lv_obj_set_pos(bt, 1040 - 60 - 220 - 200 - 20, 400);
+	lv_obj_set_pos(bt, 1040 - 60 - 220 - 200 - 20, s + 224);
 	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _criar_voltar_acao);
 	_label(bt, &st_botao_txt, "Voltar");
 
 	bt = lv_btn_create(painel, NULL);
-	lv_btn_set_style(bt, LV_BTN_STYLE_REL, &st_item_sel);
 	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_item_toque);
 	lv_obj_set_size(bt, 220, 60);
-	lv_obj_set_pos(bt, 1040 - 60 - 220, 400);
-	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _criar_iniciar_acao);
-	_label(bt, &st_botao_txt, "Iniciar");
+	lv_obj_set_pos(bt, 1040 - 60 - 220, s + 224);
+	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _criar_item_acao);
+	_label(bt, &st_botao_txt, extra ? "Criar nova" : "Iniciar");
+	rh.criar_tipo[rh.criar_n] = ITEM_INICIAR;
+	rh.criar_btn[rh.criar_n++] = bt;
 
-	lv_coord_t x = _chip(painel, 60, 494, "A", "Iniciar");
-	x = _chip(painel, x, 494, "X", "Backup");
-	_chip(painel, x, 494, "B", "Voltar");
+	// Começa na primeira opção ("Usar", se houver); sem opções, o A inicia, como antes.
+	rh.criar_sel = 0;
+	_criar_selecao();
+
+	lv_coord_t x = _chip(painel, 60, s + 318, "A", extra ? "Escolher" : "Iniciar");
+	x = _chip(painel, x, s + 318, "X", "Backup");
+	_chip(painel, x, s + 318, "B", "Voltar");
+}
+
+// "Usar a emuNAND que já está no microSD": confere a pasta de novo e só grava o emummc.ini (o save_emummc_cfg() do
+// Nyx, o mesmo do fim da cópia). O emummc.ini anterior, se havia, fica como emuMMC/emummc-anterior.ini.
+static void _usar_existente()
+{
+	char pasta[16], txt[400];
+	strcpy(pasta, rh.usar_pasta);
+
+	rh_medida_t m;
+	_medir(&m);
+	rh_conf_falha = NULL;
+	bool ok = m.sd_ok && m.emmc_ok && _conferir_pasta(pasta, m.gpp_sec);
+	if (!m.sd_ok || !m.emmc_ok)
+		rh_conf_falha = !m.sd_ok ? "leitura do microSD" : "leitura da NAND do console";
+
+	if (ok)
+	{
+		if (_existe(ARQ_EMUMMC_INI))
+		{
+			f_unlink(ARQ_EMUMMC_INI_ANT);
+			f_rename(ARQ_EMUMMC_INI, ARQ_EMUMMC_INI_ANT);
+		}
+		save_emummc_cfg(0, 0, pasta);
+		sd_mount();
+
+		emummc_cfg_t emu;
+		load_emummc_cfg(&emu);
+		ok &= _conf("emummc.ini gravado (enabled=1, sector=0x0, path)",
+			emu.enabled && !emu.sector && emu.path && !strcmp(emu.path, pasta));
+		free(emu.path);
+		free(emu.nintendo_path);
+		ok &= _conf("o Nyx acha a emuNAND (emummc.ini + eMMC/00)", _tem_emummc());
+	}
+
+	if (ok)
+	{
+		rh.tem_emummc = true;
+		_textos_cartao_emu();
+		s_printf(txt, "A emuNAND de %s foi ligada: só o emuMMC/emummc.ini foi gravado,\n"
+			"nada foi copiado. Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
+			"a Atmosphère com o Horizon OC.", pasta);
+		_fim_aviso("emuNAND ligada", txt, false);
+	}
+	else
+	{
+		s_printf(txt, "A emuNAND de %s não foi ligada.\nParou na conferência: %s.", pasta, rh_conf_falha);
+		_fim_aviso("Não deu certo", txt, true);
+	}
+	sd_unmount();
+}
+
+// "Apagar cópias incompletas": só pastas sem file_based (o _limpar_pasta() nunca apaga uma com file_based).
+static void _apagar_incompletas()
+{
+	char txt[400], lista[200], ficou[160], a[16];
+	u32 n = 0, mib = 0;
+	lista[0] = ficou[0] = 0;
+
+	if (sd_mount())
+	{
+		_aviso("Erro", "Não consegui ler o microSD. Nada foi apagado.");
+		return;
+	}
+	for (int j = 0; j < 100; j++)
+	{
+		if (rh_agora.estado[j] != PASTA_INCOMPLETA)
+			continue;
+		char p[16];
+		_nome_pasta(p, j);
+		int r = _limpar_pasta(p);
+		char *dest = r > 0 ? lista : ficou;
+		if (strlen(dest) < 140)
+			s_printf(dest + strlen(dest), "%s%s", dest[0] ? ", " : "", p + 7);
+		if (r > 0)
+		{
+			n++;
+			mib += rh_agora.mib[j];
+		}
+	}
+
+	_gb(a, mib);
+	if (n)
+		s_printf(txt, "Apaguei %d pasta(s) em emuMMC (%s): %s.", n, a, lista);
+	else
+		strcpy(txt, "Nenhuma pasta foi apagada.");
+	if (ficou[0])
+		s_printf(txt + strlen(txt), "\nFicaram (têm outros arquivos; confira pelo PC): %s.", ficou);
+	strcat(txt, "\nUma emuNAND completa (com file_based) nunca é apagada.");
+	rh.reabrir_criar = true;
+	_fim_aviso(ficou[0] ? "Nem tudo foi apagado" : "Cópias incompletas apagadas", txt, ficou[0] != 0);
+	sd_unmount();
 }
 
 /* ----------------------------------------------------------- ações */
@@ -2754,8 +2983,18 @@ static void _acao(u32 novos)
 		break;
 
 	case TELA_CRIAR:
-		if (novos & BTN_A)
-			_comecar_criar();
+		if (novos & DIR_CIMA && rh.criar_sel > 0)
+		{
+			rh.criar_sel--;
+			_criar_selecao();
+		}
+		else if (novos & DIR_BAIXO && rh.criar_sel < rh.criar_n - 1)
+		{
+			rh.criar_sel++;
+			_criar_selecao();
+		}
+		else if (novos & BTN_A)
+			_criar_escolher(rh.criar_sel);
 		else if (novos & BTN_X)
 			_caixa_backup(!rh.backup);
 		else if (novos & BTN_B)
