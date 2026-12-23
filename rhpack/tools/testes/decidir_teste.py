@@ -100,6 +100,19 @@ try:
     confere(decidir("workflow_dispatch", ENTRADA="v0.2")[1] == ("v0.2", "1", "1", "1"), "Run workflow com versão: final")
     confere(decidir("push", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.3")[1][:2] == ("v0.3", "1"), "tag: final")
     confere(decidir("workflow_dispatch", ENTRADA="abc")[0] == 1, "versão inválida: para")
+    for nome, muda, espera in (
+            ("main igual: a tag vai neste commit", {}, "HEAD"),
+            ("main andou só no pack: a tag vai neste commit", {"rhpack__a": "1"}, "HEAD"),
+            ("main mudou só um workflow: a tag vai no main", {"_dot_github__workflows__x_dot_yml": "1"}, "main"),
+            ("main mudou workflow e pack: espera o build dele", {"_dot_github__workflows__x_dot_yml": "2", "rhpack__a": "2"}, "")):
+        aqui = git("rev-parse", "HEAD")
+        novo = commit(**muda) if muda else aqui
+        git("update-ref", "refs/remotes/origin/main", novo)
+        git("checkout", "-q", aqui)
+        r = subprocess.run([sys.executable, "-I", str(RAIZ / "rhpack/tools/decidir.py"), "alvo"], capture_output=True, text=True,
+                           env={**os.environ, "RHPACK_REPO": str(T)}).stdout.strip()
+        confere(r == {"HEAD": aqui, "main": novo, "": ""}[espera], nome, r)
+        git("checkout", "-q", "main")
 finally:
     srv.shutdown()
     shutil.rmtree(T)

@@ -10,27 +10,24 @@ Itens feitos (cada um tem o seu commit "Prompt A, item N"):
 - [x] 4. Economia de minutos do Actions
 - [x] 5. Arquivos de terceiros fixados numa lista só
 - [x] 6. Consoles do RH-Emu lidos de um arquivo só
-- [ ] 7. LEIA-ME e documentação
+- [x] 7. LEIA-ME e documentação
 - [ ] 8. O resto da auditoria
 
-## Prompt 8 (22/12/2026): prompt 8, fechamento da v0.1 — feito, release publicada
-- **Tudo no GitHub:** nada roda no PC do Rholow (`tudo-no-github.md`). `meus-arquivos` versionada.
-- **Workflow `build`** (`.github/workflows/build.yml`): push no `main` atualiza a pré-release `rhpack-teste`; tag
-  `v*` (ou Run workflow com `versao`) publica a versão e apaga a pré-release. Só publica com os testes dos apps, o
-  `testar-ci.sh` do RH-Emu, a checagem dos zips e o `tools/conferir.py` verdes.
-- **Release v0.1** (23/12/2026, commit `f401256`, run 51274753429): `RH-Pack-v0.1-microSD.zip` (o que o Rholow baixa), `RH-Pack-v0.1.zip` e os arquivos do RH Updater.
-- RH-Emu com NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear e Mega Drive,
-  Game Boy Advance e PlayStation (S4b completa).
-- Correções e escolhas: `decisoes-v0.1.md`, C8-1 em diante. Nada foi testado num console ainda.
+## O que o pack tem hoje
+- **Release v0.1** publicada (23/12/2026, commit `f401256`, run 51274753429), sem as correções deste prompt. A
+  pré-release `rhpack-teste` tem tudo e se atualiza sozinha a cada build verde do `main`.
+- **RH-Emu:** a lista vem de `rhemu/consoles.json` ou, enquanto ele não existe, de `rhpack/consoles-reserva.json`. Rodam
+  NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP.
+- **Tudo no GitHub** (`tudo-no-github.md`), arquivos de terceiros fixados em `rhpack/terceiros.lock`, `meus-arquivos`
+  versionada. Nada foi testado num console ainda.
 
 ## Próximo passo
-1. O Rholow testa a v0.1 no console (`testes.md` e `rhemu/docs/teste-final.md`) e manda os problemas.
-2. Forwarders: **Actions → forwarders → Run workflow → todos**. Se falhar em "Publicar como artefato" com "quota",
-   a cota de artifacts da conta ainda está cheia (C8-6, C9-5).
-3. Decidir se o `Rholow/rhos` (ou um repositório só de releases) fica público: sem isso o RH Updater não enxerga as
-   partes do RH Pack (C8-12).
-4. v0.2: consoles novos do RH-Emu conforme a S4b avança (LEIA-ME parte 12, `pastas_vazias` do `packages.json`,
-   `RH-Emu-avisos.txt`), `versao` no `packages.json` e tag `v0.2`.
+1. **Prompt B** (pasta `rhemu`): o que está em `auditoria-v0.1.md`, "Para o Prompt B".
+2. Publicar a versão com estas correções: **Actions → build → Run workflow**, `versao` = a escolhida (e a mesma no
+   `packages.json`).
+3. O Rholow testa no console uma vez só (`testes.md` e `rhemu/docs/teste-final.md`) e manda os problemas.
+4. Só o Rholow: o que está em `auditoria-v0.1.md`, "Só o Rholow resolve" (cobrança, repositório público ou privado,
+   quando rodar o workflow **forwarders**).
 
 ## Prompt anterior (18/12/2026): forwarders "todos" com os cinco .nsp (D-80)
 - O segredo `PROD_KEYS` já existe: o run 50298456308 publicou `forwarders-todos` com os cinco, mas com

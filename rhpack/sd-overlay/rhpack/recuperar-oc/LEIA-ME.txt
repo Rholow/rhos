@@ -1,5 +1,5 @@
-RH Pack - voltar o overclock pelo PC
-====================================
+RH Pack - voltar o overclock ao padrão do pack
+==============================================
 
 Use isto se a emuNAND não iniciar ou ficar instável depois de mexer nos
 valores do Horizon OC. O hoc.kip desta pasta é o do pack, com os valores
@@ -12,12 +12,12 @@ Se travou testando um nível, o RH Boot pergunta no boot seguinte e
 O RH Boot também guarda o hoc.kip de antes da última troca de nível em
 rhpack/undervolt/hoc.kip.bak (use o desta pasta, que é sempre o do pack).
 
-Com o microSD no PC:
+Com o microSD num leitor (computador ou celular):
 
 1. Copie o hoc.kip desta pasta para atmosphere/kips/
    (substitua o que estiver lá).
 
-2. Abra config/horizon-oc/config.ini num editor de texto (Bloco de Notas):
+2. Abra config/horizon-oc/config.ini num editor de texto:
    - na seção [values], apague a linha que começa com crc32=
    - na mesma seção, deixe a linha is_first_load=1
      (se não existir, crie essa linha logo abaixo de [values]).

@@ -63,6 +63,14 @@ def rhemu_testado():
     return False
 
 
+def alvo():
+    """Commit em que o Publicar põe a tag. O GitHub recusa (403) uma tag nova num commit com workflows diferentes dos do
+    main atual. Se o main andou só nisso, a tag vai no main; se o pack também mudou, o build dele já vem: vazio."""
+    if igual("HEAD", "origin/main", [".github/workflows"]):
+        return git("rev-parse", "HEAD")[1]
+    return git("rev-parse", "origin/main")[1] if igual("HEAD", "origin/main", ENTRA_NO_PACK) else ""
+
+
 def main():
     evento, entrada = os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("ENTRADA", "").strip()
     if entrada:
@@ -95,4 +103,7 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["alvo"]:   # usado pelo job Publicar
+        print(alvo())
+        sys.exit(0)
     sys.exit(main())

@@ -21,10 +21,12 @@ O que tem aqui:
 
 1. Instalar
 -----------
-1) Baixe: entre no GitHub com a sua conta (o repositório é privado; sem entrar, a
-   página dá erro 404), abra github.com/Rholow/rhos/releases, a release @VERSAO@, e
-   baixe só o RH-Pack-@VERSAO@-microSD.zip. Os outros arquivos da release são para o
-   RH Updater.
+1) Baixe: abra github.com/Rholow/rhos/releases, a release @VERSAO@, e baixe só o
+   RH-Pack-@VERSAO@-microSD.zip. Se a página der erro 404, entre no GitHub com a sua
+   conta e tente de novo. Os outros arquivos da release são para o RH Updater.
+   Por que há dois zips: o RH-Pack-@VERSAO@.zip é só o pack; o -microSD.zip é o pack com
+   os seus arquivos da pasta rhpack/meus-arquivos do GitHub por cima (um tema, por
+   exemplo). Com essa pasta vazia, os dois saem iguais por dentro: não é erro.
 2) Faça backup: copie TODO o conteúdo do microSD para uma pasta no PC.
    Se já existir uma pasta emuMMC (ou Emutendo) no cartão, guarde-a com cuidado:
    é a sua emuNAND.
@@ -122,8 +124,8 @@ A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
   config/*.ini) não são trocadas.
 - Quando precisa, o console reinicia no RH Boot no fim.
 - O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
-- "Pelo zip": o console não enxerga as releases do RH Pack (ele não entra com conta,
-  então só vê repositório público). O RH Boot, o RH Launcher, o RH Transfer, o RH Setup
+- "Pelo zip": o console não enxergou as releases do RH Pack (ele não entra com conta,
+  então só vê repositório público). Nesse caso, o RH Boot, o RH Launcher, o RH Transfer, o RH Setup
   e o RH-Emu atualizam pelo zip da release nova; os outros, pelo RH Updater mesmo.
 - O endereço das partes do RH Pack fica em switch/rh-launcher/fonte-rh.ini. Para usar
   outro repositório público, só com as releases, troque a linha repositorio=.

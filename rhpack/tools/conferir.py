@@ -141,6 +141,32 @@ def rhemu(p):
             + (f"; AVISO, não bate com o sistemas.cpp: {'; '.join(difs)}" if difs else ""))
 
 
+# Caminhos citados no LEIA-ME que não vêm no zip: o console, o app ou o dono criam.
+CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak", "switch/SwitchNOW/", "switch/prod.keys",
+                  "switch/rh-launcher/firmware/", "switch/rhemu/log.txt", "switch/rhsetup/log.txt",
+                  "atmosphere/contents/420000000000000E/flags/"}
+
+
+def leia_me(p, m):
+    t = p.texto("LEIA-ME.txt")
+    exigir("@" not in t, "sobrou uma marca @...@ no LEIA-ME")
+    citados = {c.rstrip(".") for c in re.findall(
+        r"(?<![\w/.])((?:atmosphere|bootloader|switch|config|rhpack|themes|backup)/[\w./\-]*)", t)}
+    tem = {n.lower() for n in p.nomes} | {n[:i + 1].lower() for n in p.nomes for i, c in enumerate(n) if c == "/"}
+    falta = sorted(c for c in citados - CRIADOS_DEPOIS - {"rhpack/meus-arquivos"} if c.lower() not in tem)
+    exigir(not falta, "cita o que não está no zip: " + ", ".join(falta))
+    # As opções do RH Boot, com o nome exato do código dele.
+    menu = "".join(f.read_text(encoding="utf-8", errors="replace") for f in (RHPACK / "apps/rhboot/nyx/nyx_gui/frontend").glob("*.c"))
+    for nome in ("NAND original", "Criar emuNAND", "Entrar na emuNAND", "Usar padrão", "Avançado", "Nyx original",
+                 "Undervolt", "Atualizar firmware da emuNAND"):
+        exigir(nome in t and nome in menu, f"a opção '{nome}' não está igual no LEIA-ME e no RH Boot")
+    puro, micro = ({i.filename: i.CRC for i in x.z.infolist()} for x in (p, m))
+    meus = [f for f in (RHPACK / "meus-arquivos").rglob("*") if f.is_file() and f.name != ".gitkeep"]
+    exigir((puro == micro) or meus, "meus-arquivos vazia, mas os dois zips são diferentes")
+    return f"{len(citados)} caminhos e as opções do RH Boot certos; " + (
+        f"{len(meus)} arquivo(s) de meus-arquivos no -microSD.zip" if meus else "meus-arquivos vazia: os dois zips iguais por dentro")
+
+
 def terceiros_fixos(_p):
     fixos = json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8"))
     montado = json.loads((RHPACK / "build/montado.json").read_text(encoding="utf-8"))
@@ -355,6 +381,7 @@ def main():
     item("RH Boot e hekate oficial", rhboot, p)
     item("Apps do RH", apps_rh, p)
     item("RH-Emu", rhemu, p)
+    item("LEIA-ME.txt", leia_me, p, m)
     item("Arquivos de terceiros (terceiros.lock)", terceiros_fixos, p)
     item("Atmosphère e Horizon OC", horizon, p, not a.sem_rede)
     item("Programas do pack", programas, p)

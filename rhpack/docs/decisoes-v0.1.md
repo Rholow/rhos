@@ -2168,3 +2168,8 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   a reserva calado. Diferença com o `sistemas.cpp` vira aviso, não erro.
 - **C9-15 — PSP entra como pronto**, com a pasta `jogos/psp`: já roda desde a S5, e o LEIA-ME avisa que faltam os vídeos e
   parte das músicas (P-18 do RH-Emu). `extensoes` lista só o que abre de verdade: `.chd`, `.pbp` e `.cso` ficam de fora.
+- **C9-16 — LEIA-ME sem depender de o repositório ser público ou privado:** ele estava privado e apareceu público em
+  23/12/2026. Os textos valem nos dois casos (404 = entre com a conta; "Pelo zip" = o console não enxergou).
+- **C9-17 — Pré-release nunca fica vazia:** o build de `d0b089f` falhou ao publicar. O GitHub recusa (403) mover a tag para
+  um commit com workflows diferentes dos do `main` atual, e os arquivos já tinham sido apagados. Agora a tag vem
+  primeiro, os arquivos são trocados um a um, e o `decidir.py alvo` escolhe um commit que o GitHub aceita.

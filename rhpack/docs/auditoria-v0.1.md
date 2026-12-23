@@ -47,12 +47,12 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
 | 15 | `rhpack/build.py` (`conferir_lock`) | Um item fora do `packages.lock.json` é aceito calado, e o build regrava o próprio lock: não é uma trava de verdade. | OK (item 5) |
 | 16 | `rhpack/packages.json` (`nomes_conhecidos`) | O nome do arquivo está em dois lugares (aqui e no lock). | OK (item 5) |
 | 17 | `rhpack/packages.json:21` | A nota diz que o `payload.bin` vira o hekate oficial se o RH Boot não compilar. Hoje o build para. | OK (item 5) |
-| 18 | `docs/como-instalar.md:21`, `docs/instalacao.md:56` | "O RH Boot ainda funciona igual ao hekate" e "LEIA-ME item 10" (é a parte 8): textos velhos. | A |
-| 19 | `LEIA-ME.txt:24,124,211`, `instalacao.md:74`, `testes.md:176` | Falam do repositório como privado. Desde 23/12/2026 a API do GitHub o mostra como **público**. | A |
+| 18 | `docs/como-instalar.md:21`, `docs/instalacao.md:56` | "O RH Boot ainda funciona igual ao hekate" e "LEIA-ME item 10" (é a parte 8): textos velhos. | OK (item 7) |
+| 19 | `LEIA-ME.txt:24,124,211`, `instalacao.md:74`, `testes.md:176` | Falam do repositório como privado. Desde 23/12/2026 a API do GitHub o mostra como **público**. | OK (item 7) |
 | 20 | `rhpack/apps/rhboot` | Sem teste automático: o simulador da tela usado nas etapas 2.x não foi guardado. | A |
 | 21 | `rhtransfer/testes/tela-pc.sh:6` | O teste da tela precisa do OpenCV, que nem o `preparar-nuvem.sh` nem o `build.yml` instalam; os `tela-pc.sh` não rodam no Actions. | A |
-| 22 | `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt:1` | Título "pelo PC": serve qualquer leitor de microSD. | A |
-| 23 | `LEIA-ME.txt`, parte 1 | Não explica por que os dois zips saem iguais (`meus-arquivos` vazia). | A |
+| 22 | `sd-overlay/rhpack/recuperar-oc/LEIA-ME.txt:1` | Título "pelo PC": serve qualquer leitor de microSD. | OK (item 7) |
+| 23 | `LEIA-ME.txt`, parte 1 | Não explica por que os dois zips saem iguais (`meus-arquivos` vazia). | OK (item 7) |
 
 ## Para o Prompt B (pasta `rhemu`)
 - **B-1.** Criar `rhemu/consoles.json`, gerado pelo build do RH-Emu a partir de `sistemas.cpp`. O formato que o pack
@@ -62,6 +62,9 @@ cinco apps sem erro. O RH Boot não tem teste automático no repositório (achad
   com a tabela. O pack passa a usar sozinho; depois disso a reserva pode sair.
 - **B-2.** `rhemu/docs/teste-final.md`, passo 1: a tabela de pastas só tem NES e SNES e manda criar as pastas. O pack já
   traz as pastas prontas, e hoje rodam dez consoles.
+- **B-3.** `rhemu/docs/teste-final.md`, título e linhas 4 e 10: mandam testar "a release v0.1". A v0.1 publicada
+  (`f401256`) não tem o PSP nem as correções do Prompt A; trocar pela versão que sair depois dos dois prompts. O resto do
+  arquivo (nomes do RH Setup, RH Transfer, DBI, forwarders e do menu do RH-Emu) foi conferido e bate com o pack.
 
 ## Só o Rholow resolve
 - **R-1. Cobrança do Actions.** Em 23/12/2026, 13:27, o GitHub não iniciou o job "Montar e conferir o pack" do run

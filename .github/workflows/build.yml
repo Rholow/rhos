@@ -353,15 +353,21 @@ jobs:
           if [ -n "$atual" ] && [ "$atual" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$atual"; then
             echo "::notice::A pré-release já é de um commit mais novo ($atual): não atualizada."; exit 0
           fi
+          git fetch -q origin main
+          alvo="$(python3 -I rhpack/tools/decidir.py alvo)"
+          if [ -z "$alvo" ]; then
+            echo "::notice::O main já tem um pack mais novo: a pré-release sai no build dele."; exit 0
+          fi
           if gh release view rhpack-teste > /dev/null 2>&1; then
+            # A tag primeiro: se o GitHub recusar, a pré-release de antes continua inteira.
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/rhpack-teste" -f sha="$alvo" -F force=true > /dev/null
+            gh release upload rhpack-teste saida/* --clobber
             gh release view rhpack-teste --json assets --jq '.assets[].name' | while read -r a; do
-              gh release delete-asset rhpack-teste "$a" --yes
+              [ -e "saida/$a" ] || gh release delete-asset rhpack-teste "$a" --yes
             done
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/rhpack-teste" -f sha="$GITHUB_SHA" -F force=true > /dev/null
             gh release edit rhpack-teste --prerelease --title "RH Pack $VERSAO (teste)" --notes-file "$RUNNER_TEMP/notas.md"
-            gh release upload rhpack-teste saida/*
           else
-            gh release create rhpack-teste saida/* --prerelease --target "$GITHUB_SHA" \
+            gh release create rhpack-teste saida/* --prerelease --target "$alvo" \
               --title "RH Pack $VERSAO (teste)" --notes-file "$RUNNER_TEMP/notas.md"
           fi
           gh release view rhpack-teste

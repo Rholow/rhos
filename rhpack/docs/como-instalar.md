@@ -18,8 +18,8 @@ github.com/CTCaer/hekate, vai junto como reserva:
 | `bootloader/payloads/hekate_oficial.bin` | **hekate oficial, reserva** |
 | `bootloader/sys/res.pak`, `thk.bin`, `emummc.kipm`, `l4t/`, `bootloader/res/` | do zip oficial do hekate |
 
-Na versão 0.1 (etapa 2.1) o RH Boot ainda funciona igual ao hekate 6.5.6. O menu próprio
-chega nas próximas etapas.
+O RH Boot é o hekate 6.5.6 com o menu do RH Pack: NAND original, Criar emuNAND (ou Entrar na emuNAND),
+Usar padrão e Avançado. O menu está explicado na parte 4 do `LEIA-ME.txt`.
 
 ## Se o RH Boot não abrir: voltar para o hekate oficial (só copiando arquivos)
 

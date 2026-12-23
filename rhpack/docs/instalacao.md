@@ -53,13 +53,13 @@ Aperte **R** até a aba **RH Updater**. Na primeira vez ela procura sozinha; **X
 
 ### Firmware da emuNAND sem refazer a emuNAND
 O firmware só sai da NAND original do próprio console (nunca é baixado). Passo a passo no
-`LEIA-ME.txt` (item 10). Em resumo: **Preparar** (Atmosphère e RH Boot para o firmware novo) →
+`LEIA-ME.txt` (parte 8). Em resumo: **Preparar** (Atmosphère e RH Boot para o firmware novo) →
 atualizar a NAND original pela Nintendo → na emuNAND, **Atualizar firmware** (o RH Boot copia para
 `switch/rh-launcher/firmware/` e volta) → **Instalar** no RH Launcher, com o carregador ligado.
 
 ### Publicar uma versão do RH Pack (para quem mantém o pack)
-O RH Updater procura RH Boot, RH Launcher, RH Transfer, o `hoc.kip` com os ajustes do RH e o
-`rh-aprovados.ini` na **última release estável** do repositório `Rholow/rhos`.
+O RH Updater procura RH Boot, RH Launcher, RH Transfer, RH Setup, RH-Emu, o `hoc.kip` com os ajustes do RH e o
+`rh-aprovados.ini` na **última release estável** do repositório do `fonte-rh.ini` (hoje `Rholow/rhos`).
 
 1. Tudo no GitHub, nada no PC: **Actions → build → Run workflow**, com `versao` = `v0.2` (ou um push
    da tag `v0.2`). O workflow compila os apps, roda o `build.py` (que confere o `updater.ini` contra o
@@ -68,10 +68,10 @@ O RH Updater procura RH Boot, RH Launcher, RH Transfer, o `hoc.kip` com os ajust
    `RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip` e
    `rh-aprovados.ini`.
 3. Para aprovar um Atmosphère novo: mude a versão do Atmosphère e do Horizon OC no
-   `packages.json` (os dois juntos) e rode o workflow. Quem estiver na versão antiga vê
+   `packages.json` (os dois juntos), fixe os arquivos (`rhpack/tools/terceiros.py fixar`, C9-8) e rode o workflow. Quem estiver na versão antiga vê
    "Atualizar" nos dois.
 
-**Repositório que o console não enxerga (privado):** o GitHub responde "não encontrado" sem login. RH Boot,
+**Se o repositório estiver privado,** o console não enxerga as releases: o GitHub responde "não encontrado" sem login. RH Boot,
 RH Launcher, RH Transfer, RH Setup e RH-Emu mostram **Pelo zip** ("Atualize pelo zip da release"); o
 Atmosphère e o Horizon OC mostram a versão instalada, **Em dia**, ou **Travado** com o motivo quando já saiu um
 mais novo que não pode entrar sozinho; os outros componentes funcionam normal.
