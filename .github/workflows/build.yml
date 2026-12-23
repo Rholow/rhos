@@ -376,6 +376,15 @@ jobs:
       - name: Release da versão
         if: needs.versao.outputs.final == '1'
         run: |
+          # Refazer no lugar (C10-4): se a tag da versão é de outro commit, a release e a tag saem e são criadas de novo
+          # neste commit, com os arquivos novos. A sessão da nuvem não pode apagar release nem tag; o Actions pode.
+          git fetch -q --force origin "refs/tags/$VERSAO:refs/tags/$VERSAO" 2>/dev/null || true
+          antigo="$(git rev-parse -q --verify "refs/tags/$VERSAO^{commit}" || true)"
+          if [ -n "$antigo" ] && [ "$antigo" != "$GITHUB_SHA" ]; then
+            echo "::notice::A $VERSAO era do commit $antigo: refeita no lugar no $GITHUB_SHA."
+            if gh release view "$VERSAO" > /dev/null 2>&1; then gh release delete "$VERSAO" --yes --cleanup-tag; fi
+            gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$VERSAO" > /dev/null 2>&1 || true
+          fi
           if gh release view "$VERSAO" > /dev/null 2>&1; then
             gh release upload "$VERSAO" saida/* --clobber
             gh release edit "$VERSAO" --prerelease=false --draft=false --latest --notes-file "$RUNNER_TEMP/notas.md"

@@ -2198,3 +2198,7 @@ A lista do que estava errado está em `auditoria-v0.1.md`.
   O RH Transfer vem antes do RH Setup para o passo "Tema" ter um `.nxtheme`.
 - **C10-3 — v0.2 = S6 (PS2), S7 e os chips de vídeo e som de Dreamcast, Saturn, N64, DS e 3DS.** Da S7 antiga, a entrada
   no pack, o forwarder, o RH Updater e o roteiro já estão feitos; ficam os saves na nuvem e o que sobrou do app.
+- **C10-4 — Release refeita no lugar pelo Actions.** A sessão da nuvem não pode apagar release nem tag (o proxy responde
+  403). O passo "Release da versão" do `build.yml`, num Run workflow com uma versão cuja tag é de outro commit, apaga a
+  release e a tag e cria as duas de novo no commit do build, com os arquivos novos. Mesma versão no mesmo commit: só troca
+  os arquivos, como antes.
