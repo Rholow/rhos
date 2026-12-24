@@ -1,17 +1,17 @@
-# Teste final do RH-Emu no Switch (uma vez só, com a release v0.2 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.3 do RH Pack)
 
 > **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
 > streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
 > tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-com a **release v0.2 do RH Pack** (RH-Emu 0.2.0, com o PS2 da S6; a v0.1 foi apagada quando a v0.2 saiu). Entre as fases ninguém testa nada no Switch: cada fase
+com a **release v0.3 do RH Pack** (RH-Emu 0.3.0, com a S7: barra lateral, velocidade, FSR, voltar no tempo, nuvem e conquistas). Entre as fases ninguém testa nada no Switch: cada fase
 roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com essa release v0.2 do RH Pack instalada;
+- o Switch com essa release v0.3 do RH Pack instalada;
 - os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
@@ -84,7 +84,8 @@ comentários em português (seção 7). Para este teste, **não mexa nele**.
 ## 4. O teste principal (uns 35 minutos, sem fechar o RH-Emu)
 
 Faça tudo numa abertura só, **sem fechar o RH-Emu** entre os passos. Assim fica tudo no mesmo `log.txt`.
-O menu de pausa abre com **−** e **+** juntos.
+A **barra lateral** abre com **−** e **+** juntos (na v0.3 ela ficou no lugar do menu de pausa). "Barra →" quer dizer: abra a
+barra e escolha o item.
 
 1. Com o Switch **fora da base** (portátil), abra o **app fixo do RH Pack** (sem segurar R) → RH Launcher →
    **RH-Emu**.
@@ -92,27 +93,27 @@ O menu de pausa abre com **−** e **+** juntos.
 
 ### 4a. NES: Teste de 10 minutos com o modo de comparação
 
-1. Abra o menu de pausa (**−** e **+** juntos) → **Teste de 10 minutos** → **A**.
+1. Barra → **Medir** → **Teste de 10 minutos** → **A**.
    - O teste **liga o modo de comparação sozinho**. O jogo roda no tradutor e de novo no interpretador
      e para na primeira diferença.
    - No canto de cima, à direita, aparece **"Teste: falta 9:59"**, contando para baixo.
-   - O tempo parado no menu de pausa não conta.
+   - O tempo parado na barra não conta.
 2. Jogue normalmente por 10 minutos: passe de fase, abra menus, morra, pause o jogo. Quanto mais partes do
    jogo rodarem, mais código é conferido. Com a comparação ligada, o jogo pode ficar mais lento; isso é
    esperado.
 3. No meio do teste, confira o estado e o save:
-   1. Pausa → **Salvar estado (slot 1)**.
+   1. Barra → **Salvar estado** (com "slot 1" do lado).
    2. Jogue mais um pouco.
-   3. Pausa → **Carregar estado (slot 1)**. O jogo volta ao ponto salvo.
+   3. Barra → **Carregar estado**. O jogo volta ao ponto salvo.
 4. Quando o tempo acaba, aparece a tela **"Teste de 10 minutos terminou"**, com
    **"Nenhuma diferença entre o tradutor e o interpretador."**
    - **A** volta ao jogo.
-   - Para seguir o roteiro, aperte **A** e depois Pausa → **Voltar à lista de jogos**.
+   - Para seguir o roteiro, aperte **A** e depois Barra → **Voltar à biblioteca**.
 5. **Se aparecer a tela "Diferença entre o tradutor e o interpretador"**, o teste achou um erro do
    tradutor. O relatório já foi gravado. Cima e baixo rolam o texto, **A** volta à lista. Siga com o
    passo 6.
 6. **Cache (S3):** na lista, abra **o mesmo jogo de NES de novo** com **A**. Jogue **1 minuto**, passando
-   pelas mesmas telas do começo, e volte: Pausa → **Voltar à lista de jogos**. Desta vez o código do jogo
+   pelas mesmas telas do começo, e volte: Barra → **Voltar à biblioteca**. Desta vez o código do jogo
    vem do cache gravado na primeira abertura (o que conferir está na seção 6, "Cache (S3)"). Não ligue o
    Teste de 10 minutos aqui.
 7. **Biblioteca (S3b), ainda no portátil e fora do carregador:** na lista, aperte **X**. Abre a tela
@@ -124,10 +125,10 @@ O menu de pausa abre com **−** e **+** juntos.
 ### 4b. SNES: Teste de 10 minutos no portátil e na TV
 
 1. Na lista, escolha o jogo de **SNES**.
-2. Pausa → **Teste de 10 minutos** → **A**. No SNES ele mede o FPS e o som; não há comparação.
+2. Barra → **Medir** → **Teste de 10 minutos** → **A**. No SNES ele mede o FPS e o som; não há comparação.
 3. Jogue **5 minutos no portátil** (o contador vai de 9:59 até perto de 4:59).
 4. **Sem pausar**, ponha o Switch **na base**, com a TV ligada. Jogue os outros 5 minutos na TV.
-5. Na tela **"Teste de 10 minutos terminou"**, aperte **A** e depois Pausa → **Voltar à lista de jogos**.
+5. Na tela **"Teste de 10 minutos terminou"**, aperte **A** e depois Barra → **Voltar à biblioteca**.
    Continue **na base**.
 
 ### 4c. Biblioteca: Pré-converter e Otimizar (S3b), na TV
@@ -172,7 +173,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 ### S1: app, vídeo, som e controles (SNES)
 
 - [ ] `log-anterior.txt` tem **`ABERTO COMO APPLET (Álbum)`**, e a tela do aviso apareceu.
-- [ ] `log.txt` começa com **`RH-Emu 0.1.0 — modo portátil, memória ...`**, **sem** "APPLET".
+- [ ] `log.txt` começa com **`RH-Emu 0.3.0 — modo portátil, memória ...`**, **sem** "APPLET".
 - [ ] A lista mostrou os jogos com **NES** e **SNES**.
 - [ ] No fim do SNES (4b), há duas linhas de resumo:
   - **`RESUMO portátil: ... FPS médio ...`**
@@ -281,7 +282,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
       com imagem e som certos, a **≥ 59 FPS** (o Game Boy real roda a 59,7).
 - [ ] O jogo de GBC tem cores; o de GB fica em tons de cinza.
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`saves/gb` ou `saves/gbc`).
-- [ ] Salvar e carregar estado pelo menu de pausa funciona.
+- [ ] Salvar e carregar estado pela barra funciona.
 
 **Mega Drive, Master System e Game Gear (S4b)**
 
@@ -292,7 +293,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 - [ ] No Master System, **B = 1** e **A = 2**, e **Start** pausa o jogo. No Game Gear, Start é o Start.
 - [ ] O Game Gear aparece só com a tela pequena dele, cheia, sem borda de lixo em volta.
 - [ ] Um jogo com save (RPG) guarda o progresso depois de fechar e abrir (`saves/md`, `saves/sms`, `saves/gg`).
-- [ ] Salvar e carregar estado pelo menu de pausa funciona nos três.
+- [ ] Salvar e carregar estado pela barra funciona nos três.
 
 **Game Boy Advance (S4b)**
 
@@ -304,7 +305,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 - [ ] Num jogo com cenário que gira ou aumenta (Mario Kart, F-Zero, tela de abertura), o chão gira sem rasgar nem tremer.
 - [ ] A música toca sem chiado e sem estalar.
 - [ ] Num jogo com relógio (Pokémon Ruby, Sapphire ou Emerald), a hora do jogo anda e bate com a do Switch.
-- [ ] Os botões são **A = A, B = B, L = L, R = R**, Start e Select. Salvar e carregar estado pelo menu de pausa funciona.
+- [ ] Os botões são **A = A, B = B, L = L, R = R**, Start e Select. Salvar e carregar estado pela barra funciona.
 
 **PlayStation (S4b)**
 
@@ -318,7 +319,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 - [ ] Salve no cartão de memória do **slot 1** dentro do jogo, feche, abra de novo: o save continua lá (`saves/ps1`).
 - [ ] Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L/R = L1/R1, ZL/ZR = L2/R2, Start e Select.
 - [ ] Num jogo que liga o analógico sozinho (Ape Escape, Gran Turismo 2), os dois direcionais respondem. (Ainda não há vibração.)
-- [ ] Salvar e carregar estado pelo menu de pausa funciona, inclusive no meio de uma música do CD.
+- [ ] Salvar e carregar estado pela barra funciona, inclusive no meio de uma música do CD.
 - [ ] Um jogo em `.chd` ou `.pbp` mostra um erro claro dizendo que o formato ainda não abre. Não é defeito.
 
 ### Consoles 3D (S5)
@@ -354,7 +355,7 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/dados/psp/ms/PSP/SAVEDATA`). O RH-Emu
       não mostra a tela do PSP para escolher o save: ao carregar pega o mais novo; ao salvar usa o primeiro espaço livre e, se
       não houver, grava por cima do mais antigo.
-- [ ] Salvar e carregar estado pelo menu de pausa funciona.
+- [ ] Salvar e carregar estado pela barra funciona.
 - [ ] O analógico esquerdo é o do PSP. Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L e R, Start e Select.
 - [ ] Se aparecer `Funções do PSP que faltam:` no `Status`, mande o log: é a lista do que falta para aquele jogo.
 - **Não é defeito nesta versão:** sem música e voz nos formatos ATRAC3, ATRAC3+ e MP3 (a maioria das músicas de jogo
@@ -412,8 +413,63 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
 - [ ] *Opcional, só se você já usa o sys-clk:* com o RH-Emu fechado, troque para `overclock=1` no `rhemu.ini` e meça de novo. O
       log diz `overclock pedido ao sys-clk: cpu 1785 MHz gpu 768 MHz mem 1600 MHz`, e `clocks devolvidos ao sys-clk` na pausa e ao
       sair. No portátil o próprio sys-clk segura o vídeo num valor menor. Esquenta e gasta mais bateria; volte para `0` depois.
-- **Não é defeito nesta versão:** os vídeos dos jogos não aparecem, salvar e carregar estado pela pausa não funciona no PS2 (use
+- **Não é defeito nesta versão:** os vídeos dos jogos não aparecem, salvar e carregar estado pela barra não funciona no PS2 (use
   o save do jogo), sem `.chd` nem `.cso` e sem vibração.
+
+### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
+
+Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou outro console 2D) e um de PlayStation.
+
+- [ ] **−** e **+** juntos: a barra abre à **esquerda**, com o jogo parado e escurecido atrás. Abrir, fechar e abrir de novo umas
+      dez vezes com música tocando: o som some e volta **sem estalo**.
+- [ ] **Velocidade** 2×: o jogo e a música andam em dobro, sem picotar, e a tela continua lisa. **Máximo**: sem som. 1× volta ao
+      normal. No PlayStation, "2× (chegou a 1,…×)" no contador é certo.
+- [ ] **Os ajustes valem para** → **Este jogo**, mude a velocidade, abra outro jogo: ele está em 1×.
+- [ ] `log.txt` diz **`Vídeo: deko3d, tela ...`** ao abrir. Se disser OpenGL, copie as linhas em volta. Se a tela ficar preta, feche e abra
+      **segurando L e R**: o app usa o vídeo antigo; mande o log.
+- [ ] No portátil e na TV, com o mesmo jogo: a imagem ocupa a tela certa ao pôr e tirar da base, sem fechar.
+- [ ] **Filtro da tela**: **Nítido** (pixels iguais, sem tremer na rolagem), **Suave** e **FSR 1**. Trocar não trava o jogo. Anote o FPS com
+      o FSR na TV, no PlayStation.
+- [ ] **Voltar no tempo** 5 s, 10 s e 30 s: o jogo volta, sem travar, e o som recomeça sem estalo. Anote se o FPS mudou em
+      relação à v0.2 (as fotos do jogo são tiradas o tempo todo). No PSP e no PS2 o item está **apagado**, com o motivo embaixo.
+- [ ] Jogue 1 minuto e use **Voltar à biblioteca**. Na lista aparece **continuar de onde parei**: **R** volta ao mesmo ponto.
+- [ ] **Biblioteca** (X) → pré-converter um jogo de cada console, na base: a barra anda e termina em "pré pronto", ou a linha de
+      baixo diz por que não. O jogo pré-convertido trava menos no começo.
+
+### S7 parte 2: Google Drive e RetroAchievements
+
+Precisa do Wi-Fi ligado. **Nem a nuvem nem as conquistas foram usadas com uma conta de verdade**: na nuvem do projeto elas só
+conversaram com servidores de mentira. Uns 20 minutos.
+
+**Google Drive.** Antes, crie o seu cliente: passo a passo em `rhpack/docs/teste-final.md`, parte 7v3.
+
+- [ ] Sem o `nuvem.ini` preenchido, **−** na lista mostra **"Nuvem desligada: falta configurar"**, e tudo o mais funciona.
+- [ ] Com ele, **−** → **Nuvem** → **Entrar com o Google**: aparece o QR e um código. O celular lê o QR; depois de permitir, o
+      console mostra a conta ligada sozinho. Anote os nomes de botão do Google que estavam diferentes do guia.
+- [ ] Jogue, salve **dentro do jogo**, use **Voltar à biblioteca**: no alto da lista aparece "Nuvem: trabalhando" e depois **"Nuvem
+      em dia"**. No Drive, pelo celular, existe a pasta **RH-Emu** com `saves`, `estados` e `ajustes`.
+- [ ] Feche o RH-Emu, apague `saves/<console>/<jogo>.srm` e `estados/<console>/<jogo>.auto.state` do microSD, abra de novo: a
+      lista ainda oferece **continuar de onde parei**, e o save volta.
+- [ ] **Desfazer:** **−** → **Nuvem** → **Desfazer a última troca** (com esse jogo escolhido) termina sem erro.
+- [ ] Modo avião: o jogo abre em poucos segundos e joga normal. Com o Wi-Fi de volta, o save sobe sozinho.
+- [ ] **Conflito** (só com dois consoles, ou pulando este item): a tela mostra as duas datas, e o escolhido vale.
+- [ ] Oito dias depois, a nuvem continua ligada. Se pedir para entrar de novo, faltou o passo **Publicar** do guia.
+
+**RetroAchievements.** Precisa de uma conta grátis em `retroachievements.org` e de um jogo que tenha conquistas lá.
+
+- [ ] **−** → **Conquistas** → **Entrar**: o teclado do Switch pede o usuário e a senha. Aparece "Conta de <você>".
+- [ ] Abra o jogo: um aviso diz o nome dele e quantas conquistas tem. Ganhe uma fácil: o aviso aparece, e ela está no seu perfil
+      no site, em modo **casual** (softcore).
+- [ ] Barra → **Conquistas** → **Ver as conquistas**: a lista, com as ganhas em verde.
+- [ ] **Modo hardcore** está **apagado**, com o motivo. É o certo: o site só aceita de emulador aprovado. Um aviso "Unknown
+      Emulator" na lista também é esperado.
+- [ ] **Enviar ao site** → **Não**, feche e abra o jogo: os avisos dizem **"(sem envio)"** e nada novo aparece no perfil.
+- [ ] Um jogo traduzido ou modificado: "não reconheceu este arquivo" → **Escolher o jogo à mão** → a lista do site. Fica sem envio.
+- [ ] O FPS com as conquistas ligadas é o mesmo de antes (anote um de PlayStation).
+- [ ] `log.txt` **não** tem a sua senha nem os textos de `nuvem.ini`, `nuvem/conta.txt` e `conquistas/conta.txt`. **Não mande esses
+      três arquivos para ninguém.**
+- **Não é defeito nesta versão:** sem as figuras das conquistas, sem placares, e uma conquista ganha sem internet se perde se o
+  RH-Emu for fechado antes de a internet voltar.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
@@ -541,7 +597,7 @@ Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
 - [ ] **RH-Emu:** abriu **direto**, sem passar pela lista do RH Launcher e **sem** a tela "Aberto pelo
       Álbum (modo applet)". Abra um jogo de NES, jogue 1 minuto e saia com **+**. O `log.txt` (que agora é
       desta abertura; o do teste principal virou `log-anterior.txt`) começa com
-      **`RH-Emu 0.1.0 — modo portátil, memória ...`**, **sem** "APPLET", e a linha `Status` diz
+      **`RH-Emu 0.3.0 — modo portátil, memória ...`**, **sem** "APPLET", e a linha `Status` diz
       **`Motor: tradutor (ARM64); memória executável: jitCreate`**.
 - [ ] **RH Launcher:** abriu e o topo **não** mostra "Modo Álbum: memória limitada".
 - [ ] **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight:** cada um abriu o próprio app (OpenNOW,
@@ -561,8 +617,8 @@ Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
 | L, R | — | L, R |
 | + / − | Start / Select | Start / Select |
 | Direcional ou analógico esquerdo | Direcional | Direcional |
-| **− e + juntos** | Menu de pausa | Menu de pausa |
+| **− e + juntos** | Barra lateral | Barra lateral |
 
-- **Lista:** A joga, Y lê a pasta de novo, + sai.
-- **Pausa:** A escolhe, B volta ao jogo.
+- **Lista:** A joga, R continua de onde parou, X abre a biblioteca, Y lê a pasta de novo, − abre os ajustes, + sai.
+- **Barra lateral:** cima e baixo andam, esquerda e direita mudam o valor, A escolhe, B volta.
 - **Fim do teste:** A volta ao jogo, + sai do RH-Emu.

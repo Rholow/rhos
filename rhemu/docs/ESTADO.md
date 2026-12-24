@@ -1,8 +1,8 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-107; novas de D-108 em diante), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-116; novas de D-117 em diante), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 23/12/2026 (Prompt 1 da
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompt 3 da
 v0.3).
 
 ## Versão publicada
@@ -13,6 +13,17 @@ v0.3).
 - Forwarder `RH-Emu.nsp` (Title ID `0552484C45000000`) em `rhpack/instalar/` nos dois zips (C11-4); ele só abre
   `sdmc:/switch/rhemu/rhemu.nro`, então mudar o RH-Emu não refaz o forwarder.
 
+## No código, ainda não publicado: RH-Emu 0.3.0 (S7)
+
+Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qemu; Windows e Switch compilam):
+
+- **Barra lateral** no lugar do menu de pausa, som sem estalo, **velocidade** 1×, 2×, 3× e Máximo, ajustes por jogo, console ou todos,
+  "continuar de onde parei" (D-108 a D-110).
+- **Voltar no tempo** até 60 s (menos PS2 e PSP), **vídeo em deko3d**, filtros nítido, suave e **FSR 1** (D-111 a D-113).
+- **Pré-converter** nos 11 consoles que rodam (D-114).
+- **Google Drive**: saves, estados e ajustes (D-115). Falta o dono criar o cliente do Google (`rhpack/docs/teste-final.md`, 7v3).
+- **RetroAchievements** em modo normal e sem envio; hardcore desligado até o site aprovar o emulador (D-116).
+
 ## O que existe e onde fica
 
 | O quê | Onde |
@@ -22,9 +33,11 @@ v0.3).
 | Tradutor universal (IR, otimizador, geradores ARM64 e x86-64, cache em disco) | `rhemu/src/core/jit`, tradutores de entrada em `src/core/{cpu6502,w65816,m68k,z80,sm83,arm,mips,sh}` |
 | Lista de consoles (fonte única) | `rhemu/src/core/sistemas.cpp` → `rhemu/consoles.json` (gerado; o pack lê só ele, C10-1) |
 | App do Switch (menu, vídeo, som, controle) | `rhemu/src/switch`, `rhemu/src/app` |
+| Nuvem, conquistas e internet | `rhemu/src/nuvem`, `rhemu/src/conquistas`, `rhemu/src/rede`; servidores de mentira em `tests/google_falso.hpp` e `tests/site_falso.hpp` |
+| Filtros de vídeo (sombreadores do `uam`) | `rhemu/src/video`, `rhemu/src/switch/video_deko.cpp` |
 | Front-end de teste | `rhemu/src/headless` |
 | Tradutor antigo da Fase 1 (sai na P2, D-56) | `rhemu/src/tradutor`, `rhemu/src/cpu` |
-| Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, chips, cult-of-gba, font8x8, lakesnes, libretro, musashi, sameboy, skyemu, xxhash, ymfm) |
+| Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, chips, cult-of-gba, font8x8, fsr, lakesnes, libretro, musashi, qrcodegen, rcheevos, sameboy, skyemu, xxhash, ymfm) |
 | Testes | `rhemu/tests` (um `teste_*.cpp` por parte; programas livres baixados por `tests/baixar-externos.sh`) |
 | Compilar e testar | `rhemu/tools/testar-ci.sh`, `rhemu/tools/compilar.sh`, `tools/testar-rhemu.sh` (raiz) |
 | Workflow | `.github/workflows/rhemu.yml`: PC, ARM64 (qemu), Windows (MinGW) e Switch (`rhemu.nro`, guardado no cache para o build do pack). Verde no `main`, chama o build do pack, que sai **uma vez** por commit, depois do RH-Emu do código mais novo (D3-6 do `rhpack/docs/decisoes-v0.3.md`) |
@@ -63,6 +76,7 @@ v0.3).
 - **P-18** — PSP: o que falta no núcleo (D-90, D-99).
 - **P-19** — Chips de vídeo e som de Dreamcast, N64, Saturn, DS e 3DS (D-96): Prompt 5 da v0.3.
 - **P-20** — O que falta no PS2 (S6): Prompt 4 da v0.3.
+- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (S7 parte 2).
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre
@@ -72,12 +86,11 @@ v0.3).
 - Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
   de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
 - Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
-- Decisões sem perguntar vão para `decisoes.md` (D-108 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+- Decisões sem perguntar vão para `decisoes.md` (D-117 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
   falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
 - O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
 
 ## Próximo passo
 
-A **v0.3**: Prompt 3 (S7 inteira: barra lateral, velocidade no menu e deko3d da S1, saves na nuvem,
-RetroAchievements, FSR, voltar no tempo), Prompt 4 (PS2 e PSP), Prompt 5 (N64, DS, Dreamcast, Saturn e 3DS). Depois o
+A S7 (Prompt 3) está feita. Falta na **v0.3**: Prompt 4 (PS2 e PSP), Prompt 5 (N64, DS, Dreamcast, Saturn e 3DS). Depois o
 Prompt 6 junta e publica a v0.3 do RH Pack.

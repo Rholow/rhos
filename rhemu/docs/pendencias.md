@@ -208,3 +208,12 @@ ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o P
 - **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
 - **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".
+
+## P-21. Nuvem e conquistas com conta de verdade (S7) — aberta
+
+O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servidores de mentira. Falta, no teste final
+(`teste-final.md`, "S7 parte 2"):
+
+- o dono criar o cliente do Google (`rhpack/docs/teste-final.md`, 7v3) e conferir os nomes dos botões em português;
+- entrar nas duas contas, no console, e ver um save subir e uma conquista valer;
+- **hardcore:** só depois de o site aprovar o RH-Emu (6 meses público e pedido à equipe).

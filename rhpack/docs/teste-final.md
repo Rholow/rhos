@@ -265,6 +265,9 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
 O que conferir está em `rhemu/docs/teste-final.md`, partes **"S7 parte 1"** (barra lateral, velocidade, vídeo, FSR, voltar no
 tempo, pré-converter) e **"S7 parte 2"** (Google Drive e RetroAchievements).
 
+Na v0.3 o menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos). Nas partes acima, "Pausa → Teste de 10
+minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.
+
 ### Criar o seu cliente do Google (uma vez só, pelo navegador do celular)
 
 O RH-Emu guarda os saves no **seu** Google Drive. Para isso o Google pede um "cliente", que só o dono da conta pode criar. É
