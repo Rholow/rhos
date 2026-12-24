@@ -38,13 +38,16 @@ class VoltarNoTempo {
   VoltarNoTempo(const VoltarNoTempo&) = delete;
   VoltarNoTempo& operator=(const VoltarNoTempo&) = delete;
 
-  void abrir(const std::string& sistema);   // um jogo abriu
+  // Um jogo abriu. max_ms: quanto salvar o estado pode levar (os testes mudam, para não depender da velocidade da máquina).
+  void abrir(const std::string& sistema, double max_ms = kMaxMs);
   void fechar();
   // Depois de cada quadro do jogo. Tira a foto quando chega a hora.
   void quadro(Core& c);
   // Volta `segundos` (ou o máximo que houver). As fotos depois do ponto somem. false = não há foto.
   bool voltar(Core& c, double segundos, double& voltou);
   void esquecer();                          // outro estado foi carregado: as fotos não valem mais
+
+  void acompanhar();                        // espera a thread guardar o que já chegou (para o teste)
 
   double segundos() const;                  // quanto dá para voltar agora
   size_t bytes() const;
@@ -71,6 +74,7 @@ class VoltarNoTempo {
   uint64_t quadro_ = 0;
   std::string motivo_ = "nenhum jogo aberto";
   int lentas_ = 0;
+  double max_ms_ = kMaxMs;
   std::thread t_;
 };
 

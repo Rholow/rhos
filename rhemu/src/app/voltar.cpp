@@ -66,11 +66,11 @@ bool VoltarNoTempo::aplicar(const std::vector<uint8_t>& d, std::vector<uint8_t>&
   return true;
 }
 
-void VoltarNoTempo::abrir(const std::string& sistema) {
+void VoltarNoTempo::abrir(const std::string& sistema, double max_ms) {
   fechar();
   limite_ = limite_voltar(sistema);
   motivo_ = limite_.motivo;
-  quadro_ = 0, lentas_ = 0;
+  quadro_ = 0, lentas_ = 0, max_ms_ = max_ms;
   if (motivo_.empty()) t_ = std::thread([this] { laco(); });
 }
 
@@ -102,7 +102,7 @@ void VoltarNoTempo::quadro(Core& c) {
   const double t0 = agora_s();
   const bool ok = c.salvar_estado(d);
   const double ms = (agora_s() - t0) * 1000;
-  lentas_ = ms > kMaxMs ? lentas_ + 1 : 0;
+  lentas_ = ms > max_ms_ ? lentas_ + 1 : 0;
   if (!ok || d.size() > kMaxEstado || lentas_ >= 3) {
     motivo_ = !ok                      ? "este jogo não deixou salvar o estado"
               : d.size() > kMaxEstado ? "o estado deste jogo é grande demais (" + std::to_string(d.size() >> 20) + " MB; o limite é 8)"
@@ -116,6 +116,11 @@ void VoltarNoTempo::quadro(Core& c) {
     chegando_.push_back({quadro_, std::move(d)});
   }
   cv_.notify_one();
+}
+
+void VoltarNoTempo::acompanhar() {
+  std::unique_lock<std::mutex> t(mu_);
+  esperar_(t);
 }
 
 void VoltarNoTempo::laco() {

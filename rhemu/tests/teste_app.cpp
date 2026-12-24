@@ -380,7 +380,7 @@ int main(int argc, char** argv) {
       uint64_t h = 0;
     } nada;
     VoltarNoTempo v;
-    v.abrir("snes");
+    v.abrir("snes", 1e9);  // sem o limite de tempo: no qemu, com a máquina cheia, salvar passa de 6 ms
     std::map<int, std::vector<uint8_t>> certo;
     int q = 0;
     const auto roda = [&](int ate) {
@@ -389,7 +389,7 @@ int main(int argc, char** argv) {
         v.quadro(*n);
         if (++q % 30 == 0) {
           n->salvar_estado(certo[q]);
-          std::this_thread::sleep_for(std::chrono::milliseconds(2));  // a thread das fotos acompanha
+          v.acompanhar();
         }
       }
     };
@@ -410,6 +410,13 @@ int main(int argc, char** argv) {
     CONFERE(v.voltar(*n, 600, voltou) && voltou < 61);
     v.esquecer();
     CONFERE(!v.voltar(*n, 1, voltou));
+    // Lento demais três vezes seguidas: desliga e diz por quê (com o limite em zero, toda foto é lenta).
+    v.abrir("snes", 0);
+    q = 0;
+    roda(60);
+    CONFERE(v.motivo().empty());
+    roda(90);
+    CONFERE(v.motivo().find("mais de 6 ms") != std::string::npos && !v.voltar(*n, 1, voltou));
   }
 
   // 14. S7: a barra inteira num jogo: velocidade só deste jogo, filtro para todos, slot 3, voltar no tempo, onde parou.
@@ -450,6 +457,7 @@ int main(int argc, char** argv) {
     ConfigApp c;
     c.raiz = raiz;
     c.jogo_inicial = jogo;
+    c.voltar_max_ms = 1e9;
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(r.falha.empty() && r.acabou());
     CONFERE(fs::exists(u8(raiz + "/estados/snes/Teste Ação.3.state")) && fs::exists(u8(raiz + "/estados/snes/Teste Ação.auto.state")));

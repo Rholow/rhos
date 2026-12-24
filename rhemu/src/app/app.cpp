@@ -855,7 +855,7 @@ class App {
       const std::string a_mao = ajuste("ra_jogo", "");
       ra_->abriu(*nucleo_, sistema, caminho, a_mao.substr(0, a_mao.find(' ')));
     }
-    volta_.abrir(sistema);
+    volta_.abrir(sistema, cfg_.voltar_max_ms);
     if (!volta_.motivo().empty()) RLOG("Voltar no tempo: %s", volta_.motivo().c_str());
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
          nucleo_->info().versao.c_str(), av.largura, av.altura, num(av.fps, 3).c_str(),
