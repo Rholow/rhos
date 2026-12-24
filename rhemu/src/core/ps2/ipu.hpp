@@ -9,6 +9,8 @@
 #include <functional>
 #include <vector>
 
+#include "../arq.hpp"
+
 namespace rhemu::ps2 {
 
 class Ipu {
@@ -25,7 +27,7 @@ public:
     bool ocupada() const { return ocupada_; }
     bool so_registrador() const { return (cmd_ >> 28) == 3 || (cmd_ >> 28) == 4; }   // VDEC e FDEC: não tocam na memória
     uint64_t passos = 0, macroblocos = 0;
-    void estado(const std::function<void(void*, size_t)>& f);
+    void estado(Arq& a);
 
 private:
     static constexpr uint32_t kFila = 8;

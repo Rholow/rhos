@@ -14,6 +14,7 @@ public:
     void ligar(Iop& iop);
     void reiniciar();
     void ate(uint64_t t);                  // em ciclos do IOP
+    void estado(Arq& a);
     std::vector<int16_t>& som() { return som_; }   // estéreo, 48 kHz
     bool usado() const { return usado_; }  // alguém já ligou uma voz ou mandou som
 

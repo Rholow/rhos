@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "../arq.hpp"
 #include "../cpu_traduzida.hpp"
 #include "../mips/interpretador.hpp"
 #include "../mips/r3000.hpp"
@@ -30,6 +31,7 @@ struct Rpc {
     std::vector<uint8_t> dados;   // o que o EE mandou; a resposta sai por aqui também
     uint32_t w(uint32_t o) const { uint32_t v = 0; if (o + 4 <= dados.size()) std::memcpy(&v, &dados[o], 4); return v; }
     std::string texto(uint32_t o) const { std::string s; while (o < dados.size() && dados[o]) s += (char)dados[o++]; return s; }
+    void arq(Arq& a) { a.vs(pacote, cliente, receber, tam_receber, sid, fno, dados); }
 };
 
 class Iop {
@@ -50,6 +52,7 @@ public:
         std::function<void(uint32_t e, uint32_t v, uint32_t larg)> chip_esc;
         std::function<uint64_t(int canal, uint32_t madr, uint32_t palavras, bool para_chip)> dma_spu;  // devolve quanto demora
         std::function<bool(const std::string& lib, int fn, uint32_t& ret)> outra;  // biblioteca que não é do sistema
+        std::function<void(const Rpc& pedido, int modulo, int resultado)> modulo_pronto;  // o _start de um módulo pedido pelo EE acabou
     };
     Elos elo;
 
@@ -65,9 +68,9 @@ public:
     void vblank(bool inicio);
     void escrita_externa(uint32_t a, uint32_t n);
 
-    // Carrega um módulo e o põe para começar numa thread própria. `fim` recebe (id do módulo, resultado do _start).
+    // Carrega um módulo e o põe para começar numa thread própria. Com `pedido`, elo.modulo_pronto avisa quando ele acabar.
     int carregar_modulo(const std::vector<uint8_t>& irx, const std::string& nome, const std::vector<std::string>& args,
-                        std::function<void(int, int)> fim, std::string& erro);
+                        const Rpc* pedido, std::string& erro);
     bool parado() const { return !atual_ && filas_vazias(); }   // ninguém pronto para rodar
     const std::string& diario() const { return diario_; }        // o que faltou (funções desconhecidas)
 
@@ -84,6 +87,7 @@ public:
     uint32_t memoria_livre(bool maior) const;
     uint32_t arg(int n) { return A(n); }                                              // da chamada de agora (elo.outra)
     void chamar_de_fora(uint32_t f, uint32_t a0) { chamar(f, a0); }
+    void estado(Arq& a);                 // entre fatias (estado.cpp)
 
 private:
     enum { Roda = 1, Pronta = 2, Espera = 4, Suspensa = 8, Parada = 16 };
@@ -99,19 +103,20 @@ private:
         uint32_t bits = 0, modo = 0, ptr = 0;   // da espera
         uint32_t regs[34], pc;
         std::vector<Moldura> molduras;
-        std::function<void(int, int)> fim;      // de um módulo pedido pelo console
+        Rpc pedido;                             // de um módulo pedido pelo console
         int modulo = 0;
-        bool apagar = false, irq = true;
+        bool com_pedido = false, apagar = false, irq = true;
+        void arq(Arq& a);
     };
     struct Sema { uint32_t attr, option; int ini, max, conta; };
     struct Evento { uint32_t attr, option, ini, bits; };
-    struct Caixa { uint32_t attr, option; std::vector<uint32_t> msgs; };
-    struct Vpl { uint32_t attr, option, base; int tam, livre; std::map<uint32_t, uint32_t> blocos; };
-    struct Fpl { uint32_t attr, option, base; uint32_t tam, n; std::vector<bool> usado; };
+    struct Caixa { uint32_t attr, option; std::vector<uint32_t> msgs; void arq(Arq& a) { a.vs(attr, option, msgs); } };
+    struct Vpl { uint32_t attr, option, base; int tam, livre; std::map<uint32_t, uint32_t> blocos; void arq(Arq& a) { a.vs(attr, option, base, tam, livre, blocos); } };
+    struct Fpl { uint32_t attr, option, base; uint32_t tam, n; std::vector<bool> usado; void arq(Arq& a) { a.vs(attr, option, base, tam, n, usado); } };
     struct Trat { uint32_t f = 0, arg = 0, modo = 0; bool tem = false; };
     struct Alarme { uint64_t t; uint32_t f, arg; };
     struct Relogio { uint32_t modo = 0, alvo = 0, base = 0; uint64_t desde = 0; uint32_t f_alvo = 0, a_alvo = 0, f_volta = 0, a_volta = 0; bool usado = false, passou = false; };
-    struct Modulo { int id; std::string nome; uint32_t base, tam, entrada, gp; };
+    struct Modulo { int id; std::string nome; uint32_t base, tam, entrada, gp; void arq(Arq& a) { a.vs(id, nome, base, tam, entrada, gp); } };
     using Func = uint32_t (*)(Iop&);
     struct Lib { std::string nome; std::map<int, Func> f; };
 

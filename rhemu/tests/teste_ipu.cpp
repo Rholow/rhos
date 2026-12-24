@@ -30,10 +30,11 @@ void dar() {
 }
 void trocar() {   // salva, estraga e carrega
     std::vector<uint8_t> s;
-    ipu.estado([&](void* p, size_t n) { s.insert(s.end(), (uint8_t*)p, (uint8_t*)p + n); });
+    rhemu::Arq a;
+    a.s = &s, ipu.estado(a);
     ipu.reiniciar();
-    size_t o = 0;
-    ipu.estado([&](void* p, size_t n) { std::memcpy(p, &s[o], n), o += n; });
+    a = {}, a.lendo = true, a.p = s.data(), a.fim = s.data() + s.size(), ipu.estado(a);
+    CONFERE(a.ok && a.p == a.fim, "o estado não voltou");
 }
 void andar() {
     for (int k = 0; (ipu.ocupada() || falta) && k < 100000; k++) {

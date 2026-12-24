@@ -203,7 +203,7 @@ ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o P
   disco nosso.
 - **IPU:** feita na v0.3 (D-118) e conferida só com vídeos nossos. Se um jogo parar na abertura, ou o vídeo sair em blocos, é o
   primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
-- **Estado salvo:** o kernel em HLE ainda não vai para arquivo; no PS2 só vale o save do próprio jogo, no cartão.
+- **Voltar no tempo:** desligado, porque o estado passa de 8 MB e de 6 ms (D-119). O estado salvo existe desde a v0.3.
 - **`.chd` e `.cso`**, multitap, vibração, segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).

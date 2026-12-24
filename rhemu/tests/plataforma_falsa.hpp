@@ -62,7 +62,9 @@ class Falsa final : public Plataforma {
   }
 
   bool continuar() override { return quadros < limite; }
-  uint32_t teclas() override { return roteiro ? roteiro(quadros) : robo ? robo->teclas(*this) : 0; }
+  uint32_t teclas() override { return ultimas_ = roteiro ? roteiro(quadros) : robo ? robo->teclas(*this) : 0; }
+  uint32_t cruz() override { return ultimas_; }   // sem gastar um passo do robô
+  uint32_t ultimas_ = 0;
   Robo* robo = nullptr;
   void video_jogo(const Quadro& q) override {
     ultimo_jogo_l = q.largura;

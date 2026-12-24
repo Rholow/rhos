@@ -10,6 +10,8 @@
 #include <memory>
 #include <vector>
 
+#include "../arq.hpp"
+
 namespace rhemu::ps2 {
 
 constexpr uint32_t kVram = 4u << 20;
@@ -96,7 +98,7 @@ public:
     void tela(TelaGs& t);
     uint8_t* vram(bool escrever = false) { return des_->para_cpu(escrever, 0, kVram); }
     Desenhista& desenhista() { return *des_; }
-    void estado(const std::function<void(void*, size_t)>& f);
+    void estado(Arq& a);
     uint64_t primitivas = 0;
 
 private:

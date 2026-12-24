@@ -110,6 +110,26 @@ int main(int argc, char** argv) {
         CONFERE(primeira == f.tela, "a tela mudou com outro jeito de rodar");
         std::printf("dois vídeos em %d quadros do console: iguais\n", q);
     }
+    // ---- estado salvo no meio dos vídeos: a cada quadro do console, salva, religa e carrega
+    {
+        rhemu::Pastas p;
+        p.bios = raiz + "/bios", p.saves = raiz + "/saves", p.dados = raiz + "/dados";
+        auto n = rhemu::abrir_nucleo("ps2", p, erro);
+        n->definir_opcao("video3d", "processador"), n->definir_opcao("teste", "1"), n->definir_opcao("vu_thread", "0");
+        CONFERE(n->carregar_jogo(iso, erro), "%s", erro.c_str());
+        Fim f;
+        std::string t;
+        std::vector<uint8_t> s;
+        for (int q = 0; q < 60 && t.find("fim\n") == std::string::npos; q++) {
+            n->rodar_quadro(f), t += n->status();
+            CONFERE(n->salvar_estado(s), "não salvou no quadro %d", q);
+            n->reiniciar();
+            CONFERE(n->carregar_estado(s), "não carregou no quadro %d", q);
+        }
+        for (int k = 0; k < 3; k++) n->rodar_quadro(f);
+        CONFERE(t == certo && f.tela == primeira, "com estados no meio do vídeo saiu diferente:\n%s", t.c_str());
+        std::printf("vídeo com estado salvo e carregado a cada quadro: igual\n");
+    }
     fs::remove_all(raiz);
     std::printf(falhas ? "%d falha(s)\n" : "teste_ps2_video: tudo certo\n", falhas);
     return falhas != 0;

@@ -496,10 +496,16 @@ bool Arquivos::do_rom0(const std::string& nome, std::vector<uint8_t>& d) const {
     return false;
 }
 int Arquivos::abrir(const std::string& nome, int modo) {
+    Aberto a;
+    if (const int r = montar(nome, modo, a)) return r;
+    abertos_[prox_] = std::move(a);
+    return prox_++;
+}
+int Arquivos::montar(const std::string& nome, int modo, Aberto& a) const {   // 0 = pronto; 1 = o terminal; negativo = erro
     const size_t dois = nome.find(':');
     std::string disp = dois == std::string::npos ? "host" : nome.substr(0, dois), resto = dois == std::string::npos ? nome : nome.substr(dois + 1);
     while (!disp.empty() && std::isdigit((unsigned char)disp.back())) disp.pop_back();
-    Aberto a;
+    a.nome = nome;
     if (disp == "tty") return 1;
     if (disp == "cdrom" || disp == "cdfs") {
         leitor::Disco::Arquivo f;
@@ -522,8 +528,7 @@ int Arquivos::abrir(const std::string& nome, int modo) {
         a.tam = (uint32_t)a.d.size();
         if (modo & 0x100) a.pos = a.tam;
     }
-    abertos_[prox_] = std::move(a);
-    return prox_++;
+    return 0;
 }
 int Arquivos::fechar(int fd) {
     const auto i = abertos_.find(fd);

@@ -554,15 +554,9 @@ void Ipu::sair_cores(const uint32_t* rgb, bool em16, bool pontilhar) {
     }
     sair(s, sizeof s);
 }
-void Ipu::estado(const std::function<void(void*, size_t)>& f) {
-    f(dentro_, sizeof dentro_), f(&tem_, 4), f(&pos_, 4), f(fila_, sizeof fila_), f(&na_fila_, 4);
-    uint32_t n = (uint32_t)saida_.size();
-    f(&n, 4);
-    n = std::min(n, 0x10000u), saida_.resize(n);
-    if (n) f(saida_.data(), n);
-    f(&lido_, 4), f(&cmd_, 4), f(&ctrl_, 4), f(&dado_, 4), f(&ocupada_, 1), f(&pulou_, 1), f(&comecou_, 1), f(&feito_, 1);
-    f(&resta_, 4), f(&qs_, 4), f(&cbp_, 4), f(dc_, sizeof dc_), f(q_, sizeof q_), f(vq_, sizeof vq_), f(th_, sizeof th_);
-    f(&macroblocos, 8);
-    tem_ = std::min(tem_, kDentro), pos_ = std::min(pos_, tem_ * 8 + 127), na_fila_ = std::min(na_fila_, kFila), lido_ = std::min(lido_, n);
+void Ipu::estado(Arq& a) {
+    a.vs(tem_, pos_, na_fila_, saida_, lido_, cmd_, ctrl_, dado_, ocupada_, pulou_, comecou_, feito_, resta_, qs_, cbp_, dc_, q_, vq_, th_, macroblocos);
+    if (a.lendo) tem_ = std::min(tem_, kDentro), pos_ = std::min(pos_, tem_ * 8 + 127), na_fila_ = std::min(na_fila_, kFila), lido_ = std::min(lido_, (uint32_t)saida_.size());
+    a.bytes(dentro_, tem_), a.bytes(fila_, (size_t)na_fila_ * 16);
 }
 }  // namespace rhemu::ps2

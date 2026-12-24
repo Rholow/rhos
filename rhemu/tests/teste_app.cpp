@@ -296,6 +296,23 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 10b. Estado salvo do PS2 pela barra (D-119): salva no slot 1, joga, carrega; o voltar no tempo segue apagado, com o motivo.
+  {
+    Falsa f;
+    Robo r;
+    f.robo = &r;
+    r.esperar(20).apertar(TMais | TMenos).escolher("Salvar estado").esperar(10);
+    r.apertar(TMais | TMenos).ir("Carregar estado").apertar(TBaixo).ver([](Falsa& p) { CONFERE(p.na_tela("cada foto teria até 40 MB")); });
+    r.escolher("Carregar estado").esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Carregado: slot 1")); }).esperar(10);
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
+    c.quadros = 120;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(fs::file_size(u8(raiz + "/estados/ps2/disco.state"), ec) > 1u << 20);
+  }
+
   // 11. "Medir 3 minutos" (S6): na página Medir da barra; desliga a comparação e grava o ritmo no RESUMO.
   {
     Falsa f;

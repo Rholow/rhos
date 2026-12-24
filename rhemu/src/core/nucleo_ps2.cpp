@@ -104,9 +104,24 @@ public:
         std::string e;
         if (aberto_ && !iniciar(e)) erro_ = e;
     }
-    // O estado do kernel em HLE (threads, semáforos, arquivos abertos) ainda não vai para arquivo (P-20).
-    bool salvar_estado(std::vector<uint8_t>&) override { return false; }
-    bool carregar_estado(std::span<const uint8_t>) override { return false; }
+    bool salvar_estado(std::vector<uint8_t>& d) override {
+        if (!aberto_ || p_->acabou() || p_->diferenca()) return false;
+        d.assign({'R', 'H', 'P', '2', 1, 0, 0, 0});
+        d.reserve(24u << 20);
+        Arq a;
+        a.s = &d;
+        std::string jogo = identidade();
+        a.v(jogo), p_->estado(a);
+        return true;
+    }
+    bool carregar_estado(std::span<const uint8_t> d) override {
+        if (!aberto_ || d.size() < 8 || std::memcmp(d.data(), "RHP2\1", 5)) return false;
+        std::vector<uint8_t> antes;
+        const bool ha = salvar_estado(antes);
+        if (ler_estado(d)) return true;
+        if (ha) ler_estado(antes);
+        return false;
+    }
 
     void definir_opcao(const std::string& k, const std::string& v) override {
         bool refazer = false;
@@ -160,6 +175,17 @@ public:
     }
 
 private:
+    std::string identidade() const { return serial_.empty() ? para(de(caminho_).stem()) : serial_; }
+    bool ler_estado(std::span<const uint8_t> d) {
+        Arq a;
+        a.lendo = true, a.p = d.data() + 8, a.fim = d.data() + d.size();
+        std::string jogo;
+        a.v(jogo);
+        if (!a.ok || jogo != identidade()) return false;
+        p_->estado(a);
+        erro_.clear();
+        return a.ok && a.p == a.fim;
+    }
     bool iniciar(std::string& erro) {
         ps2::Ps2& p = *p_;
         erro_.clear(), texto_.clear();

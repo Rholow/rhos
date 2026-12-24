@@ -1288,21 +1288,18 @@ class App {
       return v;
     }
     const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
-    const std::string slot = "slot " + std::to_string(slot_), sem_estado = sistema_ == "ps2" ? "O PS2 ainda não tem estado salvo: use o save do próprio jogo." : "";
+    const std::string slot = "slot " + std::to_string(slot_);
     v.push_back({"Continuar", "", [this] { fechar_barra(); }, {}, "", ""});
     v.push_back({"Salvar estado", slot, [this] {
                    std::string erro;
                    if (salvar_estado(*nucleo_, local_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
                    else avisar("Não salvou o estado: " + erro);
                    fechar_barra();
-                 }, mudar_slot, sem_estado, "Esquerda e direita escolhem o slot."});
-    std::string vazio = sem_estado;
-    if (vazio.empty() && !existe(caminho_estado(local_, slot_))) vazio = "O slot " + std::to_string(slot_) + " está vazio.";
+                 }, mudar_slot, "", "Esquerda e direita escolhem o slot."});
     ItemBarra car{"Carregar estado", slot, [this] { carregar(slot_); fechar_barra(); }, mudar_slot, "", "Esquerda e direita escolhem o slot."};
-    if (!vazio.empty()) {
-      // Vazio, ainda dá para trocar de slot: só o A fica sem efeito.
-      if (sem_estado.empty()) car.acao = [this, vazio] { avisar(vazio); }, car.ajuda = vazio;
-      else car.desligado = vazio;
+    if (!existe(caminho_estado(local_, slot_))) {   // vazio, ainda dá para trocar de slot: só o A fica sem efeito
+      const std::string vazio = "O slot " + std::to_string(slot_) + " está vazio.";
+      car.acao = [this, vazio] { avisar(vazio); }, car.ajuda = vazio;
     }
     v.push_back(car);
     if (existe(caminho_estado(local_, SlotAuto)))

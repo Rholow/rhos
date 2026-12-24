@@ -2,6 +2,7 @@
 // (dados/ps2-disco.c e ps2-som.c), abre pelo mesmo núcleo do app e confere a imagem ponto a ponto, a frequência do som,
 // o controle, a leitura do disco e que nada muda entre o tradutor, o interpretador, a thread da VU1 e a placa de vídeo.
 // Uso: teste_ps2_disco <pasta temporária> [gs.comp: também na placa de vídeo] [--ver arquivo.ppm]
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 
@@ -55,6 +56,58 @@ Volta rodar(const Opcoes& op, int quadros) {
     v.parada = n->parada(), v.status = n->status();
     n->definir_opcao("teste", "1"), v.texto = n->status();
     return v;
+}
+std::unique_ptr<rhemu::Core> novo(const Opcoes& op) {
+    rhemu::Pastas p;
+    p.bios = raiz + "/bios", p.saves = raiz + "/saves", p.dados = raiz + "/dados";
+    std::string erro;
+    auto n = rhemu::abrir_nucleo("ps2", p, erro);
+    for (const auto& [k, x] : op) n->definir_opcao(k, x);
+    CONFERE(n->carregar_jogo(iso, erro), "não abriu: %s", erro.c_str());
+    return n;
+}
+void andar(rhemu::Core& n, Fim& f, int de, int ate) {
+    for (int q = de; q < ate && n.parada().empty(); q++) {
+        rhemu::Entrada e;
+        if (q >= 40 && q < 50) e.jogador[0].botoes = 1u << rhemu::BotaoB;
+        n.definir_entrada(e), n.rodar_quadro(f);
+    }
+}
+// Estado salvo no meio do jogo (D-119): dali para a frente, tela e som têm de sair iguais no mesmo console, noutro recém-aberto
+// e no que tem a thread da VU1. Um estado estragado é recusado e o jogo segue como estava.
+void estados(const char* nome, const Opcoes& op, const Opcoes& outra) {
+    constexpr int kDe = 45, kAte = 72;
+    auto n = novo(op);
+    Fim antes, certo, mesmo, noutro;
+    andar(*n, antes, 0, kDe);
+    std::vector<uint8_t> s, s2;
+    const auto t0 = std::chrono::steady_clock::now();
+    CONFERE(n->salvar_estado(s), "%s: não salvou", nome);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    andar(*n, certo, kDe, kAte);
+    CONFERE(n->carregar_estado(s), "%s: não carregou", nome);
+    CONFERE(n->salvar_estado(s2) && s2 == s, "%s: salvar, carregar e salvar deu outro estado (%zu e %zu bytes)", nome, s.size(), s2.size());
+    andar(*n, mesmo, kDe, kAte);
+    CONFERE(mesmo.soma == certo.soma && mesmo.som == certo.som && mesmo.tela == certo.tela, "%s: no mesmo console saiu diferente (tela %d, som %d)", nome, mesmo.soma == certo.soma, mesmo.som == certo.som);
+    auto m = novo(outra);
+    andar(*m, antes, 0, 7);
+    CONFERE(m->carregar_estado(s), "%s: não carregou noutro console", nome);
+    andar(*m, noutro, kDe, kAte);
+    CONFERE(noutro.soma == certo.soma && noutro.som == certo.som, "%s: noutro console saiu diferente (tela %d, som %d)", nome, noutro.soma == certo.soma, noutro.som == certo.som);
+    // Cortado, com lixo no fim e com a forma trocada.
+    CONFERE(m->carregar_estado(s), "%s", nome);
+    Fim depois;
+    for (int k = 0; k < 4; k++) {
+        std::vector<uint8_t> r = s;
+        if (k == 0) r.resize(r.size() / 2);
+        else if (k == 1) r.push_back(0);
+        else if (k == 2) r[22] ^= 1;
+        else r.resize(6);
+        CONFERE(!m->carregar_estado(r), "%s: aceitou um estado estragado (%d)", nome, k);
+    }
+    andar(*m, depois, kDe, kAte);
+    CONFERE(depois.soma == certo.soma && depois.som == certo.som, "%s: o estado recusado mexeu no jogo", nome);
+    std::printf("estado (%s): %.1f MB, salvo em %.1f ms, igual ao carregar\n", nome, (double)s.size() / 1048576, ms);
 }
 uint32_t px(const Fim& f, unsigned x, unsigned y) { return x < f.l && y < f.a ? f.tela[y * f.l + x] & 0xFFFFFF : ~0u; }
 int longe(uint32_t a, uint32_t b) { int m = 0; for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs((int)(a >> s & 255) - (int)(b >> s & 255))); return m; }
@@ -123,6 +176,8 @@ int main(int argc, char** argv) {
     CONFERE(f1.f.soma == f2.f.soma && f2.f.soma == f3.f.soma && f1.f.som == f2.f.som && f2.f.som == f3.f.som, "a thread da VU1 mudou o resultado de uma vez para outra");
     igual("VU1 e GS na thread deles, com o cache em disco", f1);
     std::printf("%s", f3.status.c_str());
+    const Opcoes so = {{"video3d", "processador"}, {"vu_thread", "0"}}, com = {{"video3d", "processador"}, {"vu_thread", "1"}};
+    estados("sem a thread", so, so), estados("com a thread", com, com);
 #ifdef RHEMU_TEM_EGL
     if (!comp.empty()) {
         static std::string fonte;
@@ -133,6 +188,7 @@ int main(int argc, char** argv) {
                 auto g = std::make_unique<placa_gl::GlGs>();
                 return g->abrir(fonte) ? rhemu::ps2::desenhista_por_lote(std::move(g)) : nullptr;
             };
+            estados("GS na placa", {{"vu_thread", "1"}}, {{"vu_thread", "1"}});
             const Volta g = rodar({{"vu_thread", "0"}}, kQuadros);
             CONFERE(g.status.find("GS: OpenGL") != std::string::npos, "não usou a placa");
             size_t dif = 0;

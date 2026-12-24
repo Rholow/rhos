@@ -240,11 +240,12 @@ void Iop::armadilha(uint32_t k) {
     Th& t = *atual_;
     if (k == TrFimThread) { parar_thread(t); return; }
     if (k == TrFimCarga) {   // o _start de um módulo pedido pelo console
-        auto f = std::move(t.fim);
+        const Rpc r = std::move(t.pedido);
         const int m = t.modulo;
+        const bool avisa = t.com_pedido;
         parar_thread(t), t.apagar = true;
         escolher();
-        if (f) f(m, (int)v0);
+        if (avisa && elo.modulo_pronto) elo.modulo_pronto(r, m, (int)v0);
         return;
     }
     if (t.molduras.empty()) { parar_thread(t); return; }
@@ -519,13 +520,14 @@ uint32_t Iop::pilha_args(uint32_t sp, const std::vector<std::string>& args, uint
     return sp - 64;
 }
 int Iop::carregar_modulo(const std::vector<uint8_t>& irx, const std::string& nome, const std::vector<std::string>& args,
-                         std::function<void(int, int)> fim, std::string& erro) {
+                         const Rpc* pedido, std::string& erro) {
     int e = 0;
     Modulo* m = instalar(irx, nome, e);
     if (!m) { erro = nome + ": módulo do IOP inválido (" + std::to_string(e) + ")"; return e; }
     Th* t = nova(0x02000000, 0, m->entrada & ~3u, 0x4000, 8, e);
     if (!t) { erro = "sem memória no IOP"; return e; }
-    t->gp = m->gp, t->fim = std::move(fim), t->modulo = m->id;
+    t->gp = m->gp, t->modulo = m->id;
+    if (pedido) t->pedido = *pedido, t->com_pedido = true;
     comecar(*t, 0, 0);
     std::vector<std::string> a = {nome};
     a.insert(a.end(), args.begin(), args.end());

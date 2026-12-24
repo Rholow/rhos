@@ -206,13 +206,11 @@ void Gs::reiniciar() {
     rgbaq_ = 0, s_ = t_ = 0, q_ = 1, nv_ = 0, sujo_ = paleta_suja_ = true, trans_ = 3, resto_bits_ = resto_ = 0, tx_ = ty_ = 0;
     cbp_[0] = cbp_[1] = ~0u;
 }
-void Gs::estado(const std::function<void(void*, size_t)>& f) {
-    f(des_->para_cpu(true, 0, kVram), kVram);
-    f(via_, sizeof via_), f(r_, sizeof r_), f(priv_, sizeof priv_), f(clut_, sizeof clut_);
-    f(&siglblid_, 8), f(&csr_, 4), f(&imr_, 4), f(&modo_, 4), f(&entrelaca_, 4), f(&por_quadro_, 4);
-    f(&rgbaq_, 4), f(&s_, 4), f(&t_, 4), f(&q_, 4), f(fila_, sizeof fila_), f(&nv_, 4), f(cbp_, sizeof cbp_);
-    f(&tx_, 4), f(&ty_, 4), f(&resto_bits_, 4), f(&resto_, 4), f(&trans_, 4);
-    sujo_ = paleta_suja_ = true;
+void Gs::estado(Arq& a) {
+    a.memoria(des_->para_cpu(a.lendo, 0, kVram), kVram);
+    a.vs(via_, r_, priv_, clut_, siglblid_, csr_, imr_, modo_, entrelaca_, por_quadro_, rgbaq_, s_, t_, q_, fila_, nv_, cbp_);
+    a.vs(tx_, ty_, resto_bits_, resto_, trans_);
+    if (a.lendo) sujo_ = paleta_suja_ = true, nv_ = std::clamp(nv_, 0, 2);
 }
 
 // ---------------------------------------------------------------- GIF

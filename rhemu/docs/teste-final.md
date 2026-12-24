@@ -417,8 +417,11 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
       bateria; volte para `0` depois.
 - [ ] **Os vídeos do jogo** (abertura e cenas) aparecem, com as cores certas, sem blocos fora do lugar e na mesma hora que o som. Se
       travar neles ou andarem devagar, anote o jogo e mande o log.
-- **Não é defeito nesta versão:** salvar e carregar estado pela barra não funciona no PS2 (use
-  o save do jogo), sem `.chd` nem `.cso` e sem vibração.
+- [ ] **Estado salvo:** no meio de uma fase, `Salvar estado`; jogue 1 minuto; `Carregar estado`: volta ao mesmo ponto, com imagem e
+      som. Feche o jogo e o app, abra de novo e carregue outra vez. Anote quanto tempo leva para salvar (o arquivo tem até 40 MB).
+- [ ] `Voltar no tempo` está apagado, com o motivo (as fotos são grandes demais).
+- **Não é defeito nesta versão:** sem vibração; carregar um estado não desfaz o que o jogo gravou no cartão; um estado de mais de
+  8 MB não sobe para a nuvem.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 

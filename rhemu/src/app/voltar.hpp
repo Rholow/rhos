@@ -4,7 +4,7 @@
 // da diferença é feita numa thread de prioridade baixa; no quadro do jogo fica só o salvar_estado do núcleo. A memória tem
 // teto por console: passando dele, a foto mais velha sai.
 //
-// Consoles em que não cabe: PS2 (o núcleo ainda não salva estado) e PSP (o estado tem dezenas de MB). E, medido na hora,
+// Consoles em que não cabe: PS2 (estado de até 40 MB, 17 ms para salvar no PC da nuvem; D-119) e PSP (dezenas de MB). E, medido na hora,
 // qualquer jogo cujo estado passe de 8 MB ou leve mais de 6 ms para salvar.
 #pragma once
 #include <condition_variable>

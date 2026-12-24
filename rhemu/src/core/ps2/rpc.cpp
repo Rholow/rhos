@@ -77,11 +77,14 @@ void Ps2::servidores() {
         }
     });
     // ---- módulos e programas
+    iop.elo.modulo_pronto = [this](const Rpc& pedido, int modulo, int res) {
+        Rpc c = pedido;
+        resp(c, {(uint32_t)modulo, (uint32_t)res}), iop.responder(c);
+    };
     iop.servidor(0x80000006, [this](Rpc& r) {
         const auto modulo = [&](const std::vector<uint8_t>& d, const std::string& nome, const std::string& args) {
             std::string erro;
-            Rpc c = r;
-            const int id = iop.carregar_modulo(d, nome, partir(args), [this, c](int i, int res) mutable { resp(c, {(uint32_t)i, (uint32_t)res}), iop.responder(c); }, erro);
+            const int id = iop.carregar_modulo(d, nome, partir(args), &r, erro);
             if (id >= 0) return false;
             falta("IOP: " + nome + ": " + erro);
             resp(r, {(uint32_t)id, 0});

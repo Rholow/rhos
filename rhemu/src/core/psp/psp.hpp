@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../arq.hpp"
 #include "../cpu_traduzida.hpp"
 #include "../leitor/disco.hpp"
 #include "../mips/allegrex.hpp"
@@ -29,49 +30,7 @@ constexpr uint32_t kUsuario = 0x08800000, kUsuarioFim = 0x0A000000;
 constexpr int kNumRegs = allegrex::kRegsUsados;
 constexpr uint32_t kPfxPadraoTh = allegrex::kPfxPadrao;
 
-// Grava ou lê o estado salvo com a mesma função `arq` de cada objeto.
-struct Arq {
-    bool lendo = false, ok = true;
-    std::vector<uint8_t>* s = nullptr;
-    const uint8_t *p = nullptr, *fim = nullptr;
-    void bytes(void* d, size_t n) {
-        if (!lendo) {
-            const auto* b = static_cast<const uint8_t*>(d);
-            s->insert(s->end(), b, b + n);
-        } else if (!ok || (size_t)(fim - p) < n) {
-            ok = false;
-        } else {
-            std::memcpy(d, p, n), p += n;
-        }
-    }
-    template <class T> void v(T& x) {
-        static_assert(std::is_trivially_copyable_v<T>);
-        bytes(&x, sizeof x);
-    }
-    void v(std::string& x) { lista(x); }
-    template <class T> void v(std::vector<T>& x) { lista(x); }
-    template <class T> void v(std::deque<T>& x) {
-        std::vector<T> t(x.begin(), x.end());
-        lista(t);
-        if (lendo) x.assign(t.begin(), t.end());
-    }
-    template <class... T> void vs(T&... x) { (v(x), ...); }
-
-private:
-    template <class L> void lista(L& x) {
-        uint32_t n = (uint32_t)x.size();
-        v(n);
-        if (lendo) {
-            if (!ok || n > (size_t)(fim - p)) return void(ok = false);
-            x.resize(n);
-        }
-        if constexpr (std::is_trivially_copyable_v<typename L::value_type>) {
-            if (n) bytes(x.data(), n * sizeof x[0]);
-        } else {
-            for (auto& e : x) e.arq(*this);
-        }
-    }
-};
+using rhemu::Arq;   // estado salvo
 
 // Partição de memória: blocos em ordem de endereço.
 struct Alocador {

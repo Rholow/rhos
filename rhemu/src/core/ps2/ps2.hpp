@@ -39,10 +39,12 @@ struct Arquivos {   // host0/cdrom0/mc0/rom0, comum ao EE e ao IOP
     int andar(int fd, int desloc, int de);
     int tamanho(int fd);
     void fechar_todos() { abertos_.clear(); }
+    void estado(Arq& a);          // os abertos, pelo nome; dos que estão sendo gravados, também o conteúdo
     ~Arquivos() { fechar_todos(); }
 
 private:
-    struct Aberto { std::vector<uint8_t> d; uint32_t lba = 0, tam = 0, pos = 0; bool do_disco = false, sujo = false; std::string caminho; };
+    struct Aberto { std::vector<uint8_t> d; uint32_t lba = 0, tam = 0, pos = 0; bool do_disco = false, sujo = false; std::string caminho, nome; };
+    int montar(const std::string& nome, int modo, Aberto& a) const;
     bool do_rom0(const std::string& nome, std::vector<uint8_t>& d) const;
     std::map<int, Aberto> abertos_;
     int prox_ = 3;
@@ -66,6 +68,7 @@ public:
     void configurar(const OpcoesCpu& op);
     void reiniciar();
     bool carregar_elf(const std::vector<uint8_t>& elf, const std::string& nome, const std::vector<std::string>& args, std::string& erro);
+    void estado(Arq& a);                             // só entre quadros (estado.cpp)
     void quadro();                                   // até o começo do próximo apagamento vertical
     void rodar(uint64_t ate);
     uint64_t agora() const { return t_ + (uint64_t)(uint32_t)(ee.ctx.ciclos - base_) * 100 / ajuste.ciclos_ee; }
@@ -148,6 +151,7 @@ private:
         std::vector<uint32_t> dados;         // do UNPACK, MPG ou DIRECT ainda incompleto
         std::vector<uint32_t> fifo;          // parado: o que ficou para depois
         bool parado = false, parar_depois = false;
+        void arq(Arq& a);
     } vif_[2];
     void rodar_canal(int k);
     bool buscar_tag(int k);
@@ -263,7 +267,7 @@ private:
     bool mc_visto_ = false;
     int mod_hle_ = 100;
     // disco
-    struct Adiado { uint64_t t; uint32_t motivo; Rpc r; };   // motivo 0 = resposta ao EE; outro = aviso ao módulo do IOP
+    struct Adiado { uint64_t t = 0; uint32_t motivo = 0; Rpc r; void arq(Arq& a) { a.vs(t, motivo, r); } };   // motivo 0 = resposta ao EE; outro = aviso ao módulo do IOP
     std::vector<Adiado> adiados_;
     uint64_t cd_livre_ = 0, st_livre_ = 0;
     uint32_t cd_pos_ = 0, cd_erro_ = 0, cd_volta_ = 0, st_pos_ = 0, st_tam_ = 0;
