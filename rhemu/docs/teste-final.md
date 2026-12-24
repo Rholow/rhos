@@ -39,10 +39,10 @@ RH-Emu. Por isso, use o microSD:
    | Master System | `switch/rhemu/jogos/sms/` | `.sms` |
    | Game Gear | `switch/rhemu/jogos/gg/` | `.gg` |
    | Mega Drive | `switch/rhemu/jogos/md/` | `.md`, `.gen` ou `.smd` |
-   | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.iso` ou `.img` |
-   | PSP | `switch/rhemu/jogos/psp/` | `.iso` |
+   | PlayStation | `switch/rhemu/jogos/ps1/` | `.cue` (com os `.bin` ao lado), `.chd`, `.cso`, `.iso` ou `.img` |
+   | PSP | `switch/rhemu/jogos/psp/` | `.iso`, `.cso` ou `.chd` |
 
-   | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso` |
+   | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso`, `.chd` ou `.cso` |
 
    Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
 
@@ -359,8 +359,8 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 - [ ] Salvar e carregar estado pela barra funciona.
 - [ ] O analógico esquerdo é o do PSP. Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L e R, Start e Select.
 - [ ] Se aparecer `Funções do PSP que faltam:` no `Status`, mande o log: é a lista do que falta para aquele jogo.
-- **Não é defeito nesta versão:** sem música e voz nos formatos ATRAC3, ATRAC3+ e MP3 (a maioria das músicas de jogo
-  comercial), sem os vídeos de abertura (a tela fica parada ou preta e o jogo segue) e sem rede.
+- **Não é defeito nesta versão:** sem rede. As músicas e os vídeos dos jogos chegaram na v0.3: a conferência está em "PS2 e PSP na
+  v0.3 (Prompt 4)", mais abaixo.
 
 **Os outros cinco**
 
@@ -424,6 +424,20 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
 - [ ] O mesmo jogo em `.chd` e em `.cso` abre e carrega no mesmo tempo que em `.iso`, sem engasgar nas cenas com vídeo.
 - **Não é defeito nesta versão:** sem vibração; carregar um estado não desfaz o que o jogo gravou no cartão; um estado de mais de
   8 MB não sobe para a nuvem.
+
+### PS2 e PSP na v0.3 (Prompt 4)
+
+Vale para a **release v0.3 em diante**. O PS2 está na lista "PS2 (S6)" logo acima, já com os vídeos, o estado salvo, o `.chd`, o
+`.cso` e o overclock. Falta o PSP, uns 10 minutos com um jogo que tenha vídeo de abertura e música:
+
+- [ ] **Vídeo de abertura** (PMF): aparece com as cores certas, sem listras nem blocos, na velocidade certa e junto com o som. Pular
+      com Start funciona e o jogo segue.
+- [ ] **Música e vozes** (ATRAC3, ATRAC3+ e MP3): tocam, sem picotar, e a música recomeça no ponto certo quando dá a volta.
+- [ ] **FPS durante o vídeo**: anote o número. O vídeo é decodificado pelo processador e a velocidade no Switch nunca foi medida.
+- [ ] **Estado salvo no meio do vídeo ou da música**: salve, espere 10 segundos e carregue. A imagem e o som continuam do mesmo ponto.
+- [ ] **PS1, PS2 e PSP em `.chd`; PS2 e PSP em `.cso`**: abrem como o `.iso` ou o `.cue`.
+- [ ] Se faltar algo, o `Status` diz **`Funções do PSP que faltam:`**. Mande o log.
+- **Não é defeito nesta versão:** música em AAC fica em silêncio (são poucos jogos); voltar no tempo apagado no PSP.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 

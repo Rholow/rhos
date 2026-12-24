@@ -303,7 +303,8 @@ int main(int argc, char** argv) {
     f.robo = &r;
     r.esperar(20).apertar(TMais | TMenos).escolher("Salvar estado").esperar(10);
     r.apertar(TMais | TMenos).ir("Carregar estado").apertar(TBaixo).ver([](Falsa& p) { CONFERE(p.na_tela("cada foto teria até 40 MB")); });
-    r.escolher("Carregar estado").esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Carregado: slot 1")); }).esperar(10);
+    // O aviso fica 2 s na tela, e no qemu um quadro leva quase 1 s: confere quadro a quadro, sem contar quantos.
+    r.escolher("Carregar estado").ate([](Falsa& p) { return p.na_tela("Carregado: slot 1"); }, "aviso de estado carregado", 60).esperar(10);
     ConfigApp c;
     c.raiz = raiz;
     c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
@@ -454,8 +455,8 @@ int main(int argc, char** argv) {
     long antes = 0;
     r.esperar(130).apertar(TMais | TMenos).ir("Carregar estado").apertar(TDireita).apertar(TDireita);
     r.ver([](Falsa& p) { CONFERE(p.na_tela("O slot 3 está vazio")); });
-    r.ir("Salvar estado").apertar(TA).esperar(130).apertar(TMais | TMenos).escolher("Voltar no tempo").esperar(3);
-    r.ver([](Falsa& p) { CONFERE(p.na_tela("Voltou ")); });
+    r.ir("Salvar estado").apertar(TA).esperar(130).apertar(TMais | TMenos).escolher("Voltar no tempo");
+    r.ate([](Falsa& p) { return p.na_tela("Voltou "); }, "aviso de voltar no tempo", 60);
     r.apertar(TMais | TMenos).ir("Velocidade").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< 2× >")); });
     r.ir("Mostrar FPS").apertar(TA).ir("Os ajustes valem").apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Todos >")); });
     r.ir("Filtro da tela").apertar(TDireita).apertar(TDireita).ver([](Falsa& p) {

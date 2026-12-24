@@ -2,10 +2,10 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> Mantido a cada fase. Última atualização: **24/12/2026 (Prompt 3 da v0.3, fase S7)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> Mantido a cada fase. Última atualização: **24/12/2026 (Prompt 4 da v0.3, PS2 e PSP)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
-> PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **Próximo passo: PS2 e PSP (Prompt 4 da v0.3)**. O teste no
+> PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Próximo passo: os outros consoles 3D (Prompt 5 da v0.3)**. O teste no
 > Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
 
 ## Visão
@@ -89,7 +89,7 @@ colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no 
 |---|---|---|
 | **v0.1** | Fases 0, 1, S1 a S5. Prontos (vídeo, som e controle nos testes da nuvem): NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. Lista no `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`, C10-1 do rhpack) | ✅ fechada em 23/12/2026 |
 | **v0.2** | **S6**: PlayStation 2 pronto nos testes da nuvem, com vídeo na placa, som, controle, cartão e perfis por jogo. Sai pelo Prompt Unificação v0.2 | ✅ publicada em 23/12/2026 (release v0.2 do RH Pack, tag no `6643a4c`) |
-| **v0.3** | **S7 (feita em 24/12, D-108 a D-116)**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo; pré-converter em todos. Falta: os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) entram quando o dono pedir | ⏳ |
+| **v0.3** | **S7 (feita em 24/12, D-108 a D-116)**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo; pré-converter em todos. **Prompt 4 (feito em 24/12, D-117 a D-122)**: overclock pelo Horizon OC, vídeos e estado salvo do PS2, som comprimido e vídeos do PSP, `.chd` e `.cso`. Falta: os **chips de vídeo e som** de Dreamcast, Saturn, Nintendo 64, Nintendo DS e Nintendo 3DS (P-19) entram quando o dono pedir | ⏳ |
 
 ## Fases
 
@@ -140,7 +140,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S4** | **Tradutores de entrada dos consoles 2D e do PS1** (D-71 a D-78): MIPS R3000A + GTE (PS1), ARM7TDMI (GBA), 65C816 (o SNES troca a CPU do LakeSnes pelo tradutor), 68000 (Musashi como referência) e Z80 (Mega Drive, Master System, Game Gear), SM83 (Game Boy e Color); código que se reescreve no mesmo bloco na IR comum; modo de comparação no CI com um teste livre por processador; tabela de consoles (`sistemas.cpp`) com pastas e extensões na biblioteca; seção "Consoles 2D e PS1 (S4)" do `teste-final.md` | ✅ |
 | **S4b** | **Núcleos dos consoles 2D e do PS1** com os chips reaproveitados (licença conferida, D-78) e a CPU pelo tradutor: GB/GBC (SameBoy, Expat; `dmg-acid2`/`cgb-acid2` no CI), MD/SMS/GG (VDP, YM2612 pelo ymfm, SN76489), GBA (PPU e som), PS1 (GPU em ubershader, SPU, CD-ROM, HLE da BIOS onde der, BIOS do dono obrigatória) **Feito:** GB/GBC (D-81), MD/SMS/GG (D-82), GBA (D-83), PS1 (D-84; GPU por software, o ubershader fica para depois) | ✅ |
 | **S5** | **Consoles 3D** (D-85 a D-100): **PSP** (Allegrex com VFPU, sistema em HLE, GE, som; abre jogos, com as faltas da P-18); tradutores **SH-4** (Dreamcast) e **SH-2** duplo (Saturn), **VR4300** (N64), **ARMv5TE** (DS) e **ARMv6K com VFPv2** (3DS), todos na IR comum; camada 3D comum com ubershader compilado pelo UAM; chips dos outros cinco escolhidos (`origem.md`), ainda não trazidos: eles aparecem com "(em breve)" (P-19) | ✅ |
-| **S6** (v0.2) | **PS2** (D-101 a D-107): tradutor EE com MMI e FPU, VU0/VU1 na mesma IR, IOP com o R3000A da S4 e o sistema em HLE, kernel do EE em HLE, GS num sombreador de computação só, SPU2, disco, cartão, VU1 e GS em thread própria, perfis por jogo e overclock opcional pelo sys-clk. **Falta** (P-20): vídeos dos jogos (IPU), estado salvo, `.chd`/`.cso` | ✅ |
+| **S6** (v0.2) | **PS2** (D-101 a D-107): tradutor EE com MMI e FPU, VU0/VU1 na mesma IR, IOP com o R3000A da S4 e o sistema em HLE, kernel do EE em HLE, GS num sombreador de computação só, SPU2, disco, cartão, VU1 e GS em thread própria, perfis por jogo e overclock opcional pelo sys-clk. Na v0.3 ganhou os vídeos dos jogos (D-118), o estado salvo (D-119), `.chd`/`.cso` (D-120) e o Horizon OC (D-117). O que falta: P-20 | ✅ |
 | **S7** (v0.3) | Feita: barra lateral (D-108), som sem estalo (D-109), velocidade (D-110), voltar no tempo (D-111), deko3d no app (D-112), FSR 1 (D-113), pré-converter em todos (D-114), Google Drive (D-115) e RetroAchievements (D-116). O teste no console está em `teste-final.md`, "S7 parte 1" e "S7 parte 2" | ✅ |
 | **Chips 3D** (sem data) | Vídeo e som de **Dreamcast**, **Saturn**, **Nintendo 64**, **Nintendo DS** e **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
 
@@ -244,7 +244,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - **17/12/2026** — **Fase S3b**: Pré-converter e Otimizar jogos (D-66 a D-70):
   - leitor de jogos (`src/core/leitor`): NES, SNES, GBA e Mega Drive pelos vetores; PS1 e PS2 pelo
     `SYSTEM.CNF` (PS-X EXE, ELF e os módulos `.IRX` soltos e dentro dos `IOPRP*.IMG`), PSP pelo `PARAM.SFO`,
-    Saturn e Dreamcast pelo cabeçalho; ISO, BIN/CUE de 2352 e GDI; `.chd`/`.cso`/`.cdi`/`.pbp` ainda não;
+    Saturn e Dreamcast pelo cabeçalho; ISO, BIN/CUE de 2352 e GDI; `.chd` e `.cso` desde a v0.3 (D-120); `.cdi`/`.pbp` ainda não;
   - descoberta estática (`jit/descoberta`): segue saltos, desvios, chamadas e a volta delas, em todos os
     bancos que o mapper pode trocar, e traduz cada bloco alcançado para o cache da S3;
   - Otimizar: termina no cache os blocos que ficaram no nível rápido e gera o código ARM64 que falta;
@@ -338,3 +338,11 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   - **Não dá para saber na nuvem:** se um jogo comercial abre, e a velocidade no Switch. O roteiro é "PS2 (S6)" no `teste-final.md`.
   - **Próximo passo: Prompt Unificação v0.2** (o pack já lê o `consoles.json`; pôr o PS2 no roteiro único do rhpack e publicar).
     **A S7 foi feita em 24/12 (v0.3).** Se um jogo de PS2 parar na abertura, começar pela IPU (P-20).
+- **24/12/2026** — **Prompt 4 da v0.3: PS2 e PSP, o que faltou**, um item por commit:
+  - Horizon OC (D-117); IPU e vídeos do PS2 (D-118); estado salvo do PS2 (D-119); `.chd` e `.cso` no PS1, PS2 e PSP (D-120); MP3,
+    ATRAC3, ATRAC3+ e PMF no PSP (D-121); ps2autotests de 11 para 9 diferenças (D-122).
+  - **Testes livres:** 311 programas do pspautotests iguais ao PSP (eram 246), também com o estado salvo a cada 3 quadros; 46 dos 55
+    do ps2autotests iguais ao PS2.
+  - **Não dá para saber na nuvem:** se os vídeos e o som andam na velocidade certa no Switch. Roteiro: "PS2 e PSP na v0.3".
+  - **Próximo passo: Prompt 5 da v0.3** (chips de N64, DS, Dreamcast, Saturn e 3DS, P-19). Depois o Prompt 6 publica e leva o texto
+    da LGPL no pack (`pack/rhpack-entrada.md`, item 5).
