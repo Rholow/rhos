@@ -270,6 +270,8 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
 
 ### Criar o seu cliente do Google (uma vez só, pelo navegador do celular)
 
+Já tem o cliente do RhOS antigo? Pule os passos 1 a 6: use o projeto RhOS no Google Cloud, em APIs e serviços → Credenciais, o cliente do tipo TVs e dispositivos de entrada limitada, e confira que a Google Drive API está ativada e a tela de permissão está Em produção.
+
 O RH-Emu guarda os saves no **seu** Google Drive. Para isso o Google pede um "cliente", que só o dono da conta pode criar. É
 de graça e não pede cartão. O app só enxerga os arquivos que ele mesmo criar no Drive.
 
@@ -299,15 +301,24 @@ uma parte em inglês. Os marcados com ¹ não puderam ser conferidos em portugu�
 6. **Copiar os dois textos, na hora.** A janela mostra o **ID do cliente** (Client ID), que termina em
    `.apps.googleusercontent.com`, e a **Chave secreta do cliente**¹ (Client secret). **A chave aparece uma vez só.** Copie os dois
    para uma nota do celular. Se a janela fechar antes, abra o cliente na lista e crie outra chave (Add secret).
-7. **Colar no microSD.** O arquivo é `switch/rhemu/nuvem.ini`; o RH-Emu cria um vazio na primeira vez que abre. Pelo navegador do
-   celular, com o **RH Transfer** aberto no console, mande um `nuvem.ini` com estas duas linhas para a pasta `switch/rhemu`:
+7. **Mandar para o console (escolha uma das duas formas).** O ID e a chave vão para o arquivo `switch/rhemu/nuvem.ini`; o
+   console confere o formato antes de gravar (o ID termina em `.apps.googleusercontent.com` e a chave começa com `GOCSPX-`).
+   - **Colar pelo celular (mais fácil):** no console abra **RH Launcher** → **Ajustes** (L/R até a aba) → **Nuvem do RH-Emu**
+     (ou o passo 4 do RH Setup, na primeira vez). Leia o **QR Code** com o celular (ou abra o endereço da tela e digite o
+     código de 4 números), cole o **ID do cliente** e a **Chave secreta** (ou cole o `.json` que o Google oferece para baixar,
+     ou escolha esse arquivo) e toque em **Gravar no console**. A tela do console diz "Nuvem do RH-Emu configurada: ID
+     terminando em ......" (só os 6 últimos caracteres). Se já havia um cliente, o console pergunta **Trocar a nuvem do
+     RH-Emu?**: só troca se você escolher **Trocar**.
+   - **Mandar o `nuvem.ini` pelo RH Transfer:** num bloco de notas do celular, faça um arquivo `nuvem.ini` com estas duas linhas
+     (ou use o `.json` do Google como ele vem):
 
-   ```
-   identificador=COLE AQUI O ID DO CLIENTE
-   segredo=COLE AQUI A CHAVE SECRETA
-   ```
+     ```
+     identificador=COLE AQUI O ID DO CLIENTE
+     segredo=COLE AQUI A CHAVE SECRETA
+     ```
 
-   Também serve colar no arquivo o texto inteiro do `.json` que o Google oferece para baixar.
+     Com o **RH Transfer** aberto no console, escolha o destino **Nuvem do RH-Emu** e mande o arquivo. Se já houver um
+     cliente válido, a página pergunta antes de trocar.
 8. **Entrar.** No RH-Emu, na lista de jogos: **−** → **Nuvem** → **Entrar com o Google**. Aponte o celular para o QR, digite o
    código e permita. Se aparecer que o Google não verificou o app, é o seu próprio: toque em **Avançado** e continue.
 
