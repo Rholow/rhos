@@ -59,6 +59,8 @@ class Plataforma {
   virtual uint32_t teclas() = 0;
   // S5: analógicos de agora, depois de teclas(): [esquerdo, direito][x, y], de -32768 a 32767, y para baixo.
   virtual void analogicos(int16_t (&eixos)[2][2]) { eixos[0][0] = eixos[0][1] = eixos[1][0] = eixos[1][1] = 0; }
+  // Dedo na tela, em frações dela (0 a 1). false = ninguém tocando, ou aparelho sem tela de toque.
+  virtual bool toque(float& x, float& y) { (void)x, (void)y; return false; }
   // Só o direcional de verdade (TCima, TBaixo, TEsquerda, TDireita), sem o analógico.
   virtual uint32_t cruz() { return teclas(); }
   // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).

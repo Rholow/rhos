@@ -526,6 +526,7 @@ jit::Assinatura assinatura_de_hoje(const std::string& sis) {
     else if (sis == "psp") a.tradutor = allegrex::Tradutor().versao();
     else if (sis == "ps2") a.tradutor = ee::Tradutor().versao();
     else if (sis == "n64") a.tradutor = vr4300::Tradutor().versao();
+    else if (sis == "nds") a.tradutor = arm::Tradutor(arm::Variante::V5TE).versao();
     return a;
 }
 bool pode_preconverter(const std::string& sis) {
@@ -603,6 +604,7 @@ SituacaoCache situacao_cache(const std::string& jogo, const std::string& pasta_c
                  : sis == "ps1" ? "O que o jogo carrega do disco depois do começo traduz jogando."
                  : sis == "psp" ? "Os módulos que o jogo carrega depois do começo traduzem jogando."
                  : sis == "n64" ? "O que o jogo carrega do cartucho depois do primeiro megabyte traduz jogando."
+                 : sis == "nds" ? "As partes que o jogo troca na memória (overlays) traduzem jogando."
                  : sis == "md"  ? "O programa do som (Z80) traduz jogando."
                                 : "O código que o jogo copia para a RAM traduz jogando.";
         std::vector<uint8_t> d;

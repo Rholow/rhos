@@ -55,6 +55,7 @@ constexpr unsigned MaxJogadores = 4;
 struct EntradaJogador {
   uint32_t botoes = 0;            // bit (1u << Botao)
   int16_t analogico[2][2] = {};   // [esquerdo/direito][x/y], -32768..32767
+  int16_t toque[2] = {-1, -1};    // dedo na imagem do jogo: x e y de 0 a 32767 (a imagem inteira); -1 = sem dedo
 };
 
 struct Entrada {

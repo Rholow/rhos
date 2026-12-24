@@ -20,4 +20,6 @@
 | `src/core/ps1/cdrom.*` | `ares/ps1/disc/` |
 | `src/core/ps1/tempos.*`, `src/core/ps1/irq.hpp` | `ares/ps1/timer/`, `ares/ps1/interrupt/` |
 | `src/core/ps1/sio.*` | `ares/ps1/peripheral/` |
+| `src/core/n64/rsp.*`, `src/core/n64/cartucho.*` | `ares/n64/rsp/`, `ares/n64/cartridge/`, `ares/n64/pif/`, `ares/n64/controller/` |
+| `src/core/n64/saves.inc` | `mia/medium/nintendo-64.cpp` |
 | DMA e mapa em `src/core/nucleo_ps1.cpp` | `ares/ps1/dma/`, `ares/ps1/memory/` |

@@ -198,6 +198,12 @@ class PlataformaSwitch final : public Plataforma {
       e[k][1] = (int16_t)std::clamp<s32>(-s.y, -32767, 32767);  // no libnx o y cresce para cima
     }
   }
+  bool toque(float& x, float& y) override {
+    HidTouchScreenState t{};
+    if (!hidGetTouchScreenStates(&t, 1) || t.count < 1) return false;
+    x = (float)t.touches[0].x / 1280.0f, y = (float)t.touches[0].y / 720.0f;
+    return true;
+  }
   uint32_t cruz() override {
     const u64 k = padGetButtons(&pad);
     const auto t = [k](u64 b, uint32_t tecla) { return k & b ? tecla : 0u; };

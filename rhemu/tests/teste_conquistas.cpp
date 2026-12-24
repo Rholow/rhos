@@ -10,6 +10,7 @@
 
 #include "../src/conquistas/conquistas.hpp"
 #include "../src/rede/md5.hpp"
+#include "dados/nds.hpp"
 #include "disco_ps2.hpp"
 #include "imagens_teste.hpp"
 #include "rc_consoles.h"
@@ -202,13 +203,14 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
   if (const std::string t = ler(x + "/pspautotests/demos/cubevfpu.prx"); !t.empty()) prog.assign(t.begin(), t.end());
   const auto sfo_psp = sfo("TEST00000", "TESTE");
   gravar(raiz + "/ps2.iso", disco_ps2::montar_iso());
+  gravar(raiz + "/teste.nds", {reinterpret_cast<const uint8_t*>(kRomNds), reinterpret_cast<const uint8_t*>(kRomNds) + sizeof kRomNds});
   gravar(raiz + "/psp.iso", ::montar_iso({{"UMD_DATA.BIN", std::vector<uint8_t>(16, 0x41)}, {"PSP_GAME/PARAM.SFO", sfo_psp}, {"PSP_GAME/SYSDIR/EBOOT.BIN", prog}}));
   if (fs::exists(x + "/ps1/bios/openbios.bin")) fs::copy(x + "/ps1/bios/openbios.bin", raiz + "/bios");
   struct Caso { const char* sistema; std::string jogo; bool cru; };
   const Caso casos[] = {{"nes", x + "/nestest.nes", false}, {"snes", snes, true}, {"gb", x + "/gb/gb240p.gb", true}, {"gbc", x + "/gb/ucity.gbc", true},
                         {"gba", x + "/gba/ucity-advance.gba", true}, {"sms", x + "/sega/SMSTestSuite.sms", true}, {"gg", x + "/sega/GGTestSuite.gg", true},
                         {"md", x + "/sega/sgdk.md", true}, {"ps1", x + "/ps1/240p/240pTestSuitePS1-EMU.cue", false}, {"ps2", raiz + "/ps2.iso", false}, {"psp", raiz + "/psp.iso", false},
-                        {"n64", x + "/n64/RSP/DMAStride/RSPDMAStride.N64", true}};
+                        {"n64", x + "/n64/RSP/DMAStride/RSPDMAStride.N64", true}, {"nds", raiz + "/teste.nds", false}};
   for (const Caso& k : casos) {
     if (!fs::exists(k.jogo)) { std::printf("%-4s sem o arquivo de teste\n", k.sistema); continue; }
     const std::string h = hash_do_jogo(k.sistema, k.jogo), d = ler(k.jogo);

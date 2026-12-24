@@ -144,7 +144,7 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Teste do PS1: 240p Test Suite (19122020) | baixado (fora do git) | GitHub `filipalac/240pTestSuite-PS1` | **GPL-2.0** | só teste |
 | BIOS livre dos testes do PS1: OpenBIOS | baixada (fora do git) | Código no GitHub `grumpycoders/pcsx-redux` (`src/mips/openbios`); binário do Libreboot 20241206 (`roms/playstation/openbios.bin`), sha256 conferido | **MIT** | só teste; nunca vai no app; não é a da Sony |
 | Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
-| GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64, DS e 3DS: tradutor próprio (S5); os chips, na seção abaixo | — | — |
+| GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64 e DS: núcleo próprio (v0.3). 3DS: tradutor próprio (S5); os chips, na v0.4 | — | — |
 
 O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo e
 não liga código GPL dentro do próprio executável (D-27).
@@ -166,7 +166,7 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | N64 | `Themaister/parallel-rdp` (`1cecd04`) | **MIT** | RDP na placa de vídeo | exige Vulkan; o Switch com libnx só tem deko3d e OpenGL. Foi a referência do nosso (D-124) |
 | N64 | `ata4/angrylion-rdp-plus` (`9c8b9ed`), `mupen64plus-core` (`eb40331`) | MAME antiga (não comercial); GPL-2.0 | RDP exato; tudo | fora |
 | DS | `melonDS-emu/melonDS` (`068ef39`) | GPL-3.0 | tudo | só consulta |
-| DS | `mamedev/mame` (`a9ce991`), `nintendo/nds.cpp` (3.294) | **BSD-3-Clause** | registradores e parte do 2D | ajuda no começo; o 3D e o som serão nossos |
+| DS | `mamedev/mame` (`a9ce991`), `nintendo/nds.cpp` (3.294) | **BSD-3-Clause** | registradores e parte do 2D | consulta dos registradores; feito na v0.3, com 2D, 3D, som e BIOS nossos (D-125 a D-128) |
 | 3DS | `azahar-emu/azahar` (`47578f8`) | GPL-3.0 | tudo | só consulta; não há alternativa livre de GPL, e o console é o mais pesado: fica por último |
 
 Na S5 nenhum desses chips foi copiado. O N64 entrou na v0.3 (Prompt 5, D-123 e D-124); os que ainda não abrem jogos aparecem na

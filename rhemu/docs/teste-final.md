@@ -44,7 +44,7 @@ RH-Emu. Por isso, use o microSD:
 
    | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso`, `.chd` ou `.cso` |
 
-   Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
+   Saturn, Dreamcast e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
 
    - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
      estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
@@ -325,7 +325,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 
 ### Consoles 3D (S5)
 
-O **PSP** abre jogos desde a v0.1 e o **Nintendo 64** desde a v0.3. Saturn, Dreamcast, Nintendo DS e Nintendo 3DS já têm
+O **PSP** abre jogos desde a v0.1 e o **Nintendo 64** e o **Nintendo DS** desde a v0.3. Saturn, Dreamcast e Nintendo 3DS já têm
 o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
 ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
 
@@ -337,7 +337,7 @@ Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
 | Saturn | `jogos/saturn` | `.cue` com os `.bin` ao lado | "(em breve)" | — | — | — |
 | Dreamcast | `jogos/dc` | `.gdi` com as faixas ao lado | "(em breve)" | — | — | — |
 | **Nintendo 64** (v0.3) | `jogos/n64` | `.z64`, `.n64` ou `.v64` | [ ] | [ ] | ______ | ______ |
-| Nintendo DS | `jogos/nds` | `.nds` | "(em breve)" | — | — | — |
+| **Nintendo DS** (v0.3) | `jogos/nds` | `.nds` | [ ] | [ ] | ______ | ______ |
 | Nintendo 3DS | `jogos/3ds` | `.3ds` ou `.cci` | "(em breve)" | — | — | — |
 
 **Antes: o `EBOOT.BIN` do PSP.** Quase todo jogo comercial de PSP vem com o programa criptografado, e o RH-Emu não traz
@@ -364,7 +364,7 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 
 **Os outros**
 
-- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **DS**, **3DS**) e "(em breve)", em cor apagada.
+- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **3DS**) e "(em breve)", em cor apagada.
 - [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 ### PS2 (S6)
@@ -459,6 +459,28 @@ e um pesado, em `switch/rhemu/jogos/n64/` (`.z64`, `.n64` ou `.v64`).
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - **Não é defeito nesta versão:** sem vibração (Rumble Pak), sem Transfer Pak e sem 64DD; as bordas saem mais serrilhadas que no console,
   porque os filtros da saída de vídeo não foram feitos.
+
+### Nintendo DS (Prompt 5)
+
+Vale para a **release v0.3 em diante**. Nenhum jogo comercial de DS rodou ainda neste emulador, e a velocidade no Switch nunca foi
+medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de BIOS nem de firmware. Uns 15 minutos, com dois jogos
+seus: um em 2D e um em 3D, em `switch/rhemu/jogos/nds/` (`.nds`).
+
+- [ ] O jogo aparece com a sigla **DS**, abre direto (sem o menu do DS), passa do título e chega ao jogo, com as **duas telas** certas e
+      o som sem picotar. Anote o FPS do `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. O DS roda a 60, e muitos jogos em 3D a 30.
+- [ ] A linha **`Status`** do log diz **`3D: placa de vídeo (deko3d)`**. Se disser `processador`, a placa não passou na conferência da
+      abertura: anote, é importante.
+- [ ] Se o 3D sair errado, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou. Depois volte para
+      `video3d=auto`.
+- [ ] **Caneta no portátil:** o dedo na tela de baixo do jogo faz o que a caneta faria, no lugar certo (teste nos cantos). Na tela de
+      cima não acontece nada.
+- [ ] **Caneta na TV:** o analógico direito move o cursor e **ZR** (ou ZL, ou apertar o analógico) encosta. O cursor some sozinho.
+- [ ] **Telas do DS** na barra: **Lado a lado** e **Uma sobre a outra** trocam na hora, e a caneta continua certa nos dois.
+- [ ] **Botões:** iguais aos do DS (A, B, X, Y, L, R, direcional), **+ = Start**, **− = Select**.
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/nds`).
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Pré-converter na biblioteca termina em "pré pronto".
+- **Não é defeito nesta versão:** sem Wi-Fi, sem microfone (jogo que pede para soprar não passa dali) e sem jogos de DSi.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 

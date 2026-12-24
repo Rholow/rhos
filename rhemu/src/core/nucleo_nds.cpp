@@ -7,7 +7,7 @@
 //
 // BIOS: a nossa (nds/bios). Com bios9.bin e bios7.bin do dono em bios/, usa as dele; firmware.bin do dono é opcional.
 // Opções (além das de cpu_traduzida.hpp): bios = auto | livre; save = auto | nenhum | eeprom512 | eeprom8k | fram32k |
-// eeprom64k | eeprom128k | flash256k | flash512k | flash1m; telas = altas | lado; placa = 1 | 0; idioma = 0 a 5; nome.
+// eeprom64k | eeprom128k | flash256k | flash512k | flash1m; telas = altas | lado; video3d = auto | placa | processador; idioma = 0 a 5; nome.
 #include <algorithm>
 #include <cstring>
 
@@ -128,8 +128,13 @@ public:
         if (passo(dx) || passo(dy)) m_.mostra_cursor = 120;
         m_.cur_x = std::clamp(m_.cur_x + passo(dx), 0, (256 << 8) - 1);
         m_.cur_y = std::clamp(m_.cur_y + passo(dy), 0, (192 << 8) - 1);
-        const bool toca = t(BotaoR3) || t(BotaoR2) || t(BotaoL2);
-        if (toca) m_.mostra_cursor = 120;
+        bool dedo = false, toca = t(BotaoR3) || t(BotaoR2) || t(BotaoL2);
+        if (j.toque[0] >= 0 && j.toque[1] >= 0) {   // o dedo: só vale na tela de baixo, e leva o cursor junto
+            const int x = j.toque[0] * (lado_ ? 512 : 256) / 32768 - (lado_ ? 256 : 0), y = j.toque[1] * (lado_ ? 192 : 384) / 32768 - (lado_ ? 0 : 192);
+            if (x >= 0 && y >= 0) m_.cur_x = x << 8, m_.cur_y = y << 8, dedo = toca = true;
+        }
+        if (dedo) m_.mostra_cursor = 0;
+        else if (toca) m_.mostra_cursor = 120;
         spi_.tocar(toca, m_.cur_x >> 8, m_.cur_y >> 8);
     }
 
@@ -212,8 +217,8 @@ public:
             opcao_save_ = v;
         } else if (k == "telas") {
             lado_ = v == "lado";
-        } else if (k == "placa") {
-            const bool q = v != "0" && v != "nao" && v != "não";
+        } else if (k == "video3d") {
+            const bool q = v != "processador";
             if (q != quer_placa_) { quer_placa_ = q; if (aberto_) placa_nova(); }
         } else if (k == "idioma") {
             idioma_ = (uint32_t)std::strtoul(v.c_str(), nullptr, 10) % 6;
@@ -225,9 +230,13 @@ public:
         for (int k = 0; k < 2; k++) {
             const uint32_t *h = cab() + (k ? 0x30 / 4 : 0x20 / 4);   // no cartucho, entrada, endereço, tamanho
             jit::ParteCodigo p = cpu_[k].t.parte(k ? "ARM7TDMI" : "ARM946E-S", k ? static_cast<jit::Tradutor&>(trad7_) : trad9_);
+            p.opcoes.so_rom = false;   // o jogo já está na RAM, como o cartucho manda
             p.opcoes.faixas = {{h[2], h[2] + h[3]}, k ? std::pair<uint32_t, uint32_t>{0, sizeof bios7_m_} : std::pair<uint32_t, uint32_t>{0xFFFF0000, 0xFFFF1000}};
             p.entradas = {h[1], k ? 0x18u : 0xFFFF0018u, k ? 8u : 0xFFFF0008u};
             jit::achar_funcoes(jit::Cara::Arm, &rom_[h[0]], (uint32_t)std::min<size_t>(h[3], rom_.size() - h[0]), h[2], p.entradas);
+            // O começo do programa salta para o main por um endereço guardado logo depois dele.
+            for (uint32_t o = h[1] - h[2], f = o + 0x400; o < f && o + 4 <= h[3] && h[0] + o + 4 <= rom_.size(); o += 4)
+                if (const uint32_t x = jit::ler_direto(&rom_[h[0] + o], 4, 0); x >= h[2] && x < h[2] + h[3] && (x & 3) != 2) p.entradas.push_back(x);
             v.push_back(std::move(p));
         }
     }
@@ -279,7 +288,7 @@ private:
         uint8_t cart_cmd[8], cart_id, rcnt_sobra[7];
         uint16_t rcnt, wifi_aleatorio;
         uint32_t biosprot;
-        int32_t cur_x, cur_y, mostra_cursor;
+        int32_t cur_x = 128 << 8, cur_y = 96 << 8, mostra_cursor;
         uint32_t mmem[4], mmem_n;
     };
     template <class T> static void por(std::vector<uint8_t>& d, const T& v) { por(d, &v, sizeof v); }

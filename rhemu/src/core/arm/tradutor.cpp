@@ -530,7 +530,7 @@ void Gerar::arm(uint32_t i, ClasseArm cl) {
             pc_saida = m.k((pc + 8 + off) & ~3u);
             break;
         }
-        case ClasseArm::Swi: excecao(ExcSwi); break;
+        case ClasseArm::Swi: bloco_ir.retorno = pc + 4, excecao(ExcSwi); break;
         default: excecao(ExcUnd); break;
     }
 }
@@ -779,7 +779,7 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
             }
             break;
         }
-        case ClasseThumb::Swi: excecao(ExcSwi); break;
+        case ClasseThumb::Swi: bloco_ir.retorno = (pc + 2) | 1, excecao(ExcSwi); break;
         case ClasseThumb::Desvio:
             cic(2);
             saltou = true;
@@ -1107,10 +1107,10 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             if (g.saltou && v4) {
                 m.ciclos_tab(t ? EspSalto16 : EspSalto32, g.pc_saida);
                 uint32_t aberta = 0;
-                if (end < kFimBios && palavra((end & ~3u) + 8, aberta)) {
+                if (end < kFimBios) {
                     const uint32_t dentro = m.menor_u(g.pc_saida, m.k(kFimBios));
                     m.esc(EM_BIOS, dentro);
-                    m.esc(BIOS_ABERTA, m.sel(dentro, m.ler(BIOS_ABERTA), m.k(aberta)));
+                    if (palavra((end & ~3u) + 8, aberta)) m.esc(BIOS_ABERTA, m.sel(dentro, m.ler(BIOS_ABERTA), m.k(aberta)));
                 }
             }
             m.sai(g.pc_saida);

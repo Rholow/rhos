@@ -65,7 +65,8 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 | sim | PlayStation 2 | `ps2` | `.iso`, `.chd`, `.cso` |
 | sim | PSP | `psp` | `.iso`, `.cso`, `.chd` |
 | sim | Nintendo 64 | `n64` | `.z64`, `.n64`, `.v64` |
-| em breve | Saturn, Dreamcast, Nintendo DS, Nintendo 3DS | — | — |
+| sim | Nintendo DS | `nds` | `.nds` |
+| em breve | Saturn, Dreamcast, Nintendo 3DS | — | — |
 
 ## Pendências abertas (`pendencias.md`)
 
@@ -81,7 +82,7 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - **P-16** — Formatos `.cdi`, `.pbp` e o `.chd` de Dreamcast ainda não lidos (D-66, D-120).
 - **P-17** — PSP comercial: `EBOOT.BIN` descriptografado (depende do dono, teste final).
 - **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
-- **P-19** — Chips de vídeo e som: N64 feito (falta medir no Switch); DS, Dreamcast e Saturn em andamento (Prompt 5 da v0.3); 3DS na v0.4.
+- **P-19** — Chips de vídeo e som: N64 e DS feitos (falta medir no Switch); Dreamcast e Saturn em andamento (Prompt 5 da v0.3); 3DS na v0.4.
 - **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (S7 parte 2).
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
@@ -93,11 +94,11 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
   de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
 - Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
-- Decisões sem perguntar vão para `decisoes.md` (D-125 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+- Decisões sem perguntar vão para `decisoes.md` (D-129 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
   falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
 - O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
 
 ## Próximo passo
 
-A S7 (Prompt 3) e o Prompt 4 (PS2 e PSP) estão feitos. O **Prompt 5** está em andamento: N64 pronto; faltam, nesta ordem, DS,
+A S7 (Prompt 3) e o Prompt 4 (PS2 e PSP) estão feitos. O **Prompt 5** está em andamento: N64 e DS prontos; faltam, nesta ordem,
 Dreamcast e Saturn (o 3DS fica para a v0.4). Depois o Prompt 6 junta e publica a v0.3 do RH Pack.

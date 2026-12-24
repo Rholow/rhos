@@ -18,6 +18,7 @@
 #define XXH_INLINE_ALL
 #include "../third_party/xxhash.h"
 #include "rhemu/core.hpp"
+#include "dados/nds.hpp"
 #include "disco_ps2.hpp"
 #include "imagens_teste.hpp"
 #include "rhemu/preconversao.hpp"
@@ -93,7 +94,8 @@ static void conferir(const Caso& c, const std::string& tmp) {
         auto a = abrir(c, sem, true, erro), b = abrir(c, com, true, erro);
         if (!a || !b) return void(falhas++);
         a->partes_de_codigo(pa), b->partes_de_codigo(pb);
-        CONFERE(pa.size() == 1 && pb.size() == 1, "%s: sem partes", c.sistema.c_str());
+        CONFERE(!pa.empty() && pa.size() == pb.size(), "%s: sem partes", c.sistema.c_str());
+        if (pa.empty() || pb.empty()) return;
         jit::CacheDisco ca(pa[0].arquivo, pa[0].assinatura, 256u << 20), cb(pb[0].arquivo, pb[0].assinatura, 256u << 20);
         std::string aviso;
         ca.abrir(aviso, false), cb.abrir(aviso, false);
@@ -137,11 +139,13 @@ int main(int argc, char** argv) {
         {"ps2", tmp + "/ps2.iso", "", 200, 0.3},
         {"psp", tmp + "/psp.iso", "", 120, 0.3},
         {"n64", x + "/n64/N64NICCC/N64NICCC.N64", "", 120, 0.3},
+        {"nds", tmp + "/teste.nds", "", 120, 0.3},
     };
     // PS2: o disco do teste ps2-disco. PSP: um programa livre do pspautotests dentro de uma ISO.
     fs::create_directories(tmp);
     const auto gravar = [](const std::string& c, const std::vector<uint8_t>& d) { std::ofstream(c, std::ios::binary).write((const char*)d.data(), (std::streamsize)d.size()); };
     gravar(tmp + "/ps2.iso", disco_ps2::montar_iso());
+    gravar(tmp + "/teste.nds", {reinterpret_cast<const uint8_t*>(kRomNds), reinterpret_cast<const uint8_t*>(kRomNds) + sizeof kRomNds});
     std::ifstream f(x + "/pspautotests/demos/cubevfpu.prx", std::ios::binary);
     const std::vector<uint8_t> prog((std::istreambuf_iterator<char>(f)), {});
     gravar(tmp + "/psp.iso", ::montar_iso({{"UMD_DATA.BIN", std::vector<uint8_t>(16, 0x41)}, {"PSP_GAME/PARAM.SFO", sfo("TEST00000", "TESTE")}, {"PSP_GAME/SYSDIR/EBOOT.BIN", prog}}));

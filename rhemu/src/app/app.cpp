@@ -15,6 +15,7 @@
 #include "../conquistas/conquistas.hpp"
 #include "../core/sistemas.hpp"
 #include "../nuvem/nuvem.hpp"
+#include "../video/plano.hpp"
 #include "barra.hpp"
 #include "fundo.hpp"
 #include "qr.hpp"
@@ -402,6 +403,7 @@ class App {
   long quadros_jogo_ = 0;
   MedidaFps fps_;
   bool mostrar_fps_ = true;
+  float proporcao_ = 4.0f / 3.0f;   // a do vídeo agora: diz onde está a imagem do jogo, para o toque
   std::string aviso_;
   double aviso_ate_ = 0;
   bool tela_suja_ = true;
@@ -949,6 +951,11 @@ class App {
     }
     e.jogador[0].botoes = teclas_para_botoes(t);
     p_.analogicos(e.jogador[0].analogico);
+    if (float x = 0, y = 0; p_.toque(x, y)) {   // o dedo, na imagem do jogo
+      const video::Retangulo r = video::encaixar(1280, 720, proporcao_);
+      const float dx = (x * 1280 - (float)r.x) / (float)r.l, dy = (y * 720 - (float)r.y) / (float)r.a;
+      if (dx >= 0 && dx < 1 && dy >= 0 && dy < 1) e.jogador[0].toque[0] = (int16_t)(dx * 32767), e.jogador[0].toque[1] = (int16_t)(dy * 32767);
+    }
     nucleo_->definir_entrada(e);
     // S7: acima de 1× o núcleo roda várias vezes por quadro da tela, só o que couber em 3/4 dele pelo custo dos últimos: a
     // tela continua a 60 e o jogo não trava, mesmo quando o aparelho não alcança o pedido. O som segue o que foi alcançado.
@@ -1189,7 +1196,7 @@ class App {
     RLOG("Ajuste %s = %s (%s).", chave, valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
     aplicar_ajustes();
   }
-  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64"; }
+  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64" || s == "nds"; }
   std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
 
   void ajustes_gerais() {
@@ -1218,10 +1225,12 @@ class App {
     o.filtro = x == "fsr" ? Filtro::Fsr : x == "suave" ? Filtro::Suave : Filtro::Nitido;
     o.nitidez = nit == "suave" ? 0 : nit == "alta" ? 2 : 1;
     if (nucleo_) {
+      if (sistema_ == "nds") nucleo_->definir_opcao("telas", ajuste("telas", "altas"));
       const InfoAV av = nucleo_->av();
       o.proporcao = av.proporcao > 0 ? av.proporcao : av.altura ? static_cast<float>(av.largura) / static_cast<float>(av.altura) : 4.0f / 3.0f;
     }
     if (ajuste("proporcao", "console") == "cheia") o.proporcao = 0;
+    proporcao_ = o.proporcao;
     p_.definir_video(o);
     tela_suja_ = true;
   }
@@ -1274,6 +1283,9 @@ class App {
     if (filtro() != "fsr") nit.desligado = "Só vale com o filtro FSR 1.";
     v.push_back(nit);
     v.push_back(escolha("Proporção", "proporcao", ajuste("proporcao", "console"), {{"console", "Do console"}, {"cheia", "Tela cheia"}}, ""));
+    if (nucleo_ && sistema_ == "nds")
+      v.push_back(escolha("Telas do DS", "telas", ajuste("telas", "altas"), {{"altas", "Uma sobre a outra"}, {"lado", "Lado a lado"}},
+                          "Lado a lado, cada tela fica maior. A caneta é o dedo na tela, ou o analógico direito com ZR."));
     v.push_back(escolha("Mostrar FPS", "mostrar_fps", mostrar_fps_ ? "1" : "0", {{"0", "Não"}, {"1", "Sim"}}, ""));
   }
 
