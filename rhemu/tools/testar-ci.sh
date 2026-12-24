@@ -49,7 +49,7 @@ if [ "$alvo" != switch ]; then
     fi
   done
   # E o ubershader (D-99) tem de rodar de verdade no PC: sem OpenGL ele seria pulado.
-  for t in g3d psp-placa gs-placa; do
+  for t in g3d psp-placa gs-placa video; do
     if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" "$log"; then
       echo "ERRO: o teste \"$t\" não passou (pacotes: libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri)"; exit 1
     fi

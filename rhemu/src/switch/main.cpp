@@ -1,6 +1,6 @@
 // RH-Emu — front-end do Switch (Fase S1): rhemu.nro, feito com devkitA64 + libnx.
 //
-//   vídeo   : OpenGL ES 2 pelo switch-mesa (EGL na janela padrão, 1280×720, vsync)
+//   vídeo   : deko3d (video_deko.cpp), 1280×720 ou 1920×1080 na TV, vsync; o OpenGL ES fica de reserva (video_gl.cpp)
 //   som     : audren (48 kHz, estéreo, fila de buffers de 512 amostras)
 //   controle: HID (pad padrão: modo portátil ou o primeiro controle)
 //   log     : nxlink (quando aberto pelo nxlink) e sdmc:/switch/rhemu/log.txt
@@ -9,9 +9,6 @@
 // A lógica do app (lista, jogo, pausa, FPS) é a mesma do PC: src/app/app.cpp.
 #include <arpa/inet.h>  // struct in_addr do __nxlink_host
 #include <switch.h>
-
-#include <EGL/egl.h>
-#include <GLES2/gl2.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -23,7 +20,9 @@
 #include "../app/app.hpp"
 #include "../app/registro.hpp"
 #include "rhemu/libretro_core.hpp"
+#include "rhemu/util.hpp"
 #include "sysclk.hpp"
+#include "video.hpp"
 
 #ifndef RHEMU_VERSAO
 #define RHEMU_VERSAO "0.2.0"
@@ -35,188 +34,6 @@ using namespace rhemu::app;
 namespace {
 
 const char* const Raiz = "sdmc:/switch/rhemu";
-
-// ======================================================================= vídeo (EGL + GLES2)
-class VideoGL {
- public:
-  bool iniciar() {
-    disp_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (!disp_ || !eglInitialize(disp_, nullptr, nullptr)) return falha("eglInitialize");
-    if (!eglBindAPI(EGL_OPENGL_ES_API)) return falha("eglBindAPI");
-    const EGLint atrib[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
-                            EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
-    EGLConfig cfg;
-    EGLint n = 0;
-    if (!eglChooseConfig(disp_, atrib, &cfg, 1, &n) || n == 0) return falha("eglChooseConfig");
-    surf_ = eglCreateWindowSurface(disp_, cfg, nwindowGetDefault(), nullptr);
-    if (!surf_) return falha("eglCreateWindowSurface");
-    const EGLint ctx_atrib[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
-    ctx_ = eglCreateContext(disp_, cfg, EGL_NO_CONTEXT, ctx_atrib);
-    if (!ctx_) return falha("eglCreateContext");
-    eglMakeCurrent(disp_, surf_, surf_, ctx_);
-    eglSwapInterval(disp_, 1);
-    EGLint l = 0, a = 0;
-    eglQuerySurface(disp_, surf_, EGL_WIDTH, &l);
-    eglQuerySurface(disp_, surf_, EGL_HEIGHT, &a);
-    largura_ = l;
-    altura_ = a;
-    RLOG("Vídeo: OpenGL ES 2 (%s, %s), janela %dx%d", reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
-         reinterpret_cast<const char*>(glGetString(GL_VERSION)), l, a);
-
-    static const char* vs =
-        "attribute vec2 a_pos; attribute vec2 a_tex; varying vec2 v_tex;\n"
-        "void main() { v_tex = a_tex; gl_Position = vec4(a_pos, 0.0, 1.0); }\n";
-    // As texturas guardam XRGB/ARGB de 32 bits em little-endian (bytes B, G, R, A): troca na leitura.
-    static const char* fs =
-        "precision mediump float; varying vec2 v_tex; uniform sampler2D u_tex; uniform float u_alfa;\n"
-        "void main() { vec4 c = texture2D(u_tex, v_tex);\n"
-        "  gl_FragColor = vec4(c.b, c.g, c.r, u_alfa > 0.5 ? c.a : 1.0); }\n";
-    prog_ = programa(vs, fs);
-    if (!prog_) return false;
-    a_pos_ = glGetAttribLocation(prog_, "a_pos");
-    a_tex_ = glGetAttribLocation(prog_, "a_tex");
-    u_alfa_ = glGetUniformLocation(prog_, "u_alfa");
-    glUseProgram(prog_);
-    glUniform1i(glGetUniformLocation(prog_, "u_tex"), 0);
-    glGenTextures(1, &tex_jogo_);
-    glGenTextures(1, &tex_tela_);
-    return true;
-  }
-
-  void encerrar() {
-    if (!disp_) return;
-    if (tex_jogo_) glDeleteTextures(1, &tex_jogo_);
-    if (tex_tela_) glDeleteTextures(1, &tex_tela_);
-    if (prog_) glDeleteProgram(prog_);
-    eglMakeCurrent(disp_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    if (ctx_) eglDestroyContext(disp_, ctx_);
-    if (surf_) eglDestroySurface(disp_, surf_);
-    eglTerminate(disp_);
-    disp_ = nullptr;
-  }
-
-  void subir_jogo(const Quadro& q) {
-    // Só XRGB8888 (o núcleo de SNES); os outros formatos entram com os próximos núcleos.
-    if (q.formato != FormatoPixel::XRGB8888) return;
-    glBindTexture(GL_TEXTURE_2D, tex_jogo_);
-    if (q.largura != jogo_l_ || q.altura != jogo_a_) {
-      jogo_l_ = q.largura;
-      jogo_a_ = q.altura;
-      parametros(GL_LINEAR);
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, jogo_l_, jogo_a_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-      RLOG("Vídeo: imagem do jogo %ux%u", jogo_l_, jogo_a_);
-    }
-    const uint8_t* px = static_cast<const uint8_t*>(q.pixels);
-    if (q.passo == static_cast<size_t>(q.largura) * 4) {
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, q.largura, q.altura, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    } else {  // GLES2 não tem GL_UNPACK_ROW_LENGTH: compacta as linhas
-      compacto_.resize(static_cast<size_t>(q.largura) * q.altura * 4);
-      for (unsigned y = 0; y < q.altura; y++)
-        std::memcpy(&compacto_[static_cast<size_t>(y) * q.largura * 4], px + y * q.passo, q.largura * 4);
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, q.largura, q.altura, GL_RGBA, GL_UNSIGNED_BYTE, compacto_.data());
-    }
-    tem_jogo_ = true;
-  }
-
-  void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) {
-    glViewport(0, 0, largura_, altura_);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glUseProgram(prog_);
-    if (com_jogo && tem_jogo_) {
-      // 4:3 com a altura toda (512×480 do SNES -> 960×720 em 1280×720).
-      float a = 1.0f, l = (altura_ * 4.0f / 3.0f) / largura_;
-      if (l > 1.0f) {
-        a = 1.0f / l;
-        l = 1.0f;
-      }
-      glDisable(GL_BLEND);
-      glUniform1f(u_alfa_, 0.0f);
-      glBindTexture(GL_TEXTURE_2D, tex_jogo_);
-      quad(-l, -a, l, a);
-    }
-    glBindTexture(GL_TEXTURE_2D, tex_tela_);
-    if (tela_mudou || tela.largura() != tela_l_) {
-      if (tela.largura() != tela_l_ || tela.altura() != tela_a_) {
-        tela_l_ = tela.largura();
-        tela_a_ = tela.altura();
-        parametros(GL_NEAREST);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tela_l_, tela_a_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-      }
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tela_l_, tela_a_, GL_RGBA, GL_UNSIGNED_BYTE, tela.pixels());
-    }
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glUniform1f(u_alfa_, 1.0f);
-    quad(-1, -1, 1, 1);
-    eglSwapBuffers(disp_, surf_);
-  }
-
- private:
-  EGLDisplay disp_ = nullptr;
-  EGLSurface surf_ = nullptr;
-  EGLContext ctx_ = nullptr;
-  int largura_ = 1280, altura_ = 720;
-  GLuint prog_ = 0, tex_jogo_ = 0, tex_tela_ = 0;
-  GLint a_pos_ = -1, a_tex_ = -1, u_alfa_ = -1;
-  unsigned jogo_l_ = 0, jogo_a_ = 0, tela_l_ = 0, tela_a_ = 0;
-  bool tem_jogo_ = false;
-  std::vector<uint8_t> compacto_;
-
-  bool falha(const char* o_que) {
-    RLOG("ERRO no vídeo: %s (0x%x)", o_que, eglGetError());
-    return false;
-  }
-  static void parametros(GLint filtro) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filtro);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filtro);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  }
-  void quad(float x0, float y0, float x1, float y1) {
-    // Textura com a linha 0 em cima.
-    const GLfloat pos[] = {x0, y0, x1, y0, x0, y1, x1, y1};
-    const GLfloat tex[] = {0, 1, 1, 1, 0, 0, 1, 0};
-    glVertexAttribPointer(a_pos_, 2, GL_FLOAT, GL_FALSE, 0, pos);
-    glVertexAttribPointer(a_tex_, 2, GL_FLOAT, GL_FALSE, 0, tex);
-    glEnableVertexAttribArray(a_pos_);
-    glEnableVertexAttribArray(a_tex_);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-  }
-  static GLuint shader(GLenum tipo, const char* fonte) {
-    GLuint s = glCreateShader(tipo);
-    glShaderSource(s, 1, &fonte, nullptr);
-    glCompileShader(s);
-    GLint ok = 0;
-    glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-      char log[512];
-      glGetShaderInfoLog(s, sizeof log, nullptr, log);
-      RLOG("ERRO no shader: %s", log);
-      glDeleteShader(s);
-      return 0;
-    }
-    return s;
-  }
-  static GLuint programa(const char* vs, const char* fs) {
-    GLuint v = shader(GL_VERTEX_SHADER, vs), f = shader(GL_FRAGMENT_SHADER, fs);
-    if (!v || !f) return 0;
-    GLuint p = glCreateProgram();
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    GLint ok = 0;
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-      RLOG("ERRO ao ligar os shaders");
-      glDeleteProgram(p);
-      return 0;
-    }
-    return p;
-  }
-};
 
 // ======================================================================= som (audren)
 class AudioAudren {
@@ -341,7 +158,7 @@ class AudioAudren {
 // ======================================================================= plataforma
 class PlataformaSwitch final : public Plataforma {
  public:
-  VideoGL video;
+  std::unique_ptr<Video> video;
   AudioAudren som;
   PadState pad{};
 
@@ -387,9 +204,39 @@ class PlataformaSwitch final : public Plataforma {
     return t(HidNpadButton_Up, TCima) | t(HidNpadButton_Down, TBaixo) | t(HidNpadButton_Left, TEsquerda) | t(HidNpadButton_Right, TDireita);
   }
 
-  void video_jogo(const Quadro& q) override { video.subir_jogo(q); }
+  void video_jogo(const Quadro& q) override { video->subir_jogo(q); }
+  void definir_video(const OpcoesVideo& o) override { video->definir(o); }
   void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) override {
-    video.apresentar(com_jogo, tela, tela_mudou);
+    video->apresentar(com_jogo, tela, tela_mudou);
+    if (quadros_ < kQuadrosDeProva && ++quadros_ == kQuadrosDeProva) provado();
+  }
+  // Escolhe e abre o vídeo (D-112): deko3d; OpenGL se o deko3d não abrir, se travou o app da última vez (o arquivo de prova
+  // ficou para trás), com video=opengl no rhemu.ini ou com L e R apertados ao abrir.
+  bool abrir_video(const ConfigApp& cfg) {
+    prova_ = cfg.raiz + "/cache/video-deko3d.txt";
+    padUpdate(&pad);
+    const bool pedido = (padGetButtons(&pad) & (HidNpadButton_L | HidNpadButton_R)) == (HidNpadButton_L | HidNpadButton_R);
+    std::vector<uint8_t> antes;
+    std::string erro;
+    const bool travou = existe(prova_) && ler_arquivo(prova_, antes, erro) && std::string(antes.begin(), antes.end()).rfind(cfg.versao + "\n", 0) == 0;
+    if (cfg.video == "deko3d" || (cfg.video != "opengl" && !pedido && !travou)) {
+      const std::string t = cfg.versao + "\nO vídeo em deko3d estava sendo aberto. Se este arquivo ficou aqui, ele travou e o RH-Emu passou para o\n"
+                            "OpenGL. Apague este arquivo para tentar o deko3d de novo.\n";
+      gravar_atomico(prova_, std::vector<uint8_t>(t.begin(), t.end()), erro);
+      video = video_deko();
+      if (video->iniciar()) return true;
+      RLOG("Vídeo: o deko3d não abriu; usando o OpenGL (sem o FSR)");
+      provado();
+    } else {
+      RLOG("Vídeo: OpenGL (%s)", cfg.video == "opengl" ? "video=opengl no rhemu.ini" : pedido ? "L e R apertados ao abrir" : "o deko3d travou da última vez; apague cache/video-deko3d.txt para tentar de novo");
+      quadros_ = kQuadrosDeProva;   // não apaga o aviso
+    }
+    video = video_gl();
+    return video->iniciar();
+  }
+  void fechar_video() {
+    if (quadros_ < kQuadrosDeProva) provado();   // fechou normalmente antes da prova acabar
+    video.reset();
   }
   void audio(const int16_t* a, size_t n) override { som.enviar(a, n); }
   double ocupacao_audio() override { return som.ocupacao(); }
@@ -414,6 +261,14 @@ class PlataformaSwitch final : public Plataforma {
     return e;
   }
   std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return sysclk.pedir(mhz); }
+
+ private:
+  static constexpr int kQuadrosDeProva = 30;
+  std::string prova_;
+  int quadros_ = 0;
+  void provado() { quadros_ = kQuadrosDeProva, std::remove(prova_.c_str()); }
+
+ public:
   bool psm_ok = false;
   SysClk sysclk;
   std::string memoria() override {
@@ -472,7 +327,7 @@ int main(int argc, char** argv) {
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   padInitializeDefault(&p.pad);
   int rc = 1;
-  if (p.video.iniciar()) {
+  if (p.abrir_video(cfg)) {
     p.som.iniciar();  // sem som o app segue (o log diz por quê)
     rc = rodar_app(p, cfg);
     p.som.encerrar();
@@ -480,7 +335,7 @@ int main(int argc, char** argv) {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
   p.sysclk.fechar();
-  p.video.encerrar();
+  p.fechar_video();
   if (p.psm_ok) psmExit();
   registro().fechar();
   if (nxlink) socketExit();

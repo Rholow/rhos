@@ -97,6 +97,7 @@ struct ConfigApp {
   bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
   std::string cpu;              // NES: "tradutor", "ir" ou "interpretador" (vazio = padrão do núcleo)
   long cache_mb = 128;          // S3: limite do cache de tradução por jogo em <raiz>/cache (0 = sem cache)
+  std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
   bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
   bool overclock = false;  // S6: pede ao sys-clk os clocks do perfil do jogo (só PS2; D-106)
@@ -110,7 +111,7 @@ std::string sistema_do_arquivo(const std::string& caminho);
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
 
-// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, video3d, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, video3d, video, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);

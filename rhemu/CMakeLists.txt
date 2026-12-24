@@ -268,8 +268,10 @@ add_library(rhemu-app STATIC
   src/app/fundo.cpp
   src/app/registro.cpp
   src/app/voltar.cpp
+  src/video/plano.cpp
 )
 target_link_libraries(rhemu-app PUBLIC rhemu-core)
+target_include_directories(rhemu-app SYSTEM PRIVATE third_party/fsr)
 
 # ---------------------------------------------------------------- front-end headless
 add_executable(rhemu-headless src/headless/main.cpp)
@@ -283,13 +285,33 @@ if(MINGW)
 endif()
 
 if(RHEMU_ALVO STREQUAL "switch")
-  # O app do Switch: rhemu.nro (sdmc:/switch/rhemu/rhemu.nro). Vídeo OpenGL ES do switch-mesa.
+  # O app do Switch: rhemu.nro (sdmc:/switch/rhemu/rhemu.nro). Vídeo em deko3d; o OpenGL ES do switch-mesa fica de reserva.
   # O switch-mesa vem nos portlibs do devkitPro (pacote switch-mesa, instalado com o devkitPro).
   find_path(RHEMU_EGL_INCLUDE EGL/egl.h REQUIRED)
   foreach(lib GLESv2 EGL glapi drm_nouveau)
     find_library(RHEMU_LIB_${lib} ${lib} REQUIRED)
   endforeach()
-  add_executable(rhemu src/switch/main.cpp src/switch/sysclk.cpp)
+  add_executable(rhemu src/switch/main.cpp src/switch/sysclk.cpp src/switch/video_deko.cpp src/switch/video_gl.cpp)
+  # S7: os sombreadores do app (src/video), compilados aqui pelo UAM e postos dentro do .nro. O UAM não tem #include: o
+  # juntar.cmake põe o FSR 1 da AMD e o dados.glsl dentro de cada um.
+  file(GLOB RHEMU_VIDEO_DEPS ${CMAKE_SOURCE_DIR}/src/video/*.glsl ${CMAKE_SOURCE_DIR}/third_party/fsr/*.h ${CMAKE_SOURCE_DIR}/cmake/*.cmake)
+  foreach(par "quadro vert kQuadroVert" "jogo frag kJogoFrag" "easu frag kEasuFrag" "rcas frag kRcasFrag" "tela frag kTelaFrag")
+    separate_arguments(par UNIX_COMMAND "${par}")
+    list(GET par 0 nome)
+    list(GET par 1 estagio)
+    list(GET par 2 simbolo)
+    set(fonte ${CMAKE_SOURCE_DIR}/src/video/${nome}.${estagio})
+    set(pronto ${CMAKE_BINARY_DIR}/video_${nome})
+    add_custom_command(
+      OUTPUT ${pronto}.cpp
+      COMMAND ${CMAKE_COMMAND} -DENTRA=${fonte} -DSAI=${pronto}.${estagio}
+              "-DPASTAS=${CMAKE_SOURCE_DIR}/src/video|${CMAKE_SOURCE_DIR}/third_party/fsr" -P ${CMAKE_SOURCE_DIR}/cmake/juntar.cmake
+      COMMAND ${RHEMU_UAM} -s ${estagio} -o ${pronto}.dksh ${pronto}.${estagio}
+      COMMAND ${CMAKE_COMMAND} -DENTRA=${pronto}.dksh -DSAI=${pronto}.cpp -DNOME=${simbolo} -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+      DEPENDS ${fonte} ${RHEMU_VIDEO_DEPS}
+      VERBATIM)
+    target_sources(rhemu PRIVATE ${pronto}.cpp)
+  endforeach()
   target_compile_definitions(rhemu PRIVATE RHEMU_VERSAO="${PROJECT_VERSION}")
   target_include_directories(rhemu PRIVATE ${RHEMU_EGL_INCLUDE})
   target_link_libraries(rhemu PRIVATE rhemu-app ${RHEMU_LIB_GLESv2} ${RHEMU_LIB_EGL} ${RHEMU_LIB_glapi}
@@ -503,6 +525,21 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_g3d rhemu-core ${RHEMU_LIB_EGL_PC})
     add_test(NAME g3d COMMAND teste_g3d ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp)
     set_tests_properties(g3d PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # S7: os sombreadores do app (src/video), juntados como no build do Switch.
+    set(prontos)
+    foreach(arq quadro.vert jogo.frag easu.frag rcas.frag tela.frag)
+      file(GLOB deps ${CMAKE_SOURCE_DIR}/src/video/*.glsl ${CMAKE_SOURCE_DIR}/third_party/fsr/*.h)
+      add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/video/video_${arq}
+        COMMAND ${CMAKE_COMMAND} -DENTRA=${CMAKE_SOURCE_DIR}/src/video/${arq} -DSAI=${CMAKE_BINARY_DIR}/video/video_${arq}
+                "-DPASTAS=${CMAKE_SOURCE_DIR}/src/video|${CMAKE_SOURCE_DIR}/third_party/fsr" -P ${CMAKE_SOURCE_DIR}/cmake/juntar.cmake
+        DEPENDS ${CMAKE_SOURCE_DIR}/src/video/${arq} ${CMAKE_SOURCE_DIR}/cmake/juntar.cmake ${deps} VERBATIM)
+      list(APPEND prontos ${CMAKE_BINARY_DIR}/video/video_${arq})
+    endforeach()
+    add_executable(teste_video tests/teste_video.cpp ${prontos})
+    target_include_directories(teste_video PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_video rhemu-app ${RHEMU_LIB_EGL_PC})
+    add_test(NAME video COMMAND teste_video ${CMAKE_BINARY_DIR}/video)
+    set_tests_properties(video PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # S6: o mesmo para o GS do PS2.
     add_executable(teste_gs tests/teste_gs.cpp)
     target_include_directories(teste_gs PRIVATE ${RHEMU_EGL_INC})
