@@ -127,7 +127,26 @@ NUNCA = [
                               "atmosphere/kip_patches/loader_patches/*",
                               "bootloader/patches.ini",
                               "atmosphere/contents/420000000000000b/*"]),
+    # O cliente do Google e as contas do RH-Emu são do dono: nenhum zip traz um, nem vazio; o RH-Emu cria o modelo
+    # quando não existe (D3-16).
+    ("nuvem do RH-Emu", ["nuvem.ini", "nuvem.ini.*", "switch/rhemu/nuvem/?*", "switch/rhemu/conquistas/?*"]),
 ]
+# Textos do cliente do Google (D3-16). Em meus-arquivos e nos arquivos de texto dos zips, qualquer um dos dois já
+# recusa. Num binário (.nro, .bin) basta o texto: o RH-Emu e o RH Setup conferem o formato e têm os dois sozinhos;
+# o que recusa é uma credencial de verdade (números e letras antes do fim do ID, ou a chave inteira depois do começo).
+GOOGLE_TEXTOS = (b"apps.googleusercontent.com", b"GOCSPX-")
+GOOGLE_CREDENCIAL = re.compile(rb"[0-9]{4,}-[0-9a-z]{12,}\.apps\.googleusercontent\.com|GOCSPX-[0-9A-Za-z_-]{12,}")
+
+
+def credencial_google(dados: bytes, estrito: bool) -> str:
+    """O que achou ("" = nada). estrito: os dois textos; senão, só uma credencial inteira."""
+    if estrito or b"\0" not in dados:
+        for t in GOOGLE_TEXTOS:
+            if t.lower() in dados.lower():
+                return t.decode()
+        return ""
+    m = GOOGLE_CREDENCIAL.search(dados)
+    return "credencial do Google" if m else ""
 
 
 class ErroBuild(Exception):
@@ -620,6 +639,12 @@ def gerar_zip(nome_zip: str, base: Path, pastas_vazias) -> Path:
     with zipfile.ZipFile(destino) as z:
         nomes = z.namelist()
     ruins = proibidos(nomes)
+    with zipfile.ZipFile(destino) as z:
+        for n in nomes:
+            if not n.endswith("/"):
+                achou = credencial_google(z.read(n), False)
+                if achou:
+                    ruins.append(("cliente do Google", f"{n} ({achou})"))
     if ruins:
         destino.unlink()
         for categoria, nome in ruins:
@@ -659,6 +684,20 @@ def instalar_forwarders(pasta):
     return itens
 
 
+def meus_arquivos_recusa(rel: str, dados: bytes) -> str:
+    """Por que um arquivo de meus-arquivos não entra ("" = entra). O nuvem.ini e o cliente do Google nunca (D3-16):
+    o nuvem.ini vai pelo RH Transfer ou pela tela Nuvem do RH-Emu do RH Setup."""
+    baixo = rel.lower()
+    nome = PurePosixPath(baixo).name
+    if nome == "nuvem.ini" or nome.startswith("nuvem.ini.") or baixo.startswith(("switch/rhemu/nuvem/",
+                                                                                   "switch/rhemu/conquistas/")):
+        return "o nuvem.ini e as contas do RH-Emu nunca entram no zip (mande pelo RH Transfer)"
+    achou = credencial_google(dados, True)
+    if achou:
+        return f"tem \"{achou}\": o cliente do Google nunca entra no zip (mande pelo RH Transfer)"
+    return ""
+
+
 def montar_microsd() -> Path:
     """build/microsd: o pack com rhpack/meus-arquivos por cima (sem os .gitkeep)."""
     microsd = BUILD / "microsd"
@@ -671,6 +710,9 @@ def montar_microsd() -> Path:
             # Os forwarders do pack são liberados só pelo nome; um .nsp em meus-arquivos é sempre recusado (C11-4).
             if p.suffix.lower() in {".nsp", ".nsz", ".xci", ".xcz", ".nca", ".ncz"}:
                 raise ErroBuild(f"meus-arquivos/{rel.as_posix()}: .nsp e jogos nunca entram no zip")
+            recusa = meus_arquivos_recusa(rel.as_posix(), p.read_bytes())
+            if recusa:
+                raise ErroBuild(f"meus-arquivos/{rel.as_posix()}: {recusa}")
             final = microsd / rel
             log(f"  {rel.as_posix()}" + (" (substitui o do pack)" if final.exists() else ""))
             final.parent.mkdir(parents=True, exist_ok=True)

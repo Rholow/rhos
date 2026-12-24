@@ -558,6 +558,38 @@ try:
     s = rodar("estado")
     confere(campo(s, "iniciar")[1] == "0" and not os.path.exists(sd("switch/rh-launcher/firmware")),
             "cópia da mesma versão da emuNAND: apagada sem perguntar")
+    print("13. nuvem.ini e contas do RH-Emu nunca são tocados (D3-16)")
+    sd_base()
+    gh_base()
+    rodar("procurar", "tudo", "sim", "estado")
+    escrever_sd("switch/rhemu/nuvem.ini", "identificador=do-dono\nsegredo=do-dono\n")
+    escrever_sd("switch/rhemu/nuvem/conta.txt", "conta do dono")
+    release("ndeadly/MissionControl", "v0.15.0", "2026-12-20T00:00:00Z", {"MissionControl-0.15.0-master.zip": zip_bytes({
+        "atmosphere/contents/010000000000bd00/exefs.nsp": b"mc 0.15.0", "switch/rhemu/nuvem.ini": b"",
+        "switch/rhemu/nuvem/conta.txt": b"de outro", "switch/rhemu/conquistas/conta.txt": b"de outro"})})
+    release("Rholow/rhos", "v0.4.0", "2026-12-21T00:00:00Z", {
+        "RH-Boot.zip": zip_bytes({"payload.bin": rhbt("RH Boot 0.4.0"), "bootloader/update.bin": rhbt("RH Boot 0.4.0"),
+                                  "atmosphere/reboot_payload.bin": rhbt("RH Boot 0.4.0"),
+                                  "switch/rhemu/nuvem.ini": b"identificador=\nsegredo=\n"}),
+        "RH-Launcher.nro": b"RH Launcher 0.4.0", "rh-transfer.nro": b"RH Transfer 0.4.0", "hoc.kip": b"hoc.kip do RH 2.6.2",
+        "rh-aprovados.ini": "[aprovados]\nAtmosphère=1.12.3\nHorizon OC=2.6.2\n[rh_boot]\npkg1_max=20260930\n"})
+    gravar_estado()
+    rodar("procurar", "item:MissionControl", "estado")
+    s = rodar("procurar", "item:RH Boot", "sim", "estado")
+    confere(ler_sd("atmosphere/contents/010000000000bd00/exefs.nsp") == b"mc 0.15.0", "MissionControl atualizou")
+    confere(ler_sd("payload.bin") == rhbt("RH Boot 0.4.0"), f"RH Boot atualizou ({linha(s, 'RH Boot')[2:]})")
+    confere(ler_sd("switch/rhemu/nuvem.ini") == b"identificador=do-dono\nsegredo=do-dono\n",
+            "nuvem.ini do dono igual (nem o de terceiro nem o do RH entram)")
+    confere(ler_sd("switch/rhemu/nuvem/conta.txt") == b"conta do dono", "nuvem/conta.txt do dono igual")
+    confere(ler_sd("switch/rhemu/conquistas/conta.txt") is None, "conquistas/conta.txt não foi criado")
+    os.remove(sd("switch/rhemu/nuvem.ini"))
+    release("ndeadly/MissionControl", "v0.16.0", "2026-12-22T00:00:00Z", {"MissionControl-0.16.0-master.zip": zip_bytes({
+        "atmosphere/contents/010000000000bd00/exefs.nsp": b"mc 0.16.0", "switch/rhemu/nuvem.ini": b""})})
+    gravar_estado()
+    rodar("procurar", "item:MissionControl", "estado")
+    confere(ler_sd("atmosphere/contents/010000000000bd00/exefs.nsp") == b"mc 0.16.0", "MissionControl atualizou de novo")
+    confere(ler_sd("switch/rhemu/nuvem.ini") is None, "sem nuvem.ini no microSD: o RH Updater não cria um (nem vazio)")
+    confere(not os.path.exists(sd("switch/rh-launcher/tmp")), "tmp/ apagado")
 finally:
     servidor.terminate()
 

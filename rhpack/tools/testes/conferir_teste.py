@@ -117,5 +117,38 @@ with tempfile.TemporaryDirectory() as t:
         conferir.FWD_ORIGEM, conferir.RUN_ATUAL = None, ""
         conferir.LOGS.clear()
 
+# nuvem.ini e cliente do Google (D3-16). Os valores de mentira são montados em pedaços: o GitHub recusa o push de
+# qualquer coisa parecida com um cliente do Google inteiro.
+FIM, PRE = ".apps.google" "usercontent.com", "GOC" "SPX-"
+ID = "123456789012-abcdefghijklmnopqrstuvwxyz1234" + FIM
+SEG = PRE + "AbCdEfGhIjKlMnOpQrStUvWxYz12"
+with tempfile.TemporaryDirectory() as t:
+    def zip_com(nome, arquivos):
+        z = Path(t) / nome
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("LEIA-ME.txt", "RH Pack\n")
+            for k, v in arquivos.items():
+                f.writestr(k, v)
+        return conferir.Pack(z)
+    nro = b"NRO0" + b"\0" * 64 + FIM.encode() + b"\0" + PRE.encode() + b"\0" * 8
+    confere(falha(conferir.limpo, zip_com("ok.zip", {"switch/rhemu/rhemu.nro": nro})) == "",
+            "binário com os dois textos soltos (o RH-Emu confere o formato): passa")
+    confere("nuvem do RH-Emu" in falha(conferir.limpo, zip_com("n1.zip", {"switch/rhemu/nuvem.ini": ""})),
+            "nuvem.ini vazio no zip: falha")
+    confere("nuvem do RH-Emu" in falha(conferir.limpo, zip_com("n2.zip", {"switch/rhemu/nuvem/conta.txt": "x"})),
+            "conta da nuvem no zip: falha")
+    confere("Google" in falha(conferir.limpo, zip_com("n3.zip", {"switch/rhemu/cliente.txt": "id=" + ID})),
+            "texto com o ID do Google: falha")
+    confere("Google" in falha(conferir.limpo, zip_com("n4.zip", {"config/x.ini": "s=" + PRE + "x"})),
+            "texto com o começo da chave secreta: falha")
+    confere("Google" in falha(conferir.limpo, zip_com("n5.zip", {"switch/x.nro": nro + ID.encode() + b"\0" + SEG.encode()})),
+            "binário com uma credencial inteira: falha")
+    r = conferir.montador.meus_arquivos_recusa
+    confere(r("switch/rhemu/nuvem.ini", b"") != "" and r("NUVEM.INI", b"") != "", "meus-arquivos recusa nuvem.ini")
+    confere(r("switch/rhemu/conquistas/conta.txt", b"x") != "", "meus-arquivos recusa a conta das conquistas")
+    confere(r("notas.txt", ("ver " + FIM).encode()) != "" and r("a.bin", b"\0" + PRE.encode()) != "",
+            "meus-arquivos recusa os dois textos, até em binário")
+    confere(r("switch/rhemu/rhemu.ini", b"tema=escuro\n") == "", "meus-arquivos aceita o resto")
+
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

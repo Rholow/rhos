@@ -255,3 +255,21 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   algarismos) vira "(linha omitida: parecia ter conta, chave ou senha)". Nada de IP, rede Wi-Fi ou conta. O nome do
   jogo só aparece se já estiver no fim do log do RH-Emu. Teste: `logica-pc.sh` (16 casos novos) e 3 telas novas no
   `tela-pc.sh`.
+- **D3-16 — O `nuvem.ini` nunca se perde.** (1) **RH Updater:** `regras_do_dono()` (regras.c) lista
+  `switch/rhemu/nuvem.ini` (e `nuvem.ini.*`), `switch/rhemu/nuvem/*`, `switch/rhemu/conquistas/*` e qualquer
+  `*/nuvem.ini`; o `planejar()` pula esses caminhos antes de tudo, para qualquer componente, até as partes do RH
+  ("(arquivo do dono, nunca trocado)" no log): não apaga, não troca e não cria um quando não existe. Teste: cenário 13
+  do `updater-pc.py` (MissionControl e RH Boot com `nuvem.ini` e contas dentro do zip; 123 ok). (2) **Zips:** a lista
+  "nunca no zip" do `build.py` ganhou a categoria "nuvem do RH-Emu" (`nuvem.ini`, `nuvem.ini.*`, `switch/rhemu/nuvem/`,
+  `switch/rhemu/conquistas/`): nenhum zip traz um `nuvem.ini`, nem vazio; o RH-Emu cria o modelo quando não existe.
+  (3) **Textos do Google:** em `rhpack/meus-arquivos` qualquer arquivo com `apps.googleusercontent.com` ou o começo da
+  chave do Google (`GOC`+`SPX-`) é recusado, em texto ou binário, além do próprio `nuvem.ini`; confere o passo novo do
+  job **Montar e conferir o pack** (antes do build.py), o `build.py` (`meus_arquivos_recusa`) e a conferência (item
+  "rhpack/meus-arquivos sem nuvem.ini"). Nos zips, o `build.py` (ao gerar) e a conferência (item de cada zip) olham
+  **todo** arquivo: arquivo de texto (sem byte zero) com qualquer dos dois textos falha; num binário (.nro, .bin)
+  falha uma credencial inteira (algarismos-letras antes de `.apps.googleusercontent.com`, ou a chave com 12+ caracteres
+  depois do começo). Motivo da diferença: o `rhemu.nro`, o `rh-transfer.nro` e o `rhsetup.nro` conferem o formato e
+  por isso têm os dois textos soltos dentro; recusar o texto puro num .nro faria a conferência falhar sempre.
+  (4) **Testes com valores de mentira montados em pedaços** (`"GOC" "SPX-"`, `".apps.google" "usercontent.com"`): o
+  Push Protection do GitHub recusa o push de qualquer coisa parecida com um cliente inteiro. `conferir_teste.py`
+  ganhou 10 casos.

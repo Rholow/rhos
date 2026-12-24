@@ -818,6 +818,10 @@ static bool planejar(Inst *in, const char *entrada, const char *origem, uint64_t
         snprintf(in->erro, sizeof in->erro, "Destino inseguro: %s", rel);
         return false;
     }
+    if (regras_do_dono(rel)) {   // nuvem.ini e contas do RH-Emu: nunca, de nenhum componente (D3-16)
+        registro("  (arquivo do dono, nunca trocado) %s", rel);
+        return true;
+    }
     const char *cat = regras_proibido(rel);
     if (cat) {
         if (regras_casa("*.md", rel)) {   // documentação (o *.md da lista é ROM de Mega Drive)

@@ -337,6 +337,17 @@ jobs:
         with:
           name: ${{ needs.forwarders.outputs.artefato }}
           path: build/fwd/nsp
+      # O nuvem.ini e o cliente do Google nunca entram (D3-16); o build.py e a conferência conferem de novo.
+      - name: rhpack/meus-arquivos sem nuvem.ini nem cliente do Google
+        run: |
+          ruins=$(find rhpack/meus-arquivos -type f \( -iname 'nuvem.ini' -o -iname 'nuvem.ini.*' \
+                    -o -ipath '*/switch/rhemu/nuvem/*' -o -ipath '*/switch/rhemu/conquistas/*' \) -print
+                  grep -rlaiF -e 'apps.googleusercontent.com' -e 'GOCSPX-' rhpack/meus-arquivos || true)
+          if [ -n "$ruins" ]; then
+            echo "::error::nuvem.ini ou cliente do Google em rhpack/meus-arquivos (mande pelo RH Transfer):"
+            echo "$ruins"
+            exit 1
+          fi
       - name: Montar (build.py)
         run: |
           python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros \

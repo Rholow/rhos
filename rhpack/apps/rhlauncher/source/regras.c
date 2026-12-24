@@ -111,6 +111,18 @@ bool regras_protegido_rh(const char *rel)
     return false;
 }
 
+bool regras_do_dono(const char *rel)
+{
+    static const char *dono[] = { "switch/rhemu/nuvem.ini", "switch/rhemu/nuvem.ini.*", "switch/rhemu/nuvem/*",
+                                  "switch/rhemu/conquistas/*", "*/nuvem.ini", "nuvem.ini", NULL };
+    while (*rel == '/')
+        rel++;
+    for (int i = 0; dono[i]; i++)
+        if (regras_casa(dono[i], rel))
+            return true;
+    return false;
+}
+
 bool regras_precisa_rhbt(const char *rel)
 {
     while (*rel == '/')

@@ -546,11 +546,28 @@ def limpo(p):
                 with zipfile.ZipFile(Path(t) / n) as z:
                     r = [x for x in montador.proibidos(z.namelist()) if not x[1].lower().endswith(".md")]
                     exigir(not r, f"dentro de {n}: {r}")
+    # Cliente do Google (D3-16): em texto, qualquer um dos dois textos; em binário, uma credencial inteira.
+    google = [f"{n} ({a})" for n in p.nomes if not n.endswith("/") for a in [montador.credencial_google(p.z.read(n), False)] if a]
+    exigir(not google, "cliente do Google no zip: " + "; ".join(google[:10]))
     nsp = [n for n in p.nomes if n.lower().endswith(".nsp")]
     fwd = [n for n in nsp if n.startswith(montador.FORWARDERS_NO_SD + "/")]
     return (f"{len(p.nomes)} entradas, {Path(p.z.filename).stat().st_size / 1e6:.1f} MB; sem chaves, firmware, BIOS, jogos, "
-            f"sigpatches ou sys-patch; .nsp só os {len(fwd)} forwarders e os {len(nsp) - len(fwd)} do próprio "
+            f"sigpatches, sys-patch, nuvem.ini ou cliente do Google; .nsp só os {len(fwd)} forwarders e os {len(nsp) - len(fwd)} do próprio "
             "Atmosphère/sysmodules (hbl e exefs)")
+
+
+def meus_arquivos(_p):
+    """O rhpack/meus-arquivos do git: sem nuvem.ini nem cliente do Google (D3-16)."""
+    base = montador.MEUS_ARQUIVOS
+    ruins, n = [], 0
+    for q in sorted(base.rglob("*")) if base.is_dir() else []:
+        if q.is_file() and q.name != ".gitkeep":
+            n += 1
+            r = montador.meus_arquivos_recusa(q.relative_to(base).as_posix(), q.read_bytes())
+            if r:
+                ruins.append(f"{q.relative_to(base).as_posix()}: {r}")
+    exigir(not ruins, "; ".join(ruins))
+    return f"{n} arquivo(s), nenhum nuvem.ini nem cliente do Google"
 
 
 def arvore(p):
@@ -609,6 +626,7 @@ def main():
     item("forwarders.yml", forwarders, p)
     item("Forwarders nos dois zips", forwarders_zips, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
+    item("rhpack/meus-arquivos sem nuvem.ini", meus_arquivos, p)
     item(puro[0].name, limpo, p)
     item(micro[0].name, limpo, m)
     # O zip do microSD tem de ter tudo do pack (meus-arquivos só acrescenta ou troca).
