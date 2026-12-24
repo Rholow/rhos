@@ -556,7 +556,7 @@ Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou 
 Precisa do Wi-Fi ligado. **Nem a nuvem nem as conquistas foram usadas com uma conta de verdade**: na nuvem do projeto elas só
 conversaram com servidores de mentira. Uns 20 minutos.
 
-**Google Drive.** Antes, crie o seu cliente: passo a passo em `rhpack/docs/teste-final.md`, parte 7v3.
+**Google Drive.** O `nuvem.ini` do dono (o cliente do projeto RhOS, na pasta RhOS do Drive dele) vai para o console pelo RH Transfer ou pelo RH Setup: passo a passo em `rhpack/docs/teste-final.md`, parte 7g (criar um cliente novo fica só como reserva, no fim de lá).
 
 - [ ] Sem o `nuvem.ini` preenchido, **−** na lista mostra **"Nuvem desligada: falta configurar"**, e tudo o mais funciona.
 - [ ] Com ele, **−** → **Nuvem** → **Entrar com o Google**: aparece o QR e um código. O celular lê o QR; depois de permitir, o
@@ -584,8 +584,8 @@ conversaram com servidores de mentira. Uns 20 minutos.
 - [ ] `log.txt` **não** tem a sua senha nem os textos de `nuvem.ini`, `nuvem/conta.txt` e `conquistas/conta.txt`. **Não mande esses
       três arquivos para ninguém.**
 - **Não é defeito nesta versão:** sem as figuras das conquistas e sem placares.
-- Conquistas ganhas **sem internet** (guardadas no microSD): o roteiro está em `rhpack/docs/teste-final.md`, parte 7v3,
-  "Conquistas sem internet (Prompt 5B)".
+- Conquistas ganhas **sem internet** (guardadas no microSD): o roteiro está em `rhpack/docs/teste-final.md`, parte 7h
+  (com a quantidade no Relatório do teste antes e depois).
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 

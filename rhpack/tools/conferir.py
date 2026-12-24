@@ -191,7 +191,9 @@ CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak",
                   "atmosphere/contents/420000000000000E/flags/",
                   # v0.3: o Relatório do teste (RH Launcher), o nuvem.ini (o dono manda; nunca no zip, D3-16) e o
                   # roteiro do teste, que fica no GitHub
-                  "rhpack/relatorio/relatorio-", "switch/rhemu/nuvem.ini", "rhpack/docs/teste-final.md"}
+                  "rhpack/relatorio/relatorio-", "switch/rhemu/nuvem.ini", "rhpack/docs/teste-final.md",
+                  # e a pasta das conquistas sem internet, que o RH-Emu cria (nunca no zip, D3-21)
+                  "switch/rhemu/conquistas/"}
 
 
 def leia_me(p, m):

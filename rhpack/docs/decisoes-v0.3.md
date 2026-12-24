@@ -339,3 +339,16 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   RH Transfer 0.1.0 → 0.2.0, RH Setup 0.1.0 → 0.2.0, RH-Emu 0.2.0 → 0.3.0, RH Boot (hekate 6.5.6 com a Correção
   emuNAND; a versão dele é a do pack). Os testes do RH Boot (`menu-pc.sh`, `simulador.c`) usam 0.3. O RH Updater acha a
   v0.3 pelo `/releases/latest` (nunca pre-release).
+- **D3-24 — Roteiro único da v0.3.** `teste-final.md` vira "RH Pack v0.3 — Teste final": um roteiro em ordem, com o que
+  mudou desde a v0.2 marcado "(novo na v0.3)" e as marcas "(novo na v0.2)" tiradas. As seções 6v3 e 7v3 foram
+  desfeitas e cada novidade foi para a parte do app dela (RH Transfer na 2, RH Setup na 3, Ajustes na 4). Partes novas
+  do RH-Emu: 7d (N64, DS, Dreamcast e Saturn, um jogo de cada com estado salvo; Dreamcast e Saturn primeiro sem BIOS e
+  depois, opcional, com a do console em `bios/` pelo RH Transfer), 7e (barra lateral e vídeo), 7f (overclock pelo
+  Horizon OC, `overclock=0` por padrão, e o que anotar se ligar), 7g (nuvem: o `nuvem.ini` que o dono já tem, na raiz
+  da pasta RhOS do Drive dele, vai pelo RH Transfer ou pela tela "Nuvem do RH-Emu" do RH Setup, e o login pelo QR; criar
+  um cliente novo virou a "Reserva", no fim), 7h (RetroAchievements: conta, modo normal, hardcore e placares
+  desligados com o motivo, conquista em modo avião vista no site com a hora certa e o Relatório gerado antes, no meio e
+  depois, com 0, 1 e 0) e 7j (FPS dos 15 consoles, com TV e overclock). A parte 10 manda todos os relatórios e logs
+  pelo RH Transfer. O `rhemu/docs/teste-final.md` aponta para as partes 7g e 7h. A conferência aceita o LEIA-ME
+  citando `switch/rhemu/conquistas/` (o RH-Emu cria; nunca no zip). Primeiro build da v0.3 (run 51685720162) parou só
+  nisso.
