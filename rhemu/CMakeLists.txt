@@ -266,11 +266,34 @@ add_library(rhemu-app STATIC
   src/app/app.cpp
   src/app/barra.cpp
   src/app/fundo.cpp
+  src/app/qr.cpp
   src/app/registro.cpp
   src/app/voltar.cpp
   src/video/plano.cpp
+  # S7: nuvem e RetroAchievements
+  src/rede/http_curl.cpp
+  src/rede/json.cpp
+  src/nuvem/arquivos.cpp
+  src/nuvem/nuvem.cpp
+  third_party/qrcodegen/qrcodegen.c
 )
 target_link_libraries(rhemu-app PUBLIC rhemu-core)
+# A libcurl: no Switch, a do devkitPro (portlibs; TLS do próprio console). No PC ela é opcional: sem ela o app compila sem
+# internet, e os testes usam servidores falsos.
+if(RHEMU_ALVO STREQUAL "switch")
+  find_path(RHEMU_CURL_INCLUDE curl/curl.h REQUIRED)
+  find_library(RHEMU_LIB_CURL curl REQUIRED)
+  find_library(RHEMU_LIB_Z z REQUIRED)
+  target_compile_definitions(rhemu-app PRIVATE RHEMU_COM_CURL)
+  target_include_directories(rhemu-app PRIVATE ${RHEMU_CURL_INCLUDE})
+  target_link_libraries(rhemu-app PUBLIC ${RHEMU_LIB_CURL} ${RHEMU_LIB_Z})
+elseif(NOT CMAKE_CROSSCOMPILING)
+  find_package(CURL QUIET)
+  if(CURL_FOUND)
+    target_compile_definitions(rhemu-app PRIVATE RHEMU_COM_CURL)
+    target_link_libraries(rhemu-app PUBLIC CURL::libcurl)
+  endif()
+endif()
 target_include_directories(rhemu-app SYSTEM PRIVATE third_party/fsr)
 
 # ---------------------------------------------------------------- front-end headless
@@ -391,6 +414,7 @@ if(RHEMU_ALVO STREQUAL "pc")
              ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${grupo})
     set_tests_properties(preconverter-${nome} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
   endforeach()
+  set_tests_properties(preconverter-2d PROPERTIES FIXTURES_REQUIRED cartucho_snes)
 
   # S4: tradutor do MIPS R3000A (SingleStepTests/r3000 e um programa aleatório, com o modo de comparação).
   add_executable(teste_r3000 tests/teste_r3000.cpp)
@@ -614,6 +638,21 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app
            ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+
+  # S7: a nuvem e o RetroAchievements com servidores falsos (nenhuma conta de verdade).
+  add_executable(teste_nuvem tests/teste_nuvem.cpp)
+  target_link_libraries(teste_nuvem rhemu-app)
+  add_test(NAME nuvem COMMAND teste_nuvem ${CMAKE_BINARY_DIR}/tmp-nuvem)
+  set_tests_properties(nuvem PROPERTIES TIMEOUT 300)
+
+  add_executable(teste_http tests/teste_http.cpp)
+  target_link_libraries(teste_http rhemu-app)
+  add_test(NAME http COMMAND teste_http)
+  set_tests_properties(http PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  add_executable(teste_app_nuvem tests/teste_app_nuvem.cpp)
+  target_link_libraries(teste_app_nuvem rhemu-app)
+  add_test(NAME app-nuvem COMMAND teste_app_nuvem ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app-nuvem)
+  set_tests_properties(app-nuvem PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 300)
 
   # Front-end headless de ponta a ponta: núcleo próprio "teste" com hash conhecido, e o núcleo
   # libretro de teste com o medidor.

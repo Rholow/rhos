@@ -68,7 +68,17 @@ class Falsa final : public Plataforma {
     ultimo_jogo_l = q.largura;
     ultimo_jogo_a = q.altura;
   }
+  // Guarda a próxima tela num .ppm, para olhar.
+  std::string foto;
   void apresentar(bool com_jogo, const Tela& t, bool) override {
+    if (!foto.empty()) {
+      if (FILE* a = std::fopen(std::exchange(foto, "").c_str(), "wb")) {
+        std::fprintf(a, "P6 %u %u 255\n", t.largura(), t.altura());
+        for (unsigned k = 0; k < t.largura() * t.altura(); k++)
+          for (int c = 16; c >= 0; c -= 8) std::fputc(static_cast<int>(t.pixels()[k] >> c & 255), a);
+        std::fclose(a);
+      }
+    }
     quadros++;
     if (dorme_ms) std::this_thread::sleep_for(std::chrono::milliseconds(dorme_ms));
     if (com_jogo) quadros_jogo++;
@@ -109,6 +119,19 @@ class Falsa final : public Plataforma {
   std::string clocks(const std::map<std::string, uint32_t>& m) override {
     pedidos.push_back(m);
     return m.empty() ? "clocks devolvidos" : "clocks pedidos";
+  }
+  // S7: a internet é um servidor falso do teste (nulo = sem internet), e o teclado devolve o que o teste mandar.
+  std::function<std::unique_ptr<rede::Http>()> internet;
+  std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
+    agentes.push_back(agente);
+    return internet ? internet() : nullptr;
+  }
+  std::vector<std::string> agentes, digitar;
+  bool teclado(const std::string&, bool, std::string& t) override {
+    if (digitar.empty()) return false;
+    t = digitar.front();
+    digitar.erase(digitar.begin());
+    return true;
   }
   std::string modo() override { return "PC"; }
   bool modo_applet() override { return applet; }

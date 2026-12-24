@@ -6,9 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "../rede/http.hpp"
 #include "rhemu/core.hpp"
 #include "tela.hpp"
 
@@ -85,6 +87,11 @@ class Plataforma {
   // S6 (D-106): clocks em MHz que o jogo pede ("cpu", "gpu", "mem"); vazio = devolve os de antes. Só é chamada com
   // overclock=1. Devolve o texto para o log. Padrão: não há o que mudar.
   virtual std::string clocks(const std::map<std::string, uint32_t>&) { return {}; }
+  // S7: internet, um objeto por thread (nulo = este aparelho não tem). `agente` vai em todos os pedidos.
+  virtual std::unique_ptr<rede::Http> criar_http(const std::string& agente) { return rede::criar_http(agente); }
+  virtual std::string sistema() { return "PC"; }   // para o agente: "Nintendo Switch 19.0.1"
+  // S7: teclado na tela. false = a pessoa desistiu ou não há teclado. `senha` esconde o que é digitado.
+  virtual bool teclado(const std::string& titulo, bool senha, std::string& texto) { (void)titulo, (void)senha, (void)texto; return false; }
 };
 
 struct ConfigApp {

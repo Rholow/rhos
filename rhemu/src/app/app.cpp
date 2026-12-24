@@ -6,13 +6,16 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <set>
 #include <vector>
 
 #include "../core/leitor/leitor.hpp"
 #include "../core/sistemas.hpp"
+#include "../nuvem/nuvem.hpp"
 #include "barra.hpp"
 #include "fundo.hpp"
+#include "qr.hpp"
 #include "registro.hpp"
 #include "rhemu/ajustes.hpp"
 #include "rhemu/audio.hpp"
@@ -283,6 +286,8 @@ class App {
     tela_.diario = p.diario();
   }
 
+  std::string agente() const { return "RH-Emu/" + cfg_.versao + " (" + p_.sistema() + ")"; }
+
   int rodar() {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
@@ -292,6 +297,11 @@ class App {
       RLOG("Pré-converter/Otimizar: %s", cfg_.so_dock_ou_carregando ? "só no dock ou carregando (so_dock_ou_carregando=1)"
                                                                      : "sempre (so_dock_ou_carregando=0)");
     }
+    if (auto h = p_.criar_http(agente())) {
+      nuvem_ = std::make_unique<nuvem::Nuvem>(cfg_.raiz, std::move(h));
+      RLOG("%s.", nuvem_->situacao().texto.c_str());
+    }
+    ajustes_gerais();
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
       if (!abrir_jogo(cfg_.jogo_inicial, erro)) {
@@ -305,7 +315,12 @@ class App {
       teclas_.atualizar(teclas_agora_);
       cuidar_fundo();
       cuidar_clocks();
-      if (!nucleo_ && pausa_)
+      cuidar_nuvem();
+      if (!nucleo_ && abrindo_)
+        quadro_abrindo();
+      else if (!nucleo_ && entrando_)
+        quadro_entrada();
+      else if (!nucleo_ && pausa_)
         quadro_barra();
       else if (!nucleo_ && biblioteca_)
         quadro_biblioteca();
@@ -322,6 +337,7 @@ class App {
     }
     fechar_jogo();
     cuidar_clocks();
+    esperar_nuvem();
     if (fundo_) {
       fundo_.reset();  // grava o que o Pré-converter/Otimizar já fez
       cuidar_fundo();
@@ -356,6 +372,12 @@ class App {
   int sel_ = 0, topo_ = 0;
   std::string status_;
 
+  // Nuvem (S7)
+  std::unique_ptr<nuvem::Nuvem> nuvem_;
+  struct Abrindo { ItemJogo jogo; bool continuar = false; double desde = 0; };
+  std::optional<Abrindo> abrindo_;   // esperando a nuvem para abrir este jogo
+  bool entrando_ = false;            // a tela do QR
+
   // Jogo
   std::unique_ptr<Core> nucleo_;
   LocalJogo local_;
@@ -370,7 +392,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir };
+  enum class Pagina { Principal, Medir, Nuvem };
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -442,8 +464,9 @@ class App {
   }
 
   // ------------------------------------------------------------------ lista de jogos
-  // Há um "onde parou" deste jogo? Pergunta ao cartão só quando a seleção muda.
+  // Há um "onde parou" deste jogo, aqui ou na nuvem? Pergunta ao cartão só quando a seleção muda.
   bool tem_auto(const ItemJogo& j) {
+    if (nuvem_ && nuvem_->tem_na_nuvem("estados/" + j.sistema + "/" + j.nome + ".auto.state")) return true;
     if (j.caminho != auto_de_) {
       auto_de_ = j.caminho;
       auto_tem_ = existe(caminho_estado({cfg_.raiz, j.sistema, j.nome}, SlotAuto));
@@ -481,13 +504,7 @@ class App {
       const bool parou = tem_auto(jogos_[sel_]);
       if (teclas_.apertou(TA) || (parou && teclas_.apertou(TR))) {
         const bool continuar = !teclas_.apertou(TA);
-        std::string erro;
-        if (!abrir_jogo(jogos_[sel_].caminho, erro)) {
-          status_ = "Não abriu: " + erro;
-          RLOG("ERRO ao abrir %s: %s", jogos_[sel_].caminho.c_str(), erro.c_str());
-        } else if (continuar) {
-          carregar(SlotAuto);
-        }
+        pedir_jogo(jogos_[sel_], continuar);
         return;
       }
     }
@@ -496,6 +513,7 @@ class App {
     tela_.texto(24, 18, "RH-Emu", cor::Texto, 2);
     tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · " + consoles_jogaveis(), cor::Apagado);
     tela_.texto(LarguraTela - 24 - Tela::largura_texto(p_.modo()), 26, p_.modo(), cor::Apagado);
+    if (const auto [t, c] = nuvem_curta(); !t.empty()) tela_.texto(LarguraTela - 24 - Tela::largura_texto(t), 13, t, c);
     tela_.retangulo(24, 42, LarguraTela - 48, 1, cor::Painel);
     const int linhas = 22, y0 = 52;
     if (!n) {
@@ -753,8 +771,10 @@ class App {
     fechar_jogo();
     // O Pré-converter/Otimizar para e solta o cache antes do jogo abrir (o jogo usa o mesmo arquivo).
     if (fundo_) fundo_->pausar_para_jogo(true);
+    if (nuvem_) nuvem_->jogando(true);   // daqui até o jogo fechar, nada de internet
     const bool ok = abrir_jogo_(caminho, erro);
     if (!ok && fundo_) fundo_->pausar_para_jogo(false);
+    if (!ok && nuvem_) nuvem_->jogando(false);
     return ok;
   }
 
@@ -851,6 +871,10 @@ class App {
     RLOG("Jogo fechado depois de %ld quadros (%s s).", quadros_jogo_, num(agora_s() - t_inicio_jogo_, 1).c_str());
     nucleo_.reset();
     if (fundo_) fundo_->pausar_para_jogo(false);
+    if (nuvem_) {
+      nuvem_->jogando(false);
+      nuvem_->depois_de_fechar(local_);
+    }
     pausa_ = false;
     auto_de_.clear();
   }
@@ -1139,7 +1163,22 @@ class App {
   static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2"; }
   std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
 
+  void ajustes_gerais() {
+    aj_ = Ajustes();
+    std::string e;
+    if (!aj_.carregar(cfg_.raiz, "", "", e)) RLOG("Aviso: ajustes não lidos: %s", e.c_str());
+    aplicar_ajustes();
+  }
+  // Ajustes do app, não do jogo: valem sempre para todos.
+  void ajustar_geral(const char* chave, const std::string& valor) {
+    std::string erro;
+    if (!aj_.gravar(Ajustes::Geral, cfg_.raiz, "", "", chave, valor, erro)) RLOG("ERRO ao gravar o ajuste %s: %s", chave, erro.c_str());
+    RLOG("Ajuste %s = %s.", chave, valor.c_str());
+    aplicar_ajustes();
+  }
+
   void aplicar_ajustes() {
+    if (nuvem_) nuvem_->opcoes({true, ajuste("nuvem_estados", "0") == "1", ajuste("nuvem_ajustes", "1") == "1"});
     const std::string v = ajuste("velocidade", "1");
     const double f = v == "maximo" ? 0 : std::atof(v.c_str());
     vel_.definir(v == "maximo" ? 0 : f >= 1 && f <= 8 ? f : 1);
@@ -1179,10 +1218,7 @@ class App {
       saida_.parar();  // o som desce até zero em 10 ms: sem estalo
       gravar_save();
     } else {
-      aj_ = Ajustes();
-      std::string e;
-      if (!aj_.carregar(cfg_.raiz, "", "", e)) RLOG("Aviso: ajustes não lidos: %s", e.c_str());
-      aplicar_ajustes();
+      ajustes_gerais();
     }
     pausa_ = true;
     pagina_ = Pagina::Principal;
@@ -1217,6 +1253,7 @@ class App {
       itens_de_ajuste(v);
       for (auto& i : v)
         if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
+      v.push_back(item_nuvem());
       return v;
     }
     const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
@@ -1257,6 +1294,7 @@ class App {
     static const char* const nomes[] = {"Este jogo", "Este console", "Todos"};
     v.push_back({"Os ajustes valem para", nomes[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
+    v.push_back(item_nuvem());
     v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
     v.push_back({"Reiniciar o jogo", "", [this] {
                    nucleo_->reiniciar();
@@ -1289,6 +1327,183 @@ class App {
     return v;
   }
 
+  // ------------------------------------------------------------------ nuvem (S7, D-115)
+  void cuidar_nuvem() {
+    if (!nuvem_) return;
+    for (const auto& l : nuvem_->pegar_log()) RLOG("%s", l.c_str());
+  }
+  // O estado curto, no alto da lista ("" = a pessoa não usa a nuvem).
+  std::pair<std::string, uint32_t> nuvem_curta() const {
+    if (!nuvem_) return {};
+    const nuvem::Situacao s = nuvem_->situacao();
+    switch (s.fase) {
+      case nuvem::Fase::EmDia: return {s.na_fila ? "Nuvem: " + std::to_string(s.na_fila) + " para subir" : "Nuvem em dia", cor::Ok};
+      case nuvem::Fase::Trabalhando: return {"Nuvem: trabalhando", cor::Destaque};
+      case nuvem::Fase::SemInternet: return {"Nuvem: sem internet", cor::Aviso};
+      case nuvem::Fase::Conflito: return {"Nuvem: conflito", cor::Aviso};
+      case nuvem::Fase::Erro: return {"Nuvem: erro", cor::Erro};
+      default: return {};
+    }
+  }
+
+  // Abre o jogo; com a nuvem ligada, primeiro busca o que mudou nela.
+  void pedir_jogo(const ItemJogo& j, bool continuar) {
+    abrindo_ = {j, continuar, agora_s()};
+    if (nuvem_) {
+      const LocalJogo l{cfg_.raiz, j.sistema, j.nome};
+      nuvem_->antes_de_abrir(l);
+      if (nuvem_->abrir() != nuvem::Nuvem::Abrir::Nada) return;
+    }
+    abrir_pedido();
+  }
+  void abrir_pedido() {
+    const Abrindo a = *std::exchange(abrindo_, std::nullopt);
+    const std::string aviso = nuvem_ ? nuvem_->aviso_ao_abrir() : "";
+    std::string erro;
+    if (!abrir_jogo(a.jogo.caminho, erro)) {
+      status_ = "Não abriu: " + erro;
+      RLOG("ERRO ao abrir %s: %s", a.jogo.caminho.c_str(), erro.c_str());
+      return;
+    }
+    if (a.continuar) carregar(SlotAuto);
+    if (!aviso.empty()) avisar(aviso);
+  }
+  void quadro_abrindo() {
+    using Abrir = nuvem::Nuvem::Abrir;
+    const Abrir a = nuvem_->abrir();
+    if (a == Abrir::Pronto || a == Abrir::Nada) return abrir_pedido();
+    if (a == Abrir::Buscando && (teclas_.apertou(TB) || agora_s() - abrindo_->desde > 25)) {
+      nuvem_->desistir_de_abrir();
+      RLOG("Nuvem: jogando sem esperar.");
+      return abrir_pedido();
+    }
+    if (a == Abrir::Escolher) {
+      if (teclas_.apertou(TA)) return nuvem_->escolher(true);
+      if (teclas_.apertou(TX)) return nuvem_->escolher(false);
+      if (teclas_.apertou(TB)) {
+        nuvem_->desistir_de_abrir();
+        return abrir_pedido();
+      }
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 24, cortar(abrindo_->jogo.nome, 36), cor::Texto, 2);
+    int y = 64;
+    const auto linhas = [&](const std::string& t, uint32_t c) {
+      for (const auto& l : Tela::quebrar(t, 74)) tela_.texto(24, y, l, c), y += 12;
+      y += 6;
+    };
+    if (a == Abrir::Buscando) {
+      linhas("Buscando o save na nuvem...", cor::Texto);
+      tela_.texto(24, AlturaTela - 30, "B: jogar sem esperar (vale o save deste console)", cor::Destaque);
+    } else {
+      linhas("Este jogo mudou aqui e na nuvem desde a última vez. Qual dos dois vale?", cor::Aviso);
+      for (const auto& c : nuvem_->conflitos()) {
+        const auto kb = [](uint64_t b) { return std::to_string((b + 1023) / 1024) + " KB"; };
+        linhas((c.o_que == "save" ? "Save" : "Estado salvo") + std::string(":\n  neste console: ") + nuvem::quando(c.console) + ", " + kb(c.bytes_console) +
+                   "\n  na nuvem: " + nuvem::quando(c.nuvem) + ", " + kb(c.bytes_nuvem), cor::Texto);
+      }
+      linhas("O outro não se perde: fica guardado até a próxima troca, em Ajustes > Nuvem > Desfazer.", cor::Apagado);
+      tela_.texto(24, AlturaTela - 42, "A: o deste console     X: o da nuvem", cor::Destaque);
+      tela_.texto(24, AlturaTela - 28, "B: decidir depois (joga com o deste console e nada sobe)", cor::Apagado);
+    }
+    p_.apresentar(false, tela_, true);
+  }
+
+  // Ao sair: o que falta subir ganha até 20 s, e a pessoa pode ir embora antes. O que não subir fica para a próxima vez.
+  void esperar_nuvem() {
+    if (!nuvem_) return;
+    const double t0 = agora_s();
+    while (!nuvem_->parada() && agora_s() - t0 < 20 && p_.continuar()) {
+      teclas_.atualizar(p_.teclas());
+      if (teclas_.apertou(TB)) break;
+      tela_.limpar(cor::Fundo);
+      tela_.texto(24, 24, "RH-Emu", cor::Texto, 2);
+      tela_.texto(24, 64, "Subindo o save para a nuvem...", cor::Texto);
+      tela_.texto(24, 80, nuvem_->situacao().texto, cor::Apagado);
+      tela_.texto(24, AlturaTela - 30, "B: sair agora (sobe na próxima vez)", cor::Destaque);
+      p_.apresentar(false, tela_, true);
+    }
+    cuidar_nuvem();
+    nuvem_.reset();
+  }
+
+  ItemBarra item_nuvem() {
+    using nuvem::Fase;
+    if (!nuvem_) return {"Nuvem", "", {}, {}, "Este RH-Emu foi feito sem internet.", ""};
+    const nuvem::Situacao s = nuvem_->situacao();
+    ItemBarra i{"Nuvem", ">", [this] { pagina_ = Pagina::Nuvem; }, {}, "", s.texto};
+    if (s.fase == Fase::SemConfig) {
+      i.texto = "Nuvem desligada: falta configurar", i.valor = "";
+      i.acao = {};
+      i.ajuda = s.texto.find('(') != std::string::npos ? s.texto : "Falta o seu cliente do Google em switch/rhemu/nuvem.ini. O guia ensina a criar pelo celular.";
+    }
+    return i;
+  }
+
+  std::vector<ItemBarra> itens_nuvem() {
+    std::vector<ItemBarra> v;
+    const nuvem::Situacao s = nuvem_->situacao();
+    const std::string com_jogo = nucleo_ ? "Feche o jogo primeiro." : "";
+    if (!s.ligada()) {
+      v.push_back({"Entrar com o Google", "", [this] { entrando_ = true, pausa_ = false; nuvem_->entrar(); }, {}, com_jogo,
+                   "Mostra um QR para você confirmar no celular. O RH-Emu só vê os arquivos que ele mesmo criar no seu Drive."});
+      return v;
+    }
+    const LocalJogo l = nucleo_ ? local_ : jogos_.empty() ? LocalJogo{} : LocalJogo{cfg_.raiz, jogos_[sel_].sistema, jogos_[sel_].nome};
+    std::string sem_jogo = com_jogo.empty() && l.jogo.empty() ? "Escolha um jogo na lista." : com_jogo;
+    v.push_back({"Subir agora", l.jogo.empty() ? "" : cortar(l.jogo, 18), [this, l] { nuvem_->depois_de_fechar(l); }, {}, sem_jogo,
+                 "O save e os estados do jogo escolhido na lista. Ao fechar um jogo isso já acontece sozinho."});
+    if (sem_jogo.empty() && !nuvem_->pode_desfazer(l)) sem_jogo = "A nuvem não trocou nada neste jogo.";
+    v.push_back({"Desfazer a última troca", l.jogo.empty() ? "" : cortar(l.jogo, 9), [this, l] {
+                   std::string erro;
+                   bib_aviso_.clear();
+                   status_ = nuvem_->desfazer(l, erro) ? "" : "Não desfez: " + erro;
+                   auto_de_.clear();
+                 }, {}, sem_jogo, "Volta o save que estava aqui antes de a nuvem trocar. Desfazer de novo refaz."});
+    const auto sim_nao = [this](const char* nome, const char* chave, const char* padrao, const std::string& ajuda) {
+      const bool sim = ajuste(chave, padrao) == "1";
+      return ItemBarra{nome, sim ? "Sim" : "Não", {}, [this, chave, sim](int) { ajustar_geral(chave, sim ? "0" : "1"); }, "", ajuda};
+    };
+    v.push_back(sim_nao("Estados dos slots 1 a 4", "nuvem_estados", "0", "O \"continuar de onde parei\" sempre sobe. Estado maior que 8 MB não sobe."));
+    v.push_back(sim_nao("Ajustes na nuvem", "nuvem_ajustes", "1", "Filtro, velocidade e os outros. Se mudaram nos dois lugares, vale o deste console."));
+    v.push_back({"Desligar esta conta", "", [this] { nuvem_->sair_da_conta(); pagina_ = Pagina::Principal; }, {}, com_jogo,
+                 "Os saves continuam no console e no seu Drive."});
+    return v;
+  }
+
+  void quadro_entrada() {
+    const nuvem::Situacao s = nuvem_->situacao();
+    if (teclas_.apertou(TB) || s.ligada()) {
+      nuvem_->desistir_de_entrar();
+      entrando_ = false;
+      abrir_barra();
+      pagina_ = Pagina::Nuvem;
+      return;
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 18, "Entrar com o Google", cor::Texto, 2);
+    if (s.fase == nuvem::Fase::Entrando && !s.codigo.empty()) {
+      const int lado = desenhar_qr(tela_, 24, 52, s.url, 232), x = 24 + lado + 24;
+      int y = 58;
+      const auto linhas = [&](const std::string& t, uint32_t c) {
+        for (const auto& l : Tela::quebrar(t, static_cast<size_t>((LarguraTela - 16 - x) / 8))) tela_.texto(x, y, l, c), y += 12;
+        y += 8;
+      };
+      linhas("1. Aponte a câmera do celular para o QR, ou abra:", cor::Texto);
+      linhas(s.url, cor::Destaque);
+      linhas("2. Digite este código:", cor::Texto);
+      tela_.texto(x, y, s.codigo, 0xFFFFFFFF, Tela::largura_texto(s.codigo, 3) + x + 16 <= static_cast<int>(LarguraTela) ? 3 : 2);
+      y += 36;
+      linhas("3. Escolha a sua conta e toque em permitir.", cor::Texto);
+      linhas("Se aparecer \"O Google não verificou este app\", é o seu próprio cliente: toque em Avançado e continue.", cor::Apagado);
+    } else {
+      int y = 60;
+      for (const auto& l : Tela::quebrar(s.texto, 74)) tela_.texto(24, y, l, s.fase == nuvem::Fase::Entrando ? cor::Texto : cor::Aviso), y += 12;
+    }
+    tela_.texto(24, AlturaTela - 22, "B: voltar", cor::Apagado);
+    p_.apresentar(false, tela_, true);
+  }
+
   void quadro_barra() {
     if (nucleo_) saida_.silencio();
     const bool as_duas = teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos));
@@ -1309,6 +1524,7 @@ class App {
   void montar_pagina() {
     switch (pagina_) {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
+      case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), nuvem_->situacao().texto); break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
   }

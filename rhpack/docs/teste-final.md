@@ -260,6 +260,57 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
 | **PlayStation 2 (novo na v0.2)** | | médio ____ · 1% pior ____ | travadas ____ · falhas de som ____ |
 | PSP | | | |
 
+## 7v3. Novidades do RH-Emu na v0.3
+
+O que conferir está em `rhemu/docs/teste-final.md`, partes **"S7 parte 1"** (barra lateral, velocidade, vídeo, FSR, voltar no
+tempo, pré-converter) e **"S7 parte 2"** (Google Drive e RetroAchievements).
+
+### Criar o seu cliente do Google (uma vez só, pelo navegador do celular)
+
+O RH-Emu guarda os saves no **seu** Google Drive. Para isso o Google pede um "cliente", que só o dono da conta pode criar. É
+de graça e não pede cartão. O app só enxerga os arquivos que ele mesmo criar no Drive.
+
+Antes de começar: no navegador do celular, abra o menu dele e marque **Versão para computador** (as telas do Google Cloud
+ficam apertadas sem isso). Os nomes abaixo estão em português, com o inglês entre parênteses, porque o Google às vezes mostra
+uma parte em inglês. Os marcados com ¹ não puderam ser conferidos em português; se o seu estiver diferente, vale o do mesmo lugar.
+
+1. **Projeto.** Abra `console.cloud.google.com` e entre com a sua conta. Aceite os termos, se pedir. Abra
+   `console.cloud.google.com/projectcreate`. Em **Nome do projeto** (Project name) escreva `RH-Emu` e toque em **Criar**
+   (Create). Espere o aviso e confira se o nome `RH-Emu` aparece no alto da tela; se não, toque no nome que está lá e escolha ele.
+2. **Ligar o Drive.** Abra `console.cloud.google.com/apis/library/drive.googleapis.com`. A tela é a da **Google Drive API**.
+   Toque em **Ativar**¹ (Enable).
+3. **Apresentar o app.** Abra `console.cloud.google.com/auth/overview` (é a **Google Auth Platform**). Toque em
+   **Vamos começar**¹ (Get started) e preencha:
+   - **Informações do app**¹ (App information): **Nome do app** (App name) `RH-Emu`; **E-mail para suporte do usuário** (User
+     support email): o seu. **Próxima** (Next).
+   - **Público-alvo** (Audience): **Externo** (External). **Próxima**.
+   - **Informações de contato**¹ (Contact information): o seu e-mail. **Próxima**.
+   - Marque que concorda com a política, toque em **Continuar** (Continue) e em **Criar** (Create).
+4. **Publicar.** No menu da Google Auth Platform toque em **Público-alvo** (Audience). Em **Status da publicação**¹ (Publishing
+   status) toque em **Publicar aplicativo**¹ (Publish app) e confirme. O status passa de **Testando**¹ (Testing) para **Em
+   produção**¹ (In production). **Não pule este passo:** em teste, o Google desliga o login a cada 7 dias. Não envie o app para
+   verificação: não precisa, porque só você vai usar.
+5. **Criar o cliente.** No menu, toque em **Clientes** (Clients) e em **Criar cliente** (Create client). Em **Tipo de aplicativo**
+   (Application type) escolha **TVs e dispositivos de entrada limitada** (TVs and Limited Input devices); com outro tipo o login não
+   funciona. Em **Nome** escreva `RH-Emu` e toque em **Criar**.
+6. **Copiar os dois textos, na hora.** A janela mostra o **ID do cliente** (Client ID), que termina em
+   `.apps.googleusercontent.com`, e a **Chave secreta do cliente**¹ (Client secret). **A chave aparece uma vez só.** Copie os dois
+   para uma nota do celular. Se a janela fechar antes, abra o cliente na lista e crie outra chave (Add secret).
+7. **Colar no microSD.** O arquivo é `switch/rhemu/nuvem.ini`; o RH-Emu cria um vazio na primeira vez que abre. Pelo navegador do
+   celular, com o **RH Transfer** aberto no console, mande um `nuvem.ini` com estas duas linhas para a pasta `switch/rhemu`:
+
+   ```
+   identificador=COLE AQUI O ID DO CLIENTE
+   segredo=COLE AQUI A CHAVE SECRETA
+   ```
+
+   Também serve colar no arquivo o texto inteiro do `.json` que o Google oferece para baixar.
+8. **Entrar.** No RH-Emu, na lista de jogos: **−** → **Nuvem** → **Entrar com o Google**. Aponte o celular para o QR, digite o
+   código e permita. Se aparecer que o Google não verificou o app, é o seu próprio: toque em **Avançado** e continue.
+
+O `nuvem.ini` é só seu: não mande para ninguém nem para o repositório. O login fica em `switch/rhemu/nuvem/conta.txt`, sem a sua
+senha; para desligar, **Nuvem** → **Desligar esta conta**.
+
 ## 8. GeForce NOW, Xbox Cloud Gaming e Moonlight (detalhes em `testes.md`, parte 14)
 
 Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo Álbum.

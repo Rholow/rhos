@@ -261,9 +261,41 @@ class PlataformaSwitch final : public Plataforma {
     return e;
   }
   std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return sysclk.pedir(mhz); }
+  // S7: a rede do sistema abre uma vez só, quando a nuvem ou as conquistas pedem.
+  std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
+    if (!rede_ok_) {
+      const Result rc = socketInitializeDefault();
+      rede_ok_ = R_SUCCEEDED(rc) || rc == MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
+      rede_nossa_ = R_SUCCEEDED(rc);
+      if (!rede_ok_) RLOG("Aviso: a rede do sistema não abriu (0x%x)", rc);
+    }
+    return rede_ok_ ? rede::criar_http(agente) : nullptr;
+  }
+  void fechar_rede() { if (rede_nossa_) socketExit(); }
+  std::string sistema() override {
+    const u32 v = hosversionGet();
+    char b[48];
+    std::snprintf(b, sizeof b, "Nintendo Switch %u.%u.%u", HOSVER_MAJOR(v), HOSVER_MINOR(v), HOSVER_MICRO(v));
+    return b;
+  }
+  bool teclado(const std::string& titulo, bool senha, std::string& texto) override {
+    SwkbdConfig k;
+    if (R_FAILED(swkbdCreate(&k, 0))) return false;
+    if (senha) swkbdConfigMakePresetPassword(&k);
+    else swkbdConfigMakePresetDefault(&k);
+    swkbdConfigSetHeaderText(&k, titulo.c_str());
+    if (!texto.empty()) swkbdConfigSetInitialText(&k, texto.c_str());
+    char b[256] = {};
+    const bool ok = R_SUCCEEDED(swkbdShow(&k, b, sizeof b));
+    swkbdClose(&k);
+    if (ok) texto = b;
+    std::memset(b, 0, sizeof b);
+    return ok;
+  }
 
  private:
   static constexpr int kQuadrosDeProva = 30;
+  bool rede_ok_ = false, rede_nossa_ = false;
   std::string prova_;
   int quadros_ = 0;
   void provado() { quadros_ = kQuadrosDeProva, std::remove(prova_.c_str()); }
@@ -338,6 +370,7 @@ int main(int argc, char** argv) {
   p.fechar_video();
   if (p.psm_ok) psmExit();
   registro().fechar();
+  p.fechar_rede();
   if (nxlink) socketExit();
   return rc;
 }

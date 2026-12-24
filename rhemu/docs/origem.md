@@ -93,6 +93,9 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | VDP do Mega Drive, VDP do SMS/GG e SN76489 | `src/core/sega/vdp_md.*`, `vdp_ms.*`, `psg.hpp` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98` (ver `third_party/ares/ORIGEM.md`) | **ISC** | por eventos, sem as threads do ares |
 | YM2612 e YM2413 | `third_party/ymfm/` (sem mudanças) | GitHub `aaronsgiles/ymfm`, commit `7c14828549bcfc0fde5347aa32518eb25386d68b` (ver `ORIGEM.md` ali) | **BSD-3-Clause** | |
 | FSR 1 (EASU e RCAS) | `third_party/fsr/` (sem mudanças) | GitHub `GPUOpen-Effects/FidelityFX-FSR` (página da AMD), commit `a21ffb8f6c13233ba336352bdff293894c706575` (ver `ORIGEM.md` ali) | **MIT** | filtro de tela opcional (D-113) |
+| Código QR do login | `third_party/qrcodegen/` (sem mudanças) | GitHub `nayuki/QR-Code-generator` (página do autor), commit `9a217d443937f60cc56c1458c39a211d7f2d3af5` (ver `ORIGEM.md` ali) | **MIT** | D-115 |
+| Internet do app no Switch | libcurl e zlib do devkitPro (portlibs; não estão no repositório) | pacotes oficiais do devkitPro, feitos do `curl/curl` | **curl** (tipo MIT) e **zlib** | TLS do próprio console |
+| Nuvem (login e Drive), JSON e MD5 | `src/nuvem/`, `src/rede/` | Novos, pela documentação do Google | do dono | D-115 |
 | Vídeo do app (deko3d) e filtros nítido, suave e de menu | `src/switch/video_deko.cpp`, `src/video/` | Novos | do dono | D-112 |
 | Testes do MD: 7 exemplos do SGDK | baixados (fora do git) | GitHub `Stephane-D/SGDK`, commit `d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb` | **MIT** | só teste; os exemplos com arte do Sonic ficaram de fora |
 | Teste do SMS: SMS Test Suite v0.36 | baixado (fora do git) | GitHub `sverx/SMSTestSuite` | sem arquivo de licença; distribuído para teste, nunca redistribuído aqui | só teste |
