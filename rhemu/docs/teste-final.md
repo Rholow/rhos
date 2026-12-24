@@ -583,8 +583,9 @@ conversaram com servidores de mentira. Uns 20 minutos.
 - [ ] O FPS com as conquistas ligadas é o mesmo de antes (anote um de PlayStation).
 - [ ] `log.txt` **não** tem a sua senha nem os textos de `nuvem.ini`, `nuvem/conta.txt` e `conquistas/conta.txt`. **Não mande esses
       três arquivos para ninguém.**
-- **Não é defeito nesta versão:** sem as figuras das conquistas, sem placares, e uma conquista ganha sem internet se perde se o
-  RH-Emu for fechado antes de a internet voltar.
+- **Não é defeito nesta versão:** sem as figuras das conquistas e sem placares.
+- Conquistas ganhas **sem internet** (guardadas no microSD): o roteiro está em `rhpack/docs/teste-final.md`, parte 7v3,
+  "Conquistas sem internet (Prompt 5B)".
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 

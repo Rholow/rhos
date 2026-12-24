@@ -350,3 +350,9 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   - **Nintendo 64: feito** (D-123, D-124). **Nintendo DS: feito** (D-125 a D-128). **Dreamcast: feito** (D-129 a D-132).
   - **Saturn: feito** (D-133 a D-138). O 3DS continua "(em breve)", para a v0.4.
   - **Próximo passo: Prompt 6 da v0.3**, que junta tudo e publica.
+- **24/12/2026** — **Prompt 5B da v0.3: conquistas sem internet guardadas no microSD** (em paralelo ao Prompt 5), D-170 a D-174:
+  estudo do rcheevos e do RAWeb (o site aceita o desbloqueio atrasado com `o`, até 14 dias); fila `conquistas/fila.json` gravada na
+  hora do desbloqueio, envio em ordem quando a internet volta, troca de conta, "Enviar ao site: Não", jogar sem internet pelo cartão,
+  "Enviar agora" e os avisos no app. Testes `conquistas`, `app-conquistas` e `app-nuvem` com o site de mentira.
+  - **Próximo passo:** nada do Prompt 5B; o Prompt 6 põe no Relatório do RH Launcher a quantidade da fila (`pack/rhpack-entrada.md`,
+    item 6) e o console confere em `rhpack/docs/teste-final.md`, 7v3, "Conquistas sem internet (Prompt 5B)".
