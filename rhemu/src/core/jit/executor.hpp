@@ -15,6 +15,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -214,6 +215,17 @@ public:
         pedir_parada();
     }
 
+    // O mesmo, gravando também a memória: para o que um registrador do console escreve no meio da fatia (DMA na hora, BIOS
+    // livre). O modo de comparação desfaz e refaz essas escritas junto com o acesso que as causou.
+    void escrever_fora(uint8_t* base, uint32_t off, const void* d, uint32_t n) {
+        if (gravando_) {
+            const auto* x = static_cast<const uint8_t*>(d);
+            externas_.push_back({registro_.size(), base + off, {base + off, base + off + n}, {x, x + n}});
+        }
+        std::memcpy(base + off, d, n);
+        escrita_externa(base, off);
+    }
+
     // S5: dois processadores na mesma memória (os SH-2 do Saturn), cada um com o seu executor e o seu mapa. A escrita de
     // um numa página com código do outro vai pelo caminho lento e derruba os blocos do outro.
     void juntar(Executor& outro);
@@ -274,6 +286,8 @@ private:
         uint8_t* lida = nullptr;
         uint8_t antes[4] = {}, depois[4] = {};
     };
+    struct Externa { size_t acesso; uint8_t* onde; std::vector<uint8_t> antes, depois; };   // escrever_fora() numa fatia comparada
+    std::vector<Externa> externas_;
     void anotar_lida(uint8_t* p, const uint8_t* antes) {
         if (!p) return;
         Acesso& a = registro_.back();

@@ -1,0 +1,31 @@
+#version 450
+// RH-Emu — o PowerVR2 do Dreamcast na placa de vídeo (D-130): cada grupo é um quadradinho de 8 × 8 pontos. A conta é a de
+// pvr_conta.inc, a mesma do processador; ela entra no lugar da marca lá embaixo na hora de compilar (antes, no build).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, binding = 0) writeonly buffer Sai { int saida[]; };
+layout(std430, binding = 1) readonly buffer Quadro { int qua[]; };
+layout(std430, binding = 2) readonly buffer Itens { int item[]; };
+layout(std430, binding = 3) readonly buffer Triangulos { int tri[]; };
+layout(std430, binding = 4) readonly buffer Vertices { int ver[]; };
+layout(std430, binding = 5) readonly buffer Poligonos { int pol[]; };
+layout(std430, binding = 6) readonly buffer Tabelas { int tab[]; };
+layout(std430, binding = 7) readonly buffer Memoria { uint vram[]; };
+
+#define CONST_INT const int
+#define SAI(t) out t
+#define Q(k) qua[k]
+#define I(k) item[k]
+#define T(k) tri[k]
+#define V(k) ver[k]
+#define P(k) pol[k]
+#define X(k) tab[k]
+#define TEX32(k) vram[k]
+uint mul_alto(uint a, uint b) { uint h, l; umulExtended(a, b, h, l); return h; }
+int mul_alto_s(int a, int b) { int h, l; imulExtended(a, b, h, l); return h; }
+//@CONTA
+void main() {
+    int colunas = (qua[Q_LARG] + 7) >> 3, g = int(gl_WorkGroupID.x);
+    int linha = int((float(g) + 0.5) / float(colunas));   // a divisão inteira do UAM não é exata
+    int x = (g - linha * colunas) * 8 + int(gl_LocalInvocationID.x), y = linha * 8 + int(gl_LocalInvocationID.y);
+    if (x < qua[Q_LARG] && y < qua[Q_ALT]) saida[y * qua[Q_LARG] + x] = ponto_pvr(x, y);
+}

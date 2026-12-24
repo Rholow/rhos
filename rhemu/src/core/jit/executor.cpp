@@ -836,6 +836,7 @@ void Executor::rodar_comparando(uint32_t ate) {
     if (ctx_.extra) extra_antes.assign(ctx_.extra, ctx_.extra + ctx_.extra_bytes);
     registro_.clear();
     mudancas_.clear();
+    externas_.clear();
     gravando_ = true;
     ctx_.esc_pag = esc_nula_.data();
     rodar_normal(ate);
@@ -849,7 +850,9 @@ void Executor::rodar_comparando(uint32_t ate) {
     }
 
     // Desfaz as escritas na RAM: o interpretador refaz a fatia a partir do mesmo estado.
+    auto fora = externas_.rbegin();
     for (auto it = registro_.rbegin(); it != registro_.rend(); ++it) {
+        for (const size_t k = (size_t)(registro_.rend() - it) - 1; fora != externas_.rend() && fora->acesso >= k; ++fora) std::memcpy(fora->onde, fora->antes.data(), fora->antes.size());
         if (it->escrita && it->ram) *it->ram = it->antigo;
         if (it->lida) std::memcpy(it->lida, it->antes, 4);
     }
@@ -904,8 +907,14 @@ void Executor::rodar_comparando(uint32_t ate) {
             for (; aplicadas_ < ate && aplicadas_ < e_.mudancas_.size(); aplicadas_++)
                 vista_[e_.mudancas_[aplicadas_].pagina] = e_.mudancas_[aplicadas_].novo;
         }
+        void externas() {   // o que o acesso que acabou de passar gravou na memória por fora
+            for (; feitas_ < e_.externas_.size() && e_.externas_[feitas_].acesso < idx; feitas_++) {
+                const Externa& x = e_.externas_[feitas_];
+                std::memcpy(x.onde, x.depois.data(), x.depois.size());
+            }
+        }
         std::unordered_map<uint32_t, uint8_t*> vista_;
-        size_t aplicadas_ = 0;
+        size_t aplicadas_ = 0, feitas_ = 0;
         uint32_t chip_larg(bool escrita, uint32_t end, uint32_t v, uint32_t larg) {
             if (!motivo_.empty()) return 0;
             char t[200];
@@ -924,6 +933,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return 0;
             }
             idx++;
+            if (feitas_ < e_.externas_.size()) externas();
             if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;
             if (a.foto >= 0) avancar((size_t)a.foto);
@@ -947,6 +957,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return 0xFF;
             }
             idx++;
+            if (feitas_ < e_.externas_.size()) externas();
             r_.ciclos += a.ciclos_extra;
             if (a.foto >= 0) avancar((size_t)a.foto);
             return a.valor;
@@ -967,6 +978,7 @@ void Executor::rodar_comparando(uint32_t ate) {
                 return;
             }
             idx++;
+            if (feitas_ < e_.externas_.size()) externas();
             if (a.ram) *a.ram = (uint8_t)v;
             if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;

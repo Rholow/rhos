@@ -1,0 +1,1483 @@
+// RH-Emu — núcleo do Dreamcast (Prompt 5, D-129 a D-132): o SH-4 e o ARM7 do som pelo tradutor, na mesma máquina. Os
+// registradores seguem o MAME (sega/powervr2.cpp, sound/aica.cpp, sega/gdrom.cpp e sega/maple-dc.cpp, BSD-3) e a documentação
+// pública; o vídeo, a BIOS e o disco são nossos (src/core/dc).
+//
+// O tempo é contado em ciclos do SH-4 (200 MHz). O SH-4 anda até o próximo evento, no máximo uma amostra de som por vez; o
+// ARM7 anda no fim de cada amostra. DMA e interrupções acontecem entre fatias. O jogo começa direto do disco, sem o menu.
+//
+// BIOS: sempre a nossa (dc/bios). Do dono, em bios/, só entram a fonte de dc_boot.bin e os ajustes de dc_flash.bin.
+// Opções (além das de cpu_traduzida.hpp): bios = auto | livre; cabo = auto | vga | tv; video3d = auto | placa | processador;
+// idioma = 0 a 5; regiao = auto | j | u | e; serial = 1 (guarda o que o programa escreve na porta serial; testes).
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <ctime>
+#include <map>
+
+#include "arm/interpretador.hpp"
+#include "arm/tradutor.hpp"
+#include "cpu_traduzida.hpp"
+#include "dc/aica.hpp"
+#include "dc/bios_livre.hpp"
+#include "dc/disco.hpp"
+#include "dc/maple.hpp"
+#include "dc/pvr.hpp"
+#include "rhemu/util.hpp"
+#include "sh/interpretador.hpp"
+#include "sh/tradutor.hpp"
+
+namespace rhemu {
+
+namespace {
+using namespace dc;
+
+constexpr uint64_t kNunca = ~0ull, kHz = 200'000'000;
+constexpr uint32_t kRam = 0x1000000, kSomRam = Aica::kRam, kPorta = 0x005F0000;
+constexpr uint32_t kSetor = 40000;          // ciclos por setor lido: uns 5 vezes o leitor do console
+constexpr uint32_t kArmPorAmostra = 160;    // a memória do som deixa o ARM7 perto de 7 milhões de ciclos por segundo
+
+// SB_ISTNRM
+enum Irq : uint32_t {
+    IrqVideo = 1, IrqIsp = 2, IrqTsp = 4, IrqVIn = 8, IrqVOut = 0x10, IrqH = 0x20, IrqYuv = 0x40, IrqPvr = 0x800, IrqMaple = 0x1000, IrqMapleV = 0x2000,
+    IrqGd = 0x4000, IrqAica = 0x8000, IrqCh2 = 0x80000, IrqSort = 0x100000,
+};
+constexpr uint32_t kFimLista[5] = {0x80, 0x100, 0x200, 0x400, 0x200000};
+
+class NucleoDc final : public NucleoTraduzido {
+public:
+    explicit NucleoDc(std::string pasta_bios) : pasta_bios_(std::move(pasta_bios)) {
+        jit::Mapa& m = sh_.mapa;
+        m.preparar(32, 12);
+        m.chip = this;
+        m.chip_ler = [](void* p, uint32_t e) -> uint32_t { return static_cast<NucleoDc*>(p)->ler(e, 8); };
+        m.chip_esc = [](void* p, uint32_t e, uint32_t v) { static_cast<NucleoDc*>(p)->esc(e, v & 0xFF, 8); };
+        m.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { return static_cast<NucleoDc*>(p)->ler(e, l); };
+        m.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { static_cast<NucleoDc*>(p)->esc(e, v, l); };
+        ram_.resize(kRam), som_ram_.resize(kSomRam), rom_.resize(0x200000), flash_.resize(0x20000);
+        reg_.resize(0x2000 / 4);
+        // A RAM aparece em P0, P1, P2 e P3, quatro vezes em cada; a VRAM se lê direto e se grava pelo chip.
+        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u, 0xC0000000u}) {
+            for (uint32_t k = 0; k < 4; k++) m.ligar(s + 0x0C000000 + k * kRam, kRam, ram_.data(), true, true);
+            for (uint32_t k : {0x04000000u, 0x04800000u, 0x06000000u, 0x06800000u}) m.ligar(s + k, kVram, vram_.m.data(), true, false);
+            m.ligar(s, 0x200000, rom_.data(), true, false);
+        }
+        // O PC leva os modos da FPU nos bits 30 e 28: o código aparece em todos eles.
+        m.codigo.assign(m.ler.size(), nullptr);
+        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u}) for (uint32_t modo = 0; modo < 4; modo++) {
+            const uint32_t b = s | (modo & 1) << 28 | (modo >> 1) << 30;
+            for (uint32_t k = 0; k < 4 * kRam; k += 4096) m.codigo[(b + 0x0C000000 + k) >> 12] = ram_.data() + (k & (kRam - 1));
+            for (uint32_t k = 0; k < 0x200000; k += 4096) m.codigo[(b + k) >> 12] = rom_.data() + k;
+        }
+        jit::Mapa& a = arm_.mapa;
+        a.preparar(24, 12);
+        a.bits_pc = 32;
+        a.chip = this;
+        a.chip_ler = [](void* p, uint32_t e) -> uint32_t { return static_cast<NucleoDc*>(p)->arm_ler(e) >> (e & 3) * 8 & 0xFF; };
+        a.chip_esc = [](void* p, uint32_t e, uint32_t v) { static_cast<NucleoDc*>(p)->arm_esc(e, (v & 0xFF) * 0x01010101u, 0xFFu << (e & 3) * 8); };
+        a.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { const uint32_t v = static_cast<NucleoDc*>(p)->arm_ler(e); return l == 32 ? v : v >> (e & 2) * 8 & 0xFFFF; };
+        a.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { static_cast<NucleoDc*>(p)->arm_esc(e, l == 32 ? v : v << (e & 2) * 8, l == 32 ? ~0u : 0xFFFFu << (e & 2) * 8); };
+        for (uint32_t k = 0; k < 0x800000; k += kSomRam) a.ligar(k, kSomRam, som_ram_.data(), true, true);
+        ref7_.mapa = &a;
+        aica_.ligar(som_ram_.data());
+        ganchos_.dono = this;
+        ganchos_.trapa = [](void* p, uint32_t cod) { auto& n = *static_cast<NucleoDc*>(p); n.m_.tra = cod << 2, n.m_.expevt = 0x160; };
+        ganchos_.mudou_sr = [](void* p) { auto& n = *static_cast<NucleoDc*>(p); if (n.tem_irq()) n.parar(); };
+        ganchos_.dormiu = [](void* p) { static_cast<NucleoDc*>(p)->sh_.exec->sair(); };
+        ganchos_.parada = [](void* p, uint32_t i, uint32_t pc) { auto& n = *static_cast<NucleoDc*>(p); 
+            if (n.erro_.empty()) n.erro_ = "instrução " + hexa(i) + " em " + hexa(pc); };
+    }
+    ~NucleoDc() override { descarregar_jogo(); }
+
+    InfoNucleo info() const override { return {"dc", "RH-Emu v0.3 (SH-4 e ARM7 traduzidos, PowerVR2 e BIOS próprios, AICA do MAME)", "gdi|cue|chd|iso"}; }
+
+    bool carregar_jogo(const std::string& caminho, std::string& erro) override {
+        std::vector<uint8_t> ini, prog;
+        Disco d;
+        const bool elf = caminho.size() > 4 && caminho.compare(caminho.size() - 4, 4, ".elf") == 0;
+        std::string pasta;
+        if (elf) {   // programa livre solto (testes)
+            if (!ler_arquivo(caminho, prog, erro)) return false;
+            if (prog.size() < 64 || std::memcmp(prog.data(), "\177ELF", 4)) return erro = "o arquivo .elf não é um programa", false;
+            pasta = jit::pasta_do_jogo("dc", "", prog.data(), prog.size());
+        } else {
+            if (!d.abrir(caminho, erro)) return false;
+            ini.resize(16 * 2048);
+            for (uint32_t k = 0; k < 16; k++) if (!d.dados(d.base() + k, &ini[k * 2048])) return erro = "o disco não abriu (setor " + std::to_string(k) + ")", false;
+            if (std::memcmp(ini.data(), "SEGA SEGAKATANA ", 16)) return erro = "o disco não parece um jogo de Dreamcast", false;
+            std::string nome(reinterpret_cast<const char*>(&ini[0x60]), 16);
+            while (!nome.empty() && (nome.back() == ' ' || !nome.back())) nome.pop_back();
+            if (!d.arquivo(nome, prog)) return erro = "o disco não tem o programa " + nome, false;
+            if (nome == "0WINCEOS.BIN") prog.erase(prog.begin(), prog.begin() + (std::ptrdiff_t)std::min<size_t>(2048, prog.size()));
+            if (prog.empty() || prog.size() > kRam - 0x10000) return erro = "o programa do disco não cabe na memória", false;
+            pasta = jit::pasta_do_jogo("dc", "", ini.data(), 0x100);
+        }
+        descarregar_jogo();
+        serial_.clear();
+        disco_ = std::move(d), ini_ = std::move(ini), prog_ = std::move(prog), elf_ = elf;
+        if (!elf_ && disco_.gd() == false) desembaralhar(prog_);
+        escolher_regiao();
+        abrir_bios();
+        sh_.abrir_cache(op_, pasta, trad4_), arm_.abrir_cache(op_, pasta, trad7_);
+        if (!maple_.formatada()) maple_.formatar();
+        if (!op_.so_mapa) placa_nova();
+        aberto_ = true;
+        ligar_console();
+        configurar();
+        sh_.exec->precarregar(), arm_.exec->precarregar();
+        return true;
+    }
+    void descarregar_jogo() override {
+        if (des_ && desenhando_) des_->pronto(), desenhando_ = false;
+        sh_.fechar(), arm_.fechar();
+        maple_.vmu.assign(Maple::kVmu, 0);
+        aberto_ = false;
+    }
+
+    InfoAV av() const override {
+        InfoAV a;
+        a.fps = fps();
+        a.taxa_audio = 44100;
+        a.largura = 640, a.altura = 480, a.largura_max = 1024, a.altura_max = 1024;
+        a.proporcao = 4.0f / 3;
+        return a;
+    }
+
+    // Os botões do controle nos mesmos lugares. Os gatilhos são ZL e ZR (ou L e R, que valem o fim do curso).
+    void definir_entrada(const Entrada& en) override {
+        for (int p = 0; p < Maple::kPortas; p++) {
+            const EntradaJogador& j = en.jogador[p];
+            const uint32_t b = sem_opostas(j.botoes);
+            const auto t = [&](Botao x) { return b >> x & 1u; };
+            Maple::Controle& c = maple_.c[p];
+            c.botoes = (uint16_t)~(t(BotaoA) << 1 | t(BotaoB) << 2 | t(BotaoStart) << 3 | t(BotaoCima) << 4 | t(BotaoBaixo) << 5 | t(BotaoEsquerda) << 6 | t(BotaoDireita) << 7 | t(BotaoX) << 9 | t(BotaoY) << 10);
+            c.lt = t(BotaoL) || t(BotaoL2) ? 255 : 0, c.rt = t(BotaoR) || t(BotaoR2) ? 255 : 0;
+            const auto e = [](int16_t v) { return (uint8_t)std::clamp((v + 32768) >> 8, 0, 255); };
+            c.x = e(j.analogico[0][0]), c.y = e(j.analogico[0][1]);
+        }
+    }
+
+    void rodar_quadro(Saida& sd) override {
+        if (!aberto_) return;
+        {
+            Medidor::Trecho t(medidor_, parte_cpu_);
+            m_.quadro_pronto = 0;
+            while (!m_.quadro_pronto && !parou()) fatia();
+        }
+        mostrar(sd);
+        entregar_som(sd);
+    }
+
+    void reiniciar() override {
+        if (!aberto_) return;
+        largar_desenho();
+        ligar_console();
+        sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
+    }
+
+    bool salvar_estado(std::vector<uint8_t>& d) override {
+        if (!aberto_) return false;
+        largar_desenho();
+        d.clear();
+        const uint32_t cab[4] = {0x4344'4852, 1, sizeof m_, (uint32_t)sizeof aica_.e};
+        por(d, cab, sizeof cab);
+        for (CpuTraduzida* c : {&sh_, &arm_}) por(d, c->ctx.regs, 4 * jit::kRegsEstado), por(d, &c->ctx.pc, 4), por(d, &c->ctx.ciclos, 4);
+        por(d, &m_, sizeof m_), por(d, &aica_.e, sizeof aica_.e), por(d, &maple_.e, sizeof maple_.e), por(d, maple_.vmu.data(), Maple::kVmu);
+        for (const std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) por(d, v->data(), v->size());
+        por(d, reg_.data(), reg_.size() * 4);
+        const uint32_t n = (uint32_t)listas_.size();
+        por(d, &n, 4);
+        for (const ListaTa& l : listas_) {
+            const uint32_t t[3] = {l.base, (uint32_t)l.d.size(), (uint32_t)l.passadas.size()};
+            por(d, t, sizeof t), por(d, l.d.data(), l.d.size() * 4), por(d, l.passadas.data(), l.passadas.size() * 4);
+        }
+        return true;
+    }
+    bool carregar_estado(std::span<const uint8_t> d) override {
+        if (!aberto_) return false;
+        const uint8_t *p = d.data(), *f = p + d.size();
+        const auto tira = [&](void* q, size_t n) { if ((size_t)(f - p) < n) return false; if (n) std::memcpy(q, p, n); p += n; return true; };
+        uint32_t cab[4];
+        if (!tira(cab, sizeof cab) || cab[0] != 0x4344'4852 || cab[1] != 1 || cab[2] != sizeof m_ || cab[3] != sizeof aica_.e) return false;
+        const size_t fixo = 2 * (4 * jit::kRegsEstado + 8) + sizeof m_ + sizeof aica_.e + sizeof maple_.e + Maple::kVmu + ram_.size() + som_ram_.size() + vram_.m.size() + flash_.size() + reg_.size() * 4 + 4;
+        if ((size_t)(f - p) < fixo) return false;
+        // As listas primeiro: se algo não bater, nada muda.
+        const uint8_t* ini = p;
+        p += fixo - 4;
+        uint32_t n = 0;
+        std::vector<ListaTa> ls;
+        if (!tira(&n, 4) || n > kMaxListas) return false;
+        for (uint32_t k = 0; k < n; k++) {
+            uint32_t t[3];
+            if (!tira(t, sizeof t) || t[1] > (size_t)(f - p) / 4 || t[2] > 64) return false;
+            ListaTa l;
+            l.base = t[0], l.d.resize(t[1]), l.passadas.resize(t[2]);
+            if (!tira(l.d.data(), (size_t)t[1] * 4) || !tira(l.passadas.data(), (size_t)t[2] * 4)) return false;
+            for (uint32_t x : l.passadas) if (x > t[1]) return false;
+            ls.push_back(std::move(l));
+        }
+        largar_desenho();
+        p = ini;
+        listas_ = std::move(ls);
+        for (CpuTraduzida* c : {&sh_, &arm_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
+        sh_.ctx.fp_modo = sh::modo_fp(sh_.ctx.regs[sh::FPSCR]);
+        tira(&m_, sizeof m_), tira(&aica_.e, sizeof aica_.e), tira(&maple_.e, sizeof maple_.e), tira(maple_.vmu.data(), Maple::kVmu);
+        for (std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) tira(v->data(), v->size());
+        tira(reg_.data(), reg_.size() * 4);
+        aica_.refazer(), vram_.sujar_tudo();
+        som_.clear();
+        sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
+        return true;
+    }
+
+    std::vector<TrechoMemoria> memoria_conquistas() override { return aberto_ ? std::vector<TrechoMemoria>{{0, kRam, ram_.data()}} : std::vector<TrechoMemoria>{}; }
+    std::span<uint8_t> memoria_save() override { return aberto_ ? std::span<uint8_t>(maple_.vmu) : std::span<uint8_t>(); }
+
+    void definir_opcao(const std::string& k, const std::string& v) override {
+        bool refazer = false;
+        if (op_.definir(k, v, refazer)) {
+            if (refazer && aberto_) configurar();
+        } else if (k == "bios") opcao_bios_ = v;
+        else if (k == "cabo") cabo_ = v;
+        else if (k == "regiao") opcao_regiao_ = v;
+        else if (k == "serial") guardar_serial_ = v == "1";
+        else if (k == "idioma") idioma_ = (uint32_t)std::strtoul(v.c_str(), nullptr, 10) % 6;
+        else if (k == "video3d") {
+            const bool q = v != "processador";
+            if (q != quer_placa_) { quer_placa_ = q; if (aberto_) largar_desenho(), placa_nova(); }
+        }
+    }
+
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!aberto_ || sh_.arquivo.empty()) return;
+        jit::ParteCodigo p = sh_.parte("SH-4", trad4_);
+        p.opcoes.so_rom = false;   // o programa principal já está na RAM
+        const uint32_t ini = elf_ ? sh_.ctx.pc & 0x8FFFFFFF : 0x8C010000u, fim = std::min<uint32_t>(0x8D000000u, elf_ ? fim_elf_ : ini + (uint32_t)prog_.size());
+        p.opcoes.faixas = {{ini, fim}};
+        p.entradas = {ini};
+        // Funções: endereços guardados no programa que apontam para dentro dele, e o começo "mov.l r14,@-r15".
+        for (uint32_t a = ini; a + 4 <= fim; a += 4) {
+            uint32_t x;
+            std::memcpy(&x, &ram_[a & (kRam - 1)], 4);
+            if (x >= ini && x + 2 <= fim && !(x & 1)) {
+                uint16_t i;
+                std::memcpy(&i, &ram_[x & (kRam - 1)], 2);
+                if (i == 0x2FE6 || i == 0x4F22 || i == 0x2FD6 || i == 0x2F86) p.entradas.push_back(x);
+            }
+        }
+        v.push_back(std::move(p));
+    }
+
+    std::string status() const override {
+        if (!aberto_) return {};
+        std::string s = "BIOS: " + texto_bios_ + "; vídeo: " + (des_ ? des_->nome() : "desligado") + ", cabo " + (m_.vga ? "VGA" : "de TV") + "\n";
+        if (!erro_.empty()) s += "Aviso: " + erro_ + "\n";
+        if (guardar_serial_) s += "Serial: " + serial_ + "\n";
+        return s + "SH-4: " + sh_.status() + "ARM7: " + arm_.status();
+    }
+    std::string parada() const override {
+        for (const CpuTraduzida* c : {&sh_, &arm_}) if (aberto_ && c->exec && c->exec->diferenca()) return c->exec->relatorio();
+        return {};
+    }
+
+private:
+    static constexpr uint32_t kMaxListas = 8;
+    struct Timer { uint64_t t0; uint32_t cor, cnt; uint16_t cr; };
+    struct Dma4 { uint32_t sar, dar, tcr, chcr; };
+    struct Comando { uint32_t id, cmd, p[4], estado, feito, resta, para, erro; };
+    struct Maquina {
+        uint64_t t, t_linha, t_amostra, t_desenho, t_gd, t_dma[6];
+        uint32_t ciclos_linha, amostra_resto, dma_irq[6];
+        uint32_t linha, campo, hblank, quadro_pronto, vga;
+        uint32_t istnrm, isterr, iml[9], pdt[2], g2dt[2];
+        uint32_t sq[2][8], qacr[2], ccr, tra, expevt, intevt, mmucr, pteh, ptel, ttb, tea;
+        uint8_t ocram[0x2000];
+        Dma4 dma[4];
+        uint32_t dmaor, tocr_tstr;
+        Timer tmu[3];
+        uint16_t ipr[4], bsc[32], scif[16];
+        uint32_t bsc32[16], pdtra, pctra;
+        uint32_t sb[0x800 / 4], g1[0x100 / 4], g2[0x100 / 4], pd[0x100 / 4], mp[0x100 / 4], c2d[0x100 / 4];
+        // TA: o comando que está no meio
+        uint32_t ta_lista, ta_tipo, ta_meio, ta_atual;
+        uint32_t yuv_x, yuv_y, yuv_n;
+        uint8_t yuv[512];
+        // disco e BIOS
+        Comando gd;
+        uint32_t gd_id, gd_modo[4], gd_setor[4], volta_dma, volta_dma_arg, volta_pio, volta_pio_arg, chamar, chamar_arg, resposta, porta[16];
+        uint32_t cd_toca, cd_fad, cd_ini, cd_fim, cd_voltas, cd_pos;
+        uint32_t rtc;
+        uint8_t reiniciar, escrito;
+    };
+    static void por(std::vector<uint8_t>& d, const void* p, size_t n) { const auto* b = static_cast<const uint8_t*>(p); d.insert(d.end(), b, b + n); }
+    static std::string hexa(uint32_t v) { char b[16]; std::snprintf(b, sizeof b, "%08X", v); return b; }
+    uint32_t& reg(uint32_t o) { return reg_[o >> 2]; }
+    uint32_t reg(uint32_t o) const { return reg_[o >> 2]; }
+    uint32_t r32(uint32_t e) const { uint32_t v; std::memcpy(&v, &ram_[e & (kRam - 4)], 4); return v; }
+    void na_ram(uint32_t e, const void* d, uint32_t n) {   // até 2 KB
+        const auto* b = static_cast<const uint8_t*>(d);
+        for (uint32_t k; n; n -= k, e += k, b += k) {
+            e &= kRam - 1, k = std::min(n, 4096 - (e & 4095));
+            if (sh_.exec) sh_.exec->escrever_fora(ram_.data(), e, b, k);
+            else std::memcpy(&ram_[e], b, k);
+        }
+    }
+    void e32(uint32_t e, uint32_t v) { na_ram(e & ~3u, &v, 4); }
+
+    // ------------------------------------------------------------ começo
+    // O programa de um CD comum vem embaralhado em fatias de 32 bytes.
+    static void desembaralhar(std::vector<uint8_t>& p) {
+        std::vector<uint8_t> d(p.size());
+        uint32_t semente = (uint32_t)p.size() & 0xFFFF;
+        const auto sorte = [&] { semente = (semente * 2109 + 9273) & 0x7FFF; return (semente + 0xC000) & 0xFFFF; };
+        size_t de = 0, o = 0;
+        std::vector<uint32_t> idx;
+        for (size_t bloco = 2048 * 1024; bloco >= 32; bloco >>= 1) while (p.size() - o >= bloco) {
+            const uint32_t n = (uint32_t)(bloco / 32);
+            idx.resize(n);
+            for (uint32_t k = 0; k < n; k++) idx[k] = k;
+            for (uint32_t k = n; k-- > 0;) {
+                const uint32_t x = (uint32_t)(((uint64_t)sorte() * k) >> 16);
+                std::swap(idx[k], idx[x]);
+                std::memcpy(&d[o + 32 * idx[k]], &p[de], 32), de += 32;
+            }
+            o += bloco;
+        }
+        std::memcpy(d.data() + o, p.data() + de, p.size() - o);
+        p.swap(d);
+    }
+    void escolher_regiao() {
+        regiao_ = 1;
+        if (!elf_) {
+            const std::string a(reinterpret_cast<const char*>(&ini_[0x30]), 8);
+            regiao_ = a.find('U') != a.npos ? 1 : a.find('J') != a.npos ? 0 : a.find('E') != a.npos ? 2 : 1;
+        }
+        if (opcao_regiao_ == "j") regiao_ = 0;
+        else if (opcao_regiao_ == "u") regiao_ = 1;
+        else if (opcao_regiao_ == "e") regiao_ = 2;
+    }
+    void abrir_bios() {
+        texto_bios_ = "livre (RH-Emu)";
+        std::fill(rom_.begin(), rom_.end(), 0), std::fill(flash_.begin(), flash_.end(), 0xFF);
+        std::vector<uint8_t> b;
+        std::string er;
+        bool fonte = false;
+        const auto le = [&](std::initializer_list<const char*> nomes, size_t tam) {
+            if (opcao_bios_ == "livre") return false;
+            for (const char* n : nomes) if (ler_arquivo(pasta_bios_ + "/" + n, b, er) && b.size() == tam) return true;
+            return false;
+        };
+        if (le({"dc_boot.bin", "dc/dc_boot.bin"}, 0x200000)) std::copy(b.begin() + 0x100000, b.begin() + 0x1A0000, rom_.begin() + 0x100000), fonte = true, texto_bios_ += ", fonte do dono";
+        if (!fonte) desenhar_fonte();
+        std::memcpy(rom_.data(), kBiosSh4, sizeof kBiosSh4);
+        bool ajustes = false;
+        if (le({"dc_flash.bin", "dc/dc_flash.bin"}, 0x20000)) flash_ = b, ajustes = true, texto_bios_ += ", ajustes do dono";
+        // Fábrica: país, idioma e padrão de TV.
+        static const char kFabrica[] = "00000Dreamcast  ";
+        const uint32_t idioma = regiao_ == 0 ? 0 : idioma_;
+        if (!ajustes) std::memcpy(&flash_[0x1A000], kFabrica, 16), std::memcpy(&flash_[0x1A0A0], kFabrica, 16);
+        for (uint32_t o : {0x1A000u, 0x1A0A0u}) flash_[o + 2] = (uint8_t)('0' + regiao_), flash_[o + 3] = (uint8_t)('0' + idioma), flash_[o + 4] = (uint8_t)(regiao_ == 2 ? '1' : '0');
+        if (ajustes) return;
+        for (uint32_t o : {0x1C000u, 0x10000u, 0u}) std::memcpy(&flash_[o], "KATANA_FLASH____", 16);
+        for (uint32_t k = 0; k < 8; k++) flash_[0x1A056 + k] = (uint8_t)(0x31 + k);   // o "número" deste console: sempre o mesmo
+        uint8_t* s = &flash_[0x1C040];   // bloco 5: data, idioma, som estéreo e começo automático
+        std::memset(s, 0, 64);
+        s[0] = 5, s[6] = 0, s[7] = (uint8_t)idioma, s[8] = 0, s[9] = 0;
+        uint32_t c = 0xFFFF;
+        for (int k = 0; k < 62; k++) { c ^= (uint32_t)s[k] << 8; for (int j = 0; j < 8; j++) c = c & 0x8000 ? c << 1 ^ 0x1021 : c << 1; }
+        c = ~c, s[62] = (uint8_t)c, s[63] = (uint8_t)(c >> 8);
+        flash_[0x1C000 + 0x4000 - 64] = 0x7F;   // o mapa dos blocos usados
+    }
+    // A fonte da ROM: letras de 12 × 24, um bit por ponto; os ideogramas ficam em branco.
+    void desenhar_fonte() {
+        for (uint32_t n = 0; n < 192; n++) {
+            uint8_t* d = &rom_[0x100020 + n * 36];
+            for (uint32_t y = 0; y < 24; y++) for (uint32_t x = 0; x < 12; x++)
+                if (kFonteDc[n][y / 3] >> (x * 2 / 3) & 1) { const uint32_t b = y * 12 + x; d[b >> 3] |= (uint8_t)(0x80 >> (b & 7)); }
+        }
+    }
+    void placa_nova() {
+        des_ = quer_placa_ ? pvr_placa() : nullptr;
+        if (!des_) des_ = pvr_software();
+        vram_.sujar_tudo();
+    }
+    void configurar() {
+        sh_.criar(op_, trad4_, ref4_, 48u << 20), arm_.criar(op_, trad7_, ref7_, 8u << 20);
+    }
+    double fps() const {
+        const double linhas = (reg(RSpgCarga) >> 16 & 0x3FF) + 1;
+        return aberto_ ? (double)kHz / (linhas * m_.ciclos_linha) : 59.94;
+    }
+
+    void ligar_console() {
+        m_ = Maquina{};
+        erro_.clear(), som_.clear(), listas_.clear();
+        std::fill(ram_.begin(), ram_.end(), 0), std::fill(som_ram_.begin(), som_ram_.end(), 0), std::fill(vram_.m.begin(), vram_.m.end(), 0), std::fill(reg_.begin(), reg_.end(), 0u);
+        vram_.sujar_tudo();
+        aica_.reiniciar();
+        maple_.e = {};
+        m_.t_desenho = m_.t_gd = kNunca;
+        for (uint64_t& t : m_.t_dma) t = kNunca;
+        m_.vga = cabo_ == "vga" || (cabo_ != "tv" && !elf_ && ini_[0x3D] == '1');
+        for (Timer& x : m_.tmu) x.cor = x.cnt = 0xFFFFFFFF;
+        m_.rtc = 0x5BFC8900u + 86400u * 365 * 25;
+        if (const std::time_t a = std::time(nullptr); a > 0) m_.rtc = (uint32_t)a + 631152000u;   // desde 1950
+
+        // O vídeo e os chips como a BIOS deixa.
+        reg(RId) = 0x17FD11DB, reg(RRevisao) = 0x11;
+        const bool pal = regiao_ == 2 && !m_.vga;
+        reg(RFbLer) = m_.vga ? 0x0080000D : 0x0000000D;
+        reg(RFbEsc) = 6, reg(RFbPasso) = 0x140;
+        reg(RFbSof1) = 0x200000, reg(RFbSof2) = 0x200000 + (m_.vga ? 0 : 1280);
+        reg(RFbTam) = m_.vga ? 1u << 20 | 479u << 10 | 319 : 321u << 20 | 239u << 10 | 319;
+        reg(RFbLer) = (reg(RFbLer) & ~0xCu) | 4;
+        reg(RSpgCarga) = pal ? 624u << 16 | 863 : 524u << 16 | 857;
+        reg(RSpgCtrl) = m_.vga ? 0x100 : pal ? 0x190 : 0x150;
+        reg(RSpgH) = m_.vga ? 0x007E0345 : pal ? 0x008D034B : 0x007E0345, reg(RSpgV) = m_.vga ? 0x00280208 : pal ? 0x002C026C : 0x00240204;
+        reg(RIntV) = m_.vga ? 0x00150208 : pal ? 0x00150136 : 0x00150104, reg(RIntH) = 0x03450000;
+        reg(RSpgLarg) = 0x03F1933F, reg(RVoCtrl) = 0x00160000, reg(RVoX) = 0xA8, reg(RVoY) = m_.vga ? 0x00280028 : 0x00120012;
+        reg(REscala) = 0x400, reg(RCorteX) = 639u << 16, reg(RCorteY) = 479u << 16, reg(RSombra) = 1, reg(RFpuCfg) = 0x0027DF77, reg(RMeio) = 7;
+        reg(RPerp) = 0x3F800000, reg(RCull) = 0x3F800000, reg(RSpanSort) = 0x101, reg(RLimMax) = 0xFFFFFFFF, reg(RFeed) = 0x00402000, reg(0x0A0) = 0x20, reg(0x0A8) = 0x15D1C951, reg(0x110) = 0x0000001F;
+        mudar_video();
+        m_.sb[0x9C / 4] = 0;
+        m_.ta_lista = ~0u;
+        m_.pctra = 0x000A03F0;
+        m_.bsc[0] = 0;
+        m_.gd_modo[0] = 0, m_.gd_modo[1] = 0xB4, m_.gd_modo[2] = 0x19, m_.gd_modo[3] = 8;
+        m_.gd_setor[1] = 8192, m_.gd_setor[2] = 2048;
+        m_.scif[2] = 0x60;
+
+        // A área do sistema.
+        std::memcpy(&ram_[0x1000], kBiosSh4, sizeof kBiosSh4);
+        static constexpr struct { uint32_t v; uint32_t n; } kVet[] = {{0xB0, 0}, {0xB4, 1}, {0xB8, 2}, {0xBC, 3}, {0xC0, 3}, {0xE0, 4}};
+        for (const auto& x : kVet) e32(x.v, 0x8C001020 + 16 * x.n);
+        for (uint32_t o : {0x100u, 0x400u, 0x600u}) e32(o, 0x0009002B);
+        std::memcpy(&ram_[0x68], &flash_[0x1A056], 8), std::memcpy(&ram_[0x70], &flash_[0x1A000], 5), std::memcpy(&ram_[0x78], &flash_[0x1C046], 8);
+        e32(0x10F0, 0);
+        e32(0x2C, elf_ ? 0x16 : disco_.tipo() == 0x80 ? 0x16 : 0x0);
+
+        uint32_t pc = 0xAC008300;
+        if (elf_) pc = carregar_elf();
+        else std::memcpy(&ram_[0x8000], ini_.data(), ini_.size()), std::memcpy(&ram_[0x10000], prog_.data(), prog_.size());
+        jit::Contexto& c = sh_.ctx;
+        sh::reiniciar(c, pc, sh::Modelo::Sh4);
+        c.regs[15] = 0x8D000000;
+        sh::por_sr(c, 0x400000F1, sh::Modelo::Sh4);
+        c.regs[sh::GBR] = c.regs[sh::VBR] = 0x8C000000, c.regs[sh::DBR] = 0x8C000010, c.regs[sh::SSR] = 0x40000001, c.regs[sh::SPC] = 0x8C000776, c.regs[sh::PR] = 0xAC00043C;
+        c.usuario = &ganchos_;
+        c.ciclos = 0;
+        m_.dmaor = 0x8201;
+        reiniciar_arm();
+    }
+    void reiniciar_arm() {
+        jit::Contexto& a = arm_.ctx;
+        arm::reiniciar(a, 0, false);
+        a.regs[arm::EM_BIOS] = 0;
+        a.ciclos = 0;
+        std::memset(a.espera, 0, sizeof a.espera);
+    }
+    uint32_t carregar_elf() {
+        const auto u32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= prog_.size()) std::memcpy(&v, &prog_[o], 4); return v; };
+        const auto u16 = [&](size_t o) { return u32(o) & 0xFFFF; };
+        const uint32_t ph = u32(28), n = u16(44), tam = u16(42);
+        fim_elf_ = 0;
+        for (uint32_t k = 0; k < n; k++) {
+            const size_t o = ph + (size_t)k * tam;
+            if (u32(o) != 1) continue;
+            const uint32_t de = u32(o + 4), para = u32(o + 8), nb = u32(o + 16);
+            if ((size_t)de + nb > prog_.size() || (para >> 24 & 0x1F) != 0x0C || (para & (kRam - 1)) + nb > kRam) continue;
+            std::memcpy(&ram_[para & (kRam - 1)], &prog_[de], nb);
+            fim_elf_ = std::max(fim_elf_, para + nb);
+        }
+        return u32(24);
+    }
+
+    // ------------------------------------------------------------ tempo e interrupções
+    uint64_t agora() const { return m_.t + sh_.ctx.ciclos; }
+    void parar() { if (sh_.exec) sh_.exec->sair(), sh_.ctx.regs[jit::kRegCodigoEscrito] = 1; }
+    bool parou() const { return sh_.exec->diferenca() || arm_.exec->diferenca(); }
+    void pedir(uint32_t i) { m_.istnrm |= i; gatilhos(i); }
+    // As interrupções também podem começar uma DMA do PowerVR ou da G2.
+    void gatilhos(uint32_t i) {
+        if ((m_.pdt[0] & i) && (m_.pd[0x14 / 4] & 1) && m_.pd[0x10 / 4] == 1) dma_pvr();
+        if (m_.g2dt[0] & i) for (uint32_t c = 0; c < 4; c++) if ((m_.g2[(c * 0x20 + 0x14) / 4] & 1) && (m_.g2[(c * 0x20 + 0x10) / 4] & 3) == 2) dma_g2(c);
+    }
+    uint32_t istext() const { return aica_.irq_sh4() ? 2 : 0; }
+    // O pedido mais alto que passa da máscara do SR; devolve o código (INTEVT) ou 0.
+    uint32_t irq_pendente(uint32_t& nivel) const {
+        uint32_t cod = 0;
+        nivel = 0;
+        const auto ve = [&](uint32_t n, uint32_t c) { if (n > nivel) nivel = n, cod = c; };
+        const uint32_t ext = istext();
+        for (uint32_t k = 0; k < 3; k++) if ((m_.istnrm & m_.iml[k * 3]) | (ext & m_.iml[k * 3 + 1]) | (m_.isterr & m_.iml[k * 3 + 2])) ve(2 + 2 * k, 0x3A0 - 0x40 * k);
+        for (uint32_t k = 0; k < 3; k++) if ((m_.tmu[k].cr & 0x120) == 0x120) ve(m_.ipr[0] >> (12 - 4 * k) & 15, 0x400 + 0x20 * k);
+        for (uint32_t k = 0; k < 4; k++) if ((m_.dma[k].chcr & 6) == 6) ve(m_.ipr[2] >> 8 & 15, 0x640 + 0x20 * k);
+        if ((m_.scif[1] & 0x80) && (m_.scif[2] & 0x20)) ve(m_.ipr[2] >> 4 & 15, 0x760);
+        return cod;
+    }
+    bool tem_irq() const {
+        uint32_t n;
+        const uint32_t sr = sh_.ctx.regs[sh::SR];
+        return !(sr & sh::kSrBL) && irq_pendente(n) && n > (sr >> 4 & 15);
+    }
+    // No meio de uma fatia: se o pedido já vale, a fatia acaba.
+    void ver_irq() { if (tem_irq()) parar(); }
+
+    void fatia() {
+        uint64_t ev = m_.t_amostra;
+        ev = std::min({ev, m_.t_linha, m_.t_desenho, m_.t_gd});
+        for (uint64_t t : m_.t_dma) ev = std::min(ev, t);
+        for (int k = 0; k < 3; k++) ev = std::min(ev, estouro(k));
+        const uint32_t alvo = (uint32_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, 100000);
+        jit::Contexto& c = sh_.ctx;
+        uint32_t n = 0;
+        if (const uint32_t cod = c.regs[sh::ATRASO] ? 0 : irq_pendente(n)) {   // nunca entre um desvio e a instrução de atraso dele
+            const uint32_t sr = c.regs[sh::SR];
+            if (!(sr & sh::kSrBL) && n > (sr >> 4 & 15)) m_.intevt = cod, sh::excecao_sh4(c, 0x600), c.ciclos += 12;
+            else if (c.regs[sh::DORME] && n > (sr >> 4 & 15)) c.regs[sh::DORME] = 0;
+        }
+        if (c.regs[sh::DORME]) c.ciclos = std::max(c.ciclos, alvo);
+        else sh_.exec->rodar(alvo);
+        if (parou()) return;
+        if (m_.reiniciar) return de_novo();
+        m_.t += c.ciclos, c.ciclos = 0;   // pode ter saído antes do alvo: um registrador marcou um evento mais cedo
+        eventos();
+    }
+    void de_novo() {
+        largar_desenho();
+        ligar_console();
+        sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
+    }
+    void eventos() {
+        const uint64_t t = m_.t;
+        for (int k = 0; k < 3; k++) if (estouro(k) <= t) andar_timer(k, t);
+        if (m_.t_linha <= t) nova_linha();
+        if (m_.t_desenho <= t) m_.t_desenho = kNunca, fim_do_desenho();
+        for (uint32_t k = 0; k < 6; k++) if (m_.t_dma[k] <= t) m_.t_dma[k] = kNunca, fim_da_dma(k);
+        if (m_.t_gd <= t) m_.t_gd = kNunca, andar_gd();
+        while (m_.t_amostra <= t) amostra();
+    }
+    void amostra() {
+        // 200 MHz ÷ 44100 = 4535 e 32500/44100.
+        m_.t_amostra += 4535, m_.amostra_resto += 6500;
+        if (m_.amostra_resto >= 8820) m_.amostra_resto -= 8820, m_.t_amostra++;
+        int16_t cd[2] = {0, 0}, s[2];
+        if (m_.cd_toca == 1) som_do_cd(cd);
+        aica_.amostra(cd[0], cd[1], s);
+        som_.push_back(s[0]), som_.push_back(s[1]);
+        if (aica_.e.armreset) return;
+        jit::Contexto& a = arm_.ctx;
+        while (!jit::passou(a.ciclos, kArmPorAmostra)) {
+            if (aica_.fiq() && !(a.regs[arm::CTRL] & arm::F_BIT)) a.pc = arm::excecao(a, arm::ExcFiq, (a.pc & ~1u) + 4), a.ciclos += 4;
+            arm_.exec->rodar(kArmPorAmostra);
+            if (parou()) return;
+        }
+        a.ciclos -= kArmPorAmostra;
+    }
+
+    // ------------------------------------------------------------ vídeo: linhas e quadros
+    void mudar_video() {
+        const uint32_t h = (reg(RSpgCarga) & 0x3FF) + 1;
+        m_.ciclos_linha = std::max<uint32_t>((uint32_t)(kHz * h / (reg(RFbLer) >> 23 & 1 ? 27000000 : 13500000)), 1000);
+        if (reg(RSpgCtrl) & 0x10) m_.ciclos_linha /= 2;
+        if (m_.t_linha <= m_.t) m_.t_linha = m_.t + m_.ciclos_linha;
+    }
+    void nova_linha() {
+        m_.t_linha += m_.ciclos_linha;
+        const uint32_t total = (reg(RSpgCarga) >> 16 & 0x3FF) + 1, vi = reg(RIntV), hi = reg(RIntH);
+        if (++m_.linha >= total) {
+            m_.linha = 0;
+            m_.campo = reg(RSpgCtrl) & 0x10 ? m_.campo ^ 1 : 0;
+        }
+        const uint32_t y = m_.linha;
+        const bool sai = y == (vi & 0x3FF);
+        if (sai) {
+            m_.quadro_pronto = 1;
+            pedir(IrqVIn);
+            if ((m_.mp[0x10 / 4] & 1) && (m_.mp[0x14 / 4] & 1)) dma_maple();   // os controles lidos a cada quadro
+        }
+        if (y == (vi >> 16 & 0x3FF)) pedir(IrqVOut);
+        const uint32_t comp = hi & 0x3FF, modo = hi >> 12 & 3;
+        if (modo == 0 ? y == comp : modo == 1 ? comp && y % comp == 0 : modo == 2) pedir(IrqH);
+        // Sem interrupção dentro da tela (registrador fora da faixa), o quadro acaba na última linha.
+        if ((vi & 0x3FF) >= total && y == 0) m_.quadro_pronto = 1;
+    }
+    uint32_t spg_estado() const {
+        const uint32_t y = m_.linha, v = reg(RSpgV), ini = v & 0x3FF, fim = v >> 16 & 0x3FF;
+        const bool vazio = ini > fim ? y >= ini || y < fim : y >= ini && y < fim;
+        const uint64_t resta = m_.t_linha > agora() ? m_.t_linha - agora() : 0;
+        return y | m_.campo << 10 | (uint32_t)vazio << 11 | (uint32_t)(resta < m_.ciclos_linha / 8) << 12 | (uint32_t)(y < 3) << 13;
+    }
+    void mostrar(Saida& sd) {
+        const uint32_t ctl = reg(RFbLer), tam = reg(RFbTam), modo = ctl >> 2 & 3;
+        static constexpr uint32_t kBytes[4] = {2, 2, 3, 4};
+        const uint32_t bytes_linha = ((tam & 0x3FF) + 1) * 4, larg = std::min(bytes_linha / kBytes[modo], 1024u);
+        uint32_t alt = (tam >> 10 & 0x3FF) + 1, passo = bytes_linha + ((tam >> 20 & 0x3FF) - 1) * 4;
+        uint32_t base = reg(RFbSof1);
+        const bool entre = reg(RSpgCtrl) & 0x10;
+        if (entre) {   // os dois campos: se um é a linha seguinte do outro, a imagem está inteira na memória
+            const uint32_t s2 = reg(RFbSof2);
+            if (s2 == base + bytes_linha && passo == 2 * bytes_linha) alt *= 2, passo = bytes_linha;
+            else if (base == s2 + bytes_linha && passo == 2 * bytes_linha) alt *= 2, passo = bytes_linha, base = s2;
+            else if (m_.campo) base = s2;
+        }
+        alt = std::min(alt, 1024u);
+        tela_.assign((size_t)larg * alt, 0xFF000000u);
+        if ((ctl & 1) && !(reg(RVoCtrl) & 8)) {
+            const uint32_t soma = ctl >> 4 & 7;
+            std::vector<uint8_t> l(larg * 4 + 8);
+            for (uint32_t y = 0; y < alt; y++) {
+                const uint32_t a = base + y * passo;
+                for (uint32_t k = 0; k < larg * kBytes[modo] + 4; k += 4) { const uint32_t v = vram_.ler32((a & ~3u) + k); std::memcpy(&l[k], &v, 4); }
+                const uint8_t* p = l.data() + (a & 3);
+                uint32_t* d = &tela_[(size_t)y * larg];
+                for (uint32_t x = 0; x < larg; x++, p += kBytes[modo]) {
+                    const uint32_t c = p[0] | p[1] << 8;
+                    if (modo == 0) d[x] = 0xFF000000u | (c & 0x7C00) << 9 | (c & 0x3E0) << 6 | (c & 31) << 3 | soma * 0x010101u;
+                    else if (modo == 1) d[x] = 0xFF000000u | (c & 0xF800) << 8 | (c & 0x7E0) << 5 | (c & 31) << 3 | soma * 0x010001u | (soma & 3) << 8;
+                    else d[x] = 0xFF000000u | c | (uint32_t)p[2] << 16;
+                }
+            }
+        }
+        entregar(sd, tela_.data(), larg, alt, (size_t)larg * 4);
+    }
+
+    // ------------------------------------------------------------ o desenho
+    void comecar_desenho() {
+        largar_desenho();
+        const uint32_t base = reg(RParam) & 0xF00000;
+        const ListaTa* l = nullptr;
+        for (const ListaTa& x : listas_) if ((x.base & 0xFFFFFF) == (reg(RParam) & 0xFFFFFF)) l = &x;
+        if (!l) for (const ListaTa& x : listas_) if ((x.base & 0xF00000) == base) l = &x;
+        static const ListaTa vazia{};
+        if (!l) l = &vazia;
+        quadro_.montar(*l, reg_.data(), vram_);
+        saida_ = {reg(RFbEsc), reg(RFbPasso), reg(REscSof1), reg(REscSof2), reg(RCorteX), reg(RCorteY), reg(REscala)};
+        if (!des_) des_ = pvr_software();   // no Pré-converter não há desenhista
+        {
+            Medidor::Trecho t(medidor_, parte_video_);
+            des_->desenhar(quadro_, vram_);
+        }
+        desenhando_ = true;
+        m_.t_desenho = agora() + std::min<uint64_t>(400000 + quadro_.tri.size() * 2, 1500000);
+    }
+    // Traz o desenho para a memória de vídeo, onde o jogo (ou a tela) vai buscar.
+    void largar_desenho() {
+        if (!desenhando_) return;
+        desenhando_ = false;
+        Medidor::Trecho t(medidor_, parte_video_);
+        const uint32_t* p = des_->pronto();
+        if (des_->falhou()) { des_ = pvr_software(); des_->desenhar(quadro_, vram_); p = des_->pronto(); }
+        gravar_quadro(p);
+    }
+    void fim_do_desenho() {
+        largar_desenho();
+        pedir(IrqVideo | IrqIsp | IrqTsp);
+    }
+    void gravar_quadro(const uint32_t* p) {
+        const uint32_t ctl = saida_[0], modo = ctl & 7, esc = saida_[6], ev = esc & 0xFFFF;
+        const bool textura = saida_[2] >> 24 & 1, meia = esc >> 16 & 1, entre = esc >> 17 & 1;
+        const int x0 = (int)(saida_[4] & 0x7FF), x1 = (int)(saida_[4] >> 16 & 0x7FF), y0 = (int)(saida_[5] & 0x3FF), y1 = (int)(saida_[5] >> 16 & 0x3FF);
+        const uint32_t passo = (saida_[1] & 0x1FF) * 8, base = (entre && (esc >> 18 & 1) ? saida_[3] : saida_[2]) & 0xFFFFFF;
+        const uint32_t kval = ctl >> 8 & 255, corte = ctl >> 16 & 255;
+        const bool pontilha = ctl & 8;
+        static constexpr uint8_t kPonto[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+        static constexpr uint32_t kBytes[8] = {2, 2, 2, 2, 3, 4, 4, 2};
+        const uint32_t bpp = kBytes[modo];
+        const bool encolhe = ev && ev != 0x400 && ev != 0x401 && !entre;
+        std::vector<uint8_t> lin((size_t)(x1 + 1) * bpp + 8);
+        for (int y = y0; y <= y1; y++) {
+            const int oy = encolhe ? (int)((int64_t)y * ev >> 10) : y;
+            if (oy >= quadro_.alt) break;
+            const int oy2 = encolhe ? std::clamp((int)(((int64_t)(y + 1) * ev >> 10) - 1), oy, quadro_.alt - 1) : oy;
+            uint8_t* d = lin.data();
+            for (int x = 0; x <= x1; x++) {
+                uint32_t c = 0;
+                const int ox = meia ? x * 2 : x;
+                if (ox < quadro_.larg) c = p[oy * quadro_.larg + ox];
+                const auto media = [&](uint32_t b) { c = (c & b) + (((c ^ b) & 0xFEFEFEFEu) >> 1); };
+                if (meia && ox + 1 < quadro_.larg) media(p[oy * quadro_.larg + ox + 1]);
+                if (oy2 != oy && ox < quadro_.larg) media(p[oy2 * quadro_.larg + ox]);
+                uint32_t a = c >> 24, r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+                if (pontilha && bpp == 2) {
+                    const uint32_t n = kPonto[y & 3][x & 3];
+                    const auto soma = [&](uint32_t v, uint32_t bits) { return std::min(v + (n >> (bits - 4)), 255u); };
+                    if (modo == 2) r = std::min(r + n, 255u), g = std::min(g + n, 255u), b = std::min(b + n, 255u);
+                    else r = soma(r, 5), g = soma(g, modo == 1 ? 6 : 5), b = soma(b, 5);
+                }
+                uint32_t v = 0;
+                switch (modo) {
+                    case 0: v = (kval & 0x80) << 8 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3; break;
+                    case 1: v = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; break;
+                    case 2: v = (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4; break;
+                    case 3: v = (a >= std::max(corte, 1u) ? 0x8000u : 0) | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3; break;
+                    case 4: v = r << 16 | g << 8 | b; break;
+                    case 5: v = kval << 24 | r << 16 | g << 8 | b; break;
+                    default: v = a << 24 | r << 16 | g << 8 | b; break;
+                }
+                std::memcpy(d, &v, 4);
+                d += bpp;
+            }
+            // Na área das texturas (64 bits) ou na do vídeo (32 bits, os dois bancos alternados).
+            const uint32_t ini = base + (uint32_t)(y - y0) * passo + (uint32_t)x0 * bpp, nb = (uint32_t)(x1 - x0 + 1) * bpp;
+            const uint8_t* s = lin.data() + (size_t)x0 * bpp;
+            for (uint32_t k = 0; k < nb;) {
+                const uint32_t a = (ini + k) & (kVram - 1), n = std::min(nb - k, 4 - (a & 3));
+                vram_.esc(textura ? a : Vram::de32(a), s + k, n);
+                k += n;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ TA
+    ListaTa* lista_de(uint32_t base, bool nova) {
+        for (size_t k = 0; k < listas_.size(); k++) if (listas_[k].base == base) {
+            if (nova) std::rotate(listas_.begin() + (std::ptrdiff_t)k, listas_.begin() + (std::ptrdiff_t)k + 1, listas_.end()), k = listas_.size() - 1;
+            return &listas_[k];
+        }
+        if (listas_.size() >= kMaxListas) listas_.erase(listas_.begin());
+        listas_.emplace_back(), listas_.back().base = base;
+        return &listas_.back();
+    }
+    void ta_lista_nova(bool continua) {
+        const uint32_t base = reg(RTaIsp) & 0xFFFFFF;
+        ListaTa* l = lista_de(base, !continua);
+        if (continua) { if (l->passadas.size() < 15) l->passadas.push_back((uint32_t)l->d.size()); }
+        else l->d.clear(), l->passadas.clear(), reg(RTaItp) = base, reg(RTaProxOpb) = reg(RTaOpbIni);
+        m_.ta_lista = ~0u, m_.ta_meio = 0, m_.ta_tipo = 0, m_.ta_atual = base;
+    }
+    void ta_bloco(const uint32_t* p) {   // 32 bytes
+        ListaTa* l = listas_.empty() ? nullptr : &listas_.back();
+        if (!l || l->base != m_.ta_atual) l = lista_de(m_.ta_atual, false);
+        if (l->d.size() < 4u << 20) l->d.insert(l->d.end(), p, p + 8);
+        if (m_.ta_meio) { m_.ta_meio = 0; return; }
+        uint32_t custo = 0;   // quanto o chip guardaria: os jogos olham onde a lista acabou
+        switch (p[0] >> 29) {
+            case 0:
+                if (m_.ta_lista < 5) pedir(kFimLista[m_.ta_lista]), ver_irq();
+                m_.ta_lista = ~0u;
+                break;
+            case 4: case 5: {
+                if (m_.ta_lista == ~0u) m_.ta_lista = p[0] >> 24 & 7;
+                const uint32_t w = (p[0] & ~0x7000000u) | m_.ta_lista << 24;
+                m_.ta_tipo = (uint32_t)tipo_do_vertice(w);
+                m_.ta_meio = palavras_do_parametro(w) == 16;
+                custo = w & 0x40 ? 20 : 12;
+                break;
+            }
+            case 7: {
+                static constexpr uint8_t kPal[18] = {4, 4, 4, 7, 6, 7, 6, 7, 6, 5, 5, 11, 9, 11, 9, 16, 24, 9};
+                m_.ta_meio = palavras_do_vertice((int)m_.ta_tipo) == 16;
+                custo = kPal[m_.ta_tipo] * 4u;
+                break;
+            }
+        }
+        if (custo && reg(RTaItp) + custo < (reg(RTaIspLim) & 0xFFFFFF)) reg(RTaItp) += custo;
+    }
+    // O conversor de YUV: blocos de 16 × 16 viram textura.
+    void yuv_dados(const uint8_t* p, uint32_t n) {
+        const uint32_t ctl = reg(RYuvCtl), larg = (ctl & 63) + 1, alt = (ctl >> 8 & 63) + 1, tam = ctl >> 24 & 1 ? 512 : 384;
+        for (; n; n--) {
+            m_.yuv[m_.yuv_n++] = *p++;
+            if (m_.yuv_n < tam) continue;
+            m_.yuv_n = 0;
+            const uint32_t base = reg(RYuvBase) & 0x7FFFF8;
+            for (uint32_t y = 0; y < 16; y++) for (uint32_t x = 0; x < 16; x += 2) {
+                const uint8_t* yy = tam == 384 ? m_.yuv + 128 : m_.yuv + 256;
+                const uint32_t q = (y >> 3) * 2 + (x >> 3), o = q * 64 + (y & 7) * 8 + (x & 7);
+                const uint32_t cy = tam == 384 ? (y >> 1) * 8 + (x >> 1) : y * 8 + (x >> 1);
+                const uint8_t u = m_.yuv[cy], v = m_.yuv[(tam == 384 ? 64 : 128) + cy];
+                const uint32_t w = u | yy[o] << 8 | v << 16 | (uint32_t)yy[o + 1] << 24;
+                // Uma textura só, ou uma de 16 × 16 por bloco.
+                const uint32_t a = ctl >> 16 & 1 ? base + (m_.yuv_y * larg + m_.yuv_x) * 512 + (y * 16 + x) * 2 : base + ((m_.yuv_y * 16 + y) * larg * 16 + m_.yuv_x * 16 + x) * 2;
+                vram_.esc(a & (kVram - 4), &w, 4);
+            }
+            reg(RYuvCont)++;
+            if (++m_.yuv_x >= larg) {
+                m_.yuv_x = 0;
+                if (++m_.yuv_y >= alt) m_.yuv_y = 0, pedir(IrqYuv), ver_irq();
+            }
+        }
+    }
+    // Área 4 (0x10000000): o TA, o conversor e a VRAM pela fila do TA.
+    void area4(uint32_t e, const uint32_t* p, uint32_t blocos) {
+        e &= 0x03FFFFFF;
+        for (uint32_t k = 0; k < blocos; k++, p += 8, e += 32) {
+            if (!(e & 0x01000000)) {
+                if (e & 0x800000) yuv_dados(reinterpret_cast<const uint8_t*>(p), 32);
+                else ta_bloco(p);
+            } else {
+                const bool em32 = m_.c2d[(e & 0x02000000 ? 0x88 : 0x84) / 4] & 1;
+                for (uint32_t j = 0; j < 8; j++) { const uint32_t a = (e + j * 4) & (kVram - 1); vram_.esc(em32 ? Vram::de32(a) : a, p + j, 4); }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ DMA
+    void acabar_dma(uint32_t qual, uint32_t irq, uint64_t ciclos) { m_.dma_irq[qual] = irq, m_.t_dma[qual] = agora() + ciclos; if (m_.t_dma[qual] < m_.t + sh_.ctx.limite) parar(); }
+    void fim_da_dma(uint32_t k) {
+        switch (k) {
+            case 0: m_.c2d[8 / 4] = 0, m_.dma[2].chcr |= 2, m_.dma[2].tcr = 0; break;
+            case 1: m_.pd[0x18 / 4] = 0; break;
+            case 2: m_.mp[0x18 / 4] = 0; break;
+            case 3: m_.g2[0x18 / 4] = 0; break;
+            case 4: m_.c2d[0x20 / 4] = 0; break;
+            case 5: for (uint32_t c = 1; c < 4; c++) m_.g2[(c * 0x20 + 0x18) / 4] = 0; break;
+        }
+        if (m_.dma_irq[k]) pedir(m_.dma_irq[k]);
+    }
+    uint32_t bloco_ram(uint32_t e, uint32_t* d) const { std::memcpy(d, &ram_[e & (kRam - 32)], 32); return 32; }
+    void dma_ch2() {
+        uint32_t n = m_.c2d[4 / 4] & 0xFFFFE0, para = m_.c2d[0] & 0x03FFFFE0, de = m_.dma[2].sar;
+        if (!n) n = 0x1000000;
+        const uint32_t total = n;
+        uint32_t b[8];
+        for (; n; n -= 32, de += 32) {
+            bloco_ram(de, b);
+            area4(para, b, 1);
+            if (para & 0x01000000) para += 32;
+        }
+        m_.dma[2].sar = de;
+        if (para & 0x01000000) m_.c2d[0] = 0x10000000 | para;
+        acabar_dma(0, IrqCh2, total / 4 + 20);   // 64 bits a 100 MHz
+    }
+    void dma_sort() {
+        const uint32_t tab = m_.c2d[0x10 / 4], base = m_.c2d[0x14 / 4] & 0x0FFFFFE0;
+        const bool em32 = m_.c2d[0x18 / 4] & 1, mult = m_.c2d[0x1C / 4] & 1;
+        uint32_t k = 0, lig = 0, n = 0;
+        const auto proximo = [&]() -> uint32_t {
+            uint32_t v;
+            if (em32) v = r32(tab + 4 * k);
+            else { uint16_t h; std::memcpy(&h, &ram_[(tab + 2 * k) & (kRam - 2)], 2); v = h; }
+            k++;
+            return v;
+        };
+        lig = proximo();
+        while (lig != 2 && n < 100000) {
+            if (lig == 1) { lig = proximo(); n++; continue; }
+            uint32_t e = base + (mult ? lig * 32 : lig), b[8];
+            bloco_ram(e, b);
+            uint32_t q = b[6];
+            lig = b[7];
+            if (!q) q = 0x100;
+            for (; q && n < 100000; q--, e += 32, n++) bloco_ram(e, b), area4(0, b, 1);
+        }
+        acabar_dma(4, IrqSort, n * 16 + 200);
+    }
+    // Entre a RAM e um endereço dos barramentos G2 ou da VRAM.
+    void copiar(uint32_t externo, uint32_t interno, uint32_t n, bool para_ram) {
+        for (uint32_t k = 0; k < n; k += 4) {
+            if (para_ram) e32(interno + k, ler((externo + k) & 0x1FFFFFFF, 32));
+            else esc((externo + k) & 0x1FFFFFFF, r32(interno + k), 32);
+        }
+    }
+    void dma_pvr() {
+        const uint32_t n = m_.pd[8 / 4] & 0xFFFFE0;
+        m_.pd[0x18 / 4] = 1;
+        copiar(m_.pd[0] & 0x1FFFFFE0, m_.pd[4 / 4], n, m_.pd[0xC / 4] & 1);
+        acabar_dma(1, IrqPvr, n / 4 + 200);
+    }
+    void dma_g2(uint32_t c) {
+        uint32_t* r = &m_.g2[c * 0x20 / 4];
+        const uint32_t n = r[2] & 0x01FFFFE0;
+        r[6] = 1;
+        copiar(r[0] & 0x1FFFFFE0, r[1], n, r[3] & 1);
+        if (r[2] >> 31) r[5] = 0;
+        r[0] += n, r[1] += n, r[2] = 0;
+        acabar_dma(c ? 5 : 3, IrqAica << c, (uint64_t)n * 8 + 500);   // uns 25 MB/s
+    }
+    void dma_maple() {
+        uint32_t a = m_.mp[4 / 4] & 0x1FFFFFE0, total = 0;
+        m_.mp[0x18 / 4] = 1;
+        uint32_t ped[256], resp[256];
+        for (int k = 0; k < 256; k++) {
+            const uint32_t w = r32(a), n = (w & 255) + 1, forma = w >> 8 & 7;
+            if (forma == 0) {
+                const uint32_t para = r32(a + 4);
+                for (uint32_t j = 0; j < n; j++) ped[j] = r32(a + 8 + 4 * j);
+                // Só responde quem está na porta que o comando escolheu.
+                uint32_t r = (ped[0] >> 14 & 3) == (w >> 16 & 3) ? maple_.atender(ped, n, resp) : 0;
+                if (!r) resp[0] = 0xFFFFFFFF, r = 1;
+                for (uint32_t j = 0; j < r; j++) e32(para + 4 * j, resp[j]);
+                total += n + r;
+                a += 8 + 4 * n;
+            } else a += 4;
+            if (w >> 31) break;
+        }
+        acabar_dma(2, IrqMaple, (uint64_t)total * 3200 + 5000);   // 2 Mbit/s
+    }
+
+    // ------------------------------------------------------------ TMU
+    static uint32_t desloc_tmu(uint16_t cr) { static constexpr uint8_t k[8] = {4, 6, 8, 10, 12, 4, 4, 4}; return k[cr & 7]; }
+    uint64_t estouro(int k) const {
+        const Timer& x = m_.tmu[k];
+        return m_.tocr_tstr >> k & 1 ? x.t0 + (((uint64_t)x.cnt + 1) << desloc_tmu(x.cr)) : kNunca;
+    }
+    uint32_t contagem(int k) const {
+        const Timer& x = m_.tmu[k];
+        if (!(m_.tocr_tstr >> k & 1)) return x.cnt;
+        const uint64_t n = (agora() - x.t0) >> desloc_tmu(x.cr);
+        return n <= x.cnt ? (uint32_t)(x.cnt - n) : 0;
+    }
+    void andar_timer(int k, uint64_t t) {
+        Timer& x = m_.tmu[k];
+        const uint64_t v = ((uint64_t)x.cor + 1) << desloc_tmu(x.cr);
+        x.t0 = estouro(k), x.cnt = x.cor;
+        if (x.t0 + v <= t) x.t0 += (t - x.t0) / v * v;
+        x.cr |= 0x100;
+    }
+    void fixar_timer(int k) {   // antes de mexer nos registradores
+        Timer& x = m_.tmu[k];
+        if (!(m_.tocr_tstr >> k & 1)) return;
+        const uint32_t s = desloc_tmu(x.cr);
+        const uint64_t a = agora();
+        if (a < x.t0) return;
+        const uint32_t c = contagem(k);
+        x.cnt = c, x.t0 += (a - x.t0) >> s << s;
+    }
+
+    // ------------------------------------------------------------ registradores do SH-4
+    uint32_t ler_p4(uint32_t e, uint32_t l) {
+        if (e < 0xE4000000) return m_.sq[e >> 5 & 1][e >> 2 & 7] >> (e & 3) * 8;
+        if (e < 0xFC000000) return 0;
+        const uint32_t mod = e >> 16 & 255, o = e & 0xFF;
+        switch (mod) {
+            case 0x00:
+                switch (o) {
+                    case 0x00: return m_.pteh;
+                    case 0x04: return m_.ptel;
+                    case 0x08: return m_.ttb;
+                    case 0x0C: return m_.tea;
+                    case 0x10: return m_.mmucr;
+                    case 0x1C: return m_.ccr;
+                    case 0x20: return m_.tra;
+                    case 0x24: return m_.expevt;
+                    case 0x28: return m_.intevt;
+                    case 0x30: return 0x040205C1;   // a versão do processador
+                    case 0x38: return m_.qacr[0];
+                    case 0x3C: return m_.qacr[1];
+                    case 0x44: return 0x00110000;
+                }
+                return 0;
+            case 0x80:
+                if (o == 0x2C) return m_.pctra;
+                if (o == 0x30) return pinos();
+                if (o == 0x28) return 0xA400 | ((uint32_t)(agora() >> 10) & 0xFF);   // o contador do refresco
+                return l == 16 ? m_.bsc[o >> 2 & 31] : m_.bsc32[o >> 2 & 15];
+            case 0xA0:
+                if (o == 0x40) return m_.dmaor;
+                if (o < 0x40) { const Dma4& d = m_.dma[o >> 4]; const uint32_t v[4] = {d.sar, d.dar, d.tcr, d.chcr}; return v[o >> 2 & 3]; }
+                return 0;
+            case 0xC0: return m_.bsc[16 + (o >> 2 & 15)];
+            case 0xC8: return 0;
+            case 0xD0: return o <= 0x0C ? m_.ipr[o >> 2] : 0;
+            case 0xD8:
+                if (o == 0) return 0;
+                if (o == 4) return m_.tocr_tstr & 7;
+                if (o >= 8 && o < 0x2C) {
+                    const int k = (int)(o - 8) / 12;
+                    const uint32_t q = (o - 8) % 12;
+                    return q == 0 ? m_.tmu[k].cor : q == 4 ? contagem(k) : m_.tmu[k].cr;
+                }
+                return 0;
+            case 0xE8:
+                if (o == 0x10) return m_.scif[2] | 0x60;
+                if (o == 0x1C || o == 0x24) return 0;
+                return m_.scif[o >> 2 & 15];
+        }
+        return 0;
+    }
+    // Os pinos 0 e 1 estão ligados um no outro; os 8 e 9 dizem qual é o cabo.
+    uint32_t pinos() const {
+        const uint32_t c = m_.pctra, d = m_.pdtra, v = c & 1 ? d & 1 : c & 4 ? d >> 1 & 1 : 1;
+        return (d & 0xFCFC) | (v ? 3 : 0) | (m_.vga ? 0u : 3u) << 8;
+    }
+    void esc_p4(uint32_t e, uint32_t v, uint32_t l) {
+        if (e < 0xE4000000) {
+            uint32_t& w = m_.sq[e >> 5 & 1][e >> 2 & 7];
+            const uint32_t s = (e & 3) * 8, masc = l == 32 ? ~0u : ((1u << l) - 1) << s;
+            w = (w & ~masc) | (v << s & masc);
+            return;
+        }
+        if (e < 0xE8000000) return despachar_fila(e & 0x03FFFFFF);
+        if (e < 0xFC000000) return;
+        const uint32_t mod = e >> 16 & 255, o = e & 0xFF;
+        switch (mod) {
+            case 0x00:
+                switch (o) {
+                    case 0x00: m_.pteh = v; break;
+                    case 0x04: m_.ptel = v; break;
+                    case 0x08: m_.ttb = v; break;
+                    case 0x0C: m_.tea = v; break;
+                    case 0x10: m_.mmucr = v & ~4u; if ((v & 1) && erro_.empty()) erro_ = "o jogo ligou a MMU do SH-4 (Windows CE), que o RH-Emu ainda não emula"; break;
+                    case 0x1C: m_.ccr = v & 0x89AF & ~0x808u; break;
+                    case 0x20: m_.tra = v; break;
+                    case 0x24: m_.expevt = v; break;
+                    case 0x28: m_.intevt = v; break;
+                    case 0x38: m_.qacr[0] = v; break;
+                    case 0x3C: m_.qacr[1] = v; break;
+                }
+                return;
+            case 0x80:
+                if (o == 0x2C) m_.pctra = v;
+                else if (o == 0x30) m_.pdtra = v;
+                else if (l == 16) m_.bsc[o >> 2 & 31] = (uint16_t)v;
+                else m_.bsc32[o >> 2 & 15] = v;
+                return;
+            case 0xA0:
+                if (o == 0x40) m_.dmaor = v;
+                else if (o < 0x40) {
+                    Dma4& d = m_.dma[o >> 4];
+                    switch (o >> 2 & 3) {
+                        case 0: d.sar = v; break;
+                        case 1: d.dar = v; break;
+                        case 2: d.tcr = v & 0xFFFFFF; break;
+                        default: d.chcr = (v & ~2u) | (d.chcr & v & 2); if ((o >> 4) != 2) dma_sh4(d);
+                    }
+                    ver_irq();
+                }
+                return;
+            case 0xC0: m_.bsc[16 + (o >> 2 & 15)] = (uint16_t)v; return;
+            case 0xD0: if (o >= 4 && o <= 0x0C) m_.ipr[(o >> 2) - 1] = (uint16_t)v; else if (o == 0) m_.ipr[3] = (uint16_t)v; ver_irq(); return;
+            case 0xD8:
+                if (o == 4) { for (int k = 0; k < 3; k++) { fixar_timer(k); if (!(m_.tocr_tstr >> k & 1)) m_.tmu[k].t0 = agora(); } m_.tocr_tstr = v & 7; }
+                else if (o >= 8 && o < 0x2C) {
+                    const int k = (int)(o - 8) / 12;
+                    Timer& x = m_.tmu[k];
+                    fixar_timer(k);
+                    switch ((o - 8) % 12) {
+                        case 0: x.cor = v; break;
+                        case 4: x.cnt = v, x.t0 = agora(); break;
+                        default: x.cr = (uint16_t)((v & 0xFF) | (x.cr & v & 0x100));
+                    }
+                } else return;
+                parar();   // o próximo evento pode ter mudado
+                return;
+            case 0xE8:
+                if (o == 0x0C) { if (guardar_serial_ && serial_.size() < 1u << 20) serial_ += (char)v; return; }
+                if (o == 0x10) { m_.scif[2] = (uint16_t)(v | 0x60); return; }
+                m_.scif[o >> 2 & 15] = (uint16_t)v;
+                return;
+        }
+    }
+    void dma_sh4(Dma4& d) {   // canais 0, 1 e 3, de memória para memória
+        if ((d.chcr & 3) != 1 || (m_.dmaor & 7) != 1) return;
+        if ((d.chcr >> 8 & 15) < 4) return;   // esperaria um pedido de fora
+        static constexpr uint32_t kT[8] = {8, 1, 2, 4, 32, 4, 4, 4};
+        const uint32_t t = kT[d.chcr >> 4 & 7];
+        const int ps = (int)(d.chcr >> 12 & 3), pd = (int)(d.chcr >> 14 & 3);
+        const auto anda = [&](uint32_t& a, int m) { a += m == 1 ? t : m == 2 ? 0u - t : 0; };
+        for (uint32_t n = d.tcr ? d.tcr : 0x1000000; n; n--) {
+            for (uint32_t k = 0; k < t; k += std::min(t, 4u)) { const uint32_t l = std::min(t, 4u) * 8; dma_grava(d.dar + k, dma_le(d.sar + k, l), l); }
+            anda(d.sar, ps), anda(d.dar, pd);
+        }
+        d.tcr = 0, d.chcr |= 2;
+    }
+    uint32_t dma_le(uint32_t e, uint32_t l) {
+        if ((e >> 26 & 7) == 3) { uint32_t v = 0; std::memcpy(&v, &ram_[e & (kRam - 1)], l / 8); return v; }
+        return ler(e & 0x1FFFFFFF, l);
+    }
+    void dma_grava(uint32_t e, uint32_t v, uint32_t l) {
+        if ((e >> 26 & 7) == 3) na_ram(e, &v, l / 8);
+        else esc(e & 0x1FFFFFFF, v, l);
+    }
+    void despachar_fila(uint32_t e) {
+        const uint32_t q = e >> 5 & 1, para = (m_.qacr[q] >> 2 & 7) << 26 | (e & 0x03FFFFE0);
+        const uint32_t* p = m_.sq[q];
+        switch (para >> 26) {
+            case 4: area4(para, p, 1); break;
+            case 3: na_ram(para & ~31u, p, 32); break;
+            default: for (uint32_t k = 0; k < 8; k++) esc(para + 4 * k, p[k], 32);
+        }
+    }
+
+    // ------------------------------------------------------------ memória e registradores do console
+    uint32_t ler(uint32_t e, uint32_t l) {
+        const uint32_t masc = l == 32 ? ~0u : (1u << l) - 1;
+        if (e >= 0xE0000000) return ler_p4(e, l) & masc;
+        if ((e >> 26) == 0x1F) { uint32_t v = 0; std::memcpy(&v, &m_.ocram[ocram(e)], l / 8); return v; }
+        const uint32_t a = e & 0x1FFFFFFF;
+        uint32_t v = 0;
+        switch (a >> 26) {
+            case 0:
+                if (a < 0x200000) { std::memcpy(&v, &rom_[a], l / 8); return v; }
+                if (a < 0x240000) { std::memcpy(&v, &flash_[a & 0x1FFFF], l / 8); return v; }
+                if (a >= 0x800000 && a < 0x1000000) { std::memcpy(&v, &som_ram_[a & (kSomRam - 1)], l / 8); return v; }
+                return ler_reg(a & ~3u) >> (a & 3) * 8 & masc;
+            case 1: {
+                const uint32_t o = a & 0x01000000 ? Vram::de32(a & (kVram - 1)) : a & (kVram - 1);
+                std::memcpy(&v, &vram_.m[o], l / 8);
+                return v;
+            }
+            case 3: std::memcpy(&v, &ram_[a & (kRam - 1)], l / 8); return v;
+            case 7: return ler_p4(a | 0xE0000000, l) & masc;
+        }
+        return 0;
+    }
+    void esc(uint32_t e, uint32_t v, uint32_t l) {
+        if (e >= 0xE0000000) return esc_p4(e, v, l);
+        if ((e >> 26) == 0x1F) { std::memcpy(&m_.ocram[ocram(e)], &v, l / 8); return; }
+        const uint32_t a = e & 0x1FFFFFFF;
+        switch (a >> 26) {
+            case 0:
+                if (a < 0x200000) return;
+                if (a < 0x240000) return;   // a memória de ajustes só muda pela BIOS
+                if (a >= 0x800000 && a < 0x1000000) {
+                    std::memcpy(&som_ram_[a & (kSomRam - 1)], &v, l / 8);
+                    if (arm_.exec) arm_.exec->escrita_externa(som_ram_.data(), a & (kSomRam - 1));
+                    return;
+                }
+                return esc_reg(a & ~3u, l == 32 ? v : v << (a & 3) * 8, l == 32 ? ~0u : ((1u << l) - 1) << (a & 3) * 8);
+            case 1: {
+                const uint32_t o = a & 0x01000000 ? Vram::de32(a & (kVram - 1)) : a & (kVram - 1);
+                vram_.esc(o, &v, l / 8);
+                return;
+            }
+            case 3: na_ram(a, &v, l / 8); return;
+            case 4: {   // escrita solta no TA: junta o bloco
+                m_.sq[0][a >> 2 & 7] = v;
+                if ((a & 0x1C) == 0x1C) area4(a & ~31u, m_.sq[0], 1);
+                return;
+            }
+            case 7: return esc_p4(a | 0xE0000000, v, l);
+        }
+    }
+    uint32_t ocram(uint32_t e) const { return (m_.ccr & 0x80 ? e >> 13 & 0x1000 : e >> 1 & 0x1000) | (e & 0xFFF); }
+
+    uint32_t ler_reg(uint32_t a) {
+        if (a >= 0x5F8000 && a < 0x5FA000) {
+            const uint32_t o = a & 0x1FFC;
+            if (o == RSpgEstado) return spg_estado();
+            return reg(o);
+        }
+        if (a >= 0x700000 && a < 0x708000) return aica_.ler(a & 0x7FFF);
+        switch (a & ~0xFFu) {
+            case 0x710000: { const uint32_t s = m_.rtc + (uint32_t)(agora() / kHz); return (a & 0xFF) == 0 ? s >> 16 : (a & 0xFF) == 4 ? s & 0xFFFF : 0; }
+            case 0x5F6800: {
+                const uint32_t o = a & 0xFF;
+                if (o == 0x80 || o == 0x8C) return 0;       // filas sempre vazias
+                if (o == 0x9C) return 0x0B;
+                return m_.c2d[o >> 2];
+            }
+            case 0x5F6900: {
+                const uint32_t o = a & 0xFF, ext = istext();
+                if (o == 0) return m_.istnrm | (ext ? 1u << 30 : 0) | (m_.isterr ? 1u << 31 : 0);
+                if (o == 4) return ext;
+                if (o == 8) return m_.isterr;
+                if (o >= 0x10 && o < 0x3C && (o & 15) < 12) return m_.iml[((o >> 4) - 1) * 3 + (o >> 2 & 3)];
+                if (o == 0x40 || o == 0x44) return m_.pdt[o >> 2 & 1];
+                if (o == 0x50 || o == 0x54) return m_.g2dt[o >> 2 & 1];
+                return 0;
+            }
+            case 0x5F6C00: return (a & 0xFF) == 0xF4 ? m_.mp[4 / 4] : m_.mp[(a & 0xFF) >> 2];
+            case 0x5F7000: {   // o leitor direto pelos registradores: só o estado (o jogo usa a BIOS)
+                const uint32_t o = a & 0xFF;
+                if (o == 0x18 || o == 0x9C) return 0x50;
+                if (o == 0x8C) return disco_.aberto() ? disco_.tipo() | 1 : 7;
+                return 0;
+            }
+            case 0x5F7400: return m_.g1[(a & 0xFF) >> 2];
+            case 0x5F7800: return (a & 0xFF) == 0x80 ? 0x12 : m_.g2[(a & 0xFF) >> 2];
+            case 0x5F7C00: return (a & 0xFF) == 0x80 ? 1 : m_.pd[(a & 0xFF) >> 2];
+            case 0x5F0000: {
+                const uint32_t o = (a & 0x3F) >> 2;
+                if (o == 5) { const uint32_t f = m_.chamar; m_.chamar = 0; return f; }
+                if (o == 6) return m_.chamar_arg;
+                if (o == 7) return m_.resposta;
+                return m_.porta[o];
+            }
+        }
+        return 0;
+    }
+    void esc_reg(uint32_t a, uint32_t v, uint32_t masc) {
+        if (a >= 0x5F8000 && a < 0x5FA000) return esc_pvr(a & 0x1FFC, v);
+        if (a >= 0x700000 && a < 0x708000) {
+            if (!(masc & 0xFFFF)) return;
+            const uint8_t antes = aica_.e.armreset;
+            aica_.esc(a & 0x7FFF, v, masc & 0xFFFF);
+            if (antes && !aica_.e.armreset) reiniciar_arm();
+            return ver_irq();
+        }
+        const uint32_t o = a & 0xFF, k = o >> 2;
+        switch (a & ~0xFFu) {
+            case 0x710000:
+                if (o == 0) m_.rtc = (m_.rtc & 0xFFFF) | v << 16;
+                else if (o == 4) m_.rtc = ((m_.rtc & 0xFFFF0000) | (v & 0xFFFF)) - (uint32_t)(agora() / kHz);
+                return;
+            case 0x5F6800:
+                m_.c2d[k] = v;
+                if (o == 8 && (v & 1)) dma_ch2();
+                else if (o == 0x20 && (v & 1)) dma_sort();
+                else if (o == 0x90 && (v & 0xFFFF) == 0x7611) m_.reiniciar = 1, parar();
+                return;
+            case 0x5F6900:
+                if (o == 0) m_.istnrm &= ~v;
+                else if (o == 8) m_.isterr &= ~v;
+                else if (o >= 0x10 && o < 0x3C && (o & 15) < 12) m_.iml[((o >> 4) - 1) * 3 + (o >> 2 & 3)] = v;
+                else if (o == 0x40 || o == 0x44) m_.pdt[o >> 2 & 1] = v;
+                else if (o == 0x50 || o == 0x54) m_.g2dt[o >> 2 & 1] = v;
+                return ver_irq();
+            case 0x5F6C00:
+                m_.mp[k] = v;
+                if (o == 0x18) { m_.mp[k] = 0; if ((v & 1) && (m_.mp[0x14 / 4] & 1)) dma_maple(); }
+                return;
+            case 0x5F7400: m_.g1[k] = o == 0x18 ? 0 : v; return;
+            case 0x5F7800:
+                m_.g2[k] = v;
+                if (o < 0x80 && (o & 0x1F) == 0x18) { m_.g2[k] = 0; if ((v & 1) && (m_.g2[k - 1] & 1)) dma_g2(o >> 5); }
+                return;
+            case 0x5F7C00:
+                m_.pd[k] = v;
+                if (o == 0x18) { m_.pd[k] = 0; if ((v & 1) && (m_.pd[0x14 / 4] & 1)) dma_pvr(); }
+                return;
+            case 0x5F0000:
+                m_.porta[(a & 0x3F) >> 2] = v;
+                if ((a & 0x3F) == 0x10) chamada_da_bios(v);
+                return;
+        }
+    }
+    void esc_pvr(uint32_t o, uint32_t v) {
+        switch (o) {
+            case RId: case RRevisao: case RSpgEstado: case RTaItp: case RTaProxOpb: case RYuvCont: return;
+            case RDesenhar: comecar_desenho(); parar(); return;
+            case RTaInicio: if (v >> 31) ta_lista_nova(false); return;
+            case RTaCont: if (v >> 31) ta_lista_nova(true); return;
+            case RReset: if (v & 1) m_.ta_lista = ~0u, m_.ta_meio = 0; reg(o) = v; return;
+        }
+        reg(o) = v;
+        if (o == RYuvBase) m_.yuv_x = m_.yuv_y = m_.yuv_n = 0, reg(RYuvCont) = 0;
+        else if (o == RSpgCarga || o == RSpgCtrl || o == RFbLer) mudar_video();
+    }
+
+    uint32_t arm_ler(uint32_t e) {
+        e &= 0xFFFFFC;
+        if (e >= 0x800000 && e < 0x808000) return aica_.ler(e & 0x7FFF);
+        return 0;
+    }
+    void arm_esc(uint32_t e, uint32_t v, uint32_t masc) {
+        e &= 0xFFFFFC;
+        if (e < 0x800000 || e >= 0x808000 || !(masc & 0xFFFF)) return;
+        const bool antes = aica_.fiq();
+        aica_.esc(e & 0x7FFF, v, masc & 0xFFFF);
+        if (aica_.fiq() && !antes) arm_.exec->sair(), arm_.ctx.regs[jit::kRegCodigoEscrito] = 1;
+    }
+
+    // ------------------------------------------------------------ BIOS livre
+    void chamada_da_bios(uint32_t qual) {
+        const uint32_t r4 = m_.porta[0], r5 = m_.porta[1], r6 = m_.porta[2], r7 = m_.porta[3];
+        uint32_t& r = m_.resposta;
+        r = 0;
+        switch (qual) {
+            case 0:   // informações: o número do console
+                if (r7 == 3) r = 0x8C000068;
+                else if (r7 == 2) r = 0;
+                return;
+            case 1: r = m_.porta[8] ? 0 : 0xA0100020; return;   // r1: 0 = o endereço; 1 e 2 = pegar e soltar
+            case 2: r = ajustes(r7, r4, r5, r6); return;
+            case 3: r = r6 == 0 ? disco(r7, r4, r5) : 0; return;
+            case 4: if (r4 == 1 || r4 == 0) m_.reiniciar = r4 == 1, parar(); r = r4 == 0 ? 0xC0BEBC : 0; return;
+            case 127: m_.reiniciar = 1, parar(); return;
+        }
+    }
+    uint32_t ajustes(uint32_t f, uint32_t r4, uint32_t r5, uint32_t r6) {
+        static constexpr uint32_t kIni[5] = {0x1A000, 0x18000, 0x1C000, 0x10000, 0}, kTam[5] = {0x2000, 0x2000, 0x4000, 0x8000, 0x10000};
+        const auto ok = [&](uint32_t o, uint32_t n) { return o < 0x20000 && n <= 0x20000 - o; };
+        switch (f) {
+            case 0: if (r4 > 4) return ~0u; e32(r5, kIni[r4]), e32(r5 + 4, kTam[r4]); return 0;
+            case 1:
+                if (!ok(r4, r6)) return ~0u;
+                for (uint32_t k = 0; k < r6; k++) dma_grava(r5 + k, flash_[r4 + k], 8);
+                return r6;
+            case 2:
+                if (!ok(r4, r6)) return ~0u;
+                for (uint32_t k = 0; k < r6; k++) flash_[r4 + k] &= (uint8_t)dma_le(r5 + k, 8);
+                return r6;
+            case 3: for (uint32_t k = 0; k < 5; k++) if (kIni[k] == r4) { std::fill_n(&flash_[r4], kTam[k], 0xFF); return 0; } return ~0u;
+        }
+        return ~0u;
+    }
+
+    enum Gd : uint32_t { GdPio = 16, GdDma, GdToc, GdToc2, GdTocar, GdTocar2, GdPausa, GdSoltar, GdInicio, GdAbrir = 26, GdBuscar, GdDmaAos, GdModo = 30, GdPorModo, GdVarrer, GdParar, GdSubcodigo, GdSessao, GdEstado, GdPioAos, GdDmaFluxo, GdPioFluxo, GdVersao };
+    static constexpr uint32_t kOciosa = 0, kAndando = 1, kCompleta = 2, kSegue = 3;
+    uint32_t disco(uint32_t f, uint32_t r4, uint32_t r5) {
+        Comando& g = m_.gd;
+        switch (f) {
+            case 0: {   // manda um comando; devolve o número dele
+                if (g.estado == kAndando || g.estado == kSegue) return 0;
+                g = Comando{};
+                g.id = ++m_.gd_id ? m_.gd_id : ++m_.gd_id, g.cmd = r4, g.estado = kAndando;
+                if (r5) for (uint32_t k = 0; k < 4; k++) g.p[k] = r32(r5 + 4 * k);
+                m_.t_gd = agora() + tempo_gd(g);
+                parar();
+                return g.id;
+            }
+            case 1: {   // como está o comando
+                for (uint32_t k = 0; k < 4 && r5; k++) e32(r5 + 4 * k, 0);
+                if (r4 != g.id || !g.id) { if (r5) e32(r5, 5); return ~0u; }
+                if (r5) e32(r5 + 8, g.feito);
+                if (g.erro) { if (r5) e32(r5, g.erro), e32(r5 + 4, 0); g.erro = 0, g.estado = kOciosa; return ~0u; }
+                if (g.estado == kCompleta) { g.estado = kOciosa; return kCompleta; }
+                return g.estado;
+            }
+            case 2: return 0;
+            case 3: g = Comando{}, m_.t_gd = kNunca; return 0;
+            case 4: {   // estado e tipo do disco
+                const uint32_t est = !disco_.aberto() ? 7 : g.estado == kAndando ? 0 : m_.cd_toca == 1 ? 3 : m_.cd_toca == 2 ? 1 : m_.escrito ? 1 : 2;
+                e32(r4, est), e32(r4 + 4, disco_.aberto() ? disco_.tipo() : 0);
+                return 0;
+            }
+            case 5: m_.volta_dma = r4, m_.volta_dma_arg = r5; if (r4) m_.chamar = r4, m_.chamar_arg = r5; return 0;
+            case 6: case 12: {   // pede mais um pedaço de uma leitura aos poucos
+                if (r4 != g.id || g.estado != kSegue) return ~0u;
+                const uint32_t para = r32(r5), n = r32(r5 + 4);
+                if (n > g.resta) return ~0u;
+                fluxo(para, n);
+                if (f == 6) { m_.istnrm |= IrqGd, ver_irq(); if (m_.volta_dma) m_.chamar = m_.volta_dma, m_.chamar_arg = m_.volta_dma_arg; }
+                else if (m_.volta_pio) m_.chamar = m_.volta_pio, m_.chamar_arg = m_.volta_pio_arg;
+                return 0;
+            }
+            case 7: case 13: if (r5) e32(r5, 0); return r4 == g.id ? 0 : ~0u;   // a transferência já acabou
+            case 8: if (r4 != g.id) return ~0u; g.estado = kOciosa, m_.t_gd = kNunca; if (g.cmd == GdTocar || g.cmd == GdTocar2) m_.cd_toca = 0; return 0;
+            case 9: g = Comando{}, m_.t_gd = kNunca, m_.cd_toca = 0; return 0;
+            case 10:
+                if (r32(r4) == 0) { for (uint32_t k = 1; k < 4; k++) m_.gd_setor[k] = r32(r4 + 4 * k); return m_.gd_setor[3] == 2048 || m_.gd_setor[3] == 2352 || m_.gd_setor[3] == 0 ? 0 : ~0u; }
+                e32(r4 + 4, 0x2000), e32(r4 + 8, m_.gd_setor[2]), e32(r4 + 12, 2048);
+                return 0;
+            case 11: m_.volta_pio = r4, m_.volta_pio_arg = r5; return 0;
+        }
+        return 0;
+    }
+    uint64_t tempo_gd(const Comando& g) const {
+        switch (g.cmd) {
+            case GdPio: case GdDma: return 60000 + (uint64_t)std::min(g.p[1], 8192u) * kSetor;
+            case GdDmaAos: case GdPioAos: case GdDmaFluxo: case GdPioFluxo: return 100000;
+            case GdInicio: return 200000;
+            default: return 20000;
+        }
+    }
+    bool ler_setores(uint32_t fad, uint32_t n, uint32_t para) {
+        uint8_t s[2048];
+        for (uint32_t k = 0; k < n; k++, para += 2048) {
+            if (!disco_.dados(fad + k, s)) return false;
+            na_ram(para, s, 2048);
+        }
+        return true;
+    }
+    void fluxo(uint32_t para, uint32_t n) {   // bytes de uma leitura aos poucos
+        Comando& g = m_.gd;
+        uint8_t s[2048];
+        for (uint32_t k = 0, q; k < n; k += q) {
+            const uint32_t o = g.feito + k;
+            q = std::min(n - k, 2048 - (o & 2047));
+            if (!disco_.dados(g.p[0] + o / 2048, s)) std::memset(s, 0, sizeof s);
+            na_ram(para + k, s + (o & 2047), q);
+        }
+        g.feito += n, g.resta -= n;
+        if (!g.resta) g.estado = kCompleta;
+    }
+    void andar_gd() {
+        Comando& g = m_.gd;
+        if (g.estado != kAndando) return;
+        g.estado = kCompleta;
+        const auto gravar = [&](uint32_t para, const uint8_t* d, uint32_t n) { for (uint32_t k = 0; k < n; k++) dma_grava(para + k, d[k], 8); };
+        if (!disco_.aberto() && g.cmd != GdVersao && g.cmd != GdModo) { g.erro = 2; return; }   // sem disco
+        switch (g.cmd) {
+            case GdPio: case GdDma:
+                m_.cd_toca = 0, m_.escrito = 1;
+                if (!ler_setores(g.p[0] & 0xFFFFFF, g.p[1], g.p[2])) { g.erro = 5; break; }
+                g.feito = g.p[1] * 2048;
+                if (g.cmd == GdDma) pedir(IrqGd);
+                break;
+            case GdDmaAos: case GdPioAos: case GdDmaFluxo: case GdPioFluxo:
+                m_.cd_toca = 0, m_.escrito = 1;
+                g.p[0] &= 0xFFFFFF, g.resta = g.p[1] * 2048, g.feito = 0;
+                if (g.resta) g.estado = kSegue;
+                break;
+            case GdToc: case GdToc2: {
+                uint8_t t[408];
+                const bool alta = g.p[0] & 1;
+                if (alta && !disco_.gd()) { g.erro = 5; break; }
+                disco_.indice(alta, t), gravar(g.p[1], t, 408), g.feito = 408;
+                break;
+            }
+            case GdTocar: case GdTocar2: {
+                if (g.cmd == GdTocar) {
+                    const Disco::Faixa *a = disco_.numero((int)g.p[0]), *b = disco_.numero((int)g.p[1]);
+                    if (!a || !b) { g.erro = 5; break; }
+                    m_.cd_ini = a->inicio, m_.cd_fim = b->fim;
+                } else m_.cd_ini = g.p[0], m_.cd_fim = g.p[1];
+                m_.cd_voltas = g.p[2] & 15, m_.cd_fad = m_.cd_ini, m_.cd_pos = 0, m_.cd_toca = 1, m_.escrito = 1;
+                break;
+            }
+            case GdPausa: if (m_.cd_toca == 1) m_.cd_toca = 2; break;
+            case GdSoltar: if (m_.cd_toca == 2) m_.cd_toca = 1; break;
+            case GdInicio: m_.cd_toca = 0, m_.escrito = 1; break;
+            case GdBuscar: m_.cd_toca = 2, m_.cd_fad = g.p[0], m_.cd_pos = 0; break;
+            case GdParar: m_.cd_toca = 0, m_.escrito = 0; break;
+            case GdModo: for (uint32_t k = 0; k < 4; k++) e32(g.p[0] + 4 * k, m_.gd_modo[k]); g.feito = 10; break;
+            case GdPorModo: for (uint32_t k = 0; k < 4; k++) m_.gd_modo[k] = g.p[k]; break;
+            case GdSubcodigo: {
+                uint8_t s[100] = {};
+                const uint32_t fad = m_.cd_toca ? m_.cd_fad : disco_.base(), n = (g.p[0] & 15) == 0 ? 100 : 14;
+                const Disco::Faixa* f = disco_.faixa(fad);
+                const uint32_t no = f && fad >= f->inicio ? fad - f->inicio : 0;
+                s[1] = (uint8_t)(m_.cd_toca == 1 ? 0x11 : m_.cd_toca == 2 ? 0x12 : m_.cd_toca == 3 ? 0x13 : 0x15), s[3] = (uint8_t)n;
+                const uint8_t q[10] = {(uint8_t)(f && !f->audio ? 0x41 : 0x01), (uint8_t)(f ? f->numero : 0xAA), 1, (uint8_t)(no >> 16), (uint8_t)(no >> 8), (uint8_t)no, 0, (uint8_t)(fad >> 16), (uint8_t)(fad >> 8), (uint8_t)fad};
+                if (n == 14) std::memcpy(s + 4, q, 10);
+                else for (uint32_t k = 0; k < 80; k++) if (q[k >> 3] >> (7 - (k & 7)) & 1) s[4 + k] = 0x40;
+                gravar(g.p[2], s, std::min(n, g.p[1] ? g.p[1] : n)), g.feito = n;
+                break;
+            }
+            case GdSessao: {
+                const uint32_t fad = g.p[0] ? disco_.base() : disco_.fim(disco_.gd());
+                const uint8_t s[6] = {1, 0, (uint8_t)(g.p[0] ? 1 : disco_.gd() ? 2 : 1), (uint8_t)(fad >> 16), (uint8_t)(fad >> 8), (uint8_t)fad};
+                gravar(g.p[2] ? g.p[2] : g.p[1], s, 6), g.feito = 6;
+                break;
+            }
+            case GdEstado: {
+                const Disco::Faixa* f = disco_.faixa(m_.cd_fad);
+                e32(g.p[0], m_.cd_toca == 1 ? 3 : 1), e32(g.p[1], m_.cd_voltas), e32(g.p[2], f ? (uint32_t)f->numero | (f->audio ? 0u : 4u) << 8 : 1), e32(g.p[3], m_.cd_fad);
+                g.feito = 10;
+                break;
+            }
+            case GdVersao: { static constexpr uint8_t kV[29] = "GDC Version 1.10 1999-03-31\2"; gravar(g.p[0], kV, 28), g.feito = 28; break; }
+            default: break;
+        }
+    }
+    void som_do_cd(int16_t* s) {
+        if (!m_.cd_pos || cd_tem_ != m_.cd_fad) disco_.audio(m_.cd_fad, cd_), cd_tem_ = m_.cd_fad;
+        s[0] = cd_[m_.cd_pos * 2], s[1] = cd_[m_.cd_pos * 2 + 1];
+        if (++m_.cd_pos < 588) return;
+        m_.cd_pos = 0;
+        if (++m_.cd_fad < m_.cd_fim) return;
+        if (m_.cd_voltas) m_.cd_fad = m_.cd_ini, m_.cd_voltas -= m_.cd_voltas != 15;
+        else m_.cd_toca = 3;
+    }
+
+    CpuTraduzida sh_, arm_;
+    sh::TradutorSh4 trad4_;
+    sh::InterpretadorSh4 ref4_;
+    arm::Tradutor trad7_{arm::Variante::V4T};
+    arm::Interpretador ref7_{arm::Variante::V4T};
+    sh::Ganchos ganchos_;
+    Aica aica_;
+    Maple maple_;
+    Vram vram_;
+    Disco disco_;
+    std::vector<ListaTa> listas_;
+    dc::Quadro quadro_;
+    std::unique_ptr<DesenhistaPvr> des_;
+    std::array<uint32_t, 7> saida_{};
+    Maquina m_{};
+    std::vector<uint8_t> ram_, som_ram_, rom_, flash_, ini_, prog_;
+    std::vector<uint32_t> reg_, tela_;
+    int16_t cd_[588 * 2] = {};
+    uint32_t cd_tem_ = ~0u, regiao_ = 1, idioma_ = 1, fim_elf_ = 0;
+    bool aberto_ = false, elf_ = false, desenhando_ = false, quer_placa_ = true, guardar_serial_ = false;
+    std::string pasta_bios_, texto_bios_, opcao_bios_ = "auto", cabo_ = "auto", opcao_regiao_ = "auto", erro_, serial_;
+};
+
+}  // namespace
+
+std::unique_ptr<Core> criar_nucleo_dc(const std::string& pasta_bios) { return std::make_unique<NucleoDc>(pasta_bios); }
+
+}  // namespace rhemu

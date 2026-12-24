@@ -196,6 +196,13 @@ add_library(rhemu-core STATIC
   src/core/nds/som.cpp
   src/core/nds/serie.cpp
   src/core/nucleo_nds.cpp
+  src/core/dc/disco.cpp
+  src/core/dc/aica.cpp
+  src/core/dc/maple.cpp
+  src/core/nucleo_dc.cpp
+  src/core/dc/pvr.cpp
+  src/core/dc/pvr_software.cpp
+  src/core/dc/pvr_gpu.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -286,7 +293,7 @@ endif()
 if(NOT MSVC)
   set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
   # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
-  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
+  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
@@ -310,7 +317,7 @@ if(RHEMU_ALVO STREQUAL "switch")
   # do .nro: nada é compilado durante o jogo.
   find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
   find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
-  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp")
+  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp" "dc/pvr kPvrComp")
     separate_arguments(par UNIX_COMMAND "${par}")
     list(GET par 0 caminho)
     list(GET par 1 simbolo)
@@ -711,6 +718,11 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_nds_raster rhemu-core ${RHEMU_LIB_EGL_PC})
     add_test(NAME nds-raster-placa COMMAND teste_nds_raster ${CMAKE_SOURCE_DIR}/src/core)
     set_tests_properties(nds-raster-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    add_executable(teste_dc_pvr tests/teste_dc_pvr.cpp)
+    target_include_directories(teste_dc_pvr PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_dc_pvr rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME dc-pvr-placa COMMAND teste_dc_pvr ${CMAKE_SOURCE_DIR}/src/core)
+    set_tests_properties(dc-pvr-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME gs-placa COMMAND teste_gs ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
     set_tests_properties(gs-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     target_compile_definitions(teste_ps2_disco PRIVATE RHEMU_TEM_EGL)
