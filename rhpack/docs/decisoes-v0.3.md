@@ -50,6 +50,11 @@ sai no Prompt 6.
   os gerou (o do `origem.json`), exige que bata com o `origem.json` e com os `.nsp` dos zips; se o GitHub já apagou esse
   log, vale o `origem.json`, gravado por uma conferência que leu o log. O `limpeza.yml` guarda a chave atual (ele
   mantém tudo o que o `chaves-cache.sh` imprime).
+  Teste: o build do `7cfcfda` ([run 51469341630](https://github.com/Rholow/rhos/actions/runs/51469341630)) gerou os 5 com o
+  `PROD_KEYS`, conferiu 19/19 e guardou `rhpack-forwarders-065dec5f-0e490a84…`; o Run workflow do `1bb418d`
+  ([run 51477604157](https://github.com/Rholow/rhos/actions/runs/51477604157)), com o `rhemu.nro` novo, achou o cache: o
+  job "Forwarders" foi pulado (o segredo não foi usado) e a conferência deu 19/19, com "SHA-256 e Title ID iguais aos
+  conferidos pelo hactool (no log do run 51469341630, que os gerou (vieram do cache))".
 - **D3-6 — Um build por commit.** Causa dos 5 builds do `b83dae2`: o `workflow_run` roda sempre no **último commit do
   `main`**, então cada RH-Emu que terminava verde (de `2e95c9b`, `11606dd`, `09343e2`, `7a0e79b` e `b83dae2`, empurrados em
   sequência) chamava um build do `b83dae2`; os que vinham antes do RH-Emu do próprio `b83dae2` montavam sem poder
@@ -64,6 +69,15 @@ sai no Prompt 6.
   testes, forwarders, pack): nenhum run cancela outro no meio; só o Publicar continua no grupo `rhpack-publicar`, sem
   cancelar. Um push que muda `rhpack/` e `rhemu/` junto agora dá um build só (o do fim do RH-Emu), em vez de um que só
   conferia e outro que publicava.
+  Teste (24/12): o push do `d64750f` (este item) e o do `4e2dc0f` (item 9) não montaram ("o run 51469341498 do RH-Emu
+  está em andamento"); o commit só de texto `baabec1` (em `rhemu/docs`) disparou o RH-Emu, como pedido. Com a sessão do
+  Prompt 3 empurrando o RH-Emu ao mesmo tempo (`fb2965f`, `ea1b966`, `1bb418d`, `48c47a8`), aconteceu o caso do
+  `b83dae2`: os builds chamados pelos RH-Emu de código mais velho (runs 51472506429, 51473721162, 51474350125,
+  51477424566) rodaram só o "O que fazer" (~20 s cada) e não montaram, porque o RH-Emu do código mais novo ainda rodava; o
+  do `4cdadc0`, que falhou, nem chamou o build. Antes, cada um montava (~3 min) sem poder publicar. Limite: enquanto
+  chegam pushes no `rhemu/` mais depressa que o RH-Emu termina (~30 min), a pré-release espera o último; antes também
+  esperava (não publica código sem o RH-Emu verde), só que gastando um build por RH-Emu. O Run workflow monta na hora
+  ([run 51477604157](https://github.com/Rholow/rhos/actions/runs/51477604157), 19/19, sem publicar).
 - **D3-7 — Sobras da limpeza do Publicar.** O passo "Apagar os builds do cache" procurava também o prefixo
   `rhpack-parte-`, que nenhum build grava mais: saiu. Agora apaga só `rhpack-saida-<run>-<tentativa>` (a saída deste
   build e a de builds já terminados), como o comentário diz. Ficam: `rhpack-rhboot-*`, `rhpack-nros-*`, `rhpack-rhemu-*`,
@@ -72,6 +86,14 @@ sai no Prompt 6.
   listar caches (o proxy recusa), o passo termina imprimindo as chaves que ficaram ("Ficam no cache:"). O passo dos
   artefatos passou a rodar também o `artefatos.py limpar` (as regras do D3-4): com o cache, o `forwarders.yml`, que
   limpava os artefatos antigos, quase não roda, e o artefato de um build que não publicou ficaria para trás.
+- **D3-8 — Medida do Actions (tempo de job somado; o "cobrado" arredonda cada job para cima, em minutos).**
+
+  | Caso | Antes (runs de 23/12) | Agora (24/12) |
+  |---|---|---|
+  | Push só no `rhpack/` | build de 8 jobs: 4,5 min (~10 cobrados), [run 51406011756](https://github.com/Rholow/rhos/actions/runs/51406011756); os forwarders eram 3 jobs, ~66 s (~3 cobrados), em todo build | sem os forwarders (cache): ~3,4 min (~7 cobrados); sem o RH Boot recompilar, 2,6 min (~5 cobrados), [run 51477604157](https://github.com/Rholow/rhos/actions/runs/51477604157) |
+  | Push só no `rhemu/` | RH-Emu 25 a 36 min (mediana ~31; `b83dae2` 34 min) + o build chamado no fim; os 5 pushes de 19:37 a 20:01 deram 6 builds (12,2 min, ~27 cobrados; 1 falho e 1 cancelado) e 1 só publicou | RH-Emu igual (~31 min; os testes não mudaram) + **um** build que monta (~3 min, `rhemu.nro` do cache do RH-Emu); cada build chamado antes da hora roda só o "O que fazer" (0,3 min, ~1 cobrado) |
+  | Push no `rhpack/` e no `rhemu/` juntos | RH-Emu 36 min + build do push 6,9 min (~13 cobrados, sem publicar) + build do fim 2,7 min (`17eb174`, runs 51446910558, 51446910704, 51452998519): ~46 min | RH-Emu ~31 min + build do push 0,3 min + um build ~3 min: ~34 min |
+  | Forwarders que não mudaram | refeitos a cada pack, com a `prod.keys` | do cache; refeitos só quando mudam (uma vez, ~1,2 min) |
 
 ## Correção emuNAND (23/12/2026)
 
