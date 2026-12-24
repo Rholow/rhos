@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "../src/rede/http.hpp"
+#include "../src/rede/md5.hpp"
+#include <ctime>
 
 namespace falso {
 using rhemu::rede::Pedido;
@@ -17,7 +19,13 @@ struct Site {
   std::string usuario = "Fulano", senha = "segredo&1", token = "TOKEN-DO-SITE", hash, nome = "Jogo de Teste";
   std::string conquistas;                 // o JSON da lista "Achievements"
   bool fora = false, vencido = false;     // sem internet; token que não vale mais
-  std::set<int> ganhas;
+  bool ocupado = false;                   // 503 sem corpo, como o site em manutenção
+  std::string usuario2 = "Beltrano", senha2 = "outra", token2 = "TOKEN-DA-OUTRA";   // uma segunda conta
+  std::set<int> ganhas;                   // as da primeira conta
+  std::set<int> ganhas2;                  // as da segunda
+  std::set<int> sumidas;                  // conquistas que não existem mais no site (404)
+  std::map<int, int> envios;              // quantos awardachievement cada conquista recebeu (as duas contas)
+  std::map<int, long long> horas;         // a hora que o site gravou para cada uma (agora - o)
   std::vector<std::map<std::string, std::string>> pedidos;
   std::vector<std::string> problemas;
   std::mutex mu;
@@ -49,17 +57,21 @@ struct Site {
       i = f + 1;
     }
     pedidos.push_back(c);
+    if (ocupado) return ok(503, "");
     if (c.count("h") && c["h"] != "0") problemas.push_back("pediu hardcore em " + c["r"]);
     const std::string r = c["r"];
+    const bool dois = c["u"] == usuario2;
+    const std::string& tk = dois ? token2 : token;
     if (r == "login2") {
-      const bool certo = c["u"] == usuario && (c.count("p") ? c["p"] == senha : c["t"] == token && !vencido);
+      const bool certo = (c["u"] == usuario && (c.count("p") ? c["p"] == senha : c["t"] == token && !vencido)) ||
+                         (dois && (c.count("p") ? c["p"] == senha2 : c["t"] == token2));
       if (!certo) return ok(401, c.count("p") ? "{\"Success\":false,\"Status\":401,\"Code\":\"invalid_credentials\",\"Error\":\"Invalid user/password combination. Please try again.\"}"
                                               : "{\"Success\":false,\"Status\":401,\"Code\":\"expired_token\",\"Error\":\"The access token has expired. Please log in again.\"}");
-      return ok(200, "{\"Success\":true,\"User\":\"" + usuario + "\",\"Token\":\"" + token + "\",\"Score\":0,\"SoftcoreScore\":10,\"Messages\":0,\"Permissions\":1,\"AccountType\":\"Registered\"}");
+      return ok(200, "{\"Success\":true,\"User\":\"" + c["u"] + "\",\"Token\":\"" + tk + "\",\"Score\":0,\"SoftcoreScore\":10,\"Messages\":0,\"Permissions\":1,\"AccountType\":\"Registered\"}");
     }
     if (r == "systemgames")
       return ok(200, "{\"Success\":true,\"Response\":[" + jogo(1, "Zebra", "00000000000000000000000000000001") + "," + jogo(1234, nome, hash) + "," + jogo(3, "Abelha", "00000000000000000000000000000003") + "]}");
-    if (c["t"] != token) return ok(401, "{\"Success\":false,\"Status\":401,\"Code\":\"invalid_credentials\",\"Error\":\"Invalid token\"}");
+    if (c["t"] != tk || (vencido && !dois)) return ok(401, "{\"Success\":false,\"Status\":401,\"Code\":\"invalid_credentials\",\"Error\":\"Invalid token\"}");
     if (r == "achievementsets") {
       if (c["m"] != hash) return ok(404, "{\"Success\":false,\"Status\":404,\"Code\":\"not_found\",\"Error\":\"Unknown game\"}");
       return ok(200, "{\"Success\":true,\"GameId\":1234,\"Title\":\"" + nome + "\",\"ConsoleId\":3,\"ImageIconUrl\":\"https://x/1.png\",\"RichPresenceGameId\":1234,"
@@ -68,12 +80,23 @@ struct Site {
     }
     if (r == "startsession") {
       std::string l;
-      for (const int i : ganhas) l += (l.empty() ? "" : ",") + ("{\"ID\":" + std::to_string(i)) + ",\"When\":1700000000}";
+      for (const int i : dois ? ganhas2 : ganhas) l += (l.empty() ? "" : ",") + ("{\"ID\":" + std::to_string(i)) + ",\"When\":1700000000}";
       return ok(200, "{\"Success\":true,\"Unlocks\":[" + l + "],\"HardcoreUnlocks\":[],\"ServerNow\":1700000001}");
     }
     if (r == "awardachievement") {
-      ganhas.insert(std::stoi(c["a"]));
-      return ok(200, "{\"Success\":true,\"Score\":0,\"SoftcoreScore\":20,\"AchievementID\":" + c["a"] + ",\"AchievementsRemaining\":1}");
+      // A assinatura do site (RAWeb, AwardAchievementAction): md5(a + u + h), ou md5(a + u + h + a + o) com "o".
+      const std::string a = c["a"], o = c.count("o") ? c["o"] : "", base = a + c["u"] + c["h"] + (o.empty() ? "" : a + o);
+      if (c["v"] != rhemu::rede::md5(std::span(reinterpret_cast<const uint8_t*>(base.data()), base.size()))) problemas.push_back("assinatura errada da conquista " + a);
+      if (!o.empty() && std::stoll(o) > 14 * 24 * 3600) problemas.push_back("o maior que 14 dias");
+      const int id = std::stoi(a);
+      envios[id]++;
+      if (sumidas.count(id)) return ok(404, "{\"Success\":false,\"Status\":404,\"Code\":\"not_found\",\"Error\":\"Unknown achievement.\"}");
+      auto& g = dois ? ganhas2 : ganhas;
+      if (g.count(id))
+        return ok(200, "{\"Success\":false,\"AchievementID\":" + a + ",\"AchievementsRemaining\":1,\"Score\":0,\"SoftcoreScore\":20,\"Error\":\"User already has this achievement unlocked.\"}");
+      g.insert(id);
+      horas[id] = static_cast<long long>(std::time(nullptr)) - (o.empty() ? 0 : std::stoll(o));
+      return ok(200, "{\"Success\":true,\"Score\":0,\"SoftcoreScore\":20,\"AchievementID\":" + a + ",\"AchievementsRemaining\":1}");
     }
     if (r == "ping") return ok(200, "{\"Success\":true}");
     problemas.push_back("pedido desconhecido: " + r);

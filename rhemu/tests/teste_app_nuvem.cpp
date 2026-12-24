@@ -56,6 +56,10 @@ int main(int argc, char** argv) {
     CONFERE(existe(raiz + "/nuvem.ini") && g.pedidos.empty());
   }
   por(raiz + "/nuvem.ini", "identificador=" + g.id + "\nsegredo=" + g.segredo + "\n");
+  // Prompt 5B: a fila das conquistas e a conta do RetroAchievements ficam no cartão, nunca na nuvem.
+  fs::create_directories(raiz + "/conquistas/cache");
+  por(raiz + "/conquistas/fila.json", "{\"versao\":1,\"fila\":[\n]}\n");
+  por(raiz + "/conquistas/cache/jogo-00000000000000000000000000000001.json", "{}");
   {  // Login pelo QR, jogar, fechar: o save sobe sozinho.
     Robo r;
     r.esperar(3).apertar(TMenos).esperar(2).escolher("Nuvem").esperar(2).escolher("Entrar com o Google");
@@ -104,6 +108,8 @@ int main(int argc, char** argv) {
     rodar(r, "continuar e sem internet");
     CONFERE(ler(raiz + "/nuvem/fila.txt") == "snes\tJogo\n");
   }
+  for (const auto& [i, a] : g.arquivos)
+    CONFERE(a.nome.find("fila") == std::string::npos && a.nome.find("conquistas") == std::string::npos && a.nome.find("conta") == std::string::npos && a.nome.find("jogo-") == std::string::npos);
   registro().fechar();
   const std::string log = ler(raiz + "/log.txt");
   CONFERE(log.find("renovar-1") == std::string::npos && log.find("GQVQ") == std::string::npos && log.find(g.segredo) == std::string::npos);

@@ -326,7 +326,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 ### Consoles 3D (S5)
 
 O **PSP** abre jogos desde a v0.1 e o **Nintendo 64**, o **Nintendo DS**, o **Dreamcast** e o **Saturn** desde a v0.3. O Nintendo 3DS já tem
-o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
+o tradutor do processador, mas faltam o vídeo e o som: aparece na lista com "(em breve)" e mostra uma mensagem
 ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
 
 Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
@@ -364,8 +364,8 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 
 **Os outros**
 
-- [ ] Cada jogo aparece com a sigla do console (**3DS**) e "(em breve)", em cor apagada.
-- [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
+- [ ] Um jogo de Nintendo 3DS aparece com a sigla **3DS** e "(em breve)", em cor apagada.
+- [ ] Ao escolhê-lo, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 ### PS2 (S6)
 
@@ -514,7 +514,7 @@ medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de
 
 - [ ] O jogo aparece com a sigla **SAT**, abre direto (sem a tela do console), passa do título e chega ao jogo, com a imagem certa e o som
       sem picotar. Anote o FPS do `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. Muitos jogos rodam a 60, vários a 30.
-- [ ] A linha **`Status`** do log diz **`vídeo: placa de vídeo (deko3d) e placa de vídeo (deko3d)`** (um é o VDP1, o outro o VDP2). Se algum
+- [ ] A linha **`Status`** do log diz **`vídeo: placa de vídeo (deko3d) e placa de vídeo (deko3d)`** (o primeiro é o VDP2, o segundo o VDP1). Se algum
       disser `processador`, ele não passou na conferência da abertura: anote qual, é importante.
 - [ ] Se a imagem sair errada, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou. Depois volte para
       `video3d=auto`.

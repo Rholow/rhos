@@ -96,7 +96,7 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
   de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
 - Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
-- Decisões sem perguntar vão para `decisoes.md` (D-139 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+- Decisões sem perguntar vão para `decisoes.md` (D-175 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
   falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
 - O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
 

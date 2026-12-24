@@ -20,6 +20,7 @@
 #include "rhemu/estados.hpp"
 #include "rhemu/util.hpp"
 #include "site_falso.hpp"
+#include "../src/conquistas/fila.hpp"
 
 using namespace rhemu;
 using namespace rhemu::conquistas;
@@ -100,7 +101,8 @@ static void fluxo(const std::string& tmp) {
   c->quadro();
   const auto av = c->pegar_avisos();
   CONFERE(av.size() == 1 && av[0].texto == "Conquista: Primeira · 5 pontos", "%s", av.empty() ? "" : av[0].texto.c_str());
-  CONFERE(c->enviando() == 1 && esperar(*c, [&] { return c->enviando() == 0; }) && s.ganhas.count(1) && s.pedidos.back()["m"] == s.hash);
+  CONFERE(c->guardadas() == 1 && esperar(*c, [&] { return c->guardadas() == 0; }) && s.ganhas.count(1) && s.pedidos.back()["m"] == s.hash);
+  CONFERE(!s.pedidos.back().count("o"), "na hora, sem atraso");
   CONFERE(c->situacao().ganhas == 1);
 
   // O andamento vai no estado salvo: 3 de 5 quadros, salva, zera, carrega, mais 2.
@@ -125,15 +127,16 @@ static void fluxo(const std::string& tmp) {
   ruim[ruim.size() / 2] ^= 0xFF;
   c->progresso(ruim), c->quadro();   // andamento estragado: recomeça, sem quebrar
 
-  // Sem internet: fica pendente, avisa e manda quando ela volta.
+  // Sem internet: fica guardada no cartão, avisa e manda quando ela volta.
   s.fora = true;
   n.ram[0x20] = 7;
   c->quadro();
-  CONFERE(esperar(*c, [&] { return log_todo.find("Error awarding achievement 3") != std::string::npos; }) && c->enviando() == 1);
+  CONFERE(esperar(*c, [&] { return log_todo.find("sem internet: 1 conquista guardada no cartão") != std::string::npos; }) && c->guardadas() == 1);
+  CONFERE(ler(raiz + "/conquistas/fila.json").find("\"conquista\":3") != std::string::npos, "no cartão na hora");
   c->fechou();
-  CONFERE(c->enviando() == 1, "fechar o jogo não perde a conquista");
+  CONFERE(c->guardadas() == 1, "fechar o jogo não perde a conquista");
   s.fora = false;
-  CONFERE(esperar(*c, [&] { return c->enviando() == 0; }, 20000) && s.ganhas.count(3));
+  CONFERE(esperar(*c, [&] { return c->guardadas() == 0; }, 20000) && s.ganhas.count(3));
   c.reset();
 
   // O app abre de novo: entra com o token, e o site conta o que já foi ganho.
@@ -192,6 +195,284 @@ static void fluxo(const std::string& tmp) {
   CONFERE(!fs::exists(raiz + "/conquistas/conta.txt") && c->situacao().fase == Fase::Desligada);
   for (const auto& p : s.problemas) CONFERE(false, "%s", p.c_str());
   CONFERE(log_todo.find(s.senha) == std::string::npos && log_todo.find(s.token) == std::string::npos);
+}
+
+// ---------------------------------------------------------------------------------------------- a fila no cartão (Prompt 5B)
+static std::string so_log() { return log_todo; }
+static void gravar_texto(const std::string& c, const std::string& t) { std::ofstream(c, std::ios::binary) << t; }
+
+static void fila(const std::string& tmp) {
+  const std::string raiz = tmp + "/fila", rom = raiz + "/Jogo.sfc", arq = raiz + "/conquistas/fila.json";
+  fs::remove_all(raiz);
+  fs::create_directories(raiz);
+  std::ofstream(rom, std::ios::binary) << std::string(0x8000, 'j');
+  falso::Site s;
+  s.hash = md5(std::string(0x8000, 'j'));
+  using S = falso::Site;
+  s.conquistas = S::conquista(1, "Primeira", "0xH0000=5", 5) + "," + S::conquista(2, "Segunda", "0xH0001=6", 10) + "," + S::conquista(3, "Terceira", "0xH0002=7", 1);
+  const auto criar = [&] { return std::make_unique<Conquistas>(raiz, std::make_unique<falso::HttpSite>(s)); };
+  const auto fase = [](Conquistas& c, Fase f) { return [&c, f] { return c.situacao().fase == f; }; };
+  const auto avisos = [](Conquistas& c) { std::string t; for (const auto& a : c.pegar_avisos()) t += a.texto + "\n"; return t; };
+  NucleoFalso n;
+  const auto zerar = [&] { std::fill(n.ram.begin(), n.ram.end(), uint8_t(0)); };
+  const auto ganhar = [&](Conquistas& c, int end, uint8_t v) { c.quadro(); n.ram[end] = v; c.quadro(); };
+
+  // 0) A primeira vez, com internet: entra, abre o jogo e guarda no cartão a lista dele e o que a conta já ganhou.
+  auto c = criar();
+  std::string senha = s.senha;
+  c->entrar("Fulano", senha);
+  CONFERE(esperar(*c, fase(*c, Fase::Pronta)));
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)));
+  CONFERE(fs::exists(raiz + "/conquistas/cache/jogo-" + s.hash + ".json"));
+  c.reset();
+
+  // 1) Sem internet desde o começo: a conta e o jogo vêm do cartão, a conquista vai para a fila na hora, com o necessário.
+  s.fora = true;
+  s.pedidos.clear();
+  c = criar();
+  zerar();
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)), "jogar sem internet um jogo que já abriu com ela");
+  CONFERE(c->situacao().sem_internet && c->situacao().total == 3);
+  avisos(*c);
+  const long long antes = static_cast<long long>(std::time(nullptr));
+  ganhar(*c, 0, 5);
+  CONFERE(c->guardadas() == 1 && fs::exists(arq), "no cartão na hora em que acontece");
+  {
+    std::vector<Desbloqueio> v;
+    CONFERE(Fila::ler(ler(arq), v) && v.size() == 1);
+    if (v.size() == 1) {
+      CONFERE(v[0].usuario == "Fulano" && v[0].jogo == 1234 && v[0].hash == s.hash && v[0].conquista == 1 && v[0].modo == "normal");
+      CONFERE(v[0].quando >= antes && v[0].quando <= antes + 5);
+    }
+  }
+  CONFERE(esperar(*c, [&] { return c->situacao().sem_internet; }));
+  esperar(*c, [] { return false; }, 50);
+  const std::string av = avisos(*c);
+  CONFERE(av.find("Conquista: Primeira") != std::string::npos && av.find("1 conquista guardada no microSD") != std::string::npos, "%s", av.c_str());
+  ganhar(*c, 2, 7);
+  CONFERE(c->guardadas() == 2 && c->situacao().ganhas == 2);
+  c.reset();   // o app fecha sem internet
+  CONFERE(Fila::ler(ler(arq), *std::make_unique<std::vector<Desbloqueio>>()), "a fila ficou no cartão");
+
+  // 2) Mesma conquista duas vezes: abrindo de novo sem internet, as guardadas contam como ganhas e não voltam a entrar.
+  c = criar();
+  zerar();
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)) && c->situacao().ganhas == 2 && c->guardadas() == 2);
+  ganhar(*c, 0, 5);
+  CONFERE(c->guardadas() == 2);
+  {
+    Fila f(raiz + "/conquistas");
+    Desbloqueio d;
+    d.usuario = "FULANO", d.jogo = 1234, d.hash = s.hash, d.conquista = 1, d.quando = 1;
+    CONFERE(f.adicionar(Desbloqueio{d}) && f.itens().size() == 1);
+    CONFERE(!f.adicionar(d) && f.itens().size() == 1 && f.itens()[0].quando == 1, "o mesmo usuário (sem diferenciar maiúsculas) e a mesma conquista: um item só, a hora mais antiga");
+  }
+  c.reset();
+  CONFERE(s.pedidos.empty() || std::none_of(s.pedidos.begin(), s.pedidos.end(), [](auto& p) { return p.at("r") == "awardachievement"; }));
+  s.pedidos.clear();
+  for (const auto& p : s.problemas) CONFERE(false, "%s", p.c_str());
+  s.problemas.clear();
+
+  // 3) Abrir de novo com internet: a fila sobe em ordem, com a hora certa ("o"), uma vez cada uma, e um aviso diz quantas.
+  int64_t q1 = 0, q3 = 0;
+  {
+    std::vector<Desbloqueio> v;
+    CONFERE(Fila::ler(ler(arq), v) && v.size() == 2);
+    if (v.size() == 2) {
+      v[0].quando -= 100, v[1].quando -= 50;   // como se tivessem acontecido 100 e 50 s antes
+      q1 = v[0].quando, q3 = v[1].quando;
+    }
+    gravar_texto(arq, Fila::texto(v));
+  }
+  s.fora = false;
+  c = criar();
+  CONFERE(esperar(*c, [&] { return c->guardadas() == 0 && s.ganhas.count(1) && s.ganhas.count(3); }, 10000), "a fila sobe ao abrir");
+  CONFERE(s.envios[1] == 1 && s.envios[3] == 1, "uma vez cada");
+  std::vector<std::string> ordem;
+  for (const auto& p : s.pedidos) if (p.at("r") == "awardachievement") ordem.push_back(p.at("a"));
+  CONFERE(ordem == std::vector<std::string>({"1", "3"}), "em ordem");
+  CONFERE(std::llabs(s.horas[1] - q1) <= 2 && std::llabs(s.horas[3] - q3) <= 2, "a hora que o site grava é a de quando aconteceu");
+  esperar(*c, [] { return false; }, 50);
+  {
+    bool viu = false;
+    for (const auto& a : c->pegar_avisos()) viu |= a.texto == "2 conquistas guardadas foram enviadas ao site" && a.lista;
+    CONFERE(viu);
+  }
+  std::vector<Desbloqueio> vazia;
+  CONFERE(Fila::ler(ler(arq), vazia) && vazia.empty());
+
+  // 4) A internet volta durante o jogo.
+  s.fora = true;
+  s.ganhas.clear(), s.envios.clear();
+  zerar();
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)));
+  ganhar(*c, 1, 6);
+  CONFERE(esperar(*c, [&] { return c->situacao().sem_internet && !c->mandando(); }) && c->guardadas() == 1);
+  s.fora = false;
+  for (int i = 0; i < 6000 && c->guardadas(); i++) { c->quadro(); c->parado(); for (auto& l : c->pegar_log()) log_todo += l + "\n"; std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+  CONFERE(c->guardadas() == 0 && s.ganhas.count(2) && s.envios[2] == 1);
+  CONFERE(esperar(*c, [&] { return !c->situacao().sem_internet; }));
+
+  // 5) O site recusa: a que sumiu sai da fila e vai para o log; a que já estava ganha sai sem erro; site ocupado espera.
+  c->fechou();
+  {
+    std::vector<Desbloqueio> v(3);
+    const int64_t t = std::time(nullptr);
+    for (int i = 0; i < 3; i++) v[i].usuario = "Fulano", v[i].jogo = 1234, v[i].hash = s.hash, v[i].conquista = static_cast<uint32_t>(i + 1), v[i].quando = t;
+    gravar_texto(arq, Fila::texto(v));
+  }
+  s.sumidas = {2};
+  s.ganhas = {3};
+  s.envios.clear();
+  s.ocupado = true;
+  c.reset();
+  c = criar();
+  CONFERE(esperar(*c, [&] { return c->situacao().conta() && s.quantos("awardachievement") > 0; }));
+  esperar(*c, [] { return false; }, 300);
+  CONFERE(c->guardadas() == 3, "site ocupado: nada sai da fila");
+  s.ocupado = false;
+  CONFERE(esperar(*c, [&] { return c->guardadas() == 0; }, 10000));
+  CONFERE(s.envios[1] == 1 && s.envios[2] == 1 && s.envios[3] == 1 && s.ganhas.count(1));
+  CONFERE(so_log().find("o site recusou a conquista 2 do jogo 1234 (Unknown achievement.); ela saiu da fila.") != std::string::npos);
+  s.sumidas.clear();
+
+  // 6) Login que venceu: a fila fica e sobe quando a conta entrar de novo.
+  zerar();
+  s.ganhas.clear(), s.envios.clear();
+  s.fora = true;
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)));
+  ganhar(*c, 0, 5);
+  CONFERE(esperar(*c, [&] { return c->situacao().sem_internet && !c->mandando(); }) && c->guardadas() == 1);
+  s.vencido = true, s.fora = false;
+  CONFERE(esperar(*c, [&] { return so_log().find("o site não aceitou o login ao enviar a fila") != std::string::npos; }, 10000));
+  CONFERE(c->guardadas() == 1 && s.ganhas.empty());
+  c.reset();
+  s.vencido = false;
+  c = criar();
+  CONFERE(esperar(*c, [&] { return c->guardadas() == 0 && s.ganhas.count(1); }, 10000));
+
+  // 7) Troca de conta: as da conta antiga ficam guardadas e só sobem quando ela entrar de novo.
+  s.ganhas.clear(), s.envios.clear();
+  s.fora = true;
+  zerar();
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)));
+  ganhar(*c, 0, 5);
+  CONFERE(c->guardadas() == 1 && esperar(*c, [&] { return c->situacao().sem_internet && !c->mandando(); }));
+  c->fechou();
+  c->sair_da_conta();
+  CONFERE(c->situacao().de_outros == 1 && fs::exists(arq));
+  s.fora = false;
+  senha = s.senha2;
+  c->entrar("Beltrano", senha);
+  CONFERE(esperar(*c, fase(*c, Fase::Pronta)));
+  esperar(*c, [] { return false; }, 300);
+  CONFERE(c->guardadas() == 0 && c->situacao().de_outros == 1 && s.envios.empty() && s.ganhas2.empty(), "nada da conta antiga sobe com a outra: %zu %zu %zu %zu", c->guardadas(), c->situacao().de_outros, s.envios.size(), s.ganhas2.size());
+  c->enviar_agora(true);
+  esperar(*c, [] { return false; }, 200);
+  CONFERE(s.envios.empty());
+  c->sair_da_conta();
+  senha = s.senha;
+  c->entrar("Fulano", senha);
+  CONFERE(esperar(*c, [&] { return c->situacao().de_outros == 0 && c->guardadas() == 0 && s.ganhas.count(1); }, 10000));
+
+  // 8) "Enviar ao site: Não": nada entra na fila, e a que já estava espera até a pessoa pedir.
+  s.ganhas.clear(), s.envios.clear(), s.pedidos.clear();
+  c->sem_envio(true);
+  zerar();
+  c->abriu(n, "snes", rom, "");
+  CONFERE(esperar(*c, fase(*c, Fase::Jogando)));
+  ganhar(*c, 0, 5);
+  esperar(*c, [] { return false; }, 100);
+  CONFERE(c->guardadas() == 0 && s.quantos("awardachievement") == 0);
+  c->fechou();
+  {
+    std::vector<Desbloqueio> v(1);
+    v[0].usuario = "Fulano", v[0].jogo = 1234, v[0].hash = s.hash, v[0].conquista = 2, v[0].quando = std::time(nullptr);
+    gravar_texto(arq, Fila::texto(v));
+  }
+  c.reset();
+  c = criar();
+  c->sem_envio(true);
+  CONFERE(esperar(*c, fase(*c, Fase::Pronta)));
+  esperar(*c, [] { return false; }, 300);
+  CONFERE(c->guardadas() == 1 && s.quantos("awardachievement") == 0, "com Não, a fila espera");
+  c->enviar_agora(true);
+  CONFERE(esperar(*c, [&] { return c->guardadas() == 0 && s.ganhas.count(2); }));
+  c->sem_envio(false);
+
+  // 9) Mais de 14 dias, ou o relógio atrás: não manda hora inventada; sai da fila e fica no log.
+  {
+    std::vector<Desbloqueio> v(2);
+    const int64_t t = std::time(nullptr);
+    v[0].usuario = v[1].usuario = "Fulano", v[0].jogo = v[1].jogo = 1234, v[0].hash = v[1].hash = s.hash;
+    v[0].conquista = 3, v[0].quando = t - 15 * 24 * 3600;
+    v[1].conquista = 1, v[1].quando = t + 3600;
+    gravar_texto(arq, Fila::texto(v));
+  }
+  s.envios.clear();
+  c.reset();
+  c = criar();
+  CONFERE(esperar(*c, [&] { return c->situacao().fase == Fase::Pronta && c->guardadas() == 0; }));
+  CONFERE(s.envios.empty() && so_log().find("passou de 14 dias") != std::string::npos && so_log().find("o relógio do console está antes da hora dela") != std::string::npos);
+  c.reset();
+
+  // 10) O console desliga no meio da gravação.
+  const std::string um = Fila::texto({Desbloqueio{"Fulano", 1234, s.hash, 1, "normal", 1700000000, false}});
+  const std::string dois = Fila::texto({Desbloqueio{"Fulano", 1234, s.hash, 1, "normal", 1700000000, false}, Desbloqueio{"Fulano", 1234, s.hash, 2, "normal", 1700000001, false}});
+  std::vector<std::string> lg;
+  {  // (a) o .tmp ficou pela metade: vale o arquivo de antes.
+    gravar_texto(arq, um), gravar_texto(arq + ".tmp", dois.substr(0, dois.size() / 2));
+    Fila f(raiz + "/conquistas");
+    f.carregar(lg);
+    CONFERE(f.itens().size() == 1);
+  }
+  {  // (b) no Switch, entre as duas trocas de nome: o .tmp inteiro é o mais novo.
+    fs::remove(arq), gravar_texto(arq + ".old", um), gravar_texto(arq + ".tmp", dois);
+    Fila f(raiz + "/conquistas");
+    f.carregar(lg);
+    CONFERE(f.itens().size() == 2 && fs::exists(arq));
+  }
+  {  // (c) sem o final e com o .tmp pela metade: vale o .old.
+    fs::remove(arq), gravar_texto(arq + ".old", um), gravar_texto(arq + ".tmp", "{\"versao\":1,\"fi");
+    Fila f(raiz + "/conquistas");
+    f.carregar(lg);
+    CONFERE(f.itens().size() == 1);
+    fs::remove(arq + ".old"), fs::remove(arq + ".tmp");
+  }
+
+  // 11) Arquivo estragado: fica de lado com outro nome, o app avisa no log (sem dados da conta) e segue.
+  for (const std::string& lixo : {std::string("{lixo"), dois.substr(0, dois.size() - 9), std::string("{\"versao\":1,\"fila\":[{\"usuario\":\"Fulano\",\"conquista\":1}]}")}) {
+    gravar_texto(arq, lixo);
+    log_todo.clear();
+    c = criar();
+    CONFERE(c->guardadas() == 0);
+    CONFERE(esperar(*c, fase(*c, Fase::Pronta)));
+    const std::string l = so_log();
+    CONFERE(l.find("estava estragada") != std::string::npos && l.find("Fulano") == std::string::npos, "%s", l.c_str());
+    size_t lado = 0;
+    for (const auto& e : fs::directory_iterator(raiz + "/conquistas")) lado += e.path().filename().string().rfind("fila-estragada-", 0) == 0;
+    CONFERE(lado >= 1);
+    zerar();
+    c->abriu(n, "snes", rom, "");
+    CONFERE(esperar(*c, fase(*c, Fase::Jogando)), "o app segue");
+    c.reset();
+    for (const auto& e : fs::directory_iterator(raiz + "/conquistas")) if (e.path().filename().string().rfind("fila-estragada-", 0) == 0) fs::remove(e.path());
+  }
+
+  // 12) O token e a senha não aparecem em nenhum log nem em nenhum arquivo do cartão além do conta.txt.
+  CONFERE(log_todo.find(s.token) == std::string::npos && log_todo.find(s.senha) == std::string::npos && log_todo.find(s.token2) == std::string::npos);
+  for (const auto& e : fs::recursive_directory_iterator(raiz + "/conquistas")) {
+    if (!e.is_regular_file() || e.path().filename() == "conta.txt") continue;
+    const std::string t = ler(e.path().string());
+    CONFERE(t.find(s.token) == std::string::npos && t.find(s.token2) == std::string::npos && t.find(s.senha) == std::string::npos, "%s", e.path().string().c_str());
+  }
+  for (const auto& p : s.problemas) CONFERE(false, "%s", p.c_str());
 }
 
 // ---------------------------------------------------------------------------------------------- cada console
@@ -267,6 +548,8 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
 int main(int argc, char** argv) {
   if (argc < 4) return 2;
   fluxo(argv[2]);
+  fila(argv[2]);
+  if (std::getenv("RHEMU_VER_LOG")) std::printf("%s", log_todo.c_str());
   consoles(argv[1], argv[2], argv[3]);
   std::printf("%s\nconquistas: %s\n", agente_rcheevos().c_str(), falhas ? "FALHOU" : "ok");
   return falhas ? 1 : 0;

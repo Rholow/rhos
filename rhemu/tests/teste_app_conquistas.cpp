@@ -87,6 +87,32 @@ int main(int argc, char** argv) {
     rodar(r, "sem envio");
     CONFERE(s.quantos("awardachievement") == 0 && s.ganhas.empty() && !existe(raiz + "/conquistas/conta.txt"));
   }
+  {  // Prompt 5B: jogar sem internet um jogo que já abriu com ela, ganhar, fechar; abrir com internet e ela sobe.
+    std::ofstream(raiz + "/conquistas/conta.txt", std::ios::binary) << "Fulano\n" << s.token << "\n";
+    s.fora = true;
+    s.ganhas.clear(), s.envios.clear(), s.pedidos.clear();
+    Robo r;
+    r.esperar(3).apertar(TMenos).esperar(2).escolher("Conquistas").ate(tela("Conta de Fulano. Sem internet."), "a conta pelo cartão");
+    r.escolher("Enviar ao site").esperar(2).ver([](Falsa& f) { CONFERE(f.na_tela("Modo normal")); }).apertar(TB).esperar(2).apertar(TB).esperar(2);
+    r.apertar(TA).ate(tela("Jogo de Teste: 0 de 2 conquistas · sem internet"), "o jogo vir do cartão");
+    r.ate(tela("Conquista: Chegou no 200"), "ganhar sem internet", 2000).ate(tela("1 conquista guardada no microSD"), "o aviso da fila", 2000);
+    r.apertar(Menu).esperar(2).escolher("Conquistas").esperar(2);
+    r.ver([&](Falsa& f) { CONFERE(f.na_tela("Enviar agora") && f.na_tela("1 esperando") && f.na_tela("sem internet")); });
+    r.ir("Enviar agora").esperar(2).ver([&](Falsa& f) { CONFERE(f.na_tela("guardada no microSD")); f.foto = raiz + "/fila.ppm"; }).esperar(2);
+    r.apertar(TB).esperar(2).escolher("Voltar à biblioteca").esperar(3).apertar(TMais);
+    r.ate(tela("1 conquista ficou guardada no microSD para enviar depois."), "o aviso ao fechar", 500);
+    rodar(r, "sem internet");
+    CONFERE(s.ganhas.empty() && existe(raiz + "/conquistas/fila.json"));
+    CONFERE(ler(raiz + "/conquistas/fila.json").find("\"conquista\":1,") != std::string::npos);
+  }
+  {  // Abrir com internet: a fila sobe sozinha e a lista avisa quantas foram.
+    s.fora = false;
+    Robo r;
+    r.ate(tela("1 conquista guardada foi enviada ao site"), "o aviso na lista", 3000).apertar(TMais);
+    rodar(r, "com internet de novo");
+    CONFERE(s.ganhas == std::set<int>{1} && s.envios[1] == 1);
+    CONFERE(ler(raiz + "/conquistas/fila.json").find("\"conquista\"") == std::string::npos);
+  }
   registro().fechar();
   const std::string log = ler(raiz + "/log.txt");
   CONFERE(log.find(s.senha) == std::string::npos && log.find(s.token) == std::string::npos);
