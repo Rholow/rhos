@@ -2,6 +2,7 @@
 """Testa a parte nova do tools/conferir.py: chave escrita em log e os forwarders nos zips (C11-4, C11-6).
 Nada de chave de verdade: os valores são de mentira, feitos aqui."""
 import hashlib
+import json
 import struct
 import sys
 import tempfile
@@ -77,6 +78,44 @@ with tempfile.TemporaryDirectory() as t:
     confere("esperado" in falha(conferir.forwarders_zips, zipar("c.zip", tirar="Moonlight.nsp"), m), "faltando um: falha")
     confere("fora do lugar" in falha(conferir.forwarders_zips, zipar("d.zip", {"switch/jogo.nsp": "x"}), m),
             ".nsp fora de rhpack/instalar: falha")
+
+    # Cache dos forwarders (D3-5): gerados neste run, a conferência grava o origem.json; do cache, lê o log do run que
+    # os gerou (ou, se ele não existe mais, o que foi gravado).
+    log_bom = "\n".join(
+        f"{TS}[forwarders]   pronto: {a['arquivo']} [{a['tid']}] ({len(nsp(a['npdm']))} bytes, "
+        f"sha256 {hashlib.sha256(nsp(a['npdm'])).hexdigest()})" for a in apps.values())
+    origem = Path(t) / "fwd" / "origem.json"
+    conferir.FWD_ORIGEM, conferir.RUN_ATUAL = origem, "111"
+    conferir.LOGS["Forwarders / Gerar forwarders (todos)"] = log_bom
+    confere(falha(conferir.forwarders_zips, p, m) == "" and origem.is_file(), "gerados neste run: passa e grava o origem.json")
+    gravado = json.loads(origem.read_text())
+    confere(gravado["run"] == "111" and len(gravado["prontos"]) == 5, "origem.json com o run e os 5")
+    conferir.LOGS.clear()
+    conferir.LOGS["O que fazer"] = "nada"   # run com cache: o job dos forwarders nem roda
+    original, pedidos = conferir.ler_logs, []
+
+    def logs_falsos(run, destino=None, filtro=None, tentativas=8):
+        pedidos.append(run)
+        if FALSO["fora"]:
+            raise conferir.LogIndisponivel("HTTP 410")
+        return {"Forwarders / Gerar forwarders (todos)": FALSO["log"]}
+    FALSO = {"fora": False, "log": log_bom}
+    conferir.ler_logs = logs_falsos
+    try:
+        r = falha(conferir.forwarders_zips, p, m)
+        confere(r == "" and pedidos == ["111"], "do cache: liga pelo log do run que os gerou")
+        FALSO["log"] = log_bom.replace("0552484C4D000000", "0552484C4D000001")
+        confere("não bate" in falha(conferir.forwarders_zips, p, m), "do cache, log do run diferente do origem.json: falha")
+        FALSO["fora"] = True
+        r = falha(conferir.forwarders_zips, p, m)
+        confere(r == "", "do cache, log do run já apagado: vale o origem.json")
+        gravado["prontos"]["RH-Emu.nsp"][0] = "0552484C45000009"
+        origem.write_text(json.dumps(gravado))
+        confere("Title ID" in falha(conferir.forwarders_zips, p, m), "do cache, Title ID errado no origem.json: falha")
+    finally:
+        conferir.ler_logs = original
+        conferir.FWD_ORIGEM, conferir.RUN_ATUAL = None, ""
+        conferir.LOGS.clear()
 
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

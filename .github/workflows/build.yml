@@ -3,8 +3,11 @@
 #   tag v* (ex.: v0.1)        -> release v0.1 e apaga a pré-release
 #   Run workflow, versao=v0.2 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
-# Os forwarders: o job "Forwarders" chama o forwarders.yml (só ele recebe o segredo PROD_KEYS), o pack baixa o
-# artefato com os 5 .nsp e põe em rhpack/instalar/ nos dois zips; depois de publicar, o artefato é apagado (C11-4, C11-5).
+# Os forwarders: os 5 .nsp ficam no cache do Actions pela chave "forwarders" do tools/chaves-cache.sh, feita só do que
+# muda um forwarder (D3-5). Com o cache, o forwarders.yml nem é chamado e o segredo PROD_KEYS não é usado. Sem ele, o job
+# "Forwarders" chama o forwarders.yml (só ele recebe o segredo), o pack baixa o artefato pelo nome que o job devolveu
+# (único por execução, D3-4), confere, guarda no cache e, depois de publicar, o artefato é apagado (C11-4, C11-5).
+# Nos dois casos vão em rhpack/instalar/ nos dois zips, e a conferência liga cada .nsp ao Title ID que o hactool leu.
 #
 # Para gastar poucos minutos (C9-11):
 #   - só roda quando muda algo que entra no pack; push só no rhemu/ roda o workflow RH-Emu, não este;
@@ -68,10 +71,12 @@ jobs:
       chave_nros: ${{ steps.c.outputs.nros }}
       chave_rhemu: ${{ steps.c.outputs.rhemu }}
       chave_testes: ${{ steps.c.outputs.testes }}
+      chave_forwarders: ${{ steps.c.outputs.forwarders }}
       tem_rhboot: ${{ steps.rhboot.outputs.cache-hit == 'true' }}
       tem_nros: ${{ steps.nros.outputs.cache-hit == 'true' }}
       tem_rhemu: ${{ steps.rhemu.outputs.cache-hit == 'true' }}
       tem_testes: ${{ steps.testes.outputs.cache-hit == 'true' }}
+      tem_forwarders: ${{ steps.fwd.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,6 +117,12 @@ jobs:
         with:
           path: build/testes-ok
           key: ${{ steps.c.outputs.testes }}
+          lookup-only: true
+      - uses: actions/cache/restore@v4
+        id: fwd
+        with:
+          path: build/fwd
+          key: ${{ steps.c.outputs.forwarders }}
           lookup-only: true
 
   rhboot:
@@ -239,11 +250,12 @@ jobs:
       - name: Compilar e testar (PC, ARM64 pelo qemu, Windows)
         run: tools/testar-rhemu.sh
 
-  # Os 5 .nsp (C11-5). O segredo só vai para o forwarders.yml, que o guarda num job sem escrita e apaga no fim.
+  # Os 5 .nsp (C11-5), só quando não estão no cache (D3-5). O segredo só vai para o forwarders.yml, que o guarda num
+  # job sem escrita e apaga no fim.
   forwarders:
     name: Forwarders
     needs: versao
-    if: needs.versao.outputs.montar == '1'
+    if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_forwarders != 'true'
     concurrency:
       group: build-forwarders-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
       cancel-in-progress: true
@@ -265,7 +277,8 @@ jobs:
       !cancelled() && needs.versao.outputs.montar == '1' &&
       contains(fromJSON('["success", "skipped"]'), needs.rhboot.result) &&
       contains(fromJSON('["success", "skipped"]'), needs.apps.result) &&
-      needs.forwarders.result == 'success'
+      (needs.forwarders.result == 'success' ||
+       (needs.forwarders.result == 'skipped' && needs.versao.outputs.tem_forwarders == 'true'))
     concurrency:
       group: build-pack-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
       cancel-in-progress: true
@@ -304,15 +317,24 @@ jobs:
         with:
           path: build/terceiros
           key: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
-      # Pelo nome que o job Forwarders devolveu (único por execução, D3-4). O GitHub às vezes demora a mostrar um
-      # artefato recém-enviado: tenta de novo depois de 20 s e de 60 s.
+      # Os 5 .nsp e o origem.json (de que run vieram e o que o hactool leu, gravado pela conferência daquele run).
+      - name: Forwarders (cache)
+        if: needs.versao.outputs.tem_forwarders == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: build/fwd
+          key: ${{ needs.versao.outputs.chave_forwarders }}
+          fail-on-cache-miss: true
+      # Sem cache: pelo nome que o job Forwarders devolveu (único por execução, D3-4). O GitHub às vezes demora a
+      # mostrar um artefato recém-enviado: tenta de novo depois de 20 s e de 60 s.
       - name: Forwarders (artefato do job Forwarders)
         id: fwd1
+        if: needs.versao.outputs.tem_forwarders != 'true'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/forwarders
+          path: build/fwd/nsp
       - name: Esperar o GitHub (o artefato ainda não aparece)
         if: steps.fwd1.outcome == 'failure'
         run: sleep 20
@@ -323,7 +345,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/forwarders
+          path: build/fwd/nsp
       - name: Esperar o GitHub de novo
         if: steps.fwd1.outcome == 'failure' && steps.fwd2.outcome == 'failure'
         run: sleep 60
@@ -332,14 +354,25 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/forwarders
+          path: build/fwd/nsp
       - name: Montar (build.py)
         run: |
           python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros \
-            --forwarders build/forwarders
-          rm -rf build/forwarders
+            --forwarders build/fwd/nsp
       - name: Conferir (conferir.py)
-        run: python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY" --logs-run "$GITHUB_RUN_ID"
+        run: |
+          python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY" --logs-run "$GITHUB_RUN_ID" \
+            --forwarders-origem build/fwd/origem.json
+      # Só depois da conferência inteira passar, com o origem.json que ela gravou.
+      - name: Forwarders para o cache
+        if: needs.versao.outputs.tem_forwarders != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/fwd
+          key: ${{ needs.versao.outputs.chave_forwarders }}
+      - name: Apagar as cópias locais dos forwarders
+        if: always()
+        run: rm -rf build/fwd
       - name: Juntar os arquivos da release
         run: |
           mkdir -p saida

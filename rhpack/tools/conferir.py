@@ -2,11 +2,15 @@
 """Conferência do RH Pack: abre os zips prontos e confere item por item. Roda no workflow build.
 
     python3 -I rhpack/tools/conferir.py [--build rhpack/build] [--resumo arquivo.md] [--sem-rede] [--logs-run ID]
+                                       [--forwarders-origem build/fwd/origem.json]
     python3 -I rhpack/tools/conferir.py --so-logs ID     (só os logs de um run; usado pelo forwarders.yml)
 
 Só lê. Sai com 1 se algum item falhar. Precisa do histórico completo do git (fetch-depth: 0) para o
 item das chaves; e da API do GitHub (GITHUB_TOKEN) para ler o ams_ver.txt do Horizon OC e, com --logs-run, os
 logs dos jobs já terminados daquele run (procura chave escrita e lê o Title ID e o SHA-256 dos forwarders, C11-6).
+--forwarders-origem: os .nsp vieram do cache do Actions (o arquivo existe) e o Title ID de cada um é lido do log do
+run que os gerou; ou foram gerados neste run (o arquivo ainda não existe) e a conferência o grava para ir junto no
+cache (D3-5).
 """
 import argparse
 import ast
@@ -37,6 +41,9 @@ import patch_hoc_kip as kip  # noqa: E402
 
 # Logs do Actions já lidos (--logs-run): {nome do job: texto}.
 LOGS = {}
+# --forwarders-origem e o run desta conferência (D3-5).
+FWD_ORIGEM = None
+RUN_ATUAL = ""
 # Chave escrita num log: nome de chave da prod.keys seguido do valor, linha de title.keys (rights ID = chave) ou a
 # prod.keys em base64 ("header_key" no começo). O GitHub já troca o segredo por ***; isto é a segunda trava.
 CHAVE_NO_LOG = [
@@ -407,6 +414,26 @@ def forwarders_zips(p, m):
     for texto in LOGS.values():
         for nome, tid, tam, h in PRONTO.findall(texto):
             prontos[nome] = (tid, int(tam), h)
+    ligar, de_onde = bool(LOGS), "no log"
+    do_cache = FWD_ORIGEM is not None and FWD_ORIGEM.is_file()
+    if do_cache:
+        # Vieram do cache: o hactool os conferiu no run que os gerou. Lê o log daquele run; se o GitHub já o apagou,
+        # vale o que a conferência daquele run, que leu esse log, gravou no origem.json.
+        dados = json.loads(FWD_ORIGEM.read_text(encoding="utf-8"))
+        run = str(dados["run"])
+        salvos = {n: (v[0], int(v[1]), v[2]) for n, v in dados["prontos"].items()}
+        try:
+            logs = ler_logs(run, destino={}, filtro="Gerar forwarders", tentativas=1)
+            prontos = {}
+            for texto in logs.values():
+                for nome, tid, tam, h in PRONTO.findall(texto):
+                    prontos[nome] = (tid, int(tam), h)
+            exigir(prontos == salvos, f"o origem.json do cache não bate com o log do run {run}")
+            de_onde = f"no log do run {run}, que os gerou (vieram do cache)"
+        except (LogIndisponivel, urllib.error.URLError, OSError) as e:
+            prontos = salvos
+            de_onde = f"gravados pela conferência do run {run}, que os gerou (vieram do cache; o log dele não está mais: {e})"
+        ligar = True
     linhas = []
     for nome, tid in esperado.items():
         d = p.ler(pasta + nome)
@@ -417,13 +444,19 @@ def forwarders_zips(p, m):
         exigir(sorted(x.decode()[-9:] == ".cnmt.nca" for x in nomes) == [False, False, True]
                and all(x.endswith(b".nca") for x in nomes), f"{nome}: dentro não tem Program, Control e Meta (.nca)")
         h = hashlib.sha256(d).hexdigest()
-        if LOGS:
+        if ligar:
             exigir(nome in prontos, f"{nome}: o log do job dos forwarders não tem a linha 'pronto' (hactool)")
             exigir(prontos[nome][0] == tid, f"{nome}: Title ID {prontos[nome][0]} no log, esperado {tid}")
             exigir(prontos[nome][1:] == (len(d), h), f"{nome}: o .nsp do zip não é o que o hactool conferiu")
         linhas.append(f"{nome} {tid}")
+    if FWD_ORIGEM is not None and not do_cache and LOGS and RUN_ATUAL:
+        # Gerados neste run: vai junto no cache para o próximo build ligar cada .nsp ao Title ID sem gerar de novo.
+        FWD_ORIGEM.parent.mkdir(parents=True, exist_ok=True)
+        FWD_ORIGEM.write_text(json.dumps({"run": RUN_ATUAL, "prontos": {n: list(prontos[n]) for n in sorted(esperado)}},
+                                         indent=1) + "\n", encoding="utf-8")
     return (f"os 5 em {pasta} nos dois zips, iguais: " + ", ".join(linhas)
-            + ("; SHA-256 e Title ID iguais aos conferidos pelo hactool no log" if LOGS else "; sem --logs-run: Title ID não lido"))
+            + (f"; SHA-256 e Title ID iguais aos conferidos pelo hactool ({de_onde})" if ligar
+               else "; sem --logs-run: Title ID não lido"))
 
 
 class SemRedirecionar(urllib.request.HTTPRedirectHandler):
@@ -431,15 +464,24 @@ class SemRedirecionar(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def ler_logs(run):
-    """Logs dos jobs já terminados do run (o do próprio job da conferência ainda não existe)."""
-    jobs = api(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'Rholow/rhos')}/actions/runs/{run}/jobs?per_page=100&filter=latest")["jobs"]
+class LogIndisponivel(Falha):
+    pass
+
+
+def ler_logs(run, destino=None, filtro=None, tentativas=8):
+    """Logs dos jobs já terminados do run (o do próprio job da conferência ainda não existe). Guarda em LOGS ou em
+    destino; filtro = só os jobs com isto no nome."""
+    destino = LOGS if destino is None else destino
+    try:
+        jobs = api(f"repos/{os.environ.get('GITHUB_REPOSITORY', 'Rholow/rhos')}/actions/runs/{run}/jobs?per_page=100&filter=latest")["jobs"]
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        raise LogIndisponivel(f"jobs do run {run}: {e}")
     abrir = urllib.request.build_opener(SemRedirecionar)
     for j in jobs:
         # Job pulado não tem log; o de um job que acabou de terminar pode levar alguns segundos para existir.
-        if j["status"] != "completed" or j["conclusion"] == "skipped":
+        if j["status"] != "completed" or j["conclusion"] == "skipped" or (filtro and filtro not in j["name"]):
             continue
-        for tentativa in range(8):
+        for tentativa in range(tentativas):
             req = urllib.request.Request(j["url"] + "/logs", headers={"User-Agent": "rhpack-conferir"})
             if os.environ.get("GITHUB_TOKEN"):
                 req.add_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
@@ -453,10 +495,13 @@ def ler_logs(run):
                         texto = r2.read()
                 break
             except urllib.error.HTTPError as e:
-                exigir(e.code == 404 and tentativa < 7, f"log do job '{j['name']}': HTTP {e.code}")
+                if not (e.code == 404 and tentativa < tentativas - 1):
+                    raise LogIndisponivel(f"log do job '{j['name']}': HTTP {e.code}")
                 time.sleep(10)
-        LOGS[j["name"]] = texto.decode("utf-8", "replace")
-    exigir(LOGS, f"nenhum job terminado no run {run}")
+        destino[j["name"]] = texto.decode("utf-8", "replace")
+    if not destino:
+        raise LogIndisponivel(f"nenhum job terminado no run {run}" + (f" com '{filtro}'" if filtro else ""))
+    return destino
 
 
 def chave_nos_logs(texto):
@@ -533,7 +578,11 @@ def main():
     ap.add_argument("--sem-rede", action="store_true")
     ap.add_argument("--logs-run", help="id do run do Actions cujos logs são conferidos (e de onde vêm os Title IDs)")
     ap.add_argument("--so-logs", metavar="ID", help="só confere os logs deste run")
+    ap.add_argument("--forwarders-origem", type=Path, help="origem.json dos .nsp: lido se existe (vieram do cache), "
+                    "gravado se não existe (gerados neste run, D3-5)")
     a = ap.parse_args()
+    global FWD_ORIGEM, RUN_ATUAL
+    FWD_ORIGEM, RUN_ATUAL = a.forwarders_origem, str(a.logs_run or "")
     if a.so_logs:
         item("Logs do Actions sem chave", logs_actions, a.so_logs)
         return 0 if RESULTADOS[-1][0] else 1

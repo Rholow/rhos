@@ -35,6 +35,21 @@ sai no Prompt 6.
   e um Run workflow ([run 51468597986](https://github.com/Rholow/rhos/actions/runs/51468597986)), os dois verdes com a
   pré-release: artefatos `forwarders-v0.2-51468039168-1` e `forwarders-v0.2-51468597986-1`, cada um conferido no próprio
   run, baixado pelo pack pelo nome devolvido e apagado só pelo Publicar do seu run; a limpeza do segundo não apagou nada.
+- **D3-5 — Forwarders só quando mudam (cache do Actions).** Os 5 `.nsp` ficam no cache com a chave `forwarders` do
+  `tools/chaves-cache.sh`: `rhpack-forwarders-<imagem devkita64>-<hash>`, e o hash é só do que muda um forwarder:
+  `forwarder.py`, `nsp_pack.py`, `forwarders_ci.py` (a tabela `APPS`, com nomes, Title IDs e caminhos dos `.nro`),
+  `forwarders.yml`, o ícone do RH Launcher (`rhpack/apps/rhlauncher/forwarder/`), as ferramentas fixadas (nx-hbloader,
+  hactool) e as entradas do `terceiros.lock` dos `.nro` de onde vêm os ícones (OpenNOW, green-nx, Moonlight-Switch); o
+  ícone da libnx vem da imagem. O `rhemu.nro` não entra (o forwarder só abre o caminho dele) e nada da chave nem do
+  segredo entra no nome ou no conteúdo do cache. No `build.yml`, o job "O que fazer" só olha se a chave existe; com ela,
+  o job "Forwarders" é pulado (o `forwarders.yml` não é chamado e o `PROD_KEYS` não é usado) e o pack restaura
+  `build/fwd`. Sem ela, o pack baixa o artefato (D3-4) para `build/fwd/nsp`, monta, confere e só então guarda
+  `build/fwd` no cache. **A conferência continua ligando cada `.nsp` ao Title ID que o hactool leu:** quando os `.nsp`
+  são gerados no run, ela lê a linha "pronto" do log do job (como no C11-6) e grava `build/fwd/origem.json` (o run e,
+  por `.nsp`, Title ID, bytes e SHA-256); esse arquivo vai junto no cache. Quando vêm do cache, ela lê o log do run que
+  os gerou (o do `origem.json`), exige que bata com o `origem.json` e com os `.nsp` dos zips; se o GitHub já apagou esse
+  log, vale o `origem.json`, gravado por uma conferência que leu o log. O `limpeza.yml` guarda a chave atual (ele
+  mantém tudo o que o `chaves-cache.sh` imprime).
 
 ## Correção emuNAND (23/12/2026)
 

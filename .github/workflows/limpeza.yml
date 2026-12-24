@@ -2,7 +2,7 @@
 # A sessão da nuvem não pode apagar release, tag, artefato nem cache (o proxy recusa); o Actions pode (como no C10-4).
 #   - apaga todas as releases e tags v* menos a "manter", e a pré-release rhpack-teste;
 #   - apaga todos os artefatos;
-#   - apaga os caches, menos as partes compiladas do código atual (tools/chaves-cache.sh), os arquivos de terceiros
+#   - apaga os caches, menos as partes do código atual (tools/chaves-cache.sh: as compiladas e os forwarders), os arquivos de terceiros
 #     do terceiros.lock atual e o mais novo de cada cache de fora do pack (rhemu-testado-*, dkp-*), para o próximo
 #     build não compilar nem baixar tudo de novo.
 # Recusa rodar se a "manter" não existir como release publicada (nunca fica sem versão).
