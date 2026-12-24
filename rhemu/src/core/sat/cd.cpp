@@ -182,7 +182,6 @@ void BlocoCd::setor(uint64_t) {
         if (e.cdda_pos) std::memmove(e.cdda, e.cdda + 2 * e.cdda_pos, (e.cdda_n - e.cdda_pos) * 4), e.cdda_n -= e.cdda_pos, e.cdda_pos = 0;
         if (e.cdda_n + 588 <= 4 * 588) {
             std::memcpy(e.cdda + 2 * e.cdda_n, s, 2352);
-            if (f->troca) for (uint32_t k = 0; k < 1176; k++) { uint16_t v; std::memcpy(&v, &e.cdda[2 * e.cdda_n + k], 2); e.cdda[2 * e.cdda_n + k] = (int16_t)(v << 8 | v >> 8); }
             e.cdda_n += 588;
         }
         e.cdrom = 0;

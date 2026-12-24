@@ -16,6 +16,7 @@ int32_t rgb15(uint32_t c) { return (int32_t)((c & 31) << 3 | (c & 0x3E0) << 6 | 
 }  // namespace
 
 void Vdp2::esc(uint32_t o, uint16_t v) {
+    if ((o & 0x1FE) == 0xB2) e.rler[0] = v & 7, e.rler[1] = v >> 8 & 7;   // reler a rotação: vale para uma linha e se apaga
     o = (o & 0x1FF) >> 1;
     if (o >= 0x90) return;
     if (o == 0x07 && ((e.r[o] ^ v) & 0xB000)) e.cram_mudou = 1;   // modo da memória de cores
@@ -227,7 +228,13 @@ void Vdp2::linha(Quadro2& q, int y, int campo, const uint8_t* vram, int tvm) {
             camada(t, n, cor, R(0xF8 + (n & 2)) >> ((n & 1) * 8), R(0x108 + (n & 2)) >> ((n & 1) * 8), 3 + n - !n, true);
             if (n < 2) t[2] = (int32_t)e.xs[n], t[3] = (int32_t)((e.ys[n] + e.mos_y[n]) >> 8), t[4] = (int32_t)e.xinc[n];
             else t[2] = (R(0x90 + (n & 1) * 4) & 0x7FF) << 8, t[3] = (int32_t)e.mos23[n - 2], t[4] = 256;
-            t[5] = n < 2 && col[n] ? (int32_t)(onde[n] | (uint32_t)((zm >> (n * 8) & 3) != 0) << 24) : -1;
+            t[5] = -1;
+            if (n < 2 && col[n] && zm >> (n * 8) & 3) t[5] = (int32_t)(onde[n] | 1u << 24);   // com redução, a altura vale por coluna da tela
+            else if (n < 2 && col[n]) {   // sem ela, cada quadradinho fica com a da coluna em que começou a aparecer
+                t[5] = (int32_t)q.x.size();
+                int antes = -1;
+                for (int x = 0, c; x < larg(); x++) if (c = (t[2] + x * t[4]) >> 11, !x || c != antes) antes = c, q.x.push_back(q.x[onde[n] + (size_t)(x + 7) / 8]);
+            }
             plano(&t[8], n, false, bm, R(0x3A) >> (n * 2) & 3, R(0x30 + n * 2), dois, n < 2 ? R(0x2C) >> (n * 8) : 0, n < 2 ? cha >> (2 + sh) : 0, R(0xE4) >> (n * 4) & 7, R(0x3C) >> (n * 4) & 7, 0x40 + n * 4);
         }
 
@@ -258,7 +265,7 @@ void Vdp2::linha(Quadro2& q, int y, int campo, const uint8_t* vram, int tvm) {
                 int32_t m[6];
                 for (uint32_t k = 0; k < 6; k++) m[k] = p32(0xE + k * 2, 14);
                 const int32_t px = p14(0x1A), py = p14(0x1B), pz = p14(0x1C), cx = p14(0x1E), cy = p14(0x1F), cz = p14(0x20);
-                const uint32_t ler = e.rler[i] | (R(0xB2) >> (i * 8) & 7);
+                const uint32_t ler = e.rler[i];
                 e.rxst[i] = ler & 1 ? p32(0, 23) : e.rxst[i] + dxst;
                 e.ryst[i] = ler & 2 ? p32(2, 23) : e.ryst[i] + dyst;
                 e.rka[i] = ler & 4 ? ((uint32_t)(R(0xB6) >> (i * 8) & 7) << 26) + (v32(vram, a + 0x2A) >> 6) : e.rka[i] + (uint32_t)p32(0x2C, 20);

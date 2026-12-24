@@ -92,7 +92,7 @@ void rola(int n, int x) {
     int c = g_l + L_CAM + n * 16;
     x = mosaico(n, x);
     int ix = (L(c + 2) + x * L(c + 4)) >> 8, iy = L(c + 3), v = L(c + 5), cor = L(c + 1) & 7;
-    if (v >= 0) iy = X((v & 0xFFFFFF) + ((v & 0x1000000) != 0 ? x >> 3 : (max(x - (ix & 7), 0) + 7) >> 3));
+    if (v >= 0) iy = X((v & 0xFFFFFF) + ((v & 0x1000000) != 0 ? x >> 3 : (ix >> 3) - (L(c + 2) >> 11)));
     achar(c + 8, cor == 4 ? 32 : cor == 3 ? 16 : 4 << cor, ix, iy, false, 0, 0, 0);
     ponto(L(c), L(c + 1), L(c + 8 + T_CRA), ix);
 }
