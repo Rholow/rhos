@@ -33,7 +33,15 @@ public:
     void reiniciar() { e = {}; e.cram_mudou = 1; }
     uint16_t ler(uint32_t o) const { return e.r[(o & 0x1FF) >> 1 < 0x90 ? (o & 0x1FF) >> 1 : 0]; }
     void esc(uint32_t o, uint16_t v);
-    void esc_cram(uint32_t o, uint16_t v) { o &= kCram - 1; if (e.cram[o] != v >> 8 || e.cram[o + 1] != (v & 255)) e.cram[o] = (uint8_t)(v >> 8), e.cram[o + 1] = (uint8_t)v, e.cram_mudou = 1; }
+    // A memória de cores: no modo 0 as duas metades são a mesma; no de 24 bits, uma palavra vai para cada metade.
+    uint32_t onde_cor(uint32_t o) const { return e.r[7] >> 13 & 1 ? (o >> 1 & 0x7FE) | (o & 2) << 10 : o & (kCram - 2); }
+    uint16_t ler_cram(uint32_t o) const { o = onde_cor(o); return (uint16_t)(e.cram[o] << 8 | e.cram[o + 1]); }
+    void esc_cram(uint32_t o, uint16_t v) {
+        o = onde_cor(o);
+        const auto por = [&](uint32_t a) { if (e.cram[a] != v >> 8 || e.cram[a + 1] != (v & 255)) e.cram[a] = (uint8_t)(v >> 8), e.cram[a + 1] = (uint8_t)v, e.cram_mudou = 1; };
+        por(o);
+        if (!(e.r[7] >> 12 & 3)) por(o ^ 0x800);
+    }
 
     bool ligado() const { return e.r[0] >> 15 & 1; }
     int entrelaco() const { return e.r[0] >> 6 & 3; }   // 3 = duplo

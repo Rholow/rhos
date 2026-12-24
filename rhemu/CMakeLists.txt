@@ -203,6 +203,18 @@ add_library(rhemu-core STATIC
   src/core/dc/pvr.cpp
   src/core/dc/pvr_software.cpp
   src/core/dc/pvr_gpu.cpp
+  src/core/nucleo_sat.cpp
+  src/core/sat/cd.cpp
+  src/core/sat/scsp.cpp
+  src/core/sat/scu_dsp.cpp
+  src/core/sat/sh2_chip.cpp
+  src/core/sat/smpc.cpp
+  src/core/sat/vdp1.cpp
+  src/core/sat/vdp1_gpu.cpp
+  src/core/sat/vdp1_software.cpp
+  src/core/sat/vdp2.cpp
+  src/core/sat/vdp2_gpu.cpp
+  src/core/sat/vdp2_software.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -293,7 +305,7 @@ endif()
 if(NOT MSVC)
   set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
   # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
-  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
+  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp src/core/sat/vdp1.cpp src/core/sat/vdp1_software.cpp src/core/sat/vdp1_gpu.cpp src/core/sat/vdp2.cpp src/core/sat/vdp2_software.cpp src/core/sat/vdp2_gpu.cpp src/core/sat/scu_dsp.cpp src/core/sat/scsp.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
