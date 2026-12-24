@@ -3,6 +3,7 @@
 #   tag v* (ex.: v0.1)        -> release v0.1 e apaga a pré-release
 #   Run workflow, versao=v0.2 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
+#                                e ainda não há build deste commit (D3-6)
 # Os forwarders: os 5 .nsp ficam no cache do Actions pela chave "forwarders" do tools/chaves-cache.sh, feita só do que
 # muda um forwarder (D3-5). Com o cache, o forwarders.yml nem é chamado e o segredo PROD_KEYS não é usado. Sem ele, o job
 # "Forwarders" chama o forwarders.yml (só ele recebe o segredo), o pack baixa o artefato pelo nome que o job devolveu
@@ -43,8 +44,10 @@ on:
 permissions:
   contents: read
 
-# Concurrency por job, não do workflow: um run repetido do mesmo commit cancela o anterior enquanto ele compila,
-# monta ou testa, mas nunca o job Publicar, que fica num grupo só dele e termina sempre.
+# Um build por commit (D3-6): quem decide é o job "O que fazer" (rhpack/tools/decidir.py). Num push ou quando o RH-Emu
+# termina, ele não monta se o RH-Emu deste código ainda roda (ele chama o build de novo quando terminar verde) ou se um
+# build mais velho do mesmo commit já montou o mesmo pack. Sem concurrency nos jobs: nenhum run cancela outro no meio.
+# Só o Publicar tem grupo (rhpack-publicar), um de cada vez e nunca cancelado.
 
 jobs:
   versao:
@@ -58,9 +61,6 @@ jobs:
     permissions:
       contents: read
       actions: read   # ver se o RH-Emu deste commit já passou
-    concurrency:
-      group: build-versao-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     outputs:
       versao: ${{ steps.v.outputs.versao }}
       final: ${{ steps.v.outputs.final }}
@@ -129,9 +129,6 @@ jobs:
     name: RH Boot
     needs: versao
     if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_rhboot != 'true'
-    concurrency:
-      group: build-rhboot-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5   # fixada no rhpack/terceiros.lock
@@ -155,9 +152,6 @@ jobs:
     name: Apps .nro (RH Launcher, RH Transfer, RH Setup, RH-Emu)
     needs: versao
     if: needs.versao.outputs.montar == '1' && (needs.versao.outputs.tem_nros != 'true' || needs.versao.outputs.tem_rhemu != 'true')
-    concurrency:
-      group: build-apps-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282   # fixada no rhpack/terceiros.lock
@@ -200,9 +194,6 @@ jobs:
     name: Testes dos apps do RH
     needs: versao
     if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_testes != 'true'
-    concurrency:
-      group: build-testes-apps-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -233,9 +224,6 @@ jobs:
     name: Testes do RH-Emu (só versão ainda não testada)
     needs: versao
     if: needs.versao.outputs.montar == '1' && needs.versao.outputs.final == '1' && needs.versao.outputs.rhemu_ok != '1'
-    concurrency:
-      group: build-testes-rhemu-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -256,9 +244,6 @@ jobs:
     name: Forwarders
     needs: versao
     if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_forwarders != 'true'
-    concurrency:
-      group: build-forwarders-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     permissions:
       contents: read
       actions: write   # o forwarders.yml apaga os artifacts antigos
@@ -279,9 +264,6 @@ jobs:
       contains(fromJSON('["success", "skipped"]'), needs.apps.result) &&
       (needs.forwarders.result == 'success' ||
        (needs.forwarders.result == 'skipped' && needs.versao.outputs.tem_forwarders == 'true'))
-    concurrency:
-      group: build-pack-${{ inputs.versao || github.ref_name }}-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

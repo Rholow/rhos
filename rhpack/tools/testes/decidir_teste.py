@@ -9,21 +9,45 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 RAIZ = Path(__file__).resolve().parents[3]
-RUNS, falhas = [], []
+# RUNS: runs do RH-Emu (sem "status", terminado e verde). BUILDS, JOBS e LOGS: os outros builds (D3-6).
+RUNS, BUILDS, JOBS, LOGS, falhas = [], [], {}, {}, []
 
 
 class Pedido(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def do_GET(self):
-        b = json.dumps({"workflow_runs": RUNS}).encode()
-        self.send_response(200)
+    def responder(self, codigo, corpo, texto=False, onde=None):
+        b = corpo.encode() if texto else json.dumps(corpo).encode()
+        self.send_response(codigo)
+        if onde:
+            self.send_header("Location", onde)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path.endswith("/actions/workflows/rhemu.yml/runs"):
+            r = [{"status": "completed", "conclusion": "success", **x} for x in RUNS]
+            if "status" in q:
+                r = [x for x in r if x["status"] == "completed" and x["conclusion"] == "success"]
+            return self.responder(200, {"workflow_runs": r})
+        if u.path.endswith("/actions/workflows/build.yml/runs"):
+            return self.responder(200, {"workflow_runs": [x for x in BUILDS if x["head_sha"] == q["head_sha"][0]]})
+        if "/actions/runs/" in u.path and u.path.endswith("/jobs"):
+            return self.responder(200, {"jobs": JOBS.get(u.path.split("/")[-2], [])})
+        if u.path.endswith("/logs"):   # como o GitHub: 302 para outro endereço, que não quer o token
+            return self.responder(302, "", texto=True, onde=f"http://127.0.0.1:{srv.server_port}/blob/{u.path.split('/')[-2]}")
+        if u.path.startswith("/blob/"):
+            if self.headers.get("Authorization"):
+                return self.responder(400, "token no blob", texto=True)
+            return self.responder(200, LOGS[u.path.split("/")[-1]], texto=True)
+        self.responder(404, {})
 
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), Pedido)
@@ -49,7 +73,8 @@ def commit(**arquivos):
 def decidir(evento, **amb):
     env = {**os.environ, "RHPACK_REPO": str(T), "GITHUB_API_URL": f"http://127.0.0.1:{srv.server_port}", "GITHUB_REPOSITORY": "a/b",
            "GITHUB_EVENT_NAME": evento, "GITHUB_REF_TYPE": "branch", "GITHUB_REF_NAME": "main", "NO_PROXY": "127.0.0.1",
-           "no_proxy": "127.0.0.1", "GITHUB_OUTPUT": "", **amb}
+           "no_proxy": "127.0.0.1", "GITHUB_OUTPUT": "", "GITHUB_SHA": "", "GITHUB_RUN_ID": "1000", "GITHUB_TOKEN": "x",
+           **amb}
     r = subprocess.run([sys.executable, "-I", str(RAIZ / "rhpack/tools/decidir.py")], env=env, capture_output=True, text=True)
     d = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l and not l.startswith("::"))
     return r.returncode, (d.get("versao"), d.get("final"), d.get("montar"), d.get("rhemu_ok")), r.stdout + r.stderr
@@ -97,9 +122,68 @@ try:
     RUNS.insert(0, {"id": 3, "event": "push", "head_sha": c})
     confere(decidir("workflow_run")[1] == ("v0.1", "0", "1", "1"), "rhemu.nro novo e testado: monta e publica")
     confere(chaves()["rhemu"] != k["rhemu"], "e recompila o rhemu.nro")
+    confere(chaves()["forwarders"] == k["forwarders"], "mas não refaz os forwarders (D3-5)")
     confere(decidir("workflow_dispatch", ENTRADA="v0.2")[1] == ("v0.2", "1", "1", "1"), "Run workflow com versão: final")
     confere(decidir("push", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.3")[1][:2] == ("v0.3", "1"), "tag: final")
     confere(decidir("workflow_dispatch", ENTRADA="abc")[0] == 1, "versão inválida: para")
+
+    # Forwarders só quando mudam (D3-5).
+    kf = chaves()["forwarders"]
+    commit(rhpack__tools__forwarders_ci_dot_py='APPS = {"x": {"icone": ("pack", "OpenNOW"), "tid": "1"}}\n')
+    kf2 = chaves()["forwarders"]
+    confere(kf2 != kf and kf2.startswith("rhpack-forwarders-"), "forwarders_ci.py mudou: refaz os forwarders", f"{kf} {kf2}")
+    commit(rhpack__tools__forwarders_ci_dot_py='APPS = {"x": {"icone": ("pack", "OpenNOW"), "tid": "2"}}\n')
+    kf3 = chaves()["forwarders"]
+    confere(kf3 != kf2, "Title ID mudou: refaz", f"{kf2} {kf3}")
+    lock = json.loads((T / "rhpack/terceiros.lock").read_text())
+    for x in lock["itens"]:
+        if x["nome"] == "Hekate":
+            x["tag"] = "outra"
+    commit(rhpack__terceiros_dot_lock=json.dumps(lock, indent=2))
+    confere(chaves()["forwarders"] == kf3, "outro terceiro mudou (Hekate): não refaz")
+    for x in lock["itens"]:
+        if x["nome"] == "OpenNOW":
+            x["tag"] = "outra"
+    commit(rhpack__terceiros_dot_lock=json.dumps(lock, indent=2))
+    confere(chaves()["forwarders"] != kf3, "o .nro do ícone mudou (OpenNOW): refaz")
+    commit(rhpack__apps__rhlauncher__forwarder__LEIA_dot_md="x", rhemu__src__x_dot_cpp="9")
+    k4 = chaves()["forwarders"]
+    commit(rhpack__apps__rhlauncher__forwarder__icon_dot_jpg="y")
+    confere(chaves()["forwarders"] != k4, "o ícone do RH Launcher mudou: refaz")
+
+    # Um build por commit (D3-6).
+    d = commit(rhemu__src__x_dot_cpp="3", rhpack__apps__rhboot__m_dot_c="3")
+    RUNS.insert(0, {"id": 4, "event": "push", "head_sha": d, "status": "in_progress"})
+    rc, s, txt = decidir("push")
+    confere(s[2:] == ("0", "0") and "run 4 do RH-Emu" in txt, "push com o RH-Emu deste código rodando: espera por ele", txt)
+    confere(decidir("workflow_run")[1][2] == "0", "RH-Emu de outro commit terminou, e o deste ainda roda: espera")
+    confere(decidir("workflow_dispatch")[1][2:] == ("1", "0"), "Run workflow sem versão: monta mesmo assim")
+    RUNS[0].update(status="completed", conclusion="failure")
+    confere(decidir("push")[1][2:] == ("1", "0"), "RH-Emu deste código falhou e nenhum roda: monta e confere, sem publicar")
+    RUNS[0].update(conclusion="success")
+    LOGS["51"] = "2026-12-23T20:00:00.1Z versao=v0.1\n2026-12-23T20:00:00.1Z final=0\n2026-12-23T20:00:00.1Z montar=1\n" \
+                 "2026-12-23T20:00:00.2Z rhemu_ok=0\n"
+    LOGS["52"] = LOGS["51"].replace("rhemu_ok=0", "rhemu_ok=1")
+    LOGS["53"] = LOGS["51"].replace("montar=1", "montar=0")
+    JOBS.update({"901": [{"id": 51, "name": "O que fazer", "status": "completed", "conclusion": "success"}],
+                 "902": [{"id": 52, "name": "O que fazer", "status": "completed", "conclusion": "success"}],
+                 "903": [{"id": 53, "name": "O que fazer", "status": "completed", "conclusion": "success"}]})
+    BUILDS[:] = [{"id": 901, "event": "push", "head_sha": d, "status": "completed", "conclusion": "success"}]
+    confere(decidir("workflow_run")[1][2:] == ("1", "1"),
+            "build mais velho do commit montou sem o RH-Emu testado: este monta e publica")
+    BUILDS[:] = [{"id": 902, "event": "workflow_run", "head_sha": d, "status": "in_progress"}]
+    rc, s, txt = decidir("workflow_run")
+    confere(s[2] == "0" and "build 902" in txt, "build mais velho do commit já monta com o RH-Emu testado: não monta", txt)
+    confere(decidir("push")[1][2] == "0", "o mesmo para o push")
+    confere(decidir("workflow_dispatch")[1][2] == "1", "Run workflow monta mesmo assim")
+    confere(decidir("workflow_run", GITHUB_RUN_ID="900")[1][2] == "1", "o build repetido é mais novo que este: monta")
+    BUILDS[0].update(status="completed", conclusion="failure")
+    confere(decidir("workflow_run")[1][2] == "1", "o build mais velho falhou: monta")
+    BUILDS[:] = [{"id": 903, "event": "workflow_run", "head_sha": d, "status": "completed", "conclusion": "success"}]
+    confere(decidir("workflow_run")[1][2] == "1", "o build mais velho não montou: monta")
+    BUILDS[:] = [{"id": 904, "event": "workflow_run", "head_sha": d, "status": "completed", "conclusion": "success"}]
+    confere(decidir("workflow_run")[1][2] == "1", "a decisão do build mais velho não dá para ler: monta")
+    BUILDS[:] = []
     for nome, muda, espera in (
             ("main igual: a tag vai neste commit", {}, "HEAD"),
             ("main andou só no pack: a tag vai neste commit", {"rhpack__a": "1"}, "HEAD"),

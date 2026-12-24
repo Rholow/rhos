@@ -50,6 +50,20 @@ sai no Prompt 6.
   os gerou (o do `origem.json`), exige que bata com o `origem.json` e com os `.nsp` dos zips; se o GitHub já apagou esse
   log, vale o `origem.json`, gravado por uma conferência que leu o log. O `limpeza.yml` guarda a chave atual (ele
   mantém tudo o que o `chaves-cache.sh` imprime).
+- **D3-6 — Um build por commit.** Causa dos 5 builds do `b83dae2`: o `workflow_run` roda sempre no **último commit do
+  `main`**, então cada RH-Emu que terminava verde (de `2e95c9b`, `11606dd`, `09343e2`, `7a0e79b` e `b83dae2`, empurrados em
+  sequência) chamava um build do `b83dae2`; os que vinham antes do RH-Emu do próprio `b83dae2` montavam sem poder
+  publicar, e o concurrency por job cancelava o mais velho no meio (o cancelado e, por tabela, o falho do D3-4). Escolha:
+  o `decidir.py` decide, em vez de um concurrency de workflow (que cancelaria também o Publicar, ou exigiria separar o
+  Publicar em outro workflow). Para `push` e `workflow_run` (Run workflow e tag sempre montam): (1) se o RH-Emu deste
+  código ainda não passou e há um run do RH-Emu no `main` em andamento, não monta: quando ele terminar verde, o
+  `workflow_run` chama o build de novo; se nenhum roda (o deste código falhou), monta e confere sem publicar, como antes;
+  (2) se um build **mais velho** (id menor) do mesmo commit, em andamento ou verde, já decidiu montar com o RH-Emu testado
+  igual ou melhor (lido do log do job "O que fazer" dele, esperando até 90 s se ainda não terminou), não monta. Só os mais
+  velhos contam, para dois builds que começam juntos não se pularem. Saiu o concurrency por job (versão, RH Boot, apps,
+  testes, forwarders, pack): nenhum run cancela outro no meio; só o Publicar continua no grupo `rhpack-publicar`, sem
+  cancelar. Um push que muda `rhpack/` e `rhemu/` junto agora dá um build só (o do fim do RH-Emu), em vez de um que só
+  conferia e outro que publicava.
 
 ## Correção emuNAND (23/12/2026)
 
