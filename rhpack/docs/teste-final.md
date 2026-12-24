@@ -263,7 +263,7 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
 - [ ] **Mega Drive** (botões Y = A, B = B, A = C, L = X, X = Y, R = Z; som FM, vozes e PSG juntos; `saves/md`).
 - [ ] **PlayStation**: sem BIOS, erro que fala da BIOS e o app não fecha; com a BIOS, a abertura do PlayStation e o
       jogo (≥ 59 FPS americano/japonês, ≥ 49 europeu); vídeo de abertura com som; cartão de memória do slot 1
-      (`saves/ps1`); B = X, A = círculo, Y = quadrado, X = triângulo; `.chd`/`.pbp` dão erro claro (não é defeito).
+      (`saves/ps1`); B = X, A = círculo, Y = quadrado, X = triângulo; `.chd` abre (novo na v0.3, D-120 do RH-Emu); `.pbp` dá erro claro (não é defeito).
 - [ ] **PSP**: jogo em 3D chega ao jogo; `Status` diz **`Vídeo 3D: placa de vídeo (deko3d)`**; save em
       `switch/rhemu/dados/psp/ms/PSP/SAVEDATA`; analógico esquerdo e B = X, A = círculo, Y = quadrado, X = triângulo.
       Se aparecer **`o executável está criptografado (~PSP)`**, ponha o `EBOOT.BIN` descriptografado ao lado da ISO como
