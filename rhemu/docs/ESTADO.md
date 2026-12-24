@@ -2,7 +2,7 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-116; novas de D-117 em diante), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompt 3 da
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompts 1 e 3 da
 v0.3).
 
 ## Versão publicada

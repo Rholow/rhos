@@ -6,6 +6,32 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 1 (23 e 24/12/2026): base leve, documentos em dia e Actions mais rápido — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 1" (D3-1 a D3-8). Nada publicado; a versão continua 0.2 (D3-2).
+- [x] 1. v0.2 publicada com os dois zips, sem v0.1; build e RH-Emu do `main` verdes (D3-1)
+- [x] 2. `CLAUDE.md` da raiz (apagar sem perguntar, menos os branches antigos e o Drive; ler os ESTADO; não pedir
+  confirmação; pull, commit e push por item) e `rhemu/CLAUDE.md` sem a v0.1
+- [x] 3. `rhpack/docs/ESTADO.md` e `rhemu/docs/ESTADO.md`; os PLANO apontam para eles (D3-3)
+- [x] 4. Visão do RH-Emu, P-3, P-4 e P-14 fechadas, próximo passo da v0.3, frases da v0.1 como atual corrigidas
+- [x] 5. `decisoes-v0.3.md` criado (D3-2: versão 0.2 até o Prompt 6)
+- [x] 6. Falha do run 51425894882: o GitHub não entregou o artefato meio segundo depois do envio. Nome único por
+  execução, downloads com nova tentativa, limpeza sem apagar artefato de menos de 2 horas; dois builds seguidos no mesmo
+  commit verdes (D3-4)
+- [x] 7. Os 5 forwarders no cache do Actions, refeitos só quando mudam; com o cache, o `forwarders.yml` não roda e o
+  segredo não é usado; a conferência liga cada `.nsp` ao Title ID pelo log do run que os gerou (D3-5)
+- [x] 8. Um build por commit, pelo `decidir.py`; sem concurrency por job (D3-6)
+- [x] 9. Publicar sem o prefixo `rhpack-parte-`, imprime os caches que ficam e limpa artefatos que sobraram (D3-7)
+- [x] 10. Medida antes e agora (D3-8)
+- [x] 11. Testes (`decidir_teste.py` 36 casos, `artefatos_teste.py`, `conferir_teste.py` com o cache) e
+  `tudo-no-github.md`. Builds verdes com a conferência inteira (19/19) e os logs sem chave: 51469341630 (gera e guarda os
+  forwarders) e 51477604157 (forwarders do cache). A pré-release `rhpack-teste` saiu com o item 6 (`d4b109f`, runs
+  51468039168 e 51468597986); com os itens 7 a 9 ela sai no primeiro RH-Emu verde do código do `main` (os do Prompt 3
+  estavam vermelhos às 01:40 UTC de 24/12: `1bb418d`, `48c47a8`, `6220a84`)
+- [x] 12. ESTADO das duas pastas e resumo
+
+**Próximo passo:** Prompt 2 (terceiros, RH Boot, RH Transfer e relatório), em paralelo ao Prompt 3 (S7), que segue na
+pasta `rhemu`.
+
 ## Correção emuNAND (23/12/2026): "Criar emuNAND" terminava em "Não deu certo" — feito, entra na v0.3
 Decisões em `decisoes-v0.3.md`, seção "Correção emuNAND" (CE-1 a CE-7). Nada publicado e a versão não mudou (D3-2).
 - [x] 1. Pasta prevista como o Nyx: `f_mkdir("emuMMC")` antes e `FR_NO_PATH` = "não existe"; o resultado vale pela pasta

@@ -3,7 +3,7 @@
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante e a seção "Correção emuNAND", CE-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 23/12/2026 (Prompt 1 da v0.3).
+`rhemu/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompt 1 da v0.3).
 
 ## Versão publicada
 
@@ -35,12 +35,16 @@
 
 ### Workflows (`.github/workflows`)
 
-- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, logs sem chave) e publica:
-  push no `main` que mude o pack → pré-release `rhpack-teste`; tag `v*` ou Run workflow com `versao` → release.
-  Também roda quando o RH-Emu termina verde (só monta se o pack mudou e ainda não há build desse commit).
+- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, 19 itens, logs sem chave)
+  e publica: push no `main` que mude o pack → pré-release `rhpack-teste`; tag `v*` ou Run workflow com `versao` →
+  release. Também roda quando o RH-Emu termina verde. **Um build por commit** (D3-6): no push e no fim do RH-Emu, não
+  monta se o RH-Emu do código ainda roda (ele chama o build quando terminar) ou se um build mais velho do mesmo commit já
+  montou; o Run workflow sempre monta. Sem concurrency por job; só o Publicar tem grupo (`rhpack-publicar`).
 - **forwarders.yml** — os 5 `.nsp` (RH-Emu, RH Launcher, GeForce NOW, Xbox Cloud Gaming, Moonlight) com o segredo
-  `PROD_KEYS`; chamado pelo build só quando os forwarders mudam (os `.nsp` ficam no cache do Actions, D3-x da Parte B).
-  Os 5 vão em `rhpack/instalar/` nos dois zips (C11-4).
+  `PROD_KEYS`. Os `.nsp` ficam no cache do Actions (chave `forwarders` do `tools/chaves-cache.sh`, só do que muda um
+  forwarder; D3-5): o build só chama este workflow quando ela muda. Artefato com nome único,
+  `forwarders-v<versão>-<run>-<tentativa>`, baixado com nova tentativa (D3-4). A conferência liga cada `.nsp` ao Title
+  ID lido pelo hactool no run que o gerou. Os 5 vão em `rhpack/instalar/` nos dois zips (C11-4).
 - **rhemu.yml** — compila e testa o RH-Emu (PC, ARM64 pelo qemu, Windows e Switch).
 - **limpeza.yml** — só manual: apaga versões antigas, artefatos e caches velhos (D2-11).
 
@@ -76,6 +80,6 @@
 
 ## Próximo passo
 
-A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND (feita); Prompt 1 (base e Actions); Prompt 2 (terceiros, RH
+A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND (feita); Prompt 1 (base e Actions; feito); Prompt 2 (terceiros, RH
 Boot, RH Transfer e relatório); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
 Saturn e 3DS); Prompt 6 (juntar e publicar a v0.3).
