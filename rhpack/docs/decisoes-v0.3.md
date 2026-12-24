@@ -64,6 +64,14 @@ sai no Prompt 6.
   testes, forwarders, pack): nenhum run cancela outro no meio; só o Publicar continua no grupo `rhpack-publicar`, sem
   cancelar. Um push que muda `rhpack/` e `rhemu/` junto agora dá um build só (o do fim do RH-Emu), em vez de um que só
   conferia e outro que publicava.
+- **D3-7 — Sobras da limpeza do Publicar.** O passo "Apagar os builds do cache" procurava também o prefixo
+  `rhpack-parte-`, que nenhum build grava mais: saiu. Agora apaga só `rhpack-saida-<run>-<tentativa>` (a saída deste
+  build e a de builds já terminados), como o comentário diz. Ficam: `rhpack-rhboot-*`, `rhpack-nros-*`, `rhpack-rhemu-*`,
+  `rhpack-testes-*`, `rhpack-forwarders-*` (as chaves do `tools/chaves-cache.sh`) e `rhpack-terceiros-*`; as de código
+  velho saem pelo `limpeza.yml` (que guarda as atuais) ou pelo GitHub, depois de 7 dias sem uso. Como a sessão não pode
+  listar caches (o proxy recusa), o passo termina imprimindo as chaves que ficaram ("Ficam no cache:"). O passo dos
+  artefatos passou a rodar também o `artefatos.py limpar` (as regras do D3-4): com o cache, o `forwarders.yml`, que
+  limpava os artefatos antigos, quase não roda, e o artefato de um build que não publicou ficaria para trás.
 
 ## Correção emuNAND (23/12/2026)
 

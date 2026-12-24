@@ -476,22 +476,28 @@ jobs:
           echo "$nomes"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO.zip"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO-microSD.zip"
-      - name: Apagar o artefato dos forwarders
+      - name: Apagar os artefatos dos forwarders
         run: |
-          # Os .nsp já estão nos zips publicados: o artefato deste run sai (C11-4).
+          # Os .nsp já estão nos zips publicados e no cache: o artefato deste run sai (C11-4).
           gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' |
           while IFS="$(printf '\t')" read -r id nome; do
             case "$nome" in forwarders-*) gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id" && echo "apagado: $nome" ;; esac
           done
+          # E os que sobraram de builds que não publicaram: com o cache, o forwarders.yml (que limpava) quase não roda.
+          # Nunca os de run em andamento nem os de menos de 2 horas (D3-4).
+          GITHUB_TOKEN="$GH_TOKEN" python3 -I rhpack/tools/artefatos.py limpar
       - name: Apagar os builds do cache
         run: |
-          # Já está na release: a saída deste build e dos anteriores sai do cache (as partes compiladas ficam).
-          for prefixo in rhpack-parte- rhpack-saida-; do
-            gh api "repos/$GH_REPO/actions/caches?per_page=100&key=$prefixo" --jq '.actions_caches[] | [.id, .key] | @tsv'
-          done |
+          # Já está na release: a saída deste build e a dos anteriores já terminados (rhpack-saida-<run>-<tentativa>) sai
+          # do cache. Ficam as partes, que o próximo build reaproveita: rhpack-rhboot-*, rhpack-nros-*, rhpack-rhemu-*,
+          # rhpack-testes-*, rhpack-forwarders-* (tools/chaves-cache.sh) e rhpack-terceiros-*; as de código velho saem
+          # pelo limpeza.yml ou sozinhas, depois de 7 dias sem uso (regra do GitHub).
+          gh api "repos/$GH_REPO/actions/caches?per_page=100&key=rhpack-saida-" --jq '.actions_caches[] | [.id, .key] | @tsv' |
           while IFS="$(printf '\t')" read -r id chave; do
             run="$(printf '%s' "$chave" | sed -E 's/^.*-([0-9]+)-[0-9]+$/\1/')"
             if [ "$run" != "$GITHUB_RUN_ID" ] &&
                [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .status)" != completed ]; then continue; fi
             gh api -X DELETE "repos/$GH_REPO/actions/caches/$id" > /dev/null && echo "apagado: $chave"
           done
+          echo "Ficam no cache:"
+          gh api "repos/$GH_REPO/actions/caches?per_page=100" --jq '.actions_caches[] | "  \(.key) (\(.size_in_bytes / 1048576 | floor) MB)"' | sort
