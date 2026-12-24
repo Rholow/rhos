@@ -111,7 +111,13 @@ class Falsa final : public Plataforma {
   bool na_tela(const std::string& t) const {
     for (const auto& e : escritos)
       if (e.texto.find(t) != std::string::npos) return true;
-    return false;
+    // Um texto quebrado em linhas: as linhas seguidas da mesma coluna e cor, juntas.
+    std::string junto;
+    for (size_t i = 0; i < escritos.size(); i++) {
+      const bool segue = i && escritos[i].x == escritos[i - 1].x && escritos[i].argb == escritos[i - 1].argb;
+      junto += (segue ? " " : "\n") + escritos[i].texto;
+    }
+    return junto.find(t) != std::string::npos;
   }
   double ocupacao_audio() override { return 0.5; }
   unsigned faltas_audio() override { return 0; }

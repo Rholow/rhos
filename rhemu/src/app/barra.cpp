@@ -4,8 +4,9 @@
 
 namespace rhemu::app {
 
-void Barra::pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape) {
+void Barra::pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape, const std::string& situacao) {
   titulo_ = titulo;
+  situacao_ = situacao;
   rodape_ = rodape;
   itens_ = std::move(itens);
   int& s = sel_[titulo_];
@@ -34,8 +35,25 @@ void Barra::desenhar(Tela& t, uint32_t fundo) const {
   t.retangulo(0, 0, kLargura, a, 0xF0181C22);
   t.retangulo(kLargura, 0, 1, a, 0xF03D8BFD);
   t.texto(12, 10, titulo_, cor::Texto, 2);
-  const int y0 = 34, passo = 14, linhas = (a - y0 - 66) / passo;
+  int y0 = 34;
+  for (const auto& l : Tela::quebrar(situacao_, (kLargura - 24) / 8)) {
+    if (y0 > 34 + 3 * 11) break;
+    t.texto(12, y0, l, cor::Apagado);
+    y0 += 11;
+  }
+  if (!situacao_.empty()) y0 += 6;
+  // O rodapé cresce com o texto (até 8 linhas), e a lista fica com o resto.
+  std::string r = rodape_;
+  uint32_t cr = cor::Apagado;
   const int s = n ? sel_.at(titulo_) : 0;
+  if (n) {
+    const ItemBarra& i = itens_[static_cast<size_t>(s)];
+    if (!i.desligado.empty()) r = i.desligado, cr = cor::Aviso;
+    else if (!i.ajuda.empty()) r = i.ajuda;
+  }
+  auto pe = Tela::quebrar(r, (kLargura - 24) / 8);
+  if (pe.size() > 8) pe.resize(8);
+  const int ype = a - 14 - 11 * std::max(4, static_cast<int>(pe.size())), passo = 14, linhas = (ype - 8 - y0) / passo;
   const int topo = std::clamp(s - linhas + 1, 0, std::max(0, n - linhas));
   for (int k = topo; k < std::min(n, topo + linhas); k++) {
     const ItemBarra& i = itens_[static_cast<size_t>(k)];
@@ -49,21 +67,9 @@ void Barra::desenhar(Tela& t, uint32_t fundo) const {
       t.texto(kLargura - 12 - Tela::largura_texto(v), y, v, c);
     }
   }
-  if (n > linhas) t.texto(kLargura - 40, a - 60, std::to_string(s + 1) + "/" + std::to_string(n), cor::Apagado);
-  std::string r = rodape_;
-  uint32_t c = cor::Apagado;
-  if (n) {
-    const ItemBarra& i = itens_[static_cast<size_t>(s)];
-    if (!i.desligado.empty()) r = i.desligado, c = cor::Aviso;
-    else if (!i.ajuda.empty()) r = i.ajuda;
-  }
-  t.retangulo(12, a - 64, kLargura - 24, 1, cor::Painel);
-  int y = a - 58;
-  for (const auto& l : Tela::quebrar(r, (kLargura - 24) / 8)) {
-    if (y > a - 24) break;
-    t.texto(12, y, l, c);
-    y += 11;
-  }
+  if (n > linhas) t.texto(kLargura - 40, ype - 17, std::to_string(s + 1) + "/" + std::to_string(n), cor::Apagado);
+  t.retangulo(12, ype - 6, kLargura - 24, 1, cor::Painel);
+  for (size_t k = 0; k < pe.size(); k++) t.texto(12, ype + 11 * static_cast<int>(k), pe[k], cr);
   t.texto(12, a - 12, "A: escolher   B: voltar", cor::Apagado);
 }
 

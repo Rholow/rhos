@@ -135,6 +135,11 @@ public:
         v.push_back(std::move(p));
     }
 
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!p_) return {};
+        return {{0, ps2::kRam, p_->ram()}, {0x2000000, 0x4000, p_->rapida()}};
+    }
+
     std::string status() const override {
         if (!p_) return {};
         if (teste_) return texto_;

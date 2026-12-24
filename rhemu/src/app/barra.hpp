@@ -29,7 +29,7 @@ class Barra {
   static constexpr int kLargura = 288;
 
   // Põe a página: o título e os itens deste quadro. A seleção fica no mesmo lugar enquanto o título for o mesmo.
-  void pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape = "");
+  void pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape = "", const std::string& situacao = "");
   // Anda e aciona. O que a pessoa escolheu corre aqui dentro.
   void usar(const Teclas& t);
   // `fundo` = cor do resto da tela (o jogo escurecido atrás).
@@ -37,7 +37,7 @@ class Barra {
   void ao_topo(const std::string& titulo) { sel_[titulo] = 0; }
 
  private:
-  std::string titulo_, rodape_;
+  std::string titulo_, rodape_, situacao_;   // situação: logo abaixo do título (a conta, o que a nuvem está fazendo)
   std::vector<ItemBarra> itens_;
   std::map<std::string, int> sel_;    // por página
 };

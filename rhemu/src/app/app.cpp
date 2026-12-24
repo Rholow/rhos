@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "../core/leitor/leitor.hpp"
+#include "../conquistas/conquistas.hpp"
 #include "../core/sistemas.hpp"
 #include "../nuvem/nuvem.hpp"
 #include "barra.hpp"
@@ -301,6 +303,7 @@ class App {
       nuvem_ = std::make_unique<nuvem::Nuvem>(cfg_.raiz, std::move(h));
       RLOG("%s.", nuvem_->situacao().texto.c_str());
     }
+    if (auto h = p_.criar_http(agente() + " " + conquistas::agente_rcheevos())) ra_ = std::make_unique<conquistas::Conquistas>(cfg_.raiz, std::move(h));
     ajustes_gerais();
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
@@ -316,10 +319,13 @@ class App {
       cuidar_fundo();
       cuidar_clocks();
       cuidar_nuvem();
+      cuidar_conquistas();
       if (!nucleo_ && abrindo_)
         quadro_abrindo();
       else if (!nucleo_ && entrando_)
         quadro_entrada();
+      else if (folha_ != Folha::Nenhuma)
+        quadro_folha();
       else if (!nucleo_ && pausa_)
         quadro_barra();
       else if (!nucleo_ && biblioteca_)
@@ -378,6 +384,16 @@ class App {
   std::optional<Abrindo> abrindo_;   // esperando a nuvem para abrir este jogo
   bool entrando_ = false;            // a tela do QR
 
+  // Conquistas (S7)
+  std::unique_ptr<conquistas::Conquistas> ra_;
+  std::deque<conquistas::Aviso> fila_avisos_;
+  enum class Folha { Nenhuma, Lista, Jogos };   // a lista em tela cheia
+  struct Linha { std::string texto, direita, detalhe; uint32_t cor; };
+  Folha folha_ = Folha::Nenhuma;
+  std::vector<Linha> linhas_folha_;
+  int sel_folha_ = 0;
+  std::string caminho_jogo_;
+
   // Jogo
   std::unique_ptr<Core> nucleo_;
   LocalJogo local_;
@@ -392,7 +408,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas };
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -807,6 +823,7 @@ class App {
     nucleo_ = std::move(n);
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
+    caminho_jogo_ = caminho;
     parada_.clear();
     if (com_tradutor(sistema)) {
       RLOG("%s: CPU %s, modo de comparação %s", sigla(sistema).c_str(), cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
@@ -834,6 +851,10 @@ class App {
     vale_ = 0;
     conseguida_ = 1, custo_ms_ = 0;
     aplicar_ajustes();
+    if (ra_) {
+      const std::string a_mao = ajuste("ra_jogo", "");
+      ra_->abriu(*nucleo_, sistema, caminho, a_mao.substr(0, a_mao.find(' ')));
+    }
     volta_.abrir(sistema);
     if (!volta_.motivo().empty()) RLOG("Voltar no tempo: %s", volta_.motivo().c_str());
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
@@ -862,6 +883,8 @@ class App {
     if (!pausa_) saida_.parar();
     gravar_save();
     guardar_onde_parou();
+    if (ra_) ra_->fechou();   // antes do núcleo: elas olham a memória dele
+    folha_ = Folha::Nenhuma;
     volta_.fechar();
     fps_.resumo();
     if (std::string st = nucleo_->status(); !st.empty()) {
@@ -884,14 +907,16 @@ class App {
   void guardar_onde_parou() {
     if (quadros_jogo_ < 600 || !parada_.empty() || !nucleo_->parada().empty()) return;
     std::string erro;
-    if (salvar_estado(*nucleo_, local_, SlotAuto, erro)) RLOG("Onde parou: guardado.");
+    if (salvar_estado(*nucleo_, local_, SlotAuto, erro, anexo())) RLOG("Onde parou: guardado.");
     else RLOG("Onde parou: não guardado (%s).", erro.c_str());
   }
 
   void carregar(int slot) {
     std::string erro;
     const std::string nome = slot == SlotAuto ? "onde você parou" : "slot " + std::to_string(slot);
-    if (carregar_estado(*nucleo_, local_, slot, erro)) {
+    std::vector<uint8_t> andamento;
+    if (carregar_estado(*nucleo_, local_, slot, erro, &andamento)) {
+      if (ra_) ra_->progresso(andamento);
       saida_.recomecar();
       volta_.esquecer();
       avisar("Carregado: " + nome);
@@ -900,9 +925,12 @@ class App {
     }
   }
 
-  void avisar(const std::string& texto) {
-    aviso_ = texto;
-    aviso_ate_ = agora_s() + 2.0;
+  // O andamento das conquistas, para ir junto com o estado salvo.
+  std::vector<uint8_t> anexo() const { return ra_ ? ra_->progresso() : std::vector<uint8_t>(); }
+
+  void avisar(const std::string& texto, double segundos = 2.0) {
+    aviso_ = cortar(texto, 76);
+    aviso_ate_ = agora_s() + segundos;
     tela_suja_ = true;
     RLOG("%s", texto.c_str());
   }
@@ -931,6 +959,7 @@ class App {
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
       nucleo_->rodar_quadro(saida_);
+      if (ra_) ra_->quadro();
       volta_.quadro(*nucleo_);
       quadros_jogo_++;
     }
@@ -1178,6 +1207,7 @@ class App {
   }
 
   void aplicar_ajustes() {
+    if (ra_) ra_->sem_envio(ajuste("ra_envio", "1") == "0");
     if (nuvem_) nuvem_->opcoes({true, ajuste("nuvem_estados", "0") == "1", ajuste("nuvem_ajustes", "1") == "1"});
     const std::string v = ajuste("velocidade", "1");
     const double f = v == "maximo" ? 0 : std::atof(v.c_str());
@@ -1253,6 +1283,7 @@ class App {
       itens_de_ajuste(v);
       for (auto& i : v)
         if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
+      v.push_back(item_conquistas());
       v.push_back(item_nuvem());
       return v;
     }
@@ -1261,7 +1292,7 @@ class App {
     v.push_back({"Continuar", "", [this] { fechar_barra(); }, {}, "", ""});
     v.push_back({"Salvar estado", slot, [this] {
                    std::string erro;
-                   if (salvar_estado(*nucleo_, local_, slot_, erro)) avisar("Estado salvo no slot " + std::to_string(slot_));
+                   if (salvar_estado(*nucleo_, local_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
                    else avisar("Não salvou o estado: " + erro);
                    fechar_barra();
                  }, mudar_slot, sem_estado, "Esquerda e direita escolhem o slot."});
@@ -1281,6 +1312,7 @@ class App {
                       double s = 0;
                       if (volta_.voltar(*nucleo_, kVoltas[volta_sel_], s)) {
                         saida_.recomecar();
+                        if (ra_) ra_->progresso({});   // as contagens recomeçam: a foto não as tem
                         avisar("Voltou " + num(s, 1) + " s");
                       } else {
                         avisar("Não deu para voltar no tempo");
@@ -1294,10 +1326,12 @@ class App {
     static const char* const nomes[] = {"Este jogo", "Este console", "Todos"};
     v.push_back({"Os ajustes valem para", nomes[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
+    v.push_back(item_conquistas());
     v.push_back(item_nuvem());
     v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
     v.push_back({"Reiniciar o jogo", "", [this] {
                    nucleo_->reiniciar();
+                   if (ra_) ra_->reiniciou();
                    volta_.esquecer();
                    avisar("Jogo reiniciado");
                    fechar_barra();
@@ -1411,20 +1445,169 @@ class App {
 
   // Ao sair: o que falta subir ganha até 20 s, e a pessoa pode ir embora antes. O que não subir fica para a próxima vez.
   void esperar_nuvem() {
-    if (!nuvem_) return;
     const double t0 = agora_s();
-    while (!nuvem_->parada() && agora_s() - t0 < 20 && p_.continuar()) {
+    const auto falta = [this] { return (nuvem_ && !nuvem_->parada()) || (ra_ && ra_->enviando()); };
+    while (falta() && agora_s() - t0 < 20 && p_.continuar()) {
+      cuidar_conquistas();
       teclas_.atualizar(p_.teclas());
       if (teclas_.apertou(TB)) break;
       tela_.limpar(cor::Fundo);
       tela_.texto(24, 24, "RH-Emu", cor::Texto, 2);
-      tela_.texto(24, 64, "Subindo o save para a nuvem...", cor::Texto);
-      tela_.texto(24, 80, nuvem_->situacao().texto, cor::Apagado);
-      tela_.texto(24, AlturaTela - 30, "B: sair agora (sobe na próxima vez)", cor::Destaque);
+      int y = 64;
+      if (nuvem_ && !nuvem_->parada()) {
+        tela_.texto(24, y, "Subindo o save para a nuvem... (sair agora: sobe na próxima vez)", cor::Texto);
+        tela_.texto(24, y + 16, nuvem_->situacao().texto, cor::Apagado);
+        y += 40;
+      }
+      if (ra_ && ra_->enviando()) tela_.texto(24, y, "Enviando as conquistas... (sair agora: elas se perdem)", cor::Texto);
+      tela_.texto(24, AlturaTela - 30, "B: sair agora", cor::Destaque);
       p_.apresentar(false, tela_, true);
     }
+    if (ra_ && ra_->enviando()) RLOG("Conquistas: %lu ficaram sem enviar.", static_cast<unsigned long>(ra_->enviando()));
     cuidar_nuvem();
+    cuidar_conquistas();
+    ra_.reset();
     nuvem_.reset();
+  }
+
+  // ------------------------------------------------------------------ RetroAchievements (S7, D-116)
+  void cuidar_conquistas() {
+    if (!ra_) return;
+    ra_->parado();
+    for (const auto& l : ra_->pegar_log()) RLOG("%s", l.c_str());
+    for (const auto& a : ra_->pegar_avisos()) fila_avisos_.push_back(a);
+    // Um de cada vez, para duas conquistas juntas aparecerem as duas.
+    if (nucleo_ && !pausa_ && !fila_avisos_.empty() && aviso_.empty()) {
+      avisar(fila_avisos_.front().texto, fila_avisos_.front().segundos);
+      fila_avisos_.pop_front();
+    }
+    if (!nucleo_) fila_avisos_.clear();
+  }
+
+  ItemBarra item_conquistas() {
+    if (!ra_) return {"Conquistas", "", {}, {}, "Este RH-Emu foi feito sem internet.", ""};
+    const auto s = ra_->situacao();
+    return {"Conquistas", s.fase == conquistas::Fase::Jogando ? std::to_string(s.ganhas) + "/" + std::to_string(s.total) : ">",
+            [this] { pagina_ = Pagina::Conquistas; }, {}, "", s.conta() || s.fase != conquistas::Fase::Desligada ? s.texto : "RetroAchievements: ganhe conquistas nos jogos antigos. Precisa de uma conta em retroachievements.org."};
+  }
+
+  std::vector<ItemBarra> itens_conquistas() {
+    using conquistas::Fase;
+    std::vector<ItemBarra> v;
+    const auto s = ra_->situacao();
+    if (!s.conta()) {
+      v.push_back({"Entrar", "", [this] {
+                     std::string u, s2;
+                     if (!p_.teclado("Usuário do RetroAchievements", false, u) || u.empty()) return;
+                     if (!p_.teclado("Senha do RetroAchievements", true, s2) || s2.empty()) return;
+                     ra_->entrar(u, s2);
+                   }, {}, s.fase == Fase::Entrando ? s.texto : "", "A senha só serve para entrar: o RH-Emu guarda a autorização do site, nunca a senha."});
+    } else {
+      v.push_back({"Ver as conquistas", s.total ? std::to_string(s.ganhas) + "/" + std::to_string(s.total) : "",
+                   [this] { abrir_folha(Folha::Lista); }, {}, s.fase == Fase::Jogando ? "" : nucleo_ ? s.texto : "Abra um jogo primeiro.",
+                   s.sem_envio ? "Sem envio: as que você já ganhou no site não aparecem aqui." : std::to_string(s.pontos) + " de " + std::to_string(s.pontos_total) + " pontos."});
+    }
+    const bool envia = ajuste("ra_envio", "1") == "1";
+    v.push_back({"Enviar ao site", envia ? "Sim" : "Não", {}, [this, envia](int) { ajustar_geral("ra_envio", envia ? "0" : "1"); }, "",
+                 std::string(envia ? "Modo normal: as conquistas valem na sua conta, e pode usar estado salvo e voltar no tempo."
+                                   : "Sem envio: as conquistas aparecem, mas nada do que você joga vai para o site.") + (nucleo_ ? " Mudou? Vale no próximo jogo." : "")});
+    v.push_back({"Modo hardcore", "Não", {}, {}, "O site só aceita hardcore de emuladores aprovados por ele, e o RH-Emu ainda não é. Sem ele os placares também ficam desligados. No modo normal as conquistas valem.", ""});
+    if (nucleo_ && s.a_mao)
+      v.push_back({"Esquecer o jogo escolhido", "", [this] { escolher_jogo(""); }, {}, "", "Volta a reconhecer o jogo pelo arquivo."});
+    else if (nucleo_ && s.conta())
+      v.push_back({"Escolher o jogo à mão", "", [this] { ra_->pedir_jogos(); abrir_folha(Folha::Jogos); }, {},
+                   s.fase == Fase::NaoReconhecido && conquistas::console_do_site(sistema_) ? "" : "Só quando o site não reconhece o arquivo.",
+                   "Para tradução ou versão que o site não conhece. Fica sem envio, porque o arquivo não é o que o site conferiu."});
+    if (s.conta()) v.push_back({"Desligar esta conta", "", [this] { ra_->sair_da_conta(); }, {}, "", "Apaga a autorização deste console."});
+    return v;
+  }
+
+  // "" = esquece a escolha. Vale só para este jogo.
+  void escolher_jogo(const std::string& valor) {
+    std::string erro;
+    if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, local_.sistema, local_.jogo, "ra_jogo", valor, erro)) RLOG("ERRO ao gravar o jogo escolhido: %s", erro.c_str());
+    ra_->abriu(*nucleo_, sistema_, caminho_jogo_, valor.substr(0, valor.find(' ')));
+  }
+
+  // Uma lista em tela cheia: as conquistas do jogo ou os jogos do site.
+  void abrir_folha(Folha f) {
+    folha_ = f;
+    linhas_folha_.clear();
+    sel_folha_ = 0;
+  }
+  void quadro_folha() {
+    saida_.silencio();
+    if (teclas_.apertou(TB)) {
+      folha_ = Folha::Nenhuma;
+      return;
+    }
+    std::string vazia;
+    if (linhas_folha_.empty() && folha_ == Folha::Lista) {
+      for (const auto& c : ra_->lista())
+        linhas_folha_.push_back({c.titulo, c.ganha ? "ganha · " + std::to_string(c.pontos) : c.sem_suporte ? "não funciona aqui" : c.progresso.empty() ? std::to_string(c.pontos) : c.progresso + " · " + std::to_string(c.pontos),
+                                 c.descricao, c.ganha ? cor::Ok : c.sem_suporte ? cor::Apagado : cor::Texto});
+      if (linhas_folha_.empty()) vazia = "Nenhuma conquista.";
+    } else if (linhas_folha_.empty()) {
+      using J = conquistas::Conquistas::Jogos;
+      const J j = ra_->jogos_situacao();
+      vazia = j == J::Buscando ? "Buscando a lista de jogos do site..." : j == J::Falhou ? "O site não mandou a lista. Tente de novo mais tarde." : "O site não tem jogos deste console.";
+      for (const auto& g : ra_->jogos()) linhas_folha_.push_back({g.nome, std::to_string(g.conquistas), "", cor::Texto});
+      sel_folha_ = parecido(local_.jogo);
+    }
+    const int n = static_cast<int>(linhas_folha_.size()), cabem = 21;
+    if (n) {
+      if (teclas_.repete(TBaixo)) sel_folha_ = (sel_folha_ + 1) % n;
+      if (teclas_.repete(TCima)) sel_folha_ = (sel_folha_ + n - 1) % n;
+      if (teclas_.repete(TDireita)) sel_folha_ = std::min(n - 1, sel_folha_ + cabem);
+      if (teclas_.repete(TEsquerda)) sel_folha_ = std::max(0, sel_folha_ - cabem);
+      if (folha_ == Folha::Jogos && teclas_.apertou(TA)) {
+        const auto& g = ra_->jogos()[static_cast<size_t>(sel_folha_)];
+        const std::string valor = g.hash + " " + g.nome;
+        folha_ = Folha::Nenhuma;
+        escolher_jogo(valor);
+        return;
+      }
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 12, folha_ == Folha::Lista ? "Conquistas" : "Qual é este jogo?", cor::Texto, 2);
+    if (n) {
+      const std::string onde = std::to_string(sel_folha_ + 1) + " de " + std::to_string(n);
+      tela_.texto(LarguraTela - 24 - Tela::largura_texto(onde), 18, onde, cor::Apagado);
+    } else {
+      tela_.texto(24, 48, vazia, cor::Apagado);
+    }
+    const int topo = std::clamp(sel_folha_ - cabem / 2, 0, std::max(0, n - cabem));
+    for (int i = topo; i < std::min(n, topo + cabem); i++) {
+      const Linha& l = linhas_folha_[static_cast<size_t>(i)];
+      const int y = 40 + (i - topo) * 13;
+      if (i == sel_folha_) tela_.retangulo(18, y - 2, LarguraTela - 36, 13, cor::Destaque);
+      tela_.texto(24, y, cortar(l.texto, 52), i == sel_folha_ ? 0xFFFFFFFF : l.cor);
+      tela_.texto(LarguraTela - 24 - Tela::largura_texto(l.direita), y, l.direita, i == sel_folha_ ? 0xFFFFFFFF : cor::Apagado);
+    }
+    int y = 40 + cabem * 13 + 4;
+    if (n)
+      for (const auto& q : Tela::quebrar(linhas_folha_[static_cast<size_t>(sel_folha_)].detalhe, 74))
+        if (y < static_cast<int>(AlturaTela) - 18) tela_.texto(24, y, q, cor::Texto), y += 11;
+    tela_.texto(24, AlturaTela - 12, folha_ == Folha::Jogos ? "A: é este   Esquerda e direita: página   B: voltar" : "Esquerda e direita: página   B: voltar", cor::Apagado);
+    p_.apresentar(nucleo_ != nullptr, tela_, true);
+  }
+  // O jogo da lista com o começo mais parecido com o nome do arquivo.
+  int parecido(const std::string& nome) const {
+    const auto limpo = [](const std::string& t) {
+      std::string r;
+      for (const char c : t) if (std::isalnum(static_cast<unsigned char>(c))) r += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      return r;
+    };
+    const std::string a = limpo(nome);
+    size_t melhor = 0;
+    int qual = 0;
+    for (size_t i = 0; i < ra_->jogos().size(); i++) {
+      const std::string b = limpo(ra_->jogos()[i].nome);
+      size_t k = 0;
+      while (k < a.size() && k < b.size() && a[k] == b[k]) k++;
+      if (k > melhor) melhor = k, qual = static_cast<int>(i);
+    }
+    return qual;
   }
 
   ItemBarra item_nuvem() {
@@ -1524,7 +1707,8 @@ class App {
   void montar_pagina() {
     switch (pagina_) {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
-      case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), nuvem_->situacao().texto); break;
+      case Pagina::Conquistas: barra_l_.pagina("Conquistas", itens_conquistas(), "", ra_->situacao().texto); break;
+      case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
   }

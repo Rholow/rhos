@@ -159,6 +159,12 @@ public:
         return true;
     }
 
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!aberto_) return {};
+        std::vector<TrechoMemoria> v{{0, sizeof iwram_, iwram_}, {0x8000, sizeof ewram_, ewram_}};
+        if (const size_t n = tam_save()) v.push_back({0x48000, (uint32_t)std::min<size_t>(n, 0x10000), save_});
+        return v;
+    }
     std::span<uint8_t> memoria_save() override { return {save_, aberto_ ? tam_save() : 0}; }
 
     void definir_opcao(const std::string& k, const std::string& v) override {

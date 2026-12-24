@@ -215,6 +215,12 @@ public:
         return true;
     }
 
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!aberto_) return {};
+        std::vector<TrechoMemoria> v{{0, sizeof ram_, ram_, 1}};
+        if (!sram_.empty()) v.push_back({0x10000 + (sram_ini_ & 0xFFFE), (uint32_t)std::min<size_t>(sram_.size(), 0x10000 - (sram_ini_ & 0xFFFE)), sram_.data()});
+        return v;
+    }
     std::span<uint8_t> memoria_save() override { return {sram_.data(), aberto_ ? sram_.size() : 0}; }
 
     void definir_opcao(const std::string& k, const std::string& v) override {

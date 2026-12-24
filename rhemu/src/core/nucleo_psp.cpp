@@ -149,6 +149,11 @@ public:
         if (!p.opcoes.faixas.empty()) v.push_back(std::move(p));
     }
 
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!p_) return {};
+        return {{0, (uint32_t)p_->ram.size(), p_->ram.data()}};
+    }
+
     std::string status() const override {
         if (!p_) return {};
         if (teste_) return p_->saida_teste;

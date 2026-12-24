@@ -29,15 +29,16 @@ std::string caminho_save(const LocalJogo& l);
 std::string caminho_estado(const LocalJogo& l, int slot);
 
 // Empacota/desempacota o estado com o cabeçalho do RH-Emu.
-std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const uint8_t> dados);
+// S7: `anexo` vai depois dos dados, com o seu próprio xxh3 (o andamento das conquistas); vazio = nenhum.
+std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const uint8_t> dados, std::span<const uint8_t> anexo = {});
 // Devolve false se o cabeçalho existe e o xxh3 não confere (arquivo corrompido).
 bool desempacotar_estado(std::span<const uint8_t> arquivo, std::vector<uint8_t>& dados,
-                         std::string& nucleo, std::string& erro);
+                         std::string& nucleo, std::string& erro, std::vector<uint8_t>* anexo = nullptr);
 
-bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro);
-bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro);
-bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro);
-bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro);
+bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::span<const uint8_t> anexo = {});
+bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::vector<uint8_t>* anexo = nullptr);
+bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::span<const uint8_t> anexo = {});
+bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::vector<uint8_t>* anexo = nullptr);
 
 // Save do cartucho: grava só se mudou desde a última gravação (o rhos-emu gravava a cada 30 s e
 // ao sair; quem chama decide quando).

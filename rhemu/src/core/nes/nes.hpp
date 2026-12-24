@@ -70,6 +70,12 @@ public:
     uint64_t quadros() const { return quadros_; }
     const jit::Contexto& contexto() const { return ctx_; }
     uint8_t ler_ram(uint32_t end) const { return ram_[end & 0x7FF]; }
+    const uint8_t* ram() const { return ram_; }
+    const std::vector<uint8_t>& prg_ram() const { return cart_.prg_ram; }
+    uint8_t ler_rom(uint32_t end) const {   // o banco que está ligado agora
+        const uint8_t* p = mapa_.ler[end >> mapa_.bits_pagina];
+        return p ? p[end & (mapa_.tamanho_pagina() - 1)] : 0;
+    }
     uint8_t espiar(uint32_t end);  // sem efeito colateral (testes)
 
     bool salvar_estado(std::vector<uint8_t>& d);

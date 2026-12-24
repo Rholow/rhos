@@ -191,6 +191,12 @@ class NucleoSnes final : public Core {
     return true;
   }
 
+  std::vector<TrechoMemoria> memoria_conquistas() override {
+    if (!carregado_) return {};
+    std::vector<TrechoMemoria> v{{0, 0x20000, snes_->ram}};
+    if (snes_->cart->ram && snes_->cart->ramSize) v.push_back({0x20000, std::min<uint32_t>(snes_->cart->ramSize, 0x80000), snes_->cart->ram});
+    return v;
+  }
   std::span<uint8_t> memoria_save() override {
     if (!carregado_ || !snes_->cart->hasBattery || !snes_->cart->ram) return {};
     return {snes_->cart->ram, snes_->cart->ramSize};

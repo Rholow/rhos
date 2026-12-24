@@ -175,6 +175,10 @@ public:
     }
 
     // O cartão de memória da primeira entrada (128 KB, o mesmo formato .mcr/.mcd dos outros programas).
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!aberto_) return {};
+        return {{0, sizeof ram_, ram_}, {0x200000, 0x400, rapida_}};
+    }
     std::span<uint8_t> memoria_save() override { return {sio_.mem, aberto_ ? sizeof sio_.mem : 0}; }
 
     void definir_opcao(const std::string& k, const std::string& v) override {

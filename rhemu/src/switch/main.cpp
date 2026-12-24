@@ -25,7 +25,7 @@
 #include "video.hpp"
 
 #ifndef RHEMU_VERSAO
-#define RHEMU_VERSAO "0.2.0"
+#define RHEMU_VERSAO "0.3.0"
 #endif
 
 using namespace rhemu;

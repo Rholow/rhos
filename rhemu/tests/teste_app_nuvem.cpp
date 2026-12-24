@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     f.internet = [&] { return std::make_unique<falso::HttpFalso>(g); };
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(r.falha.empty() && r.acabou());
-    for (const auto& a : f.agentes) CONFERE(a == "RH-Emu/0.3.0 (PC)");
+    for (const auto& a : f.agentes) CONFERE(a.rfind("RH-Emu/0.3.0 (PC)", 0) == 0);
     std::printf("%s: %ld quadros\n", nome, f.quadros);
   };
   const std::string save = raiz + "/saves/snes/Jogo.srm", estado = raiz + "/estados/snes/Jogo.auto.state";

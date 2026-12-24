@@ -139,6 +139,27 @@ public:
 
     // A SRAM e o relógio do cartucho, no formato .srm/.sav comum. O app lê o arquivo para dentro deste buffer logo
     // depois de abrir o jogo; o SameBoy recebe no primeiro quadro.
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!g_) return {};
+        std::vector<TrechoMemoria> v;
+        v.push_back({0, 0x8000, nullptr, 0, [this](uint32_t o) { return rh_gb_rom_banco(g_, o >> 14)[o & 0x3FFF]; }});
+        const auto por = [&](uint32_t e, RhGbMemoria m, uint32_t de, uint32_t max) {
+            uint32_t n = 0;
+            const uint8_t* p = rh_gb_memoria(g_, m, &n);
+            if (p && n > de) v.push_back({e, std::min(n - de, max), p + de});
+        };
+        por(0x8000, RH_GB_VRAM, 0, 0x2000);
+        por(0xA000, RH_GB_CARTUCHO, 0, 0x2000);
+        por(0xC000, RH_GB_WRAM, 0, 0x2000);      // o site quer o banco 1 em $D000, mesmo com outro ligado
+        por(0xE000, RH_GB_WRAM, 0, 0x1E00);
+        por(0xFE00, RH_GB_OAM, 0, 0xA0);
+        por(0xFF00, RH_GB_IO, 0, 0x80);
+        por(0xFF80, RH_GB_HRAM, 0, 0x7F);
+        por(0xFFFF, RH_GB_IE, 0, 1);
+        por(0x10000, RH_GB_WRAM, 0x2000, 0x6000);
+        por(0x16000, RH_GB_CARTUCHO, 0x2000, 0x1E000);
+        return v;
+    }
     std::span<uint8_t> memoria_save() override {
         if (!g_ || save_.empty()) return {};
         if (!importar_ && rodou_) rh_gb_save_ler(g_, save_.data(), save_.size());

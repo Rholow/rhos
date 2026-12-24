@@ -48,6 +48,12 @@ if [ "$alvo" != switch ]; then
       echo "ERRO: o teste \"$t\" não passou no PC e no ARM64"; exit 1
     fi
   done
+  # S7: o app inteiro, a nuvem e as conquistas, com os servidores falsos.
+  for t in app nuvem app-nuvem conquistas app-conquistas; do
+    if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt 2 ]; then
+      echo "ERRO: o teste \"$t\" não passou no PC e no ARM64"; exit 1
+    fi
+  done
   # E o ubershader (D-99) tem de rodar de verdade no PC: sem OpenGL ele seria pulado.
   for t in g3d psp-placa gs-placa video; do
     if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" "$log"; then

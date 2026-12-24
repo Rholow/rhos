@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <span>
@@ -83,6 +84,14 @@ struct Pastas {
   std::string dados = "dados";  // arquivos do próprio núcleo (cartão de memória, sombreadores...)
 };
 
+// S7 (D-116): um pedaço da memória do console, no endereço em que o RetroAchievements o espera (rc_consoleinfo.c do rcheevos).
+struct TrechoMemoria {
+  uint32_t inicio = 0, tamanho = 0;
+  const uint8_t* p = nullptr;                    // o byte `o` do trecho é p[o ^ troca]
+  uint32_t troca = 0;                            // 1 no Mega Drive: o site conta os bytes de cada palavra trocados
+  std::function<uint8_t(uint32_t)> ler = {};     // no lugar de `p`, para memória que muda de banco
+};
+
 class Core {
  public:
   virtual ~Core() = default;
@@ -108,6 +117,9 @@ class Core {
 
   // Save do cartucho (SRAM), se o console tiver. Vazio = não tem.
   virtual std::span<uint8_t> memoria_save() { return {}; }
+
+  // A memória que as conquistas olham. Vale até o próximo estado carregado; vazio = não tem.
+  virtual std::vector<TrechoMemoria> memoria_conquistas() { return {}; }
 
   // Opções do núcleo (camadas de ajustes: fábrica -> sistema -> jogo -> linha de comando).
   // Valem a partir do próximo quadro. Chave desconhecida é ignorada.

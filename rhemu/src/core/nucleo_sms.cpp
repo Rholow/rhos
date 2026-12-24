@@ -161,6 +161,10 @@ public:
     }
 
     // A RAM do cartucho só vira save quando o jogo já ligou ela (o console não diz quais cartuchos têm bateria).
+    std::vector<TrechoMemoria> memoria_conquistas() override {
+        if (!aberto_) return {};
+        return {{0, sizeof ram_, ram_}, {0x2000, sizeof sram_, sram_}};
+    }
     std::span<uint8_t> memoria_save() override { return {sram_, aberto_ ? sizeof sram_ : 0}; }
 
     void definir_opcao(const std::string& k, const std::string& v) override {

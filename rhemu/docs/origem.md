@@ -96,6 +96,7 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Código QR do login | `third_party/qrcodegen/` (sem mudanças) | GitHub `nayuki/QR-Code-generator` (página do autor), commit `9a217d443937f60cc56c1458c39a211d7f2d3af5` (ver `ORIGEM.md` ali) | **MIT** | D-115 |
 | Internet do app no Switch | libcurl e zlib do devkitPro (portlibs; não estão no repositório) | pacotes oficiais do devkitPro, feitos do `curl/curl` | **curl** (tipo MIT) e **zlib** | TLS do próprio console |
 | Nuvem (login e Drive), JSON e MD5 | `src/nuvem/`, `src/rede/` | Novos, pela documentação do Google | do dono | D-115 |
+| RetroAchievements | `third_party/rcheevos/` (sem mudanças, só as partes usadas) | GitHub `RetroAchievements/rcheevos` (página oficial), commit `5af87f64e4ed649d6dca2bd7a51caf79b379a0da`, v12.5.0 (ver `ORIGEM.md` ali) | **MIT** | D-116 |
 | Vídeo do app (deko3d) e filtros nítido, suave e de menu | `src/switch/video_deko.cpp`, `src/video/` | Novos | do dono | D-112 |
 | Testes do MD: 7 exemplos do SGDK | baixados (fora do git) | GitHub `Stephane-D/SGDK`, commit `d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb` | **MIT** | só teste; os exemplos com arte do Sonic ficaram de fora |
 | Teste do SMS: SMS Test Suite v0.36 | baixado (fora do git) | GitHub `sverx/SMSTestSuite` | sem arquivo de licença; distribuído para teste, nunca redistribuído aqui | só teste |
@@ -182,11 +183,11 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | #7, #8 ritmo pela tela/pelo som | S1/P1 | precisa do vsync e do som do app (`nwindow`/SDL3) |
 | #13 vigia de jogo pesado | S1 | mexe no clock (`apm/pcv` no Switch) |
 | #14–#19 menu, barra lateral, fonte | S1/P1 | interface |
-| #22 desfazer save | S1 | junto com a nuvem |
+| #22 desfazer save | S7 | feito: "Desfazer a última troca" (D-115) |
 | #24 voltar no tempo | S3 | plano: S3 |
-| #25–#29 FSR, pixel nítido, resolução automática, limite e contador de FPS | S1–S3/P1 | passes de sombreador do app |
+| #25–#29 FSR (feito, D-113), pixel nítido (feito, D-112), resolução automática, limite e contador de FPS | S1–S3/P1 | passes de sombreador do app |
 | #31 controles por jogo | S1/P1 | entrada do app |
-| #34, #35 RetroAchievements | S2 | rcheevos (licença a conferir, D-23) |
+| #34, #35 RetroAchievements | S7 | feito: rcheevos (MIT, conferida), D-116 |
 | #37 correções do PS2 | S6 | núcleo próprio de PS2 |
-| #38–#43 nuvem, rede local | S7/P5 | plano |
+| #38–#43 nuvem, rede local | S7/P5 | nuvem feita (D-115); rede local, no plano |
 | #46, #47 coleta/RESUMO e estresse | — | eram do sistema RhOS |

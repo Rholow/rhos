@@ -56,6 +56,9 @@ const uint8_t* rh_gb_rom_banco(const RhGb* g, int metade);  // metade 0 = $0000,
 uint8_t* rh_gb_wram(RhGb* g, uint32_t* tamanho);
 uint32_t rh_gb_wram_banco(const RhGb* g);
 uint8_t* rh_gb_hram(RhGb* g);
+// Só para olhar (conquistas): cada memória inteira, com todos os bancos. Nulo = o cartucho não tem.
+typedef enum { RH_GB_VRAM, RH_GB_CARTUCHO, RH_GB_WRAM, RH_GB_OAM, RH_GB_IO, RH_GB_HRAM, RH_GB_IE } RhGbMemoria;
+const uint8_t* rh_gb_memoria(RhGb* g, RhGbMemoria m, uint32_t* tamanho);
 
 // ---- save (SRAM + relógio, no formato comum dos emuladores) e estado
 size_t rh_gb_save_tamanho(RhGb* g);

@@ -10,6 +10,7 @@ namespace rhemu {
 
 namespace {
 constexpr char Magica[4] = {'R', 'H', 'E', 'S'};
+constexpr char MagicaAnexo[4] = {'R', 'H', 'A', 'N'};
 constexpr uint32_t VersaoEstado = 1;
 
 void por32(std::vector<uint8_t>& v, uint32_t x) {
@@ -37,9 +38,10 @@ std::string caminho_estado(const LocalJogo& l, int slot) {
 }
 
 // Cabeçalho: "RHES" | versão u32 | tamanho do nome u32 | nome | tamanho u64 | xxh3 u64 | dados
-std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const uint8_t> dados) {
+// Depois dos dados, se houver anexo: "RHAN" | tamanho u32 | xxh3 u64 | anexo
+std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const uint8_t> dados, std::span<const uint8_t> anexo) {
   std::vector<uint8_t> v;
-  v.reserve(dados.size() + 32 + nucleo.size());
+  v.reserve(dados.size() + 48 + nucleo.size() + anexo.size());
   v.insert(v.end(), Magica, Magica + 4);
   por32(v, VersaoEstado);
   por32(v, static_cast<uint32_t>(nucleo.size()));
@@ -47,11 +49,18 @@ std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const
   por64(v, dados.size());
   por64(v, xxh3(dados.data(), dados.size()));
   v.insert(v.end(), dados.begin(), dados.end());
+  if (!anexo.empty()) {
+    v.insert(v.end(), MagicaAnexo, MagicaAnexo + 4);
+    por32(v, static_cast<uint32_t>(anexo.size()));
+    por64(v, xxh3(anexo.data(), anexo.size()));
+    v.insert(v.end(), anexo.begin(), anexo.end());
+  }
   return v;
 }
 
 bool desempacotar_estado(std::span<const uint8_t> a, std::vector<uint8_t>& dados, std::string& nucleo,
-                         std::string& erro) {
+                         std::string& erro, std::vector<uint8_t>* anexo) {
+  if (anexo) anexo->clear();
   nucleo.clear();
   if (a.size() < 12 || std::memcmp(a.data(), Magica, 4) != 0) {
     dados.assign(a.begin(), a.end());  // estado cru (rhos-emu antigo / RetroArch)
@@ -66,7 +75,15 @@ bool desempacotar_estado(std::span<const uint8_t> a, std::vector<uint8_t>& dados
   nucleo.assign(reinterpret_cast<const char*>(a.data() + 12), tn);
   const uint8_t* p = a.data() + 12 + tn;
   uint64_t tam = ler_n(p, 8), h = ler_n(p + 8, 8);
-  if (a.size() != 12ull + tn + 16 + tam) {
+  const uint64_t fim = 12ull + tn + 16 + tam;
+  uint64_t resto = tam <= a.size() && a.size() >= fim ? a.size() - fim : UINT64_MAX;
+  const uint8_t* x = p + 16 + tam;
+  if (resto != UINT64_MAX && resto > 16 && std::memcmp(x, MagicaAnexo, 4) == 0 && ler_n(x + 4, 4) == resto - 16) {
+    // Um anexo estragado não invalida o estado: só fica de fora.
+    if (anexo && xxh3(x + 16, resto - 16) == ler_n(x + 8, 8)) anexo->assign(x + 16, x + resto);
+    resto = 0;
+  }
+  if (resto != 0) {
     erro = "estado cortado (tamanho não confere)";
     return false;
   }
@@ -78,21 +95,21 @@ bool desempacotar_estado(std::span<const uint8_t> a, std::vector<uint8_t>& dados
   return true;
 }
 
-bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro) {
+bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::span<const uint8_t> anexo) {
   std::vector<uint8_t> dados;
   if (!c.salvar_estado(dados)) {
     erro = "o núcleo não salvou o estado";
     return false;
   }
-  auto arq = empacotar_estado(c.info().nome, dados);
+  auto arq = empacotar_estado(c.info().nome, dados, anexo);
   return gravar_atomico(caminho, arq, erro);
 }
 
-bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro) {
+bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::vector<uint8_t>* anexo) {
   std::vector<uint8_t> arq, dados;
   std::string nucleo;
   if (!ler_arquivo_atomico(caminho, arq, erro)) return false;
-  if (!desempacotar_estado(arq, dados, nucleo, erro)) return false;
+  if (!desempacotar_estado(arq, dados, nucleo, erro, anexo)) return false;
   if (!nucleo.empty() && nucleo != c.info().nome) {
     erro = "estado é do núcleo " + nucleo + ", não de " + c.info().nome;
     return false;
@@ -104,12 +121,12 @@ bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& e
   return true;
 }
 
-bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro) {
-  return salvar_estado_arquivo(c, caminho_estado(l, slot), erro);
+bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::span<const uint8_t> anexo) {
+  return salvar_estado_arquivo(c, caminho_estado(l, slot), erro, anexo);
 }
 
-bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro) {
-  return carregar_estado_arquivo(c, caminho_estado(l, slot), erro);
+bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::vector<uint8_t>* anexo) {
+  return carregar_estado_arquivo(c, caminho_estado(l, slot), erro, anexo);
 }
 
 bool SaveCartucho::carregar(Core& c, const LocalJogo& l, std::string& erro) {

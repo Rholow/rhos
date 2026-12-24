@@ -3,7 +3,7 @@
 #   switch : homebrew do Switch com devkitPro/libnx (toolchain /opt/devkitpro/cmake/Switch.cmake)
 # Jeito fácil: os presets de CMakePresets.json ("pc", "switch") ou tools/compilar.sh.
 cmake_minimum_required(VERSION 3.20)
-project(rhemu VERSION 0.2.0 LANGUAGES C CXX)
+project(rhemu VERSION 0.3.0 LANGUAGES C CXX)
 
 if(NINTENDO_SWITCH)
   set(RHEMU_ALVO switch)
@@ -74,6 +74,17 @@ target_compile_definitions(sameboy PRIVATE GB_INTERNAL GB_DISABLE_TIMEKEEPING GB
 target_compile_options(sameboy PRIVATE -w)
 if(NOT MSVC)
   target_link_libraries(sameboy PUBLIC m)
+endif()
+
+# RetroAchievements: o rcheevos oficial (MIT, third_party/rcheevos/ORIGEM.md). O RH-Emu só o chama de uma thread.
+file(GLOB RCHEEVOS_FONTES ${CMAKE_SOURCE_DIR}/third_party/rcheevos/src/*/*.c)
+add_library(rcheevos STATIC ${RCHEEVOS_FONTES})
+target_include_directories(rcheevos PUBLIC third_party/rcheevos/include)
+target_compile_definitions(rcheevos PUBLIC RC_DISABLE_LUA RC_CLIENT_SUPPORTS_HASH RC_HASH_NO_ENCRYPTED RC_HASH_NO_ZIP RC_NO_THREADS)
+if(MSVC)
+  target_compile_options(rcheevos PRIVATE /W0)
+else()
+  target_compile_options(rcheevos PRIVATE -w)
 endif()
 
 # ---------------------------------------------------------------- rhemu-core
@@ -275,9 +286,10 @@ add_library(rhemu-app STATIC
   src/rede/json.cpp
   src/nuvem/arquivos.cpp
   src/nuvem/nuvem.cpp
+  src/conquistas/conquistas.cpp
   third_party/qrcodegen/qrcodegen.c
 )
-target_link_libraries(rhemu-app PUBLIC rhemu-core)
+target_link_libraries(rhemu-app PUBLIC rcheevos rhemu-core)
 # A libcurl: no Switch, a do devkitPro (portlibs; TLS do próprio console). No PC ela é opcional: sem ela o app compila sem
 # internet, e os testes usam servidores falsos.
 if(RHEMU_ALVO STREQUAL "switch")
@@ -649,6 +661,14 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_http rhemu-app)
   add_test(NAME http COMMAND teste_http)
   set_tests_properties(http PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  add_executable(teste_conquistas tests/teste_conquistas.cpp)
+  target_link_libraries(teste_conquistas rhemu-app)
+  add_test(NAME conquistas COMMAND teste_conquistas ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-conquistas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
+  set_tests_properties(conquistas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 300)
+  add_executable(teste_app_conquistas tests/teste_app_conquistas.cpp)
+  target_link_libraries(teste_app_conquistas rhemu-app)
+  add_test(NAME app-conquistas COMMAND teste_app_conquistas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app-conquistas)
+  set_tests_properties(app-conquistas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 300)
   add_executable(teste_app_nuvem tests/teste_app_nuvem.cpp)
   target_link_libraries(teste_app_nuvem rhemu-app)
   add_test(NAME app-nuvem COMMAND teste_app_nuvem ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app-nuvem)

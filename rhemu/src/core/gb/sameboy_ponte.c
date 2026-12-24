@@ -171,6 +171,21 @@ uint8_t *rh_gb_wram(RhGb *g, uint32_t *n)
 }
 uint32_t rh_gb_wram_banco(const RhGb *g) { return g->gb.cgb_ram_bank ? g->gb.cgb_ram_bank : 1; }
 uint8_t *rh_gb_hram(RhGb *g) { return g->gb.hram; }
+const uint8_t *rh_gb_memoria(RhGb *g, RhGbMemoria m, uint32_t *n)
+{
+    GB_gameboy_t *gb = &g->gb;
+    switch (m) {
+        case RH_GB_VRAM: *n = gb->vram_size; return gb->vram;
+        case RH_GB_CARTUCHO: *n = gb->mbc_ram_size; return gb->mbc_ram;
+        case RH_GB_WRAM: *n = gb->ram_size; return gb->ram;
+        case RH_GB_OAM: *n = sizeof gb->oam; return gb->oam;
+        case RH_GB_IO: *n = sizeof gb->io_registers; return gb->io_registers;
+        case RH_GB_HRAM: *n = sizeof gb->hram; return gb->hram;
+        case RH_GB_IE: *n = 1; return &gb->interrupt_enable;
+    }
+    *n = 0;
+    return NULL;
+}
 
 // O estado que a ROM de boot deixa, sem ela: registradores, E/S, o logo do cartucho na VRAM (alguns jogos do
 // Game Boy usam) e a tela já rodando na linha 0.

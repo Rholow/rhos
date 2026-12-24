@@ -89,6 +89,15 @@ class NucleoNes final : public Core {
   bool salvar_estado(std::vector<uint8_t>& d) override { return nes_.salvar_estado(d); }
   bool carregar_estado(std::span<const uint8_t> d) override { return nes_.carregar_estado(d.data(), d.size()); }
 
+  std::vector<TrechoMemoria> memoria_conquistas() override {
+    if (!carregado_) return {};
+    std::vector<TrechoMemoria> v;
+    for (uint32_t e = 0; e < 0x2000; e += 0x800) v.push_back({e, 0x800, nes_.ram()});
+    const auto& c = nes_.prg_ram();
+    if (!c.empty()) v.push_back({0x6000, static_cast<uint32_t>(std::min<size_t>(c.size(), 0x2000)), c.data()});
+    v.push_back({0x8000, 0x8000, nullptr, 0, [this](uint32_t o) { return nes_.ler_rom(0x8000 + o); }});
+    return v;
+  }
   std::span<uint8_t> memoria_save() override {
     auto* v = carregado_ ? nes_.sram() : nullptr;
     if (!v) return {};
