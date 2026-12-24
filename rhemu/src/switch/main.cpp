@@ -364,6 +364,7 @@ int main(int argc, char** argv) {
   p.psm_ok = R_SUCCEEDED(psmInitialize());
   if (!p.psm_ok) RLOG("Aviso: psm (bateria e carregador) não abriu; o Pré-converter só vê o dock");
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+  hidInitializeTouchScreen();   // a tela de baixo do Nintendo DS
   padInitializeDefault(&p.pad);
   int rc = 1;
   if (p.abrir_video(cfg)) {
