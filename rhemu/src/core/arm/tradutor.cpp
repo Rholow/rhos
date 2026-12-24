@@ -362,6 +362,15 @@ void Gerar::bloco(uint32_t i) {
     const uint32_t alinhado = m.ek(base, ~3u);
     const uint32_t novo = u ? m.somak(base, tam) : m.subk(base, tam);
     const bool usuario = s && (!l || !(lista & 0x8000));
+    // ARMv5: a lista vazia só anda a base; o STM guarda sempre a base de antes; no LDM a base nova vale quando ela é a única
+    // da lista ou não é a última.
+    const bool v5 = var == Variante::V5TE;
+    if (v5 && !(i & 0xFFFF)) {
+        cic(1);
+        if (w) W(rn, novo);
+        return;
+    }
+    const bool fica_nova = v5 && w && !usuario && (lista >> rn & 1) && (lista == 1u << rn || lista >> rn > 1);
     uint32_t off = ini;
     const uint32_t k0 = m.k(0);
     if (l) {
@@ -385,7 +394,7 @@ void Gerar::bloco(uint32_t i) {
                 }
             } else if (usuario) {
                 m.ajuda(AjEscUsr, m.k(r), v);
-            } else {
+            } else if (!(r == rn && fica_nova)) {
                 W(r, v);
             }
         }
@@ -397,7 +406,7 @@ void Gerar::bloco(uint32_t i) {
             if (!((lista >> r) & 1)) continue;
             uint32_t v;
             if (r == 15) v = m.k(pc + 12);
-            else if (r == rn && w && !primeiro) v = novo;
+            else if (r == rn && w && !primeiro && !v5) v = novo;
             else v = usuario ? m.ajuda(AjLerUsr, m.k(r), k0) : m.ler((uint16_t)r);
             m.esc32(m.somak(alinhado, off), v);
             off += 4;
@@ -729,8 +738,12 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
             uint32_t n = 0;
             for (uint32_t r = 0; r < 8; r++) n += (lista >> r) & 1;
             const uint32_t base = L(rb), al = m.ek(base, ~3u);
+            const bool v5 = var == Variante::V5TE;
             if (n == 0) {
-                if (i & 0x800) {
+                if (v5) {
+                    cic(1);
+                    W(rb, m.somak(base, 0x40));
+                } else if (i & 0x800) {
                     cic(2);
                     W(rb, m.somak(base, 0x40));
                     W(15, le(al, 32));
@@ -758,7 +771,7 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
                 bool primeiro = true;
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
-                        m.esc32(m.somak(al, off), r == rb && !primeiro ? novo : L(r));
+                        m.esc32(m.somak(al, off), r == rb && !primeiro && !v5 ? novo : L(r));
                         off += 4;
                         primeiro = false;
                     }

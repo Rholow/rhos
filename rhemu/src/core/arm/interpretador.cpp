@@ -302,6 +302,13 @@ void Cpu::bloco(uint32_t i) {
     uint32_t end = u ? (p ? base + 4 : base) : (p ? base - tam : base - tam + 4);
     const uint32_t novo = u ? base + tam : base - tam;
     const bool usuario = s && (!l || !(lista & 0x8000));
+    const bool v5 = var == Variante::V5TE;   // ver o tradutor
+    if (v5 && !(i & 0xFFFF)) {
+        ciclos += 1;
+        if (w) c.regs[rn] = novo;
+        return;
+    }
+    const bool fica_nova = v5 && w && !usuario && (lista >> rn & 1) && (lista == 1u << rn || lista >> rn > 1);
     if (l) {
         ciclos += n + 1;
         espera_bloco(end, n);
@@ -315,7 +322,7 @@ void Cpu::bloco(uint32_t i) {
                 else Wcarga(15, v);
             } else if (usuario) {
                 esc_usr(c, r, v);
-            } else {
+            } else if (!(r == rn && fica_nova)) {
                 c.regs[r] = v;
             }
         }
@@ -327,7 +334,7 @@ void Cpu::bloco(uint32_t i) {
             if (!((lista >> r) & 1)) continue;
             uint32_t v;
             if (r == 15) v = pc + 12;
-            else if (r == rn && w && !primeiro) v = novo;
+            else if (r == rn && w && !primeiro && !v5) v = novo;
             else v = usuario ? ler_usr(c, r) : c.regs[r];
             b.esc(end & ~3u, v, 32);
             end += 4;
@@ -765,8 +772,12 @@ void Cpu::thumb(uint32_t i) {
             uint32_t n = 0;
             for (uint32_t r = 0; r < 8; r++) n += (lista >> r) & 1;
             const uint32_t base = c.regs[rb];
+            const bool v5 = var == Variante::V5TE;
             if (n == 0) {
-                if (i & 0x800) {
+                if (v5) {
+                    ciclos += 1;
+                    c.regs[rb] = base + 0x40;
+                } else if (i & 0x800) {
                     ciclos += 2;
                     c.regs[rb] = base + 0x40;
                     desviar(ler(base & ~3u, 32));
@@ -794,7 +805,7 @@ void Cpu::thumb(uint32_t i) {
                 bool primeiro = true;
                 for (uint32_t r = 0; r < 8; r++)
                     if ((lista >> r) & 1) {
-                        b.esc(e & ~3u, r == rb && !primeiro ? novo : c.regs[r], 32);
+                        b.esc(e & ~3u, r == rb && !primeiro && !v5 ? novo : c.regs[r], 32);
                         e += 4;
                         primeiro = false;
                     }

@@ -189,6 +189,13 @@ add_library(rhemu-core STATIC
   src/core/g3d/computo.cpp
   src/core/n64/cartucho.cpp
   src/core/nucleo_n64.cpp
+  src/core/nds/video.cpp
+  src/core/nds/geometria.cpp
+  src/core/nds/raster.cpp
+  src/core/nds/raster_gpu.cpp
+  src/core/nds/som.cpp
+  src/core/nds/serie.cpp
+  src/core/nucleo_nds.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -278,6 +285,8 @@ endif()
 # N64: as contas do RSP e do RDP dão a volta em 32 bits, como nos chips; os vetores do RSP são do tamanho deles.
 if(NOT MSVC)
   set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
+  # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
+  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
