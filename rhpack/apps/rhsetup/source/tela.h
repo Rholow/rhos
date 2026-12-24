@@ -15,7 +15,8 @@ typedef struct {
 } Item;
 
 typedef struct {
-    int         passo;          // 1..3 = telas, 4 = fim
+    int         passo;          // 1..4 = telas, 5 = fim
+    bool        so_nuvem;       // aberto pelo RH Launcher → Ajustes (--nuvem): só a tela da nuvem
     const char *titulo;         // título do cartão da direita
     const char *texto;          // explicação (com \n), no cartão da direita
     const Item *itens;          // lista à esquerda
@@ -35,6 +36,12 @@ typedef struct {
     const char *dlg_sim;
     const char *dlg_nao;
     int         dlg_sel;        // 0 = sim, 1 = não
+    // Tela "Nuvem do RH-Emu": QR Code com o link (já com ?c=), endereço e código.
+    const char *qr;             // NULL = sem servidor (sem Wi-Fi): mostra `vazio`
+    const char *endereco;       // "http://192.168.0.10:8478"
+    const char *codigo;         // "1234"
+    const char *estado;         // "Já configurado: ID terminando em abc123"
+    bool        estado_ok;      // pílula verde (configurado) ou cinza
 } Vista;
 
 bool tela_iniciar(void);

@@ -439,7 +439,7 @@ void estado_ler(Estado *e)
         return;
     const char *v;
     if ((v = ini_valor(p, n, "tela"))) e->tela = atoi(v);
-    if (e->tela < 1 || e->tela > 4) e->tela = 1;
+    if (e->tela < 1 || e->tela > 5) e->tela = 1;
     if ((v = ini_valor(p, n, "concluido"))) e->concluido = atoi(v) == 1;
     if ((v = ini_valor(p, n, "tema"))) snprintf(e->tema, sizeof e->tema, "%s", v);
     if ((v = ini_valor(p, n, "perfil")) && *v) e->perfil = atoi(v);

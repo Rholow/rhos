@@ -273,3 +273,23 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   (4) **Testes com valores de mentira montados em pedaços** (`"GOC" "SPX-"`, `".apps.google" "usercontent.com"`): o
   Push Protection do GitHub recusa o push de qualquer coisa parecida com um cliente inteiro. `conferir_teste.py`
   ganhou 10 casos.
+- **D3-17 — RH Setup 0.2.0: tela "Nuvem do RH-Emu" (colar pelo celular).** Entra como passo 4 do assistente da
+  primeira vez (1 Tema · 2 Perfil · 3 App fixo · **4 Nuvem do RH-Emu** · Fim; X pula, e o fim mostra "Pulado (depois:
+  RH Launcher → Ajustes → Nuvem do RH-Emu)") e abre sozinha pelo RH Launcher → Ajustes (argumento `--nuvem`: só esta
+  tela, A Concluir, B/+ saem, sem mexer no `estado.ini` nem no `abrindo`). Na tela: QR Code (o link já leva `?c=`),
+  endereço `http://<IP>:8478` (a mesma porta do RH Transfer; os dois nunca rodam juntos) e o código de 4 números,
+  com as mesmas regras do RH Transfer (só rede local, 5 erros trocam o código e esperam 30 s, cookie de sessão). A
+  página tem "ID do cliente", "Chave secreta" e um campo para colar o `.json` do Google (ou escolher o arquivo).
+  O console confere o formato com o `rhpack/apps/comum/nuvem_ini.c` (o mesmo do RH Transfer): ID terminando em
+  `.apps.googleusercontent.com`, chave começando com o prefixo do Google; texto errado → 422 com o motivo, nada
+  gravado. Sem `nuvem.ini` válido (inclusive o modelo vazio do RH-Emu): grava direto (`.novo`, relido, troca).
+  **Já configurado:** a tela mostra "Já configurado: ID terminando em xxxxxx" e um cliente novo fica só na memória;
+  o console pergunta "Trocar a nuvem do RH-Emu?" com **Manter o atual** marcado; só A em Trocar grava (B ou A em
+  Manter descartam e apagam da memória); a página acompanha por `/api/estado`. O mesmo cliente de novo não pergunta.
+  Na tela, no log e na página só os 6 últimos caracteres do ID; o log de recusa nem diz o motivo (o motivo cita os
+  textos do Google e o filtro do Relatório do teste corta essas linhas). Sem Wi-Fi: a tela explica e lembra do RH
+  Transfer; quando o Wi-Fi volta o endereço aparece sozinho. O servidor e a rede só ficam abertos nesta tela. O QR
+  Code usa o mesmo `qrcodegen` do RH Transfer (MIT, sem cópia nova). Testes: `testes/nuvem-pc.sh` (novo, no job
+  Testes dos apps: 54 casos, com o servidor de verdade e o "celular" e o "console" de mentira, valores em pedaços),
+  `logica-pc.sh` (49) e `tela-pc.sh` (18 imagens, 6 novas). A conferência exige `/api/nuvem` no `rhsetup.nro` e
+  `--nuvem` no RH Launcher.

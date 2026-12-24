@@ -6,6 +6,7 @@
 //
 // Controles: A escolhe, X pula a tela, B volta, + sai. Cima/baixo andam (segurando repete);
 // esquerda/direita pulam uma página.
+#include <string.h>
 #include <switch.h>
 
 #include "assistente.h"
@@ -19,13 +20,19 @@
 
 int main(int argc, char *argv[])
 {
-    (void)argc;
-    (void)argv;
+    // --nuvem: aberto pelo RH Launcher → Ajustes → Nuvem do RH-Emu (D3-17): só a tela da nuvem.
+    bool so_nuvem = false;
+    for (int i = 1; i < argc; i++)
+        if (argv[i] && !strcmp(argv[i], "--nuvem"))
+            so_nuvem = true;
 
     registro_iniciar();
     registro("início: %s v%s, applet tipo %d", RHS_NOME, APP_VERSION, (int)appletGetAppletType());
     sistema_iniciar();
-    assist_iniciar();
+    if (so_nuvem)
+        assist_iniciar_nuvem();
+    else
+        assist_iniciar();
 
     tela_iniciar();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);

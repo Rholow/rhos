@@ -18,6 +18,7 @@
 #include <switch.h>
 #endif
 
+#include "qrcodegen.h"
 #include "registro.h"
 #include "tela.h"
 
@@ -411,12 +412,14 @@ static int pilula(int xdir, int y, const char *txt, SDL_Color fundo, SDL_Color c
 
 // ------------------------------------------------------------------ assistente
 
-static const char *const PASSOS[4] = { "Tema", "Perfil do Horizon OC", "App fixo", "Fim" };
+static const char *const PASSOS[5] = { "Tema", "Perfil do Horizon OC", "App fixo", "Nuvem do RH-Emu", "Fim" };
+#define N_PASSOS 5
 
 static void desenhar_cabecalho(const Vista *v)
 {
     escrever(g_f40, "RH Setup", 48, 26, BRANCO);
-    escrever(g_f20, "Primeira configuração do RH Pack", 48 + largura(g_f40, "RH Setup") + 20, 44, CINZA);
+    escrever(g_f20, v->so_nuvem ? "Saves do RH-Emu no Google Drive" : "Primeira configuração do RH Pack",
+             48 + largura(g_f40, "RH Setup") + 20, 44, CINZA);
     if (v->canto)
         escrever_dir(g_f24, v->canto, 1232, 36, CINZA);
 }
@@ -425,9 +428,15 @@ static void desenhar_cabecalho(const Vista *v)
 static void desenhar_passos(const Vista *v)
 {
     int y = 92, x = 48;
-    for (int p = 0; p < 4; p++) {
+    if (v->so_nuvem) {   // aberto pelos Ajustes: só esta tela
+        int w = largura(g_f24, PASSOS[3]) + 44;
+        retangulo(x, y, w, 44, 22, AZUL);
+        escrever_meio(g_f24, PASSOS[3], x + w / 2, y + 8, BRANCO);
+        return;
+    }
+    for (int p = 0; p < N_PASSOS; p++) {
         char txt[64];
-        if (p < 3)
+        if (p < N_PASSOS - 1)
             snprintf(txt, sizeof txt, "%d  %s", p + 1, PASSOS[p]);
         else
             snprintf(txt, sizeof txt, "%s", PASSOS[p]);
@@ -436,7 +445,7 @@ static void desenhar_passos(const Vista *v)
         retangulo(x, y, w, 44, 22, atual ? AZUL : feito ? VERDE_E : CARTAO);
         escrever_meio(g_f24, txt, x + w / 2, y + 8, atual ? BRANCO : feito ? VERDE : CINZA);
         x += w + 10;
-        if (p < 3) {
+        if (p < N_PASSOS - 1) {
             retangulo(x, y + 20, 18, 4, 2, feito ? VERDE : BORDA);
             x += 28;
         }
@@ -492,6 +501,80 @@ static void desenhar_lista(const Vista *v)
         if (ph < 30) ph = 30;
         int py = by + (bh - ph) * v->topo / (v->n - TELA_LINHAS);
         retangulo(bx, py, 6, ph, 3, BORDA);
+    }
+}
+
+// ------------------------------------------------------------------ tela da nuvem (QR Code)
+
+static uint8_t g_qr[qrcodegen_BUFFER_LEN_MAX];
+static uint8_t g_qr_temp[qrcodegen_BUFFER_LEN_MAX];
+static char    g_qr_texto[128];
+static bool    g_qr_ok;
+
+static void qr_preparar(const char *link)
+{
+    if (strcmp(link, g_qr_texto) == 0)
+        return;
+    snprintf(g_qr_texto, sizeof g_qr_texto, "%s", link);
+    g_qr_ok = qrcodegen_encodeText(link, g_qr_temp, g_qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN, 10,
+                                   qrcodegen_Mask_AUTO, true);
+    if (!g_qr_ok)
+        registro("tela: o QR Code não coube");
+}
+
+static void desenhar_qr(int x, int y, int lado)
+{
+    retangulo(x, y, lado, lado, 12, BRANCO);
+    if (!g_qr_ok)
+        return;
+    int n = qrcodegen_getSize(g_qr), borda = 4, m = (lado) / (n + 2 * borda);
+    if (m < 1) m = 1;
+    int ox = x + (lado - m * n) / 2, oy = y + (lado - m * n) / 2;
+    cor_de(ESCURO);
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < n; i++) {
+            if (!qrcodegen_getModule(g_qr, i, j))
+                continue;
+            int i0 = i;
+            while (i < n && qrcodegen_getModule(g_qr, i, j))
+                i++;
+            SDL_Rect r = { ox + i0 * m, oy + j * m, (i - i0) * m, m };
+            SDL_RenderFillRect(g_render, &r);
+        }
+}
+
+static void desenhar_nuvem(const Vista *v)
+{
+    const int h = 5 * LINHA_H - 10;
+    retangulo(LISTA_X, LISTA_Y, LISTA_W, h, 18, CARTAO);
+    int ey = LISTA_Y + h - 62;
+    if (v->qr) {
+        qr_preparar(v->qr);
+        const int lado = 320, qx = LISTA_X + 28, qy = LISTA_Y + 28;
+        desenhar_qr(qx, qy, lado);
+        int tx = qx + lado + 32, tw = LISTA_X + LISTA_W - 28 - tx;
+        char buf[200];
+        int y = qy + 4;
+        escrever(g_f20, "No celular ou no PC, abra:", tx, y, CINZA);
+        y += 32;
+        TTF_Font *f = largura(g_f28, v->endereco) <= tw ? g_f28 : g_f20;
+        encaixar(f, v->endereco, tw, buf, sizeof buf);
+        escrever(f, buf, tx, y, BRANCO);
+        y += TTF_FontLineSkip(f) + 30;
+        escrever(g_f20, "Código:", tx, y, CINZA);
+        y += 30;
+        char cod[16];
+        snprintf(cod, sizeof cod, "%c %c %c %c", v->codigo[0], v->codigo[1], v->codigo[2], v->codigo[3]);
+        escrever(g_f40, cod, tx, y, AZUL_CL);
+        y += TTF_FontLineSkip(g_f40) + 24;
+        escrever_bloco(g_f20, "O QR Code já leva o código.", tx, y, tw, CINZA, 3);
+    } else {
+        escrever_bloco(g_f24, v->vazio ? v->vazio : "", LISTA_X + 32, LISTA_Y + 30, LISTA_W - 64, CINZA, 9);
+    }
+    if (v->estado && v->estado[0]) {
+        int w = largura(g_f20, v->estado) + 36;
+        retangulo(LISTA_X + 28, ey, w, 40, 20, v->estado_ok ? VERDE_E : TRILHO);
+        escrever(g_f20, v->estado, LISTA_X + 46, ey + 7, v->estado_ok ? VERDE : AZUL_CL);
     }
 }
 
@@ -565,7 +648,10 @@ static void desenhar_sdl(const Vista *v)
     SDL_RenderClear(g_render);
     desenhar_cabecalho(v);
     desenhar_passos(v);
-    desenhar_lista(v);
+    if (v->passo == 4)
+        desenhar_nuvem(v);
+    else
+        desenhar_lista(v);
     desenhar_explicacao(v);
     desenhar_rodape(v);
     if (v->dialogo)
@@ -620,8 +706,18 @@ static void desenhar_console(const Vista *v)
 {
     consoleClear();
     linha_console(" RH Setup (tela simples: a fonte do sistema não carregou)  %s", v->canto ? v->canto : "");
-    linha_console(" Passo %d de 3: %s", v->passo > 3 ? 3 : v->passo, PASSOS[v->passo - 1]);
+    if (v->so_nuvem)
+        linha_console(" %s", PASSOS[3]);
+    else
+        linha_console(" Passo %d de 4: %s", v->passo > 4 ? 4 : v->passo, PASSOS[v->passo - 1]);
     printf("\n");
+    if (v->passo == 4) {
+        if (v->qr)
+            linha_console(" No celular ou no PC, abra %s e digite o codigo %s", v->endereco, v->codigo);
+        if (v->estado)
+            linha_console(" %s", v->estado);
+        printf("\n");
+    }
     if (v->dialogo) {
         linha_console(" %s", v->dlg_titulo);
         linha_console(" %s", v->dlg_texto);
@@ -637,7 +733,7 @@ static void desenhar_console(const Vista *v)
     for (char *l = strtok(txt, "\n"); l; l = strtok(NULL, "\n"))
         linha_console(" %s", l);
     printf("\n");
-    if (v->n == 0)
+    if (v->n == 0 && !v->qr)
         linha_console(" %s", v->vazio ? v->vazio : "(vazio)");
     for (int p = v->topo; p < v->n && p < v->topo + 12; p++) {
         const Item *it = &v->itens[p];

@@ -39,13 +39,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	rhsetup
 BUILD		:=	build
-SOURCES		:=	source
-DATA		:=
-INCLUDES	:=	include
+SOURCES		:=	source ../comum ../rhtransfer/third_party/qrcodegen
+DATA		:=	data
+INCLUDES	:=	include ../comum ../rhtransfer/third_party/qrcodegen
 
 APP_TITLE	:=	RH Setup
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.1.0
+APP_VERSION	:=	0.2.0
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 
@@ -226,6 +226,12 @@ $(OFILES_SRC)	: $(HFILES_BIN)
 
 updater_ini.bin	:	$(UPDATER_INI)
 	@cp $< $@
+
+# página da tela "Nuvem do RH-Emu" embutida (data/nuvem.html → nuvem_html.h)
+%.html.o	%_html.h :	%.html
+#---------------------------------------------------------------------------------
+	@echo $(notdir $<)
+	@$(bin2o)
 
 
 -include $(DEPENDS)

@@ -36,5 +36,11 @@ bool achar_nro(const char *arquivo, char *caminho, size_t tam);
 // Pede ao hbloader para abrir o .nro quando o RH Setup sair. false = não dá (sem hbloader).
 bool sistema_abrir_nro(const char *caminho, const char *argv);
 
+// Tela "Nuvem do RH-Emu" (D3-17): sockets e nifm só enquanto ela está aberta.
+bool sistema_rede_iniciar(void);
+void sistema_rede_fechar(void);
+bool sistema_ip(char *saida, size_t tam);           // "192.168.0.10"; false = sem Wi-Fi
+void sistema_aleatorio(void *saida, size_t tam);    // código e sessão do servidor
+
 bool sistema_iniciar(void);
 void sistema_fechar(void);

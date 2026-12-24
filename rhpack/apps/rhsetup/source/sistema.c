@@ -130,6 +130,26 @@ bool achar_nro(const char *arquivo, char *caminho, size_t tam)
 bool sistema_iniciar(void) { return true; }
 void sistema_fechar(void) {}
 
+// No PC: $RHS_IP ("" = sem Wi-Fi; padrão 127.0.0.1) e /dev/urandom.
+bool sistema_rede_iniciar(void) { return true; }
+void sistema_rede_fechar(void) {}
+
+bool sistema_ip(char *saida, size_t tam)
+{
+    const char *ip = getenv("RHS_IP");
+    snprintf(saida, tam, "%s", ip ? ip : "127.0.0.1");
+    return saida[0] != '\0';
+}
+
+void sistema_aleatorio(void *saida, size_t tam)
+{
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f || fread(saida, 1, tam, f) != tam)
+        memset(saida, 7, tam);
+    if (f)
+        fclose(f);
+}
+
 Modelo sistema_modelo(void)
 {
     const char *m = getenv("RHS_MODELO");
@@ -196,8 +216,55 @@ bool sistema_iniciar(void)
     return true;
 }
 
+static bool g_socket, g_nifm;
+
+bool sistema_rede_iniciar(void)
+{
+    if (!g_socket) {
+        Result rc = socketInitializeDefault();
+        g_socket = R_SUCCEEDED(rc);
+        if (!g_socket)
+            registro_erro("socketInitializeDefault", rc);
+    }
+    if (!g_nifm) {
+        Result rc = nifmInitialize(NifmServiceType_User);
+        g_nifm = R_SUCCEEDED(rc);
+        if (!g_nifm)
+            registro_erro("nifmInitialize", rc);
+    }
+    return g_socket && g_nifm;
+}
+
+void sistema_rede_fechar(void)
+{
+    if (g_nifm) nifmExit();
+    if (g_socket) socketExit();
+    g_nifm = g_socket = false;
+}
+
+bool sistema_ip(char *saida, size_t tam)
+{
+    if (!g_nifm)
+        return false;
+    NifmInternetConnectionType tipo;
+    NifmInternetConnectionStatus estado;
+    u32 sinal = 0, ip = 0;
+    if (R_FAILED(nifmGetInternetConnectionStatus(&tipo, &sinal, &estado)))
+        return false;
+    if (R_FAILED(nifmGetCurrentIpAddress(&ip)) || ip == 0)
+        return false;
+    snprintf(saida, tam, "%u.%u.%u.%u", ip & 0xFF, (ip >> 8) & 0xFF, (ip >> 16) & 0xFF, (ip >> 24) & 0xFF);
+    return true;
+}
+
+void sistema_aleatorio(void *saida, size_t tam)
+{
+    randomGet(saida, tam);
+}
+
 void sistema_fechar(void)
 {
+    sistema_rede_fechar();
     if (g_ns) nsExit();
     if (g_set) setsysExit();
     g_ns = g_set = false;

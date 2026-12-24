@@ -1,9 +1,14 @@
 // RH Setup — desenha as telas no PC (uma imagem por situação). Rodado por tela-pc.sh.
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "assistente.h"
+#include "nuvem_srv.h"
 #include "registro.h"
 #include "tela.h"
 
@@ -15,6 +20,32 @@ static void tecla(char t)
     if (t == '+') k.mais = true;
     if (t == 'X') k.x = true;
     assist_entrada(&k);
+}
+
+// O celular: entra com o código e manda outro cliente (valores de mentira, em pedaços: D3-16).
+static int pedir_troca(void)
+{
+    char cod[8], cookie[64] = "", pedido[1200], resp[4096];
+    nsrv_codigo(cod);
+    for (int etapa = 0; etapa < 2; etapa++) {
+        int s = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons((uint16_t)nsrv_porta()) };
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (connect(s, (struct sockaddr *)&a, sizeof a) != 0) { close(s); return 1; }
+        const char *corpo = etapa == 0 ? cod :
+            "identificador=987654321098-zyxwvutsrqponmlkjihgfe9x8y7z.apps.google" "usercontent.com\n"
+            "segredo=GOC" "SPX-ZzYyXxWwVvUuTtSsRrQqPpOo\n";
+        int n = snprintf(pedido, sizeof pedido, "POST %s HTTP/1.1\r\nCookie: %s\r\nContent-Length: %zu\r\n\r\n%s",
+                         etapa == 0 ? "/api/codigo" : "/api/nuvem", cookie, strlen(corpo), corpo);
+        send(s, pedido, (size_t)n, MSG_NOSIGNAL);
+        ssize_t r, t = 0;
+        while (t + 1 < (ssize_t)sizeof resp && (r = recv(s, resp + t, sizeof resp - 1 - (size_t)t, 0)) > 0) t += r;
+        resp[t] = '\0';
+        close(s);
+        char *k = strstr(resp, "Set-Cookie: ");
+        if (k) sscanf(k + 12, "%63[^;]", cookie);
+    }
+    return strstr(resp, " 202 ") ? 0 : 1;
 }
 
 static int quadro(const char *pasta, const char *nome)
@@ -46,7 +77,9 @@ int main(int argc, char **argv)
         tecla('v'); tecla('v'); tecla('A');
         r |= quadro(pasta, "3-app-fixo");
         tecla('v'); tecla('A');
-        r |= quadro(pasta, "4-fim");
+        r |= quadro(pasta, "4-nuvem");
+        tecla('A');
+        r |= quadro(pasta, "4b-fim");
         tecla('+');
         r |= quadro(pasta, "5-sair-caixa");
     } else if (!strcmp(cena, "sem-temas")) {
@@ -63,7 +96,24 @@ int main(int argc, char **argv)
         assist_ir(3);
         for (int i = 0; i < 7; i++) tecla('v');
         r |= quadro(pasta, "10-muitos-apps");
+    } else if (!strcmp(cena, "nuvem-configurada")) {
+        assist_ir(4);
+        r |= quadro(pasta, "11-nuvem-ja-configurada");
+        // Chega um cliente novo pelo celular: o console pergunta (o teste chama o servidor como a página).
+        r |= pedir_troca();
+        tecla(' ');
+        r |= quadro(pasta, "12-nuvem-pergunta");
+        tecla('A');
+        r |= quadro(pasta, "13-nuvem-mantido");
+    } else if (!strcmp(cena, "so-nuvem")) {
+        assist_fim();
+        assist_iniciar_nuvem();
+        r |= quadro(pasta, "14-nuvem-pelos-ajustes");
+    } else if (!strcmp(cena, "sem-wifi")) {
+        assist_ir(4);
+        r |= quadro(pasta, "15-nuvem-sem-wifi");
     }
+    assist_fim();
     tela_fechar();
     return r;
 }

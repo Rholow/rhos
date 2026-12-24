@@ -16,9 +16,10 @@ typedef enum {
 } AsResultado;
 
 void assist_iniciar(void);
+void assist_iniciar_nuvem(void);       // --nuvem (RH Launcher → Ajustes): só a tela da nuvem, sem mexer no estado
 void assist_fim(void);                // ao sair sem travar (apaga switch/rhsetup/abrindo)
 AsResultado assist_entrada(const Teclas *k);
 // Monta a vista da tela atual. `aviso` é o texto do rodapé (NULL = nenhum).
 void assist_vista(Vista *v);
-int assist_tela(void);                 // 1..4
+int assist_tela(void);                 // 1..5 (4 = Nuvem do RH-Emu, 5 = Fim)
 void assist_ir(int tela);              // para os testes: vai direto para uma tela

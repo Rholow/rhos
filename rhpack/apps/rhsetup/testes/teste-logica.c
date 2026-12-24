@@ -139,9 +139,16 @@ int main(void)
     CONFERIR(conta(ov, "[hbl_config]") == 1 && conta(ov, "override_any_app=false") == 1 && strstr(ov, "override_any_app=false\n\n[outra]\nchave=1"),
              "override: uma seção, any_app e outra seção mantidos");
     CONFERIR(override_atual() == 0x0100ABCD00000000ULL, "override_atual");
-    CONFERIR(assist_tela() == 4, "app leva ao fim");
+    CONFERIR(assist_tela() == 4, "app leva à nuvem do RH-Emu");
     assist_vista(&v);
-    CONFERIR(v.sel == -1 && v.n == 3 && strstr(v.itens[2].sub, "Demo Grátis") && strstr(v.texto, "Reinicie"), "resumo do fim");
+    CONFERIR(v.passo == 4 && v.qr && strstr(v.qr, "/?c=") && v.codigo && strlen(v.codigo) == 4 &&
+             v.estado && strstr(v.estado, "Ainda não"), "tela da nuvem: QR, código e estado");
+    CONFERIR(v.botao_a && !strcmp(v.botao_a, "Continuar") && v.pular && v.voltar, "nuvem: A Continuar, X e B");
+    tecla('A');
+    CONFERIR(assist_tela() == 5, "Continuar leva ao fim");
+    assist_vista(&v);
+    CONFERIR(v.sel == -1 && v.n == 4 && strstr(v.itens[2].sub, "Demo Grátis") && strstr(v.texto, "Reinicie"), "resumo do fim");
+    CONFERIR(!strcmp(v.itens[3].texto, "Nuvem do RH-Emu") && strstr(v.itens[3].sub, "Ajustes"), "fim: nuvem pulada");
     CONFERIR(strstr(v.itens[0].sub, "Meu Tema") != NULL, "fim mostra o tema");
     free(ov);
     override_gravar(0);
@@ -153,9 +160,13 @@ int main(void)
 
     // 8. B volta, X pula
     tecla('B');
+    CONFERIR(assist_tela() == 4, "B volta para a nuvem");
+    tecla('B');
     CONFERIR(assist_tela() == 3, "B volta");
     tecla('X');
-    CONFERIR(assist_tela() == 4, "X pula");
+    CONFERIR(assist_tela() == 4, "X pula para a nuvem");
+    tecla('X');
+    CONFERIR(assist_tela() == 5, "X pula a nuvem");
 
     // 9. Concluir: concluido=1; abrir de novo começa na tela 1, sem voltar sozinho
     CONFERIR(tecla('A') == AS_SAIR, "A no fim sai");

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Nuvem do RH-Emu</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #12161c; color: #f2f2f2; line-height: 1.4; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 8px 0 4px; }
+  .sub { color: #9aa4b2; margin: 0 0 20px; }
+  section { background: #1c222b; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; }
+  .linha { display: flex; gap: 8px; }
+  input[type=text], textarea { width: 100%; padding: 10px; border-radius: 8px; border: 2px solid #3a4452;
+         background: #0e1116; color: #f2f2f2; font-size: 1rem; }
+  #codigo { flex: 1; min-width: 0; font-size: 1.6rem; letter-spacing: .4em; text-align: center; }
+  textarea { min-height: 110px; font-family: ui-monospace, monospace; font-size: .85rem; }
+  input:focus, textarea:focus { outline: none; border-color: #4b8df8; }
+  button, .botao { font-size: 1rem; font-weight: 600; padding: 12px 18px; border-radius: 8px; border: 0;
+         background: #4b8df8; color: #fff; cursor: pointer; }
+  button:disabled { background: #3a4452; color: #9aa4b2; cursor: default; }
+  button.sec, .botao.sec { background: #3a4452; color: #f2f2f2; }
+  .botao { display: inline-block; margin-top: 8px; }
+  input[type=file] { display: none; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  fieldset:disabled { opacity: .45; }
+  .msg { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+  .erro { color: #ff6b6b; } .ok { color: #5fd38d; } .espera { color: #f5c24c; }
+  .aviso { color: #9aa4b2; font-size: .9rem; margin: 12px 0 0; }
+  .ou { text-align: center; color: #9aa4b2; margin: 16px 0 4px; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nuvem do RH-Emu</h1>
+  <p class="sub">Saves do RH-Emu no seu Google Drive. Cole aqui o cliente que você criou no Google Cloud.</p>
+
+  <section>
+    <h2>1. Código da tela</h2>
+    <form id="form-codigo" class="linha" autocomplete="off">
+      <input id="codigo" type="text" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="Código de 4 números">
+      <button id="entrar" type="submit">Entrar</button>
+    </form>
+    <p id="msg-codigo" class="msg" role="status"></p>
+  </section>
+
+  <section>
+    <h2>2. Cliente do Google</h2>
+    <fieldset id="campos" disabled>
+      <p id="ja" class="aviso"></p>
+      <label for="id">ID do cliente</label>
+      <input id="id" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="termina em .apps.googleusercontent.com">
+      <label for="segredo">Chave secreta</label>
+      <input id="segredo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="começa com GOCSPX-">
+      <p class="ou">ou</p>
+      <label for="json">Cole o .json que o Google oferece para baixar</label>
+      <textarea id="json" autocomplete="off" autocapitalize="off" spellcheck="false"
+                placeholder='{"installed":{"client_id":"…","client_secret":"…"}}'></textarea>
+      <label class="botao sec" for="arquivo">Escolher o arquivo .json</label>
+      <input id="arquivo" type="file" accept=".json,application/json">
+      <div class="acoes"><button id="gravar" type="button">Gravar no console</button></div>
+      <p id="msg" class="msg" role="status"></p>
+      <p class="aviso">O console confere o formato e grava o <b>nuvem.ini</b> do RH-Emu. O ID e a chave não aparecem
+        na tela do Switch nem nos logs: só os 6 últimos caracteres do ID. Se já houver um cliente configurado, a troca
+        só acontece se você confirmar no console.</p>
+    </fieldset>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var campo = document.getElementById('codigo');
+  var formCodigo = document.getElementById('form-codigo');
+  var entrar = document.getElementById('entrar');
+  var msgCodigo = document.getElementById('msg-codigo');
+  var campos = document.getElementById('campos');
+  var ja = document.getElementById('ja');
+  var id = document.getElementById('id');
+  var segredo = document.getElementById('segredo');
+  var json = document.getElementById('json');
+  var arquivo = document.getElementById('arquivo');
+  var gravar = document.getElementById('gravar');
+  var msg = document.getElementById('msg');
+  var esperando = null;
+
+  function aviso(el, texto, tipo) { el.textContent = texto; el.className = 'msg' + (tipo ? ' ' + tipo : ''); }
+
+  function pedir(metodo, url, corpo, pronto) {
+    var x = new XMLHttpRequest();
+    x.open(metodo, url);
+    x.setRequestHeader('Content-Type', 'text/plain; charset=utf-8');
+    x.timeout = 15000;
+    x.onload = function () {
+      var r = {};
+      try { r = JSON.parse(x.responseText); } catch (e) {}
+      pronto(x.status, r);
+    };
+    x.onerror = x.ontimeout = function () { pronto(0, {}); };
+    x.send(corpo);
+  }
+
+  function mostrarEstado(r) {
+    ja.textContent = r.configurado
+      ? 'Já configurado (ID terminando em ' + r.final + '). Mandando outro, o console pergunta antes de trocar.'
+      : 'Ainda não configurado.';
+  }
+
+  campo.addEventListener('input', function () { campo.value = campo.value.replace(/\D/g, '').slice(0, 4); });
+
+  formCodigo.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (!/^\d{4}$/.test(campo.value)) { aviso(msgCodigo, 'Digite os 4 números.', 'erro'); return; }
+    entrar.disabled = true;
+    aviso(msgCodigo, 'Conferindo…');
+    pedir('POST', '/api/codigo', campo.value, function (st, r) {
+      entrar.disabled = false;
+      if (st === 200 && r.ok) {
+        aviso(msgCodigo, 'Código certo.', 'ok');
+        campos.disabled = false;
+        pedir('GET', '/api/estado', null, function (s2, e) { if (s2 === 200) mostrarEstado(e); });
+      } else if (st === 0) {
+        aviso(msgCodigo, 'Sem resposta do Switch. A tela Nuvem do RH-Emu está aberta?', 'erro');
+      } else {
+        aviso(msgCodigo, r.erro || 'Código incorreto', 'erro');
+        campo.select();
+      }
+    });
+  });
+
+  arquivo.addEventListener('change', function () {
+    var f = arquivo.files[0];
+    if (!f) return;
+    if (f.size > 16384) { aviso(msg, 'Esse arquivo é grande demais para ser o .json do cliente.', 'erro'); return; }
+    var leitor = new FileReader();
+    leitor.onload = function () { json.value = leitor.result; aviso(msg, 'Arquivo lido. Aperte Gravar no console.'); };
+    leitor.readAsText(f);
+    arquivo.value = '';
+  });
+
+  // Espera a resposta do console (Trocar ou Manter).
+  function acompanhar() {
+    pedir('GET', '/api/estado', null, function (st, r) {
+      if (st !== 200) { esperando = setTimeout(acompanhar, 2000); return; }
+      if (r.fase === 'pergunta') { esperando = setTimeout(acompanhar, 1000); return; }
+      esperando = null;
+      gravar.disabled = false;
+      mostrarEstado(r);
+      if (r.fase === 'gravado') aviso(msg, 'Trocado no console. ID terminando em ' + r.final + '.', 'ok');
+      else if (r.fase === 'erro') aviso(msg, 'O console não conseguiu gravar. O cliente antigo continua.', 'erro');
+      else aviso(msg, 'Mantido no console: o cliente antigo continua (ID terminando em ' + r.final + ').', 'ok');
+    });
+  }
+
+  gravar.addEventListener('click', function () {
+    var texto = json.value.trim();
+    if (!texto) {
+      var i = id.value.trim(), s = segredo.value.trim();
+      if (!i || !s) { aviso(msg, 'Preencha o ID do cliente e a chave secreta, ou cole o .json.', 'erro'); return; }
+      texto = 'identificador=' + i + '\nsegredo=' + s + '\n';
+    }
+    gravar.disabled = true;
+    aviso(msg, 'Mandando…');
+    pedir('POST', '/api/nuvem', texto, function (st, r) {
+      if (st === 202 && r.pergunta) {
+        aviso(msg, 'Já configurado. Confirme a troca na tela do Switch.', 'espera');
+        acompanhar();
+        return;
+      }
+      gravar.disabled = false;
+      if (st === 200 && r.ok) {
+        id.value = segredo.value = json.value = '';
+        aviso(msg, (r.igual ? 'Já era este. ' : 'Pronto: gravado no console. ') + 'ID terminando em ' + r.final + '.', 'ok');
+        mostrarEstado({ configurado: true, final: r.final });
+      } else if (st === 0) {
+        aviso(msg, 'Sem resposta do Switch. A tela Nuvem do RH-Emu está aberta?', 'erro');
+      } else if (st === 401) {
+        campos.disabled = true;
+        aviso(msg, r.erro || 'Digite o código de novo.', 'erro');
+      } else {
+        aviso(msg, r.erro || 'Não deu certo.', 'erro');
+      }
+    });
+  });
+
+  // Aberta pelo QR Code: o link traz o código (?c=1234). Preenche, confere e tira da barra de endereço.
+  var pc = /[?&]c=(\d{4})(?:&|$)/.exec(location.search);
+  if (pc) {
+    campo.value = pc[1];
+    if (history.replaceState) history.replaceState(null, '', location.pathname);
+    if (formCodigo.requestSubmit) formCodigo.requestSubmit();
+    else formCodigo.dispatchEvent(new Event('submit', { cancelable: true }));
+  }
+})();
+</script>
+</body>
+</html>

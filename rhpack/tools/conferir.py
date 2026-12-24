@@ -147,14 +147,16 @@ def apps_rh(p):
     d = p.nro("hbmenu.nro")
     exigir("RH Launcher".encode() in d and b"RH Updater" in d, "hbmenu.nro não é o RH Launcher com o RH Updater")
     p.nro("switch/rh-transfer/rh-transfer.nro")
-    p.nro("switch/rhsetup/rhsetup.nro")
+    s = p.nro("switch/rhsetup/rhsetup.nro")
+    exigir(b"/api/nuvem" in s and "Nuvem do RH-Emu".encode() in s, "rhsetup.nro sem a tela Nuvem do RH-Emu (D3-17)")
+    exigir(b"--nuvem" in d, "o RH Launcher não abre o RH Setup com --nuvem (Ajustes, D3-15)")
     p.existe("switch/rh-launcher/updater.ini", "switch/rh-launcher/versoes.ini", "switch/rh-launcher/pesados.txt")
     # O endereço das partes do RH fica só no fonte-rh.ini, e o RH Launcher leva os dois arquivos dentro dele.
     for n in ("updater.ini", "fonte-rh.ini"):
         exigir(p.ler("switch/rh-launcher/" + n) in d, f"o RH Launcher não leva o {n} do pack")
     fonte = p.ini("switch/rh-launcher/fonte-rh.ini")["fonte"]["repositorio"].strip()
     exigir(re.fullmatch(r"[\w-]+/[\w.-]+", fonte), "fonte-rh.ini sem repositorio=dono/nome")
-    return f"RH Launcher (hbmenu.nro, com o RH Updater), RH Transfer e RH Setup; atualizações do RH em {fonte}"
+    return f"RH Launcher (hbmenu.nro, com o RH Updater e os Ajustes), RH Transfer e RH Setup (com a Nuvem do RH-Emu); atualizações do RH em {fonte}"
 
 
 def rhemu(p):

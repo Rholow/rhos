@@ -3,7 +3,7 @@
 
 #define RHS_NOME "RH Setup"
 #ifndef APP_VERSION
-#define APP_VERSION "0.1.0"
+#define APP_VERSION "0.2.0"
 #endif
 
 // Raiz do microSD: "sdmc:" no console; no teste do PC vem de $RHS_SD (uma pasta qualquer).

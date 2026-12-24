@@ -3,7 +3,7 @@ Bibliotecas dentro dos apps .nro do RH Pack (RH Launcher = hbmenu.nro, RH Transf
 
 Ligadas estaticamente a partir dos pacotes do devkitPro. Texto de cada licença abaixo,
 copiado da página original de cada projeto. libjpeg-turbo e libwebp entram só no RH Launcher
-(ícones JPEG pelo SDL2_image); o QR Code generator do RH Transfer está em MIT-QR-Code-generator.txt.
+(ícones JPEG pelo SDL2_image); o QR Code generator do RH Transfer e do RH Setup está em MIT-QR-Code-generator.txt.
 libcurl, jansson e minizip entram só no RH Launcher (aba RH Updater). O cliente do ams:su do
 RH Updater vem do Daybreak do Atmosphère (GPLv2, texto em GPL-2.0.txt): por isso o RH Launcher
 é distribuído nos termos da GPLv2, com o código em https://github.com/Rholow/rhos.

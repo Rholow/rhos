@@ -208,6 +208,8 @@ jobs:
         run: rhpack/apps/rhlauncher/testes/updater-pc.sh
       - name: RH Setup
         run: rhpack/apps/rhsetup/testes/logica-pc.sh
+      - name: RH Setup (Nuvem do RH-Emu, com o celular de mentira)
+        run: rhpack/apps/rhsetup/testes/nuvem-pc.sh
       - name: RH Transfer (servidor)
         run: rhpack/apps/rhtransfer/testes/servidor-pc.sh
       - name: Telas do RH Launcher, RH Setup e RH Transfer
