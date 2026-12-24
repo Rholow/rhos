@@ -140,6 +140,7 @@ std::unique_ptr<Core> criar_nucleo_ps1(const std::string& pasta_bios);  // nucle
 std::unique_ptr<Core> criar_nucleo_n64();   // nucleo_n64.cpp
 std::unique_ptr<Core> criar_nucleo_nds(const std::string& pasta_bios);  // nucleo_nds.cpp
 std::unique_ptr<Core> criar_nucleo_dc(const std::string& pasta_bios);   // nucleo_dc.cpp
+std::unique_ptr<Core> criar_nucleo_sat(const std::string& pasta_bios);  // nucleo_sat.cpp
 std::unique_ptr<Core> criar_nucleo_psp(const std::string& pasta_dados);  // nucleo_psp.cpp
 std::unique_ptr<Core> criar_nucleo_ps2(const Pastas& pastas);  // nucleo_ps2.cpp
 
@@ -155,6 +156,7 @@ std::unique_ptr<Core> abrir_nucleo(const std::string& nome, const Pastas& pastas
   if (nome == "n64") return criar_nucleo_n64();
   if (nome == "nds") return criar_nucleo_nds(pastas.bios);
   if (nome == "dc") return criar_nucleo_dc(pastas.bios);
+  if (nome == "saturn") return criar_nucleo_sat(pastas.bios);
   if (nome == "ps2") return criar_nucleo_ps2(pastas);
   if (nome == "psp") return criar_nucleo_psp(pastas.dados);
   auto n = NucleoLibretro::abrir(nome, pastas, erro);

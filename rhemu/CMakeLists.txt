@@ -203,6 +203,18 @@ add_library(rhemu-core STATIC
   src/core/dc/pvr.cpp
   src/core/dc/pvr_software.cpp
   src/core/dc/pvr_gpu.cpp
+  src/core/nucleo_sat.cpp
+  src/core/sat/cd.cpp
+  src/core/sat/scsp.cpp
+  src/core/sat/scu_dsp.cpp
+  src/core/sat/sh2_chip.cpp
+  src/core/sat/smpc.cpp
+  src/core/sat/vdp1.cpp
+  src/core/sat/vdp1_gpu.cpp
+  src/core/sat/vdp1_software.cpp
+  src/core/sat/vdp2.cpp
+  src/core/sat/vdp2_gpu.cpp
+  src/core/sat/vdp2_software.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -293,7 +305,7 @@ endif()
 if(NOT MSVC)
   set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
   # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
-  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
+  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp src/core/sat/vdp1.cpp src/core/sat/vdp1_software.cpp src/core/sat/vdp1_gpu.cpp src/core/sat/vdp2.cpp src/core/sat/vdp2_software.cpp src/core/sat/vdp2_gpu.cpp src/core/sat/scu_dsp.cpp src/core/sat/scsp.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
@@ -317,7 +329,7 @@ if(RHEMU_ALVO STREQUAL "switch")
   # do .nro: nada é compilado durante o jogo.
   find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
   find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
-  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp" "dc/pvr kPvrComp")
+  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp" "dc/pvr kPvrComp" "sat/vdp1 kVdp1Comp" "sat/vdp2 kVdp2Comp")
     separate_arguments(par UNIX_COMMAND "${par}")
     list(GET par 0 caminho)
     list(GET par 1 simbolo)
@@ -495,7 +507,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   # S7: Pré-converter nos outros consoles (D-114).
   add_executable(teste_preconverter_todos tests/teste_preconverter_todos.cpp)
   target_link_libraries(teste_preconverter_todos rhemu-core chdr)
-  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds dc")
+  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds dc saturn")
     separate_arguments(grupo UNIX_COMMAND "${grupo}")
     list(POP_FRONT grupo nome)
     add_test(NAME preconverter-${nome} COMMAND teste_preconverter_todos ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-pre-${nome}
@@ -702,6 +714,20 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME dc-comparar COMMAND teste_dc comparar ${CMAKE_BINARY_DIR}/tmp-dc-comparar ${DC_L} --parte 1 ${dc_d})
   set_tests_properties(dc dc-interpretador dc-disco dc-cenas dc-comparar PROPERTIES TIMEOUT 900)
 
+  # E o Saturn, do mesmo jeito.
+  add_executable(teste_sat tests/teste_sat.cpp)
+  target_link_libraries(teste_sat rhemu-core chdr)
+  set(SAT_L ${CMAKE_SOURCE_DIR}/tests/dados/sat.txt)
+  add_test(NAME sat COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat tradutor)
+  add_test(NAME sat-interpretador COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat-i interpretador)
+  add_test(NAME sat-disco COMMAND teste_sat disco ${CMAKE_BINARY_DIR}/tmp-sat-disco)
+  math(EXPR sat_c "${dc_c} * 2")
+  foreach(p 0 1)   # em duas metades, para rodarem ao mesmo tempo
+    add_test(NAME sat-cenas-${p} COMMAND teste_sat cenas ${CMAKE_BINARY_DIR}/tmp-sat-cenas ${SAT_L} --parte ${p} ${sat_c})
+  endforeach()
+  add_test(NAME sat-comparar COMMAND teste_sat comparar ${CMAKE_BINARY_DIR}/tmp-sat-comparar ${SAT_L} --parte 1 ${dc_d})
+  set_tests_properties(sat sat-interpretador sat-disco sat-cenas-0 sat-cenas-1 sat-comparar PROPERTIES TIMEOUT 900)
+
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
   # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
   find_library(RHEMU_LIB_EGL_PC EGL)
@@ -746,6 +772,11 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_dc_pvr rhemu-core ${RHEMU_LIB_EGL_PC})
     add_test(NAME dc-pvr-placa COMMAND teste_dc_pvr ${CMAKE_SOURCE_DIR}/src/core)
     set_tests_properties(dc-pvr-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    add_executable(teste_sat_placa tests/teste_sat_placa.cpp)
+    target_include_directories(teste_sat_placa PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_sat_placa rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME sat-placa COMMAND teste_sat_placa ${CMAKE_SOURCE_DIR}/src/core)
+    set_tests_properties(sat-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME gs-placa COMMAND teste_gs ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
     set_tests_properties(gs-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     target_compile_definitions(teste_ps2_disco PRIVATE RHEMU_TEM_EGL)
@@ -768,6 +799,13 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_dc ${RHEMU_LIB_EGL_PC})
     add_test(NAME dc-placa COMMAND teste_dc placa ${CMAKE_BINARY_DIR}/tmp-dc-placa ${DC_L} ${CMAKE_SOURCE_DIR}/src/core)
     set_tests_properties(dc-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    target_compile_definitions(teste_sat PRIVATE RHEMU_COM_EGL)
+    target_include_directories(teste_sat PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_sat ${RHEMU_LIB_EGL_PC})
+    foreach(p 0 1)
+      add_test(NAME sat-cenas-placa-${p} COMMAND teste_sat placa ${CMAKE_BINARY_DIR}/tmp-sat-placa ${SAT_L} ${CMAKE_SOURCE_DIR}/src/core --parte ${p} 2)
+    endforeach()
+    set_tests_properties(sat-cenas-placa-0 sat-cenas-placa-1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
     # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
     target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})

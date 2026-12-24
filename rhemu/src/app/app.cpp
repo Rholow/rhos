@@ -166,7 +166,7 @@ bool com_tradutor(const std::string& s) {
 }
 
 // Consoles com analógico de verdade: nele, o esquerdo do Switch não vale como direcional.
-bool tem_analogico(const std::string& s) { return s == "psp" || s == "ps2" || s == "n64" || s == "dc"; }
+bool tem_analogico(const std::string& s) { return s == "psp" || s == "ps2" || s == "n64" || s == "dc" || s == "saturn"; }
 
 // "NES e SNES": os consoles que já têm núcleo.
 std::string consoles_jogaveis() {
@@ -1199,7 +1199,7 @@ class App {
     RLOG("Ajuste %s = %s (%s).", chave, valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
     aplicar_ajustes();
   }
-  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64" || s == "nds" || s == "dc"; }
+  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64" || s == "nds" || s == "dc" || s == "saturn"; }
   std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
 
   void ajustes_gerais() {

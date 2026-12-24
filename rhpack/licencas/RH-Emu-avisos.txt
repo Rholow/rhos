@@ -285,11 +285,13 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-MAME (som do Dreamcast: AICA; e registradores do Dreamcast)  -  licença: BSD-3-Clause
+MAME (som do Dreamcast e do Saturn; CD, SMPC e DSP do SCU do Saturn; registradores do Dreamcast)  -  licença: BSD-3-Clause
 Fonte: https://github.com/mamedev/mame (reescrito a partir de sound/aica.cpp, sound/aicadsp.cpp,
-sega/powervr2.cpp, sega/mapledev.cpp, sega/maple-dc.cpp, sega/dc-ctrl.cpp e bus/ata/gdrom.cpp)
+sega/powervr2.cpp, sega/mapledev.cpp, sega/maple-dc.cpp, sega/dc-ctrl.cpp, bus/ata/gdrom.cpp,
+sound/scsp.cpp, sound/scspdsp.cpp, sega/smpc.cpp, sega/saturn_cd_hle.cpp e cpu/scudsp/scudsp.cpp)
 ------------------------------------------------------------------------------
-Copyright (c) ElSemi, Deunan Knute, R. Belmont, Olivier Galibert, smf, Angelo Salese
+Copyright (c) ElSemi, Deunan Knute, R. Belmont, Olivier Galibert, smf, Angelo Salese, David Haywood,
+Mariusz Wojcieszek (agradecimento a kingshriek)
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are

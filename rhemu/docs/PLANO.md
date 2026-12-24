@@ -2,10 +2,10 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> Mantido a cada fase. Última atualização: **24/12/2026 (Prompt 5 da v0.3, em andamento: N64, DS e Dreamcast prontos)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> Mantido a cada fase. Última atualização: **24/12/2026 (Prompt 5 da v0.3 feito: N64, DS, Dreamcast e Saturn)**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
-> PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Próximo passo: os outros consoles 3D (Prompt 5 da v0.3)**. O teste no
+> PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Os outros consoles 3D também, menos o 3DS (D-123 a D-138).** **Próximo passo: publicar a v0.3 (Prompt 6)**. O teste no
 > Switch é um só, no fim: o roteiro único `rhpack/docs/teste-final.md` (o detalhe do RH-Emu fica em `teste-final.md`).
 
 ## Visão
@@ -27,7 +27,7 @@ RH-Emu trocando o `rhemu.nro`. O RH-Emu em si **não usa** `prod.keys`.
 
 **Consoles:** os 16 do `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`). Prontos: NES, Super Nintendo, Game
 Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2, PSP, Nintendo 64,
-Nintendo DS e Dreamcast. "(em breve)": Saturn e Nintendo 3DS.
+Nintendo DS, Dreamcast e Saturn. "(em breve)": Nintendo 3DS.
 
 **BIOS:** a de PS1/PS2 (e Saturn/Dreamcast quando o sistema pedir) é **sempre a do console do dono**,
 colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no pacote.
@@ -89,7 +89,7 @@ colocada por ele na pasta `bios/`. Nada de BIOS no repositório, na nuvem ou no 
 |---|---|---|
 | **v0.1** | Fases 0, 1, S1 a S5. Prontos (vídeo, som e controle nos testes da nuvem): NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation e PSP. "(em breve)": PlayStation 2, Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS. Lista no `rhemu/consoles.json` (gerado de `src/core/sistemas.cpp`, C10-1 do rhpack) | ✅ fechada em 23/12/2026 |
 | **v0.2** | **S6**: PlayStation 2 pronto nos testes da nuvem, com vídeo na placa, som, controle, cartão e perfis por jogo. Sai pelo Prompt Unificação v0.2 | ✅ publicada em 23/12/2026 (release v0.2 do RH Pack, tag no `6643a4c`) |
-| **v0.3** | **S7 (feita em 24/12, D-108 a D-116)**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo; pré-converter em todos. **Prompt 4 (feito em 24/12, D-117 a D-122)**: overclock pelo Horizon OC, vídeos e estado salvo do PS2, som comprimido e vídeos do PSP, `.chd` e `.cso`. **Prompt 5 (em andamento)**: Nintendo 64 (D-123, D-124), Nintendo DS (D-125 a D-128) e Dreamcast (D-129 a D-132) prontos; falta o Saturn (P-19). O Nintendo 3DS fica para a v0.4 | ⏳ |
+| **v0.3** | **S7 (feita em 24/12, D-108 a D-116)**: barra lateral, velocidade no menu e deko3d da S1; saves na nuvem; RetroAchievements; FSR; voltar no tempo; pré-converter em todos. **Prompt 4 (feito em 24/12, D-117 a D-122)**: overclock pelo Horizon OC, vídeos e estado salvo do PS2, som comprimido e vídeos do PSP, `.chd` e `.cso`. **Prompt 5 (feito em 24/12)**: Nintendo 64 (D-123, D-124), Nintendo DS (D-125 a D-128), Dreamcast (D-129 a D-132) e Saturn (D-133 a D-138); o que ficou aberto está na P-19. O Nintendo 3DS fica para a v0.4 | ⏳ |
 
 ## Fases
 
@@ -142,7 +142,7 @@ Legenda: ✅ feita · 🔄 em andamento · ⏳ a fazer.
 | **S5** | **Consoles 3D** (D-85 a D-100): **PSP** (Allegrex com VFPU, sistema em HLE, GE, som; abre jogos, com as faltas da P-18); tradutores **SH-4** (Dreamcast) e **SH-2** duplo (Saturn), **VR4300** (N64), **ARMv5TE** (DS) e **ARMv6K com VFPv2** (3DS), todos na IR comum; camada 3D comum com ubershader compilado pelo UAM; chips dos outros cinco escolhidos (`origem.md`), ainda não trazidos: eles aparecem com "(em breve)" (P-19) | ✅ |
 | **S6** (v0.2) | **PS2** (D-101 a D-107): tradutor EE com MMI e FPU, VU0/VU1 na mesma IR, IOP com o R3000A da S4 e o sistema em HLE, kernel do EE em HLE, GS num sombreador de computação só, SPU2, disco, cartão, VU1 e GS em thread própria, perfis por jogo e overclock opcional pelo sys-clk. Na v0.3 ganhou os vídeos dos jogos (D-118), o estado salvo (D-119), `.chd`/`.cso` (D-120) e o Horizon OC (D-117). O que falta: P-20 | ✅ |
 | **S7** (v0.3) | Feita: barra lateral (D-108), som sem estalo (D-109), velocidade (D-110), voltar no tempo (D-111), deko3d no app (D-112), FSR 1 (D-113), pré-converter em todos (D-114), Google Drive (D-115) e RetroAchievements (D-116). O teste no console está em `teste-final.md`, "S7 parte 1" e "S7 parte 2" | ✅ |
-| **Chips 3D** (v0.3; o 3DS na v0.4) | Nintendo 64, Nintendo DS e Dreamcast feitos. Vídeo e som de **Saturn** e **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
+| **Chips 3D** (v0.3; o 3DS na v0.4) | Nintendo 64, Nintendo DS, Dreamcast e Saturn feitos. Vídeo e som do **Nintendo 3DS** sobre os tradutores da S5 e a camada 3D comum (escolhidos em `origem.md`, P-19) | ⏳ |
 
 ### Trilha PC
 
@@ -348,4 +348,5 @@ vez; cada fase S/P traz só a parte específica da plataforma.
     da LGPL no pack (`pack/rhpack-entrada.md`, item 5).
 - **24/12/2026** — **Prompt 5 da v0.3: Nintendo 64, Nintendo DS, Dreamcast e Saturn**, um console inteiro por commit:
   - **Nintendo 64: feito** (D-123, D-124). **Nintendo DS: feito** (D-125 a D-128). **Dreamcast: feito** (D-129 a D-132).
-  - **Próximo passo: Saturn**, depois a conferência final do Prompt 5 (item 6). Aí vem o Prompt 6, que publica.
+  - **Saturn: feito** (D-133 a D-138). O 3DS continua "(em breve)", para a v0.4.
+  - **Próximo passo: Prompt 6 da v0.3**, que junta tudo e publica.

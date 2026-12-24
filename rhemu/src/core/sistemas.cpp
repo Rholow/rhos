@@ -52,8 +52,9 @@ const std::vector<Sistema>& sistemas() {
          "nenhum jogo comercial foi testado ainda"},
         {"dc", "Dreamcast", "DC", "dc", ".gdi .chd .cue .iso .cdi", "sh4", true, true, true, "",
          "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
+        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd .iso", "sh2", true, true, true, "",
+         "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
-        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"3ds", "Nintendo 3DS", "3DS", "3ds", ".3ds .cci", "arm11", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
     };
     return t;

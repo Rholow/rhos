@@ -1,0 +1,26 @@
+#version 450
+// RH-Emu — o VDP2 do Saturn na placa de vídeo (D-135): cada grupo é um quadradinho de 8 × 8 pontos. A conta é a de vdp2_conta.inc, a
+// mesma do processador; ela entra no lugar da marca lá embaixo na hora de compilar (antes, no build).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, binding = 0) writeonly buffer Sai { int saida[]; };
+layout(std430, binding = 1) readonly buffer Tela { int tela[]; };
+layout(std430, binding = 2) readonly buffer Linhas { int lin[]; };
+layout(std430, binding = 3) readonly buffer Extras { int ext[]; };
+layout(std430, binding = 4) readonly buffer Cores { int cor_[]; };
+layout(std430, binding = 5) readonly buffer Memoria { uint vram[]; };
+layout(std430, binding = 6) readonly buffer QuadroV1 { uint quad[]; };
+
+#define CONST_INT const int
+#define L(k) lin[k]
+#define X(k) ext[k]
+#define C(k) cor_[k]
+#define VRAM32(k) vram[k]
+#define FB32(k) quad[k]
+int mul16(int a, int b) { int h, l; imulExtended(a, b, h, l); return h << 16 | int(uint(l) >> 16u); }
+//@CONTA
+void main() {
+    int colunas = tela[0] >> 3, g = int(gl_WorkGroupID.x);
+    int linha = int((float(g) + 0.5) / float(colunas));   // a divisão inteira do UAM não é exata
+    int x = (g - linha * colunas) * 8 + int(gl_LocalInvocationID.x), y = linha * 8 + int(gl_LocalInvocationID.y);
+    if (y < tela[1]) saida[y * tela[0] + x] = ponto_vdp2(y, x);
+}

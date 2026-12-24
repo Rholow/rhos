@@ -1,0 +1,138 @@
+#version 450
+// RH-Emu — o VDP1 do Saturn na placa de vídeo (D-136). O quadro é dividido em pedaços de 32 × 32 pontos; cada grupo cuida de um e
+// desenha as retas que passam por ele na ordem da lista. Numa reta, cada um dos 32 ajudantes fica com uma coluna (ou uma linha,
+// se ela é mais alta que larga), onde caem no máximo dois pontos; o passo daquele ponto sai por conta fechada, sem andar a reta.
+layout(local_size_x = 32) in;
+layout(std430, binding = 0) writeonly buffer Sai { uint saida[]; };
+layout(std430, binding = 1) readonly buffer Quadro { uint quad[]; };
+layout(std430, binding = 2) readonly buffer Pedacos { int ped[]; };     // tv, entrelaçado; depois, de cada pedaço: número, começo, fim
+layout(std430, binding = 3) readonly buffer Itens { int item[]; };      // reta << 1 | espera (o lado comprido mudou)
+layout(std430, binding = 4) readonly buffer Retas { int ret[]; };
+layout(std430, binding = 5) readonly buffer Comandos { int com[]; };
+layout(std430, binding = 6) readonly buffer Memoria { uint vram[]; };
+layout(std430, binding = 7) readonly buffer Inversos { uint inv[]; };   // 2^31 / k
+
+shared int px[1024];
+int modo, cor_, clut, marcas, base, g0, g1, tini, tfim, para, mais, nn;
+
+int v16(int a) { a &= 0x3FFFF; uint w = vram[a >> 1]; return int((a & 1) == 0 ? (w & 255u) << 8 | (w >> 8 & 255u) : (w >> 16 & 255u) << 8 | w >> 24); }
+int divide(int num, int k) {   // num / (2k), exata
+    uint q, l;
+    umulExtended(uint(num), inv[k], q, l);
+    return int(q) + (num - int(q) * 2 * k >= 2 * k ? 1 : 0);
+}
+int anda(int a, int b, int k) {   // de a até b em nn passos: o valor do passo k
+    int q = abs(b - a), neg = b < a ? 1 : 0, c = 0;
+    if (nn <= q) c = divide((2 * k + 1) * (q + 1) - neg, nn);
+    else if (nn > 1) c = divide(2 * q * k + nn - 2 + neg, nn - 1);
+    return neg != 0 ? a - c : a + c;
+}
+int texel(int x) {   // -1 = transparente
+    int cm = modo >> 3 & 7, p, c;
+    bool ecd = (modo & 0x80) != 0, spd = (modo & 0x40) != 0;
+    if (cm < 2) {
+        p = v16(base + (x >> 2)) >> ((~x & 3) * 4) & 15;
+        if (!ecd && p == 15) return -1;
+        c = cm != 0 ? v16(clut | p) : cor_ | p;
+    } else if (cm < 5) {
+        p = v16(base + (x >> 1)) >> ((~x & 1) * 8) & 255;
+        if (!ecd && p == 255) return -1;
+        c = cor_ | (p & (cm == 2 ? 63 : cm == 3 ? 127 : 255));
+    } else {
+        p = cm == 5 ? v16(base + x) : v16(0);
+        if (!ecd && (p & 0xC000) == 0x4000) return -1;
+        return !spd && p < 0x4000 ? -1 : p;
+    }
+    return !spd && p == 0 ? -1 : c;
+}
+void ponto(int ic, int o, int x, int y, int k) {   // o: lugar no pedaço; k: o passo da reta que dá a cor
+    int sis = com[ic + 4], u0 = com[ic + 5], u1 = com[ic + 6], cor = cor_;
+    if (x < 0 || y < 0 || x > (sis & 0xFFFF) || y > (sis >> 16)) return;
+    if ((modo & 0x400) != 0) {
+        bool dentro = x >= (u0 & 0xFFFF) && y >= (u0 >> 16) && x <= (u1 & 0xFFFF) && y <= (u1 >> 16);
+        if (dentro == ((modo & 0x200) != 0)) return;
+    }
+    if ((modo & 0x100) != 0 && ((x ^ y) & 1) != 0) return;
+    if ((marcas & 1) != 0) {
+        int t = anda(tini, tfim, k);
+        if (para >= 0 && (tfim >= tini ? t >= para : t <= para)) return;
+        cor = texel((mais & 1) != 0 ? t * 2 | mais >> 1 : t);
+    } else if ((marcas & 4) != 0) cor = -1;
+    if (cor < 0 && (modo & 0xC0) != 0xC0) return;
+    cor &= 0xFFFF;
+    if (ped[0] != 0) {
+        if ((modo & 0x8000) == 0) px[o] = cor & 255;
+        else if ((x & 1) == 0) px[o] |= 0x80;
+        return;
+    }
+    int tem = px[o];
+    if ((modo & 0x8000) != 0) { px[o] = tem | 0x8000; return; }
+    bool meia_f = (modo & 2) != 0, meia_b = (modo & 1) != 0, gour = (modo & 4) != 0;
+    if (gour) {
+        int s = cor & 0x8000;
+        for (int j = 0; j < 15; j += 5) s |= clamp((cor >> j & 31) + anda(g0 >> j & 31, g1 >> j & 31, k) - 16, 0, 31) << j;
+        cor = s;
+    }
+    if (meia_b) {
+        if ((tem & 0x8000) != 0) cor = meia_f ? ((cor + tem) - ((cor ^ tem) & 0x8421)) >> 1 : gour ? 0 : (tem & 0x7BDE) >> 1 | 0x8000;
+        else if (!meia_f) cor = gour ? 0 : tem;
+    } else if (meia_f) cor = (cor & 0x7BDE) >> 1 | (cor & 0x8000);
+    px[o] = cor;
+}
+void main() {
+    int i = int(gl_LocalInvocationID.x), g = 2 + int(gl_WorkGroupID.x) * 3, tv = ped[0], entre = ped[1], num = ped[g];
+    int colunas = tv == 1 ? 32 : 16, x0 = (num & (colunas - 1)) * 32, y0 = (num >> (tv == 1 ? 5 : 4)) * 32;
+    // o ajudante i traz a linha i do pedaço
+    int lin = tv == 2 ? ((y0 + i) & 255) << 8 | ((y0 + i) & 256) >> 1 | x0 >> 2 : tv == 1 ? (y0 + i) << 8 | x0 >> 2 : (y0 + i) << 8 | x0 >> 1;
+    for (int k = 0; k < 32; k++) {
+        uint w = quad[lin + (tv != 0 ? k >> 2 : k >> 1)];
+        px[i * 32 + k] = int(tv != 0 ? w >> ((k & 3) << 3) & 255u : (k & 1) == 0 ? (w & 255u) << 8 | (w >> 8 & 255u) : (w >> 16 & 255u) << 8 | w >> 24);
+    }
+    memoryBarrierShared();
+    barrier();
+    for (int n = ped[g + 1]; n < ped[g + 2]; n++) {
+        if ((item[n] & 1) != 0) { memoryBarrierShared(); barrier(); }
+        int r = (item[n] >> 1) * 8, ic = ret[r] * 8, p = ret[r + 1], d = ret[r + 2], t = ret[r + 3], c = ret[r + 5];
+        int px0 = p << 16 >> 16, py0 = p >> 16, dx = d << 16 >> 16, dy = d >> 16, qx = abs(dx), qy = abs(dy);
+        bool vert = qy > qx, aa;
+        modo = com[ic], cor_ = com[ic + 1], clut = com[ic + 2], marcas = com[ic + 3], base = ret[r + 4];
+        g0 = c & 0xFFFF, g1 = c >> 16 & 0xFFFF, tini = t << 16 >> 16, tfim = t >> 16, para = ret[r + 6], mais = ret[r + 7];
+        nn = max(qx, qy) + 1, aa = (marcas & 2) != 0;
+        int ix = dx >= 0 ? 1 : -1, iy = dy >= 0 ? 1 : -1;
+        // o passo da reta que cai nesta coluna (ou linha)
+        int m = vert ? (entre != 0 ? (y0 + i) * 2 + (entre >> 1) : y0 + i) : x0 + i;
+        int k = vert ? (m - py0) * iy : (m - px0) * ix;
+        if (k < 0 || k >= nn) continue;
+        int menor = min(qx, qy), folga = !aa && (vert ? dy : dx) < 0 ? nn - 1 : nn - 2, im = vert ? ix : iy, n0 = vert ? px0 : py0;
+        int c0 = 0, ca = 0, cd = 0;   // degraus já subidos neste passo, no de antes e no de depois
+        if (nn > 1) {
+            c0 = divide(2 * menor * k + folga, nn - 1);
+            if (aa && k > 0) ca = divide(2 * menor * (k - 1) + folga, nn - 1);
+            if (aa && k + 1 < nn) cd = divide(2 * menor * (k + 1) + folga, nn - 1);
+        }
+        // em cada degrau, um ponto a mais tapa o buraco: o do passo novo na altura velha, ou o do passo velho na altura nova
+        bool atras = vert ? (iy < 0 ? ix < 0 : ix >= 0) : (ix < 0 ? iy >= 0 : iy < 0);
+        for (int j = 0; j < 2; j++) {
+            int kk = k, s = c0;
+            if (j == 1) {
+                if (!aa) break;
+                if (atras) { if (k + 1 >= nn || cd == c0) break; kk = k + 1, s = cd; }
+                else { if (k == 0 || ca == c0) break; s = ca; }
+            }
+            int o = n0 + s * im, x = vert ? o : m, y = vert ? m : o, yl = y;
+            if (entre != 0) {
+                if ((y & 1) != entre >> 1) continue;
+                yl = y >> 1;
+            }
+            if (x < x0 || x >= x0 + 32 || yl < y0 || yl >= y0 + 32) continue;
+            ponto(ic, (yl - y0) * 32 + x - x0, x, y, kk);
+        }
+    }
+    memoryBarrierShared();
+    barrier();
+    if (tv != 0) for (int k = 0; k < 32; k += 4) saida[lin + (k >> 2)] = uint(px[i * 32 + k] | px[i * 32 + k + 1] << 8 | px[i * 32 + k + 2] << 16 | px[i * 32 + k + 3] << 24);
+    else for (int k = 0; k < 32; k += 2) {
+        int a = px[i * 32 + k], b = px[i * 32 + k + 1];
+        saida[lin + (k >> 1)] = uint(a >> 8 | (a & 255) << 8 | (b & 0xFF00) << 8 | (b & 255) << 24);
+    }
+}

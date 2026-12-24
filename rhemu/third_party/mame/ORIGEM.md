@@ -1,4 +1,4 @@
-# MAME (origem do som do Dreamcast e base dos registradores do Dreamcast)
+# MAME (origem do som do Dreamcast e do Saturn e base de outras partes dos dois)
 
 - Página original: https://github.com/mamedev/mame
 - Commit: `a9ce991`.
@@ -13,3 +13,7 @@
 | registradores em `src/core/dc/pvr.*` | `src/mame/sega/powervr2.cpp` | Olivier Galibert |
 | respostas em `src/core/dc/maple.*` | `src/mame/sega/mapledev.cpp`, `dc-ctrl.cpp`, `maple-dc.cpp` | Olivier Galibert |
 | registradores do leitor de GD em `src/core/nucleo_dc.cpp` | `src/devices/bus/ata/gdrom.cpp` | smf, Angelo Salese |
+| `src/core/sat/scsp.*` | `src/devices/sound/scsp.cpp`, `scspdsp.cpp` | ElSemi, R. Belmont (agradecimento a kingshriek) |
+| `src/core/sat/smpc.*` | `src/mame/sega/smpc.cpp` | Angelo Salese, R. Belmont |
+| `src/core/sat/cd.*` | `src/mame/sega/saturn_cd_hle.cpp` | David Haywood, Angelo Salese, R. Belmont, Mariusz Wojcieszek |
+| `src/core/sat/scu_dsp.*` | `src/devices/cpu/scudsp/scudsp.cpp` | Angelo Salese, Mariusz Wojcieszek |

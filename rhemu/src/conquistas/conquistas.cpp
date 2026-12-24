@@ -99,7 +99,7 @@ uint32_t console_do_site(const std::string& s) {
       {"nes", RC_CONSOLE_NINTENDO}, {"snes", RC_CONSOLE_SUPER_NINTENDO}, {"gb", RC_CONSOLE_GAMEBOY}, {"gbc", RC_CONSOLE_GAMEBOY_COLOR},
       {"gba", RC_CONSOLE_GAMEBOY_ADVANCE}, {"sms", RC_CONSOLE_MASTER_SYSTEM}, {"gg", RC_CONSOLE_GAME_GEAR}, {"md", RC_CONSOLE_MEGA_DRIVE},
       {"ps1", RC_CONSOLE_PLAYSTATION}, {"ps2", RC_CONSOLE_PLAYSTATION_2}, {"psp", RC_CONSOLE_PSP}, {"n64", RC_CONSOLE_NINTENDO_64},
-      {"nds", RC_CONSOLE_NINTENDO_DS}, {"dc", RC_CONSOLE_DREAMCAST}};
+      {"nds", RC_CONSOLE_NINTENDO_DS}, {"dc", RC_CONSOLE_DREAMCAST}, {"saturn", RC_CONSOLE_SATURN}};
   for (const auto& [n, v] : t) if (s == n) return v;
   return 0;
 }
