@@ -16,7 +16,7 @@
     {"id": "n64", "nome": "Nintendo 64", "pasta": "n64", "extensoes": [".z64", ".n64", ".v64"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "nds", "nome": "Nintendo DS", "pasta": "nds", "extensoes": [".nds"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi", ".chd", ".cue", ".iso"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
-    {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue", ".chd"], "pronto": false},
+    {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue", ".chd", ".iso"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
     {"id": "3ds", "nome": "Nintendo 3DS", "pasta": "3ds", "extensoes": [".3ds", ".cci"], "pronto": false}
   ]
 }

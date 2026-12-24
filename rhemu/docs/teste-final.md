@@ -44,7 +44,7 @@ RH-Emu. Por isso, use o microSD:
 
    | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso`, `.chd` ou `.cso` |
 
-   Saturn e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
+   O Nintendo 3DS aparece como "(em breve)" e fica para depois; a pasta dele o RH-Emu cria na primeira vez que abre.
 
    - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
      estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
@@ -325,7 +325,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 
 ### Consoles 3D (S5)
 
-O **PSP** abre jogos desde a v0.1 e o **Nintendo 64**, o **Nintendo DS** e o **Dreamcast** desde a v0.3. Saturn e Nintendo 3DS já têm
+O **PSP** abre jogos desde a v0.1 e o **Nintendo 64**, o **Nintendo DS**, o **Dreamcast** e o **Saturn** desde a v0.3. O Nintendo 3DS já tem
 o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
 ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
 
@@ -334,7 +334,7 @@ Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
 | Console | Pasta | Arquivo | Abrir | Salvar | FPS no portátil | FPS na TV |
 |---|---|---|---|---|---|---|
 | **PSP** | `jogos/psp` | `.iso`, `.elf` ou `.prx` | [ ] | [ ] | ______ | ______ |
-| Saturn | `jogos/saturn` | `.cue` com os `.bin` ao lado | "(em breve)" | — | — | — |
+| **Saturn** (v0.3) | `jogos/saturn` | `.chd`, ou `.cue` com os `.bin` ao lado | [ ] | [ ] | ______ | ______ |
 | **Dreamcast** (v0.3) | `jogos/dc` | `.chd`, ou `.gdi` com as faixas ao lado | [ ] | [ ] | ______ | ______ |
 | **Nintendo 64** (v0.3) | `jogos/n64` | `.z64`, `.n64` ou `.v64` | [ ] | [ ] | ______ | ______ |
 | **Nintendo DS** (v0.3) | `jogos/nds` | `.nds` | [ ] | [ ] | ______ | ______ |
@@ -364,7 +364,7 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 
 **Os outros**
 
-- [ ] Cada jogo aparece com a sigla do console (**SAT**, **3DS**) e "(em breve)", em cor apagada.
+- [ ] Cada jogo aparece com a sigla do console (**3DS**) e "(em breve)", em cor apagada.
 - [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 ### PS2 (S6)
@@ -505,6 +505,31 @@ foi medida. **O jogo pode não abrir, e isso também é resultado.** Não precis
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - **Não é defeito nesta versão:** jogos de Windows CE não abrem e dizem por quê (Sega Rally 2 é o mais conhecido), sem vibração, sem segundo controle e
   sem a telinha da VMU. Um jogo japonês pode mostrar quadrados no lugar de letras se o `dc_boot.bin` do seu console não estiver em `bios/`.
+
+### Saturn (Prompt 5)
+
+Vale para a **release v0.3 em diante**. Nenhum jogo comercial de Saturn rodou ainda neste emulador, e a velocidade no Switch nunca foi
+medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de BIOS. Uns 20 minutos, com dois jogos seus, em
+`switch/rhemu/jogos/saturn/`: `.chd`, ou `.cue` com todos os `.bin` ao lado.
+
+- [ ] O jogo aparece com a sigla **SAT**, abre direto (sem a tela do console), passa do título e chega ao jogo, com a imagem certa e o som
+      sem picotar. Anote o FPS do `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. Muitos jogos rodam a 60, vários a 30.
+- [ ] A linha **`Status`** do log diz **`vídeo: placa de vídeo (deko3d) e placa de vídeo (deko3d)`** (um é o VDP1, o outro o VDP2). Se algum
+      disser `processador`, ele não passou na conferência da abertura: anote qual, é importante.
+- [ ] Se a imagem sair errada, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou. Depois volte para
+      `video3d=auto`.
+- [ ] Olhe com atenção o **chão que gira** (jogos de luta e de corrida), as **sombras** e as transparências. Uma foto do que parecer
+      estranho ajuda.
+- [ ] **Botões, pelo lugar:** B, A e R são **A, B e C**; Y, X e L são **X, Y e Z**; ZL e ZR são os gatilhos L e R; **+ = Start**. O analógico
+      esquerdo vale como direcional, ou como o analógico do controle 3D nos jogos que o aceitam (NiGHTS, por exemplo).
+- [ ] A **música do disco** toca, se o jogo tiver, e continua certa depois de salvar e carregar estado.
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/saturn`). Cada jogo tem a sua memória de saves.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Pré-converter na biblioteca termina em "pré pronto".
+- [ ] Só se o jogo não abrir e você tiver a BIOS do **seu** Saturn: ponha em `switch/rhemu/bios/` como `mpr-17933.bin` (americana ou europeia)
+      ou `sega_101.bin` (japonesa), abra de novo e anote se mudou. O `Status` passa a dizer `BIOS: a do dono`.
+- **Não é defeito nesta versão:** jogo de dois ou mais discos para na hora de trocar, sem segundo controle, sem pistola e sem os jogos que
+  vinham com cartucho de ROM (The King of Fighters '95 e Ultraman).
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 

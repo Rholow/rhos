@@ -65,7 +65,7 @@ void cenas(const std::string& tmp, const std::string& arq, bool placa, int parte
     int feitas = 0;
     for (int c = parte; c < kCenas; c += de) {
         Jogo j;   // um jogo novo por cena: uma falha não passa para a seguinte
-        if (!j.abrir("sat", gravar_cue(pasta(tmp, parte), c), {{"video3d", placa ? "placa" : "processador"}, {"bios", "livre"}}) || !esperar(j)) return;
+        if (!j.abrir("saturn", gravar_cue(pasta(tmp, parte), c), {{"video3d", placa ? "placa" : "processador"}, {"bios", "livre"}}) || !esperar(j)) return;
         j.rodar(4 + (c & 1));
         CONFERE(anotado(j, Cena) == (uint32_t)c, "o programa está na cena %u, e não na %d", anotado(j, Cena), c);
         CONFERE((j.n->status().find("OpenGL e OpenGL") != std::string::npos) == placa, "cena %d: %s", c, j.n->status().c_str());
@@ -109,7 +109,7 @@ void console(const std::string& tmp, const std::string& so) {
         Jogo j;
         const std::string jogo = gravar_cue(tmp + "/" + cpu);
         const Opcoes op = {{"cpu", cpu}, {"video3d", "processador"}, {"bios", "livre"}, {"controle", "padrao"}};
-        if (!j.abrir("sat", jogo, op) || !esperar(j)) return;
+        if (!j.abrir("saturn", jogo, op) || !esperar(j)) return;
         j.rodar(3);
         CONFERE(j.c.l == 320 && j.c.a == 224, "tela de %u×%u", j.c.l, j.c.a);
         CONFERE(anotado(j, Teclas) == 0 && anotado(j, Eixos) == 0, "sem ninguém apertar: %x, eixos %x", anotado(j, Teclas), anotado(j, Eixos));
@@ -127,13 +127,17 @@ void console(const std::string& tmp, const std::string& so) {
             j.rodar(3, [&, x = b](int) { return 1u << x; });
             CONFERE(anotado(j, Teclas) == v, "botão %d: %x, esperava %x", b, anotado(j, Teclas), v);
         }
+        rhemu::Entrada an;
+        an.jogador[0].analogico[0][0] = -32768, an.jogador[0].analogico[0][1] = 32767;
+        for (int k = 0; k < 3; k++) j.n->definir_entrada(an), j.n->rodar_quadro(j.c);
+        CONFERE(anotado(j, Teclas) == 0x6000 && anotado(j, Eixos) == 0, "o analógico no controle comum: %x, eixos %x", anotado(j, Teclas), anotado(j, Eixos));
         // R escolheu a cena 0 (nenhum outro botão). Trocar de cena com o jogo andando: B, Y e X = 0, 2 e 3
         const uint32_t treze = 1u << rhemu::BotaoB | 1u << rhemu::BotaoY | 1u << rhemu::BotaoX;
         j.rodar(3, [&](int) { return treze; }), j.rodar(8, [&](int) { return treze | 1u << rhemu::BotaoR2; }), j.rodar(3);
         CONFERE(anotado(j, Cena) == 13, "pedi a cena 13 e veio a %u", anotado(j, Cena));
         // Som: 441 Hz em 8 bits à esquerda e 882 Hz em 16 bits à direita
         Lados mudo, som, depois;
-        aperta(j, mudo, 0, 10), aperta(j, j.c, 1u << rhemu::BotaoL2, 6);
+        aperta(j, j.c, 0, 60), aperta(j, mudo, 0, 10), aperta(j, j.c, 1u << rhemu::BotaoL2, 6);
         aperta(j, som, 1u << rhemu::BotaoL2, 60), aperta(j, j.c, 0, 10), aperta(j, depois, 0, 10);
         CONFERE(mudo.rms(0) < 1 && mudo.rms(1) < 1 && depois.rms(0) < 1 && depois.rms(1) < 1, "som sem nada tocando: %.0f %.0f %.0f %.0f", mudo.rms(0), mudo.rms(1), depois.rms(0), depois.rms(1));
         CONFERE(som.rms(0) > 1000 && som.rms(1) > 1000, "som fraco: %.0f e %.0f", som.rms(0), som.rms(1));
@@ -154,7 +158,7 @@ void console(const std::string& tmp, const std::string& so) {
         Jogo b;
         Opcoes op3 = op;
         op3.back().second = "3d";
-        if (!b.abrir("sat", jogo, op3)) return;
+        if (!b.abrir("saturn", jogo, op3)) return;
         const auto m = b.n->memoria_save();
         std::copy_n(save.begin(), std::min(save.size(), m.size()), m.begin());
         if (!esperar(b)) return;
@@ -175,7 +179,7 @@ void disco(const std::string& tmp) {
     for (const char* nome : {"teste.cue", "teste.chd", "teste.iso"}) {
         const bool com_musica = std::string(nome) != "teste.iso";
         Jogo j;
-        if (!j.abrir("sat", tmp + "/" + nome, {{"video3d", "processador"}, {"bios", "livre"}}) || !esperar(j)) return;
+        if (!j.abrir("saturn", tmp + "/" + nome, {{"video3d", "processador"}, {"bios", "livre"}}) || !esperar(j)) return;
         CONFERE(anotado(j, DiscoPio) == certo && anotado(j, DiscoDma) == certo, "%s: o arquivo veio %x pela porta e %x por DMA; o certo é %x", nome, anotado(j, DiscoPio), anotado(j, DiscoDma), certo);
         if (!com_musica) { CONFERE(anotado(j, Toc) == 0xFFFFFFFF, "%s: faixa 2 em %x", nome, anotado(j, Toc)); continue; }
         CONFERE(anotado(j, Toc) == (0x01u << 24 | (sat_disco::kLba2 + 150)), "%s: a faixa 2 começa em %x", nome, anotado(j, Toc));
@@ -189,10 +193,10 @@ void disco(const std::string& tmp) {
     }
     // A região sai do disco: com E, o console é europeu, a 50 quadros
     Jogo e;
-    if (e.abrir("sat", gravar_cue(tmp + "/pal", 0, 'E'), {{"video3d", "processador"}, {"bios", "livre"}}) && esperar(e)) CONFERE(std::abs(e.n->av().fps - 50) < 0.1, "disco europeu a %.2f quadros", e.n->av().fps);
+    if (e.abrir("saturn", gravar_cue(tmp + "/pal", 0, 'E'), {{"video3d", "processador"}, {"bios", "livre"}}) && esperar(e)) CONFERE(std::abs(e.n->av().fps - 50) < 0.1, "disco europeu a %.2f quadros", e.n->av().fps);
     // O que não é jogo é recusado com o motivo
     std::string erro;
-    auto n = rhemu::abrir_nucleo("sat", {}, erro);
+    auto n = rhemu::abrir_nucleo("saturn", {}, erro);
     gravar(tmp, "vazio.iso", Bytes(40 * 2048));
     CONFERE(n && !n->carregar_jogo(tmp + "/vazio.iso", erro) && erro.find("Saturn") != erro.npos, "disco vazio: \"%s\"", erro.c_str());
     std::printf("saturn: discos conferidos\n");
@@ -201,7 +205,7 @@ void comparar(const std::string& tmp, int parte, int de) {
     int n = 0;
     for (int c = parte; c < kCenas; c += de, n++) {
         Jogo j;
-        if (!j.abrir("sat", gravar_cue(pasta(tmp, parte), c), {{"video3d", "processador"}, {"bios", "livre"}, {"comparar", "1"}}) || !esperar(j)) return;
+        if (!j.abrir("saturn", gravar_cue(pasta(tmp, parte), c), {{"video3d", "processador"}, {"bios", "livre"}, {"comparar", "1"}}) || !esperar(j)) return;
         j.rodar(4);
         CONFERE(j.n->parada().empty(), "cena %d: %s", c, j.n->parada().c_str());
     }

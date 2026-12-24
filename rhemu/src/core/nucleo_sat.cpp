@@ -104,7 +104,7 @@ public:
     }
     ~NucleoSat() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"sat", "RH-Emu v0.3 (SH-2 e 68000 traduzidos, VDP1, VDP2 e BIOS próprios, SCSP e CD do MAME)", "cue|chd|iso"}; }
+    InfoNucleo info() const override { return {"saturn", "RH-Emu v0.3 (SH-2 e 68000 traduzidos, VDP1, VDP2 e BIOS próprios, SCSP e CD do MAME)", "cue|chd|iso"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         ps1::Disco d;
@@ -149,11 +149,17 @@ public:
     void definir_entrada(const Entrada& en) override {
         for (int p = 0; p < 2; p++) {
             const EntradaJogador& j = en.jogador[p];
-            const uint32_t b = sem_opostas(j.botoes);
+            uint32_t b = j.botoes;
+            const bool tres = controle_ == "3d" || (controle_ != "padrao" && disco_3d());
+            if (!tres) {   // no controle comum, o analógico esquerdo vale como direcional
+                const int x = j.analogico[0][0], y = j.analogico[0][1];
+                b |= (x < -16000 ? 1u << BotaoEsquerda : x > 16000 ? 1u << BotaoDireita : 0) | (y < -16000 ? 1u << BotaoCima : y > 16000 ? 1u << BotaoBaixo : 0);
+            }
+            b = sem_opostas(b);
             const auto t = [&](Botao x) { return b >> x & 1u; };
             Smpc::Controle& c = smpc_.c[p];
             c.ligado = p == 0 || c.ligado || b;
-            c.modo3d = controle_ == "3d" || (controle_ != "padrao" && disco_3d());
+            c.modo3d = tres;
             c.botoes = (uint16_t)~(t(BotaoDireita) << 15 | t(BotaoEsquerda) << 14 | t(BotaoBaixo) << 13 | t(BotaoCima) << 12 | t(BotaoStart) << 11 | t(BotaoB) << 10 |
                                    t(BotaoR) << 9 | t(BotaoA) << 8 | t(BotaoR2) << 7 | t(BotaoY) << 6 | t(BotaoX) << 5 | t(BotaoL) << 4 | t(BotaoL2) << 3);
             const auto e = [](int16_t v) { return (uint8_t)std::clamp((v + 32768) >> 8, 0, 255); };
@@ -216,8 +222,8 @@ public:
     }
 
     std::vector<TrechoMemoria> memoria_conquistas() override {
-        // O RetroAchievements conta a RAM baixa e depois a alta.
-        return aberto_ ? std::vector<TrechoMemoria>{{0, kRamBaixa, baixa_.data()}, {kRamBaixa, kRamAlta, alta_.data()}} : std::vector<TrechoMemoria>{};
+        // O RetroAchievements conta a RAM baixa e depois a alta, com os bytes de cada palavra trocados.
+        return aberto_ ? std::vector<TrechoMemoria>{{0, kRamBaixa, baixa_.data(), 1}, {kRamBaixa, kRamAlta, alta_.data(), 1}} : std::vector<TrechoMemoria>{};
     }
     std::span<uint8_t> memoria_save() override { return aberto_ ? std::span<uint8_t>(save_) : std::span<uint8_t>(); }
 

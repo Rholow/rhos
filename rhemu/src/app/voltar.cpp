@@ -15,6 +15,7 @@ LimiteVoltar limite_voltar(const std::string& s) {
   if (s == "n64") return l.motivo = "N64: cada foto teria mais de 8 MB e faria o jogo engasgar", l;
   if (s == "nds") return l.motivo = "DS: cada foto teria mais de 5 MB e faria o jogo engasgar", l;
   if (s == "dc") return l.motivo = "Dreamcast: cada foto teria mais de 26 MB e faria o jogo engasgar", l;
+  if (s == "saturn") return l.motivo = "Saturn: cada foto teria mais de 4 MB e faria o jogo engasgar", l;
   if (s == "ps1") return l.bytes = 64u << 20, l.quadros = 60, l;  // estado de ~3,9 MB
   return l.bytes = 24u << 20, l.quadros = 30, l;                  // NES a Mega Drive e SNES: de 20 KB a 0,5 MB
 }

@@ -19,7 +19,7 @@
 #include "../third_party/xxhash.h"
 #include "rhemu/core.hpp"
 #include "dados/nds.hpp"
-#include "dc_disco.hpp"
+#include "sat_disco.hpp"
 #include "disco_ps2.hpp"
 #include "imagens_teste.hpp"
 #include "rhemu/preconversao.hpp"
@@ -142,13 +142,14 @@ int main(int argc, char** argv) {
         {"n64", x + "/n64/N64NICCC/N64NICCC.N64", "", 120, 0.3},
         {"nds", tmp + "/teste.nds", "", 120, 0.3},
         {"dc", tmp + "/dc/teste.gdi", "", 200, 0.3},
+        {"saturn", tmp + "/sat/teste.cue", "", 200, 0.3},
     };
     // PS2: o disco do teste ps2-disco. PSP: um programa livre do pspautotests dentro de uma ISO.
     fs::create_directories(tmp);
     const auto gravar = [](const std::string& c, const std::vector<uint8_t>& d) { std::ofstream(c, std::ios::binary).write((const char*)d.data(), (std::streamsize)d.size()); };
     gravar(tmp + "/ps2.iso", disco_ps2::montar_iso());
     gravar(tmp + "/teste.nds", {reinterpret_cast<const uint8_t*>(kRomNds), reinterpret_cast<const uint8_t*>(kRomNds) + sizeof kRomNds});
-    dc_disco::gravar_gdi(tmp + "/dc");
+    dc_disco::gravar_gdi(tmp + "/dc"), sat_disco::gravar_cue(tmp + "/sat");
     std::ifstream f(x + "/pspautotests/demos/cubevfpu.prx", std::ios::binary);
     const std::vector<uint8_t> prog((std::istreambuf_iterator<char>(f)), {});
     gravar(tmp + "/psp.iso", ::montar_iso({{"UMD_DATA.BIN", std::vector<uint8_t>(16, 0x41)}, {"PSP_GAME/PARAM.SFO", sfo("TEST00000", "TESTE")}, {"PSP_GAME/SYSDIR/EBOOT.BIN", prog}}));

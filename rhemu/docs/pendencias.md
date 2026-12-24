@@ -195,8 +195,8 @@ ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comer
 
 ## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta (v0.3; o 3DS na v0.4)
 
-Os tradutores dos processadores estão prontos e conferidos no CI. Falta trazer os chips das bases escolhidas em `origem.md` e
-ligá-los à camada 3D comum.
+Os tradutores dos processadores estão prontos e conferidos no CI. Nos quatro consoles da v0.3 os chips também estão feitos; falta o
+3DS e o que está listado em cada um.
 
 **Nintendo 64: feito** (24/12, D-123 e D-124): vídeo na placa, som, controle, saves, estado salvo, pré-converter e conquistas. Fica
 aberto:
@@ -224,6 +224,16 @@ conquistas. Fica aberto:
   `dc_boot.bin` do dono esteja em `bios/`.
 - Vídeo: três detalhes em que a escolha foi nossa e só um console de verdade confirma (nível do mipmap, textura sem filtro na divisa
   exata e cor extra com névoa; D-130).
+
+**Saturn: feito** (24/12, D-133 a D-138): VDP1 e VDP2 na placa, som com o 68000 e o DSP, controle comum e 3D, saves, disco com música,
+estado salvo, pré-converter e conquistas. Fica aberto:
+- **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado. São três processadores numa thread só: é o primeiro lugar
+  para olhar se um jogo ficar lento (pôr o som, com o 68000, noutra thread; aumentar a fatia dos dois SH-2).
+- A CPU não paga a espera das memórias lentas (D-133): um jogo pode andar adiantado ou, raramente, travar por chegar cedo demais.
+- A BIOS do dono é usada, mas nunca foi testada aqui.
+- **Troca de disco** (jogos de dois ou mais CDs), segundo controle, pistola, mouse, multitap, placa de MPEG, cartucho de saves e
+  cartuchos de ROM (The King of Fighters '95 e Ultraman).
+- Tempo do VDP1 é uma conta aproximada: um jogo que dependa de o desenho não caber no quadro pode mostrar diferença.
 
 **Nintendo 3DS: fica para a v0.4** (decisão do dono, Prompt 5). Continua "(em breve)".
 

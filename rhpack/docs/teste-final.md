@@ -203,7 +203,7 @@ troca de terceiros: só que nada regrediu.
 **RH Transfer 0.2.0** (abra pelo topo do RH Launcher; código de 4 números no celular):
 - [ ] Destino **Jogos do RH-Emu**: mande um `.gba` → chega em `switch/rhemu/jogos/gba/`. Mande um `.cue` com os `.bin`
       dele (do PlayStation) juntos → os dois em `switch/rhemu/jogos/ps1/`. Mande um `.iso`: a página pergunta **"Qual
-      console?"** (PlayStation, PlayStation 2, PSP ou Dreamcast) e grava na pasta escolhida. Um jogo de um console "(em breve)"
+      console?"** (PlayStation, PlayStation 2, PSP, Dreamcast ou Saturn) e grava na pasta escolhida. Um jogo de um console "(em breve)"
       aparece com o aviso de que o RH-Emu ainda não roda esse console.
 - [ ] Destino **BIOS do RH-Emu**: a BIOS do seu PlayStation chega em `switch/rhemu/bios/`; no RH-Emu, o PlayStation abre.
 - [ ] Destino **Nuvem do RH-Emu** e a tela do RH Setup estão na parte 7v3, passo 7.
@@ -277,8 +277,8 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
       Y = quadrado, X = triângulo, L/R = L1/R1, ZL/ZR = L2/R2. Sem vídeos dos jogos e sem salvar estado pela pausa: não é
       defeito nesta versão. Antes de abrir o RH-Emu de novo, no **RH Transfer → Pegar do console** baixe o
       **`rhemu-log.txt`** e guarde como **`log-ps2.txt`**.
-- [ ] **"(em breve)"**: se tiver jogos de Saturn ou Nintendo 3DS,
-      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT** ou **3DS** e
+- [ ] **"(em breve)"**: se tiver jogos de Nintendo 3DS,
+      ponha em `jogos/` (soltos, por exemplo): aparecem com **3DS** e
       "(em breve)", em cor apagada; ao escolher, uma mensagem diz o que falta e o app **não fecha**.
 
 **7d. Pegar os arquivos** (seção 5)
@@ -308,7 +308,7 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
 O que conferir está em `rhemu/docs/teste-final.md`, partes **"S7 parte 1"** (barra lateral, velocidade, vídeo, FSR, voltar no
 tempo, pré-converter) e **"S7 parte 2"** (Google Drive e RetroAchievements).
 **"PS2 e PSP na v0.3 (Prompt 4)"**: vídeos, músicas, estado salvo do PS2, `.chd`/`.cso` e overclock pelo Horizon OC; vale no lugar do "sem vídeos, sem música e sem salvar estado" da 7c.
-**"Nintendo 64 (Prompt 5)"**, **"Nintendo DS (Prompt 5)"** e **"Dreamcast (Prompt 5)"**: os consoles novos da v0.3; dois jogos seus de cada, uns 15 minutos por console.
+**"Nintendo 64 (Prompt 5)"**, **"Nintendo DS (Prompt 5)"**, **"Dreamcast (Prompt 5)"** e **"Saturn (Prompt 5)"**: os consoles novos da v0.3; dois jogos seus de cada, uns 15 minutos por console.
 
 Na v0.3 o menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos). Nas partes acima, "Pausa → Teste de 10
 minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.

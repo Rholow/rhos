@@ -502,7 +502,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   # S7: Pré-converter nos outros consoles (D-114).
   add_executable(teste_preconverter_todos tests/teste_preconverter_todos.cpp)
   target_link_libraries(teste_preconverter_todos rhemu-core chdr)
-  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds dc")
+  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds dc saturn")
     separate_arguments(grupo UNIX_COMMAND "${grupo}")
     list(POP_FRONT grupo nome)
     add_test(NAME preconverter-${nome} COMMAND teste_preconverter_todos ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-pre-${nome}
@@ -708,16 +708,20 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME dc-cenas COMMAND teste_dc cenas ${CMAKE_BINARY_DIR}/tmp-dc-cenas ${DC_L} --parte 0 ${dc_c})
   add_test(NAME dc-comparar COMMAND teste_dc comparar ${CMAKE_BINARY_DIR}/tmp-dc-comparar ${DC_L} --parte 1 ${dc_d})
   set_tests_properties(dc dc-interpretador dc-disco dc-cenas dc-comparar PROPERTIES TIMEOUT 900)
-  # RH-Emu: o Saturn, com o nosso programa de teste
+
+  # E o Saturn, do mesmo jeito.
   add_executable(teste_sat tests/teste_sat.cpp)
   target_link_libraries(teste_sat rhemu-core chdr)
   set(SAT_L ${CMAKE_SOURCE_DIR}/tests/dados/sat.txt)
   add_test(NAME sat COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat tradutor)
   add_test(NAME sat-interpretador COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat-i interpretador)
   add_test(NAME sat-disco COMMAND teste_sat disco ${CMAKE_BINARY_DIR}/tmp-sat-disco)
-  add_test(NAME sat-cenas COMMAND teste_sat cenas ${CMAKE_BINARY_DIR}/tmp-sat-cenas ${SAT_L} --parte 0 ${dc_c})
+  math(EXPR sat_c "${dc_c} * 2")
+  foreach(p 0 1)   # em duas metades, para rodarem ao mesmo tempo
+    add_test(NAME sat-cenas-${p} COMMAND teste_sat cenas ${CMAKE_BINARY_DIR}/tmp-sat-cenas ${SAT_L} --parte ${p} ${sat_c})
+  endforeach()
   add_test(NAME sat-comparar COMMAND teste_sat comparar ${CMAKE_BINARY_DIR}/tmp-sat-comparar ${SAT_L} --parte 1 ${dc_d})
-  set_tests_properties(sat sat-interpretador sat-disco sat-cenas sat-comparar PROPERTIES TIMEOUT 900)
+  set_tests_properties(sat sat-interpretador sat-disco sat-cenas-0 sat-cenas-1 sat-comparar PROPERTIES TIMEOUT 900)
 
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
   # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
@@ -793,8 +797,10 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_compile_definitions(teste_sat PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_sat PRIVATE ${RHEMU_EGL_INC})
     target_link_libraries(teste_sat ${RHEMU_LIB_EGL_PC})
-    add_test(NAME sat-cenas-placa COMMAND teste_sat placa ${CMAKE_BINARY_DIR}/tmp-sat-placa ${SAT_L} ${CMAKE_SOURCE_DIR}/src/core)
-    set_tests_properties(sat-cenas-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    foreach(p 0 1)
+      add_test(NAME sat-cenas-placa-${p} COMMAND teste_sat placa ${CMAKE_BINARY_DIR}/tmp-sat-placa ${SAT_L} ${CMAKE_SOURCE_DIR}/src/core --parte ${p} 2)
+    endforeach()
+    set_tests_properties(sat-cenas-placa-0 sat-cenas-placa-1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
     # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
     target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})

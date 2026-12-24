@@ -53,9 +53,9 @@
 
 ## Consoles do RH-Emu (lidos do `rhemu/consoles.json`)
 
-- **Prontos (14):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
-  Drive, PlayStation, PlayStation 2, PSP, Nintendo 64, Nintendo DS e Dreamcast.
-- **(em breve) (2):** Saturn e Nintendo 3DS.
+- **Prontos (15):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
+  Drive, PlayStation, PlayStation 2, PSP, Nintendo 64, Nintendo DS, Dreamcast e Saturn.
+- **(em breve) (1):** Nintendo 3DS, na v0.4.
 
 ## Pendências abertas
 
@@ -88,5 +88,5 @@
 ## Próximo passo
 
 A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND (feita); Prompt 1 (base e Actions; feito); Prompt 2 (terceiros, RH
-Boot, RH Transfer, relatório e nuvem.ini; feito, D3-9 a D3-18); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
-Saturn e 3DS); Prompt 6 (juntar e publicar a v0.3).
+Boot, RH Transfer, relatório e nuvem.ini; feito, D3-9 a D3-18); Prompt 3 (S7 inteira do RH-Emu; feito); Prompt 4 (PS2 e PSP; feito);
+Prompt 5 (N64, DS, Dreamcast e Saturn; feito, e o 3DS ficou para a v0.4). **Falta o Prompt 6** (juntar e publicar a v0.3).

@@ -13,6 +13,7 @@
 #include "dados/nds.hpp"
 #include "dados/dc-chd.hpp"
 #include "dc_disco.hpp"
+#include "sat_disco.hpp"
 #include "disco_ps2.hpp"
 #include "imagens_teste.hpp"
 #include "rc_consoles.h"
@@ -206,6 +207,7 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
   const auto sfo_psp = sfo("TEST00000", "TESTE");
   gravar(raiz + "/ps2.iso", disco_ps2::montar_iso());
   gravar(raiz + "/teste.nds", {reinterpret_cast<const uint8_t*>(kRomNds), reinterpret_cast<const uint8_t*>(kRomNds) + sizeof kRomNds});
+  sat_disco::gravar_cue(raiz + "/sat");
   dc_disco::gravar_gdi(raiz + "/dc"), gravar(raiz + "/dc/teste.chd", dc_disco::de_base64(kChdDc, std::size(kChdDc)));
   gravar(raiz + "/psp.iso", ::montar_iso({{"UMD_DATA.BIN", std::vector<uint8_t>(16, 0x41)}, {"PSP_GAME/PARAM.SFO", sfo_psp}, {"PSP_GAME/SYSDIR/EBOOT.BIN", prog}}));
   if (fs::exists(x + "/ps1/bios/openbios.bin")) fs::copy(x + "/ps1/bios/openbios.bin", raiz + "/bios");
@@ -213,7 +215,7 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
   const Caso casos[] = {{"nes", x + "/nestest.nes", false}, {"snes", snes, true}, {"gb", x + "/gb/gb240p.gb", true}, {"gbc", x + "/gb/ucity.gbc", true},
                         {"gba", x + "/gba/ucity-advance.gba", true}, {"sms", x + "/sega/SMSTestSuite.sms", true}, {"gg", x + "/sega/GGTestSuite.gg", true},
                         {"md", x + "/sega/sgdk.md", true}, {"ps1", x + "/ps1/240p/240pTestSuitePS1-EMU.cue", false}, {"ps2", raiz + "/ps2.iso", false}, {"psp", raiz + "/psp.iso", false},
-                        {"n64", x + "/n64/RSP/DMAStride/RSPDMAStride.N64", true}, {"nds", raiz + "/teste.nds", false}, {"dc", raiz + "/dc/teste.gdi", false}, {"dc", raiz + "/dc/teste.chd", false}};
+                        {"n64", x + "/n64/RSP/DMAStride/RSPDMAStride.N64", true}, {"nds", raiz + "/teste.nds", false}, {"dc", raiz + "/dc/teste.gdi", false}, {"dc", raiz + "/dc/teste.chd", false}, {"saturn", raiz + "/sat/teste.cue", false}};
   for (const Caso& k : casos) {
     if (!fs::exists(k.jogo)) { std::printf("%-4s sem o arquivo de teste\n", k.sistema); continue; }
     const std::string h = hash_do_jogo(k.sistema, k.jogo), d = ler(k.jogo);
@@ -223,6 +225,8 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
     const auto trilha = dc_disco::dados(45000, true), programa = dc_disco::programa();
     const std::string ip(trilha.begin(), trilha.begin() + 256), ex(programa.begin(), programa.end());
     if (!std::strcmp(k.sistema, "dc")) CONFERE(h == md5(ip.substr(0, 256) + ex), "%s", k.jogo.c_str());
+    const auto sat = sat_disco::dados();
+    if (!std::strcmp(k.sistema, "saturn")) CONFERE(h == md5(std::string(sat.begin(), sat.begin() + 512)));
     if (!std::strcmp(k.sistema, "psp")) CONFERE(h == md5(std::string(sfo_psp.begin(), sfo_psp.end()) + std::string(prog.begin(), prog.end())));
 
     Pastas p;
