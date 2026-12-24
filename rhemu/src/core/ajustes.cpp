@@ -64,11 +64,51 @@ void Ajustes::mesclar(Camada c, const MapaAjustes& m) {
   for (auto& [k, v] : m) camadas_[c][k] = v;
 }
 
+std::string trocar_ajuste(const std::string& texto, const std::string& chave, const std::string& valor) {
+  std::istringstream in(texto);
+  std::string linha, r;
+  bool posta = valor.empty();
+  while (std::getline(in, linha)) {
+    const std::string t = aparar(linha);
+    const auto eq = t.find('=');
+    if (!t.empty() && t[0] != '#' && t[0] != ';' && t[0] != '[' && eq != std::string::npos && aparar(t.substr(0, eq)) == chave) {
+      if (posta) continue;
+      linha = chave + " = " + valor;
+      posta = true;
+    }
+    r += linha + "\n";
+  }
+  if (!posta) r += chave + " = " + valor + "\n";
+  return r;
+}
+
+static std::string arquivo_da_camada(int c, const std::string& raiz, const std::string& sistema, const std::string& jogo) {
+  const std::string config = juntar(raiz, "config");
+  if (c == Ajustes::Geral) return juntar(config, "geral.conf");
+  return juntar(juntar(config, sistema), c == Ajustes::Sistema ? ".sistema.conf" : jogo + ".conf");
+}
+
+bool Ajustes::gravar(Camada c, const std::string& raiz, const std::string& sistema, const std::string& jogo, const std::string& chave,
+                     const std::string& valor, std::string& erro) {
+  camadas_[c][chave] = valor;
+  for (int k = c; k <= Jogo; k++) {
+    if (k > c && (sistema.empty() || !camadas_[k].erase(chave))) continue;
+    if (k == Jogo && jogo.empty()) continue;
+    const std::string arq = arquivo_da_camada(k, raiz, sistema, jogo);
+    std::vector<uint8_t> d;
+    if (existe(arq) && !ler_arquivo(arq, d, erro)) return false;
+    const std::string t = trocar_ajuste(std::string(d.begin(), d.end()), chave, k == c ? valor : "");
+    if (!gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro)) return false;
+  }
+  return true;
+}
+
 bool Ajustes::carregar(const std::string& raiz, const std::string& sistema, const std::string& jogo,
                        std::string& erro) {
-  std::string pasta = juntar(juntar(raiz, "config"), sistema);
-  std::string arq_sis = juntar(pasta, ".sistema.conf");
-  std::string arq_jogo = juntar(pasta, jogo + ".conf");
+  const std::string arq_geral = arquivo_da_camada(Geral, raiz, sistema, jogo), arq_sis = arquivo_da_camada(Sistema, raiz, sistema, jogo),
+                    arq_jogo = arquivo_da_camada(Jogo, raiz, sistema, jogo);
+  if (existe(arq_geral) && !ler_ajustes_arquivo(arq_geral, camadas_[Geral], erro)) return false;
+  if (sistema.empty()) return true;
   if (existe(arq_sis) && !ler_ajustes_arquivo(arq_sis, camadas_[Sistema], erro)) return false;
   if (!jogo.empty() && existe(arq_jogo) && !ler_ajustes_arquivo(arq_jogo, camadas_[Jogo], erro))
     return false;

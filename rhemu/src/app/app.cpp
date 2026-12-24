@@ -11,11 +11,16 @@
 
 #include "../core/leitor/leitor.hpp"
 #include "../core/sistemas.hpp"
+#include "barra.hpp"
 #include "fundo.hpp"
 #include "registro.hpp"
+#include "rhemu/ajustes.hpp"
 #include "rhemu/audio.hpp"
 #include "rhemu/estados.hpp"
 #include "rhemu/util.hpp"
+#include "som.hpp"
+#include "teclas.hpp"
+#include "voltar.hpp"
 
 namespace fs = std::filesystem;
 
@@ -26,7 +31,7 @@ namespace {
 constexpr unsigned LarguraTela = 640, AlturaTela = 360;  // dobrada para 1280×720 no Switch
 constexpr double QuadroMs = 1000.0 / 60.0;
 constexpr double GravarSaveCadaS = 30.0;  // como no rhos-emu
-constexpr int SlotPausa = 1;
+constexpr int TotalSlots = 4;
 
 // "1,5" em vez de "1.5" (o snprintf usa ponto).
 std::string num(double v, int casas) {
@@ -173,38 +178,6 @@ std::string sigla(const std::string& sistema) {
   return x ? x->sigla : sistema;
 }
 
-// Teclas com repetição (segurar para cima/baixo anda a lista).
-class Teclas {
- public:
-  void atualizar(uint32_t agora) {
-    apertadas_ = agora & ~antes_;
-    for (int i = 0; i < 16; i++) {
-      uint32_t b = 1u << i;
-      if (agora & b)
-        segurando_[i]++;
-      else
-        segurando_[i] = 0;
-    }
-    antes_ = agora;
-  }
-  bool apertou(uint32_t t) const { return apertadas_ & t; }
-  bool segurando(uint32_t t) const { return antes_ & t; }
-  // Apertou agora ou está segurando (repete depois de 24 quadros, a cada 5).
-  bool repete(uint32_t t) const {
-    if (apertou(t)) return true;
-    for (int i = 0; i < 16; i++)
-      if ((t >> i) & 1) {
-        int s = segurando_[i];
-        if (s > 24 && (s - 24) % 5 == 0) return true;
-      }
-    return false;
-  }
-
- private:
-  uint32_t antes_ = 0, apertadas_ = 0;
-  int segurando_[16] = {};
-};
-
 // FPS medido de verdade: quadros apresentados por segundo de relógio, separados por modo (portátil e TV).
 class MedidaFps {
  public:
@@ -303,36 +276,12 @@ class MedidaFps {
   int acima_janela_ = 0;
 };
 
-// Liga o núcleo à plataforma: imagem direto para a textura, som pelo reamostrador.
-class SaidaApp final : public Saida {
- public:
-  SaidaApp(Plataforma& p) : p_(p) {}
-  void configurar(double taxa) {
-    ream_.configurar(taxa, 48000.0);
-    ream_.limpar();
-  }
-  void video(const Quadro& q) override {
-    if (q.pixels) p_.video_jogo(q);
-  }
-  void audio(const int16_t* a, size_t n) override {
-    if (mudo) return;
-    ream_.ajustar(1.0, Reamostrador::ajuste_pela_ocupacao(p_.ocupacao_audio()));
-    saida_.clear();
-    ream_.processar(a, n, saida_);
-    if (!saida_.empty()) p_.audio(saida_.data(), saida_.size() / 2);
-  }
-  bool mudo = false;
-
- private:
-  Plataforma& p_;
-  Reamostrador ream_;
-  std::vector<int16_t> saida_;
-};
-
 class App {
  public:
   App(Plataforma& p, const ConfigApp& c)
-      : p_(p), cfg_(c), tela_(LarguraTela, AlturaTela), saida_(p), comparar_(c.comparar) {}
+      : p_(p), cfg_(c), tela_(LarguraTela, AlturaTela), saida_(p), comparar_(c.comparar) {
+    tela_.diario = p.diario();
+  }
 
   int rodar() {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
@@ -356,7 +305,9 @@ class App {
       teclas_.atualizar(teclas_agora_);
       cuidar_fundo();
       cuidar_clocks();
-      if (!nucleo_ && biblioteca_)
+      if (!nucleo_ && pausa_)
+        quadro_barra();
+      else if (!nucleo_ && biblioteca_)
         quadro_biblioteca();
       else if (!nucleo_)
         quadro_lista();
@@ -365,7 +316,7 @@ class App {
       else if (teste_fim_)
         quadro_teste_fim();
       else if (pausa_)
-        quadro_pausa();
+        quadro_barra();
       else
         quadro_jogo();
     }
@@ -418,9 +369,20 @@ class App {
   bool tela_suja_ = true;
   std::string texto_fps_;
 
-  // Pausa
+  // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
+  enum class Pagina { Principal, Medir };
   bool pausa_ = false;
-  int sel_pausa_ = 0;
+  Pagina pagina_ = Pagina::Principal;
+  Barra barra_l_;
+  int slot_ = 1;
+  int vale_ = 0;                 // os ajustes da barra valem para: 0 este jogo, 1 este console, 2 todos
+  Ajustes aj_;
+  // Velocidade (S7): o que a pessoa pediu e o que o aparelho está conseguindo.
+  ControleVelocidade vel_;
+  double conseguida_ = 1, custo_ms_ = 0;
+  // Voltar no tempo (S7)
+  VoltarNoTempo volta_;
+  int volta_sel_ = 1;            // índice em kVoltas
 
   // NES (S2): modo de comparação e o relatório da primeira diferença
   std::string sistema_;
@@ -480,6 +442,17 @@ class App {
   }
 
   // ------------------------------------------------------------------ lista de jogos
+  // Há um "onde parou" deste jogo? Pergunta ao cartão só quando a seleção muda.
+  bool tem_auto(const ItemJogo& j) {
+    if (j.caminho != auto_de_) {
+      auto_de_ = j.caminho;
+      auto_tem_ = existe(caminho_estado({cfg_.raiz, j.sistema, j.nome}, SlotAuto));
+    }
+    return auto_tem_;
+  }
+  std::string auto_de_;
+  bool auto_tem_ = false;
+
   void quadro_lista() {
     if (!lista_lida_) {
       jogos_ = listar_jogos(cfg_.raiz);
@@ -490,6 +463,10 @@ class App {
     int n = static_cast<int>(jogos_.size());
     if (teclas_.apertou(TMais)) sair_ = true;
     if (teclas_.apertou(TY)) lista_lida_ = false;
+    if (teclas_.apertou(TMenos)) {
+      abrir_barra();
+      return;
+    }
     if (teclas_.apertou(TX) && fundo_) {
       biblioteca_ = true;
       bib_lida_ = false;
@@ -501,11 +478,15 @@ class App {
       if (teclas_.repete(TCima)) sel_ = (sel_ + n - 1) % n;
       if (teclas_.repete(TDireita)) sel_ = std::min(n - 1, sel_ + 10);
       if (teclas_.repete(TEsquerda)) sel_ = std::max(0, sel_ - 10);
-      if (teclas_.apertou(TA)) {
+      const bool parou = tem_auto(jogos_[sel_]);
+      if (teclas_.apertou(TA) || (parou && teclas_.apertou(TR))) {
+        const bool continuar = !teclas_.apertou(TA);
         std::string erro;
         if (!abrir_jogo(jogos_[sel_].caminho, erro)) {
           status_ = "Não abriu: " + erro;
           RLOG("ERRO ao abrir %s: %s", jogos_[sel_].caminho.c_str(), erro.c_str());
+        } else if (continuar) {
+          carregar(SlotAuto);
         }
         return;
       }
@@ -556,8 +537,8 @@ class App {
                     st.pausa.empty() ? cor::Ok : cor::Aviso);
     }
     tela_.texto(24, AlturaTela - 22,
-                fundo_ ? "A: jogar   X: biblioteca (Pré-converter, Otimizar)   Y: ler a pasta de novo   +: sair"
-                       : "A: jogar   Y: ler a pasta de novo   +: sair",
+                std::string("A: jogar   ") + (n && tem_auto(jogos_[sel_]) ? "R: continuar de onde parei   " : "") +
+                    (fundo_ ? "X: biblioteca   " : "") + "-: ajustes   Y: reler   +: sair",
                 cor::Apagado);
     p_.apresentar(false, tela_, true);
   }
@@ -827,6 +808,13 @@ class App {
     if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
     InfoAV av = nucleo_->av();
     saida_.configurar(av.taxa_audio);
+    aj_ = Ajustes();
+    if (std::string e3; !aj_.carregar(cfg_.raiz, sistema, local_.jogo, e3)) RLOG("Aviso: ajustes não lidos: %s", e3.c_str());
+    vale_ = 0;
+    conseguida_ = 1, custo_ms_ = 0;
+    aplicar_ajustes();
+    volta_.abrir(sistema);
+    if (!volta_.motivo().empty()) RLOG("Voltar no tempo: %s", volta_.motivo().c_str());
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
          nucleo_->info().versao.c_str(), av.largura, av.altura, num(av.fps, 3).c_str(),
          static_cast<unsigned long>(nucleo_->memoria_save().size()));
@@ -850,7 +838,10 @@ class App {
     if (!nucleo_) return;
     if (teste_ativo_) RLOG("%s INTERROMPIDO aos %s s (o jogo foi fechado).", nome_teste(), num(teste_s_, 0).c_str());
     teste_ativo_ = teste_fim_ = false;
+    if (!pausa_) saida_.parar();
     gravar_save();
+    guardar_onde_parou();
+    volta_.fechar();
     fps_.resumo();
     if (std::string st = nucleo_->status(); !st.empty()) {
       while (!st.empty() && st.back() == '\n') st.pop_back();
@@ -860,6 +851,28 @@ class App {
     nucleo_.reset();
     if (fundo_) fundo_->pausar_para_jogo(false);
     pausa_ = false;
+    auto_de_.clear();
+  }
+
+  // "Continuar de onde parei": o estado do jogo ao fechar. Só depois de 10 s de jogo, para um jogo aberto por engano não
+  // apagar o lugar de antes.
+  void guardar_onde_parou() {
+    if (quadros_jogo_ < 600 || !parada_.empty() || !nucleo_->parada().empty()) return;
+    std::string erro;
+    if (salvar_estado(*nucleo_, local_, SlotAuto, erro)) RLOG("Onde parou: guardado.");
+    else RLOG("Onde parou: não guardado (%s).", erro.c_str());
+  }
+
+  void carregar(int slot) {
+    std::string erro;
+    const std::string nome = slot == SlotAuto ? "onde você parou" : "slot " + std::to_string(slot);
+    if (carregar_estado(*nucleo_, local_, slot, erro)) {
+      saida_.recomecar();
+      volta_.esquecer();
+      avisar("Carregado: " + nome);
+    } else {
+      avisar("Não carregou (" + nome + "): " + erro);
+    }
   }
 
   void avisar(const std::string& texto) {
@@ -872,10 +885,8 @@ class App {
   void quadro_jogo() {
     // − e + juntos abrem o menu de pausa.
     if (teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos))) {
-      pausa_ = true;
-      sel_pausa_ = 0;
-      tela_suja_ = true;
-      return;  // o menu aparece no próximo quadro (as mesmas teclas não o fecham)
+      abrir_barra();
+      return;  // a barra aparece no próximo quadro (as mesmas teclas não a fecham)
     }
     Entrada e;
     uint32_t t = teclas_agora_;
@@ -886,10 +897,23 @@ class App {
     e.jogador[0].botoes = teclas_para_botoes(t);
     p_.analogicos(e.jogador[0].analogico);
     nucleo_->definir_entrada(e);
+    // S7: acima de 1× o núcleo roda várias vezes por quadro da tela, só o que couber em 3/4 dele pelo custo dos últimos: a
+    // tela continua a 60 e o jogo não trava, mesmo quando o aparelho não alcança o pedido. O som segue o que foi alcançado.
+    const bool acelera = vel_.fator() != 1 && !teste_ativo_;
+    int n = acelera ? vel_.rodadas() : 1;
+    if (n > 1 && custo_ms_ > 0) n = std::clamp(static_cast<int>(QuadroMs * 0.75 / custo_ms_), 1, n);
     double t0 = agora_s();
-    nucleo_->rodar_quadro(saida_);
+    for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
+      saida_.pular_video = i + 1 < n;
+      nucleo_->rodar_quadro(saida_);
+      volta_.quadro(*nucleo_);
+      quadros_jogo_++;
+    }
     double nucleo_ms = (agora_s() - t0) * 1000.0;
-    quadros_jogo_++;
+    custo_ms_ = custo_ms_ > 0 ? std::max(nucleo_ms / n, custo_ms_ * 0.9 + nucleo_ms / n * 0.1) : nucleo_ms / n;
+    conseguida_ += (n - conseguida_) / 16;
+    saida_.velocidade(acelera ? conseguida_ : 1, acelera && !vel_.maximo() ? vel_.fator() : 1);
+    saida_.mudo(acelera && vel_.mudo());
     if (teste_ativo_) {
       // Só o tempo entre dois quadros de jogo seguidos (no máximo 0,1 s): o menu de pausa não conta.
       const double t = agora_s();
@@ -941,6 +965,7 @@ class App {
     std::string modo = p_.modo();
     if (fps_.quadro(nucleo_ms, modo)) {
       texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo;
+      if (acelera) texto_fps_ += " · " + nome_velocidade(vel_.fator()) + " (chegou a " + num(conseguida_, 1) + "×)";
       tela_suja_ = mostrar_fps_ || teste_ativo_;
       if (conta_segundos_ % 60 == 59) {
         std::string st = nucleo_->status();
@@ -968,6 +993,7 @@ class App {
   // O núcleo parou: grava no log.txt e em comparacao-<jogo>.txt, mostra o relatório e espera a pessoa.
   void registrar_parada(const std::string& r) {
     parada_ = r;
+    saida_.parar();
     const std::string arq = juntar(cfg_.raiz, "comparacao-" + local_.jogo + ".txt");
     std::string erro;
     std::string texto = "RH-Emu " + cfg_.versao + " — " + local_.jogo + ", quadro " + std::to_string(quadros_jogo_) +
@@ -994,6 +1020,7 @@ class App {
   }
 
   void quadro_parada() {
+    saida_.silencio();
     const int linhas = 24, n = static_cast<int>(linhas_parada_.size());
     if (teclas_.repete(TBaixo)) topo_parada_ = std::min(std::max(0, n - linhas), topo_parada_ + 1);
     if (teclas_.repete(TCima)) topo_parada_ = std::max(0, topo_parada_ - 1);
@@ -1045,6 +1072,7 @@ class App {
   void terminar_teste() {
     teste_ativo_ = false;
     teste_fim_ = true;
+    saida_.parar();
     if (medida_)
       RLOG("MEDIDA DE 3 MINUTOS TERMINOU: %s s de jogo; faltas de som: %u.", num(teste_s_, 0).c_str(), p_.faltas_audio() - faltas_antes_);
     else
@@ -1065,6 +1093,7 @@ class App {
   }
 
   void quadro_teste_fim() {
+    saida_.silencio();
     if (teclas_.apertou(TA)) {
       teste_fim_ = false;
       tela_suja_ = true;
@@ -1088,103 +1117,199 @@ class App {
     p_.apresentar(true, tela_, true);
   }
 
-  // ------------------------------------------------------------------ menu de pausa
-  void quadro_pausa() {
-    enum Acao { Continuar, Teste, Salvar, Carregar, Fps, Medir, Comparar, Reiniciar, Lista, Sair };
-    std::vector<Acao> acoes = {Continuar, Teste, Salvar, Carregar, Fps, Medir};
-    if (com_tradutor(sistema_)) acoes.push_back(Comparar);
-    acoes.insert(acoes.end(), {Reiniciar, Lista, Sair});
-    auto nome = [&](Acao a) -> std::string {
-      switch (a) {
-        case Continuar: return "Continuar";
-        case Teste: return teste_ativo_ && !medida_ ? "Teste de 10 minutos: rodando" : "Teste de 10 minutos";
-        case Salvar: return "Salvar estado (slot 1)";
-        case Carregar: return "Carregar estado (slot 1)";
-        case Fps: return std::string("Mostrar FPS") + (mostrar_fps_ ? ": sim" : ": não");
-        case Medir: return teste_ativo_ && medida_ ? "Medir 3 minutos: medindo" : "Medir 3 minutos (FPS e som)";
-        case Comparar: return std::string("Comparar tradutor e interpretador") + (comparar_ ? ": sim" : ": não");
-        case Reiniciar: return "Reiniciar o jogo";
-        case Lista: return "Voltar à lista de jogos";
-        default: return "Sair do RH-Emu";
-      }
+  // ------------------------------------------------------------------ ajustes da barra (S7)
+  static constexpr double kVelocidades[] = {1, 2, 3, 0};  // 0 = Máximo
+  static constexpr double kVoltas[] = {1, 5, 10, 30, 60};
+  static std::string nome_velocidade(double v) { return v == 0 ? "Máximo" : num(v, 0) + "×"; }
+
+  std::string ajuste(const char* chave, const char* padrao) const {
+    std::string v;
+    return aj_.obter(chave, v) ? v : padrao;
+  }
+  // Grava a chave na camada escolhida em "Vale para" e passa a valer na hora.
+  void ajustar(const char* chave, const std::string& valor) {
+    const Ajustes::Camada c = !nucleo_ || vale_ == 2 ? Ajustes::Geral : vale_ == 1 ? Ajustes::Sistema : Ajustes::Jogo;
+    std::string erro;
+    if (!aj_.gravar(c, cfg_.raiz, nucleo_ ? local_.sistema : "", nucleo_ ? local_.jogo : "", chave, valor, erro))
+      RLOG("ERRO ao gravar o ajuste %s: %s", chave, erro.c_str());
+    RLOG("Ajuste %s = %s (%s).", chave, valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
+    aplicar_ajustes();
+  }
+  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2"; }
+  std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
+
+  void aplicar_ajustes() {
+    const std::string v = ajuste("velocidade", "1");
+    const double f = v == "maximo" ? 0 : std::atof(v.c_str());
+    vel_.definir(v == "maximo" ? 0 : f >= 1 && f <= 8 ? f : 1);
+    mostrar_fps_ = ajuste("mostrar_fps", "1") != "0";
+    OpcoesVideo o;
+    const std::string x = filtro(), nit = ajuste("nitidez", "media");
+    o.filtro = x == "fsr" ? Filtro::Fsr : x == "suave" ? Filtro::Suave : Filtro::Nitido;
+    o.nitidez = nit == "suave" ? 0 : nit == "alta" ? 2 : 1;
+    if (nucleo_) {
+      const InfoAV av = nucleo_->av();
+      o.proporcao = av.proporcao > 0 ? av.proporcao : av.altura ? static_cast<float>(av.largura) / static_cast<float>(av.altura) : 4.0f / 3.0f;
+    }
+    if (ajuste("proporcao", "console") == "cheia") o.proporcao = 0;
+    p_.definir_video(o);
+    tela_suja_ = true;
+  }
+
+  // Um item que anda numa lista de (valor gravado, nome na tela).
+  ItemBarra escolha(const std::string& texto, const char* chave, const std::string& agora,
+                    std::vector<std::pair<std::string, std::string>> opcoes, const std::string& ajuda) {
+    size_t k = 0;
+    for (size_t i = 0; i < opcoes.size(); i++)
+      if (opcoes[i].first == agora) k = i;
+    ItemBarra it;
+    it.texto = texto;
+    it.valor = opcoes[k].second;
+    it.ajuda = ajuda;
+    it.mudar = [this, chave, k, opcoes](int d) {
+      ajustar(chave, opcoes[(k + opcoes.size() + static_cast<size_t>(d + static_cast<int>(opcoes.size()))) % opcoes.size()].first);
     };
-    const int n = static_cast<int>(acoes.size());
-    sel_pausa_ = std::min(sel_pausa_, n - 1);
-    bool fechar = teclas_.apertou(TB) ||
-                  (teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos)));
-    if (teclas_.repete(TBaixo)) sel_pausa_ = (sel_pausa_ + 1) % n;
-    if (teclas_.repete(TCima)) sel_pausa_ = (sel_pausa_ + n - 1) % n;
-    if (teclas_.apertou(TA)) {
-      std::string erro;
-      switch (acoes[sel_pausa_]) {
-        case Continuar: fechar = true; break;
-        case Teste:
-          if (!teste_ativo_) comecar_teste(false);
-          fechar = true;
-          break;
-        case Medir:
-          if (!teste_ativo_) comecar_teste(true);
-          fechar = true;
-          break;
-        case Salvar:
-          if (salvar_estado(*nucleo_, local_, SlotPausa, erro))
-            avisar("Estado salvo no slot 1");
-          else
-            avisar("Não salvou o estado: " + erro);
-          fechar = true;
-          break;
-        case Carregar:
-          if (carregar_estado(*nucleo_, local_, SlotPausa, erro))
-            avisar("Estado do slot 1 carregado");
-          else
-            avisar("Não carregou o estado: " + erro);
-          fechar = true;
-          break;
-        case Fps:
-          mostrar_fps_ = !mostrar_fps_;
-          break;
-        case Comparar:
-          comparar_ = !comparar_;
-          nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
-          if (teste_ativo_ && comparar_ == medida_) {
-            RLOG("%s INTERROMPIDO aos %s s (a comparação mudou).", nome_teste(), num(teste_s_, 0).c_str());
-            teste_ativo_ = false;
-          }
-          RLOG("Modo de comparação %s pelo menu de pausa.", comparar_ ? "LIGADO" : "desligado");
-          break;
-        case Reiniciar:
-          nucleo_->reiniciar();
-          avisar("Jogo reiniciado");
-          fechar = true;
-          break;
-        case Lista:
-          fechar_jogo();
-          lista_lida_ = false;
-          return;
-        case Sair:
-          sair_ = true;
-          return;
+    return it;
+  }
+
+  // ------------------------------------------------------------------ barra lateral por cima do jogo (S7)
+  void abrir_barra() {
+    if (nucleo_) {
+      saida_.parar();  // o som desce até zero em 10 ms: sem estalo
+      gravar_save();
+    } else {
+      aj_ = Ajustes();
+      std::string e;
+      if (!aj_.carregar(cfg_.raiz, "", "", e)) RLOG("Aviso: ajustes não lidos: %s", e.c_str());
+      aplicar_ajustes();
+    }
+    pausa_ = true;
+    pagina_ = Pagina::Principal;
+    barra_l_.ao_topo("RH-Emu");
+    barra_l_.ao_topo("Ajustes");
+    tela_suja_ = true;
+  }
+  void fechar_barra() {
+    pausa_ = false;
+    tela_suja_ = true;
+    fps_.comecar(p_.modo());  // o tempo parado na barra não conta no FPS
+    t_ultimo_quadro_ = 0;     // nem no teste de 10 minutos
+    custo_ms_ = 0;
+  }
+
+  void itens_de_ajuste(std::vector<ItemBarra>& v) {
+    v.push_back(escolha("Velocidade", "velocidade", vel_.maximo() ? "maximo" : num(vel_.fator(), 0),
+                        {{"1", "1×"}, {"2", "2×"}, {"3", "3×"}, {"maximo", "Máximo"}},
+                        "O som acompanha a velocidade; no Máximo ele fica mudo."));
+    v.push_back(escolha("Filtro da tela", "filtro", filtro(), {{"nitido", "Nítido"}, {"suave", "Suave"}, {"fsr", "FSR 1"}},
+                        "Nítido: pixels inteiros. Suave: borrado leve. FSR 1: amplia com nitidez, bom nos jogos 3D."));
+    ItemBarra nit = escolha("Nitidez do FSR", "nitidez", ajuste("nitidez", "media"), {{"suave", "Suave"}, {"media", "Média"}, {"alta", "Alta"}}, "");
+    if (filtro() != "fsr") nit.desligado = "Só vale com o filtro FSR 1.";
+    v.push_back(nit);
+    v.push_back(escolha("Proporção", "proporcao", ajuste("proporcao", "console"), {{"console", "Do console"}, {"cheia", "Tela cheia"}}, ""));
+    v.push_back(escolha("Mostrar FPS", "mostrar_fps", mostrar_fps_ ? "1" : "0", {{"0", "Não"}, {"1", "Sim"}}, ""));
+  }
+
+  std::vector<ItemBarra> itens_principal() {
+    std::vector<ItemBarra> v;
+    if (!nucleo_) {
+      itens_de_ajuste(v);
+      for (auto& i : v)
+        if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
+      return v;
+    }
+    const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
+    const std::string slot = "slot " + std::to_string(slot_), sem_estado = sistema_ == "ps2" ? "O PS2 ainda não tem estado salvo: use o save do próprio jogo." : "";
+    v.push_back({"Continuar", "", [this] { fechar_barra(); }, {}, "", ""});
+    v.push_back({"Salvar estado", slot, [this] {
+                   std::string erro;
+                   if (salvar_estado(*nucleo_, local_, slot_, erro)) avisar("Estado salvo no slot " + std::to_string(slot_));
+                   else avisar("Não salvou o estado: " + erro);
+                   fechar_barra();
+                 }, mudar_slot, sem_estado, "Esquerda e direita escolhem o slot."});
+    std::string vazio = sem_estado;
+    if (vazio.empty() && !existe(caminho_estado(local_, slot_))) vazio = "O slot " + std::to_string(slot_) + " está vazio.";
+    ItemBarra car{"Carregar estado", slot, [this] { carregar(slot_); fechar_barra(); }, mudar_slot, "", "Esquerda e direita escolhem o slot."};
+    if (!vazio.empty()) {
+      // Vazio, ainda dá para trocar de slot: só o A fica sem efeito.
+      if (sem_estado.empty()) car.acao = [this, vazio] { avisar(vazio); }, car.ajuda = vazio;
+      else car.desligado = vazio;
+    }
+    v.push_back(car);
+    if (existe(caminho_estado(local_, SlotAuto)))
+      v.push_back({"Continuar de onde parei", "", [this] { carregar(SlotAuto); fechar_barra(); }, {}, "", "Volta para onde o jogo estava quando você o fechou da última vez."});
+    const double pode = volta_.segundos();
+    ItemBarra tempo{"Voltar no tempo", num(kVoltas[volta_sel_], 0) + " s", [this] {
+                      double s = 0;
+                      if (volta_.voltar(*nucleo_, kVoltas[volta_sel_], s)) {
+                        saida_.recomecar();
+                        avisar("Voltou " + num(s, 1) + " s");
+                      } else {
+                        avisar("Não deu para voltar no tempo");
+                      }
+                      fechar_barra();
+                    }, [this](int d) { volta_sel_ = (volta_sel_ + d + 5) % 5; }, "", "Dá para voltar até " + num(pode, 0) + " s agora (no máximo 60)."};
+    if (!volta_.motivo().empty()) tempo.desligado = volta_.motivo() + ".";
+    else if (pode < 1) tempo.desligado = "Ainda não há o que voltar: jogue alguns segundos.";
+    v.push_back(tempo);
+    itens_de_ajuste(v);
+    static const char* const nomes[] = {"Este jogo", "Este console", "Todos"};
+    v.push_back({"Os ajustes valem para", nomes[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
+                 "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
+    v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
+    v.push_back({"Reiniciar o jogo", "", [this] {
+                   nucleo_->reiniciar();
+                   volta_.esquecer();
+                   avisar("Jogo reiniciado");
+                   fechar_barra();
+                 }, {}, "", ""});
+    v.push_back({"Voltar à biblioteca", "", [this] { fechar_jogo(); lista_lida_ = false; }, {}, "", "Guarda onde você parou e fecha o jogo."});
+    v.push_back({"Sair do RH-Emu", "", [this] { sair_ = true; }, {}, "", ""});
+    return v;
+  }
+
+  std::vector<ItemBarra> itens_medir() {
+    std::vector<ItemBarra> v;
+    const std::string rodando = teste_ativo_ ? std::string(nome_teste()) + " já está rodando." : "";
+    v.push_back({"Medir 3 minutos", "", [this] { comecar_teste(true); fechar_barra(); }, {}, rodando,
+                 "Só FPS e som, a 1×. O resultado vai para o log.txt."});
+    v.push_back({"Teste de 10 minutos", "", [this] { comecar_teste(false); fechar_barra(); }, {}, rodando,
+                 "FPS, som e a comparação do tradutor com o interpretador."});
+    if (com_tradutor(sistema_))
+      v.push_back({"Comparar o tradutor", comparar_ ? "Sim" : "Não", {}, [this](int) {
+                     comparar_ = !comparar_;
+                     nucleo_->definir_opcao("comparar", comparar_ ? "1" : "0");
+                     if (teste_ativo_ && comparar_ == medida_) {
+                       RLOG("%s INTERROMPIDO aos %s s (a comparação mudou).", nome_teste(), num(teste_s_, 0).c_str());
+                       teste_ativo_ = false;
+                     }
+                     RLOG("Modo de comparação %s pela barra.", comparar_ ? "LIGADO" : "desligado");
+                   }, "", "Roda tudo duas vezes e para na primeira diferença. Deixa o jogo mais lento."});
+    return v;
+  }
+
+  void quadro_barra() {
+    if (nucleo_) saida_.silencio();
+    const bool as_duas = teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos));
+    if (as_duas || teclas_.apertou(TB) || (!nucleo_ && teclas_.apertou(TMenos))) {
+      if (pagina_ == Pagina::Principal || as_duas) {
+        fechar_barra();
+        return;
       }
+      pagina_ = Pagina::Principal;
     }
-    if (fechar) {
-      pausa_ = false;
-      tela_suja_ = true;
-      fps_.comecar(p_.modo());  // o tempo parado no menu não conta no FPS
-      t_ultimo_quadro_ = 0;     // nem no teste de 10 minutos
-      return;
+    montar_pagina();
+    barra_l_.usar(teclas_);
+    if (!pausa_ || sair_) return;  // a ação fechou a barra
+    montar_pagina();               // com o que a ação mudou
+    barra_l_.desenhar(tela_, nucleo_ ? 0x70000000 : cor::Fundo);
+    p_.apresentar(nucleo_ != nullptr, tela_, true);
+  }
+  void montar_pagina() {
+    switch (pagina_) {
+      case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
+      default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
-    tela_.limpar(0x80000000);
-    const int l = 360, a = 30 + n * 16 + 20;
-    int x = (LarguraTela - l) / 2, y = (AlturaTela - a) / 2;
-    tela_.retangulo(x, y, l, a, 0xF020252D);
-    tela_.texto(x + 16, y + 12, "Pausa", cor::Texto, 2);
-    for (int i = 0; i < n; i++) {
-      int yy = y + 36 + i * 16;
-      if (i == sel_pausa_) tela_.retangulo(x + 8, yy - 4, l - 16, 15, cor::Destaque);
-      tela_.texto(x + 16, yy, nome(acoes[i]), cor::Texto);
-    }
-    tela_.texto(x + 16, y + a - 14, "A: escolher   B: voltar ao jogo", cor::Apagado);
-    p_.apresentar(true, tela_, true);
   }
 };
 

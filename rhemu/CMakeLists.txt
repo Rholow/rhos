@@ -264,8 +264,10 @@ endif()
 # Lista de jogos, jogo, pausa, FPS, saves; cada plataforma só implementa rhemu::app::Plataforma.
 add_library(rhemu-app STATIC
   src/app/app.cpp
+  src/app/barra.cpp
   src/app/fundo.cpp
   src/app/registro.cpp
+  src/app/voltar.cpp
 )
 target_link_libraries(rhemu-app PUBLIC rhemu-core)
 

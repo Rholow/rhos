@@ -1,5 +1,5 @@
 // RH-Emu — ajustes em camadas, chave por chave (recursos.md #30 e #33):
-//   fábrica (código) -> sistema (config/<sis>/.sistema.conf) -> jogo (config/<sis>/<jogo>.conf)
+//   fábrica (código) -> geral (config/geral.conf) -> sistema (config/<sis>/.sistema.conf) -> jogo (config/<sis>/<jogo>.conf)
 //   -> linha de comando.
 // Cada arquivo tem linhas "chave = valor" ('#' comenta; aspas em volta do valor são tiradas).
 // As opções dos núcleos libretro (ex.: pcsx2_renderer) são ajustes como os outros.
@@ -18,16 +18,23 @@ using MapaAjustes = std::map<std::string, std::string>;
 bool ler_ajustes_texto(const std::string& texto, MapaAjustes& saida, std::string& erro);
 bool ler_ajustes_arquivo(const std::string& caminho, MapaAjustes& saida, std::string& erro);
 std::string escrever_ajustes(const MapaAjustes& m);
+// O texto com "chave = valor" trocada ou acrescentada no fim; valor vazio tira a linha. O resto não muda.
+std::string trocar_ajuste(const std::string& texto, const std::string& chave, const std::string& valor);
 
 class Ajustes {
  public:
-  enum Camada { Fabrica = 0, Sistema, Jogo, Linha, TotalCamadas };
+  enum Camada { Fabrica = 0, Geral, Sistema, Jogo, Linha, TotalCamadas };
 
   void definir(Camada c, const std::string& chave, const std::string& valor);
   void mesclar(Camada c, const MapaAjustes& m);
   // Lê as camadas de sistema e de jogo das pastas do RH-Emu (arquivo que não existe = camada vazia).
   bool carregar(const std::string& raiz, const std::string& sistema, const std::string& jogo,
                 std::string& erro);
+
+  // Muda uma chave na camada (Geral, Sistema ou Jogo) e no arquivo dela, sem mexer nas outras linhas (comentários do dono
+  // ficam). As camadas acima perdem a chave, senão a escolha nova não valeria neste jogo.
+  bool gravar(Camada c, const std::string& raiz, const std::string& sistema, const std::string& jogo, const std::string& chave,
+              const std::string& valor, std::string& erro);
 
   // Valor final de uma chave (a camada mais alta vence).
   bool obter(const std::string& chave, std::string& valor) const;

@@ -1,0 +1,149 @@
+// RH-Emu — a plataforma falsa dos testes do app, com um robô que usa os menus lendo a tela, como uma pessoa faria.
+#pragma once
+#include <chrono>
+#include <cstdio>
+#include <deque>
+#include <functional>
+#include <map>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "../src/app/app.hpp"
+
+namespace falsa {
+using namespace rhemu;
+using namespace rhemu::app;
+
+class Falsa;
+
+// Passos na ordem: esperar quadros, apertar teclas, andar na barra até um item, rodar uma conferência. Cada aperto dura um
+// quadro e é seguido de um quadro solto.
+class Robo {
+ public:
+  Robo& esperar(int n) { return por({[n](Falsa&, int k) { return k < n ? kEspera : kFim; }, "esperar"}); }
+  Robo& apertar(uint32_t t) { return por({[t](Falsa&, int k) { return k == 0 ? t : k == 1 ? kEspera : kFim; }, "apertar"}); }
+  Robo& segurar(uint32_t t, int n) { return por({[t, n](Falsa&, int k) { return k < n ? t : kFim; }, "segurar"}); }
+  Robo& ir(const std::string& item);              // cima e baixo até o item ficar selecionado
+  Robo& escolher(const std::string& item) { return ir(item).apertar(TA); }
+  Robo& ate(std::function<bool(Falsa&)> f, const std::string& o_que, int max = 6000);
+  Robo& ver(std::function<void(Falsa&)> f) {
+    return por({[f](Falsa& p, int) { f(p); return kFim; }, "ver"});
+  }
+  uint32_t teclas(Falsa& f);
+  bool acabou() const { return passos_.size() <= 1; }  // o último aperto pode ter fechado o app
+  std::string falha;                              // onde ele se perdeu ("" = tudo certo)
+
+ private:
+  static constexpr uint32_t kEspera = 0, kFim = 1u << 31, kErro = 1u << 30;
+  struct Passo { std::function<uint32_t(Falsa&, int)> f; std::string nome; };
+  Robo& por(Passo p) { passos_.push_back(std::move(p)); return *this; }
+  std::deque<Passo> passos_;
+  int k_ = 0;
+};
+
+// Plataforma falsa: um roteiro de teclas por quadro apresentado.
+class Falsa final : public Plataforma {
+ public:
+  std::function<uint32_t(long)> roteiro;  // quadro -> teclas
+  long quadros = 0, quadros_jogo = 0, limite = 100000;
+  bool applet = false;
+  size_t amostras = 0;
+  unsigned ultimo_jogo_l = 0, ultimo_jogo_a = 0;
+  std::vector<std::string> telas;  // um texto curto por tela vista (para conferir)
+  bool viu_pausa = false, viu_lista = false, viu_aviso = false;
+  int dorme_ms = 0;                         // tempo de relógio por quadro (a thread de fundo trabalha)
+  std::function<Energia(long)> energia_fn;  // quadro -> energia (nulo = PC)
+  Energia energia() override {
+    if (energia_fn) return energia_fn(quadros);
+    Energia e;
+    e.pc = true;
+    return e;
+  }
+
+  bool continuar() override { return quadros < limite; }
+  uint32_t teclas() override { return roteiro ? roteiro(quadros) : robo ? robo->teclas(*this) : 0; }
+  Robo* robo = nullptr;
+  void video_jogo(const Quadro& q) override {
+    ultimo_jogo_l = q.largura;
+    ultimo_jogo_a = q.altura;
+  }
+  void apresentar(bool com_jogo, const Tela& t, bool) override {
+    quadros++;
+    if (dorme_ms) std::this_thread::sleep_for(std::chrono::milliseconds(dorme_ms));
+    if (com_jogo) quadros_jogo++;
+    // A barra lateral: a coluna da esquerda opaca com o jogo atrás.
+    if (com_jogo && (t.pixels()[(t.altura() - 2) * t.largura() + 3] >> 24) == 0xF0) viu_pausa = true;
+    if (!com_jogo && t.pixels()[0] == cor::Fundo) {
+      // A lista tem a linha separadora em y = 42; o aviso do applet não tem.
+      if (t.pixels()[42 * t.largura() + 100] == cor::Painel)
+        viu_lista = true;
+      else
+        viu_aviso = true;
+    }
+  }
+  void audio(const int16_t* a, size_t n) override {
+    amostras += n;
+    if (guardar_som) som.insert(som.end(), a, a + 2 * n);
+  }
+  bool guardar_som = false;
+  std::vector<int16_t> som;
+  OpcoesVideo video;
+  void definir_video(const OpcoesVideo& o) override { video = o; }
+  std::vector<Tela::Escrito> escritos;
+  std::vector<Tela::Escrito>* diario() override { return &escritos; }
+  // O item selecionado da barra (o único texto branco na coluna dela) e se um texto está na tela.
+  std::string selecionado() const {
+    for (const auto& e : escritos)
+      if (e.x == 12 && e.argb == 0xFFFFFFFF) return e.texto;
+    return "";
+  }
+  bool na_tela(const std::string& t) const {
+    for (const auto& e : escritos)
+      if (e.texto.find(t) != std::string::npos) return true;
+    return false;
+  }
+  double ocupacao_audio() override { return 0.5; }
+  unsigned faltas_audio() override { return 0; }
+  std::vector<std::map<std::string, uint32_t>> pedidos;  // S6: o que o app pediu de clocks
+  std::string clocks(const std::map<std::string, uint32_t>& m) override {
+    pedidos.push_back(m);
+    return m.empty() ? "clocks devolvidos" : "clocks pedidos";
+  }
+  std::string modo() override { return "PC"; }
+  bool modo_applet() override { return applet; }
+  std::string memoria() override { return "teste"; }
+};
+
+inline Robo& Robo::ir(const std::string& item) {
+  return por({[item](Falsa& f, int k) {
+                if (k % 2 == 0) return kEspera;  // solta entre dois apertos
+                if (f.selecionado().rfind(item, 0) == 0) return kFim;
+                return k > 120 ? kErro : static_cast<uint32_t>(TBaixo);
+              }, "ir até \"" + item + "\""});
+}
+inline Robo& Robo::ate(std::function<bool(Falsa&)> t, const std::string& o_que, int max) {
+  return por({[t, max](Falsa& f, int k) { return t(f) ? kFim : k > max ? kErro : kEspera; }, o_que});
+}
+inline uint32_t Robo::teclas(Falsa& f) {
+  while (!passos_.empty()) {
+    const uint32_t t = passos_.front().f(f, k_);
+    if (t == kErro) {
+      falha = passos_.front().nome + " (selecionado: \"" + f.selecionado() + "\")";
+      std::fprintf(stderr, "robô perdido em: %s\n", falha.c_str());
+      for (const auto& e : f.escritos) std::fprintf(stderr, "  | %s\n", e.texto.c_str());
+      passos_.clear();
+      f.limite = 0;
+      return 0;
+    }
+    if (t != kFim) {
+      k_++;
+      return t;
+    }
+    passos_.pop_front();
+    k_ = 0;
+  }
+  return 0;
+}
+
+}  // namespace falsa

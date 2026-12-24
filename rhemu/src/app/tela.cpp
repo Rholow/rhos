@@ -67,7 +67,10 @@ static const char* glifo(char32_t cp) {
 
 Tela::Tela(unsigned l, unsigned a) : largura_(l), altura_(a), px_(static_cast<size_t>(l) * a, 0) {}
 
-void Tela::limpar(uint32_t argb) { std::fill(px_.begin(), px_.end(), argb); }
+void Tela::limpar(uint32_t argb) {
+  std::fill(px_.begin(), px_.end(), argb);
+  if (diario) diario->clear();
+}
 
 void Tela::ponto(int x, int y, uint32_t argb) {
   if (x < 0 || y < 0 || x >= static_cast<int>(largura_) || y >= static_cast<int>(altura_)) return;
@@ -84,6 +87,7 @@ void Tela::retangulo(int x, int y, int l, int a, uint32_t argb) {
 
 int Tela::texto(int x, int y, const std::string& utf8, uint32_t argb, int escala) {
   int cx = x, cy = y, maior = 0;
+  if (diario) diario->push_back({x, y, argb, utf8});
   for (char32_t cp : utf8_para_u32(utf8)) {
     if (cp == U'\n') {
       maior = std::max(maior, cx - x);

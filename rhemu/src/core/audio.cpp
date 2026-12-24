@@ -53,6 +53,13 @@ void Reamostrador::configurar(double taxa_entrada, double taxa_saida) {
   limpar();
 }
 
+void Reamostrador::velocidade(double nominal) {
+  const double c = 0.5 * std::min(1.0, 1.0 / (passo_base_ * std::clamp(nominal, 1.0, 8.0))) * 0.95;
+  if (c == corte_) return;
+  corte_ = c;
+  montar_tabela();
+}
+
 void Reamostrador::ajustar(double fator_velocidade, double ajuste_fino) {
   ajuste_fino = std::clamp(ajuste_fino, 0.995, 1.005);
   passo_ = passo_base_ * fator_velocidade * ajuste_fino;

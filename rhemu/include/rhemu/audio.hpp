@@ -25,6 +25,9 @@ class Reamostrador {
   // Fator extra da taxa de entrada: 1.0 normal; 1.003 consome 0,3% mais rápido (buffer cheio);
   // 2.0 = som em velocidade 2×. O ajuste fino é limitado a ±0,5% em volta do fator de velocidade.
   void ajustar(double fator_velocidade, double ajuste_fino);
+  // Velocidade escolhida (2 = 2×): refaz o filtro para o som mais agudo não dobrar (aliasing). Leva alguns milissegundos:
+  // só na troca, com o menu aberto.
+  void velocidade(double nominal);
   // Acrescenta "quadros" pares estéreo de entrada e escreve a saída no fim de "saida".
   void processar(const int16_t* entrada, size_t quadros, std::vector<int16_t>& saida);
   void limpar();

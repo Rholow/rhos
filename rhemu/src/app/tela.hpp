@@ -27,6 +27,10 @@ class Tela {
   int texto_sombra(int x, int y, const std::string& utf8, uint32_t argb, int escala = 1);
   static int largura_texto(const std::string& utf8, int escala = 1);
 
+  // Testes: cada texto escrito desde o último limpar(), com a cor (nulo = não anota, o normal).
+  struct Escrito { int x, y; uint32_t argb; std::string texto; };
+  std::vector<Escrito>* diario = nullptr;
+
   // Quebra o texto em linhas de no máximo "colunas" caracteres (por palavra).
   static std::vector<std::string> quebrar(const std::string& utf8, size_t colunas);
 

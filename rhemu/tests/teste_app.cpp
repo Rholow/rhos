@@ -16,7 +16,9 @@
 //      sozinho, grava "TESTE DE 10 MINUTOS TERMINOU", RESUMO e Status final no log e mostra a tela do fim.
 #include <cstdio>
 #include <filesystem>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <thread>
 #include <map>
@@ -27,12 +29,17 @@
 #include "../src/app/app.hpp"
 #include "../src/core/sistemas.hpp"
 #include "../src/app/registro.hpp"
+#include "../src/app/som.hpp"
+#include "../src/app/voltar.hpp"
 #include "dados/ps1-disco.hpp"
+#include "plataforma_falsa.hpp"
 #include "ps1_disco.hpp"
 #include "rhemu/util.hpp"
 
 using namespace rhemu;
 using namespace rhemu::app;
+using falsa::Falsa;
+using falsa::Robo;
 namespace fs = std::filesystem;
 
 static fs::path u8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
@@ -45,69 +52,6 @@ static int falhas = 0;
       falhas++;                                                           \
     }                                                                     \
   } while (0)
-
-// Plataforma falsa: um roteiro de teclas por quadro apresentado.
-class Falsa final : public Plataforma {
- public:
-  std::function<uint32_t(long)> roteiro;  // quadro -> teclas
-  long quadros = 0, quadros_jogo = 0, limite = 100000;
-  bool applet = false;
-  size_t amostras = 0;
-  unsigned ultimo_jogo_l = 0, ultimo_jogo_a = 0;
-  std::vector<std::string> telas;  // um texto curto por tela vista (para conferir)
-  bool viu_pausa = false, viu_lista = false, viu_aviso = false;
-  int dorme_ms = 0;                         // tempo de relógio por quadro (a thread de fundo trabalha)
-  std::function<Energia(long)> energia_fn;  // quadro -> energia (nulo = PC)
-  Energia energia() override {
-    if (energia_fn) return energia_fn(quadros);
-    Energia e;
-    e.pc = true;
-    return e;
-  }
-
-  bool continuar() override { return quadros < limite; }
-  uint32_t teclas() override { return roteiro ? roteiro(quadros) : 0; }
-  void video_jogo(const Quadro& q) override {
-    ultimo_jogo_l = q.largura;
-    ultimo_jogo_a = q.altura;
-  }
-  void apresentar(bool com_jogo, const Tela& t, bool) override {
-    quadros++;
-    if (dorme_ms) std::this_thread::sleep_for(std::chrono::milliseconds(dorme_ms));
-    if (com_jogo) quadros_jogo++;
-    // Reconhece as telas pela cor de alguns pixels: o painel da pausa é opaco no meio da tela.
-    uint32_t meio = t.pixels()[(t.altura() / 2) * t.largura() + t.largura() / 2];
-    if (com_jogo && (meio >> 24) == 0xF0) viu_pausa = true;
-    if (!com_jogo && t.pixels()[0] == cor::Fundo) {
-      // A lista tem a linha separadora em y = 42; o aviso do applet não tem.
-      if (t.pixels()[42 * t.largura() + 100] == cor::Painel)
-        viu_lista = true;
-      else
-        viu_aviso = true;
-    }
-  }
-  void audio(const int16_t*, size_t n) override { amostras += n; }
-  double ocupacao_audio() override { return 0.5; }
-  unsigned faltas_audio() override { return 0; }
-  std::vector<std::map<std::string, uint32_t>> pedidos;  // S6: o que o app pediu de clocks
-  std::string clocks(const std::map<std::string, uint32_t>& m) override {
-    pedidos.push_back(m);
-    return m.empty() ? "clocks devolvidos" : "clocks pedidos";
-  }
-  std::string modo() override { return "PC"; }
-  bool modo_applet() override { return applet; }
-  std::string memoria() override { return "teste"; }
-};
-
-// Teclas do menu no teste 4: 60: − e + (pausa); 62 e 64: baixo (Salvar estado, o terceiro item); 66: A; 70: − e + (pausa);
-// 73: cima (vai para "Sair do RH-Emu", o último); 76: A.
-static uint32_t roteiro_menu(long q) {
-  if (q == 60 || q == 70) return TMais | TMenos;
-  if (q == 62 || q == 64) return TBaixo;
-  if (q == 73) return TCima;
-  if (q == 66 || q == 76) return TA;
-  return 0;
-}
 
 int main(int argc, char** argv) {
   if (argc < 3) {
@@ -157,19 +101,19 @@ int main(int argc, char** argv) {
   CONFERE(!ec);
   {
     Falsa f;
-    // quadro 2: A (abre o único jogo); de 10 em diante: ESQUERDA segurada (o cartucho grava o byte alto
-    // do controle, 0x02, na SRAM; no menu ela não faz nada);
-    f.roteiro = [](long q) -> uint32_t {
-      uint32_t t = q >= 10 ? TEsquerda : 0u;
-      if (q == 2) return TA;
-      return t | roteiro_menu(q);
-    };
+    // A abre o único jogo; ESQUERDA segurada durante o jogo (o cartucho grava o byte alto do controle, 0x02, na SRAM).
+    Robo r;
+    f.robo = &r;
+    r.esperar(2).apertar(TA);
+    r.segurar(TEsquerda, 80);
+    r.apertar(TMais | TMenos).escolher("Salvar estado").segurar(TEsquerda, 6).apertar(TMais | TMenos).escolher("Sair do RH-Emu");
     ConfigApp c;
     c.raiz = raiz;
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(f.viu_lista);
     CONFERE(f.viu_pausa);
-    CONFERE(f.quadros < 100);  // saiu pelo menu, não pelo limite
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(f.quadros < 250);  // saiu pelo menu, não pelo limite
     CONFERE(f.ultimo_jogo_l == 512 && f.ultimo_jogo_a == 480);
     CONFERE(f.amostras > 40000);  // ~60 quadros de jogo a 48 kHz
     CONFERE(fs::exists(u8(raiz + "/estados/snes/Teste Ação.state")));  // slot 1 = sem número
@@ -278,14 +222,10 @@ int main(int argc, char** argv) {
   {
     Falsa f;
     f.limite = 200000;
-    // 10: − e + (pausa); 13: baixo ("Teste de 10 minutos", o segundo item); 15: A. Depois, + a cada 50 quadros:
-    // no jogo é START; na tela do fim do teste, + sai do RH-Emu.
-    f.roteiro = [](long q) -> uint32_t {
-      if (q == 10) return TMais | TMenos;
-      if (q == 13) return TBaixo;
-      if (q == 15) return TA;
-      return q > 30 && q % 50 == 0 ? TMais : 0u;
-    };
+    Robo r;
+    f.robo = &r;
+    r.esperar(10).apertar(TMais | TMenos).escolher("Medir").escolher("Teste de 10 minutos");
+    r.ate([](Falsa& p) { return p.na_tela("Teste de 10 minutos terminou"); }, "fim do teste", 150000).apertar(TMais);
     ConfigApp c;
     c.raiz = raiz;
     c.jogo_inicial = testou_nes ? raiz + "/jogos/nes/nestest.nes" : raiz + "/jogos/snes/Teste Ação.sfc";
@@ -356,17 +296,15 @@ int main(int argc, char** argv) {
     }
   }
 
-  // 11. "Medir 3 minutos" (S6): o sexto item da pausa; desliga a comparação e grava o ritmo no RESUMO.
+  // 11. "Medir 3 minutos" (S6): na página Medir da barra; desliga a comparação e grava o ritmo no RESUMO.
   {
     Falsa f;
     f.limite = 200000;
     f.dorme_ms = 1;
-    f.roteiro = [](long q) -> uint32_t {
-      if (q == 10) return TMais | TMenos;
-      if (q >= 13 && q < 23) return q % 2 ? TBaixo : 0u;
-      if (q == 25) return TA;
-      return q > 40 && q % 50 == 0 ? TMais : 0u;
-    };
+    Robo r;
+    f.robo = &r;
+    r.esperar(10).apertar(TMais | TMenos).escolher("Medir").escolher("Medir 3 minutos");
+    r.ate([](Falsa& p) { return p.na_tela("Medida de 3 minutos terminada"); }, "fim da medida", 150000).apertar(TMais);
     ConfigApp c;
     c.raiz = raiz;
     c.comparar = true;
@@ -374,6 +312,152 @@ int main(int argc, char** argv) {
     c.segundos_medida = 2.5;
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(f.quadros < f.limite);
+  }
+
+
+  // 12. S7: som sem estalo. Uma senoide pela barra (parar, silêncio, voltar), pelo Máximo mudo e por um estado carregado: a
+  // onda nunca pula mais do que a própria senoide pularia de uma amostra para a outra.
+  {
+    Falsa f;
+    f.guardar_som = true;
+    SaidaApp s(f);
+    s.configurar(48000);
+    double fase = 0;
+    const double passo = 2 * 3.14159265358979 * 440 / 48000;
+    const auto toca = [&](int quadros) {
+      for (int q = 0; q < quadros; q++) {
+        std::vector<int16_t> a(1600);
+        for (int i = 0; i < 800; i++, fase += passo) a[2 * i] = a[2 * i + 1] = static_cast<int16_t>(20000 * std::sin(fase));
+        s.audio(a.data(), 800);
+      }
+    };
+    toca(20);
+    s.parar();
+    for (int i = 0; i < 5; i++) s.silencio();
+    toca(20);
+    s.mudo(true), toca(5);
+    const size_t calado = f.som.size();
+    toca(3);
+    CONFERE(std::all_of(f.som.begin() + static_cast<long>(calado), f.som.end(), [](int16_t v) { return v == 0; }));
+    s.mudo(false), toca(10);
+    s.parar(), fase = 1.5, toca(10);  // estado carregado
+    int maior = 0, pico = 0;
+    for (size_t i = 2; i < f.som.size(); i++) maior = std::max(maior, std::abs(f.som[i] - f.som[i - 2])), pico = std::max<int>(pico, f.som[i]);
+    CONFERE(pico > 19000 && maior < 20000 * passo * 1.1 + 20000.0 / SaidaApp::kRampa + 2);
+    // A 2× e a 3×, o mesmo tempo de tela recebe o mesmo tanto de som (a fila nem esvazia nem enche).
+    for (const int v : {2, 3}) {
+      f.som.clear();
+      s.velocidade(v, v);
+      toca(60 * v);
+      CONFERE(std::abs(static_cast<double>(f.som.size()) / 2 - 48000) < 200);
+    }
+  }
+
+  // 13. S7: voltar no tempo com um console de conta (o núcleo de teste): volta para o quadro certo, a memória respeita o
+  // teto e a diferença entre fotos vai e volta igual.
+  {
+    std::vector<uint8_t> a(5000), b, d, e;
+    for (size_t i = 0; i < a.size(); i++) a[i] = static_cast<uint8_t>(i * 7);
+    for (const size_t n : {size_t(5000), size_t(4000), size_t(6001), size_t(0)}) {
+      b = a, b.resize(n, 9);
+      for (size_t i = 0; i < n; i += 97) b[i] ^= 0x55;
+      for (const auto& [velho, novo] : {std::pair{a, b}, std::pair{b, a}}) {
+        VoltarNoTempo::diferenca(velho, novo, d);
+        e = novo;
+        CONFERE(VoltarNoTempo::aplicar(d, e) && e == velho);
+      }
+    }
+    CONFERE(!VoltarNoTempo::aplicar({0x05, 0x01, 0x7F, 0x00}, e));  // foto estragada não escreve fora
+    for (const char* s : {"ps2", "psp"}) CONFERE(limite_voltar(s).bytes == 0 && !limite_voltar(s).motivo.empty());
+
+    std::string erro;
+    Pastas p;
+    auto n = abrir_nucleo("snes", p, erro);
+    CONFERE(n && n->carregar_jogo(cartucho, erro));
+    struct Nada : Saida {
+      void video(const Quadro& q) override { h = xxh3(q.pixels, q.passo * q.altura); }
+      void audio(const int16_t*, size_t) override {}
+      uint64_t h = 0;
+    } nada;
+    VoltarNoTempo v;
+    v.abrir("snes");
+    std::map<int, std::vector<uint8_t>> certo;
+    int q = 0;
+    const auto roda = [&](int ate) {
+      while (q < ate) {
+        n->rodar_quadro(nada);
+        v.quadro(*n);
+        if (++q % 30 == 0) {
+          n->salvar_estado(certo[q]);
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));  // a thread das fotos acompanha
+        }
+      }
+    };
+    roda(4000);
+    double voltou = 0;
+    CONFERE(v.motivo().empty());
+    CONFERE(v.segundos() > 55 && v.segundos() < 62 && v.bytes() < limite_voltar("snes").bytes);
+    for (const double s : {5.0, 1.0, 30.0}) {
+      CONFERE(v.voltar(*n, s, voltou));
+      CONFERE(voltou >= s - 0.01 && voltou < s + 1.01);
+      const int alvo = q - static_cast<int>(voltou * 60 + 0.5);
+      std::vector<uint8_t> agora;
+      n->salvar_estado(agora);
+      CONFERE(certo.count(alvo) && agora == certo[alvo]);
+      q = alvo;
+      roda(q + 45);
+    }
+    CONFERE(v.voltar(*n, 600, voltou) && voltou < 61);
+    v.esquecer();
+    CONFERE(!v.voltar(*n, 1, voltou));
+  }
+
+  // 14. S7: a barra inteira num jogo: velocidade só deste jogo, filtro para todos, slot 3, voltar no tempo, onde parou.
+  {
+    const std::string jogo = raiz + "/jogos/snes/Teste Ação.sfc", conf = raiz + "/config/snes/Teste Ação.conf", geral = raiz + "/config/geral.conf";
+    const auto ler = [](const std::string& a) {
+      std::vector<uint8_t> d;
+      std::string e;
+      return ler_arquivo(a, d, e) ? std::string(d.begin(), d.end()) : std::string();
+    };
+    std::string e2;
+    const std::string meu = "# meu comentário\nmostrar_fps = 0\n";
+    CONFERE(gravar_atomico(conf, std::vector<uint8_t>(meu.begin(), meu.end()), e2));
+    Falsa f;
+    Robo r;
+    f.robo = &r;
+    f.guardar_som = true;
+    long antes = 0;
+    r.esperar(130).apertar(TMais | TMenos).ir("Carregar estado").apertar(TDireita).apertar(TDireita);
+    r.ver([](Falsa& p) { CONFERE(p.na_tela("O slot 3 está vazio")); });
+    r.ir("Salvar estado").apertar(TA).esperar(130).apertar(TMais | TMenos).escolher("Voltar no tempo").esperar(3);
+    r.ver([](Falsa& p) { CONFERE(p.na_tela("Voltou ")); });
+    r.apertar(TMais | TMenos).ir("Velocidade").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< 2× >")); });
+    r.ir("Mostrar FPS").apertar(TA).ir("Os ajustes valem").apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Todos >")); });
+    r.ir("Filtro da tela").apertar(TDireita).apertar(TDireita).ver([](Falsa& p) {
+      CONFERE(p.na_tela("< FSR 1 >") && p.video.filtro == Filtro::Fsr && p.video.nitidez == 1);
+    });
+    r.ir("Proporção").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.video.proporcao == 0); });
+    r.apertar(TB).ver([&antes](Falsa& p) { antes = static_cast<long>(p.amostras); });
+    r.esperar(700).ver([&antes](Falsa& p) {  // a 2×, o som de 700 quadros da tela continua sendo o de 700 quadros
+      const double por_quadro = static_cast<double>(p.amostras - static_cast<size_t>(antes)) / 701;
+      CONFERE(por_quadro > 700 && por_quadro < 1100);
+    });
+    r.apertar(TMais | TMenos).escolher("Voltar à biblioteca").esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("R: continuar de onde parei")); });
+    r.apertar(TR).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Carregado: onde você parou")); });
+    r.apertar(TMais | TMenos).escolher("Voltar à biblioteca").esperar(3);
+    r.apertar(TMenos).ir("Velocidade").apertar(TEsquerda).apertar(TMenos).esperar(2).apertar(TMais);  // geral: Máximo
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = jogo;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(fs::exists(u8(raiz + "/estados/snes/Teste Ação.3.state")) && fs::exists(u8(raiz + "/estados/snes/Teste Ação.auto.state")));
+    CONFERE(ler(conf).find("# meu comentário\n") == 0 && ler(conf).find("velocidade = 2\n") != std::string::npos &&
+            ler(conf).find("mostrar_fps = 1\n") != std::string::npos && ler(conf).find("filtro") == std::string::npos);
+    CONFERE(ler(geral).find("filtro = fsr\n") != std::string::npos && ler(geral).find("velocidade = maximo\n") != std::string::npos &&
+            ler(geral).find("proporcao = cheia\n") != std::string::npos);
+    fs::remove(u8(conf), ec), fs::remove(u8(geral), ec);
   }
 
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&

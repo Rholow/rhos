@@ -35,6 +35,19 @@ struct Energia {
 };
 std::string texto_energia(const Energia& e);
 
+// S7: como a imagem do jogo vai para a tela.
+enum class Filtro : uint8_t {
+  Nitido,  // pixel nítido: cada pixel do jogo inteiro, com a borda suavizada em um pixel da tela
+  Suave,   // bilinear
+  Fsr,     // FSR 1 da AMD: EASU (amplia) e RCAS (nitidez)
+};
+struct OpcoesVideo {
+  Filtro filtro = Filtro::Nitido;
+  int nitidez = 1;               // do FSR: 0 suave, 1 média, 2 alta
+  float proporcao = 4.0f / 3.0f;  // largura ÷ altura da imagem na tela; 0 = tela cheia
+  bool operator==(const OpcoesVideo&) const = default;
+};
+
 class Plataforma {
  public:
   virtual ~Plataforma() = default;
@@ -48,6 +61,8 @@ class Plataforma {
   virtual uint32_t cruz() { return teclas(); }
   // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).
   virtual void video_jogo(const Quadro& q) = 0;
+  // S7: filtro, nitidez e proporção; vale para os próximos quadros. Nada é compilado aqui: os sombreadores já vêm prontos.
+  virtual void definir_video(const OpcoesVideo&) {}
   // Desenha o quadro e troca (espera o vsync). com_jogo: a última imagem do jogo ao fundo;
   // a "tela" vai por cima com transparência; tela_mudou = false deixa de subir a tela de novo.
   virtual void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) = 0;
@@ -59,6 +74,8 @@ class Plataforma {
   // true quando o app não tem a memória toda (Switch aberto pelo Álbum = applet).
   virtual bool modo_applet() = 0;
   virtual std::string memoria() = 0;     // texto para o log, ex.: "3,2 GB"
+  // Testes: onde anotar os textos de cada tela (nulo = não anota).
+  virtual std::vector<Tela::Escrito>* diario() { return nullptr; }
   // Energia agora (o app pergunta uma vez por segundo). Padrão: PC na tomada.
   virtual Energia energia() {
     Energia e;
