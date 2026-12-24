@@ -39,13 +39,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	hbmenu
 BUILD		:=	build
-SOURCES		:=	source
+SOURCES		:=	source ../comum
 DATA		:=
-INCLUDES	:=	include
+INCLUDES	:=	include ../comum
 
 APP_TITLE	:=	RH Launcher
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.2.0
+APP_VERSION	:=	0.3.0
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 

@@ -15,6 +15,8 @@ bool sistema_internet(char *motivo, size_t tam);
 uint64_t sistema_livre(void);
 // Firmware em uso (na emuNAND, o da emuNAND): "20.1.0" e no formato do RH Boot.
 bool sistema_firmware(char *txt, size_t tam, uint32_t *num);
+// Versão do Atmosphère em uso ("1.12.3", item 65000 do exosphère). false = não sei.
+bool sistema_atmosphere(char *txt, size_t tam);
 // 1 = rodando na emuNAND, 0 = NAND original, -1 = não sei.
 int sistema_emunand(void);
 

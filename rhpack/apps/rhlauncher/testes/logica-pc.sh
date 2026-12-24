@@ -166,3 +166,64 @@ C
 gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -o "$T/teste" \
     "$APP/source/apps.c" "$APP/source/registro.c" "$T/teste.c"
 RHL_SD="$T/sd" "$T/teste"
+
+# ---------------------------------------------------------------- Relatório do teste (D3-15)
+echo "== Relatório do teste"
+R="$T/sd2"; mkdir -p "$R/switch/rhemu/nuvem" "$R/rhpack/logs" "$R/atmosphere/crash_reports" "$R/atmosphere/fatal_errors" \
+  "$R/switch/rh-launcher"
+printf '{\n  "nome": "RH Pack",\n  "versao": "0.3"\n}\n' > "$R/rhpack/version.json"
+for i in $(seq 1 60); do echo "linha $i do RH-Emu: jogo Teste (USA)"; done > "$R/switch/rhemu/log.txt"
+# Linhas que nunca podem ir para o relatório (montadas em pedaços: nada inteiro no repositório).
+FIM=".apps.google""usercontent.com" PRE="GOC""SPX-"
+echo "cliente 123-abc$FIM" >> "$R/switch/rhemu/log.txt"
+echo "chave ${PRE}AbCdEfGhIjKlMnOpQrStUvWx" >> "$R/switch/rhemu/log.txt"
+echo "console XAW10012345678 ligado" >> "$R/switch/rhemu/log.txt"
+echo "ultima linha do RH-Emu" >> "$R/switch/rhemu/log.txt"
+printf 'Etapa 1\nNa tela: emuNAND criada\n' > "$R/rhpack/logs/rhboot-emunand.txt"
+printf 'identificador=123-abc%s\nsegredo=%sAbCdEfGhIjKlMnOpQrStUvWx\n' "$FIM" "$PRE" > "$R/switch/rhemu/nuvem.ini"
+printf 'token-de-mentira' > "$R/switch/rhemu/nuvem/conta.txt"
+printf 'crash' > "$R/atmosphere/crash_reports/01234_0100000000001000.log"
+printf 'fatal' > "$R/atmosphere/fatal_errors/report_0123.bin"
+printf '[versoes]\nAtmosphère=1.12.3\n' > "$R/switch/rh-launcher/versoes.ini"
+cat > "$T/rel.c" <<'C'
+#include <stdio.h>
+#include <string.h>
+#include "relatorio.h"
+#include "registro.h"
+int main(void)
+{
+    static Biblioteca b;
+    registro_iniciar();
+    biblioteca_carregar(&b);
+    char rel[300], erro[200];
+    if (!relatorio_gerar(&b, 1798108200, rel, sizeof rel, erro, sizeof erro)) { printf("erro: %s\n", erro); return 1; }
+    printf("%s\n", rel);
+    return 0;
+}
+C
+gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -I"$APP/../comum" -o "$T/rel" "$T/rel.c" \
+    "$APP/source/relatorio.c" "$APP/source/apps.c" "$APP/source/registro.c" "$APP/source/util.c" "$APP/source/sistema.c" \
+    "$APP/source/updater_ini.c" "$APP/source/regras.c" "$APP/../comum/nuvem_ini.c"
+REL="$(TZ=UTC RHL_SD="$R" RHL_FW=21.0.0 RHL_AMS=1.12.3 RHL_EMUNAND=1 "$T/rel")"
+F="$R/$REL"
+falhas=0
+c() { if eval "$2"; then echo "ok     $1"; else echo "FALHA  $1"; falhas=$((falhas+1)); fi; }
+c "caminho rhpack/relatorio/relatorio-<data>.txt" '[ "$REL" = rhpack/relatorio/relatorio-2026-12-24-103000.txt ] && [ -f "$F" ]'
+c "versão do pack" 'grep -qx "RH Pack: 0.3" "$F"'
+c "versão do RH Launcher" 'grep -q "^RH Launcher: " "$F"'
+c "versão de cada app" 'grep -q "^RH Transfer: " "$F" && grep -q "^RH Setup: " "$F" && grep -q "^RH-Emu: " "$F"'
+c "firmware e Atmosphère" 'grep -qx "Firmware: 21.0.0" "$F" && grep -qx "Atmosphère: 1.12.3" "$F"'
+c "emuNAND" 'grep -qx "Rodando em: emuNAND" "$F"'
+c "nuvem.ini: só sim" 'grep -qx "Existe: sim" "$F" && grep -qx "Tem as duas linhas (identificador e segredo, no formato certo): sim" "$F"'
+c "login: só sim ou não" 'grep -qx "Login no Google feito (nuvem/conta.txt existe): sim" "$F"'
+c "relatórios de erro listados" 'grep -q "atmosphere/crash_reports/01234_0100000000001000.log (5 bytes)" "$F" && grep -q "atmosphere/fatal_errors/report_0123.bin" "$F"'
+c "fim do log do RH-Emu (sem as primeiras linhas)" 'grep -q "ultima linha do RH-Emu" "$F" && ! grep -q "linha 5 do RH-Emu" "$F"'
+c "nome do jogo do log fica (está no log)" 'grep -q "jogo Teste (USA)" "$F"'
+c "fim do log do RH Boot" 'grep -q "Na tela: emuNAND criada" "$F"'
+c "nada do ID, da chave, do token nem do número de série" '! grep -q -e "$FIM" -e "$PRE" -e "abc" -e "token-de-mentira" -e "XAW100" "$F"'
+c "linhas omitidas no lugar" '[ "$(grep -c "linha omitida" "$F")" = 3 ]'
+c "sem .parcial no fim" '[ -z "$(ls "$R/rhpack/relatorio" | grep parcial)" ]'
+rm "$R/switch/rhemu/nuvem.ini"
+REL2="$(TZ=UTC RHL_SD="$R" RHL_EMUNAND=0 "$T/rel")"
+c "sem nuvem.ini: não" 'grep -qx "Existe: não" "$R/$REL2" && grep -qx "Rodando em: NAND original" "$R/$REL2"'
+[ $falhas = 0 ] || exit 1

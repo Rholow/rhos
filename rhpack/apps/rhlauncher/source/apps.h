@@ -21,7 +21,7 @@ typedef struct {
     bool     pesado;
 } App;
 
-typedef enum { ABA_TODOS = 0, ABA_FAVORITOS, ABA_RECENTES, ABA_UPDATER, ABA_N } Aba;   // ABA_UPDATER: RH Updater (updater.c)
+typedef enum { ABA_TODOS = 0, ABA_FAVORITOS, ABA_RECENTES, ABA_UPDATER, ABA_AJUSTES, ABA_N } Aba;   // ABA_AJUSTES: Relatório do teste e Nuvem do RH-Emu (D3-15)   // ABA_UPDATER: RH Updater (updater.c)
 
 typedef struct {
     App  apps[RHL_MAX_APPS + RHL_N_FIXOS];

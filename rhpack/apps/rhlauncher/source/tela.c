@@ -480,12 +480,12 @@ bool tela_grafica(void)
 
 static void desenhar_bateria(int xdir, int y, int pct, bool carregando);
 
-static const char *NOME_ABA[ABA_N] = { "Todos", "Favoritos", "Recentes", "RH Updater" };
+static const char *NOME_ABA[ABA_N] = { "Todos", "Favoritos", "Recentes", "RH Updater", "Ajustes" };
 
 static void desenhar_cabecalho(const TelaInfo *t)
 {
     escrever(g_f40, "RH Launcher", 48, 26, BRANCO);
-    escrever(g_f20, t->aba == ABA_UPDATER ? "Atualizações do RH Pack" : "Apps do microSD",
+    escrever(g_f20, t->aba == ABA_UPDATER ? "Atualizações do RH Pack" : t->aba == ABA_AJUSTES ? "Ajustes do RH Pack" : "Apps do microSD",
              48 + largura(g_f40, "RH Launcher") + 20, 44, CINZA);
     if (t->aba == ABA_UPDATER && t->upd) {
         desenhar_bateria(1232, 34, t->upd->bateria, t->upd->carregando);
@@ -966,6 +966,52 @@ static void desenhar_upd_rodape(const TelaInfo *t)
     }
 }
 
+// ------------------------------------------------------------------ aba Ajustes (D3-15)
+
+static const char *AJ_TITULO[TELA_AJUSTES] = { "Relatório do teste", "Nuvem do RH-Emu" };
+static const char *AJ_TEXTO[TELA_AJUSTES] = {
+    "Junta num arquivo as versões, o firmware, o Atmosphère, o fim dos logs do RH-Emu e do RH Boot e os erros. "
+    "Depois baixe pelo RH Transfer, em \"Pegar do console\".",
+    "Colar o ID do cliente e a chave secreta do Google pelo celular (abre o RH Setup na tela da nuvem).",
+};
+
+static void desenhar_ajustes(const TelaInfo *t)
+{
+    const int lx = 48, ly = 152, lw = 1184, lh = 504, x0 = lx + 16, alt = 150;
+    retangulo(lx, ly, lw, lh, 18, CARTAO);
+    for (int i = 0; i < TELA_AJUSTES; i++) {
+        int y = ly + 16 + i * (alt + 10);
+        if (i == t->ajuste_sel)
+            moldura(x0 - 4, y - 2, lw - 32 - 12, alt, 14, 3, AZUL, TRILHO);
+        escrever(g_f28, AJ_TITULO[i], x0 + 20, y + 14, BRANCO);
+        escrever_bloco(g_f20, AJ_TEXTO[i], x0 + 20, y + 56, lw - 120, CINZA, 2);
+        if (i == 0 && t->relatorio && t->relatorio[0]) {
+            char buf[400];
+            snprintf(buf, sizeof buf, "Último: %s", t->relatorio);
+            escrever(g_f20, buf, x0 + 20, y + 112, VERDE);
+        }
+    }
+}
+
+static void desenhar_ajustes_rodape(const TelaInfo *t)
+{
+    const int fy = 668;
+    int w = botao(0, 0, "A", "Escolher", false) + 24 + botao(0, 0, "L", NULL, false) + 6 +
+            botao(0, 0, "R", "Aba", false) + 24 + botao(0, 0, "+", "Sair", false);
+    int x = 1232 - w;
+    x += botao(x, fy + 6, "A", "Escolher", true) + 24;
+    x += botao(x, fy + 6, "L", NULL, true) + 6;
+    x += botao(x, fy + 6, "R", "Aba", true) + 24;
+    botao(x, fy + 6, "+", "Sair", true);
+    if (t->aviso && t->aviso[0]) {
+        char buf[300];
+        encaixar(g_f20, t->aviso, 1232 - w - 24 - 48 - 32, buf, sizeof buf);
+        int wa = largura(g_f20, buf) + 32;
+        retangulo(48, fy + 4, wa, 38, 12, t->aviso_erro ? VERM_E : VERDE_E);
+        escrever(g_f20, buf, 64, fy + 11, t->aviso_erro ? VERM : VERDE);
+    }
+}
+
 static void desenhar_sdl(const TelaInfo *t)
 {
     g_quadro_n++;
@@ -978,6 +1024,9 @@ static void desenhar_sdl(const TelaInfo *t)
         desenhar_upd_rodape(t);
         if (t->upd->dlg != DLG_NENHUM)
             desenhar_upd_dialogo(t->upd);
+    } else if (t->aba == ABA_AJUSTES) {
+        desenhar_ajustes(t);
+        desenhar_ajustes_rodape(t);
     } else {
         desenhar_lista(t);
         desenhar_rodape(t);
@@ -1094,6 +1143,17 @@ static void desenhar_console(const TelaInfo *t)
     printf("\n");
     if (t->aba == ABA_UPDATER && t->upd) {
         desenhar_upd_console(t);
+        return;
+    }
+    if (t->aba == ABA_AJUSTES) {
+        for (int i = 0; i < TELA_AJUSTES; i++)
+            linha_console("%s %s", i == t->ajuste_sel ? ">" : " ", AJ_TITULO[i]);
+        if (t->relatorio && t->relatorio[0])
+            linha_console(" Ultimo: %s", t->relatorio);
+        if (t->aviso && t->aviso[0])
+            linha_console(" %s", t->aviso);
+        linha_console(" A escolher   L/R aba   + sair");
+        consoleUpdate(NULL);
         return;
     }
     if (t->dialogo) {

@@ -422,7 +422,7 @@ void biblioteca_carregar(Biblioteca *b)
 int biblioteca_vista(const Biblioteca *b, Aba aba, int *ind, int max)
 {
     int n = 0;
-    if (aba == ABA_UPDATER)   // a aba do RH Updater não tem apps
+    if (aba == ABA_UPDATER || aba == ABA_AJUSTES)   // as abas do RH Updater e de Ajustes não têm apps
         return 0;
     if (aba == ABA_RECENTES) {
         for (int r = 0; r < b->n_recentes && n < max; r++) {

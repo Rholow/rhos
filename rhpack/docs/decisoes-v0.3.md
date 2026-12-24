@@ -240,3 +240,18 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   vale até para um caminho da lista: `nuvem.ini`, `nuvem/`, `conquistas/`, `conta.txt`, `.keys`, `bios/`, `emummc`,
   `backup/`, `prodinfo`, `boot0`, `boot1` e `..`. O download sai com nome próprio (`rhemu-log.txt` para os do RH-Emu).
   Testado no `servidor-pc.sh` (158 ok): o que aparece, o que não aparece e 12 caminhos recusados com 404.
+- **D3-15 — RH Launcher 0.3.0: aba "Ajustes" com o "Relatório do teste".** O RH Launcher não tinha ajustes: entrou uma
+  quinta aba, **Ajustes** (L/R, depois do RH Updater), com dois itens: **Relatório do teste** e **Nuvem do RH-Emu**
+  (abre o RH Setup com `--nuvem`, D3-17). A no relatório grava `sdmc:/rhpack/relatorio/relatorio-AAAA-MM-DD-HHMMSS.txt`
+  (pela hora do console; `.parcial` e renomeado no fim) e o rodapé diz "Relatório gravado. Baixe pelo RH Transfer:
+  Pegar do console." O que vai: versão do pack (`rhpack/version.json`), do RH Launcher e de cada app (o NACP do
+  `rh-transfer.nro`, `rhsetup.nro` e `rhemu.nro`), as versões do `versoes.ini` do RH Updater, firmware (setsys),
+  Atmosphère (item 65000 do exosphère), emuNAND ou NAND original, bateria e espaço livre; o `nuvem.ini` só como
+  "Existe: sim/não" e "Tem as duas linhas: sim/não", e "Login no Google feito: sim/não" (só se o `nuvem/conta.txt`
+  existe); a lista (nome e tamanho) dos relatórios de erro do Atmosphère; as últimas 40 linhas do `switch/rhemu/log.txt`
+  e do `rhpack/logs/rhboot-emunand.txt` e as 20 últimas do log do RH Launcher. **Filtro:** linha de log com pedaço de
+  credencial (`googleusercontent`, o começo da chave do Google, `refresh_token`, `access_token`, `client_secret`,
+  `segredo=`, senha, `prod.keys`, `title.keys`, `ssid`) ou com um número de série do Switch (X + 2 letras + 10
+  algarismos) vira "(linha omitida: parecia ter conta, chave ou senha)". Nada de IP, rede Wi-Fi ou conta. O nome do
+  jogo só aparece se já estiver no fim do log do RH-Emu. Teste: `logica-pc.sh` (16 casos novos) e 3 telas novas no
+  `tela-pc.sh`.

@@ -4,19 +4,24 @@
 // o launcher chama envSetNextLoad(caminho, argv) e sai; o hbloader abre o app e, quando o app
 // fecha, abre o launcher de novo.
 //
-// Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes / RH Updater), + sai.
-// Na aba RH Updater: A atualiza, X procura (updater.c).
+// Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes / RH Updater / Ajustes), + sai.
+// Na aba RH Updater: A atualiza, X procura (updater.c). Na aba Ajustes (D3-15): "Relatório do teste" (grava
+// rhpack/relatorio/relatorio-<data>.txt) e "Nuvem do RH-Emu" (abre o RH Setup na tela da nuvem, D3-17).
 // Cima/baixo andam na lista (segurando repete); esquerda/direita pulam uma página.
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <switch.h>
 
 #include "apps.h"
 #include "config.h"
 #include "registro.h"
+#include "relatorio.h"
+#include "sistema.h"
 #include "tela.h"
 #include "updater.h"
+#include "util.h"
 
 #define AVISO_NS      3000000000ULL   // mensagem do rodapé fica 3 s
 #define REPETIR_1_NS   400000000ULL   // segurar cima/baixo: começa a repetir em 0,4 s
@@ -119,6 +124,30 @@ static bool abrir_rhsetup(void)
     return true;
 }
 
+// Ajustes → Nuvem do RH-Emu: o RH Setup abre direto na tela da nuvem (argumento --nuvem).
+static bool abrir_rhsetup_nuvem(void)
+{
+    char nro[512], argv[600];
+    snprintf(nro, sizeof nro, "%s%s", rhl_sd(), RHL_RHSETUP_NRO);
+    if (!util_existe(nro)) {
+        avisar(true, "O RH Setup não está no microSD (%s)", RHL_RHSETUP_NRO);
+        return false;
+    }
+    if (!envHasNextLoad()) {
+        avisar(true, "Não dá para abrir: o launcher não foi aberto pelo hbloader");
+        return false;
+    }
+    snprintf(argv, sizeof argv, "%s --nuvem", nro);
+    Result rc = envSetNextLoad(nro, argv);
+    if (R_FAILED(rc)) {
+        registro_erro("envSetNextLoad (RH Setup, nuvem)", rc);
+        avisar(true, "Não deu para abrir o RH Setup (erro 0x%X)", rc);
+        return false;
+    }
+    registro("abrindo o RH Setup na tela da nuvem");
+    return true;
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -161,6 +190,8 @@ int main(int argc, char *argv[])
     int dialogo_sel = 1, dialogo_app = -1;
     u64 segurando = 0, ultimo_passo = 0;
     bool vai_abrir = false;
+    int ajuste_sel = 0;
+    static char relatorio[300] = "";
 
     while (appletMainLoop()) {
         padUpdate(&pad);
@@ -202,6 +233,24 @@ int main(int argc, char *argv[])
                 reabrir = true;
                 break;
             }
+        } else if (aba == ABA_AJUSTES && !(baixo & (HidNpadButton_Plus | HidNpadButton_L | HidNpadButton_R))) {
+            if (baixo & (HidNpadButton_AnyUp | HidNpadButton_AnyDown))
+                ajuste_sel = (ajuste_sel + 1) % TELA_AJUSTES;
+            if ((baixo & HidNpadButton_A) && ajuste_sel == 0) {
+                // Desenha o "Gerando..." antes, porque ler os logs leva um instante.
+                avisar(false, "Gerando o relatório...");
+                TelaInfo g = { .b = &g_bib, .aba = aba, .ind = g_ind, .n = 0, .modo_applet = modo_applet,
+                               .aviso = g_aviso, .ajuste_sel = ajuste_sel, .relatorio = relatorio };
+                tela_desenhar(&g);
+                char erro[200];   // os serviços do console já estão abertos (updater_iniciar)
+                if (relatorio_gerar(&g_bib, time(NULL), relatorio, sizeof relatorio, erro, sizeof erro))
+                    avisar(false, "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.");
+                else
+                    avisar(true, "%s", erro);
+            } else if ((baixo & HidNpadButton_A) && ajuste_sel == 1 && abrir_rhsetup_nuvem()) {
+                vai_abrir = true;
+                break;
+            }
         } else if (dialogo) {
             if (baixo & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight | HidNpadButton_AnyUp | HidNpadButton_AnyDown))
                 dialogo_sel ^= 1;
@@ -231,6 +280,8 @@ int main(int argc, char *argv[])
                     updater_entrou_na_aba();
                     goto desenhar;
                 }
+                if (aba == ABA_AJUSTES)
+                    goto desenhar;
             }
             // Cima/baixo com repetição ao segurar
             int passo = 0;
@@ -302,6 +353,7 @@ int main(int argc, char *argv[])
             .b = &g_bib, .aba = aba, .ind = g_ind, .n = n, .sel = sel, .topo = topo,
             .modo_applet = modo_applet, .aviso = g_aviso[0] ? g_aviso : NULL, .aviso_erro = g_aviso_erro,
             .dialogo = dialogo, .dialogo_sel = dialogo_sel, .dialogo_app = dialogo_app,
+            .ajuste_sel = ajuste_sel, .relatorio = relatorio,
         };
         if (aba == ABA_UPDATER) {
             updater_vista(&upd);

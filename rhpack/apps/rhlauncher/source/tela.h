@@ -6,6 +6,7 @@
 #include "updater.h"
 
 #define TELA_LINHAS 6   // apps visíveis de uma vez na lista
+#define TELA_AJUSTES 2  // itens da aba Ajustes
 
 typedef struct {
     const Biblioteca *b;
@@ -21,6 +22,8 @@ typedef struct {
     int         dialogo_sel;  // 0 = "Abrir mesmo assim", 1 = "Voltar"
     int         dialogo_app;  // índice em b->apps
     const UpdVista *upd;      // aba RH Updater (NULL nas outras)
+    int         ajuste_sel;   // aba Ajustes: 0 = Relatório do teste, 1 = Nuvem do RH-Emu
+    const char *relatorio;    // último relatório gravado nesta abertura ("" = nenhum)
 } TelaInfo;
 
 bool tela_iniciar(void);

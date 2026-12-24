@@ -204,6 +204,16 @@ int main(int argc, char **argv)
              "O endereço fica em switch/rh-launcher/fonte-rh.ini: com um repositório público, esta parte "
              "atualiza por aqui.");
     erros += quadro(&t, pasta, "20-updater-explica-zip");
+
+    // Aba Ajustes (D3-15): Relatório do teste e Nuvem do RH-Emu
+    t.upd = NULL; vista(&t, ABA_AJUSTES); t.ajuste_sel = 0; t.relatorio = "";
+    erros += quadro(&t, pasta, "21-ajustes");
+    t.relatorio = "rhpack/relatorio/relatorio-2026-12-24-103000.txt";
+    t.aviso = "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.";
+    t.aviso_erro = false;
+    erros += quadro(&t, pasta, "22-ajustes-relatorio-gravado");
+    t.aviso = NULL; t.ajuste_sel = 1;
+    erros += quadro(&t, pasta, "23-ajustes-nuvem");
     tela_fechar();
     return erros;
 }
@@ -223,5 +233,5 @@ for f in sorted(os.listdir(pasta)):
         os.remove(os.path.join(pasta, f))
         n += 1
 print(n, 'imagens em', pasta)
-sys.exit(0 if n == 20 else 1)
+sys.exit(0 if n == 23 else 1)
 PY

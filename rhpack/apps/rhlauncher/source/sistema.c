@@ -69,6 +69,12 @@ int sistema_emunand(void)
     return atoi(amb("RHL_EMUNAND", "1"));
 }
 
+bool sistema_atmosphere(char *txt, size_t tam)
+{
+    snprintf(txt, tam, "%s", amb("RHL_AMS", "1.12.3"));
+    return txt[0] != '\0';
+}
+
 bool sistema_reiniciar_rhboot(char *erro, size_t tam)
 {
     char p[512];
@@ -167,6 +173,17 @@ int sistema_emunand(void)
     if (R_FAILED(splGetConfig((SplConfigItem)65007, &tipo)))
         return -1;
     return tipo != 0;
+}
+
+bool sistema_atmosphere(char *txt, size_t tam)
+{
+    u64 v = 0;
+    // 65000 = ExosphereApiVersion: maior nos bits 56-63, menor 48-55, correção 40-47.
+    if (!g_spl || R_FAILED(splGetConfig((SplConfigItem)65000, &v)))
+        return false;
+    snprintf(txt, tam, "%u.%u.%u", (unsigned)((v >> 56) & 0xFF), (unsigned)((v >> 48) & 0xFF),
+             (unsigned)((v >> 40) & 0xFF));
+    return true;
 }
 
 // bpc:ams do Atmosphère (o mesmo do reboot_to_payload, troposphere/reboot_to_payload/source/ams_bpc.c).
