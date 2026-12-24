@@ -1,0 +1,58 @@
+#version 450
+// RH-Emu — o 3D do Nintendo DS na placa de vídeo (D-126): cada grupo é um pedaço de 32 pixels de uma linha e passa pelos
+// trechos dele na ordem do jogo. A conta de cada ponto é a de raster_conta.inc, a mesma do processador; ela entra no lugar
+// da marca lá embaixo na hora de compilar (antes, no build: nada é compilado durante o jogo).
+layout(local_size_x = 32) in;
+layout(std430, binding = 0) writeonly buffer Sai { int saida[]; };   // 1 palavra por pixel, ou 6 quando há bordas marcadas
+layout(std430, binding = 1) readonly buffer Quadro { int qua[]; };   // o quadro e, depois, o começo da lista de cada grupo
+layout(std430, binding = 2) readonly buffer Trechos { int trec[]; };
+layout(std430, binding = 3) readonly buffer Poligonos { int poli[]; };
+layout(std430, binding = 4) readonly buffer Itens { uint item[]; };
+layout(std430, binding = 5) readonly buffer Textura { uint tex[]; };
+layout(std430, binding = 6) readonly buffer Paleta { uint pal[]; };
+
+int tb, pb;
+#define S(k) trec[tb + (k)]
+#define P(k) poli[pb + (k)]
+#define G(k) qua[k]
+#define SAI(t) out t
+#define ENTRA_SAI(t) inout t
+int ler_tex(int i) { i &= 0x7FFFF; return int((tex[i >> 2] >> uint(8 * (i & 3))) & 255u); }
+int ler_pal(int i) {
+    if (i >= 0xC000) i &= 0x7FFF;
+    return int((pal[i >> 1] >> uint(16 * (i & 1))) & 0x7FFFu);
+}
+// a / b exato, com contas em ponto flutuante e duas correções.
+uint div_ds(uint a, uint b) {
+    uint q = uint(float(a) / float(b));
+    q += uint(int(floor(float(int(a - q * b)) / float(b))));
+    int r = int(a - q * b);
+    return r < 0 ? q - 1u : r >= int(b) ? q + 1u : q;
+}
+//@CONTA
+void main() {
+    int cel = int(gl_WorkGroupID.x), x = (cel & 7) * 32 + int(gl_LocalInvocationID.x), y = cel >> 3, est = 0;
+    int cor, prof, atr;
+    fundo_ds(x, y, cor, prof, atr);
+    int cor2 = cor, prof2 = prof, atr2 = atr;
+    int fim = qua[G_TAM + cel + 1];
+    for (int k = qua[G_TAM + cel]; k < fim; k++) {
+        tb = int(item[k]) * S_TAM;
+        int xs = trec[tb + S_X];
+        if (x < (xs & 511) || x >= ((xs >> 9) & 511)) continue;
+        pb = int(uint(xs) >> 18u) * P_TAM;
+        ponto_ds(x, cor, prof, atr, cor2, prof2, atr2, est);
+    }
+    int n = y * 256 + x;
+    if ((G(G_CONTROLE) & 0x20) != 0) {
+        n *= 6;
+        saida[n] = cor;
+        saida[n + 1] = prof;
+        saida[n + 2] = atr;
+        saida[n + 3] = cor2;
+        saida[n + 4] = prof2;
+        saida[n + 5] = atr2;
+    } else {
+        saida[n] = fim_ds(cor, prof, atr, cor2, prof2, atr2);
+    }
+}

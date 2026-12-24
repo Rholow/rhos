@@ -1,6 +1,7 @@
 #include "video.hpp"
 
 #include <algorithm>
+#include <atomic>
 
 namespace rhemu::nds {
 
@@ -26,6 +27,10 @@ bool Vram::controle(int b, uint8_t v) {
     if (e.cnt[b] == (v & kMasc[b])) return false;
     e.cnt[b] = v & kMasc[b];
     return true;
+}
+void Vram::texturas_mudaram() {
+    static std::atomic<uint32_t> conta{0};   // um número por conteúdo, mesmo entre duas Vram
+    versao_tex_ = ++conta;
 }
 void Vram::refazer() {
     uint8_t* antes[38];
@@ -73,7 +78,7 @@ void Vram::refazer() {
                 break;
         }
     }
-    if (std::memcmp(antes, pag_[VisTex], 32 * sizeof *antes) || std::memcmp(antes + 32, pag_[VisTexPal], 6 * sizeof *antes)) versao_tex_++;
+    if (njunta_ || std::memcmp(antes, pag_[VisTex], 32 * sizeof *antes) || std::memcmp(antes + 32, pag_[VisTexPal], 6 * sizeof *antes)) texturas_mudaram();
 }
 void Vram::esc(Visao v, uint32_t a, uint32_t val, uint32_t larg) {
     const uint32_t p = a >> 14, nb = larg / 8, o = a & 0x3FFF & ~(nb - 1);
@@ -149,8 +154,9 @@ void Motor2d::fim_linha() {
 }
 
 // ------------------------------------------------------------------ planos
-// As linhas saem em 15 bits, com o bit 15 ligado onde há pixel.
-void Motor2d::texto(int bg, int y, uint16_t* s) const {
+// As linhas saem em 15 bits (o bit 15 é o sexto bit do verde), com kTem onde há pixel.
+constexpr uint32_t kTem = 0x10000;
+void Motor2d::texto(int bg, int y, uint32_t* s) const {
     const uint16_t c = e.bg[bg];
     const Visao vis = a_ ? VisABg : VisBBg;
     const uint32_t masc = a_ ? 0x7FFFF : 0x1FFFF, tam = c >> 14, larg = tam & 1 ? 511 : 255, alt = tam & 2 ? 511 : 255;
@@ -182,12 +188,12 @@ void Motor2d::texto(int bg, int y, uint16_t* s) const {
             if (px < 0 || px >= 256) continue;
             uint16_t cor;
             std::memcpy(&cor, pal + 2 * i, 2);
-            s[px] = i ? cor | 0x8000 : 0;
+            s[px] = i ? cor | kTem : 0;
         }
     }
 }
 // tipo: 0 = mapa de 8 bits; 1 = mapa de 16 bits; 2 = bitmap de 256 cores; 3 = bitmap direto; 4 = bitmap grande (plano 2 no modo 6).
-void Motor2d::afim(int bg, int tipo, uint16_t* s) const {
+void Motor2d::afim(int bg, int tipo, uint32_t* s) const {
     const uint16_t c = e.bg[bg];
     const Afim& r = e.ref[bg - 2];
     const Visao vis = a_ ? VisABg : VisBBg;
@@ -227,25 +233,26 @@ void Motor2d::afim(int bg, int tipo, uint16_t* s) const {
             if (palext) pal = palext + (t >> 12) * 512;
         } else if (tipo == 3) {
             const uint16_t v = v_.ler16(vis, (base + (py * larg + px) * 2) & masc);
-            s[k] = v & 0x8000 ? v : 0;
+            s[k] = v & 0x8000 ? (v & 0x7FFF) | kTem : 0;
             continue;
         } else {
             i = v_.ler8(vis, (base + py * larg + px) & masc);
         }
         uint16_t cor;
         std::memcpy(&cor, pal + 2 * i, 2);
-        s[k] = i ? cor | 0x8000 : 0;
+        s[k] = i ? cor | kTem : 0;
     }
 }
 
 // ------------------------------------------------------------------ objetos
 void Motor2d::objetos(int y) {
     static const uint8_t kTam[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}}, {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
-    std::memset(ocor_, 0, sizeof ocor_), std::memset(opri_, 4, sizeof opri_), std::memset(ojan_, 0, sizeof ojan_);
+    std::memset(ocor_, 0, sizeof ocor_), std::memset(opri_, 4, sizeof opri_), std::memset(ojan_, 0, sizeof ojan_), std::memset(omos_, 0, sizeof omos_);
     tem_obj_ = tem_jan_obj_ = false;
     if (!(e.dispcnt & 0x1000)) return;
     const Visao vis = a_ ? VisAObj : VisBObj;
     const uint32_t masc = a_ ? 0x3FFFF : 0x1FFFF, disp = e.dispcnt;
+    bool tem_mosaico = false;
     const int mh = (e.mosaico >> 8 & 15) + 1, mv = (e.mosaico >> 12 & 15) + 1;
     for (int n = 0; n < 128; n++) {
         uint16_t at[3];
@@ -260,14 +267,15 @@ void Motor2d::objetos(int y) {
         const int x0 = (int)(at[1] << 23) >> 23;
         const int xa = std::max(0, -x0), xb = std::min(cw, 256 - x0);
         if (xa >= xb) continue;
-        const bool mosaico = at[0] & 0x1000, c256 = at[0] & 0x2000;
-        if (mosaico) ly = std::max(0, ly - y % mv);
+        const bool mosaico = (at[0] & 0x1000) && modo != 2, c256 = at[0] & 0x2000;
+        if (mosaico) ly = std::max(0, ly - y % mv), tem_mosaico = true;
         const uint32_t tile = at[2] & 0x3FF, prio = at[2] >> 10 & 3, pal = at[2] >> 12;
         if (modo == 3 && !pal) continue;   // bitmap com peso 0 não aparece
         // De onde vem o pixel (px, py) do objeto.
         uint32_t base, passo;               // endereço da linha de blocos 0 e quanto anda de uma para a outra
         if (modo == 3) {
-            if (disp & 0x40) base = tile << (disp & 0x400000 && a_ ? 8 : 7), passo = (uint32_t)w * 2;
+            if ((disp & 0x60) == 0x60) continue;
+            if (disp & 0x40) base = tile << (disp & 0x400000 ? 8 : 7), passo = (uint32_t)w * 2;
             else if (disp & 0x20) base = (tile & 31) * 16 + (tile >> 5) * 0x1000 , passo = 512;
             else base = (tile & 15) * 16 + (tile >> 4) * 0x800, passo = 256;
         } else if (disp & 0x10) {
@@ -277,10 +285,10 @@ void Motor2d::objetos(int y) {
         }
         const uint8_t* paleta = pal_ + 512 + (c256 ? 0 : pal * 32);
         if (c256 && (disp >> 31)) paleta = v_.pag(a_ ? VisAObjExt : VisBObjExt, 0) + pal * 512;
-        const auto pixel = [&](int px, int py) -> uint16_t {
+        const auto pixel = [&](int px, int py) -> uint32_t {
             if (modo == 3) {
                 const uint16_t v = v_.ler16(vis, (base + (uint32_t)py * passo + (uint32_t)px * 2) & masc);
-                return v & 0x8000 ? v : 0;
+                return v & 0x8000 ? (v & 0x7FFF) | kTem : 0;
             }
             uint32_t a = base + (uint32_t)(py >> 3) * passo, i;
             if (c256) {
@@ -293,36 +301,36 @@ void Motor2d::objetos(int y) {
             if (!i) return 0;
             uint16_t c;
             std::memcpy(&c, paleta + 2 * i, 2);
-            return c | 0x8000;
+            return c | kTem;
         };
         const uint8_t mist = modo == 3 ? (uint8_t)(2 + pal) : modo == 1;
-        const auto poe = [&](int x, uint16_t c) {
+        const auto poe = [&](int x, uint32_t c) {
             if (modo == 2) {
                 if (c) ojan_[x] = 1, tem_jan_obj_ = true;
                 return;
             }
-            if (prio < opri_[x]) {
-                // Um pixel transparente de um objeto da frente muda a prioridade de quem já está ali (como no GBA): não é
-                // copiado aqui, porque no DS a prioridade é por pixel.
-                if (c) ocor_[x] = c, opri_[x] = (uint8_t)prio, omist_[x] = mist, tem_obj_ = true;
-            }
+            // Onde ainda não há nada, o pixel transparente deixa a prioridade e a marca de mosaico para a passada do fim.
+            if (c ? (!ocor_[x] || prio < opri_[x]) : !ocor_[x]) opri_[x] = (uint8_t)prio, omos_[x] = mosaico, ocor_[x] = c, omist_[x] = mist, tem_obj_ |= c != 0;
         };
         if (afim) {
             int16_t m[4];
             for (int k = 0; k < 4; k++) std::memcpy(&m[k], oam_ + 32 * (at[1] >> 9 & 31) + 6 + 8 * k, 2);
             for (int k = xa; k < xb; k++) {
-                const int q = mosaico ? std::max(0, k - (x0 + k) % mh) : k;
-                const int dx = q - cw / 2, dy = ly - ch / 2;
+                const int dx = k - cw / 2, dy = ly - ch / 2;
                 const int px = ((m[0] * dx + m[1] * dy) >> 8) + w / 2, py = ((m[2] * dx + m[3] * dy) >> 8) + h / 2;
                 if ((unsigned)px < (unsigned)w && (unsigned)py < (unsigned)h) poe(x0 + k, pixel(px, py));
             }
         } else {
             const int py = at[1] & 0x2000 ? h - 1 - ly : ly;
-            for (int k = xa; k < xb; k++) {
-                const int q = mosaico ? std::max(0, k - (x0 + k) % mh) : k;
-                poe(x0 + k, pixel(at[1] & 0x1000 ? w - 1 - q : q, py));
-            }
+            for (int k = xa; k < xb; k++) poe(x0 + k, pixel(at[1] & 0x1000 ? w - 1 - k : k, py));
         }
+    }
+    if (!tem_mosaico || mh == 1) return;
+    // O mosaico na horizontal é uma passada na linha pronta: o pixel guardado se repete até o próximo múltiplo da tela, até
+    // um pixel sem mosaico ou até um de prioridade maior.
+    for (int x = 1, g = 0; x < 256; x++) {
+        if (x % mh == 0 || !omos_[x] || !omos_[g] || opri_[x] < opri_[g]) g = x;
+        else ocor_[x] = ocor_[g], omist_[x] = omist_[g], opri_[x] = opri_[g], omos_[x] = 1;
     }
 }
 
@@ -360,7 +368,7 @@ void Motor2d::linha(int y, uint32_t* sai, const uint32_t* tres) {
     objetos(y);
     alignas(16) uint8_t w[256];
     janelas(y, w);
-    alignas(16) uint16_t c[4][256];
+    alignas(16) uint32_t c[4][256];
     alignas(16) uint32_t topo[256], baixo[256];
     enum : uint32_t { IdFundo = 32u << 24, IdObj = 16u << 24 };
     const uint32_t fundo = cor18(cor_pal(0)) | IdFundo;
@@ -393,13 +401,13 @@ void Motor2d::linha(int y, uint32_t* sai, const uint32_t* tres) {
                 }
                 continue;
             }
-            const uint16_t* s = c[b];
+            const uint32_t* s = c[b];
             for (int x = 0; x < 256; x++)
-                if ((s[x] & 0x8000) && (w[x] & bit)) baixo[x] = topo[x], topo[x] = cor18(s[x]) | id;
+                if ((s[x] & kTem) && (w[x] & bit)) baixo[x] = topo[x], topo[x] = cor18(s[x]) | id;
         }
         if (tem_obj_)
             for (int x = 0; x < 256; x++)
-                if (opri_[x] == p && (w[x] & 16)) baixo[x] = topo[x], topo[x] = cor18(ocor_[x]) | IdObj;
+                if (ocor_[x] && opri_[x] == p && (w[x] & 16)) baixo[x] = topo[x], topo[x] = cor18(ocor_[x]) | IdObj;
     }
     // Mistura e brilho.
     const uint32_t alvo1 = e.bldcnt & 0x3F, alvo2 = e.bldcnt >> 8 & 0x3F, modo = e.bldcnt >> 6 & 3;
@@ -424,7 +432,7 @@ void Motor2d::linha(int y, uint32_t* sai, const uint32_t* tres) {
             } else if (modo == 2) {
                 s = mistura(t, 0x3F3F3F, 16 - evy, evy, 8, 4);
             } else if (modo == 3) {
-                s = mistura(t, 0, 16 - evy, 0, 7, 4);
+                s = mistura(t, 0, 16 - evy, 0, 8, 4);
             }
         }
         sai[x] = s;

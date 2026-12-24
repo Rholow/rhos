@@ -16,7 +16,7 @@ public:
     bool usa_fp() const override { return variante == Variante::V6K; }
     bool traduzir(uint32_t pc, const jit::Mapa& mapa, jit::Bloco& b) override;
     void instalar_ajudas(jit::Contexto& ctx) override { instalar_novas(ctx); }
-    uint32_t versao() const override { return 4; }
+    uint32_t versao() const override { return 5; }
     uint32_t desloc_pc() const override { return 0; }  // Thumb vai como endereço|1
 
     uint32_t max_instrucoes = 64;

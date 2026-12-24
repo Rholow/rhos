@@ -2,7 +2,8 @@
 // (raster.comp): só usa o que os dois entendem. Escrito aqui, pela documentação pública (GBATEK).
 //
 // Quem inclui define: S(k) palavra k do trecho; P(k) palavra k do polígono; G(k) palavra k do quadro; ler_tex(i) byte i da
-// memória de textura; ler_pal(i) cor i das paletas; SAI(tipo), ENTRA_SAI(tipo).
+// memória de textura; ler_pal(i) cor i das paletas; SAI(tipo), ENTRA_SAI(tipo); div_ds(a, b) = a / b em inteiros sem sinal (a placa
+// do Switch não sabe dividir inteiros).
 
 // Palavras do trecho (um polígono numa linha)
 #define S_X 0       // primeiro pixel | (último + 1) << 9 | polígono << 18
@@ -98,17 +99,20 @@ int cor_poligono(int cv, int s, int t) {
     if (modo == 2) {
         int i = (cv >> 1) & 31;
         base = cor_de15(meia(G(G_TOON + (i >> 1)), i));
-        if ((ctl & 2) != 0) soma = base;
+        if ((ctl & 2) != 0) {   // realce: o tom de cinza do vermelho, e a cor da tabela somada no fim
+            soma = base;
+            base = (cv & 63) * 0x10101;
+        }
     }
     int r = 0, a = av;
     if ((ctl & 1) != 0 && ((P(P_TEX) >> 26) & 7) != 0) {
         int x = texel_ds(s, t), ct = cor_de15(x & 0x7FFF), at = (x >> 16) & 31;
         for (int k = 0; k < 24; k += 8) {
             int c = (ct >> k) & 63, b = (base >> k) & 63;
-            if (modo == 1) r |= (at == 0 ? b : at == 31 ? c : (c * at + b * (31 - at)) >> 5) << k;
+            if ((modo & 1) != 0) r |= (at == 0 ? b : at == 31 ? c : (c * at + b * (31 - at)) >> 5) << k;
             else r |= (((c + 1) * (b + 1) - 1) >> 6) << k;
         }
-        if (modo != 1) a = ((at + 1) * (av + 1) - 1) >> 5;
+        if ((modo & 1) == 0) a = ((at + 1) * (av + 1) - 1) >> 5;
     } else {
         r = base;
     }
@@ -117,13 +121,14 @@ int cor_poligono(int cv, int s, int t) {
         for (int k = 0; k < 24; k += 8) m |= min(((r >> k) & 63) + ((soma >> k) & 63), 63) << k;
         r = m;
     }
+    if (((atrib >> 16) & 31) == 0) a = 31;   // só as bordas, sempre opacas
     return r | a << 24;
 }
 
 // De `a` até `b`: em linha reta (i de n) ou pela perspectiva (f de 256), sempre arredondando para baixo.
 int entre_ds(int a, int b, int i, int n, int f) {
     if (f >= 0) return a + (((b - a) * f) >> 8);
-    return a <= b ? a + ((b - a) * i) / n : b + ((a - b) * (n - i)) / n;
+    return a <= b ? a + int(div_ds(uint((b - a) * i), uint(n))) : b + int(div_ds(uint((a - b) * (n - i)), uint(n)));
 }
 
 bool passa_prof(int z, int prof, int atr) {
@@ -141,7 +146,8 @@ int mistura_ds(int a, int b, int p, int d) {   // (a × p + b × (2^d - p)) / 2^
 void transluc(int c, int z, ENTRA_SAI(int) cor, ENTRA_SAI(int) prof, ENTRA_SAI(int) atr) {
     int atrib = P(P_ATRIB), id = (atrib >> 24) & 63, a = c >> 24, velho = cor >> 24;
     if ((atr & A_TRANSL) != 0 ? ((atr >> 8) & 63) == id : (P(P_SOMBRA) & 3) == 2 && (atr & 63) == id) return;
-    if ((G(G_CONTROLE) & 8) != 0 && velho != 0) cor = mistura_ds(c, cor, a + 1, 5) | max(a, velho) << 24;
+    // Sem a mistura ligada a cor é a nova, mas o alfa continua sendo o maior dos dois.
+    if (velho != 0) cor = ((G(G_CONTROLE) & 8) != 0 ? mistura_ds(c, cor, a + 1, 5) : c & 0xFFFFFF) | max(a, velho) << 24;
     else cor = c;
     if ((atrib & 0x800) != 0) prof = z;
     atr = (atr & ~(0x3F00 | ((atrib & 0x8000) != 0 ? 0 : A_NEVOA))) | id << 8 | A_TRANSL;
@@ -158,13 +164,14 @@ void ponto_ds(int x, ENTRA_SAI(int) cor, ENTRA_SAI(int) prof, ENTRA_SAI(int) atr
     i = clamp(i, 0, n);
     int z0 = S(S_Z0), dz = S(S_Z1) - z0, z, wl = w & 0xFFFF, wr = (w >> 16) & 0xFFFF, f = -1;
     bool reto = wl == wr && (wl & 127) == 0;
-    if (!reto) f = int((uint(i * wl) << 8u) / uint(max(i * wl + (n - i) * wr, 1)));
+    if (!reto) f = int(div_ds(uint(i * wl) << 8u, uint(max(i * wl + (n - i) * wr, 1))));
     if (G(G_POR_W) != 0) {
-        int fw = reto ? (i << 8) / n : f;
+        int fw = reto ? int(div_ds(uint(i << 8), uint(n))) : f;
         z = z0 + (dz >> 8) * fw + (((dz & 255) * fw) >> 8);
     } else {
-        int q = dz / n, r = dz - q * n;
-        z = z0 + q * i + (r * i) / n;
+        int m = abs(dz), q = int(div_ds(uint(m), uint(n)));
+        m = q * i + int(div_ds(uint((m - q * n) * i), uint(n)));
+        z = dz < 0 ? z0 - m : z0 + m;
     }
     bool topo_suave = (atr & A_BORDA) != 0 && ((atr >> A_COBRE) & 31) < 31 && (ctl & 0x10) != 0;
     bool passa = passa_prof(z, prof, atr), passa2 = topo_suave && passa_prof(z, prof2, atr2);
@@ -241,12 +248,11 @@ void fundo_ds(int x, int y, SAI(int) cor, SAI(int) prof, SAI(int) atr) {
 int densidade(int k) { k = clamp(k, 0, 31); return (G(G_DENS + (k >> 2)) >> (8 * (k & 3))) & 127; }
 // Névoa e suavização das bordas, depois que tudo foi desenhado. `cobre` < 0 = a do próprio pixel.
 int nevoa_ds(int cor, int prof) {
-    int passo = (0x400 >> ((G(G_CONTROLE) >> 8) & 15)) << 9, d = prof - (G(G_DESL) << 9), den;
-    if (d <= 0) den = densidade(0);
-    else if (passo == 0 || d / passo >= 32) den = densidade(31);
-    else {
-        int k = d / passo, a = densidade(k - 1), r = d - k * passo;
-        den = k == 0 ? a : a + ((densidade(k) - a) * (r >> 4)) / (passo >> 4);
+    int d = prof - (G(G_DESL) << 9), den = densidade(0);
+    if (d > 0) {   // 32 bits: com um deslocamento grande a conta dá a volta, como no console
+        uint z = (uint(d) >> 2u) << uint((G(G_CONTROLE) >> 8) & 15);
+        int k = int(z >> 17u), r = int(z & 0x1FFFFu);
+        den = k >= 32 ? densidade(31) : (densidade(k - 1) * (0x20000 - r) + densidade(k) * r) >> 17;
     }
     if (den == 127) den = 128;
     int f = G(G_NEVOA), a = cor >> 24;

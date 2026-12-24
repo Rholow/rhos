@@ -189,6 +189,7 @@ public:
         imagem3d_.resize(256 * 192), tira(imagem3d_.data(), 4 * 256 * 192), linha3d_ = imagem3d_.data();
         falta3d_ = false;
         som_.clear();
+        vram_.texturas_mudaram();
         m_.bancos_mudaram = 1;
         montar_mapa();
         for (Cpu& c : cpu_) c.t.exec->esquecer_tudo();
@@ -233,11 +234,6 @@ public:
 
     std::string status() const override {
         if (!aberto_) return {};
-        if (getenv("DBG")) for (const Cpu& c : cpu_) {
-            fprintf(stderr, "pc %08x cpsr %08x parado %d ime %x ie %08x if %08x dispstat %x fifo %x n%u sync %x\n ", c.t.ctx.pc, arm::ler_cpsr(c.t.ctx), c.e.parado, c.e.ime, c.e.ie, c.e.iflag, c.e.dispstat, c.e.fifocnt, c.e.fila_n, c.e.sync);
-            for (int k = 0; k < 15; k++) fprintf(stderr, "%08x ", c.t.ctx.regs[k]);
-            fprintf(stderr, "\n dispcnt %08x %08x pow %x vram %x %x bri %x\n", motor_[0].e.dispcnt, motor_[1].e.dispcnt, m_.powcnt1, vram_.cnt(0), vram_.cnt(2), motor_[0].e.mbright);
-        }
         return "BIOS: " + texto_bios_ + "; save: " + save_.nome() + "; 3D: " + (des_ ? des_->nome() : "desligado") + "\nARM9: " + cpu_[0].t.status() + "ARM7: " + cpu_[1].t.status();
     }
     std::string parada() const override {
@@ -636,8 +632,8 @@ private:
         if (liga_a && (modo == 1 || n_cap)) motor_[0].linha(y, grafico, tres ? tres : nada);
         if (!liga_a || modo == 0) std::fill(a, a + 256, 0x3F3F3Fu);
         else if (modo == 1) std::memcpy(a, grafico, sizeof a);
-        else if (modo == 2) for (uint32_t x = 0; x < 256; x++) a[x] = cor18(lcdc((dc >> 18 & 3) * 0x20000 + ((uint32_t)y * 256 + x) * 2));
-        else for (uint32_t x = 0; x < 256; x++) a[x] = cor18(mmem_linha_[x]);
+        else if (modo == 2) for (uint32_t x = 0; x < 256; x++) a[x] = cor18(lcdc((dc >> 18 & 3) * 0x20000 + ((uint32_t)y * 256 + x) * 2) & 0x7FFF);
+        else for (uint32_t x = 0; x < 256; x++) a[x] = cor18(mmem_linha_[x] & 0x7FFFu);
         if (n_cap) capturar(y, n_cap, grafico, tres ? tres : nada);
         if (liga_a) motor_[0].brilho(a);
         if (liga_b && (motor_[1].e.dispcnt >> 16 & 1)) motor_[1].linha(y, b, nullptr);

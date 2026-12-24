@@ -27,6 +27,7 @@ public:
     void esc(Visao v, uint32_t a, uint32_t val, uint32_t larg);
     // Muda quando os bancos de textura mudam. Com um banco ligado às texturas ninguém escreve nele, então basta isto.
     uint32_t versao_textura() const { return versao_tex_; }
+    void texturas_mudaram();   // o conteúdo foi trocado por fora (estado salvo)
 
     struct Estado { uint8_t cnt[9]; uint8_t sobra[7]; alignas(8) uint8_t mem[kTamVram]; } e;
     static constexpr uint32_t kBase[9] = {0, 0x20000, 0x40000, 0x60000, 0x80000, 0x90000, 0x94000, 0x98000, 0xA0000};
@@ -42,8 +43,8 @@ private:
     int njunta_ = 0;
 };
 
-// Um pixel: 6 bits por cor (0–5, 8–13, 16–21). Na linha do 3D, os bits 24–28 são a transparência.
-inline uint32_t cor18(uint32_t c) { return (c & 0x1F) << 1 | (c & 0x3E0) << 4 | (c & 0x7C00) << 7; }
+// Um pixel: 6 bits por cor (0–5, 8–13, 16–21); o bit 15 da memória é o mais baixo do verde. Na linha do 3D, os bits 24–28 são a transparência.
+inline uint32_t cor18(uint32_t c) { return (c & 0x1F) << 1 | (c & 0x3E0) << 4 | (c >> 7 & 0x100) | (c & 0x7C00) << 7; }
 
 class Motor2d {
 public:
@@ -67,8 +68,8 @@ public:
     } e;
 
 private:
-    void texto(int bg, int y, uint16_t* s) const;
-    void afim(int bg, int tipo, uint16_t* s) const;
+    void texto(int bg, int y, uint32_t* s) const;
+    void afim(int bg, int tipo, uint32_t* s) const;
     void objetos(int y);
     void janelas(int y, uint8_t* w);
     uint16_t cor_pal(uint32_t i) const { uint16_t r; std::memcpy(&r, pal_ + 2 * i, 2); return r; }
@@ -76,8 +77,8 @@ private:
     const Vram& v_;
     const uint8_t *pal_ = nullptr, *oam_ = nullptr;
     // Linha dos objetos: cor (bit 15 = há pixel), prioridade, mistura (0 normal, 1 semi, 2+n bitmap com peso n) e janela.
-    uint16_t ocor_[256];
-    uint8_t opri_[256], omist_[256], ojan_[256];
+    uint32_t ocor_[256];
+    uint8_t opri_[256], omist_[256], ojan_[256], omos_[256];
     bool tem_obj_ = false, tem_jan_obj_ = false;
     int linha_ = 0;
 };

@@ -24,6 +24,7 @@ struct Conta {
         const uint8_t* q = pal[i >> 14] + (i & 0x3FFF);
         return (q[0] | q[1] << 8) & 0x7FFF;
     }
+    static uint div_ds(uint a, uint b) { return a / b; }
 #define S(k) tr[k]
 #define P(k) po[k]
 #define G(k) qu[k]
@@ -227,7 +228,7 @@ void terminar_linha(Conta& c, const int32_t* m, int y, uint32_t* sai) {
     const int32_t* g = c.qu;
     for (int x = 0; x < kLarg3d; x++, m += 6) {
         int cor = m[0], atr = m[2];
-        if ((g[G_CONTROLE] & 0x20) && (atr & A_BORDA) && !(atr & A_TRANSL)) {
+        if ((g[G_CONTROLE] & 0x20) && (atr & A_BORDA)) {   // vale também com um translúcido por cima
             // Borda marcada: algum vizinho é de outro polígono e está mais longe. Fora da tela vale o fundo.
             int fc, fp, fa;
             const int id = atr & 63;
