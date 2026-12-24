@@ -5,8 +5,13 @@
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/.." && pwd)"
 OVERLAY="$(cd "$APP/../../sd-overlay" && pwd)"
-T="$(mktemp -d)"
-trap 'rm -rf "$T"' EXIT
+# RHBOOT_TESTE_PASTA=<pasta>: usa essa pasta (vazia) e não apaga no fim, para olhar os microSD e os logs de cada caso.
+if [ -n "${RHBOOT_TESTE_PASTA:-}" ]; then
+	rm -rf "$RHBOOT_TESTE_PASTA"; mkdir -p "$RHBOOT_TESTE_PASTA"; T="$(cd "$RHBOOT_TESTE_PASTA" && pwd)"
+else
+	T="$(mktemp -d)"
+	trap 'rm -rf "$T"' EXIT
+fi
 IMG="${1:-}"
 [ -z "$IMG" ] || { mkdir -p "$IMG"; IMG="$(cd "$IMG" && pwd)"; }
 # As letras do hekate ficam no res.pak do zip oficial dele: usa o do pack montado, se houver (só para as imagens).
@@ -29,14 +34,15 @@ export -f compilar; export T FE
 	# O desligar de verdade é trocado pelo falso (só anota o pedido).
 	echo "bdk/utils/util.c util -Dpower_set_state=de_verdade_4"
 	echo "nyx/nyx_gui/config.c config -Dstrcmp=strcmp_nulo"
-	# As cópias da NAND e do firmware destes dois são trocadas pelas falsas; o resto deles é o de verdade.
-	echo "$FE/fe_emummc_tools.c emummc -Ddump_emummc_file=de_verdade_1"
+	# O fe_emummc_tools.c (cópia da NAND do Nyx) é o de verdade; a cópia do firmware do rhboot_fw.c é trocada pela falsa.
+	echo "$FE/fe_emummc_tools.c emummc"
 	echo "$FE/rhboot_fw.c fw -Drh_fw_copiar=de_verdade_2 -Drh_fw_ler_nand=de_verdade_3"
 } | xargs -P "$(nproc)" -L1 bash -c 'compilar "$@"' _
 # gc-sections: o que mexe no hardware e não é usado sai antes de faltar algum símbolo.
 gcc -no-pie -Wl,--gc-sections "$T"/*.o -o "$T/simulador"
 
-novo_sd() {  # pasta, com-emunand 0/1
+novo_sd() {  # pasta, com-emunand 0/1 (overlay: o rhpack/sd-overlay inteiro, como sai do zip, sem emuMMC)
+	[ "$2" = overlay ] && { mkdir -p "$1"; cp -r "$OVERLAY/." "$1/"; }
 	mkdir -p "$1/bootloader" "$1/rhpack" "$1/atmosphere/kips" "$1/config/horizon-oc" "$1/switch/rh-launcher"
 	cp "$OVERLAY/bootloader/hekate_ipl.ini" "$1/bootloader/"
 	cp "$OVERLAY/config/horizon-oc/config.ini" "$1/config/horizon-oc/"
@@ -50,7 +56,7 @@ novo_sd() {  # pasta, com-emunand 0/1
 		    struct.pack_into("<I", b, 64 + o, v)
 		open(sys.argv[1], "wb").write(b)
 	PY
-	[ "$2" = 0 ] && return
+	[ "$2" = 1 ] || return 0
 	mkdir -p "$1/emuMMC/SD00/eMMC"
 	touch "$1/emuMMC/SD00/eMMC/00" "$1/switch/rh-launcher/sysnand_fw.txt"
 	printf '[emummc]\nenabled=1\nsector=0x0\npath=emuMMC/SD00\nid=0x0000\nnintendo_path=Nintendo\n' > "$1/emuMMC/emummc.ini"
@@ -93,6 +99,54 @@ for c in fw_pedido fw_recusado; do
 	novo_sd "$T/$c" 1; printf '[pedido]\nacao=copiar-firmware\n' > "$T/$c/switch/rh-launcher/pedido-firmware.ini"; rodar $c "$T/$c"
 done
 for c in nand_lida nand_lida_vol; do novo_sd "$T/$c" 1; padrao "$T/$c"; touch "$T/$c/switch/rh-launcher/ler-sysnand.flag"; rodar $c "$T/$c"; done
+
+# Correção emuNAND: a cópia é a do Nyx de verdade (fe_emummc_tools.c), numa eMMC falsa de zeros (arquivos esparsos).
+LOG=rhpack/logs/rhboot-emunand.txt
+log_tem() {  # caso, texto (grep -F) que tem de estar no log
+	exigir "$1" "grep -qF -- \"$2\" \"\$T/$1/$LOG\""
+}
+novo_sd "$T/sd_novo" overlay; rodar sd_novo "$T/sd_novo"
+exigir sd_novo '[ ! -e "$OVERLAY/emuMMC" ] && [ ! -e "$T/sd_novo/emuMMC/SD99" ] && [ -f "$T/sd_novo/emuMMC/SD00/file_based" ]'
+exigir sd_novo 'grep -qx path=emuMMC/SD00 "$T/sd_novo/emuMMC/emummc.ini" && grep -qx enabled=1 "$T/sd_novo/emuMMC/emummc.ini"'
+exigir sd_novo '[ "$(du -sk "$T/sd_novo/emuMMC" | cut -f1)" -lt 1024 ]'   # esparsa: 4 GiB que não ocupam disco
+for t in "RH Boot (RH Pack v0.2" "Bateria: 80% (carregador: não)" "livres (65536 MiB), cluster de 32 KiB, exFAT" \
+	"NAND: BOOT0 4 MiB, BOOT1 4 MiB, GPP 4160 MiB" "Backup de BOOT0, BOOT1 e PRODINFO: marcado" \
+	"Backup de BOOT0: copiado e conferido (backup/<sn>/BOOT0" "Backup de PRODINFO: copiado e conferido (backup/<sn>/partitions/PRODINFO" \
+	"Pastas emuMMC/SDxx antes da cópia: nenhuma" "Pasta prevista: emuMMC/SD00" "Parte eMMC/BOOT0 copiada" "Parte eMMC/BOOT1 copiada" \
+	"Parte eMMC/00 copiada" "Parte eMMC/01 copiada" "Cópia da GPP: 50%" "Nyx: 02: GPP... Done!" "Finished!" \
+	"emummc.ini: enabled=1, sector=0x0, path=emuMMC/SD00" "Conferência: marcador file_based: passou" \
+	"Conferência: partes 00, 01... do tamanho da NAND: passou" "Na tela: emuNAND criada"; do log_tem sd_novo "$t"; done
+exigir sd_novo '! grep -q FALHOU "$T/sd_novo/$LOG" && [ "$(grep -c "Conferência: .*: passou" "$T/sd_novo/$LOG")" = 10 ]'
+
+novo_sd "$T/sd01" 0; rodar sd01 "$T/sd01"
+exigir sd01 'grep -qx path=emuMMC/SD01 "$T/sd01/emuMMC/emummc.ini" && [ -f "$T/sd01/emuMMC/SD00/file_based" ]'
+log_tem sd01 "Pastas emuMMC/SDxx antes da cópia: SD00 (completa, 4168 MiB)"; log_tem sd01 "Pasta prevista: emuMMC/SD01"
+
+novo_sd "$T/usar" 0; rodar usar "$T/usar"
+exigir usar 'grep -qx path=emuMMC/SD00 "$T/usar/emuMMC/emummc.ini" && [ ! -e "$T/usar/emuMMC/SD01" ]'
+log_tem usar "Usar a emuNAND que já está no microSD"; log_tem usar "Na tela: emuNAND ligada"
+log_tem usar "emummc.ini: enabled=1, sector=0x0, path=emuMMC/SD00"
+
+novo_sd "$T/antiga_ligada" 0; rodar antiga_ligada "$T/antiga_ligada"
+
+novo_sd "$T/apagar" 0; rodar apagar "$T/apagar"
+log_tem apagar "Limpeza de emuMMC/SD00 (1032 MiB): apagada"
+exigir apagar '[ -f "$T/apagar/emuMMC/SD01/file_based" ] && [ -f "$T/apagar/emuMMC/SD02/file_based" ]'
+
+novo_sd "$T/falha_escrita" 0; mkdir -p "$T/falha_escrita/rhpack/logs"; echo "log antigo" > "$T/falha_escrita/$LOG"
+rodar falha_escrita "$T/falha_escrita"
+exigir falha_escrita 'grep -qx "log antigo" "$T/falha_escrita/rhpack/logs/rhboot-emunand-anterior.txt"'
+for t in "Etapa: cópia da NAND (eMMC/01)" "Nyx: Fatal error (1) when writing to SD Card" "Limpeza de emuMMC/SD00: apagada" \
+	"Na tela: Não deu certo" "Log: rhpack/logs/rhboot-emunand.txt"; do log_tem falha_escrita "$t"; done
+
+novo_sd "$T/falha_leitura" 0; rodar falha_leitura "$T/falha_leitura"
+for t in "Backup de BOOT0, BOOT1 e PRODINFO: desmarcado" "Nyx: Error reading 8192 blocks @ LBA 003E4000," "Nyx: from eMMC (try 3). Aborting..." "Na tela: Não deu certo"; do
+	log_tem falha_leitura "$t"; done
+
+# Nunca o número de série da eMMC (o falso é 0a1b2c3d) no log.
+for c in criar cancelar sd_novo sd01 usar apagar falha_escrita falha_leitura; do
+	exigir "$c" '[ -f "$T/'$c'/$LOG" ] && ! grep -qi 0a1b2c3d "$T/'$c'/$LOG"'
+done
 
 echo "$falhas falha(s)"
 [ "$falhas" = 0 ]

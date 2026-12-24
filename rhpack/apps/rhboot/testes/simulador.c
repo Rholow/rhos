@@ -1,10 +1,13 @@
 /*
  * Simulador do menu do RH Boot no PC (Linux), sem o console. Compilado pelo menu-pc.sh.
  *
- * É de verdade: gui_rhboot.c, rhboot_uv.c, config.c, ini.c, a leitura e a gravação do emummc.ini, a leitura do
- * pedido de firmware e o LVGL do hekate. É de mentira: a eMMC, a cópia da NAND, a cópia do firmware, a bateria, o
- * relógio e os botões. O microSD é uma pasta. nyx_launch_entry() só anota a entrada que seria iniciada e
- * power_set_state() (o "Desligar") só anota o pedido.
+ * É de verdade: gui_rhboot.c, rhboot_uv.c, config.c, ini.c, o fe_emummc_tools.c inteiro do hekate (a cópia da NAND
+ * com o dump_emummc_file(), a leitura e a gravação do emummc.ini), a leitura do pedido de firmware e o LVGL do hekate.
+ * É de mentira: a eMMC (BOOT0/BOOT1 de 4 MiB e GPP de 4160 MiB, que lê só zeros), o backup, a cópia do firmware, a
+ * bateria, o relógio e os botões. O microSD é uma pasta, com os códigos de erro do FatFs (FR_NO_PATH quando falta
+ * uma pasta do caminho, FR_NO_FILE quando só falta o último nome). O f_write_fast() pula os blocos zerados com um
+ * lseek, então as partes 00 e 01 da emuNAND ficam esparsas e a cópia leva segundos. nyx_launch_entry() só anota a
+ * entrada que seria iniciada e power_set_state() (o "Desligar") só anota o pedido.
  *
  *   simulador <caso> <pasta do microSD> [pasta das imagens]
  *
@@ -37,9 +40,10 @@ static int g_desligou = -1;   // power_state_t pedido ao power_set_state(), -1 =
 static int g_bateria = 80, g_carregando, g_falhas, g_n_img;
 static u8 g_botoes;
 static bool g_sem_sd, g_cancelar, g_fw_falha, g_gravacao_falha;
+static u32 g_lidos_mib, g_escritos_mib, g_falha_escrita_mib, g_falha_leitura_mib;   // eMMC lida e microSD escrito pela cópia da NAND
 static u32 g_quadro[1280 * 720];
 
-#define EMU_MIB 29820   // GPP do Switch Lite (32 GB), sem os 8 MiB de BOOT0/BOOT1
+#define EMU_MIB 4160    // GPP da eMMC falsa: pouco mais de 4 GiB, para o Nyx gravar as partes 00 e 01
 
 void *zalloc(size_t n) { return calloc(1, n); }
 u32 get_tmr_ms() { return g_ms; }
@@ -48,7 +52,10 @@ void sd_unmount() {}
 bool sd_get_card_mounted() { return !g_sem_sd; }
 void manual_system_maintenance(bool r) { lv_refr_now(); }
 u8 btn_read() { return g_botoes; }
-u8 btn_read_vol() { return g_botoes & (BTN_VOL_UP | BTN_VOL_DOWN); }
+// Cancelar: VOL+ e VOL- juntos depois da BOOT0 e da BOOT1 (o Nyx confere antes de cada pedaço de 4 MiB).
+u8 btn_read_vol() { return g_cancelar && g_lidos_mib >= 6 ? BTN_VOL_UP | BTN_VOL_DOWN : g_botoes & (BTN_VOL_UP | BTN_VOL_DOWN); }
+u32 get_tmr_s() { return g_ms / 1000; }
+void msleep(u32 ms) {}
 dirlist_t *dirlist(const char *d, const char *p, u32 f) { return NULL; }
 void nyx_launch_entry(u8 idx) { g_lancou = idx; }
 void power_set_state(power_state_t s) { if (g_desligou < 0) g_desligou = s; }
@@ -74,6 +81,16 @@ int emmc_initialize(bool p)
 	return 0;
 }
 int emmc_set_partition(u32 p) { return 0; }
+// Leitura da eMMC: só zeros (o buffer do Nyx, MIXD_BUF_ALIGNED, é zerado aqui). ~80 ms a cada 4 MiB no relógio falso.
+int sdmmc_storage_read(sdmmc_storage_t *st, u32 setor, u32 n, void *buf)
+{
+	if (g_falha_leitura_mib && g_lidos_mib >= g_falha_leitura_mib)
+		return 1;   // o Nyx tenta 3 vezes e desiste
+	memset(buf, 0, (size_t)n * 512);
+	g_lidos_mib += n >> 11;
+	g_ms += 80;
+	return 0;
+}
 void emmc_end() {}
 void emmc_gpt_parse(link_t *gpt)
 {
@@ -102,18 +119,36 @@ static char *cam(const char *c)
 	snprintf(o, 512, "%s/%s", g_sd, c);
 	return o;
 }
+// Como o FatFs: FR_NO_PATH quando falta uma pasta no meio do caminho (ou ela é um arquivo), FR_NO_FILE quando só o
+// último nome falta.
+static FRESULT pai(const char *c)
+{
+	char t[512];
+	strcpy(t, cam(c));
+	*strrchr(t, '/') = 0;
+	struct stat s;
+	return !stat(t, &s) && S_ISDIR(s.st_mode) ? FR_OK : FR_NO_PATH;
+}
+static FRESULT falta(const char *c) { return pai(c) ? FR_NO_PATH : FR_NO_FILE; }
 FRESULT f_open(FIL *f, const char *c, BYTE modo)
 {
 	memset(f, 0, sizeof(*f));
-	if ((modo & FA_WRITE) && g_gravacao_falha)
-		return FR_DENIED;
-	FILE *a = fopen(cam(c), modo & FA_CREATE_ALWAYS ? "w+b" : modo & FA_WRITE ? "r+b" : "rb");
-	if (!a)
-		return FR_NO_FILE;
 	struct stat s;
-	if (fstat(fileno(a), &s) || S_ISDIR(s.st_mode)) { fclose(a); return FR_NO_FILE; }
+	bool tem = !stat(cam(c), &s);
+	if (!tem && pai(c)) return FR_NO_PATH;
+	if (tem && S_ISDIR(s.st_mode)) return FR_NO_FILE;
+	if ((modo & (FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS)) && g_gravacao_falha)
+		return FR_DENIED;
+	if (tem && (modo & FA_CREATE_NEW)) return FR_EXIST;
+	if (!tem && !(modo & (FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS))) return FR_NO_FILE;
+	const char *m = (modo & FA_CREATE_ALWAYS) || !tem ? "w+b" : modo & FA_WRITE ? "r+b" : "rb";
+	FILE *a = fopen(cam(c), m);
+	if (!a) return FR_DENIED;
+	fstat(fileno(a), &s);
 	f->obj.fs = (void *)a;
 	f->obj.objsize = s.st_size;
+	f->flag = modo;
+	if ((modo & FA_OPEN_APPEND) == FA_OPEN_APPEND) { fseek(a, 0, SEEK_END); f->fptr = s.st_size; }
 	return FR_OK;
 }
 #define ARQ(f) ((FILE *)(f)->obj.fs)
@@ -134,24 +169,67 @@ FRESULT f_write(FIL *f, const void *b, UINT n, UINT *e)
 	return FR_OK;
 }
 FRESULT f_lseek(FIL *f, FSIZE_t p) { f->fptr = p; return fseek(ARQ(f), p, SEEK_SET) ? FR_DISK_ERR : FR_OK; }
+FRESULT f_sync(FIL *f) { return fflush(ARQ(f)) ? FR_DISK_ERR : FR_OK; }
+// Como o do FatFs: aumenta o arquivo até ofs (aqui com ftruncate, sem gravar nada) e devolve a tabela de clusters.
+DWORD *f_expand_cltbl(FIL *f, UINT tam, FSIZE_t ofs)
+{
+	if ((f->flag & FA_WRITE) && ofs > f->obj.objsize)
+	{
+		fflush(ARQ(f));
+		if (ftruncate(fileno(ARQ(f)), ofs)) return NULL;
+		f->obj.objsize = ofs;
+	}
+	if (!f->cltbl) f->cltbl = calloc(1, tam);
+	f_lseek(f, 0);
+	return f->cltbl;
+}
+// Gravação rápida da cópia da NAND: os pedaços zerados viram um lseek (o arquivo fica esparso).
+FRESULT f_write_fast(FIL *f, const void *b, UINT n)
+{
+	static const u8 zeros[65536];
+	g_escritos_mib += n >> 20;
+	if (g_falha_escrita_mib && g_escritos_mib >= g_falha_escrita_mib)
+		return FR_DISK_ERR;
+	bool zerado = true;
+	for (UINT i = 0; i < n && zerado; i += sizeof(zeros))
+		zerado = !memcmp((const u8 *)b + i, zeros, MIN(sizeof(zeros), n - i));
+	if (zerado ? fseek(ARQ(f), n, SEEK_CUR) : fwrite(b, 1, n, ARQ(f)) != n)
+		return FR_DISK_ERR;
+	f->fptr += n;
+	if (f->fptr > f->obj.objsize) f->obj.objsize = f->fptr;
+	return FR_OK;
+}
 int f_puts(const char *s, FIL *f) { UINT e; f_write(f, s, strlen(s), &e); return e; }
 char *f_gets(char *b, int n, FIL *f) { char *r = fgets(b, n, ARQ(f)); f->fptr = ftell(ARQ(f)); return r; }
 FRESULT f_stat(const char *c, FILINFO *fi)
 {
 	struct stat s;
-	if (stat(cam(c), &s)) return FR_NO_FILE;
-	if (fi) { memset(fi, 0, sizeof(*fi)); fi->fsize = S_ISDIR(s.st_mode) ? 0 : s.st_size; }
+	if (stat(cam(c), &s)) return falta(c);
+	if (fi) { memset(fi, 0, sizeof(*fi)); fi->fsize = S_ISDIR(s.st_mode) ? 0 : s.st_size; fi->fattrib = S_ISDIR(s.st_mode) ? AM_DIR : 0; }
 	return FR_OK;
 }
-FRESULT f_unlink(const char *c) { return remove(cam(c)) ? FR_NO_FILE : FR_OK; }
-FRESULT f_mkdir(const char *c) { return mkdir(cam(c), 0755) ? FR_EXIST : FR_OK; }
+FRESULT f_unlink(const char *c)
+{
+	struct stat s;
+	if (stat(cam(c), &s)) return falta(c);
+	return remove(cam(c)) ? FR_DENIED : FR_OK;   // pasta com arquivos: FR_DENIED, como o FatFs
+}
+FRESULT f_mkdir(const char *c)
+{
+	struct stat s;
+	if (!stat(cam(c), &s)) return FR_EXIST;
+	if (pai(c)) return FR_NO_PATH;
+	return mkdir(cam(c), 0755) ? FR_DENIED : FR_OK;
+}
 FRESULT f_rename(const char *a, const char *b)
 {
 	struct stat s;
+	if (stat(cam(a), &s)) return falta(a);
 	if (!stat(cam(b), &s)) return FR_EXIST;   // o FatFs não substitui
-	return rename(cam(a), cam(b)) ? FR_NO_FILE : FR_OK;
+	if (pai(b)) return FR_NO_PATH;
+	return rename(cam(a), cam(b)) ? FR_DENIED : FR_OK;
 }
-FRESULT f_getfree(const char *c, DWORD *n, FATFS **fs) { sd_fs.csize = 64; *n = g_livre_mib * 32; return FR_OK; }
+FRESULT f_getfree(const char *c, DWORD *n, FATFS **fs) { sd_fs.csize = 64; sd_fs.fs_type = FS_EXFAT; *n = g_livre_mib * 32; return FR_OK; }
 
 static void criar_arq(const char *c, u64 tam)
 {
@@ -182,22 +260,6 @@ int rhboot_dump_emmc_part(emmc_tool_gui_t *g, char *c, sdmmc_storage_t *s, emmc_
 {
 	criar_arq(c, (u64)(p->lba_end - p->lba_start + 1) * 512);
 	return 0;
-}
-void save_emummc_cfg(u32 part, u32 setor, const char *path);
-void dump_emummc_file(emmc_tool_gui_t *g)
-{
-	char p[64], q[96];
-	strcpy(p, "emuMMC/SD");
-	for (int j = 0; j < 100; j++) { update_emummc_base_folder(p, 9, j); if (f_stat(p, NULL)) break; }
-	sprintf(q, "%s/eMMC", p); criar_pastas(q);
-	sprintf(q, "%s/eMMC/BOOT0", p); criar_arq(q, 4 << 20);
-	lv_bar_set_value(g->bar, 45);
-	if (g_cancelar) { lv_label_set_text(g->label_log, "#FFDD00 The emuMMC was cancelled!#"); return; }
-	sprintf(q, "%s/eMMC/BOOT1", p); criar_arq(q, 4 << 20);
-	sprintf(q, "%s/eMMC/00", p); criar_arq(q, (u64)emmc_storage.sec_cnt << 9);
-	sprintf(q, "%s/file_based", p); criar_arq(q, 0);
-	lv_label_set_text(g->label_finish, "Time taken: 0m 0s.\nFinished!");
-	save_emummc_cfg(0, 0, p);
 }
 int rh_fw_copiar(rh_fw_info_t *i, rh_fw_progresso_t prog, char *erro)
 {
@@ -251,6 +313,15 @@ static void conferir_textos(lv_obj_t *o)
 		if (*t && (a.x1 < p.x1 || a.x2 > p.x2 || a.y1 < p.y1 || a.y2 > p.y2 || a.x1 < 0 || a.x2 >= 1280 || a.y1 < 0 || a.y2 >= 720))
 			falhou("texto fora da janela:", t);
 		if (strstr(t, "??")) falhou("letra sem desenho:", t);
+		// Nem por cima de um botão da mesma janela (ex.: os "Detalhes" de um aviso em cima do OK).
+		for (lv_obj_t *b = NULL; *t && (b = lv_obj_get_child(lv_obj_get_parent(o), b));)
+		{
+			lv_area_t c;
+			if (b == o || lv_obj_get_hidden(b) || !e_tipo(b, "lv_btn")) continue;
+			lv_obj_get_coords(b, &c);
+			if (a.x1 <= c.x2 && c.x1 <= a.x2 && a.y1 <= c.y2 && c.y1 <= a.y2)
+				falhou("texto em cima de um botão:", t);
+		}
 	}
 	for (lv_obj_t *f = NULL; (f = lv_obj_get_child(o, f));)
 		conferir_textos(f);
@@ -328,6 +399,34 @@ static u8 uv_no_kip()
 	return v;
 }
 static bool existe(const char *c) { return !f_stat(c, NULL); }
+static u64 tamanho(const char *c) { FILINFO fi; return f_stat(c, &fi) ? 0 : fi.fsize; }
+
+// Pasta emuMMC/SDxx de uma tentativa antiga, esparsa. completa: as partes 00 e 01 do tamanho da GPP falsa.
+static void pasta_emu(const char *p, bool file_based, bool completa)
+{
+	char c[96];
+	sprintf(c, "%s/eMMC", p); criar_pastas(c);
+	sprintf(c, "%s/eMMC/BOOT0", p); criar_arq(c, 4 << 20);
+	sprintf(c, "%s/eMMC/BOOT1", p); criar_arq(c, 4 << 20);
+	sprintf(c, "%s/eMMC/00", p); criar_arq(c, completa ? 0xFE000000ull : 1ull << 30);
+	if (completa) { sprintf(c, "%s/eMMC/01", p); criar_arq(c, ((u64)EMU_MIB << 20) - 0xFE000000ull); }
+	if (file_based) { sprintf(c, "%s/file_based", p); criar_arq(c, 0); }
+}
+// emummc.ini como o save_emummc_cfg() do Nyx grava.
+static void ini_emu(const char *p, int ligado)
+{
+	FILE *f = fopen(cam("emuMMC/emummc.ini"), "w");
+	fprintf(f, "[emummc]\nenabled=%d\nsector=0x0\npath=%s\nid=0x3030\nnintendo_path=%s/Nintendo\n", ligado, p, p);
+	fclose(f);
+}
+static bool ini_aponta(const char *p)
+{
+	emummc_cfg_t e;
+	load_emummc_cfg(&e);
+	bool ok = e.enabled == 1 && !e.sector && e.path && !strcmp(e.path, p);
+	free(e.path); free(e.nintendo_path);
+	return ok;
+}
 
 /* --------------------------------------------------------------------- casos */
 
@@ -339,7 +438,7 @@ static void caso_primeira()   // cartão novo, sem emuNAND
 	foto("inicial");
 	joy(BTN_A);
 	EXIGIR(rh.tela == TELA_CRIAR && rh.backup);
-	TEM("29,1 GB"); TEM("BOOT0, BOOT1 e PRODINFO");
+	TEM("4,1 GB"); TEM("BOOT0, BOOT1 e PRODINFO");
 	foto("criar");
 	joy(BTN_B);
 	joy(DIR_ESQ);
@@ -367,7 +466,7 @@ static void caso_criar()
 }
 static void caso_sem_espaco()
 {
-	g_livre_mib = 20000;
+	g_livre_mib = 4500;   // a emuNAND precisa de 4168 MiB + 1 GB de folga
 	ligar();
 	joy(BTN_A);
 	TEM("Faltam ");
@@ -387,6 +486,117 @@ static void caso_cancelar()
 	TEM("Cópia cancelada"); TEM("A pasta incompleta emuMMC/SD00 foi apagada");
 	foto("cancelada");
 	EXIGIR(!existe("emuMMC/SD00") && !existe("backup/0a1b2c3d/BOOT0") && !rh.tem_emummc);
+}
+static void caso_sd_novo()   // microSD saído do sd-overlay, sem a pasta emuMMC (o caso do Rholow na v0.2)
+{
+	EXIGIR(!existe("emuMMC"));
+	ligar();
+	TEM("Criar emuNAND");
+	joy(BTN_A);
+	EXIGIR(rh.tela == TELA_CRIAR && rh.criar_n == 1);
+	TEM("Iniciar");
+	joy(BTN_A); passar(500);
+	TEM("emuNAND criada"); TEM("emuMMC/SD00");
+	foto("criada");
+	EXIGIR(rh.tem_emummc && ini_aponta("emuMMC/SD00") && existe("emuMMC/SD00/file_based") && !existe("emuMMC/SD99"));
+	EXIGIR(tamanho("emuMMC/SD00/eMMC/00") == 0xFE000000ull && tamanho("emuMMC/SD00/eMMC/01") == ((u64)EMU_MIB << 20) - 0xFE000000ull);
+	EXIGIR(tamanho("emuMMC/SD00/eMMC/BOOT0") == 4 << 20 && tamanho("emuMMC/SD00/eMMC/BOOT1") == 4 << 20);
+	joy(BTN_A);
+	TEM("Entrar na emuNAND");
+	joy(BTN_A);
+	EXIGIR(g_lancou == 2);
+}
+static void caso_sd01()   // SD00 completa com o emummc.ini desligado: "Criar nova" vai para a SD01 e a SD00 fica
+{
+	pasta_emu("emuMMC/SD00", true, true);
+	ini_emu("emuMMC/SD00", 0);
+	ligar();
+	TEM("Criar emuNAND");
+	joy(BTN_A);
+	TEM("Usar a emuNAND que já está no microSD (emuMMC/SD00)"); TEM("Criar nova");
+	EXIGIR(rh.criar_n == 2 && rh.criar_sel == 0);
+	joy(DIR_BAIXO);
+	EXIGIR(rh.criar_sel == 1);
+	foto("janela");
+	joy(BTN_A); passar(500);
+	TEM("emuNAND criada"); TEM("emuMMC/SD01");
+	foto("criada");
+	EXIGIR(ini_aponta("emuMMC/SD01") && existe("emuMMC/SD01/file_based") && existe("emuMMC/SD00/file_based"));
+	EXIGIR(tamanho("emuMMC/SD00/eMMC/00") == 0xFE000000ull && existe("emuMMC/SD00/eMMC/01"));
+}
+static void caso_usar()   // SD00 completa sem emummc.ini: "Usar a emuNAND que já está no microSD" só grava o ini
+{
+	pasta_emu("emuMMC/SD00", true, true);
+	ligar();
+	TEM("Criar emuNAND");
+	joy(BTN_A);
+	TEM("Usar a emuNAND que já está no microSD (emuMMC/SD00)"); TEM("Já há uma emuNAND completa no microSD");
+	EXIGIR(rh.criar_n == 2 && rh.criar_sel == 0 && !tem("Apagar cópias incompletas"));
+	foto("janela");
+	joy(BTN_A);
+	TEM("emuNAND ligada"); TEM("nada foi copiado");
+	foto("ligada");
+	EXIGIR(rh.tem_emummc && ini_aponta("emuMMC/SD00") && !g_lidos_mib && !existe("emuMMC/SD01"));
+	EXIGIR(!existe("emuMMC/emummc-anterior.ini"));
+	joy(BTN_A);
+	TEM("Entrar na emuNAND");
+	joy(BTN_A);
+	EXIGIR(g_lancou == 2);
+}
+static void caso_antiga_ligada()   // como ficou o microSD do Rholow: SD00 completa e o emummc.ini ligado nela
+{
+	pasta_emu("emuMMC/SD00", true, true);
+	ini_emu("emuMMC/SD00", 1);
+	ligar();
+	TEM("Entrar na emuNAND");
+	EXIGIR(rh.tem_emummc && !tem("Criar emuNAND"));
+	foto("inicial");
+	joy(BTN_A);
+	EXIGIR(g_lancou == 2);
+}
+static void caso_apagar()   // SD00 incompleta, SD01 completa, SD02 com file_based de outro tamanho, sem emummc.ini
+{
+	pasta_emu("emuMMC/SD00", false, false);
+	pasta_emu("emuMMC/SD01", true, true);
+	pasta_emu("emuMMC/SD02", true, false);
+	ligar();
+	joy(BTN_A);
+	TEM("Usar a emuNAND que já está no microSD (emuMMC/SD01)"); TEM("Apagar cópias incompletas (SD00: 1,0 GB)");
+	EXIGIR(rh.criar_n == 3);
+	foto("janela");
+	fisico(BTN_VOL_DOWN);   // VOL- desce, como o direcional
+	EXIGIR(rh.criar_sel == 1);
+	fisico(BTN_POWER);
+	TEM("Cópias incompletas apagadas"); TEM("Apaguei a pasta emuMMC/SD00 (1,0 GB).");
+	foto("apagadas");
+	EXIGIR(!existe("emuMMC/SD00") && existe("emuMMC/SD01/file_based") && existe("emuMMC/SD01/eMMC/00"));
+	EXIGIR(existe("emuMMC/SD02/file_based") && existe("emuMMC/SD02/eMMC/00") && !existe("emuMMC/emummc.ini"));
+	joy(BTN_A);   // volta para a janela, já sem cópias incompletas
+	EXIGIR(rh.tela == TELA_CRIAR && rh.criar_n == 2);
+	TEM("Usar a emuNAND que já está no microSD (emuMMC/SD01)");
+	EXIGIR(!tem("Apagar cópias incompletas"));
+}
+static void caso_falha_escrita()   // o microSD para de gravar na parte 01: a tela diz a etapa e o log
+{
+	g_falha_escrita_mib = 4100;   // BOOT0 + BOOT1 + 00 = 4072 MiB
+	ligar();
+	joy(BTN_A); joy(BTN_A); passar(500);
+	TEM("Não deu certo"); TEM("Parou na etapa: cópia da NAND (eMMC/01)."); TEM("Detalhes:");
+	TEM("A pasta incompleta emuMMC/SD00 foi apagada."); TEM("Log: rhpack/logs/rhboot-emunand.txt");
+	foto("falha");
+	EXIGIR(!existe("emuMMC/SD00") && !existe("emuMMC/emummc.ini") && !rh.tem_emummc);
+	joy(BTN_A);
+	TEM("Criar emuNAND");
+}
+static void caso_falha_leitura()   // a eMMC para de responder no meio da parte 00 (sem backup)
+{
+	g_falha_leitura_mib = 2000;
+	ligar();
+	joy(BTN_A); joy(BTN_X); joy(BTN_A); passar(500);
+	TEM("Não deu certo"); TEM("Parou na etapa: cópia da NAND (eMMC/00)."); TEM("from eMMC (try 3)");
+	TEM("Log: rhpack/logs/rhboot-emunand.txt");
+	foto("falha");
+	EXIGIR(!existe("emuMMC/SD00") && !existe("emuMMC/emummc.ini") && !existe("backup/0a1b2c3d/BOOT0"));
 }
 static void caso_padrao()   // com emuNAND: marca "Usar padrão" e entra
 {
@@ -569,7 +779,8 @@ int main(int n, char **a)
 	// Endereços fixos da RAM do console: a tela e a memória do LVGL, e o res.pak (desenho das letras). Sem o res.pak
 	// (RHBOOT_RES), as letras saem em branco nas imagens; as medidas estão no código e as conferências valem igual.
 	static const struct { size_t onde, tam; } ram[] = {
-		{ NYX_LV_VDB_ADR, 0x400000 }, { NYX_LV_MEM_ADR, NYX_LV_MEM_SZ }, { NYX_RES_ADDR, 0x100000 } };
+		{ NYX_LV_VDB_ADR, 0x400000 }, { NYX_LV_MEM_ADR, NYX_LV_MEM_SZ }, { NYX_RES_ADDR, 0x100000 },
+		{ MIXD_BUF_ALIGNED, 0x400000 } };   // buffer da cópia da NAND do Nyx (4 MiB)
 	for (u32 i = 0; i < ARRAY_SIZE(ram); i++)
 		if (mmap((void *)ram[i].onde, ram[i].tam, PROT_READ | PROT_WRITE,
 			MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED)
@@ -589,6 +800,7 @@ int main(int n, char **a)
 	static const struct { const char *nome; void (*f)(); } casos[] = {
 #define C(x) { #x, caso_##x }
 		C(primeira), C(desligar), C(desligar_botoes), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
+		C(sd_novo), C(sd01), C(usar), C(antiga_ligada), C(apagar), C(falha_escrita), C(falha_leitura),
 		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
 	};
 	for (u32 i = 0; i < ARRAY_SIZE(casos); i++)

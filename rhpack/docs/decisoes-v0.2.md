@@ -140,3 +140,28 @@ não foi criada", com 118 GB livres. Nada publicado aqui: a correção vai na pr
   hekate. **Nada sensível:** o número de série da eMMC nunca é escrito (os caminhos do backup saem como
   `backup/<sn>/BOOT0`, e qualquer ocorrência dele numa linha vira `<sn>`); nada do conteúdo de BOOT0, BOOT1 ou
   PRODINFO, nem chaves (o RH Boot não lê chaves aqui).
+- **CE-6 — Simulador com o FatFs e o Nyx de verdade na cópia.** O `menu-pc.sh` não pegou o erro porque o `f_stat` falso
+  devolvia `FR_NO_FILE` para qualquer caminho que falta e o `dump_emummc_file` falso parava em qualquer erro. Agora
+  `f_stat`, `f_open`, `f_mkdir`, `f_unlink` e `f_rename` devolvem `FR_NO_PATH` quando falta uma pasta no caminho e
+  `FR_NO_FILE` quando só o último nome falta (como o `follow_path` do FatFs); o `f_open` segue os modos do FatFs
+  (`FA_CREATE_NEW`, `FA_CREATE_ALWAYS`, `FA_OPEN_ALWAYS`, `FA_OPEN_APPEND`), pasta com arquivos dá `FR_DENIED`. O
+  `fe_emummc_tools.c` do hekate é compilado inteiro, com o `dump_emummc_file()` real (antes ele era renomeado e
+  trocado). eMMC falsa: BOOT0 e BOOT1 de 4 MiB e GPP de 4160 MiB (o Nyx grava `00` com 0xFE000000 bytes e `01` com o
+  resto); `sdmmc_storage_read` devolve zeros e anda 80 ms no relógio falso a cada 4 MiB; `f_expand_cltbl` aumenta o
+  arquivo com `ftruncate`, como o do FatFs aumenta com `f_lseek`; `f_write_fast` pula com `fseek` os pedaços zerados.
+  Assim as partes ficam esparsas (4 GiB que ocupam 16 KiB) e o `menu-pc.sh` inteiro leva uns 4 s. O buffer do Nyx
+  (`MIXD_BUF_ALIGNED`, 4 MiB) é mapeado no endereço do console. Falhas forçadas: escrita (`g_falha_escrita_mib`),
+  leitura da eMMC (`g_falha_leitura_mib`, o Nyx tenta 3 vezes) e cancelamento (VOL+ e VOL- depois da BOOT1). Os tamanhos
+  da tela de "Criar emuNAND" agora são os desta eMMC (4,1 GB); o `sem_espaco` usa 4500 MiB livres.
+  `RHBOOT_TESTE_PASTA=<pasta>` deixa os microSD e os logs de cada caso para olhar.
+- **CE-7 — Casos novos do `menu-pc.sh`.** `sd_novo` (microSD com o `sd-overlay` inteiro, sem `emuMMC`: o caso do
+  Rholow; termina em "emuNAND criada" com `SD00`, `00` e `01` do tamanho certo, `emummc.ini` ligado e o log completo);
+  `sd01` (SD00 completa com o `emummc.ini` desligado: "Criar nova" grava na SD01 e a SD00 fica); `usar` (SD00 completa
+  sem `emummc.ini`: "Usar a emuNAND que já está no microSD" só grava o ini, sem ler a eMMC); `antiga_ligada` (SD00
+  completa e `emummc.ini` ligado, como ficou o microSD do Rholow: o cartão já é "Entrar na emuNAND"); `apagar` (SD00
+  incompleta, SD01 completa e SD02 com `file_based` de outro tamanho: só a SD00 sai; o botão é escolhido com VOL- e
+  POWER); `falha_escrita` (o microSD para de gravar na parte 01: "Parou na etapa: cópia da NAND (eMMC/01)", a pasta é
+  apagada, a linha do log e o log anterior guardado); `falha_leitura` (a eMMC para no meio da 00, sem backup). Em todos
+  os casos que gravam log, o número de série falso (`0a1b2c3d`) não pode aparecer nele. Conferido: com o `gui_rhboot.c`
+  da v0.2 e o simulador novo, `sd_novo` e `criar` falham sem "emuNAND criada", com a SD00 completa e o `emummc.ini`
+  ligado nela, exatamente o que o Rholow viu; o `cancelar` deixava a SD00 incompleta.
