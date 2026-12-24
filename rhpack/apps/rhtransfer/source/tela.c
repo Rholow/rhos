@@ -563,7 +563,7 @@ static void desenhar_sdl(const TelaInfo *t)
             int w = escrever(g_f28, e->rotulo, dx, iy + 270, BRANCO);
             escrever(g_f24, e->pasta, dx + w + 14, iy + 274, CINZA);
         } else {
-            escrever(g_f24, "escolha na página (Jogos, Homebrew ou Temas)", dx, iy + 274, CINZA);
+            escrever(g_f24, "escolha na página (Jogos, Homebrew, Temas, RH-Emu...)", dx, iy + 274, CINZA);
         }
         escrever(g_f20, "Só funciona na mesma rede Wi-Fi, com esta tela aberta.", x0, iy + 320, CINZA);
     }

@@ -3,3 +3,4 @@ build/
 *.elf
 *.nacp
 *.lst
+source/consoles_rhemu.h

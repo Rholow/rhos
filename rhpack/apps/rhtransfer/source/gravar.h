@@ -61,5 +61,8 @@ bool gravar_renomear(const char *de, const char *para);
 // Apaga os *.rht-parcial (arquivos e pastas de partes) que sobraram na pasta (app fechado no meio de um envio). Devolve quantos.
 int  gravar_limpar_parciais(const char *pasta);
 
+// Caminho para fopen/opendir (stdio): "sdmc:/switch/..." no console, "$RHT_SD/switch/..." no PC.
+void gravar_stdio(const char *caminho, char *saida, size_t tam);
+
 // Último erro, para o log ("rc 0x...", "errno N").
 const char *gravar_erro(void);

@@ -39,13 +39,13 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	rh-transfer
 BUILD		:=	build
-SOURCES		:=	source third_party/qrcodegen
+SOURCES		:=	source third_party/qrcodegen ../comum
 DATA		:=	data
-INCLUDES	:=	include third_party/qrcodegen
+INCLUDES	:=	include third_party/qrcodegen ../comum
 
 APP_TITLE	:=	RH Transfer
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.1.0
+APP_VERSION	:=	0.2.0
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 

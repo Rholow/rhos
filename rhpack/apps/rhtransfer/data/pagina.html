@@ -64,6 +64,11 @@
   .pergunta { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .pergunta button { padding: 8px 16px; }
   #resumo { font-weight: 600; margin: 12px 0 0; min-height: 1.4em; }
+  select { font-size: 1rem; padding: 6px; border-radius: 6px; background: #0e1116; color: #f2f2f2;
+           border: 2px solid #3a4452; margin-top: 6px; max-width: 100%; }
+  .aviso-item { color: #f0c060; font-size: .9rem; margin-top: 4px; }
+  #baixar li a { color: #7fb0ff; font-weight: 600; word-break: break-all; }
+  #baixar h3 { font-size: 1rem; margin: 12px 0 6px; color: #9aa4b2; }
 </style>
 </head>
 <body>
@@ -99,6 +104,18 @@
         <input type="radio" name="destino" value="temas">
         <span>Temas<small>/themes/</small></span>
       </label>
+      <label class="destino">
+        <input type="radio" name="destino" value="rhemu">
+        <span>Jogos do RH-Emu<small>/switch/rhemu/jogos/&lt;console&gt;/ (pela extensão; .cue com os .bin)</small></span>
+      </label>
+      <label class="destino">
+        <input type="radio" name="destino" value="bios">
+        <span>BIOS do RH-Emu<small>/switch/rhemu/bios/ (a BIOS do seu console)</small></span>
+      </label>
+      <label class="destino">
+        <input type="radio" name="destino" value="nuvem">
+        <span>Nuvem do RH-Emu<small>o nuvem.ini (ou o .json do Google) vira /switch/rhemu/nuvem.ini</small></span>
+      </label>
     </section>
 
     <section>
@@ -113,6 +130,14 @@
       <p id="resumo" role="status"></p>
       <p class="aviso">Os arquivos vão um de cada vez. Não feche esta página nem bloqueie o celular
         até terminar, e mantenha o RH Transfer aberto no Switch.</p>
+    </section>
+
+    <section>
+      <h2>4. Pegar do console</h2>
+      <p class="aviso" style="margin-top:0">Só os logs do RH-Emu e do RH Boot, os relatórios de erro do Atmosphère e
+        o Relatório do teste (RH Launcher → Ajustes). Nada mais do microSD aparece aqui.</p>
+      <div class="acoes"><button id="atualizar" type="button">Ver arquivos</button></div>
+      <div id="baixar"></div>
     </section>
   </fieldset>
 </main>
@@ -181,6 +206,7 @@
         aviso(doQr ? 'Código do QR Code aceito. Escolha o destino e os arquivos.'
                      : 'Código certo. Escolha o destino e os arquivos.', 'ok');
         envio.disabled = false;
+        carregarConsoles();
       } else {
         aviso(r.erro || 'Código incorreto', 'erro');
         campo.select();
@@ -199,7 +225,9 @@
   var escolher = document.getElementById('escolher');
   var resumo = document.getElementById('resumo');
   var radios = document.querySelectorAll('input[name=destino]');
-  var ACEITA = { jogos: '.nsp,.nsz,.xci,.xcz', homebrew: '.nro', temas: '.nxtheme' };
+  var ACEITA = { jogos: '.nsp,.nsz,.xci,.xcz', homebrew: '.nro', temas: '.nxtheme', rhemu: '',
+                 bios: '.bin,.rom,.bios', nuvem: '.ini,.json' };
+  var CONSOLES = [];      // GET /api/consoles: { id, nome, pasta, ext: ['.cue', ...], pronto }
   var fila = [];          // { arquivo, li, det, barra }
   var enviando = false;
   var cancelado = false;
@@ -243,13 +271,92 @@
       barra.appendChild(document.createElement('div'));
       li.appendChild(nome); li.appendChild(det); li.appendChild(barra);
       lista.appendChild(li);
-      fila.push({ arquivo: f, li: li, det: det, barra: barra });
+      fila.push({ arquivo: f, li: li, det: det, barra: barra, console: '' });
     }
-    enviar.disabled = fila.length === 0;
+    if (destino() === 'rhemu') escolherConsoles();
+    conferirPronto();
+  }
+
+  // ------------------------------------------------------------ Jogos do RH-Emu: qual console
+  function extensao(n) { var i = n.lastIndexOf('.'); return i > 0 ? n.slice(i).toLowerCase() : ''; }
+  function quem(ext) { return CONSOLES.filter(function (c) { return c.ext.indexOf(ext) >= 0; }); }
+  function rotuloConsole(c) { return c.nome + (c.pronto ? '' : ' (em breve)'); }
+  function avisoItem(item, c) {
+    if (item.avisoEl) { item.li.removeChild(item.avisoEl); item.avisoEl = null; }
+    if (!c || c.pronto) return;
+    var a = document.createElement('div');
+    a.className = 'aviso-item';
+    a.textContent = c.nome + ' ainda não abre no RH-Emu (em breve): o arquivo fica guardado na pasta dele.';
+    item.li.appendChild(a);
+    item.avisoEl = a;
+  }
+  function porId(id) { for (var k = 0; k < CONSOLES.length; k++) if (CONSOLES[k].id === id) return CONSOLES[k]; return null; }
+  function seletor(item, opcoes, texto) {
+    var sel = document.createElement('select');
+    var vazio = document.createElement('option');
+    vazio.value = ''; vazio.textContent = texto;
+    sel.appendChild(vazio);
+    opcoes.forEach(function (c) {
+      var o = document.createElement('option'); o.value = c.id; o.textContent = rotuloConsole(c); sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () {
+      item.console = sel.value;
+      avisoItem(item, porId(sel.value));
+      if (extensao(item.arquivo.name) === '.cue') ligarBins();
+      conferirPronto();
+    });
+    item.li.appendChild(sel);
+    item.sel = sel;
+  }
+  // .bin vai com o console do .cue que está junto (se houver um só console entre os .cue).
+  function ligarBins() {
+    var cues = {}, n = 0;
+    fila.forEach(function (it) { if (extensao(it.arquivo.name) === '.cue' && it.console && !cues[it.console]) { cues[it.console] = 1; n++; } });
+    fila.forEach(function (it) {
+      if (extensao(it.arquivo.name) !== '.bin' || it.sel) return;
+      it.console = n === 1 ? Object.keys(cues)[0] : '';
+      var c = porId(it.console);
+      detalhe(it, tamanho(it.arquivo.size) + ' · ' + (c ? 'vai com o .cue: ' + rotuloConsole(c) : 'vai com o .cue (escolha o console do .cue)'));
+    });
+  }
+  function escolherConsoles() {
+    var temCue = fila.some(function (it) { return extensao(it.arquivo.name) === '.cue'; });
+    fila.forEach(function (it) {
+      var ext = extensao(it.arquivo.name);
+      if (ext === '.bin') {
+        if (!temCue) seletor(it, quem('.cue'), 'O .bin vai com o .cue: qual console?');
+        return;
+      }
+      var c = quem(ext);
+      if (c.length === 0) { detalhe(it, '✗ Nenhum console do RH-Emu abre ' + (ext || 'este arquivo') + '.', 'erro'); it.fora = true; return; }
+      if (c.length === 1) { it.console = c[0].id; detalhe(it, tamanho(it.arquivo.size) + ' · ' + rotuloConsole(c[0])); avisoItem(it, c[0]); return; }
+      seletor(it, c, 'Qual console? (' + ext + ' serve para ' + c.length + ')');
+    });
+    ligarBins();
+  }
+  function conferirPronto() {
+    var falta = destino() === 'rhemu' && fila.some(function (it) { return !it.fora && !it.console; });
+    enviar.disabled = enviando || fila.length === 0 || falta;
+    if (falta && fila.length) { resumo.textContent = 'Escolha o console de cada arquivo marcado.'; resumo.className = ''; }
+    else if (!enviando && resumo.textContent === 'Escolha o console de cada arquivo marcado.') resumo.textContent = '';
+  }
+  function carregarConsoles() {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/consoles');
+    x.timeout = 10000;
+    x.onload = function () {
+      try { CONSOLES = JSON.parse(x.responseText) || []; } catch (e) { CONSOLES = []; }
+      var t = {};
+      CONSOLES.forEach(function (c) { c.ext.forEach(function (e) { t[e] = 1; }); });
+      t['.bin'] = 1;
+      ACEITA.rhemu = Object.keys(t).join(',');
+      if (destino() === 'rhemu') arquivos.accept = ACEITA.rhemu;
+    };
+    x.send();
   }
 
   for (var r = 0; r < radios.length; r++) {
-    radios[r].addEventListener('change', function () { arquivos.accept = ACEITA[destino()]; });
+    radios[r].addEventListener('change', function () { arquivos.accept = ACEITA[destino()]; if (fila.length) montarLista(); });
   }
   arquivos.addEventListener('change', montarLista);
 
@@ -259,7 +366,8 @@
   function verificar(item, d, pronto) {
     var f = item.arquivo;
     var x = new XMLHttpRequest();
-    x.open('GET', '/api/verificar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&t=' + f.size);
+    x.open('GET', '/api/verificar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&t=' + f.size +
+      (item.console ? '&c=' + item.console : ''));
     x.timeout = 15000;
     x.onload = function () { pronto(x.status, json(x)); };
     x.onerror = x.ontimeout = function () { pronto(0, {}); };
@@ -268,7 +376,8 @@
 
   // Pergunta dentro do item: "Já existe ... Substituir?" [Sim] [Não]
   function perguntar(item, r, pronto) {
-    detalhe(item, 'Já existe ' + r.nome + ' em ' + r.pasta + '. Substituir?', 'erro');
+    detalhe(item, (destino() === 'nuvem' ? 'A nuvem do RH-Emu já está configurada (há um nuvem.ini válido). Trocar pelo novo?'
+                                           : 'Já existe ' + r.nome + ' em ' + r.pasta + '. Substituir?'), 'erro');
     var caixa = document.createElement('div');
     caixa.className = 'pergunta';
     var sim = document.createElement('button');
@@ -298,7 +407,8 @@
     var barra = item.barra.firstChild;
     item.barra.classList.remove('escondido');
     detalhe(item, 'Enviando…');
-    x.open('PUT', '/api/enviar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&sub=' + (substituir ? 1 : 0));
+    x.open('PUT', '/api/enviar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&sub=' + (substituir ? 1 : 0) +
+      (item.console ? '&c=' + item.console : ''));
     x.upload.onprogress = function (ev) {
       if (!ev.lengthComputable) return;
       var pct = ev.total ? ev.loaded / ev.total : 1;
@@ -352,12 +462,14 @@
     function proximo() {
       if (cancelado || i >= fila.length) { terminar(enviados, fila.length); return; }
       var item = fila[i];
+      if (item.fora) { i++; return proximo(); }
       detalhe(item, 'Conferindo…');
       verificar(item, d, function (st, r) {
         if (cancelado) { detalhe(item, '✗ Cancelado.', 'erro'); terminar(enviados, fila.length); return; }
         if (st === 401) { detalhe(item, '✗ Não enviado: código pedido de novo.', 'erro'); pararFila('código pedido de novo.'); sessaoPerdida(); return proximo(); }
         if (st === 0) { detalhe(item, '✗ Sem resposta do Switch. O RH Transfer está aberto?', 'erro'); pararFila('sem resposta do Switch.'); return proximo(); }
         if (st !== 200 || !r.ok) { detalhe(item, '✗ ' + (r.erro || 'Recusado pelo Switch.'), 'erro'); i++; return proximo(); }
+        if (r.aviso) detalhe(item, r.aviso);
         if (r.existe) {
           perguntar(item, r, function (sim) {
             if (cancelado) { detalhe(item, '✗ Cancelado.', 'erro'); terminar(enviados, fila.length); return; }
@@ -377,7 +489,7 @@
         item.barra.firstChild.style.width = '100%';
         item.barra.classList.add('feita');
         var seg = Math.max((Date.now() - item.inicio) / 1000, 0.001);
-        detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome +
+        detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome + (r.final ? ' (ID terminando em ' + r.final + ')' : '') +
           (r.substituiu ? ' (substituiu o anterior)' : '') +
           (r.partes ? ' em ' + r.partes + ' partes (microSD em FAT32)' : '') + ' · ' + tamanho(item.arquivo.size) +
           ' em ' + duracao(seg) + ' (' + mbs(item.arquivo.size / seg) + ')', 'ok');
@@ -408,6 +520,42 @@
     for (var k = 0; k < fila.length; k++) {
       if (/na fila/.test(fila[k].det.textContent)) detalhe(fila[k], '✗ Não enviado (cancelado).', 'erro');
     }
+  });
+
+  // ------------------------------------------------------------ pegar do console
+  var baixar = document.getElementById('baixar');
+  document.getElementById('atualizar').addEventListener('click', function () {
+    baixar.textContent = 'Procurando…';
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/arquivos');
+    x.timeout = 15000;
+    x.onload = function () {
+      var r = json(x);
+      baixar.textContent = '';
+      if (x.status === 401) { sessaoPerdida(); return; }
+      if (x.status !== 200 || !r.ok) { baixar.textContent = r.erro || 'O Switch não mandou a lista.'; return; }
+      if (!r.arquivos.length) { baixar.textContent = 'Nenhum desses arquivos existe no microSD agora.'; return; }
+      var grupo = null, ul = null;
+      r.arquivos.forEach(function (a) {
+        if (a.grupo !== grupo) {
+          grupo = a.grupo;
+          var h = document.createElement('h3'); h.textContent = grupo; baixar.appendChild(h);
+          ul = document.createElement('ul'); ul.id = ''; ul.style.listStyle = 'none'; ul.style.padding = '0';
+          baixar.appendChild(ul);
+        }
+        var li = document.createElement('li');
+        var l = document.createElement('a');
+        l.href = '/api/baixar?a=' + encodeURIComponent(a.a);
+        l.setAttribute('download', '');
+        l.textContent = a.a;
+        var t = document.createElement('span');
+        t.className = 'det'; t.textContent = ' · ' + tamanho(a.bytes);
+        li.appendChild(l); li.appendChild(t);
+        ul.appendChild(li);
+      });
+    };
+    x.onerror = x.ontimeout = function () { baixar.textContent = 'Sem resposta do Switch. O RH Transfer está aberto?'; };
+    x.send();
   });
 
   // Aberta pelo QR Code da tela: o link traz o código (?c=1234). Preenche, confere sozinho e tira o

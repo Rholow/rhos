@@ -361,6 +361,12 @@ int gravar_limpar_parciais(const char *pasta)
     return apagados;
 }
 
+
+void gravar_stdio(const char *c, char *saida, size_t tam)
+{
+    snprintf(saida, tam, "sdmc:%s", c);
+}
+
 #else
 // ================================================================ teste no PC
 // O arquivo dividido é uma pasta com as partes; o "atributo de concatenação" é simulado por um
@@ -410,6 +416,11 @@ static const char *real(const char *c, char *buf, size_t tam)
     const char *raiz = getenv("RHT_SD");
     snprintf(buf, tam, "%.2000s%.2000s", raiz ? raiz : ".", c);
     return buf;
+}
+
+void gravar_stdio(const char *c, char *saida, size_t tam)
+{
+    real(c, saida, tam);
 }
 
 GravarFs gravar_descobrir_fs(char *det, size_t tam)

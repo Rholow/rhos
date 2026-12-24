@@ -56,10 +56,12 @@ int main(int c, char **v)
   return 0;
 }
 C
-for f in servidor destinos gravar estado; do cp "$APP/source/$f.c" "$APP/source/$f.h" "$T/"; done
-cp "$APP/source/config.h" "$T/"
+for f in servidor destinos gravar estado pegar; do cp "$APP/source/$f.c" "$APP/source/$f.h" "$T/"; done
+cp "$APP/source/config.h" "$APP/../comum/nuvem_ini.c" "$APP/../comum/nuvem_ini.h" "$T/"
+# A lista dos consoles do RH-Emu, do rhemu/consoles.json de verdade (D3-12).
+python3 -I "$APP/gerar-consoles.py" "$APP/../../../rhemu/consoles.json" "$T/consoles_rhemu.h"
 gcc -Wall -Wextra -O2 -DRHT_TESTE_PC -I"$T" -o "$T/teste" \
-    "$T/servidor.c" "$T/destinos.c" "$T/gravar.c" "$T/estado.c" "$T/teste.c" -lpthread
+    "$T/servidor.c" "$T/destinos.c" "$T/gravar.c" "$T/estado.c" "$T/pegar.c" "$T/nuvem_ini.c" "$T/teste.c" -lpthread
 
 SD="$T/sd"
 mkdir -p "$SD/switch"
@@ -269,4 +271,110 @@ confere ".nro: tenta, falha, aviso FAT32" 413 "$(put "$T/grande4.nro" homebrew o
 confere "mensagem do FAT32 (2)"       sim "$(grep -q 'microSD em FAT32 não aceita' "$T/resp" && echo sim || echo não)"
 touch "$T/parar"
 wait $PID
+
+# ---------------------------------------------------------------- Prompt 2 da v0.3 (D3-12 a D3-14)
+echo "--- Jogos do RH-Emu, BIOS, nuvem.ini e Pegar do console ---"
+unset RHT_LIMITE RHT_PARTE
+iniciar log6.txt RHT_FS=exfat
+J2="$T/sem-sessao"; : > "$J2"
+putc() { # arquivo nome console [sub] → código (destino rhemu)
+  curl -s --noproxy '*' -b "$J" -o "$T/resp" -w '%{http_code}' -T "$1" "$E?d=rhemu&n=$2&c=$3&sub=${4:-0}"; }
+RJ="$SD/switch/rhemu/jogos"
+printf 'NES' > "$T/jogo.nes"; printf 'FILE "a.bin" BINARY' > "$T/disco.cue"; printf 'faixa' > "$T/disco.bin"
+printf 'iso' > "$T/disco.iso"; printf 'n64' > "$T/jogo.z64"; printf 'bios' > "$T/scph1001.bin"
+confere "GET /api/consoles sem sessão → 401" 401 "$(c $U/api/consoles)"
+confere "lista dos consoles (16, do consoles.json)" 16 "$(curl -s --noproxy '*' -b "$J" $U/api/consoles | python3 -I -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+confere ".nes sem console: só um aceita → 200" 200 "$(put "$T/jogo.nes" rhemu jogo.nes)"
+confere ".nes em switch/rhemu/jogos/nes/" sim "$(igual "$T/jogo.nes" "$RJ/nes/jogo.nes")"
+confere ".iso sem console → 400 (PS1, PS2 ou PSP)" 400 "$(put "$T/disco.iso" rhemu disco.iso)"
+confere "a mensagem lista os três" sim "$(grep -q 'PlayStation, PlayStation 2 ou PSP' "$T/resp" && echo sim || echo não)"
+confere "verificar .iso sem console → 400" 400 "$(ver rhemu disco.iso 3)"
+confere ".iso para o PS2 → 200" 200 "$(putc "$T/disco.iso" disco.iso ps2)"
+confere ".iso em jogos/ps2/" sim "$(igual "$T/disco.iso" "$RJ/ps2/disco.iso")"
+confere ".iso para o NES → 415" 415 "$(putc "$T/disco.iso" outro.iso nes)"
+confere "console inventado → 415" 415 "$(putc "$T/disco.iso" outro.iso xbox)"
+confere ".cue sem console (PS1 ou Saturn) → 400" 400 "$(put "$T/disco.cue" rhemu disco.cue)"
+confere ".cue para o PS1 → 200" 200 "$(putc "$T/disco.cue" disco.cue ps1)"
+confere ".bin sem console → 400 (vai com o .cue)" 400 "$(put "$T/disco.bin" rhemu disco.bin)"
+confere "mensagem do .bin" sim "$(grep -q 'vai junto com o .cue' "$T/resp" && echo sim || echo não)"
+confere ".bin com o console do .cue → 200" 200 "$(putc "$T/disco.bin" disco.bin ps1)"
+confere ".cue e .bin juntos em jogos/ps1/" sim "$(cmp -s "$T/disco.cue" "$RJ/ps1/disco.cue" && cmp -s "$T/disco.bin" "$RJ/ps1/disco.bin" && echo sim || echo não)"
+confere ".bin para o PSP (sem .cue) → 415" 415 "$(putc "$T/disco.bin" x.bin psp)"
+confere "(em breve) N64: verificar avisa" sim "$(ver rhemu jogo.z64 3 >/dev/null; grep -q '"aviso":"Nintendo 64 ainda não abre no RH-Emu (em breve)' "$T/resp" && echo sim || echo não)"
+confere "(em breve) N64: o arquivo vai → 200" 200 "$(put "$T/jogo.z64" rhemu jogo.z64)"
+confere "(em breve) em jogos/n64/" sim "$(igual "$T/jogo.z64" "$RJ/n64/jogo.z64")"
+confere "Saturn (.cue, em breve) → 200 com c=saturn" 200 "$(putc "$T/disco.cue" sat.cue saturn)"
+confere "extensão que nenhum console abre → 415" 415 "$(put "$T/jogo.nes" rhemu jogo.chd)"
+confere "BIOS → 200" 200 "$(put "$T/scph1001.bin" bios scph1001.bin)"
+confere "BIOS em switch/rhemu/bios/, igual ao enviado" sim "$(igual "$T/scph1001.bin" "$SD/switch/rhemu/bios/scph1001.bin")"
+confere "BIOS .nes recusada → 415" 415 "$(put "$T/jogo.nes" bios x.nes)"
+
+# nuvem.ini: o conteúdo nunca vai para o log; nome do .json do Google (com o ID) também não.
+# Valores falsos montados aqui, em pedaços: um ID e uma chave inteiros nunca ficam escritos no repositório (D3-16).
+FIM=".apps.google""usercontent.com" PRE="GOC""SPX-"
+ID="123456789012-abcdefghijklmnopqrstuvwxyz1234$FIM"
+SEG="${PRE}AbCdEfGhIjKlMnOpQrStUvWxYz12"
+GJ="$T/client_secret_$ID.json"
+printf '{"installed":{"client_id":"%s","project_id":"rhos","auth_uri":"https://accounts.google.com/o/oauth2/auth","client_secret":"%s","redirect_uris":["http://localhost"]}}' "$ID" "$SEG" > "$GJ"
+printf 'identificador=%s\nsegredo=%strocado-1234567890\n' "$ID" "$PRE" > "$T/nuvem.ini"
+printf 'identificador=xyz\nsegredo=%s\n' "$SEG" > "$T/ruim.ini"
+NU="$SD/switch/rhemu/nuvem.ini"
+printf '; modelo do RH-Emu\nidentificador=\nsegredo=\n' > "$NU"   # o modelo vazio que o RH-Emu cria
+confere "nuvem: ID errado → 422" 422 "$(put "$T/ruim.ini" nuvem ruim.ini)"
+confere "nuvem: o modelo vazio ficou" sim "$(grep -q '^identificador=$' "$NU" && echo sim || echo não)"
+confere "nuvem: .json do Google sobre o modelo vazio → 200" 200 "$(put "$GJ" nuvem "$(basename "$GJ")")"
+confere "nuvem: resposta com os 6 últimos do ID" sim "$(grep -q '"final":"yz1234"' "$T/resp" && echo sim || echo não)"
+confere "nuvem: as duas linhas gravadas" sim "$(grep -qx "identificador=$ID" "$NU" && grep -qx "segredo=$SEG" "$NU" && echo sim || echo não)"
+confere "nuvem: já configurado → 409" 409 "$(put "$T/nuvem.ini" nuvem nuvem.ini)"
+confere "nuvem: verificar diz que já existe" '"existe":true' "$(ver nuvem nuvem.ini 100 >/dev/null; grep -o '"existe":true' "$T/resp")"
+confere "nuvem: 409 não trocou" sim "$(grep -qx "segredo=$SEG" "$NU" && echo sim || echo não)"
+confere "nuvem: trocar com sub=1 → 200" 200 "$(put "$T/nuvem.ini" nuvem nuvem.ini 1)"
+confere "nuvem: trocado" sim "$(grep -qx "segredo=${PRE}trocado-1234567890" "$NU" && echo sim || echo não)"
+confere "nuvem: grande demais → 413" 413 "$(head -c 20000 /dev/zero | tr '\0' a > "$T/g.ini"; put "$T/g.ini" nuvem g.ini 1)"
+confere "nuvem: sem .novo nem .antigo" 0 "$(ls "$SD/switch/rhemu" | grep -c 'nuvem.ini\.')"
+
+# Pegar do console: só a lista fixa, nunca o nuvem.ini nem as contas.
+mkdir -p "$SD/rhpack/logs" "$SD/rhpack/relatorio" "$SD/atmosphere/crash_reports/dumps" "$SD/atmosphere/fatal_errors" \
+  "$SD/switch/rhemu/nuvem" "$SD/switch/rhemu/conquistas"
+printf 'log do emu\n' > "$SD/switch/rhemu/log.txt"; printf 'anterior\n' > "$SD/switch/rhemu/log-anterior.txt"
+printf 'cmp\n' > "$SD/switch/rhemu/comparacao-jogo.txt"; printf 'rhboot\n' > "$SD/rhpack/logs/rhboot-emunand.txt"
+printf 'rel\n' > "$SD/rhpack/relatorio/relatorio-2026-12-24-1030.txt"
+printf 'crash\n' > "$SD/atmosphere/crash_reports/01234_0100000000001000.log"
+printf 'dump' > "$SD/atmosphere/crash_reports/dumps/x.log"
+printf 'fatal' > "$SD/atmosphere/fatal_errors/report_0123.bin"
+printf 'token' > "$SD/switch/rhemu/nuvem/conta.txt"; printf 'token' > "$SD/switch/rhemu/conquistas/conta.txt"
+printf 'x' > "$SD/switch/rhemu/rhemu.ini"
+head -c $((9*1024*1024)) /dev/zero > "$SD/rhpack/relatorio/relatorio-grande.txt"
+L="$(curl -s --noproxy '*' -b "$J" $U/api/arquivos)"
+confere "arquivos sem sessão → 401" 401 "$(c $U/api/arquivos)"
+lista_tem() { echo "$L" | python3 -I -c 'import json,sys; a=[x["a"] for x in json.load(sys.stdin)["arquivos"]]; print("sim" if sys.argv[1] in a else "não")' "$1"; }
+for a in switch/rhemu/log.txt switch/rhemu/log-anterior.txt switch/rhemu/comparacao-jogo.txt rhpack/logs/rhboot-emunand.txt \
+         rhpack/relatorio/relatorio-2026-12-24-1030.txt atmosphere/crash_reports/01234_0100000000001000.log \
+         atmosphere/fatal_errors/report_0123.bin; do
+  confere "lista tem $a" sim "$(lista_tem $a)"
+done
+for a in switch/rhemu/nuvem.ini switch/rhemu/nuvem/conta.txt switch/rhemu/conquistas/conta.txt switch/rhemu/rhemu.ini \
+         atmosphere/crash_reports/dumps/x.log switch/rhemu/bios/scph1001.bin rhpack/relatorio/relatorio-grande.txt; do
+  confere "lista NÃO tem $a" não "$(lista_tem $a)"
+done
+b() { curl -s --noproxy '*' -b "$J" -o "$T/baixado" -D "$T/cab" -w '%{http_code}' "$U/api/baixar?a=$1"; }
+confere "baixar log.txt → 200" 200 "$(b switch/rhemu/log.txt)"
+confere "baixado igual" sim "$(igual "$SD/switch/rhemu/log.txt" "$T/baixado")"
+confere "nome do download rhemu-log.txt" sim "$(grep -qi 'filename="rhemu-log.txt"' "$T/cab" && echo sim || echo não)"
+confere "baixar relatório → 200" 200 "$(b rhpack/relatorio/relatorio-2026-12-24-1030.txt)"
+confere "baixar fatal .bin → 200" 200 "$(b atmosphere/fatal_errors/report_0123.bin)"
+for a in switch/rhemu/nuvem.ini switch%2Frhemu%2Fnuvem.ini switch/rhemu/nuvem/conta.txt switch/rhemu/conquistas/conta.txt \
+         switch/rhemu/rhemu.ini switch/rhemu/bios/scph1001.bin atmosphere/crash_reports/dumps/x.log \
+         switch/rhemu/../rhemu/nuvem.ini rhpack/logs/../../switch/rhemu/nuvem.ini /switch/rhemu/log.txt \
+         rhpack/relatorio/relatorio-grande.txt rhpack/relatorio/nao-existe.txt; do
+  confere "baixar $a → 404" 404 "$(b "$a")"
+done
+confere "baixar sem sessão → 401" 401 "$(c "$U/api/baixar?a=switch/rhemu/log.txt")"
+touch "$T/parar"
+wait $PID
+for l in "$T"/log*.txt; do
+  confere "sem o ID nem a chave em $(basename "$l")" 0 "$(grep -c -e "$ID" -e "$SEG" -e 'abcdefghijklmnopqrstuvwxyz' -e "$PRE" "$l" || true)"
+done
+confere "log da nuvem com os 6 últimos" sim "$(grep -q 'nuvem.ini gravado em /switch/rhemu/nuvem.ini (ID terminando em yz1234)' "$T/log6.txt" && echo sim || echo não)"
+confere "log do pegar" sim "$(grep -q 'pegar: switch/rhemu/log.txt (11 B) baixado' "$T/log6.txt" && echo sim || echo não)"
 exit $falhas

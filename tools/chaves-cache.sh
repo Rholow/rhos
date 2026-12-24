@@ -14,11 +14,12 @@ git cat-file -e HEAD:rhpack/terceiros.lock   # tem o digest das imagens do devki
 imagem() { git show HEAD:rhpack/terceiros.lock | grep -A1 "\"$1\"" | sha256sum | cut -c1-8; }
 a64="$(imagem devkitpro/devkita64)" arm="$(imagem devkitpro/devkitarm)"
 echo "rhboot=rhpack-rhboot-$arm-$(h rhpack/apps/rhboot tools/compilar.sh)"
-echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rhpack/apps/rhsetup \
-  rhpack/sd-overlay/switch/rh-launcher tools/compilar.sh)"
+# O RH Transfer lê a lista dos consoles do rhemu/consoles.json; o rhpack/apps/comum tem o nuvem_ini.c (D3-12, D3-17).
+echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rhpack/apps/rhsetup rhpack/apps/comum \
+  rhpack/sd-overlay/switch/rh-launcher rhemu/consoles.json tools/compilar.sh)"
 echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
   rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)"
-echo "testes=rhpack-testes-$(tudo rhpack tools .github/workflows/build.yml)"
+echo "testes=rhpack-testes-$(tudo rhpack tools rhemu/consoles.json .github/workflows/build.yml)"
 # Os 5 forwarders (D3-5): só o que muda um .nsp. Os scripts e o workflow que os montam, o ícone do RH Launcher, a
 # imagem do devkitPro (ícone da libnx), as ferramentas fixadas (nx-hbloader, hactool) e os .nro de terceiros de onde
 # vêm os ícones (a tabela APPS do forwarders_ci.py também tem nomes, Title IDs e caminhos dos .nro). O rhemu.nro não

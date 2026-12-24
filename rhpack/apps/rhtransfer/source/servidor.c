@@ -9,6 +9,11 @@
 // "Jogos para instalar" vão divididos em partes (arquivo de concatenação); os outros arquivos
 // acima de 4 GB são recusados.
 //
+// Prompt 2 da v0.3 (D3-12 a D3-14): destinos "Jogos do RH-Emu" (pasta do console pela extensão, c=<id>
+// quando a extensão serve a mais de um), "BIOS do RH-Emu" e "Nuvem do RH-Emu" (o nuvem.ini, conferido;
+// o conteúdo e o nome do arquivo enviado nunca vão para o log nem para a tela), e "Pegar do console"
+// (GET /api/arquivos e /api/baixar, só da lista fixa do pegar.c).
+//
 // Uma conexão por vez, sempre "Connection: close". A thread espera com poll()
 // em fatias curtas para enxergar o pedido de parada logo.
 #include <arpa/inet.h>
@@ -30,7 +35,9 @@
 #include "destinos.h"
 #include "estado.h"
 #include "gravar.h"
+#include "nuvem_ini.h"
 #include "pagina_html.h"
+#include "pegar.h"
 #include "registro.h"
 #include "servidor.h"
 
@@ -151,7 +158,8 @@ static void responder_com(int s, int status, const char *tipo, const char *extra
         status == 403 ? "Forbidden" : status == 404 ? "Not Found" :
         status == 405 ? "Method Not Allowed" : status == 409 ? "Conflict" :
         status == 411 ? "Length Required" : status == 413 ? "Payload Too Large" :
-        status == 415 ? "Unsupported Media Type" : status == 429 ? "Too Many Requests" :
+        status == 415 ? "Unsupported Media Type" : status == 422 ? "Unprocessable Entity" :
+        status == 429 ? "Too Many Requests" :
         status == 507 ? "Insufficient Storage" : "Internal Server Error";
     char cab[640];
     int c = snprintf(cab, sizeof cab,
@@ -361,17 +369,31 @@ static void rota_codigo(int s, const char *ip_txt, const char *corpo)
 
 typedef struct {
     const Destino *d;
+    const ConsoleRhemu *console;   // só em "Jogos do RH-Emu"
     char nome[DESTINO_NOME_MAX + 1];
-    char final[DESTINO_NOME_MAX + 64];
-    char parcial[DESTINO_NOME_MAX + 80];
-    int  existe;   // gravar_tipo(final): 1 arquivo, 0 não existe
+    char mostrar[DESTINO_NOME_MAX + 1];   // o nome no log e na tela ("nuvem.ini" no destino da nuvem)
+    char pasta[64];                       // pasta de verdade ("/switch/rhemu/jogos/ps1/")
+    char final[DESTINO_NOME_MAX + 96];
+    char parcial[DESTINO_NOME_MAX + 112];
+    int  existe;   // gravar_tipo(final): 1 arquivo, 0 não existe (na nuvem: 1 = já há um nuvem.ini válido)
 } Pedido;
+
+// O nome do arquivo do Google ("client_secret_<ID>.json") tem o ID inteiro: no destino da nuvem ele nunca
+// vai para o log nem para a tela.
+static void nome_para_mostrar(Pedido *p)
+{
+    snprintf(p->mostrar, sizeof p->mostrar, "%s",
+             p->d && p->d->tipo == DESTINO_NUVEM ? "nuvem.ini" : p->nome[0] ? p->nome : "?");
+}
 
 // Confere sessão, destino e nome. 0 = aceito; senão o status HTTP, com o motivo em `motivo`.
 static int preparar(const char *req, const char *query, Pedido *p, char *motivo, size_t tam)
 {
     char cru[DESTINO_NOME_MAX * 3 + 8];
     p->nome[0] = '\0';
+    p->d = NULL;
+    p->console = NULL;
+    snprintf(p->mostrar, sizeof p->mostrar, "?");
     if (!sessao_valida(req)) {
         snprintf(motivo, tam, "Digite o código que aparece na tela do Switch.");
         return 401;
@@ -386,14 +408,33 @@ static int preparar(const char *req, const char *query, Pedido *p, char *motivo,
                  DESTINO_NOME_MAX);
         return 400;
     }
+    nome_para_mostrar(p);
     int e = destino_conferir_nome(p->d, p->nome, motivo, tam);
     if (e)
         return e;
-    snprintf(p->final, sizeof p->final, "%s%s", p->d->pasta, p->nome);
+    snprintf(p->pasta, sizeof p->pasta, "%s", p->d->pasta);
+    if (p->d->tipo == DESTINO_RHEMU) {
+        char c[24] = "";
+        if (parametro(query, "c", cru, sizeof c) && !destino_decodificar(cru, c, sizeof c))
+            c[0] = '\0';
+        e = destino_console(p->nome, c, &p->console, motivo, tam);
+        if (e)
+            return e;
+        snprintf(p->pasta, sizeof p->pasta, "%s%s/", p->d->pasta, p->console->pasta);
+    }
+    if (p->d->tipo == DESTINO_NUVEM) {
+        char real[700];
+        snprintf(p->final, sizeof p->final, "/%s", NUVEM_CAMINHO_REL);
+        gravar_stdio(p->final, real, sizeof real);
+        p->existe = nuvem_estado(real, NULL) == NUVEM_VALIDO ? 1 : 0;
+        p->parcial[0] = '\0';
+        return 0;
+    }
+    snprintf(p->final, sizeof p->final, "%s%s", p->pasta, p->nome);
     snprintf(p->parcial, sizeof p->parcial, "%s%s", p->final, GRAVAR_PARCIAL);
     p->existe = gravar_tipo(p->final);
     if (p->existe == 2) {
-        snprintf(motivo, tam, "Já existe uma pasta chamada %s em %s.", p->nome, p->d->pasta);
+        snprintf(motivo, tam, "Já existe uma pasta chamada %s em %s.", p->nome, p->pasta);
         return 409;
     }
     if (p->existe < 0) {
@@ -462,19 +503,31 @@ static void rota_verificar(int s, const char *ip_txt, const char *req, const cha
     int e = preparar(req, query, &p, motivo, sizeof motivo);
     if (!e && parametro(query, "t", t, sizeof t)) {
         total = strtoull(t, NULL, 10);
-        e = conferir_espaco(total, motivo, sizeof motivo);
+        if (p.d->tipo == DESTINO_NUVEM && total > NUVEM_TEXTO_MAX) {
+            snprintf(motivo, sizeof motivo, "Grande demais para um nuvem.ini: mande o nuvem.ini ou o .json do Google.");
+            e = 413;
+        }
+        if (!e)
+            e = conferir_espaco(total, motivo, sizeof motivo);
         if (!e)
             e = conferir_fat32(&p, total, &dividir, motivo, sizeof motivo);
     }
     if (e) {
-        registro("verificar: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
+        registro("verificar: \"%s\" recusado para %s (%d: %s)", p.mostrar, ip_txt, e, motivo);
         responder_erro(s, e, motivo);
         return;
     }
-    char nome[600], json[800];
-    json_texto(nome, sizeof nome, p.nome);
-    snprintf(json, sizeof json, "{\"ok\":true,\"existe\":%s,\"nome\":\"%s\",\"pasta\":\"%s\",\"partes\":%u}",
-             p.existe == 1 ? "true" : "false", nome, p.d->pasta, dividir ? gravar_n_partes(total) : 0u);
+    char nome[600], json[1200], extra[400] = "";
+    json_texto(nome, sizeof nome, p.d->tipo == DESTINO_NUVEM ? "nuvem.ini" : p.nome);
+    if (p.console && !p.console->pronto) {
+        char a[300];
+        snprintf(a, sizeof a, "%s ainda não abre no RH-Emu (em breve): o arquivo fica guardado em %s.",
+                 p.console->nome, p.pasta);
+        json_texto(extra, sizeof extra, a);
+    }
+    snprintf(json, sizeof json, "{\"ok\":true,\"existe\":%s,\"nome\":\"%s\",\"pasta\":\"%s\",\"partes\":%u%s%s%s}",
+             p.existe == 1 ? "true" : "false", nome, p.pasta, dividir ? gravar_n_partes(total) : 0u,
+             extra[0] ? ",\"aviso\":\"" : "", extra, extra[0] ? "\"" : "");
     responder_json(s, 200, json);
 }
 
@@ -493,6 +546,165 @@ static void descartar(int s, uint64_t resta)
 
 // PUT /api/enviar?d=..&n=..&sub=0|1, corpo = o arquivo. `ja` = bytes do corpo que vieram
 // junto com os cabeçalhos.
+// PUT /api/enviar?d=nuvem: o corpo (o nuvem.ini ou o .json do Google, até 16 KB) fica só na memória, é conferido
+// e vira o switch/rhemu/nuvem.ini (nuvem_ini.c). Já há um nuvem.ini válido → 409, a não ser com sub=1 (a página
+// pergunta). No log e na tela: só "nuvem.ini" e os 6 últimos caracteres do ID.
+static void rota_nuvem(int s, const char *ip_txt, const char *req, const char *query, Pedido *p,
+                       bool tem_tamanho, uint64_t total, const char *ja, size_t ja_n)
+{
+    char motivo[300], valor[16];
+    int e = 0;
+    bool substituir = parametro(query, "sub", valor, sizeof valor) && strcmp(valor, "1") == 0;
+    (void)req;
+    if (!tem_tamanho) {
+        snprintf(motivo, sizeof motivo, "O navegador não mandou o tamanho do arquivo.");
+        e = 411;
+    } else if (total > NUVEM_TEXTO_MAX) {
+        snprintf(motivo, sizeof motivo, "Grande demais para um nuvem.ini: mande o nuvem.ini ou o .json do Google.");
+        e = 413;
+    } else if (p->existe == 1 && !substituir) {
+        snprintf(motivo, sizeof motivo, "A nuvem do RH-Emu já está configurada. Para trocar, confirme a troca.");
+        e = 409;
+    }
+    static char texto[NUVEM_TEXTO_MAX + 1];
+    size_t tem = ja_n < total ? ja_n : (size_t)total;
+    if (!e) {
+        memcpy(texto, ja, tem);
+        while (tem < total) {
+            if (!esperar_leitura(s, ESPERA_MAX_MS))
+                break;
+            ssize_t r = recv(s, texto + tem, (size_t)total - tem, 0);
+            if (r <= 0)
+                break;
+            tem += (size_t)r;
+        }
+        if (tem < total) {
+            snprintf(motivo, sizeof motivo, "O envio parou no meio.");
+            e = 400;
+        }
+    }
+    NuvemCliente c;
+    memset(&c, 0, sizeof c);
+    if (!e && !nuvem_ler(texto, tem, &c, motivo, sizeof motivo))
+        e = 422;
+    memset(texto, 0, sizeof texto);
+    char real[700], fim6[8] = "";
+    if (!e) {
+        gravar_stdio("/switch/rhemu", real, sizeof real);
+        if (!gravar_criar_pasta("/switch/rhemu/")) {
+            snprintf(motivo, sizeof motivo, "Não deu para criar a pasta switch/rhemu no microSD.");
+            e = 500;
+        } else {
+            gravar_stdio(p->final, real, sizeof real);
+            nuvem_final6(&c, fim6);
+            if (!nuvem_gravar(real, &c)) {
+                snprintf(motivo, sizeof motivo, "Não deu para gravar o nuvem.ini no microSD (o anterior ficou).");
+                e = 500;
+            }
+        }
+    }
+    nuvem_limpar(&c);
+    if (e) {
+        registro("nuvem: nuvem.ini recusado para %s (%d: %s)", ip_txt, e, motivo);
+        char resto[340];
+        snprintf(resto, sizeof resto, " (%s)", motivo);
+        estado_fim(false, "Recusado:", "nuvem.ini", resto);
+        responder_erro(s, e, motivo);
+        if (tem_tamanho && e != 400 && e != 422)
+            descartar(s, total > ja_n ? total - ja_n : 0);
+        return;
+    }
+    registro("nuvem: nuvem.ini gravado em %s (ID terminando em %s)%s, de %s", p->final, fim6,
+             p->existe == 1 ? ", trocou o anterior" : "", ip_txt);
+    char resto[120];
+    snprintf(resto, sizeof resto, " em /switch/rhemu/ (ID terminando em %s)", fim6);
+    estado_fim(true, "Concluído:", "nuvem.ini", resto);
+    char json[300];
+    snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"nuvem.ini\",\"pasta\":\"/switch/rhemu/\",\"substituiu\":%s,"
+             "\"partes\":0,\"final\":\"%s\"}", p->existe == 1 ? "true" : "false", fim6);
+    responder_json(s, 200, json);
+}
+
+// ---------------------------------------------------------------- pegar do console
+
+// GET /api/arquivos: a lista fixa (pegar.c) com o que existe agora no microSD.
+static void rota_arquivos(int s, const char *ip_txt, const char *req)
+{
+    if (!sessao_valida(req)) {
+        responder_erro(s, 401, "Digite o código que aparece na tela do Switch.");
+        return;
+    }
+    static char json[64 * 1024];
+    size_t n = pegar_listar(json, sizeof json);
+    if (!n) {
+        responder_erro(s, 500, "Arquivos demais para listar.");
+        return;
+    }
+    registro("pegar: lista pedida por %s", ip_txt);
+    responder(s, 200, "application/json; charset=utf-8", json, n);
+}
+
+// GET /api/baixar?a=<caminho>: só um caminho da lista fixa; o arquivo vai em pedaços de 1 MiB.
+static void rota_baixar(int s, const char *ip_txt, const char *req, const char *query)
+{
+    char cru[700], rel[600];
+    if (!sessao_valida(req)) {
+        responder_erro(s, 401, "Digite o código que aparece na tela do Switch.");
+        return;
+    }
+    if (!parametro(query, "a", cru, sizeof cru) || !destino_decodificar(cru, rel, sizeof rel) ||
+        !pegar_permitido(rel)) {
+        registro("pegar: recusado para %s (fora da lista)", ip_txt);
+        responder_erro(s, 404, "Esse arquivo não está na lista do \"Pegar do console\".");
+        return;
+    }
+    char c[620], real[700];
+    snprintf(c, sizeof c, "/%s", rel);
+    gravar_stdio(c, real, sizeof real);
+    FILE *f = fopen(real, "rb");
+    if (!f || fseek(f, 0, SEEK_END) != 0) {
+        if (f)
+            fclose(f);
+        responder_erro(s, 404, "O arquivo não está mais no microSD.");
+        return;
+    }
+    long tam = ftell(f);
+    rewind(f);
+    if (tam < 0 || (unsigned long)tam > PEGAR_MAX_ARQUIVO) {
+        fclose(f);
+        responder_erro(s, 413, "Arquivo grande demais.");
+        return;
+    }
+    char nome[300], extra[400];
+    pegar_nome_download(rel, nome, sizeof nome);
+    for (char *q = nome; *q; q++)
+        if (*q == '"' || *q == '\\' || (unsigned char)*q < 0x20)
+            *q = '_';
+    const char *ext = strrchr(rel, '.');
+    bool texto = ext && (strcasecmp(ext, ".txt") == 0 || strcasecmp(ext, ".log") == 0);
+    snprintf(extra, sizeof extra, "Content-Disposition: attachment; filename=\"%s\"\r\n", nome);
+    char cab[700];
+    int k = snprintf(cab, sizeof cab,
+        "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\nCache-Control: no-store\r\n"
+        "X-Content-Type-Options: nosniff\r\n%sConnection: close\r\n\r\n",
+        texto ? "text/plain; charset=utf-8" : "application/octet-stream", tam, extra);
+    bool ok = enviar_tudo(s, cab, (size_t)k);
+    long foi = 0;
+    while (ok && foi < tam) {
+        size_t n = fread(g_buffer, 1, BUFFER_ENVIO, f);
+        if (n == 0)
+            break;
+        ok = enviar_tudo(s, g_buffer, n);
+        foi += (long)n;
+    }
+    fclose(f);
+    char t[24];
+    tamanho_texto((uint64_t)tam, t, sizeof t);
+    registro("pegar: %s (%s) %s para %s", rel, t, ok && foi == tam ? "baixado" : "interrompido", ip_txt);
+    if (ok && foi == tam)
+        estado_fim(true, "Baixado:", nome, "");
+}
+
 static void rota_enviar(int s, const char *ip_txt, const char *req, const char *query,
                         const char *ja, size_t ja_n)
 {
@@ -505,13 +717,17 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         total = strtoull(valor, NULL, 10);
 
     int e = preparar(req, query, &p, motivo, sizeof motivo);
+    if (!e && p.d->tipo == DESTINO_NUVEM) {
+        rota_nuvem(s, ip_txt, req, query, &p, tem_tamanho, total, ja, ja_n);
+        return;
+    }
     if (!e && (!tem_tamanho || cabecalho(req, "Transfer-Encoding", valor, sizeof valor))) {
         snprintf(motivo, sizeof motivo, "O navegador não mandou o tamanho do arquivo.");
         e = 411;
     }
     bool substituir = parametro(query, "sub", valor, sizeof valor) && strcmp(valor, "1") == 0;
     if (!e && p.existe == 1 && !substituir) {
-        snprintf(motivo, sizeof motivo, "Já existe %s em %s.", p.nome, p.d->pasta);
+        snprintf(motivo, sizeof motivo, "Já existe %s em %s.", p.nome, p.pasta);
         e = 409;
     }
     if (!e)
@@ -519,9 +735,9 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     bool dividir = false;
     if (!e)
         e = conferir_fat32(&p, total, &dividir, motivo, sizeof motivo);
-    if (!e && !gravar_criar_pasta(p.d->pasta)) {
-        registro("envio: não criou a pasta %s (%s)", p.d->pasta, gravar_erro());
-        snprintf(motivo, sizeof motivo, "Não deu para criar a pasta %s no microSD.", p.d->pasta);
+    if (!e && !gravar_criar_pasta(p.pasta)) {
+        registro("envio: não criou a pasta %s (%s)", p.pasta, gravar_erro());
+        snprintf(motivo, sizeof motivo, "Não deu para criar a pasta %s no microSD.", p.pasta);
         e = 500;
     }
     if (!e && gravar_tipo(p.parcial) != 0)
@@ -545,10 +761,10 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         }
     }
     if (e) {
-        registro("envio: \"%s\" recusado para %s (%d: %s)", p.nome[0] ? p.nome : "?", ip_txt, e, motivo);
+        registro("envio: \"%s\" recusado para %s (%d: %s)", p.mostrar, ip_txt, e, motivo);
         if (p.nome[0] && e != 401) {
             snprintf(resto, sizeof resto, " (%s)", motivo);
-            estado_fim(false, "Recusado:", p.nome, resto);
+            estado_fim(false, "Recusado:", p.mostrar, resto);
         }
         responder_erro(s, e, motivo);
         if (tem_tamanho)
@@ -567,9 +783,9 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     if (partes)
         snprintf(partes_txt, sizeof partes_txt, ", em %u partes de até 0x%llX bytes (microSD %s)", partes,
                  (unsigned long long)gravar_tamanho_parte(), nome_fs(g_fs));
-    registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s%s", p.nome, p.d->pasta, tam_txt,
+    registro("envio: início \"%s\" para %s, %s (%llu bytes), de %s%s%s", p.nome, p.pasta, tam_txt,
              (unsigned long long)total, ip_txt, p.existe == 1 ? ", substituindo" : "", partes_txt);
-    estado_inicio(p.nome, p.d->rotulo, p.d->pasta, total);
+    estado_inicio(p.nome, p.console ? p.console->nome : p.d->rotulo, p.pasta, total);
     double t0 = estado_relogio();
 
     // Recebe em blocos: enche o buffer de 1 MiB e grava; o arquivo nunca fica inteiro na memória.
@@ -648,19 +864,19 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         tamanho_texto((uint64_t)((double)total / seg), v, sizeof v);
         snprintf(vel_txt, sizeof vel_txt, " (%s/s)", v);
     }
-    registro("envio: fim \"%s\" em %s: %s em %s%s%s%s", p.nome, p.d->pasta, tam_txt, seg_txt,
+    registro("envio: fim \"%s\" em %s: %s em %s%s%s%s", p.nome, p.pasta, tam_txt, seg_txt,
              vel_txt, p.existe == 1 ? ", substituiu o anterior" : "",
              partes ? ", arquivo dividido (pasta com as partes e o atributo de concatenação)" : "");
     if (partes)
-        snprintf(resto, sizeof resto, " em %s (%u partes)", p.d->pasta, partes);
+        snprintf(resto, sizeof resto, " em %s (%u partes)", p.pasta, partes);
     else
-        snprintf(resto, sizeof resto, " em %s", p.d->pasta);
+        snprintf(resto, sizeof resto, " em %s", p.pasta);
     estado_fim(true, "Concluído:", p.nome, resto);
 
     char nome[600], json[800];
     json_texto(nome, sizeof nome, p.nome);
     snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"%s\",\"pasta\":\"%s\",\"substituiu\":%s,\"partes\":%u}",
-             nome, p.d->pasta, p.existe == 1 ? "true" : "false", partes);
+             nome, p.pasta, p.existe == 1 ? "true" : "false", partes);
     responder_json(s, 200, json);
 }
 
@@ -714,6 +930,20 @@ static void atender(int s, const char *ip_txt)
             responder_json(s, 405, "{\"ok\":false}");
         else
             rota_enviar(s, ip_txt, req, query, corpo_ja, ja_n);
+        return;
+    }
+    if (strcmp(caminho, "/api/arquivos") == 0 || strcmp(caminho, "/api/baixar") == 0 ||
+        strcmp(caminho, "/api/consoles") == 0) {
+        if (strcmp(metodo, "GET") != 0)
+            responder_json(s, 405, "{\"ok\":false}");
+        else if (caminho[5] == 'a')
+            rota_arquivos(s, ip_txt, req);
+        else if (caminho[5] == 'b')
+            rota_baixar(s, ip_txt, req, query);
+        else if (!sessao_valida(req))
+            responder_erro(s, 401, "Digite o código que aparece na tela do Switch.");
+        else
+            responder_json(s, 200, destino_consoles_json());
         return;
     }
     if (strcmp(caminho, "/api/verificar") == 0) {
@@ -881,6 +1111,13 @@ bool servidor_iniciar(ServidorAleatorio aleatorio)
         int n = gravar_limpar_parciais(destino_numero(i)->pasta);
         if (n > 0)
             registro("servidor: %d arquivo(s) incompleto(s) apagado(s) em %s", n, destino_numero(i)->pasta);
+    }
+    for (int i = 0; destino_console_numero(i); i++) {   // as pastas dos consoles do RH-Emu
+        char pasta[96];
+        snprintf(pasta, sizeof pasta, "/switch/rhemu/jogos/%s/", destino_console_numero(i)->pasta);
+        int n = gravar_limpar_parciais(pasta);
+        if (n > 0)
+            registro("servidor: %d arquivo(s) incompleto(s) apagado(s) em %s", n, pasta);
     }
 
     g_parar = false;

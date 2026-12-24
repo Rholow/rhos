@@ -8,6 +8,8 @@ if [ ! -d "$DEVKITPRO/libnx" ]; then
     echo "devkitPro não encontrado: rode tools/preparar-nuvem.sh" >&2
     exit 1
 fi
+# Destino "Jogos do RH-Emu": a lista dos consoles sai do rhemu/consoles.json (D3-12).
+python3 -I gerar-consoles.py
 make -j"$(nproc)"
 # No caminho da estrutura do pack (o mesmo do microSD): build/switch/rh-transfer/rh-transfer.nro
 DEST="$RAIZ/rhpack/build/switch/rh-transfer"

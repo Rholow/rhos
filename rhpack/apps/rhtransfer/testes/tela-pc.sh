@@ -104,6 +104,18 @@ int main(int argc, char **argv)
     t.microsd = "exFAT";
     erros += quadro(&t, pasta, "9-codigo-novo");
 
+    // Prompt 2 da v0.3: jogo do RH-Emu chegando (o rótulo é o console) e o histórico com a nuvem e o pegar
+    t.codigo = "4817"; t.ip = "192.168.0.23"; t.porta = 8478;
+    e.recebendo = true;
+    snprintf(e.nome, sizeof e.nome, "Jogo de Teste (USA).cue");
+    snprintf(e.rotulo, sizeof e.rotulo, "PlayStation");
+    snprintf(e.pasta, sizeof e.pasta, "/switch/rhemu/jogos/ps1/");
+    e.total = 2048; e.recebido = 1024; e.segundos = 0.2;
+    linha(&e, "Concluído: nuvem.ini em /switch/rhemu/ (ID terminando em yz1234)");
+    linha(&e, "Baixado: rhemu-log.txt");
+    linha(&e, "Baixado: relatorio-2026-12-24-1030.txt");
+    erros += quadro(&t, pasta, "11-rhemu-nuvem-pegar");
+
     t.servidor_ok = false;
     erros += quadro(&t, pasta, "10-sem-servidor");
     tela_fechar();
@@ -131,6 +143,7 @@ def confere(nome, esperado):
 for n, esp in [('2-pronto', 'http://192.168.0.23:8478/?c=4817'),
                ('3-recebendo', 'http://192.168.0.23:8478/?c=4817'),
                ('9-codigo-novo', 'http://10.0.0.105:8479/?c=0093'),
+               ('11-rhemu-nuvem-pegar', 'http://192.168.0.23:8478/?c=4817'),
                ('1-sem-wifi', ''), ('10-sem-servidor', '')]:
     confere(n, esp)
 for f in sorted(os.listdir(pasta)):

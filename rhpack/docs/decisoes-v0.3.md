@@ -209,3 +209,34 @@ no Prompt 6, D3-2); a v0.2 fica como está.
 - **D3-11 — RH Updater sem combinação nova.** Como nada mudou (D3-9), o `updater.ini` e o `rh-aprovados.ini` continuam
   certos (Atmosphère 1.12.3 com Horizon OC 2.6.2). `updater-pc.sh`: 115 ok, com o repositório público e o privado
   (parte 10).
+- **D3-12 — RH Transfer 0.2.0: destino "Jogos do RH-Emu".** A lista dos consoles sai do `rhemu/consoles.json` na hora de
+  compilar (`rhtransfer/gerar-consoles.py` → `source/consoles_rhemu.h`, fora do git; o `compilar.sh` e os testes rodam
+  antes): a pasta é `switch/rhemu/jogos/<pasta>/`, e mudar o `consoles.json` (Prompts 4 e 5) recompila o app, porque ele
+  entrou na chave `nros` e na `testes` do `tools/chaves-cache.sh`. Extensão de um console só vai direto; de mais de um
+  (`.iso`: PS1, PS2 e PSP; `.cue`: PS1 e Saturn) a página põe uma caixa "Qual console?" no arquivo e o Enviar só libera
+  com todas escolhidas; o servidor também confere (`c=<id>`; sem ele, 400 com a lista; console que não abre a extensão,
+  415). **`.bin`:** só com o console de um `.cue` (a página liga sozinha os `.bin` ao `.cue` que vai junto; sem `.cue`,
+  pergunta entre os consoles que usam `.cue`). **"(em breve)":** aparece na lista com "(em breve)" e o arquivo vai, com o
+  aviso "<console> ainda não abre no RH-Emu (em breve): o arquivo fica guardado em <pasta>" (decidido assim para a pessoa já
+  deixar os jogos no lugar certo; nada abre antes da hora). Os parciais das pastas dos consoles são apagados ao abrir, como
+  nos outros destinos.
+- **D3-13 — Destinos "BIOS do RH-Emu" e "Nuvem do RH-Emu".** BIOS: `switch/rhemu/bios/`, aceita `.bin`, `.rom` e `.bios`,
+  só o que a pessoa manda; o conteúdo não é aberto nem conferido, e a BIOS não aparece no "Pegar do console" (nem pela
+  lista, nem pelo caminho: `bios/` está na lista de nunca). Nenhuma BIOS no repositório nem nos testes: o teste usa um
+  arquivo de 4 bytes com nome de BIOS, criado e apagado na pasta temporária. Nuvem: o arquivo (`nuvem.ini` ou o `.json`
+  do Google, até 16 KB) fica só na memória, é conferido pelo `rhpack/apps/comum/nuvem_ini.c` (o mesmo do RH Setup,
+  D3-17) e vira o `switch/rhemu/nuvem.ini` com as duas linhas; texto errado → 422 com o motivo, sem mexer no que existe.
+  Com um `nuvem.ini` válido já lá: 409 e a página pergunta "Trocar pelo novo?" (no RH Transfer a confirmação é na página,
+  como todo "Substituir" dele; a confirmação no console é a da tela do RH Setup). Gravação segura: `.novo`, relido e
+  conferido, o antigo vira `.antigo` e só sai depois da troca. No log e na tela só "nuvem.ini" e os 6 últimos caracteres
+  do ID: o nome do arquivo do Google (`client_secret_<ID>.json`) também nunca vai para o log nem para a tela.
+- **D3-14 — "Pegar do console".** Seção 4 da página: GET `/api/arquivos` (a lista do que existe agora) e
+  `/api/baixar?a=<caminho>`, com a mesma sessão do código de 4 números. Só da lista fixa do `pegar.c`, sem navegar:
+  `switch/rhemu/` `log.txt`, `log-anterior.txt` e `comparacao-*.txt`; `rhpack/logs/rhboot-emunand.txt` e
+  `rhboot-emunand-anterior.txt`; `rhpack/relatorio/relatorio-*.txt` (D3-15); e os relatórios de erro do Atmosphère,
+  `atmosphere/crash_reports/*.log` e `atmosphere/fatal_errors/*.bin` e `*.log`, mais `atmosphere/fatal_reports/*.log`
+  (onde o sysmodule fatal grava os dele; acrescentado para "relatórios de erro" valer inteiro). Só o nível de cima de
+  cada pasta (os `dumps/` de memória do creport ficam fora), até 8 MB por arquivo e 60 por pasta. Lista de nunca, que
+  vale até para um caminho da lista: `nuvem.ini`, `nuvem/`, `conquistas/`, `conta.txt`, `.keys`, `bios/`, `emummc`,
+  `backup/`, `prodinfo`, `boot0`, `boot1` e `..`. O download sai com nome próprio (`rhemu-log.txt` para os do RH-Emu).
+  Testado no `servidor-pc.sh` (158 ok): o que aparece, o que não aparece e 12 caminhos recusados com 404.
