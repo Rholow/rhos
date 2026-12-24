@@ -46,10 +46,11 @@ const std::vector<Sistema>& sistemas() {
          "nenhum jogo comercial foi testado ainda"},
         {"psp", "PSP", "PSP", "psp", ".iso .cso .chd .pbp", "allegrex", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
+        {"n64", "Nintendo 64", "N64", "n64", ".z64 .n64 .v64", "vr4300", false, true, true, "",
+         "nenhum jogo comercial foi testado ainda"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
         {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"dc", "Dreamcast", "DC", "dc", ".gdi .cdi .chd", "sh4", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
-        {"n64", "Nintendo 64", "N64", "n64", ".z64 .n64 .v64", "vr4300", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"nds", "Nintendo DS", "DS", "nds", ".nds", "arm946e-s", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"3ds", "Nintendo 3DS", "3DS", "3ds", ".3ds .cci", "arm11", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
     };

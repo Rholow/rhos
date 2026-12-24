@@ -38,8 +38,9 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
     const auto B = [&](uint32_t k) { return k ? m.ler((uint16_t)k) : m.k(0); };
     const auto A = [&](uint32_t k) { return k ? m.ler((uint16_t)(k + ALTO)) : m.k(0); };
     const auto G = [&](uint32_t k) { return Par{B(k), A(k)}; };
-    const auto W = [&](uint32_t k, Par v) { if (k) m.esc((uint16_t)k, v.b), m.esc((uint16_t)(k + ALTO), v.a); };
-    const auto W32 = [&](uint32_t k, uint32_t v) { if (k) m.esc((uint16_t)k, v), m.esc((uint16_t)(k + ALTO), m.sark(v, 31)); };
+    uint32_t vistos = 0;   // registradores de base já conferidos como KSEG0/KSEG1 neste bloco
+    const auto W = [&](uint32_t k, Par v) { if (k) vistos &= ~(1u << k), m.esc((uint16_t)k, v.b), m.esc((uint16_t)(k + ALTO), v.a); };
+    const auto W32 = [&](uint32_t k, uint32_t v) { if (k) vistos &= ~(1u << k), m.esc((uint16_t)k, v), m.esc((uint16_t)(k + ALTO), m.sark(v, 31)); };
     const auto W0 = [&](uint32_t k, uint32_t v) { W(k, Par{v, m.k(0)}); };
     const auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
     const auto E = [&](uint32_t r, uint32_t v) { m.esc((uint16_t)r, v); };
@@ -73,6 +74,12 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
             if (fpu && !fpu_vista) {
                 m.sai_se(m.igualk(m.ek(L(C0 + C0Status), kStCU1), 0), pc | modo | kPcInterp);
                 fpu_vista = true;
+            }
+            // Fora de KSEG0/KSEG1 o acesso pode faltar na TLB: quem faz é o interpretador (o desvio vai junto com o dele).
+            const uint32_t mem = eh_desvio(i) ? prox : i, base = rs_de(mem);
+            if (eh_memoria(mem) && !(vistos >> base & 1)) {
+                m.sai_se(m.xouk(m.igualk(m.shrk(B(base), 30), 2), 1), pc | modo | kPcInterp);
+                vistos |= 1u << base;
             }
         }
         buscar(pc, i, true);

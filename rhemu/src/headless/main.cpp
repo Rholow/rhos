@@ -182,7 +182,7 @@ std::string sistema_do_nucleo(const std::string& nome_nucleo, const std::string&
   } tabela[] = {{"pcsx2", "ps2"},       {"lrps2", "ps2"},     {"armsx2", "ps2"},   {"pcsx_rearmed", "ps1"},
                 {"swanstation", "ps1"}, {"beetle psx", "ps1"}, {"ppsspp", "psp"},  {"mgba", "gba"},
                 {"snes9x", "snes"},     {"fceumm", "nes"},     {"nestopia", "nes"}, {"genesis", "md"},
-                {"flycast", "dc"},      {"saturn", "saturn"},  {"yabause", "saturn"}, {"teste", "teste"}};
+                {"mupen64", "n64"},   {"n64", "n64"},        {"flycast", "dc"},      {"saturn", "saturn"},  {"yabause", "saturn"}, {"teste", "teste"}};
   for (auto& t : tabela)
     if (n.find(t.chave) != std::string::npos) return t.sistema;
   std::string s = nome_nucleo;

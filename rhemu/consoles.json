@@ -13,9 +13,9 @@
     {"id": "ps1", "nome": "PlayStation", "pasta": "ps1", "extensoes": [".cue", ".chd", ".cso", ".iso", ".img"], "pronto": true, "aviso": "no .cue, deixe os .bin ao lado"},
     {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso", ".chd", ".cso"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "psp", "nome": "PSP", "pasta": "psp", "extensoes": [".iso", ".cso", ".chd"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
+    {"id": "n64", "nome": "Nintendo 64", "pasta": "n64", "extensoes": [".z64", ".n64", ".v64"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue", ".chd"], "pronto": false},
     {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi"], "pronto": false},
-    {"id": "n64", "nome": "Nintendo 64", "pasta": "n64", "extensoes": [".z64", ".n64", ".v64"], "pronto": false},
     {"id": "nds", "nome": "Nintendo DS", "pasta": "nds", "extensoes": [".nds"], "pronto": false},
     {"id": "3ds", "nome": "Nintendo 3DS", "pasta": "3ds", "extensoes": [".3ds", ".cci"], "pronto": false}
   ]

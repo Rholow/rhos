@@ -325,7 +325,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 
 ### Consoles 3D (S5)
 
-Dos consoles 3D, **só o PSP abre jogos nesta versão**. Saturn, Dreamcast, Nintendo 64, Nintendo DS e Nintendo 3DS já têm
+O **PSP** abre jogos desde a v0.1 e o **Nintendo 64** desde a v0.3. Saturn, Dreamcast, Nintendo DS e Nintendo 3DS já têm
 o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
 ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
 
@@ -336,7 +336,7 @@ Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
 | **PSP** | `jogos/psp` | `.iso`, `.elf` ou `.prx` | [ ] | [ ] | ______ | ______ |
 | Saturn | `jogos/saturn` | `.cue` com os `.bin` ao lado | "(em breve)" | — | — | — |
 | Dreamcast | `jogos/dc` | `.gdi` com as faixas ao lado | "(em breve)" | — | — | — |
-| Nintendo 64 | `jogos/n64` | `.z64`, `.n64` ou `.v64` | "(em breve)" | — | — | — |
+| **Nintendo 64** (v0.3) | `jogos/n64` | `.z64`, `.n64` ou `.v64` | [ ] | [ ] | ______ | ______ |
 | Nintendo DS | `jogos/nds` | `.nds` | "(em breve)" | — | — | — |
 | Nintendo 3DS | `jogos/3ds` | `.3ds` ou `.cci` | "(em breve)" | — | — | — |
 
@@ -362,9 +362,9 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 - **Não é defeito nesta versão:** sem rede. As músicas e os vídeos dos jogos chegaram na v0.3: a conferência está em "PS2 e PSP na
   v0.3 (Prompt 4)", mais abaixo.
 
-**Os outros cinco**
+**Os outros**
 
-- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **N64**, **DS**, **3DS**) e "(em breve)", em cor apagada.
+- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **DS**, **3DS**) e "(em breve)", em cor apagada.
 - [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 ### PS2 (S6)
@@ -438,6 +438,27 @@ Vale para a **release v0.3 em diante**. O PS2 está na lista "PS2 (S6)" logo aci
 - [ ] **PS1, PS2 e PSP em `.chd`; PS2 e PSP em `.cso`**: abrem como o `.iso` ou o `.cue`.
 - [ ] Se faltar algo, o `Status` diz **`Funções do PSP que faltam:`**. Mande o log.
 - **Não é defeito nesta versão:** música em AAC fica em silêncio (são poucos jogos); voltar no tempo apagado no PSP.
+
+### Nintendo 64 (Prompt 5)
+
+Vale para a **release v0.3 em diante**. Nenhum jogo comercial de N64 rodou ainda neste emulador, e a velocidade no Switch nunca foi
+medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de BIOS. Uns 15 minutos, com dois jogos seus: um leve
+e um pesado, em `switch/rhemu/jogos/n64/` (`.z64`, `.n64` ou `.v64`).
+
+- [ ] O jogo aparece com a sigla **N64**, abre, passa do título e chega ao jogo, com a imagem certa e o som sem picotar. Anote o FPS do
+      `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. Muitos jogos de N64 rodam a 20 ou 30 no console de verdade.
+- [ ] A linha **`Status`** do log diz **`Vídeo: placa de vídeo (deko3d)`**. Se disser `processador`, a placa não passou na conferência da
+      abertura: anote, é importante, e o jogo fica bem mais lento.
+- [ ] Se a imagem sair errada, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou. Depois volte para
+      `video3d=auto`.
+- [ ] **Controle:** analógico esquerdo = o do N64; **A = A, B = B**, **ZL ou ZR = Z**, **L e R** iguais, **+ = Start**, direcional igual;
+      os **botões C** no analógico da direita (e **X = C↑**, **Y = C←**).
+- [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/n64`). O Controller Pak também funciona,
+      nos jogos que gravam nele.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Pré-converter na biblioteca termina em "pré pronto".
+- **Não é defeito nesta versão:** sem vibração (Rumble Pak), sem Transfer Pak e sem 64DD; as bordas saem mais serrilhadas que no console,
+  porque os filtros da saída de vídeo não foram feitos.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 

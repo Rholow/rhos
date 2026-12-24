@@ -1,6 +1,6 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-122; novas de D-123 em diante), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-124; novas de D-125 em diante), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompts 1 a 4 da
 v0.3).
@@ -20,12 +20,13 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - **Barra lateral** no lugar do menu de pausa, som sem estalo, **velocidade** 1×, 2×, 3× e Máximo, ajustes por jogo, console ou todos,
   "continuar de onde parei" (D-108 a D-110).
 - **Voltar no tempo** até 60 s (menos PS2 e PSP), **vídeo em deko3d**, filtros nítido, suave e **FSR 1** (D-111 a D-113).
-- **Pré-converter** nos 11 consoles que rodam (D-114).
+- **Pré-converter** nos 12 consoles que rodam (D-114).
 - **Google Drive**: saves, estados e ajustes (D-115). Falta o dono criar o cliente do Google (`rhpack/docs/teste-final.md`, 7v3).
 - **PS2** (Prompt 4): vídeos dos jogos pela IPU nossa (D-118), estado salvo (D-119), overclock pelo **Horizon OC** com o sys-clk de
   reserva, `overclock=0` por padrão (D-117).
 - **PSP** (Prompt 4): som MP3, ATRAC3 e ATRAC3+ e vídeos PMF (D-121). Os dois decodificadores de ATRAC são LGPL: o texto da licença
   tem de ir no pack (`pack/rhpack-entrada.md`, item 5).
+- **Nintendo 64** (Prompt 5, item 1): o console inteiro, com o RDP na placa de vídeo igual bit por bit ao do processador (D-123, D-124).
 - **`.chd` e `.cso`** no PS1, PS2 e PSP (D-120).
 - **RetroAchievements** em modo normal e sem envio; hardcore desligado até o site aprovar o emulador (D-116).
 
@@ -63,7 +64,8 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 | sim | PlayStation | `ps1` | `.cue`, `.chd`, `.cso`, `.iso`, `.img` |
 | sim | PlayStation 2 | `ps2` | `.iso`, `.chd`, `.cso` |
 | sim | PSP | `psp` | `.iso`, `.cso`, `.chd` |
-| em breve | Saturn, Dreamcast, Nintendo 64, Nintendo DS, Nintendo 3DS | — | — |
+| sim | Nintendo 64 | `n64` | `.z64`, `.n64`, `.v64` |
+| em breve | Saturn, Dreamcast, Nintendo DS, Nintendo 3DS | — | — |
 
 ## Pendências abertas (`pendencias.md`)
 
@@ -79,7 +81,7 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - **P-16** — Formatos `.cdi`, `.pbp` e o `.chd` de Dreamcast ainda não lidos (D-66, D-120).
 - **P-17** — PSP comercial: `EBOOT.BIN` descriptografado (depende do dono, teste final).
 - **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
-- **P-19** — Chips de vídeo e som de Dreamcast, N64, Saturn, DS e 3DS (D-96): Prompt 5 da v0.3.
+- **P-19** — Chips de vídeo e som: N64 feito (falta medir no Switch); DS, Dreamcast e Saturn em andamento (Prompt 5 da v0.3); 3DS na v0.4.
 - **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (S7 parte 2).
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
@@ -91,11 +93,11 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
   de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
 - Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
-- Decisões sem perguntar vão para `decisoes.md` (D-123 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+- Decisões sem perguntar vão para `decisoes.md` (D-125 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
   falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
 - O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
 
 ## Próximo passo
 
-A S7 (Prompt 3) e o Prompt 4 (PS2 e PSP) estão feitos. Falta na **v0.3**: Prompt 5 (N64, DS, Dreamcast, Saturn e 3DS). Depois o
-Prompt 6 junta e publica a v0.3 do RH Pack.
+A S7 (Prompt 3) e o Prompt 4 (PS2 e PSP) estão feitos. O **Prompt 5** está em andamento: N64 pronto; faltam, nesta ordem, DS,
+Dreamcast e Saturn (o 3DS fica para a v0.4). Depois o Prompt 6 junta e publica a v0.3 do RH Pack.

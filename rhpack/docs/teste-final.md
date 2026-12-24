@@ -277,8 +277,8 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
       Y = quadrado, X = triângulo, L/R = L1/R1, ZL/ZR = L2/R2. Sem vídeos dos jogos e sem salvar estado pela pausa: não é
       defeito nesta versão. Antes de abrir o RH-Emu de novo, no **RH Transfer → Pegar do console** baixe o
       **`rhemu-log.txt`** e guarde como **`log-ps2.txt`**.
-- [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo 64, Nintendo DS ou Nintendo 3DS,
-      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **N64**, **DS** ou **3DS** e
+- [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo DS ou Nintendo 3DS,
+      ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **DS** ou **3DS** e
       "(em breve)", em cor apagada; ao escolher, uma mensagem diz o que falta e o app **não fecha**.
 
 **7d. Pegar os arquivos** (seção 5)
@@ -308,6 +308,7 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
 O que conferir está em `rhemu/docs/teste-final.md`, partes **"S7 parte 1"** (barra lateral, velocidade, vídeo, FSR, voltar no
 tempo, pré-converter) e **"S7 parte 2"** (Google Drive e RetroAchievements).
 **"PS2 e PSP na v0.3 (Prompt 4)"**: vídeos, músicas, estado salvo do PS2, `.chd`/`.cso` e overclock pelo Horizon OC; vale no lugar do "sem vídeos, sem música e sem salvar estado" da 7c.
+**"Nintendo 64 (Prompt 5)"**: o console novo da v0.3; dois jogos seus, uns 15 minutos.
 
 Na v0.3 o menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos). Nas partes acima, "Pausa → Teste de 10
 minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.

@@ -1,0 +1,50 @@
+#version 450
+// RH-Emu — o RDP do N64 na placa de vídeo (D-124): um sombreador só, para qualquer estado, compilado antes pelo UAM. Nada é
+// compilado durante o jogo. Cada grupo é um quadrado de 8×8 pixels do alvo e passa pelas formas dele na ordem do jogo, com a
+// cor e a profundidade em registradores. A conta de cada ponto é a de rdp_conta.inc, a mesma do processador; ela entra no
+// lugar da marca lá embaixo na hora de compilar.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, binding = 0) buffer Cor { int cores[]; };                    // RGBA de 8 bits, a cobertura no alto do alfa
+layout(std430, binding = 1) buffer Prof { int profs[]; };                   // z de 14 bits << 4 | dz
+layout(std430, binding = 2) readonly buffer Estados { int est[]; };         // 48 palavras
+layout(std430, binding = 3) readonly buffer Formas { int form[]; };         // 24 palavras
+layout(std430, binding = 4) readonly buffer Linhas { int lin[]; };          // 16 palavras
+layout(std430, binding = 5) readonly buffer Tmem { uint tm[]; };            // 1024 palavras por versão
+layout(std430, binding = 6) readonly buffer Lista { uint lis[]; };          // 4 por grupo
+layout(std430, binding = 7) readonly buffer Nos { uint nos[]; };            // forma e o próximo nó
+layout(std430, binding = 8) readonly buffer Tabelas { uint tab[]; };        // divisor do misturador (32768 bytes) e 1 / W (64)
+
+int eb, pb, lb, tb;
+#define E(k) est[eb + (k)]
+#define P(k) form[pb + (k)]
+#define L(k) lin[lb + (k)]
+#define LS(k) lin[lb + 16 + (k)]
+#define SAI(t) out t
+#define ENTRA_SAI(t) inout t
+int ler_tmem(int i) { i &= 0x7FF; return int((tm[tb + (i >> 1)] >> uint(16 * (i & 1))) & 0xFFFFu); }
+int div_mistura(int i) { i &= 0x7FFF; return int((tab[i >> 2] >> uint(8 * (i & 3))) & 255u); }
+int inverso_w(int i) { return int(tab[8192 + (i & 63)]); }
+//@CONTA
+void main() {
+    uint g = gl_WorkGroupID.x * 4u, q = lis[g], modo = lis[g + 2u];
+    int x = int((q & 0xFFFFu) * 8u + gl_LocalInvocationID.x), y = int((q >> 16) * 8u + gl_LocalInvocationID.y);
+    int larg = int(modo & 0xFFFFu), fb = int(modo >> 16) & 7, ind = int(lis[g + 3u]);
+    if (x >= larg) return;
+    int n = y * larg + x, cor = cores[n], prof = profs[n], mudou = 0;
+    bool usa_z = (modo >> 20) != 0u;
+    if (!usa_z) prof = 0;
+    for (uint no = lis[g + 1u]; no != 0xFFFFFFFFu; no = nos[no * 2u + 1u]) {
+        pb = int(nos[no * 2u]) * 24;
+        int ly = y - form[pb + P_YINI];
+        if (ly < 0 || ly >= (form[pb + 23] & 0xFFFF) || x > form[pb + 23] >> 16) continue;
+        lb = form[pb + 22] + ly * L_TAM;
+        if ((lin[lb + L_VALIDA] & 1) == 0) continue;
+        int faixa = lin[lb + L_FAIXA];
+        if (x < (faixa & 0xFFFF) || x > ((faixa >> 16) & 0xFFFF)) continue;
+        eb = form[pb + 20];
+        tb = form[pb + 21];
+        mudou |= ponto_rdp(x, y, ind + n, fb, cor, prof);
+    }
+    if ((mudou & 1) != 0) cores[n] = cor;
+    if ((mudou & 2) != 0) profs[n] = prof;
+}

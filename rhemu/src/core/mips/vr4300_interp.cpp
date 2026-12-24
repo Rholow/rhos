@@ -43,7 +43,9 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
     };
     const auto trap = [&](bool v) { if (v) excecao(ExcTr); };
 
+    const Ganchos* h = static_cast<const Ganchos*>(c.usuario);
     if (usa_cop1(i) && !(r[C0 + C0Status] & kStCU1)) excecao(ExcCpU, 1);
+    else if (h && h->falta && eh_memoria(i) && ea >> 30 != 2 && h->falta(h->dono, ea, pc, escreve_memoria(i), no_slot, prox)) {}
     else switch (op) {
         case 0x00:
             switch (fn) {

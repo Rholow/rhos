@@ -126,6 +126,10 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Tradutores SH-4 e SH-2 e referência | `src/core/sh/` | Novos, pelos manuais públicos da Hitachi/Renesas (SH-4 e SH7604) | do dono | D-91, D-92 |
 | Testes do SH-4 (e do que o SH-2 tem igual): SingleStepTests `sh4` | baixados (fora do git) | GitHub `SingleStepTests/sh4`, commit `48975cb1a9569abb5a0cba587013ea54edf79100` | MIT | gerados pelo interpretador do Reicast |
 | Tradutor e interpretador do VR4300 (N64) | `src/core/mips/vr4300*` | Novo, pelo manual público do VR4300 | do dono | conferido com `tests/dados/vr4300-ouro.txt`, gerado por nós no `qemu-mips64 -cpu R4000`; D-93 a D-95 |
+| RSP, cartucho, PIF, saves e relógio do N64 | `src/core/n64/rsp.*`, `cartucho.*`, `saves.inc` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98` (`ares/n64`, `mia/medium/nintendo-64.cpp`) | **ISC** (texto em `third_party/ares`) | D-123 |
+| RDP do N64 (processador e placa) | `src/core/n64/rdp*`, `src/core/g3d/computo.*` | Escrito aqui; a matemática segue o GitHub `Themaister/parallel-rdp` (`1cecd04`) | nosso; **MIT** no que segue o parallel-rdp: Copyright (c) 2020 Themaister | D-124 |
+| Núcleo do N64 | `src/core/nucleo_n64.cpp` | Novo | do dono | D-123 |
+| Testes do N64: PeterLemon/N64 | baixados (fora do git) | GitHub `PeterLemon/N64`, commit `7085543e4a19d8c539fc9e0a4d2869e788b4ed4b` | domínio público (Unlicense) | só teste, nunca redistribuídos; a lista está em `tests/dados/n64.txt` |
 | ARMv5TE (DS) e ARMv6K com VFPv2 (3DS) | `src/core/arm/novas.*` e o tradutor do GBA | Novo, pelo manual público da ARM | do dono | conferido com `tests/dados/arm-v5.txt` e `arm-v6.txt`, gerados por nós no `qemu-arm` (arm946 e arm1176); D-93 a D-95 |
 
 ## Núcleos de terceiros (não estão no repositório)
@@ -158,15 +162,15 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | Saturn | `mamedev/mame` (`a9ce991`): `sega/saturn*`, `saturn_scu`, `saturn_vdp2`, `smpc` (880), `saturn_cd_hle` (3.062), `sound/scsp` + `scspdsp` (1.998) | **BSD-3-Clause** nos arquivos lidos | som, disco em HLE, controle; o vídeo é parcial | **base escolhida** para SCSP, SMPC e CD em HLE; VDP1 e VDP2 serão nossos, sobre a camada 3D comum |
 | Saturn | `ares-emulator/ares` (`99a40a4`), `ares/saturn` | ISC | só o esqueleto do sistema | não serve ainda |
 | Saturn | `ymir-emu/Ymir` (`e12c868`), Mednafen (`f0ee9d5`) | GPL-3.0; GPL-2.0+ | tudo | só consulta |
-| N64 | `ares-emulator/ares` (`99a40a4`), `ares/n64` | **ISC** | RSP, RDP por software, som, cartucho, saves | **base escolhida** |
-| N64 | `Themaister/parallel-rdp` (`1cecd04`) | **MIT** | RDP na placa de vídeo | exige Vulkan; o Switch com libnx só tem deko3d e OpenGL. Fica de referência para o shader |
+| N64 | `ares-emulator/ares` (`99a40a4`), `ares/n64` | **ISC** | RSP, som, cartucho, saves (o RDP dele é o parallel-rdp, só em Vulkan) | **base escolhida**; feito na v0.3 (D-123) |
+| N64 | `Themaister/parallel-rdp` (`1cecd04`) | **MIT** | RDP na placa de vídeo | exige Vulkan; o Switch com libnx só tem deko3d e OpenGL. Foi a referência do nosso (D-124) |
 | N64 | `ata4/angrylion-rdp-plus` (`9c8b9ed`), `mupen64plus-core` (`eb40331`) | MAME antiga (não comercial); GPL-2.0 | RDP exato; tudo | fora |
 | DS | `melonDS-emu/melonDS` (`068ef39`) | GPL-3.0 | tudo | só consulta |
 | DS | `mamedev/mame` (`a9ce991`), `nintendo/nds.cpp` (3.294) | **BSD-3-Clause** | registradores e parte do 2D | ajuda no começo; o 3D e o som serão nossos |
 | 3DS | `azahar-emu/azahar` (`47578f8`) | GPL-3.0 | tudo | só consulta; não há alternativa livre de GPL, e o console é o mais pesado: fica por último |
 
-**Nenhum desses chips foi copiado nesta fase.** Por isso Saturn, Dreamcast, N64, DS e 3DS aparecem na biblioteca com
-"(em breve)" e ainda não abrem jogos. Ordem sugerida: Dreamcast, N64, Saturn, DS, 3DS.
+Na S5 nenhum desses chips foi copiado. O N64 entrou na v0.3 (Prompt 5, D-123 e D-124); os que ainda não abrem jogos aparecem na
+biblioteca com "(em breve)" (P-19).
 
 ### PlayStation 2 (S6)
 

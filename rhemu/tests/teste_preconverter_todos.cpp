@@ -136,6 +136,7 @@ int main(int argc, char** argv) {
         {"ps1", x + "/ps1/240p/240pTestSuitePS1-EMU.cue", x + "/ps1/bios/openbios.bin", 900, 0.2},
         {"ps2", tmp + "/ps2.iso", "", 200, 0.3},
         {"psp", tmp + "/psp.iso", "", 120, 0.3},
+        {"n64", x + "/n64/N64NICCC/N64NICCC.N64", "", 120, 0.3},
     };
     // PS2: o disco do teste ps2-disco. PSP: um programa livre do pspautotests dentro de uma ISO.
     fs::create_directories(tmp);
@@ -152,14 +153,14 @@ int main(int argc, char** argv) {
         }
     // Consoles que ainda não rodam: a biblioteca diz por quê, e o trabalho termina sem erro.
     if (so.empty() || so.count("outros")) {
-        const std::string d = tmp + "/outros/jogos/n64";
+        const std::string d = tmp + "/outros/jogos/3ds";
         fs::create_directories(d);
-        std::ofstream(d + "/a.z64", std::ios::binary) << std::string("\x80\x37\x12\x40", 4) + std::string(0x2000, '\0');
-        const SituacaoCache s = situacao_cache(d + "/a.z64", tmp + "/outros/cache");
-        CONFERE(!s.tem_tradutor && s.texto.find("ainda não roda") != std::string::npos, "n64: \"%s\"", s.texto.c_str());
-        auto t = criar_trabalho(TipoTrabalho::PreConverter, d + "/a.z64", tmp + "/outros/cache", 1u << 20);
+        std::ofstream(d + "/a.3ds", std::ios::binary) << std::string(0x100, '\1') + "NCSD" + std::string(0x3000, '\0');
+        const SituacaoCache s = situacao_cache(d + "/a.3ds", tmp + "/outros/cache");
+        CONFERE(!s.tem_tradutor && s.texto.find("ainda não roda") != std::string::npos, "3ds: \"%s\"", s.texto.c_str());
+        auto t = criar_trabalho(TipoTrabalho::PreConverter, d + "/a.3ds", tmp + "/outros/cache", 1u << 20);
         t->passo(10);
-        CONFERE(t->estado().fase == EstadoTrabalho::SemTradutor, "n64: %s", t->relatorio().c_str());
+        CONFERE(t->estado().fase == EstadoTrabalho::SemTradutor, "3ds: %s", t->relatorio().c_str());
         auto z = criar_trabalho(TipoTrabalho::PreConverter, x + "/gb/ucity.gbc", tmp + "/outros/cache", 0);
         z->passo(10);
         CONFERE(z->relatorio().find("cache_mb=0") != std::string::npos, "cache desligado: %s", z->relatorio().c_str());

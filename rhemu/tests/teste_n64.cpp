@@ -1,0 +1,245 @@
+// RH-Emu — o Nintendo 64 inteiro, pelo mesmo núcleo do app (Prompt 5 da v0.3, D-123 e D-124).
+//   lista: programas livres de teste (PeterLemon/N64, domínio público), com a tela conferida pelo hash. Cada hash da lista foi
+//          aceito depois de comparar a tela com a foto que acompanha o programa;
+//   placa: os mesmos, com o RDP no sombreador (OpenGL): a tela tem de ser igual;
+//   console: uma ROM nossa, montada aqui, que confere controle, EEPROM, SRAM, FlashRAM, Controller Pak e o estado salvo;
+//   comparar: o tradutor contra o interpretador, instrução por instrução.
+// Uso: teste_n64 <modo> <pasta temporária> [pasta dos programas] [lista] [pasta src/core] [--parte k de] [--gravar]
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+#include "consoles.hpp"
+#ifdef RHEMU_COM_EGL
+#include "placa_gl.hpp"
+#endif
+
+using namespace consoles;
+namespace fs = std::filesystem;
+namespace rhemu { uint8_t* ram_n64(Core& c); }
+
+namespace {
+struct Linha { std::string rom; int quadros; std::string hash; int som; };
+std::vector<Linha> ler_lista(const std::string& arq) {
+    std::vector<Linha> r;
+    std::ifstream f(arq);
+    for (std::string l; std::getline(f, l);) {
+        if (l.empty() || l[0] == '#') continue;
+        std::istringstream s(l);
+        Linha x;
+        s >> x.quadros >> x.hash >> x.som;
+        std::getline(s >> std::ws, x.rom);
+        r.push_back(x);
+    }
+    return r;
+}
+std::string hex(uint64_t v) {
+    char b[20];
+    std::snprintf(b, sizeof b, "%016llx", (unsigned long long)v);
+    return b;
+}
+int passar_lista(const std::string& pasta, const std::string& arq, bool placa, int parte, int de, bool gravar) {
+    const auto l = ler_lista(arq);
+    int feitas = 0;
+    for (size_t k = 0; k < l.size(); k++) {
+        if ((int)(k % (size_t)de) != parte) continue;
+        // Na placa só interessa quem desenha pelo RDP.
+        if (placa && (l[k].rom.rfind("CP", 0) == 0 || l[k].rom.rfind("RSPTest/CP", 0) == 0)) continue;
+        Jogo j;
+        if (!j.abrir("n64", pasta + "/" + l[k].rom, {{"video3d", placa ? "placa" : "processador"}})) continue;
+        if (placa) CONFERE(j.n->status().find("OpenGL") != std::string::npos, "%s: não abriu a placa", l[k].rom.c_str());
+        j.rodar(l[k].quadros);
+        if (placa) CONFERE(j.n->status().find("OpenGL") != std::string::npos, "%s: a placa parou", l[k].rom.c_str());
+        const std::string h = hex(j.c.hash());
+        feitas++;
+        if (gravar) { std::printf("%d %s %d %s\n", l[k].quadros, h.c_str(), l[k].som, l[k].rom.c_str()); continue; }
+        CONFERE(h == l[k].hash, "%s: tela %s, esperava %s", l[k].rom.c_str(), h.c_str(), l[k].hash.c_str());
+        const double seg = (double)j.c.amostras / 48000, quer = l[k].quadros / j.n->av().fps;
+        CONFERE(std::abs(seg - quer) < 0.06, "%s: %.3f s de som em %.3f s", l[k].rom.c_str(), seg, quer);
+        if (l[k].som) CONFERE(j.c.rms() > l[k].som, "%s: som fraco (%.1f)", l[k].rom.c_str(), j.c.rms());
+    }
+    std::printf("n64: %d programas%s\n", feitas, placa ? " na placa" : "");
+    return feitas;
+}
+
+// ---------------------------------------------------------------- a nossa ROM
+// Um montador do tamanho do que ela precisa.
+struct Montador {
+    std::vector<uint32_t> w;
+    void i(uint32_t v) { w.push_back(v); }
+    void li(int r, uint32_t v) { i(0x3C000000 | (uint32_t)r << 16 | v >> 16), i(0x34000000 | (uint32_t)r << 21 | (uint32_t)r << 16 | (v & 0xFFFF)); }
+    void sw(int r, int off, int b) { i(0xAC000000 | (uint32_t)b << 21 | (uint32_t)r << 16 | ((uint32_t)off & 0xFFFF)); }
+    void lw(int r, int off, int b) { i(0x8C000000 | (uint32_t)b << 21 | (uint32_t)r << 16 | ((uint32_t)off & 0xFFFF)); }
+    size_t aqui() const { return w.size(); }
+    void bne(int r, size_t para) { i(0x14000000 | (uint32_t)r << 21 | (uint32_t)(((int)para - (int)w.size() - 1) & 0xFFFF)), i(0); }
+    void beq(int r, size_t para) { i(0x10000000 | (uint32_t)r << 21 | (uint32_t)(((int)para - (int)w.size() - 1) & 0xFFFF)), i(0); }
+    void por(uint32_t e, uint32_t v) { li(8, e), li(9, v), sw(9, 0, 8); }
+    void espera(uint32_t e, uint32_t m) {   // até os bits apagarem
+        li(8, e);
+        const size_t a = aqui();
+        lw(9, 0, 8), i(0x31290000 | m), bne(9, a);
+    }
+    void bloco(uint32_t e, std::initializer_list<uint32_t> v) { for (uint32_t x : v) por(e, x), e += 4; }
+    void pi(uint32_t ram, uint32_t cart, uint32_t n, bool para_cart) {
+        por(0xA4600000, ram), por(0xA4600004, cart), por(para_cart ? 0xA4600008 : 0xA460000C, n - 1), espera(0xA4600010, 3);
+    }
+    void si(uint32_t ram, bool para_pif) { por(0xA4800000, ram), por(para_pif ? 0xA4800010 : 0xA4800004, 0x1FC007C0), espera(0xA4800018, 3); }
+};
+// save: 1 = EEPROM de 512, 3 = SRAM, 5 = Flash (o byte dos programas caseiros). Tudo o que ela lê vai para a RAM a partir de 0x100000.
+std::string montar_rom(const std::string& pasta, int save) {
+    Montador m;
+    const uint32_t A = 0xA0100000;
+    // Som: 4096 amostras de uma onda quadrada, tocadas sem parar pelo laço do fim.
+    m.li(10, 0xA0200000), m.li(11, 1024), m.li(12, 0x20002000);
+    const size_t onda = m.aqui();
+    m.sw(12, 0, 10), m.i(0x254A0004), m.i(0x256BFFFF), m.i(0x316D001F);   // addiu, addiu, andi t5, t3, 31
+    m.i(0x15A00002), m.i(0), m.i(0x000C6023), m.i(0), m.bne(11, onda);     // a cada 32, troca o sinal (subu)
+    m.por(0xA4500008, 1), m.por(0xA4500010, 48681812 / 32000 - 1), m.por(0xA4500014, 15);
+    // Tela de 320×240 em 16 bits
+    m.li(10, 0xA0300000), m.li(11, 320 * 240 / 2), m.li(12, 0xF801003F);
+    const size_t pinta = m.aqui();
+    m.sw(12, 0, 10), m.i(0x254A0004), m.i(0x256BFFFF), m.bne(11, pinta);
+    const uint32_t vi[14] = {0x3002, 0x300000, 320, 2, 0, 0x03E52239, 525, 0x0C15, 0x0C150C15, 0x006C02EC, 0x002501FF, 0x000E0204, 0x200, 0x400};
+    for (uint32_t k = 0; k < 14; k++) m.por(0xA4400000 + 4 * k, vi[k]);
+    if (save == 1) {   // EEPROM: pergunta o tipo, grava o bloco 5, espera e lê de volta
+        m.bloco(A, {0, 0x010300FF, 0xFFFFFE00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+        m.si(0x100000, true), m.si(0x101000, false);
+        m.bloco(A + 0x100, {0, 0x0A010505, 0x11223344, 0x55667788, 0xFFFE0000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+        m.si(0x100100, true), m.si(0x101100, false);
+        m.li(11, 1000000);
+        const size_t demora = m.aqui();
+        m.i(0x256BFFFF), m.bne(11, demora);
+        m.bloco(A + 0x200, {0, 0x02080405, 0xFFFFFFFF, 0xFFFFFFFF, 0xFE000000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+        m.si(0x100200, true), m.si(0x101200, false);
+    } else if (save == 3) {
+        m.bloco(A, {0xDEADBEEF, 0x01234567, 0x89ABCDEF, 0x5A5AA5A5});
+        m.pi(0x100000, 0x08001230, 16, true), m.pi(0x101000, 0x08001230, 16, false);
+    } else {
+        m.por(0xA8010000, 0x4B000080), m.por(0xA8010000, 0x78000000);   // apaga o setor
+        m.bloco(A, {0xCAFEBABE, 0x01234567, 0x89ABCDEF, 0x5A5AA5A5});
+        m.por(0xA8010000, 0xB4000000), m.pi(0x100000, 0x08000000, 128, true), m.por(0xA8010000, 0xA5000080);
+        m.por(0xA8010000, 0xE1000000), m.pi(0x101100, 0x08000000, 8, false);
+        m.por(0xA8010000, 0xF0000000), m.pi(0x101000, 0x08004000, 16, false);
+    }
+    // Controller Pak: grava e lê o endereço 0x2000 (o controle 1)
+    m.bloco(A + 0x300, {0xFF230103, 0x200D0001, 0x02030405, 0x06070809, 0x0A0B0C0D, 0x0E0F1011, 0x12131415, 0x16171819, 0x1A1B1C1D, 0x1E1FFFFE, 0, 0, 0, 0, 0, 1});
+    m.si(0x100300, true), m.si(0x101300, false);
+    m.bloco(A + 0x400, {0xFF032102, 0x200DFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFE, 0, 0, 0, 0, 0, 1});
+    m.si(0x100400, true), m.si(0x101400, false);
+    // Laço: controles, som e uma conta que mostra que anda
+    m.bloco(A + 0x500, {0xFF010401, 0xFFFFFFFF, 0xFF010401, 0xFFFFFFFF, 0xFE000000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+    const size_t laco = m.aqui();
+    m.si(0x100500, true), m.si(0x101500, false);
+    m.li(8, 0xA0101600), m.lw(9, 0, 8), m.i(0x25290001), m.sw(9, 0, 8);
+    m.li(8, 0xA450000C), m.lw(9, 0, 8), m.i(0x00094FC2), m.bne(9, laco);   // fila de som cheia
+    m.por(0xA4500000, 0x200000), m.por(0xA4500004, 4096);
+    m.beq(0, laco);
+    std::vector<uint8_t> r(0x101000);
+    const auto g = [&](size_t o, uint32_t v) { for (int k = 0; k < 4; k++) r[o + (size_t)k] = (uint8_t)(v >> (24 - 8 * k)); };
+    g(0, 0x80371240), g(4, 0xF), g(8, 0x80000400);
+    std::memcpy(&r[0x20], "TESTE DO RH-EMU     ", 20);
+    std::memcpy(&r[0x3B], "NEDE", 4), r[0x3F] = (uint8_t)(save << 4);
+    CONFERE(m.w.size() < 0x3F0, "programa grande demais: %zu", m.w.size());
+    for (size_t k = 0; k < m.w.size(); k++) g(0x40 + 4 * k, m.w[k]);
+    fs::create_directories(pasta);
+    const std::string arq = pasta + "/console-" + std::to_string(save) + ".z64";
+    std::ofstream(arq, std::ios::binary).write(reinterpret_cast<const char*>(r.data()), (std::streamsize)r.size());
+    return arq;
+}
+uint32_t le(rhemu::Core& c, uint32_t e) { const uint8_t* p = rhemu::ram_n64(c) + e; return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+void console(const std::string& tmp) {
+    for (const int save : {1, 3, 5}) for (const char* cpu : {"tradutor", "interpretador"}) {
+        const std::string rom = montar_rom(tmp, save);
+        Jogo j;
+        if (!j.abrir("n64", rom, {{"cpu", cpu}})) return;
+        const auto quer = [&](const char* o_que, uint32_t e, uint32_t v) { CONFERE(le(*j.n, e) == v, "%s (%s): %08x, esperava %08x", o_que, cpu, le(*j.n, e), v); };
+        j.rodar(20);
+        std::span<uint8_t> s = j.n->memoria_save();
+        const auto no_save = [&](size_t o, uint32_t v) { CONFERE(((uint32_t)s[o] << 24 | (uint32_t)s[o + 1] << 16 | (uint32_t)s[o + 2] << 8 | s[o + 3]) == v, "save %d no arquivo, em %zx", save, o); };
+        if (save == 1) {
+            quer("tipo da EEPROM", 0x101008, 0x8000FE00), quer("EEPROM", 0x101208, 0x11223344), quer("EEPROM", 0x10120C, 0x55667788), no_save(5 * 8, 0x11223344);
+        } else if (save == 3) {
+            quer("SRAM", 0x101000, 0xDEADBEEF), quer("SRAM", 0x10100C, 0x5A5AA5A5), no_save(0x800 + 4 * 0x8000 + 0x1230, 0xDEADBEEF);
+        } else {
+            quer("marca da Flash", 0x101100, 0x11118001), quer("Flash", 0x101000, 0xCAFEBABE), quer("Flash", 0x10100C, 0x5A5AA5A5), no_save(0x800 + 5 * 0x8000 + 128 * 128, 0xCAFEBABE);
+        }
+        quer("Controller Pak", 0x101408, 0x02030405), no_save(0x800 + 0x2000, 0x00010203);
+        CONFERE(j.c.l == 320 && j.c.a == 240, "tela de %u×%u", j.c.l, j.c.a);
+        CONFERE((j.c.tela[320 * 100 + 160] & 0xF80000) == 0xF80000 && (j.c.tela[320 * 100 + 161] & 0xF8) == 0xF8, "cores da tela: %06x %06x", j.c.tela[320 * 100 + 160], j.c.tela[320 * 100 + 161]);
+        quer("controle parado", 0x101504, 0);
+        rhemu::Entrada e;
+        e.jogador[0].botoes = 1u << rhemu::BotaoA | 1u << rhemu::BotaoStart | 1u << rhemu::BotaoL2 | 1u << rhemu::BotaoDireita;
+        e.jogador[0].analogico[0][0] = 32767, e.jogador[0].analogico[1][1] = -32768;
+        e.jogador[1].botoes = 1u << rhemu::BotaoB;
+        j.n->definir_entrada(e);
+        for (int k = 0; k < 3; k++) j.n->rodar_quadro(j.c);
+        quer("controle 1", 0x101504, 0xB1085200), quer("controle 2", 0x10150C, 0x40000000);
+        j.c.amostras = 0, j.c.energia = 0;
+        j.rodar(60);
+        CONFERE(j.c.rms() > 7000 && j.c.rms() < 9000, "som com volume %.0f", j.c.rms());
+        // Estado salvo: o mesmo trecho duas vezes
+        std::vector<uint8_t> d, d2;
+        CONFERE(j.n->salvar_estado(d), "não salvou o estado");
+        j.rodar(10);
+        const uint32_t conta = le(*j.n, 0x101600);
+        CONFERE(j.n->carregar_estado(d), "não carregou o estado");
+        CONFERE(j.n->salvar_estado(d2) && d == d2, "o estado muda ao carregar");
+        j.rodar(10);
+        CONFERE(le(*j.n, 0x101600) == conta && conta > 100, "depois do estado: conta %u, esperava %u", le(*j.n, 0x101600), conta);
+        d.resize(d.size() - 1);
+        CONFERE(!j.n->carregar_estado(d), "aceitou um estado cortado");
+    }
+    std::printf("n64: console conferido\n");
+}
+
+void comparar(const std::string& pasta, const std::string& arq, int parte, int de) {
+    const auto l = ler_lista(arq);
+    int n = 0;
+    for (size_t k = (size_t)parte; k < l.size(); k += (size_t)de) {
+        Jogo j;
+        if (!j.abrir("n64", pasta + "/" + l[k].rom, {{"video3d", "processador"}, {"comparar", "1"}})) continue;
+        j.rodar(std::min(l[k].quadros, 20));
+        CONFERE(j.n->parada().empty(), "%s: %s", l[k].rom.c_str(), j.n->parada().c_str());
+        // E o estado no meio do programa: o fim tem de ser o mesmo.
+        Jogo a;
+        if (!a.abrir("n64", pasta + "/" + l[k].rom, {{"video3d", "processador"}})) continue;
+        const int meio = l[k].quadros / 2;
+        a.rodar(meio);
+        std::vector<uint8_t> d;
+        a.n->salvar_estado(d);
+        a.rodar(3);
+        CONFERE(a.n->carregar_estado(d), "%s: não carregou o estado", l[k].rom.c_str());
+        a.rodar(l[k].quadros - meio);
+        CONFERE(hex(a.c.hash()) == l[k].hash, "%s: outra tela depois do estado", l[k].rom.c_str());
+        n++;
+    }
+    std::printf("n64: %d programas comparados\n", n);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::string modo = argc > 1 ? argv[1] : "", tmp = argc > 2 ? argv[2] : "tmp-n64", pasta = argc > 3 ? argv[3] : "", lista = argc > 4 ? argv[4] : "";
+    int parte = 0, de = 1;
+    bool gravar = false;
+    for (int k = 3; k < argc; k++) {
+        const std::string a = argv[k];
+        if (a == "--parte" && k + 2 < argc) parte = std::atoi(argv[k + 1]), de = std::atoi(argv[k + 2]);
+        if (a == "--gravar") gravar = true;
+    }
+    if (modo == "console") console(tmp);
+    else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");
+    else if (modo == "comparar") comparar(pasta, lista, parte, de);
+    else if (modo == "placa") {
+#ifdef RHEMU_COM_EGL
+        if (!placa_gl::contexto()) { std::printf("sem OpenGL 4.5 nesta máquina: pulado\n"); return 77; }
+        if (argc > 5) placa_gl::pasta_dos_sombreadores = argv[5];
+        rhemu::g3d::fabrica_computo_de_teste = placa_gl::computo_gl;
+        CONFERE(passar_lista(pasta, lista, true, parte, de, gravar), "lista vazia");
+#else
+        return 77;
+#endif
+    } else { std::printf("uso: teste_n64 console|lista|placa|comparar ...\n"); return 2; }
+    std::printf(falhas ? "%d falha(s)\n" : "teste_n64: tudo certo\n", falhas);
+    return falhas != 0;
+}

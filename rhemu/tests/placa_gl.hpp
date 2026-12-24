@@ -13,6 +13,7 @@
 #include <iterator>
 #include <string>
 
+#include "../src/core/g3d/computo.hpp"
 #include "../src/core/g3d/lote.hpp"
 #include "../src/core/ps2/gs_gpu.hpp"
 
@@ -158,6 +159,56 @@ private:
 inline std::string ler_fonte(const char* arquivo) {
     std::ifstream f(arquivo);
     return std::string((std::istreambuf_iterator<char>(f)), {});
+}
+
+// A placa dos chips com sombreador próprio (computo.hpp). A linha //@CONTA dá lugar ao <nome>_conta.inc, como no CMake.
+class GlComputo final : public Computo {
+public:
+    explicit GlComputo(const DescricaoComputo& d) : d_(d) {}
+    ~GlComputo() override { gl::glDeleteBuffers(d_.blocos, b_), gl::glDeleteProgram(prog_); }
+    bool abrir(const std::string& pasta) {
+        const std::string base = pasta + "/" + d_.sombreador;
+        std::string fonte = ler_fonte((base + ".comp").c_str());
+        const size_t onde = fonte.find("//@CONTA");
+        if (onde != std::string::npos) fonte.replace(onde, 8, ler_fonte((base + "_conta.inc").c_str()));
+        if (!(prog_ = compilar(fonte))) return false;
+        gl::glGenBuffers(d_.blocos, b_);
+        for (int k = 0; k < d_.blocos; k++) {
+            m_[k].resize(d_.palavras[k]);
+            gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[k]);
+            gl::glBufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)d_.palavras[k] * 4, m_[k].data(), GL_DYNAMIC_COPY);
+        }
+        return true;
+    }
+    const char* nome() const override { return "OpenGL"; }
+    uint32_t* bloco(int, int b) override { return m_[b].data(); }   // aqui a cópia sai na hora: uma fatia só
+    bool enviar(int, uint32_t grupos, const uint32_t* usadas) override {
+        gl::glUseProgram(prog_);
+        for (int k = 0; k < d_.blocos; k++) {
+            gl::glBindBufferBase(GL_SHADER_STORAGE_BUFFER, (GLuint)k, b_[k]);
+            if (usadas[k]) gl::glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (GLsizeiptr)usadas[k] * 4, m_[k].data());
+        }
+        gl::glDispatchCompute(grupos, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS);
+        return gl::glGetError() == GL_NO_ERROR;
+    }
+    bool esperar(int, const uint32_t* voltam) override {
+        for (int k = 0; k < d_.blocos; k++) {
+            if (!voltam[k]) continue;
+            gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[k]);
+            gl::glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (GLsizeiptr)voltam[k] * 4, m_[k].data());
+        }
+        return gl::glGetError() == GL_NO_ERROR;
+    }
+
+private:
+    DescricaoComputo d_;
+    std::vector<uint32_t> m_[kMaxBlocosComputo];
+    GLuint b_[kMaxBlocosComputo] = {}, prog_ = 0;
+};
+inline std::string pasta_dos_sombreadores = "src/core";
+inline std::unique_ptr<Computo> computo_gl(const DescricaoComputo& d) {
+    auto p = std::make_unique<GlComputo>(d);
+    return p->abrir(pasta_dos_sombreadores) ? std::move(p) : nullptr;
 }
 
 }  // namespace placa_gl

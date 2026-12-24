@@ -193,10 +193,20 @@ ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comer
 - A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
   textura no mesmo quadro: hoje a placa para e a imagem volta para a memória do processador.
 
-## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta, sem fase marcada
+## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta (v0.3; o 3DS na v0.4)
 
 Os tradutores dos processadores estão prontos e conferidos no CI. Falta trazer os chips das bases escolhidas em `origem.md` e
-ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o PS2 (S6); estes cinco entram quando o dono pedir.
+ligá-los à camada 3D comum.
+
+**Nintendo 64: feito** (24/12, D-123 e D-124): vídeo na placa, som, controle, saves, estado salvo, pré-converter e conquistas. Fica
+aberto:
+- **Velocidade no Switch nunca medida.** O RSP é interpretado, na mesma thread da CPU: é o primeiro lugar para olhar se um jogo
+  ficar lento (traduzi-lo, ou pô-lo em outra thread).
+- Nenhum jogo comercial testado (jogo não entra na nuvem).
+- Rumble Pak e Transfer Pak; filtros de borda da saída de vídeo; ASID do TLB; exceção de endereço desalinhado; 64DD; os três
+  bancos de SRAM do Dezaemon 3D; `LoadTLUT` com textura que não é de 16 bits e as instruções reservadas do RSP (nenhum jogo usa).
+
+**Nintendo 3DS: fica para a v0.4** (decisão do dono, Prompt 5). Continua "(em breve)".
 
 ## P-20. O que falta no PlayStation 2 (S6) — aberta
 

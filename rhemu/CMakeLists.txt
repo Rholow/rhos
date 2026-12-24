@@ -182,6 +182,13 @@ add_library(rhemu-core STATIC
   src/core/ps1/spu.cpp
   src/core/ps1/sio.cpp
   src/core/nucleo_ps1.cpp
+  src/core/n64/rsp.cpp
+  src/core/n64/rdp.cpp
+  src/core/n64/rdp_software.cpp
+  src/core/n64/rdp_gpu.cpp
+  src/core/g3d/computo.cpp
+  src/core/n64/cartucho.cpp
+  src/core/nucleo_n64.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -268,6 +275,10 @@ set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" I
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
 endif()
+# N64: as contas do RSP e do RDP dão a volta em 32 bits, como nos chips; os vetores do RSP são do tamanho deles.
+if(NOT MSVC)
+  set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
+endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
 if(NOT MSVC)
@@ -290,19 +301,24 @@ if(RHEMU_ALVO STREQUAL "switch")
   # do .nro: nada é compilado durante o jogo.
   find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
   find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
-  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp")
+  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp")
     separate_arguments(par UNIX_COMMAND "${par}")
     list(GET par 0 caminho)
     list(GET par 1 simbolo)
     get_filename_component(nome ${caminho} NAME)
     set(fonte ${CMAKE_SOURCE_DIR}/src/core/${caminho}.comp)
     set(pronto ${CMAKE_BINARY_DIR}/${nome}_comp)
+    set(conta)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/src/core/${caminho}_conta.inc)
+      set(conta ${CMAKE_SOURCE_DIR}/src/core/${caminho}_conta.inc)
+    endif()
     add_custom_command(
       OUTPUT ${pronto}.cpp
-      COMMAND ${RHEMU_UAM} -s comp -o ${pronto}.dksh ${fonte}
+      COMMAND ${CMAKE_COMMAND} -DENTRA=${fonte} -DCONTA=${conta} -DSAI=${pronto}.glsl -P ${CMAKE_SOURCE_DIR}/cmake/por-conta.cmake
+      COMMAND ${RHEMU_UAM} -s comp -o ${pronto}.dksh ${pronto}.glsl
       COMMAND ${CMAKE_COMMAND} -DENTRA=${pronto}.dksh -DSAI=${pronto}.cpp -DNOME=${simbolo}
               -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
-      DEPENDS ${fonte} ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+      DEPENDS ${fonte} ${conta} ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake ${CMAKE_SOURCE_DIR}/cmake/por-conta.cmake
       VERBATIM)
     target_sources(rhemu-core PRIVATE ${pronto}.cpp)
   endforeach()
@@ -458,7 +474,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   # S7: Pré-converter nos outros consoles (D-114).
   add_executable(teste_preconverter_todos tests/teste_preconverter_todos.cpp)
   target_link_libraries(teste_preconverter_todos rhemu-core)
-  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp")
+  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64")
     separate_arguments(grupo UNIX_COMMAND "${grupo}")
     list(POP_FRONT grupo nome)
     add_test(NAME preconverter-${nome} COMMAND teste_preconverter_todos ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-pre-${nome}
@@ -612,6 +628,24 @@ if(RHEMU_ALVO STREQUAL "pc")
   endif()
   set_tests_properties(psp PROPERTIES TIMEOUT 1500)
 
+  # Prompt 5 (v0.3): o N64 inteiro com programas livres (PeterLemon/N64), uma ROM nossa e o tradutor contra o interpretador.
+  add_executable(teste_n64 tests/teste_n64.cpp)
+  target_link_libraries(teste_n64 rhemu-core)
+  set(N64_P ${CMAKE_SOURCE_DIR}/tests/externos/n64)
+  add_test(NAME n64 COMMAND teste_n64 console ${CMAKE_BINARY_DIR}/tmp-n64)
+  if(CMAKE_CROSSCOMPILING)
+    add_test(NAME n64-programas COMMAND teste_n64 lista ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 8)
+    add_test(NAME n64-comparar COMMAND teste_n64 comparar ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 40)
+    set(n64_testes n64 n64-programas n64-comparar)
+  else()
+    foreach(k 0 1 2 3)
+      add_test(NAME n64-programas-${k} COMMAND teste_n64 lista ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte ${k} 4)
+    endforeach()
+    add_test(NAME n64-comparar COMMAND teste_n64 comparar ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 10)
+    set(n64_testes n64 n64-programas-0 n64-programas-1 n64-programas-2 n64-programas-3 n64-comparar)
+  endif()
+  set_tests_properties(${n64_testes} PROPERTIES TIMEOUT 900)
+
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
   # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
   find_library(RHEMU_LIB_EGL_PC EGL)
@@ -641,11 +675,23 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_executable(teste_gs tests/teste_gs.cpp)
     target_include_directories(teste_gs PRIVATE ${RHEMU_EGL_INC})
     target_link_libraries(teste_gs rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_executable(teste_rdp tests/teste_rdp.cpp)
+    target_include_directories(teste_rdp PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_rdp rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME rdp-placa COMMAND teste_rdp ${CMAKE_SOURCE_DIR}/src/core)
+    set_tests_properties(rdp-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME gs-placa COMMAND teste_gs ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
     set_tests_properties(gs-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     target_compile_definitions(teste_ps2_disco PRIVATE RHEMU_TEM_EGL)
     target_include_directories(teste_ps2_disco PRIVATE ${RHEMU_EGL_INC})
     target_link_libraries(teste_ps2_disco ${RHEMU_LIB_EGL_PC})
+    target_compile_definitions(teste_n64 PRIVATE RHEMU_COM_EGL)
+    target_include_directories(teste_n64 PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_n64 ${RHEMU_LIB_EGL_PC})
+    foreach(k 0 1)
+      add_test(NAME n64-placa-${k} COMMAND teste_n64 placa ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt ${CMAKE_SOURCE_DIR}/src/core --parte ${k} 2)
+      set_tests_properties(n64-placa-${k} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    endforeach()
     # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
     target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})

@@ -207,7 +207,8 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
   struct Caso { const char* sistema; std::string jogo; bool cru; };
   const Caso casos[] = {{"nes", x + "/nestest.nes", false}, {"snes", snes, true}, {"gb", x + "/gb/gb240p.gb", true}, {"gbc", x + "/gb/ucity.gbc", true},
                         {"gba", x + "/gba/ucity-advance.gba", true}, {"sms", x + "/sega/SMSTestSuite.sms", true}, {"gg", x + "/sega/GGTestSuite.gg", true},
-                        {"md", x + "/sega/sgdk.md", true}, {"ps1", x + "/ps1/240p/240pTestSuitePS1-EMU.cue", false}, {"ps2", raiz + "/ps2.iso", false}, {"psp", raiz + "/psp.iso", false}};
+                        {"md", x + "/sega/sgdk.md", true}, {"ps1", x + "/ps1/240p/240pTestSuitePS1-EMU.cue", false}, {"ps2", raiz + "/ps2.iso", false}, {"psp", raiz + "/psp.iso", false},
+                        {"n64", x + "/n64/RSP/DMAStride/RSPDMAStride.N64", true}};
   for (const Caso& k : casos) {
     if (!fs::exists(k.jogo)) { std::printf("%-4s sem o arquivo de teste\n", k.sistema); continue; }
     const std::string h = hash_do_jogo(k.sistema, k.jogo), d = ler(k.jogo);
@@ -248,7 +249,7 @@ static void consoles(const std::string& x, const std::string& tmp, const std::st
       CONFERE(v[0].p[0] == uint8_t(a + 1) && v.size() == 2 && v[1].p[0] == n->memoria_save()[0]);
     }
   }
-  CONFERE(!console_do_site("n64") && hash_do_jogo("n64", snes).empty() && hash_do_jogo("ps1", snes).empty());
+  CONFERE(!console_do_site("3ds") && hash_do_jogo("3ds", snes).empty() && hash_do_jogo("ps1", snes).empty());
 }
 
 int main(int argc, char** argv) {

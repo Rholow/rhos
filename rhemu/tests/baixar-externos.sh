@@ -234,4 +234,22 @@ clonar https://github.com/SingleStepTests/sh4 48975cb1a9569abb5a0cba587013ea54ed
 # S6: programas de teste do PS2 já compilados, com a saída de um console de verdade (unknownbrackets/ps2autotests, ISC).
 clonar https://github.com/unknownbrackets/ps2autotests 97469ffbed8631277b94e28d01dabd702aa97ef3 ps2autotests
 
+# Prompt 5 da v0.3: programas de teste do N64 (PeterLemon/N64, domínio público, Unlicense). Só os da lista dados/n64.txt: o
+# repositório inteiro tem quase 1 GB. O número do commit confere o conteúdo.
+clonar_parte() {  # url commit pasta, com a lista de arquivos na entrada
+    local lista; lista=$(cat)
+    local marca; marca="$2 $(printf '%s' "$lista" | sha256sum)"
+    [ "$(cat "externos/$3/.git/rhemu-parte" 2>/dev/null)" = "$marca" ] && return 0
+    rm -rf "externos/$3"
+    git init -q "externos/$3"
+    git -C "externos/$3" config core.sparseCheckout true
+    printf '%s\n' "$lista" | sed 's/[][*?!#\\]/\\&/g; s|^|/|' > "externos/$3/.git/info/sparse-checkout"
+    git -C "externos/$3" remote add origin "$1"
+    git -C "externos/$3" fetch -q --depth 1 --filter=blob:none origin "$2"
+    git -C "externos/$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    [ "$(git -C "externos/$3" rev-parse HEAD)" = "$2" ] || { echo "commit diferente: $3" >&2; exit 1; }
+    printf '%s' "$marca" > "externos/$3/.git/rhemu-parte"
+}
+grep -v '^#' dados/n64.txt | cut -d' ' -f4- | clonar_parte https://github.com/PeterLemon/N64 7085543e4a19d8c539fc9e0a4d2869e788b4ed4b n64
+
 echo "externos ok"

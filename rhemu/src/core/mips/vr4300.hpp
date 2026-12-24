@@ -50,6 +50,9 @@ struct Ganchos {
     void* dono = nullptr;
     void (*tlb)(void* dono, uint32_t funcao) = nullptr;       // 1 TLBR, 2 TLBWI, 6 TLBWR, 8 TLBP
     void (*mudou)(void* dono, uint32_t reg) = nullptr;        // MTC0, ou ERET (reg = Status)
+    // Memória fora de KSEG0/KSEG1: verdadeiro = falta na TLB (a exceção já entrou nos registradores; `vetor` é o destino).
+    bool (*falta)(void* dono, uint32_t end, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) = nullptr;
+    uint32_t desl_conta = 1;                                  // o Count anda a cada 1 << desl_conta ciclos do Contexto
 };
 void instalar_ajudas(jit::Contexto& c);
 void reiniciar(jit::Contexto& c, uint32_t pc);
@@ -72,6 +75,11 @@ inline bool usa_cop1(uint32_t i) {
     const uint32_t op = op_de(i);
     return op == 0x11 || op == 0x31 || op == 0x35 || op == 0x39 || op == 0x3D;
 }
+inline bool eh_memoria(uint32_t i) {
+    const uint32_t op = op_de(i);
+    return op == 0x1A || op == 0x1B || (op >= 0x20 && op != 0x2F && op != 0x32 && op != 0x33 && op != 0x36 && op != 0x3A && op != 0x3B && op != 0x3E);
+}
+inline bool escreve_memoria(uint32_t i) { return (op_de(i) & 0x38) == 0x28 || (op_de(i) & 0x38) == 0x38; }
 inline uint32_t ciclos_de(uint32_t i) {
     if (op_de(i) == 0) switch (fn_de(i)) {
         case 0x18: case 0x19: return 5;

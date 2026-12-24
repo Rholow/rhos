@@ -23,7 +23,7 @@ public:
     void instalar_ajudas(jit::Contexto& c) override { vr4300::instalar_ajudas(c); }
     uint32_t desloc_pc() const override { return 1; }
     bool usa_fp() const override { return true; }
-    uint32_t versao() const override { return 1; }
+    uint32_t versao() const override { return 2; }
     uint32_t max_instrucoes = 48;
 };
 

@@ -165,7 +165,7 @@ bool com_tradutor(const std::string& s) {
 }
 
 // Consoles com analógico de verdade: nele, o esquerdo do Switch não vale como direcional.
-bool tem_analogico(const std::string& s) { return s == "psp" || s == "ps2"; }
+bool tem_analogico(const std::string& s) { return s == "psp" || s == "ps2" || s == "n64"; }
 
 // "NES e SNES": os consoles que já têm núcleo.
 std::string consoles_jogaveis() {
@@ -1189,7 +1189,7 @@ class App {
     RLOG("Ajuste %s = %s (%s).", chave, valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
     aplicar_ajustes();
   }
-  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2"; }
+  static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64"; }
   std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
 
   void ajustes_gerais() {
@@ -1796,7 +1796,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; 0 = sem cache. Padrão: 128. Pode apagar a pasta cache/ quando quiser: ela é refeita jogando.\n"
         "cache_mb=128\n"
         "\n"
-        "; Quem desenha o 3D (PSP e PS2): auto (padrão: a placa de vídeo, se ela passar na conferência; senão o\n"
+        "; Quem desenha o 3D (PSP, PS2 e N64): auto (padrão: a placa de vídeo, se ela passar na conferência; senão o\n"
         "; processador) ou processador. Se a imagem sair errada ou lenta, tente processador.\n"
         "video3d=auto\n"
         "\n"
