@@ -185,3 +185,27 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   os casos que gravam log, o número de série falso (`0a1b2c3d`) não pode aparecer nele. Conferido: com o `gui_rhboot.c`
   da v0.2 e o simulador novo, `sd_novo` e `criar` falham sem "emuNAND criada", com a SD00 completa e o `emummc.ini`
   ligado nela, exatamente o que o Rholow viu; o `cancelar` deixava a SD00 incompleta.
+
+## Prompt 2: terceiros em dia, RH Boot, RH Transfer, Relatório do teste e nuvem.ini (24/12/2026)
+
+- **D3-9 — Terceiros: os 19 já estão na última versão estável; nenhuma troca.** Nesta sessão a API do GitHub só
+  responde para o `Rholow/rhos` (403 para os outros), mas a leitura git e os downloads das releases funcionam: as tags de
+  cada repositório saíram do `git ls-remote --tags` da página original, e o `terceiros.py conferir` baixou tudo de novo e
+  bateu o SHA-256 dos 25 arquivos (20 itens e 5 temas) com o `terceiros.lock`. Resultado, versão do pack = última estável:
+  Hekate v6.5.6, Atmosphère 1.12.3, Horizon OC 2.6.2, Ultrahand v2.6.5, nx-ovlloader v2.0.4, DBI 921 (config 912ru),
+  MissionControl v0.16.2, NXThemes Installer nxt-3.0.2, sys-ftpd 1.0.5, Homebrew App Store v2.3.2, PortNX v2.2.0, JKSV
+  12/02/2025, sys-con v0.6.5, SysDVR v6.3, Status Monitor 1.4.1, OpenNOW v0.0.12, green-nx v1.0.30, Moonlight-Switch
+  v1.5.0; ferramentas nx-hbloader v2.4.5 e hactool no commit fixo. O que é mais novo e **não entra**: Horizon OC
+  `3.0.0-test1` (teste, layout 3.0 que o `patch_hoc_kip.py` não conhece, e o Atmosphère dele não é o 1.12.3; o grupo
+  Atmosphère + Horizon OC + Ultrahand + nx-ovlloader fica como está, D2/E2.5 do horizon-oc.md), green-nx `v1.0.31pre2`
+  (pre-release), OpenNOW `nightly-*` (não é release), Moonlight `1.5.0-*-ios` (iPhone) e SwitchThemeInjector `v4.8.x`
+  (o injetor do PC, não o NXThemes Installer). Nada muda no `packages.json` nem no `terceiros.lock`.
+- **D3-10 — RH Boot continua no hekate v6.5.6.** O `CTCaer/hekate` não tem release depois da v6.5.6 (a `master` é o
+  próprio commit `9bd6645` da tag, que já traz o 23.6.0). Tabelas de package1 conferidas com a `master`: as duas
+  (`bootloader/hos/pkg1.c` e `nyx/nyx_gui/hos/pkg1.c`) são iguais, a última é `20260930` (23.5.0+), a mesma do
+  `RH_FW_PKG1_MAX`; o resto de `bootloader/hos`, `bdk/sec` e `bdk/storage` é igual menos os arquivos com gancho do
+  `UPSTREAM.txt`. Sem mudança de código: o `menu-pc.sh` passa os 27 casos (com `sd_novo`, `sd01`, `usar`,
+  `antiga_ligada`, `apagar`, `falha_escrita` e `falha_leitura`), e o `hekate_oficial.bin` segue o v6.5.6.
+- **D3-11 — RH Updater sem combinação nova.** Como nada mudou (D3-9), o `updater.ini` e o `rh-aprovados.ini` continuam
+  certos (Atmosphère 1.12.3 com Horizon OC 2.6.2). `updater-pc.sh`: 115 ok, com o repositório público e o privado
+  (parte 10).
