@@ -27,6 +27,7 @@ public:
     std::string tipo;            // "", "CSO" ou "CHD"
     std::vector<Faixa> faixas;
     uint32_t passo = 0;          // com faixas: bytes de um setor ao seguinte
+    bool gd = false;             // GD-ROM (Dreamcast): a área de alta densidade começa no LBA 45000
 };
 
 }  // namespace rhemu::leitor

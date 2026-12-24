@@ -53,9 +53,9 @@
 
 ## Consoles do RH-Emu (lidos do `rhemu/consoles.json`)
 
-- **Prontos (13):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
-  Drive, PlayStation, PlayStation 2, PSP, Nintendo 64 e Nintendo DS.
-- **(em breve) (3):** Saturn, Dreamcast e Nintendo 3DS.
+- **Prontos (14):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
+  Drive, PlayStation, PlayStation 2, PSP, Nintendo 64, Nintendo DS e Dreamcast.
+- **(em breve) (2):** Saturn e Nintendo 3DS.
 
 ## Pendências abertas
 

@@ -104,6 +104,7 @@ uint32_t aj_ilegal(Contexto* c, uint32_t i, uint32_t pc) {
 }
 uint32_t aj_dormir(Contexto* c, uint32_t, uint32_t) {
     c->regs[DORME] = 1;
+    if (const Ganchos* g = static_cast<const Ganchos*>(c->usuario); g && g->dormiu) g->dormiu(g->dono);
     return 0;
 }
 uint32_t aj_trapa4(Contexto* c, uint32_t cod, uint32_t pc) {

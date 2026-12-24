@@ -8,29 +8,46 @@
 #include "../core/leitor/disco.hpp"
 #include "rc_client.h"
 #include "rc_hash.h"
+#include "../core/dc/disco.hpp"
 #include "rhemu/util.hpp"
 
 // O rcheevos lê os discos por aqui: é o leitor do RH-Emu (.cue, .iso, .img, .cso), não o dele.
+// No GD-ROM o programa costuma estar na última faixa: aí quem lê é o disco do núcleo do Dreamcast, que tem todas.
+namespace {
+struct DiscoAberto {
+  rhemu::leitor::Disco d;
+  std::unique_ptr<rhemu::dc::Disco> gd;
+  bool ler(uint32_t setor, uint8_t* s) { return gd ? gd->dados(setor + 150, s) : d.ler_setor(setor, s); }
+};
+}  // namespace
 extern "C" void rc_hash_get_default_cdreader(struct rc_hash_cdreader* r) {
-  using rhemu::leitor::Disco;
   std::memset(r, 0, sizeof *r);
   r->open_track = [](const char* caminho, uint32_t) -> void* {
-    auto d = std::make_unique<Disco>();
+    auto x = std::make_unique<DiscoAberto>();
     std::string erro;
-    return d->abrir(caminho, erro) ? d.release() : nullptr;
+    if (!x->d.abrir(caminho, erro)) return nullptr;
+    uint8_t s[2048];
+    if (x->d.ler_setor(x->d.base_lba(), s) && !std::memcmp(s, "SEGA SEGAKATANA ", 16)) {
+      x->gd = std::make_unique<rhemu::dc::Disco>();
+      if (!x->gd->abrir(caminho, erro)) return nullptr;
+    }
+    return x.release();
   };
   r->read_sector = [](void* d, uint32_t setor, void* para, size_t n) -> size_t {
     uint8_t s[2048];
     size_t lido = 0;
-    for (; lido < n && static_cast<Disco*>(d)->ler_setor(setor, s); setor++) {
+    for (; lido < n && static_cast<DiscoAberto*>(d)->ler(setor, s); setor++) {
       const size_t k = std::min<size_t>(n - lido, sizeof s);
       std::memcpy(static_cast<uint8_t*>(para) + lido, s, k);
       lido += k;
     }
     return lido;
   };
-  r->close_track = [](void* d) { delete static_cast<Disco*>(d); };
-  r->first_track_sector = [](void* d) -> uint32_t { return static_cast<Disco*>(d)->base_lba(); };
+  r->close_track = [](void* d) { delete static_cast<DiscoAberto*>(d); };
+  r->first_track_sector = [](void* d) -> uint32_t {
+    auto& x = *static_cast<DiscoAberto*>(d);
+    return x.gd ? x.gd->base() - 150 : x.d.base_lba();
+  };
 }
 
 namespace rhemu::conquistas {
@@ -59,7 +76,7 @@ uint32_t console_do_site(const std::string& s) {
       {"nes", RC_CONSOLE_NINTENDO}, {"snes", RC_CONSOLE_SUPER_NINTENDO}, {"gb", RC_CONSOLE_GAMEBOY}, {"gbc", RC_CONSOLE_GAMEBOY_COLOR},
       {"gba", RC_CONSOLE_GAMEBOY_ADVANCE}, {"sms", RC_CONSOLE_MASTER_SYSTEM}, {"gg", RC_CONSOLE_GAME_GEAR}, {"md", RC_CONSOLE_MEGA_DRIVE},
       {"ps1", RC_CONSOLE_PLAYSTATION}, {"ps2", RC_CONSOLE_PLAYSTATION_2}, {"psp", RC_CONSOLE_PSP}, {"n64", RC_CONSOLE_NINTENDO_64},
-      {"nds", RC_CONSOLE_NINTENDO_DS}};
+      {"nds", RC_CONSOLE_NINTENDO_DS}, {"dc", RC_CONSOLE_DREAMCAST}};
   for (const auto& [n, v] : t) if (s == n) return v;
   return 0;
 }

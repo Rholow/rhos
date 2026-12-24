@@ -126,6 +126,7 @@ privado), como o `rhos-emu` (`diagnostico.md`, a).
 | Tradutores SH-4 e SH-2 e referência | `src/core/sh/` | Novos, pelos manuais públicos da Hitachi/Renesas (SH-4 e SH7604) | do dono | D-91, D-92 |
 | Testes do SH-4 (e do que o SH-2 tem igual): SingleStepTests `sh4` | baixados (fora do git) | GitHub `SingleStepTests/sh4`, commit `48975cb1a9569abb5a0cba587013ea54edf79100` | MIT | gerados pelo interpretador do Reicast |
 | Tradutor e interpretador do VR4300 (N64) | `src/core/mips/vr4300*` | Novo, pelo manual público do VR4300 | do dono | conferido com `tests/dados/vr4300-ouro.txt`, gerado por nós no `qemu-mips64 -cpu R4000`; D-93 a D-95 |
+| AICA (som do Dreamcast) e registradores do PowerVR2, do leitor de GD e do maple | `src/core/dc/`, `src/core/nucleo_dc.cpp` | Reescritos a partir do GitHub `mamedev/mame`, commit `a9ce991` (ver `third_party/mame/ORIGEM.md`) | **BSD-3-Clause** (texto em `third_party/mame`) | D-130, D-131 |
 | RSP, cartucho, PIF, saves e relógio do N64 | `src/core/n64/rsp.*`, `cartucho.*`, `saves.inc` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98` (`ares/n64`, `mia/medium/nintendo-64.cpp`) | **ISC** (texto em `third_party/ares`) | D-123 |
 | RDP do N64 (processador e placa) | `src/core/n64/rdp*`, `src/core/g3d/computo.*` | Escrito aqui; a matemática segue o GitHub `Themaister/parallel-rdp` (`1cecd04`) | nosso; **MIT** no que segue o parallel-rdp: Copyright (c) 2020 Themaister | D-124 |
 | Núcleo do N64 | `src/core/nucleo_n64.cpp` | Novo | do dono | D-123 |
@@ -157,7 +158,7 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | Console | Projeto (commit) | Licença | O que cobre | Escolha |
 |---|---|---|---|---|
 | PSP | `hrydgard/ppsspp` (`facf1f4`) | GPL-2.0+ | tudo | só consulta; GE, som e sistema são nossos e **já rodam** |
-| Dreamcast | `mamedev/mame` (`a9ce991`): `sega/powervr2` (4.429 linhas), `sound/aica` + `aicadsp` (2.067), `bus/ata/gdrom` (901) | **BSD-3-Clause** (`dccons` é LGPL-2.1+) | vídeo, som, leitor de GD | **base escolhida** para vídeo, som e disco |
+| Dreamcast | `mamedev/mame` (`a9ce991`): `sega/powervr2` (4.429 linhas), `sound/aica` + `aicadsp` (2.067), `bus/ata/gdrom` (901) | **BSD-3-Clause** (`dccons` é LGPL-2.1+) | vídeo, som, leitor de GD | **usado na v0.3**: o AICA vem dele; vídeo e disco escritos aqui sobre os registradores dele (D-129 a D-132) |
 | Dreamcast | `flyinghead/flycast` (`6c97987`), `inolen/redream` (`ffb7302`) | GPL-2.0, GPL-3.0 | tudo | só consulta |
 | Saturn | `mamedev/mame` (`a9ce991`): `sega/saturn*`, `saturn_scu`, `saturn_vdp2`, `smpc` (880), `saturn_cd_hle` (3.062), `sound/scsp` + `scspdsp` (1.998) | **BSD-3-Clause** nos arquivos lidos | som, disco em HLE, controle; o vídeo é parcial | **base escolhida** para SCSP, SMPC e CD em HLE; VDP1 e VDP2 serão nossos, sobre a camada 3D comum |
 | Saturn | `ares-emulator/ares` (`99a40a4`), `ares/saturn` | ISC | só o esqueleto do sistema | não serve ainda |

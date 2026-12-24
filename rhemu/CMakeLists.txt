@@ -196,6 +196,13 @@ add_library(rhemu-core STATIC
   src/core/nds/som.cpp
   src/core/nds/serie.cpp
   src/core/nucleo_nds.cpp
+  src/core/dc/disco.cpp
+  src/core/dc/aica.cpp
+  src/core/dc/maple.cpp
+  src/core/nucleo_dc.cpp
+  src/core/dc/pvr.cpp
+  src/core/dc/pvr_software.cpp
+  src/core/dc/pvr_gpu.cpp
   src/core/mips/r3000.cpp
   src/core/arm/arm7.cpp
   src/core/arm/novas.cpp
@@ -286,7 +293,7 @@ endif()
 if(NOT MSVC)
   set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
   # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
-  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
+  set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
 # S4: o z80.h do floooh/chips (zlib) só é visto pela ponte em C, sem avisos (código de terceiros).
 set_source_files_properties(src/core/z80/z80_ponte.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/chips)
@@ -310,7 +317,7 @@ if(RHEMU_ALVO STREQUAL "switch")
   # do .nro: nada é compilado durante o jogo.
   find_program(RHEMU_UAM uam HINTS ${DEVKITPRO}/tools/bin $ENV{DEVKITPRO}/tools/bin REQUIRED)
   find_library(RHEMU_LIB_deko3d deko3d REQUIRED)
-  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp")
+  foreach(par "g3d/ubershader kUbershader" "ps2/gs kGsComp" "n64/rdp kRdpComp" "nds/raster kRasterComp" "dc/pvr kPvrComp")
     separate_arguments(par UNIX_COMMAND "${par}")
     list(GET par 0 caminho)
     list(GET par 1 simbolo)
@@ -482,8 +489,8 @@ if(RHEMU_ALVO STREQUAL "pc")
 
   # S7: Pré-converter nos outros consoles (D-114).
   add_executable(teste_preconverter_todos tests/teste_preconverter_todos.cpp)
-  target_link_libraries(teste_preconverter_todos rhemu-core)
-  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds")
+  target_link_libraries(teste_preconverter_todos rhemu-core chdr)
+  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp n64 nds dc")
     separate_arguments(grupo UNIX_COMMAND "${grupo}")
     list(POP_FRONT grupo nome)
     add_test(NAME preconverter-${nome} COMMAND teste_preconverter_todos ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-pre-${nome}
@@ -672,6 +679,24 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME nds-comparar COMMAND teste_nds comparar ${CMAKE_BINARY_DIR}/tmp-nds-comparar ${NDS_L} --parte 1 ${nds_d})
   set_tests_properties(nds nds-interpretador nds-cenas nds-comparar PROPERTIES TIMEOUT 900)
 
+  # E o Dreamcast, com um programa nosso: 72 cenas, console, discos e o tradutor contra o interpretador.
+  add_executable(teste_dc tests/teste_dc.cpp)
+  target_link_libraries(teste_dc rhemu-core chdr)
+  set(DC_L ${CMAKE_SOURCE_DIR}/tests/dados/dc.txt)
+  if(CMAKE_CROSSCOMPILING)
+    set(dc_partes 9 24)
+  else()
+    set(dc_partes 1 7)
+  endif()
+  list(GET dc_partes 0 dc_c)
+  list(GET dc_partes 1 dc_d)
+  add_test(NAME dc COMMAND teste_dc console ${CMAKE_BINARY_DIR}/tmp-dc tradutor)
+  add_test(NAME dc-interpretador COMMAND teste_dc console ${CMAKE_BINARY_DIR}/tmp-dc-i interpretador)
+  add_test(NAME dc-disco COMMAND teste_dc disco ${CMAKE_BINARY_DIR}/tmp-dc-disco)
+  add_test(NAME dc-cenas COMMAND teste_dc cenas ${CMAKE_BINARY_DIR}/tmp-dc-cenas ${DC_L} --parte 0 ${dc_c})
+  add_test(NAME dc-comparar COMMAND teste_dc comparar ${CMAKE_BINARY_DIR}/tmp-dc-comparar ${DC_L} --parte 1 ${dc_d})
+  set_tests_properties(dc dc-interpretador dc-disco dc-cenas dc-comparar PROPERTIES TIMEOUT 900)
+
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
   # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
   find_library(RHEMU_LIB_EGL_PC EGL)
@@ -711,6 +736,11 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_nds_raster rhemu-core ${RHEMU_LIB_EGL_PC})
     add_test(NAME nds-raster-placa COMMAND teste_nds_raster ${CMAKE_SOURCE_DIR}/src/core)
     set_tests_properties(nds-raster-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    add_executable(teste_dc_pvr tests/teste_dc_pvr.cpp)
+    target_include_directories(teste_dc_pvr PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_dc_pvr rhemu-core ${RHEMU_LIB_EGL_PC})
+    add_test(NAME dc-pvr-placa COMMAND teste_dc_pvr ${CMAKE_SOURCE_DIR}/src/core)
+    set_tests_properties(dc-pvr-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME gs-placa COMMAND teste_gs ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
     set_tests_properties(gs-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     target_compile_definitions(teste_ps2_disco PRIVATE RHEMU_TEM_EGL)
@@ -728,6 +758,11 @@ if(RHEMU_ALVO STREQUAL "pc")
     target_link_libraries(teste_nds ${RHEMU_LIB_EGL_PC})
     add_test(NAME nds-placa COMMAND teste_nds placa ${CMAKE_BINARY_DIR}/tmp-nds-placa ${NDS_L} ${CMAKE_SOURCE_DIR}/src/core)
     set_tests_properties(nds-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    target_compile_definitions(teste_dc PRIVATE RHEMU_COM_EGL)
+    target_include_directories(teste_dc PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_dc ${RHEMU_LIB_EGL_PC})
+    add_test(NAME dc-placa COMMAND teste_dc placa ${CMAKE_BINARY_DIR}/tmp-dc-placa ${DC_L} ${CMAKE_SOURCE_DIR}/src/core)
+    set_tests_properties(dc-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
     # E os programas de vídeo do pspautotests, com a resposta do PSP de verdade, desenhados pelo ubershader.
     target_compile_definitions(teste_psp PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_psp PRIVATE ${RHEMU_EGL_INC})
@@ -799,7 +834,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME http COMMAND teste_http)
   set_tests_properties(http PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   add_executable(teste_conquistas tests/teste_conquistas.cpp)
-  target_link_libraries(teste_conquistas rhemu-app)
+  target_link_libraries(teste_conquistas rhemu-app chdr)
   add_test(NAME conquistas COMMAND teste_conquistas ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-conquistas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
   set_tests_properties(conquistas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 300)
   add_executable(teste_app_conquistas tests/teste_app_conquistas.cpp)

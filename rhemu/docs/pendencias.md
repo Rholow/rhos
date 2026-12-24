@@ -173,10 +173,10 @@ rodaram na nuvem (a energia por uma plataforma falsa). No Switch falta ver: o do
 e a bateria pausa, a thread aceita o núcleo e a prioridade, e o Pré-converter termina com o jogo de NES
 do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.md`.
 
-## P-16. Formatos de disco ainda não lidos: `.cdi`, `.pbp` e o `.chd` de Dreamcast (D-66, D-120)
+## P-16. Formatos de disco ainda não lidos: `.cdi` e `.pbp` (D-66, D-120)
 
-O `.chd` e o `.cso` abrem desde a v0.3 no PS1, no PS2 e no PSP. O leitor dá erro claro nos outros: `.cdi`, `.pbp`, `.cso` da
-versão 2 e ZSO (LZ4), e o `.chd` de GD-ROM, que entra junto com o Dreamcast.
+O `.chd` e o `.cso` abrem desde a v0.3 no PS1, no PS2 e no PSP, e o `.chd` também no Dreamcast (D-129). O leitor dá erro claro nos
+outros: `.cdi`, `.pbp`, `.cso` da versão 2 e ZSO (LZ4).
 
 ## P-17. Jogos comerciais de PSP: `EBOOT.BIN` descriptografado (D-88) — depende do dono, só no teste final
 
@@ -213,6 +213,17 @@ conquistas. Fica aberto:
 - Proteções de memória do ARM9 (data abort) e o tempo exato da fila de comandos do 3D: num exemplo do devkitPro (BoxTest) a conta de
   tempo mostrada na tela é outra.
 - 3D: bordas suavizadas com um nível de cor de diferença em alguns pixels (D-126).
+
+**Dreamcast: feito** (24/12, D-129 a D-132): vídeo na placa, som, controle, VMU, disco com música, estado salvo, pré-converter e
+conquistas. Fica aberto:
+- **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado.
+- Jogos de **Windows CE** (precisam da MMU do SH-4), segundo controle, vibração, teclado, pistola, tela da VMU, modem e `.cdi`.
+- O disco comandado direto pelos registradores, sem a BIOS, só tem as respostas que os programas livres usam. Se um jogo parar na
+  abertura ou acusar falta de disco, é o primeiro lugar para olhar.
+- A fonte da BIOS livre não tem kana nem kanji: jogo japonês que escreve com a fonte do console mostra quadrados, a não ser que o
+  `dc_boot.bin` do dono esteja em `bios/`.
+- Vídeo: três detalhes em que a escolha foi nossa e só um console de verdade confirma (nível do mipmap, textura sem filtro na divisa
+  exata e cor extra com névoa; D-130).
 
 **Nintendo 3DS: fica para a v0.4** (decisão do dono, Prompt 5). Continua "(em breve)".
 

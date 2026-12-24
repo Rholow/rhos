@@ -147,23 +147,25 @@ struct Chd final : Blocos {
         chd_set_cache_budget(c, 128u << 10);   // junta as leituras pequenas do microSD
         char m[512];
         uint32_t n = 0;
-        if (chd_get_metadata(c, GDROM_TRACK_METADATA_TAG, 0, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE ||
-            chd_get_metadata(c, GDROM_OLD_METADATA_TAG, 0, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE)
-            return erro = ".chd de Dreamcast ainda não é lido (use .gdi)", false;
         int32_t lba = 0;
         uint64_t quadro = 0;
         passo = h.unitbytes;
         for (uint32_t k = 0; k < 99; k++) {
-            int num = 0, quadros = 0, pre = 0, pos = 0;
+            int num = 0, quadros = 0, pre = 0, pos = 0, sobra = 0;
             char tipo_f[32] = "", sub[32] = "", ptipo[32] = "", psub[32] = "";
             std::memset(m, 0, sizeof m);
             if (chd_get_metadata(c, CDROM_TRACK_METADATA2_TAG, k, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE) {
                 if (std::sscanf(m, "TRACK:%d TYPE:%31s SUBTYPE:%31s FRAMES:%d PREGAP:%d PGTYPE:%31s PGSUB:%31s POSTGAP:%d", &num, tipo_f, sub, &quadros, &pre, ptipo, psub, &pos) < 4) break;
             } else if (chd_get_metadata(c, CDROM_TRACK_METADATA_TAG, k, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE) {
                 if (std::sscanf(m, "TRACK:%d TYPE:%31s SUBTYPE:%31s FRAMES:%d", &num, tipo_f, sub, &quadros) < 4) break;
+            } else if (chd_get_metadata(c, GDROM_TRACK_METADATA_TAG, k, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE ||
+                       chd_get_metadata(c, GDROM_OLD_METADATA_TAG, k, m, sizeof m - 1, &n, nullptr, nullptr) == CHDERR_NONE) {
+                // `sobra`: setores vazios até a próxima faixa; já contam em FRAMES.
+                if (std::sscanf(m, "TRACK:%d TYPE:%31s SUBTYPE:%31s FRAMES:%d PAD:%d PREGAP:%d PGTYPE:%31s PGSUB:%31s POSTGAP:%d", &num, tipo_f, sub, &quadros, &sobra, &pre, ptipo, psub, &pos) < 5) break;
+                gd = true;
             } else break;
             const std::string t = tipo_f;
-            if (num < 1 || num > 99 || quadros <= 0 || quadros > 1000000 || pre < 0 || pre > 1000000 || pos < 0 || pos > 1000000) return erro = ".chd com uma faixa inválida", false;
+            if (num < 1 || num > 99 || sobra < 0 || sobra > quadros || quadros <= 0 || quadros > 1000000 || pre < 0 || pre > 1000000 || pos < 0 || pos > 1000000) return erro = ".chd com uma faixa inválida", false;
             Faixa f;
             f.numero = num, f.audio = t == "AUDIO";
             f.tam_setor = t == "MODE1" || t == "MODE2_FORM1" ? 2048 : t == "MODE2" || t == "MODE2_FORM_MIX" ? 2336 : 2352;

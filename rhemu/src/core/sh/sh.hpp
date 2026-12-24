@@ -50,6 +50,7 @@ struct Ganchos {
     void (*trapa)(void* dono, uint32_t codigo) = nullptr;                // SH-4: guarda TRA e EXPEVT
     void (*mudou_sr)(void* dono) = nullptr;                              // uma interrupção presa pode entrar agora
     void (*parada)(void* dono, uint32_t instrucao, uint32_t pc) = nullptr;  // instrução que não existe
+    void (*dormiu)(void* dono) = nullptr;                                // SLEEP: o console termina a fatia no fim do bloco
 };
 
 inline uint32_t sr_de(const uint32_t* r) { return r[SR] | r[T] | r[Q] << 8 | r[M] << 9; }

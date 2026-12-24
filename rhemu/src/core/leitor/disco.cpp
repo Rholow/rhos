@@ -95,7 +95,8 @@ bool Disco::abrir_arquivo(const std::string& caminho, uint32_t tam_setor, uint32
     em_memoria_ = false;
     deslocamento_ = 0;
     if (!f_->faixas.empty()) {   // .chd de CD: a primeira faixa de dados
-        const auto x = std::find_if(f_->faixas.begin(), f_->faixas.end(), [](const Imagem::Faixa& q) { return !q.audio; });
+        // No GD-ROM, o jogo está na área de alta densidade.
+        const auto x = std::find_if(f_->faixas.begin(), f_->faixas.end(), [&](const Imagem::Faixa& q) { return !q.audio && (!f_->gd || q.no_arquivo >= 45000); });
         if (x == f_->faixas.end()) return erro = "o .chd não tem faixa de dados", false;
         tam_setor_ = x->tam_setor, passo_ = f_->passo, deslocamento_ = x->desloc;
         base_ = (uint32_t)x->no_arquivo, setores_ = (uint32_t)(x->fim - x->no_arquivo);
@@ -121,13 +122,16 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         std::vector<uint8_t> d;
         if (!rhemu::ler_arquivo(caminho, d, erro)) return false;
         std::string arq;
-        uint32_t tam = 0;
+        uint32_t tam = 0, base = 0;
         for (const std::string& l : linhas(d)) {
             auto p = palavras(l);
             if (p.empty()) continue;
             const std::string k = maiusculas(p[0]);
-            if (k == "FILE" && p.size() >= 2) {
-                if (tam) break;  // a faixa de dados já foi achada no arquivo anterior
+            if (k == "REM" && p.size() >= 2 && maiusculas(p[1]) == "HIGH-DENSITY") {   // GD-ROM: o jogo está na segunda área
+                base = 45000, tam = 0, arq.clear();
+            } else if (k == "FILE" && p.size() >= 2) {
+                if (tam && base) break;
+                if (tam) continue;  // a faixa de dados já foi achada no arquivo anterior
                 arq = p[1];
             } else if (k == "TRACK" && p.size() >= 3 && !tam) {
                 const std::string modo = maiusculas(p[2]);
@@ -139,7 +143,7 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
             return false;
         }
         const std::string bin = juntar(pasta_de(caminho), arq);
-        if (!abrir_arquivo(bin, tam, 0, erro)) return false;
+        if (!abrir_arquivo(bin, tam, base, erro)) return false;
         formato_ = "CUE/BIN (" + std::to_string(tam_setor_) + " bytes por setor)";
         return true;
     }

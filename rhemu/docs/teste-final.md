@@ -44,7 +44,7 @@ RH-Emu. Por isso, use o microSD:
 
    | PlayStation 2 (a partir da v0.2) | `switch/rhemu/jogos/ps2/` | `.iso`, `.chd` ou `.cso` |
 
-   Saturn, Dreamcast e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
+   Saturn e Nintendo 3DS aparecem como "(em breve)" e ficam para depois; as pastas deles o RH-Emu cria na primeira vez que abre.
 
    - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
      estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
@@ -325,7 +325,7 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 
 ### Consoles 3D (S5)
 
-O **PSP** abre jogos desde a v0.1 e o **Nintendo 64** e o **Nintendo DS** desde a v0.3. Saturn, Dreamcast e Nintendo 3DS já têm
+O **PSP** abre jogos desde a v0.1 e o **Nintendo 64**, o **Nintendo DS** e o **Dreamcast** desde a v0.3. Saturn e Nintendo 3DS já têm
 o tradutor do processador, mas falta o vídeo e o som deles: aparecem na lista com "(em breve)" e mostram uma mensagem
 ao abrir. Nada aqui foi medido num Switch de verdade: os números que você anotar são os primeiros.
 
@@ -335,7 +335,7 @@ Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
 |---|---|---|---|---|---|---|
 | **PSP** | `jogos/psp` | `.iso`, `.elf` ou `.prx` | [ ] | [ ] | ______ | ______ |
 | Saturn | `jogos/saturn` | `.cue` com os `.bin` ao lado | "(em breve)" | — | — | — |
-| Dreamcast | `jogos/dc` | `.gdi` com as faixas ao lado | "(em breve)" | — | — | — |
+| **Dreamcast** (v0.3) | `jogos/dc` | `.chd`, ou `.gdi` com as faixas ao lado | [ ] | [ ] | ______ | ______ |
 | **Nintendo 64** (v0.3) | `jogos/n64` | `.z64`, `.n64` ou `.v64` | [ ] | [ ] | ______ | ______ |
 | **Nintendo DS** (v0.3) | `jogos/nds` | `.nds` | [ ] | [ ] | ______ | ______ |
 | Nintendo 3DS | `jogos/3ds` | `.3ds` ou `.cci` | "(em breve)" | — | — | — |
@@ -364,7 +364,7 @@ feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
 
 **Os outros**
 
-- [ ] Cada jogo aparece com a sigla do console (**SAT**, **DC**, **3DS**) e "(em breve)", em cor apagada.
+- [ ] Cada jogo aparece com a sigla do console (**SAT**, **3DS**) e "(em breve)", em cor apagada.
 - [ ] Ao escolher um deles, aparece uma mensagem que diz o que falta, e o app **não fecha**.
 
 ### PS2 (S6)
@@ -481,6 +481,30 @@ seus: um em 2D e um em 3D, em `switch/rhemu/jogos/nds/` (`.nds`).
 - [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - **Não é defeito nesta versão:** sem Wi-Fi, sem microfone (jogo que pede para soprar não passa dali) e sem jogos de DSi.
+
+### Dreamcast (Prompt 5)
+
+Vale para a **release v0.3 em diante**. Nenhum jogo comercial de Dreamcast rodou ainda neste emulador, e a velocidade no Switch nunca
+foi medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de BIOS. Uns 20 minutos, com dois jogos seus, em
+`switch/rhemu/jogos/dc/`: `.chd`, ou `.gdi` com todas as faixas ao lado. O `.cdi` não abre.
+
+- [ ] O jogo aparece com a sigla **DC**, abre direto (sem a tela do console), passa do título e chega ao jogo, com a imagem certa e o som
+      sem picotar. Anote o FPS do `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. Muitos jogos rodam a 60, vários a 30.
+- [ ] A linha **`Status`** do log diz **`vídeo: placa de vídeo (deko3d)`**. Se disser `processador`, a placa não passou na conferência da
+      abertura: anote, é importante.
+- [ ] Se a imagem sair errada, ponha `video3d=processador` no `rhemu.ini`, abra o mesmo jogo e anote o que mudou. Depois volte para
+      `video3d=auto`.
+- [ ] Olhe com atenção a **névoa** ao longe, as **sombras** embaixo dos personagens e os vidros e a fumaça (transparência). Uma foto do
+      que parecer estranho ajuda.
+- [ ] **Botões, pelo lugar:** B = A do Dreamcast, A = B, Y = X, X = Y, **+ = Start**. **ZL e ZR são os gatilhos**; L e R fazem o mesmo (não há meio
+      curso: num jogo de corrida, o acelerador é tudo ou nada).
+      O analógico esquerdo é o do controle.
+- [ ] A **música do disco** toca, se o jogo tiver (os da Sega de 1999 costumam ter), e continua certa depois de salvar e carregar estado.
+- [ ] Salve dentro do jogo, na VMU, feche, abra de novo: o save continua lá (`switch/rhemu/saves/dc`). Cada jogo tem a sua VMU.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Pré-converter na biblioteca termina em "pré pronto".
+- **Não é defeito nesta versão:** jogos de Windows CE não abrem e dizem por quê (Sega Rally 2 é o mais conhecido), sem vibração, sem segundo controle e
+  sem a telinha da VMU. Um jogo japonês pode mostrar quadrados no lugar de letras se o `dc_boot.bin` do seu console não estiver em `bios/`.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 
