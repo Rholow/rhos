@@ -153,7 +153,7 @@ bool BlocoCd::guardar(uint32_t fad, const uint8_t* cru) {
 void BlocoCd::buscar(uint64_t t, uint32_t fad, uint8_t depois) {
     e.destino = fad, e.depois = depois, e.situacao = Procurando;
     const uint32_t d = fad > e.fad ? fad - e.fad : e.fad - fad;
-    e.t_busca = t + hz / 100 + (uint64_t)hz / 8 * std::min(d, 300000u) / 300000;
+    e.t_busca = t + hz / 10 + (uint64_t)hz * 7 / 10 * std::min(d, 300000u) / 300000;   // 0,1 s para parar no lugar, mais 0,7 s de ponta a ponta
     e.cdda_n = e.cdda_pos = 0;
 }
 bool BlocoCd::dados(uint32_t fad, uint8_t* d) {
