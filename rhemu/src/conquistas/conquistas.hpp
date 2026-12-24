@@ -7,6 +7,9 @@
 //   * hardcore: desligado. O site só aceita de emulador aprovado por ele (D-116);
 //   * jogo escolhido à mão roda sempre sem envio: o site não reconheceu este arquivo.
 // Em <raiz>/conquistas/conta.txt ficam o usuário e o token do site; a senha nunca é gravada nem vai para o log.
+// Sem internet (Prompt 5B, D-170 a D-174): cada desbloqueio entra na fila do cartão (fila.hpp) na hora e só sai quando o site
+// confirma; quem manda é o RH-Emu, não o rc_client. A lista de conquistas de cada jogo e o que a conta já ganhou nele ficam em
+// <raiz>/conquistas/cache/, para jogar sem internet um jogo que já abriu com ela.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -16,13 +19,13 @@
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <set>
 #include <span>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "../rede/http.hpp"
+#include "fila.hpp"
 #include "rhemu/core.hpp"
 
 struct rc_client_t;
@@ -38,7 +41,7 @@ struct Conquista {
 
 struct JogoDoSite { uint32_t id = 0, conquistas = 0; std::string nome, hash; };
 
-struct Aviso { std::string texto; double segundos = 3; };
+struct Aviso { std::string texto; double segundos = 3; bool lista = false; };   // lista: aparece também fora do jogo
 
 enum class Fase : uint8_t {
   Desligada,          // sem conta
@@ -56,6 +59,8 @@ struct Situacao {
   std::string texto;                  // uma linha para a tela
   std::string usuario, jogo;
   bool a_mao = false, sem_envio = false;   // o que vale para o jogo aberto
+  bool sem_internet = false;               // a última conversa com o site falhou (a conta e o jogo vêm do cartão)
+  size_t guardadas = 0, de_outros = 0;     // na fila do cartão: desta conta e de outras
   uint32_t ganhas = 0, total = 0, pontos = 0, pontos_total = 0;
   bool conta() const { return !usuario.empty(); }
 };
@@ -99,7 +104,10 @@ class Conquistas {
 
   std::vector<Aviso> pegar_avisos() { return std::exchange(avisos_, {}); }
   std::vector<std::string> pegar_log() { return std::exchange(log_, {}); }
-  size_t enviando() const { return a_enviar_.size(); }           // conquistas ganhas que o site ainda não confirmou
+  bool mandando() const { return fila_no_ar_; }                  // um desbloqueio da fila está no caminho do site
+  size_t guardadas() const { return usuario_.empty() ? 0 : cartao_.de(usuario_); }   // desta conta, esperando o site
+  // Manda a fila agora, sem esperar a próxima tentativa. `forcar` = manda mesmo com "Enviar ao site: Não" (a pessoa pediu).
+  void enviar_agora(bool forcar);
 
   // Usados pelas chamadas do rcheevos (C).
   uint32_t ler(uint32_t end, uint8_t* p, uint32_t n) const;
@@ -108,6 +116,7 @@ class Conquistas {
   void entrou(int r, const char* erro);
   void carregou(int r, const char* erro);
   void anotar(const std::string& t);
+  int pode_mandar(uint32_t id);   // o gancho do rc_client antes de um desbloqueio: põe na fila e diz "não mande"
 
  private:
   using Volta = std::function<void()>;
@@ -118,6 +127,11 @@ class Conquistas {
   void carregar(const std::string& hash);
   void falhou(const std::string& texto);
   void laco();
+  void tentar_fila();
+  void resposta_fila(const Desbloqueio& d, int codigo, const std::string& corpo);
+  void falou_com_o_site();
+  std::string sessao_com_fila(const std::string& corpo, const std::string& usuario, uint32_t jogo) const;
+  std::string cache_de(const std::string& r, const std::string& corpo) const;
 
   std::string raiz_;
   std::unique_ptr<rede::Http> http_;
@@ -133,7 +147,12 @@ class Conquistas {
   uint64_t partida_ = 0;         // muda a cada jogo: uma resposta atrasada não mexe no jogo novo
   Jogos jogos_s_ = Jogos::Nada;
   std::vector<JogoDoSite> jogos_;
-  std::set<uint32_t> a_enviar_;
+  Fila cartao_;
+  bool fila_no_ar_ = false, forcar_ = false, login_recusado_ = false, sem_internet_ = false, avisou_sem_internet_ = false;
+  bool novo_ = false, completou_ = false;
+  int falhas_ = 0;
+  double fila_em_ = 0;           // a próxima tentativa da fila (0 = nenhuma marcada)
+  size_t enviadas_ = 0;          // das que esperaram, quantas subiram nesta leva
   std::vector<Aviso> avisos_;
   std::vector<std::string> log_;
 

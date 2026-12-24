@@ -358,9 +358,14 @@ add_library(rhemu-app STATIC
   src/nuvem/arquivos.cpp
   src/nuvem/nuvem.cpp
   src/conquistas/conquistas.cpp
+  src/conquistas/fila.cpp
+  src/conquistas/gancho_rc.c
   third_party/qrcodegen/qrcodegen.c
 )
 target_link_libraries(rhemu-app PUBLIC rcheevos rhemu-core)
+# A ponte para o gancho de desbloqueio do rc_client (D-170) lê os cabeçalhos internos do rcheevos, sem mudá-los.
+set_source_files_properties(src/conquistas/gancho_rc.c PROPERTIES INCLUDE_DIRECTORIES
+  "${CMAKE_SOURCE_DIR}/third_party/rcheevos/src/client;${CMAKE_SOURCE_DIR}/third_party/rcheevos/src")
 # A libcurl: no Switch, a do devkitPro (portlibs; TLS do próprio console). No PC ela é opcional: sem ela o app compila sem
 # internet, e os testes usam servidores falsos.
 if(RHEMU_ALVO STREQUAL "switch")

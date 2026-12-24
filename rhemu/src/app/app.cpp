@@ -378,6 +378,8 @@ class App {
   bool lista_lida_ = false;
   int sel_ = 0, topo_ = 0;
   std::string status_;
+  std::string aviso_lista_;   // um aviso das conquistas com a lista de jogos aberta
+  double aviso_lista_ate_ = 0;
 
   // Nuvem (S7)
   std::unique_ptr<nuvem::Nuvem> nuvem_;
@@ -563,6 +565,7 @@ class App {
                   AlturaTela - 44, std::to_string(sel_ + 1) + "/" + std::to_string(n), cor::Apagado);
     }
     if (!status_.empty()) tela_.texto(24, AlturaTela - 44, status_, cor::Erro);
+    else if (!aviso_lista_.empty() && agora_s() < aviso_lista_ate_) tela_.texto(24, AlturaTela - 44, aviso_lista_, cor::Ok);
     tela_.retangulo(24, AlturaTela - 30, LarguraTela - 48, 1, cor::Painel);
     if (fundo_) {
       const auto st = fundo_->situacao();
@@ -1455,7 +1458,8 @@ class App {
   // Ao sair: o que falta subir ganha até 20 s, e a pessoa pode ir embora antes. O que não subir fica para a próxima vez.
   void esperar_nuvem() {
     const double t0 = agora_s();
-    const auto falta = [this] { return (nuvem_ && !nuvem_->parada()) || (ra_ && ra_->enviando()); };
+    if (ra_) ra_->enviar_agora(false);   // a última chance desta vez; o que não subir fica no cartão (D-174)
+    const auto falta = [this] { return (nuvem_ && !nuvem_->parada()) || (ra_ && ra_->mandando()); };
     while (falta() && agora_s() - t0 < 20 && p_.continuar()) {
       cuidar_conquistas();
       teclas_.atualizar(p_.teclas());
@@ -1468,13 +1472,28 @@ class App {
         tela_.texto(24, y + 16, nuvem_->situacao().texto, cor::Apagado);
         y += 40;
       }
-      if (ra_ && ra_->enviando()) tela_.texto(24, y, "Enviando as conquistas... (sair agora: elas se perdem)", cor::Texto);
+      if (ra_ && ra_->mandando()) tela_.texto(24, y, "Enviando as conquistas... (sair agora: elas ficam guardadas no microSD)", cor::Texto);
       tela_.texto(24, AlturaTela - 30, "B: sair agora", cor::Destaque);
       p_.apresentar(false, tela_, true);
     }
-    if (ra_ && ra_->enviando()) RLOG("Conquistas: %lu ficaram sem enviar.", static_cast<unsigned long>(ra_->enviando()));
     cuidar_nuvem();
     cuidar_conquistas();
+    if (const size_t n = ra_ ? ra_->guardadas() : 0) {
+      // Sem internet: elas não se perdem (D-174). Um aviso curto, que o B pula.
+      const std::string t = n == 1 ? "1 conquista ficou guardada no microSD para enviar depois." : std::to_string(n) + " conquistas ficaram guardadas no microSD para enviar depois.";
+      RLOG("Conquistas: %s", t.c_str());
+      const double t1 = agora_s();
+      while (agora_s() - t1 < 3 && p_.continuar()) {
+        teclas_.atualizar(p_.teclas());
+        if (teclas_.apertou(TB)) break;
+        tela_.limpar(cor::Fundo);
+        tela_.texto(24, 24, "RH-Emu", cor::Texto, 2);
+        tela_.texto(24, 64, t, cor::Texto);
+        tela_.texto(24, 80, "Elas vão para o RetroAchievements quando o RH-Emu abrir com internet.", cor::Apagado);
+        tela_.texto(24, AlturaTela - 30, "B: sair agora", cor::Destaque);
+        p_.apresentar(false, tela_, true);
+      }
+    }
     ra_.reset();
     nuvem_.reset();
   }
@@ -1484,7 +1503,11 @@ class App {
     if (!ra_) return;
     ra_->parado();
     for (const auto& l : ra_->pegar_log()) RLOG("%s", l.c_str());
-    for (const auto& a : ra_->pegar_avisos()) fila_avisos_.push_back(a);
+    for (const auto& a : ra_->pegar_avisos()) {
+      // Fora do jogo, os que importam ali (a fila subiu, o login venceu...) aparecem na linha de baixo da lista.
+      if (!nucleo_ && a.lista) aviso_lista_ = a.texto, aviso_lista_ate_ = agora_s() + a.segundos + 2, RLOG("%s", a.texto.c_str());
+      fila_avisos_.push_back(a);
+    }
     // Um de cada vez, para duas conquistas juntas aparecerem as duas.
     if (nucleo_ && !pausa_ && !fila_avisos_.empty() && aviso_.empty()) {
       avisar(fila_avisos_.front().texto, fila_avisos_.front().segundos);
@@ -1527,6 +1550,15 @@ class App {
       v.push_back({"Escolher o jogo à mão", "", [this] { ra_->pedir_jogos(); abrir_folha(Folha::Jogos); }, {},
                    s.fase == Fase::NaoReconhecido && conquistas::console_do_site(sistema_) ? "" : "Só quando o site não reconhece o arquivo.",
                    "Para tradução ou versão que o site não conhece. Fica sem envio, porque o arquivo não é o que o site conferiu."});
+    // A fila do cartão (D-174): quantas esperam e mandar agora.
+    if (s.guardadas || s.de_outros) {
+      const std::string n = std::to_string(s.guardadas) + " esperando";
+      std::string ajuda = s.guardadas == 1 ? "1 conquista ganha sem internet está guardada no microSD." : std::to_string(s.guardadas) + " conquistas ganhas sem internet estão guardadas no microSD.";
+      if (!envia) ajuda += " Com \"Enviar ao site: Não\" elas só sobem por aqui.";
+      if (s.de_outros) ajuda += " Mais " + std::to_string(s.de_outros) + " de outra conta, que sobem quando ela entrar.";
+      v.push_back({"Enviar agora", n, [this] { ra_->enviar_agora(true); }, {},
+                   !s.conta() ? "Entre na conta que ganhou." : !s.guardadas ? "As guardadas são de outra conta." : ra_->mandando() ? "Enviando..." : "", ajuda});
+    }
     if (s.conta()) v.push_back({"Desligar esta conta", "", [this] { ra_->sair_da_conta(); }, {}, "", "Apaga a autorização deste console."});
     return v;
   }
