@@ -11,14 +11,15 @@ apagada quando a v0.2 saiu).
   `rhemu/docs/teste-final.md` (RH-Emu, com as linhas exatas do log). Este roteiro diz **o que fazer e em que ordem**;
   quando um passo diz "detalhes em ...", é lá que estão as linhas para conferir.
 - Nada roda no seu PC: "no leitor" é só abrir ou copiar um arquivo do microSD, num celular com adaptador ou em qualquer
-  computador com leitor.
+  computador com leitor. **(novo na v0.3)** Os logs e relatórios não precisam mais do leitor: saem pelo **RH Transfer →
+  "4. Pegar do console"**, no navegador do celular, com o microSD no console (parte 6v3).
 - Nada aqui foi testado num console ainda. Tudo foi conferido só na nuvem e no GitHub Actions.
 - **O que mudou desde a v0.1** está marcado com **(novo na v0.2)**: o **Desligar** no RH Boot (parte 1), os **5 temas**
   em `themes/` aplicados pelo **NXThemes** (partes 0 e 3b) e o **PlayStation 2** no RH-Emu (partes 0 e 7c). O resto é o
   mesmo roteiro da v0.1.
 - **O que anotar:** o **FPS** de cada console (na tabela da parte 7e) e, de cada abertura do RH-Emu, o log
-  **`sdmc:/switch/rhemu/log.txt`** (no leitor: `switch/rhemu/log.txt`; ele recomeça a cada abertura e o anterior vira
-  `log-anterior.txt`, então copie antes de abrir de novo quando a parte pedir).
+  **`sdmc:/switch/rhemu/log.txt`** (pelo RH Transfer, "Pegar do console": baixa como `rhemu-log.txt`; ele recomeça a cada
+  abertura e o anterior vira `log-anterior.txt`, então baixe antes de abrir de novo quando a parte pedir).
 
 Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a emuNAND (OLED ~58 GB, Lite ~30 GB) +
 1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console
@@ -121,7 +122,8 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 - [ ] Destino **Jogos para instalar**: mande um `.nsp` seu (jogo ou demo) → chega em `rhpack/instalar/`; instale pelo
       **DBI**: **Browse SD Card** > `rhpack` > `instalar` > o arquivo > **Install** > **SD Card**.
 - [ ] **Y** gera um código novo (o antigo deixa de valer); **B** sai e volta ao RH Launcher.
-- [ ] Se algo der errado: mande `switch/rh-transfer/log.txt` e a foto da tela.
+- [ ] Se algo der errado: mande `switch/rh-transfer/log.txt` (na próxima abertura, Pegar do console:
+      `rh-transfer-log.txt`) e a foto da tela.
 
 > Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
 
@@ -188,6 +190,45 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
       funciona pelo sys-con.
 - [ ] PortNX só depois de copiar a sua `prod.keys` para `switch/prod.keys` (opcional).
 
+## 6v3. Novidades dos apps do RH na v0.3 (Prompt 2)
+
+**Terceiros.** Nenhum programa de terceiros trocou de versão nesta parte da v0.3: todos os do pack já estavam na última
+versão estável da página original (Atmosphère 1.12.3, Horizon OC 2.6.2, Ultrahand v2.6.5, nx-ovlloader v2.0.4, hekate
+oficial v6.5.6, DBI 921, MissionControl v0.16.2, NXThemes nxt-3.0.2...; decisão D3-9). Então não há nada novo a conferir por
+troca de terceiros: só que nada regrediu.
+- [ ] No **RH Updater**, Atmosphère **1.12.3** e Horizon OC **2.6.2** aparecem **em dia** (nada "Travado" por versão
+      nova), e o RH Boot continua o `payload.bin` (o hekate oficial só em `bootloader/payloads/hekate_oficial.bin`).
+- [ ] O Ultrahand abre (**L + baixo + R3**) com o **RH Perfis** e o **Status Monitor**, como na v0.2.
+
+**RH Transfer 0.2.0** (abra pelo topo do RH Launcher; código de 4 números no celular):
+- [ ] Destino **Jogos do RH-Emu**: mande um `.gba` → chega em `switch/rhemu/jogos/gba/`. Mande um `.cue` com os `.bin`
+      dele (do PlayStation) juntos → os dois em `switch/rhemu/jogos/ps1/`. Mande um `.iso`: a página pergunta **"Qual
+      console?"** (PlayStation, PlayStation 2 ou PSP) e grava na pasta escolhida. Um jogo de um console "(em breve)"
+      aparece com o aviso de que o RH-Emu ainda não roda esse console.
+- [ ] Destino **BIOS do RH-Emu**: a BIOS do seu PlayStation chega em `switch/rhemu/bios/`; no RH-Emu, o PlayStation abre.
+- [ ] Destino **Nuvem do RH-Emu** e a tela do RH Setup estão na parte 7v3, passo 7.
+- [ ] **4. Pegar do console** → **Ver arquivos**: aparecem os logs do RH-Emu, do RH Boot e dos apps do RH, o Relatório do
+      teste (depois de gerado) e os relatórios de erro do Atmosphère (`atmosphere/crash_reports`, `fatal_errors`). Baixar
+      um abre ou salva o arquivo no celular. O `nuvem.ini`, `nuvem/conta.txt`, `conquistas/conta.txt`, BIOS e jogos
+      **nunca** aparecem.
+
+**RH Launcher 0.3.0 — aba Ajustes** (L/R até ela):
+- [ ] **Relatório do teste** → A: o rodapé diz "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.". Baixe e
+      abra no celular: versões do pack e de cada app, firmware, Atmosphère, emuNAND ou NAND original, o `nuvem.ini` só como
+      "sim/não", a lista dos relatórios de erro e o fim dos logs. **Não** tem número de série, chave, conta, Wi-Fi nem
+      senha.
+- [ ] **Nuvem do RH-Emu** → A: abre o RH Setup direto na tela da nuvem (só **A Concluir** e **+ Sair**); sair volta ao
+      RH Launcher.
+
+**RH Setup 0.2.0:** a primeira vez agora tem **4 telas** e o fim (a 4ª é **Nuvem do RH-Emu**; **X** pula). Na tela: QR
+Code, endereço e o código de 4 números; "Ainda não configurado" ou "Já configurado: ID terminando em ......".
+- [ ] Sem Wi-Fi, a tela explica e lembra do RH Transfer; ligando o Wi-Fi, o endereço aparece sozinho.
+
+**O `nuvem.ini` nunca se perde** (D3-16):
+- [ ] Depois de configurar a nuvem (parte 7v3), **Atualizar tudo** no RH Updater: o `switch/rhemu/nuvem.ini` continua
+      o mesmo (o RH-Emu continua entrando no Drive sem pedir o cliente de novo).
+- [ ] Copiar o zip de uma release nova por cima (quando houver) não troca nem apaga o `nuvem.ini`: o zip nunca traz um.
+
 ## 7. RH-Emu, um console de cada vez (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 
 O RH-Emu é sempre aberto pelo **app fixo**: na tela inicial, abra o app fixo **sem segurar R** → RH Launcher →
@@ -234,15 +275,17 @@ abra de novo e o save continua; Pausa → salvar e carregar estado funciona.
       pior, as travadas e as falhas de som da linha `RESUMO portátil` do log. O `Status` deve dizer
       **`GS: placa de vídeo (deko3d), VU1 e GS na thread deles`**. Save do jogo em `saves/ps2/cartao`; B = X, A = círculo,
       Y = quadrado, X = triângulo, L/R = L1/R1, ZL/ZR = L2/R2. Sem vídeos dos jogos e sem salvar estado pela pausa: não é
-      defeito nesta versão. **Copie o `switch/rhemu/log.txt` como `log-ps2.txt`** antes de abrir o RH-Emu de novo.
+      defeito nesta versão. Antes de abrir o RH-Emu de novo, no **RH Transfer → Pegar do console** baixe o
+      **`rhemu-log.txt`** e guarde como **`log-ps2.txt`**.
 - [ ] **"(em breve)"**: se tiver jogos de Saturn, Dreamcast, Nintendo 64, Nintendo DS ou Nintendo 3DS,
       ponha em `jogos/` (soltos, por exemplo): aparecem com **SAT**, **DC**, **N64**, **DS** ou **3DS** e
       "(em breve)", em cor apagada; ao escolher, uma mensagem diz o que falta e o app **não fecha**.
 
 **7d. Pegar os arquivos** (seção 5)
-- [ ] Desligue o Switch (POWER 3 s → **Opções de energia** → **Desligar**), e no leitor copie de `switch/rhemu/`:
-      `log.txt`, `log-anterior.txt`, `rhemu.ini` e `comparacao-<jogo>.txt` (só se existir). Não copie `bios/`, `cache/`,
-      `jogos/`, `saves/` nem `estados/`.
+- [ ] Feche o RH-Emu, abra o **RH Transfer**, digite o código no celular e, em **4. Pegar do console**, toque em
+      **Ver arquivos** e baixe `rhemu-log.txt`, `rhemu-log-anterior.txt` e `rhemu-comparacao-<jogo>.txt` (só se existir).
+      O `rhemu.ini` não precisa: o log já diz o que ele tem ("rhemu.ini lido: ..."). A lista é fixa: `bios/`, `cache/`,
+      `jogos/`, `saves/`, `estados/`, o `nuvem.ini` e as contas nunca aparecem nela.
 - [ ] Confira as linhas do log com a seção 6 do `rhemu/docs/teste-final.md` (S1, S2, Cache, Pré-converter e Otimizar,
       Consoles 2D e PS1, Consoles 3D, PS2).
 
@@ -347,8 +390,8 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
       **Install** → **SD Card**.
 - [ ] **HOME**: os ícones **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**. Cada um
       abre direto, sem "Modo Álbum" nem o aviso do app fixo. No RH-Emu, 1 minuto de NES e **+**: o `log.txt` não diz
-      "APPLET" e o `Status` diz `Motor: tradutor (ARM64); memória executável: jitCreate`. Copie esse log como
-      `log-forwarder.txt`.
+      "APPLET" e o `Status` diz `Motor: tradutor (ARM64); memória executável: jitCreate`. Baixe esse log pelo
+      RH Transfer (Pegar do console, `rhemu-log.txt`) e guarde como `log-forwarder.txt`.
 - [ ] **Ícones na tela inicial:** os cinco aparecem com o nome certo (RH-Emu, RH Launcher, GeForce NOW, Xbox Cloud
       Gaming, Moonlight) e cada um com o seu desenho: o RH Launcher com o ícone do RH, o GeForce NOW, o Xbox Cloud Gaming
       e o Moonlight com o ícone do próprio programa, e o RH-Emu com o ícone padrão do homebrew. Nenhum fica em branco ou
@@ -358,9 +401,13 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 ## 10. O que mandar de volta
 
 - [ ] Esta lista marcada, com o que deu diferente e as fotos.
-- [ ] `switch/rhemu/log.txt` (o `sdmc:/switch/rhemu/log.txt`), `log-anterior.txt`, `log-ps2.txt`, `rhemu.ini` e
-      `comparacao-<jogo>.txt` (se existir); `log-forwarder.txt` se fez a parte 9.
-- [ ] `switch/rh-launcher/log.txt` e `switch/rhsetup/log.txt` (e `switch/rhsetup/estado.ini`) se algo der errado.
 - [ ] A tabela da parte 7e (jogo e FPS de cada console).
-- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/`, BIOS, jogos ou chaves foi para a nuvem ou para o
-      repositório.
+- [ ] `log-ps2.txt` e, se fez a parte 9, `log-forwarder.txt` (os dois baixados pelo RH Transfer).
+- [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/`, BIOS, jogos, chaves ou o `nuvem.ini` foi para a
+      nuvem ou para o repositório.
+- [ ] **Último passo (novo na v0.3):** gere o **Relatório do teste** no RH Launcher (**L/R** até a aba **Ajustes** →
+      **Relatório do teste** → **A**; o rodapé diz "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.") e
+      baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): o `relatorio-<data>.txt` e, na mesma lista,
+      os logs que aparecerem (`rhemu-log.txt`, `rhemu-log-anterior.txt`, `rhemu-comparacao-*.txt`, `rhboot-emunand*.txt`,
+      `rh-launcher-log.txt`, `rhsetup-log.txt`, `rh-transfer-log.txt` e os relatórios de erro do Atmosphère). Mande o
+      relatório e esses arquivos.

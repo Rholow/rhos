@@ -183,7 +183,10 @@ def rhemu(p):
 # Caminhos citados no LEIA-ME que não vêm no zip: o console, o app ou o dono criam.
 CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak", "switch/SwitchNOW/", "switch/prod.keys",
                   "switch/rh-launcher/firmware/", "switch/rhemu/log.txt", "switch/rhsetup/log.txt",
-                  "atmosphere/contents/420000000000000E/flags/"}
+                  "atmosphere/contents/420000000000000E/flags/",
+                  # v0.3: o Relatório do teste (RH Launcher), o nuvem.ini (o dono manda; nunca no zip, D3-16) e o
+                  # roteiro do teste, que fica no GitHub
+                  "rhpack/relatorio/relatorio-", "switch/rhemu/nuvem.ini", "rhpack/docs/teste-final.md"}
 
 
 def leia_me(p, m):

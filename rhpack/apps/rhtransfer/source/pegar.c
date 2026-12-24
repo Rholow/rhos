@@ -21,6 +21,11 @@ static const Fonte g_fontes[] = {
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand.txt" },
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand-anterior.txt" },
     { "Relatório do teste",         "rhpack/relatorio/",           "relatorio-*.txt" },
+    // Os logs dos apps do RH (D3-18): só o registro deles, sem conta, chave nem o ID do Google (no máximo os 6
+    // últimos caracteres).
+    { "Apps do RH",                 "switch/rh-launcher/",         "log.txt" },
+    { "Apps do RH",                 "switch/rhsetup/",             "log.txt" },
+    { "Apps do RH",                 "switch/rh-transfer/",         "log.txt" },
     { "Atmosphère: erros",          "atmosphere/crash_reports/",   "*.log" },
     { "Atmosphère: erros",          "atmosphere/fatal_errors/",    "*.bin" },
     { "Atmosphère: erros",          "atmosphere/fatal_errors/",    "*.log" },
@@ -88,7 +93,14 @@ void pegar_nome_download(const char *rel, char *s, size_t tam)
 {
     const char *base = strrchr(rel, '/');
     base = base ? base + 1 : rel;
-    snprintf(s, tam, "%s%s", strncmp(rel, "switch/rhemu/", 13) == 0 ? "rhemu-" : "", base);
+    // Vários se chamam log.txt: o download leva o nome do app na frente ("rhemu-log.txt", "rhsetup-log.txt").
+    static const char *pref[][2] = { { "switch/rhemu/", "rhemu-" }, { "switch/rh-launcher/", "rh-launcher-" },
+                                     { "switch/rhsetup/", "rhsetup-" }, { "switch/rh-transfer/", "rh-transfer-" } };
+    const char *p = "";
+    for (size_t i = 0; i < sizeof pref / sizeof pref[0]; i++)
+        if (strncmp(rel, pref[i][0], strlen(pref[i][0])) == 0)
+            p = pref[i][1];
+    snprintf(s, tam, "%s%s", p, base);
 }
 
 // Texto para dentro de uma string JSON (o nome vem do microSD).

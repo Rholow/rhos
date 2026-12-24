@@ -344,23 +344,29 @@ printf 'dump' > "$SD/atmosphere/crash_reports/dumps/x.log"
 printf 'fatal' > "$SD/atmosphere/fatal_errors/report_0123.bin"
 printf 'token' > "$SD/switch/rhemu/nuvem/conta.txt"; printf 'token' > "$SD/switch/rhemu/conquistas/conta.txt"
 printf 'x' > "$SD/switch/rhemu/rhemu.ini"
+mkdir -p "$SD/switch/rh-launcher" "$SD/switch/rhsetup"
+printf 'launcher\n' > "$SD/switch/rh-launcher/log.txt"; printf 'setup\n' > "$SD/switch/rhsetup/log.txt"
+printf 'x' > "$SD/switch/rh-launcher/updater.ini"; printf 'x' > "$SD/switch/rhsetup/estado.ini"
 head -c $((9*1024*1024)) /dev/zero > "$SD/rhpack/relatorio/relatorio-grande.txt"
 L="$(curl -s --noproxy '*' -b "$J" $U/api/arquivos)"
 confere "arquivos sem sessão → 401" 401 "$(c $U/api/arquivos)"
 lista_tem() { echo "$L" | python3 -I -c 'import json,sys; a=[x["a"] for x in json.load(sys.stdin)["arquivos"]]; print("sim" if sys.argv[1] in a else "não")' "$1"; }
 for a in switch/rhemu/log.txt switch/rhemu/log-anterior.txt switch/rhemu/comparacao-jogo.txt rhpack/logs/rhboot-emunand.txt \
          rhpack/relatorio/relatorio-2026-12-24-1030.txt atmosphere/crash_reports/01234_0100000000001000.log \
-         atmosphere/fatal_errors/report_0123.bin; do
+         atmosphere/fatal_errors/report_0123.bin switch/rh-launcher/log.txt switch/rhsetup/log.txt; do
   confere "lista tem $a" sim "$(lista_tem $a)"
 done
 for a in switch/rhemu/nuvem.ini switch/rhemu/nuvem/conta.txt switch/rhemu/conquistas/conta.txt switch/rhemu/rhemu.ini \
-         atmosphere/crash_reports/dumps/x.log switch/rhemu/bios/scph1001.bin rhpack/relatorio/relatorio-grande.txt; do
+         atmosphere/crash_reports/dumps/x.log switch/rhemu/bios/scph1001.bin rhpack/relatorio/relatorio-grande.txt \
+         switch/rh-launcher/updater.ini switch/rhsetup/estado.ini; do
   confere "lista NÃO tem $a" não "$(lista_tem $a)"
 done
 b() { curl -s --noproxy '*' -b "$J" -o "$T/baixado" -D "$T/cab" -w '%{http_code}' "$U/api/baixar?a=$1"; }
 confere "baixar log.txt → 200" 200 "$(b switch/rhemu/log.txt)"
 confere "baixado igual" sim "$(igual "$SD/switch/rhemu/log.txt" "$T/baixado")"
 confere "nome do download rhemu-log.txt" sim "$(grep -qi 'filename="rhemu-log.txt"' "$T/cab" && echo sim || echo não)"
+confere "baixar log do RH Setup → 200" 200 "$(b switch/rhsetup/log.txt)"
+confere "nome do download rhsetup-log.txt" sim "$(grep -qi 'filename="rhsetup-log.txt"' "$T/cab" && echo sim || echo não)"
 confere "baixar relatório → 200" 200 "$(b rhpack/relatorio/relatorio-2026-12-24-1030.txt)"
 confere "baixar fatal .bin → 200" 200 "$(b atmosphere/fatal_errors/report_0123.bin)"
 for a in switch/rhemu/nuvem.ini switch%2Frhemu%2Fnuvem.ini switch/rhemu/nuvem/conta.txt switch/rhemu/conquistas/conta.txt \

@@ -293,3 +293,17 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   Testes dos apps: 54 casos, com o servidor de verdade e o "celular" e o "console" de mentira, valores em pedaços),
   `logica-pc.sh` (49) e `tela-pc.sh` (18 imagens, 6 novas). A conferência exige `/api/nuvem` no `rhsetup.nro` e
   `--nuvem` no RH Launcher.
+- **D3-18 — Documentos da v0.3 e os logs dos apps no "Pegar do console".** O roteiro (`teste-final.md`) troca o leitor
+  pelo RH Transfer em tudo que é log: o `log.txt` do RH-Emu (baixa como `rhemu-log.txt`), o `log-ps2.txt` e o
+  `log-forwarder.txt` (baixados e renomeados no celular), a parte 7d e a parte 10. Para isso a lista fixa do "Pegar do
+  console" ganhou os logs dos três apps do RH (`switch/rh-launcher/log.txt`, `switch/rhsetup/log.txt`,
+  `switch/rh-transfer/log.txt`; nenhum tem conta, chave ou mais que os 6 últimos do ID), baixados como
+  `rh-launcher-log.txt`, `rhsetup-log.txt` e `rh-transfer-log.txt` para não chegarem todos como `log.txt` (164 ok no
+  `servidor-pc.sh`). O `rhemu.ini` não entra: o log do RH-Emu já escreve o que ele tem. O leitor continua só onde o
+  roteiro pede para abrir ou editar um arquivo que não é log (o `versoes.ini` da parte 5, o `backup/`). A seção nova
+  **6v3** junta o que conferir dos apps do RH; como nenhum terceiro trocou de versão (D3-9), a parte das trocas de
+  terceiros só pede para ver que nada regrediu. O último passo da parte 10 virou "gere o Relatório do teste no RH
+  Launcher e baixe pelo RH Transfer". No LEIA-ME: partes 9 (4 telas, a nuvem), 10 (aba Ajustes), 11 (os três destinos
+  novos e o Pegar do console) e 12 (os jogos pelo RH Transfer e a nuvem). O LEIA-ME vai no zip e por isso não cita os
+  textos do cliente do Google (D3-16): o passo a passo do Google fica só no `teste-final.md` do GitHub. O título do
+  roteiro continua "v0.2" até o Prompt 6, que publica a v0.3.

@@ -165,7 +165,7 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 ---------------------------------------------------
 Na primeira vez que o RH Launcher abre (pelo Álbum), ele abre o RH Setup sozinho.
 Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser.
-São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
+São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 - Tela 1, Tema: lista os .nxtheme da pasta themes do microSD. A abre o NXThemes
   Installer já instalando o tema escolhido; quando ele terminar, saia dele e o
   RH Setup continua no passo 2. O pack já traz 5 temas (pacote "TOTK Pattern" de
@@ -180,8 +180,15 @@ São 3 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
   (para apps pesados); segurando R ao abrir, o jogo abre normal. Use uma demo
   grátis. Vale depois de reiniciar. O Álbum continua abrindo o RH Launcher (com
   memória limitada); segurando R, abre o Álbum de verdade.
+- Tela 4, Nuvem do RH-Emu: para os saves do RH-Emu irem para o seu Google Drive
+  (parte 12). Leia o QR Code com o celular (ou abra o endereço e digite o código
+  de 4 números), cole o ID do cliente e a chave secreta (ou o .json do Google) e
+  toque em "Gravar no console". O console confere e grava o switch/rhemu/nuvem.ini.
+  Se já houver um, ele pergunta antes de trocar. X pula: dá para fazer depois em
+  RH Launcher > Ajustes > Nuvem do RH-Emu.
 - Fim: resumo do que foi escolhido.
-Se algo der errado, mande switch/rhsetup/log.txt.
+Se algo der errado, mande switch/rhsetup/log.txt (pelo RH Transfer, "Pegar do
+console", ou no leitor).
 
 
 10. RH Launcher
@@ -189,7 +196,12 @@ Se algo der errado, mande switch/rhsetup/log.txt.
 - É a lista de homebrew do pack. Abra pelo Álbum (memória limitada), pelo app fixo
   ou pelo ícone dele (parte 14), os dois com a memória cheia.
 - O NXThemes e o RH Transfer ficam sempre no topo da lista.
-- L/R troca para a aba "RH Updater" (parte 7).
+- L/R troca para a aba "RH Updater" (parte 7) e para a aba "Ajustes":
+    Relatório do teste: grava rhpack/relatorio/relatorio-<data>.txt com as versões,
+      o firmware, o Atmosphère, emuNAND ou NAND, o fim dos logs e os relatórios de
+      erro. Nada de número de série, chave, conta, Wi-Fi ou senha. Baixe pelo
+      RH Transfer ("Pegar do console") e mande junto com o que deu errado.
+    Nuvem do RH-Emu: abre o RH Setup direto na tela da nuvem (parte 9, tela 4).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
   avisa que a memória é limitada e pede para abrir pelo app fixo.
 
@@ -204,13 +216,22 @@ Se algo der errado, mande switch/rhsetup/log.txt.
     Jogos para instalar -> rhpack/instalar/ (depois instale pelo DBI: Browse SD Card)
     Homebrew            -> switch/
     Temas               -> themes/
+    Jogos do RH-Emu     -> switch/rhemu/jogos/<console>/ (a pasta vem pela extensão;
+                           se a extensão serve a mais de um console, a página pergunta;
+                           o .cue vai junto com os .bin dele)
+    BIOS do RH-Emu      -> switch/rhemu/bios/ (só recebe; a BIOS é a do seu console)
+    Nuvem do RH-Emu     -> switch/rhemu/nuvem.ini (conferido antes de gravar; se já
+                           houver um, a página pergunta antes de trocar)
+- "Pegar do console": baixa pelo navegador os logs do RH-Emu e do RH Boot, os
+  relatórios de erro do Atmosphère e o Relatório do teste (parte 10). É uma lista
+  fixa: não dá para navegar no microSD, e o nuvem.ini e as contas nunca saem.
 - Deixe a tela aberta até terminar. B sai; Y gera um código novo.
 
 
 12. RH-Emu (emulador)
 ---------------------
-- Os jogos são os seus, nenhum vem no pack. Copie com o microSD no PC ou por FTP para
-  a pasta do console (o RH Transfer ainda não manda para elas). Rodam nesta versão:
+- Os jogos são os seus, nenhum vem no pack. Mande pelo RH Transfer (destino "Jogos
+  do RH-Emu", parte 11), por FTP ou com o microSD no PC. Rodam nesta versão:
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
 - Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
@@ -219,7 +240,14 @@ Se algo der errado, mande switch/rhsetup/log.txt.
   em switch/rhemu/bios/. O PlayStation 2 não precisa de BIOS. A do Game Boy Advance
   (gba_bios.bin) é opcional. Os outros não precisam. Nenhuma BIOS da Nintendo ou da
   Sony vem no pack.
-- Se algo der errado, mande switch/rhemu/log.txt.
+- Saves no Google Drive (opcional): o RH-Emu usa um cliente do Google que você cria
+  uma vez, de graça, no Google Cloud (o passo a passo está no roteiro do teste,
+  rhpack/docs/teste-final.md no GitHub, parte "Criar o seu cliente do Google").
+  Depois mande para o console pelo RH Setup (RH Launcher > Ajustes > Nuvem do
+  RH-Emu) ou pelo RH Transfer (destino "Nuvem do RH-Emu"). O switch/rhemu/nuvem.ini
+  é só seu: o pack nunca traz um, o RH Updater nunca mexe nele e ele nunca sai
+  pelo "Pegar do console". Não mande para ninguém.
+- Se algo der errado, mande switch/rhemu/log.txt (RH Transfer, "Pegar do console").
 
 
 13. GeForce NOW, Xbox Cloud Gaming e Moonlight
