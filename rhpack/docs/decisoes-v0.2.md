@@ -118,3 +118,25 @@ não foi criada", com 118 GB livres. Nada publicado aqui: a correção vai na pr
   uma pasta com `file_based`; o aviso diz o que foi apagado e o que ficou, e o OK volta para a janela "Criar emuNAND".
   Na janela, o direcional (ou VOL-/VOL+) escolhe entre "Usar", "Apagar" e "Criar nova", A (ou POWER) confirma, X marca
   o backup e B volta. Sem nenhuma dessas pastas a janela é a de antes, com "Iniciar".
+- **CE-4 — Tela de falha.** Toda falha do "Criar emuNAND" diz em português onde parou ("Parou na etapa: backup de BOOT1
+  (2 de 3)", "cópia da NAND (eMMC/01)", "conferência do resultado (marcador file_based)"...), o que foi apagado ou ficou,
+  os "Detalhes" (as 3 últimas linhas do registro do Nyx, em inglês, sem as cores) e, por último,
+  "Log: rhpack/logs/rhboot-emunand.txt". Para caber: a janela do aviso passou para 1100 px de largura e cresce com o
+  número de linhas (de 360 a 700 px de altura); cada linha dos "Detalhes" é cortada em 76 letras ("..."). O simulador
+  confere em toda tela que nenhum texto sai da janela, da tela ou fica por cima de um botão (conferência nova).
+- **CE-5 — Log no microSD.** `sdmc:/rhpack/logs/rhboot-emunand.txt` (a pasta `rhpack/logs` é criada; o log anterior vira
+  `rhboot-emunand-anterior.txt`). Começa um log novo a cada operação: "Criar emuNAND > Iniciar", "Usar a emuNAND que
+  já está no microSD" e "Apagar cópias incompletas". Uma linha por etapa com o tempo desde o início (`[hh:mm:ss]`);
+  cada linha abre o arquivo, acrescenta e fecha (`FA_OPEN_APPEND` + `f_close`), então nada se perde se o console
+  desligar; limite de 256 KiB. Tem: versão do RH Boot (do pack) e do Nyx; bateria e carregador; espaço livre, tamanho do
+  cluster e o tipo (FAT32/exFAT); BOOT0/BOOT1/GPP em MiB; backup marcado ou não e o resultado de cada parte; o
+  `emummc.ini` antes; as pastas `emuMMC/SDxx` que já existiam; a pasta prevista; cada parte do Nyx (BOOT0, BOOT1, 00,
+  01…) quando começa e quando termina, com os segundos, e a GPP a cada 10%; o registro do Nyx linha a linha, sem as
+  cores; o fim do Nyx ("Time taken… Finished!"); o `emummc.ini` gravado (enabled, sector, path); cada conferência do
+  CE-2 com "passou" ou "FALHOU"; o que foi restaurado e apagado; e a frase final da tela. **Como o RH Boot vê as partes
+  sem mudar o hekate:** a barra de progresso é redesenhada a cada passo do Nyx (`manual_system_maintenance`); o RH Boot
+  troca a função de desenho da barra (`lv_obj_set_design_func`, só no `gui_rhboot.c`) por uma que chama a original e
+  depois lê o nome da parte no `label_info` do Nyx e as linhas novas do `label_log`. O `fe_emummc_tools.c` continua o do
+  hekate. **Nada sensível:** o número de série da eMMC nunca é escrito (os caminhos do backup saem como
+  `backup/<sn>/BOOT0`, e qualquer ocorrência dele numa linha vira `<sn>`); nada do conteúdo de BOOT0, BOOT1 ou
+  PRODINFO, nem chaves (o RH Boot não lê chaves aqui).

@@ -796,10 +796,14 @@ static rh_pastas_t rh_antes;   // como estavam antes da cópia
 
 // Conferências: a primeira que falha fica em rh_conf_falha.
 static const char *rh_conf_falha;
+static void _rlf(const char *fmt, ...);
+static bool rh_conf_quieto;
 static bool _conf(const char *nome, bool ok)
 {
 	if (!ok && !rh_conf_falha)
 		rh_conf_falha = nome;
+	if (!rh_conf_quieto)
+		_rlf("Conferência: %s: %s", nome, ok ? "passou" : "FALHOU");
 	return ok;
 }
 
@@ -857,14 +861,38 @@ static void _ver_pastas(rh_pastas_t *p, u32 gpp_sec)
 		else
 		{
 			const char *ant = rh_conf_falha;
+			rh_conf_quieto = true;
 			p->estado[j] = _conferir_pasta(pasta, gpp_sec) ? PASTA_COMPLETA : PASTA_ESTRANHA;
+			rh_conf_quieto = false;
 			rh_conf_falha = ant;
 		}
 		p->mib[j] = _tam_pasta_mib(pasta);
 	}
 }
 
-// Últimas linhas do registro do Nyx (em inglês), sem as cores, para "Detalhes".
+// Tira as cores do Nyx ("#RRGGBB " abre uma cor, "#" fecha).
+static void _sem_cores(const char *p, char *out, u32 tam)
+{
+	u32 j = 0;
+	while (*p && j < tam - 1)
+	{
+		if (*p == '#')
+		{
+			const char *q = p + 1;
+			u32 k = 0;
+			while (k < 6 && ((q[k] >= '0' && q[k] <= '9') || (q[k] >= 'A' && q[k] <= 'F') || (q[k] >= 'a' && q[k] <= 'f')))
+				k++;
+			p += (k == 6 && q[6] == ' ') ? 8 : 1;
+			continue;
+		}
+		out[j++] = *p++;
+	}
+	out[j] = 0;
+}
+
+#define DETALHE_MAX 76   // letras por linha dos "Detalhes" (cabem na janela de 1100 px)
+
+// Últimas linhas do registro do Nyx (em inglês), sem as cores, para "Detalhes": 3 linhas, cortadas em DETALHE_MAX.
 static void _resumo_log(char *out, u32 tam)
 {
 	out[0] = 0;
@@ -874,23 +902,7 @@ static void _resumo_log(char *out, u32 tam)
 	const char *log = lv_label_get_text(rh_gui.label_log);
 	char limpo[512];
 	u32 n = strlen(log);
-	const char *p = n > 400 ? log + n - 400 : log;
-	u32 j = 0;
-	while (*p && j < sizeof(limpo) - 1)
-	{
-		if (*p == '#')
-		{
-			// "#RRGGBB " abre uma cor, "#" fecha.
-			const char *q = p + 1;
-			u32 k = 0;
-			while (k < 6 && ((q[k] >= '0' && q[k] <= '9') || (q[k] >= 'A' && q[k] <= 'F') || (q[k] >= 'a' && q[k] <= 'f')))
-				k++;
-			p += (k == 6 && q[6] == ' ') ? 8 : 1;
-			continue;
-		}
-		limpo[j++] = *p++;
-	}
-	limpo[j] = 0;
+	_sem_cores(n > 400 ? log + n - 400 : log, limpo, sizeof(limpo));
 
 	// Fica com as 3 últimas linhas que têm texto.
 	char *linhas[3] = { NULL, NULL, NULL };
@@ -917,11 +929,260 @@ static void _resumo_log(char *out, u32 tam)
 	{
 		if (!linhas[i])
 			continue;
+		if (strlen(linhas[i]) > DETALHE_MAX)
+			strcpy(linhas[i] + DETALHE_MAX - 3, "...");
 		if (out[0] && strlen(out) + 1 < tam)
 			strcat(out, "\n");
 		if (strlen(out) + strlen(linhas[i]) < tam)
 			strcat(out, linhas[i]);
 	}
+}
+
+/* ------------------------------------- log no microSD (Correção emuNAND, CE-5)
+
+   sdmc:/rhpack/logs/rhboot-emunand.txt, uma linha por etapa com o tempo desde o início. Cada linha abre, grava e
+   fecha o arquivo (nada se perde se o console desligar). O anterior fica como rhboot-emunand-anterior.txt. Nunca
+   grava o número de série da eMMC (vira "<sn>"), nem conteúdo de BOOT0/BOOT1/PRODINFO, nem chaves. */
+#define LOG_PASTA   "rhpack/logs"
+#define LOG_ARQ     "rhpack/logs/rhboot-emunand.txt"
+#define LOG_ANT     "rhpack/logs/rhboot-emunand-anterior.txt"
+#define LOG_MAX     SZ_256K
+#define LOG_TELA    "Log: rhpack/logs/rhboot-emunand.txt"
+
+static struct _rh_log_t
+{
+	bool ativo;
+	bool cheio;
+	u32  inicio;          // get_tmr_ms() do começo
+	u32  tam;
+	char sn[16];          // número de série da eMMC, só para trocar por "<sn>"
+	bool quieto;          // conferências sem log (olhando as pastas antigas)
+	// Acompanhamento do dump_emummc_file() pelo desenho da barra de progresso.
+	bool copiando;
+	char parte[12];       // BOOT0, BOOT1, 00, 01...
+	u32  parte_ms;
+	u32  nyx_pos;         // quanto do registro do Nyx já foi para o log
+	int  pct10;
+	char etapa[96];       // onde parou, em português (tela de falha)
+} rl;
+static lv_design_func_t rl_barra_design;   // o desenho original da barra (fora do rl, que é zerado a cada log)
+
+static void _rl_gravar(const char *txt, u32 n)
+{
+	if (rl.cheio || sd_mount())
+		return;
+	FIL f;
+	if (f_open(&f, LOG_ARQ, FA_WRITE | FA_OPEN_APPEND))
+		return;
+	UINT e;
+	if (rl.tam + n > LOG_MAX)
+	{
+		txt = "(log cortado: passou de 256 KiB)\n";
+		n = strlen(txt);
+		rl.cheio = true;
+	}
+	f_write(&f, txt, n, &e);
+	f_close(&f);
+	rl.tam += n;
+}
+
+// Troca o número de série da eMMC por "<sn>" (maiúsculas ou minúsculas).
+static void _rl_sem_sn(char *t)
+{
+	u32 n = strlen(rl.sn);
+	if (n < 4)
+		return;
+	for (char *p = t; *p; p++)
+	{
+		u32 k = 0;
+		while (k < n && p[k] && (p[k] | 0x20) == (rl.sn[k] | 0x20))
+			k++;
+		if (k == n)
+		{
+			memmove(p + 4, p + n, strlen(p + n) + 1);
+			memcpy(p, "<sn>", 4);
+			p += 3;
+		}
+	}
+}
+
+// Uma linha (ou várias, separadas por \n) com o tempo desde o início.
+static void _rl(const char *txt)
+{
+	if (!rl.ativo)
+		return;
+	char linha[600];
+	u32 s = (get_tmr_ms() - rl.inicio) / 1000;
+	const char *p = txt;
+	bool primeira = true;
+	do
+	{
+		const char *fim = strchr(p, '\n');
+		u32 n = fim ? (u32)(fim - p) : strlen(p);
+		if (n > 500)
+			n = 500;
+		if (primeira)
+			s_printf(linha, "[%02d:%02d:%02d] ", s / 3600, (s / 60) % 60, s % 60);
+		else
+			strcpy(linha, "           ");
+		u32 j = strlen(linha);
+		memcpy(linha + j, p, n);
+		linha[j + n] = 0;
+		_rl_sem_sn(linha);
+		strcat(linha, "\n");
+		_rl_gravar(linha, strlen(linha));
+		primeira = false;
+		p = fim ? fim + 1 : NULL;
+	} while (p && *p);
+}
+
+static void _rlf(const char *fmt, ...)
+{
+	char b[600];
+	va_list ap;
+	va_start(ap, fmt);
+	s_vprintf(b, fmt, ap);
+	va_end(ap);
+	_rl(b);
+}
+
+static void _rl_etapa(const char *etapa)
+{
+	strcpy(rl.etapa, etapa);
+	_rlf("Etapa: %s", etapa);
+}
+
+// Começa um log novo (o anterior vira rhboot-emunand-anterior.txt).
+static void _rl_abrir(const char *operacao)
+{
+	memset(&rl, 0, sizeof(rl));
+	if (sd_mount())
+		return;
+	f_mkdir("rhpack");
+	f_mkdir(LOG_PASTA);
+	if (_existe(LOG_ARQ))
+	{
+		f_unlink(LOG_ANT);
+		f_rename(LOG_ARQ, LOG_ANT);
+	}
+	FIL f;
+	if (f_open(&f, LOG_ARQ, FA_WRITE | FA_CREATE_ALWAYS))
+		return;
+	f_close(&f);
+	rl.ativo = true;
+	rl.inicio = get_tmr_ms();
+	strcpy(rl.etapa, "início");
+	_rlf("RH Boot (RH Pack v%s, Nyx %d.%d.%d): %s", rh.versao, NYX_VER_MJ, NYX_VER_MN, NYX_VER_HF, operacao);
+}
+
+// Registro do Nyx que ainda não foi para o log, sem as cores. tudo=false: só as linhas completas.
+static void _rl_nyx(bool tudo)
+{
+	if (!rh_gui.label_log)
+		return;
+	const char *log = lv_label_get_text(rh_gui.label_log);
+	u32 n = strlen(log);
+	if (n < rl.nyx_pos)
+		rl.nyx_pos = 0; // o Nyx recomeçou o registro
+	u32 fim = n;
+	if (!tudo)
+	{
+		while (fim > rl.nyx_pos && log[fim - 1] != '\n')
+			fim--;
+	}
+	while (rl.nyx_pos < fim)
+	{
+		char pedaco[480], limpo[480];
+		u32 k = fim - rl.nyx_pos;
+		if (k > sizeof(pedaco) - 1)
+			k = sizeof(pedaco) - 1;
+		memcpy(pedaco, log + rl.nyx_pos, k);
+		pedaco[k] = 0;
+		rl.nyx_pos += k;
+		_sem_cores(pedaco, limpo, sizeof(limpo));
+		for (char *t = limpo; *t;)
+		{
+			char *q = strchr(t, '\n');
+			if (q)
+				*q = 0;
+			while (*t == ' ')
+				t++;
+			if (*t)
+				_rlf("Nyx: %s", t);
+			if (!q)
+				break;
+			t = q + 1;
+		}
+	}
+}
+
+// Parte que o Nyx está copiando: o nome depois do último "#FF8000 " do label_info (BOOT0, BOOT1, 00, 01...).
+static void _rl_acompanhar()
+{
+	if (!rh_gui.label_info)
+		return;
+	const char *info = lv_label_get_text(rh_gui.label_info);
+	const char *p = NULL;
+	for (const char *q = info; (q = strstr(q, "#FF8000 ")); q++)
+		p = q + 8;
+	if (p)
+	{
+		char nome[12];
+		u32 k = 0;
+		while (p[k] && p[k] != '#' && p[k] != '\n' && k < sizeof(nome) - 1)
+		{
+			nome[k] = p[k];
+			k++;
+		}
+		nome[k] = 0;
+		if (k && strcmp(nome, rl.parte))
+		{
+			u32 agora = get_tmr_ms();
+			if (rl.parte[0])
+				_rlf("Parte eMMC/%s copiada (%d s)", rl.parte, (agora - rl.parte_ms) / 1000);
+			strcpy(rl.parte, nome);
+			rl.parte_ms = agora;
+			char e[48];
+			s_printf(e, "cópia da NAND (eMMC/%s)", nome);
+			_rl_etapa(e);
+			if (nome[0] == 'B')
+				rl.pct10 = -1;
+		}
+		// A barra da GPP vai de 0 a 100% por todas as partes (00, 01...): uma linha a cada 10%.
+		if (rl.parte[0] >= '0' && rl.parte[0] <= '9' && rh_gui.bar)
+		{
+			int pct = lv_bar_get_value(rh_gui.bar);
+			if (pct / 10 > rl.pct10)
+			{
+				rl.pct10 = pct / 10;
+				if (pct)
+					_rlf("Cópia da GPP: %d%%", rl.pct10 * 10);
+			}
+		}
+	}
+	_rl_nyx(false);
+}
+
+// A barra de progresso é redesenhada a cada passo do Nyx (manual_system_maintenance): é ali que o RH Boot olha o
+// que o dump_emummc_file() está fazendo, sem mudar o código do hekate.
+static bool _barra_design(lv_obj_t *bar, const lv_area_t *mask, lv_design_mode_t mode)
+{
+	bool r = rl_barra_design(bar, mask, mode);
+	if (mode == LV_DESIGN_DRAW_MAIN && rl.copiando)
+		_rl_acompanhar();
+	return r;
+}
+
+static void _rl_ini()
+{
+	emummc_cfg_t emu;
+	load_emummc_cfg(&emu);
+	if (!_existe(ARQ_EMUMMC_INI))
+		_rl("emummc.ini: não existe");
+	else
+		_rlf("emummc.ini: enabled=%d, sector=0x%x, path=%s", emu.enabled, emu.sector, emu.path ? emu.path : "(nenhum)");
+	free(emu.path);
+	free(emu.nintendo_path);
 }
 
 static void _caixa_backup(bool marcada)
@@ -954,6 +1215,8 @@ static void _janela_trabalho(const char *titulo, const char *nota)
 	lv_obj_set_pos(rh_gui.bar, 60, 170);
 	lv_bar_set_range(rh_gui.bar, 0, 100);
 	lv_bar_set_value(rh_gui.bar, 0);
+	rl_barra_design = lv_obj_get_design_func(rh_gui.bar);
+	lv_obj_set_design_func(rh_gui.bar, _barra_design);
 
 	rh_gui.label_pct = lv_label_create(painel, NULL);
 	lv_obj_set_style(rh_gui.label_pct, &st_botao_txt);
@@ -1004,6 +1267,7 @@ static int _fazer_backup(char *erro)
 
 	if (emmc_initialize(false))
 	{
+		_rl("Backup: não consegui ler a NAND do console");
 		strcpy(erro, "Não consegui ler a NAND do console.");
 		return 1;
 	}
@@ -1031,14 +1295,22 @@ static int _fazer_backup(char *erro)
 
 		s_printf(txt, "Passo 1 de 2: backup de %s (%d de 3)", p.name, n + 1);
 		_passo(txt);
+		s_printf(txt, "backup de %s (%d de 3)", p.name, n + 1);
+		_rl_etapa(txt);
 
 		u64 tam = (u64)(p.lba_end - p.lba_start + 1) * EMMC_BLOCKSIZE;
 		_caminho_backup(caminho, n, p.name, false);
+		char log_cam[48]; // sem o número de série
+		s_printf(log_cam, "backup/<sn>%s/%s", n < 2 ? "" : "/partitions", p.name);
 		int e = _backup_existe(caminho, tam);
 		if (e > 0)
+		{
+			_rlf("Backup de %s: já existe com o tamanho certo (%s, %d KiB); fica como está", p.name, log_cam, (u32)(tam >> 10));
 			continue; // já existe com o tamanho certo: fica como está.
+		}
 		if (e < 0)
 		{
+			_rlf("Backup de %s: já existe com outro tamanho (%s); parou", p.name, log_cam);
 			s_printf(erro, "Já existe um backup de %s com outro tamanho:\n%s\n"
 				"Confira pelo PC, ou desmarque o backup.", p.name, caminho);
 			res = 1;
@@ -1053,9 +1325,12 @@ static int _fazer_backup(char *erro)
 		emmc_set_partition(n < 2 ? (u32)(n + 1) : EMMC_GPP);
 		if (rhboot_dump_emmc_part(&rh_gui, caminho, &emmc_storage, &p))
 		{
+			_rlf("Backup de %s: FALHOU (%s)", p.name, log_cam);
 			s_printf(erro, "O backup de %s não terminou.", p.name);
 			res = 1;
 		}
+		else
+			_rlf("Backup de %s: copiado e conferido (%s, %d KiB)", p.name, log_cam, (u32)(tam >> 10));
 	}
 
 	n_cfg.verification = verificacao;
@@ -1127,32 +1402,73 @@ static bool _conferir_resultado(const char *prevista, u32 gpp_sec, char *usada)
 
 	ok &= _conf("o Nyx acha a emuNAND (emummc.ini + eMMC/00)", _tem_emummc());
 
-	(void)prevista;
+	if (usada[0] && strcmp(usada, prevista))
+		_rlf("A pasta do emummc.ini (%s) é diferente da prevista (%s): vale a do emummc.ini", usada, prevista);
 	return ok;
 }
 
-// Fim de "Usar" e "Apagar": aviso (o log entra na CE-5).
+// Aviso do fim de uma operação: vai para o log (a frase da tela) e fecha o log. Com falha=true acrescenta a linha
+// "Log: rhpack/logs/rhboot-emunand.txt". A janela cresce com o número de linhas (os "Detalhes" já vêm cortados).
 static void _fim_aviso(const char *titulo, const char *texto, bool falha)
 {
-	(void)falha;
+	char t[900];
+	strcpy(t, texto);
+	if (falha && rl.ativo)
+		strcat(t, "\n\n" LOG_TELA);
+	_rlf("Na tela: %s\n%s", titulo, t);
+	rl.ativo = false;
+
+	u32 linhas = 1;
+	for (const char *p = t; *p; p++)
+		linhas += *p == '\n';
+	lv_coord_t h = 100 + linhas * 30 + 110;
+	if (h < 360)
+		h = 360;
+	if (h > 700)
+		h = 700;
+	// Botões apertados durante a cópia não fecham o aviso sozinhos.
 	rh.primeira_leitura = true;
-	_aviso_tam(titulo, texto, 1000, 360);
+	_aviso_tam(titulo, t, 1100, h);
 }
 
 static void _fim_trabalho(const char *titulo, const char *texto)
 {
+	bool ok = !strcmp(titulo, "emuNAND criada");
+	if (rh_gui.label_log)
+		_rl_nyx(true);
 	// A janela de progresso (com as etiquetas do Nyx) é apagada aqui.
 	rh_gui.label_log = NULL;
-	// Botões apertados durante a cópia não fecham o aviso sozinhos.
-	rh.primeira_leitura = true;
-	_aviso_tam(titulo, texto, 900, 420);
+	rh_gui.label_info = NULL;
+	rh_gui.label_finish = NULL;
+	rh_gui.bar = NULL;
+	rl.copiando = false;
+	_fim_aviso(titulo, texto, !ok);
+}
+
+// Uma linha com as pastas emuMMC/SDxx que existiam antes da cópia.
+static void _rl_pastas(const char *titulo, const rh_pastas_t *p)
+{
+	static const char *nomes[] = { "", "incompleta", "completa", "com file_based, mas não confere" };
+	char t[520];
+	strcpy(t, titulo);
+	u32 n = 0;
+	for (int j = 0; j < 100 && strlen(t) < 440; j++)
+	{
+		if (!p->estado[j])
+			continue;
+		s_printf(t + strlen(t), "%s SD%c%c (%s, %d MiB)", n++ ? "," : "", '0' + j / 10, '0' + j % 10,
+			nomes[p->estado[j]], p->mib[j]);
+	}
+	if (!n)
+		strcat(t, " nenhuma");
+	_rl(t);
 }
 
 static void _trabalho(void *param)
 {
 	char erro[256];
-	char det[256];
-	char txt[640];
+	char det[300];
+	char txt[760];
 	char a[16], b[16], c[16];
 	char pasta[32];
 	rh_medida_t m;
@@ -1166,6 +1482,25 @@ static void _trabalho(void *param)
 		return;
 	}
 
+	// 0. Log (CE-5): versão, bateria, microSD e NAND.
+	_rl_abrir("Criar emuNAND");
+	_medir(&m);
+	if (m.emmc_ok)
+		strncpy(rl.sn, emmcsn_path_impl(NULL, "", "", &emmc_storage), sizeof(rl.sn) - 1);
+	bool carregando;
+	u32 bateria = _bateria(&carregando);
+	_rlf("Bateria: %d%% (carregador: %s)", bateria, carregando ? "sim" : "não");
+	_gb(a, m.livre_mib);
+	_rlf("microSD: %s livres (%d MiB), cluster de %d KiB, %s", a, m.livre_mib, sd_fs.csize / 2,
+		sd_fs.fs_type == FS_EXFAT ? "exFAT" : sd_fs.fs_type == FS_FAT32 ? "FAT32" : "FAT");
+	if (m.emmc_ok)
+		_rlf("NAND: BOOT0 %d MiB, BOOT1 %d MiB, GPP %d MiB; a emuNAND ocupa %d MiB (BOOT0 e BOOT1 com 4 MiB)",
+			m.boot_mib, m.boot_mib, m.gpp_sec >> 11, m.emu_mib);
+	else
+		_rl("NAND: não consegui ler");
+	_rlf("Backup de BOOT0, BOOT1 e PRODINFO: %s", rh.backup ? "marcado" : "desmarcado");
+	_rl_ini();
+
 	// 1. Backup (marcado por padrão).
 	bool backup_feito = false;
 	if (rh.backup)
@@ -1173,7 +1508,8 @@ static void _trabalho(void *param)
 		if (_fazer_backup(erro))
 		{
 			_resumo_log(det, sizeof(det));
-			s_printf(txt, "%s\nA emuNAND não foi criada.%s%s", erro, det[0] ? "\n\nDetalhes:\n" : "", det);
+			s_printf(txt, "%s\nA emuNAND não foi criada.\nParou na etapa: %s.%s%s", erro, rl.etapa,
+				det[0] ? "\n\nDetalhes:\n" : "", det);
 			_fim_trabalho("Backup não terminou", txt);
 			sd_unmount();
 			return;
@@ -1183,6 +1519,7 @@ static void _trabalho(void *param)
 
 	// 2. Espaço livre: tamanho exato da emuNAND + folga.
 	_passo("Conferindo o espaço livre no microSD");
+	_rl_etapa("conferência do espaço livre");
 	_medir(&m);
 	if (!m.sd_ok || !m.emmc_ok)
 	{
@@ -1191,6 +1528,7 @@ static void _trabalho(void *param)
 		return;
 	}
 	u32 precisa = m.emu_mib + FOLGA_MIB;
+	_rlf("Espaço: precisa de %d MiB (emuNAND + folga de %d MiB), livres %d MiB", precisa, FOLGA_MIB, m.livre_mib);
 	if (m.livre_mib < precisa)
 	{
 		_gb(a, precisa);
@@ -1206,6 +1544,7 @@ static void _trabalho(void *param)
 	}
 
 	// 3. emuMMC em arquivo, com o código do Nyx (cria emuMMC/SDxx e grava o emummc.ini no fim).
+	_rl_etapa("escolha da pasta emuMMC/SDxx");
 	if (!_pasta_nova(pasta))
 	{
 		_fim_trabalho("Não deu certo", "Já há 100 pastas em emuMMC (SD00 a SD99).\n"
@@ -1214,14 +1553,35 @@ static void _trabalho(void *param)
 		return;
 	}
 	_ver_pastas(&rh_antes, m.gpp_sec);
+	_rl_pastas("Pastas emuMMC/SDxx antes da cópia:", &rh_antes);
+	_rlf("Pasta prevista: %s", pasta);
 	u32 ini_tam = 0;
 	char *ini_antes = _ler_pequeno(ARQ_EMUMMC_INI, &ini_tam);
 
 	_passo(rh.backup ? "Passo 2 de 2: copiando a NAND para o microSD" : "Copiando a NAND para o microSD");
+	_rl_etapa("cópia da NAND (começo)");
+	rl.copiando = true;
+	rl.nyx_pos = 0;
+	rl.parte[0] = 0;
 	dump_emummc_file(&rh_gui);
+	_rl_acompanhar();
+	rl.copiando = false;
+	_rl_nyx(true);
+	{
+		char fim[160];
+		_sem_cores(lv_label_get_text(rh_gui.label_finish), fim, sizeof(fim));
+		bool terminou = strstr(fim, "Finished!") != NULL;
+		if (rl.parte[0] && terminou)
+			_rlf("Parte eMMC/%s copiada (%d s)", rl.parte, (get_tmr_ms() - rl.parte_ms) / 1000);
+		if (fim[0])
+			_rlf("Nyx (fim): %s", fim);
+		if (terminou)
+			_rl_etapa("conferência do resultado");
+	}
 
 	// 4. Resultado: a pasta que vale é a do emummc.ini, se for uma emuMMC/SDxx nova e completa e o Nyx terminou.
 	sd_mount();
+	_rl_ini();
 	char usada[32];
 	bool ok = _conferir_resultado(pasta, m.gpp_sec, usada);
 
@@ -1238,6 +1598,11 @@ static void _trabalho(void *param)
 	{
 		_resumo_log(det, sizeof(det));
 		bool cancelada = strstr(lv_label_get_text(rh_gui.label_log), "cancelled") != NULL;
+		char etapa[160];
+		if (!strcmp(rl.etapa, "conferência do resultado") && rh_conf_falha)
+			s_printf(etapa, "conferência do resultado (%s)", rh_conf_falha);
+		else
+			strcpy(etapa, rl.etapa);
 
 		// O emummc.ini volta a ser o de antes: nada fica ativado.
 		emummc_cfg_t emu;
@@ -1247,7 +1612,10 @@ static void _trabalho(void *param)
 		free(emu.path);
 		free(emu.nintendo_path);
 		if (ini_novo)
+		{
 			_restaurar_ini(ini_antes, ini_tam);
+			_rl(ini_antes ? "emummc.ini: voltou a ser o de antes da cópia" : "emummc.ini: o novo foi apagado (antes não havia)");
+		}
 
 		// Pastas que esta cópia criou: só sai o que é de uma cópia incompleta (nunca uma com file_based).
 		char pasta_txt[160];
@@ -1259,6 +1627,7 @@ static void _trabalho(void *param)
 			if (rh_antes.estado[j] || f_stat(p, NULL))
 				continue;
 			int r = _limpar_pasta(p);
+			_rlf("Limpeza de %s: %s", p, r > 0 ? "apagada" : "ficou (tem file_based ou outros arquivos)");
 			if (strlen(pasta_txt) < sizeof(pasta_txt) - 64)
 				s_printf(pasta_txt + strlen(pasta_txt), r > 0 ? "%sA pasta incompleta %s foi apagada." :
 					"%sA pasta %s ficou no microSD.", pasta_txt[0] ? "\n" : "", p);
@@ -1273,8 +1642,8 @@ static void _trabalho(void *param)
 		}
 		else
 		{
-			s_printf(txt, "A emuNAND não foi criada e nada foi ativado.\n%s%s%s",
-				pasta_txt, det[0] ? "\n\nDetalhes:\n" : "", det);
+			s_printf(txt, "A emuNAND não foi criada e nada foi ativado.\nParou na etapa: %s.\n%s%s%s",
+				etapa, pasta_txt, det[0] ? "\n\nDetalhes:\n" : "", det);
 			_fim_trabalho("Não deu certo", txt);
 		}
 	}
@@ -1527,8 +1896,12 @@ static void _usar_existente()
 	char pasta[16], txt[400];
 	strcpy(pasta, rh.usar_pasta);
 
+	_rl_abrir("Usar a emuNAND que já está no microSD");
 	rh_medida_t m;
 	_medir(&m);
+	_rlf("Pasta: %s; NAND: GPP %d MiB", pasta, m.gpp_sec >> 11);
+	_rl_pastas("Pastas emuMMC/SDxx:", &rh_agora);
+	_rl_ini();
 	rh_conf_falha = NULL;
 	bool ok = m.sd_ok && m.emmc_ok && _conferir_pasta(pasta, m.gpp_sec);
 	if (!m.sd_ok || !m.emmc_ok)
@@ -1543,6 +1916,7 @@ static void _usar_existente()
 		}
 		save_emummc_cfg(0, 0, pasta);
 		sd_mount();
+		_rl_ini();
 
 		emummc_cfg_t emu;
 		load_emummc_cfg(&emu);
@@ -1582,6 +1956,8 @@ static void _apagar_incompletas()
 		_aviso("Erro", "Não consegui ler o microSD. Nada foi apagado.");
 		return;
 	}
+	_rl_abrir("Apagar cópias incompletas");
+	_rl_pastas("Pastas emuMMC/SDxx:", &rh_agora);
 	for (int j = 0; j < 100; j++)
 	{
 		if (rh_agora.estado[j] != PASTA_INCOMPLETA)
@@ -1589,6 +1965,7 @@ static void _apagar_incompletas()
 		char p[16];
 		_nome_pasta(p, j);
 		int r = _limpar_pasta(p);
+		_rlf("Limpeza de %s (%d MiB): %s", p, rh_agora.mib[j], r > 0 ? "apagada" : r < 0 ? "ficou (tem outros arquivos)" : "já não existia");
 		char *dest = r > 0 ? lista : ficou;
 		if (strlen(dest) < 140)
 			s_printf(dest + strlen(dest), "%s%s", dest[0] ? ", " : "", p + 7);
@@ -1600,8 +1977,10 @@ static void _apagar_incompletas()
 	}
 
 	_gb(a, mib);
-	if (n)
-		s_printf(txt, "Apaguei %d pasta(s) em emuMMC (%s): %s.", n, a, lista);
+	if (n == 1)
+		s_printf(txt, "Apaguei a pasta emuMMC/%s (%s).", lista, a);
+	else if (n)
+		s_printf(txt, "Apaguei %d pastas em emuMMC (%s): %s.", n, a, lista);
 	else
 		strcpy(txt, "Nenhuma pasta foi apagada.");
 	if (ficou[0])
