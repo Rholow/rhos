@@ -1,11 +1,12 @@
 // RH-Emu — imagem de CD do PlayStation (S4b, D-84): faixas de dados e de áudio em setores crus de 2.352 bytes, a
-// partir de .cue (um ou vários .bin), .iso (2.048 bytes, com o cabeçalho refeito) e .img/.bin crus. Só leitura.
+// partir de .cue (um ou vários .bin), .chd, .cso, .iso (2.048 bytes, com o cabeçalho refeito) e .img/.bin crus. Só leitura.
 #pragma once
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "../leitor/imagem.hpp"
 
 namespace rhemu::ps1 {
 
@@ -20,7 +21,8 @@ public:
         int32_t no_arquivo = 0;  // LBA do primeiro setor da faixa que existe no arquivo
         int arquivo = -1;
         uint64_t desloc = 0;   // posição desse setor no arquivo
-        uint32_t tam_setor = 2352;
+        uint32_t tam_setor = 2352, passo = 0;  // passo: de um setor ao seguinte (0 = tam_setor)
+        bool troca = false;      // amostras com os bytes trocados (.chd)
     };
     bool abrir(const std::string& caminho, std::string& erro);
     void fechar();
@@ -38,14 +40,9 @@ public:
     char regiao();
 
 private:
-    struct Fecha { void operator()(FILE* f) const { if (f) std::fclose(f); } };
-    struct Arq {
-        std::unique_ptr<FILE, Fecha> f;
-        uint64_t tam = 0, pos = ~0ull;
-    };
     int abrir_arquivo(const std::string& c, std::string& erro);
     bool cue(const std::string& c, std::string& erro);
-    std::vector<Arq> arqs_;
+    std::vector<std::unique_ptr<leitor::Imagem>> arqs_;
     std::vector<Faixa> faixas_;
 };
 

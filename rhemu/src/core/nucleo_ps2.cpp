@@ -29,7 +29,7 @@ public:
     explicit NucleoPs2(Pastas p) : pastas_(std::move(p)) {}
     ~NucleoPs2() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"ps2", "RH-Emu S6 (EE, VUs e IOP traduzidos, HLE)", "iso|elf"}; }
+    InfoNucleo info() const override { return {"ps2", "RH-Emu S6 (EE, VUs e IOP traduzidos, HLE)", "iso|chd|cso|elf"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();

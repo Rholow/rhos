@@ -16,14 +16,6 @@ namespace {
 const uint8_t kSinc[12] = {0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0};
 fs::path caminho_de(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
-bool ir_para(FILE* f, uint64_t p) {
-#if defined(_WIN32)
-    return _fseeki64(f, (long long)p, SEEK_SET) == 0;
-#else
-    return fseeko(f, (off_t)p, SEEK_SET) == 0;
-#endif
-}
-
 std::vector<std::string> palavras(const std::string& l) {
     std::vector<std::string> r;
     size_t i = 0;
@@ -54,18 +46,8 @@ void Disco::fechar() {
 }
 
 int Disco::abrir_arquivo(const std::string& c, std::string& erro) {
-    Arq a;
-#if defined(_WIN32)
-    a.f.reset(_wfopen(caminho_de(c).c_str(), L"rb"));
-#else
-    a.f.reset(std::fopen(c.c_str(), "rb"));
-#endif
-    std::error_code ec;
-    a.tam = fs::file_size(caminho_de(c), ec);
-    if (!a.f || ec) {
-        erro = "não consegui abrir " + c;
-        return -1;
-    }
+    auto a = leitor::Imagem::abrir(c, erro);
+    if (!a) return -1;
     arqs_.push_back(std::move(a));
     return (int)arqs_.size() - 1;
 }
@@ -108,7 +90,7 @@ bool Disco::cue(const std::string& c, std::string& erro) {
                 pos_seg += (uint64_t)(prox - x.ini) * x.f.tam_setor;
                 set_seg = prox;
             } else {
-                const uint64_t t = arqs_[(size_t)arq].tam;
+                const uint64_t t = arqs_[(size_t)arq]->tam;
                 const int32_t n = t > x.f.desloc ? (int32_t)((t - x.f.desloc) / x.f.tam_setor) : 0;
                 x.f.fim = base + x.ini + pausa + n;
                 base += x.ini + n;
@@ -174,18 +156,26 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         fechar();
         return false;
     }
-    if (ext == ".CHD" || ext == ".PBP") {
-        erro = "imagens " + ext + " do PS1 ainda não são lidas; use .cue/.bin ou .iso";
+    if (ext == ".PBP") {
+        erro = "imagens " + ext + " do PS1 ainda não são lidas; use .cue/.bin, .chd ou .iso";
         return false;
     }
     const int a = abrir_arquivo(caminho, erro);
     if (a < 0) return false;
+    leitor::Imagem& i = *arqs_[0];
+    for (const auto& x : i.faixas) {   // .chd de CD
+        Faixa f;
+        f.numero = (uint8_t)x.numero, f.audio = f.troca = x.audio, f.inicio = x.inicio, f.musica = x.musica, f.fim = x.fim;
+        f.no_arquivo = x.no_arquivo, f.arquivo = a, f.desloc = x.desloc, f.tam_setor = x.tam_setor, f.passo = i.passo;
+        faixas_.push_back(f);
+    }
+    if (tem()) return true;
     uint8_t cab[12] = {};
-    const bool cru = std::fread(cab, 1, 12, arqs_[0].f.get()) == 12 && !std::memcmp(cab, kSinc, 12);
+    const bool cru = i.ler(0, cab, 12) == 12 && !std::memcmp(cab, kSinc, 12);
     Faixa f;
     f.arquivo = a;
     f.tam_setor = cru ? 2352 : 2048;
-    f.fim = (int32_t)(arqs_[0].tam / f.tam_setor);
+    f.fim = (int32_t)(i.tam / f.tam_setor);
     if (f.fim < 17) {
         erro = "imagem vazia ou pequena demais: " + caminho;
         fechar();
@@ -227,12 +217,9 @@ void Disco::ler(int32_t lba, uint8_t* d) {
         if (!f->audio) cabecalho();
         return;
     }
-    Arq& a = arqs_[(size_t)f->arquivo];
-    const uint64_t p = f->desloc + (uint64_t)(lba - f->no_arquivo) * f->tam_setor;
-    if (a.pos != p && !ir_para(a.f.get(), p)) return;
-    uint8_t* onde = d + (f->tam_setor == 2352 ? 0 : f->tam_setor == 2336 ? 16 : 24);
-    const size_t n = std::fread(onde, 1, f->tam_setor, a.f.get());
-    a.pos = n == f->tam_setor ? p + n : ~0ull;
+    const uint64_t p = f->desloc + (uint64_t)(lba - f->no_arquivo) * (f->passo ? f->passo : f->tam_setor);
+    arqs_[(size_t)f->arquivo]->ler(p, d + (f->tam_setor == 2352 ? 0 : f->tam_setor == 2336 ? 16 : 24), f->tam_setor);
+    if (f->troca) for (int k = 0; k < 2352; k += 2) std::swap(d[k], d[k + 1]);
     if (f->tam_setor != 2352) cabecalho();
     if (f->tam_setor == 2048) d[18] = d[22] = 0x08;  // sub-cabeçalho: dados, forma 1
 }

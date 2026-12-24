@@ -173,11 +173,10 @@ rodaram na nuvem (a energia por uma plataforma falsa). No Switch falta ver: o do
 e a bateria pausa, a thread aceita o núcleo e a prioridade, e o Pré-converter termina com o jogo de NES
 do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.md`.
 
-## P-16. Formatos de disco ainda não lidos: `.chd`, `.cso`, `.cdi`, `.pbp` (D-66)
+## P-16. Formatos de disco ainda não lidos: `.cdi`, `.pbp` e o `.chd` de Dreamcast (D-66, D-120)
 
-O leitor dá erro claro neles. O `.chd` precisa da libchdr (da página original no GitHub, licença
-BSD-3) e o `.cso` de zlib/lz4; entram quando o primeiro console de disco rodar (S4), com o mesmo
-`leitor::Disco`.
+O `.chd` e o `.cso` abrem desde a v0.3 no PS1, no PS2 e no PSP. O leitor dá erro claro nos outros: `.cdi`, `.pbp`, `.cso` da
+versão 2 e ZSO (LZ4), e o `.chd` de GD-ROM, que entra junto com o Dreamcast.
 
 ## P-17. Jogos comerciais de PSP: `EBOOT.BIN` descriptografado (D-88) — depende do dono, só no teste final
 
@@ -204,7 +203,7 @@ ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o P
 - **IPU:** feita na v0.3 (D-118) e conferida só com vídeos nossos. Se um jogo parar na abertura, ou o vídeo sair em blocos, é o
   primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
 - **Voltar no tempo:** desligado, porque o estado passa de 8 MB e de 6 ms (D-119). O estado salvo existe desde a v0.3.
-- **`.chd` e `.cso`**, multitap, vibração, segundo cartão e USB.
+- Multitap, vibração, segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
 - **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".

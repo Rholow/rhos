@@ -13,22 +13,6 @@ namespace rhemu::leitor {
 namespace {
 fs::path caminho_de(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
-FILE* abrir_leitura(const std::string& c) {
-#if defined(_WIN32)
-    return _wfopen(caminho_de(c).c_str(), L"rb");
-#else
-    return std::fopen(c.c_str(), "rb");
-#endif
-}
-
-bool seek64(FILE* f, uint64_t pos) {
-#if defined(_WIN32)
-    return _fseeki64(f, (long long)pos, SEEK_SET) == 0;
-#else
-    return fseeko(f, (off_t)pos, SEEK_SET) == 0;
-#endif
-}
-
 const uint8_t kSync[12] = {0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0};
 
 std::string extensao(const std::string& c) {
@@ -93,16 +77,11 @@ std::string aparar(std::string s) {
     return s;
 }
 
-Disco::~Disco() {
-    if (f_) std::fclose(f_);
-}
-
 bool Disco::abrir_memoria(std::vector<uint8_t> dados, uint32_t tam_setor, uint32_t base_lba) {
-    if (f_) std::fclose(f_);
     f_ = nullptr;
     mem_ = std::move(dados);
     em_memoria_ = true;
-    tam_setor_ = tam_setor;
+    tam_setor_ = passo_ = tam_setor;
     base_ = base_lba;
     deslocamento_ = 0;
     setores_ = (uint32_t)(mem_.size() / tam_setor_);
@@ -111,22 +90,23 @@ bool Disco::abrir_memoria(std::vector<uint8_t> dados, uint32_t tam_setor, uint32
 }
 
 bool Disco::abrir_arquivo(const std::string& caminho, uint32_t tam_setor, uint32_t base, std::string& erro) {
-    if (f_) std::fclose(f_);
-    f_ = abrir_leitura(caminho);
-    if (!f_) {
-        erro = "não consegui abrir " + caminho;
-        return false;
-    }
-    std::error_code ec;
-    const uint64_t tam = fs::file_size(caminho_de(caminho), ec);
-    // Setor cru? (sincronismo no começo do arquivo)
-    uint8_t cab[16] = {};
-    if (std::fread(cab, 1, 16, f_) == 16 && std::memcmp(cab, kSync, 12) == 0) tam_setor = 2352;
-    tam_setor_ = tam_setor;
-    base_ = base;
-    deslocamento_ = 0;
-    setores_ = ec ? 0 : (uint32_t)(tam / tam_setor_);
+    f_ = Imagem::abrir(caminho, erro);
+    if (!f_) return false;
     em_memoria_ = false;
+    deslocamento_ = 0;
+    if (!f_->faixas.empty()) {   // .chd de CD: a primeira faixa de dados
+        const auto x = std::find_if(f_->faixas.begin(), f_->faixas.end(), [](const Imagem::Faixa& q) { return !q.audio; });
+        if (x == f_->faixas.end()) return erro = "o .chd não tem faixa de dados", false;
+        tam_setor_ = x->tam_setor, passo_ = f_->passo, deslocamento_ = x->desloc;
+        base_ = (uint32_t)x->no_arquivo, setores_ = (uint32_t)(x->fim - x->no_arquivo);
+        return true;
+    }
+    // Setor cru? (sincronismo no começo do arquivo)
+    uint8_t cab[12] = {};
+    if (f_->ler(0, cab, 12) == 12 && std::memcmp(cab, kSync, 12) == 0) tam_setor = 2352;
+    tam_setor_ = passo_ = tam_setor;
+    base_ = base;
+    setores_ = (uint32_t)(f_->tam / tam_setor_);
     if (!setores_) {
         erro = "imagem vazia ou pequena demais: " + caminho;
         return false;
@@ -193,25 +173,27 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         formato_ = "GDI (faixa de dados no LBA " + std::to_string(lba) + ", " + std::to_string(tam_setor_) + " bytes por setor)";
         return true;
     }
-    if (ext == ".CHD" || ext == ".CSO" || ext == ".CDI" || ext == ".PBP" || ext == ".ZSO" || ext == ".7Z" || ext == ".ZIP") {
-        erro = "formato " + ext.substr(1) + " ainda não é lido (use .iso, .bin/.cue ou .gdi; D-66)";
+    if (ext == ".CDI" || ext == ".PBP" || ext == ".ZSO" || ext == ".7Z" || ext == ".ZIP") {
+        erro = "formato " + ext.substr(1) + " ainda não é lido (use .iso, .chd, .cso, .bin/.cue ou .gdi)";
         return false;
     }
     if (!abrir_arquivo(caminho, 2048, 0, erro)) return false;
-    formato_ = tam_setor_ == 2048 ? "ISO (2048 bytes por setor)" : "imagem crua (2352 bytes por setor)";
+    if (f_->tipo.empty()) formato_ = tam_setor_ == 2048 ? "ISO (2048 bytes por setor)" : "imagem crua (2352 bytes por setor)";
+    else formato_ = f_->tipo + (f_->faixas.empty() ? " (" : " de CD (") + std::to_string(tam_setor_) + " bytes por setor)";
     return true;
 }
 
 bool Disco::ler_setor(uint32_t lba, uint8_t* destino) {
     if (lba < base_ || lba - base_ >= setores_) return false;
-    const uint64_t pos = deslocamento_ + (uint64_t)(lba - base_) * tam_setor_;
+    const uint64_t pos = deslocamento_ + (uint64_t)(lba - base_) * passo_;
     setor_.resize(tam_setor_);
     if (em_memoria_) {
         std::memcpy(setor_.data(), mem_.data() + pos, tam_setor_);
     } else {
-        if (!f_ || !seek64(f_, pos) || std::fread(setor_.data(), 1, tam_setor_, f_) != tam_setor_) return false;
+        if (!f_ || f_->ler(pos, setor_.data(), tam_setor_) != tam_setor_) return false;
     }
     uint32_t off = 0;
+    if (tam_setor_ == 2336) off = 8;
     if (tam_setor_ == 2352) off = setor_[15] == 2 ? 24 : 16;  // modo 2 forma 1: subcabeçalho de 8 bytes
     std::memcpy(destino, setor_.data() + off, 2048);
     return true;

@@ -41,10 +41,10 @@ const std::vector<Sistema>& sistemas() {
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, true, ""},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
-        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin ao lado"},
+        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .cso .pbp .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin ao lado"},
         {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
-        {"psp", "PSP", "PSP", "psp", ".iso .cso .pbp", "allegrex", true, true, true, "",
+        {"psp", "PSP", "PSP", "psp", ".iso .cso .chd .pbp", "allegrex", true, true, true, "",
          "ainda sem os vídeos e parte das músicas dos jogos"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
         {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
@@ -88,12 +88,12 @@ std::string pastas_e_extensoes(bool so_com_nucleo) {
 }
 
 std::vector<std::string> extensoes_que_abrem(const Sistema& s) {
-    static const char* const nao_abrem[] = {".chd", ".cso", ".cdi", ".pbp", ".exe"};
+    static const char* const nao_abrem[] = {".cdi", ".pbp", ".exe"};
     std::vector<std::string> r;
     std::istringstream in(s.extensoes);
     std::string x;
     while (in >> x) {
-        bool fora = false;
+        bool fora = x == ".chd" && std::string(s.id) == "dc";   // o .chd de GD-ROM ainda não é lido (D-120)
         for (const char* n : nao_abrem) fora = fora || x == n;
         if (!fora) r.push_back(x);
     }

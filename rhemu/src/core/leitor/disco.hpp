@@ -1,22 +1,23 @@
 // RH-Emu — leitura de imagens de disco (S3b, D-66): setores de 2048 bytes de dados a partir de
 //   * .iso (2048 bytes por setor) e .iso/.img/.bin "crus" (2352 bytes, modo 1 ou modo 2 forma 1);
 //   * .cue (a primeira faixa de dados do primeiro arquivo);
-//   * .gdi (Dreamcast: a faixa de dados da área de alta densidade, LBA 45000).
+//   * .gdi (Dreamcast: a faixa de dados da área de alta densidade, LBA 45000);
+//   * .chd (CD ou DVD) e .cso, abertos por imagem.hpp (D-120), que também podem vir dentro de um .cue.
 // E o sistema de arquivos ISO 9660 (diretórios, nomes sem ";1", busca sem diferenciar maiúsculas).
-// Só leitura: nada no disco do dono é mudado. .chd, .cso, .cdi e .pbp ainda não (decisoes.md, D-66).
+// Só leitura: nada no disco do dono é mudado. .cdi e .pbp ainda não (decisoes.md, D-66).
 #pragma once
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "imagem.hpp"
 
 namespace rhemu::leitor {
 
 class Disco {
 public:
     Disco() = default;
-    ~Disco();
     Disco(const Disco&) = delete;
     Disco& operator=(const Disco&) = delete;
 
@@ -54,10 +55,10 @@ private:
     bool ler_dir(uint32_t lba, uint32_t tam, const std::string& prefixo, std::vector<Arquivo>& saida, size_t max, int nivel);
     bool abrir_arquivo(const std::string& caminho, uint32_t tam_setor, uint32_t base, std::string& erro);
 
-    FILE* f_ = nullptr;
+    std::unique_ptr<Imagem> f_;
     std::vector<uint8_t> mem_;
     bool em_memoria_ = false;
-    uint32_t tam_setor_ = 2048, base_ = 0, setores_ = 0;
+    uint32_t tam_setor_ = 2048, passo_ = 2048, base_ = 0, setores_ = 0;   // passo: de um setor ao seguinte
     uint64_t deslocamento_ = 0;   // bytes antes do primeiro setor no arquivo
     std::string formato_;
     bool iso_ok_ = false;

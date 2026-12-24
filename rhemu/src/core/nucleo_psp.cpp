@@ -37,7 +37,7 @@ public:
     explicit NucleoPsp(std::string pasta_dados) : pasta_(std::move(pasta_dados)) {}
     ~NucleoPsp() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"psp", "RH-Emu S5 (Allegrex traduzido, HLE)", "iso|pbp|elf|prx"}; }
+    InfoNucleo info() const override { return {"psp", "RH-Emu S5 (Allegrex traduzido, HLE)", "iso|cso|chd|pbp|elf|prx"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();
@@ -193,7 +193,7 @@ private:
         std::string argv0 = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN", nome = para(de(caminho_).stem());
         const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
         p.io->tem_disco = false;
-        if (ext == ".ISO") {
+        if (ext == ".ISO" || ext == ".CSO" || ext == ".CHD") {
             if (!p.io->disco.abrir(caminho_, erro) || !p.io->disco.iso(erro)) return false;
             p.io->tem_disco = true;
             leitor::Disco::Arquivo a;

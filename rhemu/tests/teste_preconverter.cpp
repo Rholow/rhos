@@ -265,8 +265,8 @@ static void teste_leitor(const std::string& externos, const std::string& tmp) {
     }
 
     // Formatos ainda não lidos: erro claro, sem travar.
-    gravar(d + "/x.chd", std::vector<uint8_t>(4096, 0));
-    CONFERE(!leitor::ler_jogo(d + "/x.chd", j, erro) && erro.find("ainda não") != std::string::npos, "CHD: %s", erro.c_str());
+    gravar(d + "/x.pbp", std::vector<uint8_t>(4096, 0));
+    CONFERE(!leitor::ler_jogo(d + "/x.pbp", j, erro) && erro.find("ainda não") != std::string::npos, "PBP: %s", erro.c_str());
     // S7: o PS2 também é pré-convertido, e um programa que não abre termina com o motivo (este disco é só o cabeçalho).
     auto t = criar_trabalho(TipoTrabalho::PreConverter, d + "/ps2.iso", tmp + "/cache-leitor", 128ull << 20);
     t->passo(100);

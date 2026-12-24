@@ -320,7 +320,8 @@ e PlayStation**. Ponha, se tiver, um jogo de cada um na pasta dele (não é prec
 - [ ] Os botões são **B = X, A = círculo, Y = quadrado, X = triângulo**, L/R = L1/R1, ZL/ZR = L2/R2, Start e Select.
 - [ ] Num jogo que liga o analógico sozinho (Ape Escape, Gran Turismo 2), os dois direcionais respondem. (Ainda não há vibração.)
 - [ ] Salvar e carregar estado pela barra funciona, inclusive no meio de uma música do CD.
-- [ ] Um jogo em `.chd` ou `.pbp` mostra um erro claro dizendo que o formato ainda não abre. Não é defeito.
+- [ ] Um jogo em `.chd` (de CD, com as músicas em faixas) abre e toca as músicas. Um em `.pbp` mostra um erro claro dizendo que o
+      formato ainda não abre: não é defeito.
 
 ### Consoles 3D (S5)
 
@@ -420,6 +421,7 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
 - [ ] **Estado salvo:** no meio de uma fase, `Salvar estado`; jogue 1 minuto; `Carregar estado`: volta ao mesmo ponto, com imagem e
       som. Feche o jogo e o app, abra de novo e carregue outra vez. Anote quanto tempo leva para salvar (o arquivo tem até 40 MB).
 - [ ] `Voltar no tempo` está apagado, com o motivo (as fotos são grandes demais).
+- [ ] O mesmo jogo em `.chd` e em `.cso` abre e carrega no mesmo tempo que em `.iso`, sem engasgar nas cenas com vídeo.
 - **Não é defeito nesta versão:** sem vibração; carregar um estado não desfaz o que o jogo gravou no cartão; um estado de mais de
   8 MB não sobe para a nuvem.
 

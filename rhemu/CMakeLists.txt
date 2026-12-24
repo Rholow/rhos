@@ -87,6 +87,20 @@ else()
   target_compile_options(rcheevos PRIVATE -w)
 endif()
 
+# Imagens de disco .chd: libchdr (BSD-3), com miniz (MIT; também abre o .cso), LZMA (domínio público) e zstd (BSD-3).
+file(GLOB CHDR_FONTES ${CMAKE_SOURCE_DIR}/third_party/libchdr/src/*.c)
+add_library(chdr STATIC ${CHDR_FONTES} third_party/libchdr/deps/lzma-26.02/src/LzmaDec.c
+  third_party/libchdr/deps/miniz-3.1.2/miniz.c third_party/libchdr/deps/zstd-1.6.0/zstddeclib.c)
+target_include_directories(chdr SYSTEM PUBLIC third_party/libchdr/include third_party/libchdr/deps/miniz-3.1.2)
+target_include_directories(chdr PRIVATE third_party/libchdr/deps/lzma-26.02/include third_party/libchdr/deps/zstd-1.6.0)
+target_compile_definitions(chdr PUBLIC MINIZ_NO_ARCHIVE_APIS MINIZ_NO_STDIO MINIZ_NO_TIME
+  PRIVATE WANT_RAW_DATA_SECTOR=1 WANT_SUBCODE=1 VERIFY_BLOCK_CRC=1 ZSTDLIB_VISIBLE=ZSTDLIB_HIDDEN ZSTDERRORLIB_VISIBLE=ZSTDERRORLIB_HIDDEN)
+if(MSVC)
+  target_compile_options(chdr PRIVATE /W0)
+else()
+  target_compile_options(chdr PRIVATE -w)
+endif()
+
 # ---------------------------------------------------------------- rhemu-core
 # Mega Drive e Master System: YM2612 e YM2413 do ymfm (BSD-3-Clause, third_party/ymfm/ORIGEM.md).
 file(GLOB YMFM_FONTES ${CMAKE_SOURCE_DIR}/third_party/ymfm/*.cpp)
@@ -121,6 +135,7 @@ add_library(rhemu-core STATIC
   src/core/jit/fila_traducao.cpp
   src/core/jit/descoberta.cpp
   src/core/leitor/disco.cpp
+  src/core/leitor/imagem.cpp
   src/core/leitor/leitor.cpp
   src/core/sistemas.cpp
   src/core/preconversao.cpp
@@ -244,7 +259,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CM
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -533,6 +548,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_executable(teste_ipu tests/teste_ipu.cpp)
   target_link_libraries(teste_ipu rhemu-core)
   add_test(NAME ipu COMMAND teste_ipu)
+  add_executable(teste_imagens tests/teste_imagens.cpp)
+  target_link_libraries(teste_imagens rhemu-core chdr)
+  add_test(NAME imagens COMMAND teste_imagens ${CMAKE_BINARY_DIR}/tmp-imagens ${CMAKE_SOURCE_DIR}/tests/externos)
+  set_tests_properties(imagens PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
   add_executable(teste_ps2_video tests/teste_ps2_video.cpp)
   target_link_libraries(teste_ps2_video rhemu-core)
   add_test(NAME ps2-video COMMAND teste_ps2_video ${CMAKE_BINARY_DIR}/tmp-ps2-video)

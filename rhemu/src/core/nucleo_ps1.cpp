@@ -63,7 +63,7 @@ public:
     }
     ~NucleoPs1() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"ps1", "RH-Emu S4b (R3000A traduzido) + chips derivados do ares", "cue|iso|img|bin|exe"}; }
+    InfoNucleo info() const override { return {"ps1", "RH-Emu S4b (R3000A traduzido) + chips derivados do ares", "cue|chd|cso|iso|img|bin|exe"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();
