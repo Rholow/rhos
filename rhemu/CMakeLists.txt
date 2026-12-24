@@ -190,6 +190,7 @@ add_library(rhemu-core STATIC
   src/core/ps2/vu_interp.cpp
   src/core/ps2/vu_tradutor.cpp
   src/core/ps2/iop.cpp
+  src/core/ps2/ipu.cpp
   src/core/ps2/iop_libs.cpp
   src/core/ps2/spu2.cpp
   src/core/ps2/gs.cpp
@@ -528,6 +529,13 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ps2_disco rhemu-core)
   add_test(NAME ps2-disco COMMAND teste_ps2_disco ${CMAKE_BINARY_DIR}/tmp-ps2 ${CMAKE_SOURCE_DIR}/src/core/ps2/gs.comp)
   set_tests_properties(ps2-disco PROPERTIES TIMEOUT 900)
+  add_executable(teste_ipu tests/teste_ipu.cpp)
+  target_link_libraries(teste_ipu rhemu-core)
+  add_test(NAME ipu COMMAND teste_ipu)
+  add_executable(teste_ps2_video tests/teste_ps2_video.cpp)
+  target_link_libraries(teste_ps2_video rhemu-core)
+  add_test(NAME ps2-video COMMAND teste_ps2_video ${CMAKE_BINARY_DIR}/tmp-ps2-video)
+  set_tests_properties(ps2-video PROPERTIES TIMEOUT 900)
   add_executable(teste_iop tests/teste_iop.cpp)
   target_link_libraries(teste_iop rhemu-core)
   add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)

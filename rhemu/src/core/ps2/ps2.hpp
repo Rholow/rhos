@@ -18,6 +18,7 @@
 #include "../mips/ee.hpp"
 #include "gs.hpp"
 #include "iop.hpp"
+#include "ipu.hpp"
 #include "spu2.hpp"
 #include "vu.hpp"
 
@@ -163,6 +164,7 @@ private:
     uint32_t mover(int k, uint32_t& madr, uint32_t qwc);
     void fim_canal(int k);
     void ligar_dma();
+    void alimentar_ipu();                            // entrada, comando e saída da IPU até nada mais andar
     void vif(int n, const uint32_t* w, uint32_t palavras);
     void vif_dados(Vif& v);
     void vif_codigo(Vif& v, uint32_t c);
@@ -247,6 +249,8 @@ private:
     struct Relogio { uint32_t modo = 0, comp = 0xFFFF, hold = 0, base = 0; uint64_t desde = 0; bool passou = false; } rel_[4];
     uint32_t sif_reg_[8] = {}, sif_soft_[32] = {};
     std::deque<std::array<uint32_t, 28>> comandos_;
+    Ipu ipu_;
+    uint32_t ipu_le_[4] = {};                        // o bloco que o EE está lendo do FIFO de saída
     uint32_t gif_ctrl_ = 0, gif_mode_ = 0, m3p_ = 0, fifo_[4] = {};
     uint32_t fim_heap_ = 0, osd_[2] = {};
     uint32_t vsync_flag_[2] = {};

@@ -58,6 +58,10 @@ Ps2::Ps2() {
         if (std::this_thread::get_id() == id_fio_) gs_irq_ = true;   // entregue em juntar()
         else intc(0), parar();
     };
+    ipu_.interrupcao = [this] { intc(8), parar(); };
+    ipu_.mais = [this] {   // a entrada secou no meio de um comando: o canal 4 manda mais na hora
+        if (can_[4].pendente && (d_ctrl_ & 1) && !(d_enable_ & 0x10000)) rodar_canal(4);
+    };
     Iop::Elos& e = iop.elo;
     e.ee_ram = ram_;
     e.ee_escrita = [this](uint32_t a, uint32_t n) { mudou(a, n); };
@@ -118,7 +122,7 @@ void Ps2::reiniciar() {
     cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false;
     diario_.clear();
     arq.fechar_todos();
-    gs.reiniciar(), iop.reiniciar(), spu.reiniciar();
+    gs.reiniciar(), ipu_.reiniciar(), iop.reiniciar(), spu.reiniciar();
     sif_reg_[1] = kIopCmd, sif_reg_[3] = 0x70000;   // SUBADDR e SMFLAG: o IOP já está de pé
     // Armadilhas do kernel: fim de thread e fim de tratador.
     for (uint32_t k = 1; k < 4; k++) w32(0x1000 + 8 * k, 0x0C | k << 6);
@@ -230,8 +234,11 @@ uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
             case 0xF430: v = 0; break;
             case 0xF440: v = 0; break;
             case 0xF520: v = d_enable_; break;
-            case 0x2010: v = 0; break;                 // IPU: nunca ocupada
-            case 0x2030: v = 0; break;
+            case 0x2000: case 0x2004: case 0x2010: case 0x2020: case 0x2030: case 0x2034: v = ipu_.ler(a & 0x3F); break;
+            case 0x7000: case 0x7004: case 0x7008: case 0x700C:
+                if (!(a & 12) && !ipu_.entregar(reinterpret_cast<uint8_t*>(ipu_le_), 1)) std::memset(ipu_le_, 0, 16);
+                v = ipu_le_[a >> 2 & 3];
+                break;
             default: { const auto i = outros_.find(a & 0x1FFFFFFF); v = i == outros_.end() ? 0 : i->second; }
         }
     }
@@ -326,7 +333,17 @@ void Ps2::esc_reg(uint32_t e, uint32_t v, uint32_t l) {
         case 0xF230: sif_reg_[3] &= ~v; return;
         case 0xF590: por(d_enable_), parar(); return;
         case 0xF180: if (texto) texto(std::string(1, (char)v)); return;
-        case 0x2000: if (v >> 28) falta("IPU: comando " + std::to_string(v >> 28)); return;
+        case 0x2000:
+            ipu_.comando(v);
+            // Ler bits não mexe na memória: acaba aqui mesmo. O resto espera o fim do bloco, como todo DMA.
+            if (ipu_.ocupada() && ipu_.so_registrador()) ipu_.rodar();
+            if (ipu_.ocupada()) parar();
+            return;
+        case 0x2010: ipu_.controle(v), parar(); return;
+        case 0x7010: case 0x7014: case 0x7018: case 0x701C:
+            fifo_[a >> 2 & 3] = v;
+            if ((a & 12) == 12) ipu_.receber(reinterpret_cast<const uint8_t*>(fifo_), 1), parar();
+            return;
         default: por(outros_[a]);
     }
 }

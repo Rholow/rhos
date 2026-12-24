@@ -377,7 +377,7 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
 
 **Medir** (o mesmo trecho e as mesmas medidas do `medir-fps.md`), no modo portátil, com bateria acima de 50% e fora da tomada:
 
-1. Abra o jogo e chegue ao **começo da primeira fase**, depois do vídeo de abertura. O vídeo não aparece nesta versão: espere
+1. Abra o jogo e chegue ao **começo da primeira fase**, depois do vídeo de abertura. Se o vídeo não aparecer, espere
    ou pule com **+**.
 2. Jogue **1 minuto** sem anotar nada.
 3. Aperte **+ e −** juntos e escolha **`Medir 3 minutos (FPS e som)`**. Jogue nesse trecho até aparecer "Medida de 3 minutos
@@ -415,7 +415,9 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
       e `clocks devolvidos ao Horizon OC` na pausa e ao sair. No portátil o próprio Horizon OC segura o vídeo num valor menor. Se o
       log disser `Uncapped Clocks`, essa opção está ligada no Horizon OC e o RH-Emu não mexe no vídeo. Esquenta e gasta mais
       bateria; volte para `0` depois.
-- **Não é defeito nesta versão:** os vídeos dos jogos não aparecem, salvar e carregar estado pela barra não funciona no PS2 (use
+- [ ] **Os vídeos do jogo** (abertura e cenas) aparecem, com as cores certas, sem blocos fora do lugar e na mesma hora que o som. Se
+      travar neles ou andarem devagar, anote o jogo e mande o log.
+- **Não é defeito nesta versão:** salvar e carregar estado pela barra não funciona no PS2 (use
   o save do jogo), sem `.chd` nem `.cso` e sem vibração.
 
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter

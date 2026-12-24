@@ -66,6 +66,17 @@ void Ps2::ligar_dma() {
     static const int ordem[10] = {0, 8, 9, 1, 2, 3, 4, 6, 7, 5};
     for (const int k : ordem)
         if (can_[k].pendente) rodar_canal(k);
+    alimentar_ipu();
+}
+void Ps2::alimentar_ipu() {
+    if (!(d_ctrl_ & 1) || (d_enable_ & 0x10000)) return;
+    for (uint64_t antes = ~0ull; antes != ipu_.passos && (ipu_.ocupada() || can_[3].pendente || can_[4].pendente);) {
+        antes = ipu_.passos;
+        const uint64_t mb = ipu_.macroblocos;
+        ipu_.rodar();
+        can_[3].gasto += (uint32_t)(ipu_.macroblocos - mb) * 800;   // a IPU leva uns 400 ciclos do barramento por macrobloco
+        for (const int k : {3, 4}) if (can_[k].pendente) rodar_canal(k);
+    }
 }
 uint32_t Ps2::mover(int k, uint32_t& madr, uint32_t qwc) {
     // MFIFO: o canal que esvazia lê de um anel na memória.
@@ -107,8 +118,12 @@ uint32_t Ps2::mover(int k, uint32_t& madr, uint32_t qwc) {
                 n = (m3p_ || (gif_mode_ & 1)) ? gs.gif(3, m, n, true) : gs.gif(3, m, n);
                 break;
             }
-            case 3: std::memset(m, 0, (size_t)n * 16), mudou(a, n * 16); break;   // IPU: ver servidores (não há)
-            case 4: case 7: break;
+            case 3:
+                n = ipu_.entregar(m, n);
+                if (n) mudou(a, n * 16);
+                break;
+            case 4: n = ipu_.receber(m, n); break;
+            case 7: break;
             case 6: break;
             case 8: {
                 n = std::min(n, (0x4000 - (can_[8].sadr & 0x3FFF)) >> 4);

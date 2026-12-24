@@ -19,12 +19,12 @@ inline std::vector<uint8_t> entrada(const std::string& nome, uint32_t lba, uint3
     std::memcpy(&r[33], nome.data(), nome.size());
     return r;
 }
-inline std::vector<uint8_t> montar_iso() {
+inline std::vector<uint8_t> montar_iso(const uint32_t* prog = kPs2Disco, size_t palavras = std::size(kPs2Disco)) {
     const std::string cnf = "BOOT2 = cdrom0:\\RHPS_000.01;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n";
     const auto bytes = [](const uint32_t* w, size_t n) { std::vector<uint8_t> b(4 * n); std::memcpy(b.data(), w, b.size()); return b; };
     const std::vector<std::pair<std::string, std::vector<uint8_t>>> arqs = {
-        {"RHPS_000.01;1", bytes(kPs2Disco, std::size(kPs2Disco))}, {"SOM.IRX;1", bytes(kPs2Som, std::size(kPs2Som))}, {"SYSTEM.CNF;1", {cnf.begin(), cnf.end()}}};
-    std::vector<uint8_t> d(64 * 2048), dir(2048);
+        {"RHPS_000.01;1", bytes(prog, palavras)}, {"SOM.IRX;1", bytes(kPs2Som, std::size(kPs2Som))}, {"SYSTEM.CNF;1", {cnf.begin(), cnf.end()}}};
+    std::vector<uint8_t> d(128 * 2048), dir(2048);
     size_t o = 0;
     uint32_t lba = 24;
     const auto por = [&](const std::vector<uint8_t>& e) { std::copy(e.begin(), e.end(), dir.begin() + (long)o), o += e.size(); };
@@ -37,7 +37,7 @@ inline std::vector<uint8_t> montar_iso() {
     std::copy(dir.begin(), dir.end(), d.begin() + 20 * 2048);
     uint8_t* v = &d[16 * 2048];
     v[0] = 1, std::memcpy(v + 1, "CD001", 5), v[6] = 1, std::memset(v + 8, ' ', 64), std::memcpy(v + 8, "PLAYSTATION", 11), std::memcpy(v + 40, "RHEMU", 5);
-    le_be(v + 80, 64), v[120] = v[123] = v[124] = v[127] = 1, v[129] = v[130] = 8;
+    le_be(v + 80, 128), v[120] = v[123] = v[124] = v[127] = 1, v[129] = v[130] = 8;
     const auto raiz = entrada(std::string(1, '\0'), 20, 2048, true);
     std::copy(raiz.begin(), raiz.end(), v + 156);
     v[2048] = 255, std::memcpy(v + 2049, "CD001", 5), v[2054] = 1;

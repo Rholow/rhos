@@ -201,8 +201,8 @@ ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o P
 
 - **Jogos de verdade:** nenhum rodou, porque jogo não entra na nuvem (P-17). Os testes são os programas livres do ps2autotests e um
   disco nosso.
-- **IPU:** os vídeos dos jogos (`.pss`, MPEG-2) não aparecem; o jogo vê o decodificador sempre livre. É o primeiro lugar para olhar se
-  um jogo parar na abertura.
+- **IPU:** feita na v0.3 (D-118) e conferida só com vídeos nossos. Se um jogo parar na abertura, ou o vídeo sair em blocos, é o
+  primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
 - **Estado salvo:** o kernel em HLE ainda não vai para arquivo; no PS2 só vale o save do próprio jogo, no cartão.
 - **`.chd` e `.cso`**, multitap, vibração, segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
