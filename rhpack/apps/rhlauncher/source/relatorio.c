@@ -146,6 +146,41 @@ static void versao_pack(char *s, size_t tam)
     free(t);
 }
 
+// Conquistas do RH-Emu esperando o RetroAchievements (Prompt 6, D3-19): conta as linhas de
+// switch/rhemu/conquistas/fila.json que começam com {"usuario" (o RH-Emu grava um item por linha, D-171).
+// Só a quantidade: nada da linha (que tem o nome da conta) é guardado nem copiado.
+int relatorio_conquistas_na_fila(const char *caminho)
+{
+    FILE *f = fopen(caminho, "r");
+    if (!f)
+        return 0;
+    static const char inicio[] = "{\"usuario\"";
+    const size_t n = sizeof inicio - 1;
+    int total = 0;
+    size_t pos = 0;        // quantos caracteres do começo da linha já bateram com `inicio`
+    bool comeco = true;    // ainda no começo da linha (até n caracteres)
+    int ch;
+    while ((ch = fgetc(f)) != EOF) {
+        if (ch == '\n') {
+            pos = 0;
+            comeco = true;
+            continue;
+        }
+        if (!comeco)
+            continue;
+        if ((char)ch == inicio[pos]) {
+            if (++pos == n) {
+                total++;
+                comeco = false;
+            }
+        } else {
+            comeco = false;
+        }
+    }
+    fclose(f);
+    return total;
+}
+
 bool relatorio_gerar(const Biblioteca *b, time_t agora, char *rel, size_t tam, char *erro, size_t tam_erro)
 {
     struct tm *tm = localtime(&agora);
@@ -203,7 +238,7 @@ bool relatorio_gerar(const Biblioteca *b, time_t agora, char *rel, size_t tam, c
     util_mb(sistema_livre(), mb, sizeof mb);
     fprintf(f, "Livre no microSD: %s\n", mb);
 
-    fprintf(f, "\n== Nuvem do RH-Emu (switch/rhemu/nuvem.ini)\n");
+    fprintf(f, "\n== Nuvem e conquistas do RH-Emu (switch/rhemu/nuvem.ini e conquistas/)\n");
     char p[600];
     util_sd(p, sizeof p, "/" NUVEM_CAMINHO_REL);
     NuvemEstado ne = nuvem_estado(p, NULL);
@@ -211,6 +246,10 @@ bool relatorio_gerar(const Biblioteca *b, time_t agora, char *rel, size_t tam, c
     fprintf(f, "Tem as duas linhas (identificador e segredo, no formato certo): %s\n", ne == NUVEM_VALIDO ? "sim" : "não");
     util_sd(p, sizeof p, "/switch/rhemu/nuvem/conta.txt");
     fprintf(f, "Login no Google feito (nuvem/conta.txt existe): %s\n", util_existe(p) ? "sim" : "não");
+    util_sd(p, sizeof p, "/switch/rhemu/conquistas/fila.json");
+    fprintf(f, "Conquistas guardadas no microSD esperando o RetroAchievements: %d\n", relatorio_conquistas_na_fila(p));
+    util_sd(p, sizeof p, "/switch/rhemu/conquistas/conta.txt");
+    fprintf(f, "Login no RetroAchievements feito (conquistas/conta.txt existe): %s\n", util_existe(p) ? "sim" : "não");
 
     fprintf(f, "\n== Relatórios de erro do Atmosphère (baixe pelo RH Transfer)\n");
     int ne_ = listar_erros(f, "/atmosphere/crash_reports") + listar_erros(f, "/atmosphere/fatal_errors") +

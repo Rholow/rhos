@@ -16,3 +16,6 @@
 bool relatorio_gerar(const Biblioteca *b, time_t agora, char *rel, size_t tam, char *erro, size_t tam_erro);
 // Linha que nunca vai para o relatório (o mesmo filtro vale para os logs copiados). Exposta para o teste.
 bool relatorio_linha_proibida(const char *linha);
+// Quantas conquistas do RH-Emu estão em switch/rhemu/conquistas/fila.json (linhas que começam com
+// {"usuario"); 0 se o arquivo não existe. Só conta: nunca copia a linha. Exposta para o teste.
+int relatorio_conquistas_na_fila(const char *caminho);

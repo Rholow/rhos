@@ -169,14 +169,19 @@ def rhemu(p):
     jogos = {n for n in p.nomes if re.fullmatch(r"switch/rhemu/jogos/[^/]+/", n)}
     exigir(jogos == {f"{x}/" for x in consoles.pastas(lista)}, "pasta de jogos de console que não está pronto")
     leia = p.texto("LEIA-ME.txt").replace("\r\n", "\n")
-    exigir(consoles.texto_prontos(lista) in leia and consoles.texto_em_breve(lista) in leia, "LEIA-ME com outra lista de consoles")
+    exigir(consoles.texto_prontos(lista) in leia and consoles.texto_em_breve(lista, json.loads(p.texto("rhpack/version.json"))["versao"]) in leia, "LEIA-ME com outra lista de consoles")
     sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
              and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini")]
     exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
+    # Licença do FFmpeg (LGPL 2.1, D3-20): o texto do rhemu/third_party, sem mudança, e a linha de onde está o código.
+    lgpl = p.texto(f"{montador.LICENCAS_NO_SD}/{montador.FFMPEG_LGPL_NO_SD}")
+    exigir(montador.FFMPEG_LGPL.read_text(encoding="utf-8") in lgpl and montador.FFMPEG_CODIGO in lgpl,
+           f"{montador.FFMPEG_LGPL_NO_SD} sem o texto da LGPL 2.1 ou sem a linha do código")
+    exigir(montador.FFMPEG_LGPL_NO_SD in leia, "o LEIA-ME não diz onde está a licença do FFmpeg")
     commit = git("log", "-1", "--format=%h", "--", "rhemu").strip()
     com, sem = ([c["nome"] for c in lista if c["pronto"] is x] for x in (True, False))
     difs = consoles.diferencas(lista)
-    return (f"commit {commit}; {de_onde.relative_to(REPO)}: roda {', '.join(com)}; em breve: {', '.join(sem) or 'nenhum'}; pastas vazias"
+    return (f"commit {commit}; licença do FFmpeg em {montador.LICENCAS_NO_SD}/; {de_onde.relative_to(REPO)}: roda {', '.join(com)}; em breve: {', '.join(sem) or 'nenhum'}; pastas vazias"
             + (f"; AVISO, não bate com o sistemas.cpp: {'; '.join(difs)}" if difs else ""))
 
 

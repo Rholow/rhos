@@ -307,3 +307,35 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   novos e o Pegar do console) e 12 (os jogos pelo RH Transfer e a nuvem). O LEIA-ME vai no zip e por isso não cita os
   textos do cliente do Google (D3-16): o passo a passo do Google fica só no `teste-final.md` do GitHub. O título do
   roteiro continua "v0.2" até o Prompt 6, que publica a v0.3.
+
+## Prompt 6: juntar tudo e publicar a v0.3 (24/12/2026)
+
+- **D3-19 — Relatório do teste: conquistas do RH-Emu; RH Launcher 0.3.1.** Na seção da nuvem (agora "Nuvem e
+  conquistas do RH-Emu") entram duas linhas: `Conquistas guardadas no microSD esperando o RetroAchievements: N` (N =
+  linhas de `switch/rhemu/conquistas/fila.json` que começam com `{"usuario"`, contadas caractere a caractere sem guardar
+  a linha; 0 sem o arquivo) e `Login no RetroAchievements feito (conquistas/conta.txt existe): sim/não`. Nada da fila,
+  do nome da conta nem do token vai para o relatório. `relatorio_conquistas_na_fila()` fica exposta para o teste. O
+  `logica-pc.sh` ganhou 3 casos (fila de 3 itens no formato do RH-Emu mais uma linha com `{"usuario"` no meio, que não
+  conta; nenhuma linha da fila nem da conta no relatório; sem os arquivos, 0 e não). RH Launcher sobe para **0.3.1**
+  (Makefile e o `config.h`, que estava em 0.1.0 só para o PC).
+- **D3-20 — Licença do FFmpeg nos dois zips.** O `build.py` grava `rhpack/licencas/FFmpeg-LGPL-2.1.txt` a partir do
+  `rhemu/third_party/ffmpeg-atrac/COPYING.LGPLv2.1` (fonte única, sem cópia no `rhpack/licencas/` do git): um
+  cabeçalho com a origem (FFmpeg n4.4.5) e a linha "Código inteiro do RH-Emu e o build ...: github.com/Rholow/rhos,
+  pasta rhemu/", depois o texto sem mudança. O CREDITOS.txt e a parte 17 do LEIA-ME dizem onde ele está. A conferência
+  (item RH-Emu) exige o texto inteiro, a linha do código e o LEIA-ME citando o arquivo.
+- **D3-21 — Conquistas sem internet nunca no zip, em qualquer pasta.** Além do `switch/rhemu/conquistas/?*` (D3-16), a
+  lista "nunca no zip" pega `*/conquistas/?*` (conta.txt, cache/) e os nomes `fila.json` e `fila-estragada-*.json` em
+  qualquer pasta. `conferir_teste.py` ganhou 6 casos. O RH Updater (`regras_do_dono`) e o "Pegar do console" (`pegar.c`)
+  já deixavam `nuvem.ini`, `nuvem/` e `conquistas/` de lado (conferido, sem mudança).
+- **D3-22 — Consoles iguais em todo lugar.** `rhemu/consoles.json` (do `sistemas.cpp`, que é a biblioteca do RH-Emu) →
+  RH Transfer (`gerar-consoles.py`), LEIA-ME (`tools/consoles.py`, com o aviso de cada console) e o `teste-final.md`:
+  15 prontos e o Nintendo 3DS em breve. O texto dos "(em breve)" passa a dizer a versão: "Chegam na v0.4 do RH Pack."
+  (`consoles.proxima()` a partir da versão do build; a conferência lê a do `rhpack/version.json` do zip). O LEIA-ME
+  diz quais consoles não precisam de BIOS (PS2, PSP, N64, DS) e que no Dreamcast e no Saturn a BIOS livre do RH-Emu
+  basta e a do console é opcional; a parte da nuvem fala do `nuvem.ini` que o dono já tem, e entrou o RetroAchievements
+  com a pasta `conquistas/` (que é dele).
+- **D3-23 — Versão 0.3.** `packages.json` e `version.json` em 0.3 (zips `RH-Pack-v0.3.zip` e `RH-Pack-v0.3-microSD.zip`,
+  rodapé do RH Boot "RH Pack v0.3", lido do `version.json`). Apps que mudaram desde a v0.2: RH Launcher 0.2.0 → 0.3.1,
+  RH Transfer 0.1.0 → 0.2.0, RH Setup 0.1.0 → 0.2.0, RH-Emu 0.2.0 → 0.3.0, RH Boot (hekate 6.5.6 com a Correção
+  emuNAND; a versão dele é a do pack). Os testes do RH Boot (`menu-pc.sh`, `simulador.c`) usam 0.3. O RH Updater acha a
+  v0.3 pelo `/releases/latest` (nunca pre-release).

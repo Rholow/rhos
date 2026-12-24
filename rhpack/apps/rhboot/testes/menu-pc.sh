@@ -46,7 +46,7 @@ novo_sd() {  # pasta, com-emunand 0/1 (overlay: o rhpack/sd-overlay inteiro, com
 	mkdir -p "$1/bootloader" "$1/rhpack" "$1/atmosphere/kips" "$1/config/horizon-oc" "$1/switch/rh-launcher"
 	cp "$OVERLAY/bootloader/hekate_ipl.ini" "$1/bootloader/"
 	cp "$OVERLAY/config/horizon-oc/config.ini" "$1/config/horizon-oc/"
-	echo '{ "versao": "0.2" }' > "$1/rhpack/version.json"
+	echo '{ "versao": "0.3" }' > "$1/rhpack/version.json"
 	# hoc.kip de mentira: só a tabela CUST, com os valores que o rhboot_uv.c confere.
 	python3 -I - "$1/atmosphere/kips/hoc.kip" <<-'PY'
 		import struct, sys
@@ -109,7 +109,7 @@ novo_sd "$T/sd_novo" overlay; rodar sd_novo "$T/sd_novo"
 exigir sd_novo '[ ! -e "$OVERLAY/emuMMC" ] && [ ! -e "$T/sd_novo/emuMMC/SD99" ] && [ -f "$T/sd_novo/emuMMC/SD00/file_based" ]'
 exigir sd_novo 'grep -qx path=emuMMC/SD00 "$T/sd_novo/emuMMC/emummc.ini" && grep -qx enabled=1 "$T/sd_novo/emuMMC/emummc.ini"'
 exigir sd_novo '[ "$(du -sk "$T/sd_novo/emuMMC" | cut -f1)" -lt 1024 ]'   # esparsa: 4 GiB que não ocupam disco
-for t in "RH Boot (RH Pack v0.2" "Bateria: 80% (carregador: não)" "livres (65536 MiB), cluster de 32 KiB, exFAT" \
+for t in "RH Boot (RH Pack v0.3" "Bateria: 80% (carregador: não)" "livres (65536 MiB), cluster de 32 KiB, exFAT" \
 	"NAND: BOOT0 4 MiB, BOOT1 4 MiB, GPP 4160 MiB" "Backup de BOOT0, BOOT1 e PRODINFO: marcado" \
 	"Backup de BOOT0: copiado e conferido (backup/<sn>/BOOT0" "Backup de PRODINFO: copiado e conferido (backup/<sn>/partitions/PRODINFO" \
 	"Pastas emuMMC/SDxx antes da cópia: nenhuma" "Pasta prevista: emuMMC/SD00" "Parte eMMC/BOOT0 copiada" "Parte eMMC/BOOT1 copiada" \

@@ -96,6 +96,19 @@ VERSAO_NO_SD = "rhpack/version.json"
 LEIA_ME_BUILD = "LEIA-ME.txt"
 LICENCAS = RAIZ / "licencas"             # textos das licenças (copiados das páginas originais)
 LICENCAS_NO_SD = "rhpack/licencas"
+# Licença dos decodificadores ATRAC do FFmpeg dentro do rhemu.nro (LGPL 2.1, D-121 do RH-Emu e D3-20): o texto vem do
+# rhemu/third_party (uma fonte só) e vai nos dois zips com a linha de onde está o código inteiro e o build.
+FFMPEG_LGPL = RAIZ.parent / "rhemu" / "third_party" / "ffmpeg-atrac" / "COPYING.LGPLv2.1"
+FFMPEG_LGPL_NO_SD = "FFmpeg-LGPL-2.1.txt"
+FFMPEG_CODIGO = "github.com/Rholow/rhos, pasta rhemu/"
+FFMPEG_CABECALHO = (
+    "FFmpeg (decodificadores ATRAC3 e ATRAC3+) dentro do RH-Emu (switch/rhemu/rhemu.nro)\n"
+    "==============================================================================\n"
+    "Licença: GNU LGPL 2.1 ou mais nova (texto abaixo, sem mudança).\n"
+    "Origem: https://github.com/FFmpeg/FFmpeg (n4.4.5), arquivos sem mudança.\n"
+    f"Código inteiro do RH-Emu e o build, para trocar esta parte: {FFMPEG_CODIGO}\n"
+    "(rhemu/third_party/ffmpeg-atrac; compila com rhemu/tools/compilar.sh ou pelo workflow RH-Emu).\n"
+    "==============================================================================\n\n")
 FONTE_NO_SD = "rhpack/fonte"
 DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
@@ -129,7 +142,9 @@ NUNCA = [
                               "atmosphere/contents/420000000000000b/*"]),
     # O cliente do Google e as contas do RH-Emu são do dono: nenhum zip traz um, nem vazio; o RH-Emu cria o modelo
     # quando não existe (D3-16).
-    ("nuvem do RH-Emu", ["nuvem.ini", "nuvem.ini.*", "switch/rhemu/nuvem/?*", "switch/rhemu/conquistas/?*"]),
+    # As conquistas sem internet (Prompt 5B): a fila tem o nome da conta; o cache, o que a conta ganhou (D3-21).
+    ("nuvem do RH-Emu", ["nuvem.ini", "nuvem.ini.*", "switch/rhemu/nuvem/?*", "switch/rhemu/conquistas/?*",
+                         "*/conquistas/?*", "fila.json", "fila-estragada-*.json"]),
 ]
 # Textos do cliente do Google (D3-16). Em meus-arquivos e nos arquivos de texto dos zips, qualquer um dos dois já
 # recusa. Num binário (.nro, .bin) basta o texto: o RH-Emu e o RH Setup conferem o formato e têm os dois sozinhos;
@@ -294,7 +309,7 @@ def copiar_overlay(versao, lista_consoles):
         if rel.as_posix() == "LEIA-ME.txt":  # @VERSAO@ = versão deste build; @CONSOLES_...@ = tools/consoles.py
             texto = origem.read_text(encoding="utf-8")
             for marca, valor in (("@VERSAO@", f"v{versao}"), ("@CONSOLES_PRONTOS@", consoles.texto_prontos(lista_consoles)),
-                                 ("@CONSOLES_EM_BREVE@", consoles.texto_em_breve(lista_consoles))):
+                                 ("@CONSOLES_EM_BREVE@", consoles.texto_em_breve(lista_consoles, versao))):
                 if marca not in texto:
                     raise ErroBuild(f"o sd-overlay/LEIA-ME.txt não tem {marca}")
                 texto = texto.replace(marca, valor)
@@ -403,6 +418,9 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
     log(f"\n== {LICENCAS_NO_SD}/ (licenças e créditos)")
     for p in sorted(LICENCAS.glob("*.txt")):
         shutil.copy2(p, destino / p.name)
+    if not FFMPEG_LGPL.is_file():
+        raise ErroBuild(f"{FFMPEG_LGPL}: não existe (licença do FFmpeg do RH-Emu)")
+    (destino / FFMPEG_LGPL_NO_SD).write_text(FFMPEG_CABECALHO + FFMPEG_LGPL.read_text(encoding="utf-8"), encoding="utf-8")
     tags = {i["nome"]: i.get("tag", "") for i in lock["itens"]}
     linhas = [f"RH Pack v{cfg['pack']['versao']} - créditos e licenças", "=" * 40, "",
               "O RH Pack junta programas de outros autores, baixados das releases originais",
@@ -424,7 +442,9 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
                    "  libcurl, jansson e minizip): textos em Bibliotecas-apps-nro.txt.",
                    "  O RH Launcher substitui o hbmenu.nro do Atmosphère. A aba RH Updater usa o cliente",
                    "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.",
-                   "  RH-Emu: código em rhemu/ do mesmo repositório; bibliotecas em RH-Emu-avisos.txt.", ""]
+                   "  RH-Emu: código em rhemu/ do mesmo repositório; bibliotecas em RH-Emu-avisos.txt.",
+                   "  Os decodificadores ATRAC3 e ATRAC3+ do PSP no RH-Emu são do FFmpeg, licença LGPL 2.1",
+                   f"  ({FFMPEG_LGPL_NO_SD}); código inteiro e build em {FFMPEG_CODIGO}", ""]
     faltando = []
     for item in cfg["itens"]:
         if str(item.get("ativo", "sim")).lower() not in ("sim", "true", "1"):

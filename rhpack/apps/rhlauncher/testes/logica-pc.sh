@@ -185,6 +185,13 @@ printf 'token-de-mentira' > "$R/switch/rhemu/nuvem/conta.txt"
 printf 'crash' > "$R/atmosphere/crash_reports/01234_0100000000001000.log"
 printf 'fatal' > "$R/atmosphere/fatal_errors/report_0123.bin"
 printf '[versoes]\nAtmosphère=1.12.3\n' > "$R/switch/rh-launcher/versoes.ini"
+# Fila das conquistas sem internet (D3-19), no formato do RH-Emu (um item por linha, D-171): 3 itens.
+mkdir -p "$R/switch/rhemu/conquistas"
+{ echo '{"versao":1,"fila":['
+  for i in 1 2 3; do echo "{\"usuario\":\"ContaSecretaRA\",\"jogo\":1234,\"hash\":\"abcdef\",\"conquista\":10$i,\"modo\":\"normal\",\"quando\":179810820$i},"; done
+  echo '  {"usuario" no meio de outra linha não conta'
+  echo ']}'; } > "$R/switch/rhemu/conquistas/fila.json"
+printf 'ContaSecretaRA\ntoken-ra-de-mentira\n' > "$R/switch/rhemu/conquistas/conta.txt"
 cat > "$T/rel.c" <<'C'
 #include <stdio.h>
 #include <string.h>
@@ -216,6 +223,9 @@ c "firmware e Atmosphère" 'grep -qx "Firmware: 21.0.0" "$F" && grep -qx "Atmosp
 c "emuNAND" 'grep -qx "Rodando em: emuNAND" "$F"'
 c "nuvem.ini: só sim" 'grep -qx "Existe: sim" "$F" && grep -qx "Tem as duas linhas (identificador e segredo, no formato certo): sim" "$F"'
 c "login: só sim ou não" 'grep -qx "Login no Google feito (nuvem/conta.txt existe): sim" "$F"'
+c "conquistas na fila: só a quantidade" 'grep -qx "Conquistas guardadas no microSD esperando o RetroAchievements: 3" "$F"'
+c "login no RetroAchievements: só sim" 'grep -qx "Login no RetroAchievements feito (conquistas/conta.txt existe): sim" "$F"'
+c "nenhuma linha da fila nem da conta do RetroAchievements" '! grep -q -e "ContaSecretaRA" -e "token-ra" -e "usuario" -e "\"jogo\"" -e "179810820" "$F"'
 c "relatórios de erro listados" 'grep -q "atmosphere/crash_reports/01234_0100000000001000.log (5 bytes)" "$F" && grep -q "atmosphere/fatal_errors/report_0123.bin" "$F"'
 c "fim do log do RH-Emu (sem as primeiras linhas)" 'grep -q "ultima linha do RH-Emu" "$F" && ! grep -q "linha 5 do RH-Emu" "$F"'
 c "nome do jogo do log fica (está no log)" 'grep -q "jogo Teste (USA)" "$F"'
@@ -223,7 +233,8 @@ c "fim do log do RH Boot" 'grep -q "Na tela: emuNAND criada" "$F"'
 c "nada do ID, da chave, do token nem do número de série" '! grep -q -e "$FIM" -e "$PRE" -e "abc" -e "token-de-mentira" -e "XAW100" "$F"'
 c "linhas omitidas no lugar" '[ "$(grep -c "linha omitida" "$F")" = 3 ]'
 c "sem .parcial no fim" '[ -z "$(ls "$R/rhpack/relatorio" | grep parcial)" ]'
-rm "$R/switch/rhemu/nuvem.ini"
+rm "$R/switch/rhemu/nuvem.ini" "$R/switch/rhemu/conquistas/fila.json" "$R/switch/rhemu/conquistas/conta.txt"
 REL2="$(TZ=UTC RHL_SD="$R" RHL_EMUNAND=0 "$T/rel")"
 c "sem nuvem.ini: não" 'grep -qx "Existe: não" "$R/$REL2" && grep -qx "Rodando em: NAND original" "$R/$REL2"'
+c "sem fila e sem conta: 0 e não" 'grep -qx "Conquistas guardadas no microSD esperando o RetroAchievements: 0" "$R/$REL2" && grep -qx "Login no RetroAchievements feito (conquistas/conta.txt existe): não" "$R/$REL2"'
 [ $falhas = 0 ] || exit 1

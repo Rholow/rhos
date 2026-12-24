@@ -137,6 +137,11 @@ with tempfile.TemporaryDirectory() as t:
             "nuvem.ini vazio no zip: falha")
     confere("nuvem do RH-Emu" in falha(conferir.limpo, zip_com("n2.zip", {"switch/rhemu/nuvem/conta.txt": "x"})),
             "conta da nuvem no zip: falha")
+    # Conquistas sem internet (D3-21): a fila, a estragada, a conta e o cache nunca, em nenhuma pasta.
+    for i, nome in enumerate(("switch/rhemu/conquistas/fila.json", "switch/rhemu/conquistas/fila-estragada-1798.json",
+                              "switch/rhemu/conquistas/conta.txt", "switch/rhemu/conquistas/cache/1234.json",
+                              "outra/pasta/fila.json", "x/conquistas/conta.txt")):
+        confere("nuvem do RH-Emu" in falha(conferir.limpo, zip_com(f"c{i}.zip", {nome: "{}"})), f"{nome} no zip: falha")
     confere("Google" in falha(conferir.limpo, zip_com("n3.zip", {"switch/rhemu/cliente.txt": "id=" + ID})),
             "texto com o ID do Google: falha")
     confere("Google" in falha(conferir.limpo, zip_com("n4.zip", {"config/x.ini": "s=" + PRE + "x"})),

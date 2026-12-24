@@ -41,6 +41,8 @@ with tempfile.TemporaryDirectory() as t:
     confere(consoles.pastas(cs) == ["switch/rhemu/jogos/nes"], "só o que está pronto ganha pasta")
     confere("NES (.nes)" in consoles.texto_prontos(cs) and "Nintendo 64" not in consoles.texto_prontos(cs), "texto dos prontos")
     confere("Nintendo 64." in consoles.texto_em_breve(cs) and "NES" not in consoles.texto_em_breve(cs), "texto dos (em breve)")
+    confere("Chegam na v0.4 do RH Pack." in consoles.texto_em_breve(cs, "0.3").replace("\n ", ""), "em breve: na versão seguinte")
+    confere(consoles.proxima("v0.9") == "v0.10" and consoles.proxima("x") == "", "versão seguinte")
     confere("já rodam" in consoles.texto_em_breve(ler([C])[0]), "nada em breve")
     for nome, arg in (("JSON quebrado", {"consoles_": [], "bruto": "{"}), ("formato 2", {"consoles_": [C], "formato": 2}),
                       ("nenhum pronto", {"consoles_": [{**C, "pronto": False}]}), ("pasta com barra", {"consoles_": [{**C, "pasta": "../x"}]}),

@@ -65,12 +65,20 @@ def texto_prontos(cs):
     return "\n".join(linhas)
 
 
-def texto_em_breve(cs):
+def proxima(versao):
+    """A versão seguinte do pack ("0.3" -> "v0.4"); "" se não der para saber."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.\d+)*", str(versao or ""))
+    return f"v{m[1]}.{int(m[2]) + 1}" if m else ""
+
+
+def texto_em_breve(cs, versao=""):
+    """versao = a do pack deste build: os "(em breve)" chegam na seguinte (D3-22)."""
     nomes = [c["nome"] for c in cs if not c["pronto"]]
     if not nomes:
         return "- Todos os consoles da biblioteca já rodam."
+    quando = f"na {proxima(versao)} do RH Pack" if proxima(versao) else "numa versão nova do RH-Emu"
     palavras = ("- Aparecem na biblioteca como \"(em breve)\" e ainda não abrem: " + _junta(nomes, "e")
-                + ". Chegam numa versão nova do RH-Emu (parte 7).").split(" ")
+                + f". Chegam {quando}.").split(" ")
     linhas = [palavras[0]]
     for p in palavras[1:]:
         if len(linhas[-1]) + 1 + len(p) > LARGURA:

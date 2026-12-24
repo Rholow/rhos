@@ -237,16 +237,21 @@ console", ou no leitor).
 - Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
 - Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/.
 - BIOS: o PlayStation só abre com a BIOS do seu próprio console (arquivo de 512 KB)
-  em switch/rhemu/bios/. O PlayStation 2 não precisa de BIOS. A do Game Boy Advance
-  (gba_bios.bin) é opcional. Os outros não precisam. Nenhuma BIOS da Nintendo ou da
-  Sony vem no pack.
-- Saves no Google Drive (opcional): o RH-Emu usa um cliente do Google que você cria
-  uma vez, de graça, no Google Cloud (o passo a passo está no roteiro do teste,
-  rhpack/docs/teste-final.md no GitHub, parte "Criar o seu cliente do Google").
-  Depois mande para o console pelo RH Setup (RH Launcher > Ajustes > Nuvem do
-  RH-Emu) ou pelo RH Transfer (destino "Nuvem do RH-Emu"). O switch/rhemu/nuvem.ini
-  é só seu: o pack nunca traz um, o RH Updater nunca mexe nele e ele nunca sai
-  pelo "Pegar do console". Não mande para ninguém.
+  em switch/rhemu/bios/. O PlayStation 2, o PSP, o Nintendo 64 e o Nintendo DS não
+  precisam de BIOS. O Dreamcast e o Saturn abrem com uma BIOS livre do RH-Emu; a
+  do seu console em switch/rhemu/bios/ é opcional. A do Game Boy Advance
+  (gba_bios.bin) também é opcional. Nenhuma BIOS da Nintendo, da Sony ou da Sega
+  vem no pack.
+- Saves no Google Drive (opcional): o RH-Emu usa o seu switch/rhemu/nuvem.ini (o
+  cliente do Google do seu projeto no Google Cloud). Mande o arquivo pelo RH
+  Transfer (destino "Nuvem do RH-Emu") ou cole pelo celular no RH Setup (RH
+  Launcher > Ajustes > Nuvem do RH-Emu) e entre com o Google pelo QR Code no
+  RH-Emu. O nuvem.ini é só seu: o pack nunca traz um, o RH Updater nunca mexe nele
+  e ele nunca sai pelo "Pegar do console". Não mande para ninguém.
+- RetroAchievements (opcional): entre com a sua conta no menu do RH-Emu. As
+  conquistas ganhas sem internet ficam em switch/rhemu/conquistas/ e sobem quando a
+  internet volta. Essa pasta tem a sua conta: o pack nunca traz uma, o RH Updater
+  não mexe nela e ela não sai pelo "Pegar do console".
 - Se algo der errado, mande switch/rhemu/log.txt (RH Transfer, "Pegar do console").
 
 
@@ -322,3 +327,6 @@ Para desligar de novo, apague o boot2.flag.
   versão e licença (os textos das licenças estão na mesma pasta).
 - O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
   com a lista de mudanças, está em rhpack/fonte/.
+- O RH-Emu leva os decodificadores ATRAC3 e ATRAC3+ do FFmpeg (som do PSP), licença
+  LGPL 2.1: o texto está em rhpack/licencas/FFmpeg-LGPL-2.1.txt. O código inteiro
+  do RH-Emu e o build estão em github.com/Rholow/rhos, pasta rhemu/.
