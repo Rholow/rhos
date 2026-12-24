@@ -3,7 +3,7 @@
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante e a seção "Correção emuNAND", CE-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompt 1 da v0.3).
+`rhemu/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompt 2 da v0.3).
 
 ## Versão publicada
 
@@ -20,9 +20,10 @@
 | O quê | Onde |
 |---|---|
 | RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
-| RH Launcher 0.2.0 (menu de apps, RH Updater) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
-| RH Transfer 0.1.0 (enviar arquivos pelo navegador) | `rhpack/apps/rhtransfer` |
-| RH Setup 0.1.0 (primeira configuração, tema) | `rhpack/apps/rhsetup` |
+| RH Launcher 0.3.0 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste, D3-15) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
+| RH Transfer 0.2.0 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
+| RH Setup 0.2.0 (primeira configuração: tema, perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17) | `rhpack/apps/rhsetup` |
+| Código comum dos apps (o `nuvem.ini`: ler, conferir e gravar) | `rhpack/apps/comum` |
 | RH-Emu 0.2.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
 | Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
 | Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
@@ -35,7 +36,7 @@
 
 ### Workflows (`.github/workflows`)
 
-- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, 19 itens, logs sem chave)
+- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, 20 itens, logs sem chave, nuvem.ini e cliente do Google fora dos zips)
   e publica: push no `main` que mude o pack → pré-release `rhpack-teste`; tag `v*` ou Run workflow com `versao` →
   release. Também roda quando o RH-Emu termina verde. **Um build por commit** (D3-6): no push e no fim do RH-Emu, não
   monta se o RH-Emu do código ainda roda (ele chama o build quando terminar) ou se um build mais velho do mesmo commit já
@@ -63,13 +64,17 @@
   console: `teste-final.md`, parte 1, os dois itens "(novo na v0.3)", com o log `rhpack/logs/rhboot-emunand.txt`.
 - **E2.4-5** — um `nyx.bin` do hekate oficial da mesma versão ainda é carregado (anotado, sem mudança).
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
-- **P-12** (RH-Emu) — RH Transfer sem destino para o RH-Emu nem para baixar o log (Prompt 2 da v0.3).
+- **P-12** (RH-Emu) — **feita no Prompt 2**: RH Transfer com os destinos do RH-Emu e o "Pegar do console" (D3-12 a
+  D3-14); falta só o console (`teste-final.md`, parte 6v3).
+- **N-1** — O `nuvem.ini` e a tela do RH Setup só foram testados no PC (servidor de verdade, celular de mentira): falta o
+  console e um celular de verdade (`teste-final.md`, partes 6v3 e 7v3, passo 7).
 
 ## Regras que valem sempre
 
 - Nada roda no PC do Rholow; nada é testado no Switch pela nuvem: o que precisa de console vai para `teste-final.md`.
-- Nunca chaves (`prod.keys` e outras), firmware, BIOS, jogos, backups da NAND ou número de série no repositório, logs,
-  artefatos, cache, release ou zip. Nunca sigpatches nem sys-patch. Nada de loja de jogos comerciais.
+- Nunca chaves (`prod.keys` e outras), firmware, BIOS, jogos, backups da NAND, número de série nem o cliente do Google
+  (ID e chave secreta) no repositório, logs, artefatos, cache, release ou zip. O `nuvem.ini` nunca entra no zip, nem
+  vazio, e o RH Updater nunca mexe nele (D3-16); valores de teste do Google sempre montados em pedaços. Nunca sigpatches nem sys-patch. Nada de loja de jogos comerciais.
 - Nenhum `.nsp` na release nem solto: só os 5 forwarders, dentro dos dois zips (C11-4).
 - Terceiros só da página original no GitHub (os temas, do Themezer), com SHA-256 no `terceiros.lock` e licença
   conferida.
@@ -81,5 +86,5 @@
 ## Próximo passo
 
 A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND (feita); Prompt 1 (base e Actions; feito); Prompt 2 (terceiros, RH
-Boot, RH Transfer e relatório); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
+Boot, RH Transfer, relatório e nuvem.ini; feito, D3-9 a D3-18); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
 Saturn e 3DS); Prompt 6 (juntar e publicar a v0.3).

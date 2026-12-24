@@ -6,6 +6,27 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 2 (24/12/2026): terceiros em dia, RH Boot, RH Transfer, Relatório do teste e nuvem.ini — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 2" (D3-9 a D3-18). Nada publicado; a versão continua 0.2 (D3-2).
+- [x] 1. Terceiros: os 19 já na última estável da página original; nenhuma troca; `terceiros.py conferir` ok (D3-9)
+- [x] 2. RH Boot: hekate sem release depois da v6.5.6; tabelas do pkg1 iguais ao master (última 20260930);
+  `menu-pc.sh` 27 casos ok; payload 111826 bytes (D3-10)
+- [x] 3. RH Updater sem combinação nova; `updater-pc.sh` verde (D3-11)
+- [x] 4–6. RH Transfer 0.2.0: Jogos do RH-Emu (pasta pelo `rhemu/consoles.json`), BIOS do RH-Emu, Nuvem do RH-Emu e
+  "Pegar do console" (D3-12 a D3-14, D3-18); `servidor-pc.sh` 164 ok
+- [x] 7. RH Launcher 0.3.0: aba Ajustes com o Relatório do teste (D3-15); `logica-pc.sh` 52 ok
+- [x] 8. `nuvem.ini` nunca se perde: RH Updater, zips, `meus-arquivos`, build.yml e conferência (D3-16);
+  `updater-pc.sh` 123 ok, `conferir_teste.py` com 10 casos novos
+- [x] 9. RH Setup 0.2.0 com a tela Nuvem do RH-Emu (QR, código, colar pelo celular, confirmação no console; D3-17);
+  `nuvem-pc.sh` 54 ok, `logica-pc.sh` 49, `tela-pc.sh` 18 imagens
+- [x] 10. Guia do cliente do Google (`teste-final.md`, 7v3): atalho do RhOS antigo e as duas formas do passo 7
+- [x] 11–12. Testes nos workflows; LEIA-ME (partes 9 a 12) e `teste-final.md` (parte 6v3, logs pelo RH Transfer,
+  Relatório do teste no último passo; D3-18)
+- [x] 13. Build e conferência: ver o fim do `ESTADO.md` e o resumo do Prompt 2
+
+**Próximo passo:** Prompt 3 a 5 seguem na pasta `rhemu`; o Prompt 6 junta e publica a v0.3 (sobe o `packages.json`
+para 0.3 e o título do `teste-final.md`). No console: `teste-final.md`, partes 6v3 e 7v3.
+
 ## Prompt 1 (23 e 24/12/2026): base leve, documentos em dia e Actions mais rápido — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 1" (D3-1 a D3-8). Nada publicado; a versão continua 0.2 (D3-2).
 - [x] 1. v0.2 publicada com os dois zips, sem v0.1; build e RH-Emu do `main` verdes (D3-1)
@@ -162,7 +183,7 @@ Cada prompt anota as decisões em `decisoes-v0.3.md` (D3-1...) ou, no que é só
 (D-108...). A versão fica 0.2 no `packages.json` até o Prompt 6 (D3-2).
 1. **Correção emuNAND** (RH Boot) — feita (CE-1 a CE-7)
 2. **Prompt 1:** base leve (ESTADO.md, documentos em dia) e Actions mais rápido
-3. **Prompt 2:** terceiros, RH Boot, RH Transfer e relatório
+3. **Prompt 2:** terceiros, RH Boot, RH Transfer e relatório — feito (D3-9 a D3-18)
 4. **Prompt 3:** S7 inteira do RH-Emu
 5. **Prompt 4:** PS2 e PSP
 6. **Prompt 5:** N64, DS, Dreamcast, Saturn e 3DS
