@@ -1,6 +1,6 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-124; novas de D-125 em diante; D-170 a D-174 são do Prompt 5B), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B; novas de D-175 em diante), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompts 1 a 5B da
 v0.3).
@@ -13,20 +13,24 @@ v0.3).
 - Forwarder `RH-Emu.nsp` (Title ID `0552484C45000000`) em `rhpack/instalar/` nos dois zips (C11-4); ele só abre
   `sdmc:/switch/rhemu/rhemu.nro`, então mudar o RH-Emu não refaz o forwarder.
 
-## No código, ainda não publicado: RH-Emu 0.3.0 (S7 e Prompt 4)
+## No código, ainda não publicado: RH-Emu 0.3.0 (S7 e Prompts 4, 5 e 5B)
 
 Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qemu; Windows e Switch compilam):
 
 - **Barra lateral** no lugar do menu de pausa, som sem estalo, **velocidade** 1×, 2×, 3× e Máximo, ajustes por jogo, console ou todos,
   "continuar de onde parei" (D-108 a D-110).
-- **Voltar no tempo** até 60 s (menos PS2 e PSP), **vídeo em deko3d**, filtros nítido, suave e **FSR 1** (D-111 a D-113).
-- **Pré-converter** nos 12 consoles que rodam (D-114).
+- **Voltar no tempo** até 60 s (nos consoles 2D e no PS1), **vídeo em deko3d**, filtros nítido, suave e **FSR 1** (D-111 a D-113).
+- **Pré-converter** nos 15 consoles que rodam (D-114).
 - **Google Drive**: saves, estados e ajustes (D-115). Falta o dono criar o cliente do Google (`rhpack/docs/teste-final.md`, 7v3).
 - **PS2** (Prompt 4): vídeos dos jogos pela IPU nossa (D-118), estado salvo (D-119), overclock pelo **Horizon OC** com o sys-clk de
   reserva, `overclock=0` por padrão (D-117).
 - **PSP** (Prompt 4): som MP3, ATRAC3 e ATRAC3+ e vídeos PMF (D-121). Os dois decodificadores de ATRAC são LGPL: o texto da licença
   tem de ir no pack (`pack/rhpack-entrada.md`, item 5).
 - **Nintendo 64** (Prompt 5, item 1): o console inteiro, com o RDP na placa de vídeo igual bit por bit ao do processador (D-123, D-124).
+- **Nintendo DS** (Prompt 5, item 2): as duas telas, 3D na placa, som, caneta e saves (D-125 a D-128).
+- **Dreamcast** (Prompt 5, item 3): vídeo na placa, som, VMU e disco com música; BIOS livre nossa, ou a do dono (D-129 a D-132).
+- **Saturn** (Prompt 5, item 4): VDP1 e VDP2 na placa, som, controle comum e 3D, saves e disco com música; BIOS livre nossa, ou a do
+  dono (D-133 a D-138). O 3DS continua "(em breve)", para a v0.4.
 - **`.chd` e `.cso`** no PS1, PS2 e PSP (D-120).
 - **RetroAchievements** em modo normal e sem envio; hardcore desligado até o site aprovar o emulador (D-116).
 - **Conquistas sem internet** (Prompt 5B): cada desbloqueio vai na hora para `conquistas/fila.json` no microSD e sobe quando a
