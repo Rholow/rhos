@@ -6,6 +6,27 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Correção emuNAND (23/12/2026): "Criar emuNAND" terminava em "Não deu certo" — feito, entra na v0.3
+Decisões em `decisoes-v0.3.md`, seção "Correção emuNAND" (CE-1 a CE-7). Nada publicado e a versão não mudou (D3-2).
+- [x] 1. Pasta prevista como o Nyx: `f_mkdir("emuMMC")` antes e `FR_NO_PATH` = "não existe"; o resultado vale pela pasta
+  do `emummc.ini`, com as conferências do CE-2; numa falha, o `emummc.ini` volta ao de antes e só sai o que esta cópia
+  deixou incompleto (CE-1, CE-2)
+- [x] 2. "Usar a emuNAND que já está no microSD (emuMMC/SDxx)" (só grava o `emummc.ini`) e "Apagar cópias incompletas"
+  na janela "Criar emuNAND" (CE-3)
+- [x] 3. Log `sdmc:/rhpack/logs/rhboot-emunand.txt` (o anterior em `rhboot-emunand-anterior.txt`) e tela de falha com
+  "Parou na etapa: ..." e "Log: ..." (CE-4, CE-5)
+- [x] 4. Simulador com `FR_NO_PATH`/`FR_NO_FILE` e o `dump_emummc_file()` real numa eMMC falsa esparsa; casos novos
+  `sd_novo`, `sd01`, `usar`, `antiga_ligada`, `apagar`, `falha_escrita` e `falha_leitura` (CE-6, CE-7). `menu-pc.sh`:
+  27 casos, 0 falhas; com o `gui_rhboot.c` da v0.2 o `sd_novo` falha como no console. Build
+  [run 51468861359](https://github.com/Rholow/rhos/actions/runs/51468861359) verde no `805eb1d` (testes, RH Boot,
+  forwarders, conferência 19/19); a pré-release sai no build do commit seguinte do `main`
+- [x] 5. Documentos: `apps/rhboot/CLAUDE.md`, `teste-final.md` (dois itens "(novo na v0.3)" na parte 1), este PLANO e o
+  `ESTADO.md` (E-1)
+
+**Próximo passo:** no teste final da v0.3, o Rholow confere a parte 1 do `teste-final.md` (criar num microSD sem
+`emuMMC`, ou "Usar a emuNAND que já está no microSD" com a emuNAND que a v0.2 deixou) e manda o
+`rhpack/logs/rhboot-emunand.txt`. Os outros prompts da v0.3 seguem a lista de "Próximo passo: a v0.3".
+
 ## Prompt Unificação v0.2 (23/12/2026): juntar tudo e publicar a v0.2
 Decisões em `decisoes-v0.2.md` (D2-7 a D2-10). A S7 fica para a v0.3.
 - [x] 1. Estado verde no `b83dae2`: RH-Emu (PC, ARM64, Windows) e build com a pré-release (D2-7)
@@ -112,7 +133,7 @@ que sobe a versão para 0.2 e publica.
 ## Próximo passo: a v0.3
 Cada prompt anota as decisões em `decisoes-v0.3.md` (D3-1...) ou, no que é só do RH-Emu, em `rhemu/docs/decisoes.md`
 (D-108...). A versão fica 0.2 no `packages.json` até o Prompt 6 (D3-2).
-1. **Correção emuNAND** (RH Boot)
+1. **Correção emuNAND** (RH Boot) — feita (CE-1 a CE-7)
 2. **Prompt 1:** base leve (ESTADO.md, documentos em dia) e Actions mais rápido
 3. **Prompt 2:** terceiros, RH Boot, RH Transfer e relatório
 4. **Prompt 3:** S7 inteira do RH-Emu

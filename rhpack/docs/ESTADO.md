@@ -55,8 +55,8 @@
 - **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` e manda a lista e os logs.
 - **R-1** — Cobrança do Actions (auditoria-v0.1.md): só o Rholow resolve, se voltar a faltar minuto.
 - **R-2** — Repositório público: o dono decide se fica privado no fim (o RH Updater continua funcionando, C11-10).
-- **E-1** — Correção emuNAND no RH Boot: sessão própria, anotada em `decisoes-v0.2.md` (seção Correção emuNAND) ou
-  `decisoes-v0.3.md`.
+- **E-1** — Correção emuNAND no RH Boot: **feita** (`decisoes-v0.3.md`, CE-1 a CE-7; entra na v0.3). Falta só o
+  console: `teste-final.md`, parte 1, os dois itens "(novo na v0.3)", com o log `rhpack/logs/rhboot-emunand.txt`.
 - **E2.4-5** — um `nyx.bin` do hekate oficial da mesma versão ainda é carregado (anotado, sem mudança).
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
 - **P-12** (RH-Emu) — RH Transfer sem destino para o RH-Emu nem para baixar o log (Prompt 2 da v0.3).
@@ -76,6 +76,6 @@
 
 ## Próximo passo
 
-A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND; Prompt 1 (base e Actions); Prompt 2 (terceiros, RH
+A **v0.3**, em prompts (lista no `PLANO.md`): Correção emuNAND (feita); Prompt 1 (base e Actions); Prompt 2 (terceiros, RH
 Boot, RH Transfer e relatório); Prompt 3 (S7 inteira do RH-Emu); Prompt 4 (PS2 e PSP); Prompt 5 (N64, DS, Dreamcast,
 Saturn e 3DS); Prompt 6 (juntar e publicar a v0.3).

@@ -88,6 +88,18 @@ Jogos, BIOS, chaves e o `backup/` ficam só no seu cartão: **nunca** vão para 
 - [ ] **Criar emuNAND**: a janela mostra o tamanho, o espaço livre e o backup marcado. Iniciar: backup
       (`backup/<número>/BOOT0`, `BOOT1`, `partitions/PRODINFO`), depois a cópia com barra e porcentagem. Tempo: ____ min.
       No fim, **"emuNAND criada"** e o cartão vira **Entrar na emuNAND**.
+- [ ] **(novo na v0.3)** **Criar emuNAND num microSD sem pasta emuMMC** termina em **"emuNAND criada"** (pasta
+      `emuMMC/SD00`) e grava **`rhpack/logs/rhboot-emunand.txt`**. Abra o log no PC: tem a bateria, o espaço livre e o
+      cluster, a NAND (BOOT0/BOOT1/GPP), o backup, "Pasta prevista: emuMMC/SD00", "Parte eMMC/00 copiada" (e 01, 02…),
+      "Finished!", "emummc.ini: enabled=1, sector=0x0, path=emuMMC/SD00", as conferências com "passou" e "Na tela:
+      emuNAND criada", sem o número do console (aparece `<sn>`). Se der errado, a tela diz "Parou na etapa: …" e
+      "Log: rhpack/logs/rhboot-emunand.txt": mande o log.
+- [ ] **(novo na v0.3)** **Com uma emuNAND antiga já no microSD** (a que a v0.2 criou e disse "Não deu certo"): se o
+      cartão já mostra **Entrar na emuNAND**, entre e confira que liga (nada a fazer). Se mostra **Criar emuNAND**
+      (sem `emuMMC/emummc.ini`, ou com `enabled=0`), a janela oferece primeiro **"Usar a emuNAND que já está no microSD
+      (emuMMC/SDxx)"**: A grava só o `emummc.ini` ("emuNAND ligada", nada é copiado, leva segundos) e o cartão vira
+      **Entrar na emuNAND**. Pastas `emuMMC/SDxx` sem `file_based` (cópias que não terminaram) aparecem em **"Apagar
+      cópias incompletas"**, com o espaço que ocupam.
 - [ ] No leitor, guarde a pasta `backup/` num lugar seguro (é do seu console; nunca compartilhe).
 - [ ] **Entrar na emuNAND**: "Iniciando emuNAND...", primeiro boot com "Horizon OC has been installed", Configurações >
       Sistema com "AMS" e "E". Ultrahand abre com L + baixo + R3; **RH Perfis** troca o perfil.
