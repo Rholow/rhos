@@ -309,9 +309,34 @@ O que conferir está em `rhemu/docs/teste-final.md`, partes **"S7 parte 1"** (ba
 tempo, pré-converter) e **"S7 parte 2"** (Google Drive e RetroAchievements).
 **"PS2 e PSP na v0.3 (Prompt 4)"**: vídeos, músicas, estado salvo do PS2, `.chd`/`.cso` e overclock pelo Horizon OC; vale no lugar do "sem vídeos, sem música e sem salvar estado" da 7c.
 **"Nintendo 64 (Prompt 5)"**, **"Nintendo DS (Prompt 5)"**, **"Dreamcast (Prompt 5)"** e **"Saturn (Prompt 5)"**: os consoles novos da v0.3; dois jogos seus de cada, uns 15 minutos por console.
+**"Conquistas sem internet (Prompt 5B)"**, logo abaixo: ganhar uma conquista sem internet, fechar, abrir com internet e ver ela no site.
 
 Na v0.3 o menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos). Nas partes acima, "Pausa → Teste de 10
 minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.
+
+### Conquistas sem internet (Prompt 5B)
+
+Depois da "S7 parte 2" do RH-Emu, com a mesma conta do RetroAchievements e um jogo que tenha conquistas fáceis. Uns 15 minutos.
+Na nuvem do projeto isto só foi conferido com um site de mentira; aqui é a primeira vez com o site de verdade.
+
+- [ ] **Uma vez com internet:** abra o jogo com o Wi-Fi ligado até o aviso com o nome dele e volte à biblioteca. (É assim que o
+      RH-Emu guarda no microSD a lista de conquistas do jogo; um jogo que nunca abriu com internet não tem conquistas sem ela.)
+- [ ] **Sem internet:** ponha o Switch em **modo avião** e abra o mesmo jogo. Em **−** → **Conquistas** aparece "**· sem
+      internet**". Ganhe uma conquista que você **ainda não tem** no site: o aviso dela aparece e, logo depois, "**Sem internet: 1
+      conquista guardada no microSD, vão quando ela voltar**". Anote a hora do relógio do console.
+- [ ] No mesmo menu, **Enviar agora** mostra "**1 esperando**".
+- [ ] Feche o RH-Emu (**Sair do RH-Emu**): a tela diz "**1 conquista ficou guardada no microSD para enviar depois.**" No lugar
+      do antigo "elas se perdem".
+- [ ] **Com internet:** desligue o modo avião, abra o RH-Emu e espere na lista de jogos: a linha de baixo diz "**1 conquista
+      guardada foi enviada ao site**" (até uns 30 s). No perfil do site, a conquista está lá em modo **casual**, com a **hora em
+      que foi ganha**, e não a hora em que subiu (o site aceita até 14 dias de atraso).
+- [ ] Ganhe outra sem internet, **não feche** o jogo e desligue o modo avião: em até 2 minutos ela sobe sozinha (o aviso diz
+      "enviada ao site").
+- [ ] Com **Enviar ao site → Não**, uma conquista ganha sem internet **não** fica guardada (nada em "esperando").
+- [ ] O Relatório do teste (RH Launcher) mostra, se o Prompt 6 tiver incluído, só a **quantidade** de conquistas guardadas,
+      nunca o seu usuário.
+- [ ] `log.txt` não tem o token nem a senha. O arquivo da fila (`switch/rhemu/conquistas/fila.json`) é seu: tem o seu usuário;
+      não mande para ninguém. O RH Transfer não mostra essa pasta no "Pegar do console", e o RH Updater não mexe nela.
 
 ### Criar o seu cliente do Google (uma vez só, pelo navegador do celular)
 

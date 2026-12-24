@@ -1,8 +1,8 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-124; novas de D-125 em diante), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (D-1 a D-124; novas de D-125 em diante; D-170 a D-174 são do Prompt 5B), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompts 1 a 4 da
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 24/12/2026 (Prompts 1 a 5B da
 v0.3).
 
 ## Versão publicada
@@ -29,6 +29,9 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - **Nintendo 64** (Prompt 5, item 1): o console inteiro, com o RDP na placa de vídeo igual bit por bit ao do processador (D-123, D-124).
 - **`.chd` e `.cso`** no PS1, PS2 e PSP (D-120).
 - **RetroAchievements** em modo normal e sem envio; hardcore desligado até o site aprovar o emulador (D-116).
+- **Conquistas sem internet** (Prompt 5B): cada desbloqueio vai na hora para `conquistas/fila.json` no microSD e sobe quando a
+  internet volta, com a hora certa; um jogo que já abriu com internet joga sem ela pelo cartão; "Enviar agora" no menu (D-170 a
+  D-174). Falta o Relatório do pack mostrar a quantidade (`pack/rhpack-entrada.md`, item 6, para o Prompt 6).
 
 ## O que existe e onde fica
 
@@ -39,7 +42,7 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 | Tradutor universal (IR, otimizador, geradores ARM64 e x86-64, cache em disco) | `rhemu/src/core/jit`, tradutores de entrada em `src/core/{cpu6502,w65816,m68k,z80,sm83,arm,mips,sh}` |
 | Lista de consoles (fonte única) | `rhemu/src/core/sistemas.cpp` → `rhemu/consoles.json` (gerado; o pack lê só ele, C10-1) |
 | App do Switch (menu, vídeo, som, controle) | `rhemu/src/switch`, `rhemu/src/app` |
-| Nuvem, conquistas e internet | `rhemu/src/nuvem`, `rhemu/src/conquistas`, `rhemu/src/rede`; servidores de mentira em `tests/google_falso.hpp` e `tests/site_falso.hpp` |
+| Nuvem, conquistas e internet | `rhemu/src/nuvem`, `rhemu/src/conquistas`, `rhemu/src/rede`; servidores de mentira em `tests/google_falso.hpp` e `tests/site_falso.hpp`; a fila sem internet em `src/conquistas/fila.*` e a ponte para o rcheevos em `src/conquistas/gancho_rc.c` |
 | Filtros de vídeo (sombreadores do `uam`) | `rhemu/src/video`, `rhemu/src/switch/video_deko.cpp` |
 | Front-end de teste | `rhemu/src/headless` |
 | Tradutor antigo da Fase 1 (sai na P2, D-56) | `rhemu/src/tradutor`, `rhemu/src/cpu` |
@@ -86,7 +89,7 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 - **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS na v0.4.
 - **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.
-- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (S7 parte 2).
+- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (S7 parte 2 e "Conquistas sem internet").
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre
@@ -102,5 +105,5 @@ Quem publica é o Prompt 6. Tudo foi conferido só na nuvem (PC e ARM64 pelo qem
 
 ## Próximo passo
 
-A S7 (Prompt 3), o Prompt 4 (PS2 e PSP) e o **Prompt 5** (N64, DS, Dreamcast e Saturn) estão feitos; o 3DS fica para a v0.4.
-Falta o **Prompt 6**, que junta e publica a v0.3 do RH Pack.
+A S7 (Prompt 3), o Prompt 4 (PS2 e PSP), o **Prompt 5** (N64, DS, Dreamcast e Saturn) e o Prompt 5B (conquistas sem internet,
+D-170 a D-174) estão feitos; o 3DS fica para a v0.4. Falta o **Prompt 6**, que junta e publica a v0.3 do RH Pack.
