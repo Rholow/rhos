@@ -13,3 +13,6 @@ de verdade, aplicar:
 4. **Forwarder opcional:** gerado pelo workflow `forwarders` do GitHub Actions, apontando para
    `sdmc:/switch/rhemu/rhemu.nro`, ID `0552484C45000000` (D-59, D-79); o `.nsp` sai só como artefato
    do workflow (1 dia), nunca no zip nem na release.
+5. **Licença dos decodificadores de som do PSP (v0.3, D-121):** o `rhemu.nro` leva dois arquivos do FFmpeg sob a **LGPL 2.1**.
+   Junto do pack vão o texto `rhemu/third_party/ffmpeg-atrac/COPYING.LGPLv2.1` e uma linha dizendo que o código inteiro e o
+   build estão em `github.com/Rholow/rhos`, pasta `rhemu/` (é o que a licença pede para trocar essa parte).

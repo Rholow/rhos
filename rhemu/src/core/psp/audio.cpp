@@ -1,5 +1,6 @@
 // RH-Emu — PSP: som (S5).
 #include "audio.hpp"
+#include "midia.hpp"
 
 #include <algorithm>
 
@@ -67,7 +68,7 @@ void vag_bloco(Psp& p, Voz& v, int32_t n) {
     }
 }
 // Uma amostra da voz e o passo dela.
-int proxima(Psp& p, Voz& v, uint32_t& sem) {
+int proxima(Psp& p, Voz& v, uint32_t k, uint32_t& sem) {
     int r = 0;
     switch (v.tipo) {
         case Voz::Vag: {
@@ -97,6 +98,22 @@ int proxima(Psp& p, Voz& v, uint32_t& sem) {
             r = (int16_t)p.r16(v.end + 2 * v.pos);
             v.frac += (uint32_t)v.pitch, v.pos += v.frac >> 12, v.frac &= 0xFFF;
             return r;
+        case Voz::Atrac: {
+            // Sempre uma amostra na frente, como o PSP: é por isso que ele pega o pedaço seguinte um pouco antes de precisar.
+            v.frac += (uint32_t)v.pitch;
+            if (!v.pos) {
+                bool a = false;
+                v.pos = 1, v.ant = p.midia->voz[k].proxima(p, a);
+                if (a) return v.acabou = 1, v.fase = 4, v.alt = 0, 0;
+            }
+            const int r0 = v.ant;
+            for (; v.frac >= 0x1000; v.frac -= 0x1000) {
+                bool acabou = false;
+                v.ant = p.midia->voz[k].proxima(p, acabou);
+                if (acabou) return v.acabou = 1, v.fase = 4, v.alt = 0, r0;
+            }
+            return r0;
+        }
         case Voz::Ruido:
             sem = sem * 1664525 + 1013904223;
             v.frac += (uint32_t)(v.ruido + 1);
@@ -147,7 +164,7 @@ void Audio::sas(Psp& p, uint32_t, uint32_t saida, bool mistura, int ve, int vd) 
     for (auto& v : voz) {
         if (!v.ligada || v.pausa || v.fase == 4 || v.tipo == Voz::Nada) continue;
         for (uint32_t i = 0; i < grao && v.fase != 4; i++) {
-            const int s = proxima(p, v, semente);
+            const int s = proxima(p, v, (uint32_t)(&v - voz), semente);
             const int x = (int)((int64_t)s * (v.alt >> 15) >> 15);
             // O efeito de eco não é imitado: a parte "molhada" entra seca, com metade do volume.
             m[2 * i] += x * (v.vol[0] + v.vol[2] / 2) >> 12, m[2 * i + 1] += x * (v.vol[1] + v.vol[3] / 2) >> 12;
@@ -199,23 +216,24 @@ bool canal(Psp& p, uint32_t k) {
 void reservar(Psp& p, int k, uint32_t n, uint32_t f) {
     Audio& s = *p.som;
     if (k < 0) {
-        for (k = 7; k >= 0 && s.ch[k].reservado;) k--;
+        for (k = 7; k >= 0 && (s.ch[k].reservado || s.ch[k].fim > s.agora(p));) k--;     // um canal solto só volta quando o som dele acaba
         if (k < 0) return p.ret(SomSemCanal);
     }
     if (k >= 8) return p.ret(SomCanal);
     if ((n & 63) || !n || n > 0xFFC0) return p.ret(SomTamanho);
     if (f != 0 && f != 0x10) return p.ret(SomFormato);
     if (s.ch[k].reservado) return p.ret(SomCanal);
+    const uint64_t fim = s.ch[k].fim;
     s.ch[k] = {};
-    s.ch[k].reservado = 1, s.ch[k].mono = f == 0x10, s.ch[k].n = n;
+    s.ch[k].reservado = 1, s.ch[k].mono = f == 0x10, s.ch[k].n = n, s.ch[k].fim = fim;
     p.ret((uint32_t)k);
 }
 void soltar(Psp& p, uint32_t k) {
     if (!canal(p, k)) return;
     Canal& c = p.som->ch[k];
     if (!c.reservado) return p.ret(SomSemInicio);
-    if (c.fim > p.som->agora(p)) return p.ret(SomOcupado);
-    c = {};
+    const uint64_t fim = c.fim;
+    c = {}, c.fim = fim;
     p.ret(0);
 }
 void resto(Psp& p) {
@@ -505,9 +523,29 @@ const Funcao kSas[] = {
     {"__sceSasRevParam", [](Psp& p) { p.ret(p.a(1) >= 128 ? 0x80420021 : p.a(2) >= 128 ? 0x80420022 : 0); }},
     {"__sceSasRevEVOL", [](Psp& p) { p.ret(p.a(1) > 0x1000 || p.a(2) > 0x1000 ? 0x80420023 : 0); }},
     {"__sceSasRevVON", nada},
-    {"__sceSasSetVoiceATRAC3", nada},
-    {"__sceSasConcatenateATRAC3", nada},
-    {"__sceSasUnsetATRAC3", nada},
+    // O ATRAC3 vem direto do contexto do sceAtrac; o que falta do arquivo chega em pedaços pelo Concatenate.
+    {"__sceSasSetVoiceATRAC3", [](Psp& p) {
+        Voz* v = voz_de(p);
+        if (!v) return;
+        VozAtrac& a = p.midia->voz[p.a(1)];
+        a.fechar(), a.ctx = p.a(2);
+        v->tipo = Voz::Atrac, v->ant = 0, p.ret(0);
+    }, 0, 0x4AA9EAD6},
+    {"__sceSasConcatenateATRAC3", [](Psp& p) {
+        Voz* v = voz_de(p);
+        if (!v) return;
+        const uint32_t c = p.midia->voz[p.a(1)].ctx + 128;
+        if (v->tipo != Voz::Atrac || !p.ptr(c, 128)) return p.ret(0x80420042);
+        if (p.r32(c + 60) != ~0u) return p.ret(0x80420042);
+        p.w32(c + 60, p.a(2)), p.w32(c + 68, p.a(3)), p.ret(0);
+    }, 0, 0x7497EA85},
+    {"__sceSasUnsetATRAC3", [](Psp& p) {
+        Voz* v = voz_de(p);
+        if (!v) return;
+        if (v->tipo == Voz::Atrac) v->tipo = Voz::Nada, v->ligada = 0, v->acabou = 1, v->fase = 4, v->alt = 0;
+        p.midia->voz[p.a(1)].fechar();
+        p.ret(0);
+    }, 0, 0xF6107F00},
 };
 }  // namespace
 

@@ -126,6 +126,8 @@ public:
         } else if (k == "teste") {
             teste_ = v == "1" || v == "sim";
             if (p_) p_->teste = teste_;
+        } else if (k == "raiz") {      // a pasta que vira host0: (os programas de teste leem arquivos de pastas vizinhas)
+            raiz_ = v;
         } else if (k == "rastro") {
             rastro_ = v == "1";
             if (p_) p_->rastro = rastro_;
@@ -214,6 +216,7 @@ private:
             exec.assign(std::istreambuf_iterator<char>(f), {});
             p.io->pasta_host = para(de(caminho_).parent_path());
             argv0 = "host0:/" + para(de(caminho_).filename());
+            if (!raiz_.empty()) p.io->pasta_host = raiz_, argv0 = "host0:/" + de(caminho_).lexically_relative(de(raiz_)).generic_string();
         }
         // A pasta do jogo no cache de código traduzido: o nome do arquivo.
         std::string pasta = nome;
@@ -300,6 +303,7 @@ private:
     std::string pasta_, caminho_, video3d_ = "auto";
     std::unique_ptr<psp::Psp> p_;
     std::vector<uint32_t> px_ = std::vector<uint32_t>(kL * kA);
+    std::string raiz_;
     bool aberto_ = false, teste_ = false, rastro_ = false;
     uint64_t inicio_ = 0;
 };

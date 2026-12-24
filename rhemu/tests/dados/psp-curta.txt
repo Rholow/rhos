@@ -1,4 +1,8 @@
 # Um de cada grupo dos aprovados: modo de comparação no PC e teste no ARM64 (qemu).
+audio/atrac/decode
+audio/atrac/sas
+audio/audiocodec/at3param
+audio/mp3/mp3test
 audio/output2/changelength
 audio/sceaudio/datalen
 cpu/cpu_alu/branch_link_ra
@@ -70,4 +74,7 @@ threads/wakeup/wakeup
 umd/callbacks/umd
 utility/dialog/priority
 utility/savedata/initstatus
+video/mpeg/cscavc
+video/mpeg/decoderepeat
 video/mpeg/ringbuffer/memsize
+video/psmfplayer/getvideodata

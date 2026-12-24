@@ -17,12 +17,11 @@ namespace rhemu::psp {
 void Utilidade::reiniciar() {
     tipo = DlgNada, estado = 0, abortou = precisa_botao = sim_nao = resposta = 0, param = quadros = ant = 0, t_estado = 0;
     texto.clear(), modulos.clear();
-    for (auto& a : at) a = {};
     // 1 canal da rede, 2 economia, 3 formato da data, 4 formato da hora, 5 fuso, 6 horário de verão, 7 língua, 8 botão X.
     const int32_t v[16] = {0, 0, 0, 2, 0, -180, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0};
     std::copy(v, v + 16, sis);
 }
-void Utilidade::arq(Arq& a) { a.vs(tipo, estado, abortou, precisa_botao, sim_nao, resposta, param, quadros, ant, t_estado, texto, modulos, at, sis, apelido); }
+void Utilidade::arq(Arq& a) { a.vs(tipo, estado, abortou, precisa_botao, sim_nao, resposta, param, quadros, ant, t_estado, texto, modulos, sis, apelido); }
 
 namespace {
 enum : uint32_t { UtEstado = 0x80110001, UtParam = 0x80110004, UtOutro = 0x80110005 };
@@ -522,138 +521,16 @@ const Funcao kUtil[] = {
     }},
 };
 
-// ------------------------------------------------------------------ ATRAC3: sem decodificador (D-90), o tempo anda e o som é silêncio
-Atrac* at_de(Psp& p) {
-    if (p.a(0) < 6 && p.util->at[p.a(0)].usado) return &p.util->at[p.a(0)];
-    p.ret(0x80630005);
-    return nullptr;
-}
-bool at_abrir(Psp& p, Atrac& a, uint32_t e, uint32_t n) {
-    a = {};
-    a.usado = 1, a.tam = n;
-    if (p.r32(e) != 0x46464952) return false;
-    uint32_t q = e + 12, bloco = 0, dados = 0, fato = 0;
-    bool plus = false;
-    for (int i = 0; i < 20 && q + 8 <= e + n; i++) {
-        const uint32_t id = p.r32(q), t = p.r32(q + 4);
-        if (id == 0x20746D66) a.canais = p.r16(q + 10), bloco = p.r16(q + 20), plus = p.r16(q + 8) == 0xFFFE;
-        if (id == 0x74636166) fato = p.r32(q + 8);
-        if (id == 0x61746164) { dados = t; break; }
-        q += 8 + ((t + 1) & ~1u);
-    }
-    a.amostras = plus ? 2048 : 1024;
-    a.total = fato ? fato : bloco ? dados / bloco * a.amostras : 0;
-    return true;
-}
-void at_novo(Psp& p, uint32_t e, uint32_t n) {
-    for (uint32_t i = 0; i < 6; i++)
-        if (!p.util->at[i].usado) {
-            if (!at_abrir(p, p.util->at[i], e, n)) return p.util->at[i] = {}, p.ret(0x80630006);
-            return p.ret(i);
-        }
-    p.ret(0x80630003);
-}
-const Funcao kAtrac[] = {
-    {"sceAtracGetAtracID", [](Psp& p) {
-        if (p.a(0) != 0x1000 && p.a(0) != 0x1001) return p.ret(0x80630004);
-        for (uint32_t i = 0; i < 6; i++)
-            if (!p.util->at[i].usado) return p.util->at[i] = {}, p.util->at[i].usado = 1, p.ret(i);
-        p.ret(0x80630003);
-    }},
-    {"sceAtracReleaseAtracID", [](Psp& p) { if (Atrac* a = at_de(p)) *a = {}, p.ret(0); }},
-    {"sceAtracSetDataAndGetID", [](Psp& p) { at_novo(p, p.a(0), p.a(1)); }},
-    {"sceAtracSetHalfwayBufferAndGetID", [](Psp& p) { at_novo(p, p.a(0), p.a(1)); }},
-    {"sceAtracSetData", [](Psp& p) { if (Atrac* a = at_de(p)) p.ret(at_abrir(p, *a, p.a(1), p.a(2)) ? 0 : 0x80630006); }},
-    {"sceAtracSetHalfwayBuffer", [](Psp& p) { if (Atrac* a = at_de(p)) p.ret(at_abrir(p, *a, p.a(1), p.a(2)) ? 0 : 0x80630006); }},
-    {"sceAtracSetAA3DataAndGetID", [](Psp& p) { at_novo(p, p.a(0), p.a(1)); }},
-    {"sceAtracDecodeData", [](Psp& p) {
-        Atrac* a = at_de(p);
-        if (!a) return;
-        if (a->pos >= a->total && a->laco) a->pos = 0, a->laco -= a->laco != ~0u;
-        const uint32_t n = a->total > a->pos ? std::min(a->amostras, a->total - a->pos) : 0;
-        if (uint8_t* b = n && p.a(1) ? p.ptr(p.a(1), n * 4) : nullptr) std::memset(b, 0, n * 4);
-        a->pos += n;
-        const bool fim = a->pos >= a->total && !a->laco;
-        if (p.valido4(p.a(2))) p.w32(p.a(2), n);
-        if (p.valido4(p.a(3))) p.w32(p.a(3), fim);
-        if (p.valido4(p.a(4))) p.w32(p.a(4), fim ? ~0u : ~0u);
-        p.gastar_us(300);
-        p.ret(n ? 0 : 0x80630024);
-    }},
-    {"sceAtracGetRemainFrame", [](Psp& p) { if (at_de(p)) p.w32(p.a(1), ~0u), p.ret(0); }},
-    {"sceAtracGetStreamDataInfo", [](Psp& p) {
-        if (at_de(p)) p.w32(p.a(1), 0), p.w32(p.a(2), 0), p.w32(p.a(3), 0), p.ret(0);
-    }},
-    {"sceAtracAddStreamData", [](Psp& p) { if (at_de(p)) p.ret(0); }},
-    {"sceAtracGetNextDecodePosition", [](Psp& p) {
-        Atrac* a = at_de(p);
-        if (!a) return;
-        if (a->pos >= a->total) return p.ret(0x80630024);
-        p.w32(p.a(1), a->pos), p.ret(0);
-    }},
-    {"sceAtracGetSoundSample", [](Psp& p) {
-        if (Atrac* a = at_de(p)) {
-            if (p.a(1)) p.w32(p.a(1), a->total);
-            if (p.a(2)) p.w32(p.a(2), ~0u);
-            if (p.a(3)) p.w32(p.a(3), ~0u);
-            p.ret(0);
-        }
-    }},
-    {"sceAtracGetChannel", [](Psp& p) { if (Atrac* a = at_de(p)) p.w32(p.a(1), a->canais), p.ret(0); }},
-    {"sceAtracGetOutputChannel", [](Psp& p) { if (at_de(p)) p.w32(p.a(1), 2), p.ret(0); }},
-    {"sceAtracGetMaxSample", [](Psp& p) { if (Atrac* a = at_de(p)) p.w32(p.a(1), a->amostras), p.ret(0); }},
-    {"sceAtracGetNextSample", [](Psp& p) { if (Atrac* a = at_de(p)) p.w32(p.a(1), a->total > a->pos ? std::min(a->amostras, a->total - a->pos) : 0), p.ret(0); }},
-    {"sceAtracGetBitrate", [](Psp& p) { if (at_de(p)) p.w32(p.a(1), 64), p.ret(0); }},
-    {"sceAtracGetLoopStatus", [](Psp& p) { if (Atrac* a = at_de(p)) p.w32(p.a(1), a->laco), p.w32(p.a(2), 0), p.ret(0); }},
-    {"sceAtracSetLoopNum", [](Psp& p) { if (Atrac* a = at_de(p)) a->laco = p.a(1), p.ret(0); }},
-    {"sceAtracGetInternalErrorInfo", [](Psp& p) { if (at_de(p)) p.w32(p.a(1), 0), p.ret(0); }},
-    {"sceAtracGetBufferInfoForResetting", [](Psp& p) {
-        if (at_de(p))
-            for (uint32_t i = 0; i < 8; i++) p.w32(p.a(2) + 4 * i, 0);
-        p.ret(0);
-    }},
-    {"sceAtracGetBufferInfoForReseting", [](Psp& p) {
-        if (at_de(p))
-            for (uint32_t i = 0; i < 8; i++) p.w32(p.a(2) + 4 * i, 0);
-        p.ret(0);
-    }},
-    {"sceAtracResetPlayPosition", [](Psp& p) { if (Atrac* a = at_de(p)) a->pos = p.a(1), p.ret(0); }},
-    {"sceAtracGetSecondBufferInfo", [](Psp& p) { if (at_de(p)) p.w32(p.a(1), 0), p.w32(p.a(2), 0), p.ret(0x80630022); }},
-    {"sceAtracSetSecondBuffer", [](Psp& p) { if (at_de(p)) p.ret(0); }},
-    {"sceAtracReinit", nada},
-    {"sceAtracIsSecondBufferNeeded", [](Psp& p) { if (at_de(p)) p.ret(0); }},
-};
-
-// ------------------------------------------------------------------ vídeo (PMF), fontes, MP3 e JPEG: respondem que não há nada para tocar
-const Funcao kMpeg[] = {
-    {"sceMpegInit", nada}, {"sceMpegFinish", nada}, {"sceMpegQueryMemSize", fixo<0x10000>},
-    {"sceMpegCreate", fixo<0x80610022>}, {"sceMpegDelete", nada}, {"sceMpegRingbufferQueryMemSize", [](Psp& p) { p.ret(p.a(0) * 2152); }},
-    {"sceMpegRingbufferConstruct", nada}, {"sceMpegRingbufferDestruct", nada}, {"sceMpegRingbufferAvailableSize", nada}, {"sceMpegRingbufferPut", nada},
-    {"sceMpegQueryStreamOffset", fixo<0x806101FE>}, {"sceMpegQueryStreamSize", fixo<0x806101FE>}, {"sceMpegGetAvcAu", fixo<0x80618001>},
-    {"sceMpegGetAtracAu", fixo<0x80618001>}, {"sceMpegFlushAllStream", nada}, {"sceMpegRegistStream", nada}, {"sceMpegUnRegistStream", nada},
-};
-const Funcao kPlayer[] = {
-    {"scePsmfPlayerCreate", fixo<0x80616001>}, {"scePsmfPlayerDelete", nada}, {"scePsmfPlayerGetCurrentStatus", fixo<0x200>},
-    {"scePsmfPlayerSetPsmf", fixo<0x80616001>}, {"scePsmfPlayerSetPsmfCB", fixo<0x80616001>}, {"scePsmfPlayerStart", fixo<0x80616001>},
-    {"scePsmfPlayerUpdate", fixo<0x80616001>}, {"scePsmfPlayerStop", nada}, {"scePsmfPlayerReleasePsmf", nada},
-};
-const Funcao kPsmf[] = {{"scePsmfSetPsmf", fixo<0x80615501>}, {"scePsmfVerifyPsmf", fixo<0x80615501>}};
+// ------------------------------------------------------------------ fontes, JPEG e USB: respondem que não há nada
 const Funcao kFonte[] = {
     {"sceFontNewLib", [](Psp& p) { p.w32(p.a(1), 0), p.ret(1); }}, {"sceFontDoneLib", nada}, {"sceFontGetNumFontList", [](Psp& p) { p.w32(p.a(1), 0), p.ret(0); }},
     {"sceFontFindOptimumFont", [](Psp& p) { p.w32(p.a(2), 0), p.ret(~0u); }}, {"sceFontFindFont", [](Psp& p) { p.w32(p.a(2), 0), p.ret(~0u); }},
     {"sceFontOpen", [](Psp& p) { p.w32(p.a(3), 0x80460002), p.ret(0); }}, {"sceFontOpenUserFile", [](Psp& p) { p.w32(p.a(3), 0x80460002), p.ret(0); }},
     {"sceFontOpenUserMemory", [](Psp& p) { p.w32(p.a(3), 0x80460002), p.ret(0); }}, {"sceFontClose", nada}, {"sceFontSetResolution", nada},
 };
-const Funcao kMp3[] = {
-    {"sceMp3InitResource", nada}, {"sceMp3TermResource", nada}, {"sceMp3ReserveMp3Handle", fixo<0x80671001>}, {"sceMp3ReleaseMp3Handle", nada},
-};
 const Funcao kJpeg[] = {
     {"sceJpegInitMJpeg", nada}, {"sceJpegFinishMJpeg", nada}, {"sceJpegCreateMJpeg", nada}, {"sceJpegDeleteMJpeg", nada},
     {"sceJpegDecodeMJpeg", fixo<0x80650022>}, {"sceJpegDecodeMJpegYCbCr", fixo<0x80650022>}, {"sceJpegGetOutputInfo", fixo<0x80650022>},
-};
-const Funcao kAudiocodec[] = {
-    {"sceAudiocodecCheckNeedMem", fixo<0x807F0001>}, {"sceAudiocodecInit", fixo<0x807F0001>}, {"sceAudiocodecDecode", fixo<0x807F0001>},
-    {"sceAudiocodecGetEDRAM", fixo<0x807F0001>}, {"sceAudiocodecReleaseEDRAM", nada},
 };
 const Funcao kUsb[] = {
     {"sceUsbStart", nada}, {"sceUsbStop", nada}, {"sceUsbActivate", nada}, {"sceUsbDeactivate", nada}, {"sceUsbGetState", fixo<0x81>},
@@ -662,14 +539,8 @@ const Funcao kUsb[] = {
 
 void registrar_utilidade(Psp& p) {
     PSP_FUNCS(p, "sceUtility", kUtil);
-    PSP_FUNCS(p, "sceAtrac3plus", kAtrac);
-    PSP_FUNCS(p, "sceMpeg", kMpeg);
-    PSP_FUNCS(p, "scePsmfPlayer", kPlayer);
-    PSP_FUNCS(p, "scePsmf", kPsmf);
     PSP_FUNCS(p, "sceLibFont", kFonte);
-    PSP_FUNCS(p, "sceMp3", kMp3);
     PSP_FUNCS(p, "sceJpeg", kJpeg);
-    PSP_FUNCS(p, "sceAudiocodec", kAudiocodec);
     PSP_FUNCS(p, "sceUsb", kUsb);
 }
 

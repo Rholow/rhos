@@ -179,6 +179,7 @@ struct Io;       // io.cpp
 struct Ge;       // ge.hpp
 struct Audio;    // audio.cpp
 struct Utilidade;  // utilidade.cpp
+struct Midia;      // midia.cpp, atrac.cpp e video.cpp
 
 struct Psp {
     // ---------------------------------------------------------------- memória
@@ -292,6 +293,8 @@ struct Psp {
     void entrar_callback(Thread& th, Callback& cb);
     bool rodar_callbacks(Thread& th, bool conferir);
     void fim_callback();
+    // Roda uma função do jogo na própria thread (ela pode esperar) e continua em mpeg_put_volta com os números `w`.
+    void rodar_na_thread(uint32_t func, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp, const uint32_t (&w)[5]);
     void notificar(int cb, uint32_t arg);
     int ultima_espera_ = 0, ultima_viva_ = 0;
     // Roda uma função do jogo como interrupção (não pode esperar) e devolve o v0.
@@ -365,6 +368,7 @@ struct Psp {
     std::unique_ptr<Ge> ge;
     std::unique_ptr<Audio> som;
     std::unique_ptr<Utilidade> util;
+    std::unique_ptr<Midia> midia;
     std::string id_jogo, titulo;
     std::string pasta_ms;           // o Memory Stick no disco do aparelho
     std::string saida_teste;        // texto de programas de teste (emulator:)
@@ -386,8 +390,8 @@ void registrar_som(Psp&);
 void registrar_utilidade(Psp&);
 
 // Endereços dos retornos falsos no kernel.
-constexpr uint32_t kRetThread = 0x08000100, kRetCallback = 0x08000110, kRetChamada = 0x08000120, kRetExtensao = 0x08000130, kPilhaIntr = 0x08010000;
-enum : uint32_t { SysFimThread = 0xFFF00, SysFimCallback, SysFimChamada, SysFimExtensao };
+constexpr uint32_t kRetThread = 0x08000100, kRetCallback = 0x08000110, kRetChamada = 0x08000120, kRetExtensao = 0x08000130, kRetVolta = 0x08000140, kPilhaIntr = 0x08010000;
+enum : uint32_t { SysFimThread = 0xFFF00, SysFimCallback, SysFimChamada, SysFimExtensao, SysFimVolta };
 
 #define PSP_FUNCS(psp, lib, tab) (psp).registrar(lib, tab, sizeof(tab) / sizeof((tab)[0]))
 

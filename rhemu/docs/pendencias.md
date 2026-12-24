@@ -185,8 +185,10 @@ ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comer
 
 ## P-18. PSP: o que falta no núcleo (D-90, D-99) — aberta
 
-- Decodificadores de ATRAC3, ATRAC3+ e MP3 e o vídeo PMF: hoje respondem no tempo certo, sem som nem imagem. É o que mais
-  aparece nos jogos comerciais. Precisa de fonte com licença permissiva (o FFmpeg é LGPL e ainda não foi avaliado).
+- **Som comprimido e vídeo:** feitos na v0.3 (D-121): MP3, ATRAC3, ATRAC3+ e os vídeos PMF. Conferidos com os programas livres
+  do pspautotests, nenhum jogo. Falta: som **AAC** (raro; o jogo segue em silêncio), `sceVideocodec` direto e vídeo MP4
+  (`sceMp4`), que um ou outro jogo usa no lugar do PMF, e a velocidade do vídeo no Switch, não medida.
+- `sceSasCore` básico (12 programas `audio/sascore`): códigos de erro e curvas de envelope diferentes do PSP em casos de canto.
 - Mipmaps interpolados, eco do SAS, fontes do sistema, rede, tela de escolha de saves, saves criptografados.
 - A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
   textura no mesmo quadro: hoje a placa para e a imagem volta para a memória do processador.
@@ -204,7 +206,9 @@ ligá-los à camada 3D comum. O plano original ia da S5 para o PSP (feito) e o P
   primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
 - **Voltar no tempo:** desligado, porque o estado passa de 8 MB e de 6 ms (D-119). O estado salvo existe desde a v0.3.
 - Multitap, vibração, segundo cartão e USB.
-- **Diferenças conhecidas do ps2autotests:** 11 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`.
+- **Diferenças conhecidas do ps2autotests:** 9 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`. O
+  `vu/games/triace` importa para os jogos da tri-Ace (Star Ocean 3, Valkyrie Profile 2, Radiata Stories): se um deles travar, é o
+  primeiro lugar para olhar, com um ajuste só do perfil do jogo.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
 - **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".
 

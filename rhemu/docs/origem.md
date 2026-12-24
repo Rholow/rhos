@@ -178,6 +178,15 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | `ares-emulator/ares` (via `src/core/ps1/spu.cpp`) | ISC | regras das vozes, do envelope e da reverberação do SPU do PS1, que o SPU2 repete duas vezes | `src/core/ps1/spu_contas.hpp`, usado pelos dois |
 | Nosso | do dono | GS (`gs*.cpp`, `gs.comp`), DMA, VIF, kernel em HLE, thread da VU1, disco e programas de teste (`tests/dados/ps2-*.c`) | os formatos da memória do GS e os registradores vêm da documentação pública do console e dos cabeçalhos do ps2sdk |
 
+### PSP: som comprimido e vídeo (v0.3, D-121)
+
+| Fonte | Licença | O que veio | Onde |
+|---|---|---|---|
+| `lieff/minimp3` (`0dd168c`) | **CC0** | som MP3 | `third_party/minimp3`, sem mudança |
+| `FFmpeg/FFmpeg` n4.4.5 (`9bcede2`) | **LGPL-2.1 ou mais nova** | só os decodificadores de ATRAC3 e ATRAC3+ | `third_party/ffmpeg-atrac/libavcodec`, sem mudança; `cola/` é nossa, na mesma licença |
+| `tvlabs/edge264` (`9a9c72e`) | **BSD-3-Clause** | vídeo H.264 dos PMF | `third_party/edge264`, sem mudança |
+| `hrydgard/pspautotests` | sem licença escrita | programas de teste e a saída do PSP, que guiou `sceMp3`, `sceAtrac`, `sceMpeg`, `scePsmf` e `scePsmfPlayer` | baixado pelos testes, nunca redistribuído |
+
 ## O que ainda não foi trazido (e por quê)
 
 | Recurso (`recursos.md`) | Para quando | Motivo |

@@ -3,6 +3,7 @@
 #include "ge.hpp"
 #include "io.hpp"
 #include "psp.hpp"
+#include "midia.hpp"
 #include "utilidade.hpp"
 
 namespace rhemu::psp {
@@ -101,6 +102,7 @@ void Psp::arq(Arq& a) {
     ge->arq(a);
     som->arq(a);
     util->arq(a);
+    midia->arq(*this, a);
     if (a.lendo) parou.clear(), pendentes.clear(), saiu = false, fim_chamada = false;
 }
 

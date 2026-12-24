@@ -5,6 +5,7 @@
 #include "ge.hpp"
 #include "io.hpp"
 #include "psp.hpp"
+#include "video.hpp"
 #include "utilidade.hpp"
 
 namespace rhemu::psp {
@@ -130,6 +131,7 @@ Psp::Psp() {
     ge = std::make_unique<Ge>(*this);
     som = std::make_unique<Audio>();
     util = std::make_unique<Utilidade>();
+    midia = std::make_unique<Midia>();
     registrar_threads(*this);
     registrar_esperas(*this);
     registrar_sistema(*this);
@@ -137,6 +139,7 @@ Psp::Psp() {
     registrar_video(*this);
     registrar_som(*this);
     registrar_utilidade(*this);
+    registrar_midia(*this);
     funcoes_base = funcoes.size();
 }
 Psp::~Psp() { c.fechar(); }
@@ -200,7 +203,7 @@ void Psp::atender_eventos() {
             case EvPrazo: {
                 Thread* th = thread(e.id);
                 if (!th || !(th->estado & Esperando) || th->esp.prazo > t) break;
-                if (th->esp.tipo == EspAtraso || th->esp.tipo == EspOcupada) {
+                if (th->esp.tipo == EspAtraso || th->esp.tipo == EspOcupada || th->esp.tipo == EspAudio) {
                     acordar(*th, th->ctx.r[2]);
                 } else {
                     th->esp.avisou = 1;
@@ -468,7 +471,7 @@ void Psp::fim_callback() {
         pronto = true;
     }
     if (!pronto && m.esp.prazo <= t) {
-        r = m.esp.tipo == EspAtraso ? 0 : (uint32_t)ErrTempo, pronto = true;
+        r = m.esp.tipo == EspAtraso ? 0 : m.esp.tipo == EspOcupada || m.esp.tipo == EspAudio ? th->ctx.r[2] : (uint32_t)ErrTempo, pronto = true;
         th->esp.avisou = 1;
     }
     th->estado = Esperando;
@@ -512,6 +515,20 @@ uint32_t Psp::chamar(uint32_t func, uint32_t a0, uint32_t a1, uint32_t a2, uint3
     const uint32_t r = x.regs[2];
     repor_ctx(antes);
     return r;
+}
+void Psp::rodar_na_thread(uint32_t func, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp, const uint32_t (&w)[5]) {
+    Thread* th = eu();
+    if (!th || em_intr) return mpeg_put_volta(*this, w, chamar(func, a0, a1, a2));
+    Moldura m;
+    salvar_ctx(m.ctx);
+    m.cb = -(int)th->molduras.size() - 1;
+    std::memcpy(m.esp.w, w, sizeof w);
+    th->molduras.push_back(m);
+    jit::Contexto& x = c.ctx;
+    x.regs[4] = a0, x.regs[5] = a1, x.regs[6] = a2, x.regs[28] = gp, x.regs[31] = kRetVolta;
+    x.regs[29] = (m.ctx.r[29] - 0x40) & ~15u;
+    x.regs[ATRASO] = 0, x.regs[PFX_SUJO] = 0;
+    x.pc = func;
 }
 void Psp::interrupcao(std::function<void()> f) {
     if (!intr) return void(pendentes.push_back(std::move(f)));
@@ -584,6 +601,15 @@ void Psp::atender_syscall(uint32_t k) {
                 repor_ctx(m.ctx);
             }
             return escolher();
+        case SysFimVolta:
+            if (Thread* th = eu(); th && !th->molduras.empty()) {
+                const Moldura m = th->molduras.back();
+                th->molduras.pop_back();
+                const uint32_t r = c.ctx.regs[2];
+                repor_ctx(m.ctx);
+                mpeg_put_volta(*this, m.esp.w, r);
+            }
+            return escolher();
     }
     if (k >= funcoes.size()) {
         parou = "SYSCALL desconhecida " + std::to_string(k);
@@ -650,7 +676,7 @@ void Psp::reiniciar() {
     part_vsh.preparar(0x08400000, 0x08800000);
     part_usuario.alocar(0x4000, false, "usersystemlib");
     const auto fixa = [&](uint32_t e, uint32_t k) { w32(e, 0x03E00008), w32(e + 4, k << 6 | 0x0C); };  // jr ra; syscall k
-    fixa(kRetThread, SysFimThread), fixa(kRetCallback, SysFimCallback), fixa(kRetChamada, SysFimChamada), fixa(kRetExtensao, SysFimExtensao);
+    fixa(kRetThread, SysFimThread), fixa(kRetCallback, SysFimCallback), fixa(kRetChamada, SysFimChamada), fixa(kRetExtensao, SysFimExtensao), fixa(kRetVolta, SysFimVolta);
     allegrex::reiniciar(c.ctx, 0);
     c.ctx.ciclos = 0;
     marcar(kVisivel, EvVblank, 0);
@@ -658,6 +684,7 @@ void Psp::reiniciar() {
     ge->reiniciar();
     som->reiniciar(*this);
     util->reiniciar();
+    midia = std::make_unique<Midia>();
 }
 
 }  // namespace rhemu::psp

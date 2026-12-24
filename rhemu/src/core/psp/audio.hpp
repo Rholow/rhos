@@ -14,7 +14,7 @@ struct Canal {
     uint32_t ultimo = 0;
 };
 struct Voz {
-    enum : uint8_t { Nada, Vag, Pcm, Ruido, Onda, Triangulo };
+    enum : uint8_t { Nada, Vag, Pcm, Ruido, Onda, Triangulo, Atrac };
     uint8_t tipo = Nada, ligada = 0, pausa = 0, acabou = 1, repete = 0, fase = 0;  // fase: 0 ataque, 1 queda, 2 sustenta, 3 solta, 4 parada
     uint8_t seco = 1, molhado = 1;
     uint32_t end = 0, tam = 0, laco = 0;

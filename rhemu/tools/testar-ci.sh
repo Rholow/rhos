@@ -49,7 +49,7 @@ if [ "$alvo" != switch ]; then
     fi
   done
   # S7: o app inteiro, a nuvem e as conquistas, com os servidores falsos.
-  for t in app nuvem app-nuvem conquistas app-conquistas clocks; do
+  for t in psp app nuvem app-nuvem conquistas app-conquistas clocks; do
     if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt 2 ]; then
       echo "ERRO: o teste \"$t\" não passou no PC e no ARM64"; exit 1
     fi

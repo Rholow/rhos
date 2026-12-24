@@ -45,7 +45,7 @@ std::vector<std::string> linhas(const std::string& t) {
 
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
-    const fs::path raiz = argv[1], tmp = argv[2];
+    const fs::path raiz = fs::absolute(argv[1]).lexically_normal(), tmp = argv[2];
     std::vector<std::string> nomes;
     std::string cpu = "tradutor", so;
     bool comparar = false, tudo = false, ver = false, rastro = false, estado = false;
@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
         std::string erro;
         auto c = abrir_nucleo("psp", p, erro);
         c->definir_opcao("teste", "1");
+        c->definir_opcao("raiz", raiz.parent_path().string());
         c->definir_opcao("cpu", cpu);
         if (rastro) c->definir_opcao("rastro", "1");
         if (comparar) c->definir_opcao("comparar", "1");

@@ -45,7 +45,7 @@ const std::vector<Sistema>& sistemas() {
         {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
         {"psp", "PSP", "PSP", "psp", ".iso .cso .chd .pbp", "allegrex", true, true, true, "",
-         "ainda sem os vídeos e parte das músicas dos jogos"},
+         "nenhum jogo comercial foi testado ainda"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
         {"saturn", "Saturn", "SAT", "saturn", ".cue .chd", "sh2", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
         {"dc", "Dreamcast", "DC", "dc", ".gdi .cdi .chd", "sh4", true, true, false, "núcleo com os chips de vídeo e som, depois da S5"},

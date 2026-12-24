@@ -286,7 +286,11 @@ void Io::arq(Psp& p, Arq& a) {
     a.v(cwd), a.v(cb_ms);
     uint32_t n = (uint32_t)abertos.size();
     a.v(n);
-    if (a.lendo) reiniciar(p);
+    if (a.lendo) {
+        const auto pasta = cwd;
+        const int cb = cb_ms;
+        reiniciar(p), cwd = pasta, cb_ms = cb;
+    }
     for (uint32_t i = 0; i < n && a.ok; i++) {
         ArqAberto t;
         ArqAberto& x = a.lendo ? t : *abertos[i];

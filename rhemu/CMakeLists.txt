@@ -101,6 +101,23 @@ else()
   target_compile_options(chdr PRIVATE -w)
 endif()
 
+# PSP: ATRAC3 e ATRAC3+ do FFmpeg (LGPL 2.1+, third_party/ffmpeg-atrac/ORIGEM.md e D-121), H.264 do edge264 (BSD-3) e MP3 do
+# minimp3 (CC0, só um cabeçalho). Precisam de GCC ou Clang, como o SameBoy.
+file(GLOB ATRAC_FONTES ${CMAKE_SOURCE_DIR}/third_party/ffmpeg-atrac/libavcodec/*.c)
+add_library(atrac STATIC ${ATRAC_FONTES} third_party/ffmpeg-atrac/cola/cola.c)
+target_include_directories(atrac PRIVATE third_party/ffmpeg-atrac/libavcodec PUBLIC third_party/ffmpeg-atrac/cola)
+target_compile_options(atrac PRIVATE -w)
+add_library(edge264 STATIC third_party/edge264/src/edge264.c src/core/psp/mp3_ponte.c)
+target_include_directories(edge264 SYSTEM PUBLIC third_party/edge264 third_party/minimp3)
+target_compile_options(edge264 PRIVATE -w $<$<C_COMPILER_ID:GNU>:-flax-vector-conversions>)
+target_link_libraries(edge264 PUBLIC Threads::Threads)
+if(RHEMU_ALVO STREQUAL "switch")
+  target_compile_definitions(edge264 PRIVATE CLOCK_PROCESS_CPUTIME_ID=CLOCK_MONOTONIC sysconf=rhemu_sysconf)
+endif()
+if(NOT MSVC)
+  target_link_libraries(atrac PUBLIC m)
+endif()
+
 # ---------------------------------------------------------------- rhemu-core
 # Mega Drive e Master System: YM2612 e YM2413 do ymfm (BSD-3-Clause, third_party/ymfm/ORIGEM.md).
 file(GLOB YMFM_FONTES ${CMAKE_SOURCE_DIR}/third_party/ymfm/*.cpp)
@@ -234,6 +251,10 @@ add_library(rhemu-core STATIC
   src/core/psp/ge_desenho.cpp
   src/core/psp/audio.cpp
   src/core/psp/utilidade.cpp
+  src/core/psp/midia.cpp
+  src/core/psp/atrac.cpp
+  src/core/psp/video.cpp
+  src/core/psp/h264.cpp
   src/core/psp/estado.cpp
   src/core/nucleo_ps2.cpp
   src/core/nucleo_psp.cpp
@@ -259,7 +280,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CM
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr atrac edge264)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
