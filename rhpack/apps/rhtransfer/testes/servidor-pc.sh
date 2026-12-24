@@ -304,7 +304,7 @@ confere "(em breve) N64: verificar avisa" sim "$(ver rhemu jogo.z64 3 >/dev/null
 confere "(em breve) N64: o arquivo vai → 200" 200 "$(put "$T/jogo.z64" rhemu jogo.z64)"
 confere "(em breve) em jogos/n64/" sim "$(igual "$T/jogo.z64" "$RJ/n64/jogo.z64")"
 confere "Saturn (.cue, em breve) → 200 com c=saturn" 200 "$(putc "$T/disco.cue" sat.cue saturn)"
-confere "extensão que nenhum console abre → 415" 415 "$(put "$T/jogo.nes" rhemu jogo.chd)"
+confere "extensão que nenhum console abre → 415" 415 "$(put "$T/jogo.nes" rhemu jogo.xyz)"
 confere "BIOS → 200" 200 "$(put "$T/scph1001.bin" bios scph1001.bin)"
 confere "BIOS em switch/rhemu/bios/, igual ao enviado" sim "$(igual "$T/scph1001.bin" "$SD/switch/rhemu/bios/scph1001.bin")"
 confere "BIOS .nes recusada → 415" 415 "$(put "$T/jogo.nes" bios x.nes)"
