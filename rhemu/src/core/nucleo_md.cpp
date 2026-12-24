@@ -228,6 +228,17 @@ public:
         }
     }
 
+    // S7 (D-114): só o 68000. O programa do Z80 é copiado para a RAM dele durante o jogo, então não há o que ler antes.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!aberto_ || a_.arquivo.empty()) return;
+        jit::ParteCodigo p = a_.parte("68000", trad68_);
+        p.entradas.push_back(a_.ctx.pc);
+        for (uint32_t e = 8; e < 0x100; e += 4)   // exceções, interrupções e TRAPs
+            if (const uint32_t d = be32(e) & 0xFFFFFF; !(d & 1) && d >= 0x100 && d < rom_.size()) p.entradas.push_back(d);
+        jit::achar_funcoes(jit::Cara::M68k, rom_.data(), std::min<size_t>(rom_.size(), 0x400000), 0, p.entradas);
+        v.push_back(std::move(p));
+    }
+
     std::string status() const override {
         return aberto_ ? "68000: " + a_.status() + "Z80: " + z_.status() : std::string();
     }

@@ -147,6 +147,11 @@ struct Bloco {
     // para o cache. kSemRetorno = o bloco não termina numa chamada.
     static constexpr uint32_t kSemRetorno = 0xFFFFFFFFu;
     uint32_t retorno = kSemRetorno;
+    // O mesmo para uma saída que só se calcula rodando, quando o tradutor sabe os destinos possíveis (S7: REP, SEP, XCE, BL).
+    uint32_t talvez[2] = {kSemRetorno, kSemRetorno};
+    // Chamada de função em outro banco (Game Boy): "LD HL,função" e "LD B,banco" antes do CALL da rotina que troca o banco.
+    uint32_t longe = kSemRetorno;
+    uint8_t bancos[4] = {}, nbancos = 0;
 };
 
 // Construtor de blocos usado pelos tradutores de entrada.

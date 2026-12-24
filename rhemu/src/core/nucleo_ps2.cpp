@@ -126,6 +126,15 @@ public:
         if (!p_) return {};
         return {{"cpu", perfil_.clock_cpu}, {"gpu", perfil_.clock_gpu}, {"mem", perfil_.clock_mem}};
     }
+    // S7 (D-114): o programa principal do disco, que já está na RAM. Os das VUs e os módulos do IOP o jogo carrega jogando.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!p_ || p_->ee.arquivo.empty()) return;
+        jit::ParteCodigo p = p_->ee.parte("EE", p_->tradutor_ee());
+        p.opcoes.so_rom = false;
+        p.opcoes.faixas = faixas_, p.entradas = entradas_;
+        v.push_back(std::move(p));
+    }
+
     std::string status() const override {
         if (!p_) return {};
         if (teste_) return texto_;
@@ -188,7 +197,19 @@ private:
             if (texto_.size() > 1u << 16) texto_.erase(0, texto_.size() - (1u << 15));
         };
         escolher_video();
-        return p.carregar_elf(elf, nome, {}, erro);
+        if (!p.carregar_elf(elf, nome, {}, erro)) return false;
+        faixas_.clear(), entradas_.clear();
+        if (op_.so_mapa) {
+            const auto w = [&](size_t o) { uint32_t x = 0; if (o + 4 <= elf.size()) std::memcpy(&x, &elf[o], 4); return x; };
+            entradas_.push_back(w(24));
+            for (uint32_t k = 0, o = w(28); k < (w(44) & 0xFFFF); k++, o += w(40) >> 16) {
+                const uint32_t de = w(o + 4), para = w(o + 8), n = w(o + 16);
+                if (w(o) != 1 || !n || de + (uint64_t)n > elf.size() || !(w(o + 24) & 1)) continue;   // só o que tem código
+                faixas_.push_back({para, para + n});
+                jit::achar_funcoes(jit::Cara::Mips, elf.data() + de, n, para, entradas_);
+            }
+        }
+        return true;
     }
     void aplicar() {
         perfil_ = ps2::perfil_de_fabrica(serial_);
@@ -241,6 +262,8 @@ private:
     }
 
     Pastas pastas_;
+    std::vector<std::pair<uint32_t, uint32_t>> faixas_;   // código do programa (Pré-converter)
+    std::vector<uint32_t> entradas_;
     std::string caminho_, serial_, video3d_ = "auto", texto_, erro_, arq_perfil_;
     std::unique_ptr<leitor::Disco> disco_;
     std::unique_ptr<ps2::Ps2> p_;

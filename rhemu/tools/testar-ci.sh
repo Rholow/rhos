@@ -37,7 +37,7 @@ if [ "$avisos" != "0" ]; then
 fi
 if [ "$alvo" != switch ]; then
   # O ctest conta um teste pulado (77) como "não falhou": no ARM64 o "cache" e o "preconverter" têm de PASSAR.
-  for t in cache preconverter; do
+  for t in cache preconverter preconverter-2d preconverter-gba preconverter-ps1 preconverter-3d; do
     if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" <(sed -n '/build-arm64/,$p' "$log"); then
       echo "ERRO: o teste \"$t\" não passou no ARM64 (qemu)"; exit 1
     fi

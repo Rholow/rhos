@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "jit/cache_disco.hpp"
+#include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
@@ -19,6 +20,7 @@ struct OpcoesCpu {
     bool dos_chips = false;  // cpu=chips: a CPU do emulador de onde vieram os chips, quando ele tem uma (testes)
     bool comparar = false;
     bool thread = false;
+    bool so_mapa = false;    // preconverter=1: só monta o console; o cache não abre (D-114)
     std::string pasta_cache;
     uint64_t limite = 128ull << 20;
 
@@ -40,6 +42,8 @@ struct OpcoesCpu {
         } else if (k == "comparar") {
             refazer = comparar == nao;
             comparar = !nao;
+        } else if (k == "preconverter") {
+            so_mapa = !nao;
         } else if (k == "cache") {
             pasta_cache = v;
         } else if (k == "cache_mb") {
@@ -59,16 +63,21 @@ struct CpuTraduzida {
     std::unique_ptr<jit::CacheDisco> cache;  // antes do exec: o executor usa o cache até ser destruído
     std::unique_ptr<jit::Executor> exec;
     std::string aviso;
+    std::string arquivo;        // do cache deste jogo; vazio = sem cache
+    jit::Assinatura assinatura;
 
     void abrir_cache(const OpcoesCpu& o, const std::string& pasta_jogo, const jit::Tradutor& t) {
         fechar();
+        arquivo.clear();
         if (o.pasta_cache.empty() || o.limite == 0) return;
-        jit::Assinatura a;
+        jit::Assinatura& a = assinatura = {};
         a.tradutor = t.versao();
         a.bits_pagina = mapa.bits_pagina;
         a.mascara_end = mapa.mascara_end();
         a.despacho_rapido = jit::OpcoesExecutor{}.despacho_rapido;
-        cache = std::make_unique<jit::CacheDisco>(o.pasta_cache + "/" + pasta_jogo + "/" + t.nome() + ".rhc", a, o.limite);
+        arquivo = o.pasta_cache + "/" + pasta_jogo + "/" + t.nome() + ".rhc";
+        if (o.so_mapa) return;
+        cache = std::make_unique<jit::CacheDisco>(arquivo, a, o.limite);
         cache->abrir(aviso);
     }
     void criar(const OpcoesCpu& o, jit::Tradutor& t, jit::Referencia& r, size_t memoria = 16u << 20) {
@@ -80,6 +89,12 @@ struct CpuTraduzida {
         exec.reset();
         exec = std::make_unique<jit::Executor>(t, r, ctx, mapa, e);
         exec->comparar(o.comparar && o.motor != jit::Motor::Referencia);
+    }
+    // Para partes_de_codigo: o que é igual em todos os consoles. Falta dizer as entradas, os bancos e as faixas.
+    jit::ParteCodigo parte(const char* nome, jit::Tradutor& t) const {
+        jit::ParteCodigo p;
+        p.nome = nome, p.trad = &t, p.mapa = &mapa, p.arquivo = arquivo, p.assinatura = assinatura;
+        return p;
     }
     void salvar_cache() {
         if (!cache) return;

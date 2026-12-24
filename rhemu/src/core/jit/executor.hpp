@@ -98,6 +98,10 @@ public:
     virtual uint32_t versao() const { return 1; }
 };
 
+struct ConfigGerador;
+// A configuração do gerador para esta CPU; o executor e o Pré-converter têm de usar a mesma (o código vai para o disco).
+ConfigGerador config_do_gerador(const Tradutor& t, const Mapa& m, bool despacho_rapido);
+
 // S4: tabela por PC em dois níveis (folhas de 64 KB de endereços, criadas quando usadas). Serve para o
 // bloco ativo e para o despacho rápido do código gerado (Contexto::despacho).
 template <class T>

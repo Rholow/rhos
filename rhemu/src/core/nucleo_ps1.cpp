@@ -17,6 +17,7 @@
 
 #include "cpu_traduzida.hpp"
 #include "leitor/disco.hpp"
+#include "leitor/leitor.hpp"
 #include "mips/gte.hpp"
 #include "mips/interpretador.hpp"
 #include "mips/tradutor.hpp"
@@ -66,6 +67,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();
+        caminho_ = caminho;
         const auto ext = leitor::maiusculas(extensao(caminho));
         std::vector<uint8_t> chave;
         exe_.clear();
@@ -191,6 +193,33 @@ public:
         } else if (k == "tty") {
             tty_ = sim;
         }
+    }
+
+    // S7 (D-114): o programa principal do disco (SYSTEM.CNF) vai para a RAM no lugar em que a BIOS o deixa. O que o jogo carrega
+    // depois (outras partes do programa) fica para a hora do jogo.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!aberto_ || c_.arquivo.empty()) return;
+        std::vector<uint8_t> x = exe_;
+        if (x.empty()) {
+            leitor::InfoJogo info;
+            leitor::Disco d;
+            leitor::Disco::Arquivo a;
+            std::string e;
+            if (!leitor::ler_jogo(caminho_, info, e) || !d.abrir(caminho_, e) || !d.iso(e)) return;
+            for (const auto& q : info.executaveis)
+                if (q.principal && d.achar(q.caminho, a)) d.ler_arquivo(a, x);
+        }
+        if (x.size() < 0x800 || std::memcmp(x.data(), "PS-X EXE", 8)) return;
+        const auto w = [&](uint32_t o) { return palavra(x.data() + o); };
+        const uint32_t carga = w(0x18), dst = carga & (sizeof ram_ - 1);
+        const uint32_t n = (uint32_t)std::min<size_t>({w(0x1C), x.size() - 0x800, sizeof ram_ - dst});
+        std::memcpy(ram_ + dst, x.data() + 0x800, n);
+        jit::ParteCodigo p = c_.parte("R3000A", trad_);
+        p.opcoes.so_rom = false;
+        p.opcoes.faixas = {{carga, carga + n}};
+        p.entradas.push_back(w(0x10));
+        jit::achar_funcoes(jit::Cara::Mips, ram_ + dst, n, carga, p.entradas);
+        v.push_back(std::move(p));
     }
 
     std::string status() const override {
@@ -719,6 +748,7 @@ private:
     bool intro_ = true, tty_ = false, aberto_ = false;
     bool isolar_ = false, isolada_ = false;  // pedida e aplicada
     std::vector<uint8_t> exe_;
+    std::string caminho_;
     uint32_t pagina_dma_ = ~0u;
 
     CpuTraduzida c_;

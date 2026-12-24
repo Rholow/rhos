@@ -19,6 +19,7 @@
 #include <memory>
 
 #include "jit/cache_disco.hpp"
+#include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
@@ -76,6 +77,7 @@ class NucleoSnes final : public Core {
     }
     exec_.reset();
     cache_.reset();
+    arquivo_.clear();
     if (!snes_loadRom(snes_, rom.data(), static_cast<int>(rom.size()))) {
       erro = "o LakeSnes não reconheceu o cabeçalho do cartucho";
       carregado_ = false;
@@ -87,10 +89,12 @@ class NucleoSnes final : public Core {
     std::memset(tela_.data(), 0, tela_.size() * 4);
     if (!pasta_cache_.empty() && limite_ > 0) {
       const std::string nome = jit::pasta_do_jogo("snes", "", snes_->cart->rom, snes_->cart->romSize);
-      cache_ = std::make_unique<jit::CacheDisco>(pasta_cache_ + "/" + nome + "/" + trad_.nome() + ".rhc",
-                                                 assinatura(), limite_);
-      std::string aviso;
-      cache_->abrir(aviso);
+      arquivo_ = pasta_cache_ + "/" + nome + "/" + trad_.nome() + ".rhc";
+      if (!so_mapa_) {
+        cache_ = std::make_unique<jit::CacheDisco>(arquivo_, assinatura(), limite_);
+        std::string aviso;
+        cache_->abrir(aviso);
+      }
     }
     configurar();
     cpu_do_reset();
@@ -211,6 +215,8 @@ class NucleoSnes final : public Core {
         comparar_ = c;
         configurar();
       }
+    } else if (k == "preconverter") {
+      so_mapa_ = v == "1";
     } else if (k == "cache") {
       pasta_cache_ = v;
     } else if (k == "cache_mb") {
@@ -228,6 +234,25 @@ class NucleoSnes final : public Core {
       parte_video_ = m->indice("video");
       parte_audio_ = m->indice("audio");
     }
+  }
+
+  // S7 (D-114): a ROM inteira cabe no mapa de 24 bits, sem bancos a adivinhar. Só segue código na ROM.
+  void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+    if (!carregado_ || arquivo_.empty()) return;
+    jit::ParteCodigo p;
+    p.nome = "65C816", p.trad = &trad_, p.mapa = &mapa_, p.arquivo = arquivo_, p.assinatura = assinatura();
+    p.entradas.push_back(ctx_.pc);
+    const uint8_t* z = mapa_.ler[0xF];  // $00:F000, onde ficam os vetores
+    if (z) {
+      const auto vetor = [&](uint32_t e) { return (uint32_t)z[e & 0xFFF] | (uint32_t)z[(e & 0xFFF) + 1] << 8; };
+      // No modo nativo a largura de A e de X/Y é a do momento da interrupção: as quatro combinações.
+      for (uint32_t e : {0xFFEAu, 0xFFEEu, 0xFFE4u, 0xFFE6u})
+        for (uint32_t mx = 0; mx < 4; mx++)
+          if (vetor(e) >= 0x8000 && vetor(e) != 0xFFFF) p.entradas.push_back(w::montar_pc(0, vetor(e), 0, mx >> 1, mx & 1));
+      for (uint32_t e : {0xFFFAu, 0xFFFEu})
+        if (vetor(e) >= 0x8000 && vetor(e) != 0xFFFF) p.entradas.push_back(w::montar_pc(0, vetor(e), 1, 1, 1));
+    }
+    v.push_back(std::move(p));
   }
 
   std::string status() const override {
@@ -463,6 +488,8 @@ class NucleoSnes final : public Core {
   std::unique_ptr<jit::CacheDisco> cache_;
   jit::Motor motor_ = jit::motor_padrao();
   bool comparar_ = false, thread_ = false;
+  bool so_mapa_ = false;       // preconverter=1
+  std::string arquivo_;        // do cache deste jogo
   std::string pasta_cache_;
   uint64_t limite_ = 128ull << 20;
   uint64_t base_ = 0;  // Snes::cycles - Contexto::ciclos

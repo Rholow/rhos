@@ -131,6 +131,24 @@ public:
             if (p_) p_->rastro = rastro_;
         }
     }
+    // S7 (D-114): o programa principal, já no lugar em que o PSP o carrega. Os módulos do jogo (.prx) entram jogando.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!p_ || p_->c.arquivo.empty()) return;
+        jit::ParteCodigo p = p_->c.parte("Allegrex", p_->trad);
+        p.opcoes.so_rom = false;
+        for (const auto& [uid, o] : p_->objetos) {
+            if (o->tipo != psp::ObjModulo) continue;
+            const auto* m = static_cast<const psp::Modulo*>(o.get());
+            const uint32_t n = m->tam_texto ? m->tam_texto : m->tam;
+            const uint8_t* q = m->nomod || !n ? nullptr : p_->ptr(m->texto, n);
+            if (!q) continue;
+            p.opcoes.faixas.push_back({m->texto, m->texto + n});
+            p.entradas.push_back(m->inicio);
+            jit::achar_funcoes(jit::Cara::Mips, q, n, m->texto, p.entradas);
+        }
+        if (!p.opcoes.faixas.empty()) v.push_back(std::move(p));
+    }
+
     std::string status() const override {
         if (!p_) return {};
         if (teste_) return p_->saida_teste;

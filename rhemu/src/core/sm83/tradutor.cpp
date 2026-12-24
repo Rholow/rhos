@@ -202,6 +202,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
     g.W(IME, m.ou(g.R(IME), g.R(EI)));
     g.W(EI, m.k(0));
 
+    uint32_t hl_k = Bloco::kSemRetorno;   // última constante posta no HL neste bloco
     while (b.instrucoes < max_instrucoes) {
         const uint32_t pc_inst = g.pc;
         const size_t ninsts = b.insts.size(), ntrechos = b.trechos.size();
@@ -253,6 +254,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             const uint32_t nn = g.op16();
                             if (g.falhou) break;
                             g.rp_w(p, m.k(nn));
+                            if (p == 2) hl_k = nn;
                         } else {  // ADD HL,rp
                             g.interno();
                             const uint32_t hl = g.hl(), v = g.rp(p);
@@ -286,6 +288,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         const uint32_t n = g.op8();
                         if (g.falhou) break;
                         g.r8_w(y, m.k(n));
+                        if (y < 4 || y == 7) b.bancos[b.nbancos++ & 3] = (uint8_t)n;
                         break;
                     }
                     default: {
@@ -430,6 +433,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             m.sai_se(m.igualk(c, 0), g.pc);
                             g.interno();
                             g.empilhar(m.k(g.pc));
+                            b.retorno = g.pc & 0xFFFF, b.longe = hl_k;
                             saida = m.k(nn);
                         } else {
                             invalido();
@@ -445,6 +449,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             if (g.falhou) break;
                             g.interno();
                             g.empilhar(m.k(g.pc));
+                            b.retorno = g.pc & 0xFFFF, b.longe = hl_k;
                             saida = m.k(nn);
                         } else {
                             invalido();
@@ -459,6 +464,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     default:  // RST
                         g.interno();
                         g.empilhar(m.k(g.pc));
+                        b.retorno = g.pc & 0xFFFF, b.longe = hl_k;
                         saida = m.k(y * 8);
                         break;
                 }

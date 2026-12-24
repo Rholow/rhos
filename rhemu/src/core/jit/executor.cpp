@@ -232,19 +232,20 @@ void Executor::vesc_lento(uint32_t end, uint32_t larg) {
     for (uint32_t k = 0; k < larg / 32; k++) esc_lento(end + 4 * k, v[k], 32);
 }
 
-ConfigGerador Executor::config_gerador() const {
+ConfigGerador config_do_gerador(const Tradutor& t, const Mapa& m, bool despacho_rapido) {
     ConfigGerador cfg;
-    cfg.bits_pagina = mapa_.bits_pagina;
-    cfg.mascara_end = ctx_.mascara_end;
-    cfg.despacho_rapido = o_.despacho_rapido;
-    cfg.mascara_pc = mascara_pc_;
-    cfg.desloc_pc = t_.desloc_pc();
-    cfg.grande_endian = ctx_.grande_endian != 0;
-    cfg.fp = t_.usa_fp();
+    cfg.bits_pagina = m.bits_pagina;
+    cfg.mascara_end = m.mascara_end();
+    cfg.despacho_rapido = despacho_rapido;
+    cfg.mascara_pc = m.mascara_pc();
+    cfg.desloc_pc = t.desloc_pc();
+    cfg.grande_endian = m.grande_endian;
+    cfg.fp = t.usa_fp();
     // A máscara vira uma instrução só: se os bits não forem contíguos, fica a tabela de páginas.
-    if (uint32_t c; mapa_.ram && imediato_logico32(mapa_.fora_da_ram, c)) cfg.fora_da_ram = mapa_.fora_da_ram, cfg.mascara_ram = mapa_.mascara_ram;
+    if (uint32_t c; m.ram && imediato_logico32(m.fora_da_ram, c)) cfg.fora_da_ram = m.fora_da_ram, cfg.mascara_ram = m.mascara_ram;
     return cfg;
 }
+ConfigGerador Executor::config_gerador() const { return config_do_gerador(t_, mapa_, o_.despacho_rapido); }
 
 // ------------------------------------------------------------------ blocos
 

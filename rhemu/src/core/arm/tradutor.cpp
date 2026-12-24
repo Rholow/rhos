@@ -19,7 +19,10 @@ struct Gerar {
     uint32_t buscas = 0;        // instruções cuja espera de busca ainda não foi somada
     bool fim = false;           // o bloco acaba depois desta instrução (saída para o próximo endereço)
 
-    explicit Gerar(Bloco& b) : m(b) {}
+    Bloco& bloco_ir;
+    uint32_t prefixo_bl = 0;    // o LR deixado pela primeira metade do BL do Thumb, neste bloco
+
+    explicit Gerar(Bloco& b) : m(b), bloco_ir(b) {}
 
     // Ciclos extras da instrução (condicionais quando a instrução é escrita com Sel).
     void cic(uint32_t n) {
@@ -512,7 +515,7 @@ void Gerar::arm(uint32_t i, ClasseArm cl) {
         case ClasseArm::Bloco: bloco(i); break;
         case ClasseArm::Desvio: {
             const uint32_t off = (uint32_t)(((int32_t)(i << 8)) >> 6);
-            if (i & (1u << 24)) W(14, m.k(pc + 4));
+            if (i & (1u << 24)) W(14, m.k(pc + 4)), bloco_ir.retorno = pc + 4;
             cic(2);
             saltou = true;
             pc_saida = m.k((pc + 8 + off) & ~3u);
@@ -769,11 +772,16 @@ void Gerar::thumb(uint32_t i, ClasseThumb cl) {
             saltou = true;
             pc_saida = m.k(((pc + 4 + (uint32_t)(((int32_t)(i << 21)) >> 20)) & ~1u) | 1u);
             break;
-        case ClasseThumb::BlPrefixo: W(14, m.k(pc + 4 + (uint32_t)(((int32_t)(i << 21)) >> 9))); break;
+        case ClasseThumb::BlPrefixo:
+            prefixo_bl = pc + 4 + (uint32_t)(((int32_t)(i << 21)) >> 9);
+            W(14, m.k(prefixo_bl));
+            break;
         case ClasseThumb::BlSufixo: {
             const uint32_t alvo = m.somak(L(14), (i & 0x7FF) * 2);
             W(14, m.k((pc + 2) | 1));
             W(15, alvo);
+            bloco_ir.retorno = (pc + 2) | 1;
+            if (prefixo_bl) bloco_ir.talvez[0] = (prefixo_bl + (i & 0x7FF) * 2) | 1;
             break;
         }
         default: excecao(ExcUnd); break;  // DesvioCond é tratado fora

@@ -80,6 +80,7 @@ public:
     // Perfil por jogo (perfis.hpp).
     struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false; } ajuste;
     uint8_t* ram() { return ram_; }
+    jit::Tradutor& tradutor_ee() { return trad_; }
     void abrir_caches(const OpcoesCpu& op, const std::string& pasta);   // antes de configurar()
     void fechar();                                                      // guarda os caches e para a thread
     void trocar_desenhista(std::unique_ptr<Desenhista> d);

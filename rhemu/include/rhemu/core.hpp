@@ -75,6 +75,8 @@ struct InfoAV {
 };
 
 // Pastas que o núcleo pode usar. "bios" é a pasta da BIOS do dono (nunca vai para o GitHub).
+namespace jit { struct ParteCodigo; }  // src/core/jit/descoberta.hpp
+
 struct Pastas {
   std::string bios = "bios";
   std::string saves = "saves";
@@ -124,6 +126,9 @@ class Core {
   virtual std::map<std::string, uint32_t> clocks() const { return {}; }
 
   // Uma linha de situação para o log periódico (núcleos do tradutor: motor, blocos, comparação).
+  // S7 (D-114): Pré-converter. Com a opção "preconverter" ligada, carregar_jogo deixa o console como ao ligar, sem abrir o
+  // cache, e isto entrega cada CPU com tradutor: o mapa, por onde começar e o arquivo do cache. Vazio = não há.
+  virtual void partes_de_codigo(std::vector<jit::ParteCodigo>&) {}
   virtual std::string status() const { return {}; }
   // Se o núcleo parou sozinho (ex.: o modo de comparação achou uma diferença), o relatório; senão, vazio.
   virtual std::string parada() const { return {}; }

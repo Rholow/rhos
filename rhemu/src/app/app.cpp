@@ -628,7 +628,7 @@ class App {
       if (teclas_.apertou(TR)) {  // Otimizar jogos: todos os que têm tradutor (sem cache = nada a fazer)
         int k = 0;
         for (auto& i : bib_)
-          if (i.sistema == "nes") {
+          if (const Sistema* s = sistema_por_id(i.sistema); s && s->nucleo) {
             fundo_->pedir(i.caminho, TipoTrabalho::Otimizar);
             k++;
           }
@@ -653,9 +653,9 @@ class App {
     const int linhas = 17, y0 = 60;
     if (!n) {
       int y = y0 + 10;
-      for (auto& l : Tela::quebrar("Nenhum jogo em sdmc:/switch/rhemu/jogos/. Os jogos de NES podem ser "
-                                   "pré-convertidos agora; os de outros consoles aparecem com o sistema e o ponto de "
-                                   "entrada, e entram quando o tradutor deles ficar pronto.",
+      for (auto& l : Tela::quebrar("Nenhum jogo em sdmc:/switch/rhemu/jogos/. Todo console que roda no "
+                                   "RH-Emu tem pré-conversão; os outros aparecem na lista com o motivo de ainda não "
+                                   "terem.",
                                    70)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
@@ -725,6 +725,7 @@ class App {
       bool f = false;
       std::string det = it.situacao.texto;
       if (fundo_->estado_de(it.caminho, TipoTrabalho::PreConverter, e, f) && !e.texto.empty()) det = e.texto;
+      if (!it.situacao.nota.empty() && det == it.situacao.texto) det += ". " + it.situacao.nota;
       tela_.texto(24, AlturaTela - 54, cortar(sigla(it.sistema) + " · " + det, 73), cor::Apagado);
     }
     // Rodapé: o trabalho de agora ou a pausa.

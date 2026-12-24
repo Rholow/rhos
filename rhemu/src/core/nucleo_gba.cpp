@@ -174,6 +174,16 @@ public:
         }
     }
 
+    // S7 (D-114): a ROM inteira está no mapa; o que o jogo copia para a RAM fica para a hora do jogo.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!aberto_ || c_.arquivo.empty()) return;
+        jit::ParteCodigo p = c_.parte("ARM7TDMI", trad_);
+        p.opcoes.faixas = {{0, sizeof bios_}, {0x08000000, 0x08000000 + tam_rom_}};
+        p.entradas = {0x08000000, c_.ctx.pc, 0x18};
+        jit::achar_funcoes(jit::Cara::Arm, rom_.data(), tam_rom_, 0x08000000, p.entradas);
+        v.push_back(std::move(p));
+    }
+
     std::string status() const override {
         if (!aberto_) return {};
         static const char* kNomes[] = {"nenhum", "SRAM", "flash 64 KB", "flash 128 KB", "EEPROM"};

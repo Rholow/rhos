@@ -32,6 +32,8 @@ struct TrocaPagina {
 
 struct OpcoesDescoberta {
     bool so_rom = true;                   // só segue para páginas sem escrita (ROM); a RAM está vazia antes do jogo
+    std::vector<std::pair<uint32_t, uint32_t>> faixas;  // S7: só segue PCs em [ini, fim) destas faixas (vazio = todos)
+    bool longe = false;                   // S7: segue Bloco::longe (a variante do banco N é a N-1)
     uint32_t banco_ini = 0, banco_fim = 0;  // escrita em [ini, fim) troca de banco (NES: $8000–$FFFF)
     // Variantes do mapa: cada uma é o mapa base com estas páginas trocadas (a variante 0, o mapa base,
     // não entra na lista).
@@ -39,6 +41,26 @@ struct OpcoesDescoberta {
     size_t max_blocos = 400000;           // proteção (blocos distintos)
     size_t max_visitas = 4000000;         // proteção ((PC, variante) visitados)
 };
+
+// S7 (D-114): uma CPU do console montado, pronta para a descoberta.
+struct ParteCodigo {
+    const char* nome = "";
+    Tradutor* trad = nullptr;
+    const Mapa* mapa = nullptr;
+    std::string arquivo;                 // o .rhc do jogo
+    Assinatura assinatura;
+    OpcoesDescoberta opcoes;
+    std::vector<uint32_t> entradas;      // início, interrupções e as funções achadas por achar_funcoes
+};
+
+// Muito código só é chamado por ponteiro (tabelas, callbacks), e a varredura não vê esses saltos. Estas são as marcas que os
+// compiladores deixam no começo das funções:
+//   Mips  : addiu/daddiu sp, sp, -N
+//   Arm   : uma palavra da ROM que aponta para um "push {..., lr}" (Thumb, ponteiro ímpar) ou "stmfd sp!, {..., lr}"
+//   M68k  : uma palavra longa que aponta para "movem.l ..., -(sp)" ou "link"
+// Uma marca errada só gasta espaço: o bloco é guardado pelo conteúdo.
+enum class Cara : uint8_t { Mips, Arm, M68k };
+void achar_funcoes(Cara c, const uint8_t* d, size_t n, uint32_t base, std::vector<uint32_t>& pcs);
 
 struct EstatisticaDescoberta {
     size_t visitas = 0;        // (PC, estado) percorridos
@@ -85,7 +107,8 @@ private:
     std::vector<Mapa> mapas_;              // variante -> mapa
     std::vector<std::vector<uint16_t>> por_pagina_;  // página -> variantes que a trocam
     uint32_t desconhecido_ = 0;            // estado "banco desconhecido" = número de variantes
-    uint32_t mascara_ = 0xFFFF;
+    uint32_t mascara_ = 0xFFFF, mascara_end_ = 0xFFFF;   // dos PCs e dos endereços
+    bool na_faixa(uint32_t pc) const;
     std::vector<std::pair<uint32_t, uint32_t>> fila_;  // (pc, estado)
     std::unordered_set<uint64_t> vistos_;  // (pc, estado)
     std::unordered_set<uint64_t> blocos_;  // (pc, hash)

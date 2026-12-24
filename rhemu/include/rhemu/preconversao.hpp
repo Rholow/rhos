@@ -1,4 +1,4 @@
-// RH-Emu — Pré-converter e Otimizar jogos (S3b, D-66 a D-69).
+// RH-Emu — Pré-converter e Otimizar jogos (S3b, D-66 a D-69), em todos os consoles que rodam (S7, D-114).
 //
 //   * Pré-converter: lê o jogo (leitor de formatos), acha os pontos de entrada, percorre o código a partir
 //     deles (descoberta estática) e traduz cada bloco alcançado para o cache do jogo, o mesmo da S3.
@@ -57,7 +57,8 @@ struct SituacaoCache {
     bool preconvertido = false;   // a pré-conversão terminou com a versão atual do tradutor
     size_t blocos_pre = 0;        // blocos alcançados pela pré-conversão
     bool tem_tradutor = false;
-    std::string texto;            // "pré-convertido, 1.234 blocos, 2,1 MB" / "PS1: tradutor MIPS R3000 na S4"
+    std::string texto;            // "pré-convertido, 1.234 blocos, 2,1 MB" / por que este console não tem pré-conversão
+    std::string nota;             // S7: o que neste console continua sendo traduzido durante o jogo
 };
 SituacaoCache situacao_cache(const std::string& jogo, const std::string& pasta_cache);
 

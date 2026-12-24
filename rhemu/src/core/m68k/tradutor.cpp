@@ -219,6 +219,34 @@ struct G {
     }
 };
 
+// Tamanho, em bytes, de uma instrução que fica com o interpretador; 0 = não continua na seguinte (RTE, inválida).
+uint32_t tamanho(uint32_t op) {
+    const uint32_t modo = op >> 3 & 7, reg = op & 7, ss = op >> 6 & 3, tam = 1u << ss;
+    const auto ea = [&](uint32_t t) -> uint32_t {
+        if (modo == 5 || modo == 6) return 2;
+        if (modo != 7) return 0;
+        return reg == 1 ? 4 : reg == 4 ? (t == 4 ? 4 : 2) : reg < 4 ? 2 : 0;
+    };
+    if (!m68kp_existe(op) || op == 0x4E73) return 0;
+    switch (op >> 12) {
+        case 0x0:
+            if (op & 0x100) return modo == 1 ? 4 : 2 + ea(1);
+            if ((op & 0xF00) == 0x800) return 4 + ea(1);
+            if ((op & 0x3F) == 0x3C) return 4;                     // ORI, ANDI, EORI com CCR ou SR
+            return 2 + (tam == 4 ? 4 : 2) + ea(tam);
+        case 0x4:
+            if (op == 0x4E72) return 4;                            // STOP
+            if ((op & 0xFFC0) == 0x4E40) return (op & 0xFFF8) == 0x4E50 ? 4 : 2;  // TRAP, LINK, UNLK, USP
+            if ((op & 0xFFF0) == 0x4E70) return 2;
+            if ((op & 0xFB80) == 0x4880 && modo > 1) return 4 + ea(2);  // MOVEM
+            return 2 + ea((op & 0x1C0) == 0x180 || (op & 0xFDC0) == 0x44C0 ? 2 : tam);
+        case 0x6: return (op & 0xFF) ? 2 : 4;
+        case 0x8: case 0xC: return 2 + ea(ss == 3 ? 2 : tam);
+        case 0x9: case 0xB: case 0xD: return 2 + ea(ss == 3 ? (op & 0x100 ? 4 : 2) : tam);
+        case 0xE: return 2 + (ss == 3 ? ea(2) : 0);
+        default: return 2;
+    }
+}
 }  // namespace
 
 bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
@@ -463,7 +491,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     } else if ((op & 0xFF80) == 0x4E80) {  // JSR / JMP
                         ciclos();
                         const uint32_t alvo = g.calc(modo, reg, 4).end;
-                        if (!(op & 0x40)) g.empilhar32(g.k(g.pc));
+                        if (!(op & 0x40)) g.empilhar32(g.k(g.pc)), b.retorno = g.pc & 0xFFFFFF;
                         saida = m.ek(alvo, 0xFFFFFF);
                     } else {
                         traduziu = false;
@@ -529,6 +557,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     } else if (cc == 1) {
                         ciclos();
                         g.empilhar32(g.k(g.pc));
+                        b.retorno = g.pc & 0xFFFFFF;
                         saida = g.k(alvo);
                     } else {
                         const uint32_t c = g.cond(cc);
@@ -663,6 +692,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             b.bytes = nbytes;
             b.instrucoes--;
             m.esquecer_escrita();
+            if (const uint32_t t = traduziu ? 0 : tamanho(op); t) b.talvez[0] = (pc_inst + t) & 0xFFFFFF;
             g.pc = pc_inst;
             break;
         }

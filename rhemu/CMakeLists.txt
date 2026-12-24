@@ -381,6 +381,17 @@ if(RHEMU_ALVO STREQUAL "pc")
            ${CMAKE_BINARY_DIR}/tmp-preconverter ${RHEMU_PRE_ARGS})
   set_tests_properties(preconverter PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
 
+  # S7: Pré-converter nos outros consoles (D-114).
+  add_executable(teste_preconverter_todos tests/teste_preconverter_todos.cpp)
+  target_link_libraries(teste_preconverter_todos rhemu-core)
+  foreach(grupo "2d snes gb gbc sms gg md outros" "gba gba" "ps1 ps1" "3d ps2 psp")
+    separate_arguments(grupo UNIX_COMMAND "${grupo}")
+    list(POP_FRONT grupo nome)
+    add_test(NAME preconverter-${nome} COMMAND teste_preconverter_todos ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-pre-${nome}
+             ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${grupo})
+    set_tests_properties(preconverter-${nome} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+  endforeach()
+
   # S4: tradutor do MIPS R3000A (SingleStepTests/r3000 e um programa aleatório, com o modo de comparação).
   add_executable(teste_r3000 tests/teste_r3000.cpp)
   target_link_libraries(teste_r3000 rhemu-core)

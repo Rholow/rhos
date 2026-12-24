@@ -857,6 +857,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             g.W(WZ, m.k(nn));
                             m.sai_se(m.igualk(c, 0), proximo());
                             g.empilhar(m.k(proximo()));
+                            b.retorno = g.pc & 0xFFFF;
                             saida = m.k(nn);
                             break;
                         }
@@ -870,6 +871,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                                 contar(17);
                                 g.W(WZ, m.k(nn));
                                 g.empilhar(m.k(proximo()));
+                                b.retorno = g.pc & 0xFFFF;
                                 saida = m.k(nn);
                             }
                             break;
@@ -883,6 +885,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         default:  // RST
                             contar(11);
                             g.empilhar(m.k(proximo()));
+                            b.retorno = g.pc & 0xFFFF;
                             g.W(WZ, m.k(y * 8));
                             saida = m.k(y * 8);
                             break;

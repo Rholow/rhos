@@ -64,6 +64,7 @@ public:
         rh_gb_tela(g_, tela_.data());
         cores();
         rh_gb_carregar_rom(g_, rom.data(), rom.size());
+        bancos_ = rom.size() / 0x4000;
         c_.abrir_cache(op_, jit::pasta_do_jogo("gb", "", rom.data(), rom.size()), trad_);
         ligar_console();
         configurar();
@@ -158,6 +159,26 @@ public:
             paleta_ = v == "dmg" ? 1 : v == "pocket" ? 2 : v == "light" ? 3 : 0;
             cores();
         }
+    }
+
+    // S7 (D-114): o banco 0 fica no mapa; cada outro banco da ROM é uma variante da janela $4000-$7FFF. A troca é uma escrita
+    // em $2000-$3FFF (todos os mapeadores comuns).
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!g_ || c_.arquivo.empty()) return;
+        jit::ParteCodigo p = c_.parte("SM83", trad_);
+        const uint8_t* base = rh_gb_rom_banco(g_, 0);
+        const uint8_t* agora = rh_gb_rom_banco(g_, 1);
+        p.opcoes.banco_ini = 0x2000, p.opcoes.banco_fim = 0x4000;
+        p.opcoes.longe = agora == base + 0x4000;
+        for (size_t b = 1; b < bancos_; b++) {
+            uint8_t* q = const_cast<uint8_t*>(base) + b * 0x4000;
+            if (q == agora) continue;
+            std::vector<jit::TrocaPagina> t;
+            for (uint32_t o = 0; o < 0x4000; o += 0x100) t.push_back({(0x4000 + o) >> 8, q + o});
+            p.opcoes.variantes.push_back(std::move(t));
+        }
+        p.entradas = {c_.ctx.pc, 0x100, 0x40, 0x48, 0x50, 0x58, 0x60};
+        v.push_back(std::move(p));
     }
 
     std::string status() const override { return g_ ? c_.status() : std::string(); }
@@ -305,6 +326,7 @@ private:
     std::string id_;
     RhGb* g_ = nullptr;
     CpuTraduzida c_;
+    size_t bancos_ = 0;  // de 16 KB, na ROM
     s::Tradutor trad_;
     s::Interpretador ref_;
     std::vector<uint32_t> tela_;

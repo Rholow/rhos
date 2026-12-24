@@ -1,18 +1,29 @@
 #include "rhemu/preconversao.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 
+#include "arm/tradutor.hpp"
 #include "cpu6502/tradutor.hpp"
+#include "m68k/tradutor.hpp"
+#include "mips/allegrex_tradutor.hpp"
+#include "mips/ee.hpp"
+#include "mips/tradutor.hpp"
+#include "sm83/tradutor.hpp"
+#include "w65816/tradutor.hpp"
+#include "z80/tradutor.hpp"
 #include "sistemas.hpp"
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/fila_traducao.hpp"
+#include "leitor/disco.hpp"
 #include "leitor/leitor.hpp"
 #include "nes/cartucho.hpp"
 #include "nes/nes.hpp"
+#include "rhemu/core.hpp"
 #include "rhemu/util.hpp"
 
 namespace fs = std::filesystem;
@@ -52,6 +63,157 @@ const jit::ConfigGerador* config_gerador() {
     }();
     return jit::motor_padrao() == jit::Motor::Gerador ? &cfg : nullptr;
 }
+
+// ------------------------------------------------------------------ o que é de todos os consoles
+std::string chave_versao(const jit::Assinatura& a) {
+    return std::to_string(a.formato) + "." + std::to_string(a.ir) + "." + std::to_string(a.tradutor) + "." + std::to_string(a.gerador);
+}
+
+// Um texto pequeno por jogo em cache/preconversao/, achado pelo caminho e pelo tamanho do arquivo: a biblioteca não precisa ler
+// a ROM (ou o disco) inteira para dizer a situação de cada um.
+std::string ficha(const std::string& jogo, const std::string& pasta_cache) {
+    std::error_code ec;
+    const uint64_t n = fs::file_size(fs::path(std::u8string(jogo.begin(), jogo.end())), ec);
+    const std::string t = jogo + "|" + std::to_string(ec ? 0 : n);
+    return pasta_cache + "/preconversao/" + jit::pasta_do_jogo("jogo", "", t.data(), t.size()) + ".txt";
+}
+std::string valor(const std::string& t, const std::string& chave) {
+    const size_t p = t.rfind(chave + "=", 0) == 0 ? 0 : t.find("\n" + chave + "=");
+    if (p == std::string::npos) return {};
+    const size_t i = t.find('=', p) + 1;
+    return t.substr(i, t.find('\n', i) - i);
+}
+
+// O console montado como ao ligar, sem rodar nada: o mesmo mapa, o mesmo tradutor e o mesmo arquivo de cache do jogo.
+struct ConsoleMontado {
+    std::unique_ptr<Core> nucleo;
+    std::vector<jit::ParteCodigo> partes;
+
+    bool montar(const std::string& sistema, const std::string& jogo, const std::string& pasta_cache, uint64_t limite, std::string& erro) {
+        const std::string raiz = pasta_de(pasta_cache);
+        Pastas p;
+        p.bios = raiz + "/bios", p.saves = raiz + "/saves", p.dados = raiz + "/dados";
+        nucleo = abrir_nucleo(sistema, p, erro);
+        if (!nucleo) return false;
+        for (const auto& [k, v] : {std::pair<const char*, std::string>{"preconverter", "1"}, {"cpu", "interpretador"}, {"video3d", "processador"},
+                                   {"thread", "0"}, {"vu_thread", "0"}, {"cache", pasta_cache}, {"cache_mb", std::to_string(limite >> 20)}})
+            nucleo->definir_opcao(k, v);
+        if (!nucleo->carregar_jogo(jogo, erro)) return false;
+        nucleo->partes_de_codigo(partes);
+        if (partes.empty()) erro = "não achei o programa do jogo";
+        return !partes.empty();
+    }
+};
+
+const jit::ConfigGerador* gerador_de(const jit::ParteCodigo& p, jit::ConfigGerador& cfg) {
+    if (jit::motor_padrao() != jit::Motor::Gerador) return nullptr;
+    cfg = jit::config_do_gerador(*p.trad, *p.mapa, p.assinatura.despacho_rapido);
+    return &cfg;
+}
+
+// Pré-converter de todos os consoles, menos o NES (que veio antes, na S3b, e tem o mapa dele aqui mesmo).
+class PreConverter final : public TrabalhoJogo {
+public:
+    PreConverter(std::string sistema, std::string jogo, std::string pasta, uint64_t limite)
+        : sis_(std::move(sistema)), jogo_(std::move(jogo)), pasta_(std::move(pasta)), limite_(limite) {}
+    TipoTrabalho tipo() const override { return TipoTrabalho::PreConverter; }
+
+    bool passo(double max_ms) override {
+        const auto t0 = Relogio::now();
+        if (est_.terminou()) return true;
+        if (!desc_) {
+            std::string erro;
+            con_ = std::make_unique<ConsoleMontado>();
+            if (!con_->montar(sis_, jogo_, pasta_, limite_, erro)) return falhar(erro);
+            desc_ = std::make_unique<jit::Descoberta>(*parte().trad, *parte().mapa, opcoes());
+            for (uint32_t e : parte().entradas) desc_->semear(e);
+            est_.fase = EstadoTrabalho::Percorrendo, est_.texto = "percorrendo";
+            return false;   // montar um disco já gastou a fatia
+        }
+        if (!desc_->percorrido()) {
+            est_.fase = EstadoTrabalho::Percorrendo;
+            desc_->percorrer(max_ms);
+            est_.texto = "percorrendo: " + std::to_string(desc_->total()) + " blocos achados";
+            return false;
+        }
+        est_.fase = EstadoTrabalho::Traduzindo;
+        est_.total = desc_->total();
+        if (!cache_) {
+            cache_ = std::make_unique<jit::CacheDisco>(parte().arquivo, parte().assinatura, limite_);
+            std::string aviso;
+            cache_->abrir(aviso, false);
+            if (!aviso.empty()) aviso_ = aviso;
+            bytes_ = cache_->bytes();
+        }
+        jit::ConfigGerador cfg;
+        const auto t1 = Relogio::now();
+        bool fim = desc_->traduzir(*cache_, gerador_de(parte(), cfg), std::max(0.5, max_ms - ms_desde(t0)));
+        trabalho_ms_ += ms_desde(t1), desde_conta_ += ms_desde(t1);
+        est_.feitos = desc_->feitos();
+        est_.texto = "traduzindo: " + std::to_string(est_.feitos) + " de " + std::to_string(est_.total) + " blocos";
+        // Um cache enorme demoraria para abrir junto com o jogo: para antes. O resto é traduzido jogando.
+        if (desde_conta_ > 250 || fim) desde_conta_ = 0, bytes_ = cache_->bytes();
+        if (!fim && bytes_ >= teto()) fim = cheio_ = true;
+        if (!fim) {
+            if (trabalho_ms_ >= std::max(kSalvarCadaMs, 10 * salvar_ms_)) gravar();
+            return false;
+        }
+        const bool ok = gravar();
+        if (!ok) return falhar("ao gravar o cache: " + erro_);
+        const std::string m = "versao=" + chave_versao(parte().assinatura) + "\nblocos=" + std::to_string(est_.feitos) + "\narquivo=" + parte().arquivo + "\n";
+        std::string erro;
+        criar_pastas(pasta_ + "/preconversao");
+        gravar_atomico(ficha(jogo_, pasta_), std::vector<uint8_t>(m.begin(), m.end()), erro);
+        numeros_ = desc_->descrever();
+        cache_.reset(), desc_.reset(), con_.reset();
+        est_.fase = EstadoTrabalho::Pronto;
+        est_.texto = "pré-convertido: " + std::to_string(est_.feitos) + " blocos, " + mb(bytes_) + (cheio_ ? " (parou no limite)" : "");
+        return true;
+    }
+    // Solta também o console montado (dezenas de MB no PS2): a volta percorre de novo e pula o que já está no cache.
+    void suspender() override {
+        if (cache_) gravar();
+        cache_.reset(), desc_.reset(), con_.reset();
+        trabalho_ms_ = 0;
+    }
+    EstadoTrabalho estado() const override { return est_; }
+    std::string relatorio() const override {
+        std::string r = "Pré-converter " + jogo_ + " (" + sis_ + "): " + est_.texto;
+        if (!numeros_.empty()) r += "\n  " + numeros_ + ".";
+        if (!aviso_.empty()) r += "\n  Aviso do cache: " + aviso_ + ".";
+        return r;
+    }
+
+private:
+    const jit::ParteCodigo& parte() const { return con_->partes[0]; }
+    uint64_t teto() const { return std::min<uint64_t>(limite_ / 4 * 3, 48u << 20); }
+    jit::OpcoesDescoberta opcoes() const {
+        jit::OpcoesDescoberta o = parte().opcoes;
+        o.max_blocos = 150000;
+        return o;
+    }
+    bool falhar(const std::string& e) {
+        cache_.reset(), desc_.reset(), con_.reset();
+        est_.fase = EstadoTrabalho::Erro, est_.texto = "ERRO: " + e;
+        return true;
+    }
+    bool gravar() {
+        trabalho_ms_ = 0;
+        if (!cache_ || !cache_->mudou()) return true;
+        const auto t = Relogio::now();
+        const bool ok = cache_->salvar(erro_);
+        salvar_ms_ = ms_desde(t);
+        return ok;
+    }
+    std::string sis_, jogo_, pasta_, aviso_, erro_, numeros_;
+    uint64_t limite_, bytes_ = 0;
+    std::unique_ptr<ConsoleMontado> con_;   // antes da descoberta, que usa o tradutor e o mapa dele
+    std::unique_ptr<jit::Descoberta> desc_;
+    std::unique_ptr<jit::CacheDisco> cache_;
+    double trabalho_ms_ = 0, desde_conta_ = 0, salvar_ms_ = 0;
+    bool cheio_ = false;
+    EstadoTrabalho est_;
+};
 
 // ------------------------------------------------------------------ NES
 // Mapa do NES como fica ao ligar (o mesmo do nes::Console) e as variantes das janelas trocáveis.
@@ -218,10 +380,11 @@ private:
 };
 
 // Otimizar: termina no próprio cache os blocos no nível rápido e gera o código que falta.
-class OtimizarNes final : public TrabalhoJogo {
+// Com mais de uma CPU no cache (PS2: EE, VU0, VU1 e IOP; Mega Drive: 68000 e Z80), só a principal.
+class Otimizar final : public TrabalhoJogo {
 public:
-    OtimizarNes(std::string jogo, std::string pasta, uint64_t limite)
-        : jogo_(std::move(jogo)), pasta_(std::move(pasta)), limite_(limite) {}
+    Otimizar(std::string sistema, std::string jogo, std::string pasta, uint64_t limite)
+        : sis_(std::move(sistema)), jogo_(std::move(jogo)), pasta_(std::move(pasta)), limite_(limite) {}
 
     TipoTrabalho tipo() const override { return TipoTrabalho::Otimizar; }
 
@@ -229,10 +392,18 @@ public:
         const auto t0 = Relogio::now();
         if (est_.terminou()) return true;
         if (arquivo_.empty()) {
-            std::vector<uint8_t> rom;
             std::string erro;
-            if (!ler_arquivo(jogo_, rom, erro)) return falhar(erro);
-            arquivo_ = nes::Console::arquivo_cache(pasta_, rom);
+            if (sis_ == "nes") {
+                std::vector<uint8_t> rom;
+                if (!ler_arquivo(jogo_, rom, erro)) return falhar(erro);
+                arquivo_ = nes::Console::arquivo_cache(pasta_, rom), assinatura_ = nes::Console::assinatura_cache();
+                if (const jit::ConfigGerador* c = config_gerador()) cfg_ = *c, com_codigo_ = true;
+            } else {
+                ConsoleMontado con;
+                if (!con.montar(sis_, jogo_, pasta_, limite_, erro)) return falhar(erro);
+                arquivo_ = con.partes[0].arquivo, assinatura_ = con.partes[0].assinatura;
+                com_codigo_ = gerador_de(con.partes[0], cfg_);
+            }
             if (!existe(arquivo_)) {
                 est_.fase = EstadoTrabalho::NadaAFazer;
                 est_.texto = "sem cache ainda (jogue ou pré-converta antes)";
@@ -240,13 +411,13 @@ public:
             }
         }
         if (!cache_) {
-            cache_ = std::make_unique<jit::CacheDisco>(arquivo_, nes::Console::assinatura_cache(), limite_);
+            cache_ = std::make_unique<jit::CacheDisco>(arquivo_, assinatura_, limite_);
             std::string aviso;
             cache_->abrir(aviso, false);
             if (!aviso.empty()) aviso_ = aviso;
             // Os que faltam, do mais usado para o menos usado.
             falta_.clear();
-            const jit::ConfigGerador* cfg = config_gerador();
+            const jit::ConfigGerador* cfg = com_codigo_ ? &cfg_ : nullptr;
             for (const jit::EntradaCache* e : cache_->por_uso())
                 if (e->nivel == 0 || (cfg && e->codigo.empty())) falta_.push_back({e->pc, e->hash});
             cursor_ = 0;
@@ -260,7 +431,7 @@ public:
             }
         }
         est_.fase = EstadoTrabalho::Traduzindo;
-        const jit::ConfigGerador* cfg = config_gerador();
+        const jit::ConfigGerador* cfg = com_codigo_ ? &cfg_ : nullptr;
         const auto t1 = Relogio::now();
         while (cursor_ < falta_.size() && ms_desde(t0) < max_ms) {
             const auto [pc, hash] = falta_[cursor_++];
@@ -326,8 +497,11 @@ private:
         est_.texto = "ERRO: " + e;
         return true;
     }
-    std::string jogo_, pasta_, arquivo_, aviso_;
+    std::string sis_, jogo_, pasta_, arquivo_, aviso_;
     uint64_t limite_;
+    jit::Assinatura assinatura_;
+    jit::ConfigGerador cfg_;
+    bool com_codigo_ = false;   // este aparelho guarda o código pronto
     std::unique_ptr<jit::CacheDisco> cache_;
     std::vector<std::pair<uint32_t, uint64_t>> falta_;
     size_t cursor_ = 0, feitos_ = 0, erros_ = 0;
@@ -335,18 +509,32 @@ private:
     EstadoTrabalho est_;
 };
 
-// Pré-converter e Otimizar só existem para o NES. Console pronto: diz que a tradução é feita jogando.
+// Consoles sem núcleo: o código traduzido depende do mapa de memória do console, que ainda não existe.
 std::string sem_preconversao(const std::string& sis) {
     const Sistema* x = sistema_por_id(sis);
-    if (x && x->nucleo) return "traduz enquanto joga e guarda no cache; ainda sem pré-conversão";
-    return leitor::fase_do_tradutor(sis);
+    return x && x->tradutor ? "sem pré-conversão: a CPU já tem tradutor, mas o console ainda não roda no RH-Emu" : leitor::fase_do_tradutor(sis);
+}
+jit::Assinatura assinatura_de_hoje(const std::string& sis) {
+    jit::Assinatura a;
+    if (sis == "snes") a.tradutor = w65816::Tradutor().versao();
+    else if (sis == "gb" || sis == "gbc") a.tradutor = sm83::Tradutor().versao();
+    else if (sis == "gba") a.tradutor = arm::Tradutor().versao();
+    else if (sis == "sms" || sis == "gg") a.tradutor = z80::Tradutor().versao();
+    else if (sis == "md") a.tradutor = m68k::Tradutor().versao();
+    else if (sis == "ps1") a.tradutor = mips::Tradutor().versao();
+    else if (sis == "psp") a.tradutor = allegrex::Tradutor().versao();
+    else if (sis == "ps2") a.tradutor = ee::Tradutor().versao();
+    return a;
+}
+bool pode_preconverter(const std::string& sis) {
+    const Sistema* x = sistema_por_id(sis);
+    return x && x->nucleo && x->tradutor;
 }
 
-// Sistemas sem pré-conversão: o leitor roda (o ponto de entrada já aparece) e o trabalho termina dizendo
-// em que fase o tradutor entra.
+// Sistemas sem pré-conversão, ou com o cache desligado: o trabalho termina dizendo por quê.
 class SemTradutor final : public TrabalhoJogo {
 public:
-    SemTradutor(TipoTrabalho t, std::string jogo) : tipo_(t), jogo_(std::move(jogo)) {}
+    SemTradutor(TipoTrabalho t, std::string jogo, bool sem_cache) : tipo_(t), jogo_(std::move(jogo)), sem_cache_(sem_cache) {}
     TipoTrabalho tipo() const override { return tipo_; }
     bool passo(double) override {
         if (est_.terminou()) return true;
@@ -357,7 +545,7 @@ public:
             return true;
         }
         est_.fase = EstadoTrabalho::SemTradutor;
-        est_.texto = info_.sistema + ": " + sem_preconversao(info_.sistema);
+        est_.texto = info_.sistema + ": " + (sem_cache_ && pode_preconverter(info_.sistema) ? "o cache está desligado (cache_mb=0)" : sem_preconversao(info_.sistema));
         return true;
     }
     void suspender() override {}
@@ -370,35 +558,64 @@ public:
 private:
     TipoTrabalho tipo_;
     std::string jogo_;
+    bool sem_cache_;
     leitor::InfoJogo info_;
     EstadoTrabalho est_;
 };
 
 }  // namespace
 
+static std::string sistema_do_jogo(const std::string& jogo) {
+    std::string s = sistema_do_caminho(jogo);
+    return s == "disco" ? leitor::sistema_do_disco(jogo) : s;
+}
+
 std::unique_ptr<TrabalhoJogo> criar_trabalho(TipoTrabalho tipo, const std::string& jogo, const std::string& pasta_cache,
                                              uint64_t limite) {
-    if (leitor::sistema_pela_extensao(jogo) == "nes" && limite > 0) {
-        if (tipo == TipoTrabalho::PreConverter) return std::make_unique<PreConverterNes>(jogo, pasta_cache, limite);
-        return std::make_unique<OtimizarNes>(jogo, pasta_cache, limite);
+    const std::string sis = sistema_do_jogo(jogo);
+    if (pode_preconverter(sis) && limite > 0) {
+        if (tipo == TipoTrabalho::Otimizar) return std::make_unique<Otimizar>(sis, jogo, pasta_cache, limite);
+        if (sis == "nes") return std::make_unique<PreConverterNes>(jogo, pasta_cache, limite);
+        return std::make_unique<PreConverter>(sis, jogo, pasta_cache, limite);
     }
-    return std::make_unique<SemTradutor>(tipo, jogo);
+    return std::make_unique<SemTradutor>(tipo, jogo, limite == 0);
 }
 
 std::string preparar_thread_de_fundo() { return jit::configurar_thread_baixa(2, "rhemu-fundo"); }
 
 SituacaoCache situacao_cache(const std::string& jogo, const std::string& pasta_cache) {
     SituacaoCache s;
-    const std::string sis = leitor::sistema_pela_extensao(jogo);
+    const std::string sis = sistema_do_jogo(jogo);
     if (sis != "nes") {
-        leitor::InfoJogo info;
-        std::string erro;
-        if (leitor::ler_jogo(jogo, info, erro)) {
-            s.sistema = info.sistema;
-            s.texto = sem_preconversao(info.sistema);
-        } else {
-            s.texto = "não lido: " + erro;
+        s.sistema = sis;
+        if (sis.empty()) {
+            s.texto = "não lido: não reconheci o jogo";
+            return s;
         }
+        s.tem_tradutor = pode_preconverter(sis);
+        if (!s.tem_tradutor) {
+            s.texto = sem_preconversao(sis);
+            return s;
+        }
+        s.nota = sis == "ps2" ? "O código das VUs e do processador de som traduz jogando."
+                 : sis == "ps1" ? "O que o jogo carrega do disco depois do começo traduz jogando."
+                 : sis == "psp" ? "Os módulos que o jogo carrega depois do começo traduzem jogando."
+                 : sis == "md"  ? "O programa do som (Z80) traduz jogando."
+                                : "O código que o jogo copia para a RAM traduz jogando.";
+        std::vector<uint8_t> d;
+        std::string erro;
+        s.texto = "traduz jogando; ainda não pré-convertido";
+        if (!ler_arquivo(ficha(jogo, pasta_cache), d, erro)) return s;
+        const std::string t(d.begin(), d.end());
+        s.arquivo = valor(t, "arquivo");
+        std::error_code ec;
+        s.bytes = fs::file_size(fs::path(std::u8string(s.arquivo.begin(), s.arquivo.end())), ec);
+        s.existe = !ec;
+        if (ec) s.bytes = 0;
+        s.preconvertido = s.existe && valor(t, "versao") == chave_versao(assinatura_de_hoje(sis));
+        s.blocos_pre = std::strtoul(valor(t, "blocos").c_str(), nullptr, 10);
+        if (s.preconvertido) s.texto = "pré-convertido, " + std::to_string(s.blocos_pre) + " blocos, " + mb(s.bytes);
+        else if (s.existe) s.texto = "pré-convertido por outra versão do RH-Emu: faça de novo";
         return s;
     }
     s.sistema = "nes";

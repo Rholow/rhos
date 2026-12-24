@@ -679,6 +679,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     const uint32_t ev = m.k(e);
                     g.por_p(g.pull(), ev, nm, nx);
                     saida = g.pc_v(m.k(g.k), m.k(g.pc), ev, nm, nx);
+                    b.talvez[0] = g.pc_de(g.pc);   // a palavra de estado volta da pilha: o mais comum é a mesma largura
                     break;
                 }
                 case 0xC2: case 0xE2: {  // REP, SEP
@@ -689,6 +690,10 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     g.por_p(op == 0xC2 ? m.ek(p, ~v & 0xFF) : m.ouk(p, v), ev, nm, nx);
                     g.idle();
                     saida = g.pc_v(m.k(g.k), m.k(g.pc), ev, nm, nx);
+                    {
+                        const auto novo = [&](uint32_t bit, uint32_t era) { return e || (v & bit ? op == 0xE2 : era != 0); };
+                        b.talvez[0] = montar_pc(g.k, g.pc, e, novo(0x20, g.mf), novo(0x10, g.xf));
+                    }
                     break;
                 }
                 case 0xFB: {  // XCE
@@ -699,6 +704,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     uint32_t nm, nx;
                     g.por_p(g.p_atual(), novo_e, nm, nx);
                     saida = g.pc_v(m.k(g.k), m.k(g.pc), novo_e, nm, nx);
+                    b.talvez[0] = montar_pc(g.k, g.pc, 0, g.mf, g.xf), b.talvez[1] = montar_pc(g.k, g.pc, 1, 1, 1);
                     break;
                 }
                 // ---- transferências e flags

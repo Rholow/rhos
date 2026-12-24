@@ -176,6 +176,26 @@ public:
         }
     }
 
+    // S7 (D-114): cada banco de 16 KB da ROM nas janelas trocáveis do mapeador do cartucho.
+    void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
+        if (!aberto_ || z_.arquivo.empty()) return;
+        jit::ParteCodigo p = z_.parte("Z80", trad_);
+        if (mapeador_ == Sega) p.opcoes.banco_ini = 0xFFFC, p.opcoes.banco_fim = 0x10000;
+        else if (mapeador_ == Codemasters) p.opcoes.banco_ini = 0, p.opcoes.banco_fim = 0xC000;
+        else p.opcoes.banco_ini = 0xA000, p.opcoes.banco_fim = 0xC000;
+        const uint32_t n = (uint32_t)(rom_.size() >> 14);
+        for (uint32_t j = mapeador_ == Korea ? 2 : 1; j < 3; j++)
+            for (uint32_t b = 0; b < n; b++) {
+                uint8_t* q = banco(b);
+                if (z_.mapa.ler[(j << 14) >> 10] == q) continue;
+                std::vector<jit::TrocaPagina> t;
+                for (uint32_t o = 0; o < 0x4000; o += 0x400) t.push_back({((j << 14) + o) >> 10, q + o});
+                p.opcoes.variantes.push_back(std::move(t));
+            }
+        p.entradas = {z_.ctx.pc, 0x38, 0x66};   // início, IRQ e o botão de pausa (NMI)
+        v.push_back(std::move(p));
+    }
+
     std::string status() const override { return aberto_ ? "Z80: " + z_.status() : std::string(); }
     std::string parada() const override {
         return aberto_ && z_.exec && z_.exec->diferenca() ? z_.exec->relatorio() : std::string();
