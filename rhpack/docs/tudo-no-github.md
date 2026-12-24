@@ -9,10 +9,10 @@ raiz do microSD.
 | Para fazer | Onde |
 |---|---|
 | Gerar e testar o pack | push no `main` que mude algo do pack → workflow **build** → pré-release `rhpack-teste` |
-| Publicar uma versão | tag `v0.1` (ou **Actions → build → Run workflow**, `versao` = `v0.1`) → release `v0.1` |
-| Os forwarders | já vêm nos dois zips, em `rhpack/instalar/`: o **build** chama o **forwarders** (só ele usa o segredo `PROD_KEYS`) e apaga o artefato depois de publicar (C11-4, C11-5) |
-| Gerar os forwarders de novo, à parte | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-v0.1` (sem prazo próprio; vale o padrão do repositório) |
-| Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; verde, ele chama o **build**, que só monta se o que vai no pack mudou |
+| Publicar uma versão | tag `v0.3` (ou **Actions → build → Run workflow**, `versao` = `v0.3`) → release `v0.3`; depois, **limpeza** com `manter` = a versão nova |
+| Os forwarders | já vêm nos dois zips, em `rhpack/instalar/`. Ficam no cache do Actions e só são feitos de novo quando algo deles muda (D3-5); aí o **build** chama o **forwarders** (só ele usa o segredo `PROD_KEYS`), baixa o artefato pelo nome devolvido (`forwarders-v<versão>-<run>-<tentativa>`, D3-4), guarda no cache e apaga o artefato depois de publicar (C11-4, C11-5) |
+| Gerar os forwarders de novo, à parte | **Actions → forwarders → Run workflow → todos** → artefato `forwarders-v<versão>-<run>-<tentativa>` (baixe logo: um build seguinte apaga artefatos com mais de 2 horas) |
+| Testar o RH-Emu | push em `rhemu/` → workflow **RH-Emu**; verde, ele chama o **build**, que só monta se o que vai no pack mudou e ainda não há build desse commit (D3-6) |
 | Pôr arquivos seus no microSD | `rhpack/meus-arquivos/` no repositório (pelo site do GitHub: Add file → Upload files) → entram no `-microSD.zip`. Chaves, firmware, BIOS e jogos são recusados |
 
 ## Minutos do Actions
@@ -20,9 +20,11 @@ raiz do microSD.
 | Mudou | O que roda |
 |---|---|
 | só textos `.md`, `rhsteam/` | nada |
-| só `rhemu/` | **RH-Emu** (testes, ~26 min); depois o **build** (~3 min) se o `rhemu.nro` mudou |
-| `rhpack/` ou `forwarders.yml` | **build** (~5 min): compila só o app que mudou, o resto vem do cache; os forwarders (~2 min) saem de novo a cada pack |
-| versão nova (tag ou Run workflow) | **build**; os testes do RH-Emu só se esse código ainda não passou |
+| só `rhemu/` | **RH-Emu** (testes, ~25 a 35 min); depois **um** **build** (~3 min) se o `rhemu.nro` mudou. Vários pushes seguidos no `rhemu/` dão um build só, no fim, quando o RH-Emu do último código termina verde (D3-6) |
+| `rhpack/` | **build** (~3 min): compila só o app que mudou, o resto vem do cache, e os forwarders vêm do cache (D3-5) |
+| `rhpack/` e `rhemu/` no mesmo push | **RH-Emu**; o build espera por ele e sai um só, já publicando a pré-release (D3-6) |
+| `forwarders.yml` ou o que muda um forwarder | **build** com os forwarders de novo (~2 min a mais), uma vez; depois voltam a vir do cache |
+| versão nova (tag ou Run workflow) | **build** (sempre monta); os testes do RH-Emu só se esse código ainda não passou |
 
 Aceitar um arquivo de terceiros que mudou, ou subir a versão de um: `rhpack/tools/terceiros.py` (decisões C9-7 e C9-8).
 

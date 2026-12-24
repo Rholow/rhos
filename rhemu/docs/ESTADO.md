@@ -27,7 +27,7 @@ v0.3).
 | Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, chips, cult-of-gba, font8x8, lakesnes, libretro, musashi, sameboy, skyemu, xxhash, ymfm) |
 | Testes | `rhemu/tests` (um `teste_*.cpp` por parte; programas livres baixados por `tests/baixar-externos.sh`) |
 | Compilar e testar | `rhemu/tools/testar-ci.sh`, `rhemu/tools/compilar.sh`, `tools/testar-rhemu.sh` (raiz) |
-| Workflow | `.github/workflows/rhemu.yml`: PC, ARM64 (qemu), Windows (MinGW) e Switch (`rhemu.nro`, guardado no cache para o build do pack) |
+| Workflow | `.github/workflows/rhemu.yml`: PC, ARM64 (qemu), Windows (MinGW) e Switch (`rhemu.nro`, guardado no cache para o build do pack). Verde no `main`, chama o build do pack, que sai **uma vez** por commit, depois do RH-Emu do código mais novo (D3-6 do `rhpack/docs/decisoes-v0.3.md`) |
 | Teste no console | `rhemu/docs/teste-final.md` (dentro do roteiro único `rhpack/docs/teste-final.md`) |
 
 ## Consoles (do `rhemu/consoles.json`)
