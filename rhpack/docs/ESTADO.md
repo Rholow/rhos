@@ -1,7 +1,7 @@
 # RH Pack — estado atual (resumo)
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
-`decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
+`decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante e a seção "Correção emuNAND", CE-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 23/12/2026 (Prompt 1 da v0.3).
 
