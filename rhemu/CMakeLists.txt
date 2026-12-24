@@ -276,6 +276,7 @@ endif()
 add_library(rhemu-app STATIC
   src/app/app.cpp
   src/app/barra.cpp
+  src/app/clocks.cpp
   src/app/fundo.cpp
   src/app/qr.cpp
   src/app/registro.cpp
@@ -650,6 +651,11 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app
            ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+
+  # Overclock com serviços falsos do Horizon OC e do sys-clk (D-117).
+  add_executable(teste_clocks tests/teste_clocks.cpp)
+  target_link_libraries(teste_clocks rhemu-app)
+  add_test(NAME clocks COMMAND teste_clocks)
 
   # S7: a nuvem e o RetroAchievements com servidores falsos (nenhuma conta de verdade).
   add_executable(teste_nuvem tests/teste_nuvem.cpp)

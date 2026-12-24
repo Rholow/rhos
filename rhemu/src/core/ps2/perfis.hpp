@@ -40,7 +40,7 @@ inline void aplicar_perfil(Perfil& p, const std::map<std::string, std::string>& 
     const auto b = [&](const char* k, bool& v) { const auto i = m.find(k); if (i != m.end()) v = i->second != "0" && i->second != "nao" && i->second != "não"; };
     n("ciclos_ee", p.ciclos_ee, 50, 150);
     b("prender_vu", p.prender_vu), b("vu_thread", p.vu_thread);
-    // Só clocks que o próprio Switch tem como padrão em algum modo ou que o sys-clk aceita sem passar do limite do aparelho.
+    // Só clocks que o próprio Switch tem como padrão em algum modo ou que o Horizon OC e o sys-clk aceitam sem passar do limite do aparelho.
     n("clock_cpu", p.clock_cpu, 1020, 1785), n("clock_gpu", p.clock_gpu, 307, 921), n("clock_mem", p.clock_mem, 1331, 1600);
     if (!m.empty()) p.de = "arquivo do jogo";
 }

@@ -260,7 +260,7 @@ class PlataformaSwitch final : public Plataforma {
     }
     return e;
   }
-  std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return sysclk.pedir(mhz); }
+  std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return overclock.pedir(mhz); }
   // S7: a rede do sistema abre uma vez só, quando a nuvem ou as conquistas pedem.
   std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
     if (!rede_ok_) {
@@ -302,7 +302,8 @@ class PlataformaSwitch final : public Plataforma {
 
  public:
   bool psm_ok = false;
-  SysClk sysclk;
+  ServicoClkLibnx servico_clk;
+  Clocks overclock{servico_clk};
   std::string memoria() override {
     u64 total = 0, usada = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -366,7 +367,7 @@ int main(int argc, char** argv) {
   } else {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
-  p.sysclk.fechar();
+  p.overclock.fechar();
   p.fechar_video();
   if (p.psm_ok) psmExit();
   registro().fechar();

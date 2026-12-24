@@ -410,9 +410,11 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/ps2/cartao`).
 - [ ] Os dois analógicos funcionam. **B = X, A = círculo, Y = quadrado, X = triângulo**; L e R = L1 e R1; ZL e ZR = L2 e R2.
 - [ ] Na **segunda vez** que o jogo abre, o começo trava menos que na primeira (o código já traduzido vem do cache).
-- [ ] *Opcional, só se você já usa o sys-clk:* com o RH-Emu fechado, troque para `overclock=1` no `rhemu.ini` e meça de novo. O
-      log diz `overclock pedido ao sys-clk: cpu 1785 MHz gpu 768 MHz mem 1600 MHz`, e `clocks devolvidos ao sys-clk` na pausa e ao
-      sair. No portátil o próprio sys-clk segura o vídeo num valor menor. Esquenta e gasta mais bateria; volte para `0` depois.
+- [ ] *Opcional:* com o RH-Emu fechado, troque para `overclock=1` no `rhemu.ini` e meça de novo. O Horizon OC, que já vem no RH
+      Pack, muda os clocks (sem ele, vale o sys-clk). O log diz `overclock pedido ao Horizon OC: cpu 1785 MHz gpu 768 MHz mem 1600 MHz`,
+      e `clocks devolvidos ao Horizon OC` na pausa e ao sair. No portátil o próprio Horizon OC segura o vídeo num valor menor. Se o
+      log disser `Uncapped Clocks`, essa opção está ligada no Horizon OC e o RH-Emu não mexe no vídeo. Esquenta e gasta mais
+      bateria; volte para `0` depois.
 - **Não é defeito nesta versão:** os vídeos dos jogos não aparecem, salvar e carregar estado pela barra não funciona no PS2 (use
   o save do jogo), sem `.chd` nem `.cso` e sem vibração.
 
@@ -486,7 +488,7 @@ comentários em português:
 | `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
 | `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP e o vídeo do PS2: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
 | `so_dock_ou_carregando` | `0` ou `1` | `1` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre) |
-| `overclock` | `0` ou `1` | `0` | Nos jogos de PS2, pede ao sys-clk (se você o tiver) os clocks do perfil do jogo enquanto joga, e devolve na pausa e ao sair |
+| `overclock` | `0` ou `1` | `0` | Nos jogos de PS2, pede ao Horizon OC (ou ao sys-clk) os clocks do perfil do jogo enquanto joga, e devolve na pausa e ao sair |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.

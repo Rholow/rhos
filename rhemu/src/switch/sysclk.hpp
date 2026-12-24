@@ -1,21 +1,21 @@
-// RH-Emu — overclock opcional pelo sys-clk do dono (S6, D-106). Só pede; quem muda os clocks e guarda os limites é ele.
+// RH-Emu — overclock pelo Horizon OC ou pelo sys-clk (D-106, D-117): o lado da libnx. As contas ficam em src/app/clocks.
 #pragma once
-#include <cstdint>
-#include <map>
-#include <string>
+#include <switch.h>
+
+#include "../app/clocks.hpp"
 
 namespace rhemu {
 
-class SysClk {
+class ServicoClkLibnx final : public ServicoClk {
 public:
-    ~SysClk() { fechar(); }
-    // Pede os clocks em MHz ("cpu", "gpu", "mem"); vazio = devolve. O texto vai para o log.
-    std::string pedir(const std::map<std::string, uint32_t>& mhz);
-    void fechar();
+    bool existe(const char* nome) override;
+    bool abrir(const char* nome) override;
+    void fechar() override;
+    bool pedir(uint32_t comando, const void* entra, size_t te, void* sai, size_t ts) override;
+    bool pedir_buffer(uint32_t comando, void* sai, size_t ts) override;
 
 private:
-    bool abrir(std::string& porque);
-    bool aberto_ = false, nosso_[3] = {};
+    Service srv_ = {};
 };
 
 }  // namespace rhemu

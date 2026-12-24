@@ -107,7 +107,7 @@ struct ConfigApp {
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
   bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
-  bool overclock = false;  // S6: pede ao sys-clk os clocks do perfil do jogo (só PS2; D-106)
+  bool overclock = false;  // S6: pede ao Horizon OC ou ao sys-clk os clocks do perfil do jogo (só PS2; D-106, D-117)
   double voltar_max_ms = 6;  // S7: voltar no tempo se desliga se salvar o estado passar disto (os testes mudam)
   std::string versao = "0.1.0";
 };

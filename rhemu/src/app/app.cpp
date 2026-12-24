@@ -1811,7 +1811,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; ou carregando (padrão; na bateria fica em pausa e continua sozinho depois); 0 = sempre.\n"
         "so_dock_ou_carregando=1\n"
         "\n"
-        "; Overclock nos jogos de PS2, para quem já usa o sys-clk: 1 = pede a ele os clocks do perfil do jogo\n"
+        "; Overclock nos jogos de PS2: 1 = pede ao Horizon OC (ou ao sys-clk) os clocks do perfil do jogo\n"
         "; enquanto joga e devolve na pausa e ao sair. Esquenta e gasta mais bateria. 0 = desligado (padrão).\n"
         "overclock=0\n";
     const std::string t = padrao;
@@ -1879,7 +1879,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
                 ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ", video3d=" + cfg.video3d + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
-  if (cfg.overclock) log.push_back("rhemu.ini: overclock=1 (só nos jogos de PS2, pelo sys-clk).");
+  if (cfg.overclock) log.push_back("rhemu.ini: overclock=1 (só nos jogos de PS2, pelo Horizon OC ou pelo sys-clk).");
   return log;
 }
 

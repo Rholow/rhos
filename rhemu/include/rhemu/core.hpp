@@ -133,7 +133,7 @@ class Core {
   // tempo de cada uma a cada quadro. nullptr desliga.
   virtual void ligar_medidor(Medidor* m) {}
 
-  // S6: clocks (MHz) que o perfil deste jogo pede ao sys-clk, por "cpu", "gpu" e "mem"; 0 ou ausente = não mexe. O app só
+  // S6: clocks (MHz) que o perfil deste jogo pede ao Horizon OC ou ao sys-clk, por "cpu", "gpu" e "mem"; 0 ou ausente = não mexe. O app só
   // usa isto com overclock=1 no rhemu.ini.
   virtual std::map<std::string, uint32_t> clocks() const { return {}; }
 
