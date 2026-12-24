@@ -43,6 +43,8 @@ enum Reg : uint16_t {
     kFim = 432,
 };
 constexpr uint32_t kUm = 0x3F800000u;
+// CFC2 dos registradores reservados 19 e 24 e do CMSAR1 (31, só de escrita): o que um PS2 de verdade devolveu no ps2autotests.
+constexpr uint32_t reservado(uint32_t r) { return r == 19 ? 0x2E30 : r == 24 ? 0x0C0C : r == 31 ? 0xFFFF : 0; }
 constexpr uint32_t kPcMac = 1, kPcStatus = 2, kPcClip = 4;
 constexpr int kPcQ = 16, kPcP = 20;
 constexpr int kMaxPares = 48;

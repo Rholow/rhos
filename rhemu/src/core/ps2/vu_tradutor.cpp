@@ -326,7 +326,7 @@ void macro_traduzir(Montador& m, uint32_t i) {
                 case 27: v = m.ler(CMSAR0); break;
                 case 28: v = m.ler(FBRST); break;
                 case 29: v = m.ler(VPU_STAT); break;
-                default: v = m.k(0);
+                default: v = m.k(reservado(rd));
             }
             m.esc((uint16_t)(4 * rt), v), m.esc((uint16_t)(4 * rt + 1), m.sark(v, 31));
             return;

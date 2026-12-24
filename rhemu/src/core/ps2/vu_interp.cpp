@@ -304,7 +304,7 @@ void macro_interpretar(Contexto& c, uint32_t i, jit::Barramento& bus) {
                 case 27: v = r[CMSAR0]; break;
                 case 28: v = r[FBRST]; break;
                 case 29: v = r[VPU_STAT]; break;
-                default: break;
+                default: v = reservado(rd);
             }
             r[4 * rt] = v, r[4 * rt + 1] = (uint32_t)((int32_t)v >> 31);
             return;

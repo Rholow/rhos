@@ -24,15 +24,19 @@ uint32_t aj_parada(Contexto* c, uint32_t i, uint32_t pc) {
 void avisar(Contexto* c) {
     if (Ganchos* g = ganchos(c); g && g->status) g->status(g->dono);
 }
+// Contadores de desempenho: só contam ciclos (evento 1, em qualquer modo ligado); os outros eventos ficam parados. Enquanto
+// um conta, o PCR guarda o valor menos os ciclos de agora.
+uint32_t conta_ciclos(const Contexto& c, uint32_t n) {
+    const uint32_t p = c.regs[PCCR], ev = p >> (n ? 15 : 5) & 31, modos = p >> (n ? 11 : 1) & 15;
+    return (p >> 31) && modos && ev == 1 ? c.ciclos : 0;
+}
 // a = registrador | seletor << 8 (contadores de desempenho).
 uint32_t aj_mfc0(Contexto* c, uint32_t a, uint32_t) {
     const uint32_t k = a & 31, s = a >> 8;
     if (k == C0Count) return contador(*c);
     if (k == C0Perf) {
         if (!(s & 1)) return c->regs[PCCR];
-        // Só contam ciclos: o evento 1 em qualquer modo ligado; os outros ficam parados.
-        const uint32_t n = s >> 1 & 1, pccr = c->regs[PCCR], ev = pccr >> (n ? 15 : 5) & 31, modos = pccr >> (n ? 11 : 1) & 15;
-        return c->regs[PCR0 + n] + ((pccr >> 31) && modos && ev == 1 ? c->ciclos : 0);
+        return c->regs[PCR0 + (s >> 1 & 1)] + conta_ciclos(*c, s >> 1 & 1);
     }
     return c->regs[C0 + k];
 }
@@ -44,8 +48,13 @@ uint32_t aj_mtc0(Contexto* c, uint32_t a, uint32_t v) {
         case C0Count: z[k] = v, c->regs[CONTA_BASE] = c->ciclos; break;
         case C0Compare: z[k] = v, z[C0Cause] &= ~0x8000u; break;
         case C0Perf:
-            if (s == 0) c->regs[PCCR] = v & 0x800FFBFEu;
-            else if (s & 1) c->regs[PCR0 + (s >> 1 & 1)] = v;
+            if (s == 0) {
+                for (uint32_t n = 0; n < 2; n++) c->regs[PCR0 + n] += conta_ciclos(*c, n);
+                c->regs[PCCR] = v & 0x800FFBFEu;
+                for (uint32_t n = 0; n < 2; n++) c->regs[PCR0 + n] -= conta_ciclos(*c, n);
+            } else if (s & 1) {
+                c->regs[PCR0 + (s >> 1 & 1)] = v - conta_ciclos(*c, s >> 1 & 1);
+            }
             break;
         default: z[k] = v;
     }

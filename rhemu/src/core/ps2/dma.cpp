@@ -478,6 +478,8 @@ void Ps2::vu0_macro(uint32_t inst, uint32_t valor) {
     if ((inst >> 25 & 1) && f == 0x38) rodar_vu(0, (inst >> 6 & 0x7FFF) * 8, false);
     else if ((inst >> 25 & 1) && f == 0x39) rodar_vu(0, ee.ctx.regs[vu::CMSAR0] * 8, false);
     else if ((inst >> 11 & 31) == 31) juntar(), rodar_vu(1, valor, false);
+    else if ((inst >> 11 & 31) == 28)       // o reinício de uma VU também apaga os bits D e T dela
+        ee.ctx.regs[vu::FBRST] &= ~((valor & 0x002 ? 0x00Cu : 0) | (valor & 0x200 ? 0xC00u : 0));
 }
 
 // ---------------------------------------------------------------- relógios do EE
