@@ -31,6 +31,10 @@ sai no Prompt 6.
   `forwarders-v<versão>-<run_id>-<tentativa>` (`forwarders-v<versão>-<app>-<run_id>-<tentativa>` para um app só), e o
   pack baixa pelo nome que o `forwarders.yml` devolve (`outputs.artefato`); (3) o `artefatos.py limpar` nunca apaga
   artefato de execução em andamento, de execução criada há menos de 2 horas, nem artefato enviado há menos de 2 horas.
+  Teste: dois builds seguidos no `d4b109f`, o do push ([run 51468039168](https://github.com/Rholow/rhos/actions/runs/51468039168))
+  e um Run workflow ([run 51468597986](https://github.com/Rholow/rhos/actions/runs/51468597986)), os dois verdes com a
+  pré-release: artefatos `forwarders-v0.2-51468039168-1` e `forwarders-v0.2-51468597986-1`, cada um conferido no próprio
+  run, baixado pelo pack pelo nome devolvido e apagado só pelo Publicar do seu run; a limpeza do segundo não apagou nada.
 
 ## Correção emuNAND (23/12/2026)
 
