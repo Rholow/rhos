@@ -14,6 +14,8 @@
 - `rhpack/packages.json` continua com `"versao": "0.2"` até o Prompt 6, que sobe para 0.3 e publica (D3-2).
 - Pré-release `rhpack-teste`: atualizada por todo build do `main` que muda o pack; zips com o nome da versão do
   `packages.json` (hoje `RH-Pack-v0.2*.zip`).
+- Última pré-release: `73badeb` (Prompt 2 da v0.3), [run 51562710048](https://github.com/Rholow/rhos/actions/runs/51562710048),
+  conferência 20/20; zips com 283 entradas (96,5 MB).
 
 ## O que existe e onde fica
 

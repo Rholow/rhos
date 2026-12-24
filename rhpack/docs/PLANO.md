@@ -22,7 +22,10 @@ Decisões em `decisoes-v0.3.md`, seção "Prompt 2" (D3-9 a D3-18). Nada publica
 - [x] 10. Guia do cliente do Google (`teste-final.md`, 7v3): atalho do RhOS antigo e as duas formas do passo 7
 - [x] 11–12. Testes nos workflows; LEIA-ME (partes 9 a 12) e `teste-final.md` (parte 6v3, logs pelo RH Transfer,
   Relatório do teste no último passo; D3-18)
-- [x] 13. Build e conferência: ver o fim do `ESTADO.md` e o resumo do Prompt 2
+- [x] 13. Build verde com a conferência inteira (20/20, logs sem chave, os 5 forwarders do cache) e pré-release
+  `rhpack-teste` no `73badeb` pelo [run 51562710048](https://github.com/Rholow/rhos/actions/runs/51562710048). O run
+  anterior (51562013154, do `783c304`) caiu só no teste do RH Transfer: o `.chd` passou a abrir no PS1, PS2 e PSP
+  (D-120 do Prompt 4) e o caso "extensão que nenhum console abre" usava `.chd`; agora usa `.xyz`
 
 **Próximo passo:** Prompt 3 a 5 seguem na pasta `rhemu`; o Prompt 6 junta e publica a v0.3 (sobe o `packages.json`
 para 0.3 e o título do `teste-final.md`). No console: `teste-final.md`, partes 6v3 e 7v3.
