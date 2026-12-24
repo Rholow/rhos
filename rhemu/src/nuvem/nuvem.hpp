@@ -159,6 +159,7 @@ class Nuvem {
   int escolha_ = -1;
   std::vector<Conflito> conflitos_;
   std::string aviso_;
+  bool de_novo_ = false;        // pediram o jogo da frente enquanto ele subia: ele fica na fila para mais uma volta
   std::deque<LocalJogo> fila_;
   std::map<std::string, Remoto> remotos_;  // por rel
   double tentar_de_novo_ = 0;

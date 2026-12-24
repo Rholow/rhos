@@ -167,6 +167,25 @@ static void sincronia(const std::string& tmp) {
   CONFERE(ate([&] { return a.n->parada(); }) && g.arquivos[g.achar("gba/" + ja.jogo + ".srm")].dados == "save 1", "o desfeito não subiu");
   CONFERE(a.n->desfazer(ja, erro) && ler(sa) == "save 2 maior" && ate([&] { return a.n->parada(); }), "refazer");
 
+  // O Desfazer durante a subida do mesmo jogo: o save novo já foi lido, e o desfeito tem de subir em seguida.
+  {
+    bool uma = true;
+    std::string na_nuvem;
+    por(sa, "save 3");
+    g.antes_de_responder = [&](const std::string& p) {
+      if (!uma || p.rfind("PATCH /upload/", 0) != 0) return;
+      uma = false;
+      CONFERE(a.n->desfazer(ja, erro), "desfazer durante a subida: %s", erro.c_str());
+    };
+    a.n->depois_de_fechar(ja);
+    CONFERE(ate([&] { return a.n->parada(); }), "não acabou");
+    g.antes_de_responder = {};
+    na_nuvem = g.arquivos[g.achar("gba/" + ja.jogo + ".srm")].dados;
+    CONFERE(!uma && ler(sa) == "save 1" && na_nuvem == "save 1" && a.n->situacao().na_fila == 0, "na nuvem: %s; aqui: %s", na_nuvem.c_str(), ler(sa).c_str());
+    CONFERE(a.n->desfazer(ja, erro) && ler(sa) == "save 3" && ate([&] { return a.n->parada(); }), "refazer depois da corrida");
+    por(sa, "save 2 maior"), a.fechar(ja);   // como estava, para o que vem depois
+  }
+
   // Os dois mudaram: conflito, com as duas respostas possíveis.
   por(sa, "A3"), por(sb, "B3");
   b.fechar(jb);

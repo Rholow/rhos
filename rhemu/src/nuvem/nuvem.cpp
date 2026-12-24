@@ -205,6 +205,7 @@ void Nuvem::depois_de_fechar(const LocalJogo& j) {
   std::lock_guard l(mu_);
   if (renovar_.empty()) return;
   if (std::none_of(fila_.begin(), fila_.end(), [&](const LocalJogo& f) { return mesmo(f, j); })) fila_.push_back(j);
+  else if (mesmo(fila_.front(), j)) de_novo_ = true;   // a thread pode já ter lido o save antigo (o Desfazer durante a subida)
   sit_.na_fila = fila_.size();
   tentar_de_novo_ = 0;
   if (abrir_ == Abrir::Pronto) abrir_ = Abrir::Nada;
@@ -738,7 +739,7 @@ bool Nuvem::fazer_fila() {
   {
     std::lock_guard l(mu_);
     if (fila_.empty()) return false;
-    j = fila_.front(), o = op_;
+    j = fila_.front(), o = op_, de_novo_ = false;
   }
   fase(Fase::Trabalhando, "Nuvem: subindo " + j.jogo);
   bool conflito = false, ok = token() && listar();
@@ -763,6 +764,7 @@ bool Nuvem::fazer_fila() {
     return true;
   }
   tentativas_ = 0;
+  if (std::exchange(de_novo_, false)) return true;
   std::erase_if(fila_, [&](const LocalJogo& f) { return mesmo(f, j); });
   sit_.na_fila = fila_.size();
   gravar_fila();

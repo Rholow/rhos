@@ -4,10 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p externos
+# O GitHub limita os pedidos (429) quando vários testes rodam ao mesmo tempo: o curl espera o que ele mandar e insiste.
+INSISTIR=(--retry 8 --retry-max-time 600 --retry-connrefused --connect-timeout 30)
 baixar() {  # url arquivo sha256
     local url=$1 arq=externos/$2 sha=$3
     if [ -f "$arq" ] && echo "$sha  $arq" | sha256sum -c --status 2>/dev/null; then return 0; fi
-    curl -fsSL -o "$arq.tmp" "$url"
+    curl -fsSL "${INSISTIR[@]}" -o "$arq.tmp" "$url"
     echo "$sha  $arq.tmp" | sha256sum -c --status || { echo "sha256 diferente: $arq" >&2; rm -f "$arq.tmp"; exit 1; }
     mv "$arq.tmp" "$arq"
 }
@@ -20,11 +22,26 @@ baixar_comecos() {  # url_base pasta bytes sha256_total arquivo...
     local soma
     soma=$( (cd "$dir" && printf '%s\n' "$@" | LC_ALL=C sort | while read -r f; do if [ -f "$f" ]; then cat "$f"; fi; done) | sha256sum | cut -d' ' -f1)
     [ "$soma" = "$sha" ] && return 0
-    local cfg
+    # Baixa na pasta .novo, e só o que ainda falta a cada volta: um limite do GitHub no meio não perde o que já veio.
+    local cfg volta falta novo=$dir/.novo
     cfg=$(mktemp)
-    for f in "$@"; do printf 'url = "%s/%s"\nrange = 0-%s\noutput = "%s/%s"\n' "$base" "$f" $((n - 1)) "$dir" "$f" >> "$cfg"; done
-    curl -fsS --retry 3 --parallel --parallel-max 16 -K "$cfg"
-    rm -f "$cfg"
+    rm -rf "$novo"
+    mkdir -p "$novo"
+    for volta in 1 2 3 4 5 6; do
+        : > "$cfg"
+        falta=0
+        for f in "$@"; do
+            [ -f "$dir/$f.ok" ] && continue
+            falta=$((falta + 1))
+            printf 'url = "%s/%s"\nrange = 0-%s\noutput = "%s/%s"\n' "$base" "$f" $((n - 1)) "$novo" "$f" >> "$cfg"
+        done
+        [ "$falta" = 0 ] && break
+        [ "$volta" = 1 ] || { echo "faltam $falta de $dir; tentando de novo" >&2; sleep $((volta * 15)); }
+        if curl -fsS "${INSISTIR[@]}" --parallel --parallel-max 8 -K "$cfg"; then break; fi
+        for f in "$@"; do if [ -s "$novo/$f" ]; then mv "$novo/$f" "$dir/$f"; : > "$dir/$f.ok"; fi; done
+    done
+    for f in "$@"; do if [ -s "$novo/$f" ]; then mv "$novo/$f" "$dir/$f"; fi; rm -f "$dir/$f.ok"; done
+    rm -rf "$novo" "$cfg"
     soma=$( (cd "$dir" && printf '%s\n' "$@" | LC_ALL=C sort | while read -r f; do cat "$f"; done) | sha256sum | cut -d' ' -f1)
     [ "$soma" = "$sha" ] || { echo "sha256 diferente: $dir" >&2; exit 1; }
 }

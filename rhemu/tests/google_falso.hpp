@@ -2,6 +2,7 @@
 // respostas que a documentação do Google descreve. Nenhuma conta de verdade, nenhum pedido sai da máquina.
 #pragma once
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -42,6 +43,7 @@ class Google {
   int pendentes = 1, pedir_calma = 0;                  // respostas "ainda não" antes de liberar
   bool recusar = false, sem_internet = false, revogado = false, cheio = false, cair_no_meio = false, sem_permissao = false;
   int por_pagina = 1000;
+  std::function<void(const std::string&)> antes_de_responder;   // chamado sem trava, com "GET /caminho"
   std::map<std::string, Arquivo> arquivos;             // por id
   std::vector<std::string> pedidos;                    // "GET /drive/v3/files"
   std::vector<std::string> problemas;                  // o que o Google de verdade recusaria
@@ -60,8 +62,9 @@ class Google {
   }
 
   Resposta responder(const Pedido& p) {
-    const std::lock_guard l(mu_);
     const size_t h = p.url.find('/', 8), q = p.url.find('?');
+    if (antes_de_responder) antes_de_responder(p.metodo + " " + p.url.substr(h, q == std::string::npos ? q : q - h));
+    const std::lock_guard l(mu_);
     const std::string casa = p.url.substr(0, h), cam = p.url.substr(h, q == std::string::npos ? q : q - h);
     const auto consulta = q == std::string::npos ? std::map<std::string, std::string>{} : campos(p.url.substr(q + 1));
     pedidos.push_back(p.metodo + " " + cam);
