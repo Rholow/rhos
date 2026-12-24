@@ -86,6 +86,10 @@ sai no Prompt 6.
   listar caches (o proxy recusa), o passo termina imprimindo as chaves que ficaram ("Ficam no cache:"). O passo dos
   artefatos passou a rodar também o `artefatos.py limpar` (as regras do D3-4): com o cache, o `forwarders.yml`, que
   limpava os artefatos antigos, quase não roda, e o artefato de um build que não publicou ficaria para trás.
+  Teste: o build do `51b826e` ([run 51489982091](https://github.com/Rholow/rhos/actions/runs/51489982091), chamado pelo
+  RH-Emu verde do `abb8179`) apagou só `rhpack-saida-51489982091-1` e o artefato que sobrou do run 51469341630; ficaram
+  `rhpack-rhboot-*`, `rhpack-nros-*`, `rhpack-rhemu-*`, `rhpack-testes-*`, `rhpack-terceiros-*` e
+  `rhpack-forwarders-065dec5f-0e490a84…`.
 - **D3-8 — Medida do Actions (tempo de job somado; o "cobrado" arredonda cada job para cima, em minutos).**
 
   | Caso | Antes (runs de 23/12) | Agora (24/12) |

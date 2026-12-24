@@ -24,9 +24,10 @@ Decisões em `decisoes-v0.3.md`, seção "Prompt 1" (D3-1 a D3-8). Nada publicad
 - [x] 10. Medida antes e agora (D3-8)
 - [x] 11. Testes (`decidir_teste.py` 36 casos, `artefatos_teste.py`, `conferir_teste.py` com o cache) e
   `tudo-no-github.md`. Builds verdes com a conferência inteira (19/19) e os logs sem chave: 51469341630 (gera e guarda os
-  forwarders) e 51477604157 (forwarders do cache). A pré-release `rhpack-teste` saiu com o item 6 (`d4b109f`, runs
-  51468039168 e 51468597986); com os itens 7 a 9 ela sai no primeiro RH-Emu verde do código do `main` (os do Prompt 3
-  estavam vermelhos às 01:40 UTC de 24/12: `1bb418d`, `48c47a8`, `6220a84`)
+  forwarders) e 51477604157 (forwarders do cache). Pré-release `rhpack-teste` no `51b826e` pelo
+  [run 51489982091](https://github.com/Rholow/rhos/actions/runs/51489982091) (chamado pelo RH-Emu verde do `abb8179`):
+  19/19, logs sem chave, forwarders do cache sem usar o `PROD_KEYS`, `RH-Pack-v0.2.zip` e `-microSD.zip` com 283
+  entradas cada. Antes dele, os RH-Emu vermelhos do Prompt 3 (`1bb418d`, `48c47a8`, `6220a84`) seguraram a pré-release
 - [x] 12. ESTADO das duas pastas e resumo
 
 **Próximo passo:** Prompt 2 (terceiros, RH Boot, RH Transfer e relatório), em paralelo ao Prompt 3 (S7), que segue na
