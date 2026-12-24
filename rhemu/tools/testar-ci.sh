@@ -49,13 +49,13 @@ if [ "$alvo" != switch ]; then
     fi
   done
   # S7: o app inteiro, a nuvem e as conquistas, com os servidores falsos.
-  for t in psp n64 n64-comparar nds nds-cenas nds-comparar app nuvem app-nuvem conquistas app-conquistas clocks; do
+  for t in psp n64 n64-comparar nds nds-cenas nds-comparar dc dc-disco dc-cenas dc-comparar app nuvem app-nuvem conquistas app-conquistas clocks; do
     if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt 2 ]; then
       echo "ERRO: o teste \"$t\" não passou no PC e no ARM64"; exit 1
     fi
   done
   # E o ubershader (D-99) tem de rodar de verdade no PC: sem OpenGL ele seria pulado.
-  for t in g3d psp-placa gs-placa rdp-placa n64-placa-0 n64-placa-1 nds-raster-placa nds-placa video; do
+  for t in g3d psp-placa gs-placa rdp-placa n64-placa-0 n64-placa-1 nds-raster-placa nds-placa dc-pvr-placa dc-placa video; do
     if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" "$log"; then
       echo "ERRO: o teste \"$t\" não passou (pacotes: libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri)"; exit 1
     fi

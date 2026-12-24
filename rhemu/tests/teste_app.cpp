@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
   for (const char* s : {"psp", "saturn", "dc", "n64", "nds", "3ds"}) {
     CONFERE(fs::is_directory(u8(raiz + "/jogos/" + s)));
     const Sistema* x = sistema_por_id(s);
-    CONFERE(x && x->tradutor && x->nucleo == (std::string(s) == "psp" || std::string(s) == "n64" || std::string(s) == "nds") && x->nucleo == !*x->fase);
+    CONFERE(x && x->tradutor && x->nucleo == (std::string(s) == "psp" || std::string(s) == "n64" || std::string(s) == "nds" || std::string(s) == "dc") && x->nucleo == !*x->fase);
   }
   CONFERE(sistema_do_arquivo(raiz + "/jogos/a.z64") == "n64" && sistema_do_arquivo(raiz + "/jogos/a.nds") == "nds" &&
           sistema_do_arquivo(raiz + "/jogos/a.3ds") == "3ds" && sistema_do_arquivo(raiz + "/jogos/psp/a.iso") == "psp");
@@ -386,7 +386,7 @@ int main(int argc, char** argv) {
       }
     }
     CONFERE(!VoltarNoTempo::aplicar({0x05, 0x01, 0x7F, 0x00}, e));  // foto estragada não escreve fora
-    for (const char* s : {"ps2", "psp", "n64", "nds"}) CONFERE(limite_voltar(s).bytes == 0 && !limite_voltar(s).motivo.empty());
+    for (const char* s : {"ps2", "psp", "n64", "nds", "dc"}) CONFERE(limite_voltar(s).bytes == 0 && !limite_voltar(s).motivo.empty());
 
     std::string erro;
     Pastas p;

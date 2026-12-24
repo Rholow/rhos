@@ -190,7 +190,9 @@ int pintar(int t, int x, int y, uint z, bool sombra, int recorte) {
         for (int s = 0; s < 24; s += 8) nc |= canal(cor, s) * k >> 8 << s, no |= canal(ofs, s) * k >> 8 << s;
         cor = nc, ofs = no;
     }
+    int nv = tsp >> 22 & 3;
     if ((tsp & 0x100000) == 0) cor |= 0xFF000000;
+    if (nv == 3) cor = (Q(Q_NEVOA_TAB) & 0xFFFFFF) | nevoa_tab(z) << 24;   // a névoa no lugar da cor do polígono
     if ((isp & 0x2000000) != 0) {
         int u = entre(V(a + V_U), V(b + V_U), V(c + V_U), w1, w2), v = entre(V(a + V_V), V(b + V_V), V(c + V_V), w1, w2), nivel = 0;
         if (tcw < 0) {
@@ -225,10 +227,8 @@ int pintar(int t, int x, int y, uint z, bool sombra, int recorte) {
         for (int s = 0; s < 32; s += 8) r |= clamp(canal(cor, s), canal(Q(Q_LIM_MIN), s), max(canal(Q(Q_LIM_MAX), s), canal(Q(Q_LIM_MIN), s))) << s;
         cor = r;
     }
-    int nv = tsp >> 22 & 3;
     if (nv == 0) cor = misturar(cor, Q(Q_NEVOA_TAB), nevoa_tab(z));
     else if (nv == 1 && tem_ofs) cor = misturar(cor, Q(Q_NEVOA_VERT), canal(ofs, 24));
-    else if (nv == 3) cor = (Q(Q_NEVOA_TAB) & 0xFFFFFF) | nevoa_tab(z) << 24;
     if (recorte < 0 && tcw < 0 && (tsp >> 14 & 1) != 0 && (isp & 0x2000000) != 0) {   // trilinear em duas passadas
         int k = (tsp >> 8 & 3) << 6, r = 0;
         if ((tsp >> 13 & 1) == 0) k = 256 - k;

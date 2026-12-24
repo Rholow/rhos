@@ -183,7 +183,7 @@ void Aica::dma() {
 int32_t Aica::canal(int n) {
     Canal& c = e.c[n];
     const uint32_t r0 = rc(n, 0), sa = (r0 & 0x7F) << 16 | rc(n, 4), lsa = rc(n, 8), tipo = r0 >> 7 & 3;
-    uint32_t lea = rc(n, 0xC);
+    const uint32_t lea = rc(n, 0xC) ? rc(n, 0xC) : 0x10000;   // a posição tem 16 bits: 0 é a volta completa
     int32_t s;
     // Som: as duas amostras vizinhas e a fração entre elas.
     const uint32_t p = c.pos >> 12;
@@ -244,7 +244,7 @@ int32_t Aica::canal(int n) {
         c.fim_laco = 1;
         if (r0 & 0x200) {
             const uint32_t t = lea > lsa ? lea - lsa : 1;
-            while (np >= lea && lea) np -= t;
+            while (np >= lea) np -= t;
             if (np + t < np) np = lsa;
             c.pos = np << 12 | (c.pos & 0xFFF);
             if (tipo >= 2) {   // volta ao que o ADPCM tinha no começo da repetição (o modo 3 continua de onde está)

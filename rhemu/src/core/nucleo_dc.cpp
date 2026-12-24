@@ -142,7 +142,7 @@ public:
         return a;
     }
 
-    // Os botões do controle nos mesmos lugares. Os gatilhos são ZL e ZR (ou L e R, que valem o fim do curso).
+    // Os botões do controle nos mesmos lugares. Os gatilhos são ZL e ZR (ou L e R): no Switch eles não têm meio curso, então valem o fim dele.
     void definir_entrada(const Entrada& en) override {
         for (int p = 0; p < Maple::kPortas; p++) {
             const EntradaJogador& j = en.jogador[p];
@@ -466,6 +466,8 @@ private:
         c.usuario = &ganchos_;
         c.ciclos = 0;
         m_.dmaor = 0x8201;
+        // A BIOS deixa o AICA com os avisos do ARM ligados e com os níveis dos timers; há programas que contam com isso.
+        aica_.esc(0x289C, 0x48), aica_.esc(0x28A8, 0x18), aica_.esc(0x28AC, 0x50), aica_.esc(0x28B0, 0x08);
         reiniciar_arm();
     }
     void reiniciar_arm() {
@@ -1396,7 +1398,9 @@ private:
                 uint8_t t[408];
                 const bool alta = g.p[0] & 1;
                 if (alta && !disco_.gd()) { g.erro = 5; break; }
-                disco_.indice(alta, t), gravar(g.p[1], t, 408), g.feito = 408;
+                disco_.indice(alta, t);
+                for (int k = 0; k < 408; k += 4) std::swap(t[k], t[k + 3]), std::swap(t[k + 1], t[k + 2]);   // a BIOS entrega em palavras: controle e FAD
+                gravar(g.p[1], t, 408), g.feito = 408;
                 break;
             }
             case GdTocar: case GdTocar2: {
