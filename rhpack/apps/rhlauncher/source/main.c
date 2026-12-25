@@ -157,7 +157,7 @@ int main(int argc, char *argv[])
     AppletType tipo = appletGetAppletType();
     bool modo_applet = tipo == AppletType_LibraryApplet;   // aberto pelo Álbum
     registro("início: %s v%s, applet tipo %d (%s)", RHL_NOME, APP_VERSION, (int)tipo,
-             modo_applet ? "Álbum, memória limitada" : "app fixo, memória cheia");
+             modo_applet ? "Álbum, memória limitada" : "jogo com R ou app fixo, memória cheia");
 
     if (abrir_rhsetup())
         return 0;

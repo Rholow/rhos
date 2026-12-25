@@ -230,7 +230,7 @@ static void montar(void)
         break;
     }
     case 3:
-        item("Nenhum", "Só o Álbum abre o RH Launcher", NULL, ET_NENHUMA, g_app_atual == 0);
+        item("Nenhum", "Álbum ou R em qualquer jogo abrem o RH Launcher", NULL, ET_NENHUMA, g_app_atual == 0);
         for (int i = 0; i < g_n_apps; i++) {
             snprintf(sub, sizeof sub, "ID %016" PRIX64, g_apps[i].id);
             item(g_apps[i].nome, sub, g_apps[i].demo ? "Demo" : NULL, ET_AMARELA, g_apps[i].id == g_app_atual);
@@ -608,11 +608,10 @@ static const char *texto_tela(void)
         if (g_n_apps < 0)
             return "Não deu para ler a lista de jogos instalados (veja switch/rhsetup/log.txt).\n\n"
                    "\"Nenhum\" ainda funciona; X pula este passo.";
-        return "O app fixo é a porta de entrada do homebrew com a memória cheia, para apps pesados "
-               "(emuladores, ports).\n\n"
-               "Abrindo o app fixo, entra o RH Launcher com a memória cheia.\n"
-               "Segurando R ao abrir, o jogo abre normal.\n\n"
-               "Sugestão: use uma demo grátis, assim nenhum jogo seu fica preso.\n\n"
+        return "Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia; abrir o Álbum "
+               "abre o RH Launcher em modo applet; segurando R no Álbum, abre o Álbum de verdade.\n\n"
+               "O app fixo abre o RH Launcher com a memória cheia sem segurar nada (segurando R, o jogo "
+               "abre normal). Use uma demo grátis.\n\n"
                "Vale depois de reiniciar o console.";
     case TELA_NUVEM:
         return "Os saves do RH-Emu podem ir para o seu Google Drive com o cliente que você cria no Google Cloud "

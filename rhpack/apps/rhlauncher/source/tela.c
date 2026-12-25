@@ -635,7 +635,7 @@ static void desenhar_rodape(const TelaInfo *t)
 static void desenhar_dialogo(const TelaInfo *t)
 {
     retangulo(0, 0, LARGURA, ALTURA, 0, SOMBRA);
-    const int w = 820, h = 360, x = (LARGURA - w) / 2, y = (ALTURA - h) / 2;
+    const int w = 1000, h = 420, x = (LARGURA - w) / 2, y = (ALTURA - h) / 2;
     retangulo(x, y, w, h, 22, AMARELO);        // faixa amarela em cima, com os cantos do cartão
     retangulo(x, y + 6, w, h - 6, 22, CARTAO);
     const App *a = &t->b->apps[t->dialogo_app];
@@ -648,8 +648,11 @@ static void desenhar_dialogo(const TelaInfo *t)
     escrever(g_f36, buf, x + 100, y + 38, BRANCO);
 
     escrever(g_f28, "Este app precisa de memória cheia.", x + 40, y + 112, BRANCO);
-    escrever(g_f28, "Abra pelo app fixo (escolhido no RH Setup).", x + 40, y + 152, BRANCO);
-    escrever(g_f20, "Pelo Álbum ele pode travar ou fechar sem aviso.", x + 40, y + 200, CINZA);
+    escrever(g_f28, "Pelo Álbum ele pode travar ou fechar sem aviso.", x + 40, y + 152, BRANCO);
+    // D3-29: uma linha de ajuda, quebrada em três para caber.
+    escrever(g_f20, "Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;", x + 40, y + 200, CINZA);
+    escrever(g_f20, "abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum,", x + 40, y + 228, CINZA);
+    escrever(g_f20, "abre o Álbum de verdade. O app fixo do RH Setup também abre com a memória cheia.", x + 40, y + 256, CINZA);
 
     const char *op[2] = { "Abrir mesmo assim", "Voltar" };
     int bw = 330, bh = 60, by = y + h - bh - 36;
@@ -1160,7 +1163,8 @@ static void desenhar_console(const TelaInfo *t)
         const App *a = &t->b->apps[t->dialogo_app];
         linha_console(" %s", a->nome);
         linha_console(" Este app precisa de memória cheia.");
-        linha_console(" Abra pelo app fixo (escolhido no RH Setup).");
+        linha_console(" Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;");
+        linha_console(" abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o Álbum de verdade.");
         printf("\n");
         linha_console(" %s Abrir mesmo assim     %s Voltar", t->dialogo_sel == 0 ? ">" : " ",
                       t->dialogo_sel == 1 ? ">" : " ");

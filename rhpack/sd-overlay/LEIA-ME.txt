@@ -178,8 +178,10 @@ São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 - Tela 3, App fixo: lista os jogos e apps instalados, com nome e ID (demos primeiro).
   O escolhido vira o app fixo: abrindo ele, entra o RH Launcher com a memória cheia
   (para apps pesados); segurando R ao abrir, o jogo abre normal. Use uma demo
-  grátis. Vale depois de reiniciar. O Álbum continua abrindo o RH Launcher (com
-  memória limitada); segurando R, abre o Álbum de verdade.
+  grátis. Vale depois de reiniciar.
+  Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;
+  abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o
+  Álbum de verdade.
 - Tela 4, Nuvem do RH-Emu: para os saves do RH-Emu irem para o seu Google Drive
   (parte 12). Leia o QR Code com o celular (ou abra o endereço e digite o código
   de 4 números), cole o ID do cliente e a chave secreta (ou o .json do Google) e
@@ -193,8 +195,10 @@ console", ou no leitor).
 
 10. RH Launcher
 ---------------
-- É a lista de homebrew do pack. Abra pelo Álbum (memória limitada), pelo app fixo
-  ou pelo ícone dele (parte 14), os dois com a memória cheia.
+- É a lista de homebrew do pack. Segure R ao abrir qualquer jogo para abrir o RH
+  Launcher com a memória cheia; abrir o Álbum abre o RH Launcher em modo applet;
+  segurando R no Álbum, abre o Álbum de verdade. O app fixo (parte 9) e o ícone
+  dele (parte 14) também abrem com a memória cheia.
 - O NXThemes e o RH Transfer ficam sempre no topo da lista.
 - L/R troca para a aba "RH Updater" (parte 7) e para a aba "Ajustes":
     Relatório do teste: grava rhpack/relatorio/relatorio-<data>.txt com as versões,
@@ -203,7 +207,7 @@ console", ou no leitor).
       RH Transfer ("Pegar do console") e mande junto com o que deu errado.
     Nuvem do RH-Emu: abre o RH Setup direto na tela da nuvem (parte 9, tela 4).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
-  avisa que a memória é limitada e pede para abrir pelo app fixo.
+  avisa que a memória é limitada: abra segurando R num jogo, ou pelo app fixo.
 
 
 11. RH Transfer (mandar arquivos pelo celular ou PC)

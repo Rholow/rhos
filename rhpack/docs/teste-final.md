@@ -7,8 +7,8 @@ vez**, com a release **v0.3** (a v0.2 foi apagada quando a v0.3 saiu).
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
-- **O que mudou desde a v0.2** está marcado com **(novo na v0.3)**. O resto é o mesmo da v0.2 e só precisa continuar
-  igual.
+- **O que mudou desde a v0.2** está marcado com **(novo na v0.3)**; o que foi consertado depois de você achar no
+  console está marcado com **(corrigido na v0.3)**. O resto é o mesmo da v0.2 e só precisa continuar igual.
 - Os detalhes de cada item (o que cada tela mostra e o número da decisão) estão em `testes.md` (partes do pack) e em
   `rhemu/docs/teste-final.md` (RH-Emu, com as linhas exatas do log). Este roteiro diz **o que fazer e em que ordem**.
 - Nada roda no seu PC. Os logs e relatórios saem pelo **RH Transfer → "4. Pegar do console"**, no navegador do celular,
@@ -166,6 +166,12 @@ nuvem do projeto ou o zip.
 - [ ] Abrir o app fixo **sem segurar R**: abre o RH Launcher **sem** a pílula "Modo Álbum: memória limitada".
       Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
       verdade.
+- [ ] **(corrigido na v0.3)** Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia; abrir o
+      Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o Álbum de verdade. Confira: abra **outro
+      jogo** (não o app fixo) **segurando R** → abre o RH Launcher **sem** a pílula "Modo Álbum"; nele, abra o
+      **RH-Emu** → abre **sem** o aviso "Aberto pelo Álbum"; feche. Pelo RH Transfer ("4. Pegar do console"), o
+      `switch/rhemu/log.txt` começa com **`RH-Emu 0.3.0 — modo ..., memória ...`**, **sem** "APPLET" (fora do modo
+      applet): anote essa linha. Abra o mesmo jogo **sem** segurar R: o jogo abre normal. (D3-29)
 
 ## 3b. NXThemes: aplicar os 5 temas
 
@@ -219,8 +225,8 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
 
 ## 7. RH-Emu 0.3.0 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 
-O RH-Emu é sempre aberto pelo **app fixo**: na tela inicial, abra o app fixo **sem segurar R** → RH Launcher →
-**RH-Emu**. **(novo na v0.3)** O menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos): "Teste de 10
+O RH-Emu é sempre aberto com a memória cheia: na tela inicial, abra o app fixo **sem segurar R** (ou qualquer jogo
+**segurando R**) → RH Launcher → **RH-Emu**. **(novo na v0.3)** O menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos): "Teste de 10
 minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.
 
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)

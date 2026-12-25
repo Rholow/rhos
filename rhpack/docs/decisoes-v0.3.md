@@ -443,3 +443,13 @@ tinha `override_any_app=false`. A versão continua 0.3.
   copiando o zip na raiz do microSD (o passo de sempre do Rholow). **Conferência:** o item "override_config.ini" passa
   a olhar os dois zips e exige `program_id_0` = Álbum, `override_key_0=!R`, `override_any_app=true` e
   `override_any_app_key=R`; `conferir_teste.py` ganhou 5 casos.
+- **D3-30 — Textos do R.** A frase "Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;
+  abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o Álbum de verdade" entra, uma vez
+  cada, no `LEIA-ME.txt` (parte 9, tela 3, e parte 10, que também cita o aviso de app pesado), na ajuda da tela
+  "App fixo" do RH Setup (`assistente.c`; o item "Nenhum" vira "Álbum ou R em qualquer jogo abrem o RH Launcher") e
+  no aviso de app pesado do RH Launcher (`tela.c`, caixa mais larga para caber em três linhas, e a tela simples do
+  console); o log do RH Launcher passa a dizer "jogo com R ou app fixo, memória cheia". No `teste-final.md`: a
+  legenda ganha **(corrigido na v0.3)**, a parte 3 ganha o passo novo (outro jogo segurando R → RH Launcher sem
+  "Modo Álbum" → RH-Emu sem o aviso; anotar a primeira linha do `switch/rhemu/log.txt`, sem "APPLET", que é como o
+  RH-Emu já registra que abriu fora do modo applet) e a parte 7 cita o R. O RH-Emu não muda (a linha do log já
+  existe), então o `rhemu.nro` continua o mesmo. Telas conferidas pelos `tela-pc.sh`.
