@@ -412,3 +412,34 @@ Só documentos, o zip do código-fonte do RH Boot e textos internos: nada que ro
   **Limpeza** pelo `limpeza.yml` com `manter=v0.3` ([run 51695646238](https://github.com/Rholow/rhos/actions/runs/51695646238)):
   fica só a release `v0.3`; 0 artefatos (o do run já tinha saído no Publicar); saíram os caches velhos do RH Boot e dos
   testes; ficam só os do código atual. Os commits deste prompt levam `[skip ci]`.
+
+## Prompt 8: segurar R em qualquer jogo abre o RH Launcher com a memória cheia (25/12/2026)
+
+O Rholow achou no console: abrir um jogo segurando R não abria o RH Launcher, porque o `override_config.ini` do pack
+tinha `override_any_app=false`. A versão continua 0.3.
+
+- **D3-29 — `override_any_app=true` e `override_any_app_key=R`.** Chaves e valores só do Atmosphère, conferidos na
+  página original: o modelo [`config_templates/override_config.ini`](https://github.com/Atmosphere-NX/Atmosphere/blob/master/config_templates/override_config.ini)
+  (seção `[hbl_config]`: `program_id_#`/`override_key_#` com # de 0 a 7, e `override_any_app=true`,
+  `override_any_app_key=R` para "qualquer aplicação que não esteja numa configuração por programa") e
+  [`docs/features/configurations.md`](https://github.com/Atmosphere-NX/Atmosphere/blob/master/docs/features/configurations.md)
+  (nomes das teclas; `!` inverte: com `!R` o programa abre normal só segurando R). **Pack**
+  (`rhpack/sd-overlay/atmosphere/config/override_config.ini`): o Álbum continua em `program_id_0=010000000000100D`
+  com `override_key_0=!R` (abrir = RH Launcher em modo applet; segurando R = o Álbum de verdade) e entram
+  `override_any_app=true` e `override_any_app_key=R` (qualquer jogo ou demo aberto segurando R = RH Launcher com a
+  memória cheia; sem R, o jogo abre normal). Não usamos `override_address_space` nem `path`: o padrão já serve.
+  **RH Setup, tela "App fixo"** (`override_gravar()` do `arquivos.c`): mantém `override_any_app` e
+  `override_any_app_key` como estão no arquivo (valor do dono vale); se faltarem, grava `true` e `R` (antes gravava
+  `false`). O Álbum entra uma vez só: `program_id_0` sem app fixo, `program_id_1` com app fixo, e um slot de 2 a 7 que
+  já aponte para o Álbum sai com o seu `override_key_#`/`override_address_space_#`, para não duplicar; outros slots do
+  dono (um jogo no `program_id_2`, por exemplo) e outras seções ficam. O comentário gravado no arquivo explica o R.
+  Testado no PC (`testes/logica-pc.sh`, 55 conferências, 0 falhas): gravar e apagar o app fixo a partir do arquivo do
+  pack, gravar duas vezes, arquivo do dono com `false`/`ZL` e o Álbum duplicado no slot 3, e arquivo sem as duas
+  linhas. **RH Updater:** não precisou mudar. As `regras_do_dono` (D3-16) são só o `nuvem.ini` e as contas do RH-Emu,
+  mas o `preservar=` do `updater.ini` tem `atmosphere/config/*`: um `override_config.ini` que já existe nunca é
+  trocado, mudado pelo dono ou não (nenhum componente traz um, e o Atmosphère só traz `config_templates/`). O
+  `updater-pc.py` ganhou o caso: um Atmosphère falso que traz `atmosphere/config/override_config.ini` não troca o do
+  dono (124 ok, 0 falha). Por isso quem só atualiza pelo RH Updater fica com o arquivo que tem; o arquivo novo chega
+  copiando o zip na raiz do microSD (o passo de sempre do Rholow). **Conferência:** o item "override_config.ini" passa
+  a olhar os dois zips e exige `program_id_0` = Álbum, `override_key_0=!R`, `override_any_app=true` e
+  `override_any_app_key=R`; `conferir_teste.py` ganhou 5 casos.

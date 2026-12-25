@@ -136,8 +136,11 @@ int main(void)
     char *ov = ler(RHS_OVERRIDE);
     CONFERIR(strstr(ov, "program_id_0=0100ABCD00000000\noverride_key_0=!R\nprogram_id_1=010000000000100D\noverride_key_1=!R\n"),
              "override com o app: %s", ov);
-    CONFERIR(conta(ov, "[hbl_config]") == 1 && conta(ov, "override_any_app=false") == 1 && strstr(ov, "override_any_app=false\n\n[outra]\nchave=1"),
-             "override: uma seção, any_app e outra seção mantidos");
+    CONFERIR(conta(ov, "[hbl_config]") == 1 && conta(ov, "\noverride_any_app=true\n") == 1 &&
+             conta(ov, "\noverride_any_app_key=R\n") == 1 && strstr(ov, "\noverride_any_app_key=R\n\n[outra]\nchave=1"),
+             "override: uma seção, any_app=true, any_app_key=R e outra seção mantidos: %s", ov);
+    CONFERIR(conta(ov, "=010000000000100D\n") == 1 && conta(ov, "\nprogram_id_") == 2 && conta(ov, "\noverride_key_") == 2,
+             "override: o Álbum uma vez só, sem linha a mais");
     CONFERIR(override_atual() == 0x0100ABCD00000000ULL, "override_atual");
     CONFERIR(assist_tela() == 4, "app leva à nuvem do RH-Emu");
     assist_vista(&v);
@@ -155,6 +158,58 @@ int main(void)
     ov = ler(RHS_OVERRIDE);
     CONFERIR(strstr(ov, "program_id_0=010000000000100D\noverride_key_0=!R\n") && !strstr(ov, "\nprogram_id_1="),
              "sem app: Álbum no 0, sem program_id_1: %s", ov);
+    CONFERIR(conta(ov, "=010000000000100D\n") == 1 && conta(ov, "\noverride_any_app=true\n") == 1 &&
+             conta(ov, "\noverride_any_app_key=R\n") == 1 && strstr(ov, "\noverride_any_app_key=R\n\n[outra]\nchave=1"),
+             "sem app: Álbum uma vez, any_app e any_app_key mantidos, outra seção: %s", ov);
+    free(ov);
+    // Gravar de novo (app e depois Nenhum) não duplica nada.
+    override_gravar(0x0100ABCD00000000ULL);
+    override_gravar(0x0100ABCD00000000ULL);
+    ov = ler(RHS_OVERRIDE);
+    CONFERIR(conta(ov, "=010000000000100D\n") == 1 && conta(ov, "\noverride_any_app=") == 1 &&
+             conta(ov, "\noverride_any_app_key=") == 1 && conta(ov, "program_id_0=0100ABCD00000000\n") == 1,
+             "gravar duas vezes não duplica: %s", ov);
+    free(ov);
+    override_gravar(0);
+    // O dono mudou: any_app desligado, outra tecla, o Álbum num slot extra e um jogo dele no 2.
+    {
+        char cam[600];
+        arq_sd(cam, sizeof cam, RHS_OVERRIDE);
+        FILE *f = fopen(cam, "w");
+        fputs("[hbl_config]\nprogram_id_0=010000000000100D\noverride_key_0=!R\nprogram_id_3=010000000000100D\n"
+              "override_key_3=!R\nprogram_id_2=0100EEEE00000000\noverride_key_2=!L\noverride_any_app=false\n"
+              "override_any_app_key=ZL\n\n[outra]\nchave=1\n", f);
+        fclose(f);
+    }
+    override_gravar(0x0100ABCD00000000ULL);
+    ov = ler(RHS_OVERRIDE);
+    CONFERIR(conta(ov, "=010000000000100D\n") == 1 && strstr(ov, "program_id_1=010000000000100D\noverride_key_1=!R\n") &&
+             !strstr(ov, "\nprogram_id_3") && !strstr(ov, "\noverride_key_3") &&
+             strstr(ov, "program_id_2=0100EEEE00000000\noverride_key_2=!L\n") &&
+             conta(ov, "\noverride_any_app=false\n") == 1 && conta(ov, "\noverride_any_app_key=ZL\n") == 1 &&
+             strstr(ov, "[outra]\nchave=1"), "valores do dono mantidos, Álbum uma vez: %s", ov);
+    free(ov);
+    override_gravar(0);
+    ov = ler(RHS_OVERRIDE);
+    CONFERIR(conta(ov, "=010000000000100D\n") == 1 && !strstr(ov, "\nprogram_id_1") &&
+             conta(ov, "\noverride_any_app=false\n") == 1 && conta(ov, "\noverride_any_app_key=ZL\n") == 1,
+             "apagar com valores do dono: %s", ov);
+    free(ov);
+    // Arquivo sem as duas linhas: entram true e R.
+    {
+        char cam[600];
+        arq_sd(cam, sizeof cam, RHS_OVERRIDE);
+        FILE *f = fopen(cam, "w");
+        fputs("[hbl_config]\nprogram_id_0=010000000000100D\noverride_key_0=!R\n", f);
+        fclose(f);
+    }
+    override_gravar(0x0100ABCD00000000ULL);
+    ov = ler(RHS_OVERRIDE);
+    CONFERIR(conta(ov, "\noverride_any_app=true\n") == 1 && conta(ov, "\noverride_any_app_key=R\n") == 1 &&
+             conta(ov, "=010000000000100D\n") == 1, "sem as linhas: true e R: %s", ov);
+    free(ov);
+    override_gravar(0);
+    ov = ler(RHS_OVERRIDE);
     CONFERIR(override_atual() == 0, "override_atual sem app");
     free(ov);
 

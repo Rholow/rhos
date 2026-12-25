@@ -352,7 +352,9 @@ static const char *const COMENTARIO_OVERRIDE =
     "; memória cheia (para apps pesados); SEGURANDO R abre o jogo normal. Sem app fixo: o Álbum.\n"
     "; program_id_1: o Álbum (010000000000100D). Abrir o Álbum abre o RH Launcher com memória\n"
     "; limitada; segurando R abre o Álbum de verdade.\n"
-    "; override_any_app falso: nenhum outro jogo vira menu de homebrew.\n";
+    "; override_any_app=true e override_any_app_key=R: qualquer outro jogo ou demo aberto SEGURANDO R\n"
+    "; abre o RH Launcher com a memória cheia; sem segurar R, o jogo abre normal.\n"
+    "; Chaves do modelo oficial: github.com/Atmosphere-NX/Atmosphere, config_templates/override_config.ini\n";
 
 static bool chave_do_rh(const char *k)
 {
@@ -362,6 +364,18 @@ static bool chave_do_rh(const char *k)
         if (strcasecmp(k, nossas[i]) == 0)
             return true;
     return false;
+}
+
+// "program_id_N" / "override_key_N" / "override_address_space_N" -> N (0 a 7); -1 se não for.
+static int indice_programa(const char *k)
+{
+    static const char *const pref[] = { "program_id_", "override_key_", "override_address_space_" };
+    for (size_t i = 0; i < sizeof pref / sizeof pref[0]; i++) {
+        size_t l = strlen(pref[i]);
+        if (strncasecmp(k, pref[i], l) == 0 && k[l] >= '0' && k[l] <= '7' && k[l + 1] == '\0')
+            return k[l] - '0';
+    }
+    return -1;
 }
 
 static void par(IniPar *p, const char *k, const char *v)
@@ -392,16 +406,33 @@ bool override_gravar(uint64_t app_id)
         par(&novos[n++], "program_id_0", id);
         par(&novos[n++], "override_key_0", "!R");
     }
-    bool tem_any = false;
+    // Outros slots (2 a 7) que já apontam para o Álbum saem: o Álbum é regravado acima, uma vez só.
+    bool album_em[8] = { false };
     for (int i = 0; i < na; i++) {
+        int k = indice_programa(antes[i].chave);
+        if (k >= 2 && strncasecmp(antes[i].chave, "program_id_", 11) == 0 &&
+            strtoull(antes[i].valor, NULL, 16) == RHS_ALBUM_ID)
+            album_em[k] = true;
+    }
+    // override_any_app e override_any_app_key ficam como estão; se faltarem, entram com o padrão
+    // do pack (true e R: segurar R em qualquer jogo abre o RH Launcher com a memória cheia).
+    bool tem_any = false, tem_any_key = false;
+    for (int i = 0; i < na && n < 56; i++) {
         if (chave_do_rh(antes[i].chave))
+            continue;
+        int k = indice_programa(antes[i].chave);
+        if (k >= 0 && album_em[k])
             continue;
         if (strcasecmp(antes[i].chave, "override_any_app") == 0)
             tem_any = true;
+        if (strcasecmp(antes[i].chave, "override_any_app_key") == 0)
+            tem_any_key = true;
         novos[n++] = antes[i];
     }
-    if (!tem_any)
-        par(&novos[n++], "override_any_app", "false");
+    if (!tem_any && n < 56)
+        par(&novos[n++], "override_any_app", "true");
+    if (!tem_any_key && n < 56)
+        par(&novos[n++], "override_any_app_key", "R");
     bool ok = ini_trocar_secao(c, "hbl_config", COMENTARIO_OVERRIDE, novos, n);
     registro("override_config.ini: app fixo %016" PRIX64 " (%s)", app_id, ok ? "ok" : "ERRO");
     return ok;

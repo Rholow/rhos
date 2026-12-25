@@ -73,6 +73,10 @@ def sd(rel):
     return os.path.join(SD, rel)
 
 
+OVERRIDE_DONO = ("[hbl_config]\nprogram_id_0=0100ABCD00000000\noverride_key_0=!R\nprogram_id_1=010000000000100D\n"
+                 "override_key_1=!R\noverride_any_app=true\noverride_any_app_key=ZR\n")
+
+
 def escrever_sd(rel, dados):
     os.makedirs(os.path.dirname(sd(rel)) or SD, exist_ok=True)
     with open(sd(rel), "wb") as f:
@@ -127,6 +131,7 @@ def sd_base(com_updater_ini=True):
     escrever_sd("hbmenu.nro", b"RH Launcher 0.1.0")
     escrever_sd("bootloader/hekate_ipl.ini", "[config]\nautoboot=0\n")
     escrever_sd("config/MissionControl/missioncontrol.ini", "meu=1\n")
+    escrever_sd("atmosphere/config/override_config.ini", OVERRIDE_DONO)
     escrever_sd("atmosphere/kips/hoc.kip", b"hoc.kip do RH 2.6.1")
     versoes(VERSOES_VELHAS)
     if com_updater_ini:
@@ -156,7 +161,8 @@ def gh_base():
     ams = lambda tag: {"atmosphere/package3": f"package3 {tag}", "atmosphere/stratosphere.romfs": f"romfs {tag}",
                        "hbmenu.nro": f"hbmenu oficial {tag}", "atmosphere/reboot_payload.bin": fusee(tag),
                        "switch/daybreak.nro": f"daybreak {tag}",
-                       "atmosphere/config_templates/system_settings.ini": "x=1\n"}
+                       "atmosphere/config_templates/system_settings.ini": "x=1\n",
+                       "atmosphere/config/override_config.ini": "[hbl_config]\noverride_any_app=false\n"}
     release("Atmosphere-NX/Atmosphere", "1.12.2", "2026-09-01T00:00:00Z",
             {"atmosphere-1.12.2-master+hbl+hbmenu.zip": zip_bytes(ams("1.12.2"))},
             body="1.12.2 is Atmosphère's ...\nBasic support was added for 20.5.0.\n")
@@ -303,6 +309,8 @@ try:
     confere(ler_sd("rhpack/recuperar-oc/hoc.kip") == b"hoc.kip do RH 2.6.2", "e a cópia de recuperação também muda")
     confere(ler_sd("atmosphere/exosphere.bin") == b"exosphere hoc 2.6.2", "exosphere.bin do Horizon OC")
     confere(ler_sd("config/MissionControl/missioncontrol.ini") == b"meu=1\n", "configuração existente preservada")
+    confere(ler_sd("atmosphere/config/override_config.ini") == OVERRIDE_DONO.encode(),
+            "override_config.ini do dono não é trocado (preservar=atmosphere/config/*)")
     confere(ler_sd("config/horizon-oc/config.ini") == b"padrao=1\n", "configuração nova é criada")
     confere(ler_sd("config/horizon-oc/kip/x.kip") is None, "excluir= do Horizon OC respeitado")
     confere(ler_sd("atmosphere/contents/420000000000000E/flags/boot2.flag") is None, "boot2.flag do ftpd fora")

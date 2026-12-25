@@ -186,5 +186,24 @@ with tempfile.TemporaryDirectory() as t:
     confere(all(f"**CE-{i} " in txt for i in range(1, 8)) and "**D3-10 " in txt and "**D3-23 " in txt
             and "**D3-25 " not in txt, "RH-BOOT-MUDANCAS-v0.3.txt do decisoes-v0.3.md: CE-1 a CE-7, D3-10 e D3-23")
 
+    # override_config.ini (D3-29): o do pack passa; any_app desligado ou outra tecla falham.
+    OV = (conferir.RHPACK / "sd-overlay/atmosphere/config/override_config.ini").read_text(encoding="utf-8")
+
+    def pack_ov(nome, texto):
+        z = Path(t) / nome
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("atmosphere/config/override_config.ini", texto)
+        return conferir.Pack(z)
+    confere(falha(conferir.override, pack_ov("o1.zip", OV)) == "", "override_config.ini do pack: passa")
+    confere("override_any_app não é true" in falha(conferir.override, pack_ov(
+        "o2.zip", OV.replace("override_any_app=true", "override_any_app=false"))), "override_any_app=false: falha")
+    confere("override_any_app_key não é R" in falha(conferir.override, pack_ov(
+        "o3.zip", OV.replace("override_any_app_key=R", "override_any_app_key=ZR"))), "override_any_app_key=ZR: falha")
+    confere("override_any_app_key" in falha(conferir.override, pack_ov(
+        "o4.zip", OV.replace("override_any_app_key=R\n", ""))), "sem override_any_app_key: falha")
+    confere("Álbum" in falha(conferir.override, pack_ov(
+        "o5.zip", OV.replace("program_id_0=010000000000100D", "program_id_0=0100ABCD00000000"))),
+        "program_id_0 que não é o Álbum: falha")
+
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

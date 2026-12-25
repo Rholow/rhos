@@ -381,9 +381,19 @@ def nintendo(p):
 def override(p):
     c = p.ini("atmosphere/config/override_config.ini")
     exigir("hbl_config" in c, "sem [hbl_config]")
-    exigir(c["hbl_config"]["override_key_0"].strip() == "!R", "override_key_0 não é !R")
-    exigir(c["hbl_config"]["override_any_app"].strip() == "false", "override_any_app ligado")
-    return f"override_key_0=!R, program_id_0={c['hbl_config']['program_id_0'].strip()} (Álbum; o RH Setup troca)"
+    h = c["hbl_config"]
+    exigir(h.get("program_id_0", "").strip().upper() == "010000000000100D", "program_id_0 não é o Álbum")
+    exigir(h.get("override_key_0", "").strip() == "!R", "override_key_0 não é !R")
+    # D3-29: segurar R ao abrir qualquer jogo abre o RH Launcher com a memória cheia.
+    exigir(h.get("override_any_app", "").strip().lower() == "true", "override_any_app não é true")
+    exigir(h.get("override_any_app_key", "").strip() == "R", "override_any_app_key não é R")
+    return ("program_id_0=010000000000100D (Álbum) com override_key_0=!R; "
+            "override_any_app=true e override_any_app_key=R (segurar R em qualquer jogo)")
+
+
+def override_dois(p, m):
+    override(m)   # o -microSD pode ter o do dono (meus-arquivos), mas também tem de segurar R em qualquer jogo
+    return override(p) + " — nos dois zips"
 
 
 def topo(_p):
@@ -654,7 +664,7 @@ def main():
     item("Programas do pack", programas, p)
     item("Streaming", streaming, p)
     item("Bloqueio da Nintendo e PRODINFO", nintendo, p)
-    item("override_config.ini", override, p)
+    item("override_config.ini (dois zips)", override_dois, p, m)
     item("Topo do RH Launcher", topo, p)
     item("forwarders.yml", forwarders, p)
     item("Forwarders nos dois zips", forwarders_zips, p, m)

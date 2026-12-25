@@ -45,7 +45,8 @@ Perfil hoc_atual(const char *modelo);
 
 // Grava [hbl_config]: app_id != 0 -> program_id_0=app (override_key_0=!R) e o Álbum em
 // program_id_1 (override_key_1=!R); app_id = 0 -> program_id_0 = Álbum, sem program_id_1.
-// Outras chaves da seção (override_any_app...) e outras seções ficam.
+// override_any_app e override_any_app_key ficam como estão (se faltarem: true e R); outro slot
+// (2 a 7) que já aponte para o Álbum sai, para o Álbum não ficar duplicado. Outras chaves e seções ficam.
 bool override_gravar(uint64_t app_id);
 // ID do app fixo agora (0 = nenhum: program_id_0 vazio, ausente ou o Álbum).
 uint64_t override_atual(void);
