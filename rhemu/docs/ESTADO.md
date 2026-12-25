@@ -176,8 +176,7 @@ escolher na D-189).
 ## Próximo passo
 
 Os **Prompts 1 e 2 da v0.4** estão feitos (D-230 a D-241 e D-245 a D-258; D-242 a D-244 e D-259 sem uso). A versão segue 0.3
-(RH-Emu 0.3.0) até o Prompt 7, sem release. Agora: o **próximo prompt da v0.4**; a P-22; acertar no "Teste de velocidade"
-(`src/app/velocidade.hpp`) as estimativas do DS, Dreamcast e Saturn, que são as de antes do Prompt 2 (hoje 11,9, 3,5 e 50,9 ms); e,
+(RH-Emu 0.3.0) até o Prompt 7, sem release. Agora: o **próximo prompt da v0.4**; a P-22; e,
 no teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
 portátil e na TV), com o `teste-velocidade.txt` e o `medidas.txt` mandados para o Claude acertar as estimativas do
 `desempenho.md`. Depois, a escolha do dono entre os caminhos da D-189 (N64 e Saturn continuam longe dos 60) e o 3DS.

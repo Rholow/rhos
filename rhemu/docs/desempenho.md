@@ -93,7 +93,9 @@ estimativa abaixo (levada ao clock real) e a razão entre os dois. Os três novo
 | Game Boy Advance | cartucho.gba (o do `teste_gba`) | 0,47 | 1,0 | 0,5 | estado salvo 396 KB em 0,038 ms |
 
 O DS, o Dreamcast e o Saturn entram no teste com as estimativas da tabela de cima (13,2, 16,1 e 52,1 ms) e, uma
-segunda vez, com o desenho na placa (sem estimativa: o qemu não conta a GPU).
+segunda vez, com o desenho na placa (sem estimativa: o qemu não conta a GPU). **Depois do Prompt 2 da v0.4** (laços de
+espera e gerador ARM64, tabela "antes e depois" abaixo), o `velocidade.hpp` usa os números novos: DS 11,9, Dreamcast
+3,5, Saturn 50,9, PS1 8,9 (16,9 milhões) e GBA 0,3 ms (0,5 milhão); o PS2 segue 129,6.
 
 Memória que cada núcleo pede (headless do PC, 600 quadros; linha "Memória:" do `resumo.txt`: o pico residente e o que
 fica alocado no fim, malloc mais o código do tradutor). A tabela do app para o modo applet (`memoria_console_mb`) usa
@@ -144,7 +146,7 @@ O mesmo job "Medição de desempenho" (600 quadros), antes no `a2a0f27`
   deste trabalho.
 - **O ms do PC não entra na comparação:** a máquina do Actions do "depois" era quase duas vezes mais rápida (o NES, que não
   mudou, foi de 0,80 para 0,41 ms). Na mesma máquina da sessão, 120 quadros: Dreamcast 3,83 → 0,22 s e N64 (cubo) 2,65 → 0,51 s.
-- As duas primeiras tabelas deste arquivo e as estimativas do "Teste de velocidade" (D-237) são as de antes daqui.
+- As duas primeiras tabelas deste arquivo são as de antes daqui; as estimativas do "Teste de velocidade" (D-237) já são as de depois.
 
 ## Gerador ARM64 (v0.4, Prompt 2, D-249 a D-257)
 
