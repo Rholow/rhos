@@ -800,7 +800,6 @@ int main(int argc, char** argv) {
       CONFERE(t.find("\t30\t") != std::string::npos);   // 30 quadros
       CONFERE(t.find("razão") != std::string::npos);
     }
-    fs::remove(u8(arq), ec);
     {   // B no meio: grava o que mediu, marcado como cancelado.
       Falsa f;
       f.limite = 3000;
@@ -816,6 +815,7 @@ int main(int argc, char** argv) {
       CONFERE(ler_arquivo(arq, d, e));
       const std::string t(d.begin(), d.end());
       CONFERE(t.find("CANCELADO com o B") != std::string::npos);
+      CONFERE(t.find("gba\tcartucho.gba\t") != std::string::npos && t.find("==========") != std::string::npos);   // a rodada de antes fica
     }
   }
 

@@ -626,6 +626,40 @@ conversaram com servidores de mentira. Uns 20 minutos.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
+### Fechar pelo HOME, clock, foco e Teste de velocidade (v0.4, Prompt 1, novo na v0.4)
+
+Uns 20 minutos, com `overclock=1` (o de fábrica), um jogo de SNES e um de PlayStation. O Status Monitor é o do Ultrahand
+(**L + baixo + R3** → Status Monitor).
+
+- [ ] **Fechar pelo HOME no meio do jogo:** no PlayStation, jogue uns 2 minutos e salve no jogo (o save do cartão de
+      memória). Aperte **HOME** → **Fechar** (sem passar pelo menu do RH-Emu). Abra o RH-Emu de novo: o save está no jogo e
+      **R** na lista ("continuar de onde parei") volta ao ponto em que você fechou. No `log.txt` da vez que fechou:
+      **`O sistema pediu para fechar o RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.`**, logo
+      depois **`Onde parou: guardado.`** e, no fim, **`Saindo (rc 0).`**.
+- [ ] **A CPU volta ao normal:** com o jogo de PlayStation aberto, o Status Monitor mostra a CPU a **1785 MHz**. Feche pelo
+      **HOME** → **Fechar** e abra o Status Monitor na tela inicial: a CPU voltou ao normal do seu perfil (1020 MHz no
+      Original), e não ficou em 1785.
+- [ ] **HOME sem fechar:** no jogo de SNES, aperte **HOME**: o som some sem estalo e o jogo para. Fique uns 10 s na tela
+      inicial (o Status Monitor mostra a CPU no normal) e volte ao jogo: ele continua de onde estava, o som volta do
+      silêncio e o FPS volta a 60. No `log.txt`: **`Sem o foco (HOME ou outro applet por cima): jogo parado, save gravado,
+      clock devolvido`** e **`De volta ao foco`**.
+- [ ] **Dormir no meio do jogo:** aperte o botão de ligar (o console dorme), acorde e volte ao jogo: continua normal. No
+      `log.txt`: **`De volta do sono: som do silêncio, ritmo do zero, clock pedido de novo`**.
+- [ ] **Pelo Álbum (modo applet):** abra o RH-Emu pelo **Álbum**, **A** no aviso. Um jogo de SNES abre e roda. Um de
+      **Saturn** ou de **PlayStation 2** mostra **"Pouca memória para o ..."** com quanto sobrou e o "segure R"; **B** volta à
+      lista. (Se o de PS2 abrir, ótimo: coube. Anote quantos MB a tela de outro console disse que sobraram.)
+- [ ] **Teste de velocidade, no portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" com a
+      barra andando e os resultados embaixo; leva uns 2 minutos e termina com **"Pronto: gravado em
+      switch/rhemu/teste-velocidade.txt"**. **A** volta à lista.
+- [ ] **Teste de velocidade, na TV:** ponha o Switch no dock e rode de novo. O arquivo guarda as duas rodadas (a mais nova
+      no fim, depois de uma linha `==========`).
+- [ ] **B cancela:** rode uma terceira vez e aperte **B** no meio: a tela diz **"Cancelado"** e o arquivo ganha a rodada
+      com **"CANCELADO com o B"**.
+- [ ] **Mostrar FPS** num jogo de N64, DS ou Dreamcast: além do FPS e do "núcleo X ms", aparece **"(placa Y ms)"**.
+- [ ] Pelo **RH Transfer** → **4. Pegar do console** → **Ver arquivos**, baixe **`rhemu-teste-velocidade.txt`** e
+      **`rhemu-medidas.txt`** (uma linha por jogo fechado: data, console, jogo, FPS e tempos; nada da sua conta) e mande os
+      dois para o Claude ler junto com o `log.txt`.
+
 ## 7. O `rhemu.ini`
 
 Fica em `sdmc:/switch/rhemu/rhemu.ini`. Se ele não existir, o RH-Emu cria um com estes valores e com

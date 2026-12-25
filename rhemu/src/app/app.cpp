@@ -718,9 +718,12 @@ class App {
     }
     if (fundo_) fundo_->pausar_para_jogo(false);
     if (nuvem_) nuvem_->jogando(false);
-    const std::string texto = vel_teste_->relatorio(cabecalho_velocidade(vel_aviso_), vel_cpu_);
+    std::string texto = vel_teste_->relatorio(cabecalho_velocidade(vel_aviso_), vel_cpu_);
     std::string erro;
     const std::string arq = juntar(cfg_.raiz, "teste-velocidade.txt");
+    // As rodadas se acumulam, a mais nova no fim (uma no portátil e outra na TV vão juntas); passando de 200 KB, recomeça.
+    if (std::vector<uint8_t> antes; ler_arquivo(arq, antes, erro) && !antes.empty() && antes.size() < 200 * 1024)
+      texto = std::string(antes.begin(), antes.end()) + "\n==========\n\n" + texto;
     if (gravar_atomico(arq, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(texto.data()), texto.size()), erro))
       RLOG("Teste de velocidade: %s, gravado em %s.", vel_teste_->cancelado() ? "CANCELADO" : "terminou", arq.c_str());
     else

@@ -532,10 +532,23 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] Na emuNAND, segure **R** ao abrir qualquer jogo da tela inicial: abre o **RH Launcher** com a memória cheia; abra
       o RH-Emu por ele, 1 minuto de NES e saia: o `log.txt` não diz "APPLET".
 
+## 9b. RH-Emu: fechar pelo HOME e Teste de velocidade (novo na v0.4)
+
+Detalhes e linhas do log em `rhemu/docs/teste-final.md`, seção "Fechar pelo HOME, clock, foco e Teste de velocidade".
+- [ ] **Fechar pelo HOME no meio de um jogo:** num jogo de PlayStation, salve no jogo, aperte **HOME** → **Fechar** (sem
+      o menu do RH-Emu). Abra de novo: o save está lá e **R** na lista ("continuar") volta ao ponto em que fechou.
+- [ ] **A CPU voltou ao normal:** no **Status Monitor** (Ultrahand: **L + baixo + R3**), a CPU está a 1785 MHz com o jogo
+      aberto e volta ao normal do perfil depois do **HOME** → **Fechar** (e também enquanto o HOME está aberto).
+- [ ] **Teste de velocidade:** lista do RH-Emu → **−** → **Teste de velocidade**, uma vez **no portátil** e uma **na TV**
+      (uns 2 minutos cada; **B** cancela). As duas rodadas ficam no mesmo arquivo.
+- [ ] Pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**) baixe **`rhemu-teste-velocidade.txt`** e
+      **`rhemu-medidas.txt`** e guarde os dois para o Claude ler.
+
 ## 10. O que mandar de volta
 
 - [ ] Esta lista marcada, com o que deu diferente e as fotos.
 - [ ] A tabela da parte 7j (jogo e FPS de cada console).
+- [ ] **(novo na v0.4)** O `rhemu-teste-velocidade.txt` (portátil e TV) e o `rhemu-medidas.txt` da parte 9b.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

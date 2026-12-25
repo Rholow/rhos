@@ -1,0 +1,26 @@
+# RH Pack v0.4 — decisões
+
+Continuação de `decisoes-v0.3.md`. Numeração D4-1, D4-2...; cada prompt da v0.4 acrescenta a sua parte, na sua seção. O
+que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada daqui foi publicado: a versão continua 0.3
+(RH-Emu 0.3.0) até o Prompt 7, e nenhum prompt antes dele publica release.
+
+## Prompt 1: RH-Emu sem perder nada ao fechar, e medidas do teste no console (25/12/2026)
+
+- **D4-1 — O "Pegar do console" do RH Transfer leva os dois arquivos novos do RH-Emu.** A lista fixa
+  (`rhpack/apps/rhtransfer/source/pegar.c`) ganhou `switch/rhemu/medidas.txt` (uma linha por partida, D-236) e
+  `switch/rhemu/teste-velocidade.txt` (o Teste de velocidade, D-237). Os dois só têm números do jogo e do console (data,
+  console, nome do arquivo do jogo, modo, clock, FPS e tempos), nada de conta, token nem dado do Google ou das
+  conquistas, então entram na lista como os logs; o download leva o prefixo de sempre (`rhemu-medidas.txt`,
+  `rhemu-teste-velocidade.txt`). O bloqueio (`pegar_proibido`) não mudou. Teste: `testes/servidor-pc.sh` confere que os
+  dois aparecem na lista e que o download de `medidas.txt` sai com o nome `rhemu-medidas.txt` (168 conferências, todas
+  ok). A versão do RH Transfer não muda (0.2.0) até o Prompt 7.
+- **D4-2 — LEIA-ME, parte 12 (RH-Emu).** Três itens novos: pelo Álbum os consoles 2D abrem e um console maior que não
+  cabe na memória que sobrou não abre, com o motivo (D-234); fechar pelo HOME (ou desligar) no meio do jogo salva como
+  sair pelo menu, e com o HOME aberto o jogo fica parado (D-230 a D-232); o Teste de velocidade no menu da lista, com
+  onde ficam o `teste-velocidade.txt` e o `medidas.txt` e como mandar (D-236, D-237). O "Mostrar FPS" cita a espera da
+  placa nos 3D (D-238). A parte 11 (RH Transfer) cita os dois arquivos no "Pegar do console".
+- **D4-3 — `docs/teste-final.md`, parte 9b (novo na v0.4).** Fechar pelo HOME no meio de um jogo de PlayStation e conferir
+  o save e o "continuar"; conferir no Status Monitor que a CPU voltou ao normal; o Teste de velocidade uma vez no portátil
+  e uma na TV (as rodadas se acumulam no mesmo arquivo, a mais nova no fim, D-237); baixar os dois arquivos pelo RH
+  Transfer e guardar para o Claude ler (também na parte 10). Os detalhes e as linhas do log ficam na seção nova do
+  `rhemu/docs/teste-final.md`.

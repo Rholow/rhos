@@ -18,6 +18,9 @@ static const Fonte g_fontes[] = {
     { "RH-Emu",                     "switch/rhemu/",               "log.txt" },
     { "RH-Emu",                     "switch/rhemu/",               "log-anterior.txt" },
     { "RH-Emu",                     "switch/rhemu/",               "comparacao-*.txt" },
+    // v0.4 (D4-1): só números do jogo e do console, nada da conta.
+    { "RH-Emu",                     "switch/rhemu/",               "medidas.txt" },
+    { "RH-Emu",                     "switch/rhemu/",               "teste-velocidade.txt" },
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand.txt" },
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand-anterior.txt" },
     { "Relatório do teste",         "rhpack/relatorio/",           "relatorio-*.txt" },

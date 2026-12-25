@@ -284,8 +284,9 @@ console", ou no leitor).
     BIOS do RH-Emu      -> switch/rhemu/bios/ (só recebe; a BIOS é a do seu console)
     Nuvem do RH-Emu     -> switch/rhemu/nuvem.ini (conferido antes de gravar; se já
                            houver um, a página pergunta antes de trocar)
-- "Pegar do console": baixa pelo navegador os logs do RH-Emu e do RH Boot, os
-  relatórios de erro do Atmosphère e o Relatório do teste (parte 10). É uma lista
+- "Pegar do console": baixa pelo navegador os logs do RH-Emu e do RH Boot, o
+  medidas.txt e o teste-velocidade.txt do RH-Emu (parte 12), os relatórios de erro
+  do Atmosphère e o Relatório do teste (parte 10). É uma lista
   fixa: não dá para navegar no microSD, e o nuvem.ini e as contas nunca saem.
 - Deixe a tela aberta até terminar. B sai; Y gera um código novo.
 
@@ -297,13 +298,24 @@ console", ou no leitor).
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
 - Abra pelo app fixo ou segurando R ao abrir um jogo (parte 14), nunca pelo Álbum: pelo Álbum
-  (modo applet) sobra menos memória e CPU e o jogo fica lento.
+  (modo applet) sobra menos memória e CPU e o jogo fica lento. Lá os consoles 2D abrem;
+  um console maior que não cabe na memória que sobrou não abre: o RH-Emu diz o motivo
+  e como abrir com a memória cheia.
+- Fechar pelo HOME (HOME > Fechar) ou desligar no meio do jogo salva como sair pelo
+  menu: o save, o "continuar de onde parei" e as conquistas, e a CPU volta ao normal.
+  Com o HOME aberto o jogo fica parado, como na pausa, e volta quando você voltar.
 - Velocidade: durante o jogo o RH-Emu pede a CPU a 1785 MHz ao Horizon OC (ou ao
   sys-clk), sem mexer na GPU, na memória nem no undervolt, e devolve na pausa, na
   lista e ao sair (overclock=1 em switch/rhemu/rhemu.ini; 0 desliga). Sem os dois,
   nos consoles 2D usa o modo rápido do próprio sistema. Para conferir, ligue
   "Mostrar FPS" no menu (botão -): aparecem o FPS, o tempo do emulador por quadro
-  e o clock da CPU.
+  (nos jogos 3D, também o tempo esperando a placa de vídeo) e o clock da CPU.
+- Teste de velocidade (menu lateral da lista): roda os programas de teste do
+  RH-Emu (DS, Dreamcast, Saturn, PS1, PS2 e GBA; nenhum jogo) por uns 2 minutos e
+  grava o tempo de cada um em switch/rhemu/teste-velocidade.txt. B cancela. A cada
+  jogo fechado, o RH-Emu também anota o FPS e os tempos daquela partida numa linha
+  de switch/rhemu/medidas.txt. Os dois arquivos só têm números (nada da sua conta)
+  e ajudam a achar o que está lento: mande pelo RH Transfer ("Pegar do console").
 - Controles (menu lateral > Controles): troque qual botão do Switch faz cada botão
   do console (A, depois o botão novo; Y deixa sem botão; o analógico também vale
   como direcional) e os atalhos do RH-Emu: abrir o menu, salvar e carregar estado,
