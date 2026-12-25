@@ -5,6 +5,7 @@
 // As opções dos núcleos libretro (ex.: pcsx2_renderer) são ajustes como os outros.
 #pragma once
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -35,6 +36,13 @@ class Ajustes {
   // ficam). As camadas acima perdem a chave, senão a escolha nova não valeria neste jogo.
   bool gravar(Camada c, const std::string& raiz, const std::string& sistema, const std::string& jogo, const std::string& chave,
               const std::string& valor, std::string& erro);
+
+  // Prompt U1 ("Voltar ao padrão"): tira da camada (Geral, Sistema ou Jogo) e do arquivo dela as chaves que `qual` escolhe; as
+  // outras linhas e as outras camadas ficam como estão.
+  bool apagar(Camada c, const std::string& raiz, const std::string& sistema, const std::string& jogo,
+              const std::function<bool(const std::string&)>& qual, std::string& erro);
+  // Valor de uma chave só numa camada ("" e false se ela não tem).
+  bool na_camada(Camada c, const std::string& chave, std::string& valor) const;
 
   // Valor final de uma chave (a camada mais alta vence).
   bool obter(const std::string& chave, std::string& valor) const;

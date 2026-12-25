@@ -103,6 +103,32 @@ bool Ajustes::gravar(Camada c, const std::string& raiz, const std::string& siste
   return true;
 }
 
+bool Ajustes::apagar(Camada c, const std::string& raiz, const std::string& sistema, const std::string& jogo,
+                     const std::function<bool(const std::string&)>& qual, std::string& erro) {
+  std::vector<std::string> saem;
+  for (auto& [k, v] : camadas_[c])
+    if (qual(k)) saem.push_back(k);
+  if (saem.empty() || (c != Geral && sistema.empty()) || (c == Jogo && jogo.empty())) {
+    for (auto& k : saem) camadas_[c].erase(k);
+    return true;
+  }
+  for (auto& k : saem) camadas_[c].erase(k);
+  const std::string arq = arquivo_da_camada(c, raiz, sistema, jogo);
+  std::vector<uint8_t> d;
+  if (!existe(arq)) return true;
+  if (!ler_arquivo(arq, d, erro)) return false;
+  std::string t(d.begin(), d.end());
+  for (auto& k : saem) t = trocar_ajuste(t, k, "");
+  return gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro);
+}
+
+bool Ajustes::na_camada(Camada c, const std::string& chave, std::string& valor) const {
+  auto it = camadas_[c].find(chave);
+  if (it == camadas_[c].end()) return false;
+  valor = it->second;
+  return true;
+}
+
 bool Ajustes::carregar(const std::string& raiz, const std::string& sistema, const std::string& jogo,
                        std::string& erro) {
   const std::string arq_geral = arquivo_da_camada(Geral, raiz, sistema, jogo), arq_sis = arquivo_da_camada(Sistema, raiz, sistema, jogo),

@@ -63,7 +63,10 @@ class Falsa final : public Plataforma {
 
   bool continuar() override { return quadros < limite; }
   uint32_t teclas() override { return ultimas_ = roteiro ? roteiro(quadros) : robo ? robo->teclas(*this) : 0; }
-  uint32_t cruz() override { return ultimas_; }   // sem gastar um passo do robô
+  uint32_t cruz() override { return ultimas_ & ~so_analogico; }   // sem gastar um passo do robô
+  uint32_t so_analogico = 0;   // Prompt U1: estas direções vêm do analógico, não do direcional
+  std::vector<uint32_t> botoes;   // os botões que o jogo recebeu, um por quadro
+  void entrada_jogo(const Entrada& e) override { botoes.push_back(e.jogador[0].botoes); }
   uint32_t ultimas_ = 0;
   Robo* robo = nullptr;
   void video_jogo(const Quadro& q) override {

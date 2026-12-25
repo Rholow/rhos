@@ -22,6 +22,7 @@ struct ItemBarra {
   std::function<void(int)> mudar;     // esquerda (-1) e direita (+1); sem `acao`, A vale como direita
   std::string desligado;              // o motivo de não dar para usar ("" = dá)
   std::string ajuda;                  // o rodapé quando ele está selecionado
+  std::function<void()> limpar = {};  // Y (Prompt U1: "sem botão" na tela Controles)
 };
 
 class Barra {
@@ -35,6 +36,8 @@ class Barra {
   // `fundo` = cor do resto da tela (o jogo escurecido atrás).
   void desenhar(Tela& t, uint32_t fundo) const;
   void ao_topo(const std::string& titulo) { sel_[titulo] = 0; }
+  // O texto do item selecionado agora ("" = nenhum).
+  std::string selecionado() const;
 
  private:
   std::string titulo_, rodape_, situacao_;   // situação: logo abaixo do título (a conta, o que a nuvem está fazendo)

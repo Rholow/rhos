@@ -49,6 +49,18 @@ std::u32string utf8_para_u32(const std::string& s) {
   return r;
 }
 
+// Prompt U1: os botões do PlayStation, as setas e o sinal de menos (8×8, bit 0 = ponto da esquerda, como a font8x8).
+static const char kExtras[][8] = {
+    {0x00, 0x3C, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00},   // ○
+    {0x00, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00},   // □
+    {0x00, 0x18, 0x24, 0x24, 0x42, 0x42, 0x7E, 0x00},   // △
+    {0x18, 0x3C, 0x7E, 0x18, 0x18, 0x18, 0x18, 0x00},   // ↑
+    {0x18, 0x18, 0x18, 0x18, 0x7E, 0x3C, 0x18, 0x00},   // ↓
+    {0x00, 0x04, 0x06, 0x7F, 0x06, 0x04, 0x00, 0x00},   // ←
+    {0x00, 0x20, 0x60, 0x7F, 0x60, 0x20, 0x00, 0x00},   // →
+    {0x00, 0x00, 0x00, 0x3E, 0x00, 0x00, 0x00, 0x00},   // −
+};
+
 static const char* glifo(char32_t cp) {
   if (cp < 128) return font8x8_basic[cp];
   if (cp >= 0xA0 && cp <= 0xFF) return font8x8_ext_latin[cp - 0xA0];
@@ -61,6 +73,14 @@ static const char* glifo(char32_t cp) {
     case U'‘':
     case U'’': return font8x8_basic[static_cast<int>('\'')];
     case U'…': return font8x8_basic[static_cast<int>('.')];
+    case U'○': return kExtras[0];
+    case U'□': return kExtras[1];
+    case U'△': return kExtras[2];
+    case U'↑': return kExtras[3];
+    case U'↓': return kExtras[4];
+    case U'←': return kExtras[5];
+    case U'→': return kExtras[6];
+    case U'−': return kExtras[7];
     default: return font8x8_basic[static_cast<int>('?')];
   }
 }

@@ -65,6 +65,8 @@ class Plataforma {
   virtual uint32_t cruz() { return teclas(); }
   // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).
   virtual void video_jogo(const Quadro& q) = 0;
+  // Prompt U1: os botões que o jogo recebe neste quadro (os testes conferem a troca de botões).
+  virtual void entrada_jogo(const Entrada&) {}
   // S7: filtro, nitidez e proporção; vale para os próximos quadros. Nada é compilado aqui: os sombreadores já vêm prontos.
   virtual void definir_video(const OpcoesVideo&) {}
   // Desenha o quadro e troca (espera o vsync). com_jogo: a última imagem do jogo ao fundo;

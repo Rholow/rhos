@@ -530,6 +530,85 @@ int main(int argc, char** argv) {
     fs::remove(u8(conf), ec), fs::remove(u8(geral), ec);
   }
 
+  // 15. Prompt U1 (D-195 a D-199): a tela Controles. Troca o A e o B só deste jogo (o B já fazia o B: pede confirmação), o
+  // direcional pelo analógico, o atalho de salvar em L e R, a recusa de deixar o menu sem atalho e o A do console no X para
+  // todo o SNES; reabre e confere; "Voltar ao padrão" do jogo e do console; o menu em ZL e ZR e os 3 s de − e +.
+  {
+    const std::string jogo = raiz + "/jogos/snes/Teste Ação.sfc", conf = raiz + "/config/snes/Teste Ação.conf",
+                      sis = raiz + "/config/snes/.sistema.conf";
+    const auto ler = [](const std::string& a) {
+      std::vector<uint8_t> d;
+      std::string e;
+      return ler_arquivo(a, d, e) ? std::string(d.begin(), d.end()) : std::string();
+    };
+    const auto tem = [](const std::string& t, const char* x) { return t.find(x) != std::string::npos; };
+    const uint32_t bA = 1u << BotaoA, bB = 1u << BotaoB, bCima = 1u << BotaoCima;
+    // Os botões que o jogo recebeu no último quadro.
+    const auto ultimo = [](Falsa& p) { return p.botoes.empty() ? 0u : p.botoes.back(); };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = jogo;
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(60).apertar(TMais | TMenos).escolher("Controles").ver([](Falsa& p) { CONFERE(p.na_tela("< Este jogo >")); });
+      r.ir("Vale para").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< Este console >")); });
+      r.ir("A").apertar(TA).apertar(TX).escolher("Sim, trocar assim");   // o X já é o X do console
+      r.ir("Vale para").apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Este jogo >")); });
+      r.ir("A").apertar(TA).ver([](Falsa& p) { CONFERE(p.na_tela("Aperte agora o botão do Switch para \"A\"")); });
+      r.apertar(TB).ver([](Falsa& p) { CONFERE(p.na_tela("O B do Switch já faz B no console")); }).escolher("Sim, trocar assim");
+      r.ver([](Falsa& p) { CONFERE(p.na_tela("A: agora é B")); });
+      r.ir("B").apertar(TA).apertar(TA).ver([](Falsa& p) { CONFERE(p.na_tela("B: agora é A")); });
+      r.ir("↑").apertar(TA).ver([](Falsa& p) { p.so_analogico = TCima; }).apertar(TCima).ver([](Falsa& p) {
+        p.so_analogico = 0;
+        CONFERE(p.na_tela("agora é Analógico ↑"));
+      });
+      r.ir("Atalho: Salvar").apertar(TA).segurar(TL | TR, 3).esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Salvar estado: agora é L e R")); });
+      r.ir("Atalho: Abrir").apertar(TY).ver([](Falsa& p) { CONFERE(p.na_tela("Recusado: sem atalho não daria para abrir o menu")); });
+      r.ir("Atalho: Abrir").apertar(TA).esperar(330).ver([](Falsa& p) { CONFERE(p.na_tela("Nada mudou: nenhum botão em 5 segundos")); });
+      r.apertar(TB).apertar(TB).esperar(3).segurar(TB, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bA); });
+      r.segurar(TA, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bB); });
+      r.segurar(TCima, 4).ver([&](Falsa& p) { CONFERE(!(ultimo(p) & bCima)); });
+      r.ver([](Falsa& p) { p.so_analogico = TCima; }).segurar(TCima, 4).ver([&](Falsa& p) {
+        p.so_analogico = 0;
+        CONFERE(ultimo(p) & bCima);
+      });
+      r.segurar(TL | TR, 3).esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Estado salvo no slot 1")); });
+      r.apertar(TMais | TMenos).escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(tem(ler(conf), "botao.a = b\n") && tem(ler(conf), "botao.b = a\n") && tem(ler(conf), "botao.cima = an_cima\n") &&
+              tem(ler(conf), "atalho.salvar = l+r\n") && !tem(ler(conf), "atalho.menu"));
+      CONFERE(tem(ler(sis), "botao.a = x\n"));
+    }
+    {  // reabre: a troca do jogo vence a do console; Voltar ao padrão do jogo deixa a do console; a do console, a de fábrica
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(60).segurar(TB, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bA); });
+      r.segurar(TX, 4).ver([&](Falsa& p) { CONFERE(!(ultimo(p) & bA)); });
+      r.apertar(TMais | TMenos).escolher("Controles").ir("Vale para").ver([](Falsa& p) { CONFERE(p.na_tela("< Este jogo >")); });
+      r.escolher("Voltar ao padrão").ver([](Falsa& p) { CONFERE(p.na_tela("de \"Este jogo\" voltaram ao padrão")); });
+      r.apertar(TB).apertar(TB).esperar(3).segurar(TX, 4).ver([&](Falsa& p) { CONFERE(ultimo(p) & bA); });
+      r.segurar(TB, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bB); });
+      r.segurar(TCima, 4).ver([&](Falsa& p) { CONFERE(ultimo(p) & bCima); });
+      r.apertar(TMais | TMenos).escolher("Controles").ir("Vale para").apertar(TDireita).escolher("Voltar ao padrão");
+      // O menu em ZL e ZR (só deste console): − e + rápidos não abrem mais; ZL e ZR abrem; segurar − e + por 3 s também.
+      r.ir("Atalho: Abrir").apertar(TA).segurar(TZL | TZR, 3).esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Abrir o menu: agora é ZL e ZR")); });
+      r.apertar(TB).apertar(TB).esperar(3).segurar(TA, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bA); });
+      r.apertar(TMais | TMenos).esperar(3).ver([](Falsa& p) { CONFERE(!p.na_tela("Voltar à biblioteca")); });
+      r.segurar(TZL | TZR, 2).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Voltar à biblioteca")); });
+      r.apertar(TB).esperar(3).segurar(TMais | TMenos, 170).ver([](Falsa& p) { CONFERE(!p.na_tela("Voltar à biblioteca")); });
+      r.segurar(TMais | TMenos, 15).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Voltar à biblioteca")); });
+      r.escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(!tem(ler(conf), "botao.") && !tem(ler(conf), "atalho.") && !tem(ler(sis), "botao.") && tem(ler(sis), "atalho.menu = zl+zr\n"));
+    }
+    fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
+  }
+
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
   // S4: cada console da tabela tem a pasta e as extensões dele; .bin vale pela pasta.

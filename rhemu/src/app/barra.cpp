@@ -23,10 +23,16 @@ void Barra::usar(const Teclas& t) {
   if (!i.desligado.empty()) return;
   if (i.mudar && t.repete(TEsquerda)) i.mudar(-1);
   if (i.mudar && t.repete(TDireita)) i.mudar(1);
+  if (i.limpar && t.apertou(TY)) return i.limpar();
   if (t.apertou(TA)) {
     if (i.acao) i.acao();
     else if (i.mudar) i.mudar(1);
   }
+}
+
+std::string Barra::selecionado() const {
+  const auto it = sel_.find(titulo_);
+  return it == sel_.end() || itens_.empty() ? std::string() : itens_[static_cast<size_t>(it->second)].texto;
 }
 
 void Barra::desenhar(Tela& t, uint32_t fundo) const {
@@ -70,7 +76,7 @@ void Barra::desenhar(Tela& t, uint32_t fundo) const {
   if (n > linhas) t.texto(kLargura - 40, ype - 17, std::to_string(s + 1) + "/" + std::to_string(n), cor::Apagado);
   t.retangulo(12, ype - 6, kLargura - 24, 1, cor::Painel);
   for (size_t k = 0; k < pe.size(); k++) t.texto(12, ype + 11 * static_cast<int>(k), pe[k], cr);
-  t.texto(12, a - 12, "A: escolher   B: voltar", cor::Apagado);
+  t.texto(12, a - 12, n && itens_[static_cast<size_t>(s)].limpar ? "A: trocar  Y: sem botão  B: voltar" : "A: escolher   B: voltar", cor::Apagado);
 }
 
 }  // namespace rhemu::app

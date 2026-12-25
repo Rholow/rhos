@@ -17,6 +17,7 @@
 #include "../nuvem/nuvem.hpp"
 #include "../video/plano.hpp"
 #include "barra.hpp"
+#include "controles.hpp"
 #include "fundo.hpp"
 #include "qr.hpp"
 #include "registro.hpp"
@@ -317,6 +318,8 @@ class App {
     while (!sair_ && p_.continuar()) {
       teclas_agora_ = p_.teclas();
       teclas_.atualizar(teclas_agora_);
+      bruto_ = teclas_separadas(teclas_agora_, p_.cruz());   // Prompt U1: o analógico separado do direcional
+      brutas_.atualizar(bruto_);
       cuidar_fundo();
       cuidar_clocks();
       cuidar_nuvem();
@@ -440,13 +443,32 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar };
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
   int slot_ = 1;
   int vale_ = 0;                 // os ajustes da barra valem para: 0 este jogo, 1 este console, 2 todos
   Ajustes aj_;
+  // Controles (Prompt U1, D-195 a D-199): as teclas separadas (o analógico à parte), os botões do console e o que liga cada um,
+  // os atalhos, a captura do próximo botão e a troca que espera confirmação.
+  uint32_t bruto_ = 0;
+  Teclas brutas_;
+  std::vector<BotaoConsole> bc_;
+  std::vector<uint32_t> lig_;
+  uint32_t atalho_[TotalAtalhos] = {};
+  bool rapido_ = false;
+  struct Captura {
+    std::string chave, nome;   // botao.<x> ou atalho.<x>; o nome na tela
+    bool atalho = false, soltou = false;
+    uint32_t junto = 0;
+    int quadros = 0;           // desde que soltou o A (5 s = 300 quadros sem apertar: cancela)
+  };
+  std::optional<Captura> captura_;
+  struct Pendente { std::string chave, valor, nome, texto; };
+  std::optional<Pendente> pendente_;
+  std::string aviso_barra_;
+  double aviso_barra_ate_ = 0;
   // Velocidade (S7): o que a pessoa pediu e o que o aparelho está conseguindo.
   ControleVelocidade vel_;
   double conseguida_ = 1, custo_ms_ = 0;
@@ -984,24 +1006,24 @@ class App {
   }
 
   void quadro_jogo() {
-    // − e + juntos abrem o menu de pausa.
-    if (teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos))) {
+    // O atalho do menu (de fábrica, − e + juntos) abre o menu; segurar − e + por 3 s abre sempre (Prompt U1, D-198).
+    if (disparou(atalho_[AtalhoMenu]) || std::min(brutas_.quadros(TMais), brutas_.quadros(TMenos)) == kQuadrosMenuSeguro) {
       abrir_barra();
       return;  // a barra aparece no próximo quadro (as mesmas teclas não a fecham)
     }
+    usar_atalhos();
+    if (!nucleo_ || pausa_) return;
     Entrada e;
-    uint32_t t = teclas_agora_;
-    if (tem_analogico(sistema_)) {  // o analógico esquerdo não vale também como direcional
-      constexpr uint32_t dir = TCima | TBaixo | TEsquerda | TDireita;
-      t = (t & ~dir) | (p_.cruz() & dir);
-    }
-    e.jogador[0].botoes = teclas_para_botoes(t);
+    // Os botões do console pelo que a pessoa ligou (D-195); no console com analógico, o analógico esquerdo não vale também
+    // como direcional (a tabela de fábrica já diz isso).
+    e.jogador[0].botoes = bc_.empty() ? teclas_para_botoes(teclas_agora_) : botoes_das_teclas(bc_, lig_, bruto_);
     p_.analogicos(e.jogador[0].analogico);
     if (float x = 0, y = 0; p_.toque(x, y)) {   // o dedo, na imagem do jogo
       const video::Retangulo r = video::encaixar(1280, 720, proporcao_);
       const float dx = (x * 1280 - (float)r.x) / (float)r.l, dy = (y * 720 - (float)r.y) / (float)r.a;
       if (dx >= 0 && dx < 1 && dy >= 0 && dy < 1) e.jogador[0].toque[0] = (int16_t)(dx * 32767), e.jogador[0].toque[1] = (int16_t)(dy * 32767);
     }
+    p_.entrada_jogo(e);
     nucleo_->definir_entrada(e);
     // S7: acima de 1× o núcleo roda várias vezes por quadro da tela, só o que couber em 3/4 dele pelo custo dos últimos: a
     // tela continua a 60 e o jogo não trava, mesmo quando o aparelho não alcança o pedido. O som segue o que foi alcançado.
@@ -1240,12 +1262,13 @@ class App {
     return aj_.obter(chave, v) ? v : padrao;
   }
   // Grava a chave na camada escolhida em "Vale para" e passa a valer na hora.
-  void ajustar(const char* chave, const std::string& valor) {
-    const Ajustes::Camada c = !nucleo_ || vale_ == 2 ? Ajustes::Geral : vale_ == 1 ? Ajustes::Sistema : Ajustes::Jogo;
+  void ajustar(const std::string& chave, const std::string& valor) {
+    const Ajustes::Camada c = camada_vale();
+    if (chave == "velocidade") rapido_ = false;
     std::string erro;
     if (!aj_.gravar(c, cfg_.raiz, nucleo_ ? local_.sistema : "", nucleo_ ? local_.jogo : "", chave, valor, erro))
-      RLOG("ERRO ao gravar o ajuste %s: %s", chave, erro.c_str());
-    RLOG("Ajuste %s = %s (%s).", chave, valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
+      RLOG("ERRO ao gravar o ajuste %s: %s", chave.c_str(), erro.c_str());
+    RLOG("Ajuste %s = %s (%s).", chave.c_str(), valor.c_str(), !nucleo_ || vale_ == 2 ? "todos os jogos" : vale_ == 1 ? "este console" : "este jogo");
     aplicar_ajustes();
   }
   static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64" || s == "nds" || s == "dc" || s == "saturn"; }
@@ -1270,7 +1293,7 @@ class App {
     if (nuvem_) nuvem_->opcoes({true, ajuste("nuvem_estados", "0") == "1", ajuste("nuvem_ajustes", "1") == "1"});
     const std::string v = ajuste("velocidade", "1");
     const double f = v == "maximo" ? 0 : std::atof(v.c_str());
-    vel_.definir(v == "maximo" ? 0 : f >= 1 && f <= 8 ? f : 1);
+    vel_.definir(rapido_ ? 3 : v == "maximo" ? 0 : f >= 1 && f <= 8 ? f : 1);   // o atalho "Avanço rápido": 3×
     mostrar_fps_ = ajuste("mostrar_fps", "1") != "0";
     OpcoesVideo o;
     const std::string x = filtro(), nit = ajuste("nitidez", "media");
@@ -1283,6 +1306,7 @@ class App {
     }
     if (ajuste("proporcao", "console") == "cheia") o.proporcao = 0;
     proporcao_ = o.proporcao;
+    aplicar_controles();
     p_.definir_video(o);
     tela_suja_ = true;
   }
@@ -1347,6 +1371,7 @@ class App {
       itens_de_ajuste(v);
       for (auto& i : v)
         if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
+      v.push_back(item_controles());
       v.push_back(item_conquistas());
       v.push_back(item_nuvem());
       // D-184: o Pré-converter também no menu lateral (antes só pelo X da lista, que pouca gente achava).
@@ -1393,9 +1418,9 @@ class App {
     else if (pode < 1) tempo.desligado = "Ainda não há o que voltar: jogue alguns segundos.";
     v.push_back(tempo);
     itens_de_ajuste(v);
-    static const char* const nomes[] = {"Este jogo", "Este console", "Todos"};
-    v.push_back({"Os ajustes valem para", nomes[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
+    v.push_back({"Os ajustes valem para", kNomesVale[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
+    v.push_back(item_controles());
     v.push_back(item_conquistas());
     v.push_back(item_nuvem());
     v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
@@ -1409,6 +1434,179 @@ class App {
     v.push_back({"Voltar à biblioteca", "", [this] { fechar_jogo(); lista_lida_ = false; }, {}, "", "Guarda onde você parou e fecha o jogo."});
     v.push_back({"Sair do RH-Emu", "", [this] { sair_ = true; }, {}, "", ""});
     return v;
+  }
+
+  // ------------------------------------------------------------------ controles (Prompt U1, D-195 a D-199)
+  static constexpr const char* kNomesVale[] = {"Este jogo", "Este console", "Todos"};
+  Ajustes::Camada camada_vale() const { return !nucleo_ || vale_ == 2 ? Ajustes::Geral : vale_ == 1 ? Ajustes::Sistema : Ajustes::Jogo; }
+
+  void aplicar_controles() {
+    bc_ = nucleo_ ? botoes_do_console(sistema_, tem_analogico(sistema_)) : std::vector<BotaoConsole>{};
+    lig_.clear();
+    for (const auto& b : bc_) {
+      const std::string v = ajuste(("botao." + b.chave).c_str(), "");
+      const uint32_t t = tecla_da_chave(v);
+      lig_.push_back(v == "nenhum" ? 0 : t ? t : b.padrao);   // tecla que não existe: a de fábrica
+    }
+    for (int k = 0; k < TotalAtalhos; k++) {
+      uint32_t m = combinacao(ajuste(("atalho." + std::string(kAtalhos[k].chave)).c_str(), kAtalhos[k].padrao));
+      // D-198: o menu nunca fica sem atalho, nem com um arquivo editado à mão.
+      if (m == 0xFFFFFFFFu || (k == AtalhoMenu && m == 0)) m = combinacao(kAtalhos[k].padrao);
+      atalho_[k] = m;
+    }
+  }
+  // A combinação toda segurada e uma das teclas dela apertada agora.
+  bool disparou(uint32_t m) const { return m && (bruto_ & m) == m && (brutas_.apertadas() & m); }
+  void usar_atalhos() {
+    if (disparou(atalho_[AtalhoSalvar])) {
+      std::string erro;
+      if (salvar_estado(*nucleo_, local_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
+      else avisar("Não salvou o estado: " + erro);
+    }
+    if (disparou(atalho_[AtalhoCarregar])) {
+      if (existe(caminho_estado(local_, slot_))) carregar(slot_);
+      else avisar("O slot " + std::to_string(slot_) + " está vazio.");
+    }
+    if (disparou(atalho_[AtalhoRapido])) {
+      rapido_ = !rapido_;
+      aplicar_ajustes();
+      avisar(rapido_ ? "Avanço rápido: 3×" : "Velocidade de volta ao normal");
+    }
+    if (disparou(atalho_[AtalhoVoltar])) {
+      double s = 0;
+      if (volta_.motivo().empty() && volta_.voltar(*nucleo_, kVoltas[volta_sel_], s)) {
+        saida_.recomecar();
+        if (ra_) ra_->progresso({});
+        avisar("Voltou " + num(s, 1) + " s");
+      } else {
+        avisar("Não deu para voltar no tempo");
+      }
+    }
+  }
+
+  void aviso_na_barra(const std::string& t) {
+    aviso_barra_ = t;
+    aviso_barra_ate_ = agora_s() + 4;
+    RLOG("Controles: %s", t.c_str());
+  }
+  std::string situacao_controles() const {
+    if (captura_)
+      return "Aperte agora o botão do Switch para \"" + captura_->nome + "\"" + (captura_->atalho ? " (até 2 juntos)" : "") +
+             ". 5 s sem apertar: cancela.";
+    return agora_s() < aviso_barra_ate_ ? aviso_barra_ : "";
+  }
+
+  ItemBarra item_controles() {
+    return {"Controles", ">", [this] { pagina_ = Pagina::Controles; }, {}, "",
+            nucleo_ ? "Troque os botões do console e os atalhos do RH-Emu." : "Atalhos do RH-Emu para todos os jogos. Os botões de cada console: dentro do jogo."};
+  }
+  std::vector<ItemBarra> itens_controles() {
+    std::vector<ItemBarra> v;
+    if (nucleo_)
+      v.push_back({"Vale para", kNomesVale[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
+                   "Escolha antes de trocar. O ajuste do jogo vence o do console, e o do console vence o de todos."});
+    for (size_t i = 0; i < bc_.size(); i++) {
+      const BotaoConsole b = bc_[i];
+      ItemBarra it{b.nome, nome_teclas(lig_[i]), [this, b] { capturar("botao." + b.chave, b.nome, false); }, {}, "",
+                   "A e depois o botão do Switch que vai fazer o " + b.nome + " do console. Vale o analógico como direcional."};
+      it.limpar = [this, b] { trocar_controle("botao." + b.chave, "nenhum", b.nome); };
+      v.push_back(it);
+    }
+    for (int k = 0; k < TotalAtalhos; k++) {
+      const std::string chave = std::string("atalho.") + kAtalhos[k].chave, nome = kAtalhos[k].nome;
+      ItemBarra it{"Atalho: " + nome, nome_teclas(atalho_[k], " e "), [this, chave, nome] { capturar(chave, nome, true); }, {}, "",
+                   k == AtalhoMenu ? "Até 2 botões juntos. Segurar − e + por 3 segundos abre o menu sempre."
+                                   : "Até 2 botões juntos, no jogo. Salvar e carregar usam o slot escolhido no menu."};
+      it.limpar = [this, chave, nome] { trocar_controle(chave, "nenhum", nome); };
+      v.push_back(it);
+    }
+    v.push_back({"Voltar ao padrão", "", [this] { padrao_controles(); }, {}, "",
+                 std::string("Apaga só as trocas de botões e atalhos de \"") + (nucleo_ ? kNomesVale[vale_] : "Todos") + "\"."});
+    return v;
+  }
+  void capturar(const std::string& chave, const std::string& nome, bool atalho) {
+    captura_ = Captura{chave, nome, atalho, false, 0, 0};
+    aviso_barra_.clear();
+  }
+  void quadro_captura() {
+    Captura& c = *captura_;
+    bool fim = false;
+    if (!c.soltou) {   // primeiro, soltar o A que escolheu
+      if (!bruto_) c.soltou = true;
+    } else if (!c.junto) {
+      if (bruto_) c.junto = c.atalho ? bruto_ : bruto_ & (~bruto_ + 1), fim = !c.atalho;
+      else if (++c.quadros > 300) {
+        captura_.reset();
+        aviso_na_barra("Nada mudou: nenhum botão em 5 segundos.");
+      }
+    } else if (bruto_) {
+      c.junto |= bruto_;
+    } else {
+      fim = true;
+    }
+    if (fim) {
+      const Captura k = *std::exchange(captura_, std::nullopt);
+      if (k.atalho && bits(k.junto) > 2) aviso_na_barra("Recusado: no máximo 2 botões juntos num atalho.");
+      else trocar_controle(k.chave, k.atalho ? valor_combinacao(k.junto) : chave_da_tecla(k.junto), k.nome);
+    }
+    montar_pagina();
+    barra_l_.desenhar(tela_, nucleo_ ? 0x70000000 : cor::Fundo);
+    p_.apresentar(nucleo_ != nullptr, tela_, true);
+  }
+  // Confere a troca: recusa a que deixaria o menu sem atalho (D-198) e pede confirmação para um botão com duas funções (D-199).
+  void trocar_controle(const std::string& chave, const std::string& valor, const std::string& nome) {
+    if (chave == "atalho.menu" && (combinacao(valor) == 0 || combinacao(valor) == 0xFFFFFFFFu))
+      return aviso_na_barra("Recusado: sem atalho não daria para abrir o menu. Escolha outro botão.");
+    std::string conflito;
+    if (chave.rfind("botao.", 0) == 0) {
+      const uint32_t t = tecla_da_chave(valor);
+      std::string outros;
+      for (size_t i = 0; t && i < bc_.size(); i++)
+        if ("botao." + bc_[i].chave != chave && (lig_[i] & t)) outros += (outros.empty() ? "" : ", ") + bc_[i].nome;
+      if (!outros.empty())
+        conflito = "O " + nome_tecla(t) + " do Switch já faz " + outros + " no console. Ligar também a " + nome + "? Ele vai fazer as duas coisas.";
+    } else {
+      const uint32_t m = combinacao(valor);
+      for (int k = 0; m && k < TotalAtalhos; k++)
+        if (chave != std::string("atalho.") + kAtalhos[k].chave && atalho_[k] == m)
+          conflito = nome_teclas(m, " e ") + " já é o atalho \"" + kAtalhos[k].nome + "\"" +
+                     (k == AtalhoMenu ? ", que vem primeiro: este nunca vai acontecer." : ". Os dois vão acontecer juntos.");
+      for (size_t i = 0; conflito.empty() && bits(m) == 1 && i < bc_.size(); i++)
+        if (lig_[i] & m)
+          conflito = "O " + nome_tecla(m) + " do Switch também é o " + bc_[i].nome + " do console: no jogo, os dois vão acontecer juntos.";
+    }
+    if (!conflito.empty()) {
+      pendente_ = Pendente{chave, valor, nome, conflito};
+      pagina_ = Pagina::Confirmar;
+      RLOG("Controles: pedindo confirmação (%s = %s): %s", chave.c_str(), valor.c_str(), conflito.c_str());
+      return;
+    }
+    gravar_controle(chave, valor, nome);
+  }
+  void gravar_controle(const std::string& chave, const std::string& valor, const std::string& nome) {
+    ajustar(chave, valor);
+    aviso_na_barra(valor == "nenhum" ? nome + ": sem botão." : nome + ": agora é " + nome_teclas(combinacao(valor), " e ") + ".");
+  }
+  std::vector<ItemBarra> itens_confirmar() {
+    if (!pendente_) return {{"Voltar", "", [this] { pagina_ = Pagina::Controles; }, {}, "", ""}};
+    const Pendente p = *pendente_;
+    return {{"Sim, trocar assim", "", [this, p] {
+               pendente_.reset();
+               pagina_ = Pagina::Controles;
+               gravar_controle(p.chave, p.valor, p.nome);
+             }, {}, "", p.texto},
+            {"Não, deixar como estava", "", [this] {
+               pendente_.reset();
+               pagina_ = Pagina::Controles;
+               aviso_na_barra("Nada mudou.");
+             }, {}, "", p.texto}};
+  }
+  void padrao_controles() {
+    std::string erro;
+    if (!aj_.apagar(camada_vale(), cfg_.raiz, nucleo_ ? local_.sistema : "", nucleo_ ? local_.jogo : "", chave_de_controle, erro))
+      RLOG("ERRO ao voltar os controles ao padrão: %s", erro.c_str());
+    aplicar_ajustes();
+    aviso_na_barra(std::string("Botões e atalhos de \"") + (nucleo_ ? kNomesVale[vale_] : "Todos") + "\" voltaram ao padrão.");
   }
 
   std::vector<ItemBarra> itens_medir() {
@@ -1788,13 +1986,15 @@ class App {
 
   void quadro_barra() {
     if (nucleo_) saida_.silencio();
+    if (captura_) return quadro_captura();
     const bool as_duas = teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos));
     if (as_duas || teclas_.apertou(TB) || (!nucleo_ && teclas_.apertou(TMenos))) {
       if (pagina_ == Pagina::Principal || as_duas) {
         fechar_barra();
         return;
       }
-      pagina_ = Pagina::Principal;
+      pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : Pagina::Principal;
+      pendente_.reset();
     }
     montar_pagina();
     barra_l_.usar(teclas_);
@@ -1808,6 +2008,8 @@ class App {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
       case Pagina::Conquistas: barra_l_.pagina("Conquistas", itens_conquistas(), "", ra_->situacao().texto); break;
       case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
+      case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
+      case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
   }

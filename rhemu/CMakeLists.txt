@@ -380,6 +380,7 @@ endif()
 add_library(rhemu-app STATIC
   src/app/app.cpp
   src/app/barra.cpp
+  src/app/controles.cpp
   src/app/clocks.cpp
   src/app/fundo.cpp
   src/app/qr.cpp
