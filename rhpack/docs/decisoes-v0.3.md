@@ -880,3 +880,42 @@ só, porque senão daí demora muito", "Lá no primeiro boot" (os temas). A vers
   mesmo do pack); o `build.py` confere contra o `packages.json` (23 componentes) e o RH Launcher leva a cópia
   embutida. `RHL_MEUSAPPS_LISTA` com `SimpleModDownloader.nro` e `SimpleModManager.nro` (19 cópias). O `regras.c`
   não muda (nada de `.nsp`, chave ou jogo). Testes: `logica-pc.sh` 53/53 e `updater-pc.sh` 128 ok.
+- **D3-83 — O NXThemes Installer original já instala vários de uma vez: fica o original.** Conferido no código da tag
+  `nxt-3.0.2` (`66ccc56`, clone de `exelix11/SwitchThemeInjector`): **(1) argumentos** — `GetArgsInstallList` em
+  `SwitchThemesNX/source/main.cpp` aceita, pelo `envSetNextLoad`, ou caminhos soltos (`argv[1..]`, cada um um arquivo
+  que existe) ou o formato da App Store, `installtheme=<a>,<b>,...` (vários caminhos separados por vírgula, `(_)` no
+  lugar do espaço). Com argumentos abre a `ExternalInstallPage`: lista os temas, **+** (ou "Confirm install") instala
+  todos em sequência (`Install(false)`, cada `.nxtheme` na tela do seu `Target`, por cima do que estiver) e mostra
+  "Installation completed." ou "The following themes failed to install:" com cada um que falhou; depois "Exit to
+  homebrew launcher" ou "Reboot". Antes, se faltar o patch do menu para temas de tela de bloqueio, pergunta se
+  continua. **(2) seleção múltipla** — na aba Themes, Y liga a seleção, A marca cada um e + instala os marcados. Não
+  há "pasta inteira" nem saída sozinha, mas com o argumento de vários caminhos o RH Setup manda a lista e uma
+  confirmação instala os 5. Então **não foi feita versão do pack** (o B2 é "se não tiver"): o
+  `NXThemesInstaller.nro` continua o original da release (SHA-256 no `terceiros.lock`, D2-1), o RH Updater continua
+  trocando pela última estável do `exelix11/SwitchThemeInjector` (nada a proteger) e a cópia
+  `switch/MeusApps/NXThemes-Installer.nro` segue a D3-32. Quantos entraram o NXThemes não devolve: o RH Setup confere
+  sozinho (D3-84).
+- **D3-84 — RH Setup 0.3.0: "Instalar todos os temas (TOTK Pattern)" no primeiro boot.** Tela 1, primeira opção e
+  marcada (o "Atual" quando nenhum tema foi escolhido), aparece quando algum dos 5 do pack está direto em `themes/`
+  (`RHS_TODOS_ARQ` no `config.h`, os nomes do `packages.json`; o `conferir.py` confere nome, ordem e destino). A abre a
+  caixa "Instalar todos os temas" e o NXThemes abre com `installtheme=` e os caminhos dos que estão no microSD; os
+  outros temas continuam na lista para escolher um só, e X pula. **Contagem:** antes de abrir, o RH Setup guarda no
+  `switch/rhsetup/estado.ini` (`todos_n`, `todos_antes`) a firma (tamanho, data e CRC-32, `arq_firma`) do arquivo de
+  cada tela onde o NXThemes 3.0.2 grava (`ThemeTargetList6`): `atmosphere/contents/0100000000001000/romfs/lyt/`
+  `ResidentMenu.szs` (Home), `Flaunch.szs` (Todos os apps), `Entrance.szs` (Tela de bloqueio), `Set.szs`
+  (Configurações) e `atmosphere/contents/0100000000001007/romfs/lyt/Psl.szs` (Seleção de jogador) — na emuNAND, a
+  única que carrega o Atmosphère; a NAND original não é tocada. Na volta (o RH Launcher abre o RH Setup no passo 2,
+  como antes; também depois do "Reboot" do NXThemes), entrou = o arquivo existe e mudou; o resultado fica no estado
+  (`todos_ok`, `todos_falhou`; contado uma vez só) e no aviso de ~10 s: "os 5 temas entraram. O tema aparece depois de
+  reiniciar o console", ou "4 de 5 ... não entrou: Tela de bloqueio (instale depois pelo NXThemes)", ou "Nenhum tema
+  entrou" — sempre segue para o passo 2, sem travar. O fim mostra "Temas: k de n entraram". Um tema reinstalado igual
+  muda a data do arquivo, então conta como entrou. Nada é apagado antes (se o NXThemes falhar, a tela fica com o que
+  tinha). `APP_VERSION` 0.3.0.
+- **D3-85 — Testes do RH Setup e por que o instalador não roda na nuvem.** `testes/logica-pc.sh` 77 conferências (22
+  novas): opção primeira e marcada com 9 itens, A "Instalar", a caixa, o argv com um só `installtheme=`, sem espaço,
+  os 5 caminhos na ordem e existindo (as regras do `GetArgsInstallList`), o estado antes, 4 de 5 com a Tela de
+  bloqueio sem mudar (aviso, estado, não conta duas vezes, resumo do fim), 5 de 5, nenhum, um tema só (índice depois
+  da opção nova, sem `todos_n`) e X pula. `testes/tela-pc.sh` 54 ok, com os 5 `totk-*.nxtheme` no microSD falso (a
+  tela 1 mostra a opção nova inteira). O núcleo do instalador (`NxEntry::DoInstall`) não roda fora do console: ele
+  remenda o `.szs` original do menu, que lê do romfs do qlaunch do firmware do console (`RomfsCache`), e firmware
+  nunca entra na nuvem; o argumento é testado pelo lado do RH Setup. No console: `teste-final.md`.

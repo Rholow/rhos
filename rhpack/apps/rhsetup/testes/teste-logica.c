@@ -53,6 +53,22 @@ static void sel_texto(const char *texto)
     g_falhas++;
 }
 
+static void gravar(const char *rel, const char *txt)
+{
+    char c[600];
+    arq_sd(c, sizeof c, rel);
+    arq_gravar(c, txt, strlen(txt));
+}
+
+static void zerar_estado(void)
+{
+    Estado z;
+    memset(&z, 0, sizeof z);
+    z.tela = 1;
+    z.perfil = -2;
+    estado_gravar(&z);
+}
+
 int main(void)
 {
     registro_iniciar();
@@ -238,6 +254,99 @@ int main(void)
     CONFERIR(!v.dialogo && assist_tela() == 1, "Continuar fecha a caixa");
     tecla('+'); tecla('^');
     CONFERIR(tecla('A') == AS_SAIR, "Sair sai");
+
+    // 10. "Instalar todos os temas" (D3-84): primeira opção e marcada; argv com os 5 separados por vírgula, no
+    //     formato que o GetArgsInstallList do NXThemes 3.0.2 aceita; na volta conta quantos entraram e segue.
+    static const char *const ARQ[RHS_TODOS_N] = RHS_TODOS_ARQ;
+    static const char *const DEST[RHS_TODOS_N] = RHS_TODOS_DEST;
+    for (int k = 0; k < RHS_TODOS_N; k++) {
+        char rel[200];
+        snprintf(rel, sizeof rel, "/themes/%s", ARQ[k]);
+        gravar(rel, "tema");
+    }
+    gravar(DEST[4], "set velho");        // Configurações já tinha um tema
+    gravar(DEST[2], "bloqueio velho");   // Tela de bloqueio já tinha um tema (e o NXThemes não troca)
+    zerar_estado();
+    assist_iniciar();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 1 && v.n == 9 && !strcmp(v.itens[0].texto, RHS_TODOS_NOME) && v.itens[0].atual &&
+             v.sel == 0 && strstr(v.itens[0].sub, "5 temas"), "todos: primeira opção, marcada (%d itens)", v.n);
+    CONFERIR(v.botao_a && !strcmp(v.botao_a, "Instalar") && v.pular, "todos: A Instalar e X pula");
+    tecla('A');
+    assist_vista(&v);
+    CONFERIR(v.dialogo && v.dlg_titulo && !strcmp(v.dlg_titulo, "Instalar todos os temas") && strstr(v.dlg_texto, "+"),
+             "todos: caixa");
+    CONFERIR(tecla('A') == AS_ABRIR, "todos: abre o NXThemes");
+    abr = arq_ler(getenv("RHS_ABRIR"), NULL);
+    char *lista = abr ? strstr(abr, "installtheme=") : NULL;
+    int n_arg = 0, existem = 0;
+    if (lista) {
+        lista += strlen("installtheme=");
+        lista[strcspn(lista, "\r\n")] = '\0';
+        CONFERIR(!strchr(lista, ' ') && !strstr(lista, "installtheme="), "todos: um argumento só, sem espaço");
+        char *salvo = NULL;
+        for (char *c2 = strtok_r(lista, ",", &salvo); c2; c2 = strtok_r(NULL, ",", &salvo), n_arg++) {
+            CONFERIR(strstr(c2, ARQ[n_arg < RHS_TODOS_N ? n_arg : 0]) != NULL, "todos: ordem (%s)", c2);
+            existem += arq_existe(c2);
+        }
+    }
+    CONFERIR(n_arg == 5 && existem == 5, "todos: 5 caminhos que existem (%d, %d)", n_arg, existem);
+    free(abr);
+    estado_ler(&e);
+    CONFERIR(e.tela == 2 && !e.concluido && e.todos_n == 5 && e.todos_antes[0] && !strcmp(e.tema, RHS_TODOS_NOME),
+             "todos: estado antes de abrir (n=%d)", e.todos_n);
+    // o NXThemes instala 4: a Tela de bloqueio fica como estava
+    gravar(DEST[0], "home novo"); gravar(DEST[1], "apps novo"); gravar(DEST[3], "psl novo"); gravar(DEST[4], "set novo");
+    assist_iniciar();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 2 && v.aviso && v.aviso_erro && strstr(v.aviso, "4 de 5") &&
+             strstr(v.aviso, "Tela de bloqueio") && strstr(v.aviso, "reiniciar"), "todos: 4 de 5 avisado: %s",
+             v.aviso ? v.aviso : "(nada)");
+    estado_ler(&e);
+    CONFERIR(e.todos_ok == 4 && e.todos_n == 5 && !e.todos_antes[0] && !strcmp(e.todos_falhou, "Tela de bloqueio"),
+             "todos: estado depois (%d, %s)", e.todos_ok, e.todos_falhou);
+    assist_iniciar();   // aberto de novo: não conta outra vez
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 2 && !(v.aviso && strstr(v.aviso, "de 5")), "todos: não conta duas vezes");
+    tecla('X'); tecla('X'); tecla('X');
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 5 && !strcmp(v.itens[0].texto, "Temas") && strstr(v.itens[0].sub, "4 de 5") &&
+             strstr(v.itens[0].sub, "Tela de bloqueio"), "todos: resumo do fim: %s", v.itens[0].sub);
+    // os 5 entram
+    zerar_estado();
+    assist_iniciar();
+    tecla('A'); tecla('A');
+    for (int k = 0; k < RHS_TODOS_N; k++)
+        gravar(DEST[k], k == 2 ? "bloqueio novo" : "de novo");
+    assist_iniciar();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 2 && v.aviso && !v.aviso_erro && strstr(v.aviso, "os 5 temas entraram") &&
+             strstr(v.aviso, "reiniciar"), "todos: 5 de 5: %s", v.aviso ? v.aviso : "(nada)");
+    // nenhum entra (NXThemes fechado antes): avisa e segue no passo 2
+    zerar_estado();
+    assist_iniciar();
+    tecla('A'); tecla('A');
+    assist_iniciar();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 2 && v.aviso && v.aviso_erro && strstr(v.aviso, "Nenhum tema entrou"),
+             "todos: nenhum: %s", v.aviso ? v.aviso : "(nada)");
+    // um tema só continua dando (o índice pula a opção "todos")
+    zerar_estado();
+    assist_iniciar();
+    sel_texto("Meu Tema");
+    tecla('A');
+    CONFERIR(tecla('A') == AS_ABRIR, "um só: abre");
+    abr = arq_ler(getenv("RHS_ABRIR"), NULL);
+    CONFERIR(abr && strstr(abr, "/themes/Meu(_)Tema.nxtheme") && !strchr(strstr(abr, "installtheme="), ','),
+             "um só: argv %s", abr ? abr : "(nada)");
+    free(abr);
+    estado_ler(&e);
+    CONFERIR(e.todos_n == 0 && !strcmp(e.tema, "Meu Tema"), "um só: sem todos_n");
+    // X pula a tela 1 com a opção "todos"
+    zerar_estado();
+    assist_iniciar();
+    tecla('X');
+    CONFERIR(assist_tela() == 2, "todos: X pula");
 
     printf("%d conferências, %d falhas\n", g_ok + g_falhas, g_falhas);
     return g_falhas ? 1 : 0;

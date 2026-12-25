@@ -5,11 +5,14 @@
 // console grava o switch/rhemu/nuvem.ini. Com --nuvem (RH Launcher → Ajustes) o RH Setup abre só nela.
 // O estado (tela e escolhas) fica em switch/rhsetup/estado.ini: ao abrir o NXThemes o RH Setup
 // sai, e o RH Launcher abre o RH Setup de novo na tela 2 quando o NXThemes fecha (concluido=0).
+// Tela 1, primeira opção (D3-84): "Instalar todos os temas" manda os 5 do pack de uma vez ao NXThemes
+// (installtheme=<a>,<b>,...); na volta, a firma dos arquivos de cada tela diz quantos entraram.
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "arquivos.h"
 #include "assistente.h"
@@ -20,6 +23,7 @@
 #include "sistema.h"
 
 #define AVISO_QUADROS 180   // ~3 s a 60 quadros por segundo
+#define AVISO_LONGO   600   // ~10 s: o resultado do "Instalar todos os temas"
 #define TELA_NUVEM 4
 #define TELA_FIM   5
 #define IP_QUADROS 60       // sem Wi-Fi: confere de novo a cada ~1 s
@@ -31,6 +35,11 @@ static int    g_tela = 1;
 static Tema   g_temas[RHS_MAX_TEMAS];
 static int    g_n_temas;
 static char   g_nxthemes[512];         // caminho do NXThemesInstaller.nro ("" = não achou)
+static int    g_todos[RHS_TODOS_N];    // índice em g_temas de cada tema do pack (-1 = não está em /themes)
+static int    g_n_todos;               // quantos dos 5 estão no microSD (0 = sem a opção "todos")
+static const char *const TODOS_ARQ[RHS_TODOS_N]  = RHS_TODOS_ARQ;
+static const char *const TODOS_TELA[RHS_TODOS_N] = RHS_TODOS_TELA;
+static const char *const TODOS_DEST[RHS_TODOS_N] = RHS_TODOS_DEST;
 
 static AppInstalado g_apps[RHS_MAX_APPS];
 static int    g_n_apps = -2;           // -2 = ainda não listou; -1 = erro do ns
@@ -40,13 +49,13 @@ static Item   g_itens[RHS_MAX_APPS + 1];
 static int    g_n;
 static int    g_sel, g_topo;
 
-static char   g_aviso[300];
+static char   g_aviso[400];
 static bool   g_aviso_erro;
 static int    g_aviso_quadros;
 
 static bool   g_dialogo;
 static int    g_dlg_sel;
-static enum { DLG_TEMA, DLG_SAIR, DLG_NUVEM } g_dlg_tipo;
+static enum { DLG_TEMA, DLG_TODOS, DLG_SAIR, DLG_NUVEM } g_dlg_tipo;
 
 // Tela da nuvem
 static bool   g_so_nuvem;              // --nuvem
@@ -212,6 +221,11 @@ static void montar(void)
     char sub[200];
     switch (g_tela) {
     case 1:
+        if (g_n_todos) {
+            snprintf(sub, sizeof sub, "%d %s de uma vez", g_n_todos, g_n_todos == 1 ? "tema" : "temas");
+            item(RHS_TODOS_NOME, sub, NULL, ET_NENHUMA,
+                 !g_est.tema[0] || strcmp(g_est.tema, RHS_TODOS_NOME) == 0);
+        }
         for (int i = 0; i < g_n_temas; i++) {
             const char *rel = strstr(g_temas[i].caminho, "/themes/");
             snprintf(sub, sizeof sub, "%s", rel ? rel + 1 : g_temas[i].caminho);
@@ -240,7 +254,14 @@ static void montar(void)
         break;   // sem lista: QR Code, endereço e código (tela.c)
     default: {
         // Fim: resumo (sem seleção)
-        if (g_est.tema[0])
+        if (g_est.todos_n && !g_est.todos_antes[0]) {
+            if (g_est.todos_ok == g_est.todos_n)
+                snprintf(sub, sizeof sub, "Os %d temas entraram (aparecem depois de reiniciar)", g_est.todos_n);
+            else
+                snprintf(sub, sizeof sub, "%d de %d entraram; faltou: %s", g_est.todos_ok, g_est.todos_n,
+                         g_est.todos_falhou);
+            item("Temas", sub, "Reinicie", ET_AMARELA, false);
+        } else if (g_est.tema[0])
             item("Tema", g_est.tema, "Enviado ao NXThemes", ET_AZUL, false);
         else
             item("Tema", "Pulado", NULL, ET_NENHUMA, false);
@@ -322,6 +343,67 @@ int assist_tela(void)
     return g_tela;
 }
 
+// Os 5 temas do pack (RHS_TODOS_ARQ) que estão direto em /themes.
+static void achar_todos(void)
+{
+    g_n_todos = 0;
+    for (int k = 0; k < RHS_TODOS_N; k++) {
+        g_todos[k] = -1;
+        for (int i = 0; i < g_n_temas; i++) {
+            const char *rel = strstr(g_temas[i].caminho, "/themes/");
+            if (rel && strcasecmp(rel + 8, TODOS_ARQ[k]) == 0) {
+                g_todos[k] = i;
+                g_n_todos++;
+                break;
+            }
+        }
+    }
+}
+
+// Na volta do NXThemes: compara a firma de cada destino com a de antes (todos_antes, uma por tela,
+// separadas por vírgula; "x" = tema não mandado). Entrou = o arquivo existe e mudou. Avisa e segue.
+static void contar_todos(void)
+{
+    char antes[sizeof g_est.todos_antes];
+    snprintf(antes, sizeof antes, "%s", g_est.todos_antes);
+    char *salvo = NULL, *f = strtok_r(antes, ",", &salvo);
+    int ok = 0, mandados = 0;
+    g_est.todos_falhou[0] = '\0';
+    for (int k = 0; k < RHS_TODOS_N && f; k++, f = strtok_r(NULL, ",", &salvo)) {
+        if (strcmp(f, "x") == 0)
+            continue;
+        mandados++;
+        char agora[64];
+        arq_firma(TODOS_DEST[k], agora, sizeof agora);
+        bool entrou = strcmp(agora, "-") != 0 && strcmp(agora, f) != 0;
+        registro("tema %s (%s): %s", TODOS_ARQ[k], TODOS_TELA[k], entrou ? "entrou" : "não entrou");
+        if (entrou) {
+            ok++;
+        } else {
+            size_t u = strlen(g_est.todos_falhou);
+            snprintf(g_est.todos_falhou + u, sizeof g_est.todos_falhou - u, "%s%s", u ? ", " : "", TODOS_TELA[k]);
+        }
+    }
+    g_est.todos_n = mandados;
+    g_est.todos_ok = ok;
+    g_est.todos_antes[0] = '\0';   // já contado: não conta de novo
+    g_est.tela = 2;
+    if (!estado_gravar(&g_est))
+        registro("ERRO ao gravar o estado");
+    registro("instalar todos: %d de %d temas entraram", ok, mandados);
+    if (ok == mandados)
+        avisar(false, "Voltou do NXThemes: os %d temas entraram. O tema aparece depois de reiniciar o console. "
+               "Passo 2: perfil do Horizon OC", ok);
+    else if (ok)
+        avisar(true, "Voltou do NXThemes: %d de %d temas entraram; não entrou: %s (instale depois pelo NXThemes). "
+               "Os que entraram aparecem depois de reiniciar. Passo 2: perfil do Horizon OC", ok, mandados,
+               g_est.todos_falhou);
+    else
+        avisar(true, "Nenhum tema entrou (o NXThemes foi fechado antes de instalar?). Instale depois pelo NXThemes "
+               "ou pelo RH Setup. Passo 2: perfil do Horizon OC");
+    g_aviso_quadros = AVISO_LONGO;
+}
+
 void assist_iniciar(void)
 {
     estado_ler(&g_est);
@@ -338,11 +420,14 @@ void assist_iniciar(void)
     g_modelo = sistema_modelo();
     snprintf(g_canto, sizeof g_canto, "%s", modelo_nome(g_modelo));
     g_n_temas = listar_temas(g_temas, RHS_MAX_TEMAS);
+    achar_todos();
     if (!achar_nro(RHS_NXTHEMES_ARQ, g_nxthemes, sizeof g_nxthemes))
         g_nxthemes[0] = '\0';
-    registro("início: tela %d, concluido=%d, %d temas, NXThemes %s, modelo %s", tela, g_est.concluido, g_n_temas,
-             g_nxthemes[0] ? g_nxthemes : "não encontrado", modelo_nome(g_modelo));
-    if (tela == 2 && g_est.tema[0])
+    registro("início: tela %d, concluido=%d, %d temas (%d do pack), NXThemes %s, modelo %s", tela, g_est.concluido,
+             g_n_temas, g_n_todos, g_nxthemes[0] ? g_nxthemes : "não encontrado", modelo_nome(g_modelo));
+    if (tela == 2 && g_est.todos_n && g_est.todos_antes[0])
+        contar_todos();
+    else if (tela == 2 && g_est.tema[0])
         avisar(false, "Voltou do NXThemes. Passo 2: perfil do Horizon OC");
     g_so_nuvem = false;
     assist_ir(tela);
@@ -368,6 +453,31 @@ static void salvar_estado(void)
 
 // Monta o argv do NXThemes: "<nro> installtheme=<caminho>" com "(_)" no lugar dos espaços
 // (formato aceito pelo NXThemes 3.0.2, GetArgsInstallList em SwitchThemesNX/source/main.cpp).
+// Vários temas (D3-83): "installtheme=<a>,<b>,..." (o NXThemes separa por vírgula).
+static bool argv_nxthemes_lista(const char *const *temas, int n, char *argv, size_t tam)
+{
+    char conv[1200];
+    size_t j = 0;
+    for (int i = 0; i < n; i++) {
+        if (i && j + 1 < sizeof conv)
+            conv[j++] = ',';
+        for (const char *p = temas[i]; *p; p++) {
+            if (*p == ',' || *p == '"' || j + 4 >= sizeof conv)
+                return false;
+            if (*p == ' ') {
+                memcpy(conv + j, "(_)", 3);
+                j += 3;
+            } else {
+                conv[j++] = *p;
+            }
+        }
+    }
+    conv[j] = '\0';
+    int r = strchr(g_nxthemes, ' ') ? snprintf(argv, tam, "\"%s\" installtheme=%s", g_nxthemes, conv)
+                                    : snprintf(argv, tam, "%s installtheme=%s", g_nxthemes, conv);
+    return r > 0 && (size_t)r < tam;
+}
+
 static bool argv_nxthemes(const char *tema, char *argv, size_t tam)
 {
     char conv[700];
@@ -390,27 +500,65 @@ static bool argv_nxthemes(const char *tema, char *argv, size_t tam)
     return true;
 }
 
-static AsResultado aplicar_tema(void)
+static AsResultado abrir_nxthemes(const char *argv)
 {
-    const Tema *t = &g_temas[g_sel];
-    char argv[1400];
-    if (!argv_nxthemes(t->caminho, argv, sizeof argv)) {
-        avisar(true, "O nome do arquivo tem vírgula ou aspas: renomeie o tema e tente de novo");
-        return AS_CONTINUA;
-    }
     // Volta para o passo 2 quando o NXThemes fechar (o RH Launcher abre o RH Setup de novo).
-    snprintf(g_est.tema, sizeof g_est.tema, "%s", t->nome);
     g_est.concluido = false;
     g_tela = 2;
     salvar_estado();
     if (!sistema_abrir_nro(g_nxthemes, argv)) {
         g_est.concluido = true;
+        g_est.todos_n = 0;
+        g_est.todos_antes[0] = '\0';
         g_tela = 1;
         salvar_estado();
         avisar(true, "Não deu para abrir o NXThemes: abra pelo RH Launcher");
         return AS_CONTINUA;
     }
     return AS_ABRIR;
+}
+
+// "Instalar todos os temas": os do pack que estão em /themes, cada um na sua tela, por cima do que estiver.
+static AsResultado aplicar_todos(void)
+{
+    const char *caminhos[RHS_TODOS_N];
+    int n = 0;
+    char antes[sizeof g_est.todos_antes] = "";
+    for (int k = 0; k < RHS_TODOS_N; k++) {
+        char firma[64] = "x";
+        if (g_todos[k] >= 0) {
+            caminhos[n++] = g_temas[g_todos[k]].caminho;
+            arq_firma(TODOS_DEST[k], firma, sizeof firma);
+        }
+        size_t u = strlen(antes);
+        snprintf(antes + u, sizeof antes - u, "%s%s", k ? "," : "", firma);
+    }
+    char argv[1600];
+    if (!n || !argv_nxthemes_lista(caminhos, n, argv, sizeof argv)) {
+        avisar(true, "Não deu para montar a lista de temas (nome com vírgula ou aspas?)");
+        return AS_CONTINUA;
+    }
+    snprintf(g_est.tema, sizeof g_est.tema, "%s", RHS_TODOS_NOME);
+    g_est.todos_n = n;
+    g_est.todos_ok = 0;
+    g_est.todos_falhou[0] = '\0';
+    snprintf(g_est.todos_antes, sizeof g_est.todos_antes, "%s", antes);
+    registro("instalar todos: %d temas mandados ao NXThemes", n);
+    return abrir_nxthemes(argv);
+}
+
+static AsResultado aplicar_tema(void)
+{
+    const Tema *t = &g_temas[g_sel - (g_n_todos ? 1 : 0)];
+    char argv[1400];
+    if (!argv_nxthemes(t->caminho, argv, sizeof argv)) {
+        avisar(true, "O nome do arquivo tem vírgula ou aspas: renomeie o tema e tente de novo");
+        return AS_CONTINUA;
+    }
+    snprintf(g_est.tema, sizeof g_est.tema, "%s", t->nome);
+    g_est.todos_n = 0;
+    g_est.todos_antes[0] = '\0';
+    return abrir_nxthemes(argv);
 }
 
 static void aplicar_perfil(void)
@@ -474,6 +622,8 @@ AsResultado assist_entrada(const Teclas *k)
             if (g_dlg_sel == 0) {
                 if (g_dlg_tipo == DLG_TEMA)
                     return aplicar_tema();
+                if (g_dlg_tipo == DLG_TODOS)
+                    return aplicar_todos();
                 return concluir();
             }
         }
@@ -531,6 +681,15 @@ AsResultado assist_entrada(const Teclas *k)
             avisar(true, "Nenhum tema no microSD: mande um pelo RH Transfer ou aperte X para pular");
         } else if (!g_nxthemes[0]) {
             avisar(true, "NXThemes Installer não encontrado em /switch/: veja o passo a passo ao lado");
+        } else if (g_n_todos && g_sel == 0) {
+            g_dialogo = true;
+            g_dlg_tipo = DLG_TODOS;
+            g_dlg_sel = 0;
+            snprintf(g_dlg_texto, sizeof g_dlg_texto,
+                     "Abrir o NXThemes Installer com os %d temas de uma vez? Cada um vai para a sua tela, por cima "
+                     "do tema que estiver lá. No NXThemes, aperte + para instalar; no fim, escolha \"Exit to "
+                     "homebrew launcher\": o RH Setup continua no passo 2 e mostra quantos entraram.",
+                     g_n_todos);
         } else {
             g_dialogo = true;
             g_dlg_tipo = DLG_TEMA;
@@ -538,7 +697,7 @@ AsResultado assist_entrada(const Teclas *k)
             snprintf(g_dlg_texto, sizeof g_dlg_texto,
                      "Abrir o NXThemes Installer para instalar \"%s\"? Quando ele terminar, saia dele: o "
                      "RH Setup continua no passo 2.",
-                     g_temas[g_sel].nome);
+                     g_temas[g_sel - (g_n_todos ? 1 : 0)].nome);
         }
         break;
     case 2:
@@ -581,6 +740,12 @@ static const char *texto_tela(void)
                    "3. Escolha o destino \"Temas\" e envie o arquivo .nxtheme.\n"
                    "4. Abra o RH Setup de novo pela lista do RH Launcher.\n\n"
                    "Só .nxtheme (o RH Pack não aceita .szs). X pula este passo.";
+        if (g_n_todos)
+            return "A primeira opção instala os 5 temas TOTK Pattern de uma vez, cada um na sua tela. "
+                   "Ou escolha um só.\n\n"
+                   "No NXThemes, aperte +; no fim, \"Exit to homebrew launcher\": o RH Setup segue no "
+                   "passo 2 e diz quantos entraram.\n\n"
+                   "Os temas aparecem depois de reiniciar. X pula.";
         return "Escolha um tema e aperte A: o NXThemes Installer abre já instalando o tema.\n\n"
                "Quando ele terminar, saia dele (botão +): o RH Launcher volta e o RH Setup continua no "
                "passo 2.\n\n"
@@ -665,7 +830,7 @@ void assist_vista(Vista *v)
         g_aviso_quadros--;
     }
     switch (g_tela) {
-    case 1: v->botao_a = (g_n_temas && g_nxthemes[0]) ? "Aplicar" : NULL; break;
+    case 1: v->botao_a = (g_n_temas && g_nxthemes[0]) ? (g_n_todos && g_sel == 0 ? "Instalar" : "Aplicar") : NULL; break;
     case 2: v->botao_a = "Escolher"; break;
     case 3: v->botao_a = "Escolher"; break;
     case TELA_NUVEM: v->botao_a = g_so_nuvem ? "Concluir" : "Continuar"; break;
@@ -681,6 +846,10 @@ void assist_vista(Vista *v)
             v->dlg_titulo = "Trocar a nuvem do RH-Emu?";
             v->dlg_sim = "Trocar";
             v->dlg_nao = "Manter o atual";
+        } else if (g_dlg_tipo == DLG_TODOS) {
+            v->dlg_titulo = "Instalar todos os temas";
+            v->dlg_sim = "Abrir o NXThemes";
+            v->dlg_nao = "Voltar";
         } else if (g_dlg_tipo == DLG_TEMA) {
             v->dlg_titulo = "Aplicar o tema";
             v->dlg_sim = "Abrir o NXThemes";

@@ -3,7 +3,7 @@
 
 #define RHS_NOME "RH Setup"
 #ifndef APP_VERSION
-#define APP_VERSION "0.2.0"
+#define APP_VERSION "0.3.0"
 #endif
 
 // Raiz do microSD: "sdmc:" no console; no teste do PC vem de $RHS_SD (uma pasta qualquer).
@@ -21,6 +21,22 @@ const char *rhs_sd(void);
 // Tela 1: temas
 #define RHS_TEMAS        "/themes"
 #define RHS_NXTHEMES_ARQ "NXThemesInstaller.nro"
+
+// Tela 1, primeira opção (D3-84): os 5 temas do pack de uma vez, pelo argumento installtheme= do NXThemes
+// Installer original (vários caminhos separados por vírgula, D3-83). Mesmos nomes do packages.json (lista "temas";
+// o tools/conferir.py confere). RHS_TODOS_DEST: onde o NXThemes 3.0.2 grava cada tela (ThemeTargetList6 em
+// SwitchThemesCommon/Common.cpp: qlaunch 0100000000001000 e o seletor de jogador 0100000000001007); o RH Setup
+// compara tamanho, data e CRC-32 desses arquivos antes e depois para contar quantos entraram.
+#define RHS_TODOS_NOME   "Instalar todos os temas (TOTK Pattern)"
+#define RHS_TODOS_N      5
+#define RHS_TODOS_ARQ    { "totk-home.nxtheme", "totk-all-apps.nxtheme", "totk-lockscreen.nxtheme", \
+                           "totk-player-select.nxtheme", "totk-settings.nxtheme" }
+#define RHS_TODOS_TELA   { "Home", "Todos os apps", "Tela de bloqueio", "Seleção de jogador", "Configurações" }
+#define RHS_TODOS_DEST   { "/atmosphere/contents/0100000000001000/romfs/lyt/ResidentMenu.szs", \
+                           "/atmosphere/contents/0100000000001000/romfs/lyt/Flaunch.szs", \
+                           "/atmosphere/contents/0100000000001000/romfs/lyt/Entrance.szs", \
+                           "/atmosphere/contents/0100000000001007/romfs/lyt/Psl.szs", \
+                           "/atmosphere/contents/0100000000001000/romfs/lyt/Set.szs" }
 
 // Tela 2: Horizon OC (2.6.2: um só config.ini; o perfil global é a seção A111111111111111)
 #define RHS_HOC_INI      "/config/horizon-oc/config.ini"

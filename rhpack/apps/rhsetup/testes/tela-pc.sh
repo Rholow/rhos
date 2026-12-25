@@ -17,7 +17,8 @@ export RHS_FONTE="${RHS_FONTE:-/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf}"
 sd() {   # sd <pasta> <com-temas 0/1> <com-nxthemes 0/1>
     mkdir -p "$1/themes" "$1/switch" "$1/config/horizon-oc" "$1/atmosphere/config"
     if [ "$2" = 1 ]; then
-        touch "$1/themes/Azul Noturno.nxtheme" "$1/themes/Retro Verde.nxtheme" "$1/themes/Minimalista.nxtheme"
+        touch "$1/themes/totk-home.nxtheme" "$1/themes/totk-all-apps.nxtheme" "$1/themes/totk-lockscreen.nxtheme" \
+              "$1/themes/totk-player-select.nxtheme" "$1/themes/totk-settings.nxtheme" "$1/themes/Azul Noturno.nxtheme" "$1/themes/Retro Verde.nxtheme" "$1/themes/Minimalista.nxtheme"
     fi
     [ "$3" = 1 ] && touch "$1/switch/NXThemesInstaller.nro"
     cp -r "$OVERLAY/config/horizon-oc/rhpack" "$1/config/horizon-oc/"

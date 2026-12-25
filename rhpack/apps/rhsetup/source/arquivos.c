@@ -455,6 +455,32 @@ uint64_t override_atual(void)
     return id == RHS_ALBUM_ID ? 0 : id;
 }
 
+// ---------------------------------------------------------------- firma (D3-84)
+
+void arq_firma(const char *rel, char *sai, size_t tam)
+{
+    char c[600];
+    arq_sd(c, sizeof c, rel);
+    struct stat st;
+    FILE *f = stat(c, &st) == 0 && S_ISREG(st.st_mode) ? fopen(c, "rb") : NULL;
+    if (!f) {
+        snprintf(sai, tam, "-");
+        return;
+    }
+    uint32_t crc = 0xFFFFFFFFu;
+    unsigned char b[4096];
+    size_t lidos;
+    while ((lidos = fread(b, 1, sizeof b, f)) > 0)
+        for (size_t i = 0; i < lidos; i++) {
+            crc ^= b[i];
+            for (int k = 0; k < 8; k++)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    fclose(f);
+    snprintf(sai, tam, "%llx.%llx.%08" PRIx32, (unsigned long long)st.st_size, (unsigned long long)st.st_mtime,
+             crc ^ 0xFFFFFFFFu);
+}
+
 // ---------------------------------------------------------------- estado
 
 void estado_ler(Estado *e)
@@ -478,13 +504,19 @@ void estado_ler(Estado *e)
     if ((v = ini_valor(p, n, "app_id")) && *v) e->app_id = strtoull(v, NULL, 16);
     if ((v = ini_valor(p, n, "app_mudou"))) e->app_mudou = atoi(v) == 1;
     if ((v = ini_valor(p, n, "app_nome"))) snprintf(e->app_nome, sizeof e->app_nome, "%s", v);
+    if ((v = ini_valor(p, n, "todos_n"))) e->todos_n = atoi(v);
+    if (e->todos_n < 0 || e->todos_n > RHS_TODOS_N) e->todos_n = 0;
+    if ((v = ini_valor(p, n, "todos_antes"))) snprintf(e->todos_antes, sizeof e->todos_antes, "%s", v);
+    if ((v = ini_valor(p, n, "todos_ok"))) e->todos_ok = atoi(v);
+    if (e->todos_ok < 0 || e->todos_ok > e->todos_n) e->todos_ok = 0;
+    if ((v = ini_valor(p, n, "todos_falhou"))) snprintf(e->todos_falhou, sizeof e->todos_falhou, "%s", v);
 }
 
 bool estado_gravar(const Estado *e)
 {
     char c[600];
     arq_sd(c, sizeof c, RHS_ESTADO);
-    IniPar p[8];
+    IniPar p[12];
     int n = 0;
     char num[32];
     snprintf(num, sizeof num, "%d", e->tela);
@@ -497,6 +529,12 @@ bool estado_gravar(const Estado *e)
     par(&p[n++], "app_id", e->app_id ? num : "");
     par(&p[n++], "app_mudou", e->app_mudou ? "1" : "0");
     par(&p[n++], "app_nome", e->app_nome);
+    snprintf(num, sizeof num, "%d", e->todos_n);
+    par(&p[n++], "todos_n", num);
+    par(&p[n++], "todos_antes", e->todos_antes);
+    snprintf(num, sizeof num, "%d", e->todos_ok);
+    par(&p[n++], "todos_ok", num);
+    par(&p[n++], "todos_falhou", e->todos_falhou);
     return ini_trocar_secao(c, "rhsetup",
                             "; Estado do RH Setup. concluido=1: o RH Launcher não abre mais o RH Setup sozinho.\n"
                             "; Para ver o assistente de novo na próxima abertura do RH Launcher, ponha concluido=0.\n",

@@ -257,8 +257,23 @@ def temas(p, m):
                 info = json.loads(nx.read("info.json").decode("utf-8-sig"))
             exigir(f":{t['codigo']}:" in str(info.get("Id")) and info.get("Target") == t["alvo"],
                    f"{t['arquivo']}: info.json com Id {info.get('Id')!r} e Target {info.get('Target')!r}")
+    # "Instalar todos os temas" do RH Setup (D3-84): os mesmos 5, na mesma ordem, cada um com o destino da sua tela.
+    cfg_s = (RHPACK / "apps/rhsetup/source/config.h").read_text(encoding="utf-8")
+    def lista_c(nome):
+        m = re.search(r"#define\s+" + nome + r"\s+\{(.*?)\}", cfg_s, re.S)
+        exigir(m, f"{nome} não achado no config.h do RH Setup")
+        return re.findall(r'"([^"]+)"', m.group(1))
+    exigir(lista_c("RHS_TODOS_ARQ") == [t["arquivo"].split("/")[-1] for t in lista],
+           "RHS_TODOS_ARQ do RH Setup diferente da lista temas do packages.json")
+    destino = {"home": "0100000000001000/romfs/lyt/ResidentMenu.szs", "apps": "0100000000001000/romfs/lyt/Flaunch.szs",
+               "lock": "0100000000001000/romfs/lyt/Entrance.szs", "psl": "0100000000001007/romfs/lyt/Psl.szs",
+               "set": "0100000000001000/romfs/lyt/Set.szs"}
+    exigir(lista_c("RHS_TODOS_DEST") == ["/atmosphere/contents/" + destino[t["alvo"]] for t in lista],
+           "RHS_TODOS_DEST do RH Setup não bate com a tela (alvo) de cada tema")
+    exigir("Instalar todos os temas".encode() in p.nro("switch/rhsetup/rhsetup.nro"),
+           "rhsetup.nro sem \"Instalar todos os temas\" (D3-84)")
     return ", ".join(f"{t['arquivo'].split('/')[-1]} ({fixos[t['codigo']]['bytes'] // 1000} KB)" for t in lista) + \
-        "; iguais nos dois zips e ao terceiros.lock; nenhum aplicado"
+        "; iguais nos dois zips e ao terceiros.lock; nenhum aplicado; \"Instalar todos os temas\" no RH Setup"
 
 
 def terceiros_fixos(_p):

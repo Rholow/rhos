@@ -61,7 +61,16 @@ typedef struct {
     uint64_t app_id;         // 0 = não mexeu ou nenhum
     bool     app_mudou;      // mexeu no app fixo nesta rodada
     char     app_nome[256];
+    // "Instalar todos os temas" (D3-84): quantos foram mandados ao NXThemes, a firma de cada destino antes
+    // (vazio = já contado), quantos entraram e os que não entraram.
+    int      todos_n;
+    char     todos_antes[256];
+    int      todos_ok;
+    char     todos_falhou[200];
 } Estado;
+
+// Firma de um arquivo do microSD (rel a partir da raiz): "<tamanho>.<data>.<crc32>" em hexa; "-" se não existe.
+void arq_firma(const char *rel, char *sai, size_t tam);
 
 void estado_ler(Estado *e);          // padrão se não existe: tela 1, concluido 0
 bool estado_gravar(const Estado *e);

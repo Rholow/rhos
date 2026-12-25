@@ -612,7 +612,7 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
         linhas += ["Temas em themes/ (pacote \"TOTK Pattern by Nui\", do Themezer)",
                    "  Feitos por Nui e baixados sem mudança do Themezer (https://themezer.net), onde o",
                    "  autor publicou para download. Sem arquivo de licença publicado. O pack não aplica",
-                   "  nenhum: aplique no NXThemes Installer."]
+                   "  nenhum sozinho: o RH Setup oferece instalar os 5 de uma vez pelo NXThemes Installer."]
         for t in cfg["temas"]:
             linhas.append(f"  {t['arquivo']}: {t['nome']} (https://themezer.net/switch/themes/{t['codigo']})")
         linhas.append("")
