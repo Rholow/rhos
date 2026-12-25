@@ -106,6 +106,13 @@ public:
             while (!m_.quadro_pronto && !c_.exec->diferenca()) fatia();
             apu_.andar(agora(), som_);
         }
+        // D-180: invalidações do tradutor por segundo (a cada 60 quadros): código que o jogo reescreve (na IWRAM, por
+        // exemplo) volta a ser traduzido, e muitas por segundo explicam quadros lentos.
+        if (++quadros_inval_ >= 60) {
+            const uint32_t inv = c_.exec->estatistica().invalidados;
+            inval_seg_ = inv - inval_antes_, inval_antes_ = inv, quadros_inval_ = 0;
+            if (inval_seg_ > inval_pico_) inval_pico_ = inval_seg_;
+        }
         entregar(sd, ppu_.tela(), gba::Ppu::kLargura, gba::Ppu::kAltura, gba::Ppu::kLargura * 4);
         entregar_som(sd);
     }
@@ -193,7 +200,10 @@ public:
     std::string status() const override {
         if (!aberto_) return {};
         static const char* kNomes[] = {"nenhum", "SRAM", "flash 64 KB", "flash 128 KB", "EEPROM"};
-        return "BIOS: " + texto_bios_ + "; save: " + kNomes[tipo_save_] + "\nARM7: " + c_.status();
+        return "BIOS: " + texto_bios_ + "; save: " + kNomes[tipo_save_] + "\nARM7: " + c_.status() +
+               (c_.exec ? "\nInvalidações do tradutor: " + std::to_string(inval_seg_) + " por segundo (pico " +
+                              std::to_string(inval_pico_) + ")"
+                        : std::string());
     }
     std::string parada() const override {
         return aberto_ && c_.exec && c_.exec->diferenca() ? c_.exec->relatorio() : std::string();
@@ -987,6 +997,8 @@ private:
     uint64_t evento_dma_ = 0;
     TipoSave tipo_save_ = SemSave;
     bool aberto_ = false, rtc_ = false, intro_ = false, gpio_original_ = false;
+    uint32_t inval_antes_ = 0, inval_seg_ = 0, inval_pico_ = 0;  // D-180
+    int quadros_inval_ = 0;
     std::string pasta_bios_, texto_bios_, opcao_bios_ = "auto", opcao_save_ = "auto";
 };
 

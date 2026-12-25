@@ -691,6 +691,13 @@ void Executor::marcar_codigo(const BlocoX* b, int delta) {
 }
 
 void Executor::recalcular_real(const uint8_t* real) {
+    if (indice_sujo_) {
+        // Prompt 9B (D-176): mapa pequeno, índice refeito só quando alguém precisa dele.
+        esc_por_real_.clear();
+        for (uint32_t i = 0; i < mapa_.paginas(); i++)
+            if (esc_conhecido_[i]) esc_por_real_[esc_conhecido_[i]].push_back(i);
+        indice_sujo_ = false;
+    }
     auto it = esc_por_real_.find(real);
     if (it != esc_por_real_.end())
         for (uint32_t i : it->second) recalcular_escrita(i);
@@ -700,6 +707,13 @@ void Executor::indexar_escrita(uint32_t i) {
     uint8_t* novo = mapa_.esc[i];
     uint8_t* velho = esc_conhecido_[i];
     if (novo == velho) return;
+    if (mapa_.paginas() <= kPaginasIndiceTardio) {
+        // Mapa pequeno (GB, NES, SMS...): a troca de banco da WRAM muda dezenas de páginas várias vezes por quadro;
+        // em vez de mexer no índice a cada uma, ele é refeito inteiro na próxima consulta.
+        esc_conhecido_[i] = novo;
+        indice_sujo_ = true;
+        return;
+    }
     if (velho) {
         auto it = esc_por_real_.find(velho);
         if (it != esc_por_real_.end()) {

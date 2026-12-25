@@ -354,6 +354,8 @@ private:
     // S4: páginas do mapa por ponteiro de escrita (os espelhos da mesma RAM), para não varrer o mapa inteiro
     // (o PS1 e o GBA têm dezenas de milhares de páginas).
     std::unordered_map<const uint8_t*, std::vector<uint32_t>> esc_por_real_;
+    static constexpr uint32_t kPaginasIndiceTardio = 1024;
+    bool indice_sujo_ = false;  // esc_por_real_ desatualizado (só em mapa de até kPaginasIndiceTardio páginas)
     void indexar_escrita(uint32_t pagina);
     void recalcular_real(const uint8_t* real);
     Executor* par_ = nullptr;

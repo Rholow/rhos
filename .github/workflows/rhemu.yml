@@ -11,6 +11,11 @@ on:
   pull_request:
     paths: ['rhemu/**', '.github/workflows/rhemu.yml', 'tools/testar-rhemu.sh', 'tools/compilar.sh', 'tools/chaves-cache.sh']
   workflow_dispatch:
+    inputs:
+      medir:
+        description: 'Medição de desempenho (600 quadros por programa de teste, PC e ARM64 pelo qemu; ~2 h)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,6 +61,72 @@ jobs:
           git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar e testar
         run: tools/testar-rhemu.sh
+
+  # Prompt 9B, item 1 (D-175): 600 quadros por programa de teste livre (nunca jogo comercial), ms por quadro no PC e
+  # instruções ARM64 (-mcpu=cortex-a57) por quadro contadas pelo qemu (plugin insn), com a estimativa do Switch a 1020
+  # e a 1785 MHz. A tabela sai no resumo do run (nenhum artefato). Só no Run workflow com "medir" (leva horas e o
+  # build do pack espera o run inteiro do RH-Emu), e uma falha aqui não derruba o run.
+  medir:
+    name: Medição de desempenho
+    if: github.event_name == 'workflow_dispatch' && inputs.medir
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ gcc-aarch64-linux-gnu \
+            g++-aarch64-linux-gnu libc6-dev-arm64-cross libglib2.0-dev python3-venv libegl-dev libgl-dev libegl1 \
+            libegl-mesa0 libgl1-mesa-dri
+      - uses: actions/cache@v4
+        id: qemu
+        with:
+          path: ~/qemu-plugins
+          key: qemu-9.2.0-plugins-aarch64-v1
+      - name: qemu com plugins (o do Ubuntu vem sem)
+        if: steps.qemu.outputs.cache-hit != 'true'
+        run: |
+          # Código do qemu da página original no GitHub (qemu/qemu), tag fixa, sha256 conferido.
+          curl -fsSL --retry 5 -o /tmp/qemu.tgz https://github.com/qemu/qemu/archive/refs/tags/v9.2.0.tar.gz
+          echo "4ebf2c9b14fddcb882bfc88114dfca77bb96223120b2a69a6a4c6a8b30231510  /tmp/qemu.tgz" | sha256sum -c
+          tar xzf /tmp/qemu.tgz -C /tmp
+          mkdir -p /tmp/qemu-9.2.0/b ~/qemu-plugins
+          cd /tmp/qemu-9.2.0/b
+          ../configure --target-list=aarch64-linux-user --enable-plugins --disable-docs --disable-tools --disable-werror
+          ninja qemu-aarch64 tests/tcg/plugins/libinsn.so
+          cp qemu-aarch64 tests/tcg/plugins/libinsn.so ~/qemu-plugins/
+      - name: Compilar o headless (PC e ARM64)
+        working-directory: rhemu
+        run: |
+          tests/baixar-externos.sh
+          cmake --preset pc
+          cmake --build build --target rhemu-headless teste_nds teste_dc teste_sat
+          # os programas de teste do DS, do Dreamcast e do Saturn são montados pelos próprios testes
+          ctest --test-dir build -R '^(nds|dc|sat)$' --output-on-failure
+          cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DCMAKE_C_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" -DCMAKE_CXX_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics"
+          cmake --build build-arm64 --target rhemu-headless
+      - name: Medir
+        working-directory: rhemu
+        run: |
+          Q=~/qemu-plugins
+          # 1º o PC sozinho (sem disputa de CPU); depois o qemu em quatro grupos ao mesmo tempo.
+          tools/medir-desempenho.sh --saida /tmp/pc.tsv --temp /tmp/med-pc
+          i=0
+          for g in nes,gb,gbc,gba,md,sms,snes ps1,n64 psp,ps2,nds dc,saturn; do
+            i=$((i + 1))
+            tools/medir-desempenho.sh --sem-pc --so "$g" --arm64 build-arm64/rhemu-headless --qemu $Q/qemu-aarch64 \
+              --plugin $Q/libinsn.so --saida /tmp/arm$i.tsv --temp /tmp/med-arm$i > /tmp/arm$i.log 2>&1 &
+          done
+          wait
+          cat /tmp/arm*.log
+          tools/medir-desempenho.sh --juntar /tmp/pc.tsv /tmp/arm1.tsv /tmp/arm2.tsv /tmp/arm3.tsv /tmp/arm4.tsv \
+            --saida /tmp/medicao.tsv --md /tmp/medicao.md
+          { echo "## RH-Emu: desempenho (600 quadros por programa)"; echo; cat /tmp/medicao.md; } >> "$GITHUB_STEP_SUMMARY"
 
   switch:
     name: Switch (rhemu.nro)

@@ -28,6 +28,8 @@ public:
     // Pede os clocks em MHz ("cpu", "gpu", "mem"); vazio = devolve. O texto vai para o log.
     std::string pedir(const std::map<std::string, uint32_t>& mhz);
     void fechar();
+    // Prompt 9B (D-178): o Horizon OC ou o sys-clk está aberto (respondeu ao último pedido).
+    bool ativo() const { return tipo_ != Tipo::nenhum; }
 
 private:
     enum class Tipo { nenhum, horizon_oc, sys_clk };

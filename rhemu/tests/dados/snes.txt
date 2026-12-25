@@ -1,0 +1,29 @@
+# Programas livres de teste do SNES (PeterLemon/SNES, commit fixo no tests/baixar-externos.sh): quadros, hash da saída fixa
+# 512x480 (a de antes da PPU por linha, D-177), hash da saída nova (256 ou 512 de largura, 224/239 ou 448/478 de altura), arquivo.
+# O hash fixo foi gerado com a PPU antiga do LakeSnes, pixel a pixel; a PPU por linha tem de dar o mesmo.
+600 62929cb12d2bf3b4 16099c873558d4e4 Games/MonsterFarmJump/MonsterFarmJump.sfc
+600 6bbe912a9dab6867 55d35ef7ce671827 PPU/Mode7/Perspective/Perspective.sfc
+600 28fcc2b2c5bbfc28 50b921003bb74828 SPC700/Axel-F/Axel-F.sfc
+120 46e87289b2d6496f e1423d97f51b5821 HelloWorld/HelloWorld.sfc
+120 4371bba6a59007ce 1735911e6ab76a8f PPU/BGMAP/8x8/2BPP/8x8BG1Map2BPP32x328PAL/8x8BG1Map2BPP32x328PAL.sfc
+120 0b6af9a2177ba41d e39bdadfb05d6d63 PPU/BGMAP/8x8/2BPP/8x8BG4Map2BPP32x328PAL/8x8BG4Map2BPP32x328PAL.sfc
+120 3527aea2406e7457 51d5edf1298ab2e2 PPU/BGMAP/8x8/4BPP/8x8BGMap4BPP32x328PAL/8x8BGMap4BPP32x328PAL.sfc
+120 d57a9b7f19828725 82bd62e8d218226b PPU/BGMAP/8x8/8BPP/64x64/8x8BGMap8BPP64x64.sfc
+120 7147ff122a9d2871 fad8ee7972a99e1e PPU/BGMAP/8x8/8BPP/TileFlip/8x8BGMapTileFlip.sfc
+240 05cab81320f528fd b1ca83dcd1ebab5a PPU/Blend/HiColor/HiColor3840/HiColor3840.sfc
+240 d43e7126c9419156 2521b97ab1f2c8c7 PPU/HDMA/HiColor64PerTileRowPseudoHiRes/HiColor64PerTileRowPseudoHiRes.sfc
+240 6bef28a2291c45d8 5566fe62e6c38271 PPU/HDMA/Mode7HDMA/Mode7HDMA.sfc
+240 0f448fc6a8ddabee 053260b139bc11d7 PPU/HDMA/WaveHDMA/WaveHDMA.sfc
+240 70273323282e1ae7 9d80ac830cf18aab PPU/HDMA/RedSpaceIndirectHDMA/RedSpaceIndirectHDMA.sfc
+240 d56dd4fb3c8d9647 3c4a7fe21426f61d PPU/Interlace/InterlaceFont/InterlaceFont.sfc
+240 f7f8db9c6cbea474 bd141388a2b5d4a6 PPU/Interlace/InterlaceScroll/InterlaceScroll.sfc
+240 fd2954c026afb3dc 395e8778ec9ee919 PPU/Mode7/RotZoom/RotZoom.sfc
+240 5f6086b98300bca2 24dc121d69a7bfd7 PPU/Mode7/StarWars/StarWars.sfc
+240 9b9e42181e617137 96af5b78daf518b0 PPU/Mosaic/Mode3/MosaicMode3.sfc
+240 2bcf4ca43f3f9113 5a98a65c684defbe PPU/Mosaic/Mode5/MosaicMode5.sfc
+240 504ad25ec858848d 9abab8c691d5526d PPU/Rings/Rings.sfc
+240 d3ffb7be4256df48 365d480647b4a30c PPU/Window/WindowHDMA/WindowHDMA.sfc
+240 9cd56493e1ed2671 5c96651f4af9fbde PPU/Window/WindowMultiHDMA/WindowMultiHDMA.sfc
+240 cbb9b6ae6b3a439a 866042956d5c5155 PPU/GreenSpace/GreenSpace.sfc
+240 97bf5a6bae9952b8 9390999045c4981a PlotPixel/Mode7/PlotPixelMode7.sfc
+120 b81967a7ee51dd18 5063497122b19da1 CPUTest/CPU/ADC/CPUADC.sfc

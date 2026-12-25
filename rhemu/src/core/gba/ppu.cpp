@@ -10,9 +10,20 @@ namespace {
 constexpr uint16_t kNada = 0x8000;
 enum { DISPCNT = 0, BGCNT = 4, HOFS = 8, AFIM = 0x10, WINH = 0x20, WINV = 0x22, WININ = 0x24, WINOUT = 0x25, MOSAICO = 0x26, BLDCNT = 0x28, BLDALPHA = 0x29, BLDY = 0x2A };
 
-uint32_t rgb(uint32_t c) {
+uint32_t rgb_calc(uint32_t c) {
     const uint32_t r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
     return 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+}
+// Prompt 9B (D-180): as 32.768 cores de 15 bits já convertidas (128 KB, montadas uma vez).
+struct TabelaRgb {
+    uint32_t v[32768];
+    TabelaRgb() {
+        for (uint32_t c = 0; c < 32768; c++) v[c] = rgb_calc(c);
+    }
+};
+const TabelaRgb& tabela_rgb() {
+    static const TabelaRgb t;
+    return t;
 }
 // Mistura de duas cores de 15 bits com pesos de 0 a 16.
 uint32_t misturar(uint32_t a, uint32_t b, uint32_t pa, uint32_t pb) {
@@ -153,10 +164,7 @@ void Ppu::fundo_texto(int bg, int x0, int x1) {
     if ((cnt & 0x8000) && (y & 256)) linha += (cnt & 0x4000) ? 0x1000 : 0x800;
     uint16_t t[8];
     uint32_t atual = 0xFFFFFFFFu;
-    for (int x = x0; x < x1; x++) {
-        const uint32_t px = hofs + (uint32_t)(mosaico ? x / mx * mx : x);
-        if ((px >> 3) != atual) {
-            atual = px >> 3;
+    auto fileira = [&](uint32_t px) {
             const uint32_t a = linha + (px >> 3 & 31) * 2 + ((cnt & 0x4000) && (px & 256) ? 0x800 : 0);
             const uint16_t m = v16(a & 0xFFFF);
             const uint32_t py = (m & 0x800) ? 7 - (y & 7) : y & 7, vira = (m & 0x400) ? 7 : 0;
@@ -175,6 +183,21 @@ void Ppu::fundo_texto(int bg, int x0, int x1) {
                     t[k] = c ? cor(pal + c) : kNada;
                 }
             }
+    };
+    if (!mosaico) {  // D-180: uma fileira de 8 pontos por vez
+        for (int x = x0; x < x1;) {
+            const uint32_t px = hofs + (uint32_t)x;
+            fileira(px);
+            const int fim = std::min(x1, x + 8 - (int)(px & 7));
+            for (uint32_t k = px & 7; x < fim; x++, k++) d[x] = t[k];
+        }
+        return;
+    }
+    for (int x = x0; x < x1; x++) {
+        const uint32_t px = hofs + (uint32_t)(mosaico ? x / mx * mx : x);
+        if ((px >> 3) != atual) {
+            atual = px >> 3;
+            fileira(px);
         }
         d[x] = t[px & 7];
     }
@@ -256,6 +279,35 @@ void Ppu::compor(int x0, int x1, const uint8_t* ordem, int n) {
     const uint16_t fundo = cor(0);
     uint8_t prio[4] = {};
     for (int k = 0; k < n; k++) prio[k] = e.reg[BGCNT + ordem[k]] & 3;
+    const uint32_t* const lut = tabela_rgb().v;
+    // D-180: sem efeito de cor nesta linha (BLDCNT sem modo e nenhum sprite semitransparente à vista), só a camada de
+    // cima de cada ponto importa: o mesmo resultado, sem procurar a segunda camada nem misturar.
+    bool semi = false;
+    if (sprites)
+        for (int x = x0; x < x1 && !semi; x++) semi = (e.obj_info[x] & 4) && !(e.obj_cor[x] & kNada) && (jan_[x] & 16);
+    if ((bld >> 6 & 3) == 0 && !semi) {
+        const uint16_t* camada[4] = {};
+        for (int k = 0; k < n; k++) camada[k] = bg_[ordem[k]];
+        for (int x = x0; x < x1; x++) {
+            const uint8_t j = jan_[x];
+            const bool obj = sprites && (j & 16) && !(e.obj_cor[x] & kNada);
+            const int po = e.obj_info[x] & 3;
+            uint32_t f = fundo;
+            int k = 0;
+            for (; k < n; k++) {
+                if (obj && po <= prio[k]) break;
+                const uint16_t v = camada[k][x];
+                if ((j >> ordem[k] & 1) && !(v & kNada)) {
+                    f = v;
+                    goto pronto;
+                }
+            }
+            if (obj) f = e.obj_cor[x];
+        pronto:
+            d[x] = lut[f];
+        }
+        return;
+    }
     for (int x = x0; x < x1; x++) {
         const uint8_t j = jan_[x];
         uint32_t c[2] = {fundo, fundo}, t[2] = {5, 5};
@@ -283,7 +335,7 @@ void Ppu::compor(int x0, int x1, const uint8_t* ordem, int n) {
             else if (modo == 2) f = misturar(c[0], 0x7FFF & ~c[0], 16, evy);
             else if (modo == 3) f = misturar(c[0], 0, 16 - evy, 0);
         }
-        d[x] = rgb(f);
+        d[x] = lut[f];
     }
 }
 

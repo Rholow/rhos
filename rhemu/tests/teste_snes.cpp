@@ -5,7 +5,7 @@
 //   * liga a tela e, a cada vblank, soma 1 num contador da WRAM;
 //   * pinta a cor de fundo com o contador e com o byte alto do controle 1;
 //   * grava o byte alto do controle 1 no começo da SRAM.
-// Confere: carga, quadros 512×480, som a 48 kHz, determinismo, estado salvo/carregado reproduzindo os
+// Confere: carga, quadros 256×224 (D-177), som a 48 kHz, determinismo, estado salvo/carregado reproduzindo os
 // mesmos quadros, entrada chegando ao jogo e SRAM com bateria. Grava o cartucho em argv[1] para o
 // teste do headless usar.
 #include <algorithm>
@@ -239,7 +239,55 @@ struct Coleta : Saida {
   void audio(const int16_t*, size_t n) override { amostras += n; }
 };
 
+// Prompt 9B (D-177): os programas do PeterLemon/SNES da lista tests/dados/snes.txt, com a saída fixa 512x480 (a de
+// antes) e a nova. "?" no hash só mostra o valor (para gerar a lista).
+static int rodar_lista(const std::string& pasta, const std::string& lista) {
+  std::FILE* f = std::fopen(lista.c_str(), "r");
+  if (!f) {
+    std::fprintf(stderr, "não abri %s\n", lista.c_str());
+    return 1;
+  }
+  char linha[512];
+  int erros = 0, feitos = 0;
+  Pastas pastas;
+  while (std::fgets(linha, sizeof linha, f)) {
+    if (linha[0] == '#' || linha[0] == '\n') continue;
+    int quadros = 0;
+    char hf[32], hv[32], arq[400];
+    if (std::sscanf(linha, "%d %31s %31s %399[^\n]", &quadros, hf, hv, arq) != 4) continue;
+    const std::string caminho = pasta + "/" + arq;
+    uint64_t h[2] = {};
+    unsigned w[2] = {}, a[2] = {};
+    for (int m = 0; m < 2; m++) {
+      std::string erro;
+      auto n = abrir_nucleo("snes", pastas, erro);
+      if (!n) return 1;
+      if (m == 0) n->definir_opcao("saida", "fixa");
+      if (!n->carregar_jogo(caminho, erro)) {
+        std::fprintf(stderr, "%s: %s\n", arq, erro.c_str());
+        erros++;
+        break;
+      }
+      Coleta c;
+      for (int i = 0; i < quadros; i++) n->rodar_quadro(c);
+      h[m] = c.hash;
+      w[m] = c.largura;
+      a[m] = c.altura;
+    }
+    const bool ok_f = std::string(hf) == "?" || std::string(hf) == hex64(h[0]);
+    const bool ok_v = std::string(hv) == "?" || std::string(hv) == hex64(h[1]);
+    std::printf("%d %s %s %s   (%ux%u; nova %ux%u)%s\n", quadros, hex64(h[0]).c_str(), hex64(h[1]).c_str(), arq, w[0], a[0],
+                w[1], a[1], ok_f && ok_v ? "" : "  <- DIFERENTE");
+    if (!ok_f || !ok_v) erros++;
+    feitos++;
+  }
+  std::fclose(f);
+  std::printf("SNES lista: %d programa(s), %d diferença(s)\n", feitos, erros);
+  return erros ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc > 3 && std::string(argv[1]) == "lista") return rodar_lista(argv[2], argv[3]);
   std::string arquivo = argc > 1 ? argv[1] : "teste-snes.sfc";
   auto rom = montar_cartucho();
   std::string erro;
@@ -306,7 +354,7 @@ int main(int argc, char** argv) {
 
   Coleta ca;
   for (int i = 0; i < 60; i++) a->rodar_quadro(ca);
-  CONFERE(ca.largura == 512 && ca.altura == 480);
+  CONFERE(ca.largura == 256 && ca.altura == 224);  // D-177: sem as bordas nem a altura dobrada
   CONFERE(ca.hash == hash_primeira);
   // 60 quadros a 60,0988 Hz = 0,998 s a 48 kHz.
   CONFERE(ca.amostras >= 47900 && ca.amostras <= 47940);

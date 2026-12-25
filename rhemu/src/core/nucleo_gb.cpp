@@ -20,6 +20,12 @@
 #include "sm83/interpretador.hpp"
 #include "sm83/tradutor.hpp"
 
+#if defined(_MSC_VER)
+#define RH_SEM_INLINE __declspec(noinline)
+#else
+#define RH_SEM_INLINE __attribute__((noinline))
+#endif
+
 namespace rhemu {
 
 namespace {
@@ -61,6 +67,7 @@ public:
             if (n->c_.exec && n->passo_) n->c_.exec->escrita_externa(n->wram_, off);
         };
         g_ = rh_gb_criar(cor_, &av);
+        if (g_) rh_gb_bancos(g_, &banco_rom0_, &banco_rom1_, &banco_wram_);
         rh_gb_tela(g_, tela_.data());
         cores();
         rh_gb_carregar_rom(g_, rom.data(), rom.size());
@@ -132,7 +139,7 @@ public:
         if (!rh_gb_estado_carregar(g_, &r, d.data(), d.size())) return false;
         por_regs(r);
         chips_ = c_.ctx.ciclos;
-        mapear();
+        mapear(true);
         c_.exec->esquecer_tudo();
         return true;
     }
@@ -225,7 +232,7 @@ private:
         wram_ = rh_gb_wram(g_, &wram_n_);
         som_.clear();
         rodou_ = false;
-        mapear();
+        mapear(true);
     }
 
     void importar_save() {
@@ -263,16 +270,30 @@ private:
     }
 
     // ---- memória
-    void mapear() {
+    // Prompt 9B (D-176): só refaz o mapa quando o banco da ROM ou da WRAM mudou de verdade; o passo a passo do
+    // SameBoy (halt, HDMA...) chama isto a cada instrução e cada escrita em 0x0000-0x7FFF também.
+    inline void mapear(bool forcar = false) {
+        const uint64_t chave = (uint64_t)*banco_rom0_ | (uint64_t)*banco_rom1_ << 16 | (uint64_t)*banco_wram_ << 32;
+        if (!forcar && chave == chave_mapa_) return;
+        chave_mapa_ = chave;
+        religar(forcar);
+    }
+    RH_SEM_INLINE void religar(bool forcar) {
         auto* r0 = const_cast<uint8_t*>(rh_gb_rom_banco(g_, 0));
         auto* r1 = const_cast<uint8_t*>(rh_gb_rom_banco(g_, 1));
-        c_.ligar(0x0000, 0x4000, r0, nullptr);
-        c_.ligar(0x4000, 0x4000, r1, nullptr);
         uint8_t* alta = wram_ + 0x1000 * (cor_ ? rh_gb_wram_banco(g_) : 1);
-        c_.ligar(0xC000, 0x1000, wram_, wram_);
-        c_.ligar(0xD000, 0x1000, alta, alta);
-        c_.ligar(0xE000, 0x1000, wram_, wram_);
-        c_.ligar(0xF000, 0x0E00, alta, alta);
+        // Só a faixa que mudou (o µCity troca o banco da ROM umas 100 vezes por quadro).
+        if (forcar || r0 != mapa_r0_) c_.ligar(0x0000, 0x4000, r0, nullptr);
+        if (forcar || r1 != mapa_r1_) c_.ligar(0x4000, 0x4000, r1, nullptr);
+        if (forcar) {
+            c_.ligar(0xC000, 0x1000, wram_, wram_);
+            c_.ligar(0xE000, 0x1000, wram_, wram_);
+        }
+        if (forcar || alta != mapa_alta_) {
+            c_.ligar(0xD000, 0x1000, alta, alta);
+            c_.ligar(0xF000, 0x0E00, alta, alta);
+        }
+        mapa_r0_ = r0, mapa_r1_ = r1, mapa_alta_ = alta;
     }
 
     void sincronizar(uint32_t t) {
@@ -354,6 +375,10 @@ private:
     std::vector<uint8_t> save_;
     uint8_t* wram_ = nullptr;
     uint32_t wram_n_ = 0;
+    uint64_t chave_mapa_ = ~0ull;  // bancos do último mapa ligado
+    const uint16_t *banco_rom0_ = nullptr, *banco_rom1_ = nullptr;  // dentro do SameBoy (rh_gb_bancos)
+    const uint8_t* banco_wram_ = nullptr;
+    const uint8_t *mapa_r0_ = nullptr, *mapa_r1_ = nullptr, *mapa_alta_ = nullptr;
     uint32_t chips_ = 0;  // até que ciclo da CPU os chips já andaram
     bool cor_ = false, quadro_ = false, passo_ = false, importar_ = false, rodou_ = false;
     std::string modelo_ = "auto";

@@ -114,12 +114,17 @@ struct CpuTraduzida {
     // Troca uma faixa de páginas do mapa (`ler`/`esc` nulos = chip); só mexe no executor se algo mudou.
     void ligar(uint32_t ini, uint32_t n, uint8_t* ler, uint8_t* esc) {
         const uint32_t tp = mapa.tamanho_pagina(), p0 = ini >> mapa.bits_pagina;
+        const uint32_t np = (n + tp - 1) >> mapa.bits_pagina;
+        uint8_t** ml = mapa.ler.data() + p0;
+        uint8_t** me = mapa.esc.data() + p0;
         bool mudou = false;
-        for (uint32_t o = 0; o < n; o += tp) {
-            const uint32_t p = p0 + (o >> mapa.bits_pagina);
+        for (uint32_t k = 0; k < np; k++) {
+            const size_t o = (size_t)k << mapa.bits_pagina;
             uint8_t* l = ler ? ler + o : nullptr;
             uint8_t* e = esc ? esc + o : nullptr;
-            if (mapa.ler[p] != l || mapa.esc[p] != e) mapa.ler[p] = l, mapa.esc[p] = e, mudou = true;
+            mudou |= (ml[k] != l) | (me[k] != e);
+            ml[k] = l;
+            me[k] = e;
         }
         if (mudou && exec) exec->mapa_mudou(p0, (n + tp - 1) >> mapa.bits_pagina);
     }

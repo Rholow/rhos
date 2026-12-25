@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../app/app.hpp"
+#include "../app/fila_som.hpp"
 #include "../app/registro.hpp"
 #include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
@@ -100,37 +101,33 @@ class AudioAudren {
     ok_ = drv_ok_ = ren_ = false;
   }
 
+  // D-179: a fila (src/app/fila_som.hpp) tira só o excesso quando enche e desce até zero quando o jogo atrasa.
   void enviar(const int16_t* a, size_t n) {
     if (!ok_) return;
-    pendente_.insert(pendente_.end(), a, a + n * 2);
-    size_t usado = 0;
-    while (pendente_.size() - usado >= AmostrasPorBuffer * 2) {
-      int livre = -1;
-      for (int i = 0; i < NumBuffers; i++)
-        if (wb_[i].state == AudioDriverWaveBufState_Free || wb_[i].state == AudioDriverWaveBufState_Done) {
-          livre = i;
-          break;
-        }
-      if (livre < 0) {  // fila cheia: o som está adiantado, descarta o resto
-        usado = pendente_.size();
-        break;
-      }
-      int16_t* dst = mem_ + livre * AmostrasPorBuffer * 2;
-      std::memcpy(dst, &pendente_[usado], AmostrasPorBuffer * 2 * sizeof(int16_t));
-      armDCacheFlush(dst, AmostrasPorBuffer * 2 * sizeof(int16_t));
-      audrvVoiceAddWaveBuf(&drv_, 0, &wb_[livre]);
-      usado += AmostrasPorBuffer * 2;
-    }
-    pendente_.erase(pendente_.begin(), pendente_.begin() + usado);
+    fila_som_.entrar(a, n);
+    fila_som_.descarregar(
+        [this] {
+          for (int i = 0; i < NumBuffers; i++)
+            if (wb_[i].state == AudioDriverWaveBufState_Free || wb_[i].state == AudioDriverWaveBufState_Done) return i;
+          return -1;
+        },
+        [this](int i, const int16_t* dados) {
+          int16_t* dst = mem_ + i * AmostrasPorBuffer * 2;
+          std::memcpy(dst, dados, AmostrasPorBuffer * 2 * sizeof(int16_t));
+          armDCacheFlush(dst, AmostrasPorBuffer * 2 * sizeof(int16_t));
+          audrvVoiceAddWaveBuf(&drv_, 0, &wb_[i]);
+        },
+        [this] { return fila(); });
     int na_fila = fila();
-    if (na_fila == 0 && tinha_fila_) faltas_++;
+    if (na_fila == 0 && tinha_fila_ && !fila_som_.em_silencio()) faltas_++;  // a seca sem a descida
     tinha_fila_ = na_fila > 0;
     if (!audrvVoiceIsPlaying(&drv_, 0)) audrvVoiceStart(&drv_, 0);
     audrvUpdate(&drv_);
   }
 
-  double ocupacao() const { return ok_ ? static_cast<double>(fila()) / NumBuffers : 0.5; }
-  unsigned faltas() const { return faltas_; }
+  double ocupacao() const { return ok_ ? fila_som_.ocupacao(fila()) : 0.5; }
+  // Faltas: a fila esvaziou ou o som desceu até zero porque o jogo atrasou.
+  unsigned faltas() const { return faltas_ + fila_som_.silencios(); }
 
  private:
   AudioDriver drv_{};
@@ -139,7 +136,7 @@ class AudioAudren {
   size_t tam_ = 0;
   bool ok_ = false, drv_ok_ = false, ren_ = false, tinha_fila_ = false;
   unsigned faltas_ = 0;
-  std::vector<int16_t> pendente_;
+  FilaSom fila_som_{AmostrasPorBuffer, NumBuffers};
 
   int fila() const {
     int n = 0;
@@ -267,6 +264,46 @@ class PlataformaSwitch final : public Plataforma {
     return e;
   }
   std::string clocks(const std::map<std::string, uint32_t>& mhz) override { return overclock.pedir(mhz); }
+  // D-178: com o Horizon OC ou o sys-clk o app pede 1785 MHz por eles; sem os dois, o modo de impulso do sistema
+  // (appletSetCpuBoostMode, 7.0.0+), que sobe a CPU para 1785 MHz e derruba a GPU para 76,8 MHz.
+  bool clocks_servico() override { return overclock.ativo(); }
+  std::string impulso_cpu(bool liga) override {
+    if (liga == impulso_) return {};
+    if (hosversionBefore(7, 0, 0)) return liga ? "CPU: o modo de impulso precisa do sistema 7.0.0 ou mais novo" : "";
+    const Result rc = appletSetCpuBoostMode(liga ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
+    char b[160];
+    if (R_FAILED(rc)) {
+      std::snprintf(b, sizeof b, "CPU: o modo de impulso do sistema não %s (0x%x)", liga ? "ligou" : "desligou", rc);
+      return b;
+    }
+    impulso_ = liga;
+    return liga ? "CPU: modo de impulso do sistema ligado (1785 MHz; a GPU cai para 76,8 MHz)"
+                : "CPU: modo de impulso do sistema desligado (clock normal)";
+  }
+  uint32_t cpu_mhz() override {
+    u32 hz = 0;
+    if (hosversionAtLeast(8, 0, 0)) {
+      if (!clkrst_tentado_) {
+        clkrst_tentado_ = true;
+        clkrst_ok_ = R_SUCCEEDED(clkrstInitialize()) &&
+                     R_SUCCEEDED(clkrstOpenSession(&sessao_cpu_, PcvModuleId_CpuBus, 3));
+      }
+      if (clkrst_ok_ && R_FAILED(clkrstGetClockRate(&sessao_cpu_, &hz))) hz = 0;
+    } else {
+      if (!clkrst_tentado_) clkrst_tentado_ = true, clkrst_ok_ = R_SUCCEEDED(pcvInitialize());
+      if (clkrst_ok_ && R_FAILED(pcvGetClockRate(PcvModule_CpuBus, &hz))) hz = 0;
+    }
+    return hz / 1000000;
+  }
+  void fechar_clocks() {
+    impulso_cpu(false);
+    if (clkrst_ok_) {
+      if (hosversionAtLeast(8, 0, 0)) clkrstCloseSession(&sessao_cpu_), clkrstExit();
+      else pcvExit();
+    }
+    clkrst_ok_ = false;
+    overclock.fechar();
+  }
   // S7: a rede do sistema abre uma vez só, quando a nuvem ou as conquistas pedem.
   std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
     if (!rede_ok_) {
@@ -302,6 +339,8 @@ class PlataformaSwitch final : public Plataforma {
  private:
   static constexpr int kQuadrosDeProva = 30;
   bool rede_ok_ = false, rede_nossa_ = false;
+  bool impulso_ = false, clkrst_tentado_ = false, clkrst_ok_ = false;
+  ClkrstSession sessao_cpu_{};
   std::string prova_;
   int quadros_ = 0;
   void provado() { quadros_ = kQuadrosDeProva, std::remove(prova_.c_str()); }
@@ -374,7 +413,7 @@ int main(int argc, char** argv) {
   } else {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
-  p.overclock.fechar();
+  p.fechar_clocks();  // devolve os clocks e desliga o impulso ao sair
   p.fechar_video();
   if (p.psm_ok) psmExit();
   registro().fechar();

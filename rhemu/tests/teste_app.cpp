@@ -34,6 +34,7 @@
 #include "dados/ps1-disco.hpp"
 #include "plataforma_falsa.hpp"
 #include "ps1_disco.hpp"
+#include "rhemu/ajustes.hpp"
 #include "rhemu/util.hpp"
 
 using namespace rhemu;
@@ -114,7 +115,7 @@ int main(int argc, char** argv) {
     CONFERE(f.viu_pausa);
     CONFERE(r.falha.empty() && r.acabou());
     CONFERE(f.quadros < 250);  // saiu pelo menu, não pelo limite
-    CONFERE(f.ultimo_jogo_l == 512 && f.ultimo_jogo_a == 480);
+    CONFERE(f.ultimo_jogo_l == 256 && f.ultimo_jogo_a == 224);  // D-177: sem alta resolução, 256x224
     CONFERE(f.amostras > 40000);  // ~60 quadros de jogo a 48 kHz
     CONFERE(fs::exists(u8(raiz + "/estados/snes/Teste Ação.state")));  // slot 1 = sem número
     std::vector<uint8_t> srm;
@@ -203,8 +204,8 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.video == "auto" && d.so_dock_ou_carregando && !d.overclock);
-    CONFERE(l.size() == 1 && l[0].find("lido") != std::string::npos);
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.video == "auto" && d.so_dock_ou_carregando && d.overclock);
+    CONFERE(l.size() == 2 && l[0].find("lido") != std::string::npos && l[1].find("overclock=1") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
         "so_dock_ou_carregando=0\r\noverclock=1\r\n";
@@ -294,6 +295,33 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < f.pedidos.size(); i++) CONFERE(f.pedidos[i].empty() == (i % 2 == 1));
       if (liga && !f.pedidos.empty()) CONFERE(f.pedidos[0]["cpu"] == 1785 && f.pedidos[0]["gpu"] == 768 && !f.pedidos[0]["mem"]);
     }
+  }
+
+  // 10a. Console 2D (D-178): overclock=1 pede só a CPU a 1785 MHz; com o serviço não usa o impulso, sem o serviço usa
+  // o impulso do sistema e devolve na pausa e ao sair; com o FSR, nem o impulso.
+  for (int caso = 0; caso < 3; caso++) {
+    Falsa f;
+    f.servico = caso == 0;
+    f.roteiro = [](long q) -> uint32_t { return q == 20 ? TMais | TMenos : q == 25 ? TB : 0u; };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = testou_nes ? raiz + "/jogos/nes/nestest.nes" : raiz + "/jogos/snes/Teste Ação.sfc";
+    c.quadros = 200;
+    if (caso == 2) {  // filtro FSR em todos os jogos, pelo ajuste geral; apagado no fim
+      Ajustes a;
+      std::string ea;
+      CONFERE(a.gravar(Ajustes::Geral, raiz, "", "", "filtro", "fsr", ea));
+    }
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.viu_pausa);
+    CONFERE(f.pedidos.size() == 4u);
+    if (f.pedidos.size() == 4u) CONFERE(f.pedidos[0].size() == 1 && f.pedidos[0]["cpu"] == 1785 && f.pedidos[1].empty());
+    if (caso == 1) {
+      CONFERE(f.impulsos.size() == 4u && f.impulsos[0] && !f.impulsos[1] && f.impulsos[2] && !f.impulsos[3]);
+    } else {
+      CONFERE(f.impulsos.empty());
+    }
+    if (caso == 2) fs::remove(u8(raiz + "/config/geral.conf"), ec);
   }
 
   // 10b. Estado salvo do PS2 pela barra (D-119): salva no slot 1, joga, carrega; o voltar no tempo segue apagado, com o motivo.
@@ -503,6 +531,8 @@ int main(int argc, char** argv) {
   std::string texto(log.begin(), log.end());
   CONFERE(texto.find("ABERTO COMO APPLET") != std::string::npos);
   CONFERE(texto.find("Estado salvo no slot 1") != std::string::npos);
+  CONFERE(texto.find("CPU: pedido 1785 MHz, real 1785 MHz") != std::string::npos);  // D-178
+  CONFERE(texto.find("o filtro FSR está ligado") != std::string::npos);
   CONFERE(texto.find("RESUMO") != std::string::npos || true);  // o resumo só sai com 1 s de relógio de jogo
   CONFERE(texto.find("ERRO ao abrir") != std::string::npos);
   if (testou_teste) {

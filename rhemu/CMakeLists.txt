@@ -853,6 +853,9 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_snes rhemu-core)
   add_test(NAME snes COMMAND teste_snes ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
   set_tests_properties(snes PROPERTIES FIXTURES_SETUP cartucho_snes)
+# Prompt 9B (D-177): os programas do PeterLemon/SNES com a PPU por linha, os mesmos quadros da PPU pixel a pixel.
+add_test(NAME snes-programas COMMAND teste_snes lista ${CMAKE_SOURCE_DIR}/tests/externos/snes ${CMAKE_SOURCE_DIR}/tests/dados/snes.txt)
+set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
 
   # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
   add_executable(teste_app tests/teste_app.cpp)
@@ -865,6 +868,8 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_executable(teste_clocks tests/teste_clocks.cpp)
   target_link_libraries(teste_clocks rhemu-app)
   add_test(NAME clocks COMMAND teste_clocks)
+  add_executable(teste_fila_som tests/teste_fila_som.cpp)
+  add_test(NAME fila-som COMMAND teste_fila_som)
 
   # S7: a nuvem e o RetroAchievements com servidores falsos (nenhuma conta de verdade).
   add_executable(teste_nuvem tests/teste_nuvem.cpp)
@@ -905,11 +910,19 @@ if(RHEMU_ALVO STREQUAL "pc")
   set_tests_properties(headless-libretro PROPERTIES
            PASS_REGULAR_EXPRESSION "SPU2 mix +2\\.4 +0\\.020.*Resultado em")
   # O mesmo cartucho no headless: 10 s com START apertado de vez em quando; hash fixo nos três alvos.
-  set(RHEMU_HASH_SNES "72c84029ad679531" CACHE STRING "hash esperado do cartucho de teste de SNES em 600 quadros")
+  # D-177: a saída do SNES agora tem 256x224 sem alta resolução; o hash antigo (512x480) segue conferido com saida=fixa.
+  set(RHEMU_HASH_SNES "6c198a7cd5ec1e09" CACHE STRING "hash esperado do cartucho de teste de SNES em 600 quadros" FORCE)
+  set(RHEMU_HASH_SNES_FIXA "72c84029ad679531")
   add_test(NAME headless-snes COMMAND rhemu-headless --nucleo snes
            --jogo ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc --segundos 10 --medidor
            --entrada ${CMAKE_SOURCE_DIR}/tests/dados/roteiro-teste.txt
            --raiz ${CMAKE_BINARY_DIR}/tmp-headless --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-snes
            --esperado ${RHEMU_HASH_SNES})
   set_tests_properties(headless-snes PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+  add_test(NAME headless-snes-fixa COMMAND rhemu-headless --nucleo snes
+           --jogo ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc --segundos 10 --opcao saida=fixa --sem-bmp
+           --entrada ${CMAKE_SOURCE_DIR}/tests/dados/roteiro-teste.txt
+           --raiz ${CMAKE_BINARY_DIR}/tmp-headless-fixa --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-snes-fixa
+           --esperado ${RHEMU_HASH_SNES_FIXA})
+  set_tests_properties(headless-snes-fixa PROPERTIES FIXTURES_REQUIRED cartucho_snes)
 endif()

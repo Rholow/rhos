@@ -31,6 +31,7 @@ extern "C" {
 #include "cart.h"
 #include "cpu.h"
 #include "dma.h"
+#include "ppu.h"
 #include "snes.h"
 }
 
@@ -113,8 +114,11 @@ class NucleoSnes final : public Core {
     InfoAV a;
     a.fps = pal() ? 50.0069789 : 60.0988118;
     a.taxa_audio = TaxaAudio;
-    a.largura = a.largura_max = Largura;
-    a.altura = a.altura_max = Altura;
+    // D-177: 256x224 (ou 239) e 512 de largura só com alta resolução; o dobro da altura só com entrelaçado.
+    a.largura = saida_fixa_ ? Largura : 256;
+    a.altura = saida_fixa_ ? Altura : 224;
+    a.largura_max = Largura;
+    a.altura_max = saida_fixa_ ? Altura : 478;
     a.proporcao = 4.0f / 3.0f;
     return a;
   }
@@ -140,12 +144,14 @@ class NucleoSnes final : public Core {
     }
     {
       Medidor::Trecho t(medidor_, parte_video_);
-      snes_setPixels(snes_, reinterpret_cast<uint8_t*>(tela_.data()));
+      int w = Largura, h = Altura;
+      if (saida_fixa_) snes_setPixels(snes_, reinterpret_cast<uint8_t*>(tela_.data()));
+      else ppu_putPixelsVar(snes_->ppu, reinterpret_cast<uint8_t*>(tela_.data()), &w, &h);
       Quadro q;
       q.pixels = tela_.data();
-      q.largura = Largura;
-      q.altura = Altura;
-      q.passo = Largura * 4;
+      q.largura = static_cast<unsigned>(w);
+      q.altura = static_cast<unsigned>(h);
+      q.passo = static_cast<size_t>(w) * 4;
       q.formato = FormatoPixel::XRGB8888;
       s.video(q);
     }
@@ -229,6 +235,9 @@ class NucleoSnes final : public Core {
       limite_ = (uint64_t)std::strtoull(v.c_str(), nullptr, 10) << 20;
     } else if (k == "thread") {
       thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
+    } else if (k == "saida") {
+      // Prompt 9B (D-177): "fixa" = 512x480 com as bordas, como antes da PPU por linha (para conferir os hashes).
+      saida_fixa_ = v == "fixa";
     }
   }
 
@@ -480,6 +489,7 @@ class NucleoSnes final : public Core {
 
   Snes* snes_;
   std::vector<uint32_t> tela_;
+  bool saida_fixa_ = false;
   int16_t som_[2 * MaxAmostras] = {};
   double acumulado_ = 0;
   bool carregado_ = false;

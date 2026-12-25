@@ -353,19 +353,46 @@ class App {
     return 0;
   }
 
-  // S6: overclock=1 e o jogo correndo = clocks do perfil dele; na pausa, na lista e ao sair, os de antes.
+  // S6 e Prompt 9B (D-178): overclock=1 e o jogo correndo = CPU a 1785 MHz (o PS2, os clocks do perfil dele), sem mexer
+  // na GPU, na memória, no perfil nem no undervolt; na pausa, na lista e ao sair, os de antes. Sem o Horizon OC e sem o
+  // sys-clk: o modo de impulso do sistema, só nos consoles 2D e sem o FSR (nele a GPU cai para 76,8 MHz).
+  static constexpr uint32_t kCpuJogo = 1785;
   void cuidar_clocks() {
-    if (!cfg_.overclock) return;
-    const bool quer = nucleo_ && !pausa_ && parada_.empty() && !nucleo_->clocks().empty();
-    if (quer == clocks_pedidos_) return;
-    clocks_pedidos_ = quer;
-    if (const std::string t = p_.clocks(quer ? nucleo_->clocks() : std::map<std::string, uint32_t>{}); !t.empty()) RLOG("%s", t.c_str());
+    const bool jogando = cfg_.overclock && nucleo_ && !pausa_ && parada_.empty();
+    if (jogando != clocks_pedidos_) {
+      clocks_pedidos_ = jogando;
+      std::map<std::string, uint32_t> m;
+      if (jogando) {
+        m = nucleo_->clocks();
+        if (m.empty()) m = {{"cpu", kCpuJogo}};
+      }
+      if (const std::string t = p_.clocks(m); !t.empty()) RLOG("%s", t.c_str());
+      if (jogando && p_.clocks_servico()) cpu_pedida_ = m["cpu"], conferir_cpu_ = 120;
+    }
+    const bool impulso = jogando && !p_.clocks_servico() && !console_3d(sistema_) && filtro() != "fsr";
+    if (impulso != impulso_) {
+      impulso_ = impulso;
+      if (const std::string t = p_.impulso_cpu(impulso); !t.empty()) RLOG("%s", t.c_str());
+      if (impulso) cpu_pedida_ = kCpuJogo, conferir_cpu_ = 120;
+    } else if (jogando && !impulso && !p_.clocks_servico() && !aviso_sem_clock_) {
+      aviso_sem_clock_ = true;
+      RLOG("CPU no clock normal: sem o Horizon OC e sem o sys-clk, e o modo de impulso do sistema só vale nos consoles 2D sem o "
+           "filtro FSR (%s)", console_3d(sistema_) ? "este console é 3D" : "o filtro FSR está ligado");
+    }
+    // Uns 2 s depois do pedido, o clock de verdade (o serviço aplica no laço dele).
+    if (conferir_cpu_ > 0 && --conferir_cpu_ == 0 && (clocks_pedidos_ || impulso_)) {
+      const uint32_t real = p_.cpu_mhz();
+      if (real) RLOG("CPU: pedido %u MHz, real %u MHz", cpu_pedida_, real);
+      else RLOG("CPU: pedido %u MHz, real não lido", cpu_pedida_);
+    }
   }
 
  private:
   Plataforma& p_;
   ConfigApp cfg_;
-  bool clocks_pedidos_ = false;
+  bool clocks_pedidos_ = false, impulso_ = false, aviso_sem_clock_ = false;
+  uint32_t cpu_pedida_ = 0;
+  int conferir_cpu_ = 0;
   Tela tela_;
   SaidaApp saida_;
   Teclas teclas_;
@@ -1852,9 +1879,11 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; ou carregando (padrão; na bateria fica em pausa e continua sozinho depois); 0 = sempre.\n"
         "so_dock_ou_carregando=1\n"
         "\n"
-        "; Overclock nos jogos de PS2: 1 = pede ao Horizon OC (ou ao sys-clk) os clocks do perfil do jogo\n"
-        "; enquanto joga e devolve na pausa e ao sair. Esquenta e gasta mais bateria. 0 = desligado (padrão).\n"
-        "overclock=0\n";
+        "; CPU rápida no jogo: 1 (padrão) = pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz enquanto joga (no PS2,\n"
+        "; os clocks do perfil do jogo), sem mexer na GPU, na memória, no perfil nem no undervolt, e devolve na pausa,\n"
+        "; na lista e ao sair. Sem os dois, usa o modo de impulso do sistema nos consoles 2D sem o filtro FSR.\n"
+        "; Esquenta e gasta mais bateria. 0 = clock normal.\n"
+        "overclock=1\n";
     const std::string t = padrao;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, video=auto, "
@@ -1920,7 +1949,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
                 ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ", video3d=" + cfg.video3d + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
-  if (cfg.overclock) log.push_back("rhemu.ini: overclock=1 (só nos jogos de PS2, pelo Horizon OC ou pelo sys-clk).");
+  log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
+                               : "rhemu.ini: overclock=0 (CPU no clock normal).");
   return log;
 }
 

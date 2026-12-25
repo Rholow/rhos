@@ -252,4 +252,7 @@ clonar_parte() {  # url commit pasta, com a lista de arquivos na entrada
 }
 grep -v '^#' dados/n64.txt | cut -d' ' -f4- | clonar_parte https://github.com/PeterLemon/N64 7085543e4a19d8c539fc9e0a4d2869e788b4ed4b n64
 
+# Prompt 9B: programas de teste do SNES (PeterLemon/SNES, domínio público como o do N64). Só os da lista dados/snes.txt.
+grep -v '^#' dados/snes.txt | cut -d' ' -f4- | clonar_parte https://github.com/PeterLemon/SNES 350b394e86ec5d62f600b5cbf64cdce3721bb6ef snes
+
 echo "externos ok"

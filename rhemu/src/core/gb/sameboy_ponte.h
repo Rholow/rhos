@@ -55,6 +55,8 @@ uint32_t rh_gb_passo(RhGb* g, RhGbRegs* r);
 const uint8_t* rh_gb_rom_banco(const RhGb* g, int metade);  // metade 0 = $0000, 1 = $4000
 uint8_t* rh_gb_wram(RhGb* g, uint32_t* tamanho);
 uint32_t rh_gb_wram_banco(const RhGb* g);
+// Prompt 9B (D-176): onde ficam os bancos da ROM e da WRAM, para o núcleo ver sem chamada se o mapa mudou.
+void rh_gb_bancos(const RhGb *g, const uint16_t **rom0, const uint16_t **rom1, const uint8_t **wram);
 uint8_t* rh_gb_hram(RhGb* g);
 // Só para olhar (conquistas): cada memória inteira, com todos os bancos. Nulo = o cartucho não tem.
 typedef enum { RH_GB_VRAM, RH_GB_CARTUCHO, RH_GB_WRAM, RH_GB_OAM, RH_GB_IO, RH_GB_HRAM, RH_GB_IE } RhGbMemoria;

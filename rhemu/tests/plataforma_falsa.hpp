@@ -128,6 +128,15 @@ class Falsa final : public Plataforma {
     pedidos.push_back(m);
     return m.empty() ? "clocks devolvidos" : "clocks pedidos";
   }
+  // D-178: com servico=false o app usa o modo de impulso (só nos 2D sem o FSR); impulsos guarda os pedidos.
+  bool servico = false;
+  std::vector<bool> impulsos;
+  bool clocks_servico() override { return servico; }
+  std::string impulso_cpu(bool liga) override {
+    impulsos.push_back(liga);
+    return liga ? "impulso ligado" : "impulso desligado";
+  }
+  uint32_t cpu_mhz() override { return servico || (!impulsos.empty() && impulsos.back()) ? 1785 : 1020; }
   // S7: a internet é um servidor falso do teste (nulo = sem internet), e o teclado devolve o que o teste mandar.
   std::function<std::unique_ptr<rede::Http>()> internet;
   std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {

@@ -89,6 +89,12 @@ class Plataforma {
   // S6 (D-106): clocks em MHz que o jogo pede ("cpu", "gpu", "mem"); vazio = devolve os de antes. Só é chamada com
   // overclock=1. Devolve o texto para o log. Padrão: não há o que mudar.
   virtual std::string clocks(const std::map<std::string, uint32_t>&) { return {}; }
+  // Prompt 9B (D-178): true = o Horizon OC ou o sys-clk respondeu ao último pedido de clocks.
+  virtual bool clocks_servico() { return false; }
+  // Sem os dois: o modo de impulso do sistema (CPU a 1785 MHz e GPU a 76,8 MHz); false = volta ao normal. Texto para o log.
+  virtual std::string impulso_cpu(bool) { return {}; }
+  // Clock real da CPU agora, em MHz (0 = não sei).
+  virtual uint32_t cpu_mhz() { return 0; }
   // S7: internet, um objeto por thread (nulo = este aparelho não tem). `agente` vai em todos os pedidos.
   virtual std::unique_ptr<rede::Http> criar_http(const std::string& agente) { return rede::criar_http(agente); }
   virtual std::string sistema() { return "PC"; }   // para o agente: "Nintendo Switch 19.0.1"
@@ -109,7 +115,9 @@ struct ConfigApp {
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
   bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
-  bool overclock = false;  // S6: pede ao Horizon OC ou ao sys-clk os clocks do perfil do jogo (só PS2; D-106, D-117)
+  // S6 e Prompt 9B (D-178): no jogo, pede a CPU a 1785 MHz ao Horizon OC ou ao sys-clk (o PS2, os clocks do perfil dele);
+  // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.
+  bool overclock = true;
   double voltar_max_ms = 6;  // S7: voltar no tempo se desliga se salvar o estado passar disto (os testes mudam)
   std::string versao = "0.1.0";
 };

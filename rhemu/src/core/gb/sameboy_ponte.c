@@ -170,6 +170,13 @@ uint8_t *rh_gb_wram(RhGb *g, uint32_t *n)
     return g->gb.ram;
 }
 uint32_t rh_gb_wram_banco(const RhGb *g) { return g->gb.cgb_ram_bank ? g->gb.cgb_ram_bank : 1; }
+// Prompt 9B (D-176): onde ficam os bancos do mapa, para o núcleo ver sem chamada se o mapa mudou.
+void rh_gb_bancos(const RhGb *g, const uint16_t **rom0, const uint16_t **rom1, const uint8_t **wram)
+{
+    *rom0 = &g->gb.mbc_rom0_bank;
+    *rom1 = &g->gb.mbc_rom_bank;
+    *wram = &g->gb.cgb_ram_bank;
+}
 uint8_t *rh_gb_hram(RhGb *g) { return g->gb.hram; }
 const uint8_t *rh_gb_memoria(RhGb *g, RhGbMemoria m, uint32_t *n)
 {
