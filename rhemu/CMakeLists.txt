@@ -945,4 +945,10 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
            --raiz ${CMAKE_BINARY_DIR}/tmp-headless-fixa --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-snes-fixa
            --esperado ${RHEMU_HASH_SNES_FIXA})
   set_tests_properties(headless-snes-fixa PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+  # D-187: o cube.pbp (EBOOT antigo, ELF fixo) dava tela preta; o cubo tem de girar e chegar a este quadro.
+  add_test(NAME headless-psp-cubo COMMAND rhemu-headless --nucleo psp
+           --jogo ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/demos/cube.pbp --quadros 300 --sem-bmp
+           --opcao video3d=processador
+           --raiz ${CMAKE_BINARY_DIR}/tmp-headless-psp --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-psp-cubo
+           --esperado d140f1212ea12aab)
 endif()

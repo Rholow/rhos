@@ -202,6 +202,14 @@ Modulo* Psp::carregar_modulo(const std::vector<uint8_t>& d, const std::string& n
     // Informações do módulo: o endereço físico do primeiro segmento aponta para elas no arquivo.
     uint32_t info = 0;
     if (np) info = base + segs[0].vaddr + ((segs[0].paddr & 0x7FFFFFFF) - segs[0].off);
+    // Prompt 9B (D-187): num ELF fixo (EXEC, os EBOOT antigos do SDK, como o cube.pbp) o endereço físico é o próprio
+    // endereço do segmento, e as informações ficam na seção .rodata.sceModuleInfo. Sem isto as funções importadas não
+    // eram ligadas e o programa parava nos primeiros blocos: a tela ficava preta.
+    if (!prx && snome < ns)
+        for (const Secao& s : secs)
+            if (secs[snome].off + s.nome < d.size() &&
+                !std::strcmp(reinterpret_cast<const char*>(d.data() + secs[snome].off + s.nome), ".rodata.sceModuleInfo"))
+                info = s.addr;
     if (!valido4(info, 52)) return m;
     m->info_attr = r16(info);
     m->versao[0] = r8(info + 2), m->versao[1] = r8(info + 3);
