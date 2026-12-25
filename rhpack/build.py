@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build do RH Pack (só biblioteca padrão do Python). Roda no GitHub Actions (.github/workflows/build.yml).
 
-    python3 build.py [--versao v0.1] [--prontos PASTA] [--cache PASTA] [--forwarders PASTA | --sem-forwarders]
+    python3 build.py [--versao v0.3] [--prontos PASTA] [--cache PASTA] [--forwarders PASTA | --sem-forwarders]
 
 --versao   versão do pack (padrão: a do packages.json). Vale para os nomes dos zips, o version.json do
            microSD e as versões do RH Updater.
@@ -112,6 +112,11 @@ FFMPEG_CABECALHO = (
 FONTE_NO_SD = "rhpack/fonte"
 DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
+DECISOES_V03 = RAIZ / "docs" / "decisoes-v0.3.md"   # a Correção emuNAND (CE-1 a CE-7) é da v0.3
+# Do decisoes-v0.3.md só entra no zip do código-fonte o que mexeu no RH Boot: a seção inteira
+# "Correção emuNAND" e estas decisões (D3-10: hekate sem mudança; D3-23: versão 0.3 no rodapé e nos testes).
+DECISOES_V03_RHBOOT = ("D3-10", "D3-23")
+MUDANCAS_RHBOOT = ("RH-BOOT-MUDANCAS.txt", "RH-BOOT-MUDANCAS-v0.2.txt", "RH-BOOT-MUDANCAS-v0.3.txt")
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
 # Lista "nunca no zip". Caminhos em minúsculas, relativos à raiz do microSD.
@@ -349,6 +354,40 @@ def arquivos_da_fonte(pasta: Path):
                   and (pasta / n).is_file())
 
 
+def mudancas_rhboot_v03() -> str:
+    """RH-BOOT-MUDANCAS-v0.3.txt: a seção "Correção emuNAND" e as decisões de DECISOES_V03_RHBOOT,
+    copiadas sem mudança do decisoes-v0.3.md (fonte única)."""
+    linhas = DECISOES_V03.read_text(encoding="utf-8").splitlines()
+    secoes, atual = {}, None
+    for l in linhas:
+        if l.startswith("## "):
+            atual = l[3:].strip()
+        secoes.setdefault(atual, []).append(l)
+    emunand = next((v for k, v in secoes.items() if k and k.startswith("Correção emuNAND")), None)
+    if not emunand or not any(l.startswith("- **CE-1 ") for l in emunand):
+        raise ErroBuild("decisoes-v0.3.md sem a seção 'Correção emuNAND' com a CE-1")
+    decisoes = []
+    for d in DECISOES_V03_RHBOOT:
+        i = next((n for n, l in enumerate(linhas) if l.startswith(f"- **{d} ")), None)
+        if i is None:
+            raise ErroBuild(f"decisoes-v0.3.md sem a {d}")
+        fim = i + 1
+        while fim < len(linhas) and linhas[fim].startswith("  "):
+            fim += 1
+        decisoes += linhas[i:fim]
+    cabeca = [
+        "# RH Boot — mudanças da v0.3 sobre o hekate",
+        "",
+        "Trecho do rhpack/docs/decisoes-v0.3.md com o que mexeu no RH Boot na v0.3 (sem mudança no texto).",
+        "Código mudado: só nyx/nyx_gui/frontend/gui_rhboot.c (arquivo do RH Boot, não do hekate) e o",
+        "simulador dos testes (testes/menu-pc.sh e testes/simulador.c). Nenhum arquivo do hekate mudou na v0.3;",
+        "os ganchos de antes continuam com o comentário \"RH Boot\" (UPSTREAM.txt).",
+        "As mudanças da v0.1 estão em RH-BOOT-MUDANCAS.txt e as da v0.2 em RH-BOOT-MUDANCAS-v0.2.txt.",
+        "",
+    ]
+    return "\n".join(cabeca + emunand + ["", "## Outras decisões da v0.3 sobre o RH Boot", ""] + decisoes) + "\n"
+
+
 def gerar_fonte_rhboot(versao: str) -> Path:
     """Zip do código-fonte do RH Boot (GPLv2): o fork inteiro + as decisões (lista de
     mudanças sobre o hekate). Vai para build/ e para rhpack/fonte/ no pack."""
@@ -361,8 +400,10 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         "RH Boot - código-fonte\n"
         "======================\n\n"
         "Fork do hekate (CTCaer), licença GPLv2 (arquivo LICENSE). Base e commit: UPSTREAM.txt.\n"
-        "As mudanças sobre o hekate estão em RH-BOOT-MUDANCAS.txt e RH-BOOT-MUDANCAS-v0.2.txt\n"
-        "(uma entrada por mudança)\n"
+        "As mudanças sobre o hekate estão em três arquivos, um por versão (uma entrada por mudança):\n"
+        "    RH-BOOT-MUDANCAS.txt       (v0.1)\n"
+        "    RH-BOOT-MUDANCAS-v0.2.txt  (v0.2: o Desligar)\n"
+        "    RH-BOOT-MUDANCAS-v0.3.txt  (v0.3: a Correção emuNAND)\n"
         "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n\n"
         "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
         "    python3 build_rhboot.py <pasta_de_saida>\n"
@@ -370,8 +411,9 @@ def gerar_fonte_rhboot(versao: str) -> Path:
     with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for n in nomes:
             z.write(pasta / n, f"{nome}/{n}")
-        z.write(DECISOES, f"{nome}/RH-BOOT-MUDANCAS.txt")
-        z.write(DECISOES_V02, f"{nome}/RH-BOOT-MUDANCAS-v0.2.txt")
+        z.write(DECISOES, f"{nome}/{MUDANCAS_RHBOOT[0]}")
+        z.write(DECISOES_V02, f"{nome}/{MUDANCAS_RHBOOT[1]}")
+        z.writestr(f"{nome}/{MUDANCAS_RHBOOT[2]}", mudancas_rhboot_v03())
         z.writestr(f"{nome}/LEIA-ME-FONTE.txt", leia)
     with zipfile.ZipFile(destino) as z:
         dentro = z.namelist()
@@ -760,7 +802,7 @@ def limpar_build():
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build do RH Pack.")
-    ap.add_argument("--versao", default="", help="versão do pack (v0.1 ou 0.1); padrão: a do packages.json")
+    ap.add_argument("--versao", default="", help="versão do pack (v0.3 ou 0.3); padrão: a do packages.json")
     ap.add_argument("--prontos", type=Path, help="pasta com o RH Boot e os .nro já compilados")
     ap.add_argument("--cache", type=Path, help="pasta com os downloads de terceiros de outros builds")
     ap.add_argument("--forwarders", type=Path, help="pasta com os 5 .nsp do workflow forwarders")
@@ -775,7 +817,7 @@ def main() -> int:
     if args.versao:
         pack["versao"] = args.versao.lstrip("v")
     if not re.fullmatch(r"\d+(\.\d+)+", str(pack["versao"])):
-        raise ErroBuild(f"versão inválida: {pack['versao']!r} (exemplo: v0.1)")
+        raise ErroBuild(f"versão inválida: {pack['versao']!r} (exemplo: v0.3)")
     prontos = args.prontos.resolve() if args.prontos else None
     if prontos and not prontos.is_dir():
         raise ErroBuild(f"{prontos} não existe")

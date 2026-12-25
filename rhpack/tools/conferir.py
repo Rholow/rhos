@@ -131,7 +131,7 @@ def rhboot(p):
             exigir(len(orig) == 1 and z.read(orig[0]) == oficial, "hekate_oficial.bin não bate com a release")
     p.existe("bootloader/sys/nyx.bin", "bootloader/sys/libsys_lp0.bso", "bootloader/sys/libsys_minerva.bso",
              "bootloader/sys/res.pak")
-    # O RH Boot novo (v0.2): o compilado neste build, com o "Desligar" no menu (o menu fica no nyx.bin, D2-3).
+    # O RH Boot deste build: o compilado neste build, com o "Desligar" no menu (o menu fica no nyx.bin, D2-3).
     montado = json.loads((RHPACK / "build/montado.json").read_text(encoding="utf-8"))
     rh = {a["nome"]: a["sha256"] for a in next(i for i in montado["itens"] if i["nome"] == "RH Boot")["arquivos"]}
     nyx = p.ler("bootloader/sys/nyx.bin")
@@ -139,8 +139,29 @@ def rhboot(p):
         exigir(hashlib.sha256(dado).hexdigest() == rh.get(nome), f"{nome} não é o RH Boot compilado neste build")
     for txt in ("Desligar", "NAND original", "Avançado"):
         exigir(txt.encode() in nyx, f"o nyx.bin do RH Boot não tem a opção '{txt}'")
-    return (f"payload.bin = RH Boot deste build (marca RHBT, {len(payload)} bytes), menu com Desligar; "
-            f"hekate oficial {hek['tag']} igual ao da release")
+    # Correção emuNAND (CE-3 a CE-5, v0.3): o log no microSD, a etapa na tela de falha e "Apagar cópias incompletas".
+    for txt in ("rhpack/logs/rhboot-emunand.txt", "Parou na etapa", "Apagar cópias incompletas"):
+        exigir(txt.encode() in nyx, f"o nyx.bin do RH Boot não tem a Correção emuNAND ('{txt}')")
+    fonte = fonte_rhboot(p)
+    return (f"payload.bin = RH Boot deste build (marca RHBT, {len(payload)} bytes), menu com Desligar e a Correção emuNAND; "
+            f"hekate oficial {hek['tag']} igual ao da release; {fonte}")
+
+
+def fonte_rhboot(p):
+    """O zip do código-fonte do RH Boot (rhpack/fonte/) com as mudanças das três versões e o LEIA-ME-FONTE citando as três."""
+    versao = json.loads(p.texto("rhpack/version.json"))["versao"]
+    nome = f"RH-Boot-src-v{versao}"
+    with zipfile.ZipFile(io.BytesIO(p.ler(f"{montador.FONTE_NO_SD}/{nome}.zip"))) as z:
+        dentro = set(z.namelist())
+        faltam = [m for m in montador.MUDANCAS_RHBOOT if f"{nome}/{m}" not in dentro]
+        exigir(not faltam, f"{nome}.zip sem " + ", ".join(faltam))
+        leia = z.read(f"{nome}/LEIA-ME-FONTE.txt").decode("utf-8")
+        exigir(all(m in leia for m in montador.MUDANCAS_RHBOOT), "LEIA-ME-FONTE.txt não cita os três arquivos de mudanças")
+        v03 = z.read(f"{nome}/{montador.MUDANCAS_RHBOOT[2]}").decode("utf-8")
+        ce = [f"CE-{i}" for i in range(1, 8) if f"**CE-{i} " not in v03]
+        exigir(not ce, f"{montador.MUDANCAS_RHBOOT[2]} sem " + ", ".join(ce))
+        exigir(f"{nome}/UPSTREAM.txt" in dentro and f"{nome}/LICENSE" in dentro, f"{nome}.zip sem UPSTREAM.txt ou LICENSE")
+    return f"{nome}.zip com os 3 arquivos de mudanças (v0.1, v0.2 e v0.3 com CE-1 a CE-7)"
 
 
 def apps_rh(p):

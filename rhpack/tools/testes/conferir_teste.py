@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Testa a parte nova do tools/conferir.py: chave escrita em log e os forwarders nos zips (C11-4, C11-6).
-Nada de chave de verdade: os valores são de mentira, feitos aqui."""
+Nada de chave de verdade: os valores são de mentira, feitos aqui. Também o código-fonte do RH Boot (três arquivos de mudanças)."""
 import hashlib
 import json
 import struct
@@ -154,6 +154,37 @@ with tempfile.TemporaryDirectory() as t:
     confere(r("notas.txt", ("ver " + FIM).encode()) != "" and r("a.bin", b"\0" + PRE.encode()) != "",
             "meus-arquivos recusa os dois textos, até em binário")
     confere(r("switch/rhemu/rhemu.ini", b"tema=escuro\n") == "", "meus-arquivos aceita o resto")
+
+# Código-fonte do RH Boot: os três arquivos de mudanças (v0.1, v0.2 e v0.3) e o LEIA-ME-FONTE citando os três.
+with tempfile.TemporaryDirectory() as t:
+    M = conferir.montador.MUDANCAS_RHBOOT
+    V03 = "".join(f"- **CE-{i} — x.**\n" for i in range(1, 8))
+
+    def pack_fonte(nome, tirar=None, leia=None, v03=V03):
+        import io as _io
+        b = _io.BytesIO()
+        with zipfile.ZipFile(b, "w") as f:
+            d = "RH-Boot-src-v0.3/"
+            for n in ("UPSTREAM.txt", "LICENSE"):
+                f.writestr(d + n, "x")
+            for n in M:
+                if n != tirar:
+                    f.writestr(d + n, v03 if n == M[2] else "x")
+            f.writestr(d + "LEIA-ME-FONTE.txt", leia if leia is not None else " ".join(M))
+        z = Path(t) / nome
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("rhpack/version.json", json.dumps({"versao": "0.3"}))
+            f.writestr("rhpack/fonte/RH-Boot-src-v0.3.zip", b.getvalue())
+        return conferir.Pack(z)
+    confere(falha(conferir.fonte_rhboot, pack_fonte("f1.zip")) == "", "fonte do RH Boot com os 3 arquivos: passa")
+    confere(M[2] in falha(conferir.fonte_rhboot, pack_fonte("f2.zip", tirar=M[2])), "fonte sem o da v0.3: falha")
+    confere("LEIA-ME-FONTE" in falha(conferir.fonte_rhboot, pack_fonte("f3.zip", leia=" ".join(M[:2]))),
+            "LEIA-ME-FONTE sem citar o da v0.3: falha")
+    confere("CE-7" in falha(conferir.fonte_rhboot, pack_fonte("f4.zip", v03=V03.replace("CE-7", "CE-X"))),
+            "mudanças da v0.3 sem a CE-7: falha")
+    txt = conferir.montador.mudancas_rhboot_v03()
+    confere(all(f"**CE-{i} " in txt for i in range(1, 8)) and "**D3-10 " in txt and "**D3-23 " in txt
+            and "**D3-25 " not in txt, "RH-BOOT-MUDANCAS-v0.3.txt do decisoes-v0.3.md: CE-1 a CE-7, D3-10 e D3-23")
 
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

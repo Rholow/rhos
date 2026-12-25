@@ -1,4 +1,4 @@
-# Instalação — RH Launcher, RH Updater e app fixo (RH Pack v0.1)
+# Instalação — RH Launcher, RH Updater e app fixo (desde o RH Pack v0.1)
 
 A instalação do pack (backup, FAT32, cópia do zip) está no `LEIA-ME.txt` da raiz do zip e o RH Boot
 em `como-instalar.md`. Este arquivo explica o **RH Launcher** (o menu de homebrew do pack) e como
@@ -61,8 +61,8 @@ atualizar a NAND original pela Nintendo → na emuNAND, **Atualizar firmware** (
 O RH Updater procura RH Boot, RH Launcher, RH Transfer, RH Setup, RH-Emu, o `hoc.kip` com os ajustes do RH e o
 `rh-aprovados.ini` na **última release estável** do repositório do `fonte-rh.ini` (hoje `Rholow/rhos`).
 
-1. Tudo no GitHub, nada no PC: **Actions → build → Run workflow**, com `versao` = `v0.2` (ou um push
-   da tag `v0.2`). O workflow compila os apps, roda o `build.py` (que confere o `updater.ini` contra o
+1. Tudo no GitHub, nada no PC: **Actions → build → Run workflow**, com `versao` = `v0.3` (ou um push
+   da tag `v0.3`). O workflow compila os apps, roda o `build.py` (que confere o `updater.ini` contra o
    `packages.json`), confere os zips e cria a release sozinho, com a tag, sem marcar pre-release.
 2. A release leva o `RH-Pack-<versão>.zip`, o `RH-Pack-<versão>-microSD.zip` e os arquivos do RH Updater:
    `RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip` e

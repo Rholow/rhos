@@ -369,3 +369,22 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   apagadas, pré-release `rhpack-teste` fora, 0 artefatos, caches antigos apagados (ficam só os do código atual).
   Ficam só a release e a tag `v0.3`. O commit dos documentos depois disso leva `[skip ci]`, para não abrir outro
   RH-Emu nem outra pré-release.
+
+## Prompt 7: acertos finais da v0.3 (25/12/2026)
+
+Só documentos, o zip do código-fonte do RH Boot e textos internos: nada que roda no console muda e a versão continua 0.3.
+
+- **D3-26 — Código-fonte do RH Boot com as mudanças da v0.3.** O `RH-Boot-src-v0.3.zip` (em `rhpack/fonte/` nos dois
+  zips) passa a levar três arquivos de mudanças: `RH-BOOT-MUDANCAS.txt` (o `decisoes-v0.1.md`),
+  `RH-BOOT-MUDANCAS-v0.2.txt` (o `decisoes-v0.2.md`) e **`RH-BOOT-MUDANCAS-v0.3.txt`**, que o `build.py`
+  (`mudancas_rhboot_v03()`) tira do `decisoes-v0.3.md` sem mudar o texto: a seção "Correção emuNAND" inteira (CE-1 a
+  CE-7) e a D3-10 e a D3-23, as únicas outras da v0.3 que tocam o RH Boot (lista `DECISOES_V03_RHBOOT`); o build para se
+  a seção ou uma delas sumir. Fonte única, sem cópia no git. O `LEIA-ME-FONTE.txt` cita os três, um por versão, e o
+  `UPSTREAM.txt` do RH Boot também. A conferência (item "RH Boot e hekate oficial", `fonte_rhboot()`) exige o zip do
+  código-fonte da versão do `version.json`, os três arquivos, o `LEIA-ME-FONTE.txt` citando os três, CE-1 a CE-7 no
+  da v0.3, `UPSTREAM.txt` e `LICENSE`; e o `nyx.bin` com os textos da Correção emuNAND (`rhpack/logs/rhboot-emunand.txt`,
+  "Parou na etapa", "Apagar cópias incompletas"). `conferir_teste.py` ganhou 5 casos. **Comentário "RH Boot":**
+  conferido contra o hekate v6.5.6 original (`git clone --branch v6.5.6`, commit `9bd6645`): só 14 arquivos do hekate
+  diferem, os mesmos 14 do `UPSTREAM.txt`, e todo trecho mudado (`diff -U6`) tem o comentário "RH Boot". Na v0.3 nenhum
+  arquivo do hekate mudou: desde a v0.2 (`17eb174`) só mudaram o `gui_rhboot.c` (nosso), o simulador dos testes e o
+  `CLAUDE.md`.

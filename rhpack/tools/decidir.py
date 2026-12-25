@@ -2,7 +2,7 @@
 """Primeiro passo do workflow build: decide a versão, se vale montar o pack e se ele pode ser publicado.
 
 Grava no GITHUB_OUTPUT:
-  versao   v0.1
+  versao   v0.3
   final    1 = publica a versão; 0 = só atualiza a pré-release rhpack-teste
   montar   1 = monta e confere o pack; 0 = nada do que entra no pack mudou
   rhemu_ok 1 = o RH-Emu deste commit já passou no workflow RH-Emu (os testes levam ~26 min e não se repetem aqui)
@@ -159,7 +159,7 @@ def main():
         pack = json.loads((REPO / "rhpack/packages.json").read_text(encoding="utf-8"))["pack"]
         versao, final = f"v{pack['versao']}", 0
     if not re.fullmatch(r"v[0-9]+(\.[0-9]+)+", versao):
-        print("::error::Versão inválida (exemplo: v0.1)")
+        print("::error::Versão inválida (exemplo: v0.3)")
         return 1
     montar = 1
     if evento == "workflow_run":

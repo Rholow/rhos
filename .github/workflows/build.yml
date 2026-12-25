@@ -1,7 +1,7 @@
 # RH Pack: compila os apps, monta o pack, confere e publica. Tudo aqui; nada no PC do Rholow.
 #   push no main              -> pré-release "rhpack-teste" (os arquivos antigos dela são apagados antes)
-#   tag v* (ex.: v0.1)        -> release v0.1 e apaga a pré-release
-#   Run workflow, versao=v0.2 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
+#   tag v* (ex.: v0.3)        -> release v0.3 e apaga a pré-release
+#   Run workflow, versao=v0.3 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
 #                                e ainda não há build deste commit (D3-6)
 # Os forwarders: os 5 .nsp ficam no cache do Actions pela chave "forwarders" do tools/chaves-cache.sh, feita só do que
@@ -37,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       versao:
-        description: 'Versão a publicar (ex.: v0.1). Vazio = só atualiza a pré-release rhpack-teste'
+        description: 'Versão a publicar (ex.: v0.3). Vazio = só atualiza a pré-release rhpack-teste'
         type: string
         default: ''
 

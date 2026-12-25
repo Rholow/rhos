@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       manter:
-        description: 'Versão que fica (ex.: v0.2). Todas as outras releases v* e as tags delas são apagadas'
+        description: 'Versão que fica (ex.: v0.3). Todas as outras releases v* e as tags delas são apagadas'
         type: string
         required: true
 

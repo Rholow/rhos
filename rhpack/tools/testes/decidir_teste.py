@@ -123,7 +123,7 @@ try:
     confere(decidir("workflow_run")[1] == ("v0.1", "0", "1", "1"), "rhemu.nro novo e testado: monta e publica")
     confere(chaves()["rhemu"] != k["rhemu"], "e recompila o rhemu.nro")
     confere(chaves()["forwarders"] == k["forwarders"], "mas não refaz os forwarders (D3-5)")
-    confere(decidir("workflow_dispatch", ENTRADA="v0.2")[1] == ("v0.2", "1", "1", "1"), "Run workflow com versão: final")
+    confere(decidir("workflow_dispatch", ENTRADA="v0.3")[1] == ("v0.3", "1", "1", "1"), "Run workflow com versão: final")
     confere(decidir("push", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.3")[1][:2] == ("v0.3", "1"), "tag: final")
     confere(decidir("workflow_dispatch", ENTRADA="abc")[0] == 1, "versão inválida: para")
 
