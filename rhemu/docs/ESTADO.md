@@ -1,9 +1,9 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, e D-230 a D-244, da v0.4 (Prompt 1); as D-191 a D-194 e D-205 a D-224 ficaram sem uso), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (v0.4, Prompt 1: fechar pelo HOME,
-clock, foco, gravação, applet, Teste de velocidade e ASan).
+clock, foco, gravação, applet, Teste de velocidade e ASan; e Prompt 2: laços de espera e gerador ARM64).
 
 ## Versão publicada
 
@@ -86,6 +86,20 @@ escolher na D-189).
 - **Job "PC com ASan e UBSan"** no `rhemu.yml` (D-240, `tools/compilar.sh asan`), sem segurar o build do pack; achados em
   D-241 e seguintes.
 
+## v0.4, Prompt 2: tradutor sem gastar tempo em laço de espera (25/12/2026; ainda sem release, a versão segue 0.3.0)
+
+- **Laços de espera pulados** (D-245 a D-248 e D-258; `src/core/jit/espera.*`) no GBA, DS (duas CPUs), N64, Dreamcast, Saturn
+  (dois SH-2), PS1 e PSP: o bloco, ou o laço de 2 ou 3 blocos, que só espera anda um número inteiro de voltas até o próximo
+  evento. Registradores, ciclos, imagem e som ficam iguais aos de antes (nenhum hash mudou). Cada núcleo diz em
+  `Mapa::fixas` quais leituras de chip não têm efeito; de fábrica, nenhuma. `laco_espera=0` desliga; o modo de comparação
+  roda todas as voltas. O PS2 segue com o `ocioso_` dele.
+- **Status:** "Laços de espera: N achados; X ciclos pulados por segundo", por processador.
+- **Gerador ARM64** (D-249 a D-257): nos nossos programas, −27% de instruções no ARM9 do DS, −5% no SH-4 e −5,5% no SH-2, fora
+  a saída com destino conhecido (−9% no ARM9). `conta_arm64=1` conta as instruções por operação da IR (só no PC).
+- **Estimativa no Switch a 1785 MHz, antes → depois** (`desempenho.md`): Dreamcast 16,1 → 3,5 ms, N64 (cubo) 54,7 → 29,4, DS
+  13,2 → 11,9, Saturn 52,1 → 50,9; GBA, PS1 e PSP iguais (os programas de teste livres deles quase não esperam em laço).
+- **Testes novos:** `espera-cpu` e `espera-{gba,nds,n64,dc,saturn,ps1,psp}`, e 12.000 blocos sorteados no `jit`, no PC e no ARM64.
+
 ## O que existe e onde fica
 
 | O quê | Onde |
@@ -161,8 +175,9 @@ escolher na D-189).
 
 ## Próximo passo
 
-O **Prompt 1 da v0.4** está feito (D-230 a D-241; D-242 a D-244 sem uso). A versão segue 0.3 (RH-Emu 0.3.0) até o
-Prompt 7, sem release. Agora: o **Prompt 2 da v0.4** (outra sessão já está nos tradutores e no `jit`); a P-22; e, no
-teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
+Os **Prompts 1 e 2 da v0.4** estão feitos (D-230 a D-241 e D-245 a D-258; D-242 a D-244 e D-259 sem uso). A versão segue 0.3
+(RH-Emu 0.3.0) até o Prompt 7, sem release. Agora: o **próximo prompt da v0.4**; a P-22; acertar no "Teste de velocidade"
+(`src/app/velocidade.hpp`) as estimativas do DS, Dreamcast e Saturn, que são as de antes do Prompt 2 (hoje 11,9, 3,5 e 50,9 ms); e,
+no teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
 portátil e na TV), com o `teste-velocidade.txt` e o `medidas.txt` mandados para o Claude acertar as estimativas do
-`desempenho.md`. Depois, a escolha do dono entre os caminhos da D-189 e o 3DS.
+`desempenho.md`. Depois, a escolha do dono entre os caminhos da D-189 (N64 e Saturn continuam longe dos 60) e o 3DS.

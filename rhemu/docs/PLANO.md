@@ -2,7 +2,7 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> Mantido a cada fase. Última atualização: **25/12/2026 (Prompt U1: botões e filtros; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> Mantido a cada fase. Última atualização: **25/12/2026 (v0.4, Prompt 2: laços de espera; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
 > PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Os outros consoles 3D também, menos o 3DS (D-123 a D-138).** **Próximo passo: publicar a v0.3 (Prompt 6)**. O teste no
@@ -379,3 +379,9 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   correções (D-241) e a P-22 aberta. Passos do console em `teste-final.md`, "Fechar pelo HOME, clock, foco e Teste de
   velocidade". **Próximo passo:** o Prompt 2 da v0.4; a P-22 (separar ASan e UBSan, reduzir a cena 1 do DS); com o
   `teste-velocidade.txt` do console, acertar as estimativas do `desempenho.md`.
+- **25/12/2026** — **v0.4, Prompt 2: tradutor sem gastar tempo em laço de espera (D-245 a D-258; D-259 sem uso).** Laços de
+  espera pulados até o próximo evento no GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP, sem mudar nenhum resultado, com tabela de
+  leituras sem efeito por console, `laco_espera=0` e contagem no status; gerador ARM64 mais enxuto e contado por operação da
+  IR; testes `espera-*`. Dreamcast 16,1 → 3,5 ms, N64 54,7 → 29,4, DS 13,2 → 11,9, Saturn 52,1 → 50,9 (`desempenho.md`). Passos do
+  console em `teste-final.md`, "Laços de espera e tradutor mais enxuto". **Próximo passo:** o próximo prompt da v0.4; as
+  estimativas novas no "Teste de velocidade" (`src/app/velocidade.hpp`); a P-22.

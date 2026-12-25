@@ -660,7 +660,7 @@ Uns 20 minutos, com `overclock=1` (o de fábrica), um jogo de SNES e um de PlayS
       **`rhemu-medidas.txt`** (uma linha por jogo fechado: data, console, jogo, FPS e tempos; nada da sua conta) e mande os
       dois para o Claude ler junto com o `log.txt`.
 
-### Laços de espera e tradutor mais enxuto (v0.3, Prompt 2)
+### Laços de espera e tradutor mais enxuto (v0.4, Prompt 2)
 
 Vale para GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP. Não há nada novo na tela: o jogo tem de ser igual ao de antes, só mais
 leve.

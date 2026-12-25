@@ -110,7 +110,43 @@ uns 25% a mais, em passos de 8 MB, e soma 64 MB de folga; os 2D não entram (abr
 | Saturn | teste.cue | 163 | 160 | 208 |
 | SNES, GBA, MD (2D) | MonsterFarmJump.sfc, cartucho.gba, cubo.md | 23, 23, 9 | 21, 22, 6 | — |
 
-## Gerador ARM64 (v0.3, Prompt 2, D-249 a D-257)
+## Laços de espera e gerador ARM64: antes e depois (v0.4, Prompt 2, D-245 a D-258)
+
+O mesmo job "Medição de desempenho" (600 quadros), antes no `a2a0f27`
+([run 51840441601](https://github.com/Rholow/rhos/actions/runs/51840441601)) e depois no `e7334b3`
+([run 51857293647](https://github.com/Rholow/rhos/actions/runs/51857293647)). O programa mais pesado de cada console:
+
+| Console | Programa | ARM64 antes (mi instr./quadro) | Depois | Switch 1785 MHz antes (ms) | Depois (ms) | Mudou |
+|---|---|---|---|---|---|---|
+| Dreamcast | teste.elf | 30,5 | 6,6 | 16,1 | 3,5 | −78% |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 104,0 | 55,9 | 54,7 | 29,4 | −46% |
+| Nintendo DS | teste.nds | 25,1 | 22,7 | 13,2 | 11,9 | −10% |
+| Saturn | teste.cue | 99,0 | 96,7 | 52,1 | 50,9 | −2% |
+| PlayStation | 240pTestSuitePS1-EMU.cue | 8,9 | 8,9 | 4,7 | 4,7 | 0 |
+| PSP | celshading.pbp | 38,9 | 38,9 | 20,5 | 20,5 | 0 |
+| Game Boy Advance | 240pee_mb.gba | 4,5 | 4,5 | 2,4 | 2,4 | +0,6% |
+| NES | 240pee.nes | 6,0 | 6,0 | 3,2 | 3,2 | 0 |
+| Game Boy | gb240p.gb | 10,5 | 10,5 | 5,5 | 5,5 | 0 |
+| Game Boy Color | ucity.gbc | 23,5 | 23,5 | 12,4 | 12,4 | 0 |
+| Mega Drive | cubo.md | 6,2 | 6,1 | 3,2 | 3,2 | −0,9% |
+| Master System | SMSTestSuite.sms | 3,1 | 3,1 | 1,7 | 1,6 | −0,3% |
+| SNES | MonsterFarmJump.sfc | 16,0 | 16,0 | 8,4 | 8,4 | 0 |
+| PlayStation 2 | label.elf | 4,1 | 4,1 | 2,2 | 2,2 | 0 |
+
+- **O ganho aparece onde o programa espera num laço.** Dreamcast e N64 esperam assim. O DS ganhou só pelo gerador: o programa
+  dele espera parado (HALT). No Saturn os laços são pulados, mas quase todo o tempo é do vídeo. O 240p do PS1, os demos do PSP
+  e os dois programas do GBA quase não esperam em laço. Quanto os jogos de verdade ganham só se sabe no console.
+- **Mais programas:** Mandelbrot do N64, 4,2 → 3,0 milhões (−28%). O nosso `cartucho.gba`, que espera o VCOUNT num laço, 1,0 → 0,5
+  (−47%). O nosso `teste.cue` do PS1, 16,7 → 16,9 (+1,3%: os laços dele leem registradores com efeito, e a procura custa um
+  pouco). Nesses dois últimos o "antes" foi contado na sessão, com o mesmo qemu, porque o job de antes não os tinha.
+- **O PSP `blend.pbp` oscila.** O job de depois deu 23,3 milhões (+18%); o do `ea86f8b`, 19,7 (+0,2%); e, repetido na sessão com
+  o mesmo código, 600 quadros deram 11,88 bilhões contra 12,04 do antes, com a mesma imagem e o mesmo som. Ele já oscilava antes
+  deste trabalho.
+- **O ms do PC não entra na comparação:** a máquina do Actions do "depois" era quase duas vezes mais rápida (o NES, que não
+  mudou, foi de 0,80 para 0,41 ms). Na mesma máquina da sessão, 120 quadros: Dreamcast 3,83 → 0,22 s e N64 (cubo) 2,65 → 0,51 s.
+- As duas primeiras tabelas deste arquivo e as estimativas do "Teste de velocidade" (D-237) são as de antes daqui.
+
+## Gerador ARM64 (v0.4, Prompt 2, D-249 a D-257)
 
 Instruções ARM64 por operação da IR nos nossos programas de teste do DS, Dreamcast e Saturn, 60 quadros, no caminho comum
 (`--opcao conta_arm64=1` no `rhemu-headless` do PC, D-250). Os sete maiores gastos de cada um, antes e depois:
