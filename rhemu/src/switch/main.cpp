@@ -362,6 +362,22 @@ class PlataformaSwitch final : public Plataforma {
 
 }  // namespace
 
+// D-182: se o app travar (uma exceção da CPU), o log vai para o cartão antes de o sistema fechar o app.
+extern "C" {
+alignas(16) u8 __nx_exception_stack[0x10000];
+u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
+void __libnx_exception_handler(ThreadExceptionDump* ctx) {
+  static bool dentro = false;
+  if (!dentro) {
+    dentro = true;
+    RLOG("ERRO: o app travou (exceção 0x%x, pc 0x%llx, endereço 0x%llx)", ctx->error_desc,
+         static_cast<unsigned long long>(ctx->pc.x), static_cast<unsigned long long>(ctx->far.x));
+    registro().descarregar();
+  }
+  svcReturnFromException(0xF801);  // não tratada: o sistema fecha o app como antes
+}
+}
+
 int main(int argc, char** argv) {
   // nxlink: só quando o app foi mandado pelo "nxlink -s"; aí a saída padrão vai para o PC.
   bool nxlink = false;

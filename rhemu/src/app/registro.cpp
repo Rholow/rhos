@@ -18,7 +18,7 @@ Registro& registro() {
 
 bool Registro::abrir(const std::string& caminho) {
   fechar();
-  t0_ = agora_s();
+  t0_ = ultimo_ = agora_s();
   std::string anterior = caminho;
   size_t ponto = anterior.find_last_of('.');
   size_t barra = anterior.find_last_of("/\\");
@@ -33,7 +33,7 @@ bool Registro::abrir(const std::string& caminho) {
 }
 
 void Registro::fechar() {
-  if (arq_) std::fclose(arq_);
+  if (arq_) std::fflush(arq_), std::fclose(arq_);
   arq_ = nullptr;
 }
 
@@ -53,9 +53,22 @@ void Registro::escrever_v(const char* fmt, va_list ap) {
   std::fflush(stdout);
   if (arq_) {
     std::fputs(linha, arq_);
-    // Cada linha vai para o cartão: se o app travar, o log fica até a última linha.
-    std::fflush(arq_);
+    // D-182: antes cada linha ia para o cartão na hora, e cada escrita no microSD podia segurar um quadro. Agora vai a
+    // cada 5 s, nas linhas de ERRO, ao fechar e, no Switch, quando o app trava (o tratador de exceção chama descarregar).
+    const double t = agora_s();
+    pendente_ = true;
+    if (t - ultimo_ >= kIntervalo || !std::strncmp(texto, "ERRO", 4)) {
+      std::fflush(arq_);
+      ultimo_ = t, pendente_ = false;
+    }
   }
 }
+
+void Registro::descarregar() {
+  if (arq_) std::fflush(arq_);
+  ultimo_ = agora_s(), pendente_ = false;
+}
+
+double Registro::agora_s_() { return agora_s(); }
 
 }  // namespace rhemu::app

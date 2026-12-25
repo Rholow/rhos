@@ -181,10 +181,11 @@ class NucleoSnes final : public Core {
     snes_->cpu->stopped = ctx_.regs[w::PARADO] != 0;
     snes_->cpu->resetWanted = false;
     snes_->cpu->intWanted = false;
-    int n = snes_saveState(snes_, nullptr);
-    if (n <= 0) return false;
-    d.resize(static_cast<size_t>(n));
-    snes_saveState(snes_, d.data());
+    int n = 0;
+    uint8_t* e = snes_saveStateAlloc(snes_, &n);  // D-181: uma passada só (antes, duas)
+    if (!e || n <= 0) return std::free(e), false;
+    d.assign(e, e + n);
+    std::free(e);
     return true;
   }
   bool carregar_estado(std::span<const uint8_t> d) override {

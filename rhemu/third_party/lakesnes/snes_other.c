@@ -173,6 +173,21 @@ bool snes_loadBattery(Snes* snes, uint8_t* data, int size) {
   return cart_handleBattery(snes->cart, false, data, &size);
 }
 
+// RH-Emu (D-181): o estado montado uma vez só; quem chama libera com free().
+uint8_t* snes_saveStateAlloc(Snes* snes, int* size) {
+  StateHandler* sh = sh_init(true, NULL, 0);
+  uint32_t id = 0x4653534c;
+  uint32_t version = stateVersion;
+  sh_handleInts(sh, &id, &version, &version, NULL);
+  cart_handleTypeState(snes->cart, sh);
+  snes_handleState(snes, sh);
+  sh_placeInt(sh, 8, sh->offset);
+  uint8_t* d = sh->data;
+  *size = sh->offset;
+  free(sh);
+  return d;
+}
+
 int snes_saveState(Snes* snes, uint8_t* data) {
   StateHandler* sh = sh_init(true, NULL, 0);
   uint32_t id = 0x4653534c; // 'LSSF' LakeSnes State File

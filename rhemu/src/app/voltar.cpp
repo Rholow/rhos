@@ -74,7 +74,7 @@ void VoltarNoTempo::abrir(const std::string& sistema, double max_ms) {
   fechar();
   limite_ = limite_voltar(sistema);
   motivo_ = limite_.motivo;
-  quadro_ = 0, lentas_ = 0, max_ms_ = max_ms;
+  quadro_ = 0, lentas_ = 0, demoradas_ = 0, max_ms_ = max_ms;
   if (motivo_.empty()) t_ = std::thread([this] { laco(); });
 }
 
@@ -107,6 +107,12 @@ void VoltarNoTempo::quadro(Core& c) {
   const bool ok = c.salvar_estado(d);
   const double ms = (agora_s() - t0) * 1000;
   lentas_ = ms > max_ms_ ? lentas_ + 1 : 0;
+  // D-181: acima de 1 ms três vezes seguidas, uma foto a cada 60 quadros em vez de 30 (metade das travadinhas).
+  demoradas_ = ms > 1.0 ? demoradas_ + 1 : 0;
+  if (demoradas_ >= 3 && limite_.quadros < 60) {
+    limite_.quadros = 60, demoradas_ = 0;
+    RLOG("Voltar no tempo: cada foto leva %.1f ms; agora uma a cada 60 quadros", ms);
+  }
   if (!ok || d.size() > kMaxEstado || lentas_ >= 3) {
     motivo_ = !ok                      ? "este jogo não deixou salvar o estado"
               : d.size() > kMaxEstado ? "o estado deste jogo é grande demais (" + std::to_string(d.size() >> 20) + " MB; o limite é 8)"

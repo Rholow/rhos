@@ -321,6 +321,7 @@ class App {
       cuidar_clocks();
       cuidar_nuvem();
       cuidar_conquistas();
+      registro().tique();  // D-182
       if (!nucleo_ && abrindo_)
         quadro_abrindo();
       else if (!nucleo_ && entrando_)
@@ -1095,6 +1096,7 @@ class App {
     RLOG("COMPARAÇÃO: DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR no quadro %ld. Relatório%s %s", quadros_jogo_,
          gravou ? " gravado em" : " NÃO gravado em", arq.c_str());
     for (auto& l : Tela::quebrar(r, 200)) RLOG("  %s", l.c_str());
+    registro().descarregar();  // D-182: o jogo parou; o relatório vai para o cartão já
     linhas_parada_.clear();
     std::string linha;
     for (char c : r) {

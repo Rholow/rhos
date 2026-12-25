@@ -73,7 +73,7 @@ class VoltarNoTempo {
   LimiteVoltar limite_;
   uint64_t quadro_ = 0;
   std::string motivo_ = "nenhum jogo aberto";
-  int lentas_ = 0;
+  int lentas_ = 0, demoradas_ = 0;  // D-181: fotos seguidas acima de 1 ms
   double max_ms_ = kMaxMs;
   std::thread t_;
 };

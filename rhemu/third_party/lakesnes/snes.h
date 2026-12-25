@@ -94,6 +94,7 @@ void snes_setSamples(Snes* snes, int16_t* sampleData, int samplesPerFrame);
 int snes_saveBattery(Snes* snes, uint8_t* data);
 bool snes_loadBattery(Snes* snes, uint8_t* data, int size);
 int snes_saveState(Snes* snes, uint8_t* data);
+uint8_t* snes_saveStateAlloc(Snes* snes, int* size);  // RH-Emu (D-181): uma passada só; libere com free()
 bool snes_loadState(Snes* snes, uint8_t* data, int size);
 
 #endif

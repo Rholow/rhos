@@ -53,6 +53,7 @@ Opções:
   --opcao chave=valor     opção do núcleo (repetível); vence config/ e a fábrica
   --estado <arquivo>      carrega um estado antes do primeiro quadro (do RH-Emu ou do RetroArch)
   --salvar-estado <arq>   salva um estado depois do último quadro
+  --medir-estado          no fim, salva 20 estados e diz o tamanho e quanto leva (o custo do voltar no tempo)
   --entrada <arquivo>     roteiro de botões: linhas "quadro duração BOTÃO+BOTÃO" (ex.: 600 10 START)
   --esperado <hash>       confere o hash final; sai com código 1 se for diferente
   --saida <pasta>         onde gravar (padrão: <raiz>/logs/<data>-<jogo>)
@@ -71,7 +72,7 @@ struct Args {
   std::string nucleo, jogo, raiz = ".", sistema, regras, estado, salvar_estado, entrada, esperado, saida;
   double segundos = 60;
   long long quadros = -1;
-  bool relogio = false, medidor = false, bmp = true, verboso = false, ajuda = false;
+  bool relogio = false, medidor = false, bmp = true, verboso = false, ajuda = false, medir_estado = false;
   std::vector<std::pair<std::string, std::string>> opcoes;
 };
 
@@ -95,6 +96,7 @@ bool ler_args(const std::vector<std::string>& a, Args& r, std::string& erro) {
     else if (k == "--regras") { if (!valor(r.regras)) return false; }
     else if (k == "--estado") { if (!valor(r.estado)) return false; }
     else if (k == "--salvar-estado") { if (!valor(r.salvar_estado)) return false; }
+    else if (k == "--medir-estado") r.medir_estado = true;
     else if (k == "--entrada") { if (!valor(r.entrada)) return false; }
     else if (k == "--esperado") { if (!valor(r.esperado)) return false; }
     else if (k == "--saida") { if (!valor(r.saida)) return false; }
@@ -472,6 +474,23 @@ int rodar(const std::vector<std::string>& lista) {
   save.gravar_se_mudou(*core, local, erro);
   if (!a.salvar_estado.empty() && !salvar_estado_arquivo(*core, a.salvar_estado, erro))
     registrar(3, "não salvei o estado: " + erro);
+  // Prompt 9B (D-181): quanto custa uma foto do voltar no tempo neste jogo (20 estados salvos, a média e o pior).
+  std::string medida_estado;
+  if (a.medir_estado) {
+    std::vector<uint8_t> d;
+    double soma = 0, pior = 0;
+    bool ok = true;
+    for (int k = 0; k < 20 && ok; k++) {
+      const auto t0 = std::chrono::steady_clock::now();
+      ok = core->salvar_estado(d);
+      const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+      soma += ms, pior = std::max(pior, ms);
+    }
+    char b[160];
+    if (ok) std::snprintf(b, sizeof b, "Estado:   %zu KB; salvar leva %.3f ms (média de 20; pior %.3f ms)", d.size() >> 10, soma / 20, pior);
+    else std::snprintf(b, sizeof b, "Estado:   este núcleo não salvou o estado");
+    medida_estado = b;
+  }
 
   // Pasta de saída.
   std::string pasta = a.saida.empty() ? juntar(juntar(a.raiz, "logs"), agora_texto(true) + "-" + nome_seguro(jogo)) : a.saida;
@@ -504,6 +523,7 @@ int rodar(const std::vector<std::string>& lista) {
   r << "Imagem:   " << av.largura << "x" << av.altura << " (base)\n";
   r << "Som:      " << saida.amostras_audio << " amostras estéreo, hash " << hex64(saida.hash_audio) << "\n";
   r << "Hash final dos quadros: " << final_hex << "\n";
+  if (!medida_estado.empty()) r << medida_estado << "\n";
   if (!a.esperado.empty()) r << "Esperado: " << a.esperado << (hash_ok ? " (CONFERE)" : " (DIFERENTE)") << "\n";
   if (!status_final.empty()) r << "Status:   " << status_final << (status_final.back() == '\n' ? "" : "\n");
   if (!parada.empty()) {

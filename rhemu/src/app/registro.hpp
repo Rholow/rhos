@@ -21,10 +21,20 @@ class Registro {
 #endif
       ;
   void escrever_v(const char* fmt, va_list ap);
+  // D-182: o arquivo vai para o cartão a cada 5 s (e nas linhas de ERRO); isto manda agora (ao sair, ao travar).
+  void descarregar();
+  // Uma vez por volta do laço do app: o que ficou esperando há mais de 5 s vai para o cartão (um travamento sem log
+  // novo não perde as últimas linhas).
+  void tique() {
+    if (pendente_ && agora_s_() - ultimo_ >= kIntervalo) descarregar();
+  }
+  static constexpr double kIntervalo = 5.0;
 
  private:
   std::FILE* arq_ = nullptr;
-  double t0_ = 0;
+  double t0_ = 0, ultimo_ = 0;
+  bool pendente_ = false;
+  static double agora_s_();
 };
 
 Registro& registro();  // o registro do app

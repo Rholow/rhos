@@ -227,22 +227,41 @@ void sh_handleDoubles(StateHandler* sh, ...) {
   va_end(args);
 }
 
+// RH-Emu (Prompt 9B, D-181): as listas vão de uma vez (antes, byte a byte com a conferência do tamanho em cada um),
+// com o mesmo formato.
+static void sh_reservar(StateHandler* sh, int n) {
+  while(sh->offset + n > sh->allocSize) {
+    sh->data = realloc(sh->data, sh->allocSize * 2);
+    sh->allocSize *= 2;
+  }
+}
+
 void sh_handleByteArray(StateHandler* sh, uint8_t* data, int size) {
-  for(int i = 0; i < size; i++) {
-    if(sh->saving) {
-      sh_writeByte(sh, data[i]);
-    } else {
-      data[i] = sh_readByte(sh);
-    }
+  if(sh->saving) {
+    sh_reservar(sh, size);
+    memcpy(sh->data + sh->offset, data, size);
+    sh->offset += size;
+  } else {
+    int tem = sh->allocSize - sh->offset;
+    if(tem < 0) tem = 0;
+    int n = size < tem ? size : tem;
+    memcpy(data, sh->data + sh->offset, n);
+    if(n < size) memset(data + n, 0, size - n);
+    sh->offset += size;
   }
 }
 
 void sh_handleWordArray(StateHandler* sh, uint16_t* data, int size) {
-  for(int i = 0; i < size; i++) {
-    if(sh->saving) {
-      sh_writeByte(sh, data[i] & 0xff);
-      sh_writeByte(sh, (data[i] >> 8) & 0xff);
-    } else {
+  if(sh->saving) {
+    sh_reservar(sh, size * 2);
+    uint8_t* d = sh->data + sh->offset;
+    for(int i = 0; i < size; i++) {
+      d[i * 2] = data[i] & 0xff;
+      d[i * 2 + 1] = (data[i] >> 8) & 0xff;
+    }
+    sh->offset += size * 2;
+  } else {
+    for(int i = 0; i < size; i++) {
       data[i] = sh_readByte(sh);
       data[i] |= sh_readByte(sh) << 8;
     }

@@ -134,6 +134,8 @@ instrucoes() {  # headless núcleo arquivo quadros opções raiz -> número de i
   grep -oE 'total insns: *[0-9]+' "$log" 2>/dev/null | grep -oE '[0-9]+' | tail -1
 }
 
+medir_estado=""
+[ -n "$pc" ] && "$pc" --ajuda 2>&1 | grep -q -- --medir-estado && medir_estado=--medir-estado
 printf 'console\tprograma\tms_pc_media\tms_pc_p99\tinsn_por_quadro\tms_a57_1020\tms_a57_1785\tobs\n' > "$saida"
 while IFS='|' read -r con nuc arq op; do
   [ -z "$con" ] && continue
@@ -151,11 +153,14 @@ while IFS='|' read -r con nuc arq op; do
     nova_raiz "$r"
     mapfile -t extra < <(opcoes_args "$op")
     "$pc" --nucleo "$nuc" --jogo "$jogo" --quadros "$quadros" --medidor --sem-bmp --raiz "$r" --saida "$r/saida" \
-      "${extra[@]}" > "$r.out" 2>&1
+      "${extra[@]}" $medir_estado > "$r.out" 2>&1
     media=$(awk '$1=="quadro" && NF>=5 {print $2; exit}' "$r/saida/resumo.txt" 2>/dev/null)
     p99=$(awk '$1=="quadro" && NF>=5 {print $4; exit}' "$r/saida/resumo.txt" 2>/dev/null)
     grep -q "^Quadros:  $quadros " "$r/saida/resumo.txt" 2>/dev/null || obs="parou antes de $quadros quadros"
     [ -n "$media" ] || { media=-; p99=-; obs="não rodou (ver $r.out)"; }
+    # D-181: o custo de uma foto do voltar no tempo (só no PC; headless com --medir-estado).
+    est=$(sed -n 's/^Estado: *\([0-9]* KB\); salvar leva \([0-9.]*\) ms.*/estado \1 em \2 ms/p' "$r/saida/resumo.txt" 2>/dev/null)
+    [ -n "$est" ] && obs="${obs:+$obs; }$est"
   fi
   ipq=- e1=- e2=-
   if [ -n "$arm" ]; then
