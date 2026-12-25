@@ -256,6 +256,6 @@ estado salvo, pré-converter e conquistas. Fica aberto:
 O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servidores de mentira. Falta, no teste final
 (`teste-final.md`, "S7 parte 2"):
 
-- o dono criar o cliente do Google (`rhpack/docs/teste-final.md`, 7v3) e conferir os nomes dos botões em português;
+- o dono pôr o `nuvem.ini` dele (pasta RhOS do Drive) no console (`rhpack/docs/teste-final.md`, 7g) e conferir os nomes dos botões em português;
 - entrar nas duas contas, no console, e ver um save subir e uma conquista valer;
 - **hardcore:** só depois de o site aprovar o RH-Emu (6 meses público e pedido à equipe).

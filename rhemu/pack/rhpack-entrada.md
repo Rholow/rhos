@@ -1,5 +1,7 @@
 # Entrada do RH-Emu no RH Pack v0.1 (aplicar na S7)
 
+> **Tudo aplicado** (itens 1 a 4 na v0.1 e v0.2; 5 e 6 no Prompt 6 da v0.3, D3-19 e D3-20 do `rhpack/docs/decisoes-v0.3.md`).
+
 Nada daqui foi aplicado em `rhpack/` (pedido: trabalhar só em `rhemu/`). Na S7, com um `rhemu.nro`
 de verdade, aplicar:
 

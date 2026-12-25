@@ -352,3 +352,20 @@ no Prompt 6, D3-2); a v0.2 fica como está.
   pelo RH Transfer. O `rhemu/docs/teste-final.md` aponta para as partes 7g e 7h. A conferência aceita o LEIA-ME
   citando `switch/rhemu/conquistas/` (o RH-Emu cria; nunca no zip). Primeiro build da v0.3 (run 51685720162) parou só
   nisso.
+- **D3-25 — v0.3 publicada e versões antigas apagadas.** Run workflow do `build.yml` com `versao=v0.3`
+  ([run 51692268316](https://github.com/Rholow/rhos/actions/runs/51692268316)), depois do RH-Emu verde do mesmo commit
+  ([run 51686207246](https://github.com/Rholow/rhos/actions/runs/51686207246)): tag `v0.3` no `933633f`, release
+  [v0.3](https://github.com/Rholow/rhos/releases/tag/v0.3) (não é pré-release; é a `latest` que o RH Updater acha) com
+  os dois zips (97.228.937 bytes cada, 288 entradas; `meus-arquivos` vazia, então os dois iguais por dentro) e os
+  sete do RH Updater. Conferência 20/20 (logs sem chave, os 5 forwarders do cache, os 5 temas, a licença do FFmpeg).
+  Conferido de novo baixando os zips da release: os 5 `.nsp` só em `rhpack/instalar/`, os 5 temas, as 15 pastas de
+  jogos, `FFmpeg-LGPL-2.1.txt` com a linha do código, `rhemu.nro` igual ao solto da release (o do RH-Emu verde,
+  `rhemu.nro` do cache do `529e952`, código igual), nenhum `nuvem.ini`, `nuvem/`, `conquistas/`, `fila.json` nem
+  `fila-estragada-*.json`, e nenhum texto do cliente do Google em arquivo de texto nem credencial inteira em binário.
+  **RH Boot:** o `payload.bin` (111.808 bytes, marca RHBT, compilado no build; sobram 14.488 bytes até o limite de
+  126.296 do Makefile) é igual byte a byte ao da v0.2, porque a Correção emuNAND só mexeu no menu: o `nyx.bin` novo
+  (558.477 bytes, antes 543.709) é o que muda, nos zips e no `RH-Boot.zip`. **Limpeza** pelo `limpeza.yml` com
+  `manter=v0.3` ([run 51692752318](https://github.com/Rholow/rhos/actions/runs/51692752318)): release e tag `v0.2`
+  apagadas, pré-release `rhpack-teste` fora, 0 artefatos, caches antigos apagados (ficam só os do código atual).
+  Ficam só a release e a tag `v0.3`. O commit dos documentos depois disso leva `[skip ci]`, para não abrir outro
+  RH-Emu nem outra pré-release.

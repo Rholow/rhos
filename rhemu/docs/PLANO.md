@@ -356,3 +356,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   "Enviar agora" e os avisos no app. Testes `conquistas`, `app-conquistas` e `app-nuvem` com o site de mentira.
   - **Próximo passo:** nada do Prompt 5B; o Prompt 6 põe no Relatório do RH Launcher a quantidade da fila (`pack/rhpack-entrada.md`,
     item 6) e o console confere em `rhpack/docs/teste-final.md`, 7v3, "Conquistas sem internet (Prompt 5B)".
+- **25/12/2026** — **Prompt 6 da v0.3: publicada.** O RH-Emu 0.3.0 saiu no RH Pack v0.3 (tag `v0.3` no `933633f`,
+  [release](https://github.com/Rholow/rhos/releases/tag/v0.3)), com a licença do FFmpeg nos dois zips e a quantidade de
+  conquistas na fila no Relatório do RH Launcher (D3-19 a D3-25 do `rhpack/docs/decisoes-v0.3.md`). Roteiro do console:
+  `rhpack/docs/teste-final.md`, parte 7. **Próximo passo:** o teste no console e a v0.4 (3DS e o resto em `ESTADO.md`).

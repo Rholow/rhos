@@ -6,6 +6,20 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 6 (24 e 25/12/2026): juntar tudo e publicar a v0.3 — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 6" (D3-19 a D3-25).
+- [x] 1. Estado: build e RH-Emu do `529e952` verdes
+- [x] 2. Consoles iguais no `consoles.json`, LEIA-ME (com os avisos e "Chegam na v0.4"), RH Transfer, biblioteca e
+  roteiro: 15 prontos e o 3DS em breve (D3-22)
+- [x] 3. Licença do FFmpeg nos dois zips (D3-20); Relatório com as conquistas na fila e o login do RetroAchievements,
+  RH Launcher 0.3.1 (D3-19); fila e conta das conquistas nunca no zip (D3-21)
+- [x] 4. Versão 0.3 em tudo (D3-23)
+- [x] 5. Roteiro único da v0.3 (`teste-final.md`, D3-24)
+- [x] 6–7. v0.3 publicada no `933633f`, conferida, e v0.2, `rhpack-teste`, artefatos e caches antigos apagados (D3-25)
+
+**Próximo passo:** o Rholow faz o teste no console com `teste-final.md` e manda a lista, a tabela de FPS, os
+relatórios e os logs. Depois, a v0.4 (lista no `ESTADO.md`).
+
 ## Prompt 2 (24/12/2026): terceiros em dia, RH Boot, RH Transfer, Relatório do teste e nuvem.ini — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 2" (D3-9 a D3-18). Nada publicado; a versão continua 0.2 (D3-2).
 - [x] 1. Terceiros: os 19 já na última estável da página original; nenhuma troca; `terceiros.py conferir` ok (D3-9)
