@@ -27,7 +27,9 @@ na release, que o Prompt U3 republica).
   scripts deles; **o segredo `PROD_KEYS` não é mais usado e o Rholow pode apagá-lo** (Settings > Secrets and
   variables > Actions). `conferir.py`: "Nenhum .nsp para instalar (dois zips)" e "Sysmodule rh-uv-ok do undervolt
   (dois zips)". `payload.bin` 114.360 bytes no CI (11.936 livres; o bootloader não mudou). Passos para o console:
-  `teste-final.md`, partes 0, 1 e 9, "(novo na v0.3)".
+  `teste-final.md`, partes 0, 1 e 9, "(novo na v0.3)". Build verde do código final:
+  [run 51829090403](https://github.com/Rholow/rhos/actions/runs/51829090403) (`bfd3b9a`, testes dos apps e
+  conferência 21/21; zips com 303 entradas, 180,9 MB; atualizou só a pré-release `rhpack-teste`).
 - **Prompt 9B (D3-50 a D3-52):** o RH-Emu rápido e com som limpo (`rhemu/docs/desempenho.md`: SNES 36,5 → 8,4 ms, GB
   25,6 → 5,5, GBC 58,2 → 12,4, GBA 3,6 → 2,4, estimados no Switch a 1785 MHz); `rhemu.ini` do pack com
   `so_dock_ou_carregando=0` e `overclock=1`; LEIA-ME parte 12 e `teste-final.md` passo 7b2.
@@ -88,7 +90,7 @@ na release, que o Prompt U3 republica).
 
 ### Workflows (`.github/workflows`)
 
-- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, 20 itens, logs sem chave, nuvem.ini e cliente do Google fora dos zips)
+- **build.yml** — compila o que mudou (o resto vem do cache), monta, confere (`conferir.py`, 21 itens, logs sem chave, nuvem.ini e cliente do Google fora dos zips)
   e publica: push no `main` que mude o pack → pré-release `rhpack-teste`; tag `v*` ou Run workflow com `versao` →
   release. Também roda quando o RH-Emu termina verde. **Um build por commit** (D3-6): no push e no fim do RH-Emu, não
   monta se o RH-Emu do código ainda roda (ele chama o build quando terminar) ou se um build mais velho do mesmo commit já

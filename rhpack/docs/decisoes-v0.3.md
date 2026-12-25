@@ -824,7 +824,12 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   continuam no console até o dono apagar), e as partes 12 e 13 apontam para ela. `docs/horizon-oc.md` com o
   undervolt novo. `docs/teste-final.md`: os passos "(novo na v0.3)" de escolher um nível direto e ver o aviso e do
   VOL- com o Y (parte 1), o do zip sem `.nsp` (parte 0) e a parte 9 trocada pelo R (saíram os passos dos forwarders
-  e o `log-forwarder.txt`).
+  e o `log-forwarder.txt`). **Conferido:** o build do código final,
+  [run 51829090403](https://github.com/Rholow/rhos/actions/runs/51829090403) (`bfd3b9a`, com o Prompt U1 junto),
+  passou nos testes dos apps (`menu-pc.sh` com os casos novos) e na conferência (21/21, com "Sysmodule rh-uv-ok do
+  undervolt" e "Nenhum .nsp para instalar"); zips com 303 entradas (antes 308: saíram os 5 forwarders, entraram o
+  `exefs.nsp` e o `boot2.flag` do `rh-uv-ok`, e o U1 mudou outros), 180,9 MB. Só a pré-release `rhpack-teste` foi
+  atualizada; a v0.3 não foi republicada. D3-67 a D3-69 ficam sem uso.
 
 ## Prompt U1: botões e filtros no RH-Emu (25/12/2026)
 
