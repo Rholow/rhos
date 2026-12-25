@@ -465,9 +465,9 @@ void todos(const std::string& tmp, const std::string& ext, const std::string& so
     // Dreamcast: SPG_STATUS; a contagem do TMU.
     const consoles::Opcoes livre = {{"bios", "livre"}};
     if (roda("dc")) {
-        console({"dc", "SPG_STATUS", gravar(arq("video.elf"), elf_dc(0xA05F810C, 0x2000, V)), {1}, {0x300000}, 10, 30, livre}, nada);
-        console({"dc", "contador", gravar(arq("efeito.elf"), elf_dc(0xFFD8000C, 0x1000, F)), {0}, {0x300000}, 10, 30, livre}, nada);
-        console({"dc", "com escrita", gravar(arq("escrita.elf"), elf_dc(0xA05F810C, 0x2000, E)), {0}, {0x300000}, 10, 30, livre}, nada);
+        console({"dc", "SPG_STATUS", gravar(arq("video.elf"), elf_dc(0xA05F810C, 0x2000, V)), {1}, {0x300000}, 5, 15, livre}, nada);
+        console({"dc", "contador", gravar(arq("efeito.elf"), elf_dc(0xFFD8000C, 0x1000, F)), {0}, {0x300000}, 5, 15, livre}, nada);
+        console({"dc", "com escrita", gravar(arq("escrita.elf"), elf_dc(0xA05F810C, 0x2000, E)), {0}, {0x300000}, 5, 15, livre}, nada);
     }
     // Saturn: TVSTAT no mestre e FTCSR no escravo; a trava do HV, que muda o que se lê depois.
     if (roda("saturn")) {
@@ -479,9 +479,9 @@ void todos(const std::string& tmp, const std::string& ext, const std::string& so
     Pastas ps1 = nada;
     ps1.bios = ext + "/ps1/bios";
     if (roda("ps1") && consoles::tem(ps1.bios + "/openbios.bin")) {
-        console({"ps1", "I_STAT", gravar(arq("video.exe"), exe_ps1(0x1F801070, 1, V)), {1}, {0x100000}, 200}, ps1);
-        console({"ps1", "GPUSTAT", gravar(arq("efeito.exe"), exe_ps1(0x1F801814, 0x80000000, F)), {0}, {0x100000}, 200}, ps1);
-        console({"ps1", "com escrita", gravar(arq("escrita.exe"), exe_ps1(0x1F801070, 1, E)), {0}, {0x100000}, 200}, ps1);
+        console({"ps1", "I_STAT", gravar(arq("video.exe"), exe_ps1(0x1F801070, 1, V)), {1}, {0x100000}, 60}, ps1);
+        console({"ps1", "GPUSTAT", gravar(arq("efeito.exe"), exe_ps1(0x1F801814, 0x80000000, F)), {0}, {0x100000}, 60}, ps1);
+        console({"ps1", "com escrita", gravar(arq("escrita.exe"), exe_ps1(0x1F801070, 1, E)), {0}, {0x100000}, 60}, ps1);
     }
     if (roda("psp")) {
         console({"psp", "aviso na RAM", gravar(arq("video-psp.elf"), elf_psp(V)), {1}, {0x900010}}, nada);
