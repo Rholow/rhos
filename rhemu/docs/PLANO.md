@@ -371,3 +371,11 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   (os de TV e o de portátil escritos aqui, também no OpenGL de reserva; FSR 1 abaixo de 4 ms no portátil). Tempos em
   `desempenho.md`; passos do console em `teste-final.md` ("Controles e filtros"). **Próximo passo:** o Prompt U3 republica a
   v0.3; depois o teste no console (`rhpack/docs/teste-final.md`, 7b2 e 7b3) e a v0.4.
+- **25/12/2026** — **v0.4, Prompt 1: sem perder nada ao fechar, e medidas no console (D-230 a D-241; D-242 a D-244 sem
+  uso).** Fechar pelo HOME salva (appletLockExit), clock com marca e devolvido em todo caminho, foco e sono como a pausa,
+  `fsync` e `.tmp` conferido no Switch, applet com limite de memória por console (pico medido no headless), raiz do RSP
+  sem laço, testes sem externos pulam com 77, `medidas.txt`, **Teste de velocidade** (estimativas novas: PS1 8,8 ms, PS2
+  `ps2.iso` 129,6 ms, GBA 0,5 ms) e a espera da placa no "Mostrar FPS"; job do ASan e UBSan no `rhemu.yml` com quatro
+  correções (D-241) e a P-22 aberta. Passos do console em `teste-final.md`, "Fechar pelo HOME, clock, foco e Teste de
+  velocidade". **Próximo passo:** o Prompt 2 da v0.4; a P-22 (separar ASan e UBSan, reduzir a cena 1 do DS); com o
+  `teste-velocidade.txt` do console, acertar as estimativas do `desempenho.md`.

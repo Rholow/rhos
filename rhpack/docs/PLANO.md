@@ -3,8 +3,21 @@
 > **Comece pelo `ESTADO.md`** (resumo de tudo: versão publicada, o que existe, pendências, regras e próximo passo).
 > Este PLANO guarda o histórico de cada prompt.
 
-Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
+Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` e `decisoes-v0.4.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
+
+## v0.4, Prompt 1 (25/12/2026): RH-Emu sem perder nada ao fechar, e medidas do teste no console — feito
+
+- RH-Emu (D-230 a D-241, em `rhemu/docs/decisoes.md`): HOME > Fechar salva pelo caminho normal; clock com marca, desfeito
+  na abertura e no tratador de exceção; sem o foco e no sono o jogo para como na pausa; `fsync` e o `.tmp` conferido no
+  Switch; no applet, console que não cabe na memória não abre (os 2D sim); tabela da raiz do RSP sem laço; testes sem
+  `tests/externos` pulam com 77; `medidas.txt`, Teste de velocidade e espera da placa no "Mostrar FPS"; job do ASan e
+  UBSan no `rhemu.yml` (não segura o build do pack) e o que ele achou (P-22 aberta).
+- Pack (D4-1 a D4-3, `decisoes-v0.4.md`): RH Transfer pega os dois arquivos novos; LEIA-ME partes 11 e 12; `teste-final.md`
+  parte 9b e parte 10.
+- Nada publicado: a versão segue 0.3 (RH-Emu 0.3.0) até o Prompt 7.
+- **Próximo passo:** o Prompt 2 da v0.4 (o que o dono mandar); no console, a parte 9b do `teste-final.md` junto do teste
+  final, mandando o `rhemu-teste-velocidade.txt` e o `rhemu-medidas.txt` para o Claude comparar com a estimativa.
 
 ## Prompt U3 (25/12/2026): apps de mods, todos os temas de uma vez e a v0.3 republicada — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt U3" (D3-80 a D3-86; D3-87 a D3-99 sem uso). Versão 0.3.

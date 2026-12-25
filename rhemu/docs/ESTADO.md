@@ -142,6 +142,8 @@ escolher na D-189).
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS na v0.4.
 - **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
+- **P-22** — Imagem do DS e um programa do EE que mudam só no build com ASan e UBSan (e o EE no valgrind); o job do
+  ASan deixa `nds-cenas` e `ps2-cpu` de fora até fechar (v0.4, Prompt 1, D-241).
 - **v0.4** — Nintendo 3DS; PSP: AAC e MP4; PS2: vibração e multitap; Saturn: troca de disco, segundo controle e cartucho de
   ROM; Dreamcast: Windows CE, segundo controle e `.cdi`; DS: Wi-Fi e microfone; N64: Rumble Pak e Transfer Pak. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
@@ -159,7 +161,8 @@ escolher na D-189).
 
 ## Próximo passo
 
-O **Prompt U3** republica a v0.3 com os botões e os filtros do Prompt U1 (e o que o U2 fez no RH Boot e no build). A **v0.3
-publicada hoje** tem o RH-Emu 0.3.0 do Prompt 9B. Agora: o teste no console (`rhpack/docs/teste-final.md`, parte 7,
-com o passo 7b2 de velocidade e som) e, com o resultado, a **v0.4** (3DS, as pendências acima e a escolha do dono entre os
-caminhos da D-189 para N64, Saturn, DS, Dreamcast e PSP).
+O **Prompt 1 da v0.4** está feito (D-230 a D-241; D-242 a D-244 sem uso). A versão segue 0.3 (RH-Emu 0.3.0) até o
+Prompt 7, sem release. Agora: o **Prompt 2 da v0.4** (outra sessão já está nos tradutores e no `jit`); a P-22; e, no
+teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
+portátil e na TV), com o `teste-velocidade.txt` e o `medidas.txt` mandados para o Claude acertar as estimativas do
+`desempenho.md`. Depois, a escolha do dono entre os caminhos da D-189 e o 3DS.

@@ -2,10 +2,17 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U3: apps de mods, "Instalar todos os temas" no RH Setup e a v0.3 republicada
 com o U1, o U2 e o U3).
+
+## v0.4, Prompt 1 (25/12/2026; sem release: a versão segue 0.3 até o Prompt 7)
+
+- RH-Emu: fechar pelo HOME salva, clock sempre devolvido, foco e sono, gravação segura no Switch, applet com limite
+  por console, `medidas.txt` e **Teste de velocidade** (`rhemu/docs/ESTADO.md`, D-230 a D-241).
+- Pack (D4-1 a D4-3): o "Pegar do console" do RH Transfer leva o `medidas.txt` e o `teste-velocidade.txt`; LEIA-ME
+  partes 11 e 12; `teste-final.md` parte 9b (novo na v0.4).
 
 ## Versão publicada
 
