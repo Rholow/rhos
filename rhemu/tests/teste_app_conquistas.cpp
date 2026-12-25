@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
     r.esperar(3).apertar(TMenos).esperar(2).escolher("Conquistas").ate(tela("Conta de Fulano. Sem internet."), "a conta pelo cartão");
     r.escolher("Enviar ao site").esperar(2).ver([](Falsa& f) { CONFERE(f.na_tela("Modo normal")); }).apertar(TB).esperar(2).apertar(TB).esperar(2);
     r.apertar(TA).ate(tela("Jogo de Teste: 0 de 2 conquistas · sem internet"), "o jogo vir do cartão");
-    r.ate(tela("Conquista: Chegou no 200"), "ganhar sem internet", 2000).ate(tela("1 conquista guardada no microSD"), "o aviso da fila", 2000);
+    r.ate(tela("Conquista: Chegou no 200"), "ganhar sem internet", 2000).ate(tela("1 conquista guardada no microSD"), "o aviso da fila", 4000);  // os avisos vêm um de cada vez, medidos em segundos: folga para o Actions
     r.apertar(Menu).esperar(2).escolher("Conquistas").esperar(2);
     r.ver([&](Falsa& f) { CONFERE(f.na_tela("Enviar agora") && f.na_tela("1 esperando") && f.na_tela("sem internet")); });
     r.ir("Enviar agora").esperar(2).ver([&](Falsa& f) { CONFERE(f.na_tela("guardada no microSD")); f.foto = raiz + "/fila.ppm"; }).esperar(2);
