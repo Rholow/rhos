@@ -395,3 +395,20 @@ Só documentos, o zip do código-fonte do RH Boot e textos internos: nada que ro
   história ou cenário: `decisoes-v0.2.md`, o "novo na v0.3" do `teste-final.md`, a emuNAND que a v0.2 deixou (CE-3,
   `caso_sd_novo` do `simulador.c`) e as versões de mentira das atualizações simuladas (`updater-pc.py` e `tela-pc.sh`
   do RH Launcher: instalado 0.1.0, release nova v0.2.0), que são só dados do teste e não a versão do pack.
+- **D3-28 — v0.3 republicada no `e4f3213`.** Run workflow do `build.yml` com `versao=v0.3`
+  ([run 51694540433](https://github.com/Rholow/rhos/actions/runs/51694540433)): a tag `v0.3` era do `933633f`, então o
+  passo "Release da versão" refez a release no lugar (C10-4: apagou a release e a tag e criou as duas no `e4f3213`, com
+  o mesmo nome); continua a `latest` e não é pré-release. Só o RH Boot recompilou (o `UPSTREAM.txt` mudou a chave do
+  cache) e saiu igual: `payload.bin` 111.808 bytes e `nyx.bin` 558.477 bytes, os mesmos tamanhos do D3-25; apps `.nro`,
+  `rhemu.nro` (o do RH-Emu verde do `933633f`, [run 51686207246](https://github.com/Rholow/rhos/actions/runs/51686207246),
+  chave `rhpack-rhemu-065dec5f-ca06ba9…`, código igual até hoje) e forwarders do cache, sem usar o `PROD_KEYS`.
+  Conferência 20/20, com o código-fonte do RH Boot e os três arquivos de mudanças. Zips com 97.233.706 bytes cada
+  (288 entradas; antes 97.228.937: só o código-fonte do RH Boot cresceu). Conferido de novo baixando da release os dois
+  zips, o `RH-Boot.zip` e o `rhemu.nro`: os 5 `.nsp` só em `rhpack/instalar/`, os 5 temas, o `nyx.bin` com a Correção
+  emuNAND (log, "Parou na etapa", "Apagar cópias incompletas", "Usar a emuNAND que já está no microSD") e igual ao do
+  `RH-Boot.zip`, `FFmpeg-LGPL-2.1.txt` com a linha do código, `rhemu.nro` igual ao solto da release, nenhum
+  `nuvem.ini`, `nuvem/`, `conquistas/` (conta), `fila.json` nem `fila-estragada-*.json`, `RH-Boot-src-v0.3.zip` com os
+  três arquivos, o `LEIA-ME-FONTE.txt` citando os três e o `UPSTREAM.txt` novo, e os dois zips iguais por dentro.
+  **Limpeza** pelo `limpeza.yml` com `manter=v0.3` ([run 51695646238](https://github.com/Rholow/rhos/actions/runs/51695646238)):
+  fica só a release `v0.3`; 0 artefatos (o do run já tinha saído no Publicar); saíram os caches velhos do RH Boot e dos
+  testes; ficam só os do código atual. Os commits deste prompt levam `[skip ci]`.

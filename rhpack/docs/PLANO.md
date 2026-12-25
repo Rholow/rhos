@@ -6,6 +6,17 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 7 (25/12/2026): acertos finais da v0.3 — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 7" (D3-26 a D3-28). Nada que roda no console mudou; versão 0.3.
+- [x] 1. `RH-Boot-src-v0.3.zip` com `RH-BOOT-MUDANCAS-v0.3.txt` (Correção emuNAND, D3-10 e D3-23, tirados do
+  `decisoes-v0.3.md`), `LEIA-ME-FONTE.txt` e `UPSTREAM.txt` citando os três; a conferência exige os três; todo trecho
+  mudado do hekate tem "RH Boot" (conferido contra o v6.5.6; nenhum mudou na v0.3) (D3-26)
+- [x] 2. `instalacao.md` com `versao = v0.3`; exemplos e comentários com a v0.3 (D3-27)
+- [x] 3. v0.3 republicada no `e4f3213` (run 51694540433, 20/20), conferida baixando da release; limpeza (D3-28)
+- [x] 4. ESTADO e resumo
+
+**Próximo passo:** o mesmo: o teste no console com `teste-final.md`; depois, a v0.4.
+
 ## Prompt 6 (24 e 25/12/2026): juntar tudo e publicar a v0.3 — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 6" (D3-19 a D3-25).
 - [x] 1. Estado: build e RH-Emu do `529e952` verdes
