@@ -1,3 +1,7 @@
+# RH Pack: hosts da emuNAND (DNS MITM da Atmosphere 1.12.3). Nada da Nintendo responde na emuNAND.
+# Base: docs/public/files/emummc.txt do guia "Blocking Nintendo servers" (nh-server/switch-guide, master).
+# Vale a ULTIMA linha que casa com o nome: as do teste de conexao ficam no fim para vencer as de cima.
+# Nunca bloquear GitHub, Google, RetroAchievements, GeForce NOW, Xbox Cloud nem Moonlight (nada aqui casa com eles).
 # 90DNS-equivalent
 127.0.0.1 *nintendo.com
 127.0.0.1 *nintendo.net
@@ -33,5 +37,20 @@
 127.0.0.1 *nintendoswitch.com
 127.0.0.1 *nintendoswitch.com.cn
 127.0.0.1 *nintendoswitch.cn
-157.230.80.146 *conntest.nintendowifi.net
-157.230.80.146 *ctest.cdn.nintendo.net
+# RH Pack: outros dominios da Nintendo (lojas e sites por pais) que o *nintendo.com acima nao pega
+127.0.0.1 *nintendo.com.br
+127.0.0.1 *nintendo.com.mx
+127.0.0.1 *nintendo.com.ar
+127.0.0.1 *nintendo.ca
+127.0.0.1 *nintendo.eu
+127.0.0.1 *nintendo.ie
+127.0.0.1 *nintendo.com.tw
+127.0.0.1 *nintendo.com.sg
+127.0.0.1 *nintendo.com.cn
+127.0.0.1 *nintendo.cn
+127.0.0.1 *nintendoswitch.com.hk
+127.0.0.1 *nintendoswitch.com.tw
+127.0.0.1 *nintendoswitch.co.kr
+# Teste de conexao (o console acha que tem internet; IP do emummc.txt do guia)
+95.216.149.205 *conntest.nintendowifi.net
+95.216.149.205 *ctest.cdn.nintendo.net

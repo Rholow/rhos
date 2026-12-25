@@ -159,9 +159,11 @@ def fonte_rhboot(p):
         exigir(all(m in leia for m in montador.MUDANCAS_RHBOOT), "LEIA-ME-FONTE.txt não cita os três arquivos de mudanças")
         v03 = z.read(f"{nome}/{montador.MUDANCAS_RHBOOT[2]}").decode("utf-8")
         ce = [f"CE-{i}" for i in range(1, 8) if f"**CE-{i} " not in v03]
+        ce += [d for d in montador.DECISOES_V03_RHBOOT if f"**{d} " not in v03]   # D3-35 em diante: Correção sysNAND
         exigir(not ce, f"{montador.MUDANCAS_RHBOOT[2]} sem " + ", ".join(ce))
         exigir(f"{nome}/UPSTREAM.txt" in dentro and f"{nome}/LICENSE" in dentro, f"{nome}.zip sem UPSTREAM.txt ou LICENSE")
-    return f"{nome}.zip com os 3 arquivos de mudanças (v0.1, v0.2 e v0.3 com CE-1 a CE-7)"
+    return (f"{nome}.zip com os 3 arquivos de mudanças (v0.1, v0.2 e v0.3 com CE-1 a CE-7 e "
+            + ", ".join(montador.DECISOES_V03_RHBOOT) + ")")
 
 
 def apps_rh(p):
@@ -366,17 +368,107 @@ def streaming(p):
     return "OpenNOW, green-nx e Moonlight-Switch no pack, no RH Launcher e no RH Updater"
 
 
+# Correção sysNAND (D3-36, D3-41): a NAND original em stock e a emuNAND sem a Nintendo.
+NAND_ORIGINAL = [("pkg3", "atmosphere/package3"), ("stock", "1"), ("emummc_force_disable", "1")]
+IP_TESTE_CONEXAO = "95.216.149.205"   # o do emummc.txt do guia "Blocking Nintendo servers" (nh-server/switch-guide)
+# Nomes que têm de dar 127.0.0.1: os 34 domínios do guia (pelo próprio nome e por um subdomínio), os da Nintendo que o
+# console usa e os outros domínios da Nintendo por país (D3-41).
+DOMINIOS_GUIA = (
+    "nintendo.com nintendo.net nintendo.jp nintendo.co.jp nintendo.co.uk nintendo-europe.com nintendowifi.net nintendo.es "
+    "nintendo.co.kr nintendo.tw nintendo.com.hk nintendo.com.au nintendo.co.nz nintendo.at nintendo.be nintendods.cz "
+    "nintendo.dk nintendo.de nintendo.fi nintendo.fr nintendo.gr nintendo.hu nintendo.it nintendo.nl nintendo.no "
+    "nintendo.pt nintendo.ru nintendo.co.za nintendo.se nintendo.ch nintendo.pl nintendoswitch.com nintendoswitch.com.cn "
+    "nintendoswitch.cn").split()
+DOMINIOS_EXTRAS = ("nintendo.com.br nintendo.com.mx nintendo.com.ar nintendo.ca nintendo.eu nintendo.ie nintendo.com.tw "
+                   "nintendo.com.sg nintendo.com.cn nintendo.cn nintendoswitch.com.hk nintendoswitch.com.tw "
+                   "nintendoswitch.co.kr").split()
+NINTENDO_DO_CONSOLE = ("atum.hac.lp1.d4c.nintendo.net", "sun.hac.lp1.d4c.nintendo.net", "aqua.hac.lp1.d4c.nintendo.net",
+                       "bugyo.hac.lp1.eshop.nintendo.net", "ecs-lp1.hac.shop.nintendo.net", "accounts.nintendo.com",
+                       "api.accounts.nintendo.com", "receive-lp1.dg.srv.nintendo.net", "receive-lp1.er.srv.nintendo.net",
+                       "dauth-lp1.ndas.srv.nintendo.net", "aauth-lp1.ndas.srv.nintendo.net", "g.hac.lp1.npns.srv.nintendo.net",
+                       "bcat-list-lp1.cdn.nintendo.net", "pushmo.hac.lp1.eshop.nintendo.net", "e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com")
+# Nada disso pode ser bloqueado: o que o pack usa na emuNAND.
+LIBERADOS = ("github.com", "api.github.com", "objects.githubusercontent.com", "raw.githubusercontent.com",
+             "google.com", "www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "drive.google.com",
+             "retroachievements.org", "media.retroachievements.org", "play.geforcenow.com",
+             "prod.cloudmatchbeta.nvidiagrid.net", "www.xbox.com", "xhome.gssv-play-prod.xboxlive.com", "login.live.com",
+             "moonlight-stream.org")
+# system_settings.ini: só estes nomes (todos do template da Atmosphère 1.12.3), com estes valores.
+SYSTEM_SETTINGS = {("eupld", "upload_enabled"): "u8!0x0", ("atmosphere", "enable_dns_mitm"): "u8!0x1",
+                   ("atmosphere", "add_defaults_to_dns_hosts"): "u8!0x1"}
+
+
+def secao_ini(texto, nome):
+    """As linhas chave=valor da seção [nome] do hekate_ipl.ini, na ordem e com repetidas (None se não há a seção)."""
+    kvs, dentro, achou = [], False, False
+    for l in texto.replace("\r", "").split("\n"):
+        s = l.strip()
+        if s.startswith("["):
+            dentro = s == f"[{nome}]"
+            achou |= dentro
+        elif dentro and "=" in s and not s.startswith(("#", ";", "{")):
+            k, v = s.split("=", 1)
+            kvs.append((k.strip(), v.strip()))
+    return kvs if achou else None
+
+
+def hosts_dns(texto):
+    """As linhas do hosts da Atmosphère como o dns_mitm lê: (ip, nome) na ordem; '#' e o que não é IP ficam de fora."""
+    pares = []
+    for l in texto.replace("\r", "").split("\n"):
+        p = l.split()
+        if p and re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", p[0]):
+            pares += [(p[0], n) for n in p[1:]]
+    return pares
+
+
+def resolve(pares, nome):
+    """O IP que o dns_mitm da Atmosphère 1.12.3 dá ao nome: cada linha entra no começo da lista e a busca vai do começo,
+    então vale a ÚLTIMA linha que casa (o '*' do wildcardcmp casa qualquer coisa; maiúsculas contam). None = não casa."""
+    ip = None
+    for i, n in pares:
+        if fnmatch.fnmatchcase(nome, n.replace("[", "[[]").replace("?", "[?]")):
+            ip = i
+    return ip
+
+
 def nintendo(p):
+    # [NAND original] sempre em stock (D3-36): exatamente estas três chaves, cada uma uma vez.
+    kvs = secao_ini(p.texto("bootloader/hekate_ipl.ini"), "NAND original")
+    exigir(kvs is not None, "hekate_ipl.ini sem [NAND original]")
+    exigir(sorted(kvs) == sorted(NAND_ORIGINAL), f"[NAND original] diferente de stock: {kvs}")
+    emu = dict(secao_ini(p.texto("bootloader/hekate_ipl.ini"), "emuNAND") or [])
+    exigir(emu.get("emummcforce") == "1", "[emuNAND] sem emummcforce=1")
+    # DNS MITM e o que o system_settings.ini desliga (D3-41).
     s = p.ini("atmosphere/config/system_settings.ini")
-    exigir(s["atmosphere"]["enable_dns_mitm"].strip() == "u8!0x1", "DNS MITM desligado")
-    hosts = p.texto("atmosphere/hosts/emummc.txt")
-    for h in ("nintendo.com", "nintendo.net", "nintendo-europe.com", "nintendowifi.net", "nintendoswitch.com"):
-        exigir(re.search(r"^127\.0\.0\.1 \*" + re.escape(h) + r"\s*$", hosts, re.M), f"{h} não está bloqueado")
+    tem = {(sec, k): v.strip() for sec in s.sections() for k, v in s[sec].items()}
+    exigir(tem == SYSTEM_SETTINGS, f"system_settings.ini diferente do esperado: {tem}")
+    # Hosts: só o emummc.txt (nem sysmmc.txt, nem default.txt, nem emummc_XXXX.txt).
+    outros = sorted(n for n in p.nomes if n.lower().startswith("atmosphere/hosts/") and not n.endswith("/")
+                    and n.lower() != "atmosphere/hosts/emummc.txt")
+    exigir(not outros, "arquivo de hosts a mais: " + ", ".join(outros))
+    bruto = p.ler("atmosphere/hosts/emummc.txt")
+    exigir(len(bruto) < 0x8000, "emummc.txt grande demais para o dns_mitm (0x8000)")
+    pares = hosts_dns(bruto.decode("utf-8"))
+    nomes = [n for d in DOMINIOS_GUIA + DOMINIOS_EXTRAS for n in (d, "www." + d, "a.b." + d)] + list(NINTENDO_DO_CONSOLE)
+    soltos = [n for n in nomes if resolve(pares, n) != "127.0.0.1"]
+    exigir(not soltos, "não bloqueados: " + ", ".join(soltos))
+    for n in ("conntest.nintendowifi.net", "ctest.cdn.nintendo.net"):
+        exigir(resolve(pares, n) == IP_TESTE_CONEXAO, f"{n} não vai para {IP_TESTE_CONEXAO} (o IP do guia)")
+    presos = [n for n in LIBERADOS if resolve(pares, n) is not None]
+    exigir(not presos, "bloqueados por engano: " + ", ".join(presos))
     e = p.ini("exosphere.ini")["exosphere"]
     exigir(e["blank_prodinfo_emummc"].strip() == "1", "PRODINFO da emuNAND não está em branco")
     exigir(e["blank_prodinfo_sysmmc"].strip() == "0" and e["allow_writing_to_cal_sysmmc"].strip() == "0",
            "o PRODINFO da NAND original seria mexido")
-    return "DNS MITM ligado, hosts da emuNAND bloqueiam a Nintendo, blank_prodinfo_emummc=1"
+    return (f"[NAND original] em stock; DNS MITM com {len(nomes)} nomes da Nintendo em 127.0.0.1 e o teste de conexão em "
+            f"{IP_TESTE_CONEXAO}; {len(LIBERADOS)} liberados; relatórios de erro desligados; só o emummc.txt; "
+            "blank_prodinfo_emummc=1")
+
+
+def nintendo_dois(p, m):
+    nintendo(m)   # o -microSD também (o meus-arquivos não pode desfazer nada disso)
+    return nintendo(p) + " — nos dois zips"
 
 
 def override(p):
@@ -698,7 +790,7 @@ def main():
     item("Atmosphère e Horizon OC", horizon, p, not a.sem_rede)
     item("Programas do pack", programas, p)
     item("Streaming", streaming, p)
-    item("Bloqueio da Nintendo e PRODINFO", nintendo, p)
+    item("Bloqueio da Nintendo, NAND original e PRODINFO (dois zips)", nintendo_dois, p, m)
     item("override_config.ini (dois zips)", override_dois, p, m)
     item("switch/MeusApps (dois zips)", meus_apps_dois, p, m)
     item("Topo do RH Launcher", topo, p)

@@ -627,3 +627,30 @@ D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)
   barra de progresso, cancelar com VOL+ e VOL- juntos; resumo no log (copiados, pulados, tamanhos) e as conferências
   "todos os arquivos da origem estão no destino" e "tamanho igual ao da origem". Texto: "A cópia é uma foto de agora.
   Jogos instalados depois na NAND original não aparecem na emuNAND."
+- **D3-41 — Nintendo sem acesso à emuNAND.** Conferido contra o guia "Blocking Nintendo servers"
+  (`nh-server/switch-guide`, `master`: `docs/extras/blocking_nintendo.md` e `docs/public/files/emummc.txt`) e o
+  `dns_mitm` da Atmosphère 1.12.3 (`dnsmitm_host_redirection.cpp`, `docs/features/dns_mitm.md`). **Domínios:** os 34
+  do guia continuam iguais; entram mais 13 domínios da Nintendo por país que o `*nintendo.com` não pega
+  (`*nintendo.com.br`, `.com.mx`, `.com.ar`, `.ca`, `.eu`, `.ie`, `.com.tw`, `.com.sg`, `.com.cn`, `.cn`,
+  `*nintendoswitch.com.hk`, `.com.tw`, `.co.kr`). **IP do teste de conexão:** o nosso `157.230.80.146` vinha só de um
+  log de exemplo antigo da página do guia; o arquivo do guia usa `95.216.149.205`, que passa a ser o nosso
+  (`*conntest.nintendowifi.net` e `*ctest.cdn.nintendo.net`: o console acha que tem internet e não fala com a
+  Nintendo). **Qual linha vale:** o `AddRedirection()` põe cada linha no começo da lista e a busca vai do começo, então
+  vale a última que casa; as do teste ficam no fim do arquivo e vencem o `*nintendowifi.net` e o `*nintendo.net`. Os
+  padrões da Atmosphère (`add_defaults_to_dns_hosts`, `receive-%.dg.srv.nintendo.net` e `receive-%.er.srv.nintendo.net`
+  em 127.0.0.1) entram antes do arquivo e continuam ligados. Nenhuma linha casa com GitHub, Google, RetroAchievements,
+  GeForce NOW, Xbox Cloud ou Moonlight (todas têm "nintendo" no nome). **Arquivos de hosts:** só o
+  `atmosphere/hosts/emummc.txt`; nada de `sysmmc.txt` (a NAND original liga em stock, sem a Atmosphère, D3-36) nem
+  `default.txt` no pack. A própria Atmosphère cria um `default.txt` só com os padrões no primeiro boot da emuNAND, mas
+  na emuNAND ela escolhe o `emummc.txt` antes dele. **`system_settings.ini`:** `[eupld] upload_enabled = u8!0x0`
+  (relatórios de erro), o único nome do template da 1.12.3 para isso. O template e o `configurations.md` não têm nome
+  para a busca nem para o download automático de atualizações: não inventamos nome; quem impede é o DNS (os servidores
+  de atualização, `*.nintendo.net`, vão para 127.0.0.1). **`exosphere.ini`** sem mudança: `blank_prodinfo_emummc=1`,
+  `blank_prodinfo_sysmmc=0`, `allow_writing_to_cal_sysmmc=0`. **`conferir.py`** (`nintendo()`, nos dois zips): a
+  `[NAND original]` com as três chaves e mais nada; `[emuNAND]` com `emummcforce=1`; o `system_settings.ini` só com
+  `enable_dns_mitm=1`, `add_defaults_to_dns_hosts=1` e `upload_enabled=0`; nenhum arquivo em `atmosphere/hosts/` além
+  do `emummc.txt`; menos de 0x8000 bytes; 156 nomes da Nintendo (os 47 domínios, `www.` e um subdomínio de cada, e 15
+  nomes que o console usa) resolvem para 127.0.0.1 com a regra da última linha; o teste de conexão para
+  `95.216.149.205`; 17 nomes liberados não casam com nada; e o `exosphere.ini`. O `conferir_teste.py` testa cada
+  falha (IP antigo, teste antes do `*nintendowifi.net`, domínio faltando, GitHub bloqueado, `sysmmc.txt`, `default.txt`,
+  nome fora do template, relatórios ligados, `[NAND original]` com `kip1`...).

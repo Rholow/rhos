@@ -158,7 +158,8 @@ with tempfile.TemporaryDirectory() as t:
 # Código-fonte do RH Boot: os três arquivos de mudanças (v0.1, v0.2 e v0.3) e o LEIA-ME-FONTE citando os três.
 with tempfile.TemporaryDirectory() as t:
     M = conferir.montador.MUDANCAS_RHBOOT
-    V03 = "".join(f"- **CE-{i} — x.**\n" for i in range(1, 8))
+    V03 = "".join(f"- **CE-{i} — x.**\n" for i in range(1, 8)) + "".join(
+        f"- **{d} — x.**\n" for d in conferir.montador.DECISOES_V03_RHBOOT)
 
     def pack_fonte(nome, tirar=None, leia=None, v03=V03):
         import io as _io
@@ -229,6 +230,61 @@ with tempfile.TemporaryDirectory() as t:
             "MeusApps: .nro do pack sem cópia falha")
     confere("esperado" in falha(conferir.meus_apps, pack_ma("m5.zip", extra="switch/MeusApps/Sobra.nro")),
             "MeusApps: arquivo a mais na pasta falha")
+
+    confere(all(f"**{d} " in txt for d in ("D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40")),
+            "RH-BOOT-MUDANCAS-v0.3.txt com a Correção sysNAND (D3-35 a D3-40)")
+    confere("D3-36" in falha(conferir.fonte_rhboot, pack_fonte("f5.zip", v03=V03.replace("**D3-36 ", "**D3-3X "))),
+            "mudanças da v0.3 sem a D3-36 (Correção sysNAND): falha")
+
+    # Correção sysNAND (D3-36, D3-41): [NAND original], hosts e system_settings.ini do sd-overlay.
+    OVL = conferir.RHPACK / "sd-overlay"
+    BASE = {n: (OVL / n).read_text(encoding="utf-8") for n in (
+        "bootloader/hekate_ipl.ini", "atmosphere/config/system_settings.ini", "atmosphere/hosts/emummc.txt", "exosphere.ini")}
+
+    def pack_ni(nome, **troca):
+        z = Path(t) / nome
+        arqs = dict(BASE)
+        for k, v in troca.items():
+            arqs[k.replace("__", "/").replace("_ponto_", ".")] = v
+        with zipfile.ZipFile(z, "w") as f:
+            for n, c in arqs.items():
+                if c is not None:
+                    f.writestr(n, c)
+        return conferir.Pack(z)
+    INI, HO, SS = BASE["bootloader/hekate_ipl.ini"], BASE["atmosphere/hosts/emummc.txt"], BASE["atmosphere/config/system_settings.ini"]
+    confere(falha(conferir.nintendo, pack_ni("n1.zip")) == "", "Nintendo: o sd-overlay passa")
+    confere("[NAND original] diferente" in falha(conferir.nintendo, pack_ni("n2.zip", bootloader__hekate_ipl_ponto_ini=INI.replace(
+        "stock=1\n", "stock=1\nkip1=atmosphere/kips/hoc.kip\n", 1))), "[NAND original] com kip1: falha")
+    confere("[NAND original] diferente" in falha(conferir.nintendo, pack_ni("n3.zip", bootloader__hekate_ipl_ponto_ini=INI.replace(
+        "emummc_force_disable=1\n", "", 1))), "[NAND original] sem emummc_force_disable: falha")
+    confere("sem [NAND original]" in falha(conferir.nintendo, pack_ni("n4.zip", bootloader__hekate_ipl_ponto_ini=INI.replace(
+        "[NAND original]", "[NAND]"))), "sem [NAND original]: falha")
+    confere("95.216.149.205" in falha(conferir.nintendo, pack_ni("n5.zip", atmosphere__hosts__emummc_ponto_txt=HO.replace(
+        "95.216.149.205", "157.230.80.146"))), "teste de conexão com o IP antigo: falha")
+    linhas = HO.splitlines(keepends=True)
+    teste = [l for l in linhas if l.startswith("95.")]
+    confere("não vai para" in falha(conferir.nintendo, pack_ni("n6.zip", atmosphere__hosts__emummc_ponto_txt="".join(
+        teste + [l for l in linhas if l not in teste]))), "teste de conexão antes do *nintendowifi.net (perde): falha")
+    confere("nintendo.com.br" in falha(conferir.nintendo, pack_ni("n7.zip", atmosphere__hosts__emummc_ponto_txt=HO.replace(
+        "127.0.0.1 *nintendo.com.br\n", ""))), "domínio faltando: falha")
+    confere("github.com" in falha(conferir.nintendo, pack_ni("n8.zip", atmosphere__hosts__emummc_ponto_txt=HO + "127.0.0.1 *github.com\n")),
+            "GitHub bloqueado por engano: falha")
+    confere("sysmmc.txt" in falha(conferir.nintendo, pack_ni("n9.zip", atmosphere__hosts__sysmmc_ponto_txt=HO)),
+            "atmosphere/hosts/sysmmc.txt no zip: falha")
+    confere("default.txt" in falha(conferir.nintendo, pack_ni("n10.zip", atmosphere__hosts__default_ponto_txt="# x\n")),
+            "atmosphere/hosts/default.txt no zip: falha")
+    confere("system_settings.ini diferente" in falha(conferir.nintendo, pack_ni("n11.zip", atmosphere__config__system_settings_ponto_ini=SS.replace(
+        "upload_enabled = u8!0x0", "upload_enabled = u8!0x1"))), "relatórios de erro ligados: falha")
+    confere("system_settings.ini diferente" in falha(conferir.nintendo, pack_ni("n12.zip", atmosphere__config__system_settings_ponto_ini=SS + "[ns.notification]\nenable_auto_update = u8!0x0\n")),
+            "nome que não é do template: falha")
+    confere("system_settings.ini diferente" in falha(conferir.nintendo, pack_ni("n13.zip", atmosphere__config__system_settings_ponto_ini=SS.replace(
+        "enable_dns_mitm = u8!0x1", "enable_dns_mitm = u8!0x0"))), "DNS MITM desligado: falha")
+    confere("PRODINFO" in falha(conferir.nintendo, pack_ni("n14.zip", exosphere_ponto_ini=BASE["exosphere.ini"].replace(
+        "blank_prodinfo_sysmmc=0", "blank_prodinfo_sysmmc=1"))), "blank_prodinfo_sysmmc=1: falha")
+    pr = conferir.hosts_dns("127.0.0.1 *nintendowifi.net\n95.216.149.205 *conntest.nintendowifi.net\n")
+    confere(conferir.resolve(pr, "conntest.nintendowifi.net") == "95.216.149.205"
+            and conferir.resolve(pr, "x.nintendowifi.net") == "127.0.0.1" and conferir.resolve(pr, "github.com") is None,
+            "resolve(): vale a última linha que casa, como o dns_mitm")
 
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)
