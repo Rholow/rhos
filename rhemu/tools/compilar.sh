@@ -41,6 +41,26 @@ arm64() {
   ctest --test-dir build-arm64 --output-on-failure -j"$(nproc)" -E '^(cache|preconverter)$'
   ctest --test-dir build-arm64 --output-on-failure -R '^(cache|preconverter)$'
 }
+# v0.4, Prompt 1 (D-240): o PC com AddressSanitizer e UBSan (job "PC com ASan e UBSan" do rhemu.yml), em Release como o
+# build de sempre (com -O2 os hashes de imagem do DS mudam). A bateria do PC inteira; um erro de memória ou um
+# comportamento indefinido para o teste (halt_on_error), menos o que está em tools/ubsan-supressoes.txt (terceiros, D-241).
+# Vazamentos não contam (detect_leaks=0): os núcleos guardam tabelas estáticas até o fim de propósito. Com
+# RHEMU_ASAN_MIN=<minutos>, nenhum teste começa depois desse tempo (o job tem limite; os que ficaram aparecem no fim).
+asan() {
+  rm -rf build-asan
+  local f="-fsanitize=address,undefined -fno-omit-frame-pointer -g1" lanc=()
+  command -v ccache > /dev/null && lanc=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+  cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$f" -DCMAKE_CXX_FLAGS="$f" \
+    -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" "${lanc[@]}"
+  cmake --build build-asan
+  export ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:strict_string_checks=1
+  export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:suppressions=$PWD/tools/ubsan-supressoes.txt
+  local ate=()
+  [ -n "${RHEMU_ASAN_MIN:-}" ] && ate=(--stop-time "$(date -d "+${RHEMU_ASAN_MIN} min" +%H:%M:%S)")
+  # Fora, além dos dois que medem tempo: os dois da pendência P-22 (imagem do DS e um programa do PS2 mudam só no build
+  # instrumentado, com o tradutor e o interpretador concordando).
+  ctest --test-dir build-asan --output-on-failure -j"$(nproc)" --timeout 1800 "${ate[@]}" -E '^(cache|preconverter|nds-cenas|ps2-cpu)$'
+}
 switch() {
   export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
   [ -f "$DEVKITPRO/cmake/Switch.cmake" ] || { echo "devkitPro não instalado (na nuvem: tools/preparar-nuvem.sh da raiz)"; exit 1; }
@@ -55,6 +75,7 @@ case $alvo in
   windows) windows ;;
   arm64) arm64 ;;
   switch) switch ;;
+  asan) asan ;;
   tudo) pc; windows; arm64; switch ;;
-  *) echo "uso: $0 [pc|windows|arm64|switch|tudo]"; exit 2 ;;
+  *) echo "uso: $0 [pc|windows|arm64|switch|asan|tudo]"; exit 2 ;;
 esac

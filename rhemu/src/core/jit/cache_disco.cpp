@@ -41,7 +41,7 @@ struct Leitor {
     uint64_t u64() { uint64_t v = 0; for (int k = 0; k < 8; k++) v |= uint64_t(u8()) << (8 * k); return v; }
     bool bytes(void* dst, size_t k) {
         if (!tem(k)) return false;
-        std::memcpy(dst, p + i, k);
+        if (k) std::memcpy(dst, p + i, k);   // D-241: k = 0 com p nulo (o UBSan recusa o memcpy de nulo)
         i += k;
         return true;
     }

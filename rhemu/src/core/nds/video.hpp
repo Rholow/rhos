@@ -35,8 +35,8 @@ public:
 
 private:
     void por(Visao v, uint32_t p, int banco, uint32_t dentro);
-    uint8_t* pag_[kVisoes][kMaxPaginas];
-    uint16_t quais_[kVisoes][kMaxPaginas];
+    uint8_t* pag_[kVisoes][kMaxPaginas] = {};   // D-241: o primeiro refazer() compara com o que havia antes
+    uint16_t quais_[kVisoes][kMaxPaginas] = {};
     uint32_t versao_tex_ = 1;
     alignas(8) uint8_t vazia_[0x4000] = {};
     alignas(8) uint8_t junta_[4][0x4000];   // páginas com dois bancos ao mesmo tempo

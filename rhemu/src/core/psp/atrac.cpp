@@ -289,7 +289,7 @@ struct Volta { uint32_t onde = 0, cabe = 0, minimo = 0, arq = 0; };
 uint32_t voltar_para(At& a, int32_t s, Volta& v, uint32_t& quadros, uint32_t& arq) {
     const Info& i = a.i;
     const int32_t passo = (int32_t)a.passo(), ini = i.primeira - (int32_t)a.atraso();
-    if ((uint32_t)(s + i.primeira) > (uint32_t)i.fim) return AtPosicao;
+    if ((uint32_t)s + (uint32_t)i.primeira > (uint32_t)i.fim) return AtPosicao;   // D-241: sem estourar o int (s vem do jogo)
     if (i.estado == StLacoResto && !i.seg) return AtFaltaSegundo;
     const int32_t t = s + ini - passo;
     quadros = 2 + ((uint32_t)(s & (passo - 1)) + a.atraso() >= (uint32_t)passo), arq = i.dados + (uint32_t)(t / passo * (int32_t)i.bloco);

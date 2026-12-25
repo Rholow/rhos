@@ -62,6 +62,27 @@ jobs:
       - name: Compilar e testar
         run: tools/testar-rhemu.sh
 
+  # v0.4, Prompt 1 (D-240): o PC com AddressSanitizer e UBSan, a bateria do PC inteira (rhemu/tools/compilar.sh asan).
+  # Só aponta: uma falha aqui não derruba o run, e o limite fica abaixo do tempo do job "PC, ARM64 (qemu) e Windows"
+  # (~55 min), para o build do pack (que espera o run inteiro) não esperar por ele.
+  asan:
+    name: PC com ASan e UBSan
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ libegl-dev libgl-dev libegl1 \
+            libegl-mesa0 libgl1-mesa-dri
+      - name: Compilar e testar
+        working-directory: rhemu
+        env:
+          RHEMU_ASAN_MIN: 28   # nenhum teste começa depois de 28 min de testes (a compilação leva uns 15)
+        run: tools/compilar.sh asan
+
   # Prompt 9B, item 1 (D-175): 600 quadros por programa de teste livre (nunca jogo comercial), ms por quadro no PC e
   # instruções ARM64 (-mcpu=cortex-a57) por quadro contadas pelo qemu (plugin insn), com a estimativa do Switch a 1020
   # e a 1785 MHz. A tabela sai no resumo do run (nenhum artefato). Só no Run workflow com "medir" (leva horas e o

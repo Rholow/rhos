@@ -2,6 +2,7 @@
 #include "vetor.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 #include "fp_host.hpp"
@@ -55,7 +56,8 @@ Vet fp(Op op, const Vet& a, const Vet& b, uint16_t aux = 0) {
 
 Vet vetor_avaliar(const Inst& in, const Vet& a, const Vet& b, const Vet& c, uint32_t x) {
     const uint8_t l = in.larg;
-    const int64_t mx = ((int64_t)1 << (l - 1)) - 1, mn = -mx - 1, mu = l < 64 ? ((int64_t)1 << l) - 1 : 0;
+    // D-241: com 64 bits, 2⁶³ − 1 sem passar por 2⁶³ (o deslocamento e a subtração estouravam o int64_t).
+    const int64_t mx = l < 64 ? ((int64_t)1 << (l - 1)) - 1 : INT64_MAX, mn = -mx - 1, mu = l < 64 ? ((int64_t)1 << l) - 1 : 0;
     const auto z = [](size_t v) { return v; };
     Vet r{};
     switch (in.op) {

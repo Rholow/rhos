@@ -1,9 +1,9 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1; as D-191 a D-194 e D-205 a D-224 ficaram sem uso), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, e D-230 a D-244, da v0.4 (Prompt 1); as D-191 a D-194 e D-205 a D-224 ficaram sem uso), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U1: botões e filtros;
-a v0.3 com eles é republicada pelo Prompt U3).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (v0.4, Prompt 1: fechar pelo HOME,
+clock, foco, gravação, applet, Teste de velocidade e ASan).
 
 ## Versão publicada
 
@@ -67,6 +67,24 @@ escolher na D-189).
 - O RhOS antigo só tinha FSR 1, pixel nítido e suave (D-200).
 - Conferido na nuvem: bateria completa do PC (100 de 100) e o RH-Emu do `main` verde no `ee86bb4`
   ([run 51822408804](https://github.com/Rholow/rhos/actions/runs/51822408804): PC, ARM64, Windows e Switch).
+
+## v0.4, Prompt 1: sem perder nada ao fechar, e medidas no console (25/12/2026; ainda sem release, a versão segue 0.3.0)
+
+- **Fechar pelo HOME salva** (D-230): `appletLockExit` na abertura; o pedido de saída fecha o jogo pelo caminho normal (save,
+  "onde parou", conquistas, clock devolvido, log) e só então `appletUnlockExit`.
+- **Clock sempre devolvido** (D-231): marca em `cache/clock-forcado.txt`, desfeita na abertura seguinte; o tratador de
+  exceção tenta devolver por uma thread de socorro, sem travar.
+- **Foco e sono** (D-232): sem o foco o jogo para como na pausa (som descendo, save, clock devolvido); na volta, som do
+  silêncio, ritmo do zero e clock de novo.
+- **Gravação no Switch** (D-233): `fsync` também no Switch e, na leitura, o `.tmp` inteiro quando o final sumiu.
+- **Applet com limite por console** (D-234): pico de memória medido por núcleo; no Álbum, um console que não cabe não abre e
+  explica o "segure R"; os 2D abrem sempre.
+- **Raiz do RSP** sem o laço de 1 em 1 (D-235); **testes sem `tests/externos` pulam com 77** (D-239).
+- **`medidas.txt`** com uma linha por partida (D-236), **Teste de velocidade** no menu da lista com o `teste-velocidade.txt`
+  (D-237; estimativas novas: PS1 8,8 ms, PS2 `ps2.iso` 129,6 ms, GBA 0,5 ms) e a **espera da placa** no "Mostrar FPS" (D-238).
+  O RH Transfer pega os dois arquivos (D4-1).
+- **Job "PC com ASan e UBSan"** no `rhemu.yml` (D-240, `tools/compilar.sh asan`), sem segurar o build do pack; achados em
+  D-241 e seguintes.
 
 ## O que existe e onde fica
 
@@ -135,7 +153,7 @@ escolher na D-189).
 - Nunca jogos, BIOS, firmware, `prod.keys` ou outra chave no repositório, nos logs, no cache ou no zip; só programas
   de teste livres (`tests/baixar-externos.sh`). Nada de loja de jogos comerciais.
 - Terceiros só da página original no GitHub, com licença conferida e origem em `docs/origem.md`.
-- Decisões sem perguntar vão para `decisoes.md` (D-175 em diante; do pack, `rhpack/docs/decisoes-v0.3.md`); o que
+- Decisões sem perguntar vão para `decisoes.md` (D-175 em diante; do pack, `rhpack/docs/decisoes-v0.4.md`); o que
   falta, para `pendencias.md`. Ao fim de cada item: `git pull --rebase`, commit e push no `main`.
 - O cache de tradução é pessoal e nunca vai para a nuvem nem para o pacote.
 

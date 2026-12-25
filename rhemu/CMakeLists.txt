@@ -129,6 +129,11 @@ add_library(edge264 STATIC third_party/edge264/src/edge264.c src/core/psp/mp3_po
 target_include_directories(edge264 SYSTEM PUBLIC third_party/edge264 third_party/minimp3)
 target_compile_options(edge264 PRIVATE -w $<$<C_COMPILER_ID:GNU>:-flax-vector-conversions>)
 target_link_libraries(edge264 PUBLIC Threads::Threads)
+# D-241: no build do ASan (tools/compilar.sh asan), o edge264 fica sem a conferência de memória: ele lê de propósito o
+# bloco alinhado de 16 bytes que contém o fim do NAL (nunca cruza a página), o que o ASan conta como leitura além do fim.
+if(CMAKE_C_FLAGS MATCHES "sanitize=address")
+  target_compile_options(edge264 PRIVATE -fno-sanitize=address)
+endif()
 if(RHEMU_ALVO STREQUAL "switch")
   target_compile_definitions(edge264 PRIVATE CLOCK_PROCESS_CPUTIME_ID=CLOCK_MONOTONIC sysconf=rhemu_sysconf)
 endif()

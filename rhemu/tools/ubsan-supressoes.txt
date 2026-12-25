@@ -1,0 +1,16 @@
+# UBSan do job "PC com ASan e UBSan" (D-240, D-241): código de terceiros fica como veio da página original (cada um
+# tem o seu ORIGEM.md), então os achados deles nos tipos abaixo, que o GCC traduz do mesmo jeito no x86-64 e no ARM64
+# (deslocamento com volta, soma com volta, escrita desalinhada), não param os testes. O nosso código (src/) continua
+# conferido em tudo. Achados lidos na v0.4, Prompt 1, todos inofensivos:
+# - Musashi m68kops.c: ASL.B/ASL.W por registrador calculam "src << shift" (shift até 63) antes de testar o shift, e
+#   o resultado não é usado quando o shift passa do tamanho; "1 << 31" em int nas máscaras.
+# - LakeSnes ppu.c: pixels de 32 bits escritos num quadro que pode começar em endereço ímpar; snes_other.c: "0x400 <<
+#   byte" com bytes que não são cabeçalho, ao escolher o cabeçalho; dsp.c: deslocamento de amostra negativa.
+# - edge264: somas de vetores de 8 bits com sinal que dão a volta de propósito (CABAC, filtro de bloco).
+# - SameBoy gb.c: memset de 0 bytes num ponteiro nulo (cartucho sem RAM); sm83_cpu.c: deslocamento de -1.
+shift-base:*/third_party/*
+shift-exponent:*/third_party/*
+signed-integer-overflow:*/third_party/*
+alignment:*/third_party/*
+nonnull-attribute:*/third_party/*
+pointer-overflow:*/third_party/*
