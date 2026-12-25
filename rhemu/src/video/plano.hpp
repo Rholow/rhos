@@ -24,10 +24,19 @@ Retangulo encaixar(int tela_l, int tela_a, float proporcao);
 
 struct Plano {
     Retangulo destino;
-    bool fsr = false;   // dois passos: easu numa imagem de destino.l × destino.a e rcas na tela; senão, só "jogo"
+    bool fsr = false;   // dois passos: easu numa imagem de meio.l × meio.a e rcas na tela; senão, só "jogo"
     Dados jogo;         // jogo.frag
     Dados easu, rcas;   // easu.frag e rcas.frag
+    // Prompt U1 (D-204): o EASU amplia no máximo até kFsrPontos (o tempo do FSR 1 cabe em 4 ms no portátil); com o meio menor
+    // que o destino, o RCAS vai para outra imagem do tamanho do meio (em B, G, R) e o jogo.frag, no suave, estica até a tela.
+    Retangulo meio;     // x = y = 0
+    bool esticar = false;
+    Dados fim;          // jogo.frag, da imagem do RCAS para a tela
 };
+// Pontos que o EASU desenha, no máximo: 1280×720 ou menos (o portátil, GPU a 384 MHz) e na TV (1920×1080, 768 MHz).
+constexpr int kFsrPontosPortatil = 409600, kFsrPontosTv = 819200;
+// Prompt U1: Dados.extra do jogo.frag para o filtro (tv.glsl): modo, linhas, máscara ou grade, curvatura.
+void filtro_jogo(const app::OpcoesVideo& o, float extra[4]);
 // O FSR 1 só amplia: com a imagem do jogo maior que o lugar dela na tela, vale o suave.
 Plano planejar(unsigned l, unsigned a, int tela_l, int tela_a, const app::OpcoesVideo& o);
 Dados dados_da_tela(unsigned l, unsigned a, int tela_l, int tela_a);

@@ -7,11 +7,17 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "../app/registro.hpp"
 #include "../video/plano.hpp"
+#include "../video/tv_gles.hpp"
 #include "video.hpp"
+
+// Prompt U1: o src/video/tv.glsl, posto aqui pelo build (cmake/embutir.cmake), o mesmo texto do jogo.frag do deko3d.
+extern const unsigned char kTvGlsl[];
+extern const unsigned kTvGlslTam;
 
 namespace rhemu {
 namespace {
@@ -58,6 +64,22 @@ class VideoGL final : public Video {
         "  gl_FragColor = vec4(c.b, c.g, c.r, u_alfa > 0.5 ? c.a : 1.0); }\n";
     prog_ = programa(vs, fs);
     if (!prog_) return false;
+    // Prompt U1 (D-202): os filtros (sem filtro, linhas de TV, TV de tubo, tubo leve, portátil) pelo mesmo tv.glsl. Se não
+    // compilar, fica o programa acima, com o Nítido.
+    const std::string ftv = video::fonte_gles_filtros(std::string(reinterpret_cast<const char*>(kTvGlsl), kTvGlslTam));
+    prog_tv_ = programa(video::kVertGles, ftv.c_str());
+    if (prog_tv_) {
+      tv_pos_ = glGetAttribLocation(prog_tv_, "a_pos");
+      tv_tex_ = glGetAttribLocation(prog_tv_, "a_tex");
+      tv_fonte_ = glGetUniformLocation(prog_tv_, "u_fonte");
+      tv_escala_ = glGetUniformLocation(prog_tv_, "u_escala");
+      tv_extra_ = glGetUniformLocation(prog_tv_, "u_extra");
+      glUseProgram(prog_tv_);
+      glUniform1i(glGetUniformLocation(prog_tv_, "u_tex"), 0);
+      RLOG("Vídeo: filtros do OpenGL prontos (todos menos o FSR 1)");
+    } else {
+      RLOG("Vídeo: os filtros do OpenGL não compilaram; a imagem do jogo fica no Nítido");
+    }
     a_pos_ = glGetAttribLocation(prog_, "a_pos");
     a_tex_ = glGetAttribLocation(prog_, "a_tex");
     u_alfa_ = glGetUniformLocation(prog_, "u_alfa");
@@ -76,6 +98,7 @@ class VideoGL final : public Video {
     if (tex_jogo_) glDeleteTextures(1, &tex_jogo_);
     if (tex_tela_) glDeleteTextures(1, &tex_tela_);
     if (prog_) glDeleteProgram(prog_);
+    if (prog_tv_) glDeleteProgram(prog_tv_);
     eglMakeCurrent(disp_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (ctx_) eglDestroyContext(disp_, ctx_);
     if (surf_) eglDestroySurface(disp_, surf_);
@@ -111,16 +134,27 @@ class VideoGL final : public Video {
     glClear(GL_COLOR_BUFFER_BIT);
     glUseProgram(prog_);
     if (com_jogo && tem_jogo_) {
-      // O FSR não existe aqui: vira suave.
-      const video::Plano p = video::planejar(jogo_l_, jogo_a_, largura_, altura_, opcoes_);
+      // O FSR não existe aqui: vira Nítido (D-202), e sem o programa dos filtros, tudo vira Nítido.
+      app::OpcoesVideo o = opcoes_;
+      if (filtro_so_deko(o.filtro) || (!prog_tv_ && o.filtro != Filtro::Suave)) o.filtro = Filtro::Nitido;
+      const video::Plano p = video::planejar(jogo_l_, jogo_a_, largura_, altura_, o);
       const float l = (float)p.destino.l / largura_, a = (float)p.destino.a / altura_;
       glDisable(GL_BLEND);
-      glUniform1f(u_alfa_, 0.0f);
-      glUniform1f(u_nitido_, p.jogo.extra[0]);
-      glUniform2f(u_fonte_, (float)jogo_l_, (float)jogo_a_);
-      glUniform2f(u_escala_, std::max(1.0f, (float)p.destino.l / jogo_l_), std::max(1.0f, (float)p.destino.a / jogo_a_));
       glBindTexture(GL_TEXTURE_2D, tex_jogo_);
-      quad(-l, -a, l, a);
+      if (prog_tv_) {
+        glUseProgram(prog_tv_);
+        glUniform2f(tv_fonte_, (float)jogo_l_, (float)jogo_a_);
+        glUniform2f(tv_escala_, (float)p.destino.l / jogo_l_, (float)p.destino.a / jogo_a_);
+        glUniform4f(tv_extra_, p.jogo.extra[0], p.jogo.extra[1], p.jogo.extra[2], p.jogo.extra[3]);
+        quad(-l, -a, l, a, tv_pos_, tv_tex_);
+        glUseProgram(prog_);
+      } else {
+        glUniform1f(u_alfa_, 0.0f);
+        glUniform1f(u_nitido_, p.jogo.extra[0] > 0.5f ? 1.0f : 0.0f);
+        glUniform2f(u_fonte_, (float)jogo_l_, (float)jogo_a_);
+        glUniform2f(u_escala_, std::max(1.0f, (float)p.destino.l / jogo_l_), std::max(1.0f, (float)p.destino.a / jogo_a_));
+        quad(-l, -a, l, a);
+      }
     }
     glBindTexture(GL_TEXTURE_2D, tex_tela_);
     if (tela_mudou || tela.largura() != tela_l_) {
@@ -146,7 +180,8 @@ class VideoGL final : public Video {
   EGLSurface surf_ = nullptr;
   EGLContext ctx_ = nullptr;
   int largura_ = 1280, altura_ = 720;
-  GLuint prog_ = 0, tex_jogo_ = 0, tex_tela_ = 0;
+  GLuint prog_ = 0, prog_tv_ = 0, tex_jogo_ = 0, tex_tela_ = 0;
+  GLint tv_pos_ = -1, tv_tex_ = -1, tv_fonte_ = -1, tv_escala_ = -1, tv_extra_ = -1;
   GLint a_pos_ = -1, a_tex_ = -1, u_alfa_ = -1, u_nitido_ = -1, u_fonte_ = -1, u_escala_ = -1;
   unsigned jogo_l_ = 0, jogo_a_ = 0, tela_l_ = 0, tela_a_ = 0;
   bool tem_jogo_ = false;
@@ -162,14 +197,16 @@ class VideoGL final : public Video {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   }
-  void quad(float x0, float y0, float x1, float y1) {
+  bool tem_filtro(app::Filtro f) const override { return !filtro_so_deko(f) && (prog_tv_ || f == Filtro::Nitido || f == Filtro::Suave); }
+  void quad(float x0, float y0, float x1, float y1) { quad(x0, y0, x1, y1, a_pos_, a_tex_); }
+  void quad(float x0, float y0, float x1, float y1, GLint a_pos, GLint a_tex) {
     // Textura com a linha 0 em cima.
     const GLfloat pos[] = {x0, y0, x1, y0, x0, y1, x1, y1};
     const GLfloat tex[] = {0, 1, 1, 1, 0, 0, 1, 0};
-    glVertexAttribPointer(a_pos_, 2, GL_FLOAT, GL_FALSE, 0, pos);
-    glVertexAttribPointer(a_tex_, 2, GL_FLOAT, GL_FALSE, 0, tex);
-    glEnableVertexAttribArray(a_pos_);
-    glEnableVertexAttribArray(a_tex_);
+    glVertexAttribPointer(a_pos, 2, GL_FLOAT, GL_FALSE, 0, pos);
+    glVertexAttribPointer(a_tex, 2, GL_FLOAT, GL_FALSE, 0, tex);
+    glEnableVertexAttribArray(a_pos);
+    glEnableVertexAttribArray(a_tex);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   }
   static GLuint shader(GLenum tipo, const char* fonte) {

@@ -15,6 +15,8 @@ public:
     virtual void subir_jogo(const Quadro& q) = 0;
     virtual void apresentar(bool com_jogo, const app::Tela& tela, bool tela_mudou) = 0;
     void definir(const app::OpcoesVideo& o) { opcoes_ = o; }
+    // Prompt U1: false = este vídeo não tem o filtro (vira Nítido).
+    virtual bool tem_filtro(app::Filtro) const { return true; }
 
 protected:
     app::OpcoesVideo opcoes_;

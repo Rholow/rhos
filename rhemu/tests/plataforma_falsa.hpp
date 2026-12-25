@@ -105,6 +105,8 @@ class Falsa final : public Plataforma {
   std::vector<int16_t> som;
   OpcoesVideo video;
   void definir_video(const OpcoesVideo& o) override { video = o; }
+  bool sem_fsr = false;   // Prompt U1: como o OpenGL de reserva, sem o FSR 1
+  bool tem_filtro(Filtro f) override { return !(sem_fsr && f == Filtro::Fsr); }
   std::vector<Tela::Escrito> escritos;
   std::vector<Tela::Escrito>* diario() override { return &escritos; }
   // O item selecionado da barra (o único texto branco na coluna dela) e se um texto está na tela.

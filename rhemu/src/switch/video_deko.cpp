@@ -84,15 +84,21 @@ public:
         const bool jogo = com_jogo && jogo_.bloco;
         const video::Plano p = jogo ? video::planejar(jogo_.l, jogo_.a, largura_, altura_, opcoes_) : video::Plano{};
         if (jogo && p.fsr) {
-            alvo(c, meio_.imagem, 0, 0, p.destino.l, p.destino.a);
+            alvo(c, meio_.imagem, 0, 0, p.meio.l, p.meio.a);
             passo(c, FragEasu, DescJogo, p.easu, false);
             dkCmdBufBarrier(c, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+            if (p.esticar) {   // D-204: o RCAS no tamanho do meio; o jogo.frag (suave) estica até a tela
+                alvo(c, meio2_.imagem, 0, 0, p.meio.l, p.meio.a);
+                passo(c, FragRcas, DescMeio, p.rcas, false);
+                dkCmdBufBarrier(c, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
+            }
         }
         alvo(c, telas_[n], 0, 0, largura_, altura_);
         dkCmdBufClearColorFloat(c, 0, DkColorMask_RGBA, 0, 0, 0, 1);
         if (jogo) {
             janela(c, p.destino.x, p.destino.y, p.destino.l, p.destino.a);
-            if (p.fsr) passo(c, FragRcas, DescMeio, p.rcas, false);
+            if (p.fsr && p.esticar) passo(c, FragJogo, DescMeio2, p.fim, false);
+            else if (p.fsr) passo(c, FragRcas, DescMeio, p.rcas, false);
             else passo(c, FragJogo, DescJogo, p.jogo, false);
         }
         if (tela_.bloco) {
@@ -110,7 +116,7 @@ public:
 private:
     static constexpr int kTelas = 3, kFatias = 2;
     static constexpr uint32_t kMemCmd = 0x10000, kDados = 0x100;
-    enum { DescJogo, DescTela, DescMeio, DescN };
+    enum { DescJogo, DescTela, DescMeio, DescMeio2, DescN };
     enum { Vert, FragJogo, FragEasu, FragRcas, FragTela, SombN };
     struct Imagem { DkImage imagem{}; DkMemBlock bloco = nullptr; uint32_t l = 0, a = 0; };
     struct Fatia {
@@ -126,7 +132,7 @@ private:
     DkMemBlock mem_cod_ = nullptr, mem_desc_ = nullptr, mem_dados_ = nullptr, mem_telas_ = nullptr;
     DkImage telas_[kTelas]{};
     DkShader somb_[SombN]{};
-    Imagem jogo_, tela_, meio_;   // meio_: a saída do EASU, do tamanho da tela
+    Imagem jogo_, tela_, meio_, meio2_;   // meio_: a saída do EASU, do tamanho da tela; meio2_: a do RCAS, quando estica
     Fatia f_[kFatias];
     int vez_ = 0, largura_ = 0, altura_ = 0;
     uint32_t subir_l_ = 0, subir_a_ = 0;
@@ -232,6 +238,7 @@ private:
         const DkImage* v[kTelas];
         for (int k = 0; k < kTelas; k++) dkImageInitialize(&telas_[k], &lay, mem_telas_, n * (uint32_t)k), v[k] = &telas_[k];
         if (!imagem(meio_, DescMeio, (uint32_t)l, (uint32_t)a, DkImageFlags_UsageRender)) return;
+        if (!imagem(meio2_, DescMeio2, (uint32_t)l, (uint32_t)a, DkImageFlags_UsageRender)) return;
         DkSwapchainMaker mt;
         dkSwapchainMakerDefaults(&mt, dev_, nwindowGetDefault(), v, kTelas);
         troca_ = dkSwapchainCreate(&mt);
@@ -318,7 +325,7 @@ private:
             for (DkMemBlock m : {f.mem, f.jogo, f.tela}) if (m) dkMemBlockDestroy(m);
             f = {};
         }
-        for (Imagem* i : {&jogo_, &tela_, &meio_}) {
+        for (Imagem* i : {&jogo_, &tela_, &meio_, &meio2_}) {
             if (i->bloco) dkMemBlockDestroy(i->bloco);
             *i = {};
         }

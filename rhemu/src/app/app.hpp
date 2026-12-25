@@ -39,13 +39,22 @@ std::string texto_energia(const Energia& e);
 
 // S7: como a imagem do jogo vai para a tela.
 enum class Filtro : uint8_t {
-  Nitido,  // pixel nítido: cada pixel do jogo inteiro, com a borda suavizada em um pixel da tela
-  Suave,   // bilinear
-  Fsr,     // FSR 1 da AMD: EASU (amplia) e RCAS (nitidez)
+  Nitido,    // pixel nítido: cada pixel do jogo inteiro, com a borda suavizada em um pixel da tela
+  Suave,     // bilinear
+  Fsr,       // FSR 1 da AMD: EASU (amplia) e RCAS (nitidez)
+  // Prompt U1 (D-200): os de src/video/tv.glsl, todos num passo só.
+  Vizinho,   // sem filtro: o vizinho mais próximo
+  Linhas,    // linhas de TV
+  Tubo,      // TV de tubo: curvatura, máscara de fósforo, linhas e brilho
+  TuboLeve,  // TV de tubo sem a curvatura, com menos máscara
+  Lcd,       // tela de portátil: a grade do LCD (GB, GBC, GBA e DS)
 };
+// O filtro que precisa do deko3d (o OpenGL ES de reserva não tem): hoje só o FSR 1 (D-202).
+inline bool filtro_so_deko(Filtro f) { return f == Filtro::Fsr; }
 struct OpcoesVideo {
   Filtro filtro = Filtro::Nitido;
   int nitidez = 1;               // do FSR: 0 suave, 1 média, 2 alta
+  int intensidade = 1;           // dos filtros de TV e do portátil: 0 fraca, 1 média, 2 forte
   float proporcao = 4.0f / 3.0f;  // largura ÷ altura da imagem na tela; 0 = tela cheia
   bool operator==(const OpcoesVideo&) const = default;
 };
@@ -69,6 +78,8 @@ class Plataforma {
   virtual void entrada_jogo(const Entrada&) {}
   // S7: filtro, nitidez e proporção; vale para os próximos quadros. Nada é compilado aqui: os sombreadores já vêm prontos.
   virtual void definir_video(const OpcoesVideo&) {}
+  // Prompt U1: false = o vídeo de agora não tem este filtro (o OpenGL de reserva não tem o FSR 1) e ele vira Nítido.
+  virtual bool tem_filtro(Filtro) { return true; }
   // Desenha o quadro e troca (espera o vsync). com_jogo: a última imagem do jogo ao fundo;
   // a "tela" vai por cima com transparência; tela_mudou = false deixa de subir a tela de novo.
   virtual void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) = 0;

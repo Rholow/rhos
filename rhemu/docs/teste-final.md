@@ -547,6 +547,27 @@ pelo forwarder ou pelo app fixo, com **Mostrar FPS: Sim** na barra lateral.
 - [ ] No SNES, a imagem igual à de antes (o desenho agora é por linha e a saída tem 256 de largura sem alta resolução).
 - [ ] Voltar no tempo do SNES sem travadinha a cada meio segundo.
 
+### Controles e filtros (Prompt U1, novo na v0.3)
+
+Uns 15 minutos, com um jogo de SNES e, se tiver, um de Game Boy. Ligue **Mostrar FPS: Sim** antes.
+
+- [ ] **Trocar o A e o B num jogo de SNES:** barra lateral → **Controles** → **Vale para: Este jogo** → **A** e aperte o
+      **B** do Switch: aparece **"Confirmar a troca"** ("O B do Switch já faz B no console"); **Sim, trocar assim**. Depois
+      **B** e aperte o **A**. Feche a barra: no jogo, o B do Switch faz o A do SNES e o A faz o B. Feche e abra o jogo de
+      novo: a troca continua; outro jogo de SNES continua com os botões de fábrica.
+- [ ] Na mesma tela, **Atalho: Abrir o menu** → **Y**: aparece **"Recusado: sem atalho não daria para abrir o menu"**.
+- [ ] **Abrir o menu pelos 3 segundos de − e +:** ponha **Atalho: Abrir o menu** em **ZL e ZR** (A, depois os dois juntos).
+      No jogo, − e + rápidos não abrem mais o menu; ZL e ZR abrem; e **segurar − e + por 3 segundos** abre sempre.
+- [ ] **Voltar ao padrão** na tela Controles (com **Vale para: Este jogo** e depois **Este console**): os botões e o atalho
+      voltam aos de fábrica (− e + juntos abrem o menu de novo).
+- [ ] **Cada filtro com o contador de FPS ligado**, no SNES, no portátil e na TV: **Sem filtro**, **Nítido**, **Suave**,
+      **FSR 1**, **Linhas de TV**, **TV de tubo** e **TV de tubo leve** (no Game Boy também **Tela de portátil**). Ao trocar,
+      o jogo atrás da barra já mostra o filtro, sem escurecer. Com cada um, jogue uns 20 s: **60 FPS** e o tempo do núcleo
+      igual ao do Nítido. **Intensidade do filtro** fraca, média e forte nos de TV. Anote qualquer filtro que tire FPS.
+- [ ] **Filtro: voltar ao padrão** volta ao Nítido (no PlayStation, ao Suave).
+- [ ] No `log.txt`: **`Ajuste botao.a = b (este jogo).`**, **`Ajuste filtro = tubo (...)`** e, se o vídeo for o OpenGL,
+      **`Vídeo: filtros do OpenGL prontos (todos menos o FSR 1)`**.
+
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 
 Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou outro console 2D) e um de PlayStation.

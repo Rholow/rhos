@@ -597,14 +597,69 @@ int main(int argc, char** argv) {
       // O menu em ZL e ZR (só deste console): − e + rápidos não abrem mais; ZL e ZR abrem; segurar − e + por 3 s também.
       r.ir("Atalho: Abrir").apertar(TA).segurar(TZL | TZR, 3).esperar(2).ver([](Falsa& p) { CONFERE(p.na_tela("Abrir o menu: agora é ZL e ZR")); });
       r.apertar(TB).apertar(TB).esperar(3).segurar(TA, 4).ver([&](Falsa& p) { CONFERE((ultimo(p) & (bA | bB)) == bA); });
-      r.apertar(TMais | TMenos).esperar(3).ver([](Falsa& p) { CONFERE(!p.na_tela("Voltar à biblioteca")); });
-      r.segurar(TZL | TZR, 2).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Voltar à biblioteca")); });
-      r.apertar(TB).esperar(3).segurar(TMais | TMenos, 170).ver([](Falsa& p) { CONFERE(!p.na_tela("Voltar à biblioteca")); });
-      r.segurar(TMais | TMenos, 15).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Voltar à biblioteca")); });
+      r.apertar(TMais | TMenos).esperar(3).ver([](Falsa& p) { CONFERE(!p.na_tela("Salvar estado")); });
+      r.segurar(TZL | TZR, 2).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Salvar estado")); });
+      r.apertar(TB).esperar(3).segurar(TMais | TMenos, 170).ver([](Falsa& p) { CONFERE(!p.na_tela("Salvar estado")); });
+      r.segurar(TMais | TMenos, 15).esperar(3).ver([](Falsa& p) { CONFERE(p.na_tela("Salvar estado")); });
       r.escolher("Sair do RH-Emu");
       CONFERE(rodar_app(f, c) == 0);
       CONFERE(r.falha.empty() && r.acabou());
       CONFERE(!tem(ler(conf), "botao.") && !tem(ler(conf), "atalho.") && !tem(ler(sis), "botao.") && tem(ler(sis), "atalho.menu = zl+zr\n"));
+    }
+    fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
+  }
+
+  // 16. Prompt U1 (D-200 a D-203): os filtros. De fábrica o SNES (2D) é nítido; TV de tubo forte para todo o SNES; linhas de
+  // TV só deste jogo; reabre (o jogo vence o console); "Filtro: voltar ao padrão" do jogo (volta a TV de tubo) e do console
+  // (volta o nítido); sem o FSR 1 no vídeo (o OpenGL de reserva), o FSR vira nítido com o aviso.
+  {
+    const std::string jogo = raiz + "/jogos/snes/Teste Ação.sfc", conf = raiz + "/config/snes/Teste Ação.conf",
+                      sis = raiz + "/config/snes/.sistema.conf";
+    const auto ler = [](const std::string& a) {
+      std::vector<uint8_t> d;
+      std::string e;
+      return ler_arquivo(a, d, e) ? std::string(d.begin(), d.end()) : std::string();
+    };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = jogo;
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(30).ver([](Falsa& p) { CONFERE(p.video.filtro == Filtro::Nitido); });
+      r.apertar(TMais | TMenos).ir("Os ajustes valem").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< Este console >")); });
+      r.ir("Filtro da tela").apertar(TDireita).apertar(TDireita).apertar(TDireita).apertar(TDireita).ver([](Falsa& p) {
+        CONFERE(p.na_tela("< TV de tubo >") && p.video.filtro == Filtro::Tubo && !p.na_tela("Tela de portátil"));
+      });
+      r.ir("Intensidade").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< Forte >") && p.video.intensidade == 2); });
+      r.ir("Os ajustes valem").apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Este jogo >")); });
+      r.ir("Filtro da tela").apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Linhas de TV >") && p.video.filtro == Filtro::Linhas); });
+      r.escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(ler(conf).find("filtro = linhas\n") != std::string::npos && ler(sis).find("filtro = tubo\n") != std::string::npos &&
+              ler(sis).find("intensidade_tv = forte\n") != std::string::npos);
+    }
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      f.sem_fsr = true;
+      r.esperar(30).ver([](Falsa& p) { CONFERE(p.video.filtro == Filtro::Linhas && p.video.intensidade == 2); });
+      r.apertar(TMais | TMenos).escolher("Filtro: voltar ao padrão").ver([](Falsa& p) { CONFERE(p.video.filtro == Filtro::Tubo); });
+      r.ir("Os ajustes valem").apertar(TDireita).escolher("Filtro: voltar ao padrão").ver([](Falsa& p) {
+        CONFERE(p.video.filtro == Filtro::Nitido && p.video.intensidade == 1);
+      });
+      r.ir("Filtro da tela").apertar(TDireita).apertar(TDireita).ver([](Falsa& p) {
+        CONFERE(p.na_tela("< FSR 1 >") && p.na_tela("não tem o FSR 1") && p.video.filtro == Filtro::Nitido);
+      });
+      r.apertar(TEsquerda).apertar(TEsquerda).apertar(TEsquerda).ver([](Falsa& p) { CONFERE(p.na_tela("< Sem filtro >") && p.video.filtro == Filtro::Vizinho); });
+      r.escolher("Filtro: voltar ao padrão").escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(ler(conf).find("filtro") == std::string::npos && ler(sis).find("filtro") == std::string::npos &&
+              ler(sis).find("intensidade_tv") == std::string::npos);
     }
     fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
   }

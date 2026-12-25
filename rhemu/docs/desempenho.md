@@ -78,3 +78,43 @@ informações do módulo (D-187). Agora o cubo gira, e o número é o do trabalh
 | Dreamcast | teste.elf | 43,42 | 34,27 | 30,5 | 30,5 | 16,1 | 16,1 | estado salvo 26922 KB em 2,636 ms |
 | Saturn | teste.cue | 10,62 | 10,67 | 99,0 | 99,0 | 52,1 | 52,1 | estado salvo 8725 KB em 0,876 ms |
 
+
+## Filtros da tela (Prompt U1, D-204)
+
+Cada filtro é um passo de sombreador na placa (o `jogo.frag` com o `src/video/tv.glsl`; o FSR 1 são o `easu.frag` e o
+`rcas.frag`), compilado pelo UAM no build do Switch; nada roda no processador. Medido com a imagem do jogo na tela toda
+(proporção "tela cheia", o pior caso).
+
+**Estimativa no Tegra X1** (`tools/medir-filtros.sh`): as instruções Maxwell que o UAM gera para cada filtro, compilado à
+parte com as constantes dele (intensidade média), e a conta pontos × maior(instruções ÷ 256, texturas ÷ 16, 1 ÷ 16) × 1,3 ÷
+clock (2 SM de 128 pistas, 16 unidades de textura e 16 de saída; 1,3 para o que a conta não vê). Portátil: 1280×720 com a placa
+a 384 MHz; TV: 1920×1080 a 768 MHz. O limite é 4 ms no portátil.
+
+| Filtro | Instruções Maxwell | Leituras de textura | Portátil 1280×720 a 384 MHz (ms) | TV 1920×1080 a 768 MHz (ms) |
+|---|---|---|---|---|
+| Sem filtro | 36 | 1 | 0,44 | 0,49 |
+| Nítido | 48 | 1 | 0,58 | 0,66 |
+| Suave | 36 | 1 | 0,44 | 0,49 |
+| Linhas de TV | 60 | 1 | 0,73 | 0,82 |
+| TV de tubo | 126 | 2 | 1,54 | 1,73 |
+| TV de tubo leve | 90 | 2 | 1,10 | 1,23 |
+| Tela de portátil | 60 | 1 | 0,73 | 0,82 |
+| FSR 1 (EASU + RCAS + esticar) | 426 + 120 + 36 | 12 + 5 + 1 | 3,40 | 3,45 |
+
+O FSR 1 antes passava de 4 ms (EASU e RCAS na tela toda: 6,58 ms no portátil e 7,40 na TV). Agora o EASU e o RCAS desenham no
+máximo 409.600 pontos no portátil e 819.200 na TV, e o suave estica o resto até a tela (D-204). Na cena de teste ele continua
+uns 3 dB mais perto da imagem certa que o suave (35,9 a 36,4 dB contra 33,0 em 1280×720; 37,6 a 38,0 contra 34,8 em 1920×1080).
+
+**Na placa da nuvem** (o llvmpipe do Mesa, no processador; o teste `video`, 8 quadros de cada): só para comparar os filtros
+entre eles, não para o Switch.
+
+| Filtro | 1280×720 (ms) | 1920×1080 (ms) |
+|---|---|---|
+| Sem filtro | 1,94 | 4,11 |
+| Nítido | 2,03 | 4,44 |
+| Suave | 1,75 | 4,04 |
+| FSR 1 | 6,37 | 12,51 |
+| Linhas de TV | 2,29 | 5,86 |
+| TV de tubo | 3,51 | 7,51 |
+| TV de tubo leve | 2,91 | 6,57 |
+| Tela de portátil | 2,15 | 4,41 |

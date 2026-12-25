@@ -14,5 +14,5 @@ void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) {}
 void main() {
     vec3 c;
     FsrRcasF(c.r, c.g, c.b, uvec2(gl_FragCoord.xy - destino.xy), con[0]);
-    cor = vec4(c, 1.0);
+    cor = extra.y > 0.5 ? vec4(c.bgr, 1.0) : vec4(c, 1.0);   // B, G, R quando o jogo.frag ainda vai esticar (Prompt U1)
 }

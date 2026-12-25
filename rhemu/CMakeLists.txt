@@ -460,6 +460,14 @@ if(RHEMU_ALVO STREQUAL "switch")
       VERBATIM)
     target_sources(rhemu PRIVATE ${pronto}.cpp)
   endforeach()
+  # Prompt U1: o tv.glsl também vai, em texto, para o OpenGL de reserva (video_gl.cpp), que compila os filtros ao abrir.
+  add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/video_tv_texto.cpp
+    COMMAND ${CMAKE_COMMAND} -DENTRA=${CMAKE_SOURCE_DIR}/src/video/tv.glsl -DSAI=${CMAKE_BINARY_DIR}/video_tv_texto.cpp -DNOME=kTvGlsl
+            -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/src/video/tv.glsl ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+    VERBATIM)
+  target_sources(rhemu PRIVATE ${CMAKE_BINARY_DIR}/video_tv_texto.cpp)
   target_compile_definitions(rhemu PRIVATE RHEMU_VERSAO="${PROJECT_VERSION}")
   target_include_directories(rhemu PRIVATE ${RHEMU_EGL_INCLUDE})
   target_link_libraries(rhemu PRIVATE rhemu-app ${RHEMU_LIB_GLESv2} ${RHEMU_LIB_EGL} ${RHEMU_LIB_glapi}
@@ -776,7 +784,7 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_executable(teste_video tests/teste_video.cpp ${prontos})
     target_include_directories(teste_video PRIVATE ${RHEMU_EGL_INC})
     target_link_libraries(teste_video rhemu-app ${RHEMU_LIB_EGL_PC})
-    add_test(NAME video COMMAND teste_video ${CMAKE_BINARY_DIR}/video)
+    add_test(NAME video COMMAND teste_video ${CMAKE_BINARY_DIR}/video ${CMAKE_SOURCE_DIR}/src/video)
     set_tests_properties(video PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # S6: o mesmo para o GS do PS2.
     add_executable(teste_gs tests/teste_gs.cpp)

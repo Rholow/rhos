@@ -4,10 +4,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
 #include "../src/video/plano.hpp"
+#include "../src/video/tv_gles.hpp"
+
+#include <chrono>
+#include <map>
+#include <tuple>
 
 using namespace rhemu;
 using namespace rhemu::video;
@@ -27,11 +33,14 @@ using FBits = void(APIENTRYP)(GLbitfield);
 using FDraw = void(APIENTRYP)(GLenum, GLint, GLsizei);
 using FLer = void(APIENTRYP)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
 using FMix = void(APIENTRYP)(GLenum, GLenum);
+using FFim = void(APIENTRYP)();
 #define MAIS(X) \
     X(FTex, glGenTextures) X(FBind, glBindTexture) X(FImg, glTexImage2D) X(FPar, glTexParameteri) X(FView, glViewport) X(FEnum, glEnable) X(FEnum, glDisable) \
     X(FCor, glClearColor) X(FBits, glClear) X(FDraw, glDrawArrays) X(FLer, glReadPixels) X(FMix, glBlendFunc) X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers) \
     X(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) X(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D) X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) \
-    X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)
+    X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) X(PFNGLGETATTRIBLOCATIONPROC, glGetAttribLocation) X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation) \
+    X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer) X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+    X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLUNIFORM2FPROC, glUniform2f) X(PFNGLUNIFORM4FPROC, glUniform4f) X(FFim, glFinish)
 #define X(t, n) static t p_##n = nullptr;
 MAIS(X)
 #undef X
@@ -80,19 +89,71 @@ public:
         g::glUseProgram(prog_[qual]);
         p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
+    // Prompt U1: o programa dos filtros do OpenGL ES 2 de reserva (video_gl.cpp), com o mesmo tv.glsl.
+    bool abrir_gles(const std::string& tv) {
+        const std::string f = fonte_gles_filtros(tv);
+        gles_ = programa_texto("#version 100\n" + std::string(kVertGles), "#version 100\n" + f);
+        if (!gles_) return false;
+        const float v[] = {-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1};   // v = 0 embaixo: a linha 0 da imagem no y 0 do GL
+        g::glGenBuffers(1, &vb_), g::glBindBuffer(GL_ARRAY_BUFFER, vb_), g::glBufferData(GL_ARRAY_BUFFER, sizeof v, v, GL_STATIC_DRAW);
+        return true;
+    }
+    Imagem quadro_gles(const Imagem& jogo, int l, int a, const app::OpcoesVideo& o) {
+        const GLuint fim = textura(l, a, nullptr), tj = textura(jogo.l, jogo.a, jogo.px.data());
+        const Plano p = planejar((unsigned)jogo.l, (unsigned)jogo.a, l, a, o);
+        alvo(fim);
+        p_glClearColor(0, 0, 0, 1), p_glClear(GL_COLOR_BUFFER_BIT);
+        p_glViewport(p.destino.x, p.destino.y, p.destino.l, p.destino.a);
+        p_glDisable(GL_BLEND);
+        g::glUseProgram(gles_);
+        p_glBindTexture(GL_TEXTURE_2D, tj);
+        p_glUniform1i(p_glGetUniformLocation(gles_, "u_tex"), 0);
+        p_glUniform2f(p_glGetUniformLocation(gles_, "u_fonte"), (float)jogo.l, (float)jogo.a);
+        p_glUniform2f(p_glGetUniformLocation(gles_, "u_escala"), (float)p.destino.l / jogo.l, (float)p.destino.a / jogo.a);
+        p_glUniform4f(p_glGetUniformLocation(gles_, "u_extra"), p.jogo.extra[0], p.jogo.extra[1], p.jogo.extra[2], p.jogo.extra[3]);
+        g::glBindBuffer(GL_ARRAY_BUFFER, vb_);
+        for (const auto& [nome, d] : {std::pair{"a_pos", 0}, std::pair{"a_tex", 2}}) {
+            const GLint k = p_glGetAttribLocation(gles_, nome);
+            p_glVertexAttribPointer((GLuint)k, 2, GL_FLOAT, GL_FALSE, 16, reinterpret_cast<const void*>((size_t)d * 4));
+            p_glEnableVertexAttribArray((GLuint)k);
+        }
+        p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        Imagem s(l, a);
+        p_glReadPixels(0, 0, l, a, GL_RGBA, GL_UNSIGNED_BYTE, s.px.data());
+        CONFERE(g::glGetError() == GL_NO_ERROR);
+        return s;
+    }
+    // Prompt U1 (D-204): ms por quadro de cada filtro (só a imagem do jogo, `n` vezes seguidas, esperando a placa no fim).
+    double medir(const Imagem& jogo, int l, int a, const app::OpcoesVideo& o, int n) {
+        const GLuint fim = textura(l, a, nullptr), tj = textura(jogo.l, jogo.a, jogo.px.data());
+        const Plano p = planejar((unsigned)jogo.l, (unsigned)jogo.a, l, a, o);
+        const GLuint meio = p.fsr ? textura(l, a, nullptr) : 0, meio2 = p.fsr ? textura(l, a, nullptr) : 0;
+        const auto um = [&] {
+            if (p.fsr) alvo(meio), passo(1, tj, p.easu, p.meio, false);
+            if (p.fsr && p.esticar) alvo(meio2), passo(2, meio, p.rcas, p.meio, false);
+            alvo(fim);
+            p.fsr && p.esticar ? passo(0, meio2, p.fim, p.destino, false) : p.fsr ? passo(2, meio, p.rcas, p.destino, false) : passo(0, tj, p.jogo, p.destino, false);
+        };
+        um(), p_glFinish();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < n; k++) um();
+        p_glFinish();
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
+    }
     // jogo e tela em B, G, R, A (como na memória do app); devolve R, G, B, A.
     Imagem quadro(const Imagem* jogo, const Imagem* tela, int l, int a, const app::OpcoesVideo& o) {
         const GLuint fim = textura(l, a, nullptr);
         Plano p;
-        GLuint tj = 0, meio = 0;
+        GLuint tj = 0, meio = 0, meio2 = 0;
         if (jogo) {
             p = planejar((unsigned)jogo->l, (unsigned)jogo->a, l, a, o);
             tj = textura(jogo->l, jogo->a, jogo->px.data());
-            if (p.fsr) meio = textura(l, a, nullptr), alvo(meio), passo(1, tj, p.easu, {0, 0, p.destino.l, p.destino.a}, false);
+            if (p.fsr) meio = textura(l, a, nullptr), alvo(meio), passo(1, tj, p.easu, p.meio, false);
+            if (p.fsr && p.esticar) meio2 = textura(l, a, nullptr), alvo(meio2), passo(2, meio, p.rcas, p.meio, false);
         }
         alvo(fim);
         p_glClearColor(0, 0, 0, 1), p_glClear(GL_COLOR_BUFFER_BIT);
-        if (jogo) p.fsr ? passo(2, meio, p.rcas, p.destino, false) : passo(0, tj, p.jogo, p.destino, false);
+        if (jogo) p.fsr && p.esticar ? passo(0, meio2, p.fim, p.destino, false) : p.fsr ? passo(2, meio, p.rcas, p.destino, false) : passo(0, tj, p.jogo, p.destino, false);
         if (tela) passo(3, textura(tela->l, tela->a, tela->px.data()), dados_da_tela((unsigned)tela->l, (unsigned)tela->a, l, a), {0, 0, l, a}, true);
         Imagem s(l, a);
         p_glReadPixels(0, 0, l, a, GL_RGBA, GL_UNSIGNED_BYTE, s.px.data());
@@ -101,11 +162,13 @@ public:
     }
 
 private:
-    GLuint prog_[4] = {}, dados_ = 0, fb_ = 0;
+    GLuint prog_[4] = {}, dados_ = 0, fb_ = 0, gles_ = 0, vb_ = 0;
     static GLuint programa(const std::string& v, const std::string& f) {
+        return programa_texto(placa_gl::ler_fonte(v.c_str()), placa_gl::ler_fonte(f.c_str()), v, f);
+    }
+    static GLuint programa_texto(const std::string& fv, const std::string& ff, const std::string& v = "vert", const std::string& f = "frag") {
         const GLuint p = g::glCreateProgram();
-        for (const auto& [arq, tipo] : {std::pair{v, (GLenum)GL_VERTEX_SHADER}, std::pair{f, (GLenum)GL_FRAGMENT_SHADER}}) {
-            const std::string fonte = placa_gl::ler_fonte(arq.c_str());
+        for (const auto& [arq, fonte, tipo] : {std::tuple{v, fv, (GLenum)GL_VERTEX_SHADER}, std::tuple{f, ff, (GLenum)GL_FRAGMENT_SHADER}}) {
             const char* t = fonte.c_str();
             const GLuint s = g::glCreateShader(tipo);
             g::glShaderSource(s, 1, &t, nullptr), g::glCompileShader(s);
@@ -232,6 +295,120 @@ int main(int argc, char** argv) {
     dif = 0;
     for (int y = 0; y < 720; y++) for (int x = 160; x < 1120; x++) { const uint8_t* s = r.em(x, y); dif += std::abs(s[0] - 200) > 1 || std::abs(s[1] - 90) > 1 || std::abs(s[2] - 40) > 1; }
     CONFERE(dif == 0);
+
+    // Prompt U1 (D-200 a D-204): os filtros novos. Uma imagem de 256×224 com cores e linhas finas.
+    {
+        Imagem jg(256, 224);
+        for (int y = 0; y < 224; y++)
+            for (int x = 0; x < 256; x++) {
+                uint8_t* c = jg.em(x, y);
+                c[0] = (uint8_t)(x), c[1] = (uint8_t)(y + 16), c[2] = (uint8_t)((x / 8 + y / 8) % 2 ? 230 : 60), c[3] = 255;
+                if (x % 16 == 0 || y % 16 == 0) c[0] = c[1] = c[2] = 250;
+            }
+        struct F { app::Filtro f; const char* nome; };
+        const F fs[] = {{app::Filtro::Vizinho, "sem"}, {app::Filtro::Nitido, "nitido"}, {app::Filtro::Suave, "suave"}, {app::Filtro::Fsr, "fsr"},
+                        {app::Filtro::Linhas, "linhas"}, {app::Filtro::Tubo, "tubo"}, {app::Filtro::TuboLeve, "tubo_leve"}, {app::Filtro::Lcd, "lcd"}};
+        const auto hash = [](const Imagem& i) {
+            uint64_t h = 1469598103934665603ull;
+            for (uint8_t b : i.px) h = (h ^ b) * 1099511628211ull;
+            return h;
+        };
+        const auto luz = [](const Imagem& i, int x, int y) { const uint8_t* c = i.em(x, y); return c[0] + c[1] + c[2]; };
+        app::OpcoesVideo v;
+        v.proporcao = 4.0f / 3;
+        std::map<uint64_t, const char*> vistos;
+        std::string hashes;
+        for (const F& f : fs) {
+            v.filtro = f.f;
+            const Imagem a = p.quadro(&jg, nullptr, 1280, 720, v), b = p.quadro(&jg, nullptr, 1280, 720, v);
+            const uint64_t h = hash(a);
+            CONFERE(h == hash(b));                        // o mesmo quadro dá a mesma imagem
+            CONFERE(!vistos.count(h));                    // e cada filtro dá uma imagem diferente
+            vistos[h] = f.nome;
+            char t[64];
+            std::snprintf(t, sizeof t, "%s=%016llx ", f.nome, (unsigned long long)h);
+            hashes += t;
+            int fora = 0;   // nada fora do lugar da imagem (as faixas dos lados pretas)
+            for (int y = 0; y < 720; y += 3) fora += luz(a, 100, y) + luz(a, 1200, y);
+            CONFERE(fora == 0);
+        }
+        if (const char* fotos = std::getenv("RHEMU_FOTOS_FILTROS")) {   // para olhar: um .ppm por filtro, numa cena com curvas
+            const Imagem c = cena(256, 224);
+            for (const F& f : fs) {
+                v.filtro = f.f;
+                const Imagem a = p.quadro(&c, nullptr, 1280, 720, v);
+                if (FILE* q = std::fopen((std::string(fotos) + "/" + f.nome + ".ppm").c_str(), "wb")) {
+                    std::fprintf(q, "P6 1280 720 255\n");
+                    for (int y = 719; y >= 0; y--) for (int x = 0; x < 1280; x++) std::fwrite(a.em(x, y), 1, 3, q);
+                    std::fclose(q);
+                }
+            }
+        }
+        std::printf("hash de cada filtro em 1280x720 (%s): %s\n", reinterpret_cast<const char*>(g::glGetString(GL_RENDERER)), hashes.c_str());
+        // Sem filtro em escala inteira (256×224 em 768×672 dentro de 960×720? não: 720/224 não é inteiro) — confere o centro de
+        // cada pixel do jogo: a cor exata.
+        v.filtro = app::Filtro::Vizinho;
+        Imagem r = p.quadro(&jg, nullptr, 1280, 720, v);
+        int dif = 0;
+        for (int y = 1; y < 720; y += 7) for (int x = 161; x < 1119; x += 5) {
+            const int jx = (int)((x - 160 + 0.5) * 256 / 960), jy = (int)((y + 0.5) * 224 / 720);
+            for (int n = 0; n < 3; n++) dif += std::abs(r.em(x, y)[n] - jg.em(jx, jy)[2 - n]) > 1;
+        }
+        CONFERE(dif == 0);
+        // Linhas de TV: no meio de cada linha do jogo, claro; entre duas linhas, mais escuro. Mais forte = mais escuro entre elas.
+        Imagem lisa2(256, 224);
+        for (size_t k = 0; k < lisa2.px.size(); k += 4) lisa2.px[k] = lisa2.px[k + 1] = lisa2.px[k + 2] = 150, lisa2.px[k + 3] = 255;
+        int entre[3] = {};
+        for (int n = 0; n < 3; n++) {
+            v.filtro = app::Filtro::Linhas, v.intensidade = n;
+            r = p.quadro(&lisa2, nullptr, 1280, 720, v);
+            int meio = 0;
+            entre[n] = 9999;
+            for (int y = 100; y < 130; y++) meio = std::max(meio, luz(r, 640, y)), entre[n] = std::min(entre[n], luz(r, 640, y));
+            CONFERE(meio > 3 * 150 && entre[n] < 3 * 150);
+        }
+        CONFERE(entre[0] > entre[1] && entre[1] > entre[2]);
+        // TV de tubo: os cantos ficam pretos (a tela curva) e a máscara deixa colunas de cores diferentes; a leve não tem cantos.
+        v.intensidade = 1, v.filtro = app::Filtro::Tubo;
+        r = p.quadro(&lisa2, nullptr, 1280, 720, v);
+        CONFERE(luz(r, 162, 1) == 0 && luz(r, 1117, 718) == 0 && luz(r, 640, 360) > 0);
+        CONFERE(r.em(640, 360)[0] != r.em(641, 360)[0] || r.em(640, 360)[1] != r.em(641, 360)[1]);
+        v.filtro = app::Filtro::TuboLeve;
+        r = p.quadro(&lisa2, nullptr, 1280, 720, v);
+        CONFERE(luz(r, 162, 2) > 0 && luz(r, 1117, 717) > 0);
+        // Tela de portátil: 160×144 (Game Boy) a 5×: a grade entre os pixels é mais escura que o meio deles.
+        Imagem gb(160, 144);
+        for (size_t k = 0; k < gb.px.size(); k += 4) gb.px[k] = 40, gb.px[k + 1] = 200, gb.px[k + 2] = 120, gb.px[k + 3] = 255;
+        v.filtro = app::Filtro::Lcd, v.proporcao = 160.0f / 144;
+        r = p.quadro(&gb, nullptr, 1280, 720, v);
+        const Retangulo dg = encaixar(1280, 720, v.proporcao);
+        const int cx = dg.x + 5 * 50 + 2, cy = 5 * 50 + 2;   // o meio de um pixel do jogo e a borda dele
+        CONFERE(luz(r, cx, cy) > luz(r, cx + 2, cy) && luz(r, cx, cy) > luz(r, cx, cy + 2));
+        // O OpenGL ES 2 de reserva (video_gl.cpp) com o mesmo tv.glsl: a mesma imagem que o jogo.frag, filtro por filtro.
+        if (argc > 2 && p.abrir_gles(placa_gl::ler_fonte((std::string(argv[2]) + "/tv.glsl").c_str()))) {
+            v.proporcao = 4.0f / 3, v.intensidade = 1;
+            for (const F& f : fs) {
+                if (app::filtro_so_deko(f.f)) continue;
+                v.filtro = f.f;
+                const Imagem a = p.quadro(&jg, nullptr, 1280, 720, v), b = p.quadro_gles(jg, 1280, 720, v);
+                long longe = 0;
+                for (size_t k = 0; k < a.px.size(); k++) longe += (k & 3) != 3 && std::abs(a.px[k] - b.px[k]) > 2;
+                std::printf("OpenGL ES 2, %s: %ld de %zu valores diferentes\n", f.nome, longe, a.px.size() / 4 * 3);
+                CONFERE(longe < (long)(a.px.size() / 1000));
+            }
+        } else {
+            std::printf("FALHOU: o tv.glsl não compilou como GLSL ES 1.00 (o OpenGL de reserva)\n");
+            falhas++;
+        }
+        // D-204: o tempo de cada filtro nesta placa (o llvmpipe da nuvem: só para comparar entre eles), com a imagem na tela cheia.
+        v.proporcao = 0, v.intensidade = 1;
+        std::printf("| Filtro | 1280x720 (ms) | 1920x1080 (ms) |\n");
+        for (const F& f : fs) {
+            v.filtro = f.f;
+            const double a = p.medir(jg, 1280, 720, v, 8), b = p.medir(jg, 1920, 1080, v, 8);
+            std::printf("| %s | %.2f | %.2f |\n", f.nome, a, b);
+        }
+    }
 
     // Menu por cima: transparente deixa o jogo, meio alfa mistura, opaco cobre; em 1080p a borda não escurece.
     Imagem t(1280, 720);

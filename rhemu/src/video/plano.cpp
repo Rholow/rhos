@@ -35,16 +35,46 @@ static Dados basicos(unsigned l, unsigned a, const Retangulo& r) {
     return d;
 }
 
+void filtro_jogo(const app::OpcoesVideo& o, float extra[4]) {
+    using app::Filtro;
+    const int n = std::clamp(o.intensidade, 0, 2);
+    // Por intensidade (fraca, média, forte): o aperto das linhas, o fundo da máscara (1 = nenhuma) e a curvatura.
+    static const float kLinhas[3] = {5, 8, 12}, kLinhasLeve[3] = {3, 5, 7};
+    static const float kMascara[3] = {0.8f, 0.7f, 0.6f}, kMascaraLeve[3] = {0.92f, 0.86f, 0.8f}, kCurva[3] = {0.03f, 0.045f, 0.06f};
+    static const float kGrade[3] = {0.15f, 0.25f, 0.4f};
+    extra[0] = extra[1] = extra[2] = extra[3] = 0;
+    switch (o.filtro) {
+        case Filtro::Suave: case Filtro::Fsr: break;
+        case Filtro::Nitido: extra[0] = 1; break;
+        case Filtro::Vizinho: extra[0] = 2; break;
+        case Filtro::Linhas: extra[0] = 3, extra[1] = kLinhas[n]; break;
+        case Filtro::Tubo: extra[0] = 4, extra[1] = kLinhas[n], extra[2] = kMascara[n], extra[3] = kCurva[n]; break;
+        case Filtro::TuboLeve: extra[0] = 5, extra[1] = kLinhasLeve[n], extra[2] = kMascaraLeve[n]; break;
+        case Filtro::Lcd: extra[0] = 6, extra[2] = kGrade[n]; break;
+    }
+}
+
 Plano planejar(unsigned l, unsigned a, int tela_l, int tela_a, const app::OpcoesVideo& o) {
     Plano p;
     p.destino = encaixar(tela_l, tela_a, o.proporcao);
     p.jogo = basicos(l, a, p.destino);
-    p.jogo.extra[0] = o.filtro == app::Filtro::Nitido ? 1.0f : 0.0f;
+    filtro_jogo(o, p.jogo.extra);
     p.fsr = o.filtro == app::Filtro::Fsr && p.destino.l >= (int)l && p.destino.a >= (int)a;
     if (!p.fsr) return p;
-    p.easu = p.rcas = basicos(l, a, p.destino);
-    FsrEasuCon(p.easu.con[0], p.easu.con[1], p.easu.con[2], p.easu.con[3], (AF1)l, (AF1)a, (AF1)l, (AF1)a, (AF1)p.destino.l,
-               (AF1)p.destino.a);
+    p.meio = {0, 0, p.destino.l, p.destino.a};
+    const double teto = tela_l * tela_a > 1280 * 720 ? kFsrPontosTv : kFsrPontosPortatil, area = (double)p.destino.l * p.destino.a;
+    if (area > teto) {
+        const double k = std::sqrt(teto / area);
+        p.meio.l = std::max((int)l, (int)(p.destino.l * k)), p.meio.a = std::max((int)a, (int)(p.destino.a * k));
+        p.esticar = true;
+    }
+    p.easu = basicos(l, a, p.meio);
+    p.rcas = basicos(l, a, p.esticar ? p.meio : p.destino);
+    p.rcas.extra[1] = p.esticar ? 1.0f : 0.0f;   // em B, G, R, para o jogo.frag de depois
+    p.fim = basicos((unsigned)p.meio.l, (unsigned)p.meio.a, p.destino);
+    p.fim.fonte[2] = 1.0f / (float)tela_l, p.fim.fonte[3] = 1.0f / (float)tela_a;   // a imagem do RCAS é do tamanho da tela
+    FsrEasuCon(p.easu.con[0], p.easu.con[1], p.easu.con[2], p.easu.con[3], (AF1)l, (AF1)a, (AF1)l, (AF1)a, (AF1)p.meio.l,
+               (AF1)p.meio.a);
     // Em "stops": 0 é a nitidez máxima e cada 1 a mais corta pela metade.
     static const float kNitidez[3] = {1.5f, 0.6f, 0.0f};
     FsrRcasCon(p.rcas.con[0], kNitidez[std::clamp(o.nitidez, 0, 2)]);

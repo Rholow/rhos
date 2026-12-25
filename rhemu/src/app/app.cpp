@@ -1272,7 +1272,25 @@ class App {
     aplicar_ajustes();
   }
   static bool console_3d(const std::string& s) { return s == "ps1" || s == "psp" || s == "ps2" || s == "n64" || s == "nds" || s == "dc" || s == "saturn"; }
-  std::string filtro() const { return ajuste("filtro", nucleo_ && console_3d(sistema_) ? "suave" : "nitido"); }
+  // O filtro pedido; o de fábrica é nítido no 2D e suave no 3D. A tela de portátil só nos portáteis: nos outros, a de fábrica.
+  static bool portatil(const std::string& s) { return s == "gb" || s == "gbc" || s == "gba" || s == "nds"; }
+  std::string filtro() const {
+    const std::string fabrica = nucleo_ && console_3d(sistema_) ? "suave" : "nitido", f = ajuste("filtro", fabrica.c_str());
+    return f == "lcd" && nucleo_ && !portatil(sistema_) ? fabrica : f;
+  }
+  // Prompt U1 (D-200): valor no arquivo, nome na tela e o filtro.
+  struct NomeFiltro { const char* valor; const char* nome; Filtro f; const char* ajuda; };
+  static constexpr NomeFiltro kFiltros[] = {
+      {"sem", "Sem filtro", Filtro::Vizinho, "Sem filtro: cada pixel do jogo como ele é, sem suavizar nada (pode tremer em escala quebrada)."},
+      {"nitido", "Nítido", Filtro::Nitido, "Nítido: pixels inteiros, com a borda suavizada. O de fábrica nos jogos 2D."},
+      {"suave", "Suave", Filtro::Suave, "Suave: borrado leve. O de fábrica nos jogos 3D."},
+      {"fsr", "FSR 1", Filtro::Fsr, "FSR 1: amplia com nitidez, bom nos jogos 3D."},
+      {"linhas", "Linhas de TV", Filtro::Linhas, "Linhas de TV: as linhas escuras entre as linhas do jogo, como numa TV antiga."},
+      {"tubo", "TV de tubo", Filtro::Tubo, "TV de tubo: tela curva, máscara de fósforo, linhas e o brilho que vaza."},
+      {"tubo_leve", "TV de tubo leve", Filtro::TuboLeve, "TV de tubo leve: a máscara e as linhas, mais fracas e sem curvatura."},
+      {"lcd", "Tela de portátil", Filtro::Lcd, "Tela de portátil: a grade entre os pixels, como no LCD do Game Boy, GBA e DS."},
+  };
+  static bool filtro_de_tv(const std::string& f) { return f == "linhas" || f == "tubo" || f == "tubo_leve" || f == "lcd"; }
 
   void ajustes_gerais() {
     aj_ = Ajustes();
@@ -1296,9 +1314,12 @@ class App {
     vel_.definir(rapido_ ? 3 : v == "maximo" ? 0 : f >= 1 && f <= 8 ? f : 1);   // o atalho "Avanço rápido": 3×
     mostrar_fps_ = ajuste("mostrar_fps", "1") != "0";
     OpcoesVideo o;
-    const std::string x = filtro(), nit = ajuste("nitidez", "media");
-    o.filtro = x == "fsr" ? Filtro::Fsr : x == "suave" ? Filtro::Suave : Filtro::Nitido;
+    const std::string x = filtro(), nit = ajuste("nitidez", "media"), forca = ajuste("intensidade_tv", "media");
+    for (const auto& k : kFiltros)
+      if (x == k.valor) o.filtro = k.f;
+    if (!p_.tem_filtro(o.filtro)) o.filtro = Filtro::Nitido;   // D-202: o OpenGL de reserva não tem o FSR 1
     o.nitidez = nit == "suave" ? 0 : nit == "alta" ? 2 : 1;
+    o.intensidade = forca == "fraca" ? 0 : forca == "forte" ? 2 : 1;
     if (nucleo_) {
       if (sistema_ == "nds") nucleo_->definir_opcao("telas", ajuste("telas", "altas"));
       const InfoAV av = nucleo_->av();
@@ -1353,11 +1374,37 @@ class App {
     v.push_back(escolha("Velocidade", "velocidade", vel_.maximo() ? "maximo" : num(vel_.fator(), 0),
                         {{"1", "1×"}, {"2", "2×"}, {"3", "3×"}, {"maximo", "Máximo"}},
                         "O som acompanha a velocidade; no Máximo ele fica mudo."));
-    v.push_back(escolha("Filtro da tela", "filtro", filtro(), {{"nitido", "Nítido"}, {"suave", "Suave"}, {"fsr", "FSR 1"}},
-                        "Nítido: pixels inteiros. Suave: borrado leve. FSR 1: amplia com nitidez, bom nos jogos 3D."));
+    {   // Prompt U1 (D-200 a D-203): o jogo atrás já mostra o filtro escolhido (a barra deixa de escurecer o jogo neste item).
+      std::vector<std::pair<std::string, std::string>> op;
+      std::string ajuda;
+      const std::string f = filtro();
+      for (const auto& k : kFiltros) {
+        if (std::string(k.valor) == "lcd" && nucleo_ && !portatil(sistema_)) continue;
+        op.push_back({k.valor, k.nome});
+        if (f == k.valor) {
+          ajuda = k.ajuda;
+          if (!p_.tem_filtro(k.f)) ajuda = std::string("Este vídeo (OpenGL, o de reserva) não tem o ") + k.nome + ": a tela usa o Nítido.";
+        }
+      }
+      if (!nucleo_) ajuda += " A tela de portátil só vale no GB, GBC, GBA e DS.";
+      v.push_back(escolha("Filtro da tela", "filtro", f, op, ajuda));
+      ItemBarra forca = escolha("Intensidade do filtro", "intensidade_tv", ajuste("intensidade_tv", "media"),
+                                {{"fraca", "Fraca"}, {"media", "Média"}, {"forte", "Forte"}}, "As linhas, a máscara, a curva e a grade: fraca, média ou forte.");
+      if (!filtro_de_tv(f)) forca.desligado = "Só vale com as linhas de TV, a TV de tubo e a tela de portátil.";
+      v.push_back(forca);
+    }
     ItemBarra nit = escolha("Nitidez do FSR", "nitidez", ajuste("nitidez", "media"), {{"suave", "Suave"}, {"media", "Média"}, {"alta", "Alta"}}, "");
     if (filtro() != "fsr") nit.desligado = "Só vale com o filtro FSR 1.";
     v.push_back(nit);
+    v.push_back({"Filtro: voltar ao padrão", "", [this] {
+                   std::string erro;
+                   const auto do_filtro = [](const std::string& k) { return k == "filtro" || k == "intensidade_tv" || k == "nitidez"; };
+                   if (!aj_.apagar(camada_vale(), cfg_.raiz, nucleo_ ? local_.sistema : "", nucleo_ ? local_.jogo : "", do_filtro, erro))
+                     RLOG("ERRO ao voltar o filtro ao padrão: %s", erro.c_str());
+                   RLOG("Filtro: voltar ao padrão (%s).", nucleo_ ? kNomesVale[vale_] : "Todos");
+                   aplicar_ajustes();
+                 }, {}, "", std::string("Apaga o filtro, a intensidade e a nitidez do FSR de \"") + (nucleo_ ? kNomesVale[vale_] : "Todos") +
+                 "\" (escolha em \"Os ajustes valem para\")."});
     v.push_back(escolha("Proporção", "proporcao", ajuste("proporcao", "console"), {{"console", "Do console"}, {"cheia", "Tela cheia"}}, ""));
     if (nucleo_ && sistema_ == "nds")
       v.push_back(escolha("Telas do DS", "telas", ajuste("telas", "altas"), {{"altas", "Uma sobre a outra"}, {"lado", "Lado a lado"}},
@@ -2000,7 +2047,10 @@ class App {
     barra_l_.usar(teclas_);
     if (!pausa_ || sair_) return;  // a ação fechou a barra
     montar_pagina();               // com o que a ação mudou
-    barra_l_.desenhar(tela_, nucleo_ ? 0x70000000 : cor::Fundo);
+    // Prévia (D-203): no filtro e na intensidade, o jogo atrás aparece sem escurecer.
+    const std::string sel = barra_l_.selecionado();
+    const bool previa = pagina_ == Pagina::Principal && (sel.rfind("Filtro", 0) == 0 || sel.rfind("Intensidade", 0) == 0 || sel.rfind("Nitidez", 0) == 0);
+    barra_l_.desenhar(tela_, !nucleo_ ? cor::Fundo : previa ? 0x00000000u : 0x70000000u);
     p_.apresentar(nucleo_ != nullptr, tela_, true);
   }
   void montar_pagina() {
