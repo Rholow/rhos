@@ -204,16 +204,16 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.video == "auto" && d.so_dock_ou_carregando && d.overclock);
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock);  // D-184: padrão 0
     CONFERE(l.size() == 2 && l[0].find("lido") != std::string::npos && l[1].find("overclock=1") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
-        "so_dock_ou_carregando=0\r\noverclock=1\r\n";
+        "so_dock_ou_carregando=1\r\noverclock=0\r\n";
     std::string erro;
     CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
     ConfigApp e;
     l = ler_ini(raiz, e);
-    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && e.video3d == "processador" && !e.so_dock_ou_carregando && e.overclock);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
     CONFERE(l.size() == 3 && l[0].find("linha 5") != std::string::npos);
     fs::remove(u8(raiz + "/rhemu.ini"), ec);
   }
@@ -264,6 +264,7 @@ int main(int argc, char** argv) {
     };
     ConfigApp c;
     c.raiz = raiz;
+    c.so_dock_ou_carregando = true;  // este caso confere a pausa na bateria (o padrão agora é 0, D-184)
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(f.quadros < f.limite);
     bool marcador = false;
@@ -271,6 +272,21 @@ int main(int argc, char** argv) {
       if (fs::exists(d.path() / "preconversao.txt")) marcador = true;
     CONFERE(marcador);
     testou_bib = true;
+  }
+
+  // 9b. O Pré-converter pelo menu lateral da lista (D-184): abre a Biblioteca, com o texto do que ele faz.
+  {
+    Falsa f;
+    f.limite = 3000;
+    Robo r;
+    f.robo = &r;
+    r.esperar(5).apertar(TMenos).escolher("Pré-converter jogos");
+    r.ate([](Falsa& p) { return p.na_tela("Biblioteca"); }, "a biblioteca", 500).apertar(TMais);
+    ConfigApp c;
+    c.raiz = raiz;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(f.na_tela("não aumenta o FPS"));
   }
 
   // 10. PS2 (S6) pelo app, com o nosso disco: abre pela pasta, toca som e, só com overclock=1, pede os clocks do perfil,
@@ -532,6 +548,7 @@ int main(int argc, char** argv) {
   CONFERE(texto.find("ABERTO COMO APPLET") != std::string::npos);
   CONFERE(texto.find("Estado salvo no slot 1") != std::string::npos);
   CONFERE(texto.find("CPU: pedido 1785 MHz, real 1785 MHz") != std::string::npos);  // D-178
+  CONFERE(texto.find("Neste jogo: ") != std::string::npos && texto.find("como aplicativo (forwarder ou título)") != std::string::npos);  // D-185
   CONFERE(texto.find("o filtro FSR está ligado") != std::string::npos);
   CONFERE(texto.find("RESUMO") != std::string::npos || true);  // o resumo só sai com 1 s de relógio de jogo
   CONFERE(texto.find("ERRO ao abrir") != std::string::npos);

@@ -475,6 +475,10 @@ class App {
   bool teste_ativo_ = false, teste_fim_ = false;
   bool medida_ = false;          // o teste é o "Medir 3 minutos": só FPS e som, sem comparação
   unsigned faltas_antes_ = 0;
+  long lentos_jogo_ = 0;       // D-185: quadros com o núcleo acima de 16,7 ms desde que o jogo abriu
+  unsigned faltas_jogo_ = 0;   // faltas de som quando o jogo abriu
+  bool applet_ = false;
+  uint32_t cpu_mhz_ = 0;       // D-186
   const char* nome_teste() const { return medida_ ? "Medida de 3 minutos" : "Teste de 10 minutos"; }
   double dura_teste() const { return medida_ ? cfg_.segundos_medida : cfg_.segundos_teste; }
   double teste_s_ = 0, t_ultimo_quadro_ = 0;
@@ -510,6 +514,11 @@ class App {
     }
     return false;
   }
+
+  // D-184: o que o Pré-converter faz e o que não faz, igual no menu, na biblioteca e no LEIA-ME.
+  static constexpr const char* kTextoPreconverter =
+      "Traduz antes o código dos jogos: tira as travadinhas da primeira vez que cada parte do jogo roda. "
+      "Não aumenta o FPS.";
 
   // ------------------------------------------------------------------ lista de jogos
   // Há um "onde parou" deste jogo, aqui ou na nuvem? Pergunta ao cartão só quando a seleção muda.
@@ -603,10 +612,11 @@ class App {
                                      : "Biblioteca em pausa: " + st.pausa,
                     st.pausa.empty() ? cor::Ok : cor::Aviso);
     }
+    // D-184: o rodapé em branco, com o Pré-converter pelo nome.
     tela_.texto(24, AlturaTela - 22,
                 std::string("A: jogar   ") + (n && tem_auto(jogos_[sel_]) ? "R: continuar de onde parei   " : "") +
-                    (fundo_ ? "X: biblioteca   " : "") + "-: ajustes   Y: reler   +: sair",
-                cor::Apagado);
+                    (fundo_ ? "X: Pré-converter   " : "") + "-: ajustes   Y: reler   +: sair",
+                cor::Texto);
     p_.apresentar(false, tela_, true);
   }
 
@@ -805,7 +815,7 @@ class App {
       linha = "Em pausa: " + st.pausa;
       cl = cor::Aviso;
     } else {
-      linha = bib_aviso_.empty() ? "Nada na fila." : bib_aviso_;
+      linha = bib_aviso_.empty() ? "Nada na fila. Tira as travadas da primeira vez; não aumenta o FPS." : bib_aviso_;  // D-184
     }
     if (st.na_fila) linha += " (+" + std::to_string(st.na_fila) + " na fila)";
     linha = cortar(linha, 73);
@@ -894,6 +904,7 @@ class App {
          nucleo_->info().versao.c_str(), av.largura, av.altura, num(av.fps, 3).c_str(),
          static_cast<unsigned long>(nucleo_->memoria_save().size()));
     t_save_ = t_inicio_jogo_ = agora_s();
+    lentos_jogo_ = 0, faltas_jogo_ = p_.faltas_audio(), applet_ = p_.modo_applet();  // D-185
     quadros_jogo_ = 0;
     pausa_ = false;
     status_.clear();
@@ -925,6 +936,10 @@ class App {
       RLOG("Status final: %s", st.c_str());
     }
     RLOG("Jogo fechado depois de %ld quadros (%s s).", quadros_jogo_, num(agora_s() - t_inicio_jogo_, 1).c_str());
+    // D-185: o que o Rholow manda quando diz que está lento: quadros lentos, faltas de som e como o app foi aberto.
+    RLOG("Neste jogo: %ld quadro(s) lento(s) (núcleo acima de 16,7 ms), %u falta(s) de som; aberto %s.", lentos_jogo_,
+         p_.faltas_audio() - faltas_jogo_,
+         applet_ ? "COMO APPLET (Álbum): menos memória e CPU, o jogo pode ficar lento" : "como aplicativo (forwarder ou título)");
     nucleo_.reset();
     if (fundo_) fundo_->pausar_para_jogo(false);
     if (nuvem_) {
@@ -1002,6 +1017,7 @@ class App {
       quadros_jogo_++;
     }
     double nucleo_ms = (agora_s() - t0) * 1000.0;
+    if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
     custo_ms_ = custo_ms_ > 0 ? std::max(nucleo_ms / n, custo_ms_ * 0.9 + nucleo_ms / n * 0.1) : nucleo_ms / n;
     conseguida_ += (n - conseguida_) / 16;
     saida_.velocidade(acelera ? conseguida_ : 1, acelera && !vel_.maximo() ? vel_.fator() : 1);
@@ -1056,7 +1072,10 @@ class App {
 
     std::string modo = p_.modo();
     if (fps_.quadro(nucleo_ms, modo)) {
-      texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo;
+      // D-186: o clock da CPU de verdade (lido uma vez por segundo), para conferir o overclock na tela.
+      cpu_mhz_ = p_.cpu_mhz();
+      texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo +
+                   (cpu_mhz_ ? " · CPU " + std::to_string(cpu_mhz_) + " MHz" : "") + (applet_ ? " · applet" : "");
       if (acelera) texto_fps_ += " · " + nome_velocidade(vel_.fator()) + " (chegou a " + num(conseguida_, 1) + "×)";
       tela_suja_ = mostrar_fps_ || teste_ativo_;
       if (conta_segundos_ % 60 == 59) {
@@ -1067,9 +1086,10 @@ class App {
         }
       }
       if (++conta_segundos_ % 5 == 0)
-        RLOG("FPS %s | núcleo média %s ms, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s",
+        RLOG("FPS %s | núcleo média %s ms, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s%s%s",
              num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(), num(fps_.pior_ms(), 2).c_str(), fps_.acima(),
-             static_cast<int>(p_.ocupacao_audio() * 100), p_.faltas_audio(), modo.c_str());
+             static_cast<int>(p_.ocupacao_audio() * 100), p_.faltas_audio(), modo.c_str(),
+             cpu_mhz_ ? (" | CPU " + std::to_string(cpu_mhz_) + " MHz").c_str() : "", applet_ ? " | APPLET" : "");
     }
     if (agora - t_save_ > GravarSaveCadaS) {
       gravar_save();
@@ -1329,6 +1349,15 @@ class App {
         if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
       v.push_back(item_conquistas());
       v.push_back(item_nuvem());
+      // D-184: o Pré-converter também no menu lateral (antes só pelo X da lista, que pouca gente achava).
+      ItemBarra pre{"Pré-converter jogos", ">", [this] {
+                      fechar_barra();
+                      biblioteca_ = true;
+                      bib_lida_ = false;
+                      RLOG("Biblioteca aberta pelo menu lateral.");
+                    }, {}, "", kTextoPreconverter};
+      if (!fundo_) pre.desligado = "O Pré-converter não está disponível nesta plataforma.";
+      v.push_back(pre);
       return v;
     }
     const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
@@ -1877,9 +1906,10 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
         "; Se a tela ficar preta, use opengl, ou segure L e R ao abrir o RH-Emu. No OpenGL não existe o filtro FSR.\n"
         "video=auto\n"
         "\n"
-        "; Pré-converter e Otimizar jogos (tela Biblioteca, X na lista de jogos): 1 = só com o Switch no dock\n"
-        "; ou carregando (padrão; na bateria fica em pausa e continua sozinho depois); 0 = sempre.\n"
-        "so_dock_ou_carregando=1\n"
+        "; Pré-converter jogos (X na lista ou no menu lateral): traduz antes o código dos jogos e tira as travadas da\n"
+        "; primeira vez que cada parte roda; não aumenta o FPS. 0 (padrão) = roda sempre; 1 = só com o Switch no dock\n"
+        "; ou carregando (na bateria fica em pausa e continua sozinho depois).\n"
+        "so_dock_ou_carregando=0\n"
         "\n"
         "; CPU rápida no jogo: 1 (padrão) = pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz enquanto joga (no PS2,\n"
         "; os clocks do perfil do jogo), sem mexer na GPU, na memória, no perfil nem no undervolt, e devolve na pausa,\n"
@@ -1889,7 +1919,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     const std::string t = padrao;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, video=auto, "
-                    "so_dock_ou_carregando=1).");
+                    "so_dock_ou_carregando=0, overclock=1).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;

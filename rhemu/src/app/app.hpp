@@ -114,7 +114,7 @@ struct ConfigApp {
   long cache_mb = 128;          // S3: limite do cache de tradução por jogo em <raiz>/cache (0 = sem cache)
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
-  bool so_dock_ou_carregando = true;  // S3b: Pré-converter e Otimizar só no dock ou carregando
+  bool so_dock_ou_carregando = false;  // S3b: Pré-converter e Otimizar só no dock ou carregando (D-184: padrão 0)
   // S6 e Prompt 9B (D-178): no jogo, pede a CPU a 1785 MHz ao Horizon OC ou ao sys-clk (o PS2, os clocks do perfil dele);
   // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.
   bool overclock = true;

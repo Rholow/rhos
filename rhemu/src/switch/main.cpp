@@ -363,9 +363,8 @@ class PlataformaSwitch final : public Plataforma {
 }  // namespace
 
 // D-182: se o app travar (uma exceção da CPU), o log vai para o cartão antes de o sistema fechar o app.
+// A pilha própria (64 KB) está em excecao_pilha.c.
 extern "C" {
-alignas(16) u8 __nx_exception_stack[0x10000];
-u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
 void __libnx_exception_handler(ThreadExceptionDump* ctx) {
   static bool dentro = false;
   if (!dentro) {

@@ -33,7 +33,8 @@ arm64() {
     -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
     -DCMAKE_C_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
     -DCMAKE_CXX_FLAGS="-mcpu=cortex-a57 -mno-outline-atomics" \
-    "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
+    "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu" \
+    -DRHEMU_LTO=ON  # D-183: os testes do ARM64 rodam com LTO, como o .nro do Switch
   cmake --build build-arm64
   # No qemu os testes são lentos (nes ~15 min, jit ~8 min): rodam em paralelo, menos os dois que medem
   # quadros acima de 33 ms ("cache" e "preconverter"), que rodam sozinhos depois, sem disputa de CPU.
