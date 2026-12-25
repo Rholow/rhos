@@ -660,6 +660,19 @@ Uns 20 minutos, com `overclock=1` (o de fábrica), um jogo de SNES e um de PlayS
       **`rhemu-medidas.txt`** (uma linha por jogo fechado: data, console, jogo, FPS e tempos; nada da sua conta) e mande os
       dois para o Claude ler junto com o `log.txt`.
 
+### Laços de espera e tradutor mais enxuto (v0.3, Prompt 2)
+
+Vale para GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP. Não há nada novo na tela: o jogo tem de ser igual ao de antes, só mais
+leve.
+
+- [ ] Um jogo de cada um desses consoles que você já tinha aberto, 3 minutos: imagem, som e velocidade certos, sem travar em
+      tela de carregamento, na troca de fase nem nos vídeos.
+- [ ] Com **Mostrar FPS: Sim**, anote o **"núcleo N ms"** de cada jogo.
+- [ ] No log, o `Status` traz **`Laços de espera: N achados; X ciclos pulados por segundo`**, uma linha por processador. Anote:
+      N em zero num jogo lento diz que ele espera de outro jeito.
+- [ ] Se um jogo travar ou ficar diferente, anote o jogo e o ponto e mande o log. Para saber se é daqui, abra de novo com
+      `comparar=1` no `rhemu.ini` (fica bem mais lento): comparando, nenhum laço é pulado.
+
 ## 7. O `rhemu.ini`
 
 Fica em `sdmc:/switch/rhemu/rhemu.ini`. Se ele não existir, o RH-Emu cria um com estes valores e com
