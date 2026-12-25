@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../app/app.hpp"
@@ -160,6 +161,12 @@ class PlataformaSwitch final : public Plataforma {
   PadState pad{};
 
   bool continuar() override { return appletMainLoop(); }
+  // v0.4, Prompt 1 (D-232): com o NoSuspend o sistema não congela o app no HOME; quem para o jogo é ele (cuidar_foco).
+  bool em_foco() override { return appletGetFocusState() == AppletFocusState_InFocus; }
+  bool voltou_do_sono() override { return std::exchange(acordou, false); }
+  // Sem o foco: espera uma mensagem do sistema por até 50 ms, sem desenhar.
+  void esperar_foco() override { eventWait(appletGetMessageEvent(), 50'000'000ull); }
+  bool acordou = false;   // AppletMessage_Resume (pelo gancho do applet)
 
   uint32_t teclas() override {
     padUpdate(&pad);
@@ -363,6 +370,45 @@ class PlataformaSwitch final : public Plataforma {
 
 }  // namespace
 
+// v0.4, Prompt 1 (D-231): a thread de socorro do clock. O tratador de exceção não fala com o Horizon OC direto (se o
+// serviço não responder, o app ficaria preso e o sistema não fecharia): acorda esta thread, criada na abertura, e espera
+// no máximo 500 ms. Ela devolve só o que é nosso (Clocks::devolver_ja) e apaga a marca.
+namespace {
+UEvent g_socorro, g_socorro_feito;
+Thread g_thread_socorro;
+bool g_socorro_ok = false, g_socorro_sair = false;
+Clocks* g_clocks = nullptr;
+
+void socorro(void*) {
+  if (R_FAILED(waitSingle(waiterForUEvent(&g_socorro), UINT64_MAX)) || g_socorro_sair) return;
+  if (g_clocks) g_clocks->devolver_ja();
+  ueventSignal(&g_socorro_feito);
+}
+void abrir_socorro(Clocks& c) {
+  g_clocks = &c;
+  ueventCreate(&g_socorro, false);
+  ueventCreate(&g_socorro_feito, false);
+  g_socorro_ok = R_SUCCEEDED(threadCreate(&g_thread_socorro, socorro, nullptr, nullptr, 0x4000, 0x2C, -2)) &&
+                 R_SUCCEEDED(threadStart(&g_thread_socorro));
+  if (!g_socorro_ok) RLOG("Aviso: a thread de socorro do clock não abriu; se o app travar, reinicie o console para a CPU voltar ao normal");
+}
+void fechar_socorro() {
+  if (!g_socorro_ok) return;
+  g_socorro_sair = true;
+  ueventSignal(&g_socorro);
+  threadWaitForExit(&g_thread_socorro);
+  threadClose(&g_thread_socorro);
+  g_socorro_ok = false;
+  g_clocks = nullptr;
+}
+
+// D-230 e D-232: o gancho das mensagens do sistema (chamado dentro do appletMainLoop, na thread do app).
+AppletHookCookie g_gancho;
+void gancho(AppletHookType tipo, void* p) {
+  if (tipo == AppletHookType_OnResume) static_cast<PlataformaSwitch*>(p)->acordou = true;
+}
+}  // namespace
+
 // D-182: se o app travar (uma exceção da CPU), o log vai para o cartão antes de o sistema fechar o app.
 // A pilha própria (64 KB) está em excecao_pilha.c.
 extern "C" {
@@ -372,6 +418,11 @@ void __libnx_exception_handler(ThreadExceptionDump* ctx) {
     dentro = true;
     RLOG("ERRO: o app travou (exceção 0x%x, pc 0x%llx, endereço 0x%llx)", ctx->error_desc,
          static_cast<unsigned long long>(ctx->pc.x), static_cast<unsigned long long>(ctx->far.x));
+    if (g_socorro_ok) {   // D-231: o clock volta antes de o sistema fechar o app, sem esperar mais de 500 ms
+      ueventSignal(&g_socorro);
+      const bool ok = R_SUCCEEDED(waitSingle(waiterForUEvent(&g_socorro_feito), 500'000'000ull));
+      RLOG(ok ? "Clock devolvido antes de fechar." : "O serviço do clock não respondeu em 500 ms: reinicie o console se a CPU ficar alta.");
+    }
     registro().descarregar();
   }
   svcReturnFromException(0xF801);  // não tratada: o sistema fecha o app como antes
@@ -415,6 +466,19 @@ int main(int argc, char** argv) {
   }
 
   PlataformaSwitch p;
+  // D-230: com o appletLockExit, o HOME > Fechar vira um pedido de saída (continuar() = false) e o sistema espera o app
+  // fechar o jogo pelo caminho normal; o appletUnlockExit vem no fim. D-232: no NoSuspend o app não congela no HOME (ele
+  // mesmo para o jogo, grava o save e devolve o clock); o gancho avisa a volta do sono.
+  if (const Result r = appletLockExit(); R_FAILED(r)) RLOG("Aviso: appletLockExit (0x%x): fechar pelo HOME não salva", r);
+  if (appletGetAppletType() == AppletType_Application) {
+    if (const Result r = appletSetFocusHandlingMode(AppletFocusHandlingMode_NoSuspend); R_FAILED(r))
+      RLOG("Aviso: appletSetFocusHandlingMode (0x%x): sem o foco o sistema congela o app", r);
+  }
+  appletHook(&g_gancho, gancho, &p);
+  // D-231: a CPU que ficou forçada de uma vez anterior (fechada à força) volta ao normal já na abertura.
+  p.overclock.marcar_em(std::string(Raiz) + "/cache/clock-forcado.txt");
+  if (const std::string t = p.overclock.desfazer_anterior(); !t.empty()) RLOG("%s", t.c_str());
+  abrir_socorro(p.overclock);
   // Energia (S3b): o Pré-converter e o Otimizar olham o dock e o carregador. Sem o psm, só o dock conta.
   p.psm_ok = R_SUCCEEDED(psmInitialize());
   if (!p.psm_ok) RLOG("Aviso: psm (bateria e carregador) não abriu; o Pré-converter só vê o dock");
@@ -429,11 +493,15 @@ int main(int argc, char** argv) {
   } else {
     RLOG("ERRO: o vídeo não abriu; saindo.");
   }
-  p.fechar_clocks();  // devolve os clocks e desliga o impulso ao sair
+  p.fechar_clocks();  // devolve os clocks (e apaga a marca) e desliga o impulso ao sair
+  fechar_socorro();
   p.fechar_video();
   if (p.psm_ok) psmExit();
+  appletUnhook(&g_gancho);
+  RLOG("Saindo (rc %d).", rc);
   registro().fechar();
   p.fechar_rede();
   if (nxlink) socketExit();
+  appletUnlockExit();   // D-230: só depois de tudo gravado
   return rc;
 }

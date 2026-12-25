@@ -2,6 +2,9 @@
 // que os de verdade fazem.
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <vector>
 
 #include "../src/app/clocks.hpp"
@@ -122,6 +125,49 @@ int main() {
         f.atrasado = true;
         c.pedir({});
         CONFERE(tem(c.pedir(god), "cpu 1785 MHz gpu 768 MHz mem 1600 MHz") && f.forcada[0] == 1785000000u);
+    }
+    // 6. v0.4, Prompt 1 (D-231): a marca do que está forçado. Gravada ao forçar, apagada ao devolver; a que ficou de uma
+    // vez que fechou à força é desfeita na abertura (só o que o serviço ainda mostra com o nosso valor); o tratador de
+    // exceção devolve sem abrir nada.
+    const std::string marca = (std::filesystem::temp_directory_path() / "rhemu-teste-clock-forcado.txt").string();
+    const auto ler = [&] { std::ifstream a(marca); std::stringstream b; b << a.rdbuf(); return b.str(); };
+    for (const bool hoc : {true, false}) {
+        std::remove(marca.c_str());
+        Falso f;
+        (hoc ? f.tem_hoc : f.tem_sys) = true;
+        {
+            Clocks c(f);
+            c.marcar_em(marca);
+            CONFERE(c.desfazer_anterior().empty() && f.comandos.empty());   // sem marca: nem abre o serviço
+            c.pedir(god);
+            CONFERE(tem(ler(), "cpu 1785000000\n") && tem(ler(), "gpu 768000000\n") && tem(ler(), "mem 1600000000\n"));
+            c.pedir({});
+            CONFERE(!std::filesystem::exists(marca));
+            c.pedir({{"cpu", 1785}});
+            CONFERE(tem(ler(), "cpu 1785000000\n") && !tem(ler(), "gpu"));
+            c.devolver_ja();   // como o tratador de exceção faria
+            CONFERE(!f.forcada[0] && !std::filesystem::exists(marca));
+        }
+        // O app foi fechado à força com a CPU e a GPU forçadas; o dono mudou a GPU depois.
+        { std::ofstream(marca) << "# marca\ncpu 1785000000\ngpu 768000000\n"; }
+        f.forcada[0] = 1785000000u, f.forcada[1] = 921000000u;
+        {
+            Clocks c(f);
+            c.marcar_em(marca);
+            const std::string t = c.desfazer_anterior();
+            std::printf("%s\n", t.c_str());
+            CONFERE(tem(t, "devolvido ao ") && tem(t, "cpu 1785 MHz") && tem(t, "gpu (ficou o que foi mudado depois)"));
+            CONFERE(!f.forcada[0] && f.forcada[1] == 921000000u && !std::filesystem::exists(marca));
+            CONFERE(c.desfazer_anterior().empty());
+        }
+        f.forcada[1] = 0;
+    }
+    {   // Marca sem serviço nenhum: não há clock forçado; a marca some.
+        Falso f;
+        { std::ofstream(marca) << "cpu 1785000000\n"; }
+        Clocks c(f);
+        c.marcar_em(marca);
+        CONFERE(tem(c.desfazer_anterior(), "nada a desfazer") && !std::filesystem::exists(marca));
     }
     std::printf("clocks: %s\n", falhas ? "FALHOU" : "tudo certo");
     return falhas != 0;

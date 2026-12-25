@@ -62,8 +62,15 @@ struct OpcoesVideo {
 class Plataforma {
  public:
   virtual ~Plataforma() = default;
-  // false = o sistema pediu para fechar (HOME -> fechar, desligar).
+  // false = o sistema pediu para fechar (HOME -> fechar, desligar). Daí o app fecha o jogo pelo caminho normal (save,
+  // onde parou, conquistas, clock) sem desenhar mais nada (v0.4, D-230).
   virtual bool continuar() = 0;
+  // v0.4, Prompt 1 (D-232): false = o app está sem o foco (HOME aberto, outro applet por cima). Padrão: sempre com foco.
+  virtual bool em_foco() { return true; }
+  // true uma vez, quando o console volta do sono (o jogo ficou parado sem aviso).
+  virtual bool voltou_do_sono() { return false; }
+  // Sem o foco o app não desenha nem roda o jogo: espera aqui um pouco por volta do laço (o Switch dorme 20 ms).
+  virtual void esperar_foco() {}
   // Teclas seguradas agora (jogador 1, controle em modo portátil ou o primeiro controle).
   virtual uint32_t teclas() = 0;
   // S5: analógicos de agora, depois de teclas(): [esquerdo, direito][x, y], de -32768 a 32767, y para baixo.

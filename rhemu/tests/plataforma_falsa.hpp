@@ -61,7 +61,25 @@ class Falsa final : public Plataforma {
     return e;
   }
 
-  bool continuar() override { return quadros < limite; }
+  // v0.4, Prompt 1 (D-230 e D-232): o pedido de saída do sistema (uma vez, neste quadro, como o HOME > Fechar com o
+  // appletLockExit: depois o laço volta a dizer "continuar"), o foco por volta do laço e a volta do sono.
+  long pedir_saida_em = -1, sono_em = -1, voltas = 0, esperas_foco = 0;
+  std::function<bool(long)> foco_fn;   // volta do laço -> com foco?
+  bool continuar() override {
+    voltas++;
+    if (pedir_saida_em >= 0 && quadros >= pedir_saida_em) {
+      pedir_saida_em = -1;
+      return false;
+    }
+    return quadros < limite;
+  }
+  bool em_foco() override { return !foco_fn || foco_fn(voltas); }
+  bool voltou_do_sono() override {
+    if (sono_em < 0 || quadros < sono_em) return false;
+    sono_em = -1;
+    return true;
+  }
+  void esperar_foco() override { esperas_foco++; }
   uint32_t teclas() override { return ultimas_ = roteiro ? roteiro(quadros) : robo ? robo->teclas(*this) : 0; }
   uint32_t cruz() override { return ultimas_ & ~so_analogico; }   // sem gastar um passo do robô
   uint32_t so_analogico = 0;   // Prompt U1: estas direções vêm do analógico, não do direcional

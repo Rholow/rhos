@@ -664,6 +664,60 @@ int main(int argc, char** argv) {
     fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
   }
 
+  // 17. v0.4, Prompt 1 (D-230 a D-232): fechar pelo HOME no meio do jogo (o pedido de saída do sistema) grava o save, o
+  // "onde parou" e devolve o clock, sem desenhar mais nada; sem o foco o jogo para (som descendo, save, clock devolvido) e,
+  // na volta, o som sobe do silêncio e o clock é pedido de novo; a volta do sono pede o clock de novo.
+  {
+    const std::string jogo = raiz + "/jogos/snes/Teste Ação.sfc", srm = raiz + "/saves/snes/Teste Ação.srm",
+                      onde = raiz + "/estados/snes/Teste Ação.auto.state";
+    fs::remove(u8(srm), ec), fs::remove(u8(onde), ec);
+    {
+      Falsa f;
+      f.servico = true;
+      f.roteiro = [](long) { return static_cast<uint32_t>(TEsquerda); };   // o cartucho grava 0x02 na SRAM
+      f.pedir_saida_em = 700;
+      ConfigApp c;
+      c.raiz = raiz;
+      c.jogo_inicial = jogo;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(f.quadros == 700);   // depois do pedido, nenhum quadro desenhado
+      CONFERE(fs::exists(u8(onde)));
+      std::vector<uint8_t> d;
+      std::string e;
+      CONFERE(ler_arquivo(srm, d, e) && d.size() == 2048 && d[0] == 0x02);   // gravado ao fechar (o de 30 s não chegou)
+      CONFERE(!f.pedidos.empty() && !f.pedidos.front().empty() && f.pedidos.back().empty());
+    }
+    fs::remove(u8(srm), ec);
+    {
+      Falsa f;
+      f.servico = true;
+      f.guardar_som = true;
+      f.roteiro = [](long) { return static_cast<uint32_t>(TEsquerda); };
+      size_t ao_sair = 0, ao_voltar = 0;
+      bool foi = false, voltou = false, srm_fora = false;
+      f.foco_fn = [&](long v) {
+        const bool foco = v < 200 || v >= 300;
+        if (!foco && !foi) foi = true, ao_sair = f.som.size();
+        if (!foco) srm_fora = fs::exists(u8(srm));
+        if (foco && foi && !voltou) voltou = true, ao_voltar = f.som.size();
+        return foco;
+      };
+      f.sono_em = 400;
+      ConfigApp c;
+      c.raiz = raiz;
+      c.jogo_inicial = jogo;
+      c.quadros = 500;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(foi && voltou && f.esperas_foco == 100 && srm_fora);   // o save foi gravado ao perder o foco
+      // Pedidos: o jogo, devolvido sem o foco, de novo na volta, de novo na volta do sono e devolvido ao sair.
+      CONFERE(f.pedidos.size() == 5 && !f.pedidos[0].empty() && f.pedidos[1].empty() && !f.pedidos[2].empty() &&
+              !f.pedidos[3].empty() && f.pedidos[4].empty());
+      // O som desce até zero ao perder o foco (a rampa termina no zero) e sobe do silêncio na volta.
+      CONFERE(ao_sair >= 2 && ao_voltar > ao_sair && f.som[ao_voltar - 1] == 0 && f.som[ao_voltar - 2] == 0);
+      CONFERE(ao_voltar + 2 < f.som.size() && std::abs(f.som[ao_voltar]) < 200 && std::abs(f.som[ao_voltar + 1]) < 200);
+    }
+  }
+
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
   // S4: cada console da tabela tem a pasta e as extensões dele; .bin vale pela pasta.
@@ -686,6 +740,12 @@ int main(int argc, char** argv) {
   CONFERE(texto.find("o filtro FSR está ligado") != std::string::npos);
   CONFERE(texto.find("RESUMO") != std::string::npos || true);  // o resumo só sai com 1 s de relógio de jogo
   CONFERE(texto.find("ERRO ao abrir") != std::string::npos);
+  {   // D-230 e D-232
+    const auto a = texto.find("O sistema pediu para fechar o RH-Emu"), b = texto.find("Onde parou: guardado.", a == std::string::npos ? 0 : a);
+    CONFERE(a != std::string::npos && b != std::string::npos);
+    const auto c = texto.find("Sem o foco (HOME ou outro applet por cima): jogo parado"), d = texto.find("De volta ao foco", c == std::string::npos ? 0 : c);
+    CONFERE(c != std::string::npos && d != std::string::npos && texto.find("De volta do sono", d) != std::string::npos);
+  }
   if (testou_teste) {
     const auto a = texto.find("TESTE DE 10 MINUTOS COMEÇOU");
     const auto b = texto.find("TESTE DE 10 MINUTOS TERMINOU");

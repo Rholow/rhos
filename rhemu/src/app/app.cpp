@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <thread>
 #include <vector>
 
 #include "../core/leitor/leitor.hpp"
@@ -315,7 +317,13 @@ class App {
         status_ = "Não abriu: " + erro;
       }
     }
-    while (!sair_ && p_.continuar()) {
+    bool pedido_do_sistema = false;
+    while (!sair_) {
+      if (!p_.continuar()) {
+        pedido_do_sistema = true;
+        break;
+      }
+      if (cuidar_foco()) continue;
       teclas_agora_ = p_.teclas();
       teclas_.atualizar(teclas_agora_);
       bruto_ = teclas_separadas(teclas_agora_, p_.cruz());   // Prompt U1: o analógico separado do direcional
@@ -346,6 +354,11 @@ class App {
       else
         quadro_jogo();
     }
+    if (pedido_do_sistema) {
+      // D-230: com o appletLockExit o sistema espera; o jogo fecha pelo caminho de sempre e só então o app sai.
+      saida_sistema_ = true;
+      RLOG("O sistema pediu para fechar o RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.");
+    }
     fechar_jogo();
     cuidar_clocks();
     esperar_nuvem();
@@ -361,8 +374,39 @@ class App {
   // na GPU, na memória, no perfil nem no undervolt; na pausa, na lista e ao sair, os de antes. Sem o Horizon OC e sem o
   // sys-clk: o modo de impulso do sistema, só nos consoles 2D e sem o FSR (nele a GPU cai para 76,8 MHz).
   static constexpr uint32_t kCpuJogo = 1785;
+  // v0.4, Prompt 1 (D-232): sem o foco (HOME, outro applet por cima), o mesmo que a pausa sem abrir a barra: o som desce
+  // sem estalo, o save é gravado e o clock é devolvido. Na volta (do foco ou do sono), o som recomeça do silêncio, o ritmo
+  // recomeça do zero (nada de correr quadros para alcançar) e o clock é pedido de novo. true = sem o foco agora.
+  bool cuidar_foco() {
+    if (!p_.em_foco()) {
+      if (!fora_) {
+        fora_ = true;
+        RLOG("Sem o foco (HOME ou outro applet por cima)%s.", nucleo_ ? ": jogo parado, save gravado, clock devolvido" : "");
+        if (nucleo_ && !pausa_ && parada_.empty()) saida_.parar();
+        gravar_save();
+        cuidar_clocks();
+      }
+      p_.esperar_foco();
+      return true;
+    }
+    const bool sono = p_.voltou_do_sono();
+    if (fora_ || sono) {
+      RLOG("%s: som do silêncio, ritmo do zero%s.", sono ? "De volta do sono" : "De volta ao foco", nucleo_ ? ", clock pedido de novo" : "");
+      fora_ = false;
+      if (sono) clocks_pedidos_ = impulso_ = false;   // o serviço pode ter voltado ao perfil dele: pede de novo
+      saida_.recomecar();
+      fps_.comecar(p_.modo());
+      t_ultimo_quadro_ = 0;
+      custo_ms_ = 0, conseguida_ = 1;
+      t_save_ = agora_s();
+      tela_suja_ = true;
+      cuidar_clocks();
+    }
+    return false;
+  }
+
   void cuidar_clocks() {
-    const bool jogando = cfg_.overclock && nucleo_ && !pausa_ && parada_.empty();
+    const bool jogando = cfg_.overclock && nucleo_ && !pausa_ && parada_.empty() && !fora_;
     if (jogando != clocks_pedidos_) {
       clocks_pedidos_ = jogando;
       std::map<std::string, uint32_t> m;
@@ -395,6 +439,8 @@ class App {
   Plataforma& p_;
   ConfigApp cfg_;
   bool clocks_pedidos_ = false, impulso_ = false, aviso_sem_clock_ = false;
+  bool fora_ = false;            // D-232: sem o foco
+  bool saida_sistema_ = false;   // D-230: o sistema pediu para fechar (sem tela, só o que precisa)
   uint32_t cpu_pedida_ = 0;
   int conferir_cpu_ = 0;
   Tela tela_;
@@ -1763,7 +1809,12 @@ class App {
     const double t0 = agora_s();
     if (ra_) ra_->enviar_agora(false);   // a última chance desta vez; o que não subir fica no cartão (D-174)
     const auto falta = [this] { return (nuvem_ && !nuvem_->parada()) || (ra_ && ra_->mandando()); };
-    while (falta() && agora_s() - t0 < 20 && p_.continuar()) {
+    // D-230: fechado pelo sistema, o app já está fora da tela: até 5 s, sem desenhar (o que não subir fica para a próxima vez).
+    while (saida_sistema_ && falta() && agora_s() - t0 < 5 && p_.continuar()) {
+      cuidar_conquistas();
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    while (!saida_sistema_ && falta() && agora_s() - t0 < 20 && p_.continuar()) {
       cuidar_conquistas();
       teclas_.atualizar(p_.teclas());
       if (teclas_.apertou(TB)) break;
@@ -1786,7 +1837,7 @@ class App {
       const std::string t = n == 1 ? "1 conquista ficou guardada no microSD para enviar depois." : std::to_string(n) + " conquistas ficaram guardadas no microSD para enviar depois.";
       RLOG("Conquistas: %s", t.c_str());
       const double t1 = agora_s();
-      while (agora_s() - t1 < 3 && p_.continuar()) {
+      while (!saida_sistema_ && agora_s() - t1 < 3 && p_.continuar()) {
         teclas_.atualizar(p_.teclas());
         if (teclas_.apertou(TB)) break;
         tela_.limpar(cor::Fundo);

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 
 namespace rhemu {
 
@@ -30,11 +31,21 @@ public:
     void fechar();
     // Prompt 9B (D-178): o Horizon OC ou o sys-clk está aberto (respondeu ao último pedido).
     bool ativo() const { return tipo_ != Tipo::nenhum; }
+    // v0.4, Prompt 1 (D-231): o arquivo que diz o que o RH-Emu deixou forçado (gravado ao forçar, apagado ao devolver).
+    void marcar_em(std::string caminho) { marca_ = std::move(caminho); }
+    // Na abertura: a marca ficou de uma vez que fechou sem devolver (HOME na v0.3, app travado): devolve o que ela diz,
+    // se o serviço ainda mostra esse valor. Texto para o log ("" = nada a fazer).
+    std::string desfazer_anterior();
+    // No tratador de exceção (pela thread de socorro): devolve só o que é nosso, com o serviço já aberto, e apaga a marca.
+    void devolver_ja();
 
 private:
     enum class Tipo { nenhum, horizon_oc, sys_clk };
     bool abrir(std::string& porque);
     bool forcar(uint32_t modulo, uint32_t hz);
+    bool ler_forcadas(uint32_t (&forcada)[3], bool& sem_limites, std::string& porque);
+    void gravar_marca();
+    std::string marca_;
     ServicoClk& s_;
     Tipo tipo_ = Tipo::nenhum;
     bool nosso_[3] = {};

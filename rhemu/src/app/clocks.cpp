@@ -4,6 +4,7 @@
 // Os números dos comandos são os mesmos (o Horizon OC nasceu do sys-clk); o contexto é outro e vem por buffer.
 #include "clocks.hpp"
 
+#include <cstdio>
 #include <cstring>
 
 namespace rhemu {
@@ -59,21 +60,11 @@ bool Clocks::abrir(std::string& porque) {
     return false;
 }
 
-std::string Clocks::pedir(const std::map<std::string, uint32_t>& mhz) {
-    const auto nome = [&] { return std::string(tipo_ == Tipo::horizon_oc ? "Horizon OC" : "sys-clk"); };
-    if (mhz.empty()) {
-        if (tipo_ == Tipo::nenhum) return {};
-        std::string t;
-        for (uint32_t k = 0; k < 3; k++) if (nosso_[k]) forcar(k, 0), nosso_[k] = false, t = "clocks devolvidos ao " + nome();
-        return t;
-    }
-    std::string porque;
-    if (!abrir(porque)) return "sem overclock: " + porque;
-    uint32_t forcada[3] = {};
-    bool sem_limites = false;
+bool Clocks::ler_forcadas(uint32_t (&forcada)[3], bool& sem_limites, std::string& porque) {
+    sem_limites = false;
     if (tipo_ == Tipo::horizon_oc) {
         alignas(8) uint8_t b[kBufferHoc] = {};
-        if (!s_.pedir_buffer(Contexto, b, sizeof b)) return "sem overclock: o Horizon OC não respondeu";
+        if (!s_.pedir_buffer(Contexto, b, sizeof b)) return porque = "o Horizon OC não respondeu", false;
         ContextoHoc c;
         std::memcpy(&c, b, sizeof c);
         std::memcpy(forcada, c.forcada, sizeof forcada);
@@ -83,10 +74,87 @@ std::string Clocks::pedir(const std::map<std::string, uint32_t>& mhz) {
         sem_limites = v != 0;
     } else {
         ContextoSys c = {};
-        if (!s_.pedir(Contexto, nullptr, 0, &c, sizeof c)) return "sem overclock: o sys-clk não respondeu";
-        if (!c.ligado) return "sem overclock: o sys-clk está desligado";
+        if (!s_.pedir(Contexto, nullptr, 0, &c, sizeof c)) return porque = "o sys-clk não respondeu", false;
+        if (!c.ligado) return porque = "o sys-clk está desligado", false;
         std::memcpy(forcada, c.forcada, sizeof forcada);
     }
+    return true;
+}
+
+// v0.4, Prompt 1 (D-231): a marca no cartão diz o que está forçado por nós. Gravada logo depois de forçar, apagada ao
+// devolver tudo; se o app for fechado à força, ela fica e a próxima abertura desfaz.
+void Clocks::gravar_marca() {
+    if (marca_.empty()) return;
+    bool algum = false;
+    for (const bool n : nosso_) algum |= n;
+    if (!algum) {
+        std::remove(marca_.c_str());
+        return;
+    }
+    if (std::FILE* f = std::fopen(marca_.c_str(), "wb")) {
+        std::fprintf(f, "# RH-Emu: clocks forçados no %s. Se o RH-Emu fechar sem devolver, a próxima abertura desfaz.\n",
+                     tipo_ == Tipo::horizon_oc ? "Horizon OC" : "sys-clk");
+        for (uint32_t k = 0; k < 3; k++) if (nosso_[k]) std::fprintf(f, "%s %u\n", kNomes[k], ultimo_[k]);
+        std::fclose(f);
+    }
+}
+
+std::string Clocks::desfazer_anterior() {
+    if (marca_.empty()) return {};
+    std::FILE* f = std::fopen(marca_.c_str(), "rb");
+    if (!f) return {};
+    uint32_t marcado[3] = {};
+    char linha[160];
+    while (std::fgets(linha, sizeof linha, f)) {
+        char nome[8] = {};
+        unsigned v = 0;
+        if (linha[0] == '#' || std::sscanf(linha, "%7s %u", nome, &v) != 2) continue;
+        for (uint32_t k = 0; k < 3; k++) if (!std::strcmp(nome, kNomes[k])) marcado[k] = v;
+    }
+    std::fclose(f);
+    std::string porque;
+    uint32_t forcada[3] = {};
+    bool sem_limites = false;
+    if (!abrir(porque)) {
+        std::remove(marca_.c_str());   // sem o serviço, não há clock forçado
+        return "Clock de uma vez anterior: " + porque + "; nada a desfazer";
+    }
+    if (!ler_forcadas(forcada, sem_limites, porque)) return "Clock de uma vez anterior não desfeito: " + porque + " (tenta de novo na próxima abertura)";
+    std::string t;
+    for (uint32_t k = 0; k < 3; k++) {
+        if (!marcado[k] || !forcada[k]) continue;
+        if (forcada[k] != marcado[k]) {
+            t += std::string(" ") + kNomes[k] + " (ficou o que foi mudado depois)";
+            continue;
+        }
+        if (forcar(k, 0)) t += std::string(" ") + kNomes[k] + " " + std::to_string(marcado[k] / 1000000u) + " MHz";
+    }
+    std::remove(marca_.c_str());
+    const std::string nome = tipo_ == Tipo::horizon_oc ? "Horizon OC" : "sys-clk";
+    return t.empty() ? "Clock de uma vez anterior: nada ficou forçado no " + nome
+                     : "Clock que ficou forçado de uma vez anterior (o RH-Emu fechou sem devolver), devolvido ao " + nome + ":" + t;
+}
+
+void Clocks::devolver_ja() {
+    if (tipo_ == Tipo::nenhum) return;
+    for (uint32_t k = 0; k < 3; k++) if (nosso_[k]) forcar(k, 0), nosso_[k] = false;
+    if (!marca_.empty()) std::remove(marca_.c_str());
+}
+
+std::string Clocks::pedir(const std::map<std::string, uint32_t>& mhz) {
+    const auto nome = [&] { return std::string(tipo_ == Tipo::horizon_oc ? "Horizon OC" : "sys-clk"); };
+    if (mhz.empty()) {
+        if (tipo_ == Tipo::nenhum) return {};
+        std::string t;
+        for (uint32_t k = 0; k < 3; k++) if (nosso_[k]) forcar(k, 0), nosso_[k] = false, t = "clocks devolvidos ao " + nome();
+        gravar_marca();
+        return t;
+    }
+    std::string porque;
+    if (!abrir(porque)) return "sem overclock: " + porque;
+    uint32_t forcada[3] = {};
+    bool sem_limites = false;
+    if (!ler_forcadas(forcada, sem_limites, porque)) return "sem overclock: " + porque;
     std::string t;
     for (uint32_t k = 0; k < 3; k++) {
         const auto i = mhz.find(kNomes[k]);
@@ -107,6 +175,7 @@ std::string Clocks::pedir(const std::map<std::string, uint32_t>& mhz) {
         ultimo_[k] = valor * 1000000u;
         t += std::string(" ") + kNomes[k] + " " + std::to_string(valor) + " MHz";
     }
+    gravar_marca();
     return "overclock pedido ao " + nome() + ":" + (t.empty() ? " nada" : t);
 }
 
