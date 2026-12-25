@@ -766,7 +766,7 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   sem perguntar e o contador zera; sem o sinal e com 2 tentativas, volta sozinho o `hoc.kip` para o `anterior` e
   mostra "O nível X não ficou estável e foi desfeito." e "A emuNAND voltou para o Y."; com 1, só espera (o menu
   aparece e o Y da D3-63 também). **Autoboot:** escolhido o caminho de deixar o autoboot desligado até o nível ser
-  confirmado, sem mexer no bootloader: o `payload.bin` tem 11.920 bytes livres e ler, contar e gravar no microSD
+  confirmado, sem mexer no bootloader: o `payload.bin` tem 11.936 bytes livres (114.360 no CI) e ler, contar e gravar no microSD
   antes do autoboot seria mais código num lugar que não tem simulador; desligado, todo boot passa pelo RH Boot, que
   conta. O "Usar padrão" marcado nesse tempo fica guardado no `undervolt.ini` (`autoboot_on`, `autoboot`,
   `bootwait`, os mesmos do teste) e volta para o `hekate_ipl.ini` quando o nível é confirmado, desfeito ou trocado

@@ -6,6 +6,18 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt U2 (25/12/2026): undervolt direto e pack sem os .nsp — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt U2" (D3-60 a D3-66; D3-67 a D3-69 sem uso). Versão 0.3; quem
+republica é o Prompt U3.
+- [x] A. Undervolt: escolha direta com aviso, proteção de dois boots com o sinal do sysmodule `rh-uv-ok`, autoboot
+  desligado até confirmar, Y "Voltar o undervolt para Padrão", testes no `menu-pc.sh` (D3-60 a D3-63)
+- [x] B. Zips sem os forwarders e sem `rhpack/instalar/`; `forwarders.yml` e `PROD_KEYS` fora; conferência "Nenhum
+  .nsp para instalar"; `CLAUDE.md` da raiz (D3-64, D3-65)
+- [x] C. Textos (LEIA-ME partes 6 e 14, `horizon-oc.md`, `teste-final.md`), build e testes verdes, ESTADO (D3-66)
+
+**Próximo passo:** o Prompt U3 republica a v0.3; o Rholow pode apagar o segredo `PROD_KEYS`; depois o teste no
+console com `teste-final.md`.
+
 ## Prompt 9B (25/12/2026): RH-Emu rápido e com som limpo, v0.3 republicada — feito
 Decisões do RH-Emu em `rhemu/docs/decisoes.md` (D-175 a D-190; D-191 a D-194 sem uso); do pack em `decisoes-v0.3.md`,
 seção "Prompt 9B" (D3-50 a D3-52; D3-53 a D3-59 sem uso). Números em `rhemu/docs/desempenho.md`.
