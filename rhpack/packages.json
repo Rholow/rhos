@@ -118,6 +118,28 @@
       "ativo": "sim"
     },
     {
+      "nome": "SimpleModDownloader",
+      "repositorio": "PoloNX/SimpleModDownloader",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "SimpleModDownloader.nro",
+      "versao": "2.3.0",
+      "destino": "/switch/SimpleModDownloader/",
+      "ativo": "sim",
+      "nota": "Baixa mods e traduções de fãs do GameBanana (D3-80). Grava em mods/<jogo>/<mod>/ (a pasta stored-mods-base-folder do config/SimpleModManager/parameters.ini; sem ele, mods/), a mesma que o SimpleModManager lê. Release 2.3.0: build para o HOS 21."
+    },
+    {
+      "nome": "SimpleModManager",
+      "repositorio": "nadrino/SimpleModManager",
+      "licenca": "GPLv3",
+      "licenca_arquivo": "GPL-3.0.txt",
+      "arquivo": "SimpleModManager.nro",
+      "versao": "2.1.4",
+      "destino": "/switch/",
+      "ativo": "sim",
+      "nota": "Liga e desliga os mods de mods/ (D3-80, D3-81): copia para atmosphere/contents/<id do jogo>/ (preset default, /atmosphere). Em switch/SimpleModManager.nro, o caminho do README e o único que o botão \"abrir o SimpleModManager\" do SimpleModDownloader procura. O SimpleModManagerConsole.nro da release fica fora."
+    },
+    {
       "nome": "sys-ftpd-light",
       "repositorio": "cathery/sys-ftpd",
       "licenca": "GPLv3",

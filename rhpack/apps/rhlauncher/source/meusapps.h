@@ -26,6 +26,8 @@
     { "/switch/JKSV/JKSV.nro",                    "JKSV.nro" }, \
     { "/switch/appstore/appstore.nro",            "Homebrew-App-Store.nro" }, \
     { "/switch/NXThemesInstaller.nro",            "NXThemes-Installer.nro" }, \
+    { "/switch/SimpleModDownloader/SimpleModDownloader.nro", "SimpleModDownloader.nro" }, \
+    { "/switch/SimpleModManager.nro",             "SimpleModManager.nro" }, \
     { "/switch/PortNX/PortNX.nro",                "PortNX.nro" }, \
     { "/switch/SysDVR-conf.nro",                  "SysDVR-Config.nro" }, \
     { "/switch/Ultrahand-Reload/Ultrahand-Reload.nro", "Ultrahand-Reload.nro" }, \

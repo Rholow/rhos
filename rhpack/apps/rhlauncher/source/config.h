@@ -50,9 +50,11 @@ const char *rhl_sd(void);
 
 // Nomes mostrados no lugar do nome do NACP (nome do arquivo .nro, sem diferenciar maiúsculas).
 // Os três de streaming vêm em sdmc:/switch/<nome>/<nome>.nro e estão no pesados.txt padrão.
-#define RHL_NOMES_ARQ  { "opennow.nro", "green-nx.nro", "moonlight.nro" }
-#define RHL_NOMES_NOME { "GeForce NOW", "Xbox Cloud Gaming", "Moonlight (streaming do PC)" }
-#define RHL_N_NOMES    3
+// Os dois de mods (D3-82) ficam em switch/SimpleModDownloader/ e switch/ (caminhos dos projetos).
+#define RHL_NOMES_ARQ  { "opennow.nro", "green-nx.nro", "moonlight.nro", "SimpleModDownloader.nro", "SimpleModManager.nro" }
+#define RHL_NOMES_NOME { "GeForce NOW", "Xbox Cloud Gaming", "Moonlight (streaming do PC)", "Baixar mods e traduções", \
+                         "Gerenciar mods" }
+#define RHL_N_NOMES    5
 
 // pesados.txt padrão (o aviso "abra pelo app fixo" quando abertos pelo Álbum).
 #define RHL_PESADOS_PADRAO { "OlympusPort.nro", "rhemu.nro", "opennow.nro", "green-nx.nro", "moonlight.nro" }

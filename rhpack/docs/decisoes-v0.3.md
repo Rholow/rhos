@@ -844,3 +844,39 @@ muda no pack. A versão do pack continua 0.3; quem republica é o Prompt U3.
   o B num jogo de SNES, abrir o menu pelos 3 segundos de − e + (com o atalho do menu em ZL e ZR), voltar ao padrão e
   testar cada filtro com o contador de FPS ligado; o 7e aponta para ele. O detalhe, com as linhas do log, fica em
   `rhemu/docs/teste-final.md`, seção 6, "Controles e filtros (Prompt U1)". Nada muda nos forwarders nem no `build.yml`.
+
+## Prompt U3: apps de mods, todos os temas de uma vez e a v0.3 republicada (25/12/2026)
+
+Pedidos do Rholow: "colocar esses homebrews também como nossos homebrews padrões. E lembrando que ele vai ficar
+naquela aba também do meus apps" (os apps de mods do GameBanana) e "Ter uma opção para poder instalar todos de uma vez
+só, porque senão daí demora muito", "Lá no primeiro boot" (os temas). A versão continua 0.3. Números D3-80 a D3-99.
+
+- **D3-80 — Os dois apps de mods, do repositório original, versão e SHA-256 fixos.** Daqui o proxy da nuvem recusa a
+  API e as páginas do GitHub de repositórios de fora (só o `git` anônimo passa), então as releases foram lidas por um
+  workflow novo, só manual, `.github/workflows/consulta.yml` (lista as releases pela API com o `github.token` e, se
+  pedido, roda o `terceiros.py fixar`; não publica nada), [run 51832637063](https://github.com/Rholow/rhos/actions/runs/51832637063).
+  **SimpleModDownloader** (`PoloNX/SimpleModDownloader`, não é fork; GPLv3, `GPL-3.0.txt`): **2.3.0**, de
+  07/12/2025, a mais nova e estável ("A new build for HOS 21.0.0"), um só arquivo `SimpleModDownloader.nro`
+  (10.486.141 bytes, SHA-256 `d43076f9…2bc199`, igual ao `digest` da API). **SimpleModManager** (o dono certo é
+  `nadrino/SimpleModManager`, não é fork; GPLv3): **2.1.4**, de 23/02/2026 ("Recompiled with the latest devkitPro"),
+  `SimpleModManager.nro` (8.771.712 bytes, `50031bab…c13349`); o `SimpleModManagerConsole.nro` da mesma release (a
+  versão de terminal) fica fora. Os dois são compilados com a libnx nova e rodam na Atmosphère 1.12.3 do pack (que
+  aceita até o firmware 23). `packages.json` e `terceiros.lock` com os dois itens; o `CREDITOS.txt` sai do
+  `packages.json` (repositório, tag e `GPL-3.0.txt`, que já ia nos dois zips).
+- **D3-81 — Caminhos e pastas dos mods.** `switch/SimpleModDownloader/SimpleModDownloader.nro` (o nome do alvo do
+  `xmake.lua`). O SimpleModManager fica em **`switch/SimpleModManager.nro`**, não numa pasta: é o que o README dele
+  manda ("Place the .nro file in the /switch/ folder") e o único caminho que o botão "abrir o SimpleModManager" do
+  SimpleModDownloader confere (`installation_view.cpp`, linha 111); em outra pasta, o downloader ofereceria baixar o
+  SimpleModManager de novo (a última do GitHub, fora do pack) para `switch/SimpleModManager.nro`. **Pastas (código
+  das tags 2.3.0 e 2.1.4):** o downloader grava cada mod em `mods/<jogo>/<mod>/contents/<id do jogo>/...` (a
+  `stored-mods-base-folder` do `config/SimpleModManager/parameters.ini`, que é do manager; sem o arquivo, `mods`); o
+  manager lê `/mods` (padrão `baseFolder`) e instala no preset `default`, `/atmosphere`, ou seja,
+  `atmosphere/contents/<id do jogo>/` — a pasta que o Atmosphère lê, e o Atmosphère só roda na emuNAND (a NAND
+  original inicia em stock, D3-36), então os mods só valem na emuNAND. O pack não leva `parameters.ini` (os padrões já
+  batem) nem a pasta `mods/` (os dois a criam).
+- **D3-82 — RH Launcher, RH Updater e `switch/MeusApps`.** `RHL_NOMES_ARQ`/`RHL_NOMES_NOME` (5 nomes):
+  `SimpleModDownloader.nro` → "Baixar mods e traduções", `SimpleModManager.nro` → "Gerenciar mods". `updater.ini`
+  com `[SimpleModDownloader]` e `[SimpleModManager]` (repositório original, `versao` = última estável, destino o
+  mesmo do pack); o `build.py` confere contra o `packages.json` (23 componentes) e o RH Launcher leva a cópia
+  embutida. `RHL_MEUSAPPS_LISTA` com `SimpleModDownloader.nro` e `SimpleModManager.nro` (19 cópias). O `regras.c`
+  não muda (nada de `.nsp`, chave ou jogo). Testes: `logica-pc.sh` 53/53 e `updater-pc.sh` 128 ok.

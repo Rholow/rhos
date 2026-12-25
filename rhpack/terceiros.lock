@@ -125,6 +125,32 @@
       ]
     },
     {
+      "nome": "SimpleModDownloader",
+      "repositorio": "PoloNX/SimpleModDownloader",
+      "tag": "2.3.0",
+      "arquivos": [
+        {
+          "nome": "SimpleModDownloader.nro",
+          "url": "https://github.com/PoloNX/SimpleModDownloader/releases/download/2.3.0/SimpleModDownloader.nro",
+          "sha256": "d43076f965245b7f657bf424704485dd68597127aafa4e0c4e07f1b5982bc199",
+          "bytes": 10486141
+        }
+      ]
+    },
+    {
+      "nome": "SimpleModManager",
+      "repositorio": "nadrino/SimpleModManager",
+      "tag": "2.1.4",
+      "arquivos": [
+        {
+          "nome": "SimpleModManager.nro",
+          "url": "https://github.com/nadrino/SimpleModManager/releases/download/2.1.4/SimpleModManager.nro",
+          "sha256": "50031babc9fa28da497f2f18751fc0ae6abe1a17db5ae722bff47fda53c13349",
+          "bytes": 8771712
+        }
+      ]
+    },
+    {
       "nome": "sys-ftpd-light",
       "repositorio": "cathery/sys-ftpd",
       "tag": "1.0.5",

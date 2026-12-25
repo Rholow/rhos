@@ -519,6 +519,36 @@ def meus_apps_dois(p, m):
     return meus_apps(p) + " — nos dois zips"
 
 
+# Prompt U3 (D3-80 a D3-83): os apps de mods e o NXThemes Installer, nos dois zips, com a cópia em switch/MeusApps,
+# a licença, o RH Updater (repositório original) e o nome no RH Launcher.
+MODS = (("Baixar mods e traduções", "SimpleModDownloader", "PoloNX/SimpleModDownloader",
+         "switch/SimpleModDownloader/SimpleModDownloader.nro", "SimpleModDownloader.nro"),
+        ("Gerenciar mods", "SimpleModManager", "nadrino/SimpleModManager",
+         "switch/SimpleModManager.nro", "SimpleModManager.nro"),
+        ("NXThemes Installer", "NXThemes Installer", "exelix11/SwitchThemeInjector",
+         "switch/NXThemesInstaller.nro", "NXThemes-Installer.nro"))
+
+
+def mods_dois(p, m):
+    cfg = (RHPACK / "apps/rhlauncher/source/config.h").read_text(encoding="utf-8")
+    hb = p.ler("hbmenu.nro")
+    lock = {i["nome"]: i for i in json.loads((RHPACK / "terceiros.lock").read_text(encoding="utf-8"))["itens"]}
+    for z in (p, m):
+        upd = z.texto("switch/rh-launcher/updater.ini")
+        cred = z.texto("rhpack/licencas/CREDITOS.txt")
+        exigir(z.ler("rhpack/licencas/GPL-3.0.txt") and z.ler("rhpack/licencas/GPL-2.0.txt"), "faltam as licenças GPL")
+        for nome, item, repo, arq, copia in MODS:
+            d = z.nro(arq)
+            fixo = lock[item]["arquivos"][0]
+            exigir(hashlib.sha256(d).hexdigest() == fixo["sha256"], f"{arq} diferente do terceiros.lock")
+            exigir(z.ler("switch/MeusApps/" + copia) == d, f"switch/MeusApps/{copia} diferente de {arq}")
+            exigir(f"[{item}]" in upd and f"repositorio={repo}" in upd, f"{item} fora do RH Updater")
+            exigir(repo in cred, f"{item} fora do CREDITOS.txt")
+            if item != "NXThemes Installer":
+                exigir(f'"{nome}"' in cfg and nome.encode() in hb, f"{nome} fora do RH Launcher")
+    return "SimpleModDownloader 2.3.0, SimpleModManager 2.1.4 e NXThemes Installer, com cópias, licenças e RH Updater"
+
+
 def uv_ok_dois(p, m):
     """Sysmodule rh-uv-ok (D3-62) nos dois zips, igual: ExeFS só com main e main.npdm, Program ID certo, ligado no
     boot2 e só em atmosphere/contents (a NAND original não carrega)."""
@@ -726,6 +756,7 @@ def main():
     item("override_config.ini (dois zips)", override_dois, p, m)
     item("switch/MeusApps (dois zips)", meus_apps_dois, p, m)
     item("Sysmodule rh-uv-ok do undervolt (dois zips)", uv_ok_dois, p, m)
+    item("Apps de mods e NXThemes Installer (dois zips)", mods_dois, p, m)
     item("Topo do RH Launcher", topo, p)
     item("Nenhum .nsp para instalar (dois zips)", sem_nsp, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
