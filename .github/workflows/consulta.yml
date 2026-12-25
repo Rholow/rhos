@@ -1,0 +1,40 @@
+name: consulta
+# Só manual (Prompt U3, D3-80): lista as releases de repositórios de terceiros pela API do GitHub e,
+# se pedido, roda o terceiros.py fixar e mostra o terceiros.lock novo no log. Não publica nada.
+on:
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: "owner/repo separados por espaço"
+        required: false
+        default: ""
+      fixar:
+        description: "nomes de itens do packages.json separados por ;"
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  consulta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOS: ${{ inputs.repos }}
+        run: |
+          for r in $REPOS; do
+            echo "=== $r"
+            gh api "repos/$r" --jq '"licença: \(.license.spdx_id) fork: \(.fork) arquivado: \(.archived)"'
+            gh api "repos/$r/releases?per_page=6" --jq '.[] | "--- \(.tag_name) pre=\(.prerelease) \(.published_at)\n\(.assets | map("  \(.name) \(.size) \(.digest)") | join("\n"))\n\((.body // "")[0:600])"'
+          done
+      - name: Fixar
+        if: inputs.fixar != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FIXAR: ${{ inputs.fixar }}
+        run: |
+          IFS=';' read -ra itens <<< "$FIXAR"
+          python3 -I rhpack/tools/terceiros.py fixar "${itens[@]}"
+          git diff rhpack/terceiros.lock
