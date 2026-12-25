@@ -271,6 +271,9 @@ public:
     bool laco_espera() const { return ctx_.espera_liga; }   // os laços de espera estão sendo pulados
     Barramento& barramento();  // memória de verdade (mapa + chips), p/ interrupções e reserva
     std::string descrever() const;
+    // Medição (D-250): instruções ARM64 que o gerador faria para os blocos desta sessão, por operação da IR e pesadas pelas
+    // vezes que cada bloco rodou. Só no interpretador da IR (o PC), que guarda a IR.
+    std::string relatorio_arm64() const;
 
     // Usados pelo código gerado e pelo interpretador da IR (caminho lento).
     uint32_t ler_lento(uint32_t endereco, uint32_t larg);

@@ -21,6 +21,7 @@ struct OpcoesCpu {
     bool comparar = false;
     bool thread = false;
     bool laco_espera = true; // laco_espera=0: roda todas as voltas dos laços de espera (D-245)
+    bool conta_arm64 = false;  // conta_arm64=1: o status traz as instruções ARM64 por operação da IR (medição no PC, D-250)
     bool so_mapa = false;    // preconverter=1: só monta o console; o cache não abre (D-114)
     std::string pasta_cache;
     uint64_t limite = 128ull << 20;
@@ -46,6 +47,9 @@ struct OpcoesCpu {
         } else if (k == "laco_espera") {
             refazer = laco_espera == nao;
             laco_espera = !nao;
+        } else if (k == "conta_arm64") {
+            refazer = conta_arm64 == nao;
+            conta_arm64 = !nao;
         } else if (k == "preconverter") {
             so_mapa = !nao;
         } else if (k == "cache") {
@@ -72,6 +76,7 @@ struct CpuTraduzida {
     // Laços de espera: ciclos pulados por segundo do console, contados a cada 60 quadros (D-248).
     uint64_t pulados_antes = 0, pulados_seg = 0;
     uint32_t quadros_pulados = 0;
+    bool conta_arm64 = false;
 
     void contar_quadro() {   // uma vez por rodar_quadro
         if (++quadros_pulados < 60) return;
@@ -105,6 +110,7 @@ struct CpuTraduzida {
         e.cache = cache.get();
         e.segundo_plano = o.thread;
         e.laco_espera = o.laco_espera;
+        conta_arm64 = o.conta_arm64;
         exec.reset();
         exec = std::make_unique<jit::Executor>(t, r, ctx, mapa, e);
         exec->comparar(o.comparar && o.motor != jit::Motor::Referencia);
@@ -150,6 +156,7 @@ struct CpuTraduzida {
     std::string status() const {
         std::string s = exec ? exec->descrever() : std::string();
         s += texto_espera();
+        if (conta_arm64 && exec) s += exec->relatorio_arm64();
         if (!aviso.empty()) s += "Aviso do cache: " + aviso + "\n";
         return s;
     }

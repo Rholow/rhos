@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <cstring>
 #include <deque>
 
@@ -1129,6 +1130,39 @@ std::string Executor::descrever() const {
         s += t;
     }
     if (o_.cache) s += o_.cache->descrever() + "\n";
+    return s;
+}
+
+std::string Executor::relatorio_arm64() const {
+    ConfigGerador cfg = config_gerador();
+    cfg.contar = true;
+    std::map<std::string, std::pair<uint64_t, uint64_t>> ops;   // operação -> vezes, instruções ARM64
+    uint64_t total = 0, console = 0;
+    for (const auto& b : blocos_) {
+        CodigoGerado cg;
+        if (!b->usos || b->ir.insts.empty() || !gerar_arm64(b->ir, cfg, cg)) continue;
+        console += (uint64_t)b->usos * b->ir.instrucoes;
+        for (size_t k = 0; k < b->ir.insts.size(); k++) {
+            const Inst& in = b->ir.insts[k];
+            std::string nome = info(in.op).nome;
+            if (in.op == Op::Ler || in.op == Op::Esc || in.op == Op::SomaF || in.op == Op::SubF) nome += std::to_string(in.larg);
+            if (in.op == Op::CarryDe || in.op == Op::OverflowDe) nome += std::string(" de ") + info(b->ir.insts[in.a].op).nome;
+            auto& o = ops[nome];
+            o.first += b->usos, o.second += (uint64_t)b->usos * cg.por_inst[k], total += (uint64_t)b->usos * cg.por_inst[k];
+        }
+    }
+    std::vector<std::pair<std::string, std::pair<uint64_t, uint64_t>>> v(ops.begin(), ops.end());
+    std::sort(v.begin(), v.end(), [](const auto& x, const auto& y) { return x.second.second > y.second.second; });
+    char t[160];
+    std::snprintf(t, sizeof t, "ARM64 por operação: %llu instruções geradas para %llu do console (%.2f por instrução)\n",
+                  (unsigned long long)total, (unsigned long long)console, console ? (double)total / (double)console : 0);
+    std::string s = t;
+    for (const auto& [nome, o] : v) {
+        if (o.second * 1000 < total) continue;
+        std::snprintf(t, sizeof t, "  %-22s %6.2f%%  %12llu vezes  %5.2f por vez\n", nome.c_str(), 100.0 * (double)o.second / (double)total,
+                      (unsigned long long)o.first, (double)o.second / (double)o.first);
+        s += t;
+    }
     return s;
 }
 

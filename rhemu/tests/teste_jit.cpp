@@ -223,6 +223,58 @@ Bloco gerar_bloco(std::mt19937& rng, bool fp, bool vetores) {
     return b;
 }
 
+// D-251 a D-255: as formas que o gerador junta (comparação usada uma vez só, deslocamento dentro da conta, flags da própria
+// conta, registradores vizinhos, endereço conhecido), sempre perto uma da outra e com valores de ponta.
+Bloco gerar_formas(std::mt19937& rng) {
+    Bloco b;
+    Montador m(b);
+    std::vector<uint32_t> vals;
+    const auto q = [&] { return vals[vals.size() - 1 - rng() % std::min<size_t>(vals.size(), 6)]; };
+    const auto kk = [&] { const uint32_t t[] = {0, 1, 4, 0xFF, 0xFFF, 0x1000, 0xFFFFFFFFu, 0xFFFFF001u, 0x80000000u, 0x7FFFFFFFu, 0xFFFFu, 0x404}; return m.k(rng() % 5 ? t[rng() % 12] : rng()); };
+    const auto y = [&] { return rng() % 3 ? q() : kk(); };
+    const auto comp = [&] { const Op o[] = {Op::Igual, Op::Dif, Op::MenorU, Op::MenorS}; return m.emitir(o[rng() % 4], q(), y()); };
+    const auto desl = [&] { const Op o[] = {Op::Shl, Op::Shr, Op::Sar, Op::Ror}; return rng() % 5 ? m.emitir(o[rng() % 4], q(), m.k(rng() % 33)) : m.nao(q()); };
+    for (int k = 0; k < 4; k++) vals.push_back(m.ler((uint16_t)(rng() % 12)));
+    for (int i = 0, n = 6 + rng() % 40; i < n; i++) {
+        switch (rng() % 11) {
+            case 0: m.sai_se(comp(), rng() & 0xFFFF); break;
+            case 1: { const uint32_t c = rng() & 1 ? comp() : m.ek(q(), 1u << rng() % 32); vals.push_back(m.sel(c, y(), y())); break; }
+            case 2: { const uint32_t c = comp(); vals.push_back(m.sel(c, y(), y())); if (rng() & 1) vals.push_back(m.sel(c, y(), q())); vals.push_back(c); break; }
+            case 3: case 4: {
+                const Op o[] = {Op::Soma, Op::Sub, Op::E, Op::Ou, Op::Xou};
+                const uint32_t d = desl(), z = q();
+                vals.push_back(rng() & 1 ? m.emitir(o[rng() % 5], z, d) : m.emitir(o[rng() % 5], d, z));
+                break;
+            }
+            case 5: vals.push_back(m.ek(m.shrk(q(), rng() % 32), (uint32_t)((1ull << (1 + rng() % 32)) - 1))); break;
+            case 6: case 7: {
+                const uint8_t l = rng() % 4 ? 32 : rng() & 1 ? 16 : 8;
+                const auto corta = [&](uint32_t v) { return l == 32 ? v : m.ek(v, (1u << l) - 1); };
+                const uint32_t x = corta(q()), w = corta(y()), c = rng() % 3 ? m.k(rng() & 1) : m.ek(q(), 1);
+                const uint32_t s = rng() & 1 ? m.somaf(l, x, w, c) : m.subf(l, x, w, c);
+                const uint16_t r = (uint16_t)(rng() % 8);
+                for (int k = 0, f = rng() % 5; k < f; k++) {
+                    const uint32_t v = rng() % 4 == 0 ? m.igualk(s, 0) : rng() % 3 == 0 ? m.menor_s(s, m.k(0)) : rng() & 1 ? m.carry(s) : m.overflow(s);
+                    if (rng() & 1) m.esc((uint16_t)(r + k), v); else vals.push_back(v);
+                }
+                vals.push_back(s);
+                break;
+            }
+            case 8: { const uint16_t r = (uint16_t)(rng() % 8); for (int k = 0; k < 4; k++) m.esc((uint16_t)(rng() % 4 ? r + k : r + 3 - k), rng() % 3 ? q() : kk()); break; }
+            case 9: { const uint16_t r = (uint16_t)(rng() % 8); for (int k = 0; k < 3; k++) vals.push_back(m.ler((uint16_t)(rng() & 1 ? r + k : r + 2 - k))); break; }
+            default: {
+                const uint8_t l = rng() % 3 ? 32 : rng() & 1 ? 16 : 8;
+                const uint32_t e = rng() & 1 ? m.k(rng() & (rng() % 4 ? 0xFFFC : 0xFFFFF)) : rng() & 1 ? m.somak(m.ek(q(), ~3u), 4 * (rng() % 64)) : rng() & 1 ? m.shlk(q(), rng() % 4) : q();
+                if (rng() & 1) vals.push_back(m.emitir(Op::Ler, e, 0, 0, 0, l));
+                else m.emitir(Op::Esc, e, y(), 0, 0, l);
+            }
+        }
+    }
+    if (rng() & 1) m.sai_k(rng() & 0xFFFF);
+    else m.sai(q());
+    return b;
+}
+
 std::string estado(const Maquina& mq, uint32_t pc) {
     std::string s;
     char t[64];
@@ -253,7 +305,7 @@ void sortear_regs(std::mt19937& rng, Contexto& c) {
     }
 }
 
-void testar(int quantos, bool fp, bool vetores = false, bool um = false) {
+void testar(int quantos, bool fp, bool vetores = false, bool um = false, bool formas = false) {
     std::mt19937 rng(vetores ? 987 : fp ? 4321 : 1234);
     const FpDoConsole volta(fp, 0);
     std::vector<uint32_t> rasc;
@@ -271,9 +323,9 @@ void testar(int quantos, bool fp, bool vetores = false, bool um = false) {
     int dif_ger = 0;
 #endif
     for (int k = 0; k < quantos; k++) {
-        Bloco b = um ? gerar_um_vetor(rng) : gerar_bloco(rng, fp, vetores);
+        Bloco b = formas ? gerar_formas(rng) : um ? gerar_um_vetor(rng) : gerar_bloco(rng, fp, vetores);
         const uint32_t semente = rng();
-        const auto preparar = [&](Maquina& mq) { std::mt19937 r2(semente); if (vetores) sortear_regs(r2, mq.ctx), mq.ctx.ram = mq.ram.data(); };
+        const auto preparar = [&](Maquina& mq) { std::mt19937 r2(semente); if (vetores || formas) sortear_regs(r2, mq.ctx); if (vetores) mq.ctx.ram = mq.ram.data(); };
         const uint32_t modo = vetores ? FpZero | (rng() & 4) : rng() & 7;  // S6: o PS2 sempre corta para o zero
         std::string erro;
         if (!validar(b, &erro)) { CONFERE(false, "bloco aleatório inválido: %s", erro.c_str()); return; }
@@ -324,7 +376,7 @@ void testar(int quantos, bool fp, bool vetores = false, bool um = false) {
     }
 #if defined(__aarch64__)
     std::printf("IR aleatória%s: %d blocos, %d gerados em ARM64; diferenças: otimizador %d, gerador %d\n",
-                vetores ? " com vetores" : fp ? " com ponto flutuante" : "", quantos,
+                formas ? " com as formas juntadas" : vetores ? " com vetores" : fp ? " com ponto flutuante" : "", quantos,
                 gerados, dif_otim, dif_ger);
 #else
     std::printf("IR aleatória: %d blocos (sem ARM64 aqui: só otimizador); diferenças: %d\n", quantos, dif_otim);
@@ -501,6 +553,7 @@ int main(int argc, char** argv) {
             "imediatos lógicos");
     ir_aleatoria::testar(3000, false);
     ir_aleatoria::testar(3000, true);
+    ir_aleatoria::testar(12000, false, false, false, true);
     ir_aleatoria::testar(12000, true, true, true);
     ir_aleatoria::testar(4000, true, true);
     if (argc > 2 && std::string(argv[2]) == "so-ir") {  // conferência rápida do gerador (qemu)

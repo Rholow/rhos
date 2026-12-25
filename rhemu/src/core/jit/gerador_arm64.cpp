@@ -1,6 +1,7 @@
 #include "gerador_arm64.hpp"
 
 #include <cstdio>
+#include <algorithm>
 #include <unordered_map>
 
 #include "contexto.hpp"
@@ -160,6 +161,8 @@ struct Lento {  // caminho lento de Ler/Esc, gerado depois do corpo
     uint32_t indice;  // valor do destino (para a pilha)
     int reg_valor;    // escrita: registrador com o valor
     uint32_t pend;
+    uint32_t end_k = 0;
+    int reg_end = 1;  // -1 = constante, end_k; registrador com o endereço (o caminho lento mascara e põe em w1)
     size_t pos_ram = SIZE_MAX;  // S6: desvio do endereço fora da RAM, para tentar a tabela de páginas antes da chamada
 };
 
@@ -192,6 +195,35 @@ private:
     uint32_t pend_ = 0;
     std::vector<Lento> lentos_;
     std::vector<SaidaFora> foras_;
+
+    // D-251 e D-253: conta que só existe dentro da instrução que a usa (comparação + desvio, deslocamento + soma): não gera nada
+    // no lugar dela, e os operandos vivem até lá.
+    std::vector<uint8_t> adiada_;
+    // D-252: as flags da CPU ainda são as da conta (ou da comparação) `flags_de_`, desde a posição flags_pos_.
+    int32_t flags_de_ = -1;
+    size_t flags_pos_ = 0;
+    int flags_cond_ = 0;   // da comparação: a condição que vale 1
+    size_t pos_reg_ = SIZE_MAX;   // D-254: posição do último ldr/str de registrador do console, para juntar o próximo
+    size_t fim_principal_ = 0;    // com cfg_.contar: onde acaba o que roda no fim do bloco
+
+    static bool mexe_nas_flags(uint32_t x) {   // na dúvida, sim (os caminhos lentos voltam com as flags perdidas)
+        const uint32_t c = x >> 24 & 0x1F;
+        if (c == 0x11 || c == 0x0B) return x >> 29 & 1;
+        if (c == 0x12 || c == 0x0A) return (x >> 29 & 3) == 3 && (c == 0x0A || !(x >> 23 & 1));
+        if (c == 0x13 || c == 0x1B) return false;                                        // ubfm, extr, mul
+        if (c == 0x1A) return (x & 0x1FE00000u) != 0x1A800000u && (x & 0x5FE00000u) != 0x1AC00000u;   // csel/cset e lslv
+        if ((x & 0x3B000000u) == 0x39000000u) return false;                               // ldr/str com deslocamento fixo
+        if ((x & 0x3F800000u) == 0x29000000u) return false;                               // ldp/stp
+        if ((x & 0x7F000000u) == 0x35000000u || (x & 0x7F000000u) == 0x34000000u) return x >> 31;   // cbz/cbnz w: saída do bloco
+        return true;
+    }
+    bool flags_vivas(uint32_t v) {
+        if (flags_de_ != (int32_t)v || e_.pos() - flags_pos_ > 24) return false;
+        for (size_t p = flags_pos_; p < e_.pos(); p++)
+            if (mexe_nas_flags(e_.ler(p))) return false;
+        return true;
+    }
+    void marcar_flags(uint32_t v, int cond = 0) { flags_de_ = (int32_t)v, flags_pos_ = e_.pos(), flags_cond_ = cond; }
 
     uint32_t slot(uint32_t v) const { return 4 * v; }
     std::vector<uint16_t> slot_v_;  // S6: ordem de cada valor V128, na segunda área de 16 KB da pilha
@@ -333,6 +365,7 @@ private:
         e_.ldr_w(16, 19, kOffLimite);
         e_.cmp(21, 16);
         e_.w(0x54000000u | (2u << 5) | PL);  // b.pl +2 (pula o site)
+        fim_principal_ = e_.pos() + 1;
         s_.sites.push_back({alvo, (uint32_t)(e_.pos() * 4)});
         e_.w(0x14000001u);  // b +1 (o executor remenda para o bloco de destino)
         e_.mov_imm(0, alvo);
@@ -351,6 +384,42 @@ private:
         e_.ldr_w(21, 19, kOffCiclos);
         e_.ligar(p, e_.pos());
     }
+    // D-255: quantos bits de baixo do valor são zero com certeza.
+    int zeros(uint32_t v, int prof = 4) const {
+        const Inst& in = b_.insts[v];
+        if (in.op == Op::Const) return in.a ? __builtin_ctz(in.a) : 32;
+        if (!prof) return 0;
+        switch (in.op) {
+            case Op::E: return std::max(zeros(in.a, prof - 1), zeros(in.b, prof - 1));
+            case Op::Soma: case Op::Sub: case Op::Ou: case Op::Xou: return std::min(zeros(in.a, prof - 1), zeros(in.b, prof - 1));
+            case Op::Shl: return b_.insts[in.b].op == Op::Const ? std::min(32, zeros(in.a, prof - 1) + (int)(b_.insts[in.b].a & 31)) : 0;
+            default: return 0;
+        }
+    }
+    bool mascara_baixa() const { return !(cfg_.mascara_end & (cfg_.mascara_end + 1)); }
+    // D-256. Registrador com o endereço: ele mesmo quando a máscara são só os bits de baixo (a página, o alinhamento e o deslocamento
+    // saem direto dele, e o caminho lento mascara), ou w1 já mascarado.
+    int endereco(uint32_t v) {
+        if (mascara_baixa()) return operando_rn(v, 1);
+        endereco_mascarado(v);
+        return 1;
+    }
+    void mascarar(int r) {   // w1 = r & mascara_end
+        uint32_t campos;
+        if (cfg_.mascara_end == 0xFFFFFFFFu) e_.mov(1, r);
+        else if (imediato_logico32(cfg_.mascara_end, campos)) e_.logico_imm(0x12000000u, 1, r, campos);
+        else if (r != 1) e_.mov(1, r);   // (veio de endereco_mascarado)
+    }
+    void indice_da_pagina(int r) {
+        const uint32_t bits = 32 - (uint32_t)__builtin_clz(cfg_.mascara_end);
+        if (mascara_baixa()) e_.ubfx(16, r, cfg_.bits_pagina, bits - cfg_.bits_pagina);
+        else e_.ubfm(16, r, cfg_.bits_pagina, 31);
+    }
+    void marcar_adiadas();
+    void flags_da_conta(const Inst& mae, int d);
+    int condicao(uint32_t v);
+    void reg_console(bool escrita, int r, uint32_t idx, size_t antes);
+    bool acesso_constante(uint32_t i, const Inst& in);
     void endereco_mascarado(uint32_t v) {  // w1 = v & mascara_end
         const Val& x = val_[v];
         if (x.loc == Loc::Constante) {
@@ -701,6 +770,170 @@ bool Gerador::vetor(uint32_t i, const Inst& in) {
     }
 }
 
+void Gerador::marcar_adiadas() {
+    const uint32_t n = (uint32_t)b_.insts.size();
+    adiada_.assign(n, 0);
+    std::vector<uint16_t> usos(n, 0);
+    std::vector<uint32_t> quem(n, 0);
+    const auto usa = [&](uint32_t v, uint32_t i) { if (usos[v] < 9) usos[v]++; quem[v] = i; };
+    for (uint32_t i = 0; i < n; i++) {
+        const Inst& in = b_.insts[i];
+        const uint32_t ops[3] = {in.a, in.b, in.c};
+        for (int k = 0; k < info(in.op).operandos; k++) usa(ops[k], i);
+        if (info(in.op).pseudo) {
+            const Inst& mae = b_.insts[in.a];
+            usa(mae.a, i), usa(mae.b, i), usa(mae.c, i);
+        }
+    }
+    const auto eh_k = [&](uint32_t v) { return b_.insts[v].op == Op::Const; };
+    std::vector<uint8_t> tem(n, 0);   // quem já recebeu uma conta adiada
+    for (uint32_t v = 0; v < n; v++) {
+        const Inst& in = b_.insts[v];
+        if (usos[v] != 1 || classe_f_[v] || tem[v]) continue;
+        const uint32_t j = quem[v];
+        const Inst& c = b_.insts[j];
+        if (tem[j]) continue;
+        bool serve = false;
+        uint32_t campos;
+        switch (in.op) {
+            case Op::Igual: case Op::Dif: case Op::MenorU: case Op::MenorS:
+                serve = (c.op == Op::SaiSeK || (c.op == Op::Sel && c.a == v)) && !(eh_k(in.a) && eh_k(in.b));
+                break;
+            case Op::E:
+                serve = c.op == Op::Sel && c.a == v && eh_k(in.b) && !eh_k(in.a) && imediato_logico32(b_.insts[in.b].a, campos);
+                break;
+            case Op::Shl: case Op::Shr: case Op::Sar: case Op::Ror: case Op::Nao: {
+                if (in.op != Op::Nao && (!eh_k(in.b) || !(b_.insts[in.b].a & 31))) break;
+                if (eh_k(in.a)) break;
+                const bool logica = c.op == Op::E || c.op == Op::Ou || c.op == Op::Xou;
+                if (!logica && !((c.op == Op::Soma || c.op == Op::Sub) && in.op != Op::Ror && in.op != Op::Nao)) break;
+                if (c.op == Op::Sub && c.b != v) break;
+                const uint32_t outro = c.a == v ? c.b : c.a;
+                if (!eh_k(outro)) serve = true;
+                else if (c.op == Op::E && in.op == Op::Shr) {   // campo de bits
+                    const uint32_t m = b_.insts[outro].a;
+                    serve = m && !(m & (m + 1));
+                }
+                break;
+            }
+            default: break;
+        }
+        if (serve) adiada_[v] = 1, tem[j] = 1;
+    }
+}
+
+// SomaF/SubF de 32 bits numa instrução que também deixa C e V certos (d = 31: só as flags).
+void Gerador::flags_da_conta(const Inst& mae, int d) {
+    const bool soma = mae.op == Op::SomaF;
+    const Val& c = val_[mae.c];
+    if (c.loc == Loc::Constante && c.k == 0) {
+        const Val& b = val_[mae.b];
+        if (b.loc == Loc::Constante && b.k < 4096) {
+            e_.w((soma ? 0x31000000u : 0x71000000u) | (b.k << 10) | ((uint32_t)operando_rn(mae.a, 2) << 5) | (uint32_t)d);
+            return;
+        }
+        const int ra = operando(mae.a, 2), rb = operando(mae.b, 3);
+        e_.rrr(soma ? 0x2B000000u : 0x6B000000u, d, ra, rb);
+        return;
+    }
+    const int ra = operando(mae.a, 2), rb = operando(mae.b, 3), rc = operando_rn(mae.c, 4);
+    if (soma) e_.cmp_imm(rc, 1);            // C = carry de entrada
+    else e_.cmp(31, rc);                    // C = sem empréstimo de entrada
+    e_.rrr(soma ? 0x3A000000u : 0x7A000000u, d, ra, rb);   // adcs / sbcs
+}
+
+// Faz a comparação v e devolve a condição que vale 1.
+int Gerador::condicao(uint32_t v) {
+    const Inst& in = b_.insts[v];
+    uint32_t campos;
+    if (in.op == Op::E) {
+        imediato_logico32(val_[in.b].k, campos);
+        e_.w(0x7200001Fu | (campos << 10) | ((uint32_t)operando(in.a, 2) << 5));   // tst
+        return NE;
+    }
+    const bool k = val_[in.b].loc == Loc::Constante;
+    if (k && val_[in.b].k == 0 && in.op != Op::MenorU && flags_vivas(in.a)) {
+        const Op m = b_.insts[in.a].op;
+        if (m == Op::SomaF || m == Op::SubF) return in.op == Op::Igual ? EQ : in.op == Op::Dif ? NE : MI;
+    }
+    if (k && val_[in.b].k < 4096) e_.cmp_imm(operando_rn(in.a, 2), val_[in.b].k);
+    else if (k && (uint32_t)-val_[in.b].k < 4096 && (in.op == Op::Igual || in.op == Op::Dif))
+        e_.w(0x3100001Fu | ((uint32_t)-val_[in.b].k << 10) | ((uint32_t)operando_rn(in.a, 2) << 5));   // cmn
+    else {
+        const int ra = operando(in.a, 2);
+        e_.cmp(ra, operando(in.b, 3));
+    }
+    return in.op == Op::Igual ? EQ : in.op == Op::Dif ? NE : in.op == Op::MenorU ? CC : LT;
+}
+
+// ldr/str de um registrador do console; o vizinho lido ou escrito logo antes vira um ldp/stp só. `antes` = a posição antes de
+// buscar o operando (a constante ou a pilha), que passa para a frente do par.
+void Gerador::reg_console(bool escrita, int r, uint32_t idx, size_t antes) {
+    const uint32_t base = escrita ? 0xB9000000u : 0xB9400000u;
+    if (pos_reg_ != SIZE_MAX && pos_reg_ + 1 == antes) {
+        const uint32_t x = e_.ler(pos_reg_), ant = x >> 10 & 0xFFF;
+        const int ra = (int)(x & 31);
+        if ((x & 0xFFC003E0u) == (base | 19u << 5) && (ant + 1 == idx || idx + 1 == ant) && std::min(ant, idx) < 64 && (escrita || ra != r)) {
+            for (size_t p = antes; p < e_.pos(); p++) e_.por(p - 1, e_.ler(p));
+            const int r1 = ant < idx ? ra : r, r2 = ant < idx ? r : ra;
+            e_.por(e_.pos() - 1, (escrita ? 0x29000000u : 0x29400000u) | std::min(ant, idx) << 15 | (uint32_t)r2 << 10 | 19u << 5 | (uint32_t)r1);
+            pos_reg_ = SIZE_MAX;
+            return;
+        }
+    }
+    e_.w(base | idx << 10 | 19u << 5 | (uint32_t)r);
+    pos_reg_ = e_.pos() - 1;
+}
+
+// D-255: endereço que já se sabe na tradução (as constantes do código e a página zero): a página e o deslocamento saem prontos.
+bool Gerador::acesso_constante(uint32_t i, const Inst& in) {
+    if (val_[in.a].loc != Loc::Constante) return false;
+    const uint32_t nb = in.larg / 8u, k = val_[in.a].k & cfg_.mascara_end, off = k & ((1u << cfg_.bits_pagina) - 1), pag = k >> cfg_.bits_pagina;
+    const bool esc = in.op == Op::Esc;
+    if (k & (nb - 1)) return false;
+    Lento l;
+    l.escrita = esc, l.larg = in.larg, l.pos_alinh = SIZE_MAX;
+    int r = esc ? operando(in.b, 3) : destino(i);   // antes do desvio: o caminho lento usa o valor
+    int base = 16;
+    uint32_t desl = off;
+    if (cfg_.fora_da_ram && !esc && !cfg_.grande_endian) {
+        if (k & cfg_.fora_da_ram) return false;
+        base = kRegRam, desl = k & cfg_.mascara_ram, l.pos_cbz = SIZE_MAX;
+    } else {
+        if (pag < 4096) e_.ldr_x(16, esc ? 22 : 20, pag * 8);
+        else {
+            e_.mov_imm(16, pag);
+            e_.w(0xF8607800u | (16u << 16) | ((esc ? 22u : 20u) << 5) | 16u);
+        }
+        l.pos_cbz = e_.pos();
+        e_.w(0xB4000000u | 16u);
+    }
+    l.reg_valor = r;
+    if (esc && cfg_.grande_endian && nb > 1 && r != 31) {
+        e_.w((nb == 2 ? 0x5AC00400u : 0x5AC00800u) | ((uint32_t)r << 5) | 5u);
+        r = 5;
+    }
+    const uint32_t tam = nb == 1 ? 0x38000000u : nb == 2 ? 0x78000000u : 0xB8000000u;
+    if (desl / nb < 4096) e_.w(tam | (esc ? 0x01000000u : 0x01400000u) | (desl / nb) << 10 | (uint32_t)base << 5 | (uint32_t)r);
+    else {
+        e_.mov_imm(17, desl);
+        e_.w(tam | (esc ? 0x00206800u : 0x00606800u) | (17u << 16) | (uint32_t)base << 5 | (uint32_t)r);
+    }
+    if (!esc) {
+        if (cfg_.grande_endian && nb > 1) e_.w((nb == 2 ? 0x5AC00400u : 0x5AC00800u) | ((uint32_t)r << 5) | (uint32_t)r);
+        if (val_[i].loc != Loc::Reg) guardar(i, r);
+    }
+    if (l.pos_cbz == SIZE_MAX) return true;
+    l.pos_volta = e_.pos();
+    l.salvos = vivos_chamador(i);
+    l.destino = val_[i];
+    l.indice = i;
+    l.pend = pend_;
+    l.reg_end = -1, l.end_k = k;
+    lentos_.push_back(std::move(l));
+    return true;
+}
+
 bool Gerador::alu(uint32_t i, const Inst& in) {
     const int d = destino(i);
     auto kdo = [&](uint32_t v, uint32_t& k) {
@@ -709,6 +942,27 @@ bool Gerador::alu(uint32_t i, const Inst& in) {
         return true;
     };
     uint32_t k = 0, campos = 0;
+    // O operando que é um deslocamento adiado entra na própria conta.
+    if (in.op == Op::Soma || in.op == Op::Sub || in.op == Op::E || in.op == Op::Ou || in.op == Op::Xou) {
+        const bool pa = adiada_[in.a] != 0;
+        if (pa || adiada_[in.b]) {
+            const Inst& m = b_.insts[pa ? in.a : in.b];
+            const uint32_t outro = pa ? in.b : in.a;
+            const uint32_t s = m.op == Op::Nao ? 0 : val_[m.b].k & 31;
+            if (kdo(outro, k)) {   // (x >> s) & (2^n - 1)
+                const uint32_t larg = std::min<uint32_t>(32 - (uint32_t)__builtin_clz(k), 32 - s);
+                e_.ubfx(d, operando(m.a, 2), s, larg);
+            } else {
+                const uint32_t base = in.op == Op::Soma ? 0x0B000000u : in.op == Op::Sub ? 0x4B000000u : in.op == Op::E ? 0x0A000000u
+                                      : in.op == Op::Ou ? 0x2A000000u : 0x4A000000u;
+                const uint32_t tipo = m.op == Op::Shr ? 1u << 22 : m.op == Op::Sar ? 2u << 22 : m.op == Op::Ror ? 3u << 22 : m.op == Op::Nao ? 1u << 21 : 0;
+                const int ra = operando(outro, 2);
+                e_.rrr(base | tipo | s << 10, d, ra, operando(m.a, 3));
+            }
+            guardar(i, d);
+            return true;
+        }
+    }
     switch (in.op) {
         case Op::Soma: case Op::Sub: {
             uint32_t a = in.a, b = in.b;
@@ -769,52 +1023,49 @@ bool Gerador::alu(uint32_t i, const Inst& in) {
         }
         case Op::Nao: e_.w(0x2A2003E0u | (operando(in.a, 2) << 16) | d); break;
         case Op::Igual: case Op::Dif: case Op::MenorU: case Op::MenorS: {
-            const int ra = operando_rn(in.a, 2);
-            if (kdo(in.b, k) && k < 4096) e_.cmp_imm(ra, k);
-            else e_.cmp(ra, operando(in.b, 3));
-            const int c = in.op == Op::Igual ? EQ : in.op == Op::Dif ? NE : in.op == Op::MenorU ? CC : LT;
+            const int c = condicao(i);
+            marcar_flags(i, c);
             e_.cset(d, c);
             break;
         }
         case Op::Sel: {
-            const int rc = operando_rn(in.a, 2);
+            int c = NE;
+            if (adiada_[in.a]) c = condicao(in.a);
+            else if (b_.insts[in.a].op >= Op::Igual && b_.insts[in.a].op <= Op::MenorS && flags_vivas(in.a)) c = flags_cond_;
+            else e_.cmp_imm(operando_rn(in.a, 2), 0);
             const int rb = operando(in.b, 3), rcc = operando(in.c, 4);
-            e_.cmp_imm(rc, 0);
-            e_.w(0x1A800000u | (rcc << 16) | (NE << 12) | (rb << 5) | d);  // csel d, b, c, ne
+            e_.w(0x1A800000u | (rcc << 16) | ((uint32_t)c << 12) | (rb << 5) | d);  // csel d, b, c, cond
             break;
         }
         case Op::Ext8s: e_.sbfm(d, operando(in.a, 2), 0, 7); break;
         case Op::Ext16s: e_.sbfm(d, operando(in.a, 2), 0, 15); break;
         case Op::SomaF: case Op::SubF: {
+            if (in.larg == 32) {
+                flags_da_conta(in, d);
+                marcar_flags(i);
+                break;
+            }
             const int ra = operando(in.a, 2), rb = operando(in.b, 3), rc = operando(in.c, 4);
             const uint32_t base = in.op == Op::SomaF ? 0x0B000000u : 0x4B000000u;
             e_.rrr(base, 5, ra, rb);
-            if (in.larg == 32) { e_.rrr(base, d, 5, rc); break; }
-            e_.rrr(base, 5, 5, rc);
+            if (rc != 31) e_.rrr(base, 5, 5, rc);
             imediato_logico32((1u << in.larg) - 1, campos);
             e_.logico_imm(0x12000000u, d, 5, campos);
             break;
         }
         case Op::CarryDe: case Op::OverflowDe: {
             const Inst& mae = b_.insts[in.a];
-            const int ra = operando(mae.a, 2), rb = operando(mae.b, 3), rc = operando(mae.c, 4);
-            const bool soma = mae.op == Op::SomaF;
             if (mae.larg == 32) {
-                if (soma) {
-                    e_.cmp_imm(rc == 31 ? (e_.mov_imm(4, 0), 4) : rc, 1);  // C = carry de entrada
-                    e_.rrr(0x3A000000u, 5, ra, rb);                    // adcs w5, a, b
-                } else {
-                    e_.logico_imm(0x52000000u, 6, rc == 31 ? (e_.mov_imm(4, 0), 4) : rc, 0);  // eor w6, c, #1
-                    e_.cmp_imm(6, 1);                                  // C = !empréstimo de entrada
-                    e_.rrr(0x7A000000u, 5, ra, rb);                    // sbcs w5, a, b
-                }
+                if (!flags_vivas(in.a)) flags_da_conta(mae, 31), marcar_flags(in.a);
                 e_.cset(d, in.op == Op::CarryDe ? CS : VS);
                 break;
             }
+            const int ra = operando(mae.a, 2), rb = operando(mae.b, 3), rc = operando(mae.c, 4);
+            const bool soma = mae.op == Op::SomaF;
             if (in.op == Op::CarryDe) {
                 const uint32_t base = soma ? 0x0B000000u : 0x4B000000u;
                 e_.rrr(base, 5, ra, rb);
-                e_.rrr(base, 5, 5, rc);
+                if (rc != 31) e_.rrr(base, 5, 5, rc);
                 if (soma) e_.ubfx(d, 5, mae.larg, 1);
                 else {
                     e_.ubfm(5, 5, 31, 31);                     // lsr w5, w5, #31
@@ -862,6 +1113,7 @@ bool Gerador::gerar(std::string* erro) {
         return false;
     }
 
+    marcar_adiadas();
     // Último uso de cada valor (a pseudo-operação usa também os operandos da mãe).
     for (uint32_t i = 0; i < n; i++) {
         const Inst& in = b_.insts[i];
@@ -874,6 +1126,12 @@ bool Gerador::gerar(std::string* erro) {
             for (int k = 0; k < info(mae.op).operandos; k++) ultimo_uso_[mo[k]] = (int32_t)i;
         }
     }
+    for (uint32_t v = 0; v < n; v++) {   // a conta adiada usa os operandos dela onde ela é usada
+        if (!adiada_[v]) continue;
+        const Inst& in = b_.insts[v];
+        const uint32_t ops[2] = {in.a, in.b};
+        for (int k = 0; k < info(in.op).operandos; k++) ultimo_uso_[ops[k]] = std::max(ultimo_uso_[ops[k]], ultimo_uso_[v]);
+    }
     for (uint32_t v = 0; v < n; v++)
         if (ultimo_uso_[v] >= 0) morre_em_[ultimo_uso_[v]].push_back(v);
     prox_chamada_.assign(n, n);
@@ -882,7 +1140,13 @@ bool Gerador::gerar(std::string* erro) {
         if (info(b_.insts[i].op).chama) prox = i;
     }
 
+    s_.por_inst.clear();
+    size_t antes = 0;
+    const auto contar = [&] {
+        if (cfg_.contar) s_.por_inst.push_back((uint16_t)(e_.pos() - antes)), antes = e_.pos();
+    };
     for (uint32_t i = 0; i < n; i++) {
+        if (i) contar();
         const Inst& in = b_.insts[i];
         const InfoOp& f = info(in.op);
         // Libera os valores que morrem aqui e aloca o destino (pode reaproveitar o registrador).
@@ -894,6 +1158,7 @@ bool Gerador::gerar(std::string* erro) {
             val_[i].k = in.a;
             continue;
         }
+        if (adiada_[i]) continue;
         if (f.tipo != Tipo::Nada) alocar(i);
 
         switch (in.op) {
@@ -907,14 +1172,20 @@ bool Gerador::gerar(std::string* erro) {
                 }
                 const int d = destino(i);
                 if (val_[i].loc != Loc::Nenhum) {
-                    e_.ldr_w(d, 19, 4u * in.aux);
+                    reg_console(false, d, in.aux, e_.pos());
                     guardar(i, d);
                 }
                 break;
             }
             case Op::EscReg:
                 if (val_[in.a].loc == Loc::RegF) { e_.str_s(val_[in.a].reg, 19, 4u * in.aux); break; }
-                e_.str_w(operando(in.a, 2), 19, 4u * in.aux); break;
+                {
+                    const size_t antes_op = e_.pos();
+                    const bool ocupa_w2 = pos_reg_ != SIZE_MAX && pos_reg_ + 1 == antes_op && (e_.ler(pos_reg_) & 31) == 2;
+                    const int r = operando(in.a, ocupa_w2 ? 3 : 2);
+                    reg_console(true, r, in.aux, antes_op);
+                }
+                break;
             case Op::Ciclos: pend_ += in.a; break;
             case Op::CiclosV: {
                 const Val& x = val_[in.a];
@@ -934,8 +1205,8 @@ bool Gerador::gerar(std::string* erro) {
                     e_.w(0x8B000000u | 16u << 16 | 19u << 5 | 17);                      // add x17, x19, x16
                     e_.w(0x39C00000u | off << 10 | 17u << 5 | 16);                      // ldrsb w16, [x17, #off]
                 }
-                if (in.b == 1) {
-                    e_.rrr(0x0B000000u, 21, 21, 16);
+                if (!(in.b & (in.b - 1))) {
+                    e_.rrr(0x0B000000u | (uint32_t)__builtin_ctz(in.b) << 10, 21, 21, 16);   // add w21, w21, w16, lsl #n
                 } else {
                     e_.mov_imm(17, in.b);
                     e_.w(0x1B000000u | 17u << 16 | 21u << 10 | 16u << 5 | 21);  // madd w21, w16, w17, w21
@@ -945,21 +1216,23 @@ bool Gerador::gerar(std::string* erro) {
             case Op::Ler: case Op::Esc: {
                 const bool esc = in.op == Op::Esc;
                 const uint32_t nb = in.larg / 8;
-                endereco_mascarado(in.a);
+                if (acesso_constante(i, in)) break;
+                const int re = endereco(in.a);
                 int rv = 31;
                 if (esc) rv = operando(in.b, 3);
                 Lento l;
+                l.reg_end = re;
                 l.escrita = esc;
                 l.larg = in.larg;
                 l.pos_alinh = SIZE_MAX;
                 uint32_t campos = 0;
                 if (cfg_.fora_da_ram && !esc && !cfg_.grande_endian) {
                     imediato_logico32(cfg_.fora_da_ram, campos);
-                    e_.w(0x7200001Fu | (campos << 10) | (1u << 5));  // tst w1, #fora
+                    e_.w(0x7200001Fu | (campos << 10) | ((uint32_t)re << 5));  // tst w, #fora
                     l.pos_ram = e_.pos();
                     e_.w(0x54000000u | NE);
                     imediato_logico32(cfg_.mascara_ram, campos);
-                    e_.logico_imm(0x12000000u, 17, 1, campos);
+                    e_.logico_imm(0x12000000u, 17, re, campos);
                     const int d = destino(i);
                     e_.w((nb == 1 ? 0x38606800u : nb == 2 ? 0x78606800u : 0xB8606800u) | (17u << 16) | ((uint32_t)kRegRam << 5) | (uint32_t)d);
                     if (val_[i].loc == Loc::Pilha) e_.str_w(d, 31, slot(i));
@@ -973,18 +1246,18 @@ bool Gerador::gerar(std::string* erro) {
                     lentos_.push_back(std::move(l));
                     break;
                 }
-                if (nb > 1) {  // desalinhado: caminho lento (pode cruzar a página)
+                if (nb > 1 && zeros(in.a) < (nb == 2 ? 1 : 2)) {  // desalinhado: caminho lento (pode cruzar a página)
                     imediato_logico32(nb - 1, campos);
-                    e_.w(0x7200001Fu | (campos << 10) | (1u << 5));  // tst w1, #nb-1
+                    e_.w(0x7200001Fu | (campos << 10) | ((uint32_t)re << 5));  // tst w, #nb-1
                     l.pos_alinh = e_.pos();
                     e_.w(0x54000000u | NE);                           // b.ne lento
                 }
-                e_.ubfm(16, 1, cfg_.bits_pagina, 31);                                // lsr w16, w1, #bits
+                indice_da_pagina(re);
                 e_.w(0xF8607800u | (16u << 16) | ((esc ? 22u : 20u) << 5) | 16u);   // ldr x16, [tab, x16, lsl #3]
                 l.pos_cbz = e_.pos();
                 e_.w(0xB4000000u | 16u);  // cbz x16, lento
                 imediato_logico32((1u << cfg_.bits_pagina) - 1, campos);
-                e_.logico_imm(0x12000000u, 17, 1, campos);                           // and w17, w1, #pagina-1
+                e_.logico_imm(0x12000000u, 17, re, campos);                           // and w17, w1, #pagina-1
                 const uint32_t tam = nb == 1 ? 0x38000000u : nb == 2 ? 0x78000000u : 0xB8000000u;
                 const int d = esc ? 0 : destino(i);
                 if (esc) {
@@ -1011,6 +1284,19 @@ bool Gerador::gerar(std::string* erro) {
             }
             case Op::Ajuda: chamada(kOffAjudas + 8u * in.aux, i, 2, in.a, in.b, 0, false); break;
             case Op::SaiSeK: {
+                if (adiada_[in.a]) {
+                    const Inst& c = b_.insts[in.a];
+                    if ((c.op == Op::Igual || c.op == Op::Dif) && val_[c.b].loc == Loc::Constante && val_[c.b].k == 0) {
+                        const int r = operando_rn(c.a, 2);
+                        foras_.push_back({e_.pos(), in.b, pend_, in.aux != 0});
+                        e_.w((c.op == Op::Igual ? 0x34000000u : 0x35000000u) | (uint32_t)r);  // cbz/cbnz direto no valor
+                    } else {
+                        const int cond = condicao(in.a);
+                        foras_.push_back({e_.pos(), in.b, pend_, in.aux != 0});
+                        e_.w(0x54000000u | (uint32_t)cond);
+                    }
+                    break;
+                }
                 const int rc = operando_rn(in.a, 2);
                 foras_.push_back({e_.pos(), in.b, pend_, in.aux != 0});
                 e_.w(0x35000000u | (uint32_t)rc);  // cbnz wc, fora
@@ -1062,6 +1348,7 @@ bool Gerador::gerar(std::string* erro) {
                     p_cbz = e_.pos();
                     e_.w(0xB4000000u | 16u);  // cbz x16, saida
                     e_.br(16);
+                    fim_principal_ = e_.pos();
                 }
                 const size_t saida = e_.pos();
                 e_.ligar(p_pl, saida);
@@ -1086,6 +1373,9 @@ bool Gerador::gerar(std::string* erro) {
         }
     }
 
+    contar();
+    if (cfg_.contar && fim_principal_) s_.por_inst.back() -= (uint16_t)(e_.pos() - fim_principal_);   // o que só roda sem ligação
+
     // Caminhos fora da linha principal.
     for (const SaidaFora& f : foras_) {
         e_.ligar(f.pos_cbnz, e_.pos());
@@ -1106,6 +1396,7 @@ bool Gerador::gerar(std::string* erro) {
             const uint32_t nb = l.larg / 8u;
             uint32_t campos = 0;
             e_.ligar(l.pos_ram, e_.pos());
+            mascarar(l.reg_end);
             if (!vet && nb > 1) {
                 imediato_logico32(nb - 1, campos);
                 e_.w(0x7200001Fu | (campos << 10) | (1u << 5));
@@ -1152,6 +1443,8 @@ bool Gerador::gerar(std::string* erro) {
             continue;
         }
         if (l.pos_alinh != SIZE_MAX) e_.ligar(l.pos_alinh, e_.pos());
+        if (l.reg_end < 0) e_.mov_imm(1, l.end_k);
+        else if (l.pos_ram == SIZE_MAX) mascarar(l.reg_end);
         salvar(l.salvos);
         gravar_ciclos(l.pend);
         if (l.escrita) {

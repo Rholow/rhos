@@ -110,6 +110,51 @@ uns 25% a mais, em passos de 8 MB, e soma 64 MB de folga; os 2D não entram (abr
 | Saturn | teste.cue | 163 | 160 | 208 |
 | SNES, GBA, MD (2D) | MonsterFarmJump.sfc, cartucho.gba, cubo.md | 23, 23, 9 | 21, 22, 6 | — |
 
+## Gerador ARM64 (v0.3, Prompt 2, D-249 a D-257)
+
+Instruções ARM64 por operação da IR nos nossos programas de teste do DS, Dreamcast e Saturn, 60 quadros, no caminho comum
+(`--opcao conta_arm64=1` no `rhemu-headless` do PC, D-250). Os sete maiores gastos de cada um, antes e depois:
+
+| CPU | Operação | Vezes (milhões) | Parte do total antes | Instruções por vez antes | Depois |
+|---|---|---|---|---|---|
+| DS (ARM9) | `carryde de subf` | 8,9 | 11,1% | 5,36 | 1,83 |
+| DS (ARM9) | `escreg` | 43,5 | 10,9% | 1,07 | 1,05 |
+| DS (ARM9) | `saik` | 8,3 | 9,7% | 5,00 | 5,00 |
+| DS (ARM9) | `sel` | 18,5 | 8,8% | 2,05 | 2,00 |
+| DS (ARM9) | `overflowde de subf` | 6,3 | 8,0% | 5,51 | 1,18 |
+| DS (ARM9) | `subf32` | 12,4 | 6,6% | 2,30 | 1,09 |
+| DS (ARM9) | `ler32` | 3,3 | 6,5% | 8,55 | 4,45 |
+| Dreamcast (SH-4) | `ler32` | 0,2 | 14,7% | 8,13 | 6,73 |
+| Dreamcast (SH-4) | `saik` | 0,4 | 14,4% | 5,00 | 5,00 |
+| Dreamcast (SH-4) | `escreg` | 1,8 | 13,5% | 1,03 | 1,02 |
+| Dreamcast (SH-4) | `lerreg` | 1,4 | 10,2% | 1,00 | 0,99 |
+| Dreamcast (SH-4) | `shr` | 0,7 | 5,1% | 1,00 | 0,94 |
+| Dreamcast (SH-4) | `igual` | 0,3 | 4,9% | 2,00 | 2,00 |
+| Dreamcast (SH-4) | `esc32` | 0,1 | 4,6% | 8,01 | 7,01 |
+| Saturn (SH-2 mestre) | `saik` | 3,0 | 20,9% | 5,00 | 5,00 |
+| Saturn (SH-2 mestre) | `ler16` | 1,0 | 13,2% | 9,09 | 7,73 |
+| Saturn (SH-2 mestre) | `esc32` | 0,9 | 11,7% | 9,00 | 8,00 |
+| Saturn (SH-2 mestre) | `lerreg` | 7,5 | 10,5% | 1,00 | 1,00 |
+| Saturn (SH-2 mestre) | `escreg` | 6,3 | 9,2% | 1,03 | 1,03 |
+| Saturn (SH-2 mestre) | `igual` | 2,8 | 7,8% | 2,00 | 1,98 |
+| Saturn (SH-2 mestre) | `saisek` | 3,9 | 5,5% | 1,00 | 1,01 |
+
+O ganho de cada mudança, na ordem em que entraram (cada linha sobre a anterior; o Dreamcast com o SH-4 e com o ARM7 do som):
+
+| Mudança | DS ARM9 | DS ARM7 | Dreamcast SH-4 | Dreamcast ARM7 | Saturn SH-2 |
+|---|---|---|---|---|---|
+| Endereço sem cópia (D-256) | −0,9% | −2,7% | −2,5% | −3,3% | −2,9% |
+| Comparação dentro do desvio (D-251) | −0,3% | 0 | 0 | 0 | 0 |
+| Flags da própria conta (D-252) | −20,1% | −2,4% | 0 | −6,9% | 0 |
+| Deslocamento dentro da conta (D-253) | −1,3% | −2,1% | −0,6% | 0 | −0,2% |
+| Registradores vizinhos (D-254) | −0,8% | −1,1% | −0,2% | 0 | −0,1% |
+| Endereço conhecido (D-255) | −5,1% | −10,1% | −1,8% | −7,4% | −2,4% |
+| **Todas** | **−26,7%** | **−17,4%** | **−5,1%** | **−16,7%** | **−5,5%** |
+| Saída com destino conhecido (D-249, no otimizador) | −8,9% | −5,0% | 0 | −26,5% | 0 |
+
+A linha da D-249 foi medida à parte, com as outras já ligadas. São instruções do código traduzido, não o tempo do quadro
+todo: o vídeo e o som não mudam.
+
 ## Filtros da tela (Prompt U1, D-204)
 
 Cada filtro é um passo de sombreador na placa (o `jogo.frag` com o `src/video/tv.glsl`; o FSR 1 são o `easu.frag` e o

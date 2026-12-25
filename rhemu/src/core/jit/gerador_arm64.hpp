@@ -28,6 +28,7 @@ struct ConfigGerador {
     uint32_t desloc_pc = 0;
     bool grande_endian = false;
     uint32_t fora_da_ram = 0, mascara_ram = 0;  // S6: Mapa::ram; zero = só pela tabela de páginas
+    bool contar = false;  // só para medir (Executor::relatorio_arm64)
     bool fp = false;  // S5: o tradutor usa ponto flutuante (s8–s31, e o FPCR do console durante a fatia)
 };
 
@@ -39,6 +40,7 @@ struct SiteGerado {
 struct CodigoGerado {
     std::vector<uint8_t> codigo;
     std::vector<SiteGerado> sites;
+    std::vector<uint16_t> por_inst;   // com ConfigGerador::contar: instruções do caminho principal de cada instrução da IR
 };
 
 bool gerar_arm64(const Bloco& b, const ConfigGerador& cfg, CodigoGerado& saida, std::string* erro = nullptr);
