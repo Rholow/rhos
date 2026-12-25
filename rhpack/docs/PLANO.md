@@ -7,7 +7,7 @@ Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.m
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
 ## Correção sysNAND (25/12/2026): nada muda na NAND original e a emuNAND sem a Nintendo — feito
-Decisões em `decisoes-v0.3.md`, seção "Correção sysNAND" (D3-35 a D3-43; D3-44 a D3-49 sem uso). Versão 0.3; a
+Decisões em `decisoes-v0.3.md`, seção "Correção sysNAND" (D3-35 a D3-44; D3-45 a D3-49 sem uso). Versão 0.3; a
 republicação é do Prompt 9B.
 - [x] 1. Auditoria de cada caminho do RH Boot e do autoboot: nenhuma escrita na eMMC nem na `Nintendo/` da raiz;
   três brechas fechadas (D3-35)
@@ -22,7 +22,7 @@ republicação é do Prompt 9B.
 - [x] 8. Testes: eMMC falsa, mutante sem a trava, hash da `Nintendo/` da raiz em todos os casos, 9 casos novos,
   `conferir_teste.py` (D3-43)
 - [x] 9. Docs, `build.py` (`DECISOES_V03_RHBOOT` e o cabeçalho do `RH-BOOT-MUDANCAS-v0.3.txt`), `UPSTREAM.txt`
-- [x] 10. Build de teste do `main` e testes verdes; ESTADO e resumo
+- [x] 10. Build de teste do `main` e testes verdes (run 51787728409, `631b443`, 21/21; D3-44); ESTADO e resumo
 
 **Próximo passo:** o Prompt 9B republica a v0.3 com esta correção; depois, o teste no console com `teste-final.md`
 (parte 1, itens "(corrigido na v0.3)"), e a v0.4.

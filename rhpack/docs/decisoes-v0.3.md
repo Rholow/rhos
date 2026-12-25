@@ -692,3 +692,13 @@ D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)
   `sd_novo` e o `criar` copiam os jogos pela caixa (`sd_novo`: 13 conferências "passou"). **`conferir.py`** e
   **`conferir_teste.py`:** D3-41 e D3-42; a fonte do RH Boot exige também as D3 da Correção sysNAND no
   `RH-BOOT-MUDANCAS-v0.3.txt`.
+- **D3-44 — Build de teste verde.** Os quatro pushes da Correção sysNAND rodaram o `build.yml` verde, com a
+  pré-release `rhpack-teste` refeita: `ca7d380` ([run 51786877856](https://github.com/Rholow/rhos/actions/runs/51786877856),
+  RH Boot compilado: `payload.bin` 114.360 bytes, 11.936 livres até 126.296), `dae1d4d`
+  ([run 51787268489](https://github.com/Rholow/rhos/actions/runs/51787268489), conferência 21/21 com o item
+  "Bloqueio da Nintendo, NAND original e PRODINFO (dois zips)"), `2667eed`
+  ([run 51787569348](https://github.com/Rholow/rhos/actions/runs/51787569348): `menu-pc.sh` 0 falhas, com "trava (sem
+  a trava, o caso falha como devia)"; `conferir_teste.py` "Tudo certo") e `631b443`
+  ([run 51787728409](https://github.com/Rholow/rhos/actions/runs/51787728409), 21/21, a fonte do RH Boot com as D3-35
+  a D3-43). A release v0.3 não foi republicada aqui (é do Prompt 9B). D3-45 a D3-49 ficam sem uso. O último commit
+  leva `[skip ci]` (só documentos).

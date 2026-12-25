@@ -2,7 +2,7 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-43) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Correção sysNAND da v0.3: NAND original sem nada do pack e sem escrita; emuNAND sem
 a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; a republicação da v0.3 é do Prompt 9B).
@@ -14,7 +14,8 @@ a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; 
   Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 182,0 MB cada (181.994.766 bytes,
   306 entradas, com o código-fonte do RH Boot em `rhpack/fonte/` e os três arquivos de mudanças, D3-26), e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`,
   `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
-- **Correção sysNAND (D3-35 a D3-43), no `main`; a release v0.3 ainda não tem (quem republica é o Prompt 9B).**
+- **Correção sysNAND (D3-35 a D3-44), no `main`; a release v0.3 ainda não tem (quem republica é o Prompt 9B).**
+  Último build verde: [run 51787728409](https://github.com/Rholow/rhos/actions/runs/51787728409) (`631b443`, 21/21).
   (corrigido na v0.3) **NAND original:** a `[NAND original]` do `hekate_ipl.ini` é conferida (lista branca: só
   `pkg3`, `stock=1`, `emummc_force_disable=1`) e regravada só nessa seção ao abrir o RH Boot (o antigo em
   `bootloader/hekate_ipl-anterior.ini`); o autoboot não inicia uma diferente; trava de escrita na eMMC no
@@ -43,8 +44,8 @@ a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; 
   o RH Updater nunca troca um `override_config.ini` que já existe (`preservar=atmosphere/config/*`); a conferência
   exige as duas linhas nos dois zips. Passo para o console: `teste-final.md`, parte 3, "(corrigido na v0.3)".
 - Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28, D3-31 e D3-34); 0 artefatos.
-- Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND + Correção sysNAND; `payload.bin` 114.376 bytes no
-  build local da Correção sysNAND, **11.920 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
+- Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND + Correção sysNAND; `payload.bin` 114.360 bytes no
+  CI da Correção sysNAND, **11.936 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
 - `rhpack/packages.json` e `version.json` em `"versao": "0.3"`. Um push no `main` que mude o pack recria a pré-release
   `rhpack-teste` (zips `RH-Pack-v0.3*.zip`); a v0.4 sobe a versão só no prompt que publica.
 
