@@ -3,16 +3,21 @@
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante e a seção "Correção emuNAND", CE-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 7 da v0.3: acertos finais e v0.3 republicada).
+`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 8 da v0.3: segurar R em qualquer jogo abre o RH Launcher; v0.3 republicada).
 
 ## Versão publicada
 
-- **v0.3**, publicada em 25/12/2026 e republicada no Prompt 7 (D3-28): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
-  tag `v0.3` no commit `e4f3213` ([run 51694540433](https://github.com/Rholow/rhos/actions/runs/51694540433), conferência 20/20).
-  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 97,2 MB cada (97.233.706 bytes,
+- **v0.3**, publicada em 25/12/2026 e republicada no Prompt 8 (D3-31): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
+  tag `v0.3` no commit `8ecf281` ([run 51708880679](https://github.com/Rholow/rhos/actions/runs/51708880679), conferência 20/20).
+  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 97,2 MB cada (97.234.507 bytes,
   288 entradas, com o código-fonte do RH Boot em `rhpack/fonte/` e os três arquivos de mudanças, D3-26), e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`,
   `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
-- Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25 e D3-28); 0 artefatos.
+- **Prompt 8 (D3-29 a D3-31):** `override_config.ini` com `override_any_app=true` e `override_any_app_key=R`: segure R
+  ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia; abrir o Álbum abre o RH Launcher em modo applet;
+  segurando R no Álbum, abre o Álbum de verdade. O RH Setup ("App fixo") mantém as duas linhas e não duplica o Álbum;
+  o RH Updater nunca troca um `override_config.ini` que já existe (`preservar=atmosphere/config/*`); a conferência
+  exige as duas linhas nos dois zips. Passo para o console: `teste-final.md`, parte 3, "(corrigido na v0.3)".
+- Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28 e D3-31); 0 artefatos.
 - Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND; `payload.bin` 111.808 bytes, **14.488 bytes livres**
   até o limite de 126.296), RH Launcher 0.3.1, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
 - `rhpack/packages.json` e `version.json` em `"versao": "0.3"`. Um push no `main` que mude o pack recria a pré-release
@@ -90,5 +95,5 @@
 
 ## Próximo passo
 
-A **v0.3 está publicada** (Prompts 1 a 7 feitos; histórico no `PLANO.md`). Agora: o teste no console
+A **v0.3 está publicada** (Prompts 1 a 8 feitos; histórico no `PLANO.md`). Agora: o teste no console
 (`rhpack/docs/teste-final.md`) e, com o resultado, a **v0.4** (pendências acima).

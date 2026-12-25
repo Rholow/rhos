@@ -453,3 +453,16 @@ tinha `override_any_app=false`. A versão continua 0.3.
   "Modo Álbum" → RH-Emu sem o aviso; anotar a primeira linha do `switch/rhemu/log.txt`, sem "APPLET", que é como o
   RH-Emu já registra que abriu fora do modo applet) e a parte 7 cita o R. O RH-Emu não muda (a linha do log já
   existe), então o `rhemu.nro` continua o mesmo. Telas conferidas pelos `tela-pc.sh`.
+- **D3-31 — v0.3 republicada no `8ecf281`.** Run workflow do `build.yml` com `versao=v0.3`
+  ([run 51708880679](https://github.com/Rholow/rhos/actions/runs/51708880679)): a release `v0.3` e a tag foram refeitas
+  no lugar (C10-4), agora no `8ecf281`; continua a `latest` e não é pré-release. Recompilaram só os três apps
+  (RH Launcher, RH Setup e, por estarem no mesmo cache, RH Transfer); RH Boot, `rhemu.nro` (código do RH-Emu igual) e
+  os 5 forwarders vieram do cache, sem o `PROD_KEYS`. Conferência 20/20, com o item novo "override_config.ini (dois
+  zips)". Zips com 97.234.507 bytes cada (288 entradas). Conferido de novo baixando da release os dois zips (script
+  de fora do repositório, com o `NUNCA` e o `credencial_google` do `build.py`): `override_config.ini` com o Álbum uma
+  vez só em `program_id_0` (`!R`), `override_any_app=true` e `override_any_app_key=R` nos dois; os 5 `.nsp` só em
+  `rhpack/instalar/`; os 5 temas; `FFmpeg-LGPL-2.1.txt`; nada do `NUNCA` (chaves, firmware, BIOS, jogos, sigpatches,
+  `nuvem.ini`, conquistas), nenhuma credencial do Google; o LEIA-ME, o `hbmenu.nro` e o `rhsetup.nro` com a frase
+  do R; os dois zips iguais por dentro. **Limpeza** pelo `limpeza.yml` com `manter=v0.3`
+  ([run 51709339472](https://github.com/Rholow/rhos/actions/runs/51709339472)): fica só a release `v0.3`, 0 artefatos,
+  saíram os caches velhos dos testes e dos `.nro`. Os commits deste prompt levam `[skip ci]`.

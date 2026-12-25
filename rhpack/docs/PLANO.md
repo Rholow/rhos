@@ -6,6 +6,18 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 8 (25/12/2026): segurar R em qualquer jogo abre o RH Launcher — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 8" (D3-29 a D3-31). Versão 0.3.
+- [x] 1. `override_config.ini`: `override_any_app=true` e `override_any_app_key=R`; o Álbum continua com `!R` (D3-29)
+- [x] 2. RH Setup ("App fixo") mantém as duas linhas e não duplica nem apaga o Álbum; testado no PC (D3-29)
+- [x] 3. RH Updater não troca o `override_config.ini` (`preservar=atmosphere/config/*`, caso novo no `updater-pc.py`);
+  conferência exige as duas linhas nos dois zips (D3-29)
+- [x] 4. Textos: LEIA-ME, RH Setup, RH Launcher e passo "(corrigido na v0.3)" no `teste-final.md`, parte 3 (D3-30)
+- [x] 5. v0.3 republicada no `8ecf281` (run 51708880679, 20/20), conferida baixando da release; limpeza (D3-31)
+- [x] 6. ESTADO e resumo
+
+**Próximo passo:** o teste no console com `teste-final.md` (o passo novo da parte 3 confere o R); depois, a v0.4.
+
 ## Prompt 7 (25/12/2026): acertos finais da v0.3 — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 7" (D3-26 a D3-28). Nada que roda no console mudou; versão 0.3.
 - [x] 1. `RH-Boot-src-v0.3.zip` com `RH-BOOT-MUDANCAS-v0.3.txt` (Correção emuNAND, D3-10 e D3-23, tirados do

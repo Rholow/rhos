@@ -8,7 +8,7 @@ publicada).
 ## Versão publicada
 
 - **RH-Emu 0.3.0** (`CMakeLists.txt`), dentro do **RH Pack v0.3**, publicado em 25/12/2026:
-  [release](https://github.com/Rholow/rhos/releases/tag/v0.3), tag `v0.3` no commit `e4f3213` (republicada no Prompt 7, mesmo `rhemu.nro`). O `rhemu.nro` (12,5 MB) vai
+  [release](https://github.com/Rholow/rhos/releases/tag/v0.3), tag `v0.3` no commit `8ecf281` (republicada nos Prompts 7 e 8, mesmo `rhemu.nro`). O `rhemu.nro` (12,5 MB) vai
   nos dois zips (`switch/rhemu/rhemu.nro`) e solto na release para o RH Updater; é o do último RH-Emu verde
   ([run 51686207246](https://github.com/Rholow/rhos/actions/runs/51686207246)). Fases feitas: 0, 1, S1 a S7 e os Prompts 4,
   5 e 5B da v0.3. A v0.2 foi apagada (D3-25 do `rhpack/docs/decisoes-v0.3.md`).
