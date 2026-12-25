@@ -705,7 +705,7 @@ class App {
       vel_clock_ = true;
       vel_aviso_ = p_.clocks_servico() ? "pedida 1785 MHz" : "sem o Horizon OC e sem o sys-clk, clock normal";
     }
-    RLOG("Teste de velocidade: começou (%zu programas, %d quadros cada).", vel_teste_->total(), vel_teste_->quadros());
+    RLOG("Teste de velocidade: começou (%u programas, %d quadros cada).", (unsigned)vel_teste_->total(), vel_teste_->quadros());
     tela_suja_ = true;
   }
   void terminar_velocidade() {
