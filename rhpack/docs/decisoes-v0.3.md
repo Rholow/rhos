@@ -702,3 +702,19 @@ D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)
   ([run 51787728409](https://github.com/Rholow/rhos/actions/runs/51787728409), 21/21, a fonte do RH Boot com as D3-35
   a D3-43). A release v0.3 não foi republicada aqui (é do Prompt 9B). D3-45 a D3-49 ficam sem uso. O último commit
   leva `[skip ci]` (só documentos).
+
+## Prompt 9B: RH-Emu rápido e com som limpo (25/12/2026)
+
+Pedido do Rholow: SNES lento, som travando, sem 60 FPS; o GBA (Rayman) também abaixo de 60; ele abre pelo forwarder.
+O trabalho no emulador está em `rhemu/docs/decisoes.md` (D-175 a D-189) e os números em `rhemu/docs/desempenho.md`. A
+versão continua 0.3; os 5 forwarders não mudaram. Números D3-50 a D3-59 reservados para este prompt.
+
+- **D3-50 — O `rhemu.ini` do pack muda dois padrões.** `sd-overlay/switch/rhemu/rhemu.ini` ganhou
+  `so_dock_ou_carregando=0` (a biblioteca e a pré-conversão rodam também no portátil, D-184) e `overclock=1` (a CPU a
+  1785 MHz nos jogos 2D sem FSR, pelo Horizon OC ou pelo sys-clk; sem eles, o modo de impulso do sistema, D-178). O
+  arquivo vai no zip, então copiar o pack por cima troca o `rhemu.ini` do microSD pelo do pack, com os padrões novos
+  (como em toda versão). O `tools/conferir.py` passou a exigir as duas linhas.
+- **D3-51 — Textos.** O `LEIA-ME.txt` (parte 12) explica o álbum lento (abrir pelo forwarder), a CPU a 1785 MHz, o
+  "Mostrar FPS" com os ms do núcleo e o clock, e o Pré-converter ("tira as travadas da primeira vez, não aumenta o
+  FPS"). O `docs/teste-final.md` ganhou o passo 7b2 "(novo na v0.3) Velocidade e som", e o do RH-Emu, a seção
+  "Velocidade e som (Prompt 9B)".

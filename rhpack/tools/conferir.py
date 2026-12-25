@@ -187,6 +187,8 @@ def rhemu(p):
     exigir(b"RH-Emu" in d, "rhemu.nro sem o nome RH-Emu")
     ini = p.texto("switch/rhemu/rhemu.ini")
     exigir("cpu=tradutor" in ini and "cache_mb=128" in ini, "rhemu.ini sem os valores padrão")
+    exigir("so_dock_ou_carregando=0" in ini and "overclock=1" in ini,
+           "rhemu.ini sem so_dock_ou_carregando=0 e overclock=1 (D3-50)")
     lista, de_onde = consoles.carregar()
     p.existe(*[f"switch/rhemu/{x}/" for x in ("bios", "cache", "saves", "estados")], *[f"{x}/" for x in consoles.pastas(lista)])
     jogos = {n for n in p.nomes if re.fullmatch(r"switch/rhemu/jogos/[^/]+/", n)}
