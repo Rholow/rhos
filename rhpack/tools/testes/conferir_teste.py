@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testa a parte nova do tools/conferir.py: chave escrita em log e os forwarders nos zips (C11-4, C11-6).
+"""Testa a parte nova do tools/conferir.py: chave escrita em log, nenhum .nsp para instalar e o rh-uv-ok (D3-62, D3-64).
 Nada de chave de verdade: os valores são de mentira, feitos aqui. Também o código-fonte do RH Boot (três arquivos de mudanças)."""
 import hashlib
 import json
@@ -43,79 +43,45 @@ confere(c(TS + "sha256 " + HEX32 * 2 + "\nCache saved with key: rhpack-nros-1a2b
 confere(c("::error::PROD_KEYS não parece uma prod.keys (faltam header_key ou key_area_key_application_00).") == [],
         "mensagem do workflow sem valor passa")
 
-# Forwarders nos zips
-apps = conferir.apps_forwarders()
-
-
-def nsp(semente):
-    nomes = [f"{semente}a.nca", f"{semente}b.nca", f"{semente}c.cnmt.nca"]
+# Nenhum .nsp para instalar (D3-64): só os ExeFS do Atmosphère e dos sysmodules; e o rh-uv-ok (D3-62).
+def pfs0(nomes, resto=b"x" * 64):
     tab = b"".join(n.encode() + b"\0" for n in nomes)
     tab += b"\0" * (-len(tab) % 0x20)
-    return b"PFS0" + struct.pack("<III", 3, len(tab), 0) + b"\0" * (0x18 * 3) + tab + semente.encode() * 50
+    ents = b"".join(struct.pack("<QQII", 0, 1, sum(len(x) + 1 for x in nomes[:i]), 0) for i in range(len(nomes)))
+    return b"PFS0" + struct.pack("<III", len(nomes), len(tab), 0) + ents + tab + resto
 
 
+EXEFS = pfs0(["main", "main.npdm"])
+UV = pfs0(["main.npdm", "main"], b"ACI0" + b"\0" * 12 + bytes.fromhex(conferir.montador.UV_OK_TID)[::-1] + b"x" * 32)
 with tempfile.TemporaryDirectory() as t:
-    def zipar(nome, extra=None, tirar=None):
+    def zipar(nome, extra=None, tirar=()):
         z = Path(t) / nome
+        base = {"atmosphere/hbl.nsp": EXEFS, "atmosphere/contents/010000000000bd00/exefs.nsp": EXEFS,
+                conferir.montador.UV_OK_NO_SD + "/exefs.nsp": UV, conferir.montador.UV_OK_NO_SD + "/flags/boot2.flag": b""}
+        base.update(extra or {})
         with zipfile.ZipFile(z, "w") as f:
-            for a in apps.values():
-                if a["arquivo"] != tirar:
-                    f.writestr("rhpack/instalar/" + a["arquivo"], nsp(a["npdm"]))
-            for k, v in (extra or {}).items():
-                f.writestr(k, v)
+            for k, v in base.items():
+                if k not in tirar:
+                    f.writestr(k, v)
         return conferir.Pack(z)
 
     p, m = zipar("a.zip"), zipar("b.zip")
-    conferir.LOGS.clear()
-    confere(falha(conferir.forwarders_zips, p, m) == "", "os 5 nos dois zips, sem log: passa")
-    conferir.LOGS["Gerar forwarders"] = "\n".join(
-        f"{TS}[forwarders]   pronto: {a['arquivo']} [{a['tid']}] ({len(nsp(a['npdm']))} bytes, "
-        f"sha256 {hashlib.sha256(nsp(a['npdm'])).hexdigest()})" for a in apps.values())
-    confere(falha(conferir.forwarders_zips, p, m) == "", "com o log do hactool: passa")
-    conferir.LOGS["Gerar forwarders"] = conferir.LOGS["Gerar forwarders"].replace("0552484C45000000", "0552484C45000001")
-    confere("Title ID" in falha(conferir.forwarders_zips, p, m), "Title ID diferente no log: falha")
-    conferir.LOGS.clear()
-    confere("esperado" in falha(conferir.forwarders_zips, zipar("c.zip", tirar="Moonlight.nsp"), m), "faltando um: falha")
-    confere("fora do lugar" in falha(conferir.forwarders_zips, zipar("d.zip", {"switch/jogo.nsp": "x"}), m),
-            ".nsp fora de rhpack/instalar: falha")
-
-    # Cache dos forwarders (D3-5): gerados neste run, a conferência grava o origem.json; do cache, lê o log do run que
-    # os gerou (ou, se ele não existe mais, o que foi gravado).
-    log_bom = "\n".join(
-        f"{TS}[forwarders]   pronto: {a['arquivo']} [{a['tid']}] ({len(nsp(a['npdm']))} bytes, "
-        f"sha256 {hashlib.sha256(nsp(a['npdm'])).hexdigest()})" for a in apps.values())
-    origem = Path(t) / "fwd" / "origem.json"
-    conferir.FWD_ORIGEM, conferir.RUN_ATUAL = origem, "111"
-    conferir.LOGS["Forwarders / Gerar forwarders (todos)"] = log_bom
-    confere(falha(conferir.forwarders_zips, p, m) == "" and origem.is_file(), "gerados neste run: passa e grava o origem.json")
-    gravado = json.loads(origem.read_text())
-    confere(gravado["run"] == "111" and len(gravado["prontos"]) == 5, "origem.json com o run e os 5")
-    conferir.LOGS.clear()
-    conferir.LOGS["O que fazer"] = "nada"   # run com cache: o job dos forwarders nem roda
-    original, pedidos = conferir.ler_logs, []
-
-    def logs_falsos(run, destino=None, filtro=None, tentativas=8):
-        pedidos.append(run)
-        if FALSO["fora"]:
-            raise conferir.LogIndisponivel("HTTP 410")
-        return {"Forwarders / Gerar forwarders (todos)": FALSO["log"]}
-    FALSO = {"fora": False, "log": log_bom}
-    conferir.ler_logs = logs_falsos
-    try:
-        r = falha(conferir.forwarders_zips, p, m)
-        confere(r == "" and pedidos == ["111"], "do cache: liga pelo log do run que os gerou")
-        FALSO["log"] = log_bom.replace("0552484C4D000000", "0552484C4D000001")
-        confere("não bate" in falha(conferir.forwarders_zips, p, m), "do cache, log do run diferente do origem.json: falha")
-        FALSO["fora"] = True
-        r = falha(conferir.forwarders_zips, p, m)
-        confere(r == "", "do cache, log do run já apagado: vale o origem.json")
-        gravado["prontos"]["RH-Emu.nsp"][0] = "0552484C45000009"
-        origem.write_text(json.dumps(gravado))
-        confere("Title ID" in falha(conferir.forwarders_zips, p, m), "do cache, Title ID errado no origem.json: falha")
-    finally:
-        conferir.ler_logs = original
-        conferir.FWD_ORIGEM, conferir.RUN_ATUAL = None, ""
-        conferir.LOGS.clear()
+    confere(falha(conferir.sem_nsp, p, m) == "", "só o hbl.nsp e os exefs.nsp dos sysmodules: passa")
+    confere(".nsp para instalar" in falha(conferir.sem_nsp, zipar("c.zip", {"rhpack/instalar/RH-Emu.nsp": EXEFS}), m),
+            "um forwarder em rhpack/instalar: falha")
+    confere(".nsp para instalar" in falha(conferir.sem_nsp, p, zipar("d.zip", {"switch/jogo.NSP": b"x"})),
+            ".nsp em qualquer outra pasta, no -microSD.zip: falha")
+    confere(".nsp para instalar" in falha(conferir.sem_nsp, zipar("e.zip", {"atmosphere/contents/x/y/exefs.nsp": EXEFS}), m),
+            "exefs.nsp fora do lugar de um sysmodule: falha")
+    confere("não é um ExeFS" in falha(conferir.sem_nsp, zipar("f.zip", {"atmosphere/hbl.nsp": pfs0(["a.nca", "b.cnmt.nca"])}), m),
+            "um .nsp instalável no caminho do hbl: falha")
+    confere("rhpack/instalar" in falha(conferir.sem_nsp, zipar("g.zip", {"rhpack/instalar/LEIA-ME.txt": b"x"}), m),
+            "a pasta rhpack/instalar/ no zip: falha")
+    confere(falha(conferir.uv_ok_dois, p, m) == "", "rh-uv-ok nos dois zips: passa")
+    confere("boot2" in falha(conferir.uv_ok_dois, zipar("h.zip", tirar=(conferir.montador.UV_OK_NO_SD + "/flags/boot2.flag",)), m),
+            "rh-uv-ok sem o boot2.flag: falha")
+    confere("Program ID" in falha(conferir.uv_ok_dois, *(zipar(n, {conferir.montador.UV_OK_NO_SD + "/exefs.nsp": EXEFS}) for n in ("i.zip", "j.zip"))),
+            "rh-uv-ok sem o Program ID certo: falha")
 
 # nuvem.ini e cliente do Google (D3-16). Os valores de mentira são montados em pedaços: o GitHub recusa o push de
 # qualquer coisa parecida com um cliente do Google inteiro.

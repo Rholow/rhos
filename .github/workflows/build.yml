@@ -4,11 +4,7 @@
 #   Run workflow, versao=v0.3 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
 #                                e ainda não há build deste commit (D3-6)
-# Os forwarders: os 5 .nsp ficam no cache do Actions pela chave "forwarders" do tools/chaves-cache.sh, feita só do que
-# muda um forwarder (D3-5). Com o cache, o forwarders.yml nem é chamado e o segredo PROD_KEYS não é usado. Sem ele, o job
-# "Forwarders" chama o forwarders.yml (só ele recebe o segredo), o pack baixa o artefato pelo nome que o job devolveu
-# (único por execução, D3-4), confere, guarda no cache e, depois de publicar, o artefato é apagado (C11-4, C11-5).
-# Nos dois casos vão em rhpack/instalar/ nos dois zips, e a conferência liga cada .nsp ao Title ID que o hactool leu.
+# O pack não leva .nsp para instalar (Prompt U2, D3-64): os forwarders e o forwarders.yml saíram, e nenhum segredo é usado.
 #
 # Para gastar poucos minutos (C9-11):
 #   - só roda quando muda algo que entra no pack; push só no rhemu/ roda o workflow RH-Emu, não este;
@@ -29,7 +25,6 @@ on:
       - 'tools/chaves-cache.sh'
       - 'tools/preparar-testes.sh'
       - '.github/workflows/build.yml'
-      - '.github/workflows/forwarders.yml'
   workflow_run:
     workflows: [RH-Emu]
     types: [completed]
@@ -71,12 +66,10 @@ jobs:
       chave_nros: ${{ steps.c.outputs.nros }}
       chave_rhemu: ${{ steps.c.outputs.rhemu }}
       chave_testes: ${{ steps.c.outputs.testes }}
-      chave_forwarders: ${{ steps.c.outputs.forwarders }}
       tem_rhboot: ${{ steps.rhboot.outputs.cache-hit == 'true' }}
       tem_nros: ${{ steps.nros.outputs.cache-hit == 'true' }}
       tem_rhemu: ${{ steps.rhemu.outputs.cache-hit == 'true' }}
       tem_testes: ${{ steps.testes.outputs.cache-hit == 'true' }}
-      tem_forwarders: ${{ steps.fwd.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,12 +111,6 @@ jobs:
         with:
           path: build/testes-ok
           key: ${{ steps.c.outputs.testes }}
-          lookup-only: true
-      - uses: actions/cache/restore@v4
-        id: fwd
-        with:
-          path: build/fwd
-          key: ${{ steps.c.outputs.forwarders }}
           lookup-only: true
 
   rhboot:
@@ -242,37 +229,19 @@ jobs:
       - name: Compilar e testar (PC, ARM64 pelo qemu, Windows)
         run: tools/testar-rhemu.sh
 
-  # Os 5 .nsp (C11-5), só quando não estão no cache (D3-5). O segredo só vai para o forwarders.yml, que o guarda num
-  # job sem escrita e apaga no fim.
-  forwarders:
-    name: Forwarders
-    needs: versao
-    if: needs.versao.outputs.montar == '1' && needs.versao.outputs.tem_forwarders != 'true'
-    permissions:
-      contents: read
-      actions: write   # o forwarders.yml apaga os artifacts antigos
-      checks: read
-    uses: ./.github/workflows/forwarders.yml
-    with:
-      forwarder: todos
-    secrets:
-      PROD_KEYS: ${{ secrets.PROD_KEYS }}
-
   pack:
     name: Montar e conferir o pack
-    needs: [versao, rhboot, apps, forwarders]
+    needs: [versao, rhboot, apps]
     # Parte que já estava no cache = job pulado, e isso é certo; job que falhou ou foi cancelado, não.
     if: >-
       !cancelled() && needs.versao.outputs.montar == '1' &&
       contains(fromJSON('["success", "skipped"]'), needs.rhboot.result) &&
-      contains(fromJSON('["success", "skipped"]'), needs.apps.result) &&
-      (needs.forwarders.result == 'success' ||
-       (needs.forwarders.result == 'skipped' && needs.versao.outputs.tem_forwarders == 'true'))
+      contains(fromJSON('["success", "skipped"]'), needs.apps.result)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-      actions: read   # baixar o artefato dos forwarders e ler os logs deste run na conferência
+      actions: read   # ler os logs deste run na conferência
     env:
       GITHUB_TOKEN: ${{ github.token }}
       VERSAO: ${{ needs.versao.outputs.versao }}
@@ -304,44 +273,6 @@ jobs:
         with:
           path: build/terceiros
           key: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
-      # Os 5 .nsp e o origem.json (de que run vieram e o que o hactool leu, gravado pela conferência daquele run).
-      - name: Forwarders (cache)
-        if: needs.versao.outputs.tem_forwarders == 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: build/fwd
-          key: ${{ needs.versao.outputs.chave_forwarders }}
-          fail-on-cache-miss: true
-      # Sem cache: pelo nome que o job Forwarders devolveu (único por execução, D3-4). O GitHub às vezes demora a
-      # mostrar um artefato recém-enviado: tenta de novo depois de 20 s e de 60 s.
-      - name: Forwarders (artefato do job Forwarders)
-        id: fwd1
-        if: needs.versao.outputs.tem_forwarders != 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/fwd/nsp
-      - name: Esperar o GitHub (o artefato ainda não aparece)
-        if: steps.fwd1.outcome == 'failure'
-        run: sleep 20
-      - name: Forwarders (2ª tentativa)
-        id: fwd2
-        if: steps.fwd1.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/fwd/nsp
-      - name: Esperar o GitHub de novo
-        if: steps.fwd1.outcome == 'failure' && steps.fwd2.outcome == 'failure'
-        run: sleep 60
-      - name: Forwarders (3ª tentativa)
-        if: steps.fwd1.outcome == 'failure' && steps.fwd2.outcome == 'failure'
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.forwarders.outputs.artefato }}
-          path: build/fwd/nsp
       # O nuvem.ini e o cliente do Google nunca entram (D3-16); o build.py e a conferência conferem de novo.
       - name: rhpack/meus-arquivos sem nuvem.ini nem cliente do Google
         run: |
@@ -355,22 +286,10 @@ jobs:
           fi
       - name: Montar (build.py)
         run: |
-          python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros \
-            --forwarders build/fwd/nsp
+          python3 -I rhpack/build.py --versao "$VERSAO" --prontos build/apps --cache build/terceiros
       - name: Conferir (conferir.py)
         run: |
-          python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY" --logs-run "$GITHUB_RUN_ID" \
-            --forwarders-origem build/fwd/origem.json
-      # Só depois da conferência inteira passar, com o origem.json que ela gravou.
-      - name: Forwarders para o cache
-        if: needs.versao.outputs.tem_forwarders != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: build/fwd
-          key: ${{ needs.versao.outputs.chave_forwarders }}
-      - name: Apagar as cópias locais dos forwarders
-        if: always()
-        run: rm -rf build/fwd
+          python3 -I rhpack/tools/conferir.py --resumo "$GITHUB_STEP_SUMMARY" --logs-run "$GITHUB_RUN_ID"
       - name: Juntar os arquivos da release
         run: |
           mkdir -p saida
@@ -416,13 +335,15 @@ jobs:
       - name: Nada proibido na release
         run: |
           ls -l saida
-          # .nsp só dentro dos zips (os 5 forwarders, C11-4); nada solto.
+          # Nenhum .nsp para instalar, nem solto nem nos zips (D3-64). Nos zips só ficam as peças do Atmosphère que têm
+          # esse formato (atmosphere/hbl.nsp e o exefs.nsp de cada sysmodule em atmosphere/contents/), que não se instalam.
           if ls saida | grep -iE '\.(nsp|xci|nca|keys)$'; then echo "::error::arquivo proibido"; exit 1; fi
           for z in "saida/RH-Pack-$VERSAO.zip" "saida/RH-Pack-$VERSAO-microSD.zip"; do
             test -s "$z"
-            n="$(unzip -Z1 "$z" | grep -cxE 'rhpack/instalar/(RH-Emu|RH-Launcher|GeForce-NOW|Xbox-Cloud-Gaming|Moonlight)\.nsp')"
-            [ "$n" = 5 ] || { echo "::error::$z com $n dos 5 forwarders"; exit 1; }
-            echo "$z: os 5 forwarders em rhpack/instalar/"
+            ruins="$(unzip -Z1 "$z" | grep -iE '\.(nsp|nsz|xci|xcz)$' | grep -vixE 'atmosphere/hbl\.nsp|atmosphere/contents/[0-9a-f]{16}/exefs\.nsp' || true)"
+            [ -z "$ruins" ] || { echo "::error::$z com .nsp para instalar: $ruins"; exit 1; }
+            if unzip -Z1 "$z" | grep -q '^rhpack/instalar/'; then echo "::error::$z com a pasta rhpack/instalar/"; exit 1; fi
+            echo "$z: nenhum .nsp para instalar"
           done
           {
             echo "**Baixe só o \`RH-Pack-$VERSAO-microSD.zip\`**, extraia e copie tudo na raiz do microSD (passo a passo no LEIA-ME.txt dentro dele)."
@@ -492,21 +413,11 @@ jobs:
           echo "$nomes"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO.zip"
           printf '%s\n' "$nomes" | grep -qxF "RH-Pack-$VERSAO-microSD.zip"
-      - name: Apagar os artefatos dos forwarders
-        run: |
-          # Os .nsp já estão nos zips publicados e no cache: o artefato deste run sai (C11-4).
-          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' |
-          while IFS="$(printf '\t')" read -r id nome; do
-            case "$nome" in forwarders-*) gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id" && echo "apagado: $nome" ;; esac
-          done
-          # E os que sobraram de builds que não publicaram: com o cache, o forwarders.yml (que limpava) quase não roda.
-          # Nunca os de run em andamento nem os de menos de 2 horas (D3-4).
-          GITHUB_TOKEN="$GH_TOKEN" python3 -I rhpack/tools/artefatos.py limpar
       - name: Apagar os builds do cache
         run: |
           # Já está na release: a saída deste build e a dos anteriores já terminados (rhpack-saida-<run>-<tentativa>) sai
           # do cache. Ficam as partes, que o próximo build reaproveita: rhpack-rhboot-*, rhpack-nros-*, rhpack-rhemu-*,
-          # rhpack-testes-*, rhpack-forwarders-* (tools/chaves-cache.sh) e rhpack-terceiros-*; as de código velho saem
+          # rhpack-testes-* (tools/chaves-cache.sh) e rhpack-terceiros-*; as de código velho saem
           # pelo limpeza.yml ou sozinhas, depois de 7 dias sem uso (regra do GitHub).
           gh api "repos/$GH_REPO/actions/caches?per_page=100&key=rhpack-saida-" --jq '.actions_caches[] | [.id, .key] | @tsv' |
           while IFS="$(printf '\t')" read -r id chave; do

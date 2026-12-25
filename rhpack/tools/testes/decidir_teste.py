@@ -122,34 +122,10 @@ try:
     RUNS.insert(0, {"id": 3, "event": "push", "head_sha": c})
     confere(decidir("workflow_run")[1] == ("v0.1", "0", "1", "1"), "rhemu.nro novo e testado: monta e publica")
     confere(chaves()["rhemu"] != k["rhemu"], "e recompila o rhemu.nro")
-    confere(chaves()["forwarders"] == k["forwarders"], "mas não refaz os forwarders (D3-5)")
+    confere("forwarders" not in chaves(), "sem a chave dos forwarders (D3-64)")
     confere(decidir("workflow_dispatch", ENTRADA="v0.3")[1] == ("v0.3", "1", "1", "1"), "Run workflow com versão: final")
     confere(decidir("push", GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="v0.3")[1][:2] == ("v0.3", "1"), "tag: final")
     confere(decidir("workflow_dispatch", ENTRADA="abc")[0] == 1, "versão inválida: para")
-
-    # Forwarders só quando mudam (D3-5).
-    kf = chaves()["forwarders"]
-    commit(rhpack__tools__forwarders_ci_dot_py='APPS = {"x": {"icone": ("pack", "OpenNOW"), "tid": "1"}}\n')
-    kf2 = chaves()["forwarders"]
-    confere(kf2 != kf and kf2.startswith("rhpack-forwarders-"), "forwarders_ci.py mudou: refaz os forwarders", f"{kf} {kf2}")
-    commit(rhpack__tools__forwarders_ci_dot_py='APPS = {"x": {"icone": ("pack", "OpenNOW"), "tid": "2"}}\n')
-    kf3 = chaves()["forwarders"]
-    confere(kf3 != kf2, "Title ID mudou: refaz", f"{kf2} {kf3}")
-    lock = json.loads((T / "rhpack/terceiros.lock").read_text())
-    for x in lock["itens"]:
-        if x["nome"] == "Hekate":
-            x["tag"] = "outra"
-    commit(rhpack__terceiros_dot_lock=json.dumps(lock, indent=2))
-    confere(chaves()["forwarders"] == kf3, "outro terceiro mudou (Hekate): não refaz")
-    for x in lock["itens"]:
-        if x["nome"] == "OpenNOW":
-            x["tag"] = "outra"
-    commit(rhpack__terceiros_dot_lock=json.dumps(lock, indent=2))
-    confere(chaves()["forwarders"] != kf3, "o .nro do ícone mudou (OpenNOW): refaz")
-    commit(rhpack__apps__rhlauncher__forwarder__LEIA_dot_md="x", rhemu__src__x_dot_cpp="9")
-    k4 = chaves()["forwarders"]
-    commit(rhpack__apps__rhlauncher__forwarder__icon_dot_jpg="y")
-    confere(chaves()["forwarders"] != k4, "o ícone do RH Launcher mudou: refaz")
 
     # Um build por commit (D3-6).
     d = commit(rhemu__src__x_dot_cpp="3", rhpack__apps__rhboot__m_dot_c="3")

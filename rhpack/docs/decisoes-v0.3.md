@@ -792,3 +792,27 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   boot sem o sinal: volta o `hoc.kip` igual ao original, o aviso e o autoboot), `uv_sinal` (com o
   `rhpack/uv-ok.txt`: grava sem perguntar, zera o contador e apaga o arquivo) e `uv_padrao_y`; os casos de antes
   passam, com o `uv_testar` agora pela tecla Y (o "Bloqueado" saiu) e o `uv_sim` com o texto novo.
+- **D3-64 — Os dois zips saem sem os .nsp para instalar.** Pedido do Rholow: os 5 forwarders (RH-Emu, RH Launcher,
+  GeForce NOW, Xbox Cloud Gaming e Moonlight) saíram dos dois zips, e com eles a pasta `rhpack/instalar/`, que só
+  tinha os forwarders (nada mais a guardar lá; o RH Transfer continua criando a pasta quando o dono manda um jogo
+  para instalar). Todos os `.nro` continuam, com as cópias em `switch/MeusApps/` (D3-32). "Nenhum .nsp" foi lido
+  como nenhum `.nsp` para instalar: o `atmosphere/hbl.nsp` (o carregador de homebrew do Atmosphère, sem ele o RH
+  Launcher não abre) e o `exefs.nsp` de cada sysmodule em `atmosphere/contents/` (MissionControl, sys-con, SysDVR,
+  sys-ftpd-light e o `rh-uv-ok` da D3-62) têm esse formato, mas são ExeFS (só `main` e `main.npdm`, sem `.nca`) que
+  o Atmosphère carrega sozinho; tirá-los quebraria o pack. Saíram o `.github/workflows/forwarders.yml`, o job
+  "Forwarders" do `build.yml` e tudo que baixava, esperava ou juntava os forwarders (cache `build/fwd`, as três
+  tentativas do artefato, o `--forwarders` do `build.py`, o `--forwarders-origem` da conferência, o passo que
+  apagava os artefatos), a chave `forwarders` do `tools/chaves-cache.sh` e o `.github/workflows/forwarders.yml` do
+  `decidir.py`; e os arquivos que só serviam a eles: `rhpack/tools/forwarders_ci.py`, `nsp_pack.py`,
+  `forwarder.py`, `artefatos.py` (e o teste dele) e `rhpack/apps/rhlauncher/forwarder/`. O passo "Nada proibido na
+  release" agora falha com qualquer `.nsp`, `.nsz`, `.xci` ou `.xcz` nos zips fora desses caminhos do Atmosphère, e
+  com a pasta `rhpack/instalar/`. **O segredo `PROD_KEYS` deixou de ser usado**: nenhum workflow o lê (a conferência
+  confere); o Rholow pode apagá-lo em Settings > Secrets and variables > Actions. Esta sessão não o leu nem apagou.
+  Os forwarders já instalados no console continuam lá até o dono apagar (Configurações > Gerenciar dados); para abrir
+  um app com a memória cheia, segure R ao abrir qualquer jogo (D3-29), que abre o RH Launcher.
+- **D3-65 — Conferência e regra da raiz.** No `rhpack/tools/conferir.py`, os itens "forwarders.yml" e "Forwarders nos
+  dois zips" viraram "Nenhum .nsp para instalar (dois zips)" (`sem_nsp()`): falha com qualquer `.nsp`/`.nsz`/`.xci`/
+  `.xcz` fora de `atmosphere/hbl.nsp` e `atmosphere/contents/<16 hex>/exefs.nsp`, com um desses que não seja ExeFS
+  (com `.nca` dentro), com a pasta `rhpack/instalar/`, com o `forwarders.yml` de volta ou com `PROD_KEYS` em algum
+  workflow. O `tools/testes/conferir_teste.py` testa cada caso e o `rh-uv-ok`. No `CLAUDE.md` da raiz, a linha que
+  permitia os 5 `.nsp` virou "O pack não leva .nsp", com a ressalva das peças do Atmosphère.

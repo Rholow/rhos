@@ -29,7 +29,7 @@ from pathlib import Path
 REPO = Path(os.environ.get("RHPACK_REPO") or Path(__file__).resolve().parent.parent.parent)
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 # O que muda o zip. Os .md e os testes ficam de fora.
-ENTRA_NO_PACK = ["rhpack", "rhemu", "tools/compilar.sh", ".github/workflows/forwarders.yml", ":!*.md", ":!rhpack/**/testes/**", ":!rhemu/docs/**", ":!rhemu/tests/**"]
+ENTRA_NO_PACK = ["rhpack", "rhemu", "tools/compilar.sh", ":!*.md", ":!rhpack/**/testes/**", ":!rhemu/docs/**", ":!rhemu/tests/**"]
 TESTADO = ["rhemu", ":!*.md"]
 
 

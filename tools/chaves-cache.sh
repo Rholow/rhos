@@ -20,25 +20,3 @@ echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rh
 echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
   rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)"
 echo "testes=rhpack-testes-$(tudo rhpack tools rhemu/consoles.json .github/workflows/build.yml)"
-# Os 5 forwarders (D3-5): só o que muda um .nsp. Os scripts e o workflow que os montam, o ícone do RH Launcher, a
-# imagem do devkitPro (ícone da libnx), as ferramentas fixadas (nx-hbloader, hactool) e os .nro de terceiros de onde
-# vêm os ícones (a tabela APPS do forwarders_ci.py também tem nomes, Title IDs e caminhos dos .nro). O rhemu.nro não
-# entra: o forwarder só abre o caminho dele. Nada da chave nem do segredo PROD_KEYS entra na chave do cache.
-fwd_lock() {
-  python3 -I -c '
-import ast, json, subprocess
-def mostrar(c):
-    r = subprocess.run(["git", "show", "HEAD:" + c], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
-lock = json.loads(mostrar("rhpack/terceiros.lock") or "{}")
-apps = {}
-for no in ast.parse(mostrar("rhpack/tools/forwarders_ci.py")).body:
-    if isinstance(no, ast.Assign) and getattr(no.targets[0], "id", "") == "APPS":
-        apps = ast.literal_eval(no.value)
-icones = sorted(a["icone"][1] for a in apps.values() if a["icone"][0] == "pack")
-print(json.dumps({"ferramentas": lock.get("ferramentas", []),
-                  "icones": [x for x in lock.get("itens", []) if x.get("nome") in icones]}, sort_keys=True))'
-}
-echo "forwarders=rhpack-forwarders-$a64-$({ git ls-tree -r HEAD -- rhpack/tools/forwarder.py rhpack/tools/nsp_pack.py \
-  rhpack/tools/forwarders_ci.py .github/workflows/forwarders.yml rhpack/apps/rhlauncher/forwarder | grep -vE '\.md$' || true
-  fwd_lock; } | sha256sum | cut -c1-40)"

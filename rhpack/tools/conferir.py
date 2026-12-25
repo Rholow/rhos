@@ -2,18 +2,13 @@
 """Conferência do RH Pack: abre os zips prontos e confere item por item. Roda no workflow build.
 
     python3 -I rhpack/tools/conferir.py [--build rhpack/build] [--resumo arquivo.md] [--sem-rede] [--logs-run ID]
-                                       [--forwarders-origem build/fwd/origem.json]
-    python3 -I rhpack/tools/conferir.py --so-logs ID     (só os logs de um run; usado pelo forwarders.yml)
+    python3 -I rhpack/tools/conferir.py --so-logs ID     (só os logs de um run)
 
 Só lê. Sai com 1 se algum item falhar. Precisa do histórico completo do git (fetch-depth: 0) para o
 item das chaves; e da API do GitHub (GITHUB_TOKEN) para ler o ams_ver.txt do Horizon OC e, com --logs-run, os
-logs dos jobs já terminados daquele run (procura chave escrita e lê o Title ID e o SHA-256 dos forwarders, C11-6).
---forwarders-origem: os .nsp vieram do cache do Actions (o arquivo existe) e o Title ID de cada um é lido do log do
-run que os gerou; ou foram gerados neste run (o arquivo ainda não existe) e a conferência o grava para ir junto no
-cache (D3-5).
+logs dos jobs já terminados daquele run (procura chave escrita). O pack não leva .nsp para instalar (D3-64).
 """
 import argparse
-import ast
 import base64
 import configparser
 import fnmatch
@@ -22,7 +17,6 @@ import io
 import json
 import os
 import re
-import struct
 import subprocess
 import sys
 import tempfile
@@ -41,9 +35,6 @@ import patch_hoc_kip as kip  # noqa: E402
 
 # Logs do Actions já lidos (--logs-run): {nome do job: texto}.
 LOGS = {}
-# --forwarders-origem e o run desta conferência (D3-5).
-FWD_ORIGEM = None
-RUN_ATUAL = ""
 # Chave escrita num log: nome de chave da prod.keys seguido do valor, linha de title.keys (rights ID = chave) ou a
 # prod.keys em base64 ("header_key" no começo). O GitHub já troca o segredo por ***; isto é a segunda trava.
 CHAVE_NO_LOG = [
@@ -53,8 +44,8 @@ CHAVE_NO_LOG = [
     re.compile(r"^\s*[0-9a-fA-F]{32}\s*[=,]\s*[0-9a-fA-F]{32}\s*$"),
     re.compile(r"aGVhZGVyX2tleS|aGVhZGVyX2tleSA9"),
 ]
-# "[forwarders]   pronto: RH-Emu.nsp [0552484C45000000] (822035 bytes, sha256 ...)" (tools/forwarders_ci.py)
-PRONTO = re.compile(r"\[forwarders\]\s+pronto: (\S+\.nsp) \[([0-9A-F]{16})\] \((\d+) bytes, sha256 ([0-9a-f]{64})\)")
+# Os únicos .nsp que ficam nos zips: peças do Atmosphère em PFS0 (ExeFS), que o sistema carrega e não se instalam (D3-64).
+NSP_DO_SISTEMA = re.compile(r"atmosphere/hbl\.nsp|atmosphere/contents/[0-9a-f]{16}/exefs\.nsp")
 
 # Commit do Horizon OC que gerou a release 2.6.2 (docs/horizon-oc.md).
 HOC_COMMIT = "2381f85"
@@ -534,7 +525,8 @@ def uv_ok_dois(p, m):
     pasta = montador.UV_OK_NO_SD + "/"
     for z in (p, m):
         achados = sorted(n[len(pasta):] for n in z.nomes if n.startswith(pasta) and not n.endswith("/"))
-        exigir(achados == ["exefs.nsp", "flags/boot2.flag"], f"{Path(z.z.filename).name}: {pasta} com {achados}")
+        exigir(achados == ["exefs.nsp", "flags/boot2.flag"],
+               f"{Path(z.z.filename).name}: {pasta} com {achados}, esperado exefs.nsp e flags/boot2.flag")
     d = p.ler(pasta + "exefs.nsp")
     exigir(m.ler(pasta + "exefs.nsp") == d, "rh-uv-ok diferente nos dois zips")
     exigir(sorted(montador.pfs0_nomes(d)) == ["main", "main.npdm"], "rh-uv-ok: o exefs.nsp não tem só main e main.npdm")
@@ -551,102 +543,27 @@ def topo(_p):
     return "1º NXThemes Installer, 2º RH Transfer (config.h; testado no logica-pc.sh)"
 
 
-def forwarders(_p):
-    t = (REPO / ".github/workflows/forwarders.yml").read_text(encoding="utf-8")
-    sem = re.sub(r"^\s*#.*$", "", t, flags=re.M)
-    gatilhos = re.search(r"^on:\n((?:[ \t]+.*\n|\n)+)", sem, re.M).group(1)
-    nivel1 = re.findall(r"^  (\w+):", gatilhos, re.M)
-    exigir(nivel1 == ["workflow_dispatch", "workflow_call"], f"gatilhos: {nivel1}")
-    exigir(not re.search(r"gh release|action-gh-release|upload-release|contents:\s*write|releases/", sem),
-           "o forwarders.yml mexe em release")
-    exigir("visibility" not in sem, "o forwarders.yml ainda olha se o repositório é público (C11-4)")
-    jobs = re.split(r"^  (?=[\w-]+:\n)", sem.split("\njobs:\n", 1)[1], flags=re.M)
-    com_chave = [j for j in jobs if "secrets.PROD_KEYS" in j]
-    exigir(len(com_chave) == 1, "a chave tem de ficar num job só")
-    exigir("write" not in com_chave[0], "o job com a chave tem permissão de escrita")
-    exigir(re.search(r"name: Apagar a chave\n\s+if: always\(\)", com_chave[0]), "a chave não é apagada com if: always()")
-    exigir("umask 077" in com_chave[0] and "::add-mask::" in com_chave[0] and "shred" in com_chave[0],
-           "a chave sem umask 077, add-mask ou shred")
-    exigir("retention-days" not in sem, "artefato com prazo de retenção (C11-4: sem prazo)")
-    exigir("set -x" not in sem, "set -x mostraria a chave no log")
-    # No build.yml o segredo só passa para o forwarders.yml, num job que não faz mais nada (C11-5).
-    b = re.sub(r"^\s*#.*$", "", (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8"), flags=re.M)
-    bjobs = re.split(r"^  (?=[\w-]+:\n)", b.split("\njobs:\n", 1)[1], flags=re.M)
-    usam = [j for j in bjobs if "PROD_KEYS" in j]
-    exigir(all("uses: ./.github/workflows/forwarders.yml" in j and "steps:" not in j for j in usam),
-           "o build.yml usa o PROD_KEYS fora da chamada ao forwarders.yml")
-    return ("manual ou chamado pelo build.yml; chave num job só de leitura, com umask 077, add-mask e shred, apagada com "
-            "always(); sem trava de repositório público; artefato sem prazo; nada em release"
-            + ("; o build.yml passa o PROD_KEYS só para ele" if usam else ""))
-
-
-def apps_forwarders():
-    """A tabela APPS do tools/forwarders_ci.py, lida sem importar (ele precisa do pacote cryptography)."""
-    arv = ast.parse((RHPACK / "tools/forwarders_ci.py").read_text(encoding="utf-8"))
-    no = next(n for n in arv.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "APPS")
-    return ast.literal_eval(no.value)
-
-
-def forwarders_zips(p, m):
-    """Os 5 .nsp em rhpack/instalar/ nos dois zips, iguais, PFS0 com as 3 NCAs, e com o SHA-256 e o Title ID que o
-    job dos forwarders conferiu com o hactool (C11-4, C11-6)."""
-    apps = apps_forwarders()
-    esperado = {a["arquivo"]: a["tid"] for a in apps.values()}
-    exigir(sorted(esperado) == sorted(montador.FORWARDERS), "build.py e forwarders_ci.py com nomes diferentes")
-    pasta = montador.FORWARDERS_NO_SD + "/"
+def sem_nsp(p, m):
+    """Nenhum .nsp para instalar nos dois zips (D3-64): nem os forwarders, nem a pasta rhpack/instalar/, nem o
+    forwarders.yml ou o segredo PROD_KEYS nos workflows. Só ficam o atmosphere/hbl.nsp e o exefs.nsp de cada sysmodule,
+    ExeFS (main e main.npdm, sem nenhuma .nca), que o Atmosphère carrega sozinho."""
+    exigir(not (REPO / ".github/workflows/forwarders.yml").exists(), "o .github/workflows/forwarders.yml voltou")
+    for wf in sorted((REPO / ".github/workflows").glob("*.yml")):
+        exigir("PROD_KEYS" not in wf.read_text(encoding="utf-8"), f"{wf.name} ainda usa o segredo PROD_KEYS")
+    sistema = set()
     for z in (p, m):
-        achados = sorted(n[len(pasta):] for n in z.nomes if n.startswith(pasta) and not n.endswith("/"))
-        exigir(achados == sorted(esperado), f"{Path(z.z.filename).name}: {pasta} com {achados}, esperado {sorted(esperado)}")
-        fora = [n for n in z.nomes if n.lower().endswith(".nsp") and not n.startswith(pasta)
-                and n.lower() not in montador.PERMITIDOS and not any(fnmatch.fnmatch(n.lower(), x) for x in montador.PERMITIDOS_PADRAO)]
-        exigir(not fora, f"{Path(z.z.filename).name}: .nsp fora do lugar: {fora}")
-    prontos = {}
-    for texto in LOGS.values():
-        for nome, tid, tam, h in PRONTO.findall(texto):
-            prontos[nome] = (tid, int(tam), h)
-    ligar, de_onde = bool(LOGS), "no log"
-    do_cache = FWD_ORIGEM is not None and FWD_ORIGEM.is_file()
-    if do_cache:
-        # Vieram do cache: o hactool os conferiu no run que os gerou. Lê o log daquele run; se o GitHub já o apagou,
-        # vale o que a conferência daquele run, que leu esse log, gravou no origem.json.
-        dados = json.loads(FWD_ORIGEM.read_text(encoding="utf-8"))
-        run = str(dados["run"])
-        salvos = {n: (v[0], int(v[1]), v[2]) for n, v in dados["prontos"].items()}
-        try:
-            logs = ler_logs(run, destino={}, filtro="Gerar forwarders", tentativas=1)
-            prontos = {}
-            for texto in logs.values():
-                for nome, tid, tam, h in PRONTO.findall(texto):
-                    prontos[nome] = (tid, int(tam), h)
-            exigir(prontos == salvos, f"o origem.json do cache não bate com o log do run {run}")
-            de_onde = f"no log do run {run}, que os gerou (vieram do cache)"
-        except (LogIndisponivel, urllib.error.URLError, OSError) as e:
-            prontos = salvos
-            de_onde = f"gravados pela conferência do run {run}, que os gerou (vieram do cache; o log dele não está mais: {e})"
-        ligar = True
-    linhas = []
-    for nome, tid in esperado.items():
-        d = p.ler(pasta + nome)
-        exigir(m.ler(pasta + nome) == d, f"{nome} diferente nos dois zips")
-        exigir(d[:4] == b"PFS0" and struct.unpack_from("<I", d, 4)[0] == 3, f"{nome} não é PFS0 com 3 arquivos")
-        n, tab = struct.unpack_from("<II", d, 4)
-        nomes = d[0x10 + n * 0x18: 0x10 + n * 0x18 + tab].split(b"\0")[:n]
-        exigir(sorted(x.decode()[-9:] == ".cnmt.nca" for x in nomes) == [False, False, True]
-               and all(x.endswith(b".nca") for x in nomes), f"{nome}: dentro não tem Program, Control e Meta (.nca)")
-        h = hashlib.sha256(d).hexdigest()
-        if ligar:
-            exigir(nome in prontos, f"{nome}: o log do job dos forwarders não tem a linha 'pronto' (hactool)")
-            exigir(prontos[nome][0] == tid, f"{nome}: Title ID {prontos[nome][0]} no log, esperado {tid}")
-            exigir(prontos[nome][1:] == (len(d), h), f"{nome}: o .nsp do zip não é o que o hactool conferiu")
-        linhas.append(f"{nome} {tid}")
-    if FWD_ORIGEM is not None and not do_cache and LOGS and RUN_ATUAL:
-        # Gerados neste run: vai junto no cache para o próximo build ligar cada .nsp ao Title ID sem gerar de novo.
-        FWD_ORIGEM.parent.mkdir(parents=True, exist_ok=True)
-        FWD_ORIGEM.write_text(json.dumps({"run": RUN_ATUAL, "prontos": {n: list(prontos[n]) for n in sorted(esperado)}},
-                                         indent=1) + "\n", encoding="utf-8")
-    return (f"os 5 em {pasta} nos dois zips, iguais: " + ", ".join(linhas)
-            + (f"; SHA-256 e Title ID iguais aos conferidos pelo hactool ({de_onde})" if ligar
-               else "; sem --logs-run: Title ID não lido"))
+        nome_zip = Path(z.z.filename).name
+        ruins = [n for n in z.nomes if re.search(r"\.(nsp|nsz|xci|xcz)$", n, re.I) and not NSP_DO_SISTEMA.fullmatch(n.lower())]
+        exigir(not ruins, f"{nome_zip}: .nsp para instalar: {ruins[:10]}")
+        exigir(not [n for n in z.nomes if n.lower().startswith("rhpack/instalar/")], f"{nome_zip}: tem a pasta rhpack/instalar/")
+        for n in z.nomes:
+            if NSP_DO_SISTEMA.fullmatch(n.lower()):
+                dentro = montador.pfs0_nomes(z.ler(n))
+                exigir(dentro and not any(x.lower().endswith((".nca", ".ncz", ".cnmt")) for x in dentro)
+                       and "main" in dentro, f"{nome_zip}: {n} não é um ExeFS (tem {dentro})")
+                sistema.add(n)
+    return (f"nenhum .nsp para instalar nos dois zips, sem rhpack/instalar/ e sem o segredo PROD_KEYS nos workflows; "
+            f"ficam só os {len(sistema)} ExeFS do Atmosphère e dos sysmodules (hbl.nsp e exefs.nsp, sem .nca)")
 
 
 class SemRedirecionar(urllib.request.HTTPRedirectHandler):
@@ -740,10 +657,9 @@ def limpo(p):
     google = [f"{n} ({a})" for n in p.nomes if not n.endswith("/") for a in [montador.credencial_google(p.z.read(n), False)] if a]
     exigir(not google, "cliente do Google no zip: " + "; ".join(google[:10]))
     nsp = [n for n in p.nomes if n.lower().endswith(".nsp")]
-    fwd = [n for n in nsp if n.startswith(montador.FORWARDERS_NO_SD + "/")]
     return (f"{len(p.nomes)} entradas, {Path(p.z.filename).stat().st_size / 1e6:.1f} MB; sem chaves, firmware, BIOS, jogos, "
-            f"sigpatches, sys-patch, nuvem.ini ou cliente do Google; .nsp só os {len(fwd)} forwarders e os {len(nsp) - len(fwd)} do próprio "
-            "Atmosphère/sysmodules (hbl e exefs)")
+            f"sigpatches, sys-patch, nuvem.ini ou cliente do Google; .nsp só os {len(nsp)} do próprio "
+            "Atmosphère/sysmodules (hbl e exefs), nenhum para instalar")
 
 
 def meus_arquivos(_p):
@@ -783,13 +699,9 @@ def main():
     ap.add_argument("--build", type=Path, default=RHPACK / "build")
     ap.add_argument("--resumo", type=Path)
     ap.add_argument("--sem-rede", action="store_true")
-    ap.add_argument("--logs-run", help="id do run do Actions cujos logs são conferidos (e de onde vêm os Title IDs)")
+    ap.add_argument("--logs-run", help="id do run do Actions cujos logs são conferidos")
     ap.add_argument("--so-logs", metavar="ID", help="só confere os logs deste run")
-    ap.add_argument("--forwarders-origem", type=Path, help="origem.json dos .nsp: lido se existe (vieram do cache), "
-                    "gravado se não existe (gerados neste run, D3-5)")
     a = ap.parse_args()
-    global FWD_ORIGEM, RUN_ATUAL
-    FWD_ORIGEM, RUN_ATUAL = a.forwarders_origem, str(a.logs_run or "")
     if a.so_logs:
         item("Logs do Actions sem chave", logs_actions, a.so_logs)
         return 0 if RESULTADOS[-1][0] else 1
@@ -815,8 +727,7 @@ def main():
     item("switch/MeusApps (dois zips)", meus_apps_dois, p, m)
     item("Sysmodule rh-uv-ok do undervolt (dois zips)", uv_ok_dois, p, m)
     item("Topo do RH Launcher", topo, p)
-    item("forwarders.yml", forwarders, p)
-    item("Forwarders nos dois zips", forwarders_zips, p, m)
+    item("Nenhum .nsp para instalar (dois zips)", sem_nsp, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
     item("rhpack/meus-arquivos sem nuvem.ini", meus_arquivos, p)
     item(puro[0].name, limpo, p)
