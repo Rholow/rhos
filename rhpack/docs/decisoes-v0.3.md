@@ -511,3 +511,12 @@ atualização. A versão continua 0.3.
   cópia, igual byte a byte; a pasta tem só as cópias da lista e o `LEIA-ME.txt` (no `-microSD`, mais o que o dono
   puser em `meus-arquivos/switch/MeusApps/`); o `LEIA-ME.txt` é o do `meusapps.h`. `conferir_teste.py` ganhou 5 casos.
   Os forwarders não mudam (a chave do cache deles não inclui o código do RH Launcher).
+- **D3-33 — Textos de `switch/MeusApps/`.** `LEIA-ME.txt` do pack: parte 10 (RH Launcher) explica a pasta, os
+  nomes, quem troca as cópias, o log, que a lista não mostra os apps duas vezes e que a pasta volta se for apagada; a
+  parte 7 (RH Updater) diz que cada `.nro` atualizado troca a cópia. `teste-final.md`, parte 4 (RH Launcher 0.3.2),
+  três passos "(novo na v0.3)": abrir a pasta pelo DBI e conferir as 17 cópias e o `LEIA-ME.txt` (o RH Transfer
+  não navega em pastas: só manda e pega arquivos, então a pasta é aberta pelo DBI e o log pelo RH Transfer);
+  conferir que a lista não mostra nada em dobro; trocar o `NXThemesInstaller.nro` à mão pelo RH Transfer (destino
+  Homebrew, que grava em `switch/` e pergunta antes de substituir) e ver a linha "MeusApps: NXThemes-Installer.nro
+  trocada" no `rh-launcher-log.txt` (Pegar do console). Na parte 5, o passo "Um app" também confere a cópia trocada
+  pelo RH Updater.

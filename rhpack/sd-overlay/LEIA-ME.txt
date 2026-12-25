@@ -125,6 +125,7 @@ A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
   config/*.ini) não são trocadas.
 - Quando precisa, o console reinicia no RH Boot no fim.
 - O RH Updater nunca baixa chaves, firmware, sigpatches nem jogos.
+- Cada .nro atualizado também troca a cópia em switch/MeusApps/ (parte 10).
 - "Pelo zip": o console não enxergou as releases do RH Pack (ele não entra com conta,
   então só vê repositório público). Nesse caso, o RH Boot, o RH Launcher, o RH Transfer, o RH Setup
   e o RH-Emu atualizam pelo zip da release nova; os outros, pelo RH Updater mesmo.
@@ -208,6 +209,14 @@ console", ou no leitor).
     Nuvem do RH-Emu: abre o RH Setup direto na tela da nuvem (parte 9, tela 4).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
   avisa que a memória é limitada: abra segurando R num jogo, ou pelo app fixo.
+- switch/MeusApps/: uma cópia de cada .nro do pack, num lugar só, com o nome do app
+  (RH-Launcher.nro, RH-Emu.nro, DBI.nro, GeForce-NOW.nro...). O LEIA-ME.txt da pasta
+  diz onde fica cada original; os originais continuam no lugar de sempre. O RH Updater
+  troca a cópia quando atualiza um app, e o RH Launcher confere todas quando abre
+  (atualizações pela Homebrew App Store, pelo RH Transfer ou à mão) e troca a que
+  estiver diferente ou faltando; o que trocou fica no switch/rh-launcher/log.txt.
+  A lista não mostra os apps duas vezes. Apagou a pasta ou uma cópia? Volta na
+  próxima abertura; outros arquivos que você puser lá nunca são apagados.
 
 
 11. RH Transfer (mandar arquivos pelo celular ou PC)

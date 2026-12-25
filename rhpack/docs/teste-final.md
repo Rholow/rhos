@@ -183,7 +183,7 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
 - [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
       Anote qual tema deu problema. Na NAND original nada muda.
 
-## 4. RH Launcher 0.3.1 (detalhes em `testes.md`, parte 9)
+## 4. RH Launcher 0.3.2 (detalhes em `testes.md`, parte 9)
 
 - [ ] Pelo Álbum: título "RH Launcher", pílula amarela **"Modo Álbum: memória limitada"** no topo.
 - [ ] Os dois primeiros são **NXThemes Installer** e **RH Transfer**, com o alfinete e "Fixo". `hbmenu.nro` não aparece.
@@ -196,6 +196,22 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
       **Relatório do teste** → A: o rodapé diz "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.". **Nuvem
       do RH-Emu** → A: abre o RH Setup direto na tela da nuvem (só **A Concluir** e **+ Sair**); sair volta ao RH
       Launcher. (O relatório é baixado e conferido nas partes 7h e 10.)
+- [ ] **(novo na v0.3)** **Cópias em `switch/MeusApps/`.** Abra a pasta pelo **DBI** (Browse SD Card → `switch` →
+      `MeusApps`; o RH Transfer não navega em pastas, ele só manda e pega arquivos): estão as 17 cópias
+      `RH-Launcher.nro`, `RH-Emu.nro`, `RH-Transfer.nro`, `RH-Setup.nro`, `GeForce-NOW.nro`, `Xbox-Cloud-Gaming.nro`,
+      `Moonlight.nro`, `DBI.nro`, `JKSV.nro`, `Homebrew-App-Store.nro`, `NXThemes-Installer.nro`, `PortNX.nro`,
+      `SysDVR-Config.nro`, `Ultrahand-Reload.nro`, `Daybreak.nro`, `Haze.nro` e `Reboot-to-Payload.nro`, e o
+      `LEIA-ME.txt`, que diz onde fica cada original. O tamanho de cada cópia é o do original (ex.: `DBI.nro` e
+      `switch/DBI/DBI.nro`).
+- [ ] **(novo na v0.3)** A lista do RH Launcher (aba Todos) **não** mostra os apps duas vezes: nenhum aparece em dobro
+      e nada de `MeusApps` entra na lista.
+- [ ] **(novo na v0.3)** **Trocar um .nro à mão:** baixe no celular o `NXThemesInstaller.nro` de outra versão (ex.:
+      `nxt-3.0.0`, na página github.com/exelix11/SwitchThemeInjector/releases). Pelo **RH Transfer**, destino
+      **Homebrew**, mande esse arquivo e aceite **substituir** (vai para `switch/NXThemesInstaller.nro`). Saia com **B**,
+      e o RH Launcher abre de novo. Abra o RH Transfer outra vez, **4. Pegar do console** → `rh-launcher-log.txt` e
+      confira a linha **"MeusApps: NXThemes-Installer.nro trocada (diferente do original; ...)"**. No DBI, a
+      `switch/MeusApps/NXThemes-Installer.nro` fica com o tamanho do novo. Depois, o RH Updater (parte 5) devolve a
+      versão do pack e troca a cópia de novo.
 - [ ] Sair de um app volta ao RH Launcher; **+** no RH Launcher sai.
 
 ## 5. RH Updater (aba do RH Launcher; detalhes em `testes.md`, parte 10)
@@ -207,7 +223,8 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
 - [ ] No leitor, `switch/rh-launcher/fonte-rh.ini` tem `repositorio=Rholow/rhos`.
 - [ ] Wi-Fi desligado + **X**: "Sem internet", nada quebra.
 - [ ] **Um app:** no leitor, `switch/rh-launcher/versoes.ini` com `NXThemes Installer=nxt-3.0.0`; X, a linha fica
-      **Atualizar**; A: janela "Atualizando" e "Pronto"; o NXThemes abre.
+      **Atualizar**; A: janela "Atualizando" e "Pronto"; o NXThemes abre. **(novo na v0.3)** No `rh-launcher-log.txt`
+      (Pegar do console) aparece "MeusApps: NXThemes-Installer.nro trocada": o RH Updater troca a cópia junto.
 - [ ] **Atualizar tudo:** no leitor, `DBI=900`, `Hekate oficial=v6.5.5`, `MissionControl=v0.16.0`; X, **Atualizar tudo
       (3)**, A; no fim "Reiniciando no RH Boot em 5 s" e o console volta **no RH Boot** (o `payload.bin` continua o RH
       Boot). Os 3 ficam **Em dia**.
