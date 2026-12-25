@@ -919,3 +919,28 @@ só, porque senão daí demora muito", "Lá no primeiro boot" (os temas). A vers
   tela 1 mostra a opção nova inteira). O núcleo do instalador (`NxEntry::DoInstall`) não roda fora do console: ele
   remenda o `.szs` original do menu, que lê do romfs do qlaunch do firmware do console (`RomfsCache`), e firmware
   nunca entra na nuvem; o argumento é testado pelo lado do RH Setup. No console: `teste-final.md`.
+- **D3-86 — v0.3 republicada no `f938e48`, conferida e limpeza.** Antes, os builds de push dos três commits do
+  prompt passaram ([run 51833025635](https://github.com/Rholow/rhos/actions/runs/51833025635),
+  [51833616779](https://github.com/Rholow/rhos/actions/runs/51833616779) — o que compilou o RH Setup 0.3.0 no
+  devkitPro — e [51833764120](https://github.com/Rholow/rhos/actions/runs/51833764120): testes dos apps com o
+  `updater-pc.sh` 128 ok, o `logica-pc.sh` do RH Setup 77/0 e o `tela-pc.sh` 54 ok; conferência 22/22, com o item
+  novo "Apps de mods e NXThemes Installer (dois zips)" e o "Temas do Themezer" com o "Instalar todos os temas"); nenhum
+  run do RH-Emu (o código dele não mudou). Run workflow do `build.yml` com `versao=v0.3`
+  ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046)): conferência 22/22 de primeira,
+  release `v0.3` e tag refeitas no lugar (C10-4), agora no `f938e48`; continua a `latest` e não é pré-release. Zips
+  com 198.329.028 bytes cada (307 entradas; antes 303: os dois apps de mods e as duas cópias). **Conferido de novo
+  baixando da release** os dois zips, o `rhsetup.nro` e o `rhemu.nro` (script fora do repositório, com o `proibidos()`
+  e o `credencial_google` do `build.py`), 0 falhas: os dois zips iguais por dentro; nenhum `.nsp` para instalar, nem
+  `rhpack/instalar/` (ficam o `atmosphere/hbl.nsp` e 8 `exefs.nsp` de sysmodules, com o `rh-uv-ok`
+  `4200000000525548`, D3-64); `switch/rhemu/rhemu.nro` = `switch/MeusApps/RH-Emu.nro` = o solto; `payload.bin`
+  114.360 bytes com a marca RHBT e `nyx.bin` 583.085 bytes com "Desligar" (do cache do RH Boot do Prompt U2: o código
+  dele não mudou); `SimpleModDownloader.nro`, `SimpleModManager.nro`, `NXThemesInstaller.nro` e o `rhsetup.nro` 0.3.0
+  (com "Instalar todos os temas", igual ao solto) cada um igual à sua cópia em `switch/MeusApps/`; o RH Launcher com
+  "Baixar mods e traduções" e "Gerenciar mods" e o RH Updater com os dois repositórios; o `override_config.ini` do
+  Prompt 8; os 5 temas; `FFmpeg-LGPL-2.1.txt`; `CREDITOS.txt` com as tags 2.3.0 e 2.1.4 e o `GPL-3.0.txt`; nada do
+  `NUNCA` (chaves, firmware, BIOS, jogos, sigpatches, `nuvem.ini`, conquistas) nem credencial do Google.
+  **Limpeza** pelo `limpeza.yml` com `manter=v0.3`
+  ([run 51834719675](https://github.com/Rholow/rhos/actions/runs/51834719675)): fica só a release `v0.3`, 0 artefatos;
+  saíram os caches velhos (testes, `.nro`, RH Boot, RH-Emu, terceiros e o último dos forwarders,
+  `rhpack-forwarders-065dec5f-...`). O `consulta.yml` (D3-80) fica: só manual, não publica e serve ao próximo terceiro
+  novo. Os commits de documentos depois disso levam `[skip ci]`. D3-87 a D3-99 ficam sem uso.

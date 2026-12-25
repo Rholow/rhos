@@ -2,19 +2,32 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, e a "Prompt U2", D3-60 a D3-66) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U2: undervolt com escolha direta e o pack sem os .nsp; no `main`, ainda não
-na release, que o Prompt U3 republica).
+`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U3: apps de mods, "Instalar todos os temas" no RH Setup e a v0.3 republicada
+com o U1, o U2 e o U3).
 
 ## Versão publicada
 
-- **v0.3**, publicada em 25/12/2026 e republicada no Prompt 9B (D3-52): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
-  tag `v0.3` no commit `d888b4a` ([run 51816575308](https://github.com/Rholow/rhos/actions/runs/51816575308), conferência 21/21).
-  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 181.576.501 bytes cada (306
+- **v0.3**, publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
+  tag `v0.3` no commit `f938e48` ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046), conferência 22/22).
+  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 198.329.028 bytes cada (307
   entradas, com o código-fonte do RH Boot em `rhpack/fonte/`, D3-26), e os sete do RH Updater (`RH-Boot.zip`,
-  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
-- **Prompt U2 (D3-60 a D3-66), no `main`, ainda não na release (quem republica é o Prompt U3).** Undervolt (RH Boot,
+  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`). Tem o Prompt U1
+  (RH-Emu: botões e filtros), o U2 (undervolt direto, sem `.nsp`) e o U3. Limpeza feita (só a `v0.3`, 0 artefatos).
+- **Prompt U3 (D3-80 a D3-86), na release.** **Apps de mods** (GameBanana, feitos por fãs, só na emuNAND):
+  **SimpleModDownloader 2.3.0** (`PoloNX/SimpleModDownloader`, GPLv3) em `switch/SimpleModDownloader/SimpleModDownloader.nro`,
+  "Baixar mods e traduções" no RH Launcher; **SimpleModManager 2.1.4** (`nadrino/SimpleModManager`, GPLv3) em
+  `switch/SimpleModManager.nro` (o caminho do README e o que o downloader procura), "Gerenciar mods". O downloader
+  grava em `mods/<jogo>/<mod>/`, o manager lê de lá e instala em `atmosphere/contents/<id do jogo>/`. Os dois no RH
+  Updater (repositório original) e com as cópias em `switch/MeusApps/` (19 cópias). **Temas:** o NXThemes Installer
+  original (`nxt-3.0.2`) já instala vários de uma vez (argumento `installtheme=a,b,...` e seleção múltipla com Y),
+  então **não virou versão do pack** (D3-83); o **RH Setup 0.3.0** tem na tela 1 a primeira opção, marcada,
+  **"Instalar todos os temas (TOTK Pattern)"**: manda os 5 de `themes/` ao NXThemes de uma vez e, na volta, conta
+  quantos entraram pela firma dos arquivos de cada tela (D3-84), avisa qual falhou e segue. Workflow novo, só manual,
+  `consulta.yml` (releases de terceiros pela API, D3-80). Passos para o console: `teste-final.md`, partes 3, 3b e 6,
+  "(novo na v0.3)".
+- **Prompt U2 (D3-60 a D3-66), na release desde o Prompt U3.** Undervolt (RH Boot,
   Avançado > Undervolt): Padrão e Níveis 1 a 5 todos liberados, escolha direta grava na hora; aviso "Este nível não
   foi testado neste console..." num nível acima do último testado; proteção: com um nível novo o autoboot fica
   desligado e o RH Boot conta os boots no `rhpack/undervolt.ini` (`novo`, `tentativas`); sem o sinal
@@ -27,9 +40,7 @@ na release, que o Prompt U3 republica).
   scripts deles; **o segredo `PROD_KEYS` não é mais usado e o Rholow pode apagá-lo** (Settings > Secrets and
   variables > Actions). `conferir.py`: "Nenhum .nsp para instalar (dois zips)" e "Sysmodule rh-uv-ok do undervolt
   (dois zips)". `payload.bin` 114.360 bytes no CI (11.936 livres; o bootloader não mudou). Passos para o console:
-  `teste-final.md`, partes 0, 1 e 9, "(novo na v0.3)". Build verde do código final:
-  [run 51829090403](https://github.com/Rholow/rhos/actions/runs/51829090403) (`bfd3b9a`, testes dos apps e
-  conferência 21/21; zips com 303 entradas, 180,9 MB; atualizou só a pré-release `rhpack-teste`).
+  `teste-final.md`, partes 0, 1 e 9, "(novo na v0.3)".
 - **Prompt 9B (D3-50 a D3-52):** o RH-Emu rápido e com som limpo (`rhemu/docs/desempenho.md`: SNES 36,5 → 8,4 ms, GB
   25,6 → 5,5, GBC 58,2 → 12,4, GBA 3,6 → 2,4, estimados no Switch a 1785 MHz); `rhemu.ini` do pack com
   `so_dock_ou_carregando=0` e `overclock=1`; LEIA-ME parte 12 e `teste-final.md` passo 7b2.
@@ -64,7 +75,8 @@ na release, que o Prompt U3 republica).
   exige as duas linhas nos dois zips. Passo para o console: `teste-final.md`, parte 3, "(corrigido na v0.3)".
 - Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28, D3-31 e D3-34); 0 artefatos.
 - Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND + Correção sysNAND; `payload.bin` 114.360 bytes no
-  CI da Correção sysNAND, **11.936 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
+  CI da Correção sysNAND, **11.936 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.3.0, RH-Emu 0.3.0;
+  terceiros novos do U3: SimpleModDownloader 2.3.0 e SimpleModManager 2.1.4.
 - `rhpack/packages.json` e `version.json` em `"versao": "0.3"`. Um push no `main` que mude o pack recria a pré-release
   `rhpack-teste` (zips `RH-Pack-v0.3*.zip`); a v0.4 sobe a versão só no prompt que publica.
 
@@ -76,12 +88,12 @@ na release, que o Prompt U3 republica).
 | Sysmodule `rh-uv-ok` (sinal "chegou ao menu" do undervolt, só na emuNAND, D3-62) | `rhpack/apps/rhuvok` (sai `atmosphere/contents/4200000000525548/exefs.nsp`) |
 | RH Launcher 0.3.2 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste, cópias em `switch/MeusApps/`, D3-15, D3-19 e D3-32) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
 | RH Transfer 0.2.0 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
-| RH Setup 0.2.0 (primeira configuração: tema, perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17) | `rhpack/apps/rhsetup` |
+| RH Setup 0.3.0 (primeira configuração: tema com "Instalar todos os temas", perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17 e D3-84) | `rhpack/apps/rhsetup` |
 | Código comum dos apps (o `nuvem.ini`: ler, conferir e gravar) | `rhpack/apps/comum` |
 | RH-Emu 0.3.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
 | Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
 | Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
-| Terceiros fixados por SHA-256 | `rhpack/terceiros.lock`: `itens` (19 releases do GitHub: Hekate, Atmosphère, Horizon OC, Ultrahand, nx-ovlloader, DBI PT-BR e config, MissionControl, NXThemes Installer, sys-ftpd-light, Homebrew App Store, PortNX, JKSV, sys-con, SysDVR, Status Monitor, OpenNOW, green-nx, Moonlight-Switch), `ferramentas` (nx-hbloader, hactool), `imagens` (devkita64, devkitarm), `temas` (5 do Themezer) |
+| Terceiros fixados por SHA-256 | `rhpack/terceiros.lock`: `itens` (21 releases do GitHub: Hekate, Atmosphère, Horizon OC, Ultrahand, nx-ovlloader, DBI PT-BR e config, MissionControl, NXThemes Installer, SimpleModDownloader, SimpleModManager, sys-ftpd-light, Homebrew App Store, PortNX, JKSV, sys-con, SysDVR, Status Monitor, OpenNOW, green-nx, Moonlight-Switch), `ferramentas` (nx-hbloader, hactool), `imagens` (devkita64, devkitarm), `temas` (5 do Themezer) |
 | Créditos e licenças | `rhpack/licencas/` (a do FFmpeg do RH-Emu sai do `rhemu/third_party/ffmpeg-atrac`, D3-20) |
 | Ferramentas do build | `rhpack/tools/`: `terceiros.py`, `conferir.py` (conferência do pack), `decidir.py` (o que o build faz), `consoles.py`, `patch_hoc_kip.py`; testes em `rhpack/tools/testes/*_teste.py` |
 | Scripts da raiz | `tools/compilar.sh`, `tools/chaves-cache.sh` (chaves do cache), `tools/preparar-nuvem.sh`, `tools/preparar-testes.sh`, `tools/testar-rhemu.sh` |
@@ -95,6 +107,8 @@ na release, que o Prompt U3 republica).
   release. Também roda quando o RH-Emu termina verde. **Um build por commit** (D3-6): no push e no fim do RH-Emu, não
   monta se o RH-Emu do código ainda roda (ele chama o build quando terminar) ou se um build mais velho do mesmo commit já
   montou; o Run workflow sempre monta. Sem concurrency por job; só o Publicar tem grupo (`rhpack-publicar`).
+- **consulta.yml** — só manual (D3-80): lista as releases de repositórios de terceiros pela API e, se pedido, roda o
+  `terceiros.py fixar` e mostra o `terceiros.lock` novo no log (a nuvem do Claude não alcança a API do GitHub de fora).
 - **forwarders.yml** — apagado no Prompt U2 (D3-64): o pack não leva `.nsp` para instalar e nenhum workflow usa o
   segredo `PROD_KEYS`.
 - **rhemu.yml** — compila e testa o RH-Emu (PC, ARM64 pelo qemu, Windows e Switch).
@@ -143,9 +157,9 @@ na release, que o Prompt U3 republica).
 
 ## Próximo passo
 
-A **v0.3 está publicada** com a Correção sysNAND e o RH-Emu do Prompt 9B (tag no `d888b4a`; histórico no `PLANO.md`).
-O Prompt U2 (undervolt direto e zips sem `.nsp`) está no `main` e entra na release quando o **Prompt U3** republicar
-a v0.3. O Rholow pode apagar o segredo `PROD_KEYS` (não é mais usado). Depois: o teste no console
-(`rhpack/docs/teste-final.md`, com o passo 7b2 de velocidade e som e os passos novos do undervolt) e, com o
+A **v0.3 está publicada** com tudo até o Prompt U3 (tag no `f938e48`; histórico no `PLANO.md`). O Rholow baixa o
+`RH-Pack-v0.3-microSD.zip` e pode apagar o segredo `PROD_KEYS` (não é mais usado). Depois: o teste no console
+(`rhpack/docs/teste-final.md`, com o passo 7b2 de velocidade e som, os passos novos do undervolt, o "Instalar todos
+os temas" na parte 3 e os apps de mods na parte 6) e, com o
 resultado, a **v0.4** (pendências acima e a escolha do Rholow entre os caminhos da D-189 do RH-Emu para N64, Saturn,
 DS, Dreamcast e PSP).

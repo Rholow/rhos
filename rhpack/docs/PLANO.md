@@ -6,6 +6,19 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt U3 (25/12/2026): apps de mods, todos os temas de uma vez e a v0.3 republicada — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt U3" (D3-80 a D3-86; D3-87 a D3-99 sem uso). Versão 0.3.
+- [x] A. SimpleModDownloader 2.3.0 e SimpleModManager 2.1.4 (repositórios originais, SHA-256 no `terceiros.lock`,
+  GPLv3), nomes "Baixar mods e traduções" e "Gerenciar mods", RH Updater e `switch/MeusApps` (D3-80 a D3-82)
+- [x] B. NXThemes original já instala vários (`installtheme=a,b,...`, seleção múltipla): sem versão do pack (D3-83);
+  RH Setup 0.3.0 com "Instalar todos os temas (TOTK Pattern)" e a contagem na volta; testes (D3-84, D3-85)
+- [x] C. Conferência (item "Apps de mods e NXThemes Installer"), LEIA-ME, `teste-final.md`, v0.3 republicada no
+  `f938e48` ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046), 22/22), zips conferidos e
+  limpeza (D3-86)
+
+**Próximo passo:** o Rholow baixa o `RH-Pack-v0.3-microSD.zip` da release v0.3 e faz o teste no console com
+`teste-final.md` (partes 3, 3b e 6 têm os passos novos do U3); com o resultado, a v0.4.
+
 ## Prompt U2 (25/12/2026): undervolt direto e pack sem os .nsp — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt U2" (D3-60 a D3-66; D3-67 a D3-69 sem uso). Versão 0.3; quem
 republica é o Prompt U3.
@@ -15,8 +28,7 @@ republica é o Prompt U3.
   .nsp para instalar"; `CLAUDE.md` da raiz (D3-64, D3-65)
 - [x] C. Textos (LEIA-ME partes 6 e 14, `horizon-oc.md`, `teste-final.md`), build e testes verdes, ESTADO (D3-66)
 
-**Próximo passo:** o Prompt U3 republica a v0.3; o Rholow pode apagar o segredo `PROD_KEYS`; depois o teste no
-console com `teste-final.md`.
+**Próximo passo:** (feito no Prompt U3) a v0.3 republicada; o Rholow pode apagar o segredo `PROD_KEYS`.
 
 ## Prompt 9B (25/12/2026): RH-Emu rápido e com som limpo, v0.3 republicada — feito
 Decisões do RH-Emu em `rhemu/docs/decisoes.md` (D-175 a D-190; D-191 a D-194 sem uso); do pack em `decisoes-v0.3.md`,
