@@ -217,7 +217,9 @@ CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak",
                   # roteiro do teste, que fica no GitHub
                   "rhpack/relatorio/relatorio-", "switch/rhemu/nuvem.ini", "rhpack/docs/teste-final.md",
                   # e a pasta das conquistas sem internet, que o RH-Emu cria (nunca no zip, D3-21)
-                  "switch/rhemu/conquistas/"}
+                  "switch/rhemu/conquistas/",
+                  # Correção sysNAND: o log do RH Boot e o hekate_ipl.ini de antes de regravar a [NAND original] (D3-36)
+                  "rhpack/logs/rhboot-emunand.txt", "bootloader/hekate_ipl-anterior.ini"}
 
 
 def leia_me(p, m):
@@ -231,7 +233,8 @@ def leia_me(p, m):
     # As opções do RH Boot, com o nome exato do código dele.
     menu = "".join(f.read_text(encoding="utf-8", errors="replace") for f in (RHPACK / "apps/rhboot/nyx/nyx_gui/frontend").glob("*.c"))
     for nome in ("NAND original", "Criar emuNAND", "Entrar na emuNAND", "Usar padrão", "Avançado", "Nyx original",
-                 "Undervolt", "Atualizar firmware da emuNAND", "Desligar"):
+                 "Undervolt", "Atualizar firmware da emuNAND", "Desligar", "Copiar jogos do microSD para a emuNAND",
+                 "Copiar também os jogos instalados no microSD"):
         exigir(nome in t and nome in menu, f"a opção '{nome}' não está igual no LEIA-ME e no RH Boot")
     puro, micro = ({i.filename: i.CRC for i in x.z.infolist()} for x in (p, m))
     meus = [f for f in (RHPACK / "meus-arquivos").rglob("*") if f.is_file() and f.name != ".gitkeep"]

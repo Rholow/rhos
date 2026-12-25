@@ -654,3 +654,19 @@ D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)
   `95.216.149.205`; 17 nomes liberados não casam com nada; e o `exosphere.ini`. O `conferir_teste.py` testa cada
   falha (IP antigo, teste antes do `*nintendowifi.net`, domínio faltando, GitHub bloqueado, `sysmmc.txt`, `default.txt`,
   nome fora do template, relatórios ligados, `[NAND original]` com `kip1`...).
+- **D3-42 — Textos da separação.** Na janela **Criar emuNAND** (sem as opções extras): "Copia a NAND do console para o
+  microSD, em emuMMC/SDxx (a emuNAND usa emuMMC/SDxx/Nintendo). Leva de 20 a 40 minutos. A NAND original só é lida e
+  liga como sempre, sem nada do pack."; no aviso **"emuNAND criada"**: a NAND original não foi alterada e liga sem nada
+  do pack, a emuNAND usa `<pasta>/Nintendo` e não fala com a Nintendo (nada de eShop nem login), "AMS" e "E" em
+  Configurações > Sistema e desligar "Arquivar software automaticamente" em Gerenciamento de dados. No
+  **`LEIA-ME.txt`**: parte 4 com a caixa dos jogos e o bloco "A NAND original e a emuNAND ficam separadas" (a NAND
+  original sem nada do pack e sem mudança, a trava e o log, a `[NAND original]` que volta ao original, a pasta
+  `emuMMC/SDxx/Nintendo`, sem Nintendo, eShop e conta, como conferir o "AMS"/"E", o arquivamento automático); parte 8
+  diz que a NAND original só é lida e que só o sistema da Nintendo a atualiza. No Mariko o texto diz a verdade: o
+  hekate usa só o monitor de segurança da Atmosphère (Exosphère) para ligar o sistema da Nintendo, sem carregar nada e
+  sem mexer no PRODINFO (D3-36). **`instalacao.md`**: seção "NAND original e emuNAND separadas". **`teste-final.md`**:
+  itens novos na parte 1, marcados "(corrigido na v0.3)". O `conferir.py` passa a exigir no `LEIA-ME.txt` as opções
+  "Copiar jogos do microSD para a emuNAND" e "Copiar também os jogos instalados no microSD" iguais às do RH Boot, e
+  aceita citar `rhpack/logs/rhboot-emunand.txt` e `bootloader/hekate_ipl-anterior.ini` (o RH Boot cria). O aviso
+  "emuNAND criada" ficou maior que o buffer do log (`_rlf`, 600): o simulador acusou "stack smashing"; o
+  `_fim_aviso()` passou a gravar o texto com o `_rl()` e o `_rlf` foi para 1024.

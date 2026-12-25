@@ -1075,7 +1075,7 @@ static void _rl(const char *txt)
 
 static void _rlf(const char *fmt, ...)
 {
-	char b[600];
+	char b[1024];
 	va_list ap;
 	va_start(ap, fmt);
 	s_vprintf(b, fmt, ap);
@@ -1516,11 +1516,12 @@ static bool _conferir_resultado(const char *prevista, u32 gpp_sec, char *usada)
 // "Log: rhpack/logs/rhboot-emunand.txt". A janela cresce com o número de linhas (os "Detalhes" já vêm cortados).
 static void _fim_aviso(const char *titulo, const char *texto, bool falha)
 {
-	char t[900];
+	char t[1400];
 	strcpy(t, texto);
 	if (falha && rl.ativo)
 		strcat(t, "\n\n" LOG_TELA);
-	_rlf("Na tela: %s\n%s", titulo, t);
+	_rlf("Na tela: %s", titulo); // o texto vai à parte: pode passar do tamanho do _rlf
+	_rl(t);
 	rl.ativo = false;
 
 	u32 linhas = 1;
@@ -1854,7 +1855,7 @@ static void _trabalho(void *param)
 {
 	char erro[256];
 	char det[300];
-	char txt[760];
+	char txt[1200];
 	char a[16], b[16], c[16];
 	char pasta[32];
 	rh_medida_t m;
@@ -1988,7 +1989,10 @@ static void _trabalho(void *param)
 	{
 		rh.tem_emummc = true;
 		_textos_cartao_emu();
-		s_printf(txt, "A cópia da NAND está no microSD, em %s.\n", usada);
+		s_printf(txt, "A cópia da NAND está no microSD, em %s.\n"
+			"A NAND original não foi alterada e liga sem nada do pack.\n"
+			"A emuNAND usa %s/Nintendo e não fala com a Nintendo:\n"
+			"nada de eShop nem login da conta Nintendo nela.\n", usada, usada);
 
 		// 5. Jogos do microSD (D3-40): só depois da emuNAND conferida; a origem só é lida.
 		int rj_r = 0;
@@ -2007,7 +2011,9 @@ static void _trabalho(void *param)
 			else
 				strcat(txt, JOGOS_FOTO1 "\n" JOGOS_FOTO2 "\n");
 		}
-		strcat(txt, "Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
+		strcat(txt, "Em Configurações > Sistema, a versão da emuNAND tem \"AMS\" e \"E\".\n"
+			"Desligue \"Arquivar software automaticamente\" em Gerenciamento de dados.\n\n"
+			"Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
 			"a Atmosphère com o Horizon OC.");
 		_fim_trabalho_ex(rj_r ? "emuNAND criada (jogos: não terminou)" : "emuNAND criada", txt, rj_r != 0);
 	}

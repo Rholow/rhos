@@ -57,6 +57,21 @@ O firmware só sai da NAND original do próprio console (nunca é baixado). Pass
 atualizar a NAND original pela Nintendo → na emuNAND, **Atualizar firmware** (o RH Boot copia para
 `switch/rh-launcher/firmware/` e volta) → **Instalar** no RH Launcher, com o carregador ligado.
 
+### NAND original e emuNAND separadas (corrigido na v0.3)
+- A **NAND original** liga sem nada do pack e não é alterada: a entrada `[NAND original]` do
+  `bootloader/hekate_ipl.ini` fica só com `pkg3=atmosphere/package3`, `stock=1` e `emummc_force_disable=1` (o RH Boot
+  volta ela ao original se mudar) e o RH Boot só lê a memória interna (toda escrita nela é bloqueada e anotada em
+  `rhpack/logs/rhboot-emunand.txt`; só o **Avançado > Nyx original** tira a trava). Na versão do sistema
+  (Configurações > Sistema) não aparece "AMS".
+- A **emuNAND** usa `emuMMC/SDxx/Nintendo` (nunca a pasta `Nintendo` da raiz, que é da NAND original) e não fala com a
+  Nintendo: os servidores ficam bloqueados pelo `atmosphere/hosts/emummc.txt`. Na versão aparecem "AMS" e "E". Nada
+  de eShop nem login da conta Nintendo nela.
+- Os jogos que a NAND original instalou no microSD podem ir para a emuNAND pela caixa "Copiar também os jogos
+  instalados no microSD" (janela **Criar emuNAND**) ou por **Avançado > Copiar jogos do microSD para a emuNAND**. A
+  cópia é uma foto de agora; a pasta da raiz só é lida.
+- O sistema da Nintendo pode arquivar jogos sozinho: desligue "Arquivar software automaticamente" em Configurações >
+  Gerenciamento de dados, nas duas.
+
 ### Publicar uma versão do RH Pack (para quem mantém o pack)
 O RH Updater procura RH Boot, RH Launcher, RH Transfer, RH Setup, RH-Emu, o `hoc.kip` com os ajustes do RH e o
 `rh-aprovados.ini` na **última release estável** do repositório do `fonte-rh.ini` (hoje `Rholow/rhos`).

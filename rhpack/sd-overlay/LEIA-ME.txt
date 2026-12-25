@@ -73,6 +73,13 @@ depois a emuNAND fica sem internet da Nintendo.
 - Toque em "Criar emuNAND". Deixe marcada a caixa do backup de BOOT0, BOOT1 e
   PRODINFO (fica em backup/ no microSD; guarde uma cópia no PC) e toque em "Iniciar".
   Se faltar espaço, a tela diz quanto falta e não começa.
+- A caixa "Copiar também os jogos instalados no microSD" (tecla Y) copia a pasta
+  Nintendo da raiz (os jogos que a NAND original instalou no cartão) para a emuNAND.
+  Vem marcada quando cabe; quando não cabe, vem desmarcada e diz por quê. A pasta
+  da raiz só é lida: nada nela é apagado, movido nem mudado. A cópia é uma foto de
+  agora. Jogos instalados depois na NAND original não aparecem na emuNAND; para
+  copiar de novo: Avançado > Copiar jogos do microSD para a emuNAND (o que já está
+  na emuNAND fica e é pulado).
 - Leva de 20 a 40 minutos. Não desligue o console nem tire o microSD.
   Para cancelar, segure VOL+ e VOL- juntos.
 - No fim, o botão vira "Entrar na emuNAND".
@@ -84,7 +91,27 @@ Opções da tela:
 - "Desligar": desliga o console ali mesmo, sem abrir o Nyx. Não apaga nada.
 No primeiro boot da emuNAND aparece o aviso "Horizon OC has been installed".
 Avançado > Nyx original abre o menu completo do hekate (em inglês).
-A emuNAND não conecta nos servidores da Nintendo (nem na eShop): é proposital.
+
+A NAND original e a emuNAND ficam separadas:
+- A NAND original liga sem nada do pack (sem os módulos da Atmosphère, sem
+  overclock) e não é alterada: o RH Boot só lê a memória interna. No OLED e no
+  Lite o hekate usa só o monitor de segurança da Atmosphère (Exosphère) para ligar
+  o sistema da Nintendo; ele não carrega nada e não mexe no PRODINFO. Toda escrita nela é bloqueada e
+  anotada no log do RH Boot (rhpack/logs/rhboot-emunand.txt); só o
+  Avançado > Nyx original tira essa trava. Se a entrada [NAND original] do
+  bootloader/hekate_ipl.ini for mudada, o RH Boot volta ela ao original ao abrir
+  (o ini de antes fica em bootloader/hekate_ipl-anterior.ini).
+- A emuNAND usa a pasta emuMMC/SDxx/Nintendo do microSD (jogos no cartão, saves e
+  Álbum dela). A pasta Nintendo da raiz é da NAND original e a emuNAND nunca usa.
+- A emuNAND não fala com a Nintendo: os servidores dela ficam bloqueados (nem
+  eShop, nem atualização, nem relatório de erro). É proposital. Não abra a eShop
+  nem entre na conta Nintendo na emuNAND.
+- Como conferir: Configurações do sistema > Sistema, a versão do sistema. Na NAND
+  original aparece só o número (sem "AMS"). Na emuNAND aparece "AMS" e um "E" no
+  fim (por exemplo 20.1.0|AMS 1.12.3|E).
+- O sistema da Nintendo pode arquivar jogos sozinho quando falta espaço. Para não
+  sumir jogo, desligue "Arquivar software automaticamente" em Configurações do
+  sistema > Gerenciamento de dados (na NAND original e na emuNAND).
 
 
 5. Ultrahand e perfis de clock
@@ -149,10 +176,12 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
   Se ainda não existirem, ele pede para esperar.
 - Depois atualize a NAND original pelo jeito normal da Nintendo (Configurações
   do sistema > Sistema > Atualização do sistema), ligando pela "NAND original"
-  no RH Boot.
+  no RH Boot. É o próprio sistema da Nintendo que atualiza a NAND original, como
+  sem o pack; nada do pack entra nela. A emuNAND nunca atualiza pela Nintendo:
+  só por este caminho.
 - Volte para a emuNAND, abra o RH Updater e aperte "Atualizar firmware". O console
   reinicia no RH Boot, que copia o firmware da NAND original para
-  switch/rh-launcher/firmware/ (nada é gravado na NAND original) e volta sozinho
+  switch/rh-launcher/firmware/ (a NAND original só é lida: nada é gravado nela) e volta sozinho
   para a emuNAND. Ao abrir o RH Launcher, ele vai direto para "Instalar o firmware na emuNAND":
   com o carregador ligado, aperte Instalar. Jogos, saves e configurações ficam.
   No fim o console reinicia e a pasta firmware/ é apagada.

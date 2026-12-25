@@ -95,6 +95,14 @@ nuvem do projeto ou o zip.
       Joy-Con, VOL+/VOL- escolhem, os dois juntos abrem **Avançado** e POWER confirma.
 - [ ] **NAND original** com a caixa **Usar padrão** desmarcada: "Iniciando NAND original..." e o sistema liga sem
       Atmosphère (Configurações > Sistema sem "AMS"). Desligar e ligar: o menu volta, sem contagem.
+- [ ] **(corrigido na v0.3)** A NAND original liga sem nada do pack e não é alterada: na versão (Configurações >
+      Sistema) só o número, **sem "AMS"**. No leitor, o `bootloader/hekate_ipl.ini` tem em `[NAND original]` só
+      `pkg3=atmosphere/package3`, `stock=1` e `emummc_force_disable=1`. Se você mudou essa entrada, o RH Boot volta
+      ela ao original ao abrir (o ini de antes fica em `bootloader/hekate_ipl-anterior.ini` e o log diz
+      "[NAND original]: estava diferente").
+- [ ] **(corrigido na v0.3)** Em nenhuma parte deste roteiro o log `rhpack/logs/rhboot-emunand.txt` pode ter a linha
+      **"escrita na NAND original bloqueada"** (a trava do RH Boot recusou uma escrita na memória interna). Se
+      aparecer, mande o log: a NAND original não foi mexida, mas algo tentou.
 
 **emuNAND (novo na v0.3, Correção emuNAND).** Faça **um** dos dois casos, o que for o seu:
 
@@ -113,9 +121,26 @@ nuvem do projeto ou o zip.
       enabled=1, sector=0x0, path=emuMMC/SD..", as conferências com "passou" e "Na tela: emuNAND criada" (ou "emuNAND
       ligada"), sem o número do console (aparece `<sn>`). Se der errado, a tela diz "Parou na etapa: …" e "Log:
       rhpack/logs/rhboot-emunand.txt": mande o log.
+- [ ] **(corrigido na v0.3)** No caso A, a janela **Criar emuNAND** tem embaixo do backup a caixa **"Copiar também os
+      jogos instalados no microSD"** (Y): marcada se cabe, desmarcada com o motivo se não cabe. Marcada, a cópia vira
+      "Passo 3 de 3" e o fim diz quantos arquivos foram copiados. Os jogos ficam em `emuMMC/SDxx/Nintendo`; a pasta
+      `Nintendo` da raiz continua igual (mesmo tamanho e arquivos). No log: "Cópia dos jogos: copiados N arquivos" e "A
+      pasta Nintendo da raiz só foi lida".
+- [ ] **(corrigido na v0.3)** O `emuMMC/emummc.ini` tem `nintendo_path=emuMMC/SDxx/Nintendo` (a mesma pasta do
+      `path`). Se estava `Nintendo` (o de uma emuNAND antiga), o RH Boot corrige ao entrar e guarda o de antes em
+      `emuMMC/emummc-anterior.ini`.
 - [ ] No leitor, guarde a pasta `backup/` num lugar seguro (é do seu console; nunca compartilhe).
 - [ ] **Entrar na emuNAND**: "Iniciando emuNAND...", primeiro boot com "Horizon OC has been installed", Configurações >
       Sistema com "AMS" e "E". Ultrahand abre com L + baixo + R3; **RH Perfis** troca o perfil.
+- [ ] **(corrigido na v0.3)** A emuNAND não fala com a Nintendo: **não** abra a eShop nem entre na conta Nintendo nela.
+      Configurações > Internet > Testar conexão: conecta (o teste vai para o servidor do guia, `95.216.149.205`), mas
+      nada da Nintendo responde. No leitor: em `atmosphere/hosts/` só o `emummc.txt` (a Atmosphère pode criar um
+      `default.txt` sozinha; não há `sysmmc.txt`).
+- [ ] **(corrigido na v0.3)** Nas duas (NAND original e emuNAND): Configurações > Gerenciamento de dados, desligue
+      **"Arquivar software automaticamente"** (o sistema da Nintendo pode arquivar jogos sozinho quando falta espaço).
+- [ ] **(corrigido na v0.3)** **Avançado > Copiar jogos do microSD para a emuNAND**: a janela mostra quantos arquivos há
+      na raiz e quantos faltam na emuNAND e diz "A cópia é uma foto de agora."; **Copiar** termina em "Jogos copiados"
+      (o que já estava fica e é pulado). VOL+ e VOL- juntos cancelam ("Cópia cancelada").
 - [ ] **Usar padrão** marcada: "Liga sozinho em 3 s. Segure VOL- para voltar aqui."; no boot seguinte, "Iniciando
       emuNAND em 3...", e segurar **VOL-** abre o menu. Deixe no fim como preferir.
 - [ ] **Avançado > Nyx original**: abre o Nyx; aba **About** com a linha "RH Boot (RH Pack), baseado no hekate do
