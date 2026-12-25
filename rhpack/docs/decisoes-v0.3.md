@@ -388,3 +388,10 @@ Só documentos, o zip do código-fonte do RH Boot e textos internos: nada que ro
   diferem, os mesmos 14 do `UPSTREAM.txt`, e todo trecho mudado (`diff -U6`) tem o comentário "RH Boot". Na v0.3 nenhum
   arquivo do hekate mudou: desde a v0.2 (`17eb174`) só mudaram o `gui_rhboot.c` (nosso), o simulador dos testes e o
   `CLAUDE.md`.
+- **D3-27 — Textos que falavam de uma versão antiga como a atual.** `instalacao.md`: publicar com `versao` = `v0.3`
+  (ou um push da tag `v0.3`) e o título "(desde o RH Pack v0.1)". Exemplos de versão em `build.py` (uso, `--versao`
+  e a mensagem de versão inválida), `decidir.py`, `build.yml`, `limpeza.yml` e `decidir_teste.py` passam a `v0.3`; o
+  comentário do `conferir.py` "O RH Boot novo (v0.2)" vira "O RH Boot deste build". Ficam como estão, por serem
+  história ou cenário: `decisoes-v0.2.md`, o "novo na v0.3" do `teste-final.md`, a emuNAND que a v0.2 deixou (CE-3,
+  `caso_sd_novo` do `simulador.c`) e as versões de mentira das atualizações simuladas (`updater-pc.py` e `tela-pc.sh`
+  do RH Launcher: instalado 0.1.0, release nova v0.2.0), que são só dados do teste e não a versão do pack.
