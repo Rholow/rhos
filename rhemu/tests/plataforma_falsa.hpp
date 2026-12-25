@@ -176,6 +176,8 @@ class Falsa final : public Plataforma {
   std::string modo() override { return "PC"; }
   bool modo_applet() override { return applet; }
   std::string memoria() override { return "teste"; }
+  uint64_t livre = 0;   // D-234: memória livre (0 = não sei)
+  uint64_t memoria_livre() override { return livre; }
 };
 
 inline Robo& Robo::ir(const std::string& item) {

@@ -10,6 +10,8 @@ std::unique_ptr<Computo> (*fabrica_computo_de_teste)(const DescricaoComputo&) = 
 #ifdef __SWITCH__
 #include <deko3d.h>
 
+#include "rhemu/util.hpp"
+
 namespace rhemu::g3d {
 namespace {
 constexpr uint32_t arredonda(uint32_t v, uint32_t a) { return (v + a - 1) / a * a; }
@@ -87,7 +89,7 @@ public:
         if (travada_) return false;
         if (!f.em_voo) return !erro_;
         f.em_voo = false;
-        if (dkFenceWait(&f.fim, 2'000'000'000) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        if (medir_espera_placa([&] { return dkFenceWait(&f.fim, 2'000'000'000); }) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
         for (int k = 0; k < d_.blocos; k++) if (voltam[k]) dkMemBlockFlushCpuCache(f.mem[k], 0, arredonda(voltam[k] * 4, 64));   // joga fora o que estava velho no cache
         return true;
     }

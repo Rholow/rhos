@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -29,6 +30,7 @@
 #include "rhemu/util.hpp"
 #include "som.hpp"
 #include "teclas.hpp"
+#include "velocidade.hpp"
 #include "voltar.hpp"
 
 namespace fs = std::filesystem;
@@ -181,6 +183,29 @@ std::string consoles_jogaveis() {
   return r;
 }
 
+// v0.4, Prompt 1 (D-234): memória que cada console pede ao abrir um jogo (núcleo, jogo carregado e caches), em MB, do
+// pico medido no headless (resumo.txt, "Memória:") com os programas de teste, arredondado para cima. Os 2D não entram: abrem
+// sempre, também no applet. 0 = sem medida (não recusa).
+uint32_t memoria_console_mb(const std::string& s) {
+  static const std::map<std::string, uint32_t> t = {
+      // medido (núcleo e jogo, no pico): PS1 22, PSP 51, PS2 93, N64 91, DS 23, DC 117, Saturn 163 (docs/desempenho.md);
+      // aqui com uns 25% a mais para jogos maiores que os programas de teste, em passos de 8 MB.
+      {"ps1", 32}, {"psp", 64}, {"ps2", 120}, {"n64", 120}, {"nds", 32}, {"dc", 152}, {"saturn", 208},
+  };
+  const auto i = t.find(s);
+  return i == t.end() ? 0 : i->second;
+}
+// Os consoles que abrem sempre no applet: "NES, SNES, ...".
+std::string consoles_2d() {
+  std::vector<std::string> v;
+  for (const Sistema& x : sistemas())
+    if (x.nucleo && !memoria_console_mb(x.id)) v.push_back(x.sigla);
+  std::string r;
+  for (size_t i = 0; i < v.size(); i++) r += (i ? (i + 1 == v.size() ? " e " : ", ") : "") + v[i];
+  return r;
+}
+constexpr uint32_t kFolgaMemoriaMb = 64;   // a tela, o som, os saves e o que o jogo crescer depois
+
 std::string sigla(const std::string& sistema) {
   if (sistema == "disco") return "CD";
   const Sistema* x = sistema_por_id(sistema);
@@ -285,6 +310,30 @@ class MedidaFps {
   int acima_janela_ = 0;
 };
 
+// v0.4, Prompt 1 (D-236): os números de uma partida, para a linha do medidas.txt ao fechar o jogo.
+struct Partida {
+  long quadros = 0, acima = 0, tv = 0, portatil = 0;
+  double soma_ms = 0, soma_placa_ms = 0, tempo_s = 0, t_ant = 0;
+  uint32_t cpu = 0;                                          // o último clock real lido jogando
+  std::vector<uint32_t> faixas = std::vector<uint32_t>(1001);   // o núcleo em décimos de ms, até 100 ms
+  // Um quadro da tela: o núcleo (por quadro do jogo) e a espera da placa dentro dele. O tempo entre dois quadros
+  // seguidos conta até 0,1 s (a barra e o "sem o foco" zeram t_ant e não contam).
+  void quadro(double ms, double placa, bool na_tv, double t) {
+    quadros++, soma_ms += ms, soma_placa_ms += placa;
+    if (ms > QuadroMs) acima++;
+    (na_tv ? tv : portatil)++;
+    faixas[static_cast<size_t>(std::clamp(ms * 10, 0.0, 1000.0))]++;
+    if (t_ant > 0) tempo_s += std::min(0.1, t - t_ant);
+    t_ant = t;
+  }
+  double p99() const {
+    uint64_t soma = 0;
+    for (size_t i = 0; i < faixas.size(); i++)
+      if ((soma += faixas[i]) * 100 >= static_cast<uint64_t>(quadros) * 99 && soma) return static_cast<double>(i + 1) / 10;
+    return 0;
+  }
+};
+
 class App {
  public:
   App(Plataforma& p, const ConfigApp& c)
@@ -339,6 +388,10 @@ class App {
         quadro_entrada();
       else if (folha_ != Folha::Nenhuma)
         quadro_folha();
+      else if (!nucleo_ && vel_teste_)
+        quadro_velocidade();
+      else if (!nucleo_ && !recusa_.empty())
+        quadro_recusa();
       else if (!nucleo_ && pausa_)
         quadro_barra();
       else if (!nucleo_ && biblioteca_)
@@ -359,6 +412,7 @@ class App {
       saida_sistema_ = true;
       RLOG("O sistema pediu para fechar o RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.");
     }
+    if (vel_teste_ && !vel_fim_) vel_teste_->cancelar(), terminar_velocidade();
     fechar_jogo();
     cuidar_clocks();
     esperar_nuvem();
@@ -385,6 +439,10 @@ class App {
         if (nucleo_ && !pausa_ && parada_.empty()) saida_.parar();
         gravar_save();
         cuidar_clocks();
+        if (vel_teste_ && !vel_fim_) {   // D-237: medir sem o foco não vale
+          vel_teste_->cancelar();
+          terminar_velocidade();
+        }
       }
       p_.esperar_foco();
       return true;
@@ -396,7 +454,7 @@ class App {
       if (sono) clocks_pedidos_ = impulso_ = false;   // o serviço pode ter voltado ao perfil dele: pede de novo
       saida_.recomecar();
       fps_.comecar(p_.modo());
-      t_ultimo_quadro_ = 0;
+      t_ultimo_quadro_ = 0, partida_.t_ant = 0;
       custo_ms_ = 0, conseguida_ = 1;
       t_save_ = agora_s();
       tela_suja_ = true;
@@ -547,12 +605,43 @@ class App {
   unsigned faltas_jogo_ = 0;   // faltas de som quando o jogo abriu
   bool applet_ = false;
   uint32_t cpu_mhz_ = 0;       // D-186
+  // v0.4 (D-236 e D-238): a partida para o medidas.txt e a espera da placa no "Mostrar FPS" (média do último segundo).
+  Partida partida_;
+  double placa_janela_ = 0, placa_ms_ = 0;
+  int placa_quadros_ = 0;
+  bool placa_vista_ = false;
+  // v0.4 (D-237): o "Teste de velocidade", aberto pelo menu da lista.
+  std::unique_ptr<TesteVelocidade> vel_teste_;
+  bool vel_fim_ = false, vel_clock_ = false;
+  uint32_t vel_cpu_ = 0;
+  int vel_voltas_ = 0;
+  std::string vel_aviso_;
   const char* nome_teste() const { return medida_ ? "Medida de 3 minutos" : "Teste de 10 minutos"; }
   double dura_teste() const { return medida_ ? cfg_.segundos_medida : cfg_.segundos_teste; }
   double teste_s_ = 0, t_ultimo_quadro_ = 0;
   std::vector<std::string> linhas_teste_;
 
   // ------------------------------------------------------------------ aviso do modo applet
+  // D-234: a tela de "pouca memória no applet", até o A ou o B.
+  std::string recusa_, recusa_titulo_;
+  void quadro_recusa() {
+    if (teclas_.apertou(TA) || teclas_.apertou(TB)) {
+      recusa_.clear();
+      tela_suja_ = true;
+      return;
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
+    tela_.texto(24, 64, recusa_titulo_, cor::Aviso, 2);
+    int y = 100;
+    for (auto& l : Tela::quebrar(recusa_, 74)) {
+      tela_.texto(24, y, l, cor::Texto);
+      y += 12;
+    }
+    tela_.texto(24, AlturaTela - 30, "A ou B: voltar à lista", cor::Destaque);
+    p_.apresentar(false, tela_, true);
+  }
+
   bool aviso_applet() {
     RLOG("Aviso: aberto pelo Álbum (applet). Pedindo para abrir por um título ou pelo forwarder.");
     while (p_.continuar()) {
@@ -566,18 +655,19 @@ class App {
       tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
       tela_.texto(24, 64, "Aberto pelo Álbum (modo applet)", cor::Aviso, 2);
       std::string msg =
-          "O RH-Emu precisa da memória toda do Switch. Aberto pelo Álbum, ele recebe só uma parte e os "
-          "consoles maiores (PS1, PSP, PS2) não vão rodar.\n\n"
+          "O RH-Emu precisa da memória toda do Switch. Aberto pelo Álbum, ele recebe só uma parte: os "
+          "consoles 2D abrem, e os maiores só abrem se couberem na memória que sobrou.\n\n"
           "Abra o RH-Emu de um destes jeitos:\n"
-          "- pelo app fixo do RH Pack: na tela inicial, abra sem segurar R o jogo escolhido na tela "
-          "\"App fixo\" do RH Setup e, no RH Launcher, escolha o RH-Emu;\n"
-          "- pelo ícone RH-Emu na tela inicial (o forwarder), se você o instalou.";
+          "- segure R e abra qualquer jogo na tela inicial: entra o RH Launcher com a memória cheia; "
+          "nele, escolha o RH-Emu;\n"
+          "- pelo app fixo do RH Pack: abra sem segurar R o jogo escolhido na tela \"App fixo\" do RH Setup "
+          "e, no RH Launcher, escolha o RH-Emu.";
       int y = 100;
       for (auto& l : Tela::quebrar(msg, 74)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
       }
-      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim (só " + consoles_jogaveis() + ")    +: sair", cor::Destaque);
+      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim    +: sair", cor::Destaque);
       p_.apresentar(false, tela_, true);
     }
     return false;
@@ -587,6 +677,103 @@ class App {
   static constexpr const char* kTextoPreconverter =
       "Traduz antes o código dos jogos: tira as travadinhas da primeira vez que cada parte do jogo roda. "
       "Não aumenta o FPS.";
+
+  // ------------------------------------------------------------------ Teste de velocidade (v0.4, Prompt 1, D-237)
+  static constexpr const char* kTextoVelocidade =
+      "Roda os programas de teste do RH-Emu (DS, Dreamcast, Saturn, PS1, PS2 e GBA) e grava o tempo de cada um em "
+      "teste-velocidade.txt, ao lado da conta feita na nuvem. Leva uns 2 minutos; B cancela.";
+  std::string pasta_velocidade() const { return juntar(juntar(cfg_.raiz, "cache"), "teste-velocidade"); }
+  std::string cabecalho_velocidade(const std::string& clock) {
+    return "RH-Emu " + cfg_.versao + " — Teste de velocidade\nData: " + p_.data_hora() + "\nModo: " + p_.modo() + " · aberto como " +
+           (p_.modo_applet() ? "applet (Álbum)" : "aplicativo") + " · " + p_.sistema() + "\nCPU: " + clock +
+           (vel_cpu_ ? ", real " + std::to_string(vel_cpu_) + " MHz" : ", real não lido") + "\n";
+  }
+  void comecar_velocidade() {
+    Pastas pastas;
+    pastas.bios = juntar(cfg_.raiz, "bios");   // só o PS1 usa: a BIOS que o dono já pôs ali
+    pastas.saves = juntar(pasta_velocidade(), "saves");
+    pastas.dados = juntar(cfg_.raiz, "dados");
+    auto lista = programas_de_teste(pasta_velocidade());
+    criar_pastas(pastas.saves);
+    vel_teste_ = std::make_unique<TesteVelocidade>(std::move(lista), pastas, cfg_.quadros_velocidade);
+    vel_fim_ = vel_clock_ = false, vel_cpu_ = 0, vel_voltas_ = 0;
+    if (fundo_) fundo_->pausar_para_jogo(true);   // nada disputando a CPU
+    if (nuvem_) nuvem_->jogando(true);
+    vel_aviso_ = "clock normal (overclock=0)";
+    if (cfg_.overclock) {   // a estimativa é a 1785 MHz: pede como num jogo (só ao Horizon OC ou ao sys-clk)
+      if (const std::string t = p_.clocks({{"cpu", kCpuJogo}}); !t.empty()) RLOG("Teste de velocidade: %s", t.c_str());
+      vel_clock_ = true;
+      vel_aviso_ = p_.clocks_servico() ? "pedida 1785 MHz" : "sem o Horizon OC e sem o sys-clk, clock normal";
+    }
+    RLOG("Teste de velocidade: começou (%zu programas, %d quadros cada).", vel_teste_->total(), vel_teste_->quadros());
+    tela_suja_ = true;
+  }
+  void terminar_velocidade() {
+    if (vel_fim_ || !vel_teste_) return;
+    vel_fim_ = true;
+    if (const uint32_t m = p_.cpu_mhz()) vel_cpu_ = m;
+    if (vel_clock_) {
+      if (const std::string t = p_.clocks({}); !t.empty()) RLOG("Teste de velocidade: %s", t.c_str());
+      vel_clock_ = false;
+    }
+    if (fundo_) fundo_->pausar_para_jogo(false);
+    if (nuvem_) nuvem_->jogando(false);
+    const std::string texto = vel_teste_->relatorio(cabecalho_velocidade(vel_aviso_), vel_cpu_);
+    std::string erro;
+    const std::string arq = juntar(cfg_.raiz, "teste-velocidade.txt");
+    if (gravar_atomico(arq, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(texto.data()), texto.size()), erro))
+      RLOG("Teste de velocidade: %s, gravado em %s.", vel_teste_->cancelado() ? "CANCELADO" : "terminou", arq.c_str());
+    else
+      RLOG("ERRO: o Teste de velocidade não foi gravado: %s", erro.c_str());
+    for (const auto& r : vel_teste_->resultados()) {
+      if (!r.erro.empty()) RLOG("Teste de velocidade: %s %s não rodou: %s", sigla(r.p.console).c_str(), r.p.nome.c_str(), r.erro.c_str());
+      else RLOG("Teste de velocidade: %s %s%s: %s ms (p99 %s, placa %s)", sigla(r.p.console).c_str(), r.p.nome.c_str(),
+                r.p.video3d.empty() ? "" : (" (" + r.p.video3d + ")").c_str(), num(r.media_ms, 2).c_str(), num(r.p99_ms, 2).c_str(),
+                num(r.placa_ms, 2).c_str());
+    }
+  }
+  void quadro_velocidade() {
+    TesteVelocidade& t = *vel_teste_;
+    if (!vel_fim_) {
+      if (teclas_.apertou(TB)) t.cancelar();
+      const bool segue = !t.cancelado() && t.passo(40);
+      if (++vel_voltas_ % 60 == 30)
+        if (const uint32_t m = p_.cpu_mhz()) vel_cpu_ = m;
+      if (!segue) terminar_velocidade();
+    } else if (teclas_.apertou(TA) || teclas_.apertou(TB)) {
+      vel_teste_.reset();
+      return;
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 24, "Teste de velocidade", cor::Texto, 2);
+    int y = 56;
+    if (const ProgramaTeste* p = vel_fim_ ? nullptr : t.rodando()) {
+      tela_.texto(24, y, "Programa " + std::to_string(t.atual() + 1) + " de " + std::to_string(t.total()) + ": " + sigla(p->console) +
+                             " " + p->nome + (p->video3d.empty() ? "" : " (desenho 3D: " + p->video3d + ")"), cor::Texto);
+      barra(24, y + 16, LarguraTela - 48, static_cast<double>(t.quadro()) / t.quadros(), cor::Destaque);
+      y += 40;
+    } else {
+      tela_.texto(24, y, t.cancelado() ? "Cancelado: o que foi medido está em teste-velocidade.txt." : "Pronto: gravado em switch/rhemu/teste-velocidade.txt.",
+                  t.cancelado() ? cor::Aviso : cor::Ok);
+      y += 24;
+    }
+    for (const auto& r : t.resultados()) {
+      std::string l = sigla(r.p.console) + " " + r.p.nome + (r.p.video3d.empty() ? "" : " (" + r.p.video3d + ")") + ": ";
+      if (!r.erro.empty()) l += "não rodou (" + r.erro + ")";
+      else {
+        l += num(r.media_ms, 1) + " ms";
+        if (r.p.estimativa_ms) {
+          const double e = TesteVelocidade::no_clock(r.p.estimativa_ms, vel_cpu_);
+          l += " (conta: " + num(e, 1) + " ms, razão " + num(r.media_ms / e, 2) + ")";
+        }
+        if (r.placa_ms > 0) l += ", placa " + num(r.placa_ms, 1) + " ms";
+      }
+      tela_.texto(24, y, cortar(l, 76), r.erro.empty() ? cor::Texto : cor::Apagado);
+      y += 12;
+    }
+    tela_.texto(24, AlturaTela - 30, vel_fim_ ? "A ou B: voltar à lista" : "B: cancelar", cor::Destaque);
+    p_.apresentar(false, tela_, true);
+  }
 
   // ------------------------------------------------------------------ lista de jogos
   // Há um "onde parou" deste jogo, aqui ou na nuvem? Pergunta ao cartão só quando a seleção muda.
@@ -920,6 +1107,24 @@ class App {
       erro = std::string(sx->nome) + ": " + (sx->tradutor ? "a CPU já tem tradutor; falta o " : "falta o ") + sx->fase;
       return false;
     }
+    // D-234: no applet (aberto pelo Álbum) o Switch dá só uma parte da memória; um console maior que o que sobra não abre,
+    // com o motivo e o caminho para a memória cheia. Os 2D abrem sempre.
+    if (const uint32_t precisa = memoria_console_mb(sistema); precisa && p_.modo_applet()) {
+      const uint64_t livre = p_.memoria_livre();
+      if (livre && livre < static_cast<uint64_t>(precisa + kFolgaMemoriaMb) << 20) {
+        const uint64_t livre_mb = livre >> 20;
+        erro = std::string(sx->nome) + " precisa de uns " + std::to_string(precisa + kFolgaMemoriaMb) + " MB e o modo applet só deixou " +
+               std::to_string(livre_mb) + " MB livres";
+        recusa_ = "Aberto pelo Álbum (modo applet), o Switch dá ao RH-Emu só uma parte da memória. Sobraram " + std::to_string(livre_mb) +
+                  " MB, e o " + sx->nome + " precisa de uns " + std::to_string(precisa) + " MB, mais " + std::to_string(kFolgaMemoriaMb) +
+                  " MB de folga. Abrir assim travaria ou fecharia o jogo no meio.\n\nPara a memória cheia: feche o RH-Emu, segure R e "
+                  "abra qualquer jogo na tela inicial (continue segurando até o RH Launcher aparecer) e, no RH Launcher, escolha "
+                  "o RH-Emu. Ou abra o app fixo do RH Pack (LEIA-ME, parte 9).\n\nNo applet continuam abrindo os consoles 2D (" +
+                  consoles_2d() + ").";
+        recusa_titulo_ = "Pouca memória para o " + std::string(sx->nome);
+        return false;
+      }
+    }
     auto n = abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
     if (com_tradutor(sistema)) {
@@ -973,6 +1178,7 @@ class App {
          static_cast<unsigned long>(nucleo_->memoria_save().size()));
     t_save_ = t_inicio_jogo_ = agora_s();
     lentos_jogo_ = 0, faltas_jogo_ = p_.faltas_audio(), applet_ = p_.modo_applet();  // D-185
+    partida_ = Partida(), placa_janela_ = placa_ms_ = 0, placa_quadros_ = 0, placa_vista_ = false;  // D-236 e D-238
     quadros_jogo_ = 0;
     pausa_ = false;
     status_.clear();
@@ -1008,6 +1214,7 @@ class App {
     RLOG("Neste jogo: %ld quadro(s) lento(s) (núcleo acima de 16,7 ms), %u falta(s) de som; aberto %s.", lentos_jogo_,
          p_.faltas_audio() - faltas_jogo_,
          applet_ ? "COMO APPLET (Álbum): menos memória e CPU, o jogo pode ficar lento" : "como aplicativo (forwarder ou título)");
+    gravar_medidas();
     nucleo_.reset();
     if (fundo_) fundo_->pausar_para_jogo(false);
     if (nuvem_) {
@@ -1016,6 +1223,34 @@ class App {
     }
     pausa_ = false;
     auto_de_.clear();
+  }
+
+  // v0.4, Prompt 1 (D-236): uma linha por partida em <raiz>/medidas.txt (o que o Rholow manda ao Claude quando algo
+  // está lento). Só números do jogo e do console: nada de conta, token ou dado do Google.
+  void gravar_medidas() {
+    const Partida& m = partida_;
+    if (m.quadros <= 0) return;
+    const std::string arq = juntar(cfg_.raiz, "medidas.txt");
+    const bool novo = !existe(arq);
+    std::FILE* f = std::fopen(arq.c_str(), "ab");
+    if (!f) {
+      RLOG("Aviso: não consegui gravar %s", arq.c_str());
+      return;
+    }
+    if (novo)
+      std::fputs("# RH-Emu: uma linha por partida, gravada ao fechar o jogo (o tempo na barra e sem o foco não conta).\n"
+                 "data\tconsole\tjogo\taberto como\tmodo\tCPU real (MHz)\tFPS médio\tnúcleo médio (ms)\tnúcleo p99 (ms)\t"
+                 "quadros acima de 16,7 ms\tfaltas de som\tespera da placa por quadro (ms)\n", f);
+    const Sistema* sx = sistema_por_id(sistema_);
+    const std::string modo = m.tv && m.portatil ? "portátil e TV" : m.tv ? p_.modo() == "PC" ? "PC" : "TV" : p_.modo() == "PC" ? "PC" : "portátil";
+    const std::string linha = p_.data_hora() + "\t" + (sx ? sx->nome : sistema_) + "\t" + texto_u8(caminho_u8(caminho_jogo_).filename()) +
+                              "\t" + (applet_ ? "applet" : "aplicativo") + "\t" + modo + "\t" + (m.cpu ? std::to_string(m.cpu) : "-") +
+                              "\t" + (m.tempo_s > 0 ? num(static_cast<double>(m.quadros) / m.tempo_s, 1) : "-") + "\t" +
+                              num(m.soma_ms / m.quadros, 2) + "\t" + num(m.p99(), 1) + "\t" + std::to_string(m.acima) + "\t" +
+                              std::to_string(p_.faltas_audio() - faltas_jogo_) + "\t" + num(m.soma_placa_ms / m.quadros, 2) + "\n";
+    std::fputs(linha.c_str(), f);
+    std::fclose(f);
+    RLOG("Medidas desta partida em medidas.txt.");
   }
 
   // "Continuar de onde parei": o estado do jogo ao fechar. Só depois de 10 s de jogo, para um jogo aberto por engano não
@@ -1077,6 +1312,7 @@ class App {
     int n = acelera ? vel_.rodadas() : 1;
     if (n > 1 && custo_ms_ > 0) n = std::clamp(static_cast<int>(QuadroMs * 0.75 / custo_ms_), 1, n);
     double t0 = agora_s();
+    const uint64_t placa0 = espera_placa_ns();   // D-238
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
       nucleo_->rodar_quadro(saida_);
@@ -1086,6 +1322,10 @@ class App {
     }
     double nucleo_ms = (agora_s() - t0) * 1000.0;
     if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
+    const double placa_ms = static_cast<double>(espera_placa_ns() - placa0) / 1e6 / n;
+    partida_.quadro(nucleo_ms / n, placa_ms, p_.modo() == "TV", agora_s());
+    placa_janela_ += placa_ms, placa_quadros_++;
+    if (placa_ms > 0) placa_vista_ = true;
     custo_ms_ = custo_ms_ > 0 ? std::max(nucleo_ms / n, custo_ms_ * 0.9 + nucleo_ms / n * 0.1) : nucleo_ms / n;
     conseguida_ += (n - conseguida_) / 16;
     saida_.velocidade(acelera ? conseguida_ : 1, acelera && !vel_.maximo() ? vel_.fator() : 1);
@@ -1142,7 +1382,12 @@ class App {
     if (fps_.quadro(nucleo_ms, modo)) {
       // D-186: o clock da CPU de verdade (lido uma vez por segundo), para conferir o overclock na tela.
       cpu_mhz_ = p_.cpu_mhz();
-      texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms · " + modo +
+      if (cpu_mhz_) partida_.cpu = cpu_mhz_;
+      placa_ms_ = placa_quadros_ ? placa_janela_ / placa_quadros_ : 0;
+      placa_janela_ = 0, placa_quadros_ = 0;
+      // D-238: a espera da placa de vídeo (dentro do tempo do núcleo), só nos jogos que usam a placa.
+      texto_fps_ = num(fps_.fps(), 1) + " FPS · núcleo " + num(fps_.media_ms(), 1) + " ms" +
+                   (placa_vista_ ? " (placa " + num(placa_ms_, 1) + " ms)" : "") + " · " + modo +
                    (cpu_mhz_ ? " · CPU " + std::to_string(cpu_mhz_) + " MHz" : "") + (applet_ ? " · applet" : "");
       if (acelera) texto_fps_ += " · " + nome_velocidade(vel_.fator()) + " (chegou a " + num(conseguida_, 1) + "×)";
       tela_suja_ = mostrar_fps_ || teste_ativo_;
@@ -1154,8 +1399,9 @@ class App {
         }
       }
       if (++conta_segundos_ % 5 == 0)
-        RLOG("FPS %s | núcleo média %s ms, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s%s%s",
-             num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(), num(fps_.pior_ms(), 2).c_str(), fps_.acima(),
+        RLOG("FPS %s | núcleo média %s ms%s, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s%s%s",
+             num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(),
+             placa_vista_ ? (" (placa " + num(placa_ms_, 2) + " ms)").c_str() : "", num(fps_.pior_ms(), 2).c_str(), fps_.acima(),
              static_cast<int>(p_.ocupacao_audio() * 100), p_.faltas_audio(), modo.c_str(),
              cpu_mhz_ ? (" | CPU " + std::to_string(cpu_mhz_) + " MHz").c_str() : "", applet_ ? " | APPLET" : "");
     }
@@ -1413,6 +1659,7 @@ class App {
     tela_suja_ = true;
     fps_.comecar(p_.modo());  // o tempo parado na barra não conta no FPS
     t_ultimo_quadro_ = 0;     // nem no teste de 10 minutos
+    partida_.t_ant = 0;       // nem no medidas.txt
     custo_ms_ = 0;
   }
 
@@ -1476,6 +1723,10 @@ class App {
                     }, {}, "", kTextoPreconverter};
       if (!fundo_) pre.desligado = "O Pré-converter não está disponível nesta plataforma.";
       v.push_back(pre);
+      v.push_back({"Teste de velocidade", ">", [this] {
+                     fechar_barra();
+                     comecar_velocidade();
+                   }, {}, "", kTextoVelocidade});
       return v;
     }
     const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
@@ -2127,6 +2378,19 @@ std::string sistema_do_arquivo(const std::string& caminho) {
   for (const Sistema& x : sistemas())
     if (x.disco && pasta == x.pasta) return x.id;
   return leitor::sistema_do_disco(caminho);
+}
+
+std::string Plataforma::data_hora() {
+  const std::time_t t = std::time(nullptr);
+  std::tm l{};
+#if defined(_WIN32)
+  localtime_s(&l, &t);
+#else
+  localtime_r(&t, &l);
+#endif
+  char b[32];
+  std::strftime(b, sizeof b, "%Y-%m-%d %H:%M", &l);
+  return b;
 }
 
 std::string texto_energia(const Energia& e) {

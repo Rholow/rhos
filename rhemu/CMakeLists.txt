@@ -386,6 +386,7 @@ add_library(rhemu-app STATIC
   src/app/fundo.cpp
   src/app/qr.cpp
   src/app/registro.cpp
+  src/app/velocidade.cpp
   src/app/voltar.cpp
   src/video/plano.cpp
   # S7: nuvem e RetroAchievements
@@ -399,6 +400,8 @@ add_library(rhemu-app STATIC
   third_party/qrcodegen/qrcodegen.c
 )
 target_link_libraries(rhemu-app PUBLIC rcheevos rhemu-core)
+# v0.4 (D-237): o Teste de velocidade monta os nossos programas pelos ajudantes dos testes (o do disco usa o miniz).
+target_include_directories(rhemu-app SYSTEM PRIVATE third_party/libchdr/deps/miniz-3.1.2)
 # A ponte para o gancho de desbloqueio do rc_client (D-170) lê os cabeçalhos internos do rcheevos, sem mudá-los.
 set_source_files_properties(src/conquistas/gancho_rc.c PROPERTIES INCLUDE_DIRECTORIES
   "${CMAKE_SOURCE_DIR}/third_party/rcheevos/src/client;${CMAKE_SOURCE_DIR}/third_party/rcheevos/src")
@@ -900,6 +903,10 @@ if(RHEMU_ALVO STREQUAL "pc")
 # Prompt 9B (D-177): os programas do PeterLemon/SNES com a PPU por linha, os mesmos quadros da PPU pixel a pixel.
 add_test(NAME snes-programas COMMAND teste_snes lista ${CMAKE_SOURCE_DIR}/tests/externos/snes ${CMAKE_SOURCE_DIR}/tests/dados/snes.txt)
 set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
+
+  # Os programas do "Teste de velocidade" (D-237), para o tools/medir-desempenho.sh medir os mesmos arquivos.
+  add_executable(rhemu-programas tests/gravar_programas.cpp)
+  target_link_libraries(rhemu-programas rhemu-app)
 
   # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
   add_executable(teste_app tests/teste_app.cpp)

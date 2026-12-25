@@ -98,6 +98,8 @@ class Plataforma {
   // true quando o app não tem a memória toda (Switch aberto pelo Álbum = applet).
   virtual bool modo_applet() = 0;
   virtual std::string memoria() = 0;     // texto para o log, ex.: "3,2 GB"
+  // v0.4, Prompt 1 (D-234): bytes que o app ainda pode pedir agora (no Switch, o que sobra do heap); 0 = não sei (não recusa).
+  virtual uint64_t memoria_livre() { return 0; }
   // Testes: onde anotar os textos de cada tela (nulo = não anota).
   virtual std::vector<Tela::Escrito>* diario() { return nullptr; }
   // Energia agora (o app pergunta uma vez por segundo). Padrão: PC na tomada.
@@ -118,6 +120,8 @@ class Plataforma {
   // S7: internet, um objeto por thread (nulo = este aparelho não tem). `agente` vai em todos os pedidos.
   virtual std::unique_ptr<rede::Http> criar_http(const std::string& agente) { return rede::criar_http(agente); }
   virtual std::string sistema() { return "PC"; }   // para o agente: "Nintendo Switch 19.0.1"
+  // v0.4 (D-236): data e hora locais, "AAAA-MM-DD HH:MM", para o medidas.txt e o teste-velocidade.txt.
+  virtual std::string data_hora();
   // S7: teclado na tela. false = a pessoa desistiu ou não há teclado. `senha` esconde o que é digitado.
   virtual bool teclado(const std::string& titulo, bool senha, std::string& texto) { (void)titulo, (void)senha, (void)texto; return false; }
 };
@@ -139,6 +143,7 @@ struct ConfigApp {
   // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.
   bool overclock = true;
   double voltar_max_ms = 6;  // S7: voltar no tempo se desliga se salvar o estado passar disto (os testes mudam)
+  int quadros_velocidade = 600;  // v0.4 (D-237): quadros de cada programa no "Teste de velocidade" (os testes encurtam)
   std::string versao = "0.1.0";
 };
 

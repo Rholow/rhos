@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <malloc.h>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -32,6 +33,9 @@
 
 using namespace rhemu;
 using namespace rhemu::app;
+
+extern "C" char* fake_heap_start;   // do libnx: o heap do malloc
+extern "C" char* fake_heap_end;
 
 namespace {
 
@@ -164,6 +168,17 @@ class PlataformaSwitch final : public Plataforma {
   // v0.4, Prompt 1 (D-232): com o NoSuspend o sistema não congela o app no HOME; quem para o jogo é ele (cuidar_foco).
   bool em_foco() override { return appletGetFocusState() == AppletFocusState_InFocus; }
   bool voltou_do_sono() override { return std::exchange(acordou, false); }
+  // Data e hora locais do console (D-236): o newlib não conhece o fuso do Switch; o serviço de tempo sim.
+  std::string data_hora() override {
+    u64 t = 0;
+    TimeCalendarTime c{};
+    TimeCalendarAdditionalInfo info{};
+    if (R_FAILED(timeGetCurrentTime(TimeType_LocalSystemClock, &t)) || R_FAILED(timeToCalendarTimeWithMyRule(t, &c, &info)))
+      return Plataforma::data_hora();
+    char b[32];
+    std::snprintf(b, sizeof b, "%04u-%02u-%02u %02u:%02u", c.year, c.month, c.day, c.hour, c.minute);
+    return b;
+  }
   // Sem o foco: espera uma mensagem do sistema por até 50 ms, sem desenhar.
   void esperar_foco() override { eventWait(appletGetMessageEvent(), 50'000'000ull); }
   bool acordou = false;   // AppletMessage_Resume (pelo gancho do applet)
@@ -357,6 +372,13 @@ class PlataformaSwitch final : public Plataforma {
   bool psm_ok = false;
   ServicoClkLibnx servico_clk;
   Clocks overclock{servico_clk};
+  // D-234: o que sobra do heap (o libnx pega a memória toda do processo no começo; o malloc reparte dali).
+  uint64_t memoria_livre() override {
+    const struct mallinfo m = mallinfo();
+    const uint64_t heap = static_cast<uint64_t>(fake_heap_end - fake_heap_start);
+    const uint64_t usado = static_cast<uint64_t>(m.arena) - static_cast<uint64_t>(m.fordblks);
+    return heap > usado ? heap - usado : 0;
+  }
   std::string memoria() override {
     u64 total = 0, usada = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);

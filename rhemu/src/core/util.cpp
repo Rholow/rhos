@@ -2,6 +2,7 @@
 #define XXH_INLINE_ALL
 #include "rhemu/util.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <system_error>
@@ -144,6 +145,10 @@ bool ler_arquivo_atomico(const std::string& caminho, std::vector<uint8_t>& dados
   erro = "não achei " + caminho;
   return false;
 }
+
+static std::atomic<uint64_t> g_espera_placa{0};
+void somar_espera_placa(uint64_t ns) { g_espera_placa.fetch_add(ns, std::memory_order_relaxed); }
+uint64_t espera_placa_ns() { return g_espera_placa.load(std::memory_order_relaxed); }
 
 bool criar_pastas(const std::string& caminho) {
   std::error_code ec;

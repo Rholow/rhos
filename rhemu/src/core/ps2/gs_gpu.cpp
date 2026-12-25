@@ -5,6 +5,8 @@
 #ifdef __SWITCH__
 #include <deko3d.h>
 
+#include "rhemu/util.hpp"
+
 extern const unsigned char kGsComp[];
 extern const unsigned kGsCompTam;
 
@@ -86,7 +88,7 @@ public:
         if (travada_) return false;
         if (!f.em_voo) return !erro_;
         f.em_voo = false;
-        if (dkFenceWait(&f.fim, 2'000'000'000) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        if (medir_espera_placa([&] { return dkFenceWait(&f.fim, 2'000'000'000); }) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
         return true;
     }
     bool trazer(uint8_t* para, uint32_t ini, uint32_t n) override {

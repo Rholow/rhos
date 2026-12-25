@@ -5,6 +5,8 @@
 #ifdef __SWITCH__
 #include <deko3d.h>
 
+#include "rhemu/util.hpp"
+
 #include <cstring>
 
 
@@ -78,7 +80,7 @@ public:
         DkFence f;
         dkQueueSignalFence(fila_, &f, true);
         dkQueueFlush(fila_);
-        if (dkFenceWait(&f, 2'000'000'000) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        if (medir_espera_placa([&] { return dkFenceWait(&f, 2'000'000'000); }) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
         // Joga fora o que o processador tiver adiantado para o cache enquanto a placa escrevia.
         for (Bloco b : {BlCor, BlFundo}) dkMemBlockFlushCpuCache(mem_[b], 0, usadas[b] * 4);
         return true;

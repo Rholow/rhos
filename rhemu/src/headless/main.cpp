@@ -32,6 +32,51 @@
 #include <windows.h>
 #include <shellapi.h>
 #endif
+#if defined(__linux__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
+namespace {
+// v0.4, Prompt 1 (D-234): memória que o processo já usou no pico, em MB (0 = não sei). No Linux, o ru_maxrss; no
+// Switch, a usada agora (o pico não existe lá).
+double memoria_pico_mb() {
+#if defined(__linux__)
+  rusage u{};
+  return getrusage(RUSAGE_SELF, &u) == 0 ? u.ru_maxrss / 1024.0 : 0;
+#elif defined(__APPLE__)
+  rusage u{};
+  return getrusage(RUSAGE_SELF, &u) == 0 ? u.ru_maxrss / 1048576.0 : 0;
+#elif defined(__SWITCH__)
+  u64 usada = 0;
+  return R_SUCCEEDED(svcGetInfo(&usada, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) ? usada / 1048576.0 : 0;
+#else
+  return 0;
+#endif
+}
+// O que o núcleo pediu e ainda segura (no Switch tudo sai do heap, tocado ou não): o malloc e a memória de código do
+// tradutor (as páginas rwx sem arquivo). Só no Linux com glibc; 0 = não sei.
+double memoria_alocada_mb() {
+#if defined(__GLIBC__) && defined(__linux__)
+  const struct mallinfo2 m = mallinfo2();
+  double b = static_cast<double>(m.uordblks + m.hblkhd);
+  std::ifstream maps("/proc/self/maps");
+  std::string l;
+  while (std::getline(maps, l)) {
+    unsigned long long ini = 0, fim = 0;
+    char perm[8] = {};
+    if (std::sscanf(l.c_str(), "%llx-%llx %7s", &ini, &fim, perm) == 3 && std::string(perm) == "rwxp" &&
+        l.find('/') == std::string::npos)
+      b += static_cast<double>(fim - ini);
+  }
+  return b / 1048576.0;
+#else
+  return 0;
+#endif
+}
+}  // namespace
 
 using namespace rhemu;
 
@@ -376,6 +421,7 @@ int rodar(const std::vector<std::string>& lista) {
   pastas.bios = juntar(a.raiz, "bios");
   pastas.saves = juntar(a.raiz, "saves");
   pastas.dados = juntar(a.raiz, "dados");
+  const double memoria_antes = memoria_pico_mb(), alocada_antes = memoria_alocada_mb();   // D-234: o headless sem núcleo
   auto core = abrir_nucleo(a.nucleo, pastas, erro);
   if (!core) {
     std::fprintf(stderr, "erro: %s\n", erro.c_str());
@@ -530,6 +576,16 @@ int rodar(const std::vector<std::string>& lista) {
   r << "Imagem:   " << av.largura << "x" << av.altura << " (base)\n";
   r << "Som:      " << saida.amostras_audio << " amostras estéreo, hash " << hex64(saida.hash_audio) << "\n";
   r << "Hash final dos quadros: " << final_hex << "\n";
+  if (const double pico = memoria_pico_mb(); pico > 0) {
+    std::snprintf(buf, sizeof buf, "Memória:  pico %.0f MB (antes do núcleo %.0f MB; o núcleo e o jogo: %.0f MB)\n", pico, memoria_antes,
+                  pico - memoria_antes);
+    r << buf;
+  }
+  if (const double al = memoria_alocada_mb(); al > 0) {
+    std::snprintf(buf, sizeof buf, "Memória:  alocada no fim %.0f MB (antes do núcleo %.0f MB; o núcleo e o jogo: %.0f MB)\n", al,
+                  alocada_antes, al - alocada_antes);
+    r << buf;
+  }
   if (!medida_estado.empty()) r << medida_estado << "\n";
   if (!a.esperado.empty()) r << "Esperado: " << a.esperado << (hash_ok ? " (CONFERE)" : " (DIFERENTE)") << "\n";
   if (!status_final.empty()) r << "Status:   " << status_final << (status_final.back() == '\n' ? "" : "\n");

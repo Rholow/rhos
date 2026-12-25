@@ -156,7 +156,7 @@ inline std::vector<uint8_t> exe_de(const uint32_t* w, size_t n, uint32_t end) {
     std::vector<uint8_t> e(2048 + ((n * 4 + 2047) & ~size_t(2047)));
     std::memcpy(e.data(), "PS-X EXE", 8);
     const uint32_t cab[][2] = {{0x10, end}, {0x18, end}, {0x1C, (uint32_t)e.size() - 2048}, {0x30, 0x801FFF00}};
-    for (auto [o, v] : cab) std::memcpy(&e[o], &v, 4);
+    for (const auto& [o, v] : cab) std::memcpy(&e[o], &v, 4);
     std::memcpy(&e[2048], w, n * 4);
     return e;
 }

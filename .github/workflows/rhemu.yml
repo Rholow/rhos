@@ -102,9 +102,11 @@ jobs:
         run: |
           tests/baixar-externos.sh
           cmake --preset pc
-          cmake --build build --target rhemu-headless teste_nds teste_dc teste_sat
-          # os programas de teste do DS, do Dreamcast e do Saturn são montados pelos próprios testes
+          cmake --build build --target rhemu-headless teste_nds teste_dc teste_sat rhemu-programas
+          # os programas de teste do DS, do Dreamcast e do Saturn são montados pelos próprios testes; os do PS1, do PS2
+          # e do GBA do "Teste de velocidade", pelo rhemu-programas (D-237)
           ctest --test-dir build -R '^(nds|dc|sat)$' --output-on-failure
+          build/rhemu-programas build/tmp-velocidade
           cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \

@@ -1,6 +1,7 @@
 // RH-Emu — utilidades do rhemu-core: arquivos (gravação atômica) e hash dos quadros.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -30,6 +31,18 @@ bool criar_pastas(const std::string& caminho);
 bool existe(const std::string& caminho);
 std::string nome_sem_extensao(const std::string& caminho);  // "x/y/God of War.iso" -> "God of War"
 std::string juntar(const std::string& a, const std::string& b);
+
+// v0.4, Prompt 1 (D-238): o tempo que o núcleo passou esperando a placa de vídeo (dkFenceWait no Switch), somado desde a
+// abertura do app, de todas as threads. O app tira a diferença por quadro (Mostrar FPS, medidas.txt, Teste de velocidade).
+void somar_espera_placa(uint64_t ns);
+uint64_t espera_placa_ns();
+template <class F>
+auto medir_espera_placa(F&& f) {
+  const auto t0 = std::chrono::steady_clock::now();
+  auto r = f();
+  somar_espera_placa(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count()));
+  return r;
+}
 
 uint64_t xxh3(const void* dados, size_t n);
 std::string hex64(uint64_t v);

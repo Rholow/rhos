@@ -289,6 +289,47 @@ int main(int argc, char** argv) {
     CONFERE(f.na_tela("não aumenta o FPS"));
   }
 
+  // 9c. v0.4, Prompt 1 (D-234): no applet, o PS2 com 150 MB livres não abre (mostra o motivo e o "segure R"); com 300 MB
+  // abre; o SNES (2D) abre com 1 MB livre.
+  {
+    std::string e2;
+    CONFERE(gravar_atomico(raiz + "/jogos/ps2/disco.iso", disco_ps2::montar_iso(), e2));
+    for (const uint64_t livre_mb : {150ull, 300ull}) {
+      Falsa f;
+      f.applet = true;
+      f.livre = livre_mb << 20;
+      f.limite = 400;
+      Robo r;
+      f.robo = &r;
+      r.esperar(3).apertar(TA);   // o aviso do applet: continuar mesmo assim
+      if (livre_mb == 150)
+        r.ate([](Falsa& p) { return p.na_tela("Pouca memória para o PlayStation 2") && p.na_tela("segure R e") && p.na_tela("SNES"); },
+              "a recusa", 100).apertar(TB).esperar(3)
+            .ate([](Falsa& p) { return p.viu_lista; }, "a lista", 50).apertar(TMais);
+      ConfigApp c;
+      c.raiz = raiz;
+      c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
+      if (livre_mb != 150) c.quadros = 60;   // com quadros, um jogo que não abre sai com 1 (teste automático)
+      CONFERE(rodar_app(f, c) == 0);
+      if (livre_mb == 150) {
+        CONFERE(r.falha.empty() && r.acabou());
+        CONFERE(f.quadros_jogo == 0);
+      } else {
+        CONFERE(f.quadros_jogo > 0);
+      }
+    }
+    Falsa f;
+    f.applet = true;
+    f.livre = 1 << 20;
+    f.roteiro = [](long q) { return q == 3 ? TA : 0u; };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = raiz + "/jogos/snes/Teste Ação.sfc";
+    c.quadros = 60;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(f.quadros_jogo > 0);
+  }
+
   // 10. PS2 (S6) pelo app, com o nosso disco: abre pela pasta, toca som e, só com overclock=1, pede os clocks do perfil,
   // devolve na pausa, pede de novo ao voltar e devolve ao sair.
   {
@@ -718,6 +759,66 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 18. v0.4, Prompt 1 (D-236 e D-237): o medidas.txt ganhou uma linha por partida (as da seção 17), sem nada da conta; o
+  // "Teste de velocidade" do menu da lista roda os nossos programas e grava o teste-velocidade.txt; o B cancela.
+  {
+    std::vector<uint8_t> d;
+    std::string e;
+    CONFERE(ler_arquivo(raiz + "/medidas.txt", d, e));
+    const std::string m(d.begin(), d.end());
+    CONFERE(m.rfind("# RH-Emu: uma linha por partida", 0) == 0);
+    CONFERE(m.find("\tSuper Nintendo\tTeste Ação.sfc\taplicativo\tPC\t") != std::string::npos);
+    CONFERE(m.find("token") == std::string::npos && m.find("@") == std::string::npos);
+    size_t linhas = 0;
+    for (size_t i = 0; (i = m.find('\n', i)) != std::string::npos; ++i) ++linhas;
+    CONFERE(linhas >= 4);   // cabeçalho, colunas e as partidas
+
+    const std::string arq = raiz + "/teste-velocidade.txt";
+    fs::remove(u8(arq), ec);
+    {
+      Falsa f;
+      f.servico = true;
+      f.limite = 8000;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).apertar(TMenos).escolher("Teste de velocidade");
+      r.ate([](Falsa& p) { return p.na_tela("Pronto: gravado em switch/rhemu/teste-velocidade.txt"); }, "o fim do teste", 7000)
+          .apertar(TA).esperar(3).apertar(TMais);
+      ConfigApp c;
+      c.raiz = raiz;
+      c.overclock = true;
+      c.quadros_velocidade = 30;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(f.pedidos.size() >= 2 && !f.pedidos.front().empty() && f.pedidos.back().empty());   // pediu 1785 e devolveu
+      CONFERE(ler_arquivo(arq, d, e));
+      const std::string t(d.begin(), d.end());
+      CONFERE(t.find("Teste de velocidade") != std::string::npos && t.find("CANCELADO") == std::string::npos);
+      for (const char* p : {"nds\tteste.nds\t", "dc\tteste.elf\t", "saturn\tteste.cue\t", "ps1\tteste.cue\t", "ps2\tps2.iso\t",
+                            "gba\tcartucho.gba\t"})
+        if (t.find(p) == std::string::npos) std::fprintf(stderr, "teste-velocidade.txt sem %s\n%s\n", p, t.c_str()), ++falhas;
+      CONFERE(t.find("\t30\t") != std::string::npos);   // 30 quadros
+      CONFERE(t.find("razão") != std::string::npos);
+    }
+    fs::remove(u8(arq), ec);
+    {   // B no meio: grava o que mediu, marcado como cancelado.
+      Falsa f;
+      f.limite = 3000;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).apertar(TMenos).escolher("Teste de velocidade").esperar(20).apertar(TB);
+      r.ate([](Falsa& p) { return p.na_tela("Cancelado:"); }, "o cancelamento", 500).apertar(TB).esperar(3).apertar(TMais);
+      ConfigApp c;
+      c.raiz = raiz;
+      c.quadros_velocidade = 600;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(ler_arquivo(arq, d, e));
+      const std::string t(d.begin(), d.end());
+      CONFERE(t.find("CANCELADO com o B") != std::string::npos);
+    }
+  }
+
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&
           sistema_do_arquivo("z.iso").empty());
   // S4: cada console da tabela tem a pasta e as extensões dele; .bin vale pela pasta.
@@ -746,6 +847,8 @@ int main(int argc, char** argv) {
     const auto c = texto.find("Sem o foco (HOME ou outro applet por cima): jogo parado"), d = texto.find("De volta ao foco", c == std::string::npos ? 0 : c);
     CONFERE(c != std::string::npos && d != std::string::npos && texto.find("De volta do sono", d) != std::string::npos);
   }
+  CONFERE(texto.find("Teste de velocidade: começou") != std::string::npos);
+  CONFERE(texto.find("Teste de velocidade: CANCELADO, gravado em") != std::string::npos);
   if (testou_teste) {
     const auto a = texto.find("TESTE DE 10 MINUTOS COMEÇOU");
     const auto b = texto.find("TESTE DE 10 MINUTOS TERMINOU");

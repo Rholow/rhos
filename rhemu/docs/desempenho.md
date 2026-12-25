@@ -79,6 +79,37 @@ informações do módulo (D-187). Agora o cubo gira, e o número é o do trabalh
 | Saturn | teste.cue | 10,62 | 10,67 | 99,0 | 99,0 | 52,1 | 52,1 | estado salvo 8725 KB em 0,876 ms |
 
 
+## Teste de velocidade e memória (v0.4, Prompt 1, D-234 e D-237)
+
+O "Teste de velocidade" do menu da lista roda no console os mesmos programas desta tabela (os nossos, de `tests/dados`;
+o `rhemu-programas` os grava em `build/tmp-velocidade`) e grava `teste-velocidade.txt` com o ms real ao lado da
+estimativa abaixo (levada ao clock real) e a razão entre os dois. Os três novos, medidos nesta sessão como os outros
+(600 quadros, qemu 9.2.0 com o plugin insn, headless ARM64 `-mcpu=cortex-a57`, ÷ 1,9 bilhão de instruções por segundo):
+
+| Console | Programa | PC (ms) | ARM64 (mi instr./quadro) | Switch 1785 MHz (ms) | Observações |
+|---|---|---|---|---|---|
+| PlayStation | teste.cue (o disco do `teste_ps1`) | 3,29 | 16,7 | 8,8 | com a OpenBIOS; estado salvo 3805 KB em 0,388 ms |
+| PlayStation 2 | ps2.iso (o disco do `teste_app`) | 23,27 | 246,2 | 129,6 | DMA, VU, GS e IPU juntos; estado salvo 2918 KB em 4,900 ms |
+| Game Boy Advance | cartucho.gba (o do `teste_gba`) | 0,47 | 1,0 | 0,5 | estado salvo 396 KB em 0,038 ms |
+
+O DS, o Dreamcast e o Saturn entram no teste com as estimativas da tabela de cima (13,2, 16,1 e 52,1 ms) e, uma
+segunda vez, com o desenho na placa (sem estimativa: o qemu não conta a GPU).
+
+Memória que cada núcleo pede (headless do PC, 600 quadros; linha "Memória:" do `resumo.txt`: o pico residente e o que
+fica alocado no fim, malloc mais o código do tradutor). A tabela do app para o modo applet (`memoria_console_mb`) usa
+uns 25% a mais, em passos de 8 MB, e soma 64 MB de folga; os 2D não entram (abrem sempre):
+
+| Console | Programa | Núcleo e jogo, pico (MB) | Alocado no fim (MB) | Tabela do app (MB) |
+|---|---|---|---|---|
+| PlayStation | teste.cue / 240pTestSuitePS1-EMU.cue | 22 / 21 | 20 / 19 | 32 |
+| PSP | cube.pbp / celshading.pbp | 49 / 51 | 47 / 49 | 64 |
+| PlayStation 2 | ps2.iso | 93 | 90 | 120 |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 / Mandelbrot | 91 / 90 | 89 / 89 | 120 |
+| Nintendo DS | teste.nds | 23 | 21 | 32 |
+| Dreamcast | teste.elf | 117 | 115 | 152 |
+| Saturn | teste.cue | 163 | 160 | 208 |
+| SNES, GBA, MD (2D) | MonsterFarmJump.sfc, cartucho.gba, cubo.md | 23, 23, 9 | 21, 22, 6 | — |
+
 ## Filtros da tela (Prompt U1, D-204)
 
 Cada filtro é um passo de sombreador na placa (o `jogo.frag` com o `src/video/tv.glsl`; o FSR 1 são o `easu.frag` e o

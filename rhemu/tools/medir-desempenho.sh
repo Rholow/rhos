@@ -107,6 +107,9 @@ n64|n64|n64/RDP/16BPP/Triangle/Cube/FillTriangle320x240/CubeFillTriangle16BPP320
 nds|nds|$raiz_rhemu/build/tmp-nds/teste.nds|
 dc|dc|$raiz_rhemu/build/tmp-dc/teste.elf|bios=livre
 saturn|saturn|$raiz_rhemu/build/tmp-sat/tradutor/teste.cue|bios=livre
+ps1|ps1|$raiz_rhemu/build/tmp-velocidade/ps1/teste.cue|
+ps2|ps2|$raiz_rhemu/build/tmp-velocidade/ps2.iso|
+gba|gba|$raiz_rhemu/build/tmp-velocidade/cartucho.gba|
 EOF
 }
 
