@@ -315,6 +315,12 @@ try:
     confere(ler_sd("config/horizon-oc/kip/x.kip") is None, "excluir= do Horizon OC respeitado")
     confere(ler_sd("atmosphere/contents/420000000000000E/flags/boot2.flag") is None, "boot2.flag do ftpd fora")
     confere(ler_sd("switch/DBI/translation.bin") == b"traducao 864", "DBI: translation_ptbr.bin -> translation.bin")
+    # D3-32: cada .nro gravado pelo RH Updater também vai para a cópia em switch/MeusApps/
+    confere(ler_sd("switch/MeusApps/DBI.nro") == b"DBI 864" == ler_sd("switch/DBI/DBI.nro"),
+            "MeusApps: cópia do DBI trocada junto com o original")
+    confere(ler_sd("switch/MeusApps/RH-Launcher.nro") == b"RH Launcher 0.2.0",
+            "MeusApps: cópia do RH Launcher (hbmenu.nro) trocada junto")
+    confere(ler_sd("switch/MeusApps/DBI.nro.rhtmp") is None, "MeusApps: sem .rhtmp no fim")
     confere(ler_sd("bootloader/hekate_ipl.ini") == b"[config]\nautoboot=0\n", "hekate_ipl.ini intacto")
     confere(ler_sd("README.md") is None, "README.md não é copiado")
     v = ler_versoes()
@@ -361,6 +367,8 @@ try:
     rodar("estado")
     confere(ler_sd("switch/rh-transfer/rh-transfer.nro") == b"RH Transfer 0.3.0", "trocado na abertura seguinte")
     confere(ler_sd("switch/rh-launcher/pendentes.ini") is None, "pendentes.ini apagado")
+    confere(ler_sd("switch/MeusApps/RH-Transfer.nro") == b"RH Transfer 0.3.0",
+            "MeusApps: cópia trocada quando o pendente é trocado (D3-32)")
 
     print("7. SHA-256 errado")
     EXTRA["digest_errado"] = ["NXThemesInstaller.nro"]

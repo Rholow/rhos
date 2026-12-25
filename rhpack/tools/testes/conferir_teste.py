@@ -205,5 +205,30 @@ with tempfile.TemporaryDirectory() as t:
         "o5.zip", OV.replace("program_id_0=010000000000100D", "program_id_0=0100ABCD00000000"))),
         "program_id_0 que não é o Álbum: falha")
 
+    # switch/MeusApps (D3-32): uma cópia igual de cada .nro, com o nome do meusapps.h.
+    pares, texto = conferir.montador.meus_apps_lista()
+
+    def pack_ma(nome, mudar=None, tirar=None, extra=None):
+        z = Path(t) / nome
+        with zipfile.ZipFile(z, "w") as f:
+            for o, c in pares:
+                d = b"NRO " + o.encode()
+                f.writestr(o, d)
+                if c != tirar:
+                    f.writestr("switch/MeusApps/" + c, d + (b"x" if c == mudar else b""))
+            f.writestr("switch/MeusApps/LEIA-ME.txt", conferir.montador.meus_apps_leia(pares, texto))
+            if extra:
+                f.writestr(extra, b"NRO extra")
+        return conferir.Pack(z)
+    confere(falha(conferir.meus_apps, pack_ma("m1.zip")) == "", "MeusApps: todas as cópias iguais passam")
+    confere("diferente de switch/DBI/DBI.nro" in falha(conferir.meus_apps, pack_ma("m2.zip", mudar="DBI.nro")),
+            "MeusApps: cópia diferente do original falha")
+    confere("falta switch/MeusApps/JKSV.nro" in falha(conferir.meus_apps, pack_ma("m3.zip", tirar="JKSV.nro")),
+            "MeusApps: cópia faltando falha")
+    confere("sem cópia" in falha(conferir.meus_apps, pack_ma("m4.zip", extra="switch/novo/Novo.nro")),
+            "MeusApps: .nro do pack sem cópia falha")
+    confere("esperado" in falha(conferir.meus_apps, pack_ma("m5.zip", extra="switch/MeusApps/Sobra.nro")),
+            "MeusApps: arquivo a mais na pasta falha")
+
 print(f"\n{'FALHOU' if falhas else 'Tudo certo'}: {len(falhas)} falha(s)")
 sys.exit(1 if falhas else 0)

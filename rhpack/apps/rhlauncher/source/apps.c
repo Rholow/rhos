@@ -18,6 +18,7 @@
 #endif
 
 #include "apps.h"
+#include "meusapps.h"
 #include "registro.h"
 
 #define NACP_TAM        0x4000
@@ -183,7 +184,7 @@ static bool eh_pasta(const char *caminho)
     return stat(caminho, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-// sdmc:/switch/*.nro e sdmc:/switch/<pasta>/*.nro (um nível abaixo, como o hbmenu).
+// sdmc:/switch/*.nro e sdmc:/switch/<pasta>/*.nro (um nível abaixo, como o hbmenu), menos switch/MeusApps/.
 static void procurar(Biblioteca *b)
 {
     char base[512];
@@ -207,6 +208,8 @@ static void procurar(Biblioteca *b)
         }
         if (!eh_pasta(completo))
             continue;
+        if (strcasecmp(e->d_name, RHL_MEUSAPPS_PASTA) == 0)
+            continue;   // switch/MeusApps/: só cópias dos .nro (D3-32), não aparecem duas vezes
         DIR *s = opendir(completo);
         if (!s)
             continue;

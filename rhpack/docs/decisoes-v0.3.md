@@ -466,3 +466,48 @@ tinha `override_any_app=false`. A versão continua 0.3.
   do R; os dois zips iguais por dentro. **Limpeza** pelo `limpeza.yml` com `manter=v0.3`
   ([run 51709339472](https://github.com/Rholow/rhos/actions/runs/51709339472)): fica só a release `v0.3`, 0 artefatos,
   saíram os caches velhos dos testes e dos `.nro`. Os commits deste prompt levam `[skip ci]`.
+
+## Prompt 8B: cópia de todos os .nro em switch/MeusApps (25/12/2026)
+
+Pedido do Rholow: uma cópia de todos os `.nro` em `switch/MeusApps/`, sempre atualizada, venha de onde vier a
+atualização. A versão continua 0.3.
+
+- **D3-32 — `switch/MeusApps/` nos dois zips e sempre em dia no console.** **Lista única:** `RHL_MEUSAPPS_LISTA` no
+  `rhpack/apps/rhlauncher/source/meusapps.h` (original -> nome da cópia); o `build.py` lê a lista de lá
+  (`meus_apps_lista()`), sem cópia dela em outro lugar. Os 17 `.nro` que os zips levam (procurados no zip da v0.3
+  publicado, todos os `*.nro`): `hbmenu.nro` -> `RH-Launcher.nro`, `switch/rhemu/rhemu.nro` -> `RH-Emu.nro`,
+  `switch/rh-transfer/rh-transfer.nro` -> `RH-Transfer.nro`, `switch/rhsetup/rhsetup.nro` -> `RH-Setup.nro`,
+  `switch/opennow/opennow.nro` -> `GeForce-NOW.nro`, `switch/green-nx/green-nx.nro` -> `Xbox-Cloud-Gaming.nro`,
+  `switch/moonlight/moonlight.nro` -> `Moonlight.nro`, `switch/DBI/DBI.nro` -> `DBI.nro`, `switch/JKSV/JKSV.nro` ->
+  `JKSV.nro`, `switch/appstore/appstore.nro` -> `Homebrew-App-Store.nro`, `switch/NXThemesInstaller.nro` ->
+  `NXThemes-Installer.nro`, `switch/PortNX/PortNX.nro` -> `PortNX.nro`, `switch/SysDVR-conf.nro` ->
+  `SysDVR-Config.nro` (o app de configuração do SysDVR), `switch/Ultrahand-Reload/Ultrahand-Reload.nro` ->
+  `Ultrahand-Reload.nro`, e os três do Atmosphère `switch/daybreak.nro` -> `Daybreak.nro`, `switch/haze.nro` ->
+  `Haze.nro` e `switch/reboot_to_payload.nro` -> `Reboot-to-Payload.nro`. Os `.ovl` de `switch/.overlays/`
+  (Status Monitor, Horizon OC, Ultrahand) não são `.nro`: são overlays que o Ultrahand abre de lá, e ficam fora.
+  Os originais ficam onde estão. **Build:** `copiar_meus_apps()` roda no fim da montagem do pack e de novo no
+  `-microSD` depois do `meus-arquivos` (um `.nro` trocado ali troca a cópia também): copia cada original byte a byte e
+  grava o `LEIA-ME.txt` da pasta (texto `RHL_MEUSAPPS_TEXTO` + uma linha "cópia  <-  original" por app, CRLF, o
+  mesmo que o RH Launcher grava). Para o build se um `.nro` do pack não estiver na lista (um terceiro novo tem de ganhar
+  um nome) ou se a lista tiver um `.nro` que o pack não tem. Os zips crescem o tamanho dos `.nro` (cerca de 90 MB
+  comprimidos). **RH Updater:** no `mover()`, cada arquivo gravado no lugar chama `meusapps_trocar()`; se for um
+  original da lista, a cópia é trocada na hora (também o `.rhnovo` pendente, quando é trocado na abertura seguinte).
+  **RH Launcher ao abrir** (`meusapps_iniciar()` depois do primeiro quadro da lista, numa thread; 0.3.2): para cada
+  cópia, `stat` do original e da cópia contra o tamanho e a data guardados em `switch/rh-launcher/meusapps.ini` na
+  última conferência; se nada mudou, pula; tamanho diferente troca; mesmo tamanho compara o conteúdo (blocos de
+  512 KB) e troca se diferir; cópia faltando volta. A cópia nova é gravada como `<cópia>.rhtmp` e só então toma o
+  lugar da antiga. Cada troca vai para o `switch/rh-launcher/log.txt` ("MeusApps: DBI.nro trocada (diferente do
+  original; ...)"). Ao abrir um app a conferência para (a cópia pela metade é apagada, a antiga fica) e continua na
+  próxima abertura; o `meusapps.ini` guarda o que já foi conferido. Na primeira abertura depois de copiar o zip não há
+  `meusapps.ini`, então todas são comparadas pelo conteúdo, em segundo plano. Original que não está no microSD: a
+  cópia fica como está (nada é apagado). Pasta ou cópia apagada pelo dono: volta na próxima abertura; o `LEIA-ME.txt`
+  só é gravado se faltar; nada mais da pasta é apagado nem mudado (só as cópias com os nomes da lista e os
+  `.rhtmp` delas). **Sem duplicar:** o `procurar()` do `apps.c` pula `switch/MeusApps/` (sem diferenciar
+  maiúsculas). Testado no PC: `logica-pc.sh` (53 conferências, 0 falhas, 19 novas: lista igual com a pasta presente,
+  nenhum app de `MeusApps` na lista, cópias iguais, original mudado com o mesmo tamanho e data nova, trocado à mão,
+  cópia e pasta apagadas, arquivos do dono intactos, `meusapps_trocar`, thread inicia e para) e `updater-pc.sh`
+  (128 ok: cópia do DBI e do RH Launcher trocadas na instalação, e do RH Transfer quando o pendente é trocado).
+  **Conferência:** item novo "switch/MeusApps (dois zips)" (`meus_apps()`): todo `.nro` fora da pasta tem a sua
+  cópia, igual byte a byte; a pasta tem só as cópias da lista e o `LEIA-ME.txt` (no `-microSD`, mais o que o dono
+  puser em `meus-arquivos/switch/MeusApps/`); o `LEIA-ME.txt` é o do `meusapps.h`. `conferir_teste.py` ganhou 5 casos.
+  Os forwarders não mudam (a chave do cache deles não inclui o código do RH Launcher).

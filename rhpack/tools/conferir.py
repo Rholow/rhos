@@ -396,6 +396,40 @@ def override_dois(p, m):
     return override(p) + " — nos dois zips"
 
 
+def meus_apps(p, do_dono=()):
+    """switch/MeusApps/ (D3-32): uma cópia, igual byte a byte, de cada .nro do zip, com o nome da lista do
+    meusapps.h; o LEIA-ME.txt da pasta lista cada cópia e o original; nada a mais nem a menos."""
+    pares, texto = montador.meus_apps_lista()
+    pasta = montador.MEUSAPPS_NO_SD + "/"
+    nros = [n for n in p.nomes if n.lower().endswith(".nro") and not n.startswith(pasta)]
+    copia_de = {o: c for o, c in pares}
+    sem = [n for n in nros if n not in copia_de]
+    exigir(not sem, "sem cópia em switch/MeusApps/: " + ", ".join(sem))
+    for o in nros:
+        c = pasta + copia_de[o]
+        exigir(c in p.conj, f"falta {c} (cópia de {o})")
+        exigir(p.ler(c) == p.ler(o), f"{c} diferente de {o}")
+    sobra = [o for o, _ in pares if o not in set(nros)]
+    exigir(not sobra, "a lista do meusapps.h tem .nro que o zip não tem: " + ", ".join(sobra))
+    dentro = sorted(n[len(pasta):] for n in p.nomes if n.startswith(pasta) and not n.endswith("/")
+                    and n not in do_dono)   # no -microSD, o que o dono pôs em meus-arquivos/switch/MeusApps/
+    esperado = sorted([c for _, c in pares] + ["LEIA-ME.txt"])
+    exigir(dentro == esperado, f"switch/MeusApps/ com {dentro}; esperado {esperado}")
+    leia = p.ler(pasta + "LEIA-ME.txt")
+    exigir(leia == montador.meus_apps_leia(pares, texto), "LEIA-ME.txt de switch/MeusApps/ diferente do meusapps.h")
+    t = leia.decode("utf-8")
+    exigir(all(f"{c}  <-  {o}\r\n" in t for o, c in pares), "o LEIA-ME.txt não lista cada cópia e o original")
+    return f"{len(nros)} .nro, {len(nros)} cópias iguais e o LEIA-ME.txt"
+
+
+def meus_apps_dois(p, m):
+    dono = montador.MEUS_ARQUIVOS / montador.MEUSAPPS_NO_SD
+    do_dono = {f"{montador.MEUSAPPS_NO_SD}/{x.relative_to(dono).as_posix()}" for x in dono.rglob("*") if x.is_file()
+               and x.name != ".gitkeep" and x.name.lower() != "leia-me.txt"} if dono.is_dir() else set()
+    meus_apps(m, do_dono)
+    return meus_apps(p) + " — nos dois zips"
+
+
 def topo(_p):
     cfg = (RHPACK / "apps/rhlauncher/source/config.h").read_text(encoding="utf-8")
     exigir(re.search(r'RHL_FIXO_0_ARQ\s+"NXThemesInstaller\.nro"', cfg)
@@ -665,6 +699,7 @@ def main():
     item("Streaming", streaming, p)
     item("Bloqueio da Nintendo e PRODINFO", nintendo, p)
     item("override_config.ini (dois zips)", override_dois, p, m)
+    item("switch/MeusApps (dois zips)", meus_apps_dois, p, m)
     item("Topo do RH Launcher", topo, p)
     item("forwarders.yml", forwarders, p)
     item("Forwarders nos dois zips", forwarders_zips, p, m)

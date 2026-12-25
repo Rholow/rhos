@@ -15,8 +15,11 @@ cat > "$T/teste.c" <<'C'
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+#include <utime.h>
 #include "apps.h"
+#include "meusapps.h"
 #include "registro.h"
 
 static int falhas = 0, total = 0;
@@ -31,6 +34,40 @@ static int achar(const char *arquivo)
         if (strcasecmp(b.apps[i].arquivo, arquivo) == 0)
             return i;
     return -1;
+}
+
+static long long tamanho(const char *rel)
+{
+    char p[600];
+    struct stat st;
+    snprintf(p, sizeof p, "%s%s", rhl_sd(), rel);
+    return stat(p, &st) == 0 ? (long long)st.st_size : -1;
+}
+
+static int mesmo(const char *a, const char *b)   // conteúdo igual
+{
+    char pa[600], pb[600];
+    snprintf(pa, sizeof pa, "%s%s", rhl_sd(), a);
+    snprintf(pb, sizeof pb, "%s%s", rhl_sd(), b);
+    FILE *fa = fopen(pa, "rb"), *fb = fopen(pb, "rb");
+    int ok = fa && fb;
+    while (ok) {
+        int ca = fgetc(fa), cb = fgetc(fb);
+        if (ca != cb) ok = 0;
+        if (ca == EOF) break;
+    }
+    if (fa) fclose(fa);
+    if (fb) fclose(fb);
+    return ok;
+}
+
+static void escrever(const char *rel, const char *txt)
+{
+    char p[600];
+    snprintf(p, sizeof p, "%s%s", rhl_sd(), rel);
+    FILE *f = fopen(p, "wb");
+    fputs(txt, f);
+    fclose(f);
 }
 
 static char *ler(const char *rel)
@@ -159,12 +196,68 @@ int main(void)
     biblioteca_carregar(&b);
     CONFERE(biblioteca_salvar(&b) && ler(RHL_INI) && ler(RHL_PESADOS), "pasta, .ini e pesados.txt criados de novo");
 
+    // ------------------------------------------------ switch/MeusApps/ (D3-32)
+    biblioteca_carregar(&b);
+    int antes = b.n_apps;
+    static char rels[700][512];
+    for (int k = 0; k < b.n_apps; k++) snprintf(rels[k], 512, "%s", b.apps[k].rel);
+    CONFERE(tamanho("/switch/MeusApps") < 0, "sem a pasta MeusApps antes da conferência");
+    int tr = meusapps_conferir();
+    CONFERE(tr == 4, "conferência cria as 4 cópias dos originais que existem (%d)", tr);
+    CONFERE(mesmo("/hbmenu.nro", "/switch/MeusApps/RH-Launcher.nro") && mesmo("/switch/DBI/DBI.nro", "/switch/MeusApps/DBI.nro") &&
+            mesmo("/switch/rh-transfer/rh-transfer.nro", "/switch/MeusApps/RH-Transfer.nro") &&
+            mesmo("/switch/moonlight/moonlight.nro", "/switch/MeusApps/Moonlight.nro"), "cada cópia igual byte a byte ao original");
+    CONFERE(tamanho("/switch/MeusApps/NXThemes-Installer.nro") < 0, "original que falta (NXThemes): sem cópia, nada quebra");
+    p = ler("/switch/MeusApps/LEIA-ME.txt");
+    CONFERE(p && strstr(p, "DBI.nro  <-  switch/DBI/DBI.nro\r\n") && strstr(p, "RH-Launcher.nro  <-  hbmenu.nro\r\n"),
+            "LEIA-ME.txt da pasta lista cada cópia e o original");
+    biblioteca_carregar(&b);
+    int iguais_lista = b.n_apps == antes;
+    for (int k = 0; iguais_lista && k < b.n_apps; k++) iguais_lista = !strcmp(rels[k], b.apps[k].rel);
+    CONFERE(iguais_lista, "lista do RH Launcher igual com a pasta MeusApps presente (%d apps)", b.n_apps);
+    int em_meus = 0;
+    for (int k = 0; k < b.n_apps; k++) em_meus += strncasecmp(b.apps[k].rel, "/switch/MeusApps/", 17) == 0;
+    CONFERE(em_meus == 0 && achar("RH-Launcher.nro") < 0, "nenhum app de switch/MeusApps/ na lista (sem duplicar)");
+    CONFERE(meusapps_conferir() == 0, "abrir de novo sem mudança: nada trocado");
+    escrever("/switch/MeusApps/meu-arquivo.txt", "do dono");
+    escrever("/switch/MeusApps/Meu-App.nro", "do dono");
+    // original trocado à mão com o mesmo tamanho (só o conteúdo muda)
+    long long t0 = tamanho("/switch/DBI/DBI.nro");
+    char pp2[600];
+    snprintf(pp2, sizeof pp2, "%s/switch/DBI/DBI.nro", rhl_sd());
+    FILE *fd = fopen(pp2, "r+b"); fseek(fd, 0x40, SEEK_SET); fputc('Z', fd); fclose(fd);
+    struct utimbuf ut = { .actime = time(NULL) + 60, .modtime = time(NULL) + 60 };   // data nova, mesmo tamanho
+    snprintf(pp2, sizeof pp2, "%s/switch/DBI/DBI.nro", rhl_sd()); utime(pp2, &ut);
+    CONFERE(tamanho("/switch/DBI/DBI.nro") == t0 && meusapps_conferir() == 1 && mesmo("/switch/DBI/DBI.nro", "/switch/MeusApps/DBI.nro"),
+            "original mudado com o mesmo tamanho: compara o conteúdo e troca só essa cópia");
+    escrever("/switch/rh-transfer/rh-transfer.nro", "RH Transfer novo, pelo RH Transfer");
+    CONFERE(meusapps_conferir() == 1 && mesmo("/switch/rh-transfer/rh-transfer.nro", "/switch/MeusApps/RH-Transfer.nro"),
+            "original trocado à mão (outro tamanho): cópia trocada");
+    p = ler(RHL_LOG);
+    CONFERE(p && strstr(p, "MeusApps: RH-Transfer.nro trocada (diferente do original"), "a troca fica no log.txt");
+    snprintf(pp2, sizeof pp2, "%s/switch/MeusApps/Moonlight.nro", rhl_sd()); remove(pp2);
+    CONFERE(meusapps_conferir() == 1 && mesmo("/switch/moonlight/moonlight.nro", "/switch/MeusApps/Moonlight.nro"),
+            "cópia apagada pelo dono: volta");
+    CONFERE(ler("/switch/MeusApps/meu-arquivo.txt") && !strcmp(ler("/switch/MeusApps/Meu-App.nro"), "do dono"),
+            "arquivos do dono na pasta ficam como estão");
+    escrever("/switch/DBI/DBI.nro", "DBI do RH Updater");
+    CONFERE(meusapps_trocar("switch/DBI/DBI.nro") && mesmo("/switch/DBI/DBI.nro", "/switch/MeusApps/DBI.nro"),
+            "RH Updater gravou o original: cópia trocada na hora");
+    CONFERE(!meusapps_trocar("switch/DBI/translation.bin"), "arquivo fora da lista: nada");
+    char cmd[700];
+    snprintf(cmd, sizeof cmd, "rm -rf '%s/switch/MeusApps'", rhl_sd());
+    CONFERE(system(cmd) == 0 && meusapps_conferir() == 4 && ler("/switch/MeusApps/LEIA-ME.txt"),
+            "pasta apagada: volta inteira na próxima abertura");
+    meusapps_iniciar();
+    meusapps_fechar();
+    CONFERE(1, "thread inicia e para sem travar");
+
     printf("\n%d/%d\n", total - falhas, total);
     return falhas != 0;
 }
 C
 gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -o "$T/teste" \
-    "$APP/source/apps.c" "$APP/source/registro.c" "$T/teste.c"
+    "$APP/source/apps.c" "$APP/source/meusapps.c" "$APP/source/registro.c" "$T/teste.c" -lpthread
 RHL_SD="$T/sd" "$T/teste"
 
 # ---------------------------------------------------------------- Relatório do teste (D3-15)

@@ -22,7 +22,8 @@
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
    os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
    (tools/patch_hoc_kip.py), sd-overlay/ por cima, version.json, licenças, o código-fonte do RH Boot e os
-   5 forwarders em rhpack/instalar/.
+   5 forwarders em rhpack/instalar/. Por último, switch/MeusApps/: uma cópia de cada .nro com o nome do app
+   (lista no meusapps.h do RH Launcher; D3-32).
    Se um app do RH não compilar, o build para: nunca sai um zip incompleto.
 4. Gera build/RH-Pack-v<versão>.zip (só o pack) e build/RH-Pack-v<versão>-microSD.zip (o pack com
    rhpack/meus-arquivos por cima). Os dois são conferidos contra a lista "nunca no zip" (chaves,
@@ -110,6 +111,10 @@ FFMPEG_CABECALHO = (
     "(rhemu/third_party/ffmpeg-atrac; compila com rhemu/tools/compilar.sh ou pelo workflow RH-Emu).\n"
     "==============================================================================\n\n")
 FONTE_NO_SD = "rhpack/fonte"
+# switch/MeusApps/: uma cópia de cada .nro do pack, com o nome do app (D3-32). Lista única no RH Launcher
+# (meusapps.h), que também troca as cópias no console; o build lê a lista de lá.
+MEUSAPPS_H = RAIZ / "apps" / "rhlauncher" / "source" / "meusapps.h"
+MEUSAPPS_NO_SD = "switch/MeusApps"
 DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
 DECISOES_V03 = RAIZ / "docs" / "decisoes-v0.3.md"   # a Correção emuNAND (CE-1 a CE-7) é da v0.3
@@ -330,6 +335,62 @@ def copiar_versao(pack):
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(dados, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\n== {VERSAO_NO_SD} (versão {dados['versao']})")
+
+
+# ---------------------------------------------------------------- switch/MeusApps (D3-32)
+
+def meus_apps_lista():
+    """(lista [(original, cópia)], linhas do LEIA-ME) lidas do meusapps.h do RH Launcher."""
+    h = MEUSAPPS_H.read_text(encoding="utf-8")
+    blocos = {}
+    for nome in ("RHL_MEUSAPPS_LISTA", "RHL_MEUSAPPS_TEXTO"):
+        m = re.search(rf"#define {nome} \{{(.*?)\n\}}", h, re.S)
+        if not m:
+            raise ErroBuild(f"{MEUSAPPS_H.name}: sem {nome}")
+        blocos[nome] = m.group(1)
+    pares = re.findall(r'\{\s*"([^"]+)",\s*"([^"]+)"\s*\}', blocos["RHL_MEUSAPPS_LISTA"])
+    texto = re.findall(r'"([^"\\]*)"', blocos["RHL_MEUSAPPS_TEXTO"])
+    pares = [(o.lstrip("/"), c) for o, c in pares]
+    copias = [c.lower() for _, c in pares]
+    if not pares or len(set(copias)) != len(copias) or len({o.lower() for o, _ in pares}) != len(pares):
+        raise ErroBuild(f"{MEUSAPPS_H.name}: lista vazia ou com nome repetido")
+    return pares, texto
+
+
+def meus_apps_leia(pares, texto) -> bytes:
+    """Mesmo texto que o RH Launcher grava quando falta (CRLF, sem BOM)."""
+    linhas = list(texto) + [f"{c}  <-  {o}" for o, c in pares]
+    return "".join(l + "\r\n" for l in linhas).encode("utf-8")
+
+
+def nros_do_pack(base: Path):
+    """Todos os .nro em base, menos os de switch/MeusApps/ (caminhos relativos, com /)."""
+    pasta = MEUSAPPS_NO_SD.lower() + "/"
+    return sorted(p.relative_to(base).as_posix() for p in base.rglob("*")
+                  if p.is_file() and p.suffix.lower() == ".nro"
+                  and not p.relative_to(base).as_posix().lower().startswith(pasta))
+
+
+def copiar_meus_apps(base: Path):
+    """switch/MeusApps/ com uma cópia (byte a byte) de cada .nro de base e o LEIA-ME.txt. Para se um .nro não estiver
+    na lista do meusapps.h ou se um original da lista não estiver no pack."""
+    pares, texto = meus_apps_lista()
+    log(f"\n== {MEUSAPPS_NO_SD}/ (cópias de todos os .nro, {base.name}/)")
+    achados = nros_do_pack(base)
+    por_original = {o.lower(): c for o, c in pares}
+    sem_copia = [n for n in achados if n.lower() not in por_original]
+    if sem_copia:
+        raise ErroBuild(f".nro sem nome de cópia no {MEUSAPPS_H.name} (RHL_MEUSAPPS_LISTA): " + ", ".join(sem_copia))
+    faltam = [o for o, _ in pares if o.lower() not in {n.lower() for n in achados}]
+    if faltam:
+        raise ErroBuild(f"o {MEUSAPPS_H.name} lista .nro que o pack não tem: " + ", ".join(faltam))
+    destino = base / MEUSAPPS_NO_SD
+    destino.mkdir(parents=True, exist_ok=True)
+    for o, c in pares:
+        shutil.copy2(base / o, destino / c)
+        log(f"  {MEUSAPPS_NO_SD}/{c}  <- {o}")
+    (destino / "LEIA-ME.txt").write_bytes(meus_apps_leia(pares, texto))
+    log(f"  {len(pares)} cópias e o LEIA-ME.txt")
 
 
 # ---------------------------------------------------------------- licenças e código-fonte
@@ -781,6 +842,7 @@ def montar_microsd() -> Path:
             shutil.copy2(p, final)
             n += 1
     log(f"  {n} arquivo(s) de meus-arquivos")
+    copiar_meus_apps(microsd)   # um .nro mudado por meus-arquivos troca a cópia também
     return microsd
 
 
@@ -868,6 +930,7 @@ def main() -> int:
     copiar_licencas(cfg, lock, apps_nro)
     gerar_fonte_rhboot(pack["versao"])
     lock["itens"].extend(instalar_forwarders(args.forwarders.resolve() if args.forwarders else None))
+    copiar_meus_apps(PACK)
     MONTADO.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"\nSHA-256 de tudo que entrou em build/{MONTADO.name}")
 

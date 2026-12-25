@@ -28,6 +28,7 @@
 #include "regras.h"
 #include "sistema.h"
 #include "updater.h"
+#include "meusapps.h"
 #include "util.h"
 #include "zipx.h"
 
@@ -190,6 +191,7 @@ static void pendentes_terminar(void)
         remove(dest);
         if (rename(novo, dest) == 0) {
             registro("pendente trocado: %s", v);
+            meusapps_trocar(v);
         } else if (nr + strlen(v) + 10 < sizeof resto) {
             nr += (size_t)snprintf(resto + nr, sizeof resto - nr, "arquivo=%s\n", v);
             registro("pendente ainda em uso: %s", v);
@@ -1012,6 +1014,7 @@ static bool mover(Inst *in, bool *ficou_pendente)
         util_criar_pastas_de(dest);
         remove(dest);
         if (rename(in->p[i].origem, dest) == 0) {
+            meusapps_trocar(in->p[i].rel);   // um .nro da lista: troca a cópia em switch/MeusApps/ (D3-32)
             progresso((uint64_t)i + 1, (uint64_t)in->n);
             continue;
         }

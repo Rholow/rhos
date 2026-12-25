@@ -11,6 +11,6 @@ trap 'rm -rf "$T"' EXIT
 S="$APP/source"
 gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$S" -o "$T/motorista" \
     "$APP/testes/updater-driver.c" "$S/updater.c" "$S/updater_ini.c" "$S/util.c" "$S/github.c" \
-    "$S/rede.c" "$S/zipx.c" "$S/sistema.c" "$S/firmware.c" "$S/regras.c" "$S/registro.c" \
+    "$S/rede.c" "$S/zipx.c" "$S/sistema.c" "$S/firmware.c" "$S/regras.c" "$S/registro.c" "$S/meusapps.c" \
     -lcurl -ljansson -lminizip -lz -lpthread
 python3 -I "$APP/testes/updater-pc.py" "$T/motorista" "$T" "$APP/../../sd-overlay/switch/rh-launcher"

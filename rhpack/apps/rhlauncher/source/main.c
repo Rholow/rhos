@@ -21,6 +21,7 @@
 #include "sistema.h"
 #include "tela.h"
 #include "updater.h"
+#include "meusapps.h"
 #include "util.h"
 
 #define AVISO_NS      3000000000ULL   // mensagem do rodapé fica 3 s
@@ -189,7 +190,7 @@ int main(int argc, char *argv[])
     bool dialogo = false;
     int dialogo_sel = 1, dialogo_app = -1;
     u64 segurando = 0, ultimo_passo = 0;
-    bool vai_abrir = false;
+    bool vai_abrir = false, meusapps_ligado = false;
     int ajuste_sel = 0;
     static char relatorio[300] = "";
 
@@ -360,6 +361,11 @@ int main(int argc, char *argv[])
             t.upd = &upd;
         }
         tela_desenhar(&t);
+        if (!meusapps_ligado) {
+            // A lista já apareceu: só agora confere as cópias de switch/MeusApps/ (thread; D3-32).
+            meusapps_iniciar();
+            meusapps_ligado = true;
+        }
         if (tela_pediu_sair()) {
             registro("saída: pedido do sistema");
             break;
@@ -369,6 +375,7 @@ int main(int argc, char *argv[])
     if (tocando)
         appletSetMediaPlaybackState(false);
     updater_fechar();
+    meusapps_fechar();   // depois do RH Updater, que pode estar trocando uma cópia
     tela_fechar();
     if (reabrir) {
         // O RH Updater trocou o próprio hbmenu.nro: o hbloader abre o novo.
