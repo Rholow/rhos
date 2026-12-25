@@ -82,6 +82,26 @@ static uint64_t spread_n[256], spread_f[256]; // byte -> 8 bits, um por byte (no
 static bool spread_ready = false;
 
 static void ppu_renderLine(Ppu* ppu, int y);
+
+// RH-Emu (Prompt 9B, D-188): a linha pode ser desenhada por outra thread. ppu_runLine passa a linha para "linha" e
+// segue; antes de qualquer mudança no estado que o desenho lê (registros, VRAM, CGRAM, OAM, quadro novo, estado
+// salvo, a imagem pronta), PPU_ESPERA espera a linha pendente terminar. Uma linha por vez: o resultado é o mesmo do
+// desenho na mesma thread.
+static void* hook_dono = NULL;
+static PpuLinhaFn hook_linha = NULL;
+static PpuEsperaFn hook_espera = NULL;
+#define PPU_ESPERA() do { if(hook_espera) hook_espera(hook_dono); } while(0)
+
+void ppu_setThreadHooks(void* dono, PpuLinhaFn linha, PpuEsperaFn espera) {
+  PPU_ESPERA();
+  hook_dono = dono;
+  hook_linha = linha;
+  hook_espera = espera;
+}
+
+void ppu_renderLineNow(Ppu* ppu, int line) {
+  ppu_renderLine(ppu, line);
+}
 static uint16_t ppu_getOffsetValue(Ppu* ppu, int col, int row);
 static void ppu_renderBgLine(Ppu* ppu, int layer, int y, bool withSub);
 static void ppu_handleOPT(Ppu* ppu, int layer, int* lx, int* ly);
@@ -98,10 +118,12 @@ Ppu* ppu_init(Snes* snes) {
 }
 
 void ppu_free(Ppu* ppu) {
+  PPU_ESPERA();
   free(ppu);
 }
 
 void ppu_reset(Ppu* ppu) {
+  PPU_ESPERA();
   // create brightness and color clamp LUTs (rendering opti)
   for (int i = 0; i < 0x10; i++) {
     bright_lut[i] = (i * 0x10000) / 15;
@@ -217,6 +239,7 @@ void ppu_reset(Ppu* ppu) {
 }
 
 void ppu_handleState(Ppu* ppu, StateHandler* sh) {
+  PPU_ESPERA();
   sh_handleBools(sh,
     &ppu->vramIncrementOnHigh, &ppu->cgramSecondWrite, &ppu->oamInHigh, &ppu->oamInHighWritten, &ppu->oamSecondWrite,
     &ppu->objPriority, &ppu->timeOver, &ppu->rangeOver, &ppu->objInterlace, &ppu->m7largeField, &ppu->m7charFill,
@@ -273,12 +296,14 @@ void ppu_handleState(Ppu* ppu, StateHandler* sh) {
 }
 
 bool ppu_checkOverscan(Ppu* ppu) {
+  PPU_ESPERA();
   // called at (0,225)
   ppu->frameOverscan = ppu->overscan; // set if we have a overscan-frame
   return ppu->frameOverscan;
 }
 
 void ppu_handleVblank(Ppu* ppu) {
+  PPU_ESPERA();
   // called either right after ppu_checkOverscan at (0,225), or at (0,240)
   if(!ppu->forcedBlank) {
     ppu->oamAdr = ppu->oamAdrWritten;
@@ -289,6 +314,7 @@ void ppu_handleVblank(Ppu* ppu) {
 }
 
 void ppu_handleFrameStart(Ppu* ppu) {
+  PPU_ESPERA();
   // called at (0, 0)
   ppu->mosaicStartLine = 1;
   ppu->rangeOver = false;
@@ -297,6 +323,7 @@ void ppu_handleFrameStart(Ppu* ppu) {
 }
 
 void ppu_runLine(Ppu* ppu, int line) {
+  PPU_ESPERA();
   // called for lines 1-224/239
   // evaluate sprites
   memset(ppu->objPixelBuffer, 0, sizeof(ppu->objPixelBuffer));
@@ -304,7 +331,8 @@ void ppu_runLine(Ppu* ppu, int line) {
   // NOTE: if frameskipping, return here. (ppu_evaluateSprites() must run regardless)
   // actual line
   if(ppu->mode == 7) ppu_calculateMode7Starts(ppu, line);
-  ppu_renderLine(ppu, line);
+  if(hook_linha) hook_linha(hook_dono, ppu, line);  // D-188: na outra thread
+  else ppu_renderLine(ppu, line);
 }
 
 // Pinta uma tela (principal ou secundária) da linha: as entradas da ordem de prioridade do modo, da última para a
@@ -836,12 +864,14 @@ static uint16_t ppu_getVramRemap(Ppu* ppu) {
 }
 
 void ppu_latchHV(Ppu* ppu) {
+  PPU_ESPERA();
   ppu->hCount = ppu->snes->hPos / 4;
   ppu->vCount = ppu->snes->vPos;
   ppu->countersLatched = true;
 }
 
 uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
+  PPU_ESPERA();
   switch(adr) {
     case 0x04: case 0x14: case 0x24:
     case 0x05: case 0x15: case 0x25:
@@ -964,6 +994,7 @@ uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
 }
 
 void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
+  PPU_ESPERA();
   switch(adr) {
     case 0x00: {
       // TODO: oam address reset when written on first line of vblank, (and when forced blank is disabled?)
@@ -1259,6 +1290,7 @@ void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
 // alta resolução (modos 5 e 6; nas outras os dois meios pixels são iguais), 512 quando alguma é; 224 ou 239 linhas, o
 // dobro só com entrelaçado. Mesmos pixels da ppu_putPixels, sem as bordas pretas nem as linhas repetidas.
 void ppu_putPixelsVar(Ppu* ppu, uint8_t* pixels, int* width, int* height) {
+  PPU_ESPERA();
   const int lines = ppu->frameOverscan ? 239 : 224;
   const bool inter = ppu->frameInterlace;
   bool hires = false;
@@ -1289,6 +1321,7 @@ void ppu_putPixelsVar(Ppu* ppu, uint8_t* pixels, int* width, int* height) {
 }
 
 void ppu_putPixels(Ppu* ppu, uint8_t* pixels) {
+  PPU_ESPERA();
   for(int y = 0; y < (ppu->frameOverscan ? 239 : 224); y++) {
     int dest = y * 2 + (ppu->frameOverscan ? 2 : 16);
     int y1 = y, y2 = y + 239;

@@ -137,6 +137,12 @@ bool ppu_checkOverscan(Ppu* ppu);
 void ppu_handleVblank(Ppu* ppu);
 void ppu_handleFrameStart(Ppu* ppu);
 void ppu_runLine(Ppu* ppu, int line);
+// RH-Emu (D-188): desenho da linha em outra thread. "linha" recebe a linha a desenhar (quem a recebe chama
+// ppu_renderLineNow); "espera" volta só quando a linha pendente terminou. NULL nos dois = tudo na mesma thread.
+typedef void (*PpuLinhaFn)(void* dono, Ppu* ppu, int line);
+typedef void (*PpuEsperaFn)(void* dono);
+void ppu_setThreadHooks(void* dono, PpuLinhaFn linha, PpuEsperaFn espera);
+void ppu_renderLineNow(Ppu* ppu, int line);
 uint8_t ppu_read(Ppu* ppu, uint8_t adr);
 void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val);
 void ppu_latchHV(Ppu* ppu);

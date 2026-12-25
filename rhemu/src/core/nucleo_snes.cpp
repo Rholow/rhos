@@ -16,8 +16,14 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
+#include <chrono>
 #include <memory>
+#include <thread>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
@@ -41,6 +47,76 @@ namespace {
 
 namespace w = rhemu::w65816;
 
+// Prompt 9B (D-188): a PPU desenha a linha N nesta thread enquanto a CPU anda até a linha N+1. O LakeSnes chama
+// "esperar" antes de qualquer mudança no estado que o desenho lê (ppu.c, PPU_ESPERA), então o quadro sai igual ao do
+// desenho na mesma thread. No Switch fica no núcleo 1, com a prioridade do jogo (o 0 é da CPU e do app; o 2, da tradução).
+class LinhaPpu {
+ public:
+  ~LinhaPpu() { parar(); }
+  void ligar() {
+    if (t_.joinable()) return;
+    sair_.store(false);
+    pedido_.store(0);
+    t_ = std::thread([this] { laco(); });
+    ppu_setThreadHooks(this, &LinhaPpu::linha_, &LinhaPpu::esperar_);
+  }
+  void parar() {
+    if (!t_.joinable()) return;
+    ppu_setThreadHooks(nullptr, nullptr, nullptr);  // espera a linha pendente antes
+    sair_.store(true);
+    pedido_.store(-1);
+    pedido_.notify_one();
+    t_.join();
+  }
+  bool ligada() const { return t_.joinable(); }
+  uint64_t linhas() const { return linhas_.load(std::memory_order_relaxed); }
+  uint64_t esperas() const { return esperas_.load(std::memory_order_relaxed); }
+
+ private:
+  static void linha_(void* d, Ppu* ppu, int l) {
+    auto* s = static_cast<LinhaPpu*>(d);
+    s->ppu_ = ppu;
+    s->pedido_.store(l, std::memory_order_release);
+    if (s->dormindo_.load()) s->pedido_.notify_one();
+  }
+  static void esperar_(void* d) {
+    auto* s = static_cast<LinhaPpu*>(d);
+    if (s->pedido_.load(std::memory_order_acquire) <= 0) return;
+    s->esperas_.fetch_add(1, std::memory_order_relaxed);
+    for (int i = 0; s->pedido_.load(std::memory_order_acquire) > 0; i++)
+      if (i > 20000) std::this_thread::yield();
+  }
+  void laco() {
+#ifdef __SWITCH__
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 1u << 1);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2C);
+#endif
+    while (true) {
+      int l = pedido_.load(std::memory_order_acquire);
+      // Acordada por até 1 ms sem linha (dormir e acordar a cada linha custa mais que a linha); depois, o vblank.
+      if (l == 0) {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 1; (l = pedido_.load(std::memory_order_acquire)) == 0; i++)
+          if (!(i & 1023) && std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(1)) break;
+      }
+      if (l == 0) {  // nada por 1 ms (o vblank): dorme até a próxima linha
+        dormindo_.store(true);
+        while ((l = pedido_.load(std::memory_order_acquire)) == 0) pedido_.wait(0);
+        dormindo_.store(false);
+      }
+      if (l < 0 || sair_.load()) return;
+      ppu_renderLineNow(ppu_, l);
+      linhas_.fetch_add(1, std::memory_order_relaxed);
+      pedido_.store(0, std::memory_order_release);
+    }
+  }
+  std::thread t_;
+  Ppu* ppu_ = nullptr;
+  std::atomic<int> pedido_{0};  // a linha a desenhar; 0 = nada; -1 = sair
+  std::atomic<bool> dormindo_{false}, sair_{false};
+  std::atomic<uint64_t> linhas_{0}, esperas_{0};
+};
+
 class NucleoSnes final : public Core {
  public:
   NucleoSnes() : snes_(snes_init()), tela_(Largura * Altura) {
@@ -60,6 +136,7 @@ class NucleoSnes final : public Core {
     std::string e;
     salvar_cache(e);
     exec_.reset();
+    linha_ppu_.parar();
     if (snes_) snes_free(snes_);
   }
 
@@ -100,6 +177,7 @@ class NucleoSnes final : public Core {
     configurar();
     cpu_do_reset();
     if (exec_) exec_->precarregar();
+    if (ppu_thread_) linha_ppu_.ligar();  // D-188
     return true;
   }
   void descarregar_jogo() override {
@@ -236,6 +314,10 @@ class NucleoSnes final : public Core {
       limite_ = (uint64_t)std::strtoull(v.c_str(), nullptr, 10) << 20;
     } else if (k == "thread") {
       thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
+    } else if (k == "ppu_thread") {  // D-188: 0 = a PPU desenha na mesma thread da CPU
+      ppu_thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
+      if (!ppu_thread_) linha_ppu_.parar();
+      else if (carregado_) linha_ppu_.ligar();
     } else if (k == "saida") {
       // Prompt 9B (D-177): "fixa" = 512x480 com as bordas, como antes da PPU por linha (para conferir os hashes).
       saida_fixa_ = v == "fixa";
@@ -273,7 +355,13 @@ class NucleoSnes final : public Core {
 
   std::string status() const override {
     if (!carregado_ || !exec_) return {};
-    return exec_->descrever();
+    std::string st = exec_->descrever();
+    if (linha_ppu_.ligada())
+      st += "\nPPU: em outra thread (núcleo 1 no Switch); " + std::to_string(linha_ppu_.linhas()) + " linhas, " +
+            std::to_string(linha_ppu_.esperas()) + " esperas da CPU";
+    else
+      st += "\nPPU: na mesma thread da CPU";
+    return st;
   }
   std::string parada() const override {
     return carregado_ && exec_ && exec_->diferenca() ? exec_->relatorio() : std::string();
@@ -491,6 +579,8 @@ class NucleoSnes final : public Core {
   Snes* snes_;
   std::vector<uint32_t> tela_;
   bool saida_fixa_ = false;
+  bool ppu_thread_ = true;  // D-188
+  LinhaPpu linha_ppu_;
   int16_t som_[2 * MaxAmostras] = {};
   double acumulado_ = 0;
   bool carregado_ = false;
