@@ -528,6 +528,21 @@ def meus_apps_dois(p, m):
     return meus_apps(p) + " — nos dois zips"
 
 
+def uv_ok_dois(p, m):
+    """Sysmodule rh-uv-ok (D3-62) nos dois zips, igual: ExeFS só com main e main.npdm, Program ID certo, ligado no
+    boot2 e só em atmosphere/contents (a NAND original não carrega)."""
+    pasta = montador.UV_OK_NO_SD + "/"
+    for z in (p, m):
+        achados = sorted(n[len(pasta):] for n in z.nomes if n.startswith(pasta) and not n.endswith("/"))
+        exigir(achados == ["exefs.nsp", "flags/boot2.flag"], f"{Path(z.z.filename).name}: {pasta} com {achados}")
+    d = p.ler(pasta + "exefs.nsp")
+    exigir(m.ler(pasta + "exefs.nsp") == d, "rh-uv-ok diferente nos dois zips")
+    exigir(sorted(montador.pfs0_nomes(d)) == ["main", "main.npdm"], "rh-uv-ok: o exefs.nsp não tem só main e main.npdm")
+    i = d.find(b"ACI0")
+    exigir(i > 0 and d[i + 0x10:i + 0x18] == bytes.fromhex(montador.UV_OK_TID)[::-1], "rh-uv-ok: Program ID errado")
+    return f"{pasta}exefs.nsp ({len(d)} bytes, main e main.npdm, Program ID {montador.UV_OK_TID}) e flags/boot2.flag nos dois zips"
+
+
 def topo(_p):
     cfg = (RHPACK / "apps/rhlauncher/source/config.h").read_text(encoding="utf-8")
     exigir(re.search(r'RHL_FIXO_0_ARQ\s+"NXThemesInstaller\.nro"', cfg)
@@ -798,6 +813,7 @@ def main():
     item("Bloqueio da Nintendo, NAND original e PRODINFO (dois zips)", nintendo_dois, p, m)
     item("override_config.ini (dois zips)", override_dois, p, m)
     item("switch/MeusApps (dois zips)", meus_apps_dois, p, m)
+    item("Sysmodule rh-uv-ok do undervolt (dois zips)", uv_ok_dois, p, m)
     item("Topo do RH Launcher", topo, p)
     item("forwarders.yml", forwarders, p)
     item("Forwarders nos dois zips", forwarders_zips, p, m)

@@ -401,6 +401,7 @@ static bool na_tela_em(lv_obj_t *o, const char *txt)
 }
 static bool tem(const char *txt) { return na_tela_em(rh.popup ? rh.popup : lv_scr_act(), txt); }
 #define TEM(t) do { if (!tem(t)) falhou("não está na tela:", t); } while (0)
+#define NAO_TEM(t) do { if (tem(t)) falhou("não devia estar na tela:", t); } while (0)
 
 // Nenhum texto visível pode sair da janela/botão dele, nem da tela, nem usar letra que a fonte não tem.
 static void conferir_textos(lv_obj_t *o)
@@ -799,21 +800,82 @@ static void caso_desligar_botoes()   // sem Joy-Con: VOL- duas vezes e POWER; e 
 	toque(rh.btn_desligar);
 	EXIGIR(g_desligou == POWER_OFF_RESET && !g_lancou && rh.sel == SEL_DESLIGAR);
 }
-static void caso_uv_testar()   // autoboot ligado antes; testa o nível 1
+static void caso_uv_testar()   // autoboot ligado antes; testa o nível 1 pelo "Testar estabilidade" (Y)
 {
 	ligar();
 	joy(BTN_MAIS); joy(DIR_BAIXO); joy(BTN_A);
 	EXIGIR(rh.tela == TELA_UV && rh.uv_atual == 0);
-	TEM("Bloqueado"); TEM("Testar"); TEM("Em uso");
+	TEM("Não testado"); TEM("Testar estabilidade"); NAO_TEM("Bloqueado");
 	foto("lista");
-	joy(DIR_BAIXO); joy(DIR_BAIXO); joy(BTN_A);
-	TEM("Bloqueado: confirme antes o nível 1 como estável.");
-	EXIGIR(uv_no_kip() == 0 && !g_lancou);
-	joy(DIR_CIMA); joy(BTN_A);
+	joy(BTN_Y);
+	TEM("O Padrão não usa undervolt");
+	EXIGIR(rh.tela == TELA_UV && uv_no_kip() == 0 && !g_lancou);
+	joy(DIR_BAIXO); joy(BTN_Y);
 	EXIGIR(rh.tela == TELA_UV_TESTE);
 	foto("testar");
 	joy(BTN_A);
 	EXIGIR(g_lancou == 2 && uv_no_kip() == 1 && existe("rhpack/undervolt/hoc.kip.bak") && h_cfg.autoboot == 0);
+}
+// D3-60 e D3-61: escolha direta do nível 3 (nunca testado), com o aviso; B volta, A grava e inicia.
+static void caso_uv_direto()
+{
+	ligar();
+	joy(BTN_MAIS); joy(DIR_BAIXO); joy(BTN_A);
+	joy(DIR_BAIXO); joy(DIR_BAIXO); joy(DIR_BAIXO); joy(BTN_A);
+	EXIGIR(rh.tela == TELA_UV_AVISO);
+	TEM("Nível 3 não testado");
+	TEM("Este nível não foi testado neste console. Se ele travar, o RH Boot volta");
+	TEM("sozinho para o último nível que funcionou.");
+	foto("aviso");
+	joy(BTN_B);
+	EXIGIR(rh.tela == TELA_UV && rh.uv_sel == 3 && uv_no_kip() == 0 && !g_lancou);   // volta com o nível 3 selecionado
+	joy(BTN_A);
+	EXIGIR(rh.tela == TELA_UV_AVISO);
+	joy(BTN_A);
+	EXIGIR(g_lancou == 2 && uv_no_kip() == 3 && h_cfg.autoboot == 0);
+	EXIGIR(rh.uv.novo == 3 && rh.uv.tentativas == 1 && rh.uv.anterior == 0 && rh.uv.autoboot_on && !existe(RH_UV_OK));
+}
+// Primeiro boot sem o sinal: ainda não desfaz; a tela inicial oferece o Y; iniciar a emuNAND conta o segundo.
+static void caso_uv_falha1()
+{
+	ligar();
+	EXIGIR(rh.tela == TELA_INICIAL && rh.uv.novo == 3 && uv_no_kip() == 3 && rh.padrao);
+	TEM("Voltar o undervolt para Padrão");
+	foto("inicial");
+	joy(BTN_MAIS); joy(DIR_BAIXO); joy(BTN_A);
+	TEM("Em uso, conferindo (1 de 2)");
+	joy(BTN_B); joy(BTN_B);
+	EXIGIR(rh.tela == TELA_INICIAL);
+	joy(BTN_A);   // "Usar padrão" marcado: fica guardado no undervolt.ini, o hekate_ipl.ini continua sem autoboot
+	EXIGIR(g_lancou == 2 && rh.uv.tentativas == 2 && h_cfg.autoboot == 0);
+}
+// Segundo boot sem o sinal: volta sozinho para o Padrão e avisa; o autoboot volta.
+static void caso_uv_desfeito()
+{
+	ligar();
+	TEM("O nível 3 não ficou estável e foi desfeito."); TEM("A emuNAND voltou para o Padrão."); TEM("O autoboot foi religado");
+	foto("desfeito");
+	EXIGIR(uv_no_kip() == 0 && !rh.uv.novo && rh.uv.travou == 3 && h_cfg.autoboot == 2 && !g_lancou);
+}
+// Com o sinal do sysmodule: o nível novo fica gravado sem perguntar e o contador zera.
+static void caso_uv_sinal()
+{
+	ligar();
+	EXIGIR(rh.tela == TELA_INICIAL && !rh.uv.novo && !rh.uv.tentativas && uv_no_kip() == 3 && h_cfg.autoboot == 2);
+	EXIGIR(!existe(RH_UV_OK));
+	joy(BTN_MAIS); joy(DIR_BAIXO); joy(BTN_A);
+	TEM("Em uso"); NAO_TEM("conferindo");
+	foto("lista");
+}
+// Segurando VOL- ao ligar, a tela inicial oferece "Voltar o undervolt para Padrão" (Y).
+static void caso_uv_padrao_y()
+{
+	ligar();
+	TEM("Voltar o undervolt para Padrão");
+	joy(BTN_Y);
+	TEM("voltou para o Padrão");
+	foto("padrao");
+	EXIGIR(uv_no_kip() == 0 && !rh.uv.novo && !g_lancou);
 }
 static void caso_uv_nao()
 {
@@ -831,7 +893,7 @@ static void caso_uv_sim()
 {
 	ligar();
 	joy(DIR_ESQ); joy(BTN_A);
-	TEM("Nível estável"); TEM("O nível 2 foi liberado");
+	TEM("Nível estável"); TEM("O próximo para testar é o nível 2");
 	foto("sim");
 	EXIGIR(uv_no_kip() == 1 && rh.uv.estavel == 1 && h_cfg.autoboot == 2);
 }
@@ -1105,7 +1167,8 @@ int main(int n, char **a)
 #define C(x) { #x, caso_##x }
 		C(primeira), C(desligar), C(desligar_botoes), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
 		C(sd_novo), C(sd01), C(usar), C(antiga_ligada), C(apagar), C(falha_escrita), C(falha_leitura),
-		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
+		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(uv_direto), C(uv_falha1), C(uv_desfeito), C(uv_sinal),
+		C(uv_padrao_y), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
 		C(trava), C(nand_original_alterada), C(nand_original_sem_gravar), C(ini_sem_nintendo_path), C(ini_sem_path),
 		C(pasta_nintendo), C(copiar_jogos), C(copiar_sem_espaco), C(copiar_cancelar),
 	};

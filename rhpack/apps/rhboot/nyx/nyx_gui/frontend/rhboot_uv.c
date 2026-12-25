@@ -420,6 +420,8 @@ void rh_uv_ler_estado(rh_uv_estado_t *e)
 			else if (!strcmp(kv->key, "teste"))         e->teste = v;
 			else if (!strcmp(kv->key, "anterior"))      e->anterior = v;
 			else if (!strcmp(kv->key, "travou"))        e->travou = v;
+			else if (!strcmp(kv->key, "novo"))          e->novo = v;
+			else if (!strcmp(kv->key, "tentativas"))    e->tentativas = v;
 			else if (!strcmp(kv->key, "autoboot_on"))   e->autoboot_on = v != 0;
 			else if (!strcmp(kv->key, "autoboot"))      e->autoboot = v;
 			else if (!strcmp(kv->key, "autoboot_list")) e->autoboot_list = v;
@@ -434,6 +436,8 @@ void rh_uv_ler_estado(rh_uv_estado_t *e)
 	if (e->teste < 0 || e->teste > RH_UV_NIVEIS)        e->teste = 0;
 	if (e->anterior < 0 || e->anterior > RH_UV_NIVEIS)  e->anterior = 0;
 	if (e->travou < 0 || e->travou > RH_UV_NIVEIS)      e->travou = 0;
+	if (e->novo < 0 || e->novo > RH_UV_NIVEIS)          e->novo = 0;
+	if (e->tentativas < 0 || e->tentativas > RH_UV_TENTATIVAS) e->tentativas = RH_UV_TENTATIVAS;
 }
 
 bool rh_uv_gravar_estado(const rh_uv_estado_t *e)
@@ -446,11 +450,13 @@ bool rh_uv_gravar_estado(const rh_uv_estado_t *e)
 		"teste=%d\n"
 		"anterior=%d\n"
 		"travou=%d\n"
+		"novo=%d\n"
+		"tentativas=%d\n"
 		"autoboot_on=%d\n"
 		"autoboot=%d\n"
 		"autoboot_list=%d\n"
 		"bootwait=%d\n",
-		e->estavel, e->teste, e->anterior, e->travou, e->autoboot_on ? 1 : 0,
+		e->estavel, e->teste, e->anterior, e->travou, e->novo, e->tentativas, e->autoboot_on ? 1 : 0,
 		e->autoboot, e->autoboot_list, e->bootwait);
 
 	f_mkdir(PASTA_RH);

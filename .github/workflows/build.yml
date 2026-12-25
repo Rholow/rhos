@@ -104,6 +104,7 @@ jobs:
             build/apps/hbmenu.nro
             build/apps/switch/rh-transfer
             build/apps/switch/rhsetup
+            build/apps/atmosphere/contents/4200000000525548
           key: ${{ steps.c.outputs.nros }}
           lookup-only: true
       - uses: actions/cache/restore@v4
@@ -170,9 +171,9 @@ jobs:
           git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Portlibs (já vêm na imagem fixada)
         run: dkp-pacman -Q $PORTLIBS
-      - name: RH Launcher, RH Transfer e RH Setup
+      - name: RH Launcher, RH Transfer, RH Setup e o sysmodule rh-uv-ok
         if: needs.versao.outputs.tem_nros != 'true'
-        run: tools/compilar.sh switch rhlauncher rhtransfer rhsetup
+        run: tools/compilar.sh switch rhlauncher rhtransfer rhsetup rhuvok
       - uses: actions/cache/save@v4
         if: needs.versao.outputs.tem_nros != 'true'
         with:
@@ -180,6 +181,7 @@ jobs:
             build/apps/hbmenu.nro
             build/apps/switch/rh-transfer
             build/apps/switch/rhsetup
+            build/apps/atmosphere/contents/4200000000525548
           key: ${{ needs.versao.outputs.chave_nros }}
       - name: RH-Emu
         if: needs.versao.outputs.tem_rhemu != 'true'
@@ -289,6 +291,7 @@ jobs:
             build/apps/hbmenu.nro
             build/apps/switch/rh-transfer
             build/apps/switch/rhsetup
+            build/apps/atmosphere/contents/4200000000525548
           key: ${{ needs.versao.outputs.chave_nros }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4

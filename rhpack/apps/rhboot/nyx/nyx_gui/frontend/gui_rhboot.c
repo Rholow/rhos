@@ -65,7 +65,7 @@ extern lv_font_t rhboot_pt_30;
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1, SEL_DESLIGAR = 2 };
 enum { ITEM_USAR = 0, ITEM_APAGAR, ITEM_INICIAR };   // opções da janela Criar emuNAND
 enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
-       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM, TELA_JOGOS };
+       TELA_UV, TELA_UV_TESTE, TELA_UV_AVISO, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM, TELA_JOGOS };
 #define AV_ITENS 4   // Avançado: Nyx original, Undervolt, Atualizar firmware, Copiar jogos
 
 // Direções do direcional/analógico, juntas com os botões (bits 0..23).
@@ -142,6 +142,10 @@ typedef struct _rhboot_ctx_t
 	int  uv_atual;        // nível no hoc.kip (0..5, -1 = fora da tabela)
 	int  uv_sel;
 	int  uv_teste;        // nível escolhido para testar (janela de confirmação)
+	int  uv_escolha;      // nível não testado esperando o aviso (D3-60)
+	bool uv_y;            // tela inicial com "Y Voltar o undervolt para Padrão" (D3-63)
+	int  aviso_sel;       // aviso do nível não testado: 0 = Continuar, 1 = Voltar
+	lv_obj_t *aviso_btn[2];
 	lv_obj_t *uv_item[RH_UV_NIVEIS + 1];
 	lv_obj_t *uv_msg;
 	int  perg_sel;        // 0 = Sim, 1 = Não
@@ -2718,6 +2722,33 @@ static bool _conferir_emummc_ini(char *erro)
 	return ok;
 }
 
+// D3-61: antes de iniciar a emuNAND com um nível de undervolt novo (ainda não confirmado), conta o boot no
+// rhpack/undervolt.ini e apaga o sinal rhpack/uv-ok.txt (o sysmodule rh-uv-ok grava de novo se o sistema chegar ao
+// menu). false = não gravou (o aviso já está na tela) e a emuNAND não inicia.
+static bool _uv_contar()
+{
+	if (!rh.uv.novo)
+		return true;
+
+	rh_uv_estado_t e = rh.uv;
+	if (e.tentativas < RH_UV_TENTATIVAS)
+		e.tentativas++;
+	bool ok = !sd_mount();
+	if (ok)
+	{
+		f_unlink(RH_UV_OK);
+		ok = rh_uv_gravar_estado(&e);
+	}
+	sd_unmount();
+	if (!ok)
+	{
+		_aviso_tam("Erro", "Não consegui gravar o rhpack/undervolt.ini.\nA emuNAND não foi iniciada.", 900, 320);
+		return false;
+	}
+	rh.uv = e;
+	return true;
+}
+
 // Inicia uma entrada como o "Launch" do Nyx, com as proteções da NAND original. false = não iniciou (o aviso já
 // está na tela). No console não volta quando inicia.
 static bool _lancar(u32 idx)
@@ -2733,6 +2764,8 @@ static bool _lancar(u32 idx)
 		_aviso_tam("emuNAND não iniciada", erro, 1000, 340);
 		return false;
 	}
+	if (idx && idx == rh.idx_emu && !_uv_contar())
+		return false;
 	nyx_launch_entry(idx);
 	return true;
 }
@@ -2794,6 +2827,9 @@ static void _iniciar(int cartao)
 		return;
 	}
 
+	if (idx == rh.idx_emu && !_uv_contar())
+		return;
+
 	nyx_launch_entry(idx); // Não volta: o bootloader inicia a entrada.
 }
 
@@ -2818,6 +2854,27 @@ static bool _gravar_padrao(u32 idx)
 {
 	u32 autoboot = rh.padrao ? idx : 0;
 	u32 bootwait = rh.padrao ? ESPERA_PADRAO : h_cfg.bootwait;
+
+	// D3-61: com um nível de undervolt novo, o autoboot fica desligado até ele ser confirmado (o bootloader não
+	// conta boots). O "Usar padrão" pedido fica no rhpack/undervolt.ini e volta para o hekate_ipl.ini depois.
+	if (rh.uv.novo)
+	{
+		rh_uv_estado_t e = rh.uv;
+		e.autoboot_on = autoboot != 0;
+		if (autoboot)
+		{
+			e.autoboot      = autoboot;
+			e.autoboot_list = 0;
+			e.bootwait      = bootwait;
+		}
+		bool ok = !sd_mount() && rh_uv_gravar_estado(&e);
+		sd_unmount();
+		if (!ok)
+			return false;
+		rh.uv = e;
+		autoboot = 0;
+		bootwait = h_cfg.bootwait;
+	}
 
 	if (h_cfg.autoboot == autoboot && !h_cfg.autoboot_list && h_cfg.bootwait == bootwait)
 		return true;
@@ -3000,10 +3057,10 @@ static lv_res_t _avancado_acao(lv_obj_t *btn)
 
 /* ------------------------------------------------------- Undervolt (2.5) */
 
-// Nível liberado: o Padrão, os já confirmados e o próximo (um por vez).
-static bool _uv_liberado(int n)
+// D3-60: todos os níveis ficam liberados. "Testado" = o Padrão ou um nível que passou no "Testar estabilidade".
+static bool _uv_testado(int n)
 {
-	return n <= rh.uv.estavel + 1;
+	return !n || n <= rh.uv.estavel;
 }
 
 // Nome na lista ("Nível 2") ou numa frase ("nível 2").
@@ -3067,6 +3124,76 @@ static void _uv_selecao()
 }
 
 static void _uv_testar_confirma(int n);
+static void _uv_aviso(int n);
+
+// D3-60: grava o nível na hora (sem teste) e inicia a emuNAND. Nível não testado: liga a proteção do D3-61
+// (autoboot desligado, boots contados, volta sozinho para o último nível que funcionou).
+static void _uv_aplicar(int n)
+{
+	rh_uv_estado_t e = rh.uv;
+	bool novo = !_uv_testado(n);
+	bool pendente = e.novo != 0;
+
+	if (novo)
+	{
+		if (!pendente)
+		{
+			// O nível de agora funcionou (é o que está no hoc.kip): é para ele que a proteção volta.
+			e.anterior      = rh.uv_atual > 0 ? rh.uv_atual : 0;
+			e.autoboot_on   = h_cfg.autoboot != 0;
+			e.autoboot      = h_cfg.autoboot;
+			e.autoboot_list = h_cfg.autoboot_list;
+			e.bootwait      = h_cfg.bootwait;
+		}
+		e.novo = n;
+		e.tentativas = 0;
+	}
+	else
+	{
+		e.novo = 0;
+		e.tentativas = 0;
+	}
+	bool desligar = novo && h_cfg.autoboot;
+	bool religar  = !novo && pendente && e.autoboot_on && !h_cfg.autoboot;
+
+	char erro[512];
+	const char *falha = NULL;
+
+	if (sd_mount())
+		falha = "Não consegui ler o microSD.";
+	else if (!rh_uv_gravar_estado(&e))
+		falha = "Não consegui gravar o rhpack/undervolt.ini.\nNada foi mudado.";
+	else if (desligar && !_uv_config(0, h_cfg.autoboot_list, h_cfg.bootwait))
+	{
+		rh_uv_gravar_estado(&rh.uv);
+		falha = "Não consegui desligar o autoboot no hekate_ipl.ini.\nNada foi mudado.";
+	}
+	else if (rh_uv_gravar(n, erro))
+	{
+		if (desligar)
+			_uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+		rh_uv_gravar_estado(&rh.uv);
+		falha = erro;
+	}
+	else
+	{
+		if (novo)
+			f_unlink(RH_UV_OK);
+		if (religar)
+			_uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+	}
+	sd_unmount();
+
+	if (falha)
+	{
+		_aviso_tam("Erro", falha, 900, 320);
+		return;
+	}
+
+	rh.uv = e;
+	rh.uv_atual = n;
+	_uv_lancar();
+}
 
 // Escolha na lista.
 static void _uv_escolher(int n)
@@ -3076,37 +3203,17 @@ static void _uv_escolher(int n)
 
 	if (n == rh.uv_atual)
 	{
-		_uv_lancar(); // Já está no hoc.kip: só inicia.
+		_uv_lancar(); // Já está no hoc.kip: só inicia (com um nível novo, o boot é contado).
 		return;
 	}
 
-	if (!_uv_liberado(n))
+	if (!_uv_testado(n))
 	{
-		char txt[96], nome[16];
-		_uv_nome(nome, rh.uv.estavel + 1);
-		s_printf(txt, "Bloqueado: confirme antes o %s como estável.", nome);
-		lv_label_set_text(rh.uv_msg, rh_pt(txt));
-		lv_obj_set_style(rh.uv_msg, &st_atencao);
+		_uv_aviso(n); // D3-60: aviso antes de um nível não testado.
 		return;
 	}
 
-	if (n > rh.uv.estavel)
-	{
-		_uv_testar_confirma(n);
-		return;
-	}
-
-	// Nível já confirmado (ou o Padrão): grava e inicia, sem teste.
-	char erro[512];
-	int r = sd_mount() ? 1 : rh_uv_gravar(n, erro);
-	sd_unmount();
-	if (r)
-	{
-		_aviso_tam("Erro", erro, 900, 320);
-		return;
-	}
-
-	_uv_lancar();
+	_uv_aplicar(n);
 }
 
 static lv_res_t _uv_item_acao(lv_obj_t *btn)
@@ -3120,6 +3227,24 @@ static lv_res_t _uv_item_acao(lv_obj_t *btn)
 static lv_res_t _uv_voltar_acao(lv_obj_t *btn)
 {
 	_avancado();
+	return LV_RES_INV;
+}
+
+// "Testar estabilidade" (como antes, para quem quiser): o nível selecionado.
+static void _uv_testar_sel()
+{
+	if (!rh.uv_sel)
+	{
+		lv_label_set_text(rh.uv_msg, rh_pt("O Padrão não usa undervolt: escolha um nível de 1 a 5 para testar."));
+		lv_obj_set_style(rh.uv_msg, &st_atencao);
+		return;
+	}
+	_uv_testar_confirma(rh.uv_sel);
+}
+
+static lv_res_t _uv_testar_sel_acao(lv_obj_t *btn)
+{
+	_uv_testar_sel();
 	return LV_RES_INV;
 }
 
@@ -3163,28 +3288,28 @@ static void _undervolt()
 	}
 
 	lv_obj_t *painel;
-	_criar_popup(940, 660, &painel);
+	_criar_popup(940, 690, &painel);
 	rh.tela = TELA_UV;
 
 	lv_obj_t *l = _label(painel, &st_titulo, "Undervolt da emuNAND");
-	lv_obj_set_pos(l, 40, 26);
-	l = _label(painel, &st_sub, "Só a CPU, um nível por vez. Ao escolher, a emuNAND liga com o nível.\n"
+	lv_obj_set_pos(l, 40, 24);
+	l = _label(painel, &st_sub, "Só a CPU. Escolha qualquer nível: ele é gravado na hora e a emuNAND liga com ele.\n"
 		"A NAND original nunca usa undervolt.");
-	lv_obj_set_pos(l, 40, 72);
+	lv_obj_set_pos(l, 40, 68);
 
 	for (int i = 0; i <= RH_UV_NIVEIS; i++)
 	{
 		lv_obj_t *item = lv_btn_create(painel, NULL);
 		lv_btn_set_style(item, LV_BTN_STYLE_PR, &st_item_toque);
 		lv_btn_set_layout(item, LV_LAYOUT_OFF);
-		lv_obj_set_size(item, 860, 60);
-		lv_obj_set_pos(item, 40, 136 + i * 66);
+		lv_obj_set_size(item, 860, 56);
+		lv_obj_set_pos(item, 40, 130 + i * 60);
 		lv_btn_set_action(item, LV_BTN_ACTION_CLICK, _uv_item_acao);
 		rh.uv_item[i] = item;
 
 		char txt[96];
 		_uv_nome_tam(txt, i, true);
-		l = _label(item, _uv_liberado(i) || i == rh.uv_atual ? &st_titulo : &st_rodape, txt);
+		l = _label(item, &st_titulo, txt);
 		lv_obj_align(l, NULL, LV_ALIGN_IN_LEFT_MID, 24, 0);
 
 		if (!i)
@@ -3192,26 +3317,37 @@ static void _undervolt()
 		else
 			s_printf(txt, "CPU Low %d / High %d, GPU HiOPT", i, i);
 		l = _label(item, &st_sub, txt);
-		lv_obj_align(l, NULL, LV_ALIGN_IN_LEFT_MID, 200, 0);
+		lv_obj_align(l, NULL, LV_ALIGN_IN_LEFT_MID, 180, 0);
 
+		// D3-60: marca o ativo e o último que passou no teste.
 		lv_style_t *st = &st_sub;
-		if (i == rh.uv_atual)
+		bool ultimo = i && i == rh.uv.estavel;
+		if (i == rh.uv_atual && i && i == rh.uv.novo)
 		{
-			strcpy(txt, "Em uso");
+			s_printf(txt, "Em uso, conferindo (%d de %d)", rh.uv.tentativas, RH_UV_TENTATIVAS);
+			st = &st_atencao;
+		}
+		else if (i == rh.uv_atual)
+		{
+			strcpy(txt, ultimo ? "Em uso, último testado" : "Em uso");
 			st = &st_uso;
 		}
-		else if (i <= rh.uv.estavel)
-			strcpy(txt, "Estável");
-		else if (i == rh.uv.estavel + 1)
+		else if (ultimo)
+			strcpy(txt, "Último testado");
+		else if (i && i < rh.uv.estavel)
+			strcpy(txt, "Testado");
+		else if (i && i == rh.uv.travou)
 		{
-			strcpy(txt, i == rh.uv.travou ? "Travou, testar de novo" : "Testar");
-			st = i == rh.uv.travou ? &st_erro : &st_atencao;
+			strcpy(txt, "Travou");
+			st = &st_erro;
 		}
-		else
+		else if (i)
 		{
-			strcpy(txt, "Bloqueado");
+			strcpy(txt, "Não testado");
 			st = &st_rodape;
 		}
+		else
+			txt[0] = 0;
 		l = _label(item, st, txt);
 		lv_obj_align(l, NULL, LV_ALIGN_IN_RIGHT_MID, -24, 0);
 	}
@@ -3223,18 +3359,208 @@ static void _undervolt()
 		"O hoc.kip tem um undervolt fora da tabela do RH Pack." : "");
 	if (rh.uv_atual < 0)
 		lv_obj_set_style(rh.uv_msg, &st_atencao);
-	lv_obj_set_pos(rh.uv_msg, 40, 540);
-
-	lv_coord_t x = _chip(painel, 40, 600, "A", "Escolher e iniciar");
-	_chip(painel, x, 600, "B", "Voltar");
+	lv_obj_set_pos(rh.uv_msg, 40, 500);
 
 	lv_obj_t *b = lv_btn_create(painel, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(b, 320, 56);
+	lv_obj_set_pos(b, 40, 544);
+	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_testar_sel_acao);
+	_label(b, &st_botao_txt, "Testar estabilidade");
+
+	b = lv_btn_create(painel, NULL);
+	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(b, 180, 56);
-	lv_obj_set_pos(b, 940 - 40 - 180, 584);
+	lv_obj_set_pos(b, 940 - 40 - 180, 544);
 	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _uv_voltar_acao);
 	_label(b, &st_botao_txt, "Voltar");
+
+	lv_coord_t x = _chip(painel, 40, 630, "A", "Escolher e iniciar");
+	x = _chip(painel, x, 630, "Y", "Testar estabilidade");
+	_chip(painel, x, 630, "B", "Voltar");
+}
+
+/* Aviso antes de um nível não testado (D3-60). */
+static void _uv_aviso_selecao()
+{
+	for (int i = 0; i < 2; i++)
+		lv_btn_set_style(rh.aviso_btn[i], LV_BTN_STYLE_REL, i == rh.aviso_sel ? &st_item_sel : &st_botao);
+}
+
+static lv_res_t _uv_aviso_sim_acao(lv_obj_t *btn)
+{
+	_uv_aplicar(rh.uv_escolha);
+	return LV_RES_INV;
+}
+
+// Voltar do aviso: a lista com o nível escolhido ainda selecionado.
+static void _uv_aviso_voltar()
+{
+	_undervolt();
+	if (rh.tela == TELA_UV)
+	{
+		rh.uv_sel = rh.uv_escolha;
+		_uv_selecao();
+	}
+}
+
+static lv_res_t _uv_aviso_nao_acao(lv_obj_t *btn)
+{
+	_uv_aviso_voltar();
+	return LV_RES_INV;
+}
+
+static void _uv_aviso(int n)
+{
+	rh.uv_escolha = n;
+
+	lv_obj_t *painel;
+	_criar_popup(900, 400, &painel);
+	rh.tela = TELA_UV_AVISO;
+
+	char txt[64], nome[16];
+	_uv_nome_tam(nome, n, true);
+	s_printf(txt, "%s não testado", nome);
+	lv_obj_t *l = _label(painel, &st_titulo, txt);
+	lv_obj_set_pos(l, 40, 30);
+
+	l = _label(painel, &st_sub,
+		"Este nível não foi testado neste console. Se ele travar, o RH Boot volta\n"
+		"sozinho para o último nível que funcionou.");
+	lv_obj_set_pos(l, 40, 90);
+
+	const char *rot[2] = { "Continuar e iniciar", "Voltar" };
+	lv_action_t acao[2] = { _uv_aviso_sim_acao, _uv_aviso_nao_acao };
+	for (int i = 0; i < 2; i++)
+	{
+		lv_obj_t *b = lv_btn_create(painel, NULL);
+		lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
+		lv_obj_set_size(b, i ? 180 : 320, 60);
+		lv_obj_set_pos(b, i ? 900 - 40 - 180 : 40, 220);
+		lv_btn_set_action(b, LV_BTN_ACTION_CLICK, acao[i]);
+		_label(b, &st_botao_txt, rot[i]);
+		rh.aviso_btn[i] = b;
+	}
+	rh.aviso_sel = 0;
+	_uv_aviso_selecao();
+
+	lv_coord_t x = _chip(painel, 40, 330, "A", "Continuar e iniciar");
+	_chip(painel, x, 330, "B", "Voltar");
+}
+
+/* D3-61: ao abrir o RH Boot com um nível novo esperando confirmação. Com o sinal rhpack/uv-ok.txt, o nível
+   funcionou: confirma sem perguntar. Sem o sinal depois de RH_UV_TENTATIVAS boots, volta sozinho para o último
+   nível que funcionou (ou o Padrão) e avisa. true = mostrou um aviso. */
+static bool _uv_conferir_novo()
+{
+	if (!rh.uv.novo || rh.uv.teste)
+		return false;
+	if (sd_mount())
+	{
+		sd_unmount();
+		return false;
+	}
+
+	rh_uv_estado_t e = rh.uv;
+	int n = e.novo;
+	bool chegou = !f_stat(RH_UV_OK, NULL);
+	if (!chegou && e.tentativas < RH_UV_TENTATIVAS)
+	{
+		sd_unmount(); // ainda pode tentar de novo
+		return false;
+	}
+
+	char erro[512], txt[640], nome[16], nome_ant[16];
+	_uv_nome(nome, n);
+	_uv_nome(nome_ant, e.anterior);
+	if (!chegou && rh_uv_gravar(e.anterior, erro))
+	{
+		sd_unmount();
+		s_printf(txt, "O %s não ficou estável, mas não consegui desfazer:\n%s\nTento de novo no próximo boot.",
+			nome, erro);
+		_aviso_tam("Erro", txt, 900, 380);
+		return true;
+	}
+	if (!chegou)
+	{
+		e.travou = n;
+		rh.uv_atual = e.anterior;
+	}
+	else if (e.travou == n)
+		e.travou = 0;
+	e.novo = 0;
+	e.tentativas = 0;
+	f_unlink(RH_UV_OK);
+
+	bool autoboot_ok = true;
+	if (e.autoboot_on && !h_cfg.autoboot)
+		autoboot_ok = _uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+	bool estado_ok = rh_uv_gravar_estado(&e);
+	sd_unmount();
+
+	rh.uv = e;
+	_uv_atualizar_padrao();
+
+	if (chegou && autoboot_ok && estado_ok)
+		return false; // funcionou: nada a dizer
+
+	if (chegou)
+		s_printf(txt, "O %s chegou ao menu do console e ficou gravado.", nome);
+	else
+		s_printf(txt, "O %s não ficou estável e foi desfeito.\nA emuNAND voltou para o %s.", nome, nome_ant);
+	if (!autoboot_ok)
+		strcat(txt, "\nNão consegui religar o autoboot: marque \"Usar padrão\" de novo.");
+	else if (e.autoboot_on)
+		strcat(txt, "\nO autoboot foi religado.");
+	if (!estado_ok)
+		strcat(txt, "\nNão consegui gravar o rhpack/undervolt.ini.");
+	_aviso_tam(chegou ? "Undervolt" : "Undervolt desfeito", txt, 900, 340);
+	return true;
+}
+
+/* "Voltar o undervolt para Padrão" na tela inicial (tecla Y; D3-63): para quem segurou VOL- ao ligar. */
+static void _uv_voltar_padrao()
+{
+	if (!rh.uv_atual && !rh.uv.novo)
+	{
+		_aviso("Undervolt", "O undervolt da emuNAND já está no Padrão.");
+		return;
+	}
+
+	rh_uv_estado_t e = rh.uv;
+	bool religar = e.novo && e.autoboot_on && !h_cfg.autoboot;
+	e.novo = 0;
+	e.tentativas = 0;
+
+	char erro[512];
+	int r = 1;
+	bool autoboot_ok = true;
+	if (!sd_mount())
+	{
+		r = rh_uv_gravar(0, erro);
+		if (!r)
+		{
+			if (religar)
+				autoboot_ok = _uv_config(e.autoboot, e.autoboot_list, e.bootwait);
+			rh_uv_gravar_estado(&e);
+		}
+	}
+	else
+		strcpy(erro, "Não consegui ler o microSD.");
+	sd_unmount();
+	if (r)
+	{
+		_aviso_tam("Erro", erro, 900, 320);
+		return;
+	}
+
+	rh.uv = e;
+	rh.uv_atual = 0;
+	_uv_atualizar_padrao();
+	_aviso("Undervolt", autoboot_ok ? "O undervolt da emuNAND voltou para o Padrão (CPU sem undervolt)." :
+		"O undervolt voltou para o Padrão.\nNão consegui religar o autoboot: marque \"Usar padrão\" de novo.");
 }
 
 // Começa o teste: guarda o estado, desliga o autoboot, grava o nível e inicia a emuNAND.
@@ -3243,11 +3569,21 @@ static void _uv_testar()
 	int n = rh.uv_teste;
 	rh_uv_estado_t e = rh.uv;
 	e.teste = n;
-	e.anterior = (rh.uv_atual >= 0 && rh.uv_atual <= rh.uv.estavel) ? rh.uv_atual : rh.uv.estavel;
-	e.autoboot_on = h_cfg.autoboot != 0;
-	e.autoboot = h_cfg.autoboot;
-	e.autoboot_list = h_cfg.autoboot_list;
-	e.bootwait = h_cfg.bootwait;
+	// Volta para o nível que funcionou (com um nível novo esperando, o de antes dele); o autoboot do [config]
+	// fica guardado como estava (com um nível novo esperando, ele já está guardado no estado, D3-61).
+	int ant = rh.uv.novo ? rh.uv.anterior : rh.uv_atual;
+	if (ant < 0 || ant == n)
+		ant = rh.uv.estavel < n ? rh.uv.estavel : 0;
+	e.anterior = ant;
+	if (!rh.uv.novo)
+	{
+		e.autoboot_on = h_cfg.autoboot != 0;
+		e.autoboot = h_cfg.autoboot;
+		e.autoboot_list = h_cfg.autoboot_list;
+		e.bootwait = h_cfg.bootwait;
+	}
+	e.novo = 0;
+	e.tentativas = 0;
 
 	char erro[512];
 	const char *falha = NULL;
@@ -3256,7 +3592,7 @@ static void _uv_testar()
 		falha = "Não consegui ler o microSD.";
 	else if (!rh_uv_gravar_estado(&e))
 		falha = "Não consegui gravar o rhpack/undervolt.ini.\nNada foi mudado.";
-	else if (e.autoboot_on && !_uv_config(0, h_cfg.autoboot_list, h_cfg.bootwait))
+	else if (h_cfg.autoboot && !_uv_config(0, h_cfg.autoboot_list, h_cfg.bootwait))
 	{
 		rh_uv_gravar_estado(&rh.uv);
 		falha = "Não consegui desligar o autoboot no hekate_ipl.ini.\nNada foi mudado.";
@@ -3264,7 +3600,7 @@ static void _uv_testar()
 	else if (rh_uv_gravar(n, erro))
 	{
 		// Desfaz: autoboot e estado como antes.
-		if (e.autoboot_on)
+		if (e.autoboot_on && !rh.uv.novo)
 			_uv_config(e.autoboot, e.autoboot_list, e.bootwait);
 		rh_uv_gravar_estado(&rh.uv);
 		falha = erro;
@@ -3389,10 +3725,10 @@ static void _uv_responder(bool sim)
 		{
 			char prox[16];
 			_uv_nome(prox, n + 1);
-			s_printf(txt, "O %s ficou guardado.\nO %s foi liberado em Avançado > Undervolt.", nome, prox);
+			s_printf(txt, "O %s ficou guardado como testado.\nO próximo para testar é o %s.", nome, prox);
 		}
 		else
-			s_printf(txt, "O %s ficou guardado. É o último nível da tabela.", nome);
+			s_printf(txt, "O %s ficou guardado como testado. É o último nível da tabela.", nome);
 	}
 	else
 		s_printf(txt, "A emuNAND voltou para o %s.", nome_ant);
@@ -4006,6 +4342,14 @@ void rhboot_create_screen(lv_theme_t *th)
 	rh.tem_emummc = _tem_emummc();
 	_ler_versao();
 	rh_uv_ler_estado(&rh.uv);
+	// D3-63: com undervolt na emuNAND (ou um nível novo esperando), a tela inicial oferece voltar para o Padrão.
+	{
+		char erro_uv[512];
+		int nivel = 0;
+		if (h_cfg.t210b01 && rh.tem_emummc && !rh_uv_ler_kip(&nivel, erro_uv))
+			rh.uv_atual = nivel;
+		rh.uv_y = h_cfg.t210b01 && rh.tem_emummc && (rh.uv_atual != 0 || rh.uv.novo);
+	}
 	sd_unmount();
 
 	// Esconde a barra de status e as linhas do Nyx (ficam na camada de cima).
@@ -4046,6 +4390,12 @@ void rhboot_create_screen(lv_theme_t *th)
 	bool padrao_nand = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_nand;
 	bool padrao_emu  = h_cfg.autoboot && !h_cfg.autoboot_list && h_cfg.autoboot == rh.idx_emu &&
 		rh.tem_emummc;
+	// D3-61: com um nível de undervolt novo, o "Usar padrão" pedido está guardado no rhpack/undervolt.ini.
+	if (rh.uv.novo && rh.uv.autoboot_on && !h_cfg.autoboot)
+	{
+		padrao_nand = rh.uv.autoboot == rh.idx_nand;
+		padrao_emu  = rh.uv.autoboot == rh.idx_emu && rh.tem_emummc;
+	}
 	rh.sel = padrao_nand ? CARTAO_NAND : CARTAO_EMU;
 	_atualizar_selecao();
 
@@ -4088,7 +4438,9 @@ void rhboot_create_screen(lv_theme_t *th)
 	_retangulo(rh.raiz, &st_linha, 48, 628, LV_HOR_RES - 96, 1);
 	lv_coord_t x = _chip(rh.raiz, 80, 658, "A", "Iniciar");
 	x = _chip(rh.raiz, x, 658, "X", "Usar padrão");
-	_chip(rh.raiz, x, 658, "+", "Avançado");
+	x = _chip(rh.raiz, x, 658, "+", "Avançado");
+	if (rh.uv_y)
+		_chip(rh.raiz, x, 658, "Y", "Voltar o undervolt para Padrão");
 
 	char txt[48];
 	s_printf(txt, "RH Pack v%s", rh.versao);
@@ -4105,9 +4457,10 @@ void rhboot_create_screen(lv_theme_t *th)
 
 	// Undervolt em teste (2.5): o autoboot foi desligado; pergunta antes de tudo.
 	// Pedido de cópia do firmware (2.6, RH Updater): logo depois, sem passar pelo menu.
-	if (rh.uv.teste)
+	if (rh.uv.teste || _uv_conferir_novo())
 	{
-		_uv_pergunta();
+		if (rh.uv.teste)
+			_uv_pergunta();
 		bool pedido = !sd_mount() && !f_stat(RH_FW_PEDIDO, NULL);
 		sd_unmount();
 		rh.fw_auto_pendente = pedido;
@@ -4221,6 +4574,8 @@ static void _acao(u32 novos)
 		}
 		else if (novos & BTN_X)
 			_usar_padrao();
+		else if (novos & BTN_Y && rh.uv_y)
+			_uv_voltar_padrao();
 		else if (novos & BTN_MAIS)
 			_avancado();
 		break;
@@ -4264,8 +4619,27 @@ static void _acao(u32 novos)
 		}
 		else if (novos & BTN_A)
 			_uv_escolher(rh.uv_sel);
+		else if (novos & BTN_Y)
+			_uv_testar_sel();
 		else if (novos & BTN_B)
 			_avancado();
+		break;
+
+	case TELA_UV_AVISO:
+		if (novos & (DIR_ESQ | DIR_DIR))
+		{
+			rh.aviso_sel = novos & DIR_ESQ ? 0 : 1;
+			_uv_aviso_selecao();
+		}
+		else if (novos & BTN_A)
+		{
+			if (rh.aviso_sel)
+				_uv_aviso_voltar();
+			else
+				_uv_aplicar(rh.uv_escolha);
+		}
+		else if (novos & BTN_B)
+			_uv_aviso_voltar();
 		break;
 
 	case TELA_UV_TESTE:

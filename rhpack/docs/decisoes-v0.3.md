@@ -738,3 +738,57 @@ versão continua 0.3; os 5 forwarders não mudaram. Números D3-50 a D3-59 reser
   `manter=v0.3` ([run 51817864113](https://github.com/Rholow/rhos/actions/runs/51817864113)): fica só a release `v0.3`,
   0 artefatos, caches velhos apagados. Os commits de documentos depois disso levam `[skip ci]`. D3-53 a D3-59 ficam
   sem uso.
+
+## Prompt U2: undervolt direto e pack sem os .nsp (25/12/2026)
+
+Pedidos do Rholow: "eu queria poder selecionar qual é a potência do undervolt que eu quero, sem precisar testar um por
+um de novo" e "pode retirar os NSP aqueles que a gente criou. Pode retirar do pacote zip. No caso, deixar só os NRO sem
+os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U3). Números D3-60 a D3-69 reservados.
+
+- **D3-60 — Undervolt: escolha direta, com aviso.** Em Avançado > Undervolt (`gui_rhboot.c`), o Padrão e os níveis 1
+  a 5 (a mesma escala, só a CPU) ficam todos liberados: o `_uv_liberado()` (um nível por vez) virou `_uv_testado()`
+  (o Padrão ou um nível até o `estavel`), que só decide se aparece o aviso. Escolher grava na hora
+  (`rh_uv_gravar()`, sem teste e sem passar pelos níveis de baixo) e inicia a emuNAND, como já era com um nível
+  confirmado. A lista marca o ativo ("Em uso", ou "Em uso, conferindo (k de 2)" enquanto a proteção do D3-61 espera)
+  e o último que passou no teste ("Último testado"; os de baixo, "Testado"; o que a proteção desfez, "Travou"; os
+  outros, "Não testado"). Um nível acima do último testado (ou qualquer um, sem nenhum testado) abre antes a janela
+  "Nível X não testado": "Este nível não foi testado neste console. Se ele travar, o RH Boot volta sozinho para o
+  último nível que funcionou." A continua e inicia; B (ou "Voltar") volta à lista com o mesmo nível selecionado.
+  "Testar estabilidade" continua no mesmo menu (botão e tecla Y), para o nível selecionado, com a mesma janela, o
+  autoboot desligado e a pergunta "O nível X ficou estável?" de antes; "Sim" guarda o nível como testado e diz qual
+  é o próximo para testar (não "liberado", que não existe mais). O Padrão não tem teste.
+- **D3-61 — Proteção: dois boots sem chegar ao menu desfazem o nível.** O `rhpack/undervolt.ini` ganhou `novo` (o
+  nível escolhido direto e ainda não confirmado) e `tentativas`; o nível de volta é o `anterior` (o que estava no
+  `hoc.kip` quando o nível novo foi escolhido, ou o Padrão), e o desfeito fica em `travou`, os dois reaproveitados.
+  Cada início da emuNAND com um nível novo (pelo cartão, pelo Undervolt ou pela proteção da NAND original) passa por
+  `_uv_contar()`: soma uma tentativa, apaga o `rhpack/uv-ok.txt` e grava o estado; sem gravar, não inicia. Ao abrir,
+  o RH Boot (`_uv_conferir_novo()`, antes da pergunta e do pedido do RH Updater): com o sinal, o nível fica gravado
+  sem perguntar e o contador zera; sem o sinal e com 2 tentativas, volta sozinho o `hoc.kip` para o `anterior` e
+  mostra "O nível X não ficou estável e foi desfeito." e "A emuNAND voltou para o Y."; com 1, só espera (o menu
+  aparece e o Y da D3-63 também). **Autoboot:** escolhido o caminho de deixar o autoboot desligado até o nível ser
+  confirmado, sem mexer no bootloader: o `payload.bin` tem 11.920 bytes livres e ler, contar e gravar no microSD
+  antes do autoboot seria mais código num lugar que não tem simulador; desligado, todo boot passa pelo RH Boot, que
+  conta. O "Usar padrão" marcado nesse tempo fica guardado no `undervolt.ini` (`autoboot_on`, `autoboot`,
+  `bootwait`, os mesmos do teste) e volta para o `hekate_ipl.ini` quando o nível é confirmado, desfeito ou trocado
+  por um testado; a caixa aparece marcada. Escolher um nível testado (ou o Padrão) cancela a espera. Só na emuNAND
+  (A5): o Undervolt continua pedindo Mariko, a emuNAND e a entrada `[emuNAND]`; a `[NAND original]` não muda.
+- **D3-62 — O sinal "chegou ao menu": um sysmodule mínimo, `rh-uv-ok`.** Procurado um arquivo que um sysmodule do
+  pack já grave a cada boot da emuNAND: nenhum serve. O MissionControl, o sys-con e o SysDVR só gravam log se ligado
+  à mão ou ao iniciar (antes do menu), o sys-ftpd-light está desligado, o Status Monitor e o Ultrahand só rodam ao
+  abrir o overlay, e o Atmosphère não grava nada fixo por boot. Então `rhpack/apps/rhuvok` (libnx, um `main.c`):
+  espera 60 s depois de iniciar, monta o microSD, grava `rhpack/uv-ok.txt` ("ok") e encerra; não abre serviço além
+  do `fsp-srv` e não fica rodando. Program ID `4200000000525548`, em `atmosphere/contents/4200000000525548/`
+  (`exefs.nsp` com só `main` e `main.npdm`, mais `flags/boot2.flag`), o mesmo formato dos outros sysmodules do pack;
+  como o Atmosphère só roda na emuNAND, a NAND original nunca o carrega. O RH Launcher não é usado como sinal. Entra
+  no build pelo `tools/compilar.sh switch rhuvok` (no job "Apps .nro", junto do RH Launcher, RH Transfer e RH Setup,
+  com o mesmo cache `nros`, que agora inclui a pasta dele) e pelo `instalar_uv_ok()` do `build.py` (confere o
+  PFS0 e o Program ID no ACI0); o `tools/conferir.py` tem o item "Sysmodule rh-uv-ok do undervolt (dois zips)".
+- **D3-63 — "Voltar o undervolt para Padrão" e os testes.** Segurar VOL- ao ligar continua abrindo o menu (o
+  bootloader não mudou); com undervolt no `hoc.kip` (ou um nível novo esperando), a tela inicial mostra a tecla
+  "Y Voltar o undervolt para Padrão", que grava o Padrão, cancela a espera e religa o autoboot guardado (sem Joy-Con:
+  Avançado > Undervolt > Padrão). Testes de nuvem (`testes/simulador.c` e `testes/menu-pc.sh`): `uv_direto` (o
+  aviso, B volta, A grava o nível 3, autoboot desligado, `novo=3`, `tentativas=1`), `uv_falha1` (primeiro boot sem
+  o sinal: não desfaz, mostra o Y e "conferindo (1 de 2)"; o "Usar padrão" fica guardado), `uv_desfeito` (segundo
+  boot sem o sinal: volta o `hoc.kip` igual ao original, o aviso e o autoboot), `uv_sinal` (com o
+  `rhpack/uv-ok.txt`: grava sem perguntar, zera o contador e apaga o arquivo) e `uv_padrao_y`; os casos de antes
+  passam, com o `uv_testar` agora pela tecla Y (o "Bloqueado" saiu) e o `uv_sim` com o texto novo.

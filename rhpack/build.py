@@ -20,7 +20,8 @@
    e vão para themes/ (D2-1). Nenhum é aplicado: o dono aplica no NXThemes Installer.
 3. Monta build/pack/: releases, RH Boot (payload.bin, bootloader/update.bin e
    atmosphere/reboot_payload.bin; o hekate oficial fica em bootloader/payloads/hekate_oficial.bin),
-   os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o hoc.kip
+   os apps .nro do RH (RH Launcher = hbmenu.nro da raiz, RH Transfer, RH Setup e RH-Emu), o sysmodule rh-uv-ok
+   (atmosphere/contents/4200000000525548, sinal do undervolt do RH Boot, D3-62), o hoc.kip
    (tools/patch_hoc_kip.py), sd-overlay/ por cima, version.json, licenças, o código-fonte do RH Boot e os
    5 forwarders em rhpack/instalar/. Por último, switch/MeusApps/: uma cópia de cada .nro com o nome do app
    (lista no meusapps.h do RH Launcher; D3-32).
@@ -86,6 +87,10 @@ APPS_NRO = [
 UPDATER_INI = RAIZ / "sd-overlay" / "switch" / "rh-launcher" / "updater.ini"
 FONTE_RH_INI = UPDATER_INI.with_name("fonte-rh.ini")   # de onde o console baixa as partes do RH (C9-1)
 VERSOES_NO_SD = "switch/rh-launcher/versoes.ini"
+# Sysmodule rh-uv-ok (D3-62): o sinal "chegou ao menu" do undervolt do RH Boot. Só na emuNAND (atmosphere/contents).
+UV_OK_TID = "4200000000525548"
+UV_OK_NO_SD = f"atmosphere/contents/{UV_OK_TID}"
+UV_OK_COMPILADO = BUILD / UV_OK_NO_SD
 RELEASE = BUILD / "release"               # arquivos para publicar na release do Rholow/rhos
 APROVADOS = "rh-aprovados.ini"
 RH_COMPONENTES = {"RH Boot", "RH Launcher", "RH Transfer", "RH Setup", "RH-Emu"}
@@ -122,7 +127,8 @@ DECISOES_V03 = RAIZ / "docs" / "decisoes-v0.3.md"   # a Correção emuNAND (CE-1
 # "Correção emuNAND" e estas decisões (D3-10: hekate v6.5.6; D3-23: versão 0.3 no rodapé e nos testes; Correção
 # sysNAND: D3-35 auditoria, D3-36 [NAND original], D3-37 trava de escrita na eMMC, D3-38 e D3-39 pasta Nintendo da
 # emuNAND, D3-40 cópia dos jogos, D3-42 textos do RH Boot e D3-43 testes).
-DECISOES_V03_RHBOOT = ("D3-10", "D3-23", "D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40", "D3-42", "D3-43")
+DECISOES_V03_RHBOOT = ("D3-10", "D3-23", "D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40", "D3-42", "D3-43",
+                       "D3-60", "D3-61", "D3-62", "D3-63")
 MUDANCAS_RHBOOT = ("RH-BOOT-MUDANCAS.txt", "RH-BOOT-MUDANCAS-v0.2.txt", "RH-BOOT-MUDANCAS-v0.3.txt")
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
@@ -308,6 +314,43 @@ def instalar_apps_nro(prontos=None):
     return entradas
 
 
+def pfs0_nomes(d: bytes) -> list:
+    """Nomes dos arquivos de um PFS0 (o formato do exefs.nsp e do .nsp)."""
+    if d[:4] != b"PFS0":
+        return []
+    n, tam_nomes = int.from_bytes(d[4:8], "little"), int.from_bytes(d[8:12], "little")
+    tabela = d[16 + 24 * n:16 + 24 * n + tam_nomes]
+    nomes = []
+    for i in range(n):
+        ofs = int.from_bytes(d[16 + 24 * i + 16:16 + 24 * i + 20], "little")
+        nomes.append(tabela[ofs:].split(b"\0")[0].decode("ascii", "replace"))
+    return nomes
+
+
+def instalar_uv_ok(prontos=None):
+    """Sysmodule rh-uv-ok (D3-62): exefs.nsp (só main e main.npdm) e flags/boot2.flag em atmosphere/contents/."""
+    origem = (prontos / UV_OK_NO_SD) if prontos else UV_OK_COMPILADO
+    log(f"\n== rh-uv-ok (sysmodule do sinal do undervolt, {UV_OK_NO_SD})")
+    if not prontos and subprocess.run(["bash", str(REPO / "rhpack/apps/rhuvok/compilar.sh")]).returncode:
+        raise ErroBuild("o rh-uv-ok não compilou (precisa do devkitPro); nenhum zip foi gerado")
+    nsp = origem / "exefs.nsp"
+    if not nsp.is_file() or not (origem / "flags/boot2.flag").is_file():
+        raise ErroBuild(f"rh-uv-ok: faltam {nsp} ou flags/boot2.flag")
+    d = nsp.read_bytes()
+    if sorted(pfs0_nomes(d)) != ["main", "main.npdm"]:
+        raise ErroBuild(f"rh-uv-ok: {nsp} não é um ExeFS só com main e main.npdm")
+    i = d.find(b"ACI0")
+    if i < 0 or d[i + 0x10:i + 0x18] != bytes.fromhex(UV_OK_TID)[::-1]:
+        raise ErroBuild(f"rh-uv-ok: o main.npdm não tem o Program ID {UV_OK_TID}")
+    destino = PACK / UV_OK_NO_SD
+    (destino / "flags").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(nsp, destino / "exefs.nsp")
+    (destino / "flags/boot2.flag").write_bytes(b"")
+    log(f"  {UV_OK_NO_SD}/exefs.nsp  sha256={sha256(nsp)}  {len(d)} bytes; flags/boot2.flag")
+    return {"nome": "rh-uv-ok", "fonte": "compilado de rhpack/apps/rhuvok",
+            "arquivos": [{"nome": f"{UV_OK_NO_SD}/exefs.nsp", "sha256": sha256(nsp), "bytes": len(d)}]}
+
+
 def copiar_overlay(versao, lista_consoles):
     log("\n== Copiando sd-overlay/ por cima")
     for origem in sorted(OVERLAY.rglob("*")):
@@ -447,7 +490,9 @@ def mudancas_rhboot_v03() -> str:
         "escrita na eMMC), bootloader/main.c, bootloader/hos/secmon_exo.c e hos.c (pasta Nintendo da emuNAND) e",
         "nyx/nyx_gui/nyx.c; e arquivos nossos novos: bootloader/hos/rh_nintendo.h, nyx/nyx_gui/frontend/rhboot_nand.h",
         "e testes/pasta.c, além do gui_rhboot.c e dos testes (testes/menu-pc.sh e testes/simulador.c). Todos os",
-        "ganchos têm o comentário \"RH Boot\" e a lista completa está no UPSTREAM.txt.",
+        "ganchos têm o comentário \"RH Boot\" e a lista completa está no UPSTREAM.txt. No Prompt U2 (D3-60 a",
+        "D3-63, undervolt direto e a proteção dos boots) só o gui_rhboot.c, o rhboot_uv.c e o rhboot_uv.h, arquivos",
+        "do RH Boot, e os testes; o sinal vem do sysmodule rh-uv-ok (rhpack/apps/rhuvok, fora do fork do hekate).",
         "As mudanças da v0.1 estão em RH-BOOT-MUDANCAS.txt e as da v0.2 em RH-BOOT-MUDANCAS-v0.2.txt.",
         "",
     ]
@@ -927,6 +972,7 @@ def main() -> int:
     lock["itens"].extend(instalar_temas(cfg))
     lock["itens"].append(instalar_rhboot(prontos))
     lock["itens"].extend(instalar_apps_nro(prontos))
+    lock["itens"].append(instalar_uv_ok(prontos))
     apps_nro = [a[0] for a in APPS_NRO]
     gravar_hoc_kip()
     copiar_overlay(pack["versao"], lista_consoles)

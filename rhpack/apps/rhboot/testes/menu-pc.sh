@@ -133,6 +133,21 @@ exigir uv_nao 'cmp -s "$T/kip" "$T/u/atmosphere/kips/hoc.kip" && ! grep -q marik
 rodar uv_sim "$T/u2"
 exigir uv_sim 'grep -qx estavel=1 "$T/u2/rhpack/undervolt.ini" && grep -qx autoboot=2 "$T/u2/bootloader/hekate_ipl.ini"'
 
+# Escolha direta (D3-60) e a proteção dos boots (D3-61): duas falhas desfazem; o sinal do sysmodule confirma.
+novo_sd "$T/d" 1; padrao "$T/d"
+rodar uv_direto "$T/d"
+exigir uv_direto 'grep -qx novo=3 "$T/d/rhpack/undervolt.ini" && grep -qx tentativas=1 "$T/d/rhpack/undervolt.ini" && grep -qx autoboot=0 "$T/d/bootloader/hekate_ipl.ini" && grep -qx mariko_cpu_uv_low=3 "$T/d/config/horizon-oc/config.ini"'
+cp -r "$T/d" "$T/d2"
+rodar uv_falha1 "$T/d"
+exigir uv_falha1 'grep -qx tentativas=2 "$T/d/rhpack/undervolt.ini" && grep -qx autoboot=0 "$T/d/bootloader/hekate_ipl.ini" && grep -qx autoboot_on=1 "$T/d/rhpack/undervolt.ini"'
+rodar uv_desfeito "$T/d"
+exigir uv_desfeito 'cmp -s "$T/kip" "$T/d/atmosphere/kips/hoc.kip" && grep -qx novo=0 "$T/d/rhpack/undervolt.ini" && grep -qx travou=3 "$T/d/rhpack/undervolt.ini" && grep -qx autoboot=2 "$T/d/bootloader/hekate_ipl.ini"'
+echo ok > "$T/d2/rhpack/uv-ok.txt"
+rodar uv_sinal "$T/d2"
+exigir uv_sinal 'grep -qx novo=0 "$T/d2/rhpack/undervolt.ini" && grep -qx tentativas=0 "$T/d2/rhpack/undervolt.ini" && [ ! -e "$T/d2/rhpack/uv-ok.txt" ] && grep -qx autoboot=2 "$T/d2/bootloader/hekate_ipl.ini"'
+rodar uv_padrao_y "$T/d2"
+exigir uv_padrao_y 'cmp -s "$T/kip" "$T/d2/atmosphere/kips/hoc.kip" && ! grep -q mariko_cpu_uv "$T/d2/config/horizon-oc/config.ini"'
+
 for c in fw_pedido fw_recusado; do
 	novo_sd "$T/$c" 1; printf '[pedido]\nacao=copiar-firmware\n' > "$T/$c/switch/rh-launcher/pedido-firmware.ini"; rodar $c "$T/$c"
 done
