@@ -276,7 +276,18 @@ console", ou no leitor).
   do RH-Emu", parte 11), por FTP ou com o microSD no PC. Rodam nesta versão:
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
-- Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum.
+- Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum: pelo Álbum
+  (modo applet) sobra menos memória e CPU e o jogo fica lento.
+- Velocidade: durante o jogo o RH-Emu pede a CPU a 1785 MHz ao Horizon OC (ou ao
+  sys-clk), sem mexer na GPU, na memória nem no undervolt, e devolve na pausa, na
+  lista e ao sair (overclock=1 em switch/rhemu/rhemu.ini; 0 desliga). Sem os dois,
+  nos consoles 2D usa o modo rápido do próprio sistema. Para conferir, ligue
+  "Mostrar FPS" no menu (botão -): aparecem o FPS, o tempo do emulador por quadro
+  e o clock da CPU.
+- Pré-converter jogos (X na lista ou no menu lateral): traduz antes o código dos
+  jogos e tira as travadas da primeira vez que cada parte roda. Não aumenta o FPS.
+  Roda sempre, também na bateria (so_dock_ou_carregando=1 no rhemu.ini deixa só no
+  dock ou carregando).
 - Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/.
 - BIOS: o PlayStation só abre com a BIOS do seu próprio console (arquivo de 512 KB)
   em switch/rhemu/bios/. O PlayStation 2, o PSP, o Nintendo 64 e o Nintendo DS não

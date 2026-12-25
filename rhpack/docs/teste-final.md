@@ -283,12 +283,24 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
       (slot 1). No fim: **"Teste de 10 minutos terminou"** com **"Nenhuma diferença entre o tradutor e o
       interpretador."**. Barra → **Voltar à biblioteca**.
 - [ ] **Cache:** abra o mesmo jogo de NES de novo, 1 minuto, **Voltar à biblioteca**.
-- [ ] **Biblioteca no portátil:** **X** na lista, A no NES (`[x]`), **X** (Pré-converter): barra **amarela** e "Em pausa:
-      o Switch não está no dock nem carregando". **B** volta.
+- [ ] **Biblioteca no portátil:** **(novo na v0.3)** o rodapé da lista é **branco** e diz **"X: Pré-converter"**; abra
+      também pela barra lateral (**−**), item **"Pré-converter jogos"** (a ajuda diz que tira as travadas da primeira vez
+      e não aumenta o FPS). A no NES (`[x]`), **X** (Pré-converter): agora roda **também na bateria** (barra azul, depois
+      verde com "pré pronto"; antes ficava amarela, "Em pausa"). **B** volta.
 - [ ] **SNES:** **Teste de 10 minutos**; 5 minutos no portátil e, sem pausar, os outros 5 na base com a TV.
       No fim, **Voltar à biblioteca**. Continue na base.
-- [ ] **Biblioteca na base:** **X**; a barra do NES fica **azul**, depois **verde** com "pré pronto". **R** (Otimizar
+- [ ] **Biblioteca na base:** **X**; o NES já está "pré pronto". **R** (Otimizar
       jogos): "otim pronto" ou "nada a otimizar". **L** duas vezes: **Continuar** e **Pausar**. Saia do RH-Emu.
+
+**7b2. (novo na v0.3) Velocidade e som: SNES, GB e GBA a 60 FPS** (`rhemu/docs/teste-final.md`, seção 6, "Velocidade
+e som (Prompt 9B)"; uns 10 minutos, no portátil, aberto pelo forwarder ou pelo app fixo, nunca pelo Álbum)
+- [ ] Barra lateral → **Mostrar FPS: Sim**. O contador mostra **FPS**, **núcleo N ms** e **CPU 1785 MHz** (com o Horizon
+      OC, que vem no pack; sem ele, nos 2D, o modo rápido do sistema dá os mesmos 1785 MHz).
+- [ ] **SNES** (um jogo seu de ação, 3 minutos), **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver),
+      3 minutos cada: **60 FPS** quase o tempo todo (59,x vale) e **som sem chiado nem pulos**.
+- [ ] Pause pela barra: o contador do clock volta ao normal na pausa (o Horizon OC devolve o clock); ao voltar, 1785.
+- [ ] Mande o `log.txt`: em cada jogo, "CPU: pedido 1785 MHz, real 1785 MHz" e "Neste jogo: N quadro(s) lento(s) ...,
+      M falta(s) de som; aberto como aplicativo". No GBA, o `Status` traz "Invalidações do tradutor: ... por segundo".
 
 **7c. Os consoles da v0.2** (seção 6: "Consoles 2D e PS1 (S4)", "Consoles 3D (S5)", "PS2 (S6)" e "PS2 e PSP na v0.3"),
 uma abertura por console, uns 5 minutos cada, no portátil. Em cada um: abre com imagem e som certos, anote o FPS, salve

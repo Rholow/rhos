@@ -116,11 +116,11 @@ barra e escolha o item.
    pelas mesmas telas do começo, e volte: Barra → **Voltar à biblioteca**. Desta vez o código do jogo
    vem do cache gravado na primeira abertura (o que conferir está na seção 6, "Cache (S3)"). Não ligue o
    Teste de 10 minutos aqui.
-7. **Biblioteca (S3b), ainda no portátil e fora do carregador:** na lista, aperte **X**. Abre a tela
+7. **Biblioteca (S3b), ainda no portátil e fora do carregador:** o rodapé da lista é branco e diz **"X:
+   Pré-converter"** (Prompt 9B). Abra pela barra lateral (**−**), item **"Pré-converter jogos"**. Abre a tela
    **Biblioteca** com todos os jogos. Desça até o jogo de **NES**, aperte **A** (aparece `[x]`) e depois
-   **X** (Pré-converter). A barra dele fica **amarela** e embaixo aparece **"Em pausa: o Switch não está no
-   dock nem carregando"**: é o certo. Aperte **B** para voltar à lista. (Se o carregador estiver ligado, a
-   barra já anda; tudo bem, siga igual.)
+   **X** (Pré-converter). Desde o Prompt 9B ele roda **também na bateria** (`so_dock_ou_carregando=0`): a barra
+   fica **azul** e termina **verde** com "pré pronto". Aperte **B** para voltar à lista.
 
 ### 4b. SNES: Teste de 10 minutos no portátil e na TV
 
@@ -133,9 +133,8 @@ barra e escolha o item.
 
 ### 4c. Biblioteca: Pré-converter e Otimizar (S3b), na TV
 
-1. Na lista, aperte **X** (Biblioteca). Com o Switch na base, o Pré-converter do jogo de NES continua
-   sozinho: a barra fica **azul** e anda, e embaixo aparece **"Pré-converter: <jogo> — traduzindo ..."**.
-2. Espere a barra ficar **verde** com **"pré pronto"** (no NES leva poucos segundos).
+1. Na lista, aperte **X** (Biblioteca). O jogo de NES já está **verde** com **"pré pronto"** (passo 7 de 4a).
+2. (Nada a esperar.)
 3. Aperte **R** (Otimizar jogos). Espere a barra do NES mostrar **"otim pronto"** ou a linha de baixo dizer
    **"nada a otimizar"** (os dois estão certos).
 4. Aperte **L** duas vezes: o botão vira **Continuar** e volta para **Pausar**.
@@ -189,7 +188,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 
 ### S2: tradutor universal (IR, gerador ARM64, ligação de blocos, comparação) com o NES
 
-- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, so_dock_ou_carregando=1.`**, ou, na primeira
+- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, video=auto, so_dock_ou_carregando=0.`** e **`rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, ...)`**, ou, na primeira
       abertura, `rhemu.ini não existia: criado com os valores padrão`.
 - [ ] Há **`TESTE DE 10 MINUTOS COMEÇOU (600 s de jogo, NES com o modo de comparação LIGADO)`**.
 - [ ] A cada 60 s há uma linha **`Status (N s de jogo): NES: ... CPU tradutor com comparação ...`** com:
@@ -230,19 +229,17 @@ em segundo plano. Confira no `log.txt`, nas duas aberturas do jogo de NES (4a e 
 ### Pré-converter e Otimizar (S3b)
 
 O Pré-converter percorre o jogo a partir do ponto de entrada e traduz antes de jogar; o Otimizar termina os
-blocos que ficaram traduzidos às pressas. Por padrão, os dois só trabalham no dock ou carregando, e param
-sempre que um jogo abre. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na tela:
+blocos que ficaram traduzidos às pressas. Desde o Prompt 9B os dois trabalham sempre (antes, só no dock ou carregando), e param
+sempre que um jogo abre. Tiram as travadas da primeira vez; não aumentam o FPS. Confira no `log.txt` (passo 7 de 4a e seção 4c) e na tela:
 
-- [ ] Logo no começo há **`Pré-converter/Otimizar: só no dock ou carregando (so_dock_ou_carregando=1)`** e
+- [ ] Logo no começo há **`Pré-converter/Otimizar: sempre (so_dock_ou_carregando=0)`** (desde o Prompt 9B) e
       **`Thread do Pré-converter/Otimizar: núcleo 2 (agora no 2), prioridade baixa (0x3B)`**, **sem**
       `RECUSADO` nem `RECUSADA`.
-- [ ] No passo 7 de 4a (portátil, sem carregador): **`Biblioteca aberta.`**,
-      **`Pré-converter: ...nes entrou na fila`** e **`Pré-converter/Otimizar: em pausa (o Switch não está no
-      dock nem carregando: na bateria (N%))`**. Na tela, a barra do NES ficou **amarela** com "pré na fila"
-      e a linha de baixo dizia **"Em pausa: ..."**.
+- [ ] No passo 7 de 4a (portátil, sem carregador): **`Biblioteca aberta pelo menu lateral.`**,
+      **`Pré-converter: ...nes entrou na fila`** e, **sem** pausa (Prompt 9B: roda na bateria),
+      **`Pré-converter: começou ...`**.
 - [ ] Enquanto o jogo de SNES estava aberto (4b), **nenhuma** linha `Pré-converter: começou` apareceu.
-- [ ] Na seção 4c (na base): **`Pré-converter/Otimizar: liberado (no dock ...)`**, depois
-      **`Pré-converter: começou ...`** e **`Pré-converter ...: pré-convertido: N blocos, X MB`**, com a linha
+- [ ] **`Pré-converter ...: pré-convertido: N blocos, X MB`**, com a linha
       seguinte **`Descoberta: N blocos alcançados ... 0 erros`** (N acima de zero).
 - [ ] Na tela, a barra do NES ficou **verde** com **"pré pronto"**, e a linha do jogo selecionado diz
       **"pré-convertido"** com o número de blocos e o tamanho.
@@ -531,6 +528,25 @@ medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de
 - **Não é defeito nesta versão:** jogo de dois ou mais discos para na hora de trocar, sem segundo controle, sem pistola e sem os jogos que
   vinham com cartucho de ROM (The King of Fighters '95 e Ultraman).
 
+### Velocidade e som (Prompt 9B)
+
+Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto
+pelo forwarder ou pelo app fixo, com **Mostrar FPS: Sim** na barra lateral.
+
+- [ ] Na tela: **"60.0 FPS · núcleo N ms · portátil · CPU 1785 MHz"** (59,x vale); o som sem chiado nem pulos.
+- [ ] Na pausa o clock volta ao normal (o contador mostra o clock de antes ao voltar ao jogo por um segundo) e volta a
+      1785 MHz no jogo.
+- [ ] No log, ~2 s depois de cada abertura: **`CPU: pedido 1785 MHz, real 1785 MHz`**. Com o Horizon OC também
+      **`clocks pedidos`**; sem ele, **`CPU: modo de impulso do sistema ligado (1785 MHz; a GPU cai para 76,8 MHz)`**.
+- [ ] As linhas de 5 em 5 s trazem **`| CPU 1785 MHz`**, `faltas` (de som) parado ou quase e, se tiver aberto pelo
+      Álbum, **`| APPLET`**.
+- [ ] Ao fechar cada jogo: **`Neste jogo: N quadro(s) lento(s) (núcleo acima de 16,7 ms), M falta(s) de som; aberto
+      como aplicativo (forwarder ou título).`** N e M perto de zero.
+- [ ] No GBA, o `Status` (a cada 60 s no log) traz **`Invalidações do tradutor: N por segundo (pico P)`**. Anote os
+      números do Rayman: muitas por segundo explicam o jogo lento.
+- [ ] No SNES, a imagem igual à de antes (o desenho agora é por linha e a saída tem 256 de largura sem alta resolução).
+- [ ] Voltar no tempo do SNES sem travadinha a cada meio segundo.
+
 ### S7 parte 1: barra lateral, velocidade, vídeo, FSR, voltar no tempo e pré-converter
 
 Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou outro console 2D) e um de PlayStation.
@@ -601,8 +617,8 @@ comentários em português:
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
 | `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
 | `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP e o vídeo do PS2: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
-| `so_dock_ou_carregando` | `0` ou `1` | `1` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre) |
-| `overclock` | `0` ou `1` | `0` | Nos jogos de PS2, pede ao Horizon OC (ou ao sys-clk) os clocks do perfil do jogo enquanto joga, e devolve na pausa e ao sair |
+| `so_dock_ou_carregando` | `0` ou `1` | `0` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre; padrão desde o Prompt 9B) |
+| `overclock` | `0` ou `1` | `1` | Durante o jogo, pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz (no PS2, os clocks do perfil do jogo) e devolve na pausa, na lista e ao sair; sem os dois, o modo rápido do sistema nos consoles 2D sem FSR (padrão `1` desde o Prompt 9B) |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.
