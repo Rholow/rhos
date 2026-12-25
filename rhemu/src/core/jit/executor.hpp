@@ -347,6 +347,7 @@ private:
     void esc8(uint32_t end, uint32_t v);
     uint32_t ler_chip_larg(uint32_t end, uint32_t larg);
     void leitura_na_espera(uint32_t end, uint32_t larg);
+    uint32_t com_efeito_[2] = {0, 0};   // última leitura (endereço, largura) fora da tabela Mapa::fixas
     void ligar_espera() { ctx_.espera_liga = o_.laco_espera && mapa_.espera && !comparar_; }
     void esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg);
     ConfigGerador config_gerador() const;

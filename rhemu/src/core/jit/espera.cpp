@@ -29,6 +29,12 @@ bool escreve_na_memoria(const Bloco& b) {   // antes de gastar tempo com cópia 
     return b.instrucoes > kMaxInstrucoesLaco;
 }
 
+bool volta_para(const Bloco& b, uint32_t pc) {   // alguma saída fixa vai para `pc`
+    for (const Inst& in : b.insts)
+        if ((in.op == Op::SaiK && in.a == pc) || (in.op == Op::SaiSeK && in.b == pc)) return true;
+    return false;
+}
+
 // Procura em `o` (já otimizado) as voltas para o começo que são de espera e marca. O que decide: nenhum registrador mudado na
 // volta é lido no começo da seguinte. Aí a volta é função só do que ela não muda (registradores, memória e chips parados).
 bool marcar(Bloco& o) {
@@ -116,11 +122,14 @@ bool procurar(Tradutor& t, const Mapa& m, const Bloco& a, uint32_t nblocos, Bloc
         Bloco b;
         if (!m.de_codigo()[(alvo & m.mascara_end()) >> m.bits_pagina] || !t.traduzir(alvo, m, b) || b.pc != alvo) continue;
         if (escreve_na_memoria(b) || a.instrucoes + b.instrucoes > kMaxInstrucoesLaco) continue;
+        // No último bloco, se ele não volta para o começo não há laço (a saída calculada só se sabe depois de juntar).
+        const bool ultimo_bloco = nblocos + 1 >= kMaxBlocosLaco;
+        if (ultimo_bloco && b.insts.back().op != Op::Sai && !volta_para(b, a.pc)) continue;
         otimizar(b);
         Bloco j = juntar(a, i, b);
         if (!puro(j) || !validar(j)) continue;
-        if (Bloco x = j; marcar(x)) return saida = std::move(x), true;
-        if (nblocos + 1 < kMaxBlocosLaco && procurar(t, m, j, nblocos + 1, saida)) return true;
+        if (Bloco x; volta_para(j, a.pc) && marcar(x = j)) return saida = std::move(x), true;
+        if (!ultimo_bloco && procurar(t, m, j, nblocos + 1, saida)) return true;
     }
     return false;
 }
@@ -133,7 +142,7 @@ bool traduzir_bloco(Tradutor& t, uint32_t pc, const Mapa& m, Bloco& b) {
     Bloco o = b, achado;
     otimizar(o);
     if (!puro(o)) return true;
-    if (Bloco x = o; marcar(x)) achado = std::move(x);
+    if (Bloco x; volta_para(o, pc) && marcar(x = o)) achado = std::move(x);
     else if (!procurar(t, m, o, 1, achado)) return true;
     b = std::move(achado);
     return true;

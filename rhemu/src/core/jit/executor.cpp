@@ -178,18 +178,23 @@ void Executor::esc8(uint32_t end, uint32_t v) {
 
 // Uma leitura de chip no meio de um laço de espera (D-246): o salto só vale se o console disse que ela não tem efeito.
 void Executor::leitura_na_espera(uint32_t end, uint32_t larg) {
+    if (end == com_efeito_[0] && larg == com_efeito_[1]) { ctx_.espera_viva = 0; return; }   // a mesma da volta passada
     for (const LeituraFixa& f : mapa_.fixas) {
         const uint32_t e = end & f.mascara;
         if (e < f.ini || e >= f.fim || f.fim - e < larg / 8) continue;
         const uint32_t n = !f.pergunta ? kValeAteOFim : mapa_.vale ? mapa_.vale(mapa_.chip, end) : 0;
         if (n == kValeAteOFim) return;
-        if (n == 0 || (int32_t)n < 0) break;
+        if (n == 0 || (int32_t)n < 0) {   // agora não; daqui a pouco pode valer
+            ctx_.espera_viva = 0;
+            return;
+        }
         const uint32_t ate = ctx_.ciclos + n;
         if (ctx_.espera_viva == 1 || !passou(ate, ctx_.espera_ate)) ctx_.espera_ate = ate;
         ctx_.espera_viva = 2;
         return;
     }
     ctx_.espera_viva = 0;
+    com_efeito_[0] = end, com_efeito_[1] = larg;
 }
 
 uint32_t Executor::ler_chip_larg(uint32_t end, uint32_t larg) {
