@@ -24,7 +24,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 6;  // 6: S6 (512 registradores, vetores de 128 bits, FPrende); 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
+constexpr uint32_t kVersaoIR = 7;  // 7: laços de espera (EsperaIni, SaiLimite e a marca nas saídas, D-245); 6: S6 (512 registradores, vetores de 128 bits, FPrende); 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -76,6 +76,10 @@ enum class Op : uint8_t {
     FModo,       // ctx.fp_modo = v[a], e a conta seguinte já sai nesse modo
     // S6 (PS2, que não tem infinito nem NaN): expoente 255 vira o maior número finito, com o mesmo sinal.
     FPrende,
+    // Laço de espera (D-245, espera.hpp). EsperaIni abre uma volta do laço: guarda os ciclos de agora. A saída SaiSeK ou SaiK
+    // com aux = 1 volta para o começo do próprio laço: dali os ciclos pulam para o fim da fatia (Contexto::pular).
+    EsperaIni,
+    SaiLimite,   // se os ciclos já chegaram ao fim da fatia, sai para o PC a (imediato): o ponto entre dois blocos juntados
     Total,
     // S6: vetores. larg = largura do elemento (8, 16, 32 ou 64).
     VetorPrimeira = 0xC0,

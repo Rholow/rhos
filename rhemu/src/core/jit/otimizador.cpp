@@ -181,9 +181,15 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 novo[i] = emitir(in, 32);
                 break;
             case Op::FMenor: case Op::FMenorIg: case Op::FIgual: novo[i] = emitir(in, 1); break;
-            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::CiclosTab: case Op::FModo: case Op::SaiK: case Op::Sai:
+            case Op::Esc: case Op::Ciclos: case Op::CiclosV: case Op::CiclosTab: case Op::FModo: case Op::SaiK:
+            case Op::EsperaIni: case Op::SaiLimite:
                 emitir(in, 0);
                 if (f.termina) terminou = true;
+                break;
+            case Op::Sai:
+                if (ek(0)) in.op = Op::SaiK, in.a = kv(0), in.aux = 0;   // destino conhecido: liga direto, sem o despacho (D-249)
+                emitir(in, 0);
+                terminou = true;
                 break;
             case Op::SaiSeK:
                 if (ek(0)) {
@@ -191,6 +197,7 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                         Inst s;
                         s.op = Op::SaiK;
                         s.a = in.b;
+                        s.aux = in.aux;
                         emitir(s, 0);
                         terminou = true;
                     }
@@ -265,7 +272,7 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
     for (size_t j = out.size(); j-- > 0;) {
         Inst& in = out[j];
         switch (in.op) {
-            case Op::Sai: case Op::SaiK: case Op::SaiSeK: case Op::Ajuda: geracao++; break;
+            case Op::Sai: case Op::SaiK: case Op::SaiSeK: case Op::SaiLimite: case Op::Ajuda: geracao++; break;
             case Op::EscReg:
                 if (coberto[in.aux] == geracao) in.op = Op::Nop;
                 else coberto[in.aux] = geracao;

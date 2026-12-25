@@ -28,6 +28,7 @@ public:
     void captura(uint64_t t);                         // o outro processador escreveu no MINIT/SINIT
     void andar(uint64_t t) { frt(t), wdt(t); }
     uint64_t evento(uint64_t t) const;                // quando um relógio pode pedir interrupção
+    uint32_t ftcsr_vale(uint64_t t) const;            // por quantos ciclos o FTCSR lido agora ainda é o mesmo (D-246)
     int dma_pronta() const {                          // canal que deve começar agora, ou -1
         if ((e.dmaor & 7) != 1) return -1;
         for (int k = 0; k < 2; k++) if ((e.dma[k].chcr & 3) == 1 && e.dma[k].fim == kNunca) return k;

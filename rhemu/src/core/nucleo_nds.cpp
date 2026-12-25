@@ -50,7 +50,14 @@ public:
             m.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { return cpu(p).dono->ler(cpu(p), e, l); };
             m.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { cpu(p).dono->esc(cpu(p), e, v, l); };
             c.dono = this;
+            // Leituras sem efeito, paradas até o próximo evento (D-246): vídeo, DMA, teclas, a conversa entre as duas CPUs,
+            // cartão, SPI, interrupções e os bancos da VRAM. Fora: os contadores, a fila entre as CPUs, o relógio e o som.
+            m.espera = true;
+            m.fixas = {{0x04000004, 0x04000008}, {0x040000B0, 0x040000E0}, {0x04000130, 0x04000138}, {0x04000180, 0x04000188}, {0x040001A0, 0x040001A8},
+                       {0x040001C0, 0x040001C4}, {0x04000204, 0x0400020C}, {0x04000210, 0x04000218}, {0x04000240, 0x0400024C}, {0x04000300, 0x04000308}};
         }
+        // No ARM9, também a divisão, a raiz e a fila do 3D.
+        for (const jit::LeituraFixa& f : {jit::LeituraFixa{0x04000280, 0x040002C0}, jit::LeituraFixa{0x04000600, 0x04000604}}) cpu_[0].t.mapa.fixas.push_back(f);
         cpu_[0].nove = true;
         ref_[0].mapa = &cpu_[0].t.mapa, ref_[1].mapa = &cpu_[1].t.mapa;
         ganchos_.dono = this;
@@ -146,6 +153,7 @@ public:
             for (Cpu& c : cpu_) ver_teclas(c);
             while (!m_.quadro_pronto && !parou()) fatia();
             som7_.andar(m_.t, som_);
+            for (Cpu& c : cpu_) c.t.contar_quadro();
         }
         mostrar(sd);
         entregar_som(sd);

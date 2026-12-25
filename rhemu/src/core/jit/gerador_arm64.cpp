@@ -167,6 +167,8 @@ struct SaidaFora {  // SaiSeK: o desvio tomado fica fora do caminho principal
     size_t pos_cbnz;
     uint32_t alvo;
     uint32_t pend;
+    bool espera = false;   // volta de um laço de espera
+    bool limite = false;   // SaiLimite: a fatia acabou, sai direto
 };
 
 class Gerador {
@@ -336,6 +338,18 @@ private:
         e_.mov_imm(0, alvo);
         e_.ldr_x(16, 19, kOffSaida);
         e_.br(16);
+    }
+    // Volta de um laço de espera: com a volta limpa, os ciclos pulam para o fim da fatia. Nenhum valor do bloco vive depois.
+    void pular() {
+        e_.ldr_w(16, 19, kOffEsperaViva);
+        const size_t p = e_.pos();
+        e_.w(0x34000000u | 16u);  // cbz w16, sem salto
+        e_.str_w(21, 19, kOffCiclos);
+        e_.w(0xAA1303E0u);  // mov x0, x19
+        e_.ldr_x(16, 19, kOffPular);
+        e_.blr(16);
+        e_.ldr_w(21, 19, kOffCiclos);
+        e_.ligar(p, e_.pos());
     }
     void endereco_mascarado(uint32_t v) {  // w1 = v & mascara_end
         const Val& x = val_[v];
@@ -998,12 +1012,25 @@ bool Gerador::gerar(std::string* erro) {
             case Op::Ajuda: chamada(kOffAjudas + 8u * in.aux, i, 2, in.a, in.b, 0, false); break;
             case Op::SaiSeK: {
                 const int rc = operando_rn(in.a, 2);
-                foras_.push_back({e_.pos(), in.b, pend_});
+                foras_.push_back({e_.pos(), in.b, pend_, in.aux != 0});
                 e_.w(0x35000000u | (uint32_t)rc);  // cbnz wc, fora
                 break;
             }
+            case Op::EsperaIni:  // (a primeira do bloco: sem ciclos pendentes)
+                e_.str_w(21, 19, kOffEsperaIni);
+                e_.ldr_w(16, 19, kOffEsperaLiga);
+                e_.str_w(16, 19, kOffEsperaViva);
+                break;
+            case Op::SaiLimite:
+                flush_ciclos();
+                e_.ldr_w(16, 19, kOffLimite);
+                e_.cmp(21, 16);
+                foras_.push_back({e_.pos(), in.a, 0, false, true});
+                e_.w(0x54000000u | PL);
+                break;
             case Op::SaiK:
                 flush_ciclos();
+                if (in.aux) pular();
                 ponto_de_ligacao(in.a);
                 break;
             case Op::Sai: {
@@ -1063,6 +1090,13 @@ bool Gerador::gerar(std::string* erro) {
     for (const SaidaFora& f : foras_) {
         e_.ligar(f.pos_cbnz, e_.pos());
         if (f.pend) e_.add_imm(21, 21, f.pend);
+        if (f.espera) pular();
+        if (f.limite) {
+            e_.mov_imm(0, f.alvo);
+            e_.ldr_x(16, 19, kOffSaida);
+            e_.br(16);
+            continue;
+        }
         ponto_de_ligacao(f.alvo);
     }
     for (const Lento& l : lentos_) {

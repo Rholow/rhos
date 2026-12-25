@@ -51,6 +51,15 @@ public:
                 m.ligar(s + 0x04001000 + o, 0x1000, rsp_.e.imem, true, false);
             }
         }
+        // Leituras sem efeito, paradas até o próximo evento (D-246), pelos dois espelhos sem TLB. SP, DP e MI_INTR só com o RSP
+        // parado (ele anda junto com a CPU), e VI_CURRENT até a próxima linha. Fora: AI_LEN e o semáforo do SP.
+        m.espera = true;
+        const uint32_t kEsp = 0xDFFFFFFF;
+        m.fixas = {{0x84040000, 0x8404001C, kEsp, true}, {0x84080000, 0x84080004, kEsp, true}, {0x84100000, 0x84100020, kEsp, true},
+                   {0x84300000, 0x84300008, kEsp}, {0x84300008, 0x8430000C, kEsp, true}, {0x8430000C, 0x84300010, kEsp},
+                   {0x84400000, 0x84400010, kEsp}, {0x84400010, 0x84400014, kEsp, true}, {0x84400014, 0x84400040, kEsp},
+                   {0x8450000C, 0x84500010, kEsp}, {0x84600000, 0x84600034, kEsp}, {0x84800000, 0x84800020, kEsp}};
+        m.vale = [](void* p, uint32_t e) -> uint32_t { return (e & 0x1FF00000) == 0x04400000 ? eu(p)->linha_vale() : eu(p)->rsp_.ocupado() ? 0 : jit::kValeAteOFim; };
         ganchos_.dono = this;
         ganchos_.desl_conta = 0;
         ganchos_.tlb = [](void* p, uint32_t f) { eu(p)->tlb(f); };
@@ -144,6 +153,7 @@ public:
             const uint64_t limite = agora() + (uint64_t)(kHz / 25);   // com a VI desligada também sai um quadro
             while (!quadro_pronto_ && agora() < limite && !c_.exec->diferenca()) fatia();
             andar_som(agora());
+            c_.contar_quadro();
         }
         {
             Medidor::Trecho t(medidor_, parte_video_);
@@ -773,6 +783,11 @@ private:
         const uint64_t a = agora() << 8, l = linha256(), n = a > m_.campo ? (a - m_.campo) / l : 0;
         const uint32_t campo = meias_linhas() & 1 ? 0 : m_.campos & 1;
         return std::min((uint32_t)n, meias_linhas() / 2) << 1 | campo;
+    }
+    uint32_t linha_vale() const {   // ciclos da CPU até VI_CURRENT andar
+        const uint64_t t = agora(), a = t << 8, l = linha256(), n = a > m_.campo ? (a - m_.campo) / l : 0;
+        const uint64_t troca = (m_.campo + (n + 1) * l + 255) >> 8;
+        return (uint32_t)std::min<uint64_t>((troca - t + kFator - 1) / kFator, 1u << 30);
     }
     void agendar_vi() {
         const uint32_t alvo = (m_.vi[3] & 0x3FF) >> 1;

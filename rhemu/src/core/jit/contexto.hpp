@@ -56,6 +56,11 @@ struct alignas(16) Contexto {
     void (*vler_lento)(Contexto* ctx, uint32_t endereco, uint32_t larg) = nullptr;
     void (*vesc_lento)(Contexto* ctx, uint32_t endereco, uint32_t larg) = nullptr;
     alignas(16) uint32_t vet[4] = {};
+    // Laço de espera (D-245). `espera_viva`: a volta de agora só leu memória e chips parados (1), idem com um valor que muda
+    // sozinho em `espera_ate` (2), ou leu algo com efeito (0). `espera_liga` = o que EsperaIni põe em `espera_viva`.
+    uint32_t espera_liga = 0, espera_viva = 0, espera_ini = 0, espera_ate = 0;
+    void (*pular)(Contexto* ctx) = nullptr;
+    uint64_t espera_pulados = 0;  // ciclos pulados desde o começo
 };
 
 // Deslocamentos usados pelo gerador.
@@ -75,6 +80,9 @@ constexpr uint32_t kOffFpModo = offsetof(Contexto, fp_modo);
 static_assert(kOffFpModo < 16384, "cabe no imediato do ldr");
 constexpr uint32_t kOffRam = offsetof(Contexto, ram), kOffVlerLento = offsetof(Contexto, vler_lento);
 constexpr uint32_t kOffVescLento = offsetof(Contexto, vesc_lento), kOffVet = offsetof(Contexto, vet);
+constexpr uint32_t kOffEsperaLiga = offsetof(Contexto, espera_liga), kOffEsperaViva = offsetof(Contexto, espera_viva);
+constexpr uint32_t kOffEsperaIni = offsetof(Contexto, espera_ini), kOffPular = offsetof(Contexto, pular);
+static_assert(kOffPular < 16384 && kOffPular % 8 == 0, "cabe no imediato do ldr");
 static_assert(kOffPc == 4 * kMaxRegs && kOffCiclos == kOffPc + 4 && kOffLimite == kOffPc + 8, "layout do Contexto");
 static_assert(kOffLerPag % 8 == 0 && kOffAjudas % 8 == 0, "ponteiros alinhados");
 

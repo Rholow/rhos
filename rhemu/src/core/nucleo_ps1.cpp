@@ -52,6 +52,10 @@ public:
         m.ligar(0x1F800000, sizeof rapida_, rapida_, true, true);
         m.codigo = m.ler;
         for (uint32_t o = 0; o < sizeof bios_; o += 0x1000) m.codigo[(0x1FC00000 + o) >> 12] = bios_ + o;
+        // Leituras sem efeito, paradas até o próximo evento (D-246): memória, interrupções e DMA. Fora: GPUSTAT, contadores, CD,
+        // controles, MDEC e som, que andam com o tempo ou mudam ao serem lidos.
+        m.espera = true;
+        m.fixas = {{0x1F801000, 0x1F801024}, {0x1F801060, 0x1F801064}, {0x1F801070, 0x1F801078}, {0x1F801080, 0x1F801100}};
         ref_.mapa = &m;
         ganchos_.dono = this;
         ganchos_.isolar_cache = [](void* p, bool i) { eu(p)->isolar_ = i, eu(p)->parar(); };
@@ -134,6 +138,7 @@ public:
             const uint32_t q = gpu_.e.quadros;
             while (gpu_.e.quadros == q && !c_.exec->diferenca()) fatia();
             andar_som(agora());
+            c_.contar_quadro();
         }
         entregar(sd, gpu_.tela(), gpu_.e.larg, gpu_.e.alt, ps1::Gpu::kLargMax * 4);
         som_.swap(spu_.som());

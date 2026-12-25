@@ -60,6 +60,13 @@ public:
             m.chip_esc = [](void* p, uint32_t e, uint32_t v) { auto& l = *static_cast<Lado*>(p); l.n->esc(l.k, e, v & 0xFF, 8); };
             m.chip_ler_larg = [](void* p, uint32_t e, uint32_t t) -> uint32_t { auto& l = *static_cast<Lado*>(p); return l.n->ler(l.k, e, t); };
             m.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t t) { auto& l = *static_cast<Lado*>(p); l.n->esc(l.k, e, v, t); };
+            // Leituras sem efeito, paradas até o próximo evento (D-246): SMPC, estado do CD, VDP1, VDP2 (TVSTAT), pedidos da SCU e o
+            // FTCSR do próprio SH-2, que diz até quando. Fora: a trava do HV, os dados do CD, o DSP e as contagens.
+            m.espera = true;
+            m.fixas = {{0x00100000, 0x00100080, 0x07FFFFFF}, {0x05800008, 0x05800010, 0x07F0003F}, {0x05800018, 0x05800024, 0x07F0003F},
+                       {0x05D00000, 0x05D00020, 0x07F0001F}, {0x05F80000, 0x05F80002, 0x07F801FF}, {0x05F80004, 0x05F8000C, 0x07F801FF},
+                       {0x05FE007C, 0x05FE0080, 0x07FF00FF}, {0x05FE00A0, 0x05FE00A8, 0x07FF00FF}, {0xFFFFFE10, 0xFFFFFE12, 0xFFFFFFFF, true}};
+            m.vale = [](void* p, uint32_t) -> uint32_t { auto& l = *static_cast<Lado*>(p); return l.n->chip_[l.k].ftcsr_vale(l.n->agora()); };
             for (uint32_t s : {0u, 0x20000000u}) {
                 for (uint32_t o = 0; o < 0x100000; o += kBios) m.ligar(s + o, kBios, rom_.data(), true, false);
                 for (uint32_t o = 0; o < 0x200000; o += kRamBaixa) m.ligar(s + 0x00200000 + o, kRamBaixa, baixa_.data(), true, true);
@@ -89,6 +96,7 @@ public:
             if (l == 32) static_cast<NucleoSat*>(p)->esc68(e, v >> 16, 16), e += 2;
             static_cast<NucleoSat*>(p)->esc68(e, v & 0xFFFF, 16);
         };
+        m.espera = true;   // só lendo a RAM: o SCSP conta o tempo
         m.ligar(0, kSomRam, som_ram_.data(), true, true);
         scsp_.ligar(som_ram_.data());
         scsp_.dono = this;
@@ -174,6 +182,7 @@ public:
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
             while (!m_.quadro_pronto && !parou()) fatia();
+            for (CpuTraduzida* c : {&cpu_[0], &cpu_[1], &som68_}) c->contar_quadro();
         }
         mostrar(sd);
         entregar_som(sd);

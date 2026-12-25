@@ -66,8 +66,15 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
                 }
                 break;
             }
-            case Op::SaiSeK: if (v[in.a]) return in.b; break;
-            case Op::SaiK: return in.a;
+            case Op::EsperaIni: ctx.espera_ini = ctx.ciclos, ctx.espera_viva = ctx.espera_liga; break;
+            case Op::SaiLimite: if (passou(ctx.ciclos, ctx.limite)) return in.a; break;
+            case Op::SaiSeK:
+                if (!v[in.a]) break;
+                if (in.aux && ctx.espera_viva) ctx.pular(&ctx);
+                return in.b;
+            case Op::SaiK:
+                if (in.aux && ctx.espera_viva) ctx.pular(&ctx);
+                return in.a;
             case Op::Sai: return v[in.a];
             default:
                 if (eh_vetor(in.op)) {

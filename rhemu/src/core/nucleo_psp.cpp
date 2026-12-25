@@ -81,6 +81,7 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             if (p_->parou.empty() && !p_->saiu) p_->rodar_ate(p_->t + kQuadro - (p_->t - inicio_) % kQuadro);
+            p_->c.contar_quadro();
             if (p_->saiu && !p_->trocar_por.empty()) trocar_programa();
         }
         mostrar(s);

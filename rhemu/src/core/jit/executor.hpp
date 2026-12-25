@@ -19,9 +19,11 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "contexto.hpp"
+#include "espera.hpp"
 #include "gerador_arm64.hpp"
 #include "ir.hpp"
 #include "otimizador.hpp"
@@ -33,6 +35,14 @@ class MemoriaExec;
 class CacheDisco;
 struct EntradaCache;
 class FilaTraducao;
+
+// Leituras de chip sem efeito (D-246): [ini, fim) depois da máscara do endereço. O valor é o mesmo até o próximo evento do
+// console (o fim da fatia), ou, com `pergunta`, por quantos ciclos Mapa::vale disser. O que não está na tabela tem efeito.
+struct LeituraFixa {
+    uint32_t ini, fim, mascara = 0xFFFFFFFFu;
+    bool pergunta = false;
+};
+constexpr uint32_t kValeAteOFim = 0xFFFFFFFFu;
 
 struct Mapa {
     uint32_t bits_endereco = 16, bits_pagina = 8;
@@ -57,6 +67,11 @@ struct Mapa {
     // escritas (que precisam saber se há código na página). Zero = desligado.
     uint8_t* ram = nullptr;
     uint32_t fora_da_ram = 0, mascara_ram = 0;
+    // Laços de espera (D-245): o tradutor procura e o executor pula. As leituras de chip que não têm efeito, declaradas pelo
+    // console; de fábrica, nenhuma.
+    bool espera = false;
+    std::vector<LeituraFixa> fixas;
+    uint32_t (*vale)(void* chip, uint32_t endereco) = nullptr;   // por quantos ciclos da CPU o valor ainda é este (0 = não sei)
     uint32_t mascara_end() const { return bits_endereco >= 32 ? 0xFFFFFFFFu : (1u << bits_endereco) - 1; }
     uint32_t mascara_pc() const {
         const uint32_t b = bits_pc ? bits_pc : bits_endereco;
@@ -159,6 +174,7 @@ struct OpcoesExecutor {
     CacheDisco* cache = nullptr;  // cache em disco do jogo (o dono é o console); nulo = sem cache
     bool segundo_plano = false;   // otimizador e gerador na thread de tradução
     int nucleo_thread = 2;        // 3º núcleo
+    bool laco_espera = true;      // pula os laços de espera (D-245), se o console ligou em Mapa::espera
     bool fila_pausada = false;    // testes: a thread só começa em liberar_fila()
 };
 
@@ -179,6 +195,7 @@ struct EstatisticaExecutor {
     uint32_t codigo_reusado = 0;    // blocos que usaram código já na memória executável
     uint32_t codigo_antecipado = 0; // código de bancos não mapeados colocado ao abrir o jogo
     double us_fila = 0;             // tempo de trabalho da thread
+    uint32_t lacos_espera = 0;      // blocos que são um laço de espera (PCs diferentes)
     std::vector<uint32_t> ordem_fila;  // PCs na ordem em que a thread terminou (os 256 primeiros)
 };
 
@@ -251,6 +268,7 @@ public:
 
     Motor motor() const { return o_.motor; }
     const EstatisticaExecutor& estatistica() const { return est_; }
+    bool laco_espera() const { return ctx_.espera_liga; }   // os laços de espera estão sendo pulados
     Barramento& barramento();  // memória de verdade (mapa + chips), p/ interrupções e reserva
     std::string descrever() const;
 
@@ -325,6 +343,8 @@ private:
     uint32_t ler8(uint32_t end);
     void esc8(uint32_t end, uint32_t v);
     uint32_t ler_chip_larg(uint32_t end, uint32_t larg);
+    void leitura_na_espera(uint32_t end, uint32_t larg);
+    void ligar_espera() { ctx_.espera_liga = o_.laco_espera && mapa_.espera && !comparar_; }
     void esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg);
     ConfigGerador config_gerador() const;
     void montar_relatorio(const std::string& motivo, const Contexto& antes, const Contexto& depois,
@@ -386,6 +406,7 @@ private:
     // jogo) usam o mesmo código, sem copiar de novo. `dono` nulo = ninguém usa ainda.
     struct Pronto { uint8_t* codigo; uint32_t nsites; BlocoX* dono; };
     std::unordered_map<uint64_t, Pronto> pronto_;
+    std::unordered_set<uint32_t> lacos_;   // PCs dos laços de espera achados
 
     EstatisticaExecutor est_;
 };

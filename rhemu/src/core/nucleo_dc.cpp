@@ -53,6 +53,16 @@ public:
         m.chip_esc = [](void* p, uint32_t e, uint32_t v) { static_cast<NucleoDc*>(p)->esc(e, v & 0xFF, 8); };
         m.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { return static_cast<NucleoDc*>(p)->ler(e, l); };
         m.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { static_cast<NucleoDc*>(p)->esc(e, v, l); };
+        // Leituras sem efeito, paradas até o próximo evento (D-246): Holly, PowerVR (o SPG_STATUS diz até quando), DMA, pedidos de
+        // interrupção e os estouros dos contadores. Fora: a contagem deles, o relógio, o AICA, os pinos e as portas da BIOS.
+        m.espera = true;
+        const uint32_t kFis = 0x1FFFFFFF;
+        m.fixas = {{0x005F6800, 0x005F6A00, kFis}, {0x005F6C00, 0x005F6D00, kFis}, {0x005F7000, 0x005F7100, kFis}, {0x005F7400, 0x005F7500, kFis},
+                   {0x005F7800, 0x005F7900, kFis}, {0x005F7C00, 0x005F7D00, kFis}, {0x005F8000, 0x005F8000 + RSpgEstado, kFis},
+                   {0x005F8000 + RSpgEstado, 0x005F8004 + RSpgEstado, kFis, true}, {0x005F8004 + RSpgEstado, 0x005FA000, kFis},
+                   {0xFF000000, 0xFF000048}, {0xFFA00000, 0xFFA00044}, {0xFFD00000, 0xFFD00010}, {0xFFD80000, 0xFFD80008},
+                   {0xFFD80010, 0xFFD80014}, {0xFFD8001C, 0xFFD80020}, {0xFFD80028, 0xFFD8002C}};
+        m.vale = [](void* p, uint32_t) -> uint32_t { return static_cast<NucleoDc*>(p)->spg_vale(); };
         ram_.resize(kRam), som_ram_.resize(kSomRam), rom_.resize(0x200000), flash_.resize(0x20000);
         reg_.resize(0x2000 / 4);
         // A RAM aparece em P0, P1, P2 e P3, quatro vezes em cada; a VRAM se lê direto e se grava pelo chip.
@@ -77,6 +87,7 @@ public:
         a.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { const uint32_t v = static_cast<NucleoDc*>(p)->arm_ler(e); return l == 32 ? v : v >> (e & 2) * 8 & 0xFFFF; };
         a.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { static_cast<NucleoDc*>(p)->arm_esc(e, l == 32 ? v : v << (e & 2) * 8, l == 32 ? ~0u : 0xFFFFu << (e & 2) * 8); };
         for (uint32_t k = 0; k < 0x800000; k += kSomRam) a.ligar(k, kSomRam, som_ram_.data(), true, true);
+        a.espera = true;   // só lendo a RAM: o AICA conta o tempo
         ref7_.mapa = &a;
         aica_.ligar(som_ram_.data());
         ganchos_.dono = this;
@@ -162,6 +173,7 @@ public:
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
             while (!m_.quadro_pronto && !parou()) fatia();
+            sh_.contar_quadro(), arm_.contar_quadro();
         }
         mostrar(sd);
         entregar_som(sd);
@@ -602,6 +614,11 @@ private:
         if (modo == 0 ? y == comp : modo == 1 ? comp && y % comp == 0 : modo == 2) pedir(IrqH);
         // Sem interrupção dentro da tela (registrador fora da faixa), o quadro acaba na última linha.
         if ((vi & 0x3FF) >= total && y == 0) m_.quadro_pronto = 1;
+    }
+    // Por quantos ciclos o SPG_STATUS ainda é o mesmo: dentro da linha, só o bit do fim dela muda.
+    uint32_t spg_vale() const {
+        const uint64_t a = agora(), troca = m_.t_linha - m_.ciclos_linha / 8 + 1;
+        return a >= troca ? jit::kValeAteOFim : (uint32_t)(troca - a);
     }
     uint32_t spg_estado() const {
         const uint32_t y = m_.linha, v = reg(RSpgV), ini = v & 0x3FF, fim = v >> 16 & 0x3FF;

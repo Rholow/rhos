@@ -108,6 +108,7 @@ Psp::Psp() {
     m.preparar(29, 12);
     m.bits_pc = 32;
     m.chip = this;
+    m.espera = true;   // sem tabela: o programa não fala com chip nenhum, tudo passa pelas funções do sistema (D-246)
     m.chip_ler = [](void*, uint32_t) -> uint32_t { return 0; };
     m.chip_esc = [](void*, uint32_t, uint32_t) {};
     m.ligar(0x08000000, kRam, ram.data(), true, true);

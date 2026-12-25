@@ -65,6 +65,8 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
     ctx_.esc_lento = esc_lento_c;
     ctx_.vler_lento = vler_lento_c;
     ctx_.vesc_lento = vesc_lento_c;
+    ctx_.pular = pular_espera;
+    ligar_espera();
     ctx_.ram = mapa_.ram;
     ctx_.bits_pagina = mapa_.bits_pagina;
     ctx_.mascara_end = mapa_.mascara_end();
@@ -134,6 +136,7 @@ uint32_t Executor::ler8(uint32_t end) {
     if (p) return p[end & pm];
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
     const uint32_t v = mapa_.chip_ler ? mapa_.chip_ler(mapa_.chip, end) & 0xFF : 0xFF;
+    if (ctx_.espera_viva) leitura_na_espera(end, 8);
     if (gravando_) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
@@ -172,9 +175,26 @@ void Executor::esc8(uint32_t end, uint32_t v) {
     }
 }
 
+// Uma leitura de chip no meio de um laço de espera (D-246): o salto só vale se o console disse que ela não tem efeito.
+void Executor::leitura_na_espera(uint32_t end, uint32_t larg) {
+    for (const LeituraFixa& f : mapa_.fixas) {
+        const uint32_t e = end & f.mascara;
+        if (e < f.ini || e >= f.fim || f.fim - e < larg / 8) continue;
+        const uint32_t n = !f.pergunta ? kValeAteOFim : mapa_.vale ? mapa_.vale(mapa_.chip, end) : 0;
+        if (n == kValeAteOFim) return;
+        if (n == 0 || (int32_t)n < 0) break;
+        const uint32_t ate = ctx_.ciclos + n;
+        if (ctx_.espera_viva == 1 || !passou(ate, ctx_.espera_ate)) ctx_.espera_ate = ate;
+        ctx_.espera_viva = 2;
+        return;
+    }
+    ctx_.espera_viva = 0;
+}
+
 uint32_t Executor::ler_chip_larg(uint32_t end, uint32_t larg) {
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
     const uint32_t v = mapa_.chip_ler_larg(mapa_.chip, end, larg);
+    if (ctx_.espera_viva) leitura_na_espera(end, larg);
     if (gravando_) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
@@ -280,7 +300,7 @@ Executor::BlocoX* Executor::traduzir(uint32_t pc) {
     constexpr size_t kMaxBlocos = 100000;
     if (blocos_.size() >= kMaxBlocos) esquecer_tudo();
     auto bx = std::make_unique<BlocoX>();
-    if (!t_.traduzir(pc, mapa_, bx->ir)) return nullptr;
+    if (!traduzir_bloco(t_, pc, mapa_, bx->ir)) return nullptr;
     est_.traduzidos++;
     bx->pc = pc;
     bx->trechos = bx->ir.trechos;
@@ -370,6 +390,7 @@ Executor::BlocoX* Executor::registrar(std::unique_ptr<BlocoX> bx) {
     const uint8_t* p0 = mapa_.de_codigo()[(b->pc & ctx_.mascara_end) >> mapa_.bits_pagina];
     por_chave_[chave(p0, b->pc)] = b;
     for (const Trecho& t : b->trechos) blocos_da_pagina_[t.real].push_back(b);
+    if (eh_laco(b->ir) && lacos_.insert(b->pc).second) est_.lacos_espera++;
     marcar_codigo(b, +1);
     for (uint32_t k = 0; k < b->sites.size(); k++) {
         sites_por_alvo_[b->sites[k].alvo].push_back(RefSite{b, k});
@@ -842,7 +863,9 @@ void Executor::rodar(uint32_t ate) {
     else rodar_normal(ate);
 }
 
-void Executor::comparar(bool ligado) { comparar_ = ligado; }
+// D-247: comparando, o salto fica desligado (o tradutor e o interpretador rodam todas as voltas, e o interpretador recebe todas
+// as leituras de chip); os laços juntados pela tradução continuam sendo comparados.
+void Executor::comparar(bool ligado) { comparar_ = ligado, ligar_espera(); }
 
 void Executor::rodar_comparando(uint32_t ate) {
     const Contexto antes = ctx_;

@@ -43,6 +43,9 @@ public:
         m.chip_esc = [](void* p, uint32_t e, uint32_t v) { eu(p)->esc(e, v & 0xFF, 8); };
         m.chip_ler_larg = [](void* p, uint32_t e, uint32_t l) -> uint32_t { return l == 32 ? eu(p)->ler32(e) : eu(p)->ler16(e); };
         m.chip_esc_larg = [](void* p, uint32_t e, uint32_t v, uint32_t l) { eu(p)->esc(e, v, l); };
+        // Leituras sem efeito, paradas até o próximo evento (D-246). Fora: o som e os contadores, que andam com o tempo.
+        m.espera = true;
+        m.fixas = {{0x04000000, 0x04000060}, {0x040000B0, 0x040000E0}, {0x04000120, 0x04000400}};
         ref_.mapa = &m;
     }
     ~NucleoGba() override { descarregar_jogo(); }
@@ -105,6 +108,7 @@ public:
             m_.t = agora(), base_ = c_.ctx.ciclos;
             while (!m_.quadro_pronto && !c_.exec->diferenca()) fatia();
             apu_.andar(agora(), som_);
+            c_.contar_quadro();
         }
         // D-180: invalidações do tradutor por segundo (a cada 60 quadros): código que o jogo reescreve (na IWRAM, por
         // exemplo) volta a ser traduzido, e muitas por segundo explicam quadros lentos.

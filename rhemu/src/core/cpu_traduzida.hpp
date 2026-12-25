@@ -20,6 +20,7 @@ struct OpcoesCpu {
     bool dos_chips = false;  // cpu=chips: a CPU do emulador de onde vieram os chips, quando ele tem uma (testes)
     bool comparar = false;
     bool thread = false;
+    bool laco_espera = true; // laco_espera=0: roda todas as voltas dos laços de espera (D-245)
     bool so_mapa = false;    // preconverter=1: só monta o console; o cache não abre (D-114)
     std::string pasta_cache;
     uint64_t limite = 128ull << 20;
@@ -42,6 +43,9 @@ struct OpcoesCpu {
         } else if (k == "comparar") {
             refazer = comparar == nao;
             comparar = !nao;
+        } else if (k == "laco_espera") {
+            refazer = laco_espera == nao;
+            laco_espera = !nao;
         } else if (k == "preconverter") {
             so_mapa = !nao;
         } else if (k == "cache") {
@@ -65,6 +69,20 @@ struct CpuTraduzida {
     std::string aviso;
     std::string arquivo;        // do cache deste jogo; vazio = sem cache
     jit::Assinatura assinatura;
+    // Laços de espera: ciclos pulados por segundo do console, contados a cada 60 quadros (D-248).
+    uint64_t pulados_antes = 0, pulados_seg = 0;
+    uint32_t quadros_pulados = 0;
+
+    void contar_quadro() {   // uma vez por rodar_quadro
+        if (++quadros_pulados < 60) return;
+        pulados_seg = ctx.espera_pulados - pulados_antes, pulados_antes = ctx.espera_pulados, quadros_pulados = 0;
+    }
+    std::string texto_espera() const {
+        if (!mapa.espera || !exec) return {};
+        if (!exec->laco_espera()) return "Laços de espera: não são pulados\n";
+        return "Laços de espera: " + std::to_string(exec->estatistica().lacos_espera) + " achados; " + std::to_string(pulados_seg) +
+               " ciclos pulados por segundo (" + std::to_string(ctx.espera_pulados) + " desde o começo)\n";
+    }
 
     void abrir_cache(const OpcoesCpu& o, const std::string& pasta_jogo, const jit::Tradutor& t) {
         fechar();
@@ -86,6 +104,7 @@ struct CpuTraduzida {
         e.memoria = memoria;
         e.cache = cache.get();
         e.segundo_plano = o.thread;
+        e.laco_espera = o.laco_espera;
         exec.reset();
         exec = std::make_unique<jit::Executor>(t, r, ctx, mapa, e);
         exec->comparar(o.comparar && o.motor != jit::Motor::Referencia);
@@ -130,6 +149,7 @@ struct CpuTraduzida {
     }
     std::string status() const {
         std::string s = exec ? exec->descrever() : std::string();
+        s += texto_espera();
         if (!aviso.empty()) s += "Aviso do cache: " + aviso + "\n";
         return s;
     }

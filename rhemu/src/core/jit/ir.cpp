@@ -59,6 +59,8 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"fparaint",     1, Tipo::I32,  false, false, false, false},
     {"fmodo",        1, Tipo::Nada, true,  false, false, false},
     {"fprende",      1, Tipo::I32,  false, false, false, false},
+    {"esperaini",    0, Tipo::Nada, true,  false, false, false},
+    {"sailimite",    0, Tipo::Nada, true,  false, false, false},
 };
 constexpr InfoOp kInfoV[(int)Op::VTotal - (int)Op::VetorPrimeira] = {
     {"vlerreg",      0, Tipo::V128, false, false, false, false},
@@ -168,6 +170,8 @@ bool validar(const Bloco& b, std::string* erro) {
         if ((in.op == Op::LerReg || in.op == Op::EscReg) && in.aux >= kMaxRegs) return falha(i, "registrador fora do contexto");
         if ((in.op == Op::VLerReg || in.op == Op::VEscReg) && (in.aux % 4 || in.aux + 4 > kMaxRegs)) return falha(i, "vetor fora do contexto");
         if ((in.op == Op::VLer || in.op == Op::VEsc || in.op == Op::VEscReg) && in.larg != 64 && in.larg != 128) return falha(i, "largura inválida");
+        if (in.op == Op::EsperaIni && i) return falha(i, "o laço de espera não começa no começo do bloco");
+        if ((in.op == Op::SaiSeK || in.op == Op::SaiK) && in.aux && b.insts[0].op != Op::EsperaIni) return falha(i, "volta de um laço de espera sem o começo");
         if (in.op == Op::Ajuda && in.aux >= kMaxAjudas) return falha(i, "ajuda fora do contexto");
         if (in.op == Op::FParaInt && in.aux > 4) return falha(i, "arredondamento inválido");
         if (f.termina != (i + 1 == n)) return falha(i, f.termina ? "saída no meio do bloco" : "bloco não termina em SaiK/Sai");
@@ -190,8 +194,9 @@ std::string listar(const Bloco& b) {
             case Op::LerReg: k += std::snprintf(t + k, sizeof t - k, " r%u", in.aux); break;
             case Op::EscReg: k += std::snprintf(t + k, sizeof t - k, " r%u, v%u", in.aux, in.a); break;
             case Op::Ciclos: k += std::snprintf(t + k, sizeof t - k, " +%u", in.a); break;
-            case Op::SaiK: k += std::snprintf(t + k, sizeof t - k, " -> %X", in.a); break;
-            case Op::SaiSeK: k += std::snprintf(t + k, sizeof t - k, " v%u -> %X", in.a, in.b); break;
+            case Op::SaiK: k += std::snprintf(t + k, sizeof t - k, " -> %X%s", in.a, in.aux ? " (espera)" : ""); break;
+            case Op::SaiLimite: k += std::snprintf(t + k, sizeof t - k, " -> %X", in.a); break;
+            case Op::SaiSeK: k += std::snprintf(t + k, sizeof t - k, " v%u -> %X%s", in.a, in.b, in.aux ? " (espera)" : ""); break;
             default: {
                 const uint32_t ops[3] = {in.a, in.b, in.c};
                 for (int j = 0; j < f.operandos; j++) k += std::snprintf(t + k, sizeof t - k, "%sv%u", j ? ", " : " ", ops[j]);

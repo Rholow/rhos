@@ -70,6 +70,12 @@ uint64_t Sh2Chip::evento(uint64_t) const {
     if ((e.wtcsr & 0xE0) == 0x20) { const uint32_t s = kDivWdt[e.wtcsr & 7]; ev = std::min(ev, ((e.t_wdt >> s) + 0x100 - e.wtcnt) << s); }
     return std::min({ev, e.dma[0].fim, e.dma[1].fim});
 }
+uint32_t Sh2Chip::ftcsr_vale(uint64_t t) const {
+    Sh2Chip c = *this;   // os mesmos instantes de evento(), com todos os avisos do FRT ligados e o resto desligado
+    c.e.tier |= 14, c.e.wtcsr = 0, c.e.dma[0].fim = c.e.dma[1].fim = kNunca;
+    const uint64_t ev = c.evento(t);
+    return ev == kNunca ? 0xFFFFFFFFu : ev <= t ? 0 : (uint32_t)std::min<uint64_t>(ev - t, 1u << 30);
+}
 void Sh2Chip::captura(uint64_t t) {
     frt(t);
     e.icr = e.frc, e.ftcsr |= 0x80;

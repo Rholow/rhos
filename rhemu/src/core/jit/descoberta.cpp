@@ -1,5 +1,7 @@
 #include "descoberta.hpp"
 
+#include "espera.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -147,7 +149,7 @@ bool Descoberta::percorrer(double max_ms) {
             continue;
         }
         Bloco b;
-        if (!t_.traduzir(pc, m, b)) {
+        if (!traduzir_bloco(t_, pc, m, b)) {
             est_.fora++;
             // Instrução que fica com o interpretador: a varredura continua na seguinte.
             for (uint32_t a : b.talvez)
@@ -173,7 +175,7 @@ bool Descoberta::percorrer(double max_ms) {
             if (vistos_.insert(chave_estado(alvo, depois)).second) fila_.push_back({alvo, depois});
         };
         for (const Inst& in : b.insts) {
-            if (in.op == Op::SaiK) seguir(in.a);
+            if (in.op == Op::SaiK || in.op == Op::SaiLimite) seguir(in.a);
             else if (in.op == Op::SaiSeK) seguir(in.b);
             else if (in.op == Op::Sai) {
                 std::vector<uint32_t> r;
@@ -204,7 +206,7 @@ bool Descoberta::traduzir(CacheDisco& cache, const ConfigGerador* cfg, double ma
         }
         const Mapa& m = mapas_[it.variante];
         EntradaCache e;
-        if (!t_.traduzir(it.pc, m, e.ir) || hash_codigo(e.ir.trechos, m.de_codigo()) != it.hash) {
+        if (!traduzir_bloco(t_, it.pc, m, e.ir) || hash_codigo(e.ir.trechos, m.de_codigo()) != it.hash) {
             est_.erros++;
             continue;
         }

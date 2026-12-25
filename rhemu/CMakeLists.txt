@@ -160,6 +160,7 @@ add_library(rhemu-core STATIC
   src/core/nucleo_snes.cpp
   src/core/jit/ir.cpp
   src/core/jit/otimizador.cpp
+  src/core/jit/espera.cpp
   src/core/jit/interp.cpp
   src/core/jit/fp_host.cpp
   src/core/jit/vetor.cpp
@@ -503,6 +504,16 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_jit rhemu-core)
   add_test(NAME jit COMMAND teste_jit ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(jit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
+  # Laços de espera (D-245): nos processadores e nos consoles inteiros, com programas montados no próprio teste.
+  add_executable(teste_espera tests/teste_espera.cpp)
+  target_link_libraries(teste_espera rhemu-core chdr)
+  add_test(NAME espera-cpu COMMAND teste_espera cpu)
+  set_tests_properties(espera-cpu PROPERTIES TIMEOUT 900)
+  foreach(c gba nds n64 dc saturn ps1 psp)
+    add_test(NAME espera-${c} COMMAND teste_espera console ${CMAKE_BINARY_DIR}/tmp-espera-${c} ${CMAKE_SOURCE_DIR}/tests/externos ${c})
+    set_tests_properties(espera-${c} PROPERTIES TIMEOUT 900)
+  endforeach()
 
   add_executable(teste_nes tests/teste_nes.cpp)
   target_link_libraries(teste_nes rhemu-core)
