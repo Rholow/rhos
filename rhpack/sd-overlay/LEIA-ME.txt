@@ -296,6 +296,16 @@ console", ou no leitor).
   nos consoles 2D usa o modo rápido do próprio sistema. Para conferir, ligue
   "Mostrar FPS" no menu (botão -): aparecem o FPS, o tempo do emulador por quadro
   e o clock da CPU.
+- Controles (menu lateral > Controles): troque qual botão do Switch faz cada botão
+  do console (A, depois o botão novo; Y deixa sem botão; o analógico também vale
+  como direcional) e os atalhos do RH-Emu: abrir o menu, salvar e carregar estado,
+  avanço rápido e voltar no tempo (até 2 botões juntos). "Vale para" escolhe este
+  jogo, este console ou todos; "Voltar ao padrão" desfaz as trocas daquele nível.
+  Segurar - e + por 3 segundos abre o menu sempre, mesmo com outro atalho.
+- Filtro da tela (menu lateral): Sem filtro, Nítido (padrão nos 2D), Suave (padrão
+  nos 3D), FSR 1, Linhas de TV, TV de tubo, TV de tubo leve e Tela de portátil
+  (GB, GBC, GBA e DS), com intensidade fraca, média ou forte nos de TV. O jogo atrás
+  do menu já mostra o filtro; "Filtro: voltar ao padrão" volta ao de fábrica.
 - Pré-converter jogos (X na lista ou no menu lateral): traduz antes o código dos
   jogos e tira as travadas da primeira vez que cada parte roda. Não aumenta o FPS.
   Roda sempre, também na bateria (so_dock_ou_carregando=1 no rhemu.ini deixa só no

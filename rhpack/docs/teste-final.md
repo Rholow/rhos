@@ -304,6 +304,16 @@ e som (Prompt 9B)"; uns 10 minutos, no portátil, aberto pelo app fixo ou segura
 - [ ] Mande o `log.txt`: em cada jogo, "CPU: pedido 1785 MHz, real 1785 MHz" e "Neste jogo: N quadro(s) lento(s) ...,
       M falta(s) de som; aberto como aplicativo". No GBA, o `Status` traz "Invalidações do tradutor: ... por segundo".
 
+**7b3. (novo na v0.3) Controles e filtros** (`rhemu/docs/teste-final.md`, seção 6, "Controles e filtros (Prompt U1)";
+uns 15 minutos, com um jogo de SNES e **Mostrar FPS: Sim**)
+- [ ] **Trocar o A e o B num jogo de SNES:** barra lateral → **Controles** → **Vale para: Este jogo** → **A** e aperte o
+      **B** (confirme a troca), depois **B** e aperte o **A**. No jogo os dois ficam trocados; fechando e abrindo, continua.
+- [ ] **Abrir o menu pelos 3 segundos de − e +:** ponha **Atalho: Abrir o menu** em **ZL e ZR**; − e + rápidos não abrem
+      mais, mas **segurar − e + por 3 segundos** abre. **Voltar ao padrão** (Este jogo e Este console) desfaz tudo.
+- [ ] **Cada filtro com o contador de FPS ligado** (portátil e TV): **Sem filtro**, **Nítido**, **Suave**, **FSR 1**,
+      **Linhas de TV**, **TV de tubo**, **TV de tubo leve** e, num jogo de Game Boy, **Tela de portátil**: **60 FPS** em
+      todos; o jogo atrás da barra já mostra a troca. Anote o que tirar FPS.
+
 **7c. Os consoles da v0.2** (seção 6: "Consoles 2D e PS1 (S4)", "Consoles 3D (S5)", "PS2 (S6)" e "PS2 e PSP na v0.3"),
 uma abertura por console, uns 5 minutos cada, no portátil. Em cada um: abre com imagem e som certos, anote o FPS, salve
 dentro do jogo, feche, abra de novo e o save continua; **salvar e carregar estado** pela barra funciona.
@@ -368,7 +378,7 @@ jogo de SNES e um de PlayStation)
 - [ ] `log.txt` diz **`Vídeo: deko3d, tela ...`**. Se a tela ficar preta, feche e abra **segurando L e R** (vídeo
       antigo) e mande o log.
 - [ ] **Filtro da tela**: **Nítido**, **Suave** e **FSR 1** trocam sem travar; anote o FPS com o FSR na TV, no
-      PlayStation.
+      PlayStation (os filtros de TV e o de portátil estão no 7b3).
 - [ ] **Voltar no tempo** 5 s, 10 s e 30 s: volta sem travar e sem estalo (no PSP, PS2, N64, DS, Dreamcast e Saturn fica
       apagado, com o motivo).
 - [ ] **Voltar à biblioteca** e **continuar de onde parei** (**R**) volta ao mesmo ponto.

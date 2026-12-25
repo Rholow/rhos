@@ -825,3 +825,17 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   undervolt novo. `docs/teste-final.md`: os passos "(novo na v0.3)" de escolher um nível direto e ver o aviso e do
   VOL- com o Y (parte 1), o do zip sem `.nsp` (parte 0) e a parte 9 trocada pelo R (saíram os passos dos forwarders
   e o `log-forwarder.txt`).
+
+## Prompt U1: botões e filtros no RH-Emu (25/12/2026)
+
+As decisões do RH-Emu estão em `rhemu/docs/decisoes.md`, D-195 a D-204 (as D-205 a D-224 ficaram sem uso). Aqui, só o que
+muda no pack. A versão do pack continua 0.3; quem republica é o Prompt U3.
+
+- **D3-70 — LEIA-ME, parte 12 (RH-Emu).** Dois itens novos antes do Pré-converter: **Controles** (trocar o botão do
+  Switch de cada botão do console, o analógico como direcional, os cinco atalhos com até 2 botões, "Vale para" e
+  "Voltar ao padrão", e os 3 segundos de - e + que abrem o menu sempre) e **Filtro da tela** (os oito filtros, a
+  intensidade nos de TV, a prévia e o "Filtro: voltar ao padrão"). Linhas de até 84 colunas, como o resto do arquivo.
+- **D3-71 — Teste final.** `rhpack/docs/teste-final.md` ganha o **7b3 (novo na v0.3) Controles e filtros**: trocar o A e
+  o B num jogo de SNES, abrir o menu pelos 3 segundos de − e + (com o atalho do menu em ZL e ZR), voltar ao padrão e
+  testar cada filtro com o contador de FPS ligado; o 7e aponta para ele. O detalhe, com as linhas do log, fica em
+  `rhemu/docs/teste-final.md`, seção 6, "Controles e filtros (Prompt U1)". Nada muda nos forwarders nem no `build.yml`.
