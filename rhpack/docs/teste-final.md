@@ -175,13 +175,23 @@ nuvem do projeto ou o zip.
 
 > Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
 
-## 3. RH Setup 0.2.0 (detalhes em `testes.md`, parte 12)
+## 3. RH Setup 0.3.0 (detalhes em `testes.md`, parte 12)
 
 - [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
       (Switch OLED ou Switch Lite). **(novo na v0.3)** São **4 telas** e o fim: 1 Tema · 2 Perfil · 3 App fixo · **4
       Nuvem do RH-Emu**.
-- [ ] **Tema:** com o `.nxtheme` da parte 2 (a lista também mostra os cinco `totk-...`), A > **Abrir o
+- [ ] **(novo na v0.3) Instalar todos os temas (primeiro boot):** na tela 1, a primeira opção é **"Instalar todos os
+      temas (TOTK Pattern)"**, já marcada ("Atual"), com "5 temas de uma vez". A > **Abrir o NXThemes**: o NXThemes abre
+      com os 5 na lista ("Install theme(s) from external source"); aperte **+**. Se ele perguntar dos patches do menu,
+      anote a pergunta e escolha continuar. No fim, "Installation completed." (anote se aparecer "failed to install" e
+      qual) > **Exit to homebrew launcher**: o RH Launcher abre o RH Setup no passo 2 com **"Voltou do NXThemes: os 5
+      temas entraram. O tema aparece depois de reiniciar o console"** (ou "k de 5 ... não entrou: ..."; anote). Siga as
+      telas; o **Fim** mostra "Temas: Os 5 temas entraram". Reinicie (a tela Fim já pede) e confira as **5 telas** com o
+      desenho TOTK Pattern: Home, Todos os apps, tela de bloqueio, escolher usuário e Configurações. Mande o
+      `switch/rhsetup/log.txt` (linhas "tema totk-...: entrou" e "instalar todos: 5 de 5 temas entraram").
+- [ ] **Tema (um só):** abra o RH Setup de novo pela lista; na tela 1, desça até o `.nxtheme` da parte 2, A > **Abrir o
       NXThemes** abre já na tela de instalar; instalar e sair volta ao RH Setup no passo 2 com "Voltou do NXThemes".
+      X na tela 1 pula sem abrir o NXThemes.
 - [ ] **Perfil:** **Desempenho** (no Status Monitor, num jogo: OLED portátil 1963/768 MHz; Lite 1785/614 MHz); voltar
       com B e escolher **Original** volta ao de fábrica.
 - [ ] **App fixo:** a lista mostra jogos e apps com nome e ID, demos primeiro com a etiqueta **"Demo"**. Escolha a
@@ -200,12 +210,13 @@ nuvem do projeto ou o zip.
       `switch/rhemu/log.txt` começa com **`RH-Emu 0.3.0 — modo ..., memória ...`**, **sem** "APPLET" (fora do modo
       applet): anote essa linha. Abra o mesmo jogo **sem** segurar R: o jogo abre normal. (D3-29)
 
-## 3b. NXThemes: aplicar os 5 temas
+## 3b. NXThemes: os 5 temas pelo próprio NXThemes
 
-O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na emuNAND.
+O pack não aplica nenhum tema sem você mandar; os cinco já entraram pela parte 3 ("Instalar todos os temas"). Aqui só
+o caminho de dentro do NXThemes, na emuNAND.
 - [ ] Abra o **NXThemes Installer** (fixo no topo do RH Launcher). Em **Themes**, aparecem os cinco `totk-...`.
-- [ ] Instale um de cada vez: `totk-home` (Home Menu), `totk-all-apps` (Todos os apps), `totk-lockscreen` (tela de
-      bloqueio), `totk-player-select` (escolher usuário) e `totk-settings` (Configurações). Cada um instala sem erro.
+- [ ] **(novo na v0.3)** **Y** liga a seleção de vários; marque os cinco com A (o topo mostra "(5 selected)") e aperte
+      **+**: instala os cinco por cima dos da parte 3, sem erro.
 - [ ] Reinicie (o NXThemes pede) e confira as cinco telas com o desenho "TOTK Pattern".
 - [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
       Anote qual tema deu problema. Na NAND original nada muda.
@@ -266,6 +277,13 @@ O pack não aplica nenhum tema; aqui você aplica os cinco, um de cada tela, na 
       (`switch/SysDVR-conf.nro`) abre; Ultrahand > **Status Monitor** mostra CPU/GPU/RAM/temperatura; um controle USB
       funciona pelo sys-con.
 - [ ] PortNX só depois de copiar a sua `prod.keys` para `switch/prod.keys` (opcional).
+- [ ] **(novo na v0.3) Mods (na emuNAND, com internet):** na lista do RH Launcher aparecem **"Baixar mods e traduções"**
+      e **"Gerenciar mods"** (e as cópias `SimpleModDownloader.nro` e `SimpleModManager.nro` em `switch/MeusApps/`,
+      pelo DBI). Abra **Baixar mods e traduções**, escolha um jogo que você tem instalado, um mod pequeno (de
+      preferência uma tradução ou uma textura) e baixe: termina sem erro e o mod fica em `mods/<jogo>/<mod>/`. Abra
+      **Gerenciar mods** (pela lista ou pelo botão do próprio downloader): o jogo aparece com o mod; **ligue** o mod
+      (aplicar) → o jogo abre com o mod (anote o que mudou); volte, **desligue** o mod → o jogo abre como antes. Anote
+      o jogo, o mod e se algum dos dois apps fechou sozinho. Na NAND original o jogo continua sem mod.
 
 ## 7. RH-Emu 0.3.0 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 

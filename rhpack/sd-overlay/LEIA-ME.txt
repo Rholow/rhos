@@ -208,12 +208,18 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 Na primeira vez que o RH Launcher abre (pelo Álbum), ele abre o RH Setup sozinho.
 Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser.
 São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
-- Tela 1, Tema: lista os .nxtheme da pasta themes do microSD. A abre o NXThemes
-  Installer já instalando o tema escolhido; quando ele terminar, saia dele e o
-  RH Setup continua no passo 2. O pack já traz 5 temas (pacote "TOTK Pattern" de
-  Nui, do Themezer): totk-home, totk-all-apps, totk-lockscreen, totk-player-select
-  e totk-settings. Nenhum é aplicado sozinho; aplique os que quiser. Outros temas
-  vão pelo RH Transfer (destino "Temas"). A tela lista só .nxtheme.
+- Tela 1, Tema: o pack já traz 5 temas (pacote "TOTK Pattern" de Nui, do
+  Themezer), um para cada tela: totk-home, totk-all-apps, totk-lockscreen,
+  totk-player-select e totk-settings. A primeira opção, já marcada, é "Instalar
+  todos os temas (TOTK Pattern)": A abre o NXThemes Installer com os 5 de uma vez
+  (cada um vai para a sua tela, por cima do tema que estiver lá). No NXThemes,
+  aperte + para instalar e, no fim, "Exit to homebrew launcher": o RH Setup
+  continua no passo 2 e mostra quantos entraram (e qual não entrou, se algum
+  falhar; o primeiro boot segue do mesmo jeito). Os temas aparecem depois de
+  reiniciar o console. Se o NXThemes perguntar dos patches do menu (temas da tela
+  de bloqueio), siga o que ele mostra. Dá para escolher um tema só na lista
+  abaixo, ou pular com X. Nada é aplicado sem você mandar. Outros temas vão pelo
+  RH Transfer (destino "Temas"). A tela lista só .nxtheme.
 - Tela 2, Perfil do Horizon OC: Original (padrão), Seguro ou Desempenho. O RH Setup
   vê se o console é OLED ou Lite e usa os clocks certos. É o mesmo que o RH Perfis
   do Ultrahand: vale na hora, sem reiniciar. Não mexe no hoc.kip nem no undervolt.
@@ -242,6 +248,8 @@ console", ou no leitor).
   segurando R no Álbum, abre o Álbum de verdade. O app fixo (parte 9) e o ícone
   dele (parte 14) também abrem com a memória cheia.
 - O NXThemes e o RH Transfer ficam sempre no topo da lista.
+- Mods: "Baixar mods e traduções" (SimpleModDownloader) e "Gerenciar mods"
+  (SimpleModManager) aparecem com esses nomes na lista (parte 16).
 - L/R troca para a aba "RH Updater" (parte 7) e para a aba "Ajustes":
     Relatório do teste: grava rhpack/relatorio/relatorio-<data>.txt com as versões,
       o firmware, o Atmosphère, emuNAND ou NAND, o fim dos logs e os relatórios de
@@ -251,9 +259,9 @@ console", ou no leitor).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
   avisa que a memória é limitada: abra segurando R num jogo, ou pelo app fixo.
 - switch/MeusApps/: uma cópia de cada .nro do pack, num lugar só, com o nome do app
-  (RH-Launcher.nro, RH-Emu.nro, DBI.nro, GeForce-NOW.nro...). O LEIA-ME.txt da pasta
-  diz onde fica cada original; os originais continuam no lugar de sempre. O RH Updater
-  troca a cópia quando atualiza um app, e o RH Launcher confere todas quando abre
+  (RH-Launcher.nro, RH-Emu.nro, DBI.nro, SimpleModDownloader.nro...). O LEIA-ME.txt
+  da pasta diz onde fica cada original; os originais continuam no lugar de sempre. O RH
+  Updater troca a cópia quando atualiza um app, e o RH Launcher confere todas quando abre
   (atualizações pela Homebrew App Store, pelo RH Transfer ou à mão) e troca a que
   estiver diferente ou faltando; o que trocou fica no switch/rh-launcher/log.txt.
   A lista não mostra os apps duas vezes. Apagou a pasta ou uma cópia? Volta na
@@ -373,6 +381,16 @@ Para desligar de novo, apague o boot2.flag.
 - DBI (instalar jogos, português): no RH Launcher.
 - NXThemes Installer: aplica temas da pasta themes/ (os 5 do pack já estão lá:
   um para cada tela, Home, Todos os apps, Bloqueio, Escolher usuário e Configurações).
+  Para instalar os 5 de uma vez: RH Setup, tela 1 (parte 9). No próprio NXThemes,
+  Y liga a seleção de vários, A marca cada um e + instala os marcados.
+- Baixar mods e traduções (SimpleModDownloader, switch/SimpleModDownloader/): baixa
+  mods e traduções do GameBanana (precisa de internet) para a pasta mods/ do
+  microSD. Gerenciar mods (SimpleModManager, switch/SimpleModManager.nro): liga e
+  desliga cada mod baixado, que vai para atmosphere/contents/<id do jogo>/.
+  Atenção: mods e traduções são feitos por fãs, não pela Nintendo nem pelo RH Pack.
+  Use só em jogos que você já tem, e só valem na emuNAND (a NAND original não
+  carrega nada do pack). Se um jogo travar com um mod, desligue o mod no
+  "Gerenciar mods" e abra o jogo de novo.
 - MissionControl: controles Bluetooth de outros consoles; já vem ligado. Pareie em
   Controles > Mudar ordem/modo de segurar.
 - Homebrew App Store (switch/appstore/): loja de homebrew; precisa de internet.
