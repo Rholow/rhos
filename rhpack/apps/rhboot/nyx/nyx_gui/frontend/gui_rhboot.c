@@ -3465,7 +3465,10 @@ static bool _uv_conferir_novo()
 
 	rh_uv_estado_t e = rh.uv;
 	int n = e.novo;
-	bool chegou = !f_stat(RH_UV_OK, NULL);
+	// O hoc.kip já não tem o nível novo (o RH Updater trocou o hoc.kip, ou foi mudado à mão): a espera acabou, sem
+	// mexer nele.
+	bool trocado = rh.uv_atual != n;
+	bool chegou = trocado || !f_stat(RH_UV_OK, NULL);
 	if (!chegou && e.tentativas < RH_UV_TENTATIVAS)
 	{
 		sd_unmount(); // ainda pode tentar de novo
@@ -3488,7 +3491,7 @@ static bool _uv_conferir_novo()
 		e.travou = n;
 		rh.uv_atual = e.anterior;
 	}
-	else if (e.travou == n)
+	else if (e.travou == n && !trocado)
 		e.travou = 0;
 	e.novo = 0;
 	e.tentativas = 0;
@@ -3504,7 +3507,7 @@ static bool _uv_conferir_novo()
 	_uv_atualizar_padrao();
 
 	if (chegou && autoboot_ok && estado_ok)
-		return false; // funcionou: nada a dizer
+		return false; // funcionou (ou o hoc.kip foi trocado): nada a dizer
 
 	if (chegou)
 		s_printf(txt, "O %s chegou ao menu do console e ficou gravado.", nome);

@@ -770,7 +770,9 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   antes do autoboot seria mais código num lugar que não tem simulador; desligado, todo boot passa pelo RH Boot, que
   conta. O "Usar padrão" marcado nesse tempo fica guardado no `undervolt.ini` (`autoboot_on`, `autoboot`,
   `bootwait`, os mesmos do teste) e volta para o `hekate_ipl.ini` quando o nível é confirmado, desfeito ou trocado
-  por um testado; a caixa aparece marcada. Escolher um nível testado (ou o Padrão) cancela a espera. Só na emuNAND
+  por um testado; a caixa aparece marcada. Escolher um nível testado (ou o Padrão) cancela a espera; se o `hoc.kip`
+  já não tem o nível novo ao abrir (o RH Updater trocou o arquivo), a espera acaba sem mexer nele (caso
+  `uv_trocado`). Só na emuNAND
   (A5): o Undervolt continua pedindo Mariko, a emuNAND e a entrada `[emuNAND]`; a `[NAND original]` não muda.
 - **D3-62 — O sinal "chegou ao menu": um sysmodule mínimo, `rh-uv-ok`.** Procurado um arquivo que um sysmodule do
   pack já grave a cada boot da emuNAND: nenhum serve. O MissionControl, o sys-con e o SysDVR só gravam log se ligado
@@ -816,3 +818,10 @@ os NSP". A versão continua 0.3 e a release não foi republicada (é do Prompt U
   (com `.nca` dentro), com a pasta `rhpack/instalar/`, com o `forwarders.yml` de volta ou com `PROD_KEYS` em algum
   workflow. O `tools/testes/conferir_teste.py` testa cada caso e o `rh-uv-ok`. No `CLAUDE.md` da raiz, a linha que
   permitia os 5 `.nsp` virou "O pack não leva .nsp", com a ressalva das peças do Atmosphère.
+- **D3-66 — Textos.** `rhpack/sd-overlay/LEIA-ME.txt`: a parte 6 (Undervolt) explica a escolha direta, o aviso, a
+  proteção dos dois boots com o `rhpack/uv-ok.txt`, o VOL- com o Y e o "Testar estabilidade"; a parte 14 virou
+  "Memória cheia: segure R" (segure R ao abrir qualquer jogo, que abre o RH Launcher; os forwarders já instalados
+  continuam no console até o dono apagar), e as partes 12 e 13 apontam para ela. `docs/horizon-oc.md` com o
+  undervolt novo. `docs/teste-final.md`: os passos "(novo na v0.3)" de escolher um nível direto e ver o aviso e do
+  VOL- com o Y (parte 1), o do zip sem `.nsp` (parte 0) e a parte 9 trocada pelo R (saíram os passos dos forwarders
+  e o `log-forwarder.txt`).

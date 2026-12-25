@@ -38,15 +38,9 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
       código).
 - [ ] **(novo na v0.3)** O zip **não** traz `switch/rhemu/nuvem.ini` nem a pasta `switch/rhemu/conquistas/`: os dois são
       seus e entram pela parte 7g e 7h.
-- [ ] Em `rhpack/instalar/` estão os cinco forwarders (já vêm no zip; não precisa gerar nem baixar nada):
-
-  | Ícone na tela inicial | Arquivo no microSD | Title ID | Abre |
-  |---|---|---|---|
-  | RH-Emu | `rhpack/instalar/RH-Emu.nsp` | `0552484C45000000` | `switch/rhemu/rhemu.nro` |
-  | RH Launcher | `rhpack/instalar/RH-Launcher.nsp` | `0552484C41000000` | `hbmenu.nro` |
-  | GeForce NOW | `rhpack/instalar/GeForce-NOW.nsp` | `0552484C47000000` | `switch/opennow/opennow.nro` |
-  | Xbox Cloud Gaming | `rhpack/instalar/Xbox-Cloud-Gaming.nsp` | `0552484C58000000` | `switch/green-nx/green-nx.nro` |
-  | Moonlight | `rhpack/instalar/Moonlight.nsp` | `0552484C4D000000` | `switch/moonlight/moonlight.nro` |
+- [ ] **(novo na v0.3)** O zip **não** traz nenhum `.nsp` para instalar nem a pasta `rhpack/instalar/` (os forwarders
+      saíram; os `.nro` continuam todos, com as cópias em `switch/MeusApps/`). Os forwarders que você já instalou
+      continuam no console.
 
 - [ ] Em `themes/` estão os cinco temas do pacote "TOTK Pattern" (de Nui, do Themezer), nenhum aplicado ainda:
       `totk-home.nxtheme`, `totk-all-apps.nxtheme`, `totk-lockscreen.nxtheme`, `totk-player-select.nxtheme` e
@@ -145,7 +139,15 @@ nuvem do projeto ou o zip.
       emuNAND em 3...", e segurar **VOL-** abre o menu. Deixe no fim como preferir.
 - [ ] **Avançado > Nyx original**: abre o Nyx; aba **About** com a linha "RH Boot (RH Pack), baseado no hekate do
       CTCaer"; **Home > Reload > Reload** volta ao RH Boot. Não abra o `hekate_oficial.bin`.
-- [ ] (Só OLED/Lite) **Avançado > Undervolt**: Nível 1 **Testar e iniciar**, jogar 10–15 min, responder "O nível 1 ficou
+- [ ] **(novo na v0.3)** (Só OLED/Lite) **Avançado > Undervolt**: os seis (Padrão e Níveis 1 a 5) aparecem liberados,
+      sem "Bloqueado", com **Em uso** no atual. Escolha direto o **Nível 2** (A): aparece "**Nível 2 não testado**" com
+      "Este nível não foi testado neste console. Se ele travar, o RH Boot volta sozinho para o último nível que
+      funcionou." **B** volta à lista; **A** de novo e **A** em "Continuar e iniciar": a emuNAND liga. Espere o menu
+      inicial do console por **mais de 1 minuto** e desligue. Ligue de novo: o RH Boot abre o menu (o "Usar padrão" fica
+      desligado até aqui) e, em Avançado > Undervolt, o Nível 2 está **Em uso**, sem "conferindo".
+- [ ] **(novo na v0.3)** Segure **VOL-** ao ligar: no rodapé da tela inicial aparece **Y Voltar o undervolt para
+      Padrão**; **Y** → "O undervolt da emuNAND voltou para o Padrão".
+- [ ] (Só OLED/Lite) **Testar estabilidade** (Y na lista) no Nível 1, jogar 10–15 min, responder "O nível 1 ficou
       estável?" (detalhes em `testes.md`, parte 7).
 
 ## 2. RH Transfer 0.2.0 (antes do RH Setup, para mandar um tema e os jogos)
@@ -293,7 +295,7 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
       jogos): "otim pronto" ou "nada a otimizar". **L** duas vezes: **Continuar** e **Pausar**. Saia do RH-Emu.
 
 **7b2. (novo na v0.3) Velocidade e som: SNES, GB e GBA a 60 FPS** (`rhemu/docs/teste-final.md`, seção 6, "Velocidade
-e som (Prompt 9B)"; uns 10 minutos, no portátil, aberto pelo forwarder ou pelo app fixo, nunca pelo Álbum)
+e som (Prompt 9B)"; uns 10 minutos, no portátil, aberto pelo app fixo ou segurando R ao abrir um jogo, nunca pelo Álbum)
 - [ ] Barra lateral → **Mostrar FPS: Sim**. O contador mostra **FPS**, **núcleo N ms** e **CPU 1785 MHz** (com o Horizon
       OC, que vem no pack; sem ele, nos 2D, o modo rápido do sistema dá os mesmos 1785 MHz).
 - [ ] **SNES** (um jogo seu de ação, 3 minutos), **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver),
@@ -497,19 +499,10 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
       PIN e rodar um jogo ou a área de trabalho.
 - [ ] No **RH Updater**, as três linhas com a versão instalada.
 
-## 9. Forwarders (opcional, por último; detalhes em `testes.md`, parte 15)
+## 9. Memória cheia sem forwarders (novo na v0.3)
 
-> Os cinco `.nsp` já estão no microSD, em `rhpack/instalar/` (parte 0). Eles só instalam num console com
-> sigpatches, que **não** vêm no pack; sem eles, o app fixo faz a mesma coisa. Se o DBI recusar, anote o erro e pare
-> aqui.
-
-- [ ] Na emuNAND, **RH Launcher** → **DBI** → **Browse SD Card** → `rhpack` → `instalar` → cada um dos cinco →
-      **Install** → **SD Card**.
-- [ ] **HOME**: os ícones **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**, cada um
-      com o nome e o desenho certos. Cada um abre direto, sem "Modo Álbum" nem o aviso do app fixo. No RH-Emu, 1 minuto
-      de NES e saia: o `log.txt` não diz "APPLET" e o `Status` diz `Motor: tradutor (ARM64); memória executável:
-      jitCreate`. Baixe esse log pelo RH Transfer e guarde como `log-forwarder.txt`. Foto da tela inicial.
-- [ ] Na NAND original nenhum desses ícones aparece.
+- [ ] Na emuNAND, segure **R** ao abrir qualquer jogo da tela inicial: abre o **RH Launcher** com a memória cheia; abra
+      o RH-Emu por ele, 1 minuto de NES e saia: o `log.txt` não diz "APPLET".
 
 ## 10. O que mandar de volta
 
@@ -519,8 +512,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,
       `rhemu-log-anterior.txt`, `rhemu-comparacao-*.txt`, `rhboot-emunand.txt`, `rh-launcher-log.txt`,
-      `rhsetup-log.txt`, `rh-transfer-log.txt` e os relatórios de erro do Atmosphère), mais o `log-ps2.txt` e, se fez a
-      parte 9, o `log-forwarder.txt`. Mande tudo.
+      `rhsetup-log.txt`, `rh-transfer-log.txt` e os relatórios de erro do Atmosphère), mais o `log-ps2.txt`. Mande tudo.
 - [ ] Nada de `backup/`, `emuMMC/`, `switch/rh-launcher/firmware/`, BIOS, jogos, chaves, o `nuvem.ini` ou a pasta
       `conquistas/` foi para a nuvem do projeto ou para o repositório.
 

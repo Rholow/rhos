@@ -867,6 +867,13 @@ static void caso_uv_sinal()
 	TEM("Em uso"); NAO_TEM("conferindo");
 	foto("lista");
 }
+// O RH Updater trocou o hoc.kip (Padrão) com um nível novo esperando: a espera acaba sem mexer no hoc.kip.
+static void caso_uv_trocado()
+{
+	ligar();
+	EXIGIR(rh.tela == TELA_INICIAL && !rh.uv.novo && !rh.uv.travou && uv_no_kip() == 0 && h_cfg.autoboot == 2);
+	NAO_TEM("foi desfeito");
+}
 // Segurando VOL- ao ligar, a tela inicial oferece "Voltar o undervolt para Padrão" (Y).
 static void caso_uv_padrao_y()
 {
@@ -1168,7 +1175,7 @@ int main(int n, char **a)
 		C(primeira), C(desligar), C(desligar_botoes), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
 		C(sd_novo), C(sd01), C(usar), C(antiga_ligada), C(apagar), C(falha_escrita), C(falha_leitura),
 		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(uv_direto), C(uv_falha1), C(uv_desfeito), C(uv_sinal),
-		C(uv_padrao_y), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
+		C(uv_padrao_y), C(uv_trocado), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
 		C(trava), C(nand_original_alterada), C(nand_original_sem_gravar), C(ini_sem_nintendo_path), C(ini_sem_path),
 		C(pasta_nintendo), C(copiar_jogos), C(copiar_sem_espaco), C(copiar_cancelar),
 	};

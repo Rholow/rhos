@@ -202,7 +202,7 @@ def rhemu(p):
 
 
 # Caminhos citados no LEIA-ME que não vêm no zip: o console, o app ou o dono criam.
-CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak", "switch/SwitchNOW/", "switch/prod.keys",
+CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak", "rhpack/uv-ok.txt", "switch/SwitchNOW/", "switch/prod.keys",
                   "switch/rh-launcher/firmware/", "switch/rhemu/log.txt", "switch/rhsetup/log.txt",
                   "switch/rh-launcher/log.txt",   # o RH Launcher cria ao abrir (D3-32: as trocas de switch/MeusApps/)
                   "atmosphere/contents/420000000000000E/flags/",

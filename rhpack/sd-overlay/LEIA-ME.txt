@@ -13,7 +13,7 @@ O que tem aqui:
  3. Demo para o app fixo (opcional)  11. RH Transfer
  4. Menu do RH Boot e criar emuNAND  12. RH-Emu (emulador)
  5. Ultrahand e perfis de clock      13. GeForce NOW, Xbox e Moonlight
- 6. Undervolt da CPU                 14. Forwarders (ícones na tela inicial)
+ 6. Undervolt da CPU                 14. Memória cheia: segure R
  7. Atualizar o pack (RH Updater)    15. FTP
  8. Atualizar o firmware da emuNAND  16. Extras
                                      17. Licenças e créditos
@@ -127,12 +127,24 @@ A NAND original e a emuNAND ficam separadas:
 
 6. Undervolt da CPU (Avançado > Undervolt, só OLED e Lite)
 ----------------------------------------------------------
-- Vem no "Padrão" (sem undervolt na CPU). Há 5 níveis; cada um só libera depois
-  de o anterior ser confirmado como estável.
-- Ao testar um nível, a emuNAND liga com ele. Use o console normalmente; se travar,
-  segure POWER por 12 segundos e ligue de novo.
-- No boot seguinte o RH Boot pergunta se o nível ficou estável. "Não, travou"
-  volta para o último nível bom.
+- Vem no "Padrão" (sem undervolt na CPU). Há 5 níveis, todos liberados: escolha
+  direto o que quiser (A), sem testar um por um. O nível é gravado na hora e a
+  emuNAND liga com ele. A lista marca o "Em uso" e o "Último testado".
+- Num nível que ainda não foi testado neste console aparece o aviso: "Este nível
+  não foi testado neste console. Se ele travar, o RH Boot volta sozinho para o
+  último nível que funcionou." A continua, B volta.
+- Proteção: enquanto um nível novo não chega ao menu inicial do console, o
+  "Usar padrão" fica desligado e todo boot passa pelo RH Boot. Se o console não
+  chegar ao menu duas vezes seguidas (travou: segure POWER por 12 segundos e
+  ligue de novo), o RH Boot volta sozinho para o último nível que funcionou e
+  avisa: "O nível X não ficou estável e foi desfeito." Quem avisa que chegou é um
+  programa pequeno do pack, só na emuNAND, que grava rhpack/uv-ok.txt um minuto
+  depois de o console ligar; aí o nível fica gravado e o "Usar padrão" volta.
+- Segure VOL- ao ligar para abrir o menu do RH Boot: com undervolt ligado, a tecla
+  Y "Voltar o undervolt para Padrão" desfaz na hora.
+- "Testar estabilidade" (Y na lista) continua para quem quiser: a emuNAND liga com
+  o nível escolhido, e no boot seguinte o RH Boot pergunta se ficou estável.
+  "Não, travou" volta para o nível anterior; "Sim" marca o nível como testado.
 - Antes de mudar, o RH Boot guarda o hoc.kip em rhpack/undervolt/hoc.kip.bak.
 - Se a emuNAND não iniciar depois de mexer no overclock ou no undervolt, siga
   rhpack/recuperar-oc/LEIA-ME.txt (no próprio microSD).
@@ -276,7 +288,7 @@ console", ou no leitor).
   do RH-Emu", parte 11), por FTP ou com o microSD no PC. Rodam nesta versão:
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
-- Abra pelo app fixo ou pelo ícone dele (parte 14), nunca pelo Álbum: pelo Álbum
+- Abra pelo app fixo ou segurando R ao abrir um jogo (parte 14), nunca pelo Álbum: pelo Álbum
   (modo applet) sobra menos memória e CPU e o jogo fica lento.
 - Velocidade: durante o jogo o RH-Emu pede a CPU a 1785 MHz ao Horizon OC (ou ao
   sys-clk), sem mexer na GPU, na memória nem no undervolt, e devolve na pausa, na
@@ -310,8 +322,8 @@ console", ou no leitor).
 
 13. GeForce NOW, Xbox Cloud Gaming e Moonlight
 ----------------------------------------------
-Os três precisam de memória cheia: abra pelo app fixo (parte 9) ou pelo
-ícone de cada um no menu (parte 14), nunca pelo Álbum (o RH Launcher avisa).
+Os três precisam de memória cheia: abra pelo app fixo (parte 9) ou segurando R
+ao abrir qualquer jogo (parte 14), nunca pelo Álbum (o RH Launcher avisa).
 - GeForce NOW (switch/opennow/, app OpenNOW): entre com a sua conta da
   NVIDIA; os ajustes ficam em switch/SwitchNOW/. Precisa de uma boa Wi-Fi 5 GHz.
 - Xbox Cloud Gaming (switch/green-nx/, app green-nx): entre com a conta da
@@ -322,19 +334,13 @@ Os três precisam de memória cheia: abra pelo app fixo (parte 9) ou pelo
   no pack. O Moonlight mostra um PIN; digite na página do Sunshine, no PC.
 
 
-14. Forwarders (ícones na tela inicial)
----------------------------------------
-São cinco ícones que abrem direto, com a memória cheia: RH-Emu, RH Launcher,
-GeForce NOW, Xbox Cloud Gaming e Moonlight.
-ATENÇÃO: eles só instalam e abrem num console que já tenha sigpatches, que NÃO vêm
-no pack. Sem sigpatches, use o app fixo (parte 9): faz a mesma coisa.
-Os cinco já vêm no zip, em rhpack/instalar/: RH-Emu.nsp, RH-Launcher.nsp,
-GeForce-NOW.nsp, Xbox-Cloud-Gaming.nsp e Moonlight.nsp. Não precisa baixar nada.
-1) Na emuNAND, abra o RH Launcher e o DBI: Browse SD Card > rhpack > instalar >
-   o arquivo > Install > SD Card. Repita para cada um.
-2) Aperte HOME: os ícones estão na tela inicial.
-Instale só na emuNAND, nunca na NAND original. Se um dia precisar de novo, os .nsp
-também saem no GitHub: Actions > forwarders > Run workflow > "todos".
+14. Memória cheia: segure R ao abrir qualquer jogo
+---------------------------------------------------
+Para abrir um app com a memória cheia (RH-Emu, GeForce NOW, Xbox Cloud Gaming,
+Moonlight...), segure R ao abrir qualquer jogo na tela inicial: abre o RH Launcher
+com a memória cheia, e dali o app. O pack não traz mais forwarders (.nsp): os que
+você já instalou continuam no console até você apagar (Configurações > Gerenciar
+dados).
 
 
 15. FTP (sys-ftpd-light) - vem desligado
