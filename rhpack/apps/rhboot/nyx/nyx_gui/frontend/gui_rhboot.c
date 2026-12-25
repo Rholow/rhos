@@ -36,6 +36,8 @@
 #include "rhboot_tema.h"
 #include "rhboot_uv.h"
 #include "rhboot_fw.h"
+#include "rhboot_nand.h"
+#include "../../../bootloader/hos/rh_nintendo.h"
 #include "../config.h"
 
 extern char *emmcsn_path_impl(char *path, char *sub_dir, char *filename, sdmmc_storage_t *storage);
@@ -63,7 +65,8 @@ extern lv_font_t rhboot_pt_30;
 enum { CARTAO_NAND = 0, CARTAO_EMU = 1, SEL_DESLIGAR = 2 };
 enum { ITEM_USAR = 0, ITEM_APAGAR, ITEM_INICIAR };   // opções da janela Criar emuNAND
 enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
-       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM };
+       TELA_UV, TELA_UV_TESTE, TELA_PERGUNTA, TELA_FW, TELA_FW_FIM, TELA_JOGOS };
+#define AV_ITENS 4   // Avançado: Nyx original, Undervolt, Atualizar firmware, Copiar jogos
 
 // Direções do direcional/analógico, juntas com os botões (bits 0..23).
 #define DIR_ESQ   BIT(24)
@@ -71,6 +74,7 @@ enum { TELA_INICIAL = 0, TELA_AVANCADO, TELA_AVISO, TELA_CRIAR, TELA_TRABALHO,
 #define DIR_CIMA  BIT(26)
 #define DIR_BAIXO BIT(27)
 
+#define BTN_Y     BIT(0)
 #define BTN_A     BIT(3)
 #define BTN_B     BIT(2)
 #define BTN_X     BIT(1)
@@ -84,6 +88,8 @@ typedef struct _rhboot_ctx_t
 	int  sel;
 	bool tem_emummc;
 	bool ini_ok;
+	bool nand_ok;         // [NAND original] em stock, sem nada do pack (D3-36)
+	char nand_msg[200];   // por que o cartão NAND original não inicia
 	u32  idx_nand;      // posição da entrada no ini (1..), 0 = não achada
 	u32  idx_emu;
 	lv_obj_t *raiz;
@@ -119,9 +125,19 @@ typedef struct _rhboot_ctx_t
 	lv_obj_t *criar_btn[3];
 	char usar_pasta[16];    // emuNAND completa que já está no microSD e não está ligada ("" = nenhuma)
 	bool reabrir_criar;     // o OK do aviso volta para a janela Criar emuNAND
+	// Copiar os jogos do microSD para a emuNAND (D3-40).
+	bool jogos;             // caixa "Copiar também os jogos instalados no microSD"
+	bool jogos_cabe;        // só marca quando cabe
+	lv_obj_t *jg_caixa;
+	lv_obj_t *jg_check;
+	char jogos_dest[0x80];  // <path da emuNAND>/Nintendo
+	char jogos_motivo[120]; // por que a caixa ficou desmarcada ("" = cabe)
+	u32  jogos_mib;         // o que os jogos ocupam no microSD (medido ao abrir a janela)
+	u32  jogos_arq;
+	int  passos;            // "Passo i de n" do Criar emuNAND: backup, cópia da NAND e jogos
 	// Avançado e Undervolt.
 	int  av_sel;
-	lv_obj_t *av_item[3];
+	lv_obj_t *av_item[4];
 	rh_uv_estado_t uv;    // rhpack/undervolt.ini
 	int  uv_atual;        // nível no hoc.kip (0..5, -1 = fora da tabela)
 	int  uv_sel;
@@ -520,6 +536,8 @@ static bool _fw_auto();
 static void _task_botoes(void *param);
 
 static void _criar_emunand();
+static void _jogos_comecar();
+static lv_res_t _criar_jogos_acao(lv_obj_t *btn);
 
 static lv_res_t _aviso_ok(lv_obj_t *btn)
 {
@@ -599,6 +617,15 @@ static void _gb(char *out, u32 mib)
 {
 	u32 d = (u32)(((u64)mib * 10 + 512) / 1024);
 	s_printf(out, "%d,%d GB", d / 10, d % 10);
+}
+
+// Como o _gb, mas abaixo de 1 GB em MB (os jogos podem ser poucos megas).
+static void _tam(char *out, u32 mib)
+{
+	if (mib < 1024)
+		s_printf(out, "%d MB", mib);
+	else
+		_gb(out, mib);
 }
 
 // Partes do backup: 0 = BOOT0, 1 = BOOT1, 2 = PRODINFO (da GPT). Precisa da eMMC iniciada.
@@ -811,6 +838,16 @@ static bool _tam_igual(const char *caminho, u64 tam)
 {
 	FILINFO fi;
 	return !f_stat(caminho, &fi) && fi.fsize == tam;
+}
+
+// Conferência "nintendo_path é <path>/Nintendo" do emummc.ini (D3-38): a emuNAND nunca usa a Nintendo/ da raiz.
+static bool _conf_nintendo(const emummc_cfg_t *emu, const char *pasta)
+{
+	static char nome[0x60];
+	char certo[0x80];
+	s_printf(nome, "nintendo_path é %s/Nintendo", pasta);
+	s_printf(certo, "%s/Nintendo", pasta);
+	return _conf(nome, emu->nintendo_path && !strcmp(emu->nintendo_path, certo));
 }
 
 // Confere uma pasta emuMMC/SDxx como emuNAND em arquivo completa (gpp_sec = 0: não confere o tamanho da GPP).
@@ -1052,6 +1089,63 @@ static void _rl_etapa(const char *etapa)
 	_rlf("Etapa: %s", etapa);
 }
 
+// Uma linha no log mesmo fora de uma operação (sem o tempo): acrescenta ao log que está lá.
+static void _rl_anotar(const char *txt)
+{
+	if (rl.ativo)
+	{
+		_rl(txt);
+		return;
+	}
+	if (sd_mount())
+		return;
+	f_mkdir("rhpack");
+	f_mkdir(LOG_PASTA);
+	FIL f;
+	if (f_open(&f, LOG_ARQ, FA_WRITE | FA_OPEN_APPEND))
+		return;
+	char linha[600];
+	strcpy(linha, "[--:--:--] ");
+	strncpy(linha + 11, txt, sizeof(linha) - 14);
+	linha[sizeof(linha) - 3] = 0;
+	_rl_sem_sn(linha);
+	strcat(linha, "\n");
+	UINT e;
+	f_write(&f, linha, strlen(linha), &e);
+	f_close(&f);
+}
+
+static void _rl_anotarf(const char *fmt, ...)
+{
+	char b[600];
+	va_list ap;
+	va_start(ap, fmt);
+	s_vprintf(b, fmt, ap);
+	va_end(ap);
+	_rl_anotar(b);
+}
+
+/* ------------------------- trava de escrita na NAND original (Correção sysNAND, D3-37)
+
+   A trava é do bdk (sdmmc_rh_trava_recusa, em sdmmc_storage_write e emmc_part_write): ligada, toda escrita na eMMC
+   é recusada. Aqui só o aviso, que anota cada escrita recusada no log (até 20 por boot). */
+static void _trava_aviso(u32 setor, u32 n)
+{
+	static u32 linhas = 0;
+	if (linhas > 20)
+		return;
+	if (linhas++ == 20)
+		_rl_anotar("(Nyx) mais escritas na NAND original bloqueadas: o log parou de anotar");
+	else
+		_rl_anotarf("(Nyx) escrita na NAND original bloqueada (setor 0x%x, %d setores)", setor, n);
+}
+
+void rhboot_trava_iniciar()
+{
+	sdmmc_rh_trava_emmc = true;
+	sdmmc_rh_trava_aviso = _trava_aviso;
+}
+
 // Começa um log novo (o anterior vira rhboot-emunand-anterior.txt).
 static void _rl_abrir(const char *operacao)
 {
@@ -1192,6 +1286,16 @@ static void _caixa_backup(bool marcada)
 	lv_obj_set_hidden(rh.bk_check, !marcada);
 }
 
+// Caixa "Copiar também os jogos instalados no microSD" (D3-40): só marca quando cabe.
+static void _caixa_jogos(bool marcada)
+{
+	rh.jogos = marcada && rh.jogos_cabe;
+	if (!rh.jg_caixa)
+		return;
+	lv_obj_set_style(rh.jg_caixa, rh.jogos ? &st_cb_box_on : &st_cb_box);
+	lv_obj_set_hidden(rh.jg_check, !rh.jogos);
+}
+
 /* Janela de progresso. As etiquetas do Nyx (label_info/log/finish, em inglês) ficam
    escondidas; a barra e a porcentagem são as que o código do Nyx atualiza. */
 static void _janela_trabalho(const char *titulo, const char *nota)
@@ -1293,7 +1397,7 @@ static int _fazer_backup(char *erro)
 			break;
 		}
 
-		s_printf(txt, "Passo 1 de 2: backup de %s (%d de 3)", p.name, n + 1);
+		s_printf(txt, "Passo 1 de %d: backup de %s (%d de 3)", rh.passos, p.name, n + 1);
 		_passo(txt);
 		s_printf(txt, "backup de %s (%d de 3)", p.name, n + 1);
 		_rl_etapa(txt);
@@ -1396,6 +1500,7 @@ static bool _conferir_resultado(const char *prevista, u32 gpp_sec, char *usada)
 		ok &= _conf("a pasta não existia antes da cópia", !rh_antes.estado[n]);
 		strcpy(usada, emu.path);
 		ok &= _conferir_pasta(usada, gpp_sec);
+		ok &= _conf_nintendo(&emu, usada);
 	}
 	free(emu.path);
 	free(emu.nintendo_path);
@@ -1431,9 +1536,8 @@ static void _fim_aviso(const char *titulo, const char *texto, bool falha)
 	_aviso_tam(titulo, t, 1100, h);
 }
 
-static void _fim_trabalho(const char *titulo, const char *texto)
+static void _fim_trabalho_ex(const char *titulo, const char *texto, bool falha)
 {
-	bool ok = !strcmp(titulo, "emuNAND criada");
 	if (rh_gui.label_log)
 		_rl_nyx(true);
 	// A janela de progresso (com as etiquetas do Nyx) é apagada aqui.
@@ -1442,7 +1546,12 @@ static void _fim_trabalho(const char *titulo, const char *texto)
 	rh_gui.label_finish = NULL;
 	rh_gui.bar = NULL;
 	rl.copiando = false;
-	_fim_aviso(titulo, texto, !ok);
+	_fim_aviso(titulo, texto, falha);
+}
+
+static void _fim_trabalho(const char *titulo, const char *texto)
+{
+	_fim_trabalho_ex(titulo, texto, strcmp(titulo, "emuNAND criada") != 0);
 }
 
 // Uma linha com as pastas emuMMC/SDxx que existiam antes da cópia.
@@ -1462,6 +1571,283 @@ static void _rl_pastas(const char *titulo, const rh_pastas_t *p)
 	if (!n)
 		strcat(t, " nenhuma");
 	_rl(t);
+}
+
+/* ------------------- Copiar os jogos do microSD para a emuNAND (Correção sysNAND, D3-40)
+
+   Copia a pasta Nintendo/ da raiz do microSD (os jogos que a NAND original instalou no cartão) para
+   <path da emuNAND>/Nintendo. A origem só é lida: nada nela é apagado, movido, renomeado nem mudado. Arquivo que já
+   está no destino fica como está (pula e conta). Cada arquivo é gravado como <nome>.rhcopia e só ganha o nome certo
+   depois de conferido o tamanho: uma cópia que parou no meio nunca fica com o nome de um arquivo do jogo. As pastas com
+   o atributo de arquivo (os NCAs grandes no FAT32 são pastas com o "archive bit") saem com ele também. */
+#define JOGOS_ORIGEM "Nintendo"
+#define JOGOS_TMP    ".rhcopia"
+#define JOGOS_BUF    SZ_4M
+#define JOGOS_CAM    512
+#define JOGOS_FOTO1  "A cópia é uma foto de agora. Jogos instalados depois na NAND original"
+#define JOGOS_FOTO2  "não aparecem na emuNAND."
+
+static struct _rh_jogos_t
+{
+	u32 arquivos, pastas;        // na origem
+	u64 bytes;
+	u32 a_copiar;                // os que ainda não estão no destino
+	u64 a_copiar_bytes;
+	u64 ocupa;                   // a_copiar_bytes arredondado aos clusters do microSD
+	u32 copiados, pulados;
+	u64 copiados_bytes, pulados_bytes, feito;
+	bool cancelado;
+	char erro[300];
+	u8  *buf;
+	int  pct;
+} rj;
+
+static u32 _mib(u64 b)
+{
+	return (u32)((b + SZ_1M - 1) >> 20);
+}
+
+// Soma a origem; dest = NULL: nada está no destino ainda. Não muda nada.
+static void _jogos_medir(const char *orig, const char *dest)
+{
+	DIR d;
+	FILINFO *fi = (FILINFO *)malloc(sizeof(FILINFO));
+	char *o = (char *)malloc(JOGOS_CAM), *de = (char *)malloc(JOGOS_CAM);
+	u64 cl = (u64)(sd_fs.csize ? sd_fs.csize : 64) * 512;
+	if (!f_opendir(&d, orig))
+	{
+		while (!f_readdir(&d, fi) && fi->fname[0])
+		{
+			if (strlen(orig) + strlen(fi->fname) + 2 > JOGOS_CAM - 16 ||
+				(dest && strlen(dest) + strlen(fi->fname) + 2 > JOGOS_CAM - 16))
+				continue; // não cabe no caminho (não acontece na pasta Nintendo)
+			s_printf(o, "%s/%s", orig, fi->fname);
+			if (dest)
+				s_printf(de, "%s/%s", dest, fi->fname);
+			if (fi->fattrib & AM_DIR)
+			{
+				rj.pastas++;
+				_jogos_medir(o, dest ? de : NULL);
+				continue;
+			}
+			rj.arquivos++;
+			rj.bytes += fi->fsize;
+			if (!dest || !_existe(de))
+			{
+				rj.a_copiar++;
+				rj.a_copiar_bytes += fi->fsize;
+				rj.ocupa += (fi->fsize + cl - 1) / cl * cl;
+			}
+		}
+		f_closedir(&d);
+	}
+	free(fi);
+	free(o);
+	free(de);
+}
+
+static void _jogos_barra()
+{
+	u32 t = (u32)(rj.a_copiar_bytes >> 16) + 1;
+	int pct = MIN((u32)(rj.feito >> 16) * 100 / t, 100);
+	if (pct == rj.pct || !rh_gui.bar)
+		return;
+	if (pct / 10 != rj.pct / 10 && pct)
+		_rlf("Cópia dos jogos: %d%%", pct / 10 * 10);
+	rj.pct = pct;
+	char txt[24];
+	lv_bar_set_value(rh_gui.bar, pct);
+	s_printf(txt, " "SYMBOL_DOT" %d%%", pct);
+	lv_label_set_text(rh_gui.label_pct, txt);
+	manual_system_maintenance(true);
+}
+
+// 0 = copiado ou pulado; 1 = parou (rj.erro, ou rj.cancelado).
+static int _jogos_arquivo(const char *o, const char *d, u64 tam)
+{
+	if (_existe(d))
+	{
+		rj.pulados++;
+		rj.pulados_bytes += tam;
+		return 0;
+	}
+
+	char tmp[JOGOS_CAM + 16];
+	s_printf(tmp, "%s" JOGOS_TMP, d);
+	FIL fo, fd;
+	if (f_open(&fo, o, FA_READ))
+	{
+		s_printf(rj.erro, "Não consegui ler %s.", o);
+		return 1;
+	}
+	if (f_open(&fd, tmp, FA_WRITE | FA_CREATE_ALWAYS))
+	{
+		f_close(&fo);
+		s_printf(rj.erro, "Não consegui criar %s no microSD.", tmp);
+		return 1;
+	}
+
+	int r = 0;
+	u64 feito = 0;
+	while (true)
+	{
+		// Cancelar: VOL+ e VOL- juntos, como nas cópias do Nyx.
+		if (btn_read_vol() == (BTN_VOL_UP | BTN_VOL_DOWN))
+		{
+			rj.cancelado = true;
+			r = 1;
+			break;
+		}
+		UINT l = 0, e = 0;
+		if (f_read(&fo, rj.buf, JOGOS_BUF, &l))
+		{
+			s_printf(rj.erro, "Não consegui ler %s.", o);
+			r = 1;
+			break;
+		}
+		if (!l)
+			break;
+		if (f_write(&fd, rj.buf, l, &e) || e != l)
+		{
+			s_printf(rj.erro, "O microSD encheu ou parou de gravar em %s.", d);
+			r = 1;
+			break;
+		}
+		feito += l;
+		rj.feito += l;
+		_jogos_barra();
+	}
+	f_close(&fo);
+	if (f_close(&fd) && !r)
+	{
+		s_printf(rj.erro, "O microSD parou de gravar em %s.", d);
+		r = 1;
+	}
+	if (!r && (feito != tam || !_tam_igual(tmp, tam)))
+	{
+		s_printf(rj.erro, "Conferência de tamanho: %s ficou diferente da origem.", d);
+		r = 1;
+	}
+	if (!r && f_rename(tmp, d))
+	{
+		s_printf(rj.erro, "Não consegui dar o nome final a %s.", d);
+		r = 1;
+	}
+	if (r)
+	{
+		f_unlink(tmp); // só a cópia pela metade, no destino
+		return 1;
+	}
+	rj.copiados++;
+	rj.copiados_bytes += tam;
+	return 0;
+}
+
+static int _jogos_pasta(const char *orig, const char *dest, BYTE attr)
+{
+	FRESULT fr = f_mkdir(dest);
+	if (fr == FR_OK)
+	{
+		if (attr & AM_ARC)
+			f_chmod(dest, AM_ARC, AM_ARC);
+	}
+	else if (fr != FR_EXIST)
+	{
+		s_printf(rj.erro, "Não consegui criar a pasta %s.", dest);
+		return 1;
+	}
+
+	DIR d;
+	if (f_opendir(&d, orig))
+	{
+		s_printf(rj.erro, "Não consegui ler a pasta %s.", orig);
+		return 1;
+	}
+	FILINFO *fi = (FILINFO *)malloc(sizeof(FILINFO));
+	char *o = (char *)malloc(JOGOS_CAM), *de = (char *)malloc(JOGOS_CAM);
+	int r = 0;
+	while (!r && !f_readdir(&d, fi) && fi->fname[0])
+	{
+		if (strlen(orig) + strlen(fi->fname) + 2 > JOGOS_CAM - 16 || strlen(dest) + strlen(fi->fname) + 2 > JOGOS_CAM - 16)
+		{
+			s_printf(rj.erro, "Caminho grande demais em %s.", orig);
+			r = 1;
+			break;
+		}
+		s_printf(o, "%s/%s", orig, fi->fname);
+		s_printf(de, "%s/%s", dest, fi->fname);
+		r = fi->fattrib & AM_DIR ? _jogos_pasta(o, de, fi->fattrib) : _jogos_arquivo(o, de, fi->fsize);
+	}
+	f_closedir(&d);
+	free(fi);
+	free(o);
+	free(de);
+	return r;
+}
+
+// A cópia inteira, com o log (a janela de trabalho já está aberta; SD montado). resumo = o texto da tela.
+// 0 = copiou; 1 = parou num erro; 2 = cancelada (VOL+ e VOL-).
+static int _jogos_fazer(const char *dest, char *resumo)
+{
+	char a[16], b[16], c[16];
+	memset(&rj, 0, sizeof(rj));
+	rj.pct = -1;
+	resumo[0] = 0;
+
+	_rlf("Copiar jogos: origem %s (a pasta da raiz, só leitura), destino %s", JOGOS_ORIGEM, dest);
+	f_getfree("", &sd_fs.free_clst, NULL);
+	u32 livre = (u32)(((u64)sd_fs.free_clst * sd_fs.csize) >> 11);
+	_jogos_medir(JOGOS_ORIGEM, dest);
+	_rlf("Origem: %d arquivos em %d pastas (%d MiB); faltam no destino %d arquivos (%d MiB, ocupam %d MiB); "
+		"livres %d MiB", rj.arquivos, rj.pastas, _mib(rj.bytes), rj.a_copiar, _mib(rj.a_copiar_bytes), _mib(rj.ocupa), livre);
+	u32 precisa = _mib(rj.ocupa) + FOLGA_MIB;
+	if (livre < precisa)
+	{
+		_tam(a, precisa - livre);
+		s_printf(rj.erro, "Faltam %s no microSD para os jogos (com a folga de 1 GB).", a);
+		_rlf("Cópia dos jogos: FALHOU (%s)", rj.erro);
+		s_printf(resumo, "%s\nNada foi copiado.", rj.erro);
+		return 1;
+	}
+
+	FILINFO fi;
+	BYTE attr = !f_stat(JOGOS_ORIGEM, &fi) ? fi.fattrib : 0;
+	rj.buf = (u8 *)malloc(JOGOS_BUF);
+	int r = _jogos_pasta(JOGOS_ORIGEM, dest, attr);
+	free(rj.buf);
+	rj.buf = NULL;
+
+	_tam(a, _mib(rj.copiados_bytes));
+	_tam(b, _mib(rj.pulados_bytes));
+	_tam(c, _mib(rj.copiados_bytes + rj.pulados_bytes));
+	_rlf("Cópia dos jogos: copiados %d arquivos (%s), pulados %d (já estavam na emuNAND, %s), total %s",
+		rj.copiados, a, rj.pulados, b, c);
+	if (rj.cancelado)
+	{
+		_rl("Cópia dos jogos: cancelada (VOL+ e VOL-); a cópia pela metade foi apagada do destino");
+		s_printf(resumo, "A cópia dos jogos foi cancelada (VOL+ e VOL-).\n"
+			"Ficaram %d arquivos copiados (%s); o que estava pela metade foi apagado.", rj.copiados, a);
+		return 2;
+	}
+	if (r)
+	{
+		_rlf("Cópia dos jogos: FALHOU (%s)", rj.erro);
+		s_printf(resumo, "A cópia dos jogos parou: %s\nFicaram %d arquivos copiados (%s).", rj.erro, rj.copiados, a);
+		return 1;
+	}
+
+	bool ok = _conf("cópia dos jogos: todos os arquivos da origem estão no destino",
+		rj.copiados + rj.pulados == rj.arquivos);
+	ok &= _conf("cópia dos jogos: tamanho igual ao da origem", rj.copiados_bytes + rj.pulados_bytes == rj.bytes);
+	_rl("A pasta Nintendo da raiz só foi lida: nada nela foi apagado, movido nem mudado");
+	if (!ok)
+	{
+		s_printf(resumo, "A conferência da cópia dos jogos falhou (%d copiados, %d pulados de %d).",
+			rj.copiados, rj.pulados, rj.arquivos);
+		return 1;
+	}
+	s_printf(resumo, "Jogos: %d arquivos copiados (%s); %d já estavam na emuNAND e ficaram.", rj.copiados, a, rj.pulados);
+	return 0;
 }
 
 static void _trabalho(void *param)
@@ -1499,7 +1885,14 @@ static void _trabalho(void *param)
 	else
 		_rl("NAND: não consegui ler");
 	_rlf("Backup de BOOT0, BOOT1 e PRODINFO: %s", rh.backup ? "marcado" : "desmarcado");
+	if (rh.jogos)
+		_rlf("Copiar também os jogos instalados no microSD: marcado (%d arquivos, ocupam %d MiB)",
+			rh.jogos_arq, rh.jogos_mib);
+	else
+		_rlf("Copiar também os jogos instalados no microSD: desmarcado%s%s%s", rh.jogos_motivo[0] ? " (" : "",
+			rh.jogos_motivo, rh.jogos_motivo[0] ? ")" : "");
 	_rl_ini();
+	rh.passos = (rh.backup ? 1 : 0) + 1 + (rh.jogos ? 1 : 0);
 
 	// 1. Backup (marcado por padrão).
 	bool backup_feito = false;
@@ -1558,7 +1951,13 @@ static void _trabalho(void *param)
 	u32 ini_tam = 0;
 	char *ini_antes = _ler_pequeno(ARQ_EMUMMC_INI, &ini_tam);
 
-	_passo(rh.backup ? "Passo 2 de 2: copiando a NAND para o microSD" : "Copiando a NAND para o microSD");
+	if (rh.passos > 1)
+	{
+		s_printf(txt, "Passo %d de %d: copiando a NAND para o microSD", rh.backup ? 2 : 1, rh.passos);
+		_passo(txt);
+	}
+	else
+		_passo("Copiando a NAND para o microSD");
 	_rl_etapa("cópia da NAND (começo)");
 	rl.copiando = true;
 	rl.nyx_pos = 0;
@@ -1589,10 +1988,28 @@ static void _trabalho(void *param)
 	{
 		rh.tem_emummc = true;
 		_textos_cartao_emu();
-		s_printf(txt, "A cópia da NAND está no microSD, em %s.\n"
-			"Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
-			"a Atmosphère com o Horizon OC.", usada);
-		_fim_trabalho("emuNAND criada", txt);
+		s_printf(txt, "A cópia da NAND está no microSD, em %s.\n", usada);
+
+		// 5. Jogos do microSD (D3-40): só depois da emuNAND conferida; a origem só é lida.
+		int rj_r = 0;
+		if (rh.jogos)
+		{
+			char p[64], resumo[400];
+			s_printf(p, "Passo %d de %d: copiando os jogos do microSD", rh.passos, rh.passos);
+			_passo(p);
+			_rl_etapa("cópia dos jogos");
+			s_printf(rh.jogos_dest, "%s/Nintendo", usada);
+			rj_r = _jogos_fazer(rh.jogos_dest, resumo);
+			s_printf(txt + strlen(txt), "%s\n", resumo);
+			if (rj_r)
+				strcat(txt, "A emuNAND está pronta; para terminar os jogos, use\n"
+					"Avançado > Copiar jogos do microSD para a emuNAND.\n");
+			else
+				strcat(txt, JOGOS_FOTO1 "\n" JOGOS_FOTO2 "\n");
+		}
+		strcat(txt, "Aperte A ou toque em \"Entrar na emuNAND\" para iniciar\n"
+			"a Atmosphère com o Horizon OC.");
+		_fim_trabalho_ex(rj_r ? "emuNAND criada (jogos: não terminou)" : "emuNAND criada", txt, rj_r != 0);
 	}
 	else
 	{
@@ -1726,6 +2143,12 @@ static lv_res_t _criar_caixa_acao(lv_obj_t *btn)
 	return LV_RES_OK;
 }
 
+static lv_res_t _criar_jogos_acao(lv_obj_t *btn)
+{
+	_caixa_jogos(!rh.jogos);
+	return LV_RES_OK;
+}
+
 static lv_obj_t *_criar_item(lv_obj_t *painel, int tipo, lv_coord_t x, lv_coord_t y, lv_coord_t w, const char *txt)
 {
 	lv_obj_t *b = lv_btn_create(painel, NULL);
@@ -1749,6 +2172,14 @@ static void _criar_emunand()
 	_medir(&m);
 	if (m.sd_ok && m.emmc_ok)
 		_ver_pastas(&rh_agora, m.gpp_sec);
+	// Jogos na pasta Nintendo da raiz (D3-40): só leitura. A emuNAND nova ainda não tem nenhum.
+	memset(&rj, 0, sizeof(rj));
+	FILINFO fi_n;
+	bool tem_jogos = m.sd_ok && !f_stat(JOGOS_ORIGEM, &fi_n) && (fi_n.fattrib & AM_DIR);
+	if (tem_jogos)
+		_jogos_medir(JOGOS_ORIGEM, NULL);
+	rh.jogos_mib = _mib(rj.ocupa);
+	rh.jogos_arq = rj.arquivos;
 	sd_unmount();
 	if (!m.sd_ok || !m.emmc_ok)
 	{
@@ -1778,29 +2209,44 @@ static void _criar_emunand()
 	char a[16], b[16], c[16], txt[200];
 	u32 precisa = m.emu_mib + FOLGA_MIB + m.backup_mib;
 
-	// Sem as opções, a janela é a de sempre (s = linha dos tamanhos).
-	lv_coord_t s = 176;
+	// Cabe se sobra espaço para a emuNAND, o backup, os jogos e a folga (D3-40).
+	rh.jogos_cabe = false;
+	if (!tem_jogos || !rj.arquivos)
+		strcpy(rh.jogos_motivo, "não há jogos na pasta Nintendo da raiz do microSD");
+	else if (m.livre_mib < precisa + rh.jogos_mib)
+	{
+		_tam(a, precisa + rh.jogos_mib - m.livre_mib);
+		s_printf(rh.jogos_motivo, "não cabe: faltam %s para a emuNAND e os jogos", a);
+	}
+	else
+	{
+		rh.jogos_motivo[0] = 0;
+		rh.jogos_cabe = true;
+	}
+
+	// Sem as opções, a janela é a de sempre (s = linha dos tamanhos). Altura: s + 410 (no máximo 676).
+	lv_coord_t s = 142;
 	if (extra)
-		s = 84 + 34 + (usar ? 68 : 0) + (n_inc ? 68 : 0) + 4 + 40;
-	lv_coord_t h = s + 384;
+		s = 104 + (usar ? 62 : 0) + (n_inc ? 62 : 0) + 38;
+	lv_coord_t h = s + 410;
 	_criar_popup(1040, h, &painel);
 	rh.tela = TELA_CRIAR;
 	rh.criar_n = 0;
 
 	lv_obj_t *l = _label(painel, &st_titulo, "Criar emuNAND");
-	lv_obj_set_pos(l, 60, extra ? 26 : 36);
+	lv_obj_set_pos(l, 60, extra ? 20 : 30);
 
 	if (extra)
 	{
 		l = _label(painel, &st_sub, usar ? "Já há uma emuNAND completa no microSD: dá para usar sem copiar de novo." :
 			"Há cópias incompletas de tentativas antigas no microSD.");
-		lv_obj_set_pos(l, 60, 84);
-		lv_coord_t y = 118;
+		lv_obj_set_pos(l, 60, 72);
+		lv_coord_t y = 104;
 		if (usar)
 		{
 			s_printf(txt, "Usar a emuNAND que já está no microSD (%s)", rh.usar_pasta);
 			_criar_item(painel, ITEM_USAR, 56, y, 928, txt);
-			y += 68;
+			y += 62;
 		}
 		if (n_inc)
 		{
@@ -1812,17 +2258,17 @@ static void _criar_emunand()
 			else
 				s_printf(txt, "Apagar cópias incompletas (%d pastas: %s)", n_inc, a);
 			_criar_item(painel, ITEM_APAGAR, 56, y, 928, txt);
-			y += 68;
+			y += 62;
 		}
 		l = _label(painel, &st_sub, "Ou crie uma nova: copia a NAND de novo (20 a 40 minutos). Nada é apagado.");
-		lv_obj_set_pos(l, 60, y + 4);
+		lv_obj_set_pos(l, 60, y + 2);
 	}
 	else
 	{
 		l = _label(painel, &st_sub,
-			"Copia a NAND do console para o microSD, na pasta emuMMC. Leva de 20 a 40 minutos.\n"
-			"Nada é apagado nem formatado: só são criados arquivos novos.");
-		lv_obj_set_pos(l, 60, 96);
+			"Copia a NAND do console para o microSD, em emuMMC/SDxx (a emuNAND usa emuMMC/SDxx/Nintendo).\n"
+			"Leva de 20 a 40 minutos. A NAND original só é lida e liga como sempre, sem nada do pack.");
+		lv_obj_set_pos(l, 60, 80);
 	}
 
 	_gb(a, m.emu_mib);
@@ -1839,7 +2285,7 @@ static void _criar_emunand()
 	}
 	else
 		l = _label(painel, &st_sub, "Espaço livre suficiente (com folga de 1 GB).");
-	lv_obj_set_pos(l, 60, s + 40);
+	lv_obj_set_pos(l, 60, s + 34);
 
 	// Caixa "backup antes" (começa marcada).
 	lv_obj_t *cb = lv_btn_create(painel, NULL);
@@ -1847,7 +2293,7 @@ static void _criar_emunand()
 	lv_btn_set_style(cb, LV_BTN_STYLE_PR, &st_cb_bg);
 	lv_btn_set_layout(cb, LV_LAYOUT_OFF);
 	lv_obj_set_size(cb, 900, 56);
-	lv_obj_set_pos(cb, 56, s + 96);
+	lv_obj_set_pos(cb, 56, s + 72);
 	lv_btn_set_action(cb, LV_BTN_ACTION_CLICK, _criar_caixa_acao);
 	rh.bk_caixa = _retangulo(cb, &st_cb_box, 4, 10, 36, 36);
 	rh.bk_check = _label(rh.bk_caixa, &st_check, SYMBOL_OK);
@@ -1860,21 +2306,52 @@ static void _criar_emunand()
 		"Há um backup antigo com tamanho diferente em backup/. Confira pelo PC." :
 		m.backup_mib ? "Fica em backup/<número da NAND>/. Guarde no PC depois." :
 		"O backup já está no microSD e será mantido como está.");
-	lv_obj_set_pos(l, 116, s + 156);
+	lv_obj_set_pos(l, 116, s + 128);
+
+	// Caixa "Copiar também os jogos instalados no microSD" (D3-40).
+	cb = lv_btn_create(painel, NULL);
+	lv_btn_set_style(cb, LV_BTN_STYLE_REL, &st_cb_bg);
+	lv_btn_set_style(cb, LV_BTN_STYLE_PR, &st_cb_bg);
+	lv_btn_set_layout(cb, LV_LAYOUT_OFF);
+	lv_obj_set_size(cb, 900, 56);
+	lv_obj_set_pos(cb, 56, s + 160);
+	lv_btn_set_action(cb, LV_BTN_ACTION_CLICK, _criar_jogos_acao);
+	rh.jg_caixa = _retangulo(cb, &st_cb_box, 4, 10, 36, 36);
+	rh.jg_check = _label(rh.jg_caixa, &st_check, SYMBOL_OK);
+	lv_obj_align(rh.jg_check, NULL, LV_ALIGN_CENTER, 0, 0);
+	if (rh.jogos_cabe)
+	{
+		_tam(a, rh.jogos_mib);
+		s_printf(txt, "Copiar também os jogos instalados no microSD (%s)", a);
+	}
+	else
+		strcpy(txt, "Copiar também os jogos instalados no microSD");
+	l = _label(cb, &st_botao_txt, txt);
+	lv_obj_align(l, rh.jg_caixa, LV_ALIGN_OUT_RIGHT_MID, 16, 0);
+	_caixa_jogos(true);
+
+	if (rh.jogos_cabe)
+		l = _label(painel, &st_sub, "A cópia é uma foto de agora: jogos instalados depois na NAND original não aparecem.");
+	else
+	{
+		s_printf(txt, "Desmarcada: %s.", rh.jogos_motivo);
+		l = _label(painel, &st_sub, txt);
+	}
+	lv_obj_set_pos(l, 116, s + 216);
 
 	// Botões.
 	lv_obj_t *bt = lv_btn_create(painel, NULL);
 	lv_btn_set_style(bt, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(bt, 200, 60);
-	lv_obj_set_pos(bt, 1040 - 60 - 220 - 200 - 20, s + 224);
+	lv_obj_set_pos(bt, 1040 - 60 - 220 - 200 - 20, s + 278);
 	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _criar_voltar_acao);
 	_label(bt, &st_botao_txt, "Voltar");
 
 	bt = lv_btn_create(painel, NULL);
 	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_item_toque);
 	lv_obj_set_size(bt, 220, 60);
-	lv_obj_set_pos(bt, 1040 - 60 - 220, s + 224);
+	lv_obj_set_pos(bt, 1040 - 60 - 220, s + 278);
 	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _criar_item_acao);
 	_label(bt, &st_botao_txt, extra ? "Criar nova" : "Iniciar");
 	rh.criar_tipo[rh.criar_n] = ITEM_INICIAR;
@@ -1884,9 +2361,10 @@ static void _criar_emunand()
 	rh.criar_sel = 0;
 	_criar_selecao();
 
-	lv_coord_t x = _chip(painel, 60, s + 318, "A", extra ? "Escolher" : "Iniciar");
-	x = _chip(painel, x, s + 318, "X", "Backup");
-	_chip(painel, x, s + 318, "B", "Voltar");
+	lv_coord_t x = _chip(painel, 60, s + 352, "A", extra ? "Escolher" : "Iniciar");
+	x = _chip(painel, x, s + 352, "X", "Backup");
+	x = _chip(painel, x, s + 352, "Y", "Jogos");
+	_chip(painel, x, s + 352, "B", "Voltar");
 }
 
 // "Usar a emuNAND que já está no microSD": confere a pasta de novo e só grava o emummc.ini (o save_emummc_cfg() do
@@ -1922,6 +2400,7 @@ static void _usar_existente()
 		load_emummc_cfg(&emu);
 		ok &= _conf("emummc.ini gravado (enabled=1, sector=0x0, path)",
 			emu.enabled && !emu.sector && emu.path && !strcmp(emu.path, pasta));
+		ok &= _conf_nintendo(&emu, pasta);
 		free(emu.path);
 		free(emu.nintendo_path);
 		ok &= _conf("o Nyx acha a emuNAND (emummc.ini + eMMC/00)", _tem_emummc());
@@ -1991,6 +2470,267 @@ static void _apagar_incompletas()
 	sd_unmount();
 }
 
+/* --------------------------- [NAND original] sempre em stock (Correção sysNAND, D3-36) */
+
+#define ARQ_INI_ANT  "bootloader/hekate_ipl-anterior.ini"
+#define ARQ_INI_NOVO "bootloader/hekate_ipl.rhnovo"
+#define INI_MAX      SZ_64K
+
+// Lê um arquivo inteiro de até max bytes. NULL se não existe, não lê ou é maior.
+static char *_ler_tudo(const char *caminho, u32 max, u32 *tam)
+{
+	FIL f;
+	*tam = 0;
+	if (f_open(&f, caminho, FA_READ))
+		return NULL;
+	u32 n = f_size(&f);
+	char *buf = n <= max ? (char *)malloc(n + 1) : NULL;
+	UINT lidos = 0;
+	if (buf && (f_read(&f, buf, n, &lidos) || lidos != n))
+	{
+		free(buf);
+		buf = NULL;
+	}
+	f_close(&f);
+	if (buf)
+	{
+		buf[n] = 0;
+		*tam = n;
+	}
+	return buf;
+}
+
+// Grava um arquivo inteiro (cria ou substitui). 0 = gravou e conferiu o tamanho.
+static int _gravar_tudo(const char *caminho, const char *buf, u32 tam)
+{
+	FIL f;
+	if (f_open(&f, caminho, FA_WRITE | FA_CREATE_ALWAYS))
+		return 1;
+	UINT e = 0;
+	int r = f_write(&f, buf, tam, &e) || e != tam;
+	r |= f_close(&f) != FR_OK;
+	FILINFO fi;
+	return r || f_stat(caminho, &fi) || fi.fsize != tam;
+}
+
+// Como está a primeira [NAND original] do ini: 0 = certa; 1 = diferente (como = as chaves dela); 2 = não existe;
+// 3 = não li o ini.
+static int _nand_estado(char *como, u32 tam)
+{
+	como[0] = 0;
+	LIST_INIT(secoes);
+	if (ini_parse(&secoes, ARQ_INI, false))
+		return 3;
+	int r = 2;
+	LIST_FOREACH_ENTRY(ini_sec_t, sec, &secoes, link)
+	{
+		if (sec->type != INI_CHOICE || !sec->name || strcmp(sec->name, RH_NAND_ENTRADA))
+			continue;
+		r = rh_nand_original_ok(sec) ? 0 : 1;
+		LIST_FOREACH_ENTRY(ini_kv_t, kv, &sec->kvs, link)
+		{
+			if (strlen(como) + strlen(kv->key) + strlen(kv->val) + 4 >= tam)
+				break;
+			s_printf(como + strlen(como), "%s%s=%s", como[0] ? ", " : "", kv->key, kv->val);
+		}
+		if (!como[0])
+			strcpy(como, "vazia");
+		break;
+	}
+	ini_free(&secoes);
+	return r;
+}
+
+// O ini com o corpo da primeira [NAND original] trocado pelo RH_NAND_CORPO; o resto fica igual, byte a byte. Sem a
+// seção, ela vai no fim (as posições das outras entradas, que o autoboot usa, não mudam).
+static char *_ini_com_nand(const char *a, u32 tam, u32 *novo)
+{
+	char *n = (char *)malloc(tam + 256);
+	const char *p = a, *fim = a + tam;
+	const char *cab = NULL;
+	while (p < fim)
+	{
+		if (!strncmp(p, "[" RH_NAND_ENTRADA "]", sizeof(RH_NAND_ENTRADA) + 1))
+		{
+			cab = p;
+			break;
+		}
+		const char *q = memchr(p, '\n', fim - p);
+		p = q ? q + 1 : fim;
+	}
+
+	u32 j = 0;
+	if (!cab)
+	{
+		memcpy(n, a, tam);
+		j = tam;
+		if (j && n[j - 1] != '\n')
+			n[j++] = '\n';
+		strcpy(n + j, "\n[" RH_NAND_ENTRADA "]\n" RH_NAND_CORPO);
+		*novo = strlen(n);
+		return n;
+	}
+
+	// Fim da linha do cabeçalho; o corpo vai até a linha vazia, [ ], { } ou # seguinte (como o ini_parse).
+	const char *q = memchr(cab, '\n', fim - cab);
+	const char *corpo = q ? q + 1 : fim;
+	bool crlf = q && q > cab && q[-1] == '\r';
+	p = corpo;
+	while (p < fim && *p != '\n' && *p != '\r' && *p != '[' && *p != '{' && *p != '#')
+	{
+		q = memchr(p, '\n', fim - p);
+		p = q ? q + 1 : fim;
+	}
+
+	memcpy(n, a, corpo - a);
+	j = corpo - a;
+	if (corpo == fim && (!j || n[j - 1] != '\n'))
+		n[j++] = '\n';
+	for (const char *c = RH_NAND_CORPO; *c; c++)
+	{
+		if (*c == '\n' && crlf)
+			n[j++] = '\r';
+		n[j++] = *c;
+	}
+	memcpy(n + j, p, fim - p);
+	j += fim - p;
+	n[j] = 0;
+	*novo = j;
+	return n;
+}
+
+// Ao abrir o RH Boot: confere a [NAND original]. Diferente: o ini antigo fica em bootloader/hekate_ipl-anterior.ini e
+// só essa seção é regravada (pkg3=atmosphere/package3, stock=1, emummc_force_disable=1). SD montado.
+static void _conferir_nand()
+{
+	char como[200];
+	rh.nand_ok = false;
+	rh.nand_msg[0] = 0;
+	if (!rh.ini_ok)
+		return; // sem ini: o cartão já diz "Não achei o bootloader/hekate_ipl.ini"
+
+	int e = _nand_estado(como, sizeof(como));
+	if (!e)
+	{
+		rh.nand_ok = true;
+		return;
+	}
+
+	u32 tam = 0, novo_tam = 0;
+	char *antes = _ler_tudo(ARQ_INI, INI_MAX, &tam);
+	char *novo = antes ? _ini_com_nand(antes, tam, &novo_tam) : NULL;
+	bool ok = novo && !_gravar_tudo(ARQ_INI_NOVO, novo, novo_tam);
+	if (ok)
+	{
+		f_unlink(ARQ_INI_ANT);
+		ok = !f_rename(ARQ_INI, ARQ_INI_ANT);
+		if (ok && f_rename(ARQ_INI_NOVO, ARQ_INI))
+		{
+			f_rename(ARQ_INI_ANT, ARQ_INI); // volta o de antes
+			ok = false;
+		}
+	}
+	f_unlink(ARQ_INI_NOVO);
+	free(antes);
+	free(novo);
+
+	_ler_ini();
+	int depois = _nand_estado(como + 100, 100);
+	rh.nand_ok = ok && !depois;
+	if (e == 2)
+		_rl_anotarf("[NAND original]: não existia no hekate_ipl.ini; %s", rh.nand_ok ?
+			"acrescentada no fim (pkg3=atmosphere/package3, stock=1, emummc_force_disable=1); o ini antigo ficou em "
+			ARQ_INI_ANT : "NÃO consegui acrescentar");
+	else
+		_rl_anotarf("[NAND original]: estava diferente (%s); %s", como, rh.nand_ok ?
+			"regravada só essa seção (pkg3=atmosphere/package3, stock=1, emummc_force_disable=1); o ini antigo ficou "
+			"em " ARQ_INI_ANT : "NÃO consegui regravar");
+	if (!rh.nand_ok)
+		strcpy(rh.nand_msg, "A entrada [NAND original] do hekate_ipl.ini não está em stock\n"
+			"e não consegui regravá-la. A NAND original não foi iniciada,\n"
+			"para não ligar nada do pack nela. Copie o RH Pack para o microSD de novo.");
+}
+
+/* ------------------------ pasta Nintendo da emuNAND sempre separada (Correção sysNAND, D3-38) */
+
+#define TXT_SEM_PASTA "emummc.ini sem pasta: a emuNAND não foi iniciada para proteger a NAND original."
+
+// Antes de iniciar a emuNAND (e de gravar o "Usar padrão" nela): o emummc.ini tem de ter nintendo_path=<path>/Nintendo.
+// Diferente: o antigo fica em emuMMC/emummc-anterior.ini e o ini é regravado com o save_emummc_cfg() do Nyx. Sem path
+// não há como separar a pasta: false, com a frase em erro.
+static bool _conferir_emummc_ini(char *erro)
+{
+	erro[0] = 0;
+	if (sd_mount())
+	{
+		strcpy(erro, "Não consegui ler o microSD.");
+		return false;
+	}
+
+	emummc_cfg_t emu;
+	load_emummc_cfg(&emu);
+	bool ok = true;
+	char certo[0x80];
+	if (!emu.enabled)
+		; // desligada: nada a iniciar
+	else if (rh_pasta_nintendo(emu.path, NULL, certo, sizeof(certo)))
+	{
+		strcpy(erro, TXT_SEM_PASTA);
+		_rl_anotarf("emummc.ini: sem path (ou na pasta Nintendo da raiz): a emuNAND não foi iniciada");
+		ok = false;
+	}
+	else if (!emu.nintendo_path || strcmp(emu.nintendo_path, certo))
+	{
+		char antes_np[0x80];
+		strncpy(antes_np, emu.nintendo_path ? emu.nintendo_path : "", sizeof(antes_np) - 1);
+		antes_np[sizeof(antes_np) - 1] = 0;
+		u32 tam = 0;
+		char *antes = _ler_pequeno(ARQ_EMUMMC_INI, &tam);
+		bool guardou = antes && !_gravar_tudo(ARQ_EMUMMC_INI_ANT, antes, tam);
+		free(antes);
+		if (guardou)
+		{
+			save_emummc_cfg(emu.sector ? emu.enabled : 0, emu.sector, emu.path);
+			sd_mount();
+		}
+		emummc_cfg_t d;
+		load_emummc_cfg(&d);
+		ok = guardou && d.enabled == emu.enabled && d.path && !strcmp(d.path, emu.path) && d.nintendo_path &&
+			!strcmp(d.nintendo_path, certo);
+		free(d.path);
+		free(d.nintendo_path);
+		_rl_anotarf("emummc.ini: nintendo_path era \"%s\"; %s", antes_np, ok ?
+			"regravado com " : "NÃO consegui regravar com ");
+		_rl_anotarf("emummc.ini: nintendo_path=%s%s", certo, ok ? " (o antigo ficou em " ARQ_EMUMMC_INI_ANT ")" : "");
+		if (!ok)
+			strcpy(erro, "O emuMMC/emummc.ini não tem a pasta Nintendo da emuNAND\n"
+				"e não consegui regravá-lo. A emuNAND não foi iniciada,\n"
+				"para não usar a pasta Nintendo da NAND original.");
+	}
+	free(emu.path);
+	free(emu.nintendo_path);
+	return ok;
+}
+
+// Inicia uma entrada como o "Launch" do Nyx, com as proteções da NAND original. false = não iniciou (o aviso já
+// está na tela). No console não volta quando inicia.
+static bool _lancar(u32 idx)
+{
+	char erro[256];
+	if (idx && idx == rh.idx_nand && !rh.nand_ok)
+	{
+		_aviso_tam("NAND original não iniciada", rh.nand_msg, 1000, 360);
+		return false;
+	}
+	if (idx && idx == rh.idx_emu && !_conferir_emummc_ini(erro))
+	{
+		_aviso_tam("emuNAND não iniciada", erro, 1000, 340);
+		return false;
+	}
+	nyx_launch_entry(idx);
+	return true;
+}
+
 /* ----------------------------------------------------------- ações */
 
 static void _iniciar(int cartao)
@@ -2017,6 +2757,12 @@ static void _iniciar(int cartao)
 		return;
 	}
 
+	if (cartao == CARTAO_NAND && !rh.nand_ok)
+	{
+		_aviso_tam("NAND original não iniciada", rh.nand_msg, 1000, 360);
+		return;
+	}
+
 	// A entrada [emuNAND] carrega o Horizon OC (kip1=atmosphere/kips/hoc.kip).
 	if (cartao == CARTAO_EMU)
 	{
@@ -2025,6 +2771,13 @@ static void _iniciar(int cartao)
 		if (!kip)
 		{
 			_aviso("Erro", "Falta o atmosphere/kips/hoc.kip (Horizon OC).\nCopie o RH Pack para o microSD de novo.");
+			return;
+		}
+		// Antes de gravar o "Usar padrão" nela e de iniciar: a pasta Nintendo da emuNAND (D3-38).
+		char erro[256];
+		if (!_conferir_emummc_ini(erro))
+		{
+			_aviso_tam("emuNAND não iniciada", erro, 1000, 340);
 			return;
 		}
 	}
@@ -2135,9 +2888,17 @@ static void _fechar_tela()
 	rh.ativo = false;
 }
 
+static void _abrir_nyx_original()
+{
+	// D3-37: as ferramentas do hekate original ficam como são, então a trava de escrita na NAND original desliga.
+	sdmmc_rh_trava_emmc = false;
+	_rl_anotar("Avançado > Nyx original: trava de escrita na NAND original desligada (ferramentas do hekate original)");
+	_fechar_tela();
+}
+
 static lv_res_t _nyx_original(lv_obj_t *btn)
 {
-	_fechar_tela();
+	_abrir_nyx_original();
 	return LV_RES_INV;
 }
 
@@ -2163,9 +2924,17 @@ static lv_res_t _firmware_acao(lv_obj_t *btn)
 	return LV_RES_INV;
 }
 
+static void _jogos();
+
+static lv_res_t _jogos_acao(lv_obj_t *btn)
+{
+	_jogos();
+	return LV_RES_INV;
+}
+
 static void _avancado_selecao()
 {
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < AV_ITENS; i++)
 		lv_btn_set_style(rh.av_item[i], LV_BTN_STYLE_REL, i == rh.av_sel ? &st_item_sel : &st_item);
 }
 
@@ -2176,7 +2945,7 @@ static lv_obj_t *_item_avancado(lv_obj_t *painel, lv_coord_t y, const char *titu
 	lv_btn_set_style(item, LV_BTN_STYLE_REL, &st_item);
 	lv_btn_set_style(item, LV_BTN_STYLE_PR, &st_item_toque);
 	lv_btn_set_layout(item, LV_LAYOUT_OFF);
-	lv_obj_set_size(item, 480, 100);
+	lv_obj_set_size(item, 540, 100);
 	lv_obj_set_pos(item, 40, y);
 	lv_btn_set_action(item, LV_BTN_ACTION_CLICK, acao);
 	lv_obj_t *l = _label(item, &st_titulo, titulo);
@@ -2189,30 +2958,32 @@ static lv_obj_t *_item_avancado(lv_obj_t *painel, lv_coord_t y, const char *titu
 static void _avancado()
 {
 	lv_obj_t *painel;
-	_criar_popup(560, 616, &painel);
+	_criar_popup(620, 676, &painel);
 	rh.tela = TELA_AVANCADO;
 
 	lv_obj_t *l = _label(painel, &st_titulo, "Avançado");
-	lv_obj_set_pos(l, 40, 30);
+	lv_obj_set_pos(l, 40, 24);
 
-	rh.av_item[0] = _item_avancado(painel, 90, "Nyx original", "Menu completo do hekate (em inglês)",
+	rh.av_item[0] = _item_avancado(painel, 80, "Nyx original", "Menu completo do hekate (em inglês)",
 		_nyx_original);
-	rh.av_item[1] = _item_avancado(painel, 206, "Undervolt", "Só na emuNAND, um nível por vez",
+	rh.av_item[1] = _item_avancado(painel, 186, "Undervolt", "Só na emuNAND, um nível por vez",
 		_undervolt_acao);
-	rh.av_item[2] = _item_avancado(painel, 322, "Atualizar firmware da emuNAND",
+	rh.av_item[2] = _item_avancado(painel, 292, "Atualizar firmware da emuNAND",
 		"Copia da NAND original para o microSD", _firmware_acao);
+	rh.av_item[3] = _item_avancado(painel, 398, "Copiar jogos do microSD para a emuNAND",
+		"Da pasta Nintendo da raiz; ela só é lida", _jogos_acao);
 	_avancado_selecao();
 
 	lv_obj_t *b = lv_btn_create(painel, NULL);
 	lv_btn_set_style(b, LV_BTN_STYLE_REL, &st_botao);
 	lv_btn_set_style(b, LV_BTN_STYLE_PR, &st_botao_toque);
 	lv_obj_set_size(b, 180, 56);
-	lv_obj_set_pos(b, 340, 452);
+	lv_obj_set_pos(b, 400, 520);
 	lv_btn_set_action(b, LV_BTN_ACTION_CLICK, _avancado_voltar);
 	_label(b, &st_botao_txt, "Voltar");
 
-	lv_coord_t x = _chip(painel, 40, 552, "A", "Abrir");
-	_chip(painel, x, 552, "B", "Voltar");
+	lv_coord_t x = _chip(painel, 40, 610, "A", "Abrir");
+	_chip(painel, x, 610, "B", "Voltar");
 }
 
 static lv_res_t _avancado_acao(lv_obj_t *btn)
@@ -2245,7 +3016,7 @@ static void _uv_nome(char *out, int n)
 
 static void _uv_lancar()
 {
-	nyx_launch_entry(rh.idx_emu); // Não volta: o bootloader inicia a emuNAND.
+	_lancar(rh.idx_emu); // Não volta se iniciou: o bootloader inicia a emuNAND.
 }
 
 // Padrão escolhido, marca a caixa e o cartão como o [config] está agora.
@@ -2265,6 +3036,10 @@ static void _uv_atualizar_padrao()
 static bool _uv_config(u32 autoboot, u32 lista, u32 espera)
 {
 	u32 a = h_cfg.autoboot, l = h_cfg.autoboot_list, w = h_cfg.bootwait;
+	// O "Usar padrão" volta para a emuNAND: antes, a pasta Nintendo dela (D3-38; o bootloader também confere).
+	char erro[256];
+	if (autoboot && autoboot == rh.idx_emu)
+		_conferir_emummc_ini(erro);
 	h_cfg.autoboot      = autoboot;
 	h_cfg.autoboot_list = lista;
 	h_cfg.bootwait      = espera;
@@ -2361,6 +3136,11 @@ static void _undervolt()
 	}
 
 	char erro[512];
+	if (!_conferir_emummc_ini(erro)) // D3-38: ao escolher um nível, a emuNAND liga
+	{
+		_aviso_tam("emuNAND não iniciada", erro, 1000, 340);
+		return;
+	}
 	int r = 1;
 	if (!sd_mount())
 	{
@@ -2695,6 +3475,8 @@ static bool _fw_pode(char *erro)
 		strcpy(erro, "Falta o atmosphere/kips/hoc.kip (Horizon OC).\nCopie o RH Pack para o microSD de novo.");
 		return false;
 	}
+	if (!_conferir_emummc_ini(erro)) // D3-38: a emuNAND liga sozinha no fim
+		return false;
 
 	bool carregando;
 	u32 bateria = _bateria(&carregando);
@@ -2715,7 +3497,7 @@ static void _fw_iniciar_emu()
 		lv_task_del(rh.fw_task);
 		rh.fw_task = NULL;
 	}
-	nyx_launch_entry(rh.idx_emu); // Não volta: o bootloader inicia a emuNAND.
+	_lancar(rh.idx_emu); // Não volta se iniciou: o bootloader inicia a emuNAND.
 }
 
 static void _fw_contagem(void *param)
@@ -2907,6 +3689,155 @@ static void _firmware()
 	_chip(painel, x, 450, "B", "Voltar");
 }
 
+/* ------------------------------- Avançado > Copiar jogos do microSD para a emuNAND (D3-40) */
+
+// Confere a emuNAND e o emummc.ini e põe o destino (<path>/Nintendo) em rh.jogos_dest. SD fica montado.
+static bool _jogos_pode(char *erro)
+{
+	if (!rh.tem_emummc)
+	{
+		strcpy(erro, "Não achei a emuNAND. Crie a emuNAND primeiro.");
+		return false;
+	}
+	if (!_conferir_emummc_ini(erro)) // D3-38: nintendo_path tem de ser <path>/Nintendo
+		return false;
+	emummc_cfg_t emu;
+	load_emummc_cfg(&emu);
+	bool ok = emu.enabled && !rh_pasta_nintendo(emu.path, NULL, rh.jogos_dest, sizeof(rh.jogos_dest));
+	free(emu.path);
+	free(emu.nintendo_path);
+	if (!ok)
+	{
+		strcpy(erro, "A emuNAND não está ligada no emuMMC/emummc.ini.\n"
+			"Use \"Usar a emuNAND que já está no microSD\" em Criar emuNAND.");
+		return false;
+	}
+	FILINFO fi;
+	if (f_stat(JOGOS_ORIGEM, &fi) || !(fi.fattrib & AM_DIR))
+	{
+		strcpy(erro, "Não há pasta Nintendo na raiz do microSD:\nnão há jogos para copiar.");
+		return false;
+	}
+	return true;
+}
+
+static void _jogos_trabalho(void *param)
+{
+	char resumo[400], txt[600];
+	manual_system_maintenance(true);
+
+	if (sd_mount())
+	{
+		_fim_trabalho_ex("Jogos não copiados", "Não consegui ler o microSD. Nada foi feito.", true);
+		return;
+	}
+	_rl_abrir("Copiar jogos do microSD para a emuNAND");
+	_rl_ini();
+	_passo("Copiando os jogos do microSD para a emuNAND");
+	_rl_etapa("cópia dos jogos");
+	int r = _jogos_fazer(rh.jogos_dest, resumo);
+	if (r)
+		s_printf(txt, "%s\nPode tentar de novo: o que já foi copiado fica e é pulado.", resumo);
+	else
+		s_printf(txt, "%s\n\n" JOGOS_FOTO1 "\n" JOGOS_FOTO2, resumo);
+	_fim_trabalho_ex(r == 2 ? "Cópia cancelada" : r ? "Cópia dos jogos não terminou" : "Jogos copiados", txt, r != 0);
+	sd_unmount();
+}
+
+static void _jogos_comecar()
+{
+	char erro[256];
+	if (!_jogos_pode(erro))
+	{
+		sd_unmount();
+		_aviso_tam("Copiar jogos", erro, 900, 340);
+		return;
+	}
+	sd_unmount();
+	bool carregando;
+	u32 bateria = _bateria(&carregando);
+	if (bateria < BATERIA_MIN && !carregando)
+	{
+		s_printf(erro, "A bateria está em %d%%. Ligue o carregador\nou carregue até %d%% antes de copiar os jogos.",
+			bateria, BATERIA_MIN);
+		_aviso("Bateria fraca", erro);
+		return;
+	}
+
+	_janela_trabalho("Copiando os jogos para a emuNAND",
+		"A pasta Nintendo da raiz só é lida. Deixe o console no carregador.\n"
+		"Para cancelar, segure VOL+ e VOL- juntos.");
+	lv_task_t *t = lv_task_create(_jogos_trabalho, LV_TASK_ONESHOT, LV_TASK_PRIO_MID, NULL);
+	lv_task_once(t);
+}
+
+static lv_res_t _jogos_copiar_acao(lv_obj_t *btn)
+{
+	_jogos_comecar();
+	return LV_RES_INV;
+}
+
+static lv_res_t _jogos_voltar_acao(lv_obj_t *btn)
+{
+	_avancado();
+	return LV_RES_INV;
+}
+
+// Explica, mostra os tamanhos e confirma.
+static void _jogos()
+{
+	char erro[256], txt[700], a[16], b[16], c[16];
+	if (!_jogos_pode(erro))
+	{
+		sd_unmount();
+		_aviso_tam("Copiar jogos", erro, 900, 340);
+		return;
+	}
+	memset(&rj, 0, sizeof(rj));
+	_jogos_medir(JOGOS_ORIGEM, rh.jogos_dest);
+	f_getfree("", &sd_fs.free_clst, NULL);
+	u32 livre = (u32)(((u64)sd_fs.free_clst * sd_fs.csize) >> 11);
+	sd_unmount();
+
+	lv_obj_t *painel;
+	_criar_popup(1000, 560, &painel);
+	rh.tela = TELA_JOGOS;
+
+	lv_obj_t *l = _label(painel, &st_titulo, "Copiar jogos do microSD para a emuNAND");
+	lv_obj_set_pos(l, 60, 36);
+
+	_tam(a, _mib(rj.bytes));
+	_tam(b, _mib(rj.ocupa));
+	_tam(c, livre);
+	s_printf(txt, "Copia a pasta Nintendo da raiz (os jogos da NAND original) para %s.\n"
+		"A origem só é lida: nada nela é apagado, movido nem renomeado.\n"
+		"Arquivos que já estão na emuNAND ficam como estão (são pulados).\n\n"
+		"Na raiz: %d arquivos (%s). Faltam na emuNAND: %d arquivos (%s).\n"
+		"Livre no microSD: %s (precisa de mais 1 GB de folga).\n\n"
+		JOGOS_FOTO1 "\n" JOGOS_FOTO2, rh.jogos_dest, rj.arquivos, a, rj.a_copiar, b, c);
+	l = _label(painel, &st_sub, txt);
+	lv_obj_set_pos(l, 60, 100);
+
+	lv_obj_t *bt = lv_btn_create(painel, NULL);
+	lv_btn_set_style(bt, LV_BTN_STYLE_REL, &st_item_sel);
+	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_item_toque);
+	lv_obj_set_size(bt, 260, 60);
+	lv_obj_set_pos(bt, 60, 410);
+	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _jogos_copiar_acao);
+	_label(bt, &st_botao_txt, "Copiar");
+
+	bt = lv_btn_create(painel, NULL);
+	lv_btn_set_style(bt, LV_BTN_STYLE_REL, &st_botao);
+	lv_btn_set_style(bt, LV_BTN_STYLE_PR, &st_botao_toque);
+	lv_obj_set_size(bt, 200, 60);
+	lv_obj_set_pos(bt, 1000 - 60 - 200, 410);
+	lv_btn_set_action(bt, LV_BTN_ACTION_CLICK, _jogos_voltar_acao);
+	_label(bt, &st_botao_txt, "Voltar");
+
+	lv_coord_t x = _chip(painel, 60, 494, "A", "Copiar");
+	_chip(painel, x, 494, "B", "Voltar");
+}
+
 // Modo automático: switch/rh-launcher/pedido-firmware.ini do RH Updater. O pedido é apagado
 // antes de começar (um travamento no meio não vira um ciclo de boots) e a cópia roda sem o menu.
 // Devolve true se havia um pedido (válido ou não).
@@ -2948,8 +3879,8 @@ static void _sysnand_trabalho(void *param)
 	bool ficar = (btn_read_vol() & BTN_VOL_DOWN) != 0;
 	if (sysnand_padrao && !ficar)
 	{
-		nyx_launch_entry(sysnand_padrao); // Não volta: o bootloader inicia a entrada padrão.
-		return;
+		_lancar(sysnand_padrao); // Não volta se iniciou: o bootloader inicia a entrada padrão.
+		return;                  // se não iniciou, o aviso do _lancar() fica na tela
 	}
 
 	_fechar_popup();
@@ -3062,8 +3993,10 @@ void rhboot_create_screen(lv_theme_t *th)
 	memset(&rh, 0, sizeof(rh));
 	_estilos();
 
+	rhboot_trava_iniciar(); // D3-37 (o nyx.c já ligou; aqui de novo, para valer em qualquer caminho)
 	sd_mount();
 	_ler_ini();
+	_conferir_nand(); // D3-36
 	rh.tem_emummc = _tem_emummc();
 	_ler_versao();
 	rh_uv_ler_estado(&rh.uv);
@@ -3292,19 +4225,21 @@ static void _acao(u32 novos)
 			rh.av_sel--;
 			_avancado_selecao();
 		}
-		else if (novos & DIR_BAIXO && rh.av_sel < 2)
+		else if (novos & DIR_BAIXO && rh.av_sel < AV_ITENS - 1)
 		{
 			rh.av_sel++;
 			_avancado_selecao();
 		}
 		else if (novos & BTN_A)
 		{
-			if (rh.av_sel == 2)
+			if (rh.av_sel == 3)
+				_jogos();
+			else if (rh.av_sel == 2)
 				_firmware();
 			else if (rh.av_sel == 1)
 				_undervolt();
 			else
-				_fechar_tela();
+				_abrir_nyx_original();
 		}
 		else if (novos & (BTN_B | BTN_MAIS))
 			_fechar_popup();
@@ -3376,8 +4311,17 @@ static void _acao(u32 novos)
 			_criar_escolher(rh.criar_sel);
 		else if (novos & BTN_X)
 			_caixa_backup(!rh.backup);
+		else if (novos & BTN_Y)
+			_caixa_jogos(!rh.jogos);
 		else if (novos & BTN_B)
 			_fechar_popup();
+		break;
+
+	case TELA_JOGOS:
+		if (novos & BTN_A)
+			_jogos_comecar();
+		else if (novos & BTN_B)
+			_avancado();
 		break;
 
 	case TELA_TRABALHO:

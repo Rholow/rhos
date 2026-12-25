@@ -119,8 +119,10 @@ DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
 DECISOES_V03 = RAIZ / "docs" / "decisoes-v0.3.md"   # a Correção emuNAND (CE-1 a CE-7) é da v0.3
 # Do decisoes-v0.3.md só entra no zip do código-fonte o que mexeu no RH Boot: a seção inteira
-# "Correção emuNAND" e estas decisões (D3-10: hekate sem mudança; D3-23: versão 0.3 no rodapé e nos testes).
-DECISOES_V03_RHBOOT = ("D3-10", "D3-23")
+# "Correção emuNAND" e estas decisões (D3-10: hekate v6.5.6; D3-23: versão 0.3 no rodapé e nos testes; D3-35 a D3-40:
+# Correção sysNAND, a auditoria, a [NAND original], a trava de escrita na eMMC, a pasta Nintendo da emuNAND e a cópia
+# dos jogos).
+DECISOES_V03_RHBOOT = ("D3-10", "D3-23", "D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40")
 MUDANCAS_RHBOOT = ("RH-BOOT-MUDANCAS.txt", "RH-BOOT-MUDANCAS-v0.2.txt", "RH-BOOT-MUDANCAS-v0.3.txt")
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 
@@ -440,9 +442,12 @@ def mudancas_rhboot_v03() -> str:
         "# RH Boot — mudanças da v0.3 sobre o hekate",
         "",
         "Trecho do rhpack/docs/decisoes-v0.3.md com o que mexeu no RH Boot na v0.3 (sem mudança no texto).",
-        "Código mudado: só nyx/nyx_gui/frontend/gui_rhboot.c (arquivo do RH Boot, não do hekate) e o",
-        "simulador dos testes (testes/menu-pc.sh e testes/simulador.c). Nenhum arquivo do hekate mudou na v0.3;",
-        "os ganchos de antes continuam com o comentário \"RH Boot\" (UPSTREAM.txt).",
+        "Código mudado: na Correção emuNAND só nyx/nyx_gui/frontend/gui_rhboot.c (arquivo do RH Boot). Na Correção",
+        "sysNAND (D3-35 em diante) também arquivos do hekate: bdk/storage/sdmmc.c, sdmmc.h e emmc.c (trava de",
+        "escrita na eMMC), bootloader/main.c, bootloader/hos/secmon_exo.c e hos.c (pasta Nintendo da emuNAND) e",
+        "nyx/nyx_gui/nyx.c; e arquivos nossos novos: bootloader/hos/rh_nintendo.h, nyx/nyx_gui/frontend/rhboot_nand.h",
+        "e testes/pasta.c, além do gui_rhboot.c e dos testes (testes/menu-pc.sh e testes/simulador.c). Todos os",
+        "ganchos têm o comentário \"RH Boot\" e a lista completa está no UPSTREAM.txt.",
         "As mudanças da v0.1 estão em RH-BOOT-MUDANCAS.txt e as da v0.2 em RH-BOOT-MUDANCAS-v0.2.txt.",
         "",
     ]
@@ -464,7 +469,7 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         "As mudanças sobre o hekate estão em três arquivos, um por versão (uma entrada por mudança):\n"
         "    RH-BOOT-MUDANCAS.txt       (v0.1)\n"
         "    RH-BOOT-MUDANCAS-v0.2.txt  (v0.2: o Desligar)\n"
-        "    RH-BOOT-MUDANCAS-v0.3.txt  (v0.3: a Correção emuNAND)\n"
+        "    RH-BOOT-MUDANCAS-v0.3.txt  (v0.3: a Correção emuNAND e a Correção sysNAND)\n"
         "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n\n"
         "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
         "    python3 build_rhboot.py <pasta_de_saida>\n"

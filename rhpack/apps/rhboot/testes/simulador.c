@@ -3,6 +3,9 @@
  *
  * É de verdade: gui_rhboot.c, rhboot_uv.c, config.c, ini.c, o fe_emummc_tools.c inteiro do hekate (a cópia da NAND
  * com o dump_emummc_file(), a leitura e a gravação do emummc.ini), a leitura do pedido de firmware e o LVGL do hekate.
+ * Também são de verdade o bdk/storage/sdmmc.c e o emmc.c (com a trava de escrita na NAND original, D3-37): a eMMC falsa
+ * reprova o caso em qualquer escrita que chegue ao sdmmc_execute_cmd(), e o menu-pc.sh confere que, sem a trava, o caso
+ * "trava" falha. A pasta Nintendo/ da raiz do microSD falso só pode ser lida (o menu-pc.sh compara o hash dela).
  * É de mentira: a eMMC (BOOT0/BOOT1 de 4 MiB e GPP de 4160 MiB, que lê só zeros), o backup, a cópia do firmware, a
  * bateria, o relógio e os botões. O microSD é uma pasta, com os códigos de erro do FatFs (FR_NO_PATH quando falta
  * uma pasta do caminho, FR_NO_FILE quando só falta o último nome). O f_write_fast() pula os blocos zerados com um
@@ -31,8 +34,7 @@
 hekate_config h_cfg;
 nyx_config n_cfg;
 lv_style_t mbox_darken;
-sdmmc_storage_t emmc_storage;
-FATFS sd_fs;
+FATFS sd_fs;   // emmc_storage e emmc_sdmmc: os do bdk/storage/emmc.c de verdade
 
 static const char *g_sd, *g_img, *g_caso;
 static u32 g_ms, g_livre_mib = 64 * 1024, g_lancou;
@@ -41,6 +43,9 @@ static int g_bateria = 80, g_carregando, g_falhas, g_n_img;
 static u8 g_botoes;
 static bool g_sem_sd, g_cancelar, g_fw_falha, g_gravacao_falha;
 static u32 g_lidos_mib, g_escritos_mib, g_falha_escrita_mib, g_falha_leitura_mib;   // eMMC lida e microSD escrito pela cópia da NAND
+static u32 g_emmc_escritas;          // escritas que chegaram à eMMC falsa (tem de ser 0 sempre)
+static u64 g_jogos_escritos;         // bytes gravados em arquivos .rhcopia (cópia dos jogos)
+static bool g_cancelar_jogos;        // VOL+ e VOL- depois do primeiro pedaço da cópia dos jogos
 static u32 g_quadro[1280 * 720];
 
 #define EMU_MIB 4160    // GPP da eMMC falsa: pouco mais de 4 GiB, para o Nyx gravar as partes 00 e 01
@@ -53,7 +58,12 @@ bool sd_get_card_mounted() { return !g_sem_sd; }
 void manual_system_maintenance(bool r) { lv_refr_now(); }
 u8 btn_read() { return g_botoes; }
 // Cancelar: VOL+ e VOL- juntos depois da BOOT0 e da BOOT1 (o Nyx confere antes de cada pedaço de 4 MiB).
-u8 btn_read_vol() { return g_cancelar && g_lidos_mib >= 6 ? BTN_VOL_UP | BTN_VOL_DOWN : g_botoes & (BTN_VOL_UP | BTN_VOL_DOWN); }
+u8 btn_read_vol()
+{
+	if ((g_cancelar && g_lidos_mib >= 6) || (g_cancelar_jogos && g_jogos_escritos))
+		return BTN_VOL_UP | BTN_VOL_DOWN;
+	return g_botoes & (BTN_VOL_UP | BTN_VOL_DOWN);
+}
 u32 get_tmr_s() { return g_ms / 1000; }
 void msleep(u32 ms) {}
 dirlist_t *dirlist(const char *d, const char *p, u32 f) { return NULL; }
@@ -73,13 +83,40 @@ char *itoa(int v, char *s, int base)
 	return s;
 }
 
-// eMMC: só os tamanhos; ninguém lê o conteúdo.
+static void falhou(const char *m, const char *x);
+
+// eMMC: só os tamanhos; ninguém lê o conteúdo. É a SDMMC4, como no console (a trava confere as duas coisas).
 int emmc_initialize(bool p)
 {
 	emmc_storage.sec_cnt = (u32)EMU_MIB << 11;
 	emmc_storage.ext_csd.boot_mult = 32;   // 4 MiB
+	emmc_storage.sdmmc = &emmc_sdmmc;
+	emmc_storage.initialized = 1;
+	emmc_storage.has_sector_access = 1;
+	emmc_sdmmc.id = SDMMC_4;
 	return 0;
 }
+int emmc_init_retry(bool p) { return emmc_initialize(p); }
+// O sdmmc.c de verdade chega aqui para gravar: na eMMC isso nunca pode acontecer (a NAND original não muda).
+void sdmmc_init_cmd(sdmmc_cmd_t *c, u16 cmd, u32 arg, u32 rsp, u32 busy) { memset(c, 0, sizeof(*c)); c->cmd = cmd; c->arg = arg; }
+int sdmmc_execute_cmd(sdmmc_t *s, sdmmc_cmd_t *c, sdmmc_req_t *r, u32 *blkcnt)
+{
+	if (r && r->is_write)
+	{
+		g_emmc_escritas++;
+		if (s && s->id == SDMMC_4)
+			falhou("escrita chegou à eMMC falsa (NAND original)", NULL);
+	}
+	if (blkcnt && r) *blkcnt = r->num_sectors;
+	return 0;
+}
+int sdmmc_get_cached_rsp(sdmmc_t *s, u32 *rsp, u32 tipo) { if (rsp) *rsp = 0x900; return 0; }
+int sdmmc_stop_transmission(sdmmc_t *s, u32 *rsp) { return 0; }
+void sdmmc_end(sdmmc_t *s) {}
+bool mc_client_has_access(void *a) { return true; }
+void sd_error_count_increment(u8 t) {}
+int sd_initialize(bool p) { return 0; }
+int sd_init_retry(bool p) { return 0; }
 int emmc_set_partition(u32 p) { return 0; }
 // Leitura da eMMC: só zeros (o buffer do Nyx, MIXD_BUF_ALIGNED, é zerado aqui). ~80 ms a cada 4 MiB no relógio falso.
 int sdmmc_storage_read(sdmmc_storage_t *st, u32 setor, u32 n, void *buf)
@@ -130,6 +167,8 @@ static FRESULT pai(const char *c)
 	return !stat(t, &s) && S_ISDIR(s.st_mode) ? FR_OK : FR_NO_PATH;
 }
 static FRESULT falta(const char *c) { return pai(c) ? FR_NO_PATH : FR_NO_FILE; }
+#define MARCA_RHCOPIA 0x5A   // f->err: arquivo .rhcopia (cópia dos jogos)
+static bool da_raiz_nintendo(const char *c);
 FRESULT f_open(FIL *f, const char *c, BYTE modo)
 {
 	memset(f, 0, sizeof(*f));
@@ -137,6 +176,8 @@ FRESULT f_open(FIL *f, const char *c, BYTE modo)
 	bool tem = !stat(cam(c), &s);
 	if (!tem && pai(c)) return FR_NO_PATH;
 	if (tem && S_ISDIR(s.st_mode)) return FR_NO_FILE;
+	if ((modo & (FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS)) && da_raiz_nintendo(c))
+		falhou("gravação na pasta Nintendo da raiz:", c);
 	if ((modo & (FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS)) && g_gravacao_falha)
 		return FR_DENIED;
 	if (tem && (modo & FA_CREATE_NEW)) return FR_EXIST;
@@ -148,6 +189,7 @@ FRESULT f_open(FIL *f, const char *c, BYTE modo)
 	f->obj.fs = (void *)a;
 	f->obj.objsize = s.st_size;
 	f->flag = modo;
+	if (strlen(c) > 8 && !strcmp(c + strlen(c) - 8, ".rhcopia")) f->err = MARCA_RHCOPIA;
 	if ((modo & FA_OPEN_APPEND) == FA_OPEN_APPEND) { fseek(a, 0, SEEK_END); f->fptr = s.st_size; }
 	return FR_OK;
 }
@@ -163,6 +205,7 @@ FRESULT f_read(FIL *f, void *b, UINT n, UINT *l)
 FRESULT f_write(FIL *f, const void *b, UINT n, UINT *e)
 {
 	UINT r = fwrite(b, 1, n, ARQ(f));
+	if (f->err == MARCA_RHCOPIA) g_jogos_escritos += r;
 	f->fptr += r;
 	if (f->fptr > f->obj.objsize) f->obj.objsize = f->fptr;
 	if (e) *e = r;
@@ -201,22 +244,79 @@ FRESULT f_write_fast(FIL *f, const void *b, UINT n)
 }
 int f_puts(const char *s, FIL *f) { UINT e; f_write(f, s, strlen(s), &e); return e; }
 char *f_gets(char *b, int n, FIL *f) { char *r = fgets(b, n, ARQ(f)); f->fptr = ftell(ARQ(f)); return r; }
+// Atributo de arquivo (AM_ARC) das pastas: no FAT32 os NCAs grandes são pastas com ele. Na Nintendo/ da raiz falsa
+// vem das pastas terminadas em .nca; nas outras, do f_chmod().
+static char g_arc[64][256];
+static u32 g_n_arc;
+static bool tem_arc(const char *c)
+{
+	for (u32 i = 0; i < g_n_arc; i++)
+		if (!strcmp(g_arc[i], c)) return true;
+	size_t n = strlen(c);
+	return !strncmp(c, "Nintendo/", 9) && n > 4 && !strcmp(c + n - 4, ".nca");
+}
+static BYTE atributos(const char *c, const struct stat *s)
+{
+	return S_ISDIR(s->st_mode) ? AM_DIR | (tem_arc(c) ? AM_ARC : 0) : AM_ARC;
+}
 FRESULT f_stat(const char *c, FILINFO *fi)
 {
 	struct stat s;
 	if (stat(cam(c), &s)) return falta(c);
-	if (fi) { memset(fi, 0, sizeof(*fi)); fi->fsize = S_ISDIR(s.st_mode) ? 0 : s.st_size; fi->fattrib = S_ISDIR(s.st_mode) ? AM_DIR : 0; }
+	if (fi) { memset(fi, 0, sizeof(*fi)); fi->fsize = S_ISDIR(s.st_mode) ? 0 : s.st_size; fi->fattrib = atributos(c, &s); }
 	return FR_OK;
 }
+FRESULT f_chmod(const char *c, BYTE attr, BYTE mask)
+{
+	struct stat s;
+	if (stat(cam(c), &s)) return falta(c);
+	if (!strncmp(c, "Nintendo", 8) && (!c[8] || c[8] == '/'))
+		falhou("f_chmod na pasta Nintendo da raiz:", c);
+	if ((mask & AM_ARC) && (attr & AM_ARC) && !tem_arc(c) && g_n_arc < 64)
+		strcpy(g_arc[g_n_arc++], c);
+	return FR_OK;
+}
+// Pastas: f_opendir guarda o caminho e f_readdir pede o próximo item ao pasta.c (o <dirent.h> não cabe aqui).
+int pasta_item(const char *pasta, unsigned i, char *nome, unsigned tam, int *eh_pasta, unsigned long long *bytes);
+FRESULT f_opendir(DIR *d, const char *c)
+{
+	struct stat s;
+	memset(d, 0, sizeof(*d));
+	if (stat(cam(c), &s)) return falta(c);
+	if (!S_ISDIR(s.st_mode)) return FR_NO_PATH;
+	d->obj.fs = (void *)strdup(c);
+	return FR_OK;
+}
+FRESULT f_readdir(DIR *d, FILINFO *fi)
+{
+	char *c = (char *)d->obj.fs, rel[600];
+	int eh_pasta;
+	unsigned long long bytes;
+	memset(fi, 0, sizeof(*fi));
+	if (pasta_item(cam(c), d->dptr, fi->fname, sizeof(fi->fname), &eh_pasta, &bytes))
+	{
+		fi->fname[0] = 0;
+		return FR_OK;
+	}
+	d->dptr++;
+	snprintf(rel, sizeof rel, "%s/%s", c, fi->fname);
+	fi->fsize = bytes;
+	fi->fattrib = eh_pasta ? AM_DIR | (tem_arc(rel) ? AM_ARC : 0) : AM_ARC;
+	return FR_OK;
+}
+FRESULT f_closedir(DIR *d) { free(d->obj.fs); d->obj.fs = NULL; return FR_OK; }
+static bool da_raiz_nintendo(const char *c) { return !strncasecmp(c, "Nintendo", 8) && (!c[8] || c[8] == '/'); }
 FRESULT f_unlink(const char *c)
 {
 	struct stat s;
+	if (da_raiz_nintendo(c)) falhou("f_unlink na pasta Nintendo da raiz:", c);
 	if (stat(cam(c), &s)) return falta(c);
 	return remove(cam(c)) ? FR_DENIED : FR_OK;   // pasta com arquivos: FR_DENIED, como o FatFs
 }
 FRESULT f_mkdir(const char *c)
 {
 	struct stat s;
+	if (da_raiz_nintendo(c)) falhou("f_mkdir na pasta Nintendo da raiz:", c);
 	if (!stat(cam(c), &s)) return FR_EXIST;
 	if (pai(c)) return FR_NO_PATH;
 	return mkdir(cam(c), 0755) ? FR_DENIED : FR_OK;
@@ -224,6 +324,7 @@ FRESULT f_mkdir(const char *c)
 FRESULT f_rename(const char *a, const char *b)
 {
 	struct stat s;
+	if (da_raiz_nintendo(a) || da_raiz_nintendo(b)) falhou("f_rename na pasta Nintendo da raiz:", a);
 	if (stat(cam(a), &s)) return falta(a);
 	if (!stat(cam(b), &s)) return FR_EXIST;   // o FatFs não substitui
 	if (pai(b)) return FR_NO_PATH;
@@ -281,6 +382,7 @@ int rh_fw_ler_nand(rh_fw_info_t *i, char *erro)
 
 static void falhou(const char *m, const char *x)
 {
+	if (!g_caso) return;
 	printf("FALHA %s: %s %s\n", g_caso, m, x ? x : "");
 	g_falhas++;
 }
@@ -772,6 +874,208 @@ static void caso_nand_lida_vol()
 	EXIGIR(!g_lancou && rh.tela == TELA_INICIAL && rh.sel == CARTAO_EMU);
 }
 
+/* ---------------------------------------------------- Correção sysNAND (D3-36 a D3-40) */
+
+static bool log_tem(const char *txt)
+{
+	FILE *f = fopen(cam(LOG_ARQ), "rb");
+	if (!f) return false;
+	static char b[1 << 16];
+	size_t n = fread(b, 1, sizeof b - 1, f);
+	fclose(f);
+	b[n] = 0;
+	return strstr(b, txt) != NULL;
+}
+#define LOG_TEM(t) do { if (!log_tem(t)) falhou("não está no log:", t); } while (0)
+
+static void caso_trava()   // D3-37: toda escrita na eMMC é recusada antes do controlador e anotada no log
+{
+	ligar();
+	EXIGIR(sdmmc_rh_trava_emmc && sdmmc_rh_trava_aviso);
+	emmc_initialize(false);
+	static u8 buf[4096] __attribute__((aligned(64)));
+	EXIGIR(sdmmc_storage_write(&emmc_storage, 0, 1, buf) == 1);
+	emmc_part_t p = { .lba_start = 34, .lba_end = 34 + 8159 };
+	EXIGIR(emmc_part_write(&p, 0, 1, buf) == 1);
+	sdmmc_storage_t outra = emmc_storage;   // outro storage no mesmo controlador SDMMC4: também recusa
+	EXIGIR(sdmmc_storage_write(&outra, 16, 8, buf) == 1);
+	EXIGIR(!g_emmc_escritas);
+	LOG_TEM("(Nyx) escrita na NAND original bloqueada (setor 0x0, 1 setores)");
+	LOG_TEM("(Nyx) escrita na NAND original bloqueada (setor 0x22, 1 setores)");
+	// O microSD (SDMMC1) grava normalmente: a trava é só da eMMC.
+	sdmmc_t sdm = { .id = SDMMC_1 };
+	sdmmc_storage_t sd = { .sdmmc = &sdm, .initialized = 1, .sec_cnt = 1 << 20, .has_sector_access = 1 };
+	EXIGIR(sdmmc_storage_write(&sd, 0, 1, buf) == 0 && g_emmc_escritas == 1);
+	// A leitura da eMMC continua (o falso dá zeros).
+	EXIGIR(emmc_part_read(&p, 0, 1, buf) == 0);
+	// Avançado > Nyx original: a trava desliga (as ferramentas do hekate original ficam como são).
+	joy(BTN_MAIS);
+	EXIGIR(rh.tela == TELA_AVANCADO && rh.av_sel == 0);
+	joy(BTN_A);
+	EXIGIR(!sdmmc_rh_trava_emmc && !rh.ativo);
+	LOG_TEM("Avançado > Nyx original: trava de escrita na NAND original desligada");
+	g_emmc_escritas = 0;
+}
+
+static void caso_nand_original_alterada()   // D3-36: a [NAND original] com kip1 e sem stock é regravada ao abrir
+{
+	ligar();
+	EXIGIR(rh.nand_ok && existe(ARQ_INI_ANT) && !existe(ARQ_INI_NOVO));
+	LOG_TEM("[NAND original]: estava diferente");
+	LOG_TEM("regravada só essa seção");
+	LIST_INIT(s);
+	bool certa = false;
+	if (!ini_parse(&s, ARQ_INI, false))
+		LIST_FOREACH_ENTRY(ini_sec_t, sec, &s, link)
+			if (sec->type == INI_CHOICE && !strcmp(sec->name, RH_NAND_ENTRADA))
+				certa = rh_nand_original_ok(sec);
+	EXIGIR(certa);
+	TEM("NAND original");
+	foto("inicial");
+	joy(DIR_ESQ); joy(BTN_A);
+	EXIGIR(g_lancou == 1);
+}
+
+static void caso_nand_original_sem_gravar()   // não dá para regravar: o cartão NAND original não inicia e diz por quê
+{
+	g_gravacao_falha = true;
+	ligar();
+	EXIGIR(!rh.nand_ok);
+	joy(DIR_ESQ); joy(BTN_A);
+	TEM("NAND original não iniciada"); TEM("não está em stock");
+	foto("aviso");
+	EXIGIR(!g_lancou);
+}
+
+static void caso_ini_sem_nintendo_path()   // D3-38: nintendo_path=Nintendo vira <path>/Nintendo antes de entrar
+{
+	ligar();
+	joy(BTN_A);
+	EXIGIR(g_lancou == 2);
+	emummc_cfg_t e;
+	load_emummc_cfg(&e);
+	EXIGIR(e.enabled == 1 && e.path && !strcmp(e.path, "emuMMC/SD00") && e.nintendo_path && !strcmp(e.nintendo_path, "emuMMC/SD00/Nintendo"));
+	free(e.path); free(e.nintendo_path);
+	EXIGIR(existe("emuMMC/emummc-anterior.ini"));
+	LOG_TEM("emummc.ini: nintendo_path era \"Nintendo\"; regravado com");
+	LOG_TEM("emummc.ini: nintendo_path=emuMMC/SD00/Nintendo");
+}
+
+static void caso_ini_sem_path()   // D3-38/D3-39: emummc.ini ligado sem path: a emuNAND não inicia
+{
+	ligar();
+	joy(BTN_A);
+	TEM("emuNAND não iniciada"); TEM("emummc.ini sem pasta");
+	foto("aviso");
+	EXIGIR(!g_lancou);
+}
+
+static void caso_pasta_nintendo()   // D3-39: a conta do secmon_exo.c (rh_pasta_nintendo) e a lista branca da [NAND original]
+{
+	static const struct { const char *path, *np, *certo; } c[] = {
+		{ "emuMMC/SD00", "Nintendo", "emuMMC/SD00/Nintendo" }, { "emuMMC/SD00", "/Nintendo", "emuMMC/SD00/Nintendo" },
+		{ "emuMMC/SD00", "nintendo/", "emuMMC/SD00/Nintendo" }, { "emuMMC/SD00", NULL, "emuMMC/SD00/Nintendo" },
+		{ "emuMMC/SD00", "", "emuMMC/SD00/Nintendo" }, { "emuMMC/SD00", "emuMMC/SD01/Nintendo", "emuMMC/SD00/Nintendo" },
+		{ "emuMMC/SD00", "emuMMC/SD00/../../Nintendo", "emuMMC/SD00/Nintendo" },
+		{ "emuMMC/SD00", "emuMMC/SD00/Nintendo", "emuMMC/SD00/Nintendo" },
+		{ "emuMMC/RAW1", "emuMMC/RAW1/Nintendo", "emuMMC/RAW1/Nintendo" },
+	};
+	char o[0x80];
+	for (u32 i = 0; i < ARRAY_SIZE(c); i++)
+	{
+		memset(o, 0, sizeof o);
+		if (rh_pasta_nintendo(c[i].path, c[i].np, o, sizeof o) || strcmp(o, c[i].certo))
+			falhou("rh_pasta_nintendo:", c[i].np ? c[i].np : "(NULL)");
+	}
+	static const char *sem[] = { NULL, "", "Nintendo", "/nintendo/", "Nintendo/emu", "NINTENDO" };
+	for (u32 i = 0; i < ARRAY_SIZE(sem); i++)
+		if (!rh_pasta_nintendo(sem[i], "Nintendo", o, sizeof o))
+			falhou("rh_pasta_nintendo aceitou o path", sem[i] ? sem[i] : "(NULL)");
+
+	// [NAND original]: lista branca (a certa passa; qualquer chave a mais, a menos ou outro valor não).
+	static const char *corpos[] = {
+		"pkg3=atmosphere/package3\nstock=1\nemummc_force_disable=1\n",
+		"pkg3=atmosphere/package3\nstock=1\n",
+		"pkg3=atmosphere/package3\nstock=0\nemummc_force_disable=1\n",
+		"pkg3=atmosphere/package3\nstock=1\nemummc_force_disable=1\nkip1=atmosphere/kips/hoc.kip\n",
+		"pkg3=atmosphere/package3\nstock=1\nemummc_force_disable=1\nsecmon=atmosphere/exosphere.bin\n",
+		"pkg3=atmosphere/package3\nstock=1\nemummc_force_disable=1\nemummcforce=1\n",
+		"pkg3=atmosphere/package3\nstock=1\nemummc_force_disable=1\ncal0blank=1\n",
+		"pkg3=atmosphere/package3\nstock=1\nstock=1\nemummc_force_disable=1\n",
+	};
+	for (u32 i = 0; i < ARRAY_SIZE(corpos); i++)
+	{
+		FILE *f = fopen(cam("teste.ini"), "w");
+		fprintf(f, "[NAND original]\n%s", corpos[i]);
+		fclose(f);
+		LIST_INIT(s);
+		bool ok = false;
+		if (!ini_parse(&s, "teste.ini", false))
+			LIST_FOREACH_ENTRY(ini_sec_t, sec, &s, link)
+				if (sec->type == INI_CHOICE)
+					ok = rh_nand_original_ok(sec);
+		if (ok != (i == 0))
+			falhou("rh_nand_original_ok errou:", corpos[i]);
+	}
+	remove(cam("teste.ini"));
+}
+
+static void avancado_jogos() { joy(BTN_MAIS); joy(DIR_BAIXO); joy(DIR_BAIXO); joy(DIR_BAIXO); }
+
+static void caso_copiar_jogos()   // D3-40: Avançado > Copiar jogos; um arquivo já está no destino e é pulado
+{
+	ligar();
+	avancado_jogos();
+	EXIGIR(rh.av_sel == 3);
+	TEM("Copiar jogos do microSD para a emuNAND");
+	foto("avancado");
+	joy(BTN_A);
+	EXIGIR(rh.tela == TELA_JOGOS);
+	TEM("A cópia é uma foto de agora."); TEM("emuMMC/SD00/Nintendo");
+	foto("janela");
+	joy(BTN_A); passar(300);
+	TEM("Jogos copiados"); TEM("1 já estavam na emuNAND");
+	foto("copiados");
+	EXIGIR(tem_arc("emuMMC/SD00/Nintendo/Contents/registered/000000/a1b2c3d4.nca"));
+	EXIGIR(!g_lancou);
+	LOG_TEM("Cópia dos jogos: copiados 5 arquivos"); LOG_TEM("pulados 1");
+	LOG_TEM("Conferência: cópia dos jogos: todos os arquivos da origem estão no destino: passou");
+	LOG_TEM("A pasta Nintendo da raiz só foi lida");
+}
+
+static void caso_copiar_sem_espaco()   // a caixa fica desmarcada (com o motivo) e o Avançado não copia
+{
+	g_livre_mib = 4168 + 12 + 1024 + 2;   // a emuNAND e o backup cabem; os jogos (~6 MiB) não
+	ligar();
+	joy(BTN_A);
+	EXIGIR(rh.tela == TELA_CRIAR && !rh.jogos && !rh.jogos_cabe);
+	TEM("Desmarcada: não cabe");
+	foto("criar");
+	joy(BTN_Y);
+	EXIGIR(!rh.jogos);   // não marca
+	joy(BTN_B);
+	// Com uma emuNAND pronta e pouco espaço, o Avançado também não copia.
+	g_livre_mib = 1024 + 2;
+	pasta_emu("emuMMC/SD00", true, true);
+	ini_emu("emuMMC/SD00", 1);
+	rh.tem_emummc = true;
+	avancado_jogos(); joy(BTN_A); joy(BTN_A); passar(300);
+	TEM("Cópia dos jogos não terminou"); TEM("Nada foi copiado");
+	foto("falta");
+	EXIGIR(!existe("emuMMC/SD00/Nintendo/Contents"));
+}
+
+static void caso_copiar_cancelar()   // VOL+ e VOL- no meio: o arquivo pela metade sai do destino
+{
+	g_cancelar_jogos = true;
+	ligar();
+	avancado_jogos(); joy(BTN_A); joy(BTN_A); passar(300);
+	TEM("Cópia cancelada"); TEM("foi apagado");
+	foto("cancelada");
+	EXIGIR(g_jogos_escritos);
+	LOG_TEM("Cópia dos jogos: cancelada (VOL+ e VOL-)");
+}
+
 int main(int n, char **a)
 {
 	if (n < 3) { fprintf(stderr, "uso: simulador <caso> <microSD> [imagens]\n"); return 2; }
@@ -802,11 +1106,14 @@ int main(int n, char **a)
 		C(primeira), C(desligar), C(desligar_botoes), C(criar), C(sem_espaco), C(cancelar), C(padrao), C(padrao_volta), C(sem_kip), C(sem_ini), C(gravacao), C(botoes),
 		C(sd_novo), C(sd01), C(usar), C(antiga_ligada), C(apagar), C(falha_escrita), C(falha_leitura),
 		C(uv_testar), C(uv_nao), C(uv_sim), C(uv_erista), C(fw_pedido), C(fw_recusado), C(nand_lida), C(nand_lida_vol),
+		C(trava), C(nand_original_alterada), C(nand_original_sem_gravar), C(ini_sem_nintendo_path), C(ini_sem_path),
+		C(pasta_nintendo), C(copiar_jogos), C(copiar_sem_espaco), C(copiar_cancelar),
 	};
 	for (u32 i = 0; i < ARRAY_SIZE(casos); i++)
 		if (!strcmp(casos[i].nome, g_caso))
 		{
 			casos[i].f();
+			EXIGIR(!g_emmc_escritas);   // nenhuma escrita chegou à eMMC falsa
 			if (!g_falhas) printf("ok    %s (%d telas)\n", g_caso, g_n_img);
 			return g_falhas ? 1 : 0;
 		}

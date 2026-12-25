@@ -1,16 +1,21 @@
 hekate v6.5.6 (Nyx 1.9.5), commit 9bd664520bfb9a82c49924168b3120cf83678780
 Origem: https://github.com/CTCaer/hekate (tag v6.5.6), copiado com `git archive v6.5.6`.
 Licença: GPLv2 (LICENSE nesta pasta). Créditos: CTCaer e colaboradores do hekate.
-Mudanças do RH Boot sobre o hekate: rhpack/docs/decisoes-v0.1.md, decisoes-v0.2.md (o Desligar) e a seção
-"Correção emuNAND" do decisoes-v0.3.md (no zip do código-fonte: RH-BOOT-MUDANCAS.txt,
+Mudanças do RH Boot sobre o hekate: rhpack/docs/decisoes-v0.1.md, decisoes-v0.2.md (o Desligar) e as seções
+"Correção emuNAND" e "Correção sysNAND" do decisoes-v0.3.md (no zip do código-fonte: RH-BOOT-MUDANCAS.txt,
 RH-BOOT-MUDANCAS-v0.2.txt e RH-BOOT-MUDANCAS-v0.3.txt).
 Arquivos nossos nesta pasta (não são do hekate): CLAUDE.md, UPSTREAM.txt, build_rhboot.py,
-rhboot_fonte.py e, em nyx/nyx_gui/frontend/: gui_rhboot.c, gui_rhboot.h, rhboot_tema.h,
+rhboot_fonte.py, testes/ (menu-pc.sh, simulador.c, pasta.c, antes.h), bootloader/hos/rh_nintendo.h
+(Correção sysNAND, D3-39) e, em nyx/nyx_gui/frontend/: gui_rhboot.c, gui_rhboot.h, rhboot_tema.h,
 rhboot_fonte_pt.c (gerado), rhboot_fonte_pt-OFL.txt, rhboot_uv.c, rhboot_uv.h, rhboot_fw.c,
-rhboot_fw.h.
-Arquivos do hekate com ganchos nossos (14): Makefile, loader/Makefile, nyx/Makefile,
+rhboot_fw.h, rhboot_nand.h (D3-36).
+Arquivos do hekate com ganchos nossos (20): Makefile, loader/Makefile, nyx/Makefile,
 bootloader/main.c, bootloader/gfx/gfx.c, bootloader/gfx/gfx.h, bdk/storage/nx_emmc_bis.c,
 bdk/storage/nx_emmc_bis.h, nyx/nyx_gui/frontend/gui.c, gui.h, fe_emmc_tools.c,
-fe_emmc_tools.h, nyx/nyx_gui/hos/hos.c, hos.h.
+fe_emmc_tools.h, nyx/nyx_gui/hos/hos.c, hos.h e, na Correção sysNAND (v0.3):
+bdk/storage/sdmmc.c, bdk/storage/sdmmc.h e bdk/storage/emmc.c (trava de escrita na eMMC, D3-37),
+bootloader/hos/secmon_exo.c e bootloader/hos/hos.c (pasta Nintendo da emuNAND, D3-39),
+nyx/nyx_gui/nyx.c (liga a trava no início do Nyx, D3-37); o bootloader/main.c ganhou a trava e a
+conferência da [NAND original] no autoboot (D3-36, D3-37).
 Todos os ganchos têm o comentário "RH Boot" ("RH Boot:", "RH Boot (D1)", "RH Boot (2.6)"...):
 grep -rn "RH Boot" mostra todos.

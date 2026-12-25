@@ -540,3 +540,90 @@ atualização. A versão continua 0.3.
   ([run 51711964984](https://github.com/Rholow/rhos/actions/runs/51711964984)): fica só a release `v0.3`, 0 artefatos;
   saíram os caches velhos dos testes (os dois runs deste prompt e o anterior) e o dos `.nro` do `8ecf281`. Os commits
   deste prompt levam `[skip ci]`.
+
+## Correção sysNAND (25/12/2026)
+
+Pedido do Rholow: "nada seja alterado na NAND original. Nada." e a emuNAND sem "nenhuma rede da Nintendo, nem que a
+Nintendo tenha algum acesso". A versão continua 0.3; quem republica a v0.3 neste par é o Prompt 9B. Números D3-35 a
+D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)" no `ESTADO.md` e no `teste-final.md`.
+
+- **D3-35 — Auditoria: o que cada caminho do RH Boot grava.** Lidos o `gui_rhboot.c`, o `rhboot_fw.c`, o
+  `rhboot_uv.c`, o `fe_emummc_tools.c`, o `bootloader/main.c` e o `bootloader/hos/` (o boot da Atmosphère). Nenhum
+  caminho do menu grava na eMMC; o que grava é só no microSD:
+  - **Criar emuNAND:** lê BOOT0, BOOT1 e a GPP (`sdmmc_storage_read`); grava `emuMMC/SDxx/` (`eMMC/BOOT0`, `BOOT1`,
+    `00`, `01`..., `file_based`), `emuMMC/emummc.ini`, `backup/<sn>/` (BOOT0, BOOT1, PRODINFO, se marcado) e
+    `rhpack/logs/`; com a caixa nova (D3-40), `emuMMC/SDxx/Nintendo/`. A troca de partição da eMMC (`emmc_set_partition`,
+    CMD6 no `PARTITION_CONFIG`) só escolhe o que é lido, como o hekate e o próprio sistema fazem a cada boot: não grava
+    dado da NAND.
+  - **Usar a emuNAND que já está no microSD:** `emuMMC/emummc.ini` (o antigo em `emuMMC/emummc-anterior.ini`) e o log.
+  - **Apagar cópias incompletas:** apaga só pastas `emuMMC/SDxx` sem `file_based`, e o log.
+  - **Entrar na emuNAND / NAND original / Usar padrão:** o `[config]` do `bootloader/hekate_ipl.ini` (autoboot), a
+    seção `[NAND original]` quando estava diferente (D3-36) e o `emummc.ini` quando o `nintendo_path` estava errado
+    (D3-38). O bootloader grava `switch/rh-launcher/ler-sysnand.flag` antes da NAND original.
+  - **Avançado > Undervolt:** `atmosphere/kips/hoc.kip`, `config/horizon-oc/config.ini`, `rhpack/undervolt.ini`,
+    `rhpack/undervolt/hoc.kip.bak` e o `[config]` do `hekate_ipl.ini`.
+  - **Avançado > Atualizar firmware da emuNAND:** lê a NAND original pelo `bis:` (só leitura desde a v0.2:
+    `nx_emmc_bis_rh_read` e escrita recusada); grava `switch/rh-launcher/firmware(.tmp)/`, `firmware.ini` e
+    `sysnand_fw.txt`.
+  - **Desligar:** nada (D2-3).
+  - **Autoboot do bootloader (o Nyx não abre):** lê o `hekate_ipl.ini` e o `emummc.ini`; na emuNAND em arquivo, as
+    escritas do sistema vão para os arquivos do `emuMMC/SDxx/eMMC` no microSD.
+  - **Avançado > Nyx original:** abre as ferramentas do hekate original (AutoRCM, restaurar, partições, UMS), que gravam
+    na eMMC; é o único caminho em que a trava desliga (D3-37).
+  Nenhum caminho grava na pasta `Nintendo/` da raiz. **Brechas achadas e fechadas:** (1) o `secmon_exo.c` do hekate usa
+  a `Nintendo/` da raiz para a emuNAND quando o `emummc.ini` não tem `nintendo_path` (ou em stock): a emuNAND gravaria
+  saves, jogos e o Álbum na pasta da NAND original (D3-39); (2) o RH Boot não conferia a `[NAND original]`: uma entrada
+  mudada (com `kip1`, `secmon`...) ligaria o pack na NAND original, também pelo autoboot (D3-36); (3) não havia trava
+  que impedisse uma escrita na eMMC por engano, nem no bootloader (D3-37). A NAND original continua sendo usada pelo
+  próprio sistema da Nintendo quando ela liga (saves, instalações): isso é o funcionamento dela, como sem o pack; o que
+  muda é que nada do pack entra nela.
+- **D3-36 — `[NAND original]` sempre em stock.** A entrada certa é exatamente `pkg3=atmosphere/package3`, `stock=1` e
+  `emummc_force_disable=1`, cada uma uma vez (`rh_nand_original_ok()` no `nyx/nyx_gui/frontend/rhboot_nand.h`, arquivo
+  nosso). É lista branca, não lista de proibidas: o `hos_config.c` aceita outras chaves que também mudam o boot
+  (`kip1`, `secmon`, `kernel`, `pkg2`, `emummcforce`, `kip1patch`, `debugmode`, `atmosphere`, `cal0blank`,
+  `cal0writesys`, `fullsvcperm`, `ucid`...), e qualquer uma delas deixa a entrada "diferente". O `pkg3` fica: em stock o
+  `pkg3.c` pula os kips e o kernel da Atmosphère e só usa o Exosphère como monitor de segurança, que o hekate precisa em
+  firmware acima do 6.2.0. **Ao abrir o RH Boot** (`_conferir_nand()`): se a seção está diferente ou falta, grava
+  `bootloader/hekate_ipl.rhnovo` com só essa seção trocada (as outras e o CRLF ficam como estavam), guarda o ini antigo
+  em `bootloader/hekate_ipl-anterior.ini`, troca os nomes e anota no log (`rhpack/logs/rhboot-emunand.txt`). Se não
+  consegue, o cartão NAND original não inicia e diz por quê ("não está em stock e não consegui regravá-la"). **No
+  bootloader** (`main.c`, autoboot): uma `[NAND original]` diferente não inicia; abre o RH Boot, que a regrava.
+  **Mariko:** o `HOS_MARIKO_STOCK_SECMON` está comentado no `hos.h:63` do hekate v6.5.6, então no Mariko (OLED e Lite)
+  a NAND original em stock liga com o Exosphère, não com o monitor da Nintendo. O Exosphère não carrega nada da
+  Atmosphère (sem kips, sem `ams_mitm`, sem "AMS" na versão), e o `exosphere.ini` mantém `blank_prodinfo_sysmmc=0` e
+  `allow_writing_to_cal_sysmmc=0`: o PRODINFO da NAND original não muda. O monitor da Nintendo no Mariko fica
+  desligado: o código do hekate para ele não está testado (o CTCaer o deixou comentado) e não há teste no Switch neste
+  prompt; só liga se um teste no console provar que inicia.
+- **D3-37 — Trava de escrita na eMMC.** `sdmmc_rh_trava_recusa()` no `bdk/storage/sdmmc.c`, chamada no começo do
+  `sdmmc_storage_write()` e do `emmc_part_write()` (`bdk/storage/emmc.c`): com a trava ligada, toda escrita no
+  `emmc_storage` ou em qualquer storage do controlador SDMMC4 devolve erro (1) antes de chegar ao controlador, e o aviso
+  grava a linha "escrita na NAND original bloqueada (setor 0x..., n setores)" no `rhpack/logs/rhboot-emunand.txt`
+  (até 20 por boot; `(bootloader)` ou `(Nyx)` no começo). O microSD (SDMMC1) grava normalmente. **Liga** no começo do
+  payload (`bootloader/main.c`, depois do `heap_init`) e do Nyx (`nyx.c`, `rhboot_trava_iniciar()`), e começa ligada
+  na variável (vale antes de tudo). **Desliga** só em Avançado > Nyx original, que anota no log. O `bis:` continua só
+  leitura (D2). No bootloader, sem emuNAND, o `emummc_storage_write()` cai no `sdmmc_storage_write()`, que recusa. Todas
+  as mudanças com o comentário "RH Boot" e listadas no `UPSTREAM.txt`.
+- **D3-38 — `nintendo_path` conferido antes de Entrar na emuNAND.** `_conferir_emummc_ini()` no `gui_rhboot.c`, antes
+  de Entrar na emuNAND, ao gravar o Usar padrão nela, no Undervolt, no Atualizar firmware e na cópia dos jogos: com a
+  emuNAND ligada, o `nintendo_path` tem de ser `<path>/Nintendo`. Se não for, guarda o `emummc.ini` em
+  `emuMMC/emummc-anterior.ini`, regrava com o `save_emummc_cfg()` do Nyx (o mesmo do fim da cópia), confere e anota no
+  log. Sem `path`, não inicia: "emummc.ini sem pasta: a emuNAND não foi iniciada para proteger a NAND original.". A
+  conferência do fim do Criar e do Usar ganhou "nintendo_path é <path>/Nintendo" (`_conf_nintendo()`).
+- **D3-39 — Pasta Nintendo da emuNAND no bootloader.** `bootloader/hos/rh_nintendo.h` (arquivo nosso):
+  `rh_pasta_nintendo(path, nintendo_path)` só aceita um `nintendo_path` dentro de `<path>/` (sem `..`); vazio,
+  `Nintendo`, `/Nintendo` ou outra pasta viram `<path>/Nintendo`; sem `path`, ou com o `path` dentro da `Nintendo/` da
+  raiz, devolve erro. O `secmon_exo.c` usa a conta no lugar do original (o `nintendo_path` do ini, ou `Nintendo`), e o
+  `hos.c` recusa a emuNAND sem `path` com a mesma frase (sem acentos: a fonte do bootloader é ASCII). Vale também no
+  autoboot, que não passa pelo Nyx. `payload.bin`: 114.376 bytes no build local (limite 126.296).
+- **D3-40 — Copiar os jogos do microSD para a emuNAND.** Copia a `Nintendo/` da raiz (os jogos e o Álbum que a NAND
+  original pôs no microSD) para `<path>/Nintendo`. **Janela Criar emuNAND:** caixa "Copiar também os jogos instalados
+  no microSD", embaixo do backup (tecla Y); marcada quando cabe (emuNAND + backup + o que os jogos ocupam nos clusters
+  do microSD + a folga de 1 GB), desmarcada e com o motivo quando não cabe ou não há jogos. A cópia é o último passo
+  ("Passo 3 de 3"), só depois da emuNAND conferida; se ela parar, a emuNAND fica pronta e a tela manda usar o Avançado.
+  **Avançado > Copiar jogos do microSD para a emuNAND:** explica, mostra os tamanhos e copia. **Regras:** a origem só é
+  lida (nada é apagado, movido, renomeado nem mudado nela); arquivo que já está no destino é pulado e contado; cada
+  arquivo vai como `<nome>.rhcopia` e só ganha o nome depois de conferido o tamanho (cópia pela metade nunca fica com o
+  nome certo; cancelada, é apagada); as pastas com o atributo de arquivo (os NCAs grandes em FAT32) saem com ele;
+  barra de progresso, cancelar com VOL+ e VOL- juntos; resumo no log (copiados, pulados, tamanhos) e as conferências
+  "todos os arquivos da origem estão no destino" e "tamanho igual ao da origem". Texto: "A cópia é uma foto de agora.
+  Jogos instalados depois na NAND original não aparecem na emuNAND."

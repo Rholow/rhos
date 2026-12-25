@@ -16,6 +16,10 @@ void rhboot_create_screen(lv_theme_t *th);
 // (o cursor virtual do Nyx não anda nesse caso).
 bool rhboot_jc_input(jc_gamepad_rpt_t *jc, lv_obj_t *cursor);
 
+// Trava de escrita na eMMC (Correção sysNAND, D3-37): liga a trava do bdk e o aviso que anota cada escrita recusada
+// no log do RH Boot. Chamado no início do Nyx (nyx.c) e ao abrir a tela do RH Boot.
+void rhboot_trava_iniciar();
+
 // Converte texto UTF-8 (com acentos do português) para os códigos da fonte rhboot_pt.
 const char *rh_pt(const char *txt);
 

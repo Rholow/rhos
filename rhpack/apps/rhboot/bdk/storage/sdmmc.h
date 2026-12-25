@@ -259,6 +259,13 @@ typedef struct _sdmmc_storage_t
 int  sdmmc_storage_end(sdmmc_storage_t *storage);
 int  sdmmc_storage_read(sdmmc_storage_t *storage, u32 sector, u32 num_sectors, void *buf);
 int  sdmmc_storage_write(sdmmc_storage_t *storage, u32 sector, u32 num_sectors, void *buf);
+
+// RH Boot (Correção sysNAND, D3-37): trava de escrita na eMMC (a NAND original). Ligada no início do payload e do Nyx;
+// só o Avançado > Nyx original desliga. Com ela ligada, toda escrita na eMMC é recusada (devolve 1) e o aviso
+// (se houver) anota a linha "escrita na NAND original bloqueada" no log do RH Boot.
+extern bool sdmmc_rh_trava_emmc;
+extern void (*sdmmc_rh_trava_aviso)(u32 sector, u32 num_sectors);
+int  sdmmc_rh_trava_recusa(sdmmc_storage_t *storage, u32 sector, u32 num_sectors);
 int  sdmmc_storage_init_mmc(sdmmc_storage_t *storage, sdmmc_t *sdmmc, u32 bus_width, u32 type);
 int  sdmmc_storage_set_mmc_partition(sdmmc_storage_t *storage, u32 partition);
 void sdmmc_storage_init_wait_sd();

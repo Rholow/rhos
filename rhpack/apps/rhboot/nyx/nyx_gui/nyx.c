@@ -29,6 +29,7 @@
 
 #include "frontend/fe_emmc_tools.h"
 #include "frontend/gui.h"
+#include "frontend/gui_rhboot.h" // RH Boot (D3-37)
 
 nyx_config n_cfg;
 hekate_config h_cfg;
@@ -495,6 +496,10 @@ void ipl_main()
 {
 	// Set heap address.
 	heap_init((void *)IPL_HEAP_START);
+
+	// RH Boot (D3-37): trava de escrita na eMMC ligada desde o começo; o aviso anota no log do RH Boot. Só o
+	// Avançado > Nyx original desliga (gui_rhboot.c).
+	rhboot_trava_iniciar();
 
 	b_cfg = (boot_cfg_t *)(nyx_str->hekate + 0x94);
 

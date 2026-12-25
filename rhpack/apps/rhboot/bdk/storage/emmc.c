@@ -208,6 +208,11 @@ int emmc_part_write(emmc_part_t *part, u32 sector_off, u32 num_sectors, void *bu
 #ifdef BDK_EMUMMC_ENABLE
 	return emummc_storage_write(part->lba_start + sector_off, num_sectors, buf);
 #else
+	// RH Boot (D3-37): trava de escrita na eMMC (o sdmmc_storage_write também confere). No bootloader
+	// (BDK_EMUMMC_ENABLE) a escrita vai para o emummc_storage_write: na emuNAND, para o microSD; sem emuNAND, para o
+	// sdmmc_storage_write, que recusa.
+	if (sdmmc_rh_trava_recusa(&emmc_storage, part->lba_start + sector_off, num_sectors))
+		return 1;
 	return sdmmc_storage_write(&emmc_storage, part->lba_start + sector_off, num_sectors, buf);
 #endif
 }

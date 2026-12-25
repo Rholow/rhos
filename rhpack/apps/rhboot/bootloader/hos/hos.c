@@ -28,6 +28,7 @@
 #include "../frontend/fe_tools.h"
 #include "../config.h"
 #include "../storage/emummc.h"
+#include "rh_nintendo.h" // RH Boot (D3-39)
 
 //#define DPRINTF(...) gfx_printf(__VA_ARGS__)
 #define DPRINTF(...)
@@ -770,6 +771,15 @@ void hos_launch(ini_sec_t *cfg)
 		if (ctxt.stock)
 		{
 			_hos_crit_error("Stock emuMMC is not supported yet!");
+			goto error;
+		}
+
+		// RH Boot (D3-39): sem path no emummc.ini não há como separar a pasta Nintendo da emuNAND da Nintendo/ da
+		// raiz (a da NAND original): não inicia. Vale também no autoboot ("Usar padrão"), que não passa pelo Nyx.
+		char rh_np[0x80]; // o tamanho do nintendo_path do secmon_exo.c (EMUMMC_FILE_PATH_MAX)
+		if (rh_pasta_nintendo(emu_cfg.path, emu_cfg.nintendo_path, rh_np, sizeof(rh_np)))
+		{
+			_hos_crit_error("emummc.ini sem pasta: a emuNAND nao foi iniciada\npara proteger a NAND original.");
 			goto error;
 		}
 

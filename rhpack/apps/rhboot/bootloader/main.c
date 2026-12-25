@@ -35,6 +35,7 @@
 #include "frontend/fe_tools.h"
 #include "frontend/fe_info.h"
 #include "../nyx/nyx_gui/frontend/rhboot_tema.h" // RH Boot (2.4): cores da contagem
+#include "../nyx/nyx_gui/frontend/rhboot_nand.h" // RH Boot (D3-36): a entrada [NAND original]
 
 hekate_config h_cfg;
 boot_cfg_t __attribute__((section ("._boot_cfg"))) b_cfg;
@@ -300,6 +301,37 @@ failed_sd_mount:
 	sd_end();
 
 	btn_wait();
+}
+
+// RH Boot (D3-37): escrita na eMMC recusada pela trava do bdk (sdmmc_rh_trava_recusa): uma linha no log do RH Boot,
+// sem o número de série. Até 20 linhas por boot.
+static void _rh_trava_aviso(u32 setor, u32 n)
+{
+	static u32 linhas = 0;
+	if (linhas > 20 || sd_mount())
+		return;
+	char t[112];
+	if (linhas++ == 20)
+		strcpy(t, "(bootloader) mais escritas na NAND original bloqueadas: o log parou de anotar\n");
+	else
+	{
+		char num[12];
+		strcpy(t, "(bootloader) escrita na NAND original bloqueada (setor 0x"); // o bootloader não tem s_printf
+		itoa(setor, num, 16);
+		strcat(t, num);
+		strcat(t, ", ");
+		itoa(n, num, 10);
+		strcat(t, num);
+		strcat(t, " setores)\n");
+	}
+	f_mkdir("rhpack");
+	f_mkdir("rhpack/logs");
+	FIL f;
+	if (f_open(&f, "rhpack/logs/rhboot-emunand.txt", FA_WRITE | FA_OPEN_APPEND))
+		return;
+	UINT e;
+	f_write(&f, t, strlen(t), &e);
+	f_close(&f);
 }
 
 // RH Boot (5): a NAND original vai ligar e pode ser atualizada pela Nintendo. Grava o sinal
@@ -979,6 +1011,11 @@ skip_list:
 		 f_stat("switch/rh-launcher/sysnand_fw.txt", NULL)))
 		cfg_sec = NULL;
 
+	// RH Boot (D3-36): a [NAND original] só inicia em stock, sem nada do pack (rhboot_nand.h). Diferente (editada no
+	// PC, por exemplo): não inicia; abre o menu, que regrava a seção e diz o que houve.
+	if (cfg_sec && !strcmp(cfg_sec->name, RH_NAND_ENTRADA) && !rh_nand_original_ok(cfg_sec))
+		cfg_sec = NULL;
+
 	if (!cfg_sec)
 		goto out; // No configurations or auto boot is disabled.
 
@@ -1564,6 +1601,10 @@ void ipl_main()
 
 	// Place heap at a place outside of L4T/HOS configuration and binaries.
 	heap_init((void *)IPL_HEAP_START);
+
+	// RH Boot (D3-37): trava de escrita na eMMC ligada desde o começo (o bootloader nunca a desliga).
+	sdmmc_rh_trava_emmc = true;
+	sdmmc_rh_trava_aviso = _rh_trava_aviso;
 
 #ifdef DEBUG_UART_PORT
 	uart_send(DEBUG_UART_PORT, (u8 *)"hekate: Hello!\n", 15);

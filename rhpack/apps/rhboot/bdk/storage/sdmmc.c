@@ -411,8 +411,32 @@ int sdmmc_storage_read(sdmmc_storage_t *storage, u32 sector, u32 num_sectors, vo
 	return 0;
 }
 
+// RH Boot (Correção sysNAND, D3-37): trava de escrita na eMMC. Começa ligada (vale antes de qualquer outro código).
+bool sdmmc_rh_trava_emmc = true;
+void (*sdmmc_rh_trava_aviso)(u32 sector, u32 num_sectors) = NULL;
+
+// 1 = escrita recusada: é na eMMC (o emmc_storage ou qualquer storage no controlador SDMMC4) e a trava está ligada.
+int sdmmc_rh_trava_recusa(sdmmc_storage_t *storage, u32 sector, u32 num_sectors)
+{
+	static bool avisando = false;
+	if (!sdmmc_rh_trava_emmc)
+		return 0;
+	if (storage != &emmc_storage && !(storage && storage->sdmmc && storage->sdmmc->id == SDMMC_4))
+		return 0;
+	if (sdmmc_rh_trava_aviso && !avisando)
+	{
+		avisando = true; // o aviso grava no microSD (outro storage): nunca volta aqui
+		sdmmc_rh_trava_aviso(sector, num_sectors);
+		avisando = false;
+	}
+	return 1;
+}
+
 int sdmmc_storage_write(sdmmc_storage_t *storage, u32 sector, u32 num_sectors, void *buf)
 {
+	if (sdmmc_rh_trava_recusa(storage, sector, num_sectors)) // RH Boot (D3-37)
+		return 1;
+
 	// Ensure that SDMMC has access to buffer and it's SDMMC DMA aligned.
 	if (mc_client_has_access(buf) && !((u32)buf % SDMMC_ADMA_ADDR_ALIGN))
 		return _sdmmc_storage_readwrite(storage, sector, num_sectors, buf, 1);

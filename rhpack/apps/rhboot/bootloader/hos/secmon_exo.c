@@ -24,6 +24,7 @@
 #include "../config.h"
 #include <libs/fatfs/ff.h>
 #include "../storage/emummc.h"
+#include "rh_nintendo.h" // RH Boot (D3-39)
 
 enum emuMMC_Type
 {
@@ -335,10 +336,13 @@ void config_exosphere(launch_ctxt_t *ctxt, u32 warmboot_base)
 		else
 			strcpy((char *)exo_cfg->emummc_cfg.file_cfg.path, emu_cfg.path);
 
-		if (!ctxt->stock && emu_cfg.nintendo_path && emu_cfg.nintendo_path[0])
-			strcpy((char *)exo_cfg->emummc_cfg.nintendo_path, emu_cfg.nintendo_path);
-		else
-			strcpy((char *)exo_cfg->emummc_cfg.nintendo_path, "Nintendo");
+		// RH Boot (D3-39): a emuNAND nunca usa a Nintendo/ da raiz (é da NAND original). Sem nintendo_path, ou com
+		// "Nintendo"/"/Nintendo", vai para <path>/Nintendo (rh_nintendo.h). O hos.c já recusou o emummc.ini sem
+		// path; se chegar aqui assim, fica uma pasta dentro de emuMMC, nunca a da raiz. Original: o nintendo_path
+		// do emummc.ini, ou "Nintendo" (a da raiz) quando faltava ou em stock.
+		if (rh_pasta_nintendo(emu_cfg.path, emu_cfg.nintendo_path, (char *)exo_cfg->emummc_cfg.nintendo_path,
+			sizeof(exo_cfg->emummc_cfg.nintendo_path)))
+			strcpy((char *)exo_cfg->emummc_cfg.nintendo_path, "emuMMC/Nintendo");
 	}
 
 	// Copy over exosphere fatal for Mariko.
