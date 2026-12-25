@@ -1,17 +1,18 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, e D-175 a D-189, do Prompt 9B; as D-190 a D-194 ficaram sem uso), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, e D-175 a D-190, do Prompt 9B; as D-191 a D-194 ficaram sem uso), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 9B: velocidade e som;
 v0.3 republicada).
 
 ## Versão publicada
 
-- **RH-Emu 0.3.0** (`CMakeLists.txt`), dentro do **RH Pack v0.3**, publicado em 25/12/2026:
-  [release](https://github.com/Rholow/rhos/releases/tag/v0.3), tag `v0.3` no commit `8ecf281` (republicada nos Prompts 7 e 8, mesmo `rhemu.nro`). O `rhemu.nro` (12,5 MB) vai
-  nos dois zips (`switch/rhemu/rhemu.nro`) e solto na release para o RH Updater; é o do último RH-Emu verde
-  ([run 51686207246](https://github.com/Rholow/rhos/actions/runs/51686207246)). Fases feitas: 0, 1, S1 a S7 e os Prompts 4,
-  5 e 5B da v0.3. A v0.2 foi apagada (D3-25 do `rhpack/docs/decisoes-v0.3.md`).
+- **RH-Emu 0.3.0** (`CMakeLists.txt`), dentro do **RH Pack v0.3**, republicado no Prompt 9B em 25/12/2026:
+  [release](https://github.com/Rholow/rhos/releases/tag/v0.3), tag `v0.3` no commit `d888b4a`
+  ([build 51816575308](https://github.com/Rholow/rhos/actions/runs/51816575308)). O `rhemu.nro` (12,0 MB, com LTO) vai nos
+  dois zips (`switch/rhemu/rhemu.nro` e a cópia `switch/MeusApps/RH-Emu.nro`) e solto na release para o RH Updater; é o do
+  último RH-Emu verde ([run 51804149502](https://github.com/Rholow/rhos/actions/runs/51804149502), `e2952eb`). Fases feitas:
+  0, 1, S1 a S7 e os Prompts 4, 5, 5B e 9B da v0.3.
 - Forwarder `RH-Emu.nsp` (Title ID `0552484C45000000`) em `rhpack/instalar/` nos dois zips (C11-4); ele só abre
   `sdmc:/switch/rhemu/rhemu.nro`, então mudar o RH-Emu não refaz o forwarder.
 
