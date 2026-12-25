@@ -59,7 +59,24 @@ asan() {
   [ -n "${RHEMU_ASAN_MIN:-}" ] && ate=(--stop-time "$(date -d "+${RHEMU_ASAN_MIN} min" +%H:%M:%S)")
   # Fora, além dos dois que medem tempo: os dois da pendência P-22 (imagem do DS e um programa do PS2 mudam só no build
   # instrumentado, com o tradutor e o interpretador concordando).
-  ctest --test-dir build-asan --output-on-failure -j"$(nproc)" --timeout 1800 "${ate[@]}" -E '^(cache|preconverter|nds-cenas|ps2-cpu)$'
+  # Com RHEMU_ASAN_MIN, o ctest para de começar testes nessa hora e corta os que estão rodando, contando-os como
+  # "Timeout": esses não são achado. Só falha um teste que falhou de verdade (ou um Timeout antes da hora de parar).
+  local log=build-asan/ctest.log rc=0
+  ctest --test-dir build-asan --output-on-failure -j"$(nproc)" --timeout 1800 "${ate[@]}" \
+    -E '^(cache|preconverter|nds-cenas|ps2-cpu)$' 2>&1 | tee "$log" || rc=$?
+  [ "$rc" = 0 ] && return 0
+  local ruins
+  ruins=$(awk '/The stop time has been passed/ { parou = 1 }
+    /Test +#[0-9]+: .*\*\*\*/ && !(parou && /\*\*\*Timeout/) { print }' "$log")
+  if grep -q "The stop time has been passed" "$log" && [ -z "$ruins" ]; then
+    local feitos todos
+    feitos=$(grep -cE 'Test +#[0-9]+: .* Passed' "$log")
+    todos=$(ctest --test-dir build-asan -N -E '^(cache|preconverter|nds-cenas|ps2-cpu)$' | sed -n 's/^Total Tests: //p')
+    echo "ASan e UBSan: $feitos de $todos passaram sem achado; o resto não coube nos ${RHEMU_ASAN_MIN} min (não é falha):"
+    grep -E '\*\*\*Timeout' "$log" | sed 's/^ */  cortado: /'
+    return 0
+  fi
+  return 1
 }
 switch() {
   export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
