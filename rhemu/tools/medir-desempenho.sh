@@ -164,10 +164,23 @@ while IFS='|' read -r con nuc arq op; do
   fi
   ipq=- e1=- e2=-
   if [ -n "$arm" ]; then
-    i0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$op" "$tmp/a0-$con-$nome")
-    iN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$op" "$tmp/aN-$con-$nome")
+    # D-188: no qemu a thread da PPU do SNES conta também as voltas de espera; conta-se tudo numa thread e, à parte,
+    # só a CPU (sem desenhar). O tempo no Switch é o caminho mais longo das duas threads (a maior das duas partes).
+    opa=$op
+    [ "$nuc" = snes ] && opa="${op:+$op,}ppu_thread=0"
+    i0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$opa" "$tmp/a0-$con-$nome")
+    iN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$opa" "$tmp/aN-$con-$nome")
     if [ -n "$i0" ] && [ -n "$iN" ]; then
       ipq=$(( (iN - i0) / quadros ))
+      if [ "$nuc" = snes ]; then
+        c0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "${op:+$op,}ppu_desenho=0" "$tmp/c0-$con-$nome")
+        cN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "${op:+$op,}ppu_desenho=0" "$tmp/cN-$con-$nome")
+        if [ -n "$c0" ] && [ -n "$cN" ]; then
+          cpq=$(( (cN - c0) / quadros )); ppq=$(( ipq - cpq ))
+          obs="${obs:+$obs; }numa thread $ipq; CPU $cpq + PPU $ppq em paralelo"
+          ipq=$(( cpq > ppq ? cpq : ppq ))
+        fi
+      fi
       e1=$(awk -v i="$ipq" 'BEGIN {printf "%.1f", i / 1.1e9 * 1000}')
       e2=$(awk -v i="$ipq" 'BEGIN {printf "%.1f", i / 1.9e9 * 1000}')
     else

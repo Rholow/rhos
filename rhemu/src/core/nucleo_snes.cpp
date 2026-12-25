@@ -177,7 +177,7 @@ class NucleoSnes final : public Core {
     configurar();
     cpu_do_reset();
     if (exec_) exec_->precarregar();
-    if (ppu_thread_) linha_ppu_.ligar();  // D-188
+    if (ppu_thread_ && !sem_desenho_) linha_ppu_.ligar();  // D-188
     return true;
   }
   void descarregar_jogo() override {
@@ -314,10 +314,16 @@ class NucleoSnes final : public Core {
       limite_ = (uint64_t)std::strtoull(v.c_str(), nullptr, 10) << 20;
     } else if (k == "thread") {
       thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
+    } else if (k == "ppu_desenho") {  // só para medir (D-188): 0 = não desenha as linhas (a conta da CPU sozinha)
+      sem_desenho_ = v == "0";
+      linha_ppu_.parar();
+      if (sem_desenho_) ppu_setThreadHooks(this, [](void*, Ppu*, int) {}, [](void*) {});
+      else ppu_setThreadHooks(nullptr, nullptr, nullptr);
+      ppu_thread_ = false;
     } else if (k == "ppu_thread") {  // D-188: 0 = a PPU desenha na mesma thread da CPU
       ppu_thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
       if (!ppu_thread_) linha_ppu_.parar();
-      else if (carregado_) linha_ppu_.ligar();
+      else if (carregado_ && !sem_desenho_) linha_ppu_.ligar();
     } else if (k == "saida") {
       // Prompt 9B (D-177): "fixa" = 512x480 com as bordas, como antes da PPU por linha (para conferir os hashes).
       saida_fixa_ = v == "fixa";
@@ -580,6 +586,7 @@ class NucleoSnes final : public Core {
   std::vector<uint32_t> tela_;
   bool saida_fixa_ = false;
   bool ppu_thread_ = true;  // D-188
+  bool sem_desenho_ = false;
   LinhaPpu linha_ppu_;
   int16_t som_[2 * MaxAmostras] = {};
   double acumulado_ = 0;
