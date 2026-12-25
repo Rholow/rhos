@@ -318,6 +318,10 @@ set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" I
 # S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
+  # Prompt 9B (D-190): o desenho 3D por software (PSP, e o g3d comum) sem juntar multiplicação e soma (FMA): no ARM64
+  # o compilador juntava em lugares diferentes com e sem LTO, e a imagem mudava de hash entre o PC, o ARM64 e o Switch.
+  set_source_files_properties(src/core/psp/ge.cpp src/core/psp/ge_desenho.cpp src/core/g3d/software.cpp
+    src/core/g3d/lote.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 # N64: as contas do RSP e do RDP dão a volta em 32 bits, como nos chips; os vetores do RSP são do tamanho deles.
 if(NOT MSVC)

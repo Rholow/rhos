@@ -1,9 +1,9 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B; novas de D-175 em diante), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, e D-175 a D-189, do Prompt 9B; as D-190 a D-194 ficaram sem uso), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 6: v0.3
-publicada).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 9B: velocidade e som;
+v0.3 republicada).
 
 ## Versão publicada
 
@@ -32,6 +32,24 @@ publicada).
 - **RetroAchievements** em modo normal; hardcore e placares desligados até o site aprovar o emulador (D-116).
 - **Conquistas sem internet**: a fila em `conquistas/fila.json` sobe quando a internet volta, com a hora certa (D-170 a D-174); o
   Relatório do RH Launcher 0.3.1 mostra só a quantidade e se há login (D3-19).
+
+## Prompt 9B: velocidade e som (25/12/2026; números em `desempenho.md`)
+
+Estimativa no Switch a 1785 MHz, pior programa de teste de cada console, antes → depois: **SNES 36,5 → 8,4 ms**
+(PPU por linha e numa segunda thread, D-177 e D-188), **Game Boy 25,6 → 5,5** e **Game Boy Color 58,2 → 12,4** (o
+mapa só muda com o banco, D-176), **GBA 3,6 → 2,4** (D-179). NES, MD, SMS, PS1 e PS2 já estavam abaixo de 5 ms; DS 13,2
+e Dreamcast 16,1 no limite; N64 (cubo) 54,7, Saturn 52,1 e PSP celshading 19,7 longe dos 60 (caminhos para o dono
+escolher na D-189).
+
+- **CPU a 1785 MHz** nos jogos 2D sem FSR (Horizon OC ou sys-clk; sem eles, o impulso do sistema); o log diz o pedido e o
+  real (D-178). `overclock=1` agora é o padrão.
+- **Som** sem estalo: tira só o excesso com emenda, silêncio suave quando atrasa, ajuste de ±0,5% mantido (D-180).
+- **Voltar no tempo**: a foto acima de 1 ms três vezes passa a ser a cada 60 quadros (D-181); a do SNES caiu de 1,37 para 0,03 ms.
+- **Log** gravado a cada 5 s, ao sair e ao travar (D-182). **LTO** no Release do Switch e nos testes do ARM64 (D-183).
+- **Pré-converter** visível na barra lateral e no rodapé, também no portátil (`so_dock_ou_carregando=0`, D-184).
+- O log diz se abriu **como aplicativo ou como applet**, com os quadros lentos e as faltas de som do jogo (D-185);
+  o **Mostrar FPS** traz o FPS, os ms do núcleo e o clock da CPU (D-186).
+- **PSP**: o `cube.pbp` saía de tela preta; agora o cubo gira (D-187, teste `headless-psp-cubo`).
 
 ## O que existe e onde fica
 
@@ -106,5 +124,6 @@ publicada).
 
 ## Próximo passo
 
-A **v0.3 está publicada** com o RH-Emu 0.3.0. Agora: o teste no console (`rhpack/docs/teste-final.md`, parte 7) e, com o resultado,
-a **v0.4** (3DS e as pendências acima).
+A **v0.3 está publicada** com o RH-Emu 0.3.0 do Prompt 9B. Agora: o teste no console (`rhpack/docs/teste-final.md`, parte 7,
+com o passo 7b2 de velocidade e som) e, com o resultado, a **v0.4** (3DS, as pendências acima e a escolha do dono entre os
+caminhos da D-189 para N64, Saturn, DS, Dreamcast e PSP).
