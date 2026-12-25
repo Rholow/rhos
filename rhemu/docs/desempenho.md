@@ -1,0 +1,80 @@
+# Desempenho do RH-Emu (Prompt 9B, 25/12/2026)
+
+Medido na nuvem com `tools/medir-desempenho.sh` (no Actions: `rhemu.yml` com `medir=true`, job "Medição de
+desempenho"), só com ROMs e demos de teste livres (`tests/baixar-externos.sh`), 600 quadros cada. Nada de jogo
+comercial.
+
+- **PC:** ms médios por quadro no `rhemu-headless` (x86-64, na máquina da nuvem: serve para comparar antes e depois,
+  não para o Switch).
+- **ARM64:** instruções por quadro contadas no qemu (`qemu-aarch64` com o plugin `libinsn`): (rodada de 600
+  quadros − rodada de 0) ÷ 600. Estimativa no Switch: ÷ 1,9 bilhão por segundo a 1785 MHz (o clock que o RH-Emu pede
+  nos jogos 2D sem FSR, D-178). É uma estimativa: não conta cache nem memória, e o 3D que vai para a placa de vídeo
+  (PSP, PS2, N64 com `video3d=placa`) não entra.
+- **SNES depois:** a PPU desenha noutra thread (D-188). No qemu as duas threads se misturam, então conta-se tudo numa
+  thread (`ppu_thread=0`) e só a CPU (`ppu_desenho=0`); o tempo no Switch é o da parte maior (o caminho mais longo).
+
+"Antes" é o commit `7d1b396` (antes do Prompt 9B); "depois", o `adfb49d`.
+
+## Uma linha por console (o programa mais pesado de cada um)
+
+| Console | Pior programa | Antes (ms no Switch a 1785 MHz) | Depois | 60 FPS (16,7 ms)? |
+|---|---|---|---|---|
+| NES | 240pee.nes | 3,1 | 3,2 | sim, com folga |
+| Game Boy | gb240p.gb | 25,6 | 5,5 | sim, com folga |
+| Game Boy Color | ucity.gbc | 58,2 | 12,4 | sim, com pouca folga |
+| Game Boy Advance | 240pee_mb.gba | 3,6 | 2,4 | sim, com folga |
+| Mega Drive | cubo.md | 3,2 | 3,2 | sim, com folga |
+| Master System | SMSTestSuite.sms | 1,7 | 1,7 | sim, com folga |
+| SNES | MonsterFarmJump.sfc | 36,5 | 8,4 | sim, com folga |
+| PlayStation | 240pTestSuitePS1-EMU.cue | 4,7 | 4,7 | sim, com folga |
+| PSP | celshading.pbp | 0,2 | 19,7 | não |
+| PlayStation 2 | label.elf | 2,2 | 2,2 | sim, com folga |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 54,7 | 54,7 | não |
+| Nintendo DS | teste.nds | 13,2 | 13,2 | sim, com pouca folga |
+| Dreamcast | teste.elf | 16,1 | 16,1 | sim, com pouca folga |
+| Saturn | teste.cue | 52,1 | 52,1 | não |
+
+O PSP "antes" estava parado de tela preta (só 0,4 milhão de instruções por quadro): os ELF fixos não achavam as
+informações do módulo (D-187). Agora o cubo gira, e o número é o do trabalho de verdade.
+
+## O que mudou
+
+- **Game Boy e Game Boy Color:** o mapa de memória só é refeito quando o banco muda (D-176): gb240p 25,6 → 5,5 ms;
+  ucity 58,2 → 12,4 ms.
+- **SNES:** a PPU desenha por linha, com a saída de 256 de largura (D-177), e numa segunda thread (D-188):
+  MonsterFarmJump 36,5 → 8,4 ms; Perspective 17,4 → 6,4 ms; Axel-F 10,4 → 4,9 ms. Mesmos hashes de imagem e som.
+- **Game Boy Advance:** composição com tabela de cores e caminho rápido sem efeito de cor (D-179): ucity-advance
+  3,5 → 2,2 ms; 240p 3,6 → 2,4 ms. O status mostra as invalidações do tradutor por segundo.
+- **CPU a 1785 MHz** no jogo (D-178): todas as contas acima já estão a 1785 MHz; a 1020 MHz, multiplique por 1,75.
+- **Som** (D-180): fila que só tira o excesso, com emenda, e silêncio suave quando o núcleo atrasa. O hash do som de
+  todos os consoles saiu igual ao de antes (NES, GB, GBC, GBA, MD, SMS, SNES, PS1, N64).
+- **Voltar no tempo** (D-181): a foto do estado ficou abaixo de 1 ms em todos os 2D (SNES 1,37 → 0,03 ms); nos que
+  passam de 1 ms (PSP, PS2, N64, Dreamcast), a foto passa a ser a cada 60 quadros, sozinha.
+
+## Todos os programas
+
+| Console | Programa | PC antes (ms) | PC depois (ms) | ARM64 antes (mi instr./quadro) | ARM64 depois | Switch 1785 MHz antes (ms) | depois (ms) | Observações |
+|---|---|---|---|---|---|---|---|---|
+| NES | 240pee.nes | 0,72 | 0,71 | 6,0 | 6,0 | 3,1 | 3,2 | estado salvo 20 KB em 0,002 ms |
+| Game Boy | gb240p.gb | 3,42 | 0,76 | 48,6 | 10,5 | 25,6 | 5,5 | estado salvo 81 KB em 0,005 ms |
+| Game Boy Color | ucity.gbc | 8,39 | 1,62 | 110,7 | 23,5 | 58,2 | 12,4 | estado salvo 209 KB em 0,011 ms |
+| Game Boy Advance | ucity-advance.gba | 0,95 | 0,86 | 6,6 | 4,1 | 3,5 | 2,2 | estado salvo 420 KB em 0,027 ms |
+| Game Boy Advance | 240pee_mb.gba | 0,57 | 0,45 | 6,9 | 4,5 | 3,6 | 2,4 | estado salvo 388 KB em 0,028 ms |
+| Mega Drive | estrelas.md | 1,16 | 1,15 | 5,8 | 5,8 | 3,1 | 3,1 | estado salvo 202 KB em 0,020 ms |
+| Mega Drive | cubo.md | 1,24 | 1,28 | 6,2 | 6,2 | 3,2 | 3,2 | estado salvo 202 KB em 0,021 ms |
+| Master System | SMSTestSuite.sms | 0,51 | 0,54 | 3,1 | 3,1 | 1,7 | 1,7 | estado salvo 56 KB em 0,005 ms |
+| SNES | MonsterFarmJump.sfc | 6,16 | 2,36 | 69,4 | 16,0 | 36,5 | 8,4 | numa thread 28,4 mi; CPU 12,4 + PPU 16,0 em paralelo; estado salvo 258 KB em 0,027 ms |
+| SNES | Perspective.sfc | 3,85 | 2,17 | 33,0 | 12,1 | 17,4 | 6,4 | numa thread 16,6 mi; CPU 12,1 + PPU 4,5 em paralelo; estado salvo 258 KB em 0,028 ms |
+| SNES | Axel-F.sfc | 2,23 | 1,09 | 19,7 | 9,4 | 10,4 | 4,9 | numa thread 9,4 mi; CPU 9,4 + PPU 0,0 em paralelo; estado salvo 258 KB em 0,031 ms |
+| PlayStation | 240pTestSuitePS1-EMU.cue | 3,43 | 2,81 | 8,9 | 8,9 | 4,7 | 4,7 | estado salvo 3805 KB em 0,318 ms |
+| PSP | cube.pbp | 0,06 | 2,19 | 0,4 | 9,4 | 0,2 | 4,9 | estado salvo 34871 KB em 4,714 ms |
+| PSP | celshading.pbp | 0,07 | 3,76 | 0,4 | 37,4 | 0,2 | 19,7 | estado salvo 34871 KB em 3,829 ms |
+| PSP | blend.pbp | 0,09 | 3,15 | 0,4 | 19,7 | 0,2 | 10,4 | estado salvo 34871 KB em 3,757 ms |
+| PlayStation 2 | label.elf | 0,62 | 0,40 | 4,1 | 4,1 | 2,2 | 2,2 | estado salvo 250 KB em 1,524 ms |
+| PlayStation 2 | signal.elf | 0,39 | 0,39 | 4,1 | 4,1 | 2,2 | 2,2 | estado salvo 254 KB em 1,674 ms |
+| Nintendo 64 | Mandelbrot32BPP320X240.N64 | 4,22 | 4,63 | 4,2 | 4,2 | 2,2 | 2,2 | estado salvo 12660 KB em 1,116 ms |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 32,34 | 25,74 | 104,0 | 104,0 | 54,7 | 54,7 | estado salvo 12660 KB em 1,139 ms |
+| Nintendo DS | teste.nds | 14,19 | 15,69 | 25,1 | 25,1 | 13,2 | 13,2 | estado salvo 5115 KB em 0,532 ms |
+| Dreamcast | teste.elf | 43,42 | 34,27 | 30,5 | 30,5 | 16,1 | 16,1 | estado salvo 26922 KB em 2,636 ms |
+| Saturn | teste.cue | 10,62 | 10,67 | 99,0 | 99,0 | 52,1 | 52,1 | estado salvo 8725 KB em 0,876 ms |
+
