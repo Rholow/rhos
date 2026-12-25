@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <vector>
@@ -13,11 +14,17 @@ namespace rhemu {
 
 bool ler_arquivo(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro);
 
-// Grava em "<caminho>.tmp", força ao disco e troca pelo nome final (o arquivo antigo só some
-// quando o novo está inteiro). No Switch, que não troca por cima, o antigo vira "<caminho>.old"
-// por um instante; ler_arquivo_atomico usa o ".old" se o final sumiu no meio da troca.
+// Grava em "<caminho>.tmp", força ao disco (fsync, no Switch também) e troca pelo nome final (o arquivo antigo só some
+// quando o novo está inteiro). No Switch, que não troca por cima, são duas trocas: o antigo vira "<caminho>.old" e o
+// ".tmp" vira o final (gravar_atomico_duas_trocas).
 bool gravar_atomico(const std::string& caminho, std::span<const uint8_t> dados, std::string& erro);
-bool ler_arquivo_atomico(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro);
+// As duas trocas do Switch, em qualquer plataforma (os testes usam no PC). `parar_em` (só nos testes) para como se o
+// console desligasse: 1 com o ".tmp" gravado, 2 com o final já virado ".old", 3 com o ".tmp" já virado final.
+bool gravar_atomico_duas_trocas(const std::string& caminho, std::span<const uint8_t> dados, std::string& erro, int parar_em = 0);
+// Lê o final. Se ele sumiu no meio da troca: o ".tmp", se `inteiro` disser que ele está inteiro (estado: cabeçalho RHES
+// com o xxh3; save: o tamanho que o núcleo espera); senão o ".old" (D-233).
+bool ler_arquivo_atomico(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro,
+                         const std::function<bool(std::span<const uint8_t>)>& inteiro = {});
 
 bool criar_pastas(const std::string& caminho);
 bool existe(const std::string& caminho);

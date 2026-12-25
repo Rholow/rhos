@@ -22,12 +22,7 @@ struct Tabelas {
     Tabelas() {
         inverso[0] = 0xFFFF;
         for (uint32_t i = 1; i < 512; i++) inverso[i] = (uint16_t)(((1ull << 34) / (i + 512) + 1) >> 8);
-        for (uint32_t i = 0; i < 512; i++) {
-            const uint64_t a = (i + 512) >> (i & 1);
-            uint64_t b = 1 << 17;
-            while (a * (b + 1) * (b + 1) < (1ull << 44)) b++;
-            raiz[i] = (uint16_t)(b >> 1);
-        }
+        for (uint32_t i = 0; i < 512; i++) raiz[i] = raiz_rsp(i);
     }
 };
 const Tabelas kTab;
@@ -56,6 +51,20 @@ inline void por_byte(R8& v, uint32_t b, uint8_t x) {
     v[i] = (uint16_t)(b & 1 ? (v[i] & 0xFF00) | x : (v[i] & 0x00FF) | x << 8);
 }
 }  // namespace
+
+// v0.4, Prompt 1 (D-235): o b da conta antiga é o maior inteiro com a·b² < 2⁴⁴ (nunca abaixo de 2¹⁷, e com a de 256 a 1023
+// ele sempre passa de 2¹⁷). A antiga somava de 1 em 1 desde 2¹⁷: ~195 milhões de instruções em toda abertura do app.
+// Agora é uma busca binária de 23 passos; o teste "n64" confere os 512 valores contra a conta antiga.
+uint16_t raiz_rsp(uint32_t i) {
+    const uint64_t a = (uint64_t)((i + 512) >> (i & 1)), limite = (1ull << 44) - 1;
+    uint64_t lo = 1u << 17, hi = 1u << 23;   // a·lo² < 2⁴⁴ e a·hi² ≥ 2⁴⁴
+    while (hi - lo > 1) {
+        const uint64_t m = (lo + hi) / 2;
+        if (a * m * m <= limite) lo = m;
+        else hi = m;
+    }
+    return (uint16_t)(lo >> 1);
+}
 
 V8 Rsp::com_elemento(uint32_t t, uint32_t el) const {
     const R8 a = e.v[t];

@@ -960,8 +960,18 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
   set_tests_properties(headless-snes-fixa PROPERTIES FIXTURES_REQUIRED cartucho_snes)
   # D-187: o cube.pbp (EBOOT antigo, ELF fixo) dava tela preta; o cubo tem de girar e chegar a este quadro.
   add_test(NAME headless-psp-cubo COMMAND rhemu-headless --nucleo psp
-           --jogo ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/demos/cube.pbp --quadros 300 --sem-bmp
+           --jogo ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/demos/cube.pbp --quadros 300 --sem-bmp --pular-sem-jogo
            --opcao video3d=processador
            --raiz ${CMAKE_BINARY_DIR}/tmp-headless-psp --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-psp-cubo
            --esperado d140f1212ea12aab)
+  set_tests_properties(headless-psp-cubo PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# v0.4, Prompt 1 (D-239): os testes que usam tests/externos saem com 77 (o ctest conta como pulado) quando falta o arquivo.
+foreach(t sh psp psp-0 psp-1 psp-2 psp-3 psp-estado psp-placa n64-programas n64-programas-0 n64-programas-1 n64-programas-2
+          n64-programas-3 n64-comparar ps1 snes-programas conquistas iop ps2-cpu ps2-dma ps2-kernel ps2-memory ps2-gs ps2-vu
+          ps2-dma-thread ps2-gs-thread ps2-vu-thread)
+  if(TEST ${t})
+    set_tests_properties(${t} PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+endforeach()

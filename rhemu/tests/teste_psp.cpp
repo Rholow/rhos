@@ -4,6 +4,7 @@
 //   nome = "cpu/cpu_alu/cpu_alu" (sem .prx); "@arquivo" = lista de nomes, um por linha, com # para comentário.
 //   --placa <ubershader.comp> = desenha pelo ubershader (só onde há EGL; sem OpenGL 4.5 o teste é pulado).
 //   --cpu X, --comparar = opções do núcleo; --tudo = todos os .prx da pasta, só relatório; --ver = mostra as diferenças.
+#include "externos.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -45,6 +46,7 @@ std::vector<std::string> linhas(const std::string& t) {
 
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
+    pular_sem_externo(argv[1]);
     const fs::path raiz = fs::absolute(argv[1]).lexically_normal(), tmp = argv[2];
     std::vector<std::string> nomes;
     std::string cpu = "tradutor", so;

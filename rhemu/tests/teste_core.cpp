@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -102,6 +103,14 @@ static void teste_trapacas() {
   CONFERE(!ler_cht("cheat0_desc = x\n", t2, erro));
 }
 
+// Escreve o arquivo como está (para simular um .tmp que ficou pela metade).
+static bool gravar_com_tamanho(const std::string& c, const std::vector<uint8_t>& d) {
+  FILE* f = std::fopen(c.c_str(), "wb");
+  if (!f) return false;
+  const bool ok = d.empty() || std::fwrite(d.data(), 1, d.size(), f) == d.size();
+  return std::fclose(f) == 0 && ok;
+}
+
 static void teste_estados_arquivo(const std::string& tmp) {
   std::string erro, nucleo;
   std::vector<uint8_t> dados = {1, 2, 3, 4, 5}, saida;
@@ -123,6 +132,53 @@ static void teste_estados_arquivo(const std::string& tmp) {
   CONFERE(gravar_atomico(arq, cru, erro));  // troca por cima
   CONFERE(ler_arquivo_atomico(arq, saida, erro) && saida == cru);
   CONFERE(!existe(arq + ".tmp"));
+
+  // v0.4, Prompt 1 (D-233): as duas trocas do Switch, interrompidas em cada ponto, como se o console desligasse ali.
+  const auto e_a = empacotar_estado("N", std::vector<uint8_t>{1, 1, 1}), e_b = empacotar_estado("N", std::vector<uint8_t>{2, 2, 2, 2});
+  const std::function<bool(std::span<const uint8_t>)> estado_ok = estado_inteiro;
+  for (int ponto = 1; ponto <= 3; ponto++) {
+    const std::string e = juntar(tmp, "atomico/e" + std::to_string(ponto) + ".state");
+    CONFERE(gravar_atomico_duas_trocas(e, e_a, erro));
+    CONFERE(existe(e) && !existe(e + ".tmp") && !existe(e + ".old"));
+    CONFERE(gravar_atomico_duas_trocas(e, e_b, erro, ponto));
+    CONFERE(ler_arquivo_atomico(e, saida, erro, estado_ok));
+    // 1: o final ainda é o antigo; 2: o final virou .old e o .tmp inteiro é o novo; 3: o novo já é o final.
+    CONFERE(saida == (ponto == 1 ? e_a : e_b));
+    if (ponto == 2) {
+      CONFERE(ler_arquivo_atomico(e, saida, erro) && saida == e_a);   // sem conferir, só o .old
+      std::vector<uint8_t> cortado(e_b.begin(), e_b.end() - 1);
+      CONFERE(gravar_com_tamanho(e + ".tmp", cortado));
+      CONFERE(ler_arquivo_atomico(e, saida, erro, estado_ok) && saida == e_a);   // .tmp cortado: vale o .old
+      auto estragado = e_b;
+      estragado.back() ^= 0x55;
+      CONFERE(gravar_com_tamanho(e + ".tmp", estragado));
+      CONFERE(ler_arquivo_atomico(e, saida, erro, estado_ok) && saida == e_a);   // xxh3 não confere: vale o .old
+      std::vector<uint8_t> cru = {7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7};
+      CONFERE(gravar_com_tamanho(e + ".tmp", cru));
+      CONFERE(ler_arquivo_atomico(e, saida, erro, estado_ok) && saida == e_a);   // sem RHES: vale o .old
+    }
+    // A gravação seguinte, inteira, deixa tudo limpo.
+    CONFERE(gravar_atomico_duas_trocas(e, e_b, erro));
+    CONFERE(ler_arquivo_atomico(e, saida, erro, estado_ok) && saida == e_b && !existe(e + ".tmp") && !existe(e + ".old"));
+  }
+  // Saves: o .tmp vale só com o tamanho que o núcleo espera.
+  const std::vector<uint8_t> s_a(8192, 0xAA), s_b(8192, 0xBB);
+  const auto tamanho_ok = [](std::span<const uint8_t> d) { return d.size() == 8192; };
+  for (int ponto = 1; ponto <= 3; ponto++) {
+    const std::string sv = juntar(tmp, "atomico/s" + std::to_string(ponto) + ".srm");
+    CONFERE(gravar_atomico_duas_trocas(sv, s_a, erro) && gravar_atomico_duas_trocas(sv, s_b, erro, ponto));
+    CONFERE(ler_arquivo_atomico(sv, saida, erro, tamanho_ok) && saida == (ponto == 1 ? s_a : s_b));
+    if (ponto == 2) {
+      CONFERE(gravar_com_tamanho(sv + ".tmp", std::vector<uint8_t>(4096, 0xBB)));
+      CONFERE(ler_arquivo_atomico(sv, saida, erro, tamanho_ok) && saida == s_a);   // .tmp pela metade: vale o .old
+    }
+  }
+  // Primeira gravação interrompida (sem final nem .old): .tmp inteiro vale; sem ele, não acha.
+  const std::string novo = juntar(tmp, "atomico/novo.state");
+  CONFERE(gravar_atomico_duas_trocas(novo, e_b, erro, 2));
+  CONFERE(ler_arquivo_atomico(novo, saida, erro, estado_ok) && saida == e_b);
+  CONFERE(gravar_com_tamanho(novo + ".tmp", std::vector<uint8_t>(e_b.begin(), e_b.begin() + 10)));
+  CONFERE(!ler_arquivo_atomico(novo, saida, erro, estado_ok));
 }
 
 static void teste_reamostrador() {

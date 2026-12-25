@@ -3,6 +3,7 @@
 //  2. o tradutor contra a referência, com programas aleatórios: desvios com e sem delay slot, troca de banco e de modo
 //     da FPU, divisão, MAC, exceção e volta.
 // Uso: teste_sh <pasta do sh4> [programas]
+#include "externos.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -392,6 +393,7 @@ void dois_processadores(bool comparar) {
 int main(int argc, char** argv) {
     const std::vector<std::string> so(argv + std::min(argc, 3), argv + argc);
     const int rodadas = argc > 2 ? std::atoi(argv[2]) : 60;
+    if (argc > 1) pular_sem_externo(argv[1]);
     if (argc > 1 && fs::exists(argv[1])) {
         int arq = 0, casos = 0, arq2 = 0, casos2 = 0;
         passo_a_passo<S::Modelo::Sh4>(argv[1], arq, casos, so);

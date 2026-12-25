@@ -95,6 +95,13 @@ bool desempacotar_estado(std::span<const uint8_t> a, std::vector<uint8_t>& dados
   return true;
 }
 
+bool estado_inteiro(std::span<const uint8_t> a) {
+  if (a.size() < 12 || std::memcmp(a.data(), Magica, 4) != 0) return false;   // só com o cabeçalho RHES
+  std::vector<uint8_t> dados;
+  std::string nucleo, erro;
+  return desempacotar_estado(a, dados, nucleo, erro, nullptr);
+}
+
 bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::span<const uint8_t> anexo) {
   std::vector<uint8_t> dados;
   if (!c.salvar_estado(dados)) {
@@ -108,7 +115,7 @@ bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& err
 bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::vector<uint8_t>* anexo) {
   std::vector<uint8_t> arq, dados;
   std::string nucleo;
-  if (!ler_arquivo_atomico(caminho, arq, erro)) return false;
+  if (!ler_arquivo_atomico(caminho, arq, erro, estado_inteiro)) return false;
   if (!desempacotar_estado(arq, dados, nucleo, erro, anexo)) return false;
   if (!nucleo.empty() && nucleo != c.info().nome) {
     erro = "estado é do núcleo " + nucleo + ", não de " + c.info().nome;
@@ -134,7 +141,9 @@ bool SaveCartucho::carregar(Core& c, const LocalJogo& l, std::string& erro) {
   if (mem.empty()) return true;
   std::vector<uint8_t> dados;
   std::string e2;
-  if (!ler_arquivo_atomico(caminho_save(l), dados, e2)) {
+  // D-233: um .tmp que ficou da troca só vale com o tamanho do save do núcleo.
+  const size_t quer = mem.size();
+  if (!ler_arquivo_atomico(caminho_save(l), dados, e2, [quer](std::span<const uint8_t> d) { return d.size() == quer; })) {
     hash_gravado_ = xxh3(mem.data(), mem.size());
     return true;  // jogo sem save ainda
   }

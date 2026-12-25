@@ -2,6 +2,7 @@
 // o do console de verdade (arquivos .expected), com os tradutores do EE, do IOP e das VUs conferidos contra os
 // interpretadores a cada fatia.
 // Uso: teste_ps2 <pasta tests do ps2autotests> [filtro] [--texto] [--rapido] [--thread] [--lista arquivo de esperados]
+#include "externos.hpp"
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -16,6 +17,7 @@ namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
+    pular_sem_externo(argv[1]);
     std::string filtro, lista;
     bool mostra = false, rapido = false, fio = false;
     for (int k = 2; k < argc; k++) {

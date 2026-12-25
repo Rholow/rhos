@@ -61,7 +61,8 @@ static bool gravar_com_sync(const fs::path& p, std::span<const uint8_t> dados) {
   ok = ok && std::fflush(f) == 0;
 #if defined(_WIN32)
   ok = ok && _commit(_fileno(f)) == 0;
-#elif !defined(__SWITCH__)
+#else
+  // v0.4, Prompt 1 (D-233): no Switch também (a libnx faz o fsync pelo fsFileFlush); antes o .tmp podia ficar no cache.
   ok = ok && fsync(fileno(f)) == 0;
 #endif
   return (std::fclose(f) == 0) && ok;
@@ -79,7 +80,38 @@ static void sync_pasta(const fs::path& pasta) {
 #endif
 }
 
+bool gravar_atomico_duas_trocas(const std::string& caminho, std::span<const uint8_t> dados, std::string& erro, int parar_em) {
+  fs::path final_ = caminho_de(caminho);
+  fs::path tmp = final_, velho = final_;
+  tmp += ".tmp";
+  velho += ".old";
+  std::error_code ec;
+  if (final_.has_parent_path()) fs::create_directories(final_.parent_path(), ec);
+  if (!gravar_com_sync(tmp, dados)) {
+    erro = "não consegui gravar " + caminho + ".tmp";
+    fs::remove(tmp, ec);
+    return false;
+  }
+  if (parar_em == 1) return true;
+  fs::remove(velho, ec);
+  if (fs::exists(final_, ec)) fs::rename(final_, velho, ec);
+  if (parar_em == 2) return true;
+  ec.clear();
+  fs::rename(tmp, final_, ec);
+  if (ec) {
+    erro = "não consegui trocar " + caminho;
+    return false;
+  }
+  if (parar_em == 3) return true;
+  fs::remove(velho, ec);
+  sync_pasta(final_.parent_path());
+  return true;
+}
+
 bool gravar_atomico(const std::string& caminho, std::span<const uint8_t> dados, std::string& erro) {
+#if defined(__SWITCH__)
+  return gravar_atomico_duas_trocas(caminho, dados, erro);   // o Switch não troca por cima
+#else
   fs::path final_ = caminho_de(caminho);
   fs::path tmp = final_;
   tmp += ".tmp";
@@ -90,30 +122,24 @@ bool gravar_atomico(const std::string& caminho, std::span<const uint8_t> dados, 
     fs::remove(tmp, ec);
     return false;
   }
-#if defined(__SWITCH__)
-  fs::path velho = final_;
-  velho += ".old";
-  fs::remove(velho, ec);
-  if (fs::exists(final_, ec)) fs::rename(final_, velho, ec);
-  fs::rename(tmp, final_, ec);
-  if (ec) {
-    erro = "não consegui trocar " + caminho;
-    return false;
-  }
-  fs::remove(velho, ec);
-#else
   fs::rename(tmp, final_, ec);  // troca por cima (MoveFileEx com substituição no Windows)
   if (ec) {
     erro = "não consegui trocar " + caminho + ": " + ec.message();
     return false;
   }
-#endif
   sync_pasta(final_.parent_path());
   return true;
+#endif
 }
 
-bool ler_arquivo_atomico(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro) {
+bool ler_arquivo_atomico(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro,
+                         const std::function<bool(std::span<const uint8_t>)>& inteiro) {
   if (existe(caminho)) return ler_arquivo(caminho, dados, erro);
+  // D-233: o final sumiu no meio da troca. O .tmp já inteiro é o mais novo; só vale se quem lê souber conferir.
+  if (inteiro && existe(caminho + ".tmp")) {
+    std::string e2;
+    if (ler_arquivo(caminho + ".tmp", dados, e2) && inteiro(dados)) return true;
+  }
   if (existe(caminho + ".old")) return ler_arquivo(caminho + ".old", dados, erro);
   erro = "não achei " + caminho;
   return false;

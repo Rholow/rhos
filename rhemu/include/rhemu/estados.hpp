@@ -35,6 +35,9 @@ std::vector<uint8_t> empacotar_estado(const std::string& nucleo, std::span<const
 bool desempacotar_estado(std::span<const uint8_t> arquivo, std::vector<uint8_t>& dados,
                          std::string& nucleo, std::string& erro, std::vector<uint8_t>* anexo = nullptr);
 
+// D-233: o arquivo tem o cabeçalho RHES e o xxh3 confere (o .tmp que ficou de uma troca interrompida só vale assim).
+bool estado_inteiro(std::span<const uint8_t> arquivo);
+
 bool salvar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::span<const uint8_t> anexo = {});
 bool carregar_estado(Core& c, const LocalJogo& l, int slot, std::string& erro, std::vector<uint8_t>* anexo = nullptr);
 bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& erro, std::span<const uint8_t> anexo = {});

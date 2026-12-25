@@ -8,6 +8,9 @@
 
 namespace rhemu::n64 {
 
+// A tabela da raiz inversa do RSP (VRSQ), posição i de 0 a 511 (D-235).
+uint16_t raiz_rsp(uint32_t i);
+
 // O que o RSP pede ao resto do console.
 struct LigacaoRsp {
     void* dono = nullptr;

@@ -1,6 +1,7 @@
 // RH-Emu — IOP do PS2 (S6): roda os módulos .irx livres do ps2autotests (ISC) e compara o texto com o do console de verdade
 // (arquivos .expected), com o tradutor conferido contra o interpretador a cada fatia.
 // Uso: teste_iop <pasta tests do ps2autotests> [filtro] [--texto]
+#include "externos.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -13,6 +14,7 @@ namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
+    pular_sem_externo(argv[1]);
     const std::string filtro = argc > 2 ? argv[2] : "";
     const bool mostra = argc > 3;
     std::vector<std::string> todos;

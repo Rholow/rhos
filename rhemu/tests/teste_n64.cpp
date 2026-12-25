@@ -5,6 +5,7 @@
 //   console: uma ROM nossa, montada aqui, que confere controle, EEPROM, SRAM, FlashRAM, Controller Pak e o estado salvo;
 //   comparar: o tradutor contra o interpretador, instrução por instrução.
 // Uso: teste_n64 <modo> <pasta temporária> [pasta dos programas] [lista] [pasta src/core] [--parte k de] [--gravar]
+#include "externos.hpp"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -17,6 +18,7 @@
 using namespace consoles;
 namespace fs = std::filesystem;
 namespace rhemu { uint8_t* ram_n64(Core& c); }
+namespace rhemu::n64 { uint16_t raiz_rsp(uint32_t i); }
 
 namespace {
 struct Linha { std::string rom; int quadros; std::string hash; int som; };
@@ -148,7 +150,21 @@ std::string montar_rom(const std::string& pasta, int save) {
 }
 uint32_t le(rhemu::Core& c, uint32_t e) { const uint8_t* p = rhemu::ram_n64(c) + e; return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
+// v0.4, Prompt 1 (D-235): a tabela da raiz do RSP, agora por busca binária, igual à conta antiga de 1 em 1.
+void tabela_raiz() {
+    int iguais = 0;
+    for (uint32_t i = 0; i < 512; i++) {
+        const uint64_t a = (i + 512) >> (i & 1);
+        uint64_t b = 1 << 17;
+        while (a * (b + 1) * (b + 1) < (1ull << 44)) b++;
+        CONFERE(rhemu::n64::raiz_rsp(i) == (uint16_t)(b >> 1), "raiz do RSP em %u: %04x, a conta antiga dá %04x", i, rhemu::n64::raiz_rsp(i), (unsigned)(uint16_t)(b >> 1));
+        iguais += rhemu::n64::raiz_rsp(i) == (uint16_t)(b >> 1);
+    }
+    std::printf("n64: tabela da raiz do RSP, %d de 512 iguais à conta antiga\n", iguais);
+}
+
 void console(const std::string& tmp) {
+    tabela_raiz();
     for (const int save : {1, 3, 5}) for (const char* cpu : {"tradutor", "interpretador"}) {
         const std::string rom = montar_rom(tmp, save);
         Jogo j;
@@ -227,6 +243,7 @@ int main(int argc, char** argv) {
         if (a == "--parte" && k + 2 < argc) parte = std::atoi(argv[k + 1]), de = std::atoi(argv[k + 2]);
         if (a == "--gravar") gravar = true;
     }
+    if (modo != "console" && !pasta.empty()) pular_sem_externo(pasta);
     if (modo == "console") console(tmp);
     else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");
     else if (modo == "comparar") comparar(pasta, lista, parte, de);

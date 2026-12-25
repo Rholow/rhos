@@ -7,6 +7,7 @@
 //  3. a 240p Test Suite, imagem de CD de terceiros: telas fixas;
 //  4. a CPU de referência e o modo de comparação dão os mesmos quadros; estado e cache em disco funcionam.
 // Uso: teste_ps1 <pasta tests/externos> <pasta temporária> [rápido]
+#include "externos.hpp"
 #include <filesystem>
 
 #include "consoles.hpp"
@@ -216,7 +217,7 @@ int main(int argc, char** argv) {
     const std::string tmp = argv[2];
     rapido = argc > 3;
     pastas.bios = pasta + "/ps1/bios";
-    if (!tem(pastas.bios + "/openbios.bin")) return 1;
+    pular_sem_externo(pastas.bios + "/openbios.bin");
     sem_bios();
     vram("gpu/triangle/triangle", 300, 0x0c9e7529952c0851);
     vram("gpu/quad/quad", 300, 0x26cd9876420eed27);

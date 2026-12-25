@@ -58,6 +58,7 @@ Opções:
   --esperado <hash>       confere o hash final; sai com código 1 se for diferente
   --saida <pasta>         onde gravar (padrão: <raiz>/logs/<data>-<jogo>)
   --sem-bmp               não grava a imagem do último quadro
+  --pular-sem-jogo        sem o arquivo do jogo, sai com 77 (o ctest conta como pulado)
   -v                      registro detalhado (inclui as mensagens de depuração do núcleo)
 
 Botões do roteiro: A B X Y L R L2 R2 L3 R3 START SELECT CIMA BAIXO ESQUERDA DIREITA
@@ -72,7 +73,7 @@ struct Args {
   std::string nucleo, jogo, raiz = ".", sistema, regras, estado, salvar_estado, entrada, esperado, saida;
   double segundos = 60;
   long long quadros = -1;
-  bool relogio = false, medidor = false, bmp = true, verboso = false, ajuda = false, medir_estado = false;
+  bool relogio = false, medidor = false, bmp = true, verboso = false, ajuda = false, medir_estado = false, pular_sem_jogo = false;
   std::vector<std::pair<std::string, std::string>> opcoes;
 };
 
@@ -97,6 +98,7 @@ bool ler_args(const std::vector<std::string>& a, Args& r, std::string& erro) {
     else if (k == "--estado") { if (!valor(r.estado)) return false; }
     else if (k == "--salvar-estado") { if (!valor(r.salvar_estado)) return false; }
     else if (k == "--medir-estado") r.medir_estado = true;
+    else if (k == "--pular-sem-jogo") r.pular_sem_jogo = true;
     else if (k == "--entrada") { if (!valor(r.entrada)) return false; }
     else if (k == "--esperado") { if (!valor(r.esperado)) return false; }
     else if (k == "--saida") { if (!valor(r.saida)) return false; }
@@ -352,6 +354,11 @@ int rodar(const std::vector<std::string>& lista) {
   if (a.ajuda) {
     std::fputs(Ajuda, stdout);
     return 0;
+  }
+  // D-239: nos testes, um programa de tests/externos que não foi baixado vale como pulado (77), não como erro.
+  if (a.pular_sem_jogo && !existe(a.jogo)) {
+    std::printf("pulado: falta %s (rode tests/baixar-externos.sh)\n", a.jogo.c_str());
+    return 77;
   }
 
   std::vector<std::string> registro;

@@ -8,6 +8,7 @@
 // Confere: carga, quadros 256×224 (D-177), som a 48 kHz, determinismo, estado salvo/carregado reproduzindo os
 // mesmos quadros, entrada chegando ao jogo e SRAM com bateria. Grava o cartucho em argv[1] para o
 // teste do headless usar.
+#include "externos.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -287,7 +288,10 @@ static int rodar_lista(const std::string& pasta, const std::string& lista) {
 }
 
 int main(int argc, char** argv) {
-  if (argc > 3 && std::string(argv[1]) == "lista") return rodar_lista(argv[2], argv[3]);
+  if (argc > 3 && std::string(argv[1]) == "lista") {
+    pular_sem_externo(argv[2]);
+    return rodar_lista(argv[2], argv[3]);
+  }
   std::string arquivo = argc > 1 ? argv[1] : "teste-snes.sfc";
   auto rom = montar_cartucho();
   std::string erro;

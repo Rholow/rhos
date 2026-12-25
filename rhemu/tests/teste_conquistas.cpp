@@ -1,6 +1,7 @@
 // RH-Emu — S7: RetroAchievements com um site de mentira: conta, reconhecer o jogo, ganhar, sem envio, sem internet, escolha à
 // mão, andamento no estado salvo; e, em cada console, a memória no lugar em que o site a espera e o hash do jogo.
 // Uso: teste_conquistas <tests/externos> <pasta temporária> <cartucho de teste do SNES>
+#include "externos.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -550,6 +551,11 @@ int main(int argc, char** argv) {
   fluxo(argv[2]);
   fila(argv[2]);
   if (std::getenv("RHEMU_VER_LOG")) std::printf("%s", log_todo.c_str());
+  // D-239: os consoles usam os programas de tests/externos; sem eles, o resto já rodou e o teste conta como pulado.
+  if (!tem_externo(std::string(argv[1]) + "/nestest.nes")) {
+    std::printf("conquistas: %s; consoles pulados: falta %s/nestest.nes (rode tests/baixar-externos.sh)\n", falhas ? "FALHOU" : "ok", argv[1]);
+    return falhas ? 1 : 77;
+  }
   consoles(argv[1], argv[2], argv[3]);
   std::printf("%s\nconquistas: %s\n", agente_rcheevos().c_str(), falhas ? "FALHOU" : "ok");
   return falhas ? 1 : 0;
