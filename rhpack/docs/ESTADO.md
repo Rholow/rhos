@@ -2,19 +2,22 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, e a "Prompt 9B", D3-50 a D3-52) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Correção sysNAND da v0.3: NAND original sem nada do pack e sem escrita; emuNAND sem
-a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; a republicação da v0.3 é do Prompt 9B).
+`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 9B: RH-Emu rápido e com som limpo; v0.3 republicada no `d888b4a` com a
+Correção sysNAND).
 
 ## Versão publicada
 
-- **v0.3**, publicada em 25/12/2026 e republicada no Prompt 8B (D3-34): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
-  tag `v0.3` no commit `f316e46` ([run 51711404603](https://github.com/Rholow/rhos/actions/runs/51711404603), conferência 21/21).
-  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 182,0 MB cada (181.994.766 bytes,
-  306 entradas, com o código-fonte do RH Boot em `rhpack/fonte/` e os três arquivos de mudanças, D3-26), e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`,
-  `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
-- **Correção sysNAND (D3-35 a D3-44), no `main`; a release v0.3 ainda não tem (quem republica é o Prompt 9B).**
+- **v0.3**, publicada em 25/12/2026 e republicada no Prompt 9B (D3-52): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
+  tag `v0.3` no commit `d888b4a` ([run 51816575308](https://github.com/Rholow/rhos/actions/runs/51816575308), conferência 21/21).
+  Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 181.576.501 bytes cada (306
+  entradas, com o código-fonte do RH Boot em `rhpack/fonte/`, D3-26), e os sete do RH Updater (`RH-Boot.zip`,
+  `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
+- **Prompt 9B (D3-50 a D3-52):** o RH-Emu rápido e com som limpo (`rhemu/docs/desempenho.md`: SNES 36,5 → 8,4 ms, GB
+  25,6 → 5,5, GBC 58,2 → 12,4, GBA 3,6 → 2,4, estimados no Switch a 1785 MHz); `rhemu.ini` do pack com
+  `so_dock_ou_carregando=0` e `overclock=1`; LEIA-ME parte 12 e `teste-final.md` passo 7b2.
+- **Correção sysNAND (D3-35 a D3-44), na release v0.3 desde o Prompt 9B.**
   Último build verde: [run 51787728409](https://github.com/Rholow/rhos/actions/runs/51787728409) (`631b443`, 21/21).
   (corrigido na v0.3) **NAND original:** a `[NAND original]` do `hekate_ipl.ini` é conferida (lista branca: só
   `pkg3`, `stock=1`, `emummc_force_disable=1`) e regravada só nessa seção ao abrir o RH Boot (o antigo em
@@ -125,6 +128,7 @@ a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; 
 
 ## Próximo passo
 
-A **v0.3 está publicada** (Prompts 1 a 8B feitos; histórico no `PLANO.md`). A **Correção sysNAND** está no `main`
-(pré-release `rhpack-teste`) e entra na release quando o Prompt 9B republicar a v0.3. Depois: o teste no console
-(`rhpack/docs/teste-final.md`) e, com o resultado, a **v0.4** (pendências acima).
+A **v0.3 está publicada** com a Correção sysNAND e o RH-Emu do Prompt 9B (tag no `d888b4a`; histórico no `PLANO.md`).
+Agora: o teste no console (`rhpack/docs/teste-final.md`, com o passo 7b2 de velocidade e som) e, com o resultado, a
+**v0.4** (pendências acima e a escolha do Rholow entre os caminhos da D-189 do RH-Emu para N64, Saturn, DS, Dreamcast e
+PSP).

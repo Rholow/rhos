@@ -718,3 +718,23 @@ versão continua 0.3; os 5 forwarders não mudaram. Números D3-50 a D3-59 reser
   "Mostrar FPS" com os ms do núcleo e o clock, e o Pré-converter ("tira as travadas da primeira vez, não aumenta o
   FPS"). O `docs/teste-final.md` ganhou o passo 7b2 "(novo na v0.3) Velocidade e som", e o do RH-Emu, a seção
   "Velocidade e som (Prompt 9B)".
+- **D3-52 — v0.3 republicada com o RH-Emu do Prompt 9B e a Correção sysNAND.** O commit
+  `[fim do Prompt Correção sysNAND]` (`7d1b396`) já estava no `main` quando este prompt começou: não foi preciso
+  esperar. Depois do RH-Emu verde do código final (`e2952eb`,
+  [run 51804149502](https://github.com/Rholow/rhos/actions/runs/51804149502): PC, ARM64 com LTO pelo qemu, Windows e
+  Switch) e do build automático, o `build.yml` com `versao=v0.3`
+  ([run 51816575308](https://github.com/Rholow/rhos/actions/runs/51816575308)) passou na conferência (21/21) e refez a
+  release e a tag no lugar (C10-4), agora no **`d888b4a`**; continua a `latest` e não é pré-release. Zips com
+  181.576.501 bytes cada (306 entradas; antes 181.994.766); o `rhemu.nro` caiu de 12.531.909 para 12.003.525 bytes
+  (LTO, D-183). **Conferido de novo** baixando da release os dois zips e o `rhemu.nro` (script de fora do repositório,
+  com o `NUNCA`, o `proibidos()` e o `credencial_google` do `build.py`): o `rhemu.nro` é novo (tem a PPU em outra
+  thread, o "Pré-converter jogos", o "não aumenta o FPS" e o resumo "Neste jogo") e igual ao `switch/rhemu/rhemu.nro`
+  e ao `switch/MeusApps/RH-Emu.nro` dos dois zips; `payload.bin` e `nyx.bin` novos (os da Correção sysNAND, com a trava
+  da NAND original; `reboot_payload.bin` e `update.bin` iguais ao `payload.bin`); `override_config.ini` com o Álbum
+  uma vez, `override_any_app=true` e a tecla R; o `rhemu.ini` com `so_dock_ou_carregando=0` e `overclock=1`; os 5
+  forwarders só em `rhpack/instalar/` e iguais byte a byte aos da v0.3 anterior (não foram refeitos); os 5 temas;
+  `FFmpeg-LGPL-2.1.txt`; nada do `NUNCA` (chaves, firmware, BIOS, jogos, sigpatches, `nuvem.ini`, conquistas),
+  nenhuma credencial do Google; os dois zips iguais nos 287 arquivos em comum. **Limpeza** pelo `limpeza.yml` com
+  `manter=v0.3` ([run 51817864113](https://github.com/Rholow/rhos/actions/runs/51817864113)): fica só a release `v0.3`,
+  0 artefatos, caches velhos apagados. Os commits de documentos depois disso levam `[skip ci]`. D3-53 a D3-59 ficam
+  sem uso.

@@ -6,6 +6,18 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 9B (25/12/2026): RH-Emu rápido e com som limpo, v0.3 republicada — feito
+Decisões do RH-Emu em `rhemu/docs/decisoes.md` (D-175 a D-190; D-191 a D-194 sem uso); do pack em `decisoes-v0.3.md`,
+seção "Prompt 9B" (D3-50 a D3-52; D3-53 a D3-59 sem uso). Números em `rhemu/docs/desempenho.md`.
+- [x] 1-15. RH-Emu: medição, CPU a 1785 MHz, GB, SNES (PPU por linha e numa segunda thread), GBA, som, voltar no tempo,
+  log, LTO, Pré-converter, PSP, 3D medidos, applet, FPS; todos os testes da nuvem verdes (run 51804149502)
+- [x] 16. Textos: LEIA-ME parte 12 e os dois `teste-final.md` (D3-51)
+- [x] 17. v0.3 republicada no `d888b4a` (run 51816575308, 21/21), zips conferidos, limpeza com `manter=v0.3` (D3-52)
+- [x] 18. ESTADO dos dois projetos e o resumo
+
+**Próximo passo:** o teste no console com `teste-final.md` (parte 1, itens "(corrigido na v0.3)", e o passo 7b2 de
+velocidade e som) e a v0.4, com a escolha do Rholow entre os caminhos da D-189.
+
 ## Correção sysNAND (25/12/2026): nada muda na NAND original e a emuNAND sem a Nintendo — feito
 Decisões em `decisoes-v0.3.md`, seção "Correção sysNAND" (D3-35 a D3-44; D3-45 a D3-49 sem uso). Versão 0.3; a
 republicação é do Prompt 9B.
