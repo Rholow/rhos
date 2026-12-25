@@ -119,10 +119,10 @@ DECISOES = RAIZ / "docs" / "decisoes-v0.1.md"
 DECISOES_V02 = RAIZ / "docs" / "decisoes-v0.2.md"   # o Desligar (D2-3) é da v0.2
 DECISOES_V03 = RAIZ / "docs" / "decisoes-v0.3.md"   # a Correção emuNAND (CE-1 a CE-7) é da v0.3
 # Do decisoes-v0.3.md só entra no zip do código-fonte o que mexeu no RH Boot: a seção inteira
-# "Correção emuNAND" e estas decisões (D3-10: hekate v6.5.6; D3-23: versão 0.3 no rodapé e nos testes; D3-35 a D3-40:
-# Correção sysNAND, a auditoria, a [NAND original], a trava de escrita na eMMC, a pasta Nintendo da emuNAND e a cópia
-# dos jogos).
-DECISOES_V03_RHBOOT = ("D3-10", "D3-23", "D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40")
+# "Correção emuNAND" e estas decisões (D3-10: hekate v6.5.6; D3-23: versão 0.3 no rodapé e nos testes; Correção
+# sysNAND: D3-35 auditoria, D3-36 [NAND original], D3-37 trava de escrita na eMMC, D3-38 e D3-39 pasta Nintendo da
+# emuNAND, D3-40 cópia dos jogos, D3-42 textos do RH Boot e D3-43 testes).
+DECISOES_V03_RHBOOT = ("D3-10", "D3-23", "D3-35", "D3-36", "D3-37", "D3-38", "D3-39", "D3-40", "D3-42", "D3-43")
 MUDANCAS_RHBOOT = ("RH-BOOT-MUDANCAS.txt", "RH-BOOT-MUDANCAS-v0.2.txt", "RH-BOOT-MUDANCAS-v0.3.txt")
 FORA_DA_FONTE = {"CLAUDE.md"}            # arquivos de instrução do repositório, não são código
 

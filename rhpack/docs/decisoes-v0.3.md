@@ -670,3 +670,25 @@ D3-49 reservados para esta correção. Itens novos marcados "(corrigido na v0.3)
   aceita citar `rhpack/logs/rhboot-emunand.txt` e `bootloader/hekate_ipl-anterior.ini` (o RH Boot cria). O aviso
   "emuNAND criada" ficou maior que o buffer do log (`_rlf`, 600): o simulador acusou "stack smashing"; o
   `_fim_aviso()` passou a gravar o texto com o `_rl()` e o `_rlf` foi para 1024.
+- **D3-43 — Testes da Correção sysNAND.** **`menu-pc.sh` e `simulador.c`:** o `bdk/storage/sdmmc.c` e o `emmc.c` de
+  verdade entram no simulador (o que fala com o hardware é trocado por falsos com `-D`), e o `sdmmc_execute_cmd()`
+  falso reprova o caso em qualquer escrita que chegue à eMMC (SDMMC4); todo caso termina conferindo que nenhuma chegou.
+  **Mutante:** o `menu-pc.sh` monta um segundo simulador com a trava desligada (`if (!sdmmc_rh_trava_emmc)` vira
+  `if (1)`) e exige que o caso `trava` falhe nele, com "escrita chegou à eMMC falsa". **Pasta Nintendo/ falsa** em todo
+  microSD de teste (6 arquivos aleatórios, uma pasta `.nca` com o atributo de arquivo, uma pasta vazia): o `rodar()`
+  compara o hash (`tar` com nomes, tamanhos, datas e conteúdo) antes e depois de **todos** os casos, e o FatFs falso
+  reprova qualquer `f_open` para gravar, `f_mkdir`, `f_unlink`, `f_rename` ou `f_chmod` nela. Em todo caso, um
+  `emummc.ini` com `path` tem `nintendo_path=<path>/Nintendo`, e não sobra nenhum `.rhcopia`. O FatFs falso ganhou
+  `f_opendir`/`f_readdir`/`f_closedir` (pelo `testes/pasta.c`, por causa do `DIR` do `<dirent.h>`) e o `f_chmod`.
+  **Casos novos (9, total 37 + o mutante):** `trava` (`sdmmc_storage_write` e `emmc_part_write` recusam, o log tem as
+  linhas, o microSD grava, a leitura da eMMC continua, o Nyx original desliga), `nand_original_alterada` (com `kip1` no
+  lugar do `stock=1`: regravada, só essa seção muda, o ini antigo em `hekate_ipl-anterior.ini`, a NAND original
+  inicia), `nand_original_sem_gravar` (não inicia e diz por quê; o ini fica como estava), `ini_sem_nintendo_path`
+  (`Nintendo` vira `emuMMC/SD00/Nintendo`, com o `emummc-anterior.ini`), `ini_sem_path` (não inicia, "emummc.ini sem
+  pasta"), `pasta_nintendo` (a conta do `rh_pasta_nintendo()` do `secmon_exo.c`/`hos.c` em 15 entradas e a lista branca
+  da `[NAND original]` em 8), `copiar_jogos` (Avançado, um arquivo já no destino: 5 copiados, 1 pulado, destino igual
+  à origem com `diff -r`, a pasta `.nca` com o atributo), `copiar_sem_espaco` (caixa desmarcada com o motivo, Y não
+  marca, o Avançado não copia nada) e `copiar_cancelar` (VOL+ e VOL-: o que ficou no destino é igual à origem). O
+  `sd_novo` e o `criar` copiam os jogos pela caixa (`sd_novo`: 13 conferências "passou"). **`conferir.py`** e
+  **`conferir_teste.py`:** D3-41 e D3-42; a fonte do RH Boot exige também as D3 da Correção sysNAND no
+  `RH-BOOT-MUDANCAS-v0.3.txt`.

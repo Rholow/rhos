@@ -6,6 +6,27 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Correção sysNAND (25/12/2026): nada muda na NAND original e a emuNAND sem a Nintendo — feito
+Decisões em `decisoes-v0.3.md`, seção "Correção sysNAND" (D3-35 a D3-43; D3-44 a D3-49 sem uso). Versão 0.3; a
+republicação é do Prompt 9B.
+- [x] 1. Auditoria de cada caminho do RH Boot e do autoboot: nenhuma escrita na eMMC nem na `Nintendo/` da raiz;
+  três brechas fechadas (D3-35)
+- [x] 2. `[NAND original]` sempre em stock (lista branca), regravada só nessa seção; autoboot não inicia uma diferente;
+  o limite do Mariko explicado (D3-36)
+- [x] 3. Trava de escrita na eMMC no `sdmmc_storage_write` e no `emmc_part_write`, ligada no payload e no Nyx (D3-37)
+- [x] 4. Pasta Nintendo separada: Nyx confere e regrava o `emummc.ini`; `secmon_exo.c` e `hos.c` nunca usam a raiz;
+  conferência nova no Criar e no Usar; `payload.bin` 114.376 bytes (D3-38, D3-39)
+- [x] 5. Copiar os jogos do microSD para a emuNAND: caixa no Criar e item no Avançado (D3-40)
+- [x] 6. Hosts com o IP do guia e mais domínios; `[eupld] upload_enabled = u8!0x0`; conferência nos dois zips (D3-41)
+- [x] 7. Textos: RH Boot, LEIA-ME (partes 4 e 8), `instalacao.md`, `teste-final.md` (D3-42)
+- [x] 8. Testes: eMMC falsa, mutante sem a trava, hash da `Nintendo/` da raiz em todos os casos, 9 casos novos,
+  `conferir_teste.py` (D3-43)
+- [x] 9. Docs, `build.py` (`DECISOES_V03_RHBOOT` e o cabeçalho do `RH-BOOT-MUDANCAS-v0.3.txt`), `UPSTREAM.txt`
+- [x] 10. Build de teste do `main` e testes verdes; ESTADO e resumo
+
+**Próximo passo:** o Prompt 9B republica a v0.3 com esta correção; depois, o teste no console com `teste-final.md`
+(parte 1, itens "(corrigido na v0.3)"), e a v0.4.
+
 ## Prompt 8B (25/12/2026): cópia de todos os .nro em switch/MeusApps — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 8B" (D3-32 a D3-34). Versão 0.3.
 - [x] 1. `switch/MeusApps/` nos dois zips: 17 cópias com o nome do app e o `LEIA-ME.txt`; lista única no `meusapps.h` (D3-32)

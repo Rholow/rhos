@@ -1,9 +1,11 @@
 # RH Pack — estado atual (resumo)
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
-`decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante e a seção "Correção emuNAND", CE-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
+`decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
+seção "Correção sysNAND", D3-35 a D3-43) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 8B da v0.3: cópia de todos os .nro em `switch/MeusApps/`; v0.3 republicada).
+`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Correção sysNAND da v0.3: NAND original sem nada do pack e sem escrita; emuNAND sem
+a Nintendo; cópia dos jogos. Está no `main` e na pré-release `rhpack-teste`; a republicação da v0.3 é do Prompt 9B).
 
 ## Versão publicada
 
@@ -12,6 +14,20 @@
   Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 182,0 MB cada (181.994.766 bytes,
   306 entradas, com o código-fonte do RH Boot em `rhpack/fonte/` e os três arquivos de mudanças, D3-26), e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`,
   `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`).
+- **Correção sysNAND (D3-35 a D3-43), no `main`; a release v0.3 ainda não tem (quem republica é o Prompt 9B).**
+  (corrigido na v0.3) **NAND original:** a `[NAND original]` do `hekate_ipl.ini` é conferida (lista branca: só
+  `pkg3`, `stock=1`, `emummc_force_disable=1`) e regravada só nessa seção ao abrir o RH Boot (o antigo em
+  `bootloader/hekate_ipl-anterior.ini`); o autoboot não inicia uma diferente; trava de escrita na eMMC no
+  `bdk/storage/sdmmc.c`/`emmc.c`, ligada no payload e no Nyx (só o Nyx original desliga), com a linha "escrita na NAND
+  original bloqueada" no log. No Mariko o stock usa o Exosphère como monitor (`HOS_MARIKO_STOCK_SECMON` desligado no
+  hekate; fica assim até um teste no console). **emuNAND:** `nintendo_path` sempre `<path>/Nintendo` (o RH Boot
+  confere e regrava; o `secmon_exo.c` e o `hos.c` nunca usam a `Nintendo/` da raiz; sem `path`, não inicia); hosts com
+  o IP do teste de conexão do guia (`95.216.149.205`) e mais 13 domínios; relatórios de erro desligados
+  (`[eupld] upload_enabled`). **Jogos:** caixa "Copiar também os jogos instalados no microSD" no Criar e Avançado >
+  Copiar jogos do microSD para a emuNAND (a origem só é lida). Testes: `menu-pc.sh` com 37 casos + o mutante sem a
+  trava, a eMMC falsa que reprova qualquer escrita e o hash da `Nintendo/` da raiz em todos; `conferir.py` com a
+  `[NAND original]`, os hosts e o `system_settings.ini` nos dois zips. Passos para o console: `teste-final.md`,
+  parte 1, "(corrigido na v0.3)".
 - **Prompt 8B (D3-32 a D3-34):** `switch/MeusApps/` nos dois zips com uma cópia, igual byte a byte, de cada um dos 17
   `.nro` do pack: `RH-Launcher.nro`, `RH-Emu.nro`, `RH-Transfer.nro`, `RH-Setup.nro`, `GeForce-NOW.nro`,
   `Xbox-Cloud-Gaming.nro`, `Moonlight.nro`, `DBI.nro`, `JKSV.nro`, `Homebrew-App-Store.nro`, `NXThemes-Installer.nro`,
@@ -27,8 +43,8 @@
   o RH Updater nunca troca um `override_config.ini` que já existe (`preservar=atmosphere/config/*`); a conferência
   exige as duas linhas nos dois zips. Passo para o console: `teste-final.md`, parte 3, "(corrigido na v0.3)".
 - Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28, D3-31 e D3-34); 0 artefatos.
-- Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND; `payload.bin` 111.808 bytes, **14.488 bytes livres**
-  até o limite de 126.296), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
+- Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND + Correção sysNAND; `payload.bin` 114.376 bytes no
+  build local da Correção sysNAND, **11.920 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.2.0, RH-Emu 0.3.0.
 - `rhpack/packages.json` e `version.json` em `"versao": "0.3"`. Um push no `main` que mude o pack recria a pré-release
   `rhpack-teste` (zips `RH-Pack-v0.3*.zip`); a v0.4 sobe a versão só no prompt que publica.
 
@@ -36,7 +52,7 @@
 
 | O quê | Onde |
 |---|---|
-| RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
+| RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar, trava de escrita na NAND original, cópia dos jogos) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
 | RH Launcher 0.3.2 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste, cópias em `switch/MeusApps/`, D3-15, D3-19 e D3-32) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
 | RH Transfer 0.2.0 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
 | RH Setup 0.2.0 (primeira configuração: tema, perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17) | `rhpack/apps/rhsetup` |
@@ -80,6 +96,10 @@
 - **R-2** — Repositório público: o dono decide se fica privado no fim (o RH Updater continua funcionando, C11-10).
 - **E-1** — Correção emuNAND (CE-1 a CE-7, na v0.3): falta o console (`teste-final.md`, parte 1, casos A e B, com o
   log `rhpack/logs/rhboot-emunand.txt`).
+- **S-1** — Correção sysNAND (D3-35 a D3-43): falta o console (`teste-final.md`, parte 1, os itens "(corrigido na
+  v0.3)": sem "AMS" na NAND original, "AMS" e "E" na emuNAND, a caixa dos jogos, nenhuma linha "escrita na NAND
+  original bloqueada" no log) e a republicação da v0.3 (Prompt 9B). O monitor da Nintendo no Mariko
+  (`HOS_MARIKO_STOCK_SECMON`) só liga se um teste no console provar que inicia.
 - **E2.4-5** — um `nyx.bin` do hekate oficial da mesma versão ainda é carregado (anotado, sem mudança).
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
 - **N-1** — O `nuvem.ini`, a tela do RH Setup e o RetroAchievements só foram testados no PC: falta o console
@@ -104,5 +124,6 @@
 
 ## Próximo passo
 
-A **v0.3 está publicada** (Prompts 1 a 8B feitos; histórico no `PLANO.md`). Agora: o teste no console
+A **v0.3 está publicada** (Prompts 1 a 8B feitos; histórico no `PLANO.md`). A **Correção sysNAND** está no `main`
+(pré-release `rhpack-teste`) e entra na release quando o Prompt 9B republicar a v0.3. Depois: o teste no console
 (`rhpack/docs/teste-final.md`) e, com o resultado, a **v0.4** (pendências acima).
