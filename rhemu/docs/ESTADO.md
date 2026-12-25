@@ -1,9 +1,9 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, e D-175 a D-190, do Prompt 9B; as D-191 a D-194 ficaram sem uso), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1; as D-191 a D-194 e D-205 a D-224 ficaram sem uso), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt 9B: velocidade e som;
-v0.3 republicada).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U1: botões e filtros;
+a v0.3 com eles é republicada pelo Prompt U3).
 
 ## Versão publicada
 
@@ -51,6 +51,22 @@ escolher na D-189).
 - O log diz se abriu **como aplicativo ou como applet**, com os quadros lentos e as faltas de som do jogo (D-185);
   o **Mostrar FPS** traz o FPS, os ms do núcleo e o clock da CPU (D-186).
 - **PSP**: o `cube.pbp` saía de tela preta; agora o cubo gira (D-187, teste `headless-psp-cubo`).
+
+## Prompt U1: botões e filtros (25/12/2026; ainda não está na release: quem republica a v0.3 é o Prompt U3)
+
+- **Controles** na barra lateral (D-195 a D-199): cada botão do console com o nome dele (A, B, Start, ×, ○...) e a tecla do
+  Switch ligada; A e o próximo botão troca, Y deixa sem; o analógico vale como direcional. **Atalhos** do RH-Emu com até 2
+  botões: abrir o menu, salvar e carregar estado, avanço rápido (3×) e voltar no tempo. Chaves `botao.*` e `atalho.*` nas
+  camadas de sempre ("Vale para"), "Voltar ao padrão" por nível. O menu nunca fica sem atalho e **segurar − e + por 3 s abre
+  sempre**; uma tecla com duas funções pede confirmação. Código em `src/app/controles.*`.
+- **Filtros** (D-200 a D-204): Sem filtro, Nítido, Suave, FSR 1, Linhas de TV, TV de tubo, TV de tubo leve e Tela de portátil
+  (GB, GBC, GBA e DS), com intensidade em 3 níveis, num passo só do `jogo.frag` (`src/video/tv.glsl`, escrito aqui). O OpenGL
+  de reserva tem os mesmos, menos o FSR 1 (que lá vira Nítido, com aviso). Prévia na barra e "Filtro: voltar ao padrão".
+  Estimativa no Tegra X1 (`tools/medir-filtros.sh`, `desempenho.md`): os novos de 0,4 a 1,6 ms no portátil; o FSR 1 passou
+  de 6,6 para 3,4 ms (o EASU desenha no máximo 409.600 pontos no portátil e um passo suave estica).
+- O RhOS antigo só tinha FSR 1, pixel nítido e suave (D-200).
+- Conferido na nuvem: bateria completa do PC (100 de 100) e o RH-Emu do `main` verde no `ee86bb4`
+  ([run 51822408804](https://github.com/Rholow/rhos/actions/runs/51822408804): PC, ARM64, Windows e Switch).
 
 ## O que existe e onde fica
 
@@ -125,6 +141,7 @@ escolher na D-189).
 
 ## Próximo passo
 
-A **v0.3 está publicada** com o RH-Emu 0.3.0 do Prompt 9B. Agora: o teste no console (`rhpack/docs/teste-final.md`, parte 7,
+O **Prompt U3** republica a v0.3 com os botões e os filtros do Prompt U1 (e o que o U2 fez no RH Boot e no build). A **v0.3
+publicada hoje** tem o RH-Emu 0.3.0 do Prompt 9B. Agora: o teste no console (`rhpack/docs/teste-final.md`, parte 7,
 com o passo 7b2 de velocidade e som) e, com o resultado, a **v0.4** (3DS, as pendências acima e a escolha do dono entre os
 caminhos da D-189 para N64, Saturn, DS, Dreamcast e PSP).

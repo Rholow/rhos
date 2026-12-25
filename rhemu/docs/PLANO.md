@@ -2,7 +2,7 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> Mantido a cada fase. Última atualização: **25/12/2026 (Prompt 9B: velocidade e som; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> Mantido a cada fase. Última atualização: **25/12/2026 (Prompt U1: botões e filtros; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
 > PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Os outros consoles 3D também, menos o 3DS (D-123 a D-138).** **Próximo passo: publicar a v0.3 (Prompt 6)**. O teste no
@@ -366,3 +366,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   PSP `cube.pbp` girando, log de applet e FPS com ms e clock. A v0.3 é republicada com isso (`rhpack/docs/decisoes-v0.3.md`,
   "Prompt 9B"). **Próximo passo:** o teste no console (`rhpack/docs/teste-final.md`, 7b2) e a escolha do dono entre os caminhos
   da D-189 para N64, Saturn, DS, Dreamcast e PSP; depois a v0.4.
+- **25/12/2026** — **Prompt U1: botões e filtros (D-195 a D-204).** Tela "Controles" (trocar os botões do console e os
+  atalhos, nas camadas de ajuste, com a proteção do menu e os 3 s de − e +) e oito filtros da tela num passo de sombreador
+  (os de TV e o de portátil escritos aqui, também no OpenGL de reserva; FSR 1 abaixo de 4 ms no portátil). Tempos em
+  `desempenho.md`; passos do console em `teste-final.md` ("Controles e filtros"). **Próximo passo:** o Prompt U3 republica a
+  v0.3; depois o teste no console (`rhpack/docs/teste-final.md`, 7b2 e 7b3) e a v0.4.
