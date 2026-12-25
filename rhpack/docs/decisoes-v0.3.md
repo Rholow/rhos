@@ -520,3 +520,23 @@ atualização. A versão continua 0.3.
   Homebrew, que grava em `switch/` e pergunta antes de substituir) e ver a linha "MeusApps: NXThemes-Installer.nro
   trocada" no `rh-launcher-log.txt` (Pegar do console). Na parte 5, o passo "Um app" também confere a cópia trocada
   pelo RH Updater.
+- **D3-34 — v0.3 republicada no `f316e46`.** O primeiro Run workflow do `build.yml` com `versao=v0.3`
+  ([run 51710951699](https://github.com/Rholow/rhos/actions/runs/51710951699), no `2c9510e`) parou na conferência,
+  sem publicar: o item "LEIA-ME.txt" achou o `switch/rh-launcher/log.txt` citado na parte 10, que só existe depois que
+  o RH Launcher abre; entrou no `CRIADOS_DEPOIS` do `conferir.py` (commit `f316e46`). O segundo
+  ([run 51711404603](https://github.com/Rholow/rhos/actions/runs/51711404603)) passou: conferência 21/21, com o item
+  novo "switch/MeusApps (dois zips)" (17 `.nro`, 17 cópias iguais e o `LEIA-ME.txt`), e refez a release `v0.3` e a tag
+  no lugar (C10-4), agora no `f316e46`; continua a `latest` e não é pré-release. Os apps `.nro` recompilaram no
+  primeiro run (RH Launcher 0.3.2) e vieram do cache no segundo; RH Boot, `rhemu.nro` (código do RH-Emu igual) e os
+  5 forwarders do cache, sem o `PROD_KEYS`. Zips com 181.994.766 bytes cada (306 entradas; antes 97.234.507 e 288: as
+  17 cópias e o `LEIA-ME.txt` da pasta). Conferido de novo baixando da release os dois zips e o `RH-Launcher.nro`
+  (script de fora do repositório, com o `NUNCA`, o `proibidos()` e o `credencial_google` do `build.py`): nos dois,
+  `switch/MeusApps/` com as 17 cópias iguais byte a byte ao original do mesmo zip e o `LEIA-ME.txt` igual ao do
+  `meusapps.h`; `override_config.ini` com o Álbum uma vez só em `program_id_0` (`!R`), `override_any_app=true` e
+  `override_any_app_key=R`; os 5 `.nsp` só em `rhpack/instalar/`; os 5 temas; `FFmpeg-LGPL-2.1.txt` com a linha do
+  código; nada do `NUNCA` (chaves, firmware, BIOS, jogos, sigpatches, `nuvem.ini`, conquistas), nenhuma credencial do
+  Google; os dois zips iguais por dentro; o `RH-Launcher.nro` solto igual ao `hbmenu.nro` e à cópia, com a versão
+  0.3.2. **Limpeza** pelo `limpeza.yml` com `manter=v0.3`
+  ([run 51711964984](https://github.com/Rholow/rhos/actions/runs/51711964984)): fica só a release `v0.3`, 0 artefatos;
+  saíram os caches velhos dos testes (os dois runs deste prompt e o anterior) e o dos `.nro` do `8ecf281`. Os commits
+  deste prompt levam `[skip ci]`.

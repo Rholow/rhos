@@ -6,6 +6,20 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md` e `decisoes-v0.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 8B (25/12/2026): cópia de todos os .nro em switch/MeusApps — feito
+Decisões em `decisoes-v0.3.md`, seção "Prompt 8B" (D3-32 a D3-34). Versão 0.3.
+- [x] 1. `switch/MeusApps/` nos dois zips: 17 cópias com o nome do app e o `LEIA-ME.txt`; lista única no `meusapps.h` (D3-32)
+- [x] 2. RH Updater troca a cópia ao instalar (e ao trocar um `.rhnovo`); RH Launcher 0.3.2 confere ao abrir, numa
+  thread depois da lista, e anota no `log.txt`; pasta ou cópia apagada volta; nada do dono é apagado (D3-32)
+- [x] 3. A lista do RH Launcher pula `switch/MeusApps/`; testado no PC (`logica-pc.sh` 53/53, `updater-pc.sh` 128 ok) (D3-32)
+- [x] 4. Conferência "switch/MeusApps (dois zips)"; `conferir_teste.py` com 5 casos (D3-32)
+- [x] 5. Textos: LEIA-ME (partes 7 e 10) e `teste-final.md` (parte 4, três passos novos; parte 5) (D3-33)
+- [x] 6. v0.3 republicada no `f316e46` (run 51711404603, 21/21), conferida baixando da release; limpeza (D3-34)
+- [x] 7. ESTADO e resumo
+
+**Próximo passo:** o teste no console com `teste-final.md` (parte 4: as cópias em `switch/MeusApps/`, a lista sem
+apps em dobro e a troca à mão do `NXThemesInstaller.nro`); depois, a v0.4.
+
 ## Prompt 8 (25/12/2026): segurar R em qualquer jogo abre o RH Launcher — feito
 Decisões em `decisoes-v0.3.md`, seção "Prompt 8" (D3-29 a D3-31). Versão 0.3.
 - [x] 1. `override_config.ini`: `override_any_app=true` e `override_any_app_key=R`; o Álbum continua com `!R` (D3-29)
