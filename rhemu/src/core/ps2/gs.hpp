@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "../arq.hpp"
@@ -46,6 +47,13 @@ enum FormatoGs : uint32_t {
 // Endereço de um pixel em meios bytes. `bp` em blocos de 256 bytes, `bw` em 64 pixels.
 uint32_t endereco_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y);
 uint32_t bits_gs(uint32_t psm);
+// Uma linha de um desenho na memória: endereco_gs(psm, bp, bw, x, y) == (base + x_[x]) & máscara, em meios bytes.
+struct LinhaGs {
+    const uint32_t* x_ = nullptr;
+    uint32_t base = 0;
+    void por(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y);
+    uint32_t em(uint32_t x) const { return (base + x_[x & 2047]) & (2 * kVram - 1); }
+};
 inline uint32_t abrir16_gs(uint32_t v) { return (v & 0x1F) << 3 | (v & 0x3E0) << 6 | (v & 0x7C00) << 9 | (v & 0x8000) << 16; }
 
 // Primitiva pronta para desenhar, a mesma para os dois desenhistas: cada um só passa pelos pixels dela.
@@ -75,7 +83,7 @@ public:
     virtual bool pela_placa() const { return false; }  // copiar dentro da memória do GS sai mais barato desenhando
     uint64_t pixels = 0, envios = 0, esperas = 0;
 };
-std::unique_ptr<Desenhista> desenhista_software();
+std::unique_ptr<Desenhista> desenhista_software(bool rapido = true);   // sem `rapido`, pixel por pixel: a referência dos testes
 std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva
 
 struct TelaGs { uint32_t largura = 640, altura = 448; std::vector<uint32_t> pixels; bool ligada = false; };
@@ -96,6 +104,7 @@ public:
     void vsync(bool campo);                                 // começo do apagamento vertical
     void descarregar(uint8_t* d, uint32_t qwc);             // memória do GS -> EE (VIF1 ao contrário)
     void tela(TelaGs& t);
+    std::string descrever() const;   // os registradores da tela, para o log: diz se o jogo já ligou a imagem
     uint8_t* vram(bool escrever = false) { return des_->para_cpu(escrever, 0, kVram); }
     Desenhista& desenhista() { return *des_; }
     void estado(Arq& a);

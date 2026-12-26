@@ -1,6 +1,8 @@
 // RH-Emu — GS do PS2 (S6): GIF, registradores, transferências, tabela de cores e a tela.
 #include "gs.hpp"
 
+#include <cstdio>
+
 namespace rhemu::ps2 {
 
 // ---------------------------------------------------------------- endereços
@@ -42,6 +44,44 @@ uint32_t endereco_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_
             else if (psm == PSMT4HH) col += 7;
     }
     return (((bp + (pag << 5)) << 9) + ((blo ^ z) << 9) + col) & (2 * kVram - 1);
+}
+namespace {
+struct TabX { uint32_t v[2][2048]; };
+int forma(uint32_t psm) {
+    switch (psm) {
+        case PSMT8: return 0;
+        case PSMT4: return 1;
+        case PSMCT16: return 2;
+        case PSMCT16S: return 3;
+        case PSMZ16: return 4;
+        case PSMZ16S: return 5;
+        case PSMT8H: case PSMT4HL: return 6;
+        case PSMT4HH: return 7;
+        case PSMZ32: case PSMZ24: return 8;
+        default: return 9;
+    }
+}
+const TabX* tabelas_x() {
+    static const std::vector<TabX> t = [] {
+        std::vector<TabX> r(10);
+        static const uint32_t psm[10] = {PSMT8, PSMT4, PSMCT16, PSMCT16S, PSMZ16, PSMZ16S, PSMT8H, PSMT4HH, PSMZ32, PSMCT32};
+        for (int f = 0; f < 10; f++)
+            for (uint32_t x = 0; x < 2048; x++) {
+                const uint32_t pag = f < 2 ? x >> 7 : x >> 6, resto = x & (f < 2 ? 127 : 63);
+                r[(size_t)f].v[0][x] = (pag << 14) + endereco_gs(psm[f], 0, 2, resto, 0);
+                // Nos de 8 e 4 bits um bit de x entra num "ou exclusivo" com dois de y: a segunda tabela é a da linha em que ele vira.
+                r[(size_t)f].v[1][x] = f < 2 ? (pag << 14) + (endereco_gs(psm[f], 0, 2, resto, 2) - endereco_gs(psm[f], 0, 2, 0, 2)) + 0u : r[(size_t)f].v[0][x];
+            }
+        return r;
+    }();
+    return t.data();
+}
+}  // namespace
+void LinhaGs::por(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y) {
+    const int f = forma(psm);
+    const TabX& t = tabelas_x()[f];
+    x_ = t.v[f < 2 ? (y >> 1 ^ y >> 2) & 1 : 0];
+    base = endereco_gs(psm, bp, bw, 0, y) - x_[0];
 }
 namespace {
 uint32_t ler_px(const uint8_t* m, uint32_t psm, uint32_t e) {
@@ -438,6 +478,9 @@ void Gs::imagem(const uint8_t* d, uint32_t bytes) {
     faixa(psm, bp, bw, (y0 + ty_) & 2047, std::min((y0 + ty_ + bytes * 8 / bits / L + 1) & 4095, 2047u), x0 + L, ini, n);
     uint8_t* m = des_->para_cpu(true, ini, n);
     uint32_t resto = resto_, tem = resto_bits_;
+    LinhaGs li;
+    const auto linha = [&] { li.por(psm, bp, bw, (y0 + ty_) & 2047); };
+    linha();
     for (uint32_t o = 0; o < bytes && ty_ < A;) {
         uint32_t v;
         if (bits == 24) {
@@ -455,14 +498,12 @@ void Gs::imagem(const uint8_t* d, uint32_t bytes) {
         } else {
             v = d[o] & 15, resto = d[o++] >> 4, tem = 4;
         }
-        esc_px(m, psm, endereco_gs(psm, bp, bw, (x0 + tx_) & 2047, (y0 + ty_) & 2047), v);
-        if (++tx_ == L) {
-            tx_ = 0, ty_++;
-        }
+        esc_px(m, psm, li.em(x0 + tx_), v);
+        if (++tx_ == L) tx_ = 0, ty_++, linha();
         if (bits == 4 && tem && o == bytes && ty_ < A) {   // o último meio byte deste pedaço
-            esc_px(m, psm, endereco_gs(psm, bp, bw, (x0 + tx_) & 2047, (y0 + ty_) & 2047), resto);
+            esc_px(m, psm, li.em(x0 + tx_), resto);
             tem = 0;
-            if (++tx_ == L) tx_ = 0, ty_++;
+            if (++tx_ == L) tx_ = 0, ty_++, linha();
         }
     }
     resto_ = bits == 24 ? resto : 0, resto_bits_ = bits == 24 ? tem : 0;
@@ -547,6 +588,13 @@ void Gs::vsync(bool c) {
     if (!(imr_ & 0x800) && interrupcao) interrupcao();
     des_->fim_do_quadro();
 }
+std::string Gs::descrever() const {
+    char b[320];
+    std::snprintf(b, sizeof b, "Tela: %s, modo %u, PMODE %llx, SMODE2 %llx, DISPFB %llx %llx, DISPLAY %llx %llx, fundo %llx; %llu primitivas até agora",
+                  (priv_[0] & 1 && priv_[8]) || (priv_[0] & 2 && priv_[10]) ? "ligada" : "DESLIGADA pelo jogo", (unsigned)modo_, (unsigned long long)priv_[0], (unsigned long long)priv_[2],
+                  (unsigned long long)priv_[7], (unsigned long long)priv_[9], (unsigned long long)priv_[8], (unsigned long long)priv_[10], (unsigned long long)priv_[14], (unsigned long long)primitivas);
+    return b;
+}
 void Gs::tela(TelaGs& t) {
     const uint32_t pmode = (uint32_t)priv_[0], sm2 = (uint32_t)priv_[2];
     struct Circ { bool on; uint32_t bp, bw, psm, dbx, dby; int x, y, l, a; } c[2];
@@ -590,10 +638,12 @@ void Gs::tela(TelaGs& t) {
             const int dy = q.y - y0 + y;
             if (dy < 0 || dy >= (int)t.altura) continue;
             uint32_t* o = &t.pixels[(size_t)dy * t.largura];
+            LinhaGs li;
+            li.por(q.psm, q.bp, q.bw, (q.dby + (uint32_t)y) & 2047);
             for (int x = 0; x < q.l; x++) {
                 const int dx = q.x - x0 + x;
                 if (dx < 0 || dx >= (int)t.largura) continue;
-                uint32_t v = ler_px(m, q.psm, endereco_gs(q.psm, q.bp, q.bw, (q.dbx + (uint32_t)x) & 2047, (q.dby + (uint32_t)y) & 2047));
+                uint32_t v = ler_px(m, q.psm, li.em(q.dbx + (uint32_t)x));
                 if (bits_gs(q.psm) == 16) v = abrir16_gs(v);
                 else if (bits_gs(q.psm) == 24) v |= 0x80000000u;
                 if (k == 0 && (c[1].on || sem2)) {

@@ -324,6 +324,8 @@ set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" I
 # S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
+  # O desenho do GS por software vive de laços que o compilador põe em SIMD (D-373).
+  set_source_files_properties(src/core/ps2/gs_software.cpp PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off;-O3")
   # Prompt 9B (D-190): o desenho 3D por software (PSP, e o g3d comum) sem juntar multiplicação e soma (FMA): no ARM64
   # o compilador juntava em lugares diferentes com e sem LTO, e a imagem mudava de hash entre o PC, o ARM64 e o Switch.
   set_source_files_properties(src/core/psp/ge.cpp src/core/psp/ge_desenho.cpp src/core/g3d/software.cpp
@@ -682,6 +684,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_ps2_video rhemu-core)
   add_test(NAME ps2-video COMMAND teste_ps2_video ${CMAKE_BINARY_DIR}/tmp-ps2-video)
   set_tests_properties(ps2-video PROPERTIES TIMEOUT 900)
+  add_executable(teste_gs_rapido tests/teste_gs_rapido.cpp)
+  target_link_libraries(teste_gs_rapido rhemu-core)
+  add_test(NAME gs-rapido COMMAND teste_gs_rapido)
+  set_tests_properties(gs-rapido PROPERTIES TIMEOUT 1200)
   add_executable(teste_iop tests/teste_iop.cpp)
   target_link_libraries(teste_iop rhemu-core)
   add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)

@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include "consoles.hpp"
+#include "dados/ps2-camadas.hpp"
 #include "disco_ps2.hpp"
 #ifdef RHEMU_TEM_EGL
 #include "placa_gl.hpp"
@@ -196,6 +197,26 @@ int main(int argc, char** argv) {
             CONFERE(g.f.tela.size() == a.f.tela.size() && dif < 30 && g.f.som == a.f.som, "placa de vídeo: %zu pontos diferentes", dif);
             std::printf("GS na placa de vídeo: %zu pontos diferentes\n", dif);
         }
+    }
+#endif
+    // ---- as camadas de tela cheia, do jeito dos jogos (D-373): a tela aparece, igual com e sem a thread, e na placa
+    CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(kPs2Camadas, std::size(kPs2Camadas)), erro), "%s", erro.c_str());
+    const auto t0 = std::chrono::steady_clock::now();
+    const Volta c = rodar({{"video3d", "processador"}, {"vu_thread", "0"}}, 24);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 24;
+    std::map<uint32_t, int> cores;
+    for (const uint32_t p : c.f.tela) cores[p]++;
+    CONFERE(c.parada.empty() && c.f.l == 640 && c.f.a == 448 && cores.size() > 5000, "camadas: %u×%u, %zu cores %s", c.f.l, c.f.a, cores.size(), c.parada.c_str());
+    CONFERE(c.status.find("Tela: ligada") != std::string::npos, "camadas: %s", c.status.c_str());
+    std::printf("camadas: %zu cores na tela, %.1f ms por quadro pelo processador\n", cores.size(), ms);
+    CONFERE(rodar({{"video3d", "processador"}, {"vu_thread", "1"}}, 24).f.tela == c.f.tela, "camadas: a thread mudou a tela");
+#ifdef RHEMU_TEM_EGL
+    if (rhemu::ps2::fabrica_gs_de_teste) {
+        const Volta g = rodar({{"vu_thread", "0"}}, 24);
+        size_t dif = 0;
+        for (size_t k = 0; k < c.f.tela.size() && k < g.f.tela.size(); k++) dif += longe(c.f.tela[k], g.f.tela[k]) > 4;
+        CONFERE(g.status.find("GS: OpenGL") != std::string::npos && g.f.tela.size() == c.f.tela.size() && dif < 300, "camadas na placa: %zu pontos diferentes", dif);
+        std::printf("camadas na placa: %zu pontos diferentes\n", dif);
     }
 #endif
     fs::remove_all(raiz);

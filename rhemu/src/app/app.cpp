@@ -1437,7 +1437,7 @@ class App {
                    (cpu_mhz_ ? " · CPU " + std::to_string(cpu_mhz_) + " MHz" : "") + (applet_ ? " · applet" : "");
       if (acelera) texto_fps_ += " · " + nome_velocidade(vel_.fator()) + " (chegou a " + num(conseguida_, 1) + "×)";
       tela_suja_ = mostrar_fps_ || teste_ativo_;
-      if (conta_segundos_ % 60 == 59) {
+      if (conta_segundos_ == 9 || conta_segundos_ % 60 == 59) {   // aos 10 s também: um jogo que fica sem imagem diz logo o motivo
         std::string st = nucleo_->status();
         if (!st.empty()) {
           while (!st.empty() && st.back() == '\n') st.pop_back();

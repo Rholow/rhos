@@ -1,5 +1,6 @@
 #!/bin/sh
-# Monta ps2-disco.hpp a partir de ps2-disco.c (EE) e ps2-som.c (IOP), e ps2-video.hpp a partir de ps2-video.c e ipu-video.hpp.
+# Monta ps2-disco.hpp a partir de ps2-disco.c (EE) e ps2-som.c (IOP), ps2-video.hpp a partir de ps2-video.c e ipu-video.hpp,
+# e ps2-camadas.hpp a partir de ps2-camadas.c.
 # Só para quem mudar um deles: os .hpp vão no git.
 # Precisa do pacote gcc-mipsel-linux-gnu.
 set -e
@@ -9,6 +10,7 @@ C="mipsel-linux-gnu-gcc -mno-abicalls -fno-pic -G0 -ffreestanding -nostdlib -mno
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/ee.elf ps2-disco.c
 sed -e 's/inline constexpr uint32_t/static const u32 __attribute__((aligned(64)))/' -e '/^#/d' ipu-video.hpp > $t/videos.h
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -fno-strict-aliasing -Wl,-Ttext=0x100000 -Wl,-e_start -Wl,--gc-sections -fdata-sections -DVIDEOS="\"$t/videos.h\"" -o $t/video.elf ps2-video.c
+$C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/camadas.elf ps2-camadas.c
 $C -Os -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -o $t/iop.elf ps2-som.c
 python3 - "$t" <<'P'
 import struct, sys
@@ -26,7 +28,7 @@ def elf(nome, irx):
     cab = b'\x7fELF\x01\x01\x01' + bytes(9) + struct.pack('<HHIIIIIHHHHHH', 0xFF80 if irx else 2, 8, 1, ent, 52, 0, 0x20924001, 52, 32, len(segs), 40, 0, 0)
     s = cab + b''.join(r) + corpo
     return s + bytes(-len(s) % 4)
-for saida, de, lista in (('ps2-disco.hpp', 'ps2-disco.c (EE) e ps2-som.c (IOP)', (('kPs2Disco', 'ee', False), ('kPs2Som', 'iop', True))), ('ps2-video.hpp', 'ps2-video.c e ipu-video.hpp', (('kPs2Video', 'video', False),))):
+for saida, de, lista in (('ps2-disco.hpp', 'ps2-disco.c (EE) e ps2-som.c (IOP)', (('kPs2Disco', 'ee', False), ('kPs2Som', 'iop', True))), ('ps2-video.hpp', 'ps2-video.c e ipu-video.hpp', (('kPs2Video', 'video', False),)), ('ps2-camadas.hpp', 'ps2-camadas.c', (('kPs2Camadas', 'camadas', False),))):
     with open(saida, 'w') as f:
         f.write(f'// Montado por ps2-disco.sh de {de}: não edite à mão.\n#pragma once\n#include <cstdint>\n')
         for nome, arq, irx in lista:

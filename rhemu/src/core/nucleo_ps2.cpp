@@ -162,6 +162,7 @@ public:
         const std::pair<const char*, const CpuTraduzida*> cpus[] = {{"EE", &p_->ee}, {"VU0", &p_->vu0}, {"VU1", &p_->vu1}, {"IOP", &p_->iop.cpu()}};
         for (const auto& [n, c] : cpus) s += std::string(n) + ": " + c->status();
         s += std::string("GS: ") + p_->gs.desenhista().nome() + (p_->com_thread() ? ", VU1 e GS na thread deles\n" : "\n");
+        s += p_->gs.descrever() + "\n";
         if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(perfil_.ciclos_ee) + "%)\n";
         if (!p_->diario().empty()) s += "O que o jogo pediu e falta:\n" + p_->diario();
         if (!p_->iop.diario().empty()) s += "No IOP:\n" + p_->iop.diario();
