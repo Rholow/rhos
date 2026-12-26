@@ -780,7 +780,7 @@ class App {
       for (const auto& x : fs::directory_iterator(caminho_u8(pasta), ec)) {
         const std::string nome = texto_u8(x.path().filename());
         if (!x.is_directory(ec) || deste.count(nome)) continue;
-        Velho o{std::find(ordem.begin(), ordem.end(), nome) - ordem.begin(), fs::file_time_type::min(), x.path(), 0};
+        Velho o{static_cast<long>(std::find(ordem.begin(), ordem.end(), nome) - ordem.begin()), fs::file_time_type::min(), x.path(), 0};
         if (o.uso == static_cast<long>(ordem.size())) o.uso = -1;   // de antes desta lista: os primeiros, pela data
         bool e_cache = false;
         for (const auto& a : fs::directory_iterator(x.path(), ec)) {

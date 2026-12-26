@@ -45,7 +45,7 @@ bool Cartucho::carregar(const std::vector<uint8_t>& a, std::string& erro) {
         return false;
     }
     if (const size_t falta = pos + n_prg + n_chr; a.size() < falta) {
-        anotar("NES: o arquivo tem %zu bytes e o cabeçalho pede %zu; o resto fica em branco", a.size(), falta);
+        anotar("NES: o arquivo tem %u bytes e o cabeçalho pede %u; o resto fica em branco", (unsigned)a.size(), (unsigned)falta);
         avisar_dono("O arquivo deste jogo está cortado ou com o cabeçalho errado. Abre assim mesmo, mas pode travar ou "
                     "aparecer errado.");
         std::vector<uint8_t> completa(a);
