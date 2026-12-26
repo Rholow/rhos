@@ -9,7 +9,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 ## Prompt Correção RH-Emu (26/12/2026; sem release: a versão segue 0.3)
 
 - RH-Emu: nenhum núcleo recusa mais um jogo por escolha nossa, o erro da placa no PS2 não fecha o app, PSP comercial, PS1 sem BIOS,
-  formatos novos, troca de disco, chips do SNES e o resto (`rhemu/docs/ESTADO.md`, D-370 a D-394).
+  formatos novos, troca de disco, chips do SNES e o resto (`rhemu/docs/ESTADO.md`, D-370 a D-395).
 - Pack: a **GPL 3.0** do RH-Emu nos dois zips, conferida (D4-75); o `rhemu.ini` do pack vem de `rhemu/config/rhemu.ini`, conferido igual
   ao de dentro do `.nro` (D4-76); formatos novos no LEIA-ME e no RH Transfer e o 3DS para a v0.5 (D4-77). LEIA-ME parte 12 e
   `teste-final.md` parte 9c (novo na v0.4).

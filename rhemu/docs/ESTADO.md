@@ -1,6 +1,6 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-394, do Prompt Correção; as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção; as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção:
 sem travas nos emuladores, PS2, PSP e correções gerais).
@@ -200,7 +200,7 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **Prompt Correção RH-Emu** está feito (D-370 a D-394; D-395 a D-399 sem uso; no pack, D4-75 a D4-77). A versão segue 0.3 (RH-Emu 0.3.0),
+O **Prompt Correção RH-Emu** está feito (D-370 a D-395; D-396 a D-399 sem uso; no pack, D4-75 a D4-77). A versão segue 0.3 (RH-Emu 0.3.0),
 sem release. Agora: o **próximo prompt da v0.4** e, no teste no console, as partes 9b e 9c do `rhpack/docs/teste-final.md`. O primeiro log
 para olhar é o do Budokai 3: diz o erro da placa e os registradores da tela (P-20). Depois, a escolha do dono entre os caminhos da D-189
 (N64 e Saturn continuam longe dos 60) e, na v0.5, o 3DS e o DSi.

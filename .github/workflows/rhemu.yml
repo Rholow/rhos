@@ -64,12 +64,12 @@ jobs:
 
   # v0.4, Prompt 1 (D-240): o PC com AddressSanitizer e UBSan, a bateria do PC inteira (rhemu/tools/compilar.sh asan).
   # Só aponta: uma falha aqui não derruba o run, e o limite fica abaixo do tempo do job "PC, ARM64 (qemu) e Windows"
-  # (~55 min), para o build do pack (que espera o run inteiro) não esperar por ele.
+  # (57 a 90 min), para o build do pack (que espera o run inteiro) não esperar por ele.
   asan:
     name: PC com ASan e UBSan
     continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 55   # o job "PC, ARM64 (qemu) e Windows" leva de 57 a 90 min: este nunca atrasa o run
+    timeout-minutes: 75   # o job "PC, ARM64 (qemu) e Windows" leva de 57 a 90 min: este não atrasa o run
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
@@ -80,7 +80,7 @@ jobs:
       - name: Compilar e testar
         working-directory: rhemu
         env:
-          RHEMU_ASAN_MIN: 36   # nenhum teste começa depois de 36 min de testes (a compilação leva uns 16); o que não
+          RHEMU_ASAN_MIN: 52   # nenhum teste começa depois de 52 min de testes (a compilação leva de 9 a 16); o que não
                                # coube sai listado e não conta como falha
         run: tools/compilar.sh asan
 

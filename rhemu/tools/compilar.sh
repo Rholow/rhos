@@ -65,8 +65,10 @@ asan() {
     -E '^(cache|preconverter)$' 2>&1 | tee "$log" || rc=$?
   [ "$rc" = 0 ] && return 0
   local ruins
-  ruins=$(awk '/The stop time has been passed/ { parou = 1 }
-    /Test +#[0-9]+: .*\*\*\*/ && !(parou && /\*\*\*Timeout/) { print }' "$log")
+  # O primeiro cortado sai uma linha ANTES do aviso da hora de parar; por isso quem decide é o limite de cada teste (o
+  # TIMEOUT dele, ou os 1800 s): "Timeout" antes dele = foi a hora de parar que cortou. "Skipped" (77) não é falha.
+  ctest --test-dir build-asan --show-only=json-v1 > build-asan/testes.json
+  ruins=$(python3 tools/asan-cortados.py build-asan/testes.json "$log")
   if grep -q "The stop time has been passed" "$log" && [ -z "$ruins" ]; then
     local feitos todos
     feitos=$(grep -cE 'Test +#[0-9]+: .* Passed' "$log")
