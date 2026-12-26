@@ -23,6 +23,7 @@
 #include "jit/fila_traducao.hpp"
 #include "leitor/disco.hpp"
 #include "leitor/leitor.hpp"
+#include "leitor/pacote.hpp"
 #include "nes/cartucho.hpp"
 #include "nes/nes.hpp"
 #include "rhemu/core.hpp"
@@ -100,7 +101,8 @@ struct ConsoleMontado {
         for (const auto& [k, v] : {std::pair<const char*, std::string>{"preconverter", "1"}, {"cpu", "interpretador"}, {"video3d", "processador"},
                                    {"thread", "0"}, {"vu_thread", "0"}, {"cache", pasta_cache}, {"cache_mb", std::to_string(limite >> 20)}})
             nucleo->definir_opcao(k, v);
-        if (!nucleo->carregar_jogo(jogo, erro)) return false;
+        const std::string dentro = leitor::pacote::jogo(jogo, &erro);
+        if (dentro.empty() || !nucleo->carregar_jogo(dentro, erro)) return false;
         nucleo->partes_de_codigo(partes);
         if (partes.empty()) erro = "não achei o programa do jogo";
         return !partes.empty();

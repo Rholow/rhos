@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "../leitor/disco.hpp"
+#include "../leitor/pacote.hpp"
 #include "rhemu/util.hpp"
 
 namespace fs = std::filesystem;
@@ -109,17 +110,16 @@ bool Disco::cue(const std::string& c, std::string& erro) {
         const std::string k = leitor::maiusculas(p[0]);
         if (k == "FILE" && p.size() >= 2) {
             fechar_arquivo();
-            arq = abrir_arquivo(rhemu::juntar(pasta, p[1]), erro);
-            if (arq < 0) return false;
-            if (p.size() >= 3 && leitor::maiusculas(p[2]) == "WAVE") {
-                erro = "o .cue usa faixas em WAVE; só .bin (BINARY) funciona";
-                return false;
-            }
+            auto im = leitor::Imagem::abrir_faixa(rhemu::juntar(pasta, p[1]), p.size() >= 3 ? p[2] : "", erro);
+            if (!im) return false;
+            arq = (int)arqs_.size();
+            arqs_.push_back(std::move(im));
         } else if (k == "TRACK" && p.size() >= 3) {
             Lida x;
             x.f.numero = (uint8_t)std::atoi(p[1].c_str());
             const std::string m = leitor::maiusculas(p[2]);
             x.f.audio = m == "AUDIO";
+            x.f.troca = x.f.audio && arq >= 0 && arqs_[(size_t)arq]->trocar;
             x.f.tam_setor = m.find("2048") != std::string::npos ? 2048 : m.find("2336") != std::string::npos ? 2336 : 2352;
             l.push_back(x);
             indice0 = -1;
@@ -147,8 +147,10 @@ bool Disco::cue(const std::string& c, std::string& erro) {
     return true;
 }
 
-bool Disco::abrir(const std::string& caminho, std::string& erro) {
+bool Disco::abrir(const std::string& pedido, std::string& erro) {
     fechar();
+    const std::string caminho = leitor::pacote::jogo(pedido, &erro);
+    if (caminho.empty()) return false;
     const auto eu = caminho_de(caminho).extension().u8string();
     const std::string ext = leitor::maiusculas(std::string(eu.begin(), eu.end()));
     if (ext == ".CUE") {
@@ -156,17 +158,13 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         fechar();
         return false;
     }
-    if (ext == ".PBP") {
-        erro = "imagens " + ext + " do PS1 ainda não são lidas; use .cue/.bin, .chd ou .iso";
-        return false;
-    }
     const int a = abrir_arquivo(caminho, erro);
     if (a < 0) return false;
     leitor::Imagem& i = *arqs_[0];
-    for (const auto& x : i.faixas) {   // .chd de CD
+    for (const auto& x : i.faixas) {   // .chd de CD, .pbp ou .cdi
         Faixa f;
-        f.numero = (uint8_t)x.numero, f.audio = f.troca = x.audio, f.inicio = x.inicio, f.musica = x.musica, f.fim = x.fim;
-        f.no_arquivo = x.no_arquivo, f.arquivo = a, f.desloc = x.desloc, f.tam_setor = x.tam_setor, f.passo = i.passo;
+        f.numero = (uint8_t)x.numero, f.audio = x.audio, f.troca = x.trocar, f.inicio = x.inicio, f.musica = x.musica, f.fim = x.fim;
+        f.no_arquivo = x.no_arquivo, f.arquivo = a, f.desloc = x.desloc, f.tam_setor = x.tam_setor, f.passo = x.passo ? x.passo : i.passo;
         faixas_.push_back(f);
     }
     if (tem()) return true;

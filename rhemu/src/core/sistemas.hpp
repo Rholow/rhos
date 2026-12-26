@@ -31,8 +31,8 @@ const Sistema* sistema_por_id(const std::string& id);
 std::string sistema_do_caminho(const std::string& caminho);
 // "jogos/snes/ (.sfc .smc), jogos/nes/ (.nes), …" para as mensagens.
 std::string pastas_e_extensoes(bool so_com_nucleo);
-// Extensões que o RH-Emu abre de verdade: as da tabela menos as que o leitor ainda não lê (P-16) e o .exe
-// solto do PS1 (programa de teste, não jogo).
+// Extensões que o RH-Emu abre de verdade: as da tabela menos o .exe solto do PS1 (programa de teste, não
+// jogo), mais .zip e .7z.
 std::vector<std::string> extensoes_que_abrem(const Sistema& s);
 // O rhemu/consoles.json que o RH Pack lê (C9-14 do rhpack): gerado daqui pela ferramenta rhemu-consoles.
 std::string consoles_json();

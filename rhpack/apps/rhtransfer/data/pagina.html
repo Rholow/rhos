@@ -106,7 +106,7 @@
       </label>
       <label class="destino">
         <input type="radio" name="destino" value="rhemu">
-        <span>Jogos do RH-Emu<small>/switch/rhemu/jogos/&lt;console&gt;/ (pela extensão; .cue com os .bin)</small></span>
+        <span>Jogos do RH-Emu<small>/switch/rhemu/jogos/&lt;console&gt;/ (pela extensão; .cue com as faixas)</small></span>
       </label>
       <label class="destino">
         <input type="radio" name="destino" value="bios">
@@ -308,12 +308,13 @@
     item.li.appendChild(sel);
     item.sel = sel;
   }
-  // .bin vai com o console do .cue que está junto (se houver um só console entre os .cue).
+  function deFaixa(e) { return e === '.bin' || e === '.wav'; }   // faixas de um .cue
+  // .bin e .wav vão com o console do .cue que está junto (se houver um só console entre os .cue).
   function ligarBins() {
     var cues = {}, n = 0;
     fila.forEach(function (it) { if (extensao(it.arquivo.name) === '.cue' && it.console && !cues[it.console]) { cues[it.console] = 1; n++; } });
     fila.forEach(function (it) {
-      if (extensao(it.arquivo.name) !== '.bin' || it.sel) return;
+      if (!deFaixa(extensao(it.arquivo.name)) || it.sel) return;
       it.console = n === 1 ? Object.keys(cues)[0] : '';
       var c = porId(it.console);
       detalhe(it, tamanho(it.arquivo.size) + ' · ' + (c ? 'vai com o .cue: ' + rotuloConsole(c) : 'vai com o .cue (escolha o console do .cue)'));
@@ -323,8 +324,8 @@
     var temCue = fila.some(function (it) { return extensao(it.arquivo.name) === '.cue'; });
     fila.forEach(function (it) {
       var ext = extensao(it.arquivo.name);
-      if (ext === '.bin') {
-        if (!temCue) seletor(it, quem('.cue'), 'O .bin vai com o .cue: qual console?');
+      if (deFaixa(ext)) {
+        if (!temCue) seletor(it, quem('.cue'), 'O ' + ext + ' vai com o .cue: qual console?');
         return;
       }
       var c = quem(ext);
@@ -348,7 +349,7 @@
       try { CONSOLES = JSON.parse(x.responseText) || []; } catch (e) { CONSOLES = []; }
       var t = {};
       CONSOLES.forEach(function (c) { c.ext.forEach(function (e) { t[e] = 1; }); });
-      t['.bin'] = 1;
+      t['.bin'] = t['.wav'] = 1;
       ACEITA.rhemu = Object.keys(t).join(',');
       if (destino() === 'rhemu') arquivos.accept = ACEITA.rhemu;
     };

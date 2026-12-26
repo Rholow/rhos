@@ -76,7 +76,8 @@ tests/externos/
 /saves/
 /estados/
 /dados/
-/config/
+/config/*
+!/config/rhemu.ini
 /cheats/
 /nucleos/
 /jogos/

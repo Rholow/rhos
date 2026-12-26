@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <sstream>
 
+#include "../leitor/pacote.hpp"
 #include "rhemu/util.hpp"
 
 namespace rhemu::dc {
@@ -150,13 +151,13 @@ bool Disco::cue(const std::string& caminho, std::string& erro) {
         if (k == "REM" && p.size() > 1 && maiusc(p[1]) == "HIGH-DENSITY") fechar(), im = nullptr, arq = kFadAlta, gd_ = true;
         else if (k == "FILE" && p.size() > 1) {
             fechar();
-            im = leitor::Imagem::abrir(juntar(pasta, p[1]), erro);
+            im = leitor::Imagem::abrir_faixa(juntar(pasta, p[1]), p.size() > 2 ? p[2] : "", erro);
             if (!im) return false;
             pos = 0, setor = 0;
         } else if (k == "TRACK" && p.size() > 2 && im) {
             const std::string m = maiusc(p[2]);
             Faixa f;
-            f.numero = (int)faixas_.size() + 1, f.audio = m == "AUDIO", f.imagem = im;
+            f.numero = (int)faixas_.size() + 1, f.audio = m == "AUDIO", f.trocar = f.audio && im->trocar, f.imagem = im;
             f.tam_setor = f.passo = m.find("2048") != std::string::npos ? 2048 : m.find("2336") != std::string::npos ? 2336 : 2352;
             pausa = 0;
             faixas_.push_back(std::move(f));
@@ -181,8 +182,10 @@ bool Disco::cue(const std::string& caminho, std::string& erro) {
     return true;
 }
 
-bool Disco::abrir(const std::string& caminho, std::string& erro) {
+bool Disco::abrir(const std::string& pedido, std::string& erro) {
     *this = Disco();
+    const std::string caminho = leitor::pacote::jogo(pedido, &erro);
+    if (caminho.empty()) return false;
     const std::string ext = maiusc(texto(de_texto(caminho).extension().u8string()));
     if (ext == ".GDI") {
         if (!gdi(caminho, erro)) return faixas_.clear(), false;
@@ -193,7 +196,7 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         if (!im) return false;
         for (const auto& x : im->faixas) {
             Faixa f;
-            f.numero = x.numero, f.audio = x.audio, f.trocar = x.audio, f.tam_setor = x.tam_setor, f.passo = im->passo, f.imagem = im;
+            f.numero = x.numero, f.audio = x.audio, f.trocar = x.trocar, f.tam_setor = x.tam_setor, f.passo = x.passo ? x.passo : im->passo, f.imagem = im;
             f.inicio = (uint32_t)x.musica + 150, f.no_arquivo = (uint32_t)x.no_arquivo + 150, f.fim = (uint32_t)x.fim + 150, f.desloc = x.desloc;
             faixas_.push_back(f);
         }

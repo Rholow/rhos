@@ -4,6 +4,7 @@
 #include <cstring>
 #include <filesystem>
 
+#include "pacote.hpp"
 #include "rhemu/util.hpp"
 
 namespace fs = std::filesystem;
@@ -63,6 +64,11 @@ std::vector<std::string> linhas(const std::vector<uint8_t>& d) {
 uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 }  // namespace
 
+std::string minusculas(std::string s) {
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+    return s;
+}
 std::string maiusculas(std::string s) {
     for (char& c : s)
         if (c >= 'a' && c <= 'z') c = (char)(c - 32);
@@ -96,10 +102,21 @@ bool Disco::abrir_arquivo(const std::string& caminho, uint32_t tam_setor, uint32
     deslocamento_ = 0;
     if (!f_->faixas.empty()) {   // .chd de CD: a primeira faixa de dados
         // No GD-ROM, o jogo está na área de alta densidade.
-        const auto x = std::find_if(f_->faixas.begin(), f_->faixas.end(), [&](const Imagem::Faixa& q) { return !q.audio && (!f_->gd || q.no_arquivo >= 45000); });
-        if (x == f_->faixas.end()) return erro = "o .chd não tem faixa de dados", false;
-        tam_setor_ = x->tam_setor, passo_ = f_->passo, deslocamento_ = x->desloc;
-        base_ = (uint32_t)x->no_arquivo, setores_ = (uint32_t)(x->fim - x->no_arquivo);
+        const auto usar = [&](const Imagem::Faixa& q) {
+            tam_setor_ = q.tam_setor, passo_ = q.passo ? q.passo : f_->passo, deslocamento_ = q.desloc;
+            base_ = (uint32_t)q.no_arquivo, setores_ = (uint32_t)(q.fim - q.no_arquivo);
+        };
+        const Imagem::Faixa* x = nullptr;
+        for (const auto& q : f_->faixas) {
+            if (q.audio || (f_->gd && q.no_arquivo < 45000)) continue;
+            if (!x) x = &q;
+            if (f_->tipo != "CDI") break;
+            uint8_t s[2048];   // num .cdi do Dreamcast, o jogo está na faixa da segunda sessão que começa com o IP.BIN
+            usar(q);
+            if (ler_setor(base_, s) && !std::memcmp(s, "SEGA SEGAKATANA ", 16)) return true;
+        }
+        if (!x) return erro = "o ." + minusculas(f_->tipo) + " não tem faixa de dados", false;
+        usar(*x);
         return true;
     }
     // Setor cru? (sincronismo no começo do arquivo)
@@ -115,7 +132,9 @@ bool Disco::abrir_arquivo(const std::string& caminho, uint32_t tam_setor, uint32
     return true;
 }
 
-bool Disco::abrir(const std::string& caminho, std::string& erro) {
+bool Disco::abrir(const std::string& pedido, std::string& erro) {
+    const std::string caminho = pacote::jogo(pedido, &erro);
+    if (caminho.empty()) return false;
     const std::string ext = extensao(caminho);
     iso_ok_ = false;
     if (ext == ".CUE") {
@@ -135,7 +154,7 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
                 arq = p[1];
             } else if (k == "TRACK" && p.size() >= 3 && !tam) {
                 const std::string modo = maiusculas(p[2]);
-                if (modo.rfind("MODE", 0) == 0) tam = modo.find("2048") != std::string::npos ? 2048 : 2352;
+                if (modo.rfind("MODE", 0) == 0) tam = modo.find("2048") != std::string::npos ? 2048 : modo.find("2336") != std::string::npos ? 2336 : 2352;
             }
         }
         if (arq.empty() || !tam) {
@@ -176,10 +195,6 @@ bool Disco::abrir(const std::string& caminho, std::string& erro) {
         if (!abrir_arquivo(juntar(pasta_de(caminho), escolhido), tam == 2048 ? 2048 : 2352, lba, erro)) return false;
         formato_ = "GDI (faixa de dados no LBA " + std::to_string(lba) + ", " + std::to_string(tam_setor_) + " bytes por setor)";
         return true;
-    }
-    if (ext == ".CDI" || ext == ".PBP" || ext == ".ZSO" || ext == ".7Z" || ext == ".ZIP") {
-        erro = "formato " + ext.substr(1) + " ainda não é lido (use .iso, .chd, .cso, .bin/.cue ou .gdi)";
-        return false;
     }
     if (!abrir_arquivo(caminho, 2048, 0, erro)) return false;
     if (f_->tipo.empty()) formato_ = tam_setor_ == 2048 ? "ISO (2048 bytes por setor)" : "imagem crua (2352 bytes por setor)";

@@ -10,6 +10,7 @@
 
 #include "../nes/cartucho.hpp"
 #include "disco.hpp"
+#include "pacote.hpp"
 #include "rhemu/util.hpp"
 
 namespace fs = std::filesystem;
@@ -559,10 +560,14 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
 }
 
 std::string sistema_do_disco(const std::string& caminho) {
+    const pacote::SoOlhar so_olhar;
     Disco d;
     std::string erro;
     uint8_t s0[2048] = {};
-    if (!d.abrir(caminho, erro)) return {};
+    if (!d.abrir(caminho, erro)) {
+        const auto f = abrir_fonte(caminho, erro);   // um .pbp sem disco do PS1 dentro é um programa do PSP
+        return f && f->ler(0, s0, 4) == 4 && !std::memcmp(s0, "\0PBP", 4) ? "psp" : "";
+    }
     d.ler_setor(d.base_lba(), s0);
     if (!std::memcmp(s0, "SEGA SEGASATURN ", 16)) return "saturn";
     if (!std::memcmp(s0, "SEGA SEGAKATANA ", 16)) return "dc";
@@ -575,7 +580,9 @@ std::string sistema_do_disco(const std::string& caminho) {
     return d.achar("PSX.EXE", a) ? "ps1" : "";
 }
 
-bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
+bool ler_jogo(const std::string& pedido, InfoJogo& j, std::string& erro) {
+    const std::string caminho = pacote::jogo(pedido, &erro);
+    if (caminho.empty()) return false;
     const std::string s = sistema_pela_extensao(caminho);
     if (s.empty()) {
         erro = "extensão desconhecida";
@@ -607,10 +614,14 @@ bool ler_jogo(const std::string& caminho, InfoJogo& j, std::string& erro) {
         if (e == ".bin") e = std::string(sis->extensoes).substr(0, std::string(sis->extensoes).find(' '));
         std::vector<uint8_t> rom;
         if (so_cabecalho(s)) {
-            std::ifstream f(std::filesystem::path(std::u8string(caminho.begin(), caminho.end())), std::ios::binary);
-            rom.resize(0x8000);
-            f.read(reinterpret_cast<char*>(rom.data()), (std::streamsize)rom.size());
-            rom.resize((size_t)std::max<std::streamsize>(f.gcount(), 0));
+            if (pacote::dentro(caminho)) {
+                if (!pacote::ler_inteiro(caminho, rom, erro, 0x8000)) return false;
+            } else {
+                const auto f = abrir_fonte(caminho, erro);
+                if (!f) return false;
+                rom.resize(0x8000);
+                rom.resize(f->ler(0, rom.data(), rom.size()));
+            }
         } else if (!ler_arquivo(caminho, rom, erro)) {
             return false;
         }

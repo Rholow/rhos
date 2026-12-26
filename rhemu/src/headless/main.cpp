@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "../core/leitor/pacote.hpp"
 #include "rhemu/ajustes.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/estados.hpp"
@@ -464,7 +465,8 @@ int rodar(const std::vector<std::string>& lista) {
 
   std::fprintf(stderr, "Núcleo: %s %s | jogo: %s | sistema: %s\n", info.nome.c_str(), info.versao.c_str(),
                a.jogo.c_str(), sistema.c_str());
-  if (!core->carregar_jogo(a.jogo, erro)) {
+  const std::string dentro = leitor::pacote::jogo(a.jogo, &erro);   // D-381: o jogo dentro de um .zip ou .7z
+  if (dentro.empty() || !core->carregar_jogo(dentro, erro)) {
     std::fprintf(stderr, "erro: %s\n", erro.c_str());
     for (auto& l : registro) std::fprintf(stderr, "  %s\n", l.c_str());
     return 2;

@@ -10,6 +10,7 @@
 
 #include "../app/tela.hpp"
 #include "cpu_traduzida.hpp"
+#include "leitor/pacote.hpp"
 #include "psp/audio.hpp"
 #include "psp/cripto.hpp"
 #include "psp/ge.hpp"
@@ -196,7 +197,7 @@ private:
         std::string argv0 = "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN", nome = para(de(caminho_).stem());
         const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
         p.io->tem_disco = false;
-        if (ext == ".ISO" || ext == ".CSO" || ext == ".CHD") {
+        if (ext == ".ISO" || ext == ".CSO" || ext == ".ZSO" || ext == ".CHD") {
             if (!p.io->disco.abrir(caminho_, erro) || !p.io->disco.iso(erro)) return false;
             p.io->tem_disco = true;
             leitor::Disco::Arquivo a;
@@ -214,7 +215,9 @@ private:
                 exec = std::move(x);
                 return true;
             };
-            if (std::ifstream f(de(caminho_).replace_extension(".EBOOT.BIN"), std::ios::binary); f) {
+            std::string ao_lado = caminho_;
+            leitor::pacote::dentro(caminho_, &ao_lado);
+            if (std::ifstream f(de(ao_lado).replace_extension(".EBOOT.BIN"), std::ios::binary); f) {
                 const std::vector<uint8_t> d{std::istreambuf_iterator<char>(f), {}};
                 tentar("EBOOT.BIN ao lado do jogo", d, true);
             }
@@ -228,9 +231,7 @@ private:
             if (exec.empty() && !tem && motivo.empty()) return erro = "a imagem não tem PSP_GAME/SYSDIR/EBOOT.BIN: não é um jogo de PSP", false;
             if (exec.empty()) return erro = motivo.empty() ? "o BOOT.BIN do disco está vazio e não há EBOOT.BIN" : motivo, false;
         } else {
-            std::ifstream f(de(caminho_), std::ios::binary);
-            if (!f) return erro = "não consegui abrir " + caminho_, false;
-            exec.assign(std::istreambuf_iterator<char>(f), {});
+            if (!ler_arquivo(caminho_, exec, erro)) return false;
             p.io->pasta_host = para(de(caminho_).parent_path());
             argv0 = "host0:/" + para(de(caminho_).filename());
             if (!raiz_.empty()) p.io->pasta_host = raiz_, argv0 = "host0:/" + de(caminho_).lexically_relative(de(raiz_)).generic_string();

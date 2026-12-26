@@ -1,5 +1,5 @@
 // RH-Emu — imagem de CD do PlayStation (S4b, D-84): faixas de dados e de áudio em setores crus de 2.352 bytes, a
-// partir de .cue (um ou vários .bin), .chd, .cso, .iso (2.048 bytes, com o cabeçalho refeito) e .img/.bin crus. Só leitura.
+// partir de .cue (um ou vários .bin, e .wav nas de música), .chd, .cso, .zso, .pbp, .cdi, .iso (2.048 bytes, com o cabeçalho refeito) e .img/.bin crus. Só leitura.
 #pragma once
 #include <cstdint>
 #include <memory>

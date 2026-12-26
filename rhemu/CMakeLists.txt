@@ -119,6 +119,16 @@ else()
   target_compile_options(chdr PRIVATE -w)
 endif()
 
+# .7z: a parte em C do 7-Zip que só lê (domínio público, third_party/sete-zip/ORIGEM.md, D-381).
+file(GLOB SETE_FONTES ${CMAKE_SOURCE_DIR}/third_party/sete-zip/*.c)
+add_library(sete-zip STATIC ${SETE_FONTES})
+target_compile_definitions(sete-zip PUBLIC Z7_PPMD_SUPPORT Z7_EXTRACT_ONLY)
+if(MSVC)
+  target_compile_options(sete-zip PRIVATE /W0)
+else()
+  target_compile_options(sete-zip PRIVATE -w)
+endif()
+
 # PSP: ATRAC3 e ATRAC3+ do FFmpeg (LGPL 2.1+, third_party/ffmpeg-atrac/ORIGEM.md e D-121), H.264 do edge264 (BSD-3) e MP3 do
 # minimp3 (CC0, só um cabeçalho). Precisam de GCC ou Clang, como o SameBoy.
 file(GLOB ATRAC_FONTES ${CMAKE_SOURCE_DIR}/third_party/ffmpeg-atrac/libavcodec/*.c)
@@ -195,6 +205,7 @@ add_library(rhemu-core STATIC
   src/core/jit/descoberta.cpp
   src/core/leitor/disco.cpp
   src/core/leitor/imagem.cpp
+  src/core/leitor/pacote.cpp
   src/core/leitor/leitor.cpp
   src/core/sistemas.cpp
   src/core/preconversao.cpp
@@ -369,7 +380,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES "${C
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr atrac edge264 ppsspp-crypto)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr sete-zip atrac edge264 ppsspp-crypto)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -524,7 +535,8 @@ endif()
 # A lista de consoles que o RH Pack lê, gerada da tabela de src/core/sistemas.cpp a cada build. O arquivo do git
 # (rhemu/consoles.json) é conferido pelo teste "consoles"; para trocar: build/rhemu-consoles consoles.json.
 if(RHEMU_ALVO STREQUAL "pc")
-  add_executable(rhemu-consoles src/tools/consoles.cpp src/core/sistemas.cpp)
+  add_executable(rhemu-consoles src/tools/consoles.cpp)
+  target_link_libraries(rhemu-consoles rhemu-core)
   if(NOT CMAKE_CROSSCOMPILING)
     add_custom_command(TARGET rhemu-consoles POST_BUILD
       COMMAND rhemu-consoles ${CMAKE_BINARY_DIR}/consoles.json VERBATIM)
@@ -706,6 +718,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_imagens rhemu-core chdr)
   add_test(NAME imagens COMMAND teste_imagens ${CMAKE_BINARY_DIR}/tmp-imagens ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(imagens PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+  add_executable(teste_formatos tests/teste_formatos.cpp)
+  target_link_libraries(teste_formatos rhemu-core chdr)
+  add_test(NAME formatos COMMAND teste_formatos ${CMAKE_BINARY_DIR}/tmp-formatos)
+  set_tests_properties(formatos PROPERTIES TIMEOUT 600)
   add_executable(teste_ps2_video tests/teste_ps2_video.cpp)
   target_link_libraries(teste_ps2_video rhemu-core)
   add_test(NAME ps2-video COMMAND teste_ps2_video ${CMAKE_BINARY_DIR}/tmp-ps2-video)

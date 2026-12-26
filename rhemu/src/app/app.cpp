@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "../core/leitor/leitor.hpp"
+#include "../core/leitor/pacote.hpp"
 #include "../conquistas/conquistas.hpp"
 #include "../core/sistemas.hpp"
 #include "../nuvem/nuvem.hpp"
@@ -342,6 +343,7 @@ class App {
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
     if (p_.modo_applet() && !aviso_applet()) return 0;
     armar_reserva();
+    leitor::pacote::pasta_dos_abertos(juntar(cfg_.raiz, "cache/abertos"));
     if (cfg_.cache) {
       fundo_ = std::make_unique<Fundo>(juntar(cfg_.raiz, "cache"), kCacheSemLimiteMb << 20);
       RLOG("Pré-converter/Otimizar: %s", cfg_.so_dock_ou_carregando ? "só no dock ou carregando (so_dock_ou_carregando=1)"
@@ -653,6 +655,23 @@ class App {
     return false;
   }
 
+  // D-381: um disco compactado é aberto no cartão antes do jogo. B cancela.
+  bool tela_abrindo(const std::string& nome, uint64_t feito, uint64_t total) {
+    if (!p_.continuar()) return false;
+    teclas_.atualizar(p_.teclas());
+    if (teclas_.apertou(TB)) return false;
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
+    tela_.texto(24, 64, "Abrindo o disco compactado", cor::Texto, 2);
+    tela_.texto(24, 100, nome, cor::Texto);
+    tela_.retangulo(24, 124, LarguraTela - 48, 8, cor::Painel);
+    tela_.retangulo(24, 124, static_cast<int>(static_cast<uint64_t>(LarguraTela - 48) * feito / std::max<uint64_t>(total, 1)), 8, cor::Destaque);
+    tela_.texto(24, 144, std::to_string(feito >> 20) + " de " + std::to_string(total >> 20) + " MB. Só na primeira vez: o disco aberto fica no cartão.", cor::Apagado);
+    tela_.texto(24, AlturaTela - 30, "B: cancelar", cor::Apagado);
+    p_.apresentar(false, tela_, true);
+    return true;
+  }
+
   // ------------------------------------------------------------------ memória que acaba no meio do jogo (D-377)
   // Uma exceção não atravessa o código do tradutor. Então a falta é vista antes: na primeira vez que o new não acha lugar,
   // a reserva abaixo é solta (o jogo segue) e a marca fica ligada; o app olha a marca a cada quadro, com calma.
@@ -728,7 +747,8 @@ class App {
         if (std::string l(d.begin() + (long)i, d.begin() + (long)f); !l.empty() && !deste.count(l)) ordem.push_back(l);
         i = f + 1;
       }
-    const uint64_t livre = p_.espaco_livre(pasta);
+    uint64_t livre = p_.espaco_livre(pasta);
+    if (livre && livre < kCartaoCheio) livre += leitor::pacote::apagar_abertos(kCartaoCheio - livre);   // D-381
     int n = 0;
     if (livre && livre < kCartaoCheio) {
       struct Velho { long uso; fs::file_time_type quando; fs::path p; uint64_t bytes; };
@@ -1272,10 +1292,15 @@ class App {
     }
     bool abriu = false;
     try {
-      abriu = n->carregar_jogo(caminho, erro);
+      // D-381: de um .zip ou .7z, o núcleo recebe o jogo que está dentro; saves, estados e ajustes usam o nome do pacote.
+      leitor::pacote::andamento([this](const std::string& nome, uint64_t feito, uint64_t total) { return tela_abrindo(nome, feito, total); });
+      const std::string dentro = leitor::pacote::jogo(caminho, &erro);
+      if (dentro != caminho && !dentro.empty()) RLOG("Dentro do pacote: %s", dentro.c_str() + caminho.size() + 1);
+      abriu = !dentro.empty() && n->carregar_jogo(dentro, erro);
     } catch (const std::bad_alloc&) {
       erro = kSemMemoria;
     }
+    leitor::pacote::andamento({});
     if (!abriu) {
       n.reset();
       memoria_acabou().exchange(false);
@@ -1316,7 +1341,7 @@ class App {
     aplicar_ajustes();
     if (ra_) {
       const std::string a_mao = ajuste("ra_jogo", "");
-      ra_->abriu(*nucleo_, sistema, caminho, a_mao.substr(0, a_mao.find(' ')));
+      ra_->abriu(*nucleo_, sistema, leitor::pacote::jogo(caminho), a_mao.substr(0, a_mao.find(' ')));
     }
     volta_.abrir(sistema, cfg_.voltar_max_ms, [this] { return p_.memoria_livre(); });
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
@@ -2365,7 +2390,7 @@ class App {
   void escolher_jogo(const std::string& valor) {
     std::string erro;
     if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, local_.sistema, local_.jogo, "ra_jogo", valor, erro)) RLOG("ERRO ao gravar o jogo escolhido: %s", erro.c_str());
-    ra_->abriu(*nucleo_, sistema_, caminho_jogo_, valor.substr(0, valor.find(' ')));
+    ra_->abriu(*nucleo_, sistema_, leitor::pacote::jogo(caminho_jogo_), valor.substr(0, valor.find(' ')));
   }
 
   // Uma lista em tela cheia: as conquistas do jogo ou os jogos do site.

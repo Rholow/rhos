@@ -2,6 +2,8 @@
 
 #include <sstream>
 
+#include "leitor/pacote.hpp"
+
 namespace rhemu {
 
 namespace {
@@ -16,7 +18,8 @@ std::string extensao(const std::string& c) {
     if (p == std::string::npos || (b != std::string::npos && p < b)) return {};
     return minusculas(c.substr(p));
 }
-std::string pasta_mae(const std::string& c) {
+std::string pasta_mae(std::string c) {
+    if (std::string pacote; leitor::pacote::dentro(c, &pacote)) c = pacote;   // dentro de um .zip, vale a pasta do .zip
     const size_t b = c.find_last_of("/\\");
     if (b == std::string::npos) return {};
     const size_t a = c.find_last_of("/\\", b - 1);
@@ -41,16 +44,16 @@ const std::vector<Sistema>& sistemas() {
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, true, ""},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
-        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .cso .pbp .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin ao lado"},
-        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso", "ee", true, true, true, "",
+        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .cso .zso .cdi .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin (e os .wav) ao lado"},
+        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso .zso", "ee", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
-        {"psp", "PSP", "PSP", "psp", ".iso .cso .chd .pbp", "allegrex", true, true, true, "",
+        {"psp", "PSP", "PSP", "psp", ".iso .cso .zso .chd .pbp", "allegrex", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
         {"n64", "Nintendo 64", "N64", "n64", ".z64 .n64 .v64", "vr4300", false, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
         {"nds", "Nintendo DS", "DS", "nds", ".nds", "arm946e-s", false, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
-        {"dc", "Dreamcast", "DC", "dc", ".gdi .chd .cue .iso .cdi", "sh4", true, true, true, "",
+        {"dc", "Dreamcast", "DC", "dc", ".gdi .chd .cdi .cue .iso", "sh4", true, true, true, "",
          "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
         {"saturn", "Saturn", "SAT", "saturn", ".cue .chd .iso", "sh2", true, true, true, "",
          "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
@@ -69,13 +72,18 @@ const Sistema* sistema_por_id(const std::string& id) {
 std::string sistema_do_caminho(const std::string& caminho) {
     const std::string e = extensao(caminho), pasta = pasta_mae(caminho);
     if (e.empty()) return {};
+    if (leitor::pacote::e_pacote(caminho)) {   // D-381: na pasta de um console, é dele; solto, decide o que está dentro
+        for (const Sistema& s : sistemas()) if (pasta == s.pasta) return s.disco ? "disco" : s.id;
+        const std::string j = leitor::pacote::jogo(caminho);
+        return j.empty() || j == caminho ? "" : sistema_do_caminho(j);
+    }
     // Na pasta de um sistema de cartucho, a extensão dele (ou .bin) decide.
     for (const Sistema& s : sistemas())
         if (!s.disco && pasta == s.pasta && (tem_ext(s, e) || e == ".bin")) return s.id;
     for (const Sistema& s : sistemas())
         if (!s.disco && tem_ext(s, e)) return s.id;
     if (e == ".iso" || e == ".bin" || e == ".cue" || e == ".img" || e == ".gdi" || e == ".chd" || e == ".cso" ||
-        e == ".cdi" || e == ".pbp")
+        e == ".zso" || e == ".cdi" || e == ".pbp")
         return "disco";
     if (e == ".exe" && pasta == "ps1") return "ps1";
     return {};
@@ -92,7 +100,7 @@ std::string pastas_e_extensoes(bool so_com_nucleo) {
 }
 
 std::vector<std::string> extensoes_que_abrem(const Sistema& s) {
-    static const char* const nao_abrem[] = {".cdi", ".pbp", ".exe"};
+    static const char* const nao_abrem[] = {".exe"};
     std::vector<std::string> r;
     std::istringstream in(s.extensoes);
     std::string x;
@@ -101,6 +109,7 @@ std::vector<std::string> extensoes_que_abrem(const Sistema& s) {
         for (const char* n : nao_abrem) fora = fora || x == n;
         if (!fora) r.push_back(x);
     }
+    if (s.nucleo) r.push_back(".zip"), r.push_back(".7z");   // D-381
     return r;
 }
 

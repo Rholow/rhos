@@ -150,7 +150,7 @@ escolher na D-189).
 - **P-9** — `rhemu.nro` a 60 FPS no Switch de verdade: no teste final.
 - **P-10** — Retirar o tradutor antigo da Fase 1: decidido (D-56), na P2.
 - **P-11**, **P-13**, **P-15** — S2, cache (S3) e Pré-converter/Otimizar (S3b) no Switch: no teste final.
-- **P-16** — Formatos `.cdi` e `.pbp` ainda não lidos (D-66, D-120).
+- **P-16** — fechada (D-381): `.pbp`, `.cdi`, CSO 2, ZSO, WAVE, `.zip` e `.7z` abrem.
 - **P-17** — fechada (D-375): o `EBOOT.BIN` criptografado do PSP abre.
 - **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS na v0.4.
@@ -159,7 +159,7 @@ escolher na D-189).
 - **P-22** — Imagem do DS e um programa do EE que mudam só no build com ASan e UBSan (e o EE no valgrind); o job do
   ASan deixa `nds-cenas` e `ps2-cpu` de fora até fechar (v0.4, Prompt 1, D-241).
 - **v0.4** — Nintendo 3DS; PSP: AAC e MP4; PS2: vibração e multitap; Saturn: troca de disco, segundo controle e cartucho de
-  ROM; Dreamcast: Windows CE, segundo controle e `.cdi`; DS: Wi-Fi e microfone; N64: Rumble Pak e Transfer Pak. (RH Steam: pasta `rhsteam`.)
+  ROM; Dreamcast: Windows CE e segundo controle; DS: Wi-Fi e microfone; N64: Rumble Pak e Transfer Pak. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre

@@ -36,8 +36,8 @@ static void montar_aceita(void)
                 j += (size_t)snprintf(g_aceita_rhemu + j, sizeof g_aceita_rhemu - j, "%s%s", j ? " " : "", t);
         }
     }
-    // O .bin das faixas vai junto com o .cue (PlayStation, Saturn).
-    snprintf(g_aceita_rhemu + j, sizeof g_aceita_rhemu - j, "%s.bin", j ? " " : "");
+    // As faixas (.bin e .wav) vão junto com o .cue (PlayStation, Saturn).
+    snprintf(g_aceita_rhemu + j, sizeof g_aceita_rhemu - j, "%s.bin .wav", j ? " " : "");
 }
 #define N_DESTINOS (int)(sizeof g_destinos / sizeof g_destinos[0])
 
@@ -197,7 +197,7 @@ int destino_console(const char *nome, const char *pedido, const ConsoleRhemu **s
         snprintf(motivo, tam, "Arquivo sem extensão.");
         return 415;
     }
-    bool bin = strcasecmp(ext, ".bin") == 0;
+    bool bin = strcasecmp(ext, ".bin") == 0 || strcasecmp(ext, ".wav") == 0;   // faixas de um .cue
     const ConsoleRhemu *cand[N_CONSOLES_RHEMU];
     int n = 0;
     for (int i = 0; i < N_CONSOLES_RHEMU; i++)
@@ -222,13 +222,13 @@ int destino_console(const char *nome, const char *pedido, const ConsoleRhemu **s
         if (!outro)
             snprintf(motivo, tam, "Console desconhecido.");
         else if (bin)
-            snprintf(motivo, tam, "O .bin vai junto com o .cue, e %s não usa .cue. Escolha: %s.", outro->nome, nomes);
+            snprintf(motivo, tam, "O %s vai junto com o .cue, e %s não usa .cue. Escolha: %s.", ext, outro->nome, nomes);
         else
             snprintf(motivo, tam, "%s não abre %s. Escolha: %s.", outro->nome, ext, nomes);
         return 415;
     }
     if (bin) {
-        snprintf(motivo, tam, "O .bin vai junto com o .cue: mande os dois juntos e escolha o console (%s).", nomes);
+        snprintf(motivo, tam, "O %s vai junto com o .cue: mande os dois juntos e escolha o console (%s).", ext, nomes);
         return 400;
     }
     if (n > 1) {

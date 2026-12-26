@@ -167,6 +167,7 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Teste do PS1: 240p Test Suite (19122020) | baixado (fora do git) | GitHub `filipalac/240pTestSuite-PS1` | **GPL-2.0** | só teste |
 | BIOS livre dos testes do PS1: OpenBIOS | baixada (fora do git) | Código no GitHub `grumpycoders/pcsx-redux` (`src/mips/openbios`); binário do Libreboot 20241206 (`roms/playstation/openbios.bin`), sha256 conferido | **MIT** | só teste; nunca vai no app; não é a da Sony |
 | BIOS livre do PS1 dentro do app: OpenBIOS | `third_party/openbios/` | GitHub `pcsx-redux/nugget`, commit `8b157ceb04a2963611ac773d0767ab45093042dc` (submódulo `src/mips` do `grumpycoders/pcsx-redux`, commit `574ebbd0ab7008f080fdc21e22bfa3cca1426639`) | MIT; `xprintf.c` e as fontes, domínio público | D-380, montada a cada build |
+| Leitor de .7z: 7-Zip (parte em C) | `third_party/sete-zip/` | GitHub `ip7z/7zip`, 26.02, commit `f9d78aff31a5f2521ae7ddbdc97c4a8855808959` | domínio público | D-381; só os arquivos que leem |
 | Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
 | GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64 e DS: núcleo próprio (v0.3). 3DS: tradutor próprio (S5); os chips, na v0.4 | — | — |
 

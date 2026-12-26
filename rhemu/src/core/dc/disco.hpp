@@ -1,5 +1,5 @@
-// RH-Emu — disco do Dreamcast (D-129): GD-ROM em .gdi, .chd ou .cue do Redump (com as duas áreas), e CD comum em .cue, .chd ou
-// .iso. Escrito aqui. Os setores vão por FAD, como o console conta: LBA + 150.
+// RH-Emu — disco do Dreamcast (D-129): GD-ROM em .gdi, .chd ou .cue do Redump (com as duas áreas), e CD comum em .cdi, .cue, .chd
+// ou .iso. Escrito aqui. Os setores vão por FAD, como o console conta: LBA + 150.
 #pragma once
 #include <cstdint>
 #include <memory>

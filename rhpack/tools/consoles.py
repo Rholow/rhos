@@ -11,6 +11,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 DO_RHEMU = RAIZ.parent / "rhemu" / "consoles.json"
 TABELA = RAIZ.parent / "rhemu" / "src" / "core" / "sistemas.cpp"
 LARGURA = 88
+PACOTES = (".zip", ".7z")   # valem para todos os consoles: uma linha só no LEIA-ME
 
 
 class ErroConsoles(Exception):
@@ -56,12 +57,15 @@ def texto_prontos(cs):
     coluna = max(len(c["pasta"]) for c in prontos) + len("switch/rhemu/jogos/") + 3   # a barra e 2 espaços
     linhas = []
     for c in prontos:
-        linha = f"    {'switch/rhemu/jogos/' + c['pasta'] + '/':<{coluna}}{c['nome']} ({_junta(c['extensoes'], 'ou')})"
+        soltas = [e for e in c["extensoes"] if e not in PACOTES] or c["extensoes"]
+        linha = f"    {'switch/rhemu/jogos/' + c['pasta'] + '/':<{coluna}}{c['nome']} ({_junta(soltas, 'ou')})"
         aviso = c.get("aviso", "")
         if aviso and len(linha) + len(aviso) + 2 > LARGURA:
             linhas += [linha + ":", " " * (4 + coluna) + aviso]
         else:
             linhas.append(linha + (f": {aviso}" if aviso else ""))
+    if all(e in c["extensoes"] for c in prontos for e in PACOTES):
+        linhas.append("    Em todos, o jogo também abre dentro de um .zip ou .7z.")
     return "\n".join(linhas)
 
 

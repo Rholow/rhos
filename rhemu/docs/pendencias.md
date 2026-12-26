@@ -173,10 +173,10 @@ rodaram na nuvem (a energia por uma plataforma falsa). No Switch falta ver: o do
 e a bateria pausa, a thread aceita o núcleo e a prioridade, e o Pré-converter termina com o jogo de NES
 do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.md`.
 
-## P-16. Formatos de disco ainda não lidos: `.cdi` e `.pbp` (D-66, D-120)
+## P-16. Formatos de disco `.cdi` e `.pbp` — **fechada** (D-381, 26/12)
 
-O `.chd` e o `.cso` abrem desde a v0.3 no PS1, no PS2 e no PSP, e o `.chd` também no Dreamcast (D-129). O leitor dá erro claro nos
-outros: `.cdi`, `.pbp`, `.cso` da versão 2 e ZSO (LZ4).
+O `.pbp` do PS1 (também com vários discos), o `.cdi`, o `.cso` da versão 2, o ZSO, o `.cue` com faixas em WAVE e o jogo dentro de
+um `.zip` ou `.7z` abrem. Fica sem abrir: pacote com senha.
 
 ## P-17. Jogos comerciais de PSP com o `EBOOT.BIN` criptografado — **fechada** (D-375, 26/12)
 

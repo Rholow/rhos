@@ -11,6 +11,7 @@
 #include <system_error>
 
 #include "../../third_party/xxhash.h"
+#include "leitor/pacote.hpp"
 
 #if defined(_WIN32)
 #include <io.h>
@@ -60,6 +61,7 @@ static fs::path caminho_de(const std::string& s) {
 bool ler_arquivo(const std::string& caminho, std::vector<uint8_t>& dados, std::string& erro) {
   std::error_code ec;
   auto tam = fs::file_size(caminho_de(caminho), ec);
+  if (ec && leitor::pacote::dentro(caminho)) return leitor::pacote::ler_inteiro(caminho, dados, erro);
   if (ec) {
     erro = "não achei " + caminho;
     return false;
@@ -190,7 +192,7 @@ bool criar_pastas(const std::string& caminho) {
 
 bool existe(const std::string& caminho) {
   std::error_code ec;
-  return fs::exists(caminho_de(caminho), ec);
+  return fs::exists(caminho_de(caminho), ec) || leitor::pacote::existe(caminho);
 }
 
 std::string nome_sem_extensao(const std::string& caminho) {

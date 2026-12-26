@@ -125,11 +125,11 @@ int main(int argc, char** argv) {
     // ---- o que não abre diz por quê
     const Bytes c1 = cso(dvd);
     Bytes r = c1;
-    r[20] = 2, recusa("v2.cso", r, "versão 2");
+    r[20] = 3, recusa("v3.cso", r, "versão");
     r = c1, r.resize(100), recusa("curto.cso", r, "cortado");
     r = c1, r[16] = 3, recusa("bloco.cso", r, "estragado");
     r = de_texto(kChds[0].linhas, kChds[0].n), r.resize(60), recusa("curto.chd", r, ".chd");
-    recusa("outro.zso", texto("ZISO" + std::string(60, 0)), "ZSO");
+    recusa("outro.zso", texto("ZISO" + std::string(60, 0)), "zso estragado");
     {   // um bloco estragado no meio: o setor falha, sem derrubar nada
         r = c1;
         for (size_t k = r.size() / 2; k < r.size(); k++) r[k] ^= 0x5A;

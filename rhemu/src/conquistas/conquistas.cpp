@@ -14,6 +14,7 @@
 #include "rc_error.h"
 #include "rc_hash.h"
 #include "../core/dc/disco.hpp"
+#include "../core/leitor/pacote.hpp"
 #include "../rede/json.hpp"
 #include "../rede/md5.hpp"
 #include "rhemu/util.hpp"
@@ -60,6 +61,7 @@ extern "C" void rc_hash_get_default_cdreader(struct rc_hash_cdreader* r) {
 namespace rhemu::conquistas {
 
 namespace {
+struct Lido { std::unique_ptr<leitor::Fonte> f; uint64_t pos = 0; };
 constexpr double kTentarDeNovo = 60;
 constexpr int64_t kAtrasoMaximo = 14 * 24 * 60 * 60;   // o site corta "o" em 14 dias (D-170)
 constexpr int64_t kRelogioMinimo = 1704067200;          // 1/1/2024: antes disso o relógio do console está errado
@@ -109,6 +111,25 @@ std::string hash_do_jogo(const std::string& sistema, const std::string& caminho)
   if (!c) return {};
   rc_hash_iterator_t it;
   rc_hash_initialize_iterator(&it, caminho.c_str(), nullptr, 0);
+  // O arquivo pode estar dentro de um .zip ou .7z (D-381).
+  it.callbacks.filereader = {
+      [](const char* c) -> void* {
+        std::string erro;
+        auto f = leitor::abrir_fonte(c, erro);
+        return f ? new Lido{std::move(f)} : nullptr;
+      },
+      [](void* p, int64_t o, int de) {
+        auto& x = *static_cast<Lido*>(p);
+        x.pos = (de == SEEK_SET ? 0 : de == SEEK_CUR ? x.pos : x.f->tam) + static_cast<uint64_t>(o);
+      },
+      [](void* p) -> int64_t { return static_cast<int64_t>(static_cast<Lido*>(p)->pos); },
+      [](void* p, void* d, size_t n) -> size_t {
+        auto& x = *static_cast<Lido*>(p);
+        const size_t k = x.f->ler(x.pos, d, n);
+        x.pos += k;
+        return k;
+      },
+      [](void* p) { delete static_cast<Lido*>(p); }};
   char h[33] = {};
   const bool ok = rc_hash_generate(h, c, &it) != 0;
   rc_hash_destroy_iterator(&it);
