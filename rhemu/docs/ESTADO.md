@@ -203,7 +203,7 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **Prompt Correção RH-Emu** está feito (D-370 a D-395; D-396 a D-399 sem uso; no pack, D4-75 a D4-77). A versão segue 0.3 (RH-Emu 0.3.0),
+O **Prompt Correção RH-Emu** está feito (D-370 a D-395; D-396 a D-399 sem uso; no pack, D4-75 a D4-78). A versão segue 0.3 (RH-Emu 0.3.0),
 sem release. Agora: o **próximo prompt da v0.4** e, no teste no console, as partes 9b e 9c do `rhpack/docs/teste-final.md`. O primeiro log
 para olhar é o do Budokai 3: diz o erro da placa e os registradores da tela (P-20). Depois, a escolha do dono entre os caminhos da D-189
 (N64 e Saturn continuam longe dos 60) e, na v0.5, o 3DS e o DSi.
