@@ -30,6 +30,7 @@
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
 #include "rhemu/util.hpp"
+#include "snes/chips.hpp"
 #include "w65816/interpretador.hpp"
 #include "w65816/tradutor.hpp"
 
@@ -76,7 +77,10 @@ class LinhaPpu {
   static void linha_(void* d, Ppu* ppu, int l) {
     auto* s = static_cast<LinhaPpu*>(d);
     s->ppu_ = ppu;
+    // D-393: a barreira impede que a leitura de dormindo_ passe na frente da escrita do pedido; sem ela, a thread
+    // poderia dormir com a linha pedida, sem ninguém para acordá-la.
     s->pedido_.store(l, std::memory_order_release);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
     if (s->dormindo_.load()) s->pedido_.notify_one();
   }
   static void esperar_(void* d) {
@@ -84,8 +88,20 @@ class LinhaPpu {
     if (s->pedido_.load(std::memory_order_acquire) <= 0) return;
     s->esperas_.fetch_add(1, std::memory_order_relaxed);
     for (int i = 0; s->pedido_.load(std::memory_order_acquire) > 0; i++)
-      if (i > 20000) std::this_thread::yield();
+      if (i > 20000) {
+#ifdef __SWITCH__
+        std::this_thread::yield();
+#else
+        // No PC com todos os núcleos ocupados, ceder a vez custa uma fatia inteira do sistema a cada linha.
+        std::this_thread::sleep_for(std::chrono::microseconds(20));
+#endif
+      }
   }
+#ifdef __SWITCH__
+  static constexpr std::chrono::microseconds kAcordada{1000};
+#else
+  static constexpr std::chrono::microseconds kAcordada{50};  // o PC divide os núcleos com outros programas
+#endif
   void laco() {
 #ifdef __SWITCH__
     svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 1u << 1);
@@ -93,14 +109,15 @@ class LinhaPpu {
 #endif
     while (true) {
       int l = pedido_.load(std::memory_order_acquire);
-      // Acordada por até 1 ms sem linha (dormir e acordar a cada linha custa mais que a linha); depois, o vblank.
+      // Acordada por até 1 ms (kAcordada) sem linha (dormir e acordar a cada linha custa mais que a linha); depois, o vblank.
       if (l == 0) {
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 1; (l = pedido_.load(std::memory_order_acquire)) == 0; i++)
-          if (!(i & 1023) && std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(1)) break;
+          if (!(i & 1023) && std::chrono::steady_clock::now() - t0 > kAcordada) break;
       }
-      if (l == 0) {  // nada por 1 ms (o vblank): dorme até a próxima linha
+      if (l == 0) {  // nada por kAcordada (o vblank): dorme até a próxima linha
         dormindo_.store(true);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
         while ((l = pedido_.load(std::memory_order_acquire)) == 0) pedido_.wait(0);
         dormindo_.store(false);
       }
@@ -137,6 +154,7 @@ class NucleoSnes final : public Core {
     salvar_cache(e);
     exec_.reset();
     linha_ppu_.parar();
+    soltar_chip();
     if (snes_) snes_free(snes_);
   }
 
@@ -156,11 +174,13 @@ class NucleoSnes final : public Core {
     exec_.reset();
     cache_.reset();
     arquivo_.clear();
+    soltar_chip();
     if (!snes_loadRom(snes_, rom.data(), static_cast<int>(rom.size()))) {
       erro = "o LakeSnes não reconheceu o cabeçalho do cartucho";
       carregado_ = false;
       return false;
     }
+    ligar_chip((uint32_t)(rom.size() & ~size_t(0x3FF)));
     montar_mapa();
     carregado_ = true;
     acumulado_ = 0;
@@ -248,6 +268,7 @@ class NucleoSnes final : public Core {
   void reiniciar() override {
     if (!carregado_) return;
     snes_reset(snes_, false);
+    ver_mapa();
     cpu_do_reset();
   }
 
@@ -271,6 +292,7 @@ class NucleoSnes final : public Core {
     // O LakeSnes não muda os bytes, mas a assinatura não é const.
     std::vector<uint8_t> copia(d.begin(), d.end());
     if (!snes_loadState(snes_, copia.data(), static_cast<int>(copia.size()))) return false;
+    ver_mapa();
     if (exec_) exec_->esquecer_tudo();  // a memória toda mudou
     cpu_do_lakesnes();
     return true;
@@ -367,6 +389,7 @@ class NucleoSnes final : public Core {
             std::to_string(linha_ppu_.esperas()) + " esperas da CPU";
     else
       st += "\nPPU: na mesma thread da CPU";
+    if (chip_) st += std::string("\nChip do cartucho: ") + chip_->nome();
     return st;
   }
   std::string parada() const override {
@@ -419,6 +442,7 @@ class NucleoSnes final : public Core {
     const Cart* c = snes_->cart;
     const uint32_t tam = c->romSize;
     if (!c->rom || tam < 0x1000) return nullptr;
+    if (const uint8_t* p; chip_ && chip_->pagina(banco << 16 | a, p)) return p;
     const uint32_t b7 = banco & 0x7F;
     switch (c->type) {
       case 1: {  // LoROM
@@ -439,6 +463,45 @@ class NucleoSnes final : public Core {
       }
       default:  // sem cartucho, CX4: tudo pelo LakeSnes
         return nullptr;
+    }
+  }
+
+  // ---- chips especiais do cartucho (D-393)
+
+  void ligar_chip(uint32_t arquivo) {
+    std::string falta;
+    chip_ = snes_chips::criar(snes_, arquivo, falta);
+    if (!falta.empty()) {
+      anotar("SNES: o cartucho pede o chip %s, que o RH-Emu não tem", falta.c_str());
+      avisar_dono("Este jogo usa o chip " + falta + ", que o RH-Emu não tem: pode travar ou ficar sem imagem.");
+    }
+    if (!chip_) return;
+    anotar("SNES: chip do cartucho: %s", chip_->nome());
+    Cart* c = snes_->cart;
+    c->rhChip = chip_.get();
+    c->rhLer = [](void* p, uint32_t e) { return static_cast<snes_chips::Chip*>(p)->ler(e); };
+    c->rhEsc = [](void* p, uint32_t e, uint8_t v) -> int { return static_cast<snes_chips::Chip*>(p)->esc(e, v); };
+    c->rhReset = [](void* p) { static_cast<snes_chips::Chip*>(p)->ligar(); };
+    c->rhEstado = [](void* p, StateHandler* sh) { static_cast<snes_chips::Chip*>(p)->estado(sh); };
+    chip_->ligar();
+  }
+  void soltar_chip() {
+    if (snes_) snes_->cart->rhChip = nullptr;
+    chip_.reset();
+  }
+  // O chip trocou os bancos: só as páginas diferentes são avisadas ao executor.
+  void ver_mapa() {
+    if (!chip_ || !chip_->mapa_mudou) return;
+    chip_->mapa_mudou = false;
+    const auto antes = mapa_.ler;
+    montar_mapa();
+    if (!exec_) return;
+    for (uint32_t i = 0; i < mapa_.ler.size(); i++) {
+      if (mapa_.ler[i] == antes[i]) continue;
+      uint32_t f = i + 1;
+      while (f < mapa_.ler.size() && mapa_.ler[f] != antes[f]) f++;
+      exec_->mapa_mudou(i, f - i);
+      i = f;
     }
   }
 
@@ -479,8 +542,9 @@ class NucleoSnes final : public Core {
     }
   }
 
+  bool irq_pedida() const { return snes_->cpu->irqWanted || (chip_ && chip_->irq()); }
   bool interrupcao_pendente() const {
-    return snes_->cpu->nmiWanted || (snes_->cpu->irqWanted && !(ctx_.regs[w::FI] & 1));
+    return snes_->cpu->nmiWanted || (irq_pedida() && !(ctx_.regs[w::FI] & 1));
   }
   void ver_interrupcao() {
     if (exec_ && interrupcao_pendente()) exec_->sair();
@@ -489,6 +553,7 @@ class NucleoSnes final : public Core {
   uint32_t chip_ler(uint32_t end) {
     ctx_.ciclos += sincronizar(ctx_.ciclos - 4);
     const uint8_t v = snes_read(snes_, end);
+    ver_mapa();
     ver_interrupcao();
     return v;
   }
@@ -506,8 +571,11 @@ class NucleoSnes final : public Core {
         if (passou > 0) ctx_.ciclos += (uint32_t)passou;
       } else if (a == 0x420D) {
         ctx_.regs[w::VEL_RAPIDA] = snes_->fastMem ? 6 : 8;
+      } else if (chip_ && a >= 0x4300 && a < 0x4380) {
+        chip_->reg_dma(a, v);
       }
     }
+    ver_mapa();
     ver_interrupcao();
   }
 
@@ -557,7 +625,7 @@ class NucleoSnes final : public Core {
       return;
     }
     if (ctx_.regs[w::ESPERA]) {  // WAI: espera NMI ou IRQ (mesmo com I = 1)
-      if (!p->nmiWanted && !p->irqWanted) {
+      if (!p->nmiWanted && !irq_pedida()) {
         ctx_.ciclos += 8;
         ctx_.ciclos += sincronizar(ctx_.ciclos);
         return;
@@ -569,7 +637,7 @@ class NucleoSnes final : public Core {
     if (p->nmiWanted) {
       p->nmiWanted = false;
       w::entrar_interrupcao(ctx_, exec_->barramento(), true);
-    } else if (p->irqWanted && !(ctx_.regs[w::FI] & 1)) {
+    } else if (irq_pedida() && !(ctx_.regs[w::FI] & 1)) {
       w::entrar_interrupcao(ctx_, exec_->barramento(), false);
     }
     exec_->rodar(ctx_.ciclos + kFatia);
@@ -577,9 +645,13 @@ class NucleoSnes final : public Core {
   }
 
   void quadro_cpu() {
-    while (snes_->inVblank && !exec_->diferenca()) fatia();
+    while (snes_->inVblank && !exec_->diferenca()) fatia_com_chip();
     const uint32_t f = snes_->frames;
-    while (!snes_->inVblank && f == snes_->frames && !exec_->diferenca()) fatia();
+    while (!snes_->inVblank && f == snes_->frames && !exec_->diferenca()) fatia_com_chip();
+  }
+  void fatia_com_chip() {
+    fatia();
+    if (chip_) chip_->andar(snes_->cycles), ver_mapa();
   }
 
   Snes* snes_;
@@ -598,6 +670,7 @@ class NucleoSnes final : public Core {
   jit::Contexto ctx_;
   w::Tradutor trad_;
   w::Interpretador ref_;
+  std::unique_ptr<snes_chips::Chip> chip_;  // o chip especial do cartucho (D-393)
   std::unique_ptr<jit::Executor> exec_;
   std::unique_ptr<jit::CacheDisco> cache_;
   jit::Motor motor_ = jit::motor_padrao();

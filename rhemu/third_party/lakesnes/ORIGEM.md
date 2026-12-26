@@ -11,5 +11,8 @@
   DMA e a porta `$2180` escrevem na WRAM por fora da CPU, e o tradutor 65816 precisa saber para descartar o
   código traduzido dali. O adaptador
   fica em `src/core/nucleo_snes.cpp`.
+- D-393: em `cart.c` e `cart.h`, os ganchos dos chips especiais (`rhChip`, `rhLer`, `rhEsc`, `rhReset`, `rhEstado`): o
+  cartucho pergunta ao chip antes do mapa dele. Em `snes_other.c`, o tamanho da ROM e da RAM do cabeçalho tem limite (um
+  byte estragado dava um deslocamento sem sentido). Tudo marcado "RH-Emu".
 - Limite que fica: a tabela de tempos de acesso (`access_time`) é global no LakeSnes, então só pode haver
   **um núcleo de SNES aberto por vez** (o app nunca abre dois; o teste também não).

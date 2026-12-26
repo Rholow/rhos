@@ -199,6 +199,10 @@ add_library(rhemu-core STATIC
   src/core/libretro_core.cpp
   src/core/nucleo_teste.cpp
   src/core/nucleo_snes.cpp
+  src/core/snes/bsnes_ponte.cpp
+  src/core/snes/chips.cpp
+  src/core/snes/sa1.cpp
+  src/core/snes/superfx.cpp
   src/core/jit/ir.cpp
   src/core/jit/otimizador.cpp
   src/core/jit/espera.cpp
@@ -997,6 +1001,12 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_snes rhemu-core)
   add_test(NAME snes COMMAND teste_snes ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
   set_tests_properties(snes PROPERTIES FIXTURES_SETUP cartucho_snes)
+
+  # D-393: os chips especiais dos cartuchos de SNES, com cartuchos montados pelo teste.
+  add_executable(teste_snes_chips tests/teste_snes_chips.cpp)
+  target_include_directories(teste_snes_chips PRIVATE src third_party/lakesnes)
+  target_link_libraries(teste_snes_chips rhemu-core lakesnes)
+  add_test(NAME snes-chips COMMAND teste_snes_chips ${CMAKE_BINARY_DIR}/tmp-snes-chips)
 # Prompt 9B (D-177): os programas do PeterLemon/SNES com a PPU por linha, os mesmos quadros da PPU pixel a pixel.
 add_test(NAME snes-programas COMMAND teste_snes lista ${CMAKE_SOURCE_DIR}/tests/externos/snes ${CMAKE_SOURCE_DIR}/tests/dados/snes.txt)
 set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)

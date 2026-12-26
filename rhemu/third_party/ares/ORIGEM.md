@@ -23,3 +23,6 @@
 | `src/core/n64/rsp.*`, `src/core/n64/cartucho.*` | `ares/n64/rsp/`, `ares/n64/cartridge/`, `ares/n64/pif/`, `ares/n64/controller/` |
 | `src/core/n64/saves.inc` | `mia/medium/nintendo-64.cpp` |
 | DMA e mapa em `src/core/nucleo_ps1.cpp` | `ares/ps1/dma/`, `ares/ps1/memory/` |
+| `src/core/snes/superfx.cpp` | `ares/component/processor/gsu/`, `ares/sfc/coprocessor/superfx/` |
+| `src/core/snes/sa1.cpp` | `ares/sfc/coprocessor/sa1/` |
+| S-DD1, SPC7110, OBC1, S-RTC e relógio da Epson em `src/core/snes/chips.cpp` | `ares/sfc/coprocessor/{sdd1,spc7110,obc1,sharprtc,epsonrtc}/` |

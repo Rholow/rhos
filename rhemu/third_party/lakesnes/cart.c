@@ -27,6 +27,7 @@ Cart* cart_init(Snes* snes) {
   cart->romSize = 0;
   cart->ram = NULL;
   cart->ramSize = 0;
+  cart->rhChip = NULL; // RH-Emu
   return cart;
 }
 
@@ -38,6 +39,7 @@ void cart_free(Cart* cart) {
 
 void cart_reset(Cart* cart) {
   // do not reset ram, assumed to be battery backed
+  if(cart->rhChip) cart->rhReset(cart->rhChip); // RH-Emu
   switch (cart->type) {
     case 0x04:
       cx4_init(cart->snes);
@@ -68,6 +70,7 @@ void cart_handleState(Cart* cart, StateHandler* sh) {
   switch(cart->type) {
     case 4: cx4_handleState(sh); break;
   }
+  if(cart->rhChip) cart->rhEstado(cart->rhChip, sh); // RH-Emu
 }
 
 void cart_load(Cart* cart, int type, uint8_t* rom, int romSize, int ramSize, bool hasBattery) {
@@ -103,6 +106,10 @@ bool cart_handleBattery(Cart* cart, bool save, uint8_t* data, int* size) {
 }
 
 uint8_t cart_read(Cart* cart, uint8_t bank, uint16_t adr) {
+  if(cart->rhChip) { // RH-Emu
+    int v = cart->rhLer(cart->rhChip, (bank << 16) | adr);
+    if(v >= 0) return v;
+  }
   switch(cart->type) {
     case 0: return cart->snes->openBus;
     case 1: return cart_readLorom(cart, bank, adr);
@@ -114,6 +121,7 @@ uint8_t cart_read(Cart* cart, uint8_t bank, uint16_t adr) {
 }
 
 void cart_write(Cart* cart, uint8_t bank, uint16_t adr, uint8_t val) {
+  if(cart->rhChip && cart->rhEsc(cart->rhChip, (bank << 16) | adr, val)) return; // RH-Emu
   switch(cart->type) {
     case 0: break;
     case 1: cart_writeLorom(cart, bank, adr, val); break;

@@ -20,6 +20,7 @@
 
 #include "../src/core/nes/nes.hpp"
 #include "../src/core/nes/serial.hpp"
+#include "rhemu/util.hpp"
 
 using namespace rhemu;
 using nes::Cartucho;
@@ -299,6 +300,24 @@ static void teste_classe() {
     }
 }
 
+// ------------------------------------------------------------------ arquivos estragados (D-394)
+static void teste_cortado() {
+    std::printf("ROM cortada\n");
+    std::string erro;
+    auto rom = montar(0, 0, 32, 8, 0);
+    rom.resize(16 + 0x6000);  // faltam 8 KB do programa e a ROM de vídeo toda
+    tomar_aviso();
+    Cartucho c;
+    CONFERE(c.carregar(rom, erro), "a ROM cortada não abriu: %s", erro.c_str());
+    CONFERE(!tomar_aviso().empty(), "a ROM cortada abriu sem aviso");
+    CONFERE(c.prg.size() == 0x8000 && c.chr.size() == 0x2000 && c.prg[0x5FFF] == rom.back() && c.prg[0x6000] == 0xFF, "tamanhos da ROM cortada");
+    rom = montar(0, 0, 32, 8, 0);
+    rom[4] = 0;  // cabeçalho sem o tamanho do programa: vale o que está no arquivo
+    CONFERE(c.carregar(rom, erro) && c.prg.size() == 0x8000, "cabeçalho com tamanho zero");
+    rom.resize(16);
+    CONFERE(!c.carregar(rom, erro) && !erro.empty(), "só o cabeçalho não é jogo");
+}
+
 // ------------------------------------------------------------------ ao acaso
 static void teste_acaso() {
     uint32_t s = 12345;
@@ -453,7 +472,7 @@ int main(int argc, char** argv) {
     const std::string pasta = argc > 1 ? argv[1] : "tests/externos", parte = argc > 2 ? argv[2] : "";
     auto roda = [&](const char* p) { return parte.empty() || parte == p; };
     if (roda("classe")) teste_classe();
-    if (roda("acaso")) teste_acaso();
+    if (roda("acaso")) teste_cortado(), teste_acaso();
     if (roda("roms") && !teste_roms(pasta) && parte == "roms") {
         std::printf("ROMs ausentes em %s: rode tests/baixar-externos.sh (pulado)\n", pasta.c_str());
         return 77;

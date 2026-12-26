@@ -31,10 +31,26 @@ bool Cartucho::carregar(const std::vector<uint8_t>& a, std::string& erro) {
         if (alto == 15) return (b >> 2) > 26 ? 0 : ((size_t)1 << (b >> 2)) * ((b & 3) * 2 + 1);
         return ((size_t)alto << 8 | b) * un;
     };
-    const size_t n_prg = tamanho(a[4], a[9] & 15, 0x4000), n_chr = tamanho(a[5], a[9] >> 4, 0x2000);
-    if (n_prg == 0 || a.size() < pos + n_prg + n_chr) {
-        erro = "ROM .nes cortada ou com tamanho errado";
+    size_t n_prg = tamanho(a[4], a[9] & 15, 0x4000);
+    const size_t n_chr = tamanho(a[5], a[9] >> 4, 0x2000);
+    if (a.size() <= pos) {
+        erro = "ROM .nes só com o cabeçalho, sem o jogo";
         return false;
+    }
+    // D-394: o arquivo menor do que o cabeçalho diz abre com o pedaço que falta em branco.
+    constexpr size_t kMaior = 64u << 20;  // um cabeçalho estragado pode pedir gigabytes
+    if (n_prg == 0 || n_prg > kMaior) n_prg = std::max<size_t>(a.size() - pos > n_chr ? a.size() - pos - n_chr : 0, 0x4000);
+    if (n_chr > kMaior) {
+        erro = "cabeçalho .nes estragado (tamanho da ROM de vídeo)";
+        return false;
+    }
+    if (const size_t falta = pos + n_prg + n_chr; a.size() < falta) {
+        anotar("NES: o arquivo tem %zu bytes e o cabeçalho pede %zu; o resto fica em branco", a.size(), falta);
+        avisar_dono("O arquivo deste jogo está cortado ou com o cabeçalho errado. Abre assim mesmo, mas pode travar ou "
+                    "aparecer errado.");
+        std::vector<uint8_t> completa(a);
+        completa.resize(falta, 0xFF);
+        return carregar(completa, erro);
     }
     prg.assign(a.begin() + pos, a.begin() + pos + n_prg);
     pos += n_prg;

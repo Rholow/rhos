@@ -243,8 +243,9 @@ static void readHeader(const uint8_t* data, int length, int location, CartHeader
   header->coprocessor = data[location + 0x16] >> 4;
   header->chips = data[location + 0x16] & 0xf;
   header->hasBattery = (header->chips == 0x02 || header->chips == 0x05 || header->chips == 0x06);
-  header->romSize = 0x400 << data[location + 0x17];
-  header->ramSize = 0x400 << data[location + 0x18];
+  // RH-Emu: um byte estragado (ou o cabeçalho que não é o certo) daria um tamanho sem sentido
+  header->romSize = data[location + 0x17] > 15 ? 0 : 0x400 << data[location + 0x17];
+  header->ramSize = data[location + 0x18] > 12 ? 0 : 0x400 << data[location + 0x18];
   header->region = data[location + 0x19];
   header->maker = data[location + 0x1a];
   header->version = data[location + 0x1b];

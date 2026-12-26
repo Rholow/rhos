@@ -31,6 +31,7 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 | Pasta | Licença | Combina com a GPL 3 |
 |---|---|---|
 | `ares` | ISC | sim |
+| `bsnes-chips` (D-393) | GPL-3.0 ou mais nova | sim |
 | `chips` | zlib | sim |
 | `cult-of-gba`, `fsr`, `lakesnes`, `musashi`, `parallel-rdp`, `qrcodegen`, `rcheevos`, `sameboy` (Expat), `skyemu`, `libretro` (o cabeçalho) | MIT | sim |
 | `edge264`, `libchdr` (com zstd), `mame` (só partes BSD), `ymfm` | BSD-3-Clause | sim |
@@ -67,6 +68,8 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Patch de nomes de thread do LRPS2 (EE, MTVU, GS-SW; `SetThreadDescription` no Windows) | `patches/lrps2/0001-rhemu-nomes-das-threads.patch` | Novo. O RhOS tinha patches próprios no ARMSX2 (`componentes/emu/ps2-patches/0001…0003`, que não estão legíveis) | **GPL-3.0** (modifica o LRPS2, GPL-3.0) | — |
 | **Fase S1:** núcleo de SNES atrás do `rhemu::Core` | `src/core/nucleo_snes.cpp` | Novo (o RhOS usava o snes9x pela libretro) | do dono | — |
 | **Fase S1:** LakeSnes (CPU 65816, SPC700/DSP, PPU, DMA; interpretador) | `third_party/lakesnes/` | GitHub `dinkc64/LakeSnes`, commit `048a0d72568668f74e0cdf371dcd9e8efd614965`, pasta `snes/` (ver `ORIGEM.md` ali) | **MIT** (`LICENSE.txt`) | uma linha em `snes.c` (marcada "RH-Emu") |
+| Chips dos cartuchos de SNES: DSP-1, DSP-2, DSP-4 e ST-0010 (D-393) | `third_party/bsnes-chips/` | GitHub `bsnes-emu/bsnes`, commit `11fa5e7608b6cc887d900541feef38a5947a8c6f`, `bsnes/sfc/coprocessor/{dsp1,dsp2,dsp4,st0010}`; a ROM de dados do DSP-1B saiu, trocada por fórmula (ver `ORIGEM.md` ali) | **GPL 3.0 ou mais nova** (`LICENSE.txt`) |
+| Chips dos cartuchos de SNES: SuperFX, SA-1, S-DD1, SPC7110, OBC1, S-RTC e relógio da Epson (D-393) | `src/core/snes/` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98`, `ares/sfc/coprocessor/` (ver `third_party/ares/ORIGEM.md`); os mapas das placas vêm do `boards.bml` do bsnes | **ISC** |
 | **Fase S1:** fonte 8×8 dos menus (com acentos) | `third_party/font8x8/` | GitHub `dhepper/font8x8`, commit `8e279d2d864e79128e96188a6b9526cfa3fbfef9` (`font8x8_basic.h`, `font8x8_ext_latin.h`) | **domínio público** (`README`) | — |
 | **Fase S1:** app (lista, jogo, pausa, FPS, log) e front-end do Switch (EGL/GLES2, audren, HID, nxlink) | `src/app/`, `src/switch/main.cpp` | Novos. As ideias vêm do `rhos-ui` (lista, barra lateral) e do `rhos-emu` (ritmo pela tela, reamostragem, contador de FPS: recursos #2, #7–#9, #14, #29), sem código copiado (D-28) | do dono | sem Wayland/ALSA/evdev: libnx |
 

@@ -19,6 +19,14 @@ struct Cart {
   uint32_t romSize;
   uint8_t* ram;
   uint32_t ramSize;
+
+  // RH-Emu (D-393): os chips especiais ficam fora do LakeSnes (src/core/snes). rhLer devolve -1 e rhEsc devolve 0 quando
+  // o endereço não é do chip (vale o mapa normal do cartucho).
+  void* rhChip;
+  int (*rhLer)(void* chip, uint32_t adr);
+  int (*rhEsc)(void* chip, uint32_t adr, uint8_t val);
+  void (*rhReset)(void* chip);
+  void (*rhEstado)(void* chip, StateHandler* sh);
 };
 
 // TODO: how to handle reset & load?
