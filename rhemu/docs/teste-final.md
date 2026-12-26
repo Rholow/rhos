@@ -1,17 +1,18 @@
-# Teste final do RH-Emu no Switch (uma vez só, com a release v0.3 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.4 do RH Pack)
 
 > **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
 > streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
 > tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-com a **release v0.3 do RH Pack** (RH-Emu 0.3.0, com a S7: barra lateral, velocidade, FSR, voltar no tempo, nuvem e conquistas). Entre as fases ninguém testa nada no Switch: cada fase
+com a **release v0.4 do RH Pack** (RH-Emu 0.4.0: a S7 da v0.3, com barra lateral, velocidade, FSR, voltar no tempo, nuvem e
+conquistas, e a Parte 1 da v0.4, na seção "Novo na v0.4", que é a primeira a fazer). Entre as fases ninguém testa nada no Switch: cada fase
 roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com essa release v0.3 do RH Pack instalada;
+- o Switch com essa release v0.4 do RH Pack instalada;
 - os seus jogos (cópias dos seus cartuchos e discos); a BIOS do seu PlayStation é opcional;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
@@ -60,7 +61,7 @@ Os jogos ficam só no seu cartão. **Nunca** vão para o GitHub, para a nuvem ou
 | Jeito de abrir | Modo | Memória | `jitCreate` (tradutor ARM64) |
 |---|---|---|---|
 | **App fixo do RH Pack**: na tela inicial, abra **sem segurar R** o jogo ou demo escolhido na tela "App fixo" do RH Setup. Ele abre o RH Launcher → **RH-Emu** | aplicativo | toda | **Liga.** É o jeito certo para o teste |
-| Ícone **RH-Emu** na tela inicial (o forwarder, seção 10), **se** ele existir e estiver instalado | aplicativo | toda | **Liga.** Opcional; o teste não depende dele |
+| Ícone **RH-Emu** na tela inicial (o forwarder instalado até a v0.3; o pack não traz mais `.nsp`), **se** ele existir | aplicativo | toda | **Liga.** Opcional; o teste não depende dele |
 | Pelo **Álbum** → **RH-Emu** | applet | só uma parte | **Não é garantida.** Se falhar, o RH-Emu segue com a IR interpretada, mais lenta. Use só no passo 3 |
 
 O que mostra que a `jitCreate` ligou: a linha `Status` do log diz
@@ -623,88 +624,86 @@ conversaram com servidores de mentira. Uns 20 minutos.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
-### Fechar pelo HOME, clock, foco e Teste de velocidade (v0.4, Prompt 1, novo na v0.4)
+### Novo na v0.4: Prompts 1, 2 e Correção (faça primeiro; parte 7.0 do `rhpack/docs/teste-final.md`)
 
-Uns 20 minutos, com `overclock=1` (o de fábrica), um jogo de SNES e um de PlayStation. O Status Monitor é o do Ultrahand
-(**L + baixo + R3** → Status Monitor).
+Uns 90 minutos, nesta ordem, com `overclock=1` e `video3d=auto` (os de fábrica). **Se um jogo não abrir ou parar, isso também é
+resultado:** anote o jogo, o ponto e o texto da tela e mande o `log.txt`. Nada daqui rodou com um jogo comercial antes. O Status
+Monitor é o do Ultrahand (**L + baixo + R3** → Status Monitor). O `log.txt` recomeça a cada abertura do RH-Emu (o anterior vira
+`log-anterior.txt`): baixe pelo RH Transfer quando o passo pedir.
 
-- [ ] **Fechar pelo HOME no meio do jogo:** no PlayStation, jogue uns 2 minutos e salve no jogo (o save do cartão de
-      memória). Aperte **HOME** → **Fechar** (sem passar pelo menu do RH-Emu). Abra o RH-Emu de novo: o save está no jogo e
-      **R** na lista ("continuar de onde parei") volta ao ponto em que você fechou. No `log.txt` da vez que fechou:
-      **`O sistema pediu para fechar o RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.`**, logo
-      depois **`Onde parou: guardado.`** e, no fim, **`Saindo (rc 0).`**.
-- [ ] **A CPU volta ao normal:** com o jogo de PlayStation aberto, o Status Monitor mostra a CPU a **1785 MHz**. Feche pelo
-      **HOME** → **Fechar** e abra o Status Monitor na tela inicial: a CPU voltou ao normal do seu perfil (1020 MHz no
-      Original), e não ficou em 1785.
-- [ ] **HOME sem fechar:** no jogo de SNES, aperte **HOME**: o som some sem estalo e o jogo para. Fique uns 10 s na tela
-      inicial (o Status Monitor mostra a CPU no normal) e volte ao jogo: ele continua de onde estava, o som volta do
-      silêncio e o FPS volta a 60. No `log.txt`: **`Sem o foco (HOME ou outro applet por cima): jogo parado, save gravado,
-      clock devolvido`** e **`De volta ao foco`**.
-- [ ] **Dormir no meio do jogo:** aperte o botão de ligar (o console dorme), acorde e volte ao jogo: continua normal. No
-      `log.txt`: **`De volta do sono: som do silêncio, ritmo do zero, clock pedido de novo`**.
-- [ ] **Pelo Álbum (modo applet):** abra o RH-Emu pelo **Álbum**, **A** no aviso. Um jogo de SNES abre e roda. Um de
-      **Saturn** ou de **PlayStation 2** mostra **"Pouca memória para o ..."** com quanto sobrou e o "segure R"; **B** volta à
-      lista. (Se o de PS2 abrir, ótimo: coube. Anote quantos MB a tela de outro console disse que sobraram.)
-- [ ] **Teste de velocidade, no portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" com a
-      barra andando e os resultados embaixo; leva uns 2 minutos e termina com **"Pronto: gravado em
-      switch/rhemu/teste-velocidade.txt"**. **A** volta à lista.
-- [ ] **Teste de velocidade, na TV:** ponha o Switch no dock e rode de novo. O arquivo guarda as duas rodadas (a mais nova
-      no fim, depois de uma linha `==========`).
-- [ ] **B cancela:** rode uma terceira vez e aperte **B** no meio: a tela diz **"Cancelado"** e o arquivo ganha a rodada
-      com **"CANCELADO com o B"**.
-- [ ] **Mostrar FPS** num jogo de N64, DS ou Dreamcast: além do FPS e do "núcleo X ms", aparece **"(placa Y ms)"**.
-- [ ] Pelo **RH Transfer** → **4. Pegar do console** → **Ver arquivos**, baixe **`rhemu-teste-velocidade.txt`** e
-      **`rhemu-medidas.txt`** (uma linha por jogo fechado: data, console, jogo, FPS e tempos; nada da sua conta) e mande os
-      dois para o Claude ler junto com o `log.txt`.
+**1. Teste de velocidade** (Prompt 1)
+- [ ] **No portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" com a barra andando e os resultados
+      embaixo; leva uns 2 minutos e termina com **"Pronto: gravado em switch/rhemu/teste-velocidade.txt"**. **A** volta à lista.
+- [ ] **Na TV:** ponha o Switch no dock e rode de novo. O arquivo guarda as duas rodadas (a mais nova no fim, depois de uma linha
+      `==========`).
+- [ ] **B cancela:** rode uma terceira vez e aperte **B** no meio: a tela diz **"Cancelado"** e o arquivo ganha a rodada com
+      **"CANCELADO com o B"**.
 
-### Laços de espera e tradutor mais enxuto (v0.4, Prompt 2)
-
-Vale para GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP. Não há nada novo na tela: o jogo tem de ser igual ao de antes, só mais
-leve.
-
-- [ ] Um jogo de cada um desses consoles que você já tinha aberto, 3 minutos: imagem, som e velocidade certos, sem travar em
-      tela de carregamento, na troca de fase nem nos vídeos.
-- [ ] Com **Mostrar FPS: Sim**, anote o **"núcleo N ms"** de cada jogo.
-- [ ] No log, o `Status` traz **`Laços de espera: N achados; X ciclos pulados por segundo`**, uma linha por processador. Anote:
-      N em zero num jogo lento diz que ele espera de outro jeito.
-- [ ] Se um jogo travar ou ficar diferente, anote o jogo e o ponto e mande o log. Para saber se é daqui, abra de novo com
-      `comparar=1` no `rhemu.ini` (fica bem mais lento): comparando, nenhum laço é pulado.
-
-### Sem travas: o que agora abre (Prompt Correção, novo na v0.4)
-
-Uns 60 minutos, com os jogos que você tiver. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
-texto da tela e mande o `log.txt`. Nada daqui rodou com um jogo comercial antes.
-
-- [ ] **PS2, Dragon Ball Z - Budokai 3 (o `.iso` que fechava), pela placa.** No `rhemu.ini`, `video3d=auto`. Abra: ele não fecha mais o
-      app. Anote até onde vai, se a imagem aparece e o FPS. O log tem agora cada passo da abertura e do primeiro quadro (`Vídeo:`,
-      `GS:`) e, se a placa falhar, uma linha que diz o erro e que o jogo segue pelo processador.
+**2. PS2: Dragon Ball Z - Budokai 3** (Correção)
+- [ ] **Pela placa:** abra o `.iso` que fechava. Ele não fecha mais o app. Anote até onde vai, se a imagem aparece e o FPS. O log
+      tem cada passo da abertura e do primeiro quadro (`Vídeo:`, `GS:`) e, se a placa falhar, uma linha que diz o erro e que o jogo
+      segue pelo processador.
 - [ ] **Se mesmo assim ele fechar:** abra o mesmo jogo de novo. Aparece **"Fechou com erro da última vez: 3D pelo processador (menu:
       Desenho 3D)"** e ele abre pelo processador. Na barra, **Desenho 3D** → **Placa de vídeo** volta para a placa.
-- [ ] **O mesmo jogo pelo processador** (barra → **Desenho 3D** → **Processador**): anote o FPS (era 9,7) e se há imagem. Se a tela
-      continuar preta, deixe 1 minuto e mande o log: ele traz os registradores da tela, que faltavam para achar a causa.
-- [ ] **PSP, o `.cso` comercial** que dizia "o executável está criptografado": abre, passa do título e chega ao jogo. O log diz
-      **`PSP: abrindo pelo EBOOT.BIN (descriptografado na memória)`** (ou pelo `BOOT.BIN`). Salve, feche, abra de novo: o save continua lá.
-- [ ] **PS1 sem a BIOS:** tire a sua de `switch/rhemu/bios/` e abra um jogo. O `Status` diz **`BIOS: OpenBIOS (livre, dentro do app)`**. Chegue ao
-      jogo, salve no cartão, feche e abra. Se um jogo falhar, ponha a sua BIOS de volta e anote se com ela funciona.
-- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast), com os dois arquivos na mesma pasta e nomes iguais fora o "(Disc 1)" e
-      "(Disc 2)". Ele aparece na lista e a barra tem **Trocar disco: disco 1 de 2**. Quando o jogo pedir (ou no menu que ele tiver
-      para isso), escolha o outro com a direita e aperte **A**: a tampa abre por 2 segundos e o jogo aceita o disco. Salve um estado no
-      disco 2, feche, abra e carregue: ele põe o disco certo.
+- [ ] **Pelo processador** (barra → **Desenho 3D** → **Processador**): anote o FPS (era 9,7) e se há imagem. Se a tela continuar
+      preta, deixe 1 minuto: o log traz os registradores da tela, que faltavam para achar a causa.
+- [ ] Baixe já o `rhemu-log.txt` e o `rhemu-log-anterior.txt` (RH Transfer → **4. Pegar do console**) e guarde com "budokai" no nome.
+
+**3. PSP: um `.cso` comercial** (Correção)
+- [ ] O que dizia "o executável está criptografado": abre, passa do título e chega ao jogo. O log diz **`PSP: abrindo pelo EBOOT.BIN
+      (descriptografado na memória)`** (ou pelo `BOOT.BIN`). Salve, feche, abra de novo: o save continua lá.
+
+**4. PS1 sem a BIOS, e fechar pelo HOME** (Correção e Prompt 1)
+- [ ] Tire a sua BIOS de `switch/rhemu/bios/` e abra um jogo. O `Status` diz **`BIOS: OpenBIOS (livre, dentro do app)`**. Chegue ao
+      jogo e salve no cartão. Se um jogo falhar, ponha a sua BIOS de volta e anote se com ela funciona.
+- [ ] Com o jogo aberto, o Status Monitor mostra a CPU a **1785 MHz**. Aperte **HOME** → **Fechar** (sem o menu do RH-Emu). No
+      Status Monitor da tela inicial, a CPU voltou ao normal do perfil (1020 MHz no Original). Abra o RH-Emu de novo: o save está no
+      jogo e **R** na lista ("continuar de onde parei") volta ao ponto. No `log-anterior.txt`: **`O sistema pediu para fechar o
+      RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.`**, **`Onde parou: guardado.`** e **`Saindo (rc 0).`**.
+- [ ] **HOME sem fechar** (num jogo de SNES): o som some sem estalo e o jogo para; uns 10 s na tela inicial e volte: continua de onde
+      estava e o FPS volta a 60. No `log.txt`: **`Sem o foco (HOME ou outro applet por cima): jogo parado, save gravado, clock
+      devolvido`** e **`De volta ao foco`**.
+- [ ] **Sono:** botão de ligar no meio do jogo, acorde e volte: continua normal. No `log.txt`: **`De volta do sono: som do silêncio,
+      ritmo do zero, clock pedido de novo`**.
+
+**5. Discos e o que antes era recusado** (Correção)
+- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast), com os dois arquivos na mesma pasta e nomes iguais fora o "(Disc 1)"
+      e "(Disc 2)". Ele aparece na lista e a barra tem **Trocar disco: disco 1 de 2**. Quando o jogo pedir, escolha o outro com a
+      direita e aperte **A**: a tampa abre por 2 segundos e o jogo aceita o disco. Salve um estado no disco 2, feche, abra e carregue:
+      ele põe o disco certo.
 - [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2 é o mais conhecido): abre. Anote até onde vai.
-- [ ] **Um jogo 3D aberto como applet** (pelo Álbum): se a memória livre parecer pouca, o aviso **"pode faltar memória"** vem antes, com
-      **Abrir assim mesmo** e **Voltar**. Abrir não fecha o app; se a memória acabar, ele volta para a lista com o motivo.
-- [ ] **Um jogo em `.zip`** (de cartucho) e, se tiver, um `.pbp` de PS1, um `.cdi` de Dreamcast ou um `.zso`: abrem.
+- [ ] **N64:** GoldenEye 007, se tiver (usa a tradução de endereços que faltava). Anote até onde vai.
+- [ ] **SNES com chip no cartucho:** Star Fox ou Yoshi's Island (SuperFX), Super Mario RPG ou Kirby Super Star (SA-1), Super Mario Kart
+      (DSP-1), Star Ocean ou Street Fighter Alpha 2 (S-DD1). O `Status` traz **`Chip do cartucho: ...`**. Anote o FPS: o SuperFX e o
+      SA-1 são interpretados e a velocidade no Switch nunca foi medida.
 - [ ] **NES fora dos seis circuitos de antes** (Castlevania III, Punch-Out!!, Batman: Return of the Joker, Gimmick!...): abre, com
       imagem certa e o som extra, se o cartucho tiver.
-- [ ] **SNES com chip no cartucho:** Star Fox ou Yoshi's Island (SuperFX), Super Mario RPG ou Kirby Super Star (SA-1), Super Mario Kart
-      (DSP-1), Star Ocean ou Street Fighter Alpha 2 (S-DD1). O `Status` traz **`Chip do cartucho: ...`**. Anote o FPS: o SuperFX e o SA-1
-      são interpretados e a velocidade no Switch nunca foi medida.
-- [ ] **N64:** GoldenEye 007, se tiver (usa a tradução de endereços que faltava). Anote até onde vai.
+- [ ] **Um jogo em `.zip`** (de cartucho) e, se tiver, um `.7z`, um `.pbp` de PS1, um `.cdi` de Dreamcast ou um `.zso`: abrem.
+
+**6. Mais leves: laços de espera e tradutor mais enxuto** (Prompt 2; GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP)
+- [ ] Um jogo de cada um desses consoles que você já conhece, 3 minutos: imagem, som e velocidade certos, sem travar em tela de
+      carregamento, na troca de fase nem nos vídeos.
+- [ ] Com **Mostrar FPS: Sim**, anote o **"núcleo N ms"** de cada jogo; nos 3D aparece também **"(placa Y ms)"**.
+- [ ] No log, o `Status` traz **`Laços de espera: N achados; X ciclos pulados por segundo`**, uma linha por processador. N em zero num
+      jogo lento diz que ele espera de outro jeito. Se um jogo travar ou ficar diferente, abra de novo com `comparar=1` no
+      `rhemu.ini` (fica bem mais lento): comparando, nenhum laço é pulado.
+
+**7. Voltar no tempo, Álbum e o `rhemu.ini`** (Correção)
 - [ ] **Voltar no tempo** no PS2, no PSP e no Dreamcast: 5 s e 10 s. Anote se o jogo engasga a cada 4 segundos.
+- [ ] **Um jogo 3D aberto como applet** (pelo Álbum): se a memória livre parecer pouca, o aviso **"pode faltar memória"** vem antes, com
+      **Abrir assim mesmo** e **Voltar**. Abrir não fecha o app; se a memória acabar, ele volta para a lista com o motivo. Um jogo de
+      SNES pelo Álbum abre e roda.
 - [ ] **O seu `rhemu.ini` antigo:** depois de abrir o RH-Emu, os valores que você mudou continuam iguais e, no fim do arquivo, estão as
       chaves novas com o comentário. O log diz quais entraram.
-- **Não é defeito nesta versão:** 3DS e jogos só de DSi (v0.5); no SNES, SD Gundam GX e dois jogos de shogi (chips DSP-3, ST-0011 e
-  ST-0018) abrem com aviso e param; no DS, um arquivo com o começo ainda cifrado precisa da `bios7.bin`; pacote com senha.
+
+**8. Guardar para o Claude ler**
+- [ ] Pelo **RH Transfer** → **4. Pegar do console** → **Ver arquivos**: **`rhemu-teste-velocidade.txt`** (as rodadas do portátil e da
+      TV), **`rhemu-medidas.txt`** (uma linha por jogo fechado: data, console, jogo, FPS e tempos; nada da sua conta) e
+      **`rhemu-log.txt`**, mais os dois logs do Budokai 3 do passo 2.
+
+- **Não é defeito nesta versão:** 3DS e jogos só de DSi (v0.5); vibração, mais de 2 jogadores, trapaças e patches (v0.5); no SNES, SD
+  Gundam GX e dois jogos de shogi (chips DSP-3, ST-0011 e ST-0018) abrem com aviso e param; no DS, um arquivo com o começo ainda
+  cifrado precisa da `bios7.bin`; pacote com senha.
 
 ## 7. O `rhemu.ini`
 
@@ -752,97 +751,7 @@ comentários em português:
 - `log.txt` e `log-anterior.txt`;
 - `comparacao-<jogo>.txt`, se existir;
 - o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou);
-- se fez a seção 10: o `log-forwarder.txt` e a marcação dela (ou o texto exato do erro do DBI/ao abrir).
-
-## 10. Forwarders (ícones na tela inicial) — opcional, faça depois do teste principal
-
-> **Desde a v0.1 refeita em 23/12/2026 (C11-4 do `rhpack/docs/decisoes-v0.1.md`), os cinco `.nsp` já vêm nos zips,
-> em `rhpack/instalar/`:** não precisa do segredo, do workflow nem do RH Transfer; vá direto ao DBI (Browse SD Card →
-> `rhpack` → `instalar`). O passo a passo abaixo fica para gerar de novo, se um dia precisar.
-
-São cinco ícones para a tela inicial do Switch. Cada um é um `.nsp` que abre um `.nro` em modo
-aplicativo (memória toda), sem passar pelo app fixo:
-
-| Ícone (nome no menu) | Arquivo `.nsp` | Abre |
-|---|---|---|
-| **RH-Emu** | `RH-Emu.nsp` | `switch/rhemu/rhemu.nro` |
-| **RH Launcher** | `RH-Launcher.nsp` | `hbmenu.nro` (raiz do microSD) |
-| **GeForce NOW** | `GeForce-NOW.nsp` | `switch/opennow/opennow.nro` |
-| **Xbox Cloud Gaming** | `Xbox-Cloud-Gaming.nsp` | `switch/green-nx/green-nx.nro` |
-| **Moonlight** | `Moonlight.nsp` | `switch/moonlight/moonlight.nro` |
-
-Eles são gerados pelo **GitHub Actions** com a sua `prod.keys` (segredo `PROD_KEYS` do repositório) e
-saem só como **artefato do workflow, guardado por 1 dia**: nunca vêm no zip, na release, no repositório
-nem no Drive (`rhemu/docs/decisoes.md` D-59, D-60 e D-79).
-
-> **Antes de começar:**
->
-> 1. **Uma vez só: o segredo `PROD_KEYS`.** Sem ele o workflow termina vermelho com "Feito com chave de
->    TESTE" e não deixa nada para baixar. Para criar, no navegador do celular, logado no GitHub:
->    `github.com/Rholow/rhos` → **Settings** → **Secrets and variables** → **Actions** →
->    **New repository secret** → Name: `PROD_KEYS` → Secret: o **texto inteiro** da sua `prod.keys`
->    (ou ela em base64) → **Add secret**.
-> 2. **Sigpatches.** Um `.nsp` feito em casa não tem a assinatura da Nintendo: ele **só instala e abre
->    num console que já tenha sigpatches**, que **não fazem parte do RH Pack**. Se o DBI recusar a
->    instalação ou o ícone mostrar um erro, **pare e anote o erro**; o app fixo continua sendo o jeito
->    do pack de abrir com memória cheia.
-
-Instale **só na emuNAND** (nunca na sysNAND). Tudo pelo celular, sem PC:
-
-1. **Gerar no GitHub:** no navegador do celular, abra `github.com/Rholow/rhos` → **Actions** →
-   **forwarders** (na lista da esquerda; no celular, toque em "All workflows" para ver a lista) →
-   **Run workflow** → em "Qual forwarder gerar" escolha **todos** → **Run workflow** (botão verde).
-2. Espere uns 3 minutos e atualize a página: a execução nova fica com o sinal **verde (✓)**. Se ficar
-   **vermelha**, toque nela e leia a mensagem (a mais comum: falta o segredo `PROD_KEYS`, item 1 acima).
-3. **Baixar o artefato no celular:** toque na execução verde → no fim da página, em **Artifacts**, toque
-   em **forwarders-v0.2-…** (o nome tem a versão e o número da execução). Baixa um `.zip` para a pasta **Downloads**. Baixe **logo**: o próximo
-   build do pack apaga artefatos com mais de 2 horas (aí é só rodar o workflow de novo).
-4. **Abrir o zip:** no app **Arquivos** do celular, toque no `.zip` baixado (`forwarders-v0.2-….zip`) → **Extrair**. Saem
-   os cinco `.nsp` da tabela.
-5. **Abrir o RH Transfer no Switch:** ligue o console **na emuNAND**, abra o **RH Launcher** e escolha
-   **RH Transfer** (fica fixo no topo da lista). Deixe a tela dele aberta.
-6. **Mandar pelo celular:** com o celular **na mesma rede Wi-Fi** do Switch, aponte a câmera para o QR
-   Code da tela do RH Transfer (ou digite o link que aparece embaixo dele) e, se pedir, digite o código
-   mostrado no Switch. Na página que abre:
-   - destino: **Jogos para instalar**;
-   - arquivos: os cinco `.nsp`, da pasta onde o zip foi extraído (um de cada vez, se a página aceitar só
-     um);
-   - envie e espere a página e o Switch mostrarem que chegou.
-
-   Eles ficam no microSD em `rhpack/instalar/`.
-7. Aperte **B** para sair do RH Transfer e volte ao RH Launcher.
-8. **Instalar pelo DBI:** no RH Launcher, abra o **DBI**. Os nomes abaixo são os do menu do DBI em
-   inglês, iguais aos do `rhpack/docs/instalacao.md`. Para **cada um** dos cinco `.nsp`:
-   1. **Browse SD Card**;
-   2. a pasta `rhpack` → `instalar`;
-   3. o arquivo (por exemplo `RH-Emu.nsp`) e aperte **A**;
-   4. **Install**;
-   5. **SD Card** (instalar no cartão).
-
-   Espere a barra terminar antes do próximo. No fim, saia do DBI com **+** (ou **B** até a saída).
-9. **Abrir pela tela inicial:** volte à tela inicial do Switch (botão **HOME**). Devem aparecer os ícones
-   **RH-Emu**, **RH Launcher**, **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight**. Abra cada um
-   **sem segurar nada**.
-10. Depois de instalados, os `.nsp` de `rhpack/instalar/` podem ser apagados (no DBI, ou pelo microSD).
-
-### O que conferir
-
-- [ ] A instalação dos cinco terminou no DBI sem erro. Se deu erro, anote o texto exato e pare aqui.
-- [ ] Os cinco ícones apareceram na tela inicial, cada um com o nome da tabela e o ícone do próprio app.
-- [ ] **RH-Emu:** abriu **direto**, sem passar pela lista do RH Launcher e **sem** a tela "Aberto pelo
-      Álbum (modo applet)". Abra um jogo de NES, jogue 1 minuto e saia com **+**. O `log.txt` (que agora é
-      desta abertura; o do teste principal virou `log-anterior.txt`) começa com
-      **`RH-Emu 0.3.0 — modo portátil, memória ...`**, **sem** "APPLET", e a linha `Status` diz
-      **`Motor: tradutor (ARM64); memória executável: jitCreate`**.
-- [ ] **RH Launcher:** abriu e o topo **não** mostra "Modo Álbum: memória limitada".
-- [ ] **GeForce NOW**, **Xbox Cloud Gaming** e **Moonlight:** cada um abriu o próprio app (OpenNOW,
-      green-nx e Moonlight), sem o aviso de abrir pelo app fixo.
-- [ ] Se um ícone abrir e fechar na hora: confira que o `.nro` da coluna "Abre" existe no microSD.
-- [ ] Na sysNAND nenhum desses ícones aparece (não foram instalados lá).
-
-**Atenção à ordem dos logs:** faça esta seção **só depois** de copiar os arquivos da seção 5. Senão o
-`log.txt` do teste principal vira `log-anterior.txt` e o do Álbum se perde. Depois desta seção, copie o
-`log.txt` de novo, com outro nome (por exemplo `log-forwarder.txt`).
+- o `teste-velocidade.txt`, o `medidas.txt` e os logs do Budokai 3 (seção "Novo na v0.4").
 
 ## Controles
 

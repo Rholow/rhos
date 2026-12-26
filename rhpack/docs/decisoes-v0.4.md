@@ -61,3 +61,16 @@ publica a v0.4 (RH-Emu 0.4.0), que é a Parte 1 (D4-40).
   0.3.0, RH Boot (o `payload.bin` e o `nyx.bin` saem iguais aos da v0.3) e o `rh-uv-ok` não mudaram de código e ficam como estão.
   O código-fonte do RH Boot vai como `RH-Boot-src-v0.4.zip`, com o LEIA-ME-FONTE dizendo que ele não mudou na v0.4.
 
+- **D4-42 — LEIA-ME: "Novo na v0.4" no topo.** Sete linhas curtas, sem termos técnicos, antes do índice: nenhum jogo recusado,
+  PSP comercial (também `.cso`) e saves iguais aos do PSP, PlayStation sem BIOS, os formatos novos, voltar no tempo em todos e
+  trocar disco, o PS2 que não fecha mais (Budokai 3), fechar pelo HOME e o Teste de velocidade. O detalhe continua na parte 12.
+- **D4-43 — Um roteiro só do que é novo na v0.4, no começo do RH-Emu.** As partes 9b e 9c do `teste-final.md` viraram a **parte
+  7.0**, feita logo ao abrir o RH-Emu, antes do teste principal da v0.3 (7a em diante), nesta ordem: Teste de velocidade
+  (portátil e TV), Budokai 3 pela placa e pelo processador (com os dois logs baixados na hora, porque o `log.txt` recomeça a cada
+  abertura), `.cso` de PSP, PS1 sem BIOS com o fechar pelo HOME no mesmo jogo, discos e o que antes era recusado, os consoles
+  mais leves do Prompt 2, voltar no tempo, Álbum e o `rhemu.ini` antigo; no fim, guardar `rhemu-teste-velocidade.txt`,
+  `rhemu-medidas.txt` e `rhemu-log.txt`. A parte 10 pede os mesmos. O `rhemu/docs/teste-final.md` juntou as três seções do
+  Prompt 1, do Prompt 2 e da Correção numa ("Novo na v0.4"), com as linhas do log; o passo do Álbum do Prompt 1 ("Pouca memória",
+  B volta) saiu, porque a D-377 trocou a recusa pelo aviso. Saiu também a seção 10 dele (forwarders), que não vale desde a D3-64.
+  Nada do roteiro dependia dos Prompts O e 4 (eles não rodaram); o "Não é defeito" cita vibração, mais de 2 jogadores, trapaças e
+  patches para a v0.5. O cabeçalho diz release v0.4, `RH-Boot-src-v0.4.zip`, `RH-Emu-GPL-3.0.txt`, RH Transfer 0.2.1 e RH-Emu 0.4.0.

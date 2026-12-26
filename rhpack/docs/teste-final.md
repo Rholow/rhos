@@ -1,13 +1,15 @@
-# RH Pack v0.3 — Teste final no console (o roteiro único)
+# RH Pack v0.4 — Teste final no console (o roteiro único)
 
 Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps do RH (RH Transfer, RH Setup, RH Launcher com
 o RH Updater e os Ajustes), o RH-Emu com os 15 consoles, a nuvem, o RetroAchievements, o GeForce NOW, o Xbox Cloud
 Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo: cada parte depende das anteriores. É feito **uma
-vez**, com a release **v0.3** (a v0.2 foi apagada quando a v0.3 saiu).
+vez**, com a release **v0.4** (a v0.3 foi apagada quando a v0.4 saiu). Nada da v0.3 foi testado no console, então
+faça tudo, também o que veio antes.
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
-- **O que mudou desde a v0.2** está marcado com **(novo na v0.3)**; o que foi consertado depois de você achar no
+- **O que é da v0.4** está na **parte 7.0**, logo no começo do RH-Emu, e marcado com **(novo na v0.4)**. **O que veio
+  na v0.3** está marcado com **(novo na v0.3)**; o que foi consertado depois de você achar no
   console está marcado com **(corrigido na v0.3)**. O resto é o mesmo da v0.2 e só precisa continuar igual.
 - Os detalhes de cada item (o que cada tela mostra e o número da decisão) estão em `testes.md` (partes do pack) e em
   `rhemu/docs/teste-final.md` (RH-Emu, com as linhas exatas do log). Este roteiro diz **o que fazer e em que ordem**.
@@ -25,17 +27,17 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
 
 ## 0. Preparar o microSD
 
-- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.3**, e baixe **`RH-Pack-v0.3-microSD.zip`** (o
-      `RH-Pack-v0.3.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
+- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.4**, e baixe **`RH-Pack-v0.4-microSD.zip`** (o
+      `RH-Pack-v0.4.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
 - [ ] Backup do microSD inteiro numa pasta fora dele. Se já houver `emuMMC/` (a emuNAND da v0.2), **guarde e não
       apague**: a parte 1 sabe usar ela.
 - [ ] Copie **tudo** o que está dentro do zip para a **raiz** do microSD, por cima (`LEIA-ME.txt`, parte 1). Num
       microSD novo, formate em FAT32 antes.
 - [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
       `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
-      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.3.zip`
-      e **(novo na v0.3)** `rhpack/licencas/FFmpeg-LGPL-2.1.txt` (a licença do som do PSP, com a linha de onde está o
-      código).
+      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.4.zip`,
+      **(novo na v0.3)** `rhpack/licencas/FFmpeg-LGPL-2.1.txt` (a licença do som do PSP, com a linha de onde está o
+      código) e **(novo na v0.4)** `rhpack/licencas/RH-Emu-GPL-3.0.txt` (a licença do RH-Emu).
 - [ ] **(novo na v0.3)** O zip **não** traz `switch/rhemu/nuvem.ini` nem a pasta `switch/rhemu/conquistas/`: os dois são
       seus e entram pela parte 7g e 7h.
 - [ ] **(novo na v0.3)** O zip **não** traz nenhum `.nsp` para instalar nem a pasta `rhpack/instalar/` (os forwarders
@@ -82,7 +84,7 @@ nuvem do projeto ou o zip.
 ## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
 
 - [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e o cartão da emuNAND, sem
-      contagem. Rodapé **"RH Pack v0.3"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
+      contagem. Rodapé **"RH Pack v0.4"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
 - [ ] **Desligar**: com o direcional para a direita ou para baixo, **Desligar** fica com a borda azul; A desliga na hora.
       Ligue de novo: o RH Boot volta igual. Repita sem Joy-Con (**VOL-** até ele e **POWER**) e pelo toque.
 - [ ] Controles: toque; Joy-Con (direcional escolhe, A inicia, X marca a caixa, + abre **Avançado**, B volta); sem
@@ -150,7 +152,7 @@ nuvem do projeto ou o zip.
 - [ ] (Só OLED/Lite) **Testar estabilidade** (Y na lista) no Nível 1, jogar 10–15 min, responder "O nível 1 ficou
       estável?" (detalhes em `testes.md`, parte 7).
 
-## 2. RH Transfer 0.2.0 (antes do RH Setup, para mandar um tema e os jogos)
+## 2. RH Transfer 0.2.1 (antes do RH Setup, para mandar um tema e os jogos)
 
 - [ ] Na emuNAND, abra o **Álbum**: abre o **RH Setup** sozinho (é a primeira vez). Aperte **+** > **Sair** só para
       chegar ao RH Launcher agora; o RH Setup é testado na parte 3. Abra **RH Transfer** (fixo no topo da lista).
@@ -285,11 +287,40 @@ o caminho de dentro do NXThemes, na emuNAND.
       (aplicar) → o jogo abre com o mod (anote o que mudou); volte, **desligue** o mod → o jogo abre como antes. Anote
       o jogo, o mod e se algum dos dois apps fechou sozinho. Na NAND original o jogo continua sem mod.
 
-## 7. RH-Emu 0.3.0 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
+## 7. RH-Emu 0.4.0 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 
 O RH-Emu é sempre aberto com a memória cheia: na tela inicial, abra o app fixo **sem segurar R** (ou qualquer jogo
 **segurando R**) → RH Launcher → **RH-Emu**. **(novo na v0.3)** O menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos): "Teste de 10
 minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" agora é **Voltar à biblioteca**.
+
+**7.0. Primeiro: o que é novo na v0.4** (uns 90 minutos; detalhes, mensagens e linhas do log em `rhemu/docs/teste-final.md`,
+seção "Novo na v0.4"). Nesta ordem. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
+texto da tela e siga.
+- [ ] **Teste de velocidade:** lista do RH-Emu → **−** → **Teste de velocidade**, uma vez **no portátil** e uma **na TV**
+      (uns 2 minutos cada; **B** cancela). As duas rodadas ficam no mesmo arquivo.
+- [ ] **PS2: Dragon Ball Z - Budokai 3, pela placa de vídeo** (o de fábrica): o RH-Emu não fecha mais. Anote até onde vai,
+      se aparece imagem e o FPS. Depois, na barra, **Desenho 3D** → **Processador**, e anote os dois outra vez.
+- [ ] Logo depois do Budokai 3, pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**), baixe o
+      **`rhemu-log.txt`** e o **`rhemu-log-anterior.txt`** e guarde com "budokai" no nome: o log recomeça a cada abertura.
+- [ ] **PSP: um `.cso` comercial** (o que dizia "o executável está criptografado"): abre, chega ao jogo, salva; feche,
+      abra de novo e o save continua lá.
+- [ ] **PlayStation sem a BIOS:** tire a sua de `switch/rhemu/bios/` e abra um jogo: chega ao jogo e salva no cartão.
+- [ ] **Fechar pelo HOME:** no mesmo jogo de PlayStation, salve e aperte **HOME** → **Fechar**. Abra de novo: o save está
+      lá e **R** na lista ("continuar") volta ao ponto. No **Status Monitor** (Ultrahand: **L + baixo + R3**) a CPU estava
+      a 1785 MHz no jogo e voltou ao normal depois de fechar. HOME sem fechar e o sono no meio do jogo: o jogo para e volta.
+- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast): barra → **Trocar disco** quando o jogo pedir.
+- [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2, por exemplo) e, se tiver, **GoldenEye 007** no N64: anote até
+      onde vão.
+- [ ] **SNES com chip:** Star Fox, Yoshi's Island, Super Mario RPG ou Star Ocean. Anote o FPS.
+- [ ] **NES** com um cartucho que antes era recusado (Castlevania III, Punch-Out!!...), **um jogo dentro de um `.zip`** e,
+      se tiver, um `.pbp` de PS1, um `.cdi` de Dreamcast ou um `.zso`.
+- [ ] **Mais leves:** um jogo de GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP que você já conhece, 3 minutos cada com
+      **Mostrar FPS**: imagem, som e velocidade certos; anote o "núcleo N ms" (e o "placa Y ms" nos 3D).
+- [ ] **Voltar no tempo** no PS2, no PSP e no Dreamcast (5 s e 10 s): anote se o jogo engasga a cada 4 segundos.
+- [ ] **Um jogo 3D aberto pelo Álbum:** aviso de memória antes, **Abrir assim mesmo**, e o app não fecha.
+- [ ] **Antes de seguir para a 7a**, pelo **RH Transfer** baixe e guarde para o Claude ler: **`rhemu-teste-velocidade.txt`**,
+      **`rhemu-medidas.txt`** e **`rhemu-log.txt`** (o RH-Emu grava `switch/rhemu/teste-velocidade.txt`,
+      `switch/rhemu/medidas.txt` e `switch/rhemu/log.txt`).
 
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
@@ -530,37 +561,12 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] Na emuNAND, segure **R** ao abrir qualquer jogo da tela inicial: abre o **RH Launcher** com a memória cheia; abra
       o RH-Emu por ele, 1 minuto de NES e saia: o `log.txt` não diz "APPLET".
 
-## 9b. RH-Emu: fechar pelo HOME e Teste de velocidade (novo na v0.4)
-
-Detalhes e linhas do log em `rhemu/docs/teste-final.md`, seção "Fechar pelo HOME, clock, foco e Teste de velocidade".
-- [ ] **Fechar pelo HOME no meio de um jogo:** num jogo de PlayStation, salve no jogo, aperte **HOME** → **Fechar** (sem
-      o menu do RH-Emu). Abra de novo: o save está lá e **R** na lista ("continuar") volta ao ponto em que fechou.
-- [ ] **A CPU voltou ao normal:** no **Status Monitor** (Ultrahand: **L + baixo + R3**), a CPU está a 1785 MHz com o jogo
-      aberto e volta ao normal do perfil depois do **HOME** → **Fechar** (e também enquanto o HOME está aberto).
-- [ ] **Teste de velocidade:** lista do RH-Emu → **−** → **Teste de velocidade**, uma vez **no portátil** e uma **na TV**
-      (uns 2 minutos cada; **B** cancela). As duas rodadas ficam no mesmo arquivo.
-- [ ] Pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**) baixe **`rhemu-teste-velocidade.txt`** e
-      **`rhemu-medidas.txt`** e guarde os dois para o Claude ler.
-
-## 9c. RH-Emu: o que agora abre (novo na v0.4)
-
-Detalhes, mensagens e o que anotar em `rhemu/docs/teste-final.md`, seção "Sem travas: o que agora abre". **Se não abrir, anote a
-mensagem e mande o log: também é resultado.**
-- [ ] **PS2: Dragon Ball Z - Budokai 3 de novo, pela placa de vídeo** (`video3d=auto`): o RH-Emu não fecha. Anote a imagem e o FPS.
-      Depois, na barra, **Desenho 3D** → **Processador**, e anote os dois outra vez.
-- [ ] **PSP: o `.cso` comercial** que dizia "o executável está criptografado" abre e salva.
-- [ ] **PS1 sem a BIOS** em `switch/rhemu/bios/`: um jogo abre, salva no cartão e continua.
-- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast): barra → **Trocar disco** quando o jogo pedir.
-- [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2, por exemplo).
-- [ ] **Um jogo 3D aberto como applet** (pelo Álbum): aviso de memória, **Abrir assim mesmo**, e o app não fecha.
-- [ ] **SNES com chip:** Star Fox, Yoshi's Island, Super Mario RPG ou Star Ocean. Anote o FPS.
-- [ ] **NES** com um cartucho que antes era recusado (Castlevania III, Punch-Out!!...), e **um jogo dentro de um `.zip`**.
-
 ## 10. O que mandar de volta
 
 - [ ] Esta lista marcada, com o que deu diferente e as fotos.
 - [ ] A tabela da parte 7j (jogo e FPS de cada console).
-- [ ] **(novo na v0.4)** O `rhemu-teste-velocidade.txt` (portátil e TV) e o `rhemu-medidas.txt` da parte 9b.
+- [ ] **(novo na v0.4)** Os da parte 7.0: o `rhemu-teste-velocidade.txt` (portátil e TV), o `rhemu-medidas.txt`, o
+      `rhemu-log.txt` e os dois logs do Budokai 3.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

@@ -7,6 +7,19 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
+Novo na v0.4 (o RH-Emu, parte 12):
+- Nenhum jogo é recusado pelo emulador: ele abre e, se algo puder sair errado,
+  avisa na tela.
+- Jogos de PSP comerciais abrem como estão, também em .cso, e os saves são
+  iguais aos do PSP.
+- PlayStation sem BIOS: já vem uma livre dentro do RH-Emu.
+- Formatos novos: .zip, .7z, .m3u, .pbp, .zso e .cdi.
+- Voltar no tempo em todos os consoles, e trocar de disco nos jogos de mais
+  de um disco.
+- PlayStation 2: o erro da placa de vídeo não fecha mais o app (Budokai 3).
+- Fechar pelo HOME salva tudo, e o Teste de velocidade (menu da lista) mostra
+  quanto cada console pesa no seu Switch.
+
 O que tem aqui:
  1. Instalar                          9. RH Setup (primeira vez) e app fixo
  2. Espaço para a emuNAND            10. RH Launcher
