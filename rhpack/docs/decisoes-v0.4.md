@@ -27,7 +27,7 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
 
 ## Prompt Correção RH-Emu
 
-- **D4-75 — O RH-Emu segue a GPL 3.0 ou mais nova, e a licença vai nos dois zips.** O `build.py` grava
+- **D4-75 — O RH-Emu segue a GPL 3.0, e a licença vai nos dois zips.** O `build.py` grava
   `rhpack/licencas/RH-Emu-GPL-3.0.txt` a partir do `rhemu/LICENSE` (fonte única, como a D3-20 fez com o FFmpeg), com um
   cabeçalho: o que é, a licença, onde está o código e que quem recebe o pack sem acesso ao repositório pode pedir o
   código, porque a GPL dá esse direito. O `conferir.py` exige o arquivo nos dois zips, com o texto igual ao `LICENSE`, e o

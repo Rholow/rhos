@@ -3,7 +3,7 @@ Bibliotecas dentro do RH-Emu (switch/rhemu/rhemu.nro)
 
 Cópias dos avisos que estão em rhemu/third_party/ do repositório. A libnx, o Mesa e o
 libdrm_nouveau, também ligados no .nro, estão em Bibliotecas-apps-nro.txt. O RH-Emu inteiro segue
-a GPL 3.0 ou mais nova (RH-Emu-GPL-3.0.txt); as licenças abaixo combinam com ela.
+a GPL 3.0 (RH-Emu-GPL-3.0.txt); as licenças abaixo combinam com ela.
 
 ------------------------------------------------------------------------------
 LakeSnes  -  licença: MIT

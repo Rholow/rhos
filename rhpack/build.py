@@ -113,13 +113,13 @@ FFMPEG_CABECALHO = (
     f"Código inteiro do RH-Emu e o build, para trocar esta parte: {FFMPEG_CODIGO}\n"
     "(rhemu/third_party/ffmpeg-atrac; compila com rhemu/tools/compilar.sh ou pelo workflow RH-Emu).\n"
     "==============================================================================\n\n")
-# O RH-Emu inteiro segue a GPL-3.0-ou-mais-nova (D-374 do RH-Emu e D4-75): o texto é o rhemu/LICENSE.
+# O RH-Emu inteiro segue a GPL 3.0 (D-374 do RH-Emu e D4-75): o texto é o rhemu/LICENSE.
 RHEMU_GPL = RAIZ.parent / "rhemu" / "LICENSE"
 RHEMU_GPL_NO_SD = "RH-Emu-GPL-3.0.txt"
 RHEMU_GPL_CABECALHO = (
     "RH-Emu (switch/rhemu/rhemu.nro)\n"
     "==============================================================================\n"
-    "Licença: GNU GPL 3.0 ou mais nova (texto abaixo, sem mudança).\n"
+    "Licença: GNU GPL 3.0 (texto abaixo, sem mudança).\n"
     f"Código inteiro e o build: {FFMPEG_CODIGO}. Sem acesso ao repositório, peça\n"
     "o código a quem passou este pack para você: ele vai junto, de graça.\n"
     "Partes de terceiros e a licença de cada uma: RH-Emu-avisos.txt.\n"
@@ -604,7 +604,7 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
                    "  libcurl, jansson e minizip): textos em Bibliotecas-apps-nro.txt.",
                    "  O RH Launcher substitui o hbmenu.nro do Atmosphère. A aba RH Updater usa o cliente",
                    "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.",
-                   f"  RH-Emu: licença GPL 3.0 ou mais nova ({RHEMU_GPL_NO_SD}); código em rhemu/ do mesmo",
+                   f"  RH-Emu: licença GPL 3.0 ({RHEMU_GPL_NO_SD}); código em rhemu/ do mesmo",
                    "  repositório; bibliotecas em RH-Emu-avisos.txt.",
                    "  Os decodificadores ATRAC3 e ATRAC3+ do PSP no RH-Emu são do FFmpeg, licença LGPL 2.1",
                    f"  ({FFMPEG_LGPL_NO_SD}); código inteiro e build em {FFMPEG_CODIGO}", ""]

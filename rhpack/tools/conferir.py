@@ -194,7 +194,7 @@ def rhemu(p):
     exigir(montador.FFMPEG_LGPL.read_text(encoding="utf-8") in lgpl and montador.FFMPEG_CODIGO in lgpl,
            f"{montador.FFMPEG_LGPL_NO_SD} sem o texto da LGPL 2.1 ou sem a linha do código")
     exigir(montador.FFMPEG_LGPL_NO_SD in leia, "o LEIA-ME não diz onde está a licença do FFmpeg")
-    # O RH-Emu inteiro: GPL 3.0 ou mais nova (D4-75), igual ao rhemu/LICENSE.
+    # O RH-Emu inteiro: GPL 3.0 (D4-75), igual ao rhemu/LICENSE.
     gpl = p.texto(f"{montador.LICENCAS_NO_SD}/{montador.RHEMU_GPL_NO_SD}")
     exigir(montador.RHEMU_GPL.read_text(encoding="utf-8") in gpl and montador.FFMPEG_CODIGO in gpl and "Version 3, 29 June 2007" in gpl,
            f"{montador.RHEMU_GPL_NO_SD} sem o texto da GPL 3 ou sem a linha do código")

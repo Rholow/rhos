@@ -25,4 +25,4 @@ builds, `bios/`, `cache/` e `forwarders/`. A BIOS de PS1/PS2 é sempre a do cons
 
 ## Licença
 
-GPL-3.0 ou mais nova ([`LICENSE`](LICENSE)). As partes de terceiros e a licença de cada uma: [`docs/origem.md`](docs/origem.md).
+GPL 3.0 ([`LICENSE`](LICENSE)). As partes de terceiros e a licença de cada uma: [`docs/origem.md`](docs/origem.md).

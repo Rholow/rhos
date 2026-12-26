@@ -24,7 +24,7 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 ## Tabela
 
 "Licença" é a do arquivo no RH-Emu. Onde se lê "do dono", o código é do RH-Emu e segue, desde 26/12/2026, a
-**GPL-3.0-ou-mais-nova** (`LICENSE`, D-374), como o app inteiro.
+**GPL 3.0 ou mais nova** (`LICENSE`, D-374). O app inteiro fica na GPL 3.0, por causa do `ec.c` e do `bn.c` do KIRK ("2 ou 3").
 
 ### Licenças de `third_party` contra a GPL 3 (conferidas uma por uma em 26/12/2026, D-374)
 
@@ -38,12 +38,12 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 | `ffmpeg-atrac` | LGPL-2.1 ou mais nova | sim |
 | `minimp3`, `font8x8`, `dr_flac` e LZMA SDK (no `libchdr`) | CC0 ou domínio público | sim |
 | `miniz` (no `libchdr`) | MIT | sim |
-| `ppsspp-crypto` (item 3 do Prompt Correção) | GPL-2.0 ou mais nova | sim, usada como GPL 3 |
+| `ppsspp-crypto` (D-375) | por arquivo: `kirk_engine` GPL 3 ou mais nova; `ec.c` e `bn.c` GPL 2 ou 3; `PrxDecrypter.cpp` sem aviso próprio (vale o README do PPSSPP: GPL 2.0 ou mais nova); AES em domínio público | sim, na GPL 3. O `PrxDecrypter.h` diz só "2.0" e **não entrou** |
 | `musashi/softfloat` (SoftFloat 2b) | própria, com cláusula de indenização | **não: saiu** (só a FPU do 68040 usava) |
 | do devkitPro, ligadas no `.nro`: libnx (ISC), deko3d (zlib), Mesa e libdrm_nouveau (MIT), libcurl (curl), zlib (zlib), newlib (BSD) e libgcc/libstdc++ (GPL 3 com a exceção de execução) | | sim |
 
 A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir o cabeçalho de cada arquivo antes de trazer
-(o melonDS, o Mesen e o PCSX2 são GPL 3; o PPSSPP e o DeSmuME são GPL 2 ou mais nova; no Flycast varia por arquivo).
+(no PPSSPP conferido em 26/12, 268 arquivos dizem "ou mais nova" e um diz só "2.0"). Os outros são conferidos quando algo deles entrar.
 
 | Parte do rhemu-core | Arquivos no RH-Emu | De onde veio (RhOS) | Licença | Dependência do RhOS/Linux tirada |
 |---|---|---|---|---|
