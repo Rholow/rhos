@@ -10,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "rhemu/core.hpp"
@@ -30,6 +31,24 @@ std::string ler(const fs::path& c) {
     std::stringstream s;
     s << f.rdbuf();
     return s.str();
+}
+// O cartão de memória na hora de salvar o estado. O estado não leva os arquivos do cartão; aqui o quadro é repetido, então
+// eles voltam junto (um programa que apaga o save no quadro a mais não acharia mais nada).
+using Cartao = std::map<std::string, std::string>;
+Cartao ler_cartao(const fs::path& d) {
+    Cartao r;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator i(d, ec), fim; !ec && i != fim; i.increment(ec))
+        r[i->path().string()] = i->is_directory() ? std::string(1, '\0') : "f" + ler(i->path());
+    return r;
+}
+void por_cartao(const fs::path& d, const Cartao& c) {
+    if (ler_cartao(d) == c) return;
+    fs::remove_all(d);
+    if (!c.empty()) fs::create_directories(d);
+    for (const auto& [n, x] : c)   // em ordem: a pasta vem antes do que está nela
+        if (x[0] == 'f') std::ofstream(n, std::ios::binary).write(x.data() + 1, (std::streamsize)x.size() - 1);
+        else fs::create_directories(n);
 }
 std::vector<std::string> linhas(const std::string& t) {
     std::vector<std::string> r;
@@ -127,7 +146,9 @@ int main(int argc, char** argv) {
             c->rodar_quadro(s);
             if (!estado || q % 3) continue;
             if (!c->salvar_estado(salvo)) continue;  // com uma interrupção presa o núcleo pede para tentar de novo
+            const Cartao cartao = ler_cartao(tmp);
             c->rodar_quadro(s);
+            por_cartao(tmp, cartao);
             if (!c->carregar_estado(salvo)) { std::printf("FALHOU %s: o estado não carregou\n", n.c_str()); break; }
         }
         const auto tem = linhas(c->status()), quer = linhas(ler(raiz / (n + ".expected")));

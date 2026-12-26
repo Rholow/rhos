@@ -45,7 +45,10 @@ struct Tempos {
             for (int x = c; x < (int)kCiclosLinhaMd; x++) hc[h][x] = 0xFF;
             ev[h][3] = kCiclosLinhaMd;
             bool at[212] = {}, refresco[212] = {};
-            for (int b = 0; b < bl; b++) ((b & 3) == 3 ? refresco : at)[8 * b + 2] = true;
+            for (int b = 0; b < bl; b++) {
+                bool* onde = (b & 3) == 3 ? refresco : at;   // em dois passos: ver a P-22
+                onde[8 * b + 2] = true;
+            }
             const int f = 8 * bl;
             at[f + 1] = at[f + 2] = true;
             if (h) at[f + 2 + 4 + 19 + 1] = true;

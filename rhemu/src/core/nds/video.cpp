@@ -118,7 +118,10 @@ void Motor2d::esc(uint32_t o, uint16_t v, uint16_t m) {
         return;
     }
     if (o >= 0x08 && o < 0x10) return troca(e.bg[(o - 8) / 2], 0xFFFF);
-    if (o >= 0x10 && o < 0x20) return troca((o & 2 ? e.vofs : e.hofs)[(o - 0x10) / 4], 0x1FF);
+    if (o >= 0x10 && o < 0x20) {
+        auto* rolagem = o & 2 ? e.vofs : e.hofs;   // em dois passos: ver a P-22
+        return troca(rolagem[(o - 0x10) / 4], 0x1FF);
+    }
     if (o >= 0x20 && o < 0x40) {
         Afim& r = e.ref[(o - 0x20) / 16];
         switch (o & 15) {

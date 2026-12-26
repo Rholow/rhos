@@ -174,7 +174,7 @@ uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
     e &= 0x1FFFFFFF;
     if ((e >= 0x12000000 && e < 0x12002000) || (e >= 0x10003000 && e < 0x10004000) || (e >= 0x11008000 && e < 0x11010000)) juntar();
     if (e >= 0x12000000 && e < 0x12002000) v = gs.ler_priv(a & 0x1FFF);
-    else if (e >= 0x11008000 && e < 0x11010000) std::memcpy(&v, (e & 0x4000 ? dados_ : micro_)[1] + (a & 0x3FFC), 4);   // só com a thread
+    else if (e >= 0x11008000 && e < 0x11010000) std::memcpy(&v, (e & 0x4000 ? dados_[1] : micro_[1]) + (a & 0x3FFC), 4);   // só com a thread
     else if (e >= 0x10000000 && e < 0x10002000) {
         const int k = (int)(e >> 11 & 3);
         switch (e >> 4 & 0x7F) {

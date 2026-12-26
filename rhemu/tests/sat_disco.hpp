@@ -3,6 +3,7 @@
 // (IP) tem só o cabeçalho e um salto nosso, que basta para a BIOS livre.
 #pragma once
 #include <algorithm>
+#include <span>
 
 #include "dados/sat.hpp"
 #include "dc_disco.hpp"
@@ -21,13 +22,13 @@ inline uint32_t conta(const Bytes& d) {
     return s;
 }
 // A faixa de dados em setores de 2048: IP, pasta, programa e arquivo. cena: a primeira a aparecer.
-inline Bytes dados(int cena = 0, char regiao = 'U') {
+inline Bytes dados(int cena = 0, char regiao = 'U', std::span<const uint32_t> programa = kProgramaSat, const char* serial = "RH-TESTE  ") {
     Bytes prog;
-    for (uint32_t w : kProgramaSat) { uint8_t b[4]; be(b, w), prog.insert(prog.end(), b, b + 4); }
+    for (uint32_t w : programa) { uint8_t b[4]; be(b, w), prog.insert(prog.end(), b, b + 4); }
     const Bytes arq = arquivo();
     const uint32_t s_prog = 20, s_arq = s_prog + (uint32_t)(prog.size() + 2047) / 2048;
     Bytes d((size_t)kSetores1 * 2048);
-    std::string ip = "SEGA SEGASATURN SEGA ENTERPRISESRH-TESTE  V1.00020261224CD-1/1  ";
+    std::string ip = std::string("SEGA SEGASATURN SEGA ENTERPRISES") + std::string(serial) + "V1.00020261224CD-1/1  ";
     ip += regiao, ip.resize(0x50, ' '), ip += "JE", ip.resize(0x60, ' '), ip += "TESTE DO RH-EMU", ip.resize(0xD0, ' ');
     std::memcpy(d.data(), ip.data(), ip.size());
     be(&d[0xE0], 0x1000), be(&d[0xE8], 0x06002000), be(&d[0xF0], kPrograma), be(&d[0xF4], (uint32_t)prog.size());
@@ -56,8 +57,8 @@ inline Bytes cru(const Bytes& d) { return dc_disco::cru(d, 0); }
 inline std::string cue() {
     return "FILE \"teste.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 00 00:04:00\n    INDEX 01 00:06:00\n";
 }
-inline std::string gravar_cue(const std::string& pasta, int cena = 0, char regiao = 'U') {
-    Bytes b = cru(dados(cena, regiao));
+inline std::string gravar_cue(const std::string& pasta, int cena = 0, char regiao = 'U', std::span<const uint32_t> programa = kProgramaSat, const char* serial = "RH-TESTE  ") {
+    Bytes b = cru(dados(cena, regiao, programa, serial));
     b.resize(b.size() + 150 * 2352);
     const Bytes m = dc_disco::musica();
     b.insert(b.end(), m.begin(), m.end());

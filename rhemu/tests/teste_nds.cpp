@@ -100,7 +100,8 @@ struct Cifra {
     }
 };
 void cifrado(const std::string& tmp) {
-    std::vector<uint8_t> rom(kRomNds, kRomNds + sizeof kRomNds), tabela(0x4000);
+    const auto* rom_nossa = reinterpret_cast<const uint8_t*>(kRomNds);
+    std::vector<uint8_t> rom(rom_nossa, rom_nossa + sizeof kRomNds), tabela(0x4000);
     const auto p = [&](size_t o) { uint32_t v; std::memcpy(&v, &rom[o], 4); return v; };
     const auto w = [&](size_t o, uint32_t v) { std::memcpy(&rom[o], &v, 4); };
     if (p(0x20) < 0x4000) {   // o programa do ARM9 passa para 0x4000, como nos cartuchos

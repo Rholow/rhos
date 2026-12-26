@@ -4,6 +4,9 @@
 
 namespace rhemu::ps2 {
 namespace {
+// A posição na textura presa a uma faixa que cabe nas contas. A ordem importa: um NaN (0/0 no S, T e Q) vira o limite de
+// baixo em todo processador, em vez de passar adiante.
+inline float na_faixa(float x) { return std::min(65536.f, std::max(-65536.f, x)); }
 
 struct Pintor {
     const EstadoGs& e;
@@ -76,7 +79,7 @@ struct Pintor {
             u = u * esc, v = v * esc;
         }
         const uint32_t l = std::max(1u, (1u << tw) >> nivel), a = std::max(1u, (1u << th) >> nivel);
-        u = std::min(std::max(u, -65536.f), 65536.f), v = std::min(std::max(v, -65536.f), 65536.f);
+        u = na_faixa(u), v = na_faixa(v);
         const auto bu = [&](int x) { return borda(wms, x, l, minu >> nivel, maxu >> nivel); };
         const auto bv = [&](int y) { return borda(wmt, y, a, minv >> nivel, maxv >> nivel); };
         if (!linear) return texel(bp, bw, bu((int)std::floor(u)), bv((int)std::floor(v)));
@@ -327,7 +330,7 @@ struct Rapido {
         for (int i = 0; i < n; i++) {
             float u = (p.s[0] + p.s[2] * 0.f) + p.s[1] * (float)i;
             if (nivel) u = u * esc;
-            u = std::min(std::max(u, -65536.f), 65536.f);
+            u = na_faixa(u);
             const int32_t x = linear ? (int32_t)std::floor(u * 16.f) - 8 : (int32_t)std::floor(u);
             r.fu[i] = x & 15, r.u0[i] = linear ? x >> 4 : x, r.u1[i] = (x >> 4) + 1;
         }
@@ -359,7 +362,7 @@ struct Rapido {
         float v = p.t[0] + p.t[2] * fy;
         v = v + p.t[1] * 0.f;
         if (nivel) v = v * (1.f / (float)(1u << nivel));
-        v = std::min(std::max(v, -65536.f), 65536.f);
+        v = na_faixa(v);
         const uint32_t a = std::max(1u, (1u << k.th) >> nivel), vn = k.minv >> nivel, vx = k.maxv >> nivel;
         if (!linear) {
             const int32_t y = Pintor::borda(k.wmt, (int)std::floor(v), a, vn, vx);
@@ -387,7 +390,7 @@ struct Rapido {
             const float esc = 1.f / (float)(1u << nivel);
             for (int i = 0; i < n; i++) u[i] = u[i] * esc, v[i] = v[i] * esc;
         }
-        for (int i = 0; i < n; i++) u[i] = std::min(std::max(u[i], -65536.f), 65536.f), v[i] = std::min(std::max(v[i], -65536.f), 65536.f);
+        for (int i = 0; i < n; i++) u[i] = na_faixa(u[i]), v[i] = na_faixa(v[i]);
         const uint32_t l = std::max(1u, (1u << k.tw) >> nivel), a = std::max(1u, (1u << k.th) >> nivel);
         const uint32_t un = k.minu >> nivel, ux = k.maxu >> nivel, vn = k.minv >> nivel, vx = k.maxv >> nivel;
         alignas(16) int32_t iu[kTrecho], iv[kTrecho];

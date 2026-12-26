@@ -144,7 +144,8 @@ uint32_t aj_muldiv(Contexto* c, uint32_t i, uint32_t) {
     switch (s) {
         case 0x10: case 0x14: case 0x1C:  // PMADDH, PMSUBH, PMULTH: lo = 0,1,4,5; hi = 2,3,6,7
             for (int k = 0; k < 8; k++) {
-                uint32_t& d = (k & 2 ? hi : lo)[(k & 1) | (k >> 1 & 2)];
+                uint32_t* onde = k & 2 ? hi : lo;   // em dois passos: ver a P-22
+                uint32_t& d = onde[(k & 1) | (k >> 1 & 2)];
                 d = s == 0x10 ? d + p(k) : s == 0x14 ? d - p(k) : p(k);
             }
             break;

@@ -12,6 +12,7 @@
 #include <array>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 
 #include "cpu_traduzida.hpp"
 #include "m68k/interpretador.hpp"
@@ -123,7 +124,7 @@ public:
         if (!cd_.dados(150, ini_) || std::memcmp(ini_, "SEGA SEGASATURN ", 16)) return cd_.disco = {}, erro = "o disco não parece um jogo de Saturn", false;
         if (!escolher_regiao(erro)) return false;
         abrir_bios();
-        escolher_cartucho();
+        escolher_cartucho(caminho);
         const std::string pasta = jit::pasta_do_jogo("saturn", "", ini_, 0x100);
         // Os dois SH-2 rodam o mesmo programa, mas cada um tem o seu cache (e o seu arquivo).
         cpu_[0].abrir_cache(op_, pasta, trad_[0]);
@@ -298,7 +299,7 @@ public:
     std::string status() const override {
         if (!aberto_) return {};
         std::string s = "BIOS: " + texto_bios_ + "; vídeo: " + (vdp2_d_ ? vdp2_d_->nome() : "desligado") + " e " + (vdp1_.d ? vdp1_.d->nome() : "desligado") + (pal_ ? ", PAL" : ", NTSC") +
-                        (cart_.empty() ? "" : cart_.size() > 0x100000 ? ", cartucho de 4 MB" : ", cartucho de 1 MB") + "\n";
+                        (!rom_cart_.empty() ? ", cartucho do jogo" : cart_.empty() ? "" : cart_.size() > 0x100000 ? ", cartucho de 4 MB" : ", cartucho de 1 MB") + "\n";
         if (!erro_.empty()) s += "Aviso: " + erro_ + "\n";
         return s + "Mestre: " + cpu_[0].status() + "Escravo: " + cpu_[1].status() + "Som: " + som68_.status();
     }
@@ -359,19 +360,63 @@ private:
         std::fill(rom_.begin(), rom_.end(), 0);
         for (size_t k = 0; k < std::size(kBiosSat); k++) por_be(&rom_[k * 4], kBiosSat[k], 32);
     }
-    void escolher_cartucho() {
-        // Quase tudo o que pede cartucho pede o de 4 MB ou aceita o de 1 MB; estes da SNK só conhecem o de 1 MB.
-        static constexpr const char* kSo1m[] = {"T-3111G", "T-3105G", "T-3104G", "T-3108G", "MK-81088", "T-3101G"};
+    // O cartucho de ROM de 2 MB que vinha com o The King of Fighters '95 e com o Ultraman (D-388): o arquivo do dono, ao lado do
+    // jogo ou em bios/. nome = o do arquivo original deste jogo (vazio: só vale o que tem o nome do jogo).
+    bool abrir_rom_do_cartucho(const std::string& caminho, const std::string& nome) {
+        namespace fs = std::filesystem;
+        rom_cart_.clear();
+        const fs::path jogo = fs::path(caminho.substr(0, caminho.find('|')));   // dentro de um .zip: ao lado do .zip
+        std::vector<fs::path> onde;
+        for (const char* x : {".ic1", ".cart", ".cart.bin"}) onde.push_back(fs::path(jogo).replace_extension(x));
+        if (!nome.empty()) for (const fs::path& p : {jogo.parent_path(), fs::path(pasta_bios_)}) for (const char* x : {".ic1", ".bin"}) onde.push_back(p / (nome + x));
+        std::string er, usado;
+        for (const fs::path& p : onde) {
+            std::error_code ec;
+            if (!fs::is_regular_file(p, ec) || !ler_arquivo(p.string(), rom_cart_, er)) continue;
+            if (rom_cart_.size() >= 0x1000) { usado = p.filename().string(); break; }
+            anotar("Saturn: %s é pequeno demais para ser o cartucho.", p.filename().string().c_str()), rom_cart_.clear();
+        }
+        if (rom_cart_.empty()) return false;
+        rom_cart_.resize(rom_cart_.size() > 0x200000 ? 0x400000 : 0x200000, 0xFF);
+        // Uns arquivos trazem os bytes de cada palavra trocados: o fim de função do SH-2 (000B 0009) e o nome SEGA dizem a ordem.
+        size_t certo = 0, trocado = 0;
+        for (size_t o = 0; o + 4 <= rom_cart_.size(); o += 2) {
+            const uint32_t v = be32(&rom_cart_[o]);
+            certo += v == 0x000B0009 || v == 0x53454741, trocado += v == 0x0B000900 || v == 0x45534147;
+        }
+        if (trocado > certo) for (size_t o = 0; o < rom_cart_.size(); o += 2) std::swap(rom_cart_[o], rom_cart_[o + 1]);
+        anotar("Saturn: cartucho do jogo: %s%s.", usado.c_str(), trocado > certo ? " (bytes trocados; desfeito)" : "");
+        return true;
+    }
+    void escolher_cartucho(const std::string& caminho) {
+        // Quase tudo o que pede cartucho pede o de 4 MB ou aceita o de 1 MB; estes só conhecem o de 1 MB. (A lista e a dos que
+        // caem com um cartucho de RAM foram conferidas com a do Mednafen, D-388.)
+        static constexpr const char* kSo1m[] = {"T-3111G", "T-3105G", "T-3104G", "T-3108G", "T-3116G", "T-3119G", "T-3121G", "T-99901G", "T-1515G", "T-14411G", "GS-9107"};
+        static constexpr const char* kSem[] = {"GS-9123", "T-16103H"};   // Die Hard Trilogy
+        static constexpr const char* kRom[][2] = {{"MK-81088", "mpr-18811-mx"}, {"T-3101G", "mpr-18811-mx"}, {"T-13308G", "mpr-19367-mx"}};
         std::string id(reinterpret_cast<const char*>(ini_ + 0x20), 10);
         id = id.substr(0, id.find(' '));
         uint32_t mb = 4;
         for (const char* s : kSo1m) if (id == s) mb = 1;
+        for (const char* s : kSem) if (id == s) mb = 0;
+        std::string rom;
+        for (const auto& s : kRom) if (id == s[0]) rom = s[1], mb = 0;
         if (opcao_cartucho_ == "nenhum") mb = 0;
         else if (opcao_cartucho_ == "1m") mb = 1;
         else if (opcao_cartucho_ == "4m") mb = 4;
+        if (opcao_cartucho_ != "auto") rom_cart_.clear();
+        else if (abrir_rom_do_cartucho(caminho, rom)) mb = 0;
+        else if (!rom.empty()) {
+            const std::string f = std::filesystem::path(caminho.substr(0, caminho.find('|'))).stem().string() + ".ic1";
+            anotar("Saturn: este jogo vinha com um cartucho de ROM: ponha o arquivo dele (%s.ic1, ou %s) ao lado do jogo.", rom.c_str(), f.c_str());
+            avisar_dono("Este jogo vinha com um cartucho e pode parar sem ele: ponha o " + rom + ".ic1 ao lado do jogo");
+        }
         cart_.assign(mb << 20, 0);
+        for (CpuTraduzida& c : cpu_) for (uint32_t z : {0u, 0x20000000u}) {   // 0x02000000, 2 MB que se repetem; só leitura
+            c.ligar(z + 0x02000000, 0x02000000, nullptr, nullptr);
+            for (uint32_t o = 0; o < 0x02000000 && !rom_cart_.empty(); o += (uint32_t)rom_cart_.size()) c.ligar(z + 0x02000000 + o, (uint32_t)rom_cart_.size(), rom_cart_.data(), nullptr);
+        }
         for (CpuTraduzida& c : cpu_) for (uint32_t s : {0x02400000u, 0x22400000u}) {
-            c.ligar(s, 0x400000, nullptr, nullptr);
             if (mb == 4) c.ligar(s, 0x400000, cart_.data(), cart_.data());
             else if (mb) for (uint32_t o = 0; o < 0x400000; o += 0x80000) c.ligar(s + o, 0x80000, cart_.data() + (o & 0x200000 ? 0x80000 : 0), cart_.data() + (o & 0x200000 ? 0x80000 : 0));
         }
@@ -994,7 +1039,7 @@ private:
     CpuTraduzida cpu_[2];
     int atual_ = 0;
 
-    std::vector<uint8_t> rom_, alta_, baixa_, som_ram_, vram2_, save_, cart_;
+    std::vector<uint8_t> rom_, alta_, baixa_, som_ram_, vram2_, save_, cart_, rom_cart_;
     m68k::Tradutor trad68_;
     m68k::Interpretador ref68_;
     CpuTraduzida som68_;

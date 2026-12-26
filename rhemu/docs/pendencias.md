@@ -229,8 +229,7 @@ estado salvo, pré-converter e conquistas. Fica aberto:
   para olhar se um jogo ficar lento (pôr o som, com o 68000, noutra thread; aumentar a fatia dos dois SH-2).
 - A CPU não paga a espera das memórias lentas (D-133): um jogo pode andar adiantado ou, raramente, travar por chegar cedo demais.
 - A BIOS do dono é usada, mas nunca foi testada aqui.
-- **Troca de disco** (jogos de dois ou mais CDs), segundo controle, pistola, mouse, multitap, placa de MPEG, cartucho de saves e
-  cartuchos de ROM (The King of Fighters '95 e Ultraman).
+- Segundo controle, pistola, mouse, multitap, placa de MPEG e cartucho de saves.
 - Tempo do VDP1 é uma conta aproximada: um jogo que dependa de o desenho não caber no quadro pode mostrar diferença.
 
 **Nintendo 3DS: fica para a v0.4** (decisão do dono, Prompt 5). Continua "(em breve)".
@@ -258,22 +257,7 @@ O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servid
 - entrar nas duas contas, no console, e ver um save subir e uma conquista valer;
 - **hardcore:** só depois de o site aprovar o RH-Emu (6 meses público e pedido à equipe).
 
-## P-22. Resultados que mudam só no build instrumentado (ASan e UBSan) e no valgrind (v0.4, Prompt 1, D-241) — aberta
+## P-22. Resultados que mudavam só no build instrumentado (ASan e UBSan) — fechada (26/12, D-389)
 
-Achado pelo job novo "PC com ASan e UBSan" (D-240). No build de sempre os testes passam; no build com
-`-fsanitize=address,undefined`, sem nenhum erro do ASan e sem aviso do UBSan (fora os de terceiros suprimidos):
-
-- `nds-cenas`: as telas das cenas mudam de hash (a cena 1, 2D, sai `d8fa9c518630edd9` em vez de `264905ac8b0da7b0`),
-  sempre os mesmos valores, em Release e em RelWithDebInfo, com ou sem o preenchimento da memória nova pelo ASan
-  (`max_malloc_fill_size=0`). O `nds-comparar` passa: tradutor e interpretador concordam entre si.
-- `ps2-cpu`: `cpu/ee_simd/muldiv.elf` sai com o `pmaddh` diferente em ±1 em duas palavras (os dois caminhos
-  concordam). Em RelWithDebInfo (`-O2`) o modo de comparação ainda acusava diferença no mesmo programa.
-- `ee` (programas aleatórios): passa no build do ASan em Release, mas falhava em RelWithDebInfo (o `$16`, bits 64–95)
-  e falha com o binário de sempre no valgrind (o `$f23`), sem erro do memcheck.
-
-O valgrind achou, e já foi corrigido, um valor não inicializado no `nds::Vram::refazer()` (D-241); depois disso o
-memcheck fica limpo na cena 1 do DS, e a diferença do ASan continua. Suspeitas: conta que depende do `MXCSR` (FTZ/DAZ,
-que o valgrind não segue), leitura de outro membro além do fim de um vetor dentro da mesma estrutura (o ASan não vê),
-ou conversão de float para inteiro fora da faixa (`-fsanitize=float-cast-overflow`, não ligado). Próximo passo:
-compilar só com `-fsanitize=address` e só com `-fsanitize=undefined` para separar os dois, e reduzir a cena 1 do DS.
-O job do ASan deixa `nds-cenas` e `ps2-cpu` de fora até isto fechar.
+Era um defeito do GCC 13 com o UBSan em `(cond ? a : b)[indice]`, não memória lida antes de escrita. Os quatro lugares do
+código foram reescritos e os dois testes voltaram ao job do ASan.

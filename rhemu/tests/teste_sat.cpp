@@ -3,6 +3,7 @@
 // que o VDP1 e o VDP2 fazem.
 //   console: botões, controle 3D, save, som, 68000, segundo SH-2, DSP do SCU, interrupções, relógio e estado salvo;
 //   disco: .cue, .chd e .iso, lidos pela porta e por DMA, e a música do disco;
+//   cartucho: o cartucho de ROM do KOF '95 e do Ultraman, com um conteúdo nosso (D-388);
 //   cenas: as 72 cenas, conferidas pelo hash. Os hashes entraram depois de cada tela sair igual, ponto por ponto, à de um emulador
 //          de referência;
 //   placa: as mesmas, com o desenho nos sombreadores (OpenGL): a tela tem de ser igual;
@@ -14,7 +15,9 @@
 #include <sstream>
 
 #include "consoles.hpp"
+#include "dados/sat-cart.hpp"
 #include "dados/sat-chd.hpp"
+#include "rhemu/util.hpp"
 #include "sat_disco.hpp"
 #ifdef RHEMU_COM_EGL
 #include "placa_gl.hpp"
@@ -213,6 +216,46 @@ void comparar(const std::string& tmp, int parte, int de) {
 }
 }  // namespace
 
+// O cartucho de ROM (D-388): lido, repetido, por DMA e com código dentro; nas duas ordens de bytes; sem o arquivo o jogo abre e avisa.
+void cartucho(const std::string& tmp) {
+    std::vector<uint8_t> rom(0x200000);
+    for (size_t k = 0; k < rom.size(); k++) rom[k] = (uint8_t)(k * 7 + (k >> 8) * 13);
+    const uint8_t dobro[8] = {0x34, 0x4C, 0x00, 0x0B, 0x60, 0x43, 0x00, 0x09};   // add r4,r4 / rts / mov r4,r0 / nop
+    std::copy_n(dobro, 8, rom.begin() + 0x1000);
+    for (size_t o = 0x2000; o < 0x2100; o += 4) rom[o] = 0, rom[o + 1] = 0x0B, rom[o + 2] = 0, rom[o + 3] = 9;   // o que um programa tem
+    std::vector<uint8_t> trocada = rom;
+    for (size_t k = 0; k < rom.size(); k += 2) std::swap(trocada[k], trocada[k + 1]);
+    const auto w = [&](size_t o) { return (uint32_t)rom[o] << 24 | rom[o + 1] << 16 | rom[o + 2] << 8 | rom[o + 3]; };
+    uint32_t soma = 0;
+    for (size_t k = 0; k < 0x400; k += 4) soma = soma * 31 + w(0x100 + k);
+    struct Caso { const char *serial, *onde; const std::vector<uint8_t>* rom; const char* cpu; };
+    int n = 0;
+    for (const Caso& c : {Caso{"T-3101G   ", "mpr-18811-mx.ic1", &rom, "tradutor"}, Caso{"T-13308G  ", "bios/mpr-19367-mx.bin", &trocada, "tradutor"}, Caso{"RH-TESTE  ", "teste.ic1", &rom, "interpretador"},
+                          Caso{"MK-81088  ", "", &rom, "tradutor"}, Caso{"T-16103H  ", "", &rom, "tradutor"}}) {
+        const std::string p = tmp + "/" + std::to_string(n++), jogo = gravar_cue(p, 0, 'U', kCartSat, c.serial);
+        fs::create_directories(p + "/bios");
+        if (*c.onde) gravar(p, c.onde, *c.rom);
+        rhemu::Pastas pastas;
+        pastas.bios = p + "/bios";
+        while (!rhemu::tomar_aviso().empty()) {}
+        Jogo j;
+        if (!j.abrir("saturn", jogo, {{"cpu", c.cpu}, {"video3d", "processador"}, {"bios", "livre"}}, pastas) || !j.rodar(60)) { CONFERE(false, "%s não abriu", c.serial); continue; }
+        const std::string aviso = rhemu::tomar_aviso();
+        if (!*c.onde) {
+            CONFERE(anotado(j, 0) == 0xFFFFFFFF && anotado(j, 4) == 0xFFFF, "%s sem cartucho: %08x, %x", c.serial, anotado(j, 0), anotado(j, 4));
+            CONFERE((aviso.find("mpr-18811-mx.ic1") != std::string::npos) == (c.serial[0] == 'M'), "%s: aviso \"%s\"", c.serial, aviso.c_str());
+            continue;
+        }
+        CONFERE(aviso.empty() && j.n->status().find("cartucho do jogo") != std::string::npos, "%s: %s", c.serial, j.n->status().c_str());
+        CONFERE(anotado(j, 0) == w(0x10) && anotado(j, 1) == w(0x10) && anotado(j, 2) == w(0x10) && anotado(j, 5) == w(0x10), "%s: %08x %08x %08x %08x", c.serial, anotado(j, 0), anotado(j, 1), anotado(j, 2), anotado(j, 5));
+        CONFERE(anotado(j, 3) == ((w(0x10) & 0xFFFF) << 16 | rom[0x13]) && anotado(j, 4) == 0xFFFF, "%s: %08x, %x", c.serial, anotado(j, 3), anotado(j, 4));
+        CONFERE(anotado(j, 6) == soma, "%s: por DMA %08x, e não %08x", c.serial, anotado(j, 6), soma);
+        CONFERE(anotado(j, 7) == 10 && anotado(j, 8) == 0x600D600D, "%s: a função do cartucho deu %u, fim %08x", c.serial, anotado(j, 7), anotado(j, 8));
+        std::vector<uint8_t> e;
+        CONFERE(j.n->salvar_estado(e) && j.rodar(5) && j.n->carregar_estado(e) && j.rodar(5) && e.size() < 8u << 20, "%s: estado de %zu bytes", c.serial, e.size());
+    }
+}
+
 int main(int argc, char** argv) {
     const std::string modo = argc > 1 ? argv[1] : "", tmp = argc > 2 ? argv[2] : "tmp-sat", lista = argc > 3 ? argv[3] : "";
     int parte = 0, de = 1;
@@ -224,6 +267,7 @@ int main(int argc, char** argv) {
     }
     if (modo == "console") console(tmp, lista);   // o terceiro argumento escolhe um processador só
     else if (modo == "disco") disco(tmp);
+    else if (modo == "cartucho") cartucho(tmp);
     else if (modo == "cue") gravar_cue(tmp);    // para o tools/gerar-teste-sat.sh embalar em .chd
     else if (modo == "cenas") cenas(tmp, lista, false, parte, de, lista_nova);
     else if (modo == "comparar") comparar(tmp, parte, de);
@@ -236,7 +280,7 @@ int main(int argc, char** argv) {
 #else
         return 77;
 #endif
-    } else { std::printf("uso: teste_sat console|disco|cenas|placa|comparar ...\n"); return 2; }
+    } else { std::printf("uso: teste_sat console|disco|cartucho|cenas|placa|comparar ...\n"); return 2; }
     std::fprintf(lista_nova ? stderr : stdout, falhas ? "%d falha(s)\n" : "teste_sat: tudo certo\n", falhas);
     return falhas != 0;
 }
