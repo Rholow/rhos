@@ -18,13 +18,13 @@ inline void por(Bytes& d, size_t o, const void* p, size_t n) { if (d.size() < o 
 inline void le(Bytes& d, size_t o, uint32_t v, int n = 4) { for (int k = 0; k < n; k++) d[o + (size_t)k] = (uint8_t)(v >> 8 * k); }
 inline Bytes programa() { Bytes d; por(d, 0, kProgramaDc, sizeof kProgramaDc); return d; }
 // O programa sozinho, para rodar sem disco.
-inline Bytes elf() {
+inline Bytes elf(const void* prog = kProgramaDc, size_t tam = sizeof kProgramaDc) {
     Bytes d(84);
     const uint8_t id[7] = {0x7F, 'E', 'L', 'F', 1, 1, 1};
     std::memcpy(d.data(), id, 7);
     le(d, 16, 2, 2), le(d, 18, 42, 2), le(d, 20, 1), le(d, 24, 0x8C010000), le(d, 28, 52), le(d, 36, 9), le(d, 40, 52, 2), le(d, 42, 32, 2), le(d, 44, 1, 2), le(d, 46, 40, 2);
-    le(d, 52, 1), le(d, 56, 84), le(d, 60, 0x8C010000), le(d, 64, 0x8C010000), le(d, 68, sizeof kProgramaDc), le(d, 72, 0x20000), le(d, 76, 7), le(d, 80, 4);
-    por(d, 84, kProgramaDc, sizeof kProgramaDc);
+    le(d, 52, 1), le(d, 56, 84), le(d, 60, 0x8C010000), le(d, 64, 0x8C010000), le(d, 68, (uint32_t)tam), le(d, 72, 0x20000), le(d, 76, 7), le(d, 80, 4);
+    por(d, 84, prog, (uint32_t)tam);
     return d;
 }
 inline uint32_t conta(const Bytes& d) { uint32_t s = 0; for (size_t k = 0; k + 3 < d.size(); k += 4) s = s * 31 + (d[k] | d[k + 1] << 8 | d[k + 2] << 16 | (uint32_t)d[k + 3] << 24); return s; }

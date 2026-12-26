@@ -13,6 +13,7 @@
 
 #include "consoles.hpp"
 #include "dados/dc-chd.hpp"
+#include "dados/dc-mmu.hpp"
 #include "dc_disco.hpp"
 #ifdef RHEMU_COM_EGL
 #include "placa_gl.hpp"
@@ -214,6 +215,23 @@ void comparar(const std::string& tmp, int parte, int de) {
 }
 }  // namespace
 
+// D-383: a MMU do SH-4 (tests/dados/dc-mmu.c), como os jogos de Windows CE usam: no tradutor, no interpretador e um contra o outro.
+void mmu(const std::string& tmp, const std::string& modo) {
+    const std::string rom = gravar(tmp, "mmu.elf", dc_disco::elf(kProgramaDcMmu, sizeof kProgramaDcMmu));
+    Opcoes op = {{"cpu", modo == "interpretador" ? modo : "tradutor"}, {"video3d", "processador"}, {"bios", "livre"}};
+    if (modo == "comparar") op.push_back({"comparar", "1"});
+    Jogo j;
+    if (!j.abrir("dc", rom, op)) return;
+    for (int k = 0; k < 60 && !anotado(j, 0); k++) {
+        if (!j.rodar(1)) return;
+        if (k == 0) { std::vector<uint8_t> e; CONFERE(j.n->salvar_estado(e) && j.n->carregar_estado(e), "estado com a MMU"); }
+    }
+    CONFERE(anotado(j, 0) == 1, "a MMU parou no meio: erros %08x, exceção %x em %08x, PC %08x", anotado(j, 1), anotado(j, 3), anotado(j, 4), anotado(j, 5));
+    for (int k = 0; k < 32; k++) if (anotado(j, 1) >> k & 1) CONFERE(false, "MMU, conferência %d: %08x, esperava %08x", k, anotado(j, 16 + 2 * k), anotado(j, 17 + 2 * k));
+    CONFERE(!anotado(j, 2) && !anotado(j, 3), "MMU: %x, exceção inesperada %x em %08x (PC %08x)", anotado(j, 2), anotado(j, 3), anotado(j, 4), anotado(j, 5));
+    std::printf("dc: MMU conferida (%s)\n%s", modo.c_str(), j.n->status().c_str());
+}
+
 int main(int argc, char** argv) {
     const std::string modo = argc > 1 ? argv[1] : "", tmp = argc > 2 ? argv[2] : "tmp-dc", lista = argc > 3 ? argv[3] : "";
     int parte = 0, de = 1;
@@ -225,6 +243,7 @@ int main(int argc, char** argv) {
     }
     if (modo == "console") console(tmp, lista);   // o terceiro argumento escolhe um processador só
     else if (modo == "disco") disco(tmp);
+    else if (modo == "mmu") mmu(tmp, lista);
     else if (modo == "gdi") dc_disco::gravar_gdi(tmp, false);    // para o tools/gerar-teste-dc.sh embalar em .chd (o chdman não entende as aspas)
     else if (modo == "cenas") cenas(tmp, lista, false, parte, de, lista_nova);
     else if (modo == "comparar") comparar(tmp, parte, de);

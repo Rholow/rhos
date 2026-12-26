@@ -102,6 +102,11 @@ uint32_t aj_ilegal(Contexto* c, uint32_t i, uint32_t pc) {
     if (const Ganchos* g = static_cast<const Ganchos*>(c->usuario); g && g->parada) g->parada(g->dono, i, pc & ~kPcModo);
     return 0;
 }
+uint32_t aj_pc_errado(Contexto* c, uint32_t pc, uint32_t) {
+    if (const Ganchos* g = static_cast<const Ganchos*>(c->usuario); g && g->pc_errado) g->pc_errado(g->dono, pc);
+    c->regs[jit::kRegCodigoEscrito] |= kFaltou;
+    return 0;
+}
 uint32_t aj_dormir(Contexto* c, uint32_t, uint32_t) {
     c->regs[DORME] = 1;
     if (const Ganchos* g = static_cast<const Ganchos*>(c->usuario); g && g->dormiu) g->dormiu(g->dono);
@@ -143,7 +148,7 @@ void por_fpscr(Contexto& c, uint32_t v) {
 }
 void excecao_sh4(Contexto& c, uint32_t desloc) {
     uint32_t* r = c.regs;
-    r[SPC] = c.pc & ~kPcModo, r[SSR] = sr_de(r), r[SGR] = r[15];
+    r[SPC] = pc_real(c), r[SSR] = sr_de(r), r[SGR] = r[15];
     por_sr(c, r[SSR] | kSrMD | kSrRB | kSrBL, Modelo::Sh4);
     c.pc = ((r[VBR] + desloc) & ~kPcModo) | modo_pc(r[FPSCR]);
     r[DORME] = 0;
@@ -159,7 +164,7 @@ template <Modelo K> void instalar_ajudas(Contexto& c) {
     c.ajudas[AjSr] = aj_sr<K>, c.ajudas[AjFpscr] = aj_fpscr, c.ajudas[AjFrchg] = aj_frchg;
     c.ajudas[AjMacL] = aj_macl, c.ajudas[AjMacW] = aj_macw, c.ajudas[AjDobro] = aj_dobro, c.ajudas[AjFsca] = aj_fsca;
     c.ajudas[AjTrapa] = K == Modelo::Sh4 ? aj_trapa4 : nada;
-    c.ajudas[AjIlegal] = aj_ilegal, c.ajudas[AjDormir] = aj_dormir;
+    c.ajudas[AjIlegal] = aj_ilegal, c.ajudas[AjDormir] = aj_dormir, c.ajudas[AjPcErrado] = aj_pc_errado;
 }
 template void instalar_ajudas<Modelo::Sh2>(Contexto&);
 template void instalar_ajudas<Modelo::Sh4>(Contexto&);

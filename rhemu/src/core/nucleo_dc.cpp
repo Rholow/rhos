@@ -65,19 +65,7 @@ public:
         m.vale = [](void* p, uint32_t) -> uint32_t { return static_cast<NucleoDc*>(p)->spg_vale(); };
         ram_.resize(kRam), som_ram_.resize(kSomRam), rom_.resize(0x200000), flash_.resize(0x20000);
         reg_.resize(0x2000 / 4);
-        // A RAM aparece em P0, P1, P2 e P3, quatro vezes em cada; a VRAM se lê direto e se grava pelo chip.
-        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u, 0xC0000000u}) {
-            for (uint32_t k = 0; k < 4; k++) m.ligar(s + 0x0C000000 + k * kRam, kRam, ram_.data(), true, true);
-            for (uint32_t k : {0x04000000u, 0x04800000u, 0x06000000u, 0x06800000u}) m.ligar(s + k, kVram, vram_.m.data(), true, false);
-            m.ligar(s, 0x200000, rom_.data(), true, false);
-        }
-        // O PC leva os modos da FPU nos bits 30 e 28: o código aparece em todos eles.
-        m.codigo.assign(m.ler.size(), nullptr);
-        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u}) for (uint32_t modo = 0; modo < 4; modo++) {
-            const uint32_t b = s | (modo & 1) << 28 | (modo >> 1) << 30;
-            for (uint32_t k = 0; k < 4 * kRam; k += 4096) m.codigo[(b + 0x0C000000 + k) >> 12] = ram_.data() + (k & (kRam - 1));
-            for (uint32_t k = 0; k < 0x200000; k += 4096) m.codigo[(b + k) >> 12] = rom_.data() + k;
-        }
+        montar_mapa();
         jit::Mapa& a = arm_.mapa;
         a.preparar(24, 12);
         a.bits_pc = 32;
@@ -92,7 +80,8 @@ public:
         aica_.ligar(som_ram_.data());
         ganchos_.dono = this;
         ganchos_.trapa = [](void* p, uint32_t cod) { auto& n = *static_cast<NucleoDc*>(p); n.m_.tra = cod << 2, n.m_.expevt = 0x160; };
-        ganchos_.mudou_sr = [](void* p) { auto& n = *static_cast<NucleoDc*>(p); if (n.tem_irq()) n.parar(); };
+        ganchos_.mudou_sr = [](void* p) { auto& n = *static_cast<NucleoDc*>(p); if (n.tem_irq() || (n.mmu_ && n.privilegiado() != n.priv_mapa_)) n.parar(); };
+        ganchos_.pc_errado = [](void* p, uint32_t pc) { static_cast<NucleoDc*>(p)->faltou(0xE0, 0x100, pc); };
         ganchos_.dormiu = [](void* p) { static_cast<NucleoDc*>(p)->sh_.exec->sair(); };
         ganchos_.parada = [](void* p, uint32_t i, uint32_t pc) { auto& n = *static_cast<NucleoDc*>(p); 
             if (n.erro_.empty()) n.erro_ = "instrução " + hexa(i) + " em " + hexa(pc); };
@@ -124,6 +113,7 @@ public:
         }
         descarregar_jogo();
         serial_.clear();
+        pasta_ = pasta;
         disco_ = std::move(d), ini_ = std::move(ini), prog_ = std::move(prog), elf_ = elf;
         if (!elf_ && disco_.gd() == false) desembaralhar(prog_);
         escolher_regiao();
@@ -140,6 +130,8 @@ public:
     void descarregar_jogo() override {
         if (des_ && desenhando_) des_->pronto(), desenhando_ = false;
         sh_.fechar(), arm_.fechar();
+        mmu_vista_ = false;
+        if (mmu_) mmu_ = trad4_.mmu = ref4_.mmu = false, montar_mapa();
         maple_.vmu.assign(Maple::kVmu, 0);
         aberto_ = false;
     }
@@ -190,8 +182,9 @@ public:
         if (!aberto_) return false;
         largar_desenho();
         d.clear();
-        const uint32_t cab[4] = {0x4344'4852, 1, sizeof m_, (uint32_t)sizeof aica_.e};
+        const uint32_t cab[4] = {0x4344'4852, 2, sizeof m_, (uint32_t)sizeof aica_.e};
         por(d, cab, sizeof cab);
+        por(d, sh_.ctx.regs + jit::kRegsEstado, 4 * kRegsSh2), por(d, &tlb_, sizeof tlb_);   // v2: o resto dos registradores (XF) e a MMU
         for (CpuTraduzida* c : {&sh_, &arm_}) por(d, c->ctx.regs, 4 * jit::kRegsEstado), por(d, &c->ctx.pc, 4), por(d, &c->ctx.ciclos, 4);
         por(d, &m_, sizeof m_), por(d, &aica_.e, sizeof aica_.e), por(d, &maple_.e, sizeof maple_.e), por(d, maple_.vmu.data(), Maple::kVmu);
         for (const std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) por(d, v->data(), v->size());
@@ -209,7 +202,10 @@ public:
         const uint8_t *p = d.data(), *f = p + d.size();
         const auto tira = [&](void* q, size_t n) { if ((size_t)(f - p) < n) return false; if (n) std::memcpy(q, p, n); p += n; return true; };
         uint32_t cab[4];
-        if (!tira(cab, sizeof cab) || cab[0] != 0x4344'4852 || cab[1] != 1 || cab[2] != sizeof m_ || cab[3] != sizeof aica_.e) return false;
+        if (!tira(cab, sizeof cab) || cab[0] != 0x4344'4852 || cab[1] < 1 || cab[1] > 2 || cab[2] != sizeof m_ || cab[3] != sizeof aica_.e) return false;
+        uint32_t resto[kRegsSh2] = {};   // os estados da v0.3 não têm
+        Tlb tlb{};
+        if (cab[1] == 2 && (!tira(resto, sizeof resto) || !tira(&tlb, sizeof tlb))) return false;
         const size_t fixo = 2 * (4 * jit::kRegsEstado + 8) + sizeof m_ + sizeof aica_.e + sizeof maple_.e + Maple::kVmu + ram_.size() + som_ram_.size() + vram_.m.size() + flash_.size() + reg_.size() * 4 + 4;
         if ((size_t)(f - p) < fixo) return false;
         // As listas primeiro: se algo não bater, nada muda.
@@ -231,12 +227,15 @@ public:
         p = ini;
         listas_ = std::move(ls);
         for (CpuTraduzida* c : {&sh_, &arm_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
+        std::memcpy(sh_.ctx.regs + jit::kRegsEstado, resto, sizeof resto), tlb_ = tlb;
         sh_.ctx.fp_modo = sh::modo_fp(sh_.ctx.regs[sh::FPSCR]);
         tira(&m_, sizeof m_), tira(&aica_.e, sizeof aica_.e), tira(&maple_.e, sizeof maple_.e), tira(maple_.vmu.data(), Maple::kVmu);
         for (std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) tira(v->data(), v->size());
         tira(reg_.data(), reg_.size() * 4);
         aica_.refazer(), vram_.sujar_tudo();
         som_.clear();
+        if ((m_.mmucr & 1) != mmu_) trocar_mmu();
+        else if (mmu_) remapear();
         sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
         return true;
     }
@@ -320,6 +319,9 @@ private:
         uint32_t rtc;
         uint8_t reiniciar, escrito;
     };
+    static constexpr uint32_t kRegsSh2 = sh::PCX + 1 - jit::kRegsEstado;
+    struct Tlb { struct Entrada { uint32_t alto, baixo; } e[64]; uint32_t ptea; };   // alto: VPN e ASID; baixo: como o PTEL
+    struct Falta { bool tem; uint32_t cod, desl, end; };
     static void por(std::vector<uint8_t>& d, const void* p, size_t n) { const auto* b = static_cast<const uint8_t*>(p); d.insert(d.end(), b, b + n); }
     static std::string hexa(uint32_t v) { char b[16]; std::snprintf(b, sizeof b, "%08X", v); return b; }
     uint32_t& reg(uint32_t o) { return reg_[o >> 2]; }
@@ -421,7 +423,7 @@ private:
     }
 
     void ligar_console() {
-        m_ = Maquina{};
+        m_ = Maquina{}, tlb_ = Tlb{}, falta_ = Falta{};
         erro_.clear(), som_.clear(), listas_.clear();
         std::fill(ram_.begin(), ram_.end(), 0), std::fill(som_ram_.begin(), som_ram_.end(), 0), std::fill(vram_.m.begin(), vram_.m.end(), 0), std::fill(reg_.begin(), reg_.end(), 0u);
         vram_.sujar_tudo();
@@ -537,6 +539,8 @@ private:
     void ver_irq() { if (tem_irq()) parar(); }
 
     void fatia() {
+        if ((m_.mmucr & 1) != mmu_) trocar_mmu();
+        else if (mmu_ && privilegiado() != priv_mapa_) remapear();
         uint64_t ev = m_.t_amostra;
         ev = std::min({ev, m_.t_linha, m_.t_desenho, m_.t_gd});
         for (uint64_t t : m_.t_dma) ev = std::min(ev, t);
@@ -552,6 +556,7 @@ private:
         if (c.regs[sh::DORME]) c.ciclos = std::max(c.ciclos, alvo);
         else sh_.exec->rodar(alvo);
         if (parou()) return;
+        if (falta_.tem) levantar();
         if (m_.reiniciar) return de_novo();
         m_.t += c.ciclos, c.ciclos = 0;   // pode ter saído antes do alvo: um registrador marcou um evento mais cedo
         eventos();
@@ -882,11 +887,11 @@ private:
         }
         acabar_dma(4, IrqSort, n * 16 + 200);
     }
-    // Entre a RAM e um endereço dos barramentos G2 ou da VRAM.
+    // Fora da CPU os endereços são físicos: por P2, para a MMU não entrar no meio. Entre a RAM e um endereço dos barramentos G2 ou da VRAM.
     void copiar(uint32_t externo, uint32_t interno, uint32_t n, bool para_ram) {
         for (uint32_t k = 0; k < n; k += 4) {
-            if (para_ram) e32(interno + k, ler((externo + k) & 0x1FFFFFFF, 32));
-            else esc((externo + k) & 0x1FFFFFFF, r32(interno + k), 32);
+            if (para_ram) e32(interno + k, ler(((externo + k) & 0x1FFFFFFF) | 0xA0000000, 32));
+            else esc(((externo + k) & 0x1FFFFFFF) | 0xA0000000, r32(interno + k), 32);
         }
     }
     void dma_pvr() {
@@ -957,7 +962,7 @@ private:
     // ------------------------------------------------------------ registradores do SH-4
     uint32_t ler_p4(uint32_t e, uint32_t l) {
         if (e < 0xE4000000) return m_.sq[e >> 5 & 1][e >> 2 & 7] >> (e & 3) * 8;
-        if (e < 0xFC000000) return 0;
+        if (e < 0xFC000000) return ler_tlb(e);
         const uint32_t mod = e >> 16 & 255, o = e & 0xFF;
         switch (mod) {
             case 0x00:
@@ -971,6 +976,7 @@ private:
                     case 0x20: return m_.tra;
                     case 0x24: return m_.expevt;
                     case 0x28: return m_.intevt;
+                    case 0x34: return tlb_.ptea;
                     case 0x30: return 0x040205C1;   // a versão do processador
                     case 0x38: return m_.qacr[0];
                     case 0x3C: return m_.qacr[1];
@@ -1018,16 +1024,25 @@ private:
             return;
         }
         if (e < 0xE8000000) return despachar_fila(e & 0x03FFFFFF);
-        if (e < 0xFC000000) return;
+        if (e == sh::kLdtlb) return ldtlb();
+        if (e < 0xFC000000) return esc_tlb(e, v);
         const uint32_t mod = e >> 16 & 255, o = e & 0xFF;
         switch (mod) {
             case 0x00:
                 switch (o) {
-                    case 0x00: m_.pteh = v; break;
+                    case 0x00: { const bool outro = (m_.pteh ^ v) & 255; m_.pteh = v & 0xFFFFFCFF; if (outro && mmu_) remapear(); break; }
                     case 0x04: m_.ptel = v; break;
                     case 0x08: m_.ttb = v; break;
                     case 0x0C: m_.tea = v; break;
-                    case 0x10: m_.mmucr = v & ~4u; if ((v & 1) && erro_.empty()) erro_ = "o jogo ligou a MMU do SH-4 (Windows CE), que o RH-Emu ainda não emula"; break;
+                    case 0x10: {   // AT muda o mapa entre fatias; TI esvazia a TLB
+                        const uint32_t antes = m_.mmucr;
+                        m_.mmucr = v & 0xFCFCFF01;
+                        if (v & 4) for (auto& x : tlb_.e) x.baixo &= ~kTlbV;
+                        if ((antes ^ v) & 1) parar();
+                        if (mmu_ && ((v & 4) || ((antes ^ v) & 0x100))) remapear();
+                        break;
+                    }
+                    case 0x34: tlb_.ptea = v & 15; break;
                     case 0x1C: m_.ccr = v & 0x89AF & ~0x808u; break;
                     case 0x20: m_.tra = v; break;
                     case 0x24: m_.expevt = v; break;
@@ -1100,18 +1115,158 @@ private:
         else esc(e & 0x1FFFFFFF, v, l);
     }
     void despachar_fila(uint32_t e) {
-        const uint32_t q = e >> 5 & 1, para = (m_.qacr[q] >> 2 & 7) << 26 | (e & 0x03FFFFE0);
+        const uint32_t q = e >> 5 & 1;
+        uint32_t para = (m_.qacr[q] >> 2 & 7) << 26 | (e & 0x03FFFFE0);
+        if (mmu_ && !virtual_para(0xE0000000 | (e & 0x03FFFFE0), true, para)) return;   // com a MMU, o destino vem da TLB
         const uint32_t* p = m_.sq[q];
         switch (para >> 26) {
             case 4: area4(para, p, 1); break;
             case 3: na_ram(para & ~31u, p, 32); break;
-            default: for (uint32_t k = 0; k < 8; k++) esc(para + 4 * k, p[k], 32);
+            default: for (uint32_t k = 0; k < 8; k++) esc((para + 4 * k) | 0xA0000000, p[k], 32);
         }
+    }
+
+    // ------------------------------------------------------------ MMU (D-383)
+    // As páginas da TLB entram no mapa do tradutor (as de 4 KB ou mais); o que não está lá cai em ler() e esc(), que traduzem
+    // o endereço ou marcam a falta. A TLB de instruções do chip é uma cópia da de dados: aqui é a mesma.
+    static constexpr uint32_t kTlbV = 0x100, kTlbD = 4, kTlbSH = 2;
+    static uint32_t pagina_de(uint32_t baixo) { static constexpr uint32_t k[4] = {1024, 4096, 65536, 1u << 20}; return k[(baixo >> 6 & 2) | (baixo >> 4 & 1)]; }
+    bool privilegiado() const { return sh_.ctx.regs[sh::SR] & sh::kSrMD; }
+    static bool mapeado(uint32_t v) { return (v < 0x80000000u && v >> 26 != 0x1F) || (v >= 0xC0000000u && v < 0xE0000000u); }
+    void montar_mapa() {
+        jit::Mapa& m = sh_.mapa;
+        std::fill(m.ler.begin(), m.ler.end(), nullptr), std::fill(m.esc.begin(), m.esc.end(), nullptr);
+        m.codigo.assign(m.ler.size(), nullptr);
+        // A RAM aparece em P0, P1, P2 e P3, quatro vezes em cada; a VRAM se lê direto e se grava pelo chip.
+        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u, 0xC0000000u}) {
+            if (mmu_ && mapeado(s)) continue;
+            for (uint32_t k = 0; k < 4; k++) m.ligar(s + 0x0C000000 + k * kRam, kRam, ram_.data(), true, true);
+            for (uint32_t k : {0x04000000u, 0x04800000u, 0x06000000u, 0x06800000u}) m.ligar(s + k, kVram, vram_.m.data(), true, false);
+            m.ligar(s, 0x200000, rom_.data(), true, false);
+        }
+        // O PC leva os modos da FPU nos bits 30 e 28: o código aparece em todos eles.
+        for (uint32_t s : {0u, 0x80000000u, 0xA0000000u}) for (uint32_t modo = 0; modo < 4; modo++) {
+            if (mmu_ && mapeado(s)) continue;
+            const uint32_t b = s | (modo & 1) << 28 | (modo >> 1) << 30;
+            for (uint32_t k = 0; k < 4 * kRam; k += 4096) m.codigo[(b + 0x0C000000 + k) >> 12] = ram_.data() + (k & (kRam - 1));
+            for (uint32_t k = 0; k < 0x200000; k += 4096) m.codigo[(b + k) >> 12] = rom_.data() + k;
+        }
+        na_tlb_.clear();
+    }
+    // Entre fatias: o código traduzido com e sem MMU é diferente, e cada um tem o seu cache.
+    void trocar_mmu() {
+        mmu_ = trad4_.mmu = ref4_.mmu = m_.mmucr & 1;
+        if (mmu_ && !mmu_vista_) mmu_vista_ = true, anotar("Dreamcast: o jogo ligou a MMU do SH-4 (é um jogo de Windows CE).");
+        const std::string aviso = sh_.aviso;
+        sh_.fechar();
+        montar_mapa();
+        if (mmu_) remapear();
+        sh_.abrir_cache(op_, pasta_, trad4_);
+        sh_.criar(op_, trad4_, ref4_, 48u << 20);
+        if (sh_.aviso.empty()) sh_.aviso = aviso;
+    }
+    // Qual entrada vale para o endereço, no modo e no processo de agora.
+    bool casa(const Tlb::Entrada& e, uint32_t v) const {
+        if (!(e.baixo & kTlbV) || ((v ^ e.alto) & ~(pagina_de(e.baixo) - 1) & 0xFFFFFC00)) return false;
+        return vale(e);
+    }
+    bool vale(const Tlb::Entrada& e) const { return (e.baixo & kTlbSH) || !((e.alto ^ m_.pteh) & 255) || ((m_.mmucr & 0x100) && privilegiado()); }
+    // O mapa inteiro pela TLB; o executor só fica sabendo das páginas que mudaram.
+    void remapear() {
+        priv_mapa_ = privilegiado();
+        jit::Mapa& m = sh_.mapa;
+        struct Pag { uint32_t p; uint8_t *l, *e; };
+        std::vector<Pag> antes;
+        antes.reserve(na_tlb_.size());
+        for (uint32_t p : na_tlb_) antes.push_back({p, m.ler[p], m.esc[p]}), m.ler[p] = m.esc[p] = nullptr;
+        std::vector<uint32_t> novas;
+        for (const Tlb::Entrada& e : tlb_.e) {
+            const uint32_t tam = pagina_de(e.baixo), v = e.alto & ~(tam - 1) & 0xFFFFFC00, f = e.baixo & 0x1FFFFC00 & ~(tam - 1);
+            if (!(e.baixo & kTlbV) || tam < 4096 || !mapeado(v) || !vale(e) || (!priv_mapa_ && !(e.baixo & 0x40))) continue;
+            const uint32_t onde = f >> 26;
+            if (onde != 3 && !(onde == 1 && !(f & 0x01000000))) continue;
+            const bool grava = onde == 3 && (e.baixo & kTlbD) && (e.baixo & 0x20);
+            for (uint32_t o = 0; o < tam; o += 4096) {
+                const uint32_t p = (v + o) >> 12;
+                if (m.ler[p]) continue;
+                m.ler[p] = onde == 3 ? &ram_[(f + o) & (kRam - 1)] : &vram_.m[(f + o) & (kVram - 1)];
+                m.esc[p] = grava ? m.ler[p] : nullptr;
+                novas.push_back(p);
+            }
+        }
+        const auto avisar = [&](uint32_t p) {
+            // O PC só cabe sem os bits 30 e 28, que são os do modo: a página aparece nos quatro.
+            const bool cod = !(p & 0xD0000);
+            if (cod) for (uint32_t q : {0u, 0x10000u, 0x40000u, 0x50000u}) {
+                uint8_t* c = m.ler[p] >= ram_.data() && m.ler[p] < ram_.data() + kRam ? m.ler[p] : nullptr;
+                if (m.codigo[p | q] == c) continue;
+                m.codigo[p | q] = c;
+                if (sh_.exec) sh_.exec->codigo_mudou(p | q);
+            }
+            if (sh_.exec) sh_.exec->mapa_mudou(p, 1);
+        };
+        for (const Pag& x : antes) if (m.ler[x.p] != x.l || m.esc[x.p] != x.e) avisar(x.p);
+        for (uint32_t p : novas) avisar(p);   // a que já estava igual não muda nada
+        na_tlb_ = std::move(novas);
+    }
+    void ldtlb() {
+        const uint32_t urc = m_.mmucr >> 10 & 63, urb = m_.mmucr >> 18 & 63;
+        tlb_.e[urc] = {m_.pteh & 0xFFFFFCFF, m_.ptel & 0x1FFFFDFF};
+        const uint32_t n = (urc + 1) & 63;   // no chip anda a cada acesso; aqui, a cada troca
+        m_.mmucr = (m_.mmucr & ~0xFC00u) | (urb && n >= urb ? 0 : n) << 10;
+        if (mmu_) remapear();
+    }
+    // As duas TLB como memória: 0xF6 (endereço) e 0xF7 (dados). A de instruções, 0xF2 e 0xF3, acompanha a outra.
+    uint32_t ler_tlb(uint32_t e) const {
+        const Tlb::Entrada& t = tlb_.e[e >> 8 & 63];
+        if (e >> 24 == 0xF6) return t.alto | (t.baixo & kTlbV) | (t.baixo & kTlbD) << 7;
+        if (e >> 24 == 0xF7) return e & 0x800000 ? tlb_.ptea : t.baixo;
+        return 0;
+    }
+    void esc_tlb(uint32_t e, uint32_t v) {
+        Tlb::Entrada& t = tlb_.e[e >> 8 & 63];
+        const auto vd = [&](uint32_t b) { return (b & ~(kTlbV | kTlbD)) | (v & 0x100) | (v >> 7 & kTlbD); };
+        if (e >> 24 == 0xF6 && (e & 0x80)) {   // associativa: acha a página e muda só V e D
+            for (Tlb::Entrada& x : tlb_.e)
+                if ((x.baixo & kTlbV) && !((v ^ x.alto) & ~(pagina_de(x.baixo) - 1) & 0xFFFFFC00) && ((x.baixo & kTlbSH) || !((x.alto ^ v) & 255) || ((m_.mmucr & 0x100) && privilegiado()))) x.baixo = vd(x.baixo);
+        } else if (e >> 24 == 0xF6) t.alto = v & 0xFFFFFCFF, t.baixo = vd(t.baixo);
+        else if (e >> 24 == 0xF7 && !(e & 0x800000)) t.baixo = v & 0x1FFFFDFF;
+        else return;
+        if (mmu_) remapear();
+    }
+    void faltou(uint32_t cod, uint32_t desl, uint32_t end) {
+        if (!falta_.tem) falta_ = {true, cod, desl, end};
+        sh_.ctx.regs[jit::kRegCodigoEscrito] |= sh::kFaltou;
+        sh_.exec->sair();
+    }
+    bool virtual_para(uint32_t v, bool escreve, uint32_t& f) {
+        const uint32_t w = escreve ? 0x20 : 0;
+        for (const Tlb::Entrada& e : tlb_.e) {
+            if (!casa(e, v)) continue;
+            const uint32_t pr = e.baixo >> 5 & 3;
+            if (privilegiado() ? escreve && !(pr & 1) : pr < 2 || (escreve && pr != 3)) return faltou(0xA0 + w, 0x100, v), false;
+            if (escreve && !(e.baixo & kTlbD)) return faltou(0x80, 0x100, v), false;   // a primeira gravação na página
+            const uint32_t tam = pagina_de(e.baixo);
+            f = (e.baixo & 0x1FFFFC00 & ~(tam - 1)) | (v & (tam - 1));
+            return true;
+        }
+        return faltou(0x40 + w, 0x400, v), false;
+    }
+    void levantar() {   // entre fatias: o PC já é o da instrução que faltou
+        falta_.tem = false;
+        m_.expevt = falta_.cod, m_.tea = falta_.end;
+        m_.pteh = (m_.pteh & 255) | (falta_.end & 0xFFFFFC00);
+        sh::excecao_sh4(sh_.ctx, falta_.desl);
     }
 
     // ------------------------------------------------------------ memória e registradores do console
     uint32_t ler(uint32_t e, uint32_t l) {
         const uint32_t masc = l == 32 ? ~0u : (1u << l) - 1;
+        if (mmu_ && mapeado(e)) {
+            uint32_t f;
+            if (!virtual_para(e, false, f)) return 0;
+            e = f | 0xA0000000;
+        }
         if (e >= 0xE0000000) return ler_p4(e, l) & masc;
         if ((e >> 26) == 0x1F) { uint32_t v = 0; std::memcpy(&v, &m_.ocram[ocram(e)], l / 8); return v; }
         const uint32_t a = e & 0x1FFFFFFF;
@@ -1133,6 +1288,11 @@ private:
         return 0;
     }
     void esc(uint32_t e, uint32_t v, uint32_t l) {
+        if (mmu_ && mapeado(e)) {
+            uint32_t f;
+            if (!virtual_para(e, true, f)) return;
+            e = f | 0xA0000000;
+        }
         if (e >= 0xE0000000) return esc_p4(e, v, l);
         if ((e >> 26) == 0x1F) { std::memcpy(&m_.ocram[ocram(e)], &v, l / 8); return; }
         const uint32_t a = e & 0x1FFFFFFF;
@@ -1484,6 +1644,10 @@ private:
     Maple maple_;
     Vram vram_;
     Disco disco_;
+    Tlb tlb_{};
+    Falta falta_{};
+    bool mmu_ = false, mmu_vista_ = false, priv_mapa_ = true;
+    std::vector<uint32_t> na_tlb_;   // páginas do mapa que vieram da TLB
     std::vector<ListaTa> listas_;
     dc::Quadro quadro_;
     std::unique_ptr<DesenhistaPvr> des_;
@@ -1494,7 +1658,7 @@ private:
     int16_t cd_[588 * 2] = {};
     uint32_t cd_tem_ = ~0u, regiao_ = 1, idioma_ = 1, fim_elf_ = 0;
     bool aberto_ = false, elf_ = false, desenhando_ = false, quer_placa_ = true, guardar_serial_ = false;
-    std::string pasta_bios_, texto_bios_, opcao_bios_ = "auto", cabo_ = "auto", opcao_regiao_ = "auto", erro_, serial_;
+    std::string pasta_bios_, pasta_, texto_bios_, opcao_bios_ = "auto", cabo_ = "auto", opcao_regiao_ = "auto", erro_, serial_;
 };
 
 }  // namespace

@@ -210,6 +210,8 @@ public:
     void rodar(uint32_t ate);
     // O console trocou ponteiros do mapa (banco): chame depois de mudar mapa.ler/esc.
     void mapa_mudou(uint32_t pagina, uint32_t n);
+    // O mesmo quando só mapa.codigo mudou nesta página (o PC pode ter bits de modo que o endereço não tem).
+    void codigo_mudou(uint32_t pagina) { paginas_mudadas_.push_back(pagina), pedir_parada(); }
     // Para a CPU no próximo ponto de ligação (o bloco atual termina).
     void pedir_parada();
     // S4: termina o rodar() atual no fim do bloco (WAI/STP do 65816, HALT do SM83): o console decide o resto.
@@ -306,6 +308,7 @@ private:
         // Escrita pelo chip numa página que se lê direto (VRAM do GBA): os 4 bytes de antes e de depois.
         uint8_t* lida = nullptr;
         uint8_t antes[4] = {}, depois[4] = {};
+        uint32_t marca = 0;        // o que o console pôs em kRegCodigoEscrito (falta de página da MMU do SH-4)
     };
     struct Externa { size_t acesso; uint8_t* onde; std::vector<uint8_t> antes, depois; };   // escrever_fora() numa fatia comparada
     std::vector<Externa> externas_;

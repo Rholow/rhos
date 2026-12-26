@@ -1,23 +1,51 @@
 #include "interpretador.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 #include "../jit/fp_host.hpp"
 
 namespace rhemu::sh {
+namespace {
+// Depois de uma falta de página, a instrução não toca em mais nada: o tradutor sai ali.
+struct Acesso {
+    jit::Barramento& b;
+    const uint32_t& marca;
+    const bool mmu;
+    bool faltou() const { return mmu && (marca & kFaltou); }
+    uint32_t ler(uint32_t e, uint32_t l) { return faltou() ? 0 : b.ler(e, l); }
+    void esc(uint32_t e, uint32_t v, uint32_t l) { if (!faltou()) b.esc(e, v, l); }
+};
+}  // namespace
 using jit::Contexto;
 using jit::fp_conta;
 using jit::Op;
 
 template <Modelo K>
-void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& bus) {
+void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
     constexpr bool S4 = K == Modelo::Sh4;
     uint32_t* r = c.regs;
-    const uint32_t pc = S4 ? c.pc & ~kPcModo : c.pc;
+    const bool virt = S4 && mmu;
+    Acesso bus{real, r[jit::kRegCodigoEscrito], virt};
+    const uint32_t pc = virt ? pc_real(c) : S4 ? c.pc & ~kPcModo : c.pc;
+    uint32_t antes[kRegsUsados];
+    if (virt) std::memcpy(antes, r, sizeof antes), r[jit::kRegCodigoEscrito] = 0;
+    // Faltou uma página: a instrução é desfeita. No delay slot, a volta é o desvio.
+    const auto desfeita = [&] {
+        if (!bus.faltou()) return false;
+        std::memcpy(r, antes, sizeof antes);
+        if (c.fp_modo != modo_fp(r[FPSCR])) c.fp_modo = modo_fp(r[FPSCR]), jit::fp_aplicar(c.fp_modo);
+        const uint32_t volta = r[ATRASO] ? pc - 2 : pc;
+        r[ATRASO] = r[ATRASO_ALVO] = 0;
+        return por_pc(c, volta), true;
+    };
     const bool no_slot = r[ATRASO] != 0;
     uint32_t prox = no_slot ? r[ATRASO_ALVO] : pc + 2;
     r[ATRASO] = r[ATRASO_ALVO] = 0;
-    const uint32_t i = bus.ler(pc, 16), n = i >> 8 & 15, m = i >> 4 & 15, d = i & 15, im = i & 255;
+    if (virt && ((pc & 1) || pc >= 0xE0000000u || (pc >> 31 && !no_slot && !(r[SR] & kSrMD)))) c.ajudas[AjPcErrado](&c, pc, 0);
+    const uint32_t i = bus.ler(pc, 16);
+    if (virt && desfeita()) return void(c.ciclos++);
+    const uint32_t n = i >> 8 & 15, m = i >> 4 & 15, d = i & 15, im = i & 255;
     const uint32_t ims = (uint32_t)(int32_t)(int8_t)im;
     c.ciclos += ciclos_de(i, K);
     const uint32_t rn = r[n], rm = r[m];
@@ -48,6 +76,10 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& bus) {
     };
     const auto tem_ctl = [&](uint32_t k) { return k < 3 || (S4 && (k < 5 || k >= 8)); };
     static const uint8_t sis[4] = {MACH, MACL, PR, 0};
+    const auto fechar = [&] {
+        if (!virt) c.pc = S4 ? (prox & ~kPcModo) | modo_pc(r[FPSCR]) : prox;
+        else if (!desfeita()) por_pc(c, prox);
+    };
     const auto por_fp = [&](uint32_t v) { por_fpscr(c, v), jit::fp_aplicar(c.fp_modo); };
 
     switch (i >> 12) {
@@ -70,7 +102,7 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& bus) {
                     if (m == 0) r[T] = 0;
                     else if (m == 1) r[T] = 1;
                     else if (m == 2) r[MACH] = r[MACL] = 0;
-                    else if (S4 && m == 3) {}
+                    else if (S4 && m == 3) bus.esc(kLdtlb, 0, 32);
                     else if (S4 && m == 4) r[SR] &= ~kSrS;
                     else if (S4 && m == 5) r[SR] |= kSrS;
                     else ilegal();
@@ -200,16 +232,16 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& bus) {
                 default:
                     if constexpr (S4) {
                         switch (im) {
-                            case 0x32: bus.esc(rn - 4, r[SGR], 32), r[n] = rn - 4; return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0xF2: bus.esc(rn - 4, r[DBR], 32), r[n] = rn - 4; return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0x52: bus.esc(rn - 4, r[FPUL], 32), r[n] = rn - 4; return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0x62: bus.esc(rn - 4, r[FPSCR], 32), r[n] = rn - 4; return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0x56: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[FPUL] = v; return void(c.pc = prox | modo_pc(r[FPSCR])); }
-                            case 0x66: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, por_fp(v); return void(c.pc = prox | modo_pc(r[FPSCR])); }
-                            case 0xF6: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[DBR] = v; return void(c.pc = prox | modo_pc(r[FPSCR])); }
-                            case 0x5A: r[FPUL] = rn; return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0x6A: por_fp(rn); return void(c.pc = prox | modo_pc(r[FPSCR]));
-                            case 0xFA: r[DBR] = rn; return void(c.pc = prox | modo_pc(r[FPSCR]));
+                            case 0x32: bus.esc(rn - 4, r[SGR], 32), r[n] = rn - 4; return fechar();
+                            case 0xF2: bus.esc(rn - 4, r[DBR], 32), r[n] = rn - 4; return fechar();
+                            case 0x52: bus.esc(rn - 4, r[FPUL], 32), r[n] = rn - 4; return fechar();
+                            case 0x62: bus.esc(rn - 4, r[FPSCR], 32), r[n] = rn - 4; return fechar();
+                            case 0x56: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[FPUL] = v; return fechar(); }
+                            case 0x66: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, por_fp(v); return fechar(); }
+                            case 0xF6: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[DBR] = v; return fechar(); }
+                            case 0x5A: r[FPUL] = rn; return fechar();
+                            case 0x6A: por_fp(rn); return fechar();
+                            case 0xFA: r[DBR] = rn; return fechar();
                             default: break;
                         }
                     }
@@ -361,7 +393,7 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& bus) {
             }
         }
     }
-    c.pc = S4 ? (prox & ~kPcModo) | modo_pc(r[FPSCR]) : prox;
+    fechar();
 }
 
 template <Modelo K>

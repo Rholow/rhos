@@ -43,6 +43,7 @@ struct Bus final : jit::Barramento {
         return (uint32_t)k.lval & (larg == 32 ? ~0u : (1u << larg) - 1);
     }
     void esc(uint32_t e, uint32_t v, uint32_t larg) override {
+        if (e == S::kLdtlb) return;   // a LDTLB, que o console atende (D-383)
         const Ciclo& k = t->c[(passo + 1) & 3];
         if (!(k.faz & 2)) { if (erro.empty()) erro = "escrita a mais"; return; }
         const uint32_t m = larg == 32 ? ~0u : (1u << larg) - 1;

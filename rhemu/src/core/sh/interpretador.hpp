@@ -9,6 +9,7 @@ namespace rhemu::sh {
 template <Modelo K>
 class InterpretadorSh final : public jit::Referencia {
 public:
+    bool mmu = false;   // SH-4 com a MMU ligada: confere kFaltou depois de cada acesso
     void passo(jit::Contexto& ctx, jit::Barramento& b) override;
     bool iguais(const jit::Contexto& a, const jit::Contexto& b) const override;
     std::string registradores(const jit::Contexto& c) const override;

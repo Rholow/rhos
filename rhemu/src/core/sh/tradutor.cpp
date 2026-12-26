@@ -18,7 +18,7 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
     const uint32_t bits = mapa.bits_pagina, mask_pag = (1u << bits) - 1, mask_end = mapa.mascara_end();
     // O modo (PR e SZ do FPSCR) vale para o bloco inteiro: vai nos destinos fixos.
     const uint32_t modo = S4 ? pc0 & kPcModo : 0;
-    const bool pr = modo & kPcPR, sz = modo & kPcSZ;
+    const bool pr = modo & kPcPR, sz = modo & kPcSZ, virt = S4 && mmu;
     Montador m(b);
     // `pc` anda sem os bits do modo, igual à referência; a busca usa o endereço com eles, como o executor.
     auto buscar = [&](uint32_t pc, uint32_t& inst, bool anotar) -> bool {
@@ -88,8 +88,16 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             fim = troca = true;
         };
         static const uint8_t sis[3] = {MACH, MACL, PR};
-        const auto empilha = [&](uint32_t v) { const uint32_t e = m.subk(R(n), 4); m.esc32(e, v), W(n, e); };
-        const auto desempilha = [&] { const uint32_t e = R(n), v = m.ler32(e); W(n, m.somak(e, 4)); return v; };
+        // Com a MMU, o acesso que faltou sai antes de a instrução mudar qualquer registrador.
+        const auto falta = [&] { if (virt) m.sai_se(m.ek(R(kRegCodigoEscrito), kFaltou), dest_k(no_slot ? pc_desvio : pc)); };
+        const auto L8 = [&](uint32_t e) { const uint32_t v = m.ler8(e); return falta(), v; };
+        const auto L16 = [&](uint32_t e) { const uint32_t v = m.ler16(e); return falta(), v; };
+        const auto L32 = [&](uint32_t e) { const uint32_t v = m.ler32(e); return falta(), v; };
+        const auto E8 = [&](uint32_t e, uint32_t v) { m.esc8(e, v), falta(); };
+        const auto E16 = [&](uint32_t e, uint32_t v) { m.esc16(e, v), falta(); };
+        const auto E32 = [&](uint32_t e, uint32_t v) { m.esc32(e, v), falta(); };
+        const auto empilha = [&](uint32_t v) { const uint32_t e = m.subk(R(n), 4); E32(e, v), W(n, e); };
+        const auto desempilha = [&] { const uint32_t e = R(n), v = L32(e); W(n, m.somak(e, 4)); return v; };
         const uint32_t rel8 = pc + 4 + 2 * ims, rel12 = pc + 4 + 2 * (uint32_t)((int32_t)(i << 20) >> 20);
 
         switch (i >> 12) {
@@ -102,19 +110,19 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             if (mm == 0) W(PR, m.k(pc + 4)), b.retorno = dest_k(pc + 4);
                         } else if (S4 && mm == 8) {
                             const uint32_t e = R(n);
-                            m.esc32(m.sel(m.igualk(m.shrk(e, 26), 0x38), m.ouk(e, kPrefFila), m.k(kPrefNada)), m.k(0));
+                            E32(m.sel(m.igualk(m.shrk(e, 26), 0x38), m.ouk(e, kPrefFila), m.k(kPrefNada)), m.k(0));
                         } else if (S4 && mm >= 9 && mm <= 11) {
-                        } else if (S4 && mm == 12) m.esc32(R(n), R(0));
+                        } else if (S4 && mm == 12) E32(R(n), R(0));
                         else ilegal();
                         break;
-                    case 4: m.esc8(m.soma(R(0), R(n)), R(mm)); break;
-                    case 5: m.esc16(m.soma(R(0), R(n)), R(mm)); break;
-                    case 6: m.esc32(m.soma(R(0), R(n)), R(mm)); break;
+                    case 4: E8(m.soma(R(0), R(n)), R(mm)); break;
+                    case 5: E16(m.soma(R(0), R(n)), R(mm)); break;
+                    case 6: E32(m.soma(R(0), R(n)), R(mm)); break;
                     case 7: W(MACL, m.mul(R(n), R(mm))); break;
                     case 8:
                         if (mm < 2) W(T, m.k(mm));
                         else if (mm == 2) W(MACH, m.k(0)), W(MACL, m.k(0));
-                        else if (S4 && mm == 3) {}
+                        else if (S4 && mm == 3) E32(m.k(kLdtlb), m.k(0));
                         else if (S4 && mm == 4) W(SR, m.ek(R(SR), ~kSrS));
                         else if (S4 && mm == 5) W(SR, m.ouk(R(SR), kSrS));
                         else ilegal();
@@ -135,33 +143,31 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                         else if (mm == 1) m.ajuda(AjDormir, m.k(0), m.k(0)), fim = true;
                         else if (mm == 2 && S4) calcular(R(SPC)), m.ajuda(AjSr, R(SSR), m.k(0));
                         else if (mm == 2) {
-                            const uint32_t e = R(15), a = m.ler32(e), s = m.ler32(m.somak(e, 4));
+                            const uint32_t e = R(15), a = L32(e), s = L32(m.somak(e, 4));
                             W(15, m.somak(e, 8)), calcular(a), m.ajuda(AjSr, s, m.k(0));
                         } else ilegal();
                         break;
-                    case 12: W(n, m.ext8(m.ler8(m.soma(R(0), R(mm))))); break;
-                    case 13: W(n, m.ext16(m.ler16(m.soma(R(0), R(mm))))); break;
-                    case 14: W(n, m.ler32(m.soma(R(0), R(mm)))); break;
+                    case 12: W(n, m.ext8(L8(m.soma(R(0), R(mm))))); break;
+                    case 13: W(n, m.ext16(L16(m.soma(R(0), R(mm))))); break;
+                    case 14: W(n, L32(m.soma(R(0), R(mm)))); break;
                     case 15: {
-                        const uint32_t e = R(n), x = m.ler32(e);
-                        W(n, m.somak(e, 4));
-                        const uint32_t f = R(mm), y = m.ler32(f);
-                        W(mm, m.somak(f, 4));
+                        const uint32_t e = R(n), x = L32(e), e2 = m.somak(e, 4), f = n == mm ? e2 : R(mm), y = L32(f);
+                        W(n, e2), W(mm, m.somak(f, 4));
                         m.ajuda(AjMacL, x, y);
                         break;
                     }
                     default: ilegal();
                 }
                 break;
-            case 0x1: m.esc32(m.somak(R(n), 4 * d), R(mm)); break;
+            case 0x1: E32(m.somak(R(n), 4 * d), R(mm)); break;
             case 0x2:
                 switch (d) {
-                    case 0: m.esc8(R(n), R(mm)); break;
-                    case 1: m.esc16(R(n), R(mm)); break;
-                    case 2: m.esc32(R(n), R(mm)); break;
+                    case 0: E8(R(n), R(mm)); break;
+                    case 1: E16(R(n), R(mm)); break;
+                    case 2: E32(R(n), R(mm)); break;
                     case 4: case 5: case 6: {
                         const uint32_t v = R(mm), e = m.subk(R(n), 1u << (d - 4));
-                        d == 4 ? m.esc8(e, v) : d == 5 ? m.esc16(e, v) : m.esc32(e, v);
+                        d == 4 ? E8(e, v) : d == 5 ? E16(e, v) : E32(e, v);
                         W(n, e);
                         break;
                     }
@@ -212,10 +218,8 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             }
             case 0x4: {
                 if (d == 15) {
-                    const uint32_t e = R(n), x = m.ler16(e);
-                    W(n, m.somak(e, 2));
-                    const uint32_t f = R(mm), y = m.ler16(f);
-                    W(mm, m.somak(f, 2));
+                    const uint32_t e = R(n), x = L16(e), e2 = m.somak(e, 2), f = n == mm ? e2 : R(mm), y = L16(f);
+                    W(n, e2), W(mm, m.somak(f, 2));
                     m.ajuda(AjMacW, x, y);
                     break;
                 }
@@ -253,7 +257,7 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     case 0x0A: case 0x1A: case 0x2A: W(sis[mm], x()); break;
                     case 0x0B: calcular(x()), W(PR, m.k(pc + 4)), b.retorno = dest_k(pc + 4); break;
                     case 0x2B: calcular(x()); break;
-                    case 0x1B: { const uint32_t e = x(), v = m.ler8(e); W(T, m.igualk(v, 0)), m.esc8(e, m.ouk(v, 0x80)); break; }
+                    case 0x1B: { const uint32_t e = x(), v = L8(e); E8(e, m.ouk(v, 0x80)), W(T, m.igualk(v, 0)); break; }
                     default: feito = false;
                 }
                 if (feito) break;
@@ -276,17 +280,17 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                 if (!feito) ilegal();
                 break;
             }
-            case 0x5: W(n, m.ler32(m.somak(R(mm), 4 * d))); break;
+            case 0x5: W(n, L32(m.somak(R(mm), 4 * d))); break;
             case 0x6: {
                 const uint32_t x = R(mm);
                 switch (d) {
-                    case 0: W(n, m.ext8(m.ler8(x))); break;
-                    case 1: W(n, m.ext16(m.ler16(x))); break;
-                    case 2: W(n, m.ler32(x)); break;
+                    case 0: W(n, m.ext8(L8(x))); break;
+                    case 1: W(n, m.ext16(L16(x))); break;
+                    case 2: W(n, L32(x)); break;
                     case 3: W(n, x); break;
-                    case 4: { const uint32_t v = m.ext8(m.ler8(x)); W(mm, m.somak(x, 1)), W(n, v); break; }
-                    case 5: { const uint32_t v = m.ext16(m.ler16(x)); W(mm, m.somak(x, 2)), W(n, v); break; }
-                    case 6: { const uint32_t v = m.ler32(x); W(mm, m.somak(x, 4)), W(n, v); break; }
+                    case 4: { const uint32_t v = m.ext8(L8(x)); W(mm, m.somak(x, 1)), W(n, v); break; }
+                    case 5: { const uint32_t v = m.ext16(L16(x)); W(mm, m.somak(x, 2)), W(n, v); break; }
+                    case 6: { const uint32_t v = L32(x); W(mm, m.somak(x, 4)), W(n, v); break; }
                     case 7: W(n, m.nao(x)); break;
                     case 8: W(n, m.ou(m.ek(x, 0xFFFF0000u), m.ou(m.shlk(m.ek(x, 255), 8), m.ek(m.shrk(x, 8), 255)))); break;
                     case 9: W(n, m.ror(x, m.k(16))); break;
@@ -302,10 +306,10 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
             case 0x7: W(n, m.somak(R(n), ims)); break;
             case 0x8:
                 switch (n) {
-                    case 0: m.esc8(m.somak(R(mm), d), R(0)); break;
-                    case 1: m.esc16(m.somak(R(mm), 2 * d), R(0)); break;
-                    case 4: W(0, m.ext8(m.ler8(m.somak(R(mm), d)))); break;
-                    case 5: W(0, m.ext16(m.ler16(m.somak(R(mm), 2 * d)))); break;
+                    case 0: E8(m.somak(R(mm), d), R(0)); break;
+                    case 1: E16(m.somak(R(mm), 2 * d), R(0)); break;
+                    case 4: W(0, m.ext8(L8(m.somak(R(mm), d)))); break;
+                    case 5: W(0, m.ext16(L16(m.somak(R(mm), 2 * d)))); break;
                     case 8: W(T, m.igualk(R(0), ims)); break;
                     case 9: case 11:
                         m.sai_se(n == 9 ? R(T) : m.xouk(R(T), 1), dest_k(rel8));
@@ -317,16 +321,16 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                     default: ilegal();
                 }
                 break;
-            case 0x9: W(n, m.ext16(m.ler16(m.k(pc + 4 + 2 * im)))); break;
+            case 0x9: W(n, m.ext16(L16(m.k(pc + 4 + 2 * im)))); break;
             case 0xA: saltar(rel12); break;
             case 0xB: saltar(rel12), W(PR, m.k(pc + 4)), b.retorno = dest_k(pc + 4); break;
             case 0xC: {
                 const auto g = [&](uint32_t esc) { return m.somak(R(GBR), esc * im); };
-                const auto rmw = [&](Op op) { const uint32_t e = m.soma(R(0), R(GBR)); m.esc8(e, m.emitir(op, m.ler8(e), m.k(im))); };
+                const auto rmw = [&](Op op) { const uint32_t e = m.soma(R(0), R(GBR)); E8(e, m.emitir(op, L8(e), m.k(im))); };
                 switch (n) {
-                    case 0: m.esc8(g(1), R(0)); break;
-                    case 1: m.esc16(g(2), R(0)); break;
-                    case 2: m.esc32(g(4), R(0)); break;
+                    case 0: E8(g(1), R(0)); break;
+                    case 1: E16(g(2), R(0)); break;
+                    case 2: E32(g(4), R(0)); break;
                     case 3: {
                         if (S4) {
                             const uint32_t a = m.ajuda(AjTrapa, m.k(im << 2), m.k(pc));
@@ -334,26 +338,26 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                             return true;
                         }
                         const uint32_t e = R(15), s = m.subk(e, 8);
-                        m.esc32(m.subk(e, 4), sr()), m.esc32(s, m.k(pc + 2)), W(15, s);
-                        m.sai(m.ler32(m.somak(R(VBR), 4 * im)));
+                        E32(m.subk(e, 4), sr()), E32(s, m.k(pc + 2)), W(15, s);
+                        m.sai(L32(m.somak(R(VBR), 4 * im)));
                         return true;
                     }
-                    case 4: W(0, m.ext8(m.ler8(g(1)))); break;
-                    case 5: W(0, m.ext16(m.ler16(g(2)))); break;
-                    case 6: W(0, m.ler32(g(4))); break;
+                    case 4: W(0, m.ext8(L8(g(1)))); break;
+                    case 5: W(0, m.ext16(L16(g(2)))); break;
+                    case 6: W(0, L32(g(4))); break;
                     case 7: W(0, m.k(((pc + 4) & ~3u) + 4 * im)); break;
                     case 8: W(T, m.igualk(m.ek(R(0), im), 0)); break;
                     case 9: W(0, m.ek(R(0), im)); break;
                     case 10: W(0, m.xouk(R(0), im)); break;
                     case 11: W(0, m.ouk(R(0), im)); break;
-                    case 12: W(T, m.igualk(m.ek(m.ler8(m.soma(R(0), R(GBR))), im), 0)); break;
+                    case 12: W(T, m.igualk(m.ek(L8(m.soma(R(0), R(GBR))), im), 0)); break;
                     case 13: rmw(Op::E); break;
                     case 14: rmw(Op::Xou); break;
                     default: rmw(Op::Ou);
                 }
                 break;
             }
-            case 0xD: W(n, m.ler32(m.k(((pc + 4) & ~3u) + 4 * im))); break;
+            case 0xD: W(n, L32(m.k(((pc + 4) & ~3u) + 4 * im))); break;
             case 0xE: W(n, m.k(ims)); break;
             default: {
                 if (!S4) { ilegal(); break; }
@@ -361,13 +365,13 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
                 const auto par = [&](uint32_t k) { return (k & 1 ? XF : FR) + (k & 14); };
                 const uint32_t tam = sz ? 8 : 4;
                 const auto le = [&](uint32_t e) {
-                    if (!sz) return W(N, m.ler32(e));
-                    const uint32_t x = m.ler32(e), y = m.ler32(m.somak(e, 4));
+                    if (!sz) return W(N, L32(e));
+                    const uint32_t x = L32(e), y = L32(m.somak(e, 4));
                     W(par(n), x), W(par(n) + 1, y);
                 };
                 const auto escreve = [&](uint32_t e) {
-                    if (!sz) return m.esc32(e, R(G));
-                    m.esc32(e, R(par(mm))), m.esc32(m.somak(e, 4), R(par(mm) + 1));
+                    if (!sz) return E32(e, R(G));
+                    E32(e, R(par(mm))), E32(m.somak(e, 4), R(par(mm) + 1));
                 };
                 if (pr && (d < 6 || (d == 13 && (mm == 2 || mm == 3 || mm == 6 || mm == 10 || mm == 11)))) { m.ajuda(AjDobro, m.k(i), m.k(0)); break; }
                 switch (d) {
@@ -435,7 +439,10 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         pc += 2;
         if (!no_slot && desvio == SemDesvio && !fim) m.fim_instrucao(dest_k(pc));
         if (no_slot) {
-            if (desvio == Calc) m.sai(dest_v(alvo_v));
+            if (desvio == Calc) {
+                if (virt) W(PCX, alvo_v), m.sai_se(m.ek(alvo_v, kPcNaoCabe), kPcEspecial | modo);
+                m.sai(dest_v(alvo_v));
+            }
             else if (troca) m.sai(dest_v(desvio == Fixo ? m.k(alvo_k) : m.sel(cond_v, m.k(alvo_k), m.k(pc_desvio + 4))));
             else if (desvio == Fixo) m.sai_k(dest_k(alvo_k));
             else m.sai_se(cond_v, dest_k(alvo_k)), m.sai_k(dest_k(pc_desvio + 4));

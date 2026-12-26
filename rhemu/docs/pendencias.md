@@ -217,7 +217,7 @@ conquistas. Fica aberto:
 **Dreamcast: feito** (24/12, D-129 a D-132): vídeo na placa, som, controle, VMU, disco com música, estado salvo, pré-converter e
 conquistas. Fica aberto:
 - **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado.
-- Jogos de **Windows CE** (precisam da MMU do SH-4), segundo controle, vibração, teclado, pistola, tela da VMU, modem e `.cdi`.
+- Vibração, teclado, pistola, tela da VMU e modem. Os jogos de **Windows CE** abrem (a MMU existe, D-383), mas nenhum foi testado.
 - O disco comandado direto pelos registradores, sem a BIOS, só tem as respostas que os programas livres usam. Se um jogo parar na
   abertura ou acusar falta de disco, é o primeiro lugar para olhar.
 - A fonte da BIOS livre não tem kana nem kanji: jogo japonês que escreve com a fonte do console mostra quadrados, a não ser que o

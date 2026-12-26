@@ -142,6 +142,7 @@ uint32_t Executor::ler8(uint32_t end) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{false, 8, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        registro_.back().marca = ctx_.regs[kRegCodigoEscrito] & ~1u;
     }
     return v;
 }
@@ -172,6 +173,7 @@ void Executor::esc8(uint32_t end, uint32_t v) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{true, 8, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        registro_.back().marca = ctx_.regs[kRegCodigoEscrito] & ~1u;
         anotar_lida(lida, antes);
     }
 }
@@ -205,6 +207,7 @@ uint32_t Executor::ler_chip_larg(uint32_t end, uint32_t larg) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{false, (uint8_t)larg, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        registro_.back().marca = ctx_.regs[kRegCodigoEscrito] & ~1u;
     }
     return v;
 }
@@ -219,6 +222,7 @@ void Executor::esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg) {
         int32_t foto = -1;
         if (versao_mapa_ != ver) foto = (int32_t)mudancas_.size();
         registro_.push_back(Acesso{true, (uint8_t)larg, end, v, nullptr, 0, ctx_.ciclos - c0, foto});
+        registro_.back().marca = ctx_.regs[kRegCodigoEscrito] & ~1u;
         anotar_lida(lida, antes);
     }
 }
@@ -926,7 +930,9 @@ void Executor::rodar_comparando(uint32_t ate) {
         void esc(uint32_t end, uint32_t v, uint32_t larg) override {
             end &= r_.mascara_end;
             const uint32_t nb = larg / 8;
-            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_esc_larg && !e_.mapa_.esc[end >> e_.mapa_.bits_pagina]) {
+            // Largo ou em bytes, como o tradutor fez: o mapa de escrita pode ter mudado depois, na mesma fatia (a TLB do SH-4).
+            const bool largo = idx < e_.registro_.size() ? e_.registro_[idx].larg == larg : !e_.mapa_.esc[end >> e_.mapa_.bits_pagina];
+            if (nb > 1 && (end & (nb - 1)) == 0 && e_.mapa_.chip_esc_larg && largo) {
                 chip_larg(true, end, larg == 32 ? v : v & ((1u << larg) - 1), larg);
                 return;
             }
@@ -979,6 +985,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             if (feitas_ < e_.externas_.size()) externas();
             if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;
+            r_.regs[kRegCodigoEscrito] |= a.marca;
             if (a.foto >= 0) avancar((size_t)a.foto);
             return a.valor;
         }
@@ -1002,6 +1009,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             idx++;
             if (feitas_ < e_.externas_.size()) externas();
             r_.ciclos += a.ciclos_extra;
+            r_.regs[kRegCodigoEscrito] |= a.marca;
             if (a.foto >= 0) avancar((size_t)a.foto);
             return a.valor;
         }
@@ -1025,6 +1033,7 @@ void Executor::rodar_comparando(uint32_t ate) {
             if (a.ram) *a.ram = (uint8_t)v;
             if (a.lida) std::memcpy(a.lida, a.depois, 4);
             r_.ciclos += a.ciclos_extra;
+            r_.regs[kRegCodigoEscrito] |= a.marca;
             if (a.foto >= 0) avancar((size_t)a.foto);
         }
         Executor& e_;
