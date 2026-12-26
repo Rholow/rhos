@@ -87,10 +87,14 @@ public:
         // A área segura dos jogos (os primeiros 2 KB do programa) pode vir cifrada; a chave é uma tabela da BIOS do ARM7.
         const uint32_t area = p32(0x20);
         if (area >= 0x4000 && area < 0x8000 && rom.size() >= 0x8000 && p32(0x4000) != 0xE7FFDEFF && p32(0x4000) != 0) {
-            const bool cifrada = parece_cifrada(rom.data() + 0x4000);
-            if (cifrada && !(bios_do_dono_ && abrir_area_segura(rom.data() + 0x4000, 0x4000, p32(0x0C), bios7_))) {
-                erro = "o começo deste jogo está cifrado. Para abrir assim é preciso a bios7.bin do seu DS na pasta bios (com a bios9.bin); ou use uma cópia já decifrada";
-                return false;
+            // D-382: a tabela é da Nintendo e não vem no RH-Emu. Sem ela o jogo abre assim mesmo, com o aviso.
+            if (parece_cifrada(rom.data() + 0x4000)) {
+                if (abrir_area_segura(rom.data() + 0x4000, 0x4000, p32(0x0C), bios7_)) anotar("DS: o começo do jogo estava cifrado e foi aberto com a bios7.bin de bios/.");
+                else {
+                    anotar("DS: o começo deste jogo está cifrado, e %s. Ponha a bios7.bin do seu DS na pasta bios (só ela já serve) ou use uma cópia decifrada do cartucho.",
+                           bios7_.empty() ? "não há uma bios7.bin para abrir" : "a bios7.bin de bios/ não abre");
+                    avisar_dono("O começo deste jogo está cifrado e ele pode não rodar: ponha a bios7.bin do seu DS em bios");
+                }
             }
         }
         std::string pasta = jit::pasta_do_jogo("nds", "", rom.data(), rom.size());
@@ -330,7 +334,8 @@ private:
         bios_do_dono_ = false;
         texto_bios_ = "livre (RH-Emu)";
         std::memset(bios9_m_, 0, sizeof bios9_m_), std::memset(bios7_m_, 0, sizeof bios7_m_);
-        if (opcao_bios_ != "livre" && le({"bios9.bin", "biosnds9.bin"}, b9) && le({"bios7.bin", "biosnds7.bin"}, bios7_)) {
+        le({"bios7.bin", "biosnds7.bin"}, bios7_);
+        if (opcao_bios_ != "livre" && le({"bios9.bin", "biosnds9.bin"}, b9) && !bios7_.empty()) {
             if (b9.size() >= 0x1000 && b9.size() <= 0x8000 && bios7_.size() == 0x4000) bios_do_dono_ = true, texto_bios_ = "do dono (bios9.bin e bios7.bin)";
             else texto_bios_ += "; bios9.bin e bios7.bin não têm 4 KB e 16 KB e não foram usadas";
         }

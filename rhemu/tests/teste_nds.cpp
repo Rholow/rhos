@@ -80,6 +80,85 @@ void cenas(const std::string& tmp, const std::string& arq, bool placa, int parte
     if (!gravar) std::printf("nds: %d cenas%s\n", feitas, placa ? " na placa" : "");
 }
 
+// D-382: a área segura cifrada (KEY1, um Blowfish de 32 bits pela descrição pública) com uma tabela inventada no lugar da do
+// console: com a bios7.bin que tem a tabela, o jogo roda igual; sem ela, abre com aviso.
+struct Cifra {
+    uint32_t k[0x412], c[3];
+    void uma(uint32_t& a, uint32_t& b) const {   // a: a metade de baixo
+        uint32_t y = a, x = b;
+        for (int i = 0; i < 16; i++) {
+            const uint32_t z = k[i] ^ x;
+            x = y ^ (((k[0x12 + (z >> 24)] + k[0x112 + (z >> 16 & 255)]) ^ k[0x212 + (z >> 8 & 255)]) + k[0x312 + (z & 255)]), y = z;
+        }
+        a = x ^ k[16], b = y ^ k[17];
+    }
+    void passo() {
+        uma(c[1], c[2]), uma(c[0], c[1]);
+        for (int i = 0; i < 18; i++) k[i] ^= __builtin_bswap32(c[i % 2]);
+        uint32_t a = 0, b = 0;
+        for (int i = 0; i < 0x412; i += 2) uma(a, b), k[i] = b, k[i + 1] = a;
+    }
+};
+void cifrado(const std::string& tmp) {
+    std::vector<uint8_t> rom(kRomNds, kRomNds + sizeof kRomNds), tabela(0x4000);
+    const auto p = [&](size_t o) { uint32_t v; std::memcpy(&v, &rom[o], 4); return v; };
+    const auto w = [&](size_t o, uint32_t v) { std::memcpy(&rom[o], &v, 4); };
+    if (p(0x20) < 0x4000) {   // o programa do ARM9 passa para 0x4000, como nos cartuchos
+        const uint32_t de = p(0x20), n = p(0x2C), novo = (uint32_t)rom.size() + 0x8000;
+        std::vector<uint8_t> tudo(rom.begin(), rom.end());
+        rom.resize(novo + tudo.size());
+        std::copy(tudo.begin(), tudo.end(), rom.begin() + novo);   // o resto, por inteiro, no fim
+        std::fill(rom.begin() + 0x4000, rom.begin() + novo, uint8_t(0));
+        CONFERE(0x4000 + n <= novo, "o programa do ARM9 não coube");
+        std::copy_n(tudo.begin() + de, n, rom.begin() + 0x4000);
+        w(0x20, 0x4000), w(0x30, p(0x30) + novo);
+        for (size_t o : {0x40, 0x48, 0x68}) if (p(o)) w(o, p(o) + novo);
+        for (uint32_t o = p(0x48); p(0x4C) && o < p(0x48) + p(0x4C); o += 4) w(o, p(o) + novo);
+    }
+    std::memcpy(&rom[0x0C], "ATSE", 4);
+    uint32_t s = 12345;
+    for (auto& x : tabela) s = s * 1103515245 + 12345, x = (uint8_t)(s >> 16);
+    // Os 8 primeiros bytes são "encryObj"; no jogo aberto eles viram E7FFDEFF duas vezes, e o resto tem de voltar igual.
+    fs::create_directories(tmp + "/bios");
+    const auto salva = [&](const std::string& nome, const std::vector<uint8_t>& d) {
+        std::ofstream(tmp + "/" + nome, std::ios::binary).write(reinterpret_cast<const char*>(d.data()), (std::streamsize)d.size());
+        return tmp + "/" + nome;
+    };
+    std::vector<uint8_t> aberta = rom;
+    Cifra c;
+    std::memcpy(c.k, &tabela[0x30], sizeof c.k);
+    c.c[0] = p(0x0C), c.c[1] = c.c[0] / 2, c.c[2] = c.c[0] * 2;
+    c.passo(), c.passo();
+    const Cifra dois = c;
+    c.c[1] *= 2, c.c[2] /= 2, c.passo();
+    std::memcpy(&rom[0x4000], "encryObj", 8);
+    for (uint32_t o = 0x4000; o < 0x4800; o += 8) {
+        uint32_t a = p(o), b = p(o + 4);
+        c.uma(a, b);
+        if (o == 0x4000) dois.uma(a, b);
+        w(o, a), w(o + 4, b);
+    }
+    salva("cifrado.nds", rom);
+    rhemu::Pastas pastas;
+    pastas.bios = tmp + "/bios";
+    std::string e;
+    while (!rhemu::tomar_aviso().empty()) {}
+    {
+        Jogo j;
+        fs::remove(tmp + "/bios/bios7.bin");
+        CONFERE(j.abrir("nds", tmp + "/cifrado.nds", {{"video3d", "processador"}}, pastas), "sem a bios7.bin o jogo tem de abrir");
+        CONFERE(rhemu::tomar_aviso().find("cifrado") != std::string::npos, "sem o aviso");
+        j.rodar(5);   // não roda de verdade, mas não pode derrubar o app
+    }
+    salva("bios/bios7.bin", tabela);
+    Jogo j;
+    CONFERE(j.abrir("nds", tmp + "/cifrado.nds", {{"video3d", "processador"}}, pastas), "com a bios7.bin");
+    CONFERE(rhemu::tomar_aviso().empty(), "aviso com a bios7.bin certa");
+    const auto m = j.n->memoria_conquistas()[0];
+    const uint32_t onde = p(0x28) & 0x3FFFFF;
+    CONFERE(!std::memcmp(m.p + onde + 8, &aberta[0x4008], 0x7F8), "a área aberta não é a original");
+}
+
 // Volume de um dos lados, para conferir que cada voz sai do seu.
 struct Lados final : rhemu::Saida {
     double e[2] = {};
@@ -205,7 +284,7 @@ int main(int argc, char** argv) {
         if (a == "--parte" && k + 2 < argc) parte = std::atoi(argv[k + 1]), de = std::atoi(argv[k + 2]);
         if (a == "--gravar") gravar = true;
     }
-    if (modo == "console") console(tmp, lista);   // o terceiro argumento escolhe um processador só
+    if (modo == "console") console(tmp, lista), cifrado(tmp);   // o terceiro argumento escolhe um processador só
     else if (modo == "cenas") cenas(tmp, lista, false, parte, de, gravar);
     else if (modo == "comparar") comparar(tmp, parte, de);
     else if (modo == "placa") {
