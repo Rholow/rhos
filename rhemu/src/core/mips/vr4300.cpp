@@ -49,7 +49,7 @@ uint32_t aj_eret(Contexto* c, uint32_t, uint32_t) {
     return (alvo & ~3u) | modo_pc(z[C0Status]);
 }
 uint32_t aj_tlb(Contexto* c, uint32_t f, uint32_t) {
-    if (const Ganchos* h = static_cast<const Ganchos*>(c->usuario); h && h->tlb) h->tlb(h->dono, f);
+    if (const Ganchos* h = static_cast<const Ganchos*>(c->usuario); h && h->tlb) h->tlb(h->dono, *c, f);
     return 0;
 }
 uint32_t aj_longo(Contexto* c, uint32_t i, uint32_t) {
@@ -185,6 +185,11 @@ uint32_t entrar_excecao(Contexto& c, uint32_t codigo, uint32_t pc, bool bd, uint
     z[C0Cause] = (z[C0Cause] & ~0x3000007Cu) | codigo << 2 | cop << 28;
     z[C0Status] |= kStEXL;
     return (z[C0Status] & kStBEV ? 0xBFC00380u : 0x80000180u) | modo_pc(z[C0Status]);
+}
+uint32_t endereco_errado(Contexto& c, uint32_t end, uint32_t pc, bool escreve, bool no_slot) {
+    uint32_t* z = c.regs + C0;
+    z[C0BadVAddr] = end, z[4] = (z[4] & 0xFF800000) | (end >> 13 << 4), z[C0EntryHi] = (end & ~0x1FFFu) | (z[C0EntryHi] & 255);
+    return entrar_excecao(c, escreve ? ExcAdES : ExcAdEL, pc, no_slot);
 }
 bool interromper_se_preciso(Contexto& c) {
     const uint32_t s = c.regs[C0 + C0Status];

@@ -39,8 +39,10 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
     const auto A = [&](uint32_t k) { return k ? m.ler((uint16_t)(k + ALTO)) : m.k(0); };
     const auto G = [&](uint32_t k) { return Par{B(k), A(k)}; };
     uint32_t vistos = 0;   // registradores de base já conferidos como KSEG0/KSEG1 neste bloco
-    const auto W = [&](uint32_t k, Par v) { if (k) vistos &= ~(1u << k), m.esc((uint16_t)k, v.b), m.esc((uint16_t)(k + ALTO), v.a); };
-    const auto W32 = [&](uint32_t k, uint32_t v) { if (k) vistos &= ~(1u << k), m.esc((uint16_t)k, v), m.esc((uint16_t)(k + ALTO), m.sark(v, 31)); };
+    uint8_t sabe[32] = {}, resto[32] = {};   // e os bits de baixo que já se sabe de cada um: quais e quanto valem
+    const auto esquecer = [&](uint32_t k) { vistos &= ~(1u << k), sabe[k] = 0; };
+    const auto W = [&](uint32_t k, Par v) { if (k) esquecer(k), m.esc((uint16_t)k, v.b), m.esc((uint16_t)(k + ALTO), v.a); };
+    const auto W32 = [&](uint32_t k, uint32_t v) { if (k) esquecer(k), m.esc((uint16_t)k, v), m.esc((uint16_t)(k + ALTO), m.sark(v, 31)); };
     const auto W0 = [&](uint32_t k, uint32_t v) { W(k, Par{v, m.k(0)}); };
     const auto L = [&](uint32_t r) { return m.ler((uint16_t)r); };
     const auto E = [&](uint32_t r, uint32_t v) { m.esc((uint16_t)r, v); };
@@ -80,6 +82,19 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
             if (eh_memoria(mem) && !(vistos >> base & 1)) {
                 m.sai_se(m.xouk(m.igualk(m.shrk(B(base), 30), 2), 1), pc | modo | kPcInterp);
                 vistos |= 1u << base;
+            }
+            // Endereço desalinhado: também é do interpretador, que entra na exceção. Só confere o que ainda não sabe da base.
+            if (const uint32_t al = alinhamento(mem)) {
+                const uint32_t quer = (0u - imm_s(mem)) & al;
+                if ((sabe[base] & al) != al) {
+                    m.sai_se(m.xouk(m.igualk(m.ek(m.somak(B(base), imm_s(mem)), al), 0), 1), pc | modo | kPcInterp);
+                    sabe[base] = (uint8_t)al, resto[base] = (uint8_t)quer;
+                } else if ((resto[base] & al) != quer) so_interp = true;
+            }
+            if (op_de(i) == 0 && (fn_de(i) & 0x3E) == 8) m.sai_se(m.xouk(m.igualk(m.ek(B(rs_de(i)), 3), 0), 1), pc | modo | kPcInterp);
+            if (so_interp) {
+                if (bl.instrucoes == 0) return false;
+                break;
             }
         }
         buscar(pc, i, true);
@@ -204,7 +219,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
                 if (rs == 0 || rs == 1) W32(rt, m.ajuda(AjMfc0, m.k(rd), m.k(0)));
                 else if (rs == 4 || rs == 5) {
                     m.ajuda(AjMtc0, m.k(rd), B(rt));
-                    if (rd == C0Status || rd == C0Cause || rd == C0Compare || rd == C0Count) fim = Fecha;
+                    if (rd == C0Status || rd == C0Cause || rd == C0Compare || rd == C0Count || rd == C0EntryHi) fim = Fecha;
                 } else if (rs == 16 && fn == 24) vetor = m.ajuda(AjEret, m.k(0), m.k(0)), fim = Sempre;
                 else if (rs == 16) m.ajuda(AjTlb, m.k(fn), m.k(0)), fim = Fecha;
                 else excecao(ExcRI);

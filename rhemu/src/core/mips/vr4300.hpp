@@ -3,8 +3,9 @@
 //    direto na IR e estendem o sinal na palavra de cima; o otimizador tira o que ninguém lê.
 //  * FPU: contas de 32 bits na IR, as de 64 por ajuda. O FR do Status (16 pares ou 32 registradores) vai no bit 1 do PC.
 //  * PC com o bit 0 = "o interpretador faz a próxima": sai do bloco quando a FPU está desligada no Status.
-//  * TLB, contador e interrupções são do console, pelos Ganchos. Falta de página e endereço desalinhado em dados não
-//    viram exceção.
+//  * TLB, contador e interrupções são do console, pelos Ganchos. A falta na TLB (com o ASID) e o endereço desalinhado viram
+//    exceção (D-385): o tradutor confere antes de cada acesso o que ainda não sabe da base e, se algo estiver errado, passa a
+//    instrução para o interpretador.
 //  * 1 ciclo por instrução, mais o custo fixo das contas longas. O contador anda a cada 2 ciclos.
 #pragma once
 #include <cstdint>
@@ -35,7 +36,7 @@ constexpr uint32_t C0Index = 0, C0Random = 1, C0BadVAddr = 8, C0Count = 9, C0Ent
 constexpr uint32_t kStEXL = 2, kStERL = 4, kStBEV = 1u << 22, kStFR = 1u << 26, kStCU1 = 1u << 29;
 constexpr uint32_t kPcInterp = 1, kPcFR = 2;
 
-enum Excecao : uint32_t { ExcInt = 0, ExcSys = 8, ExcBp = 9, ExcRI = 10, ExcCpU = 11, ExcOv = 12, ExcTr = 13 };
+enum Excecao : uint32_t { ExcInt = 0, ExcAdEL = 4, ExcAdES = 5, ExcSys = 8, ExcBp = 9, ExcRI = 10, ExcCpU = 11, ExcOv = 12, ExcTr = 13 };
 enum Ajudas : uint16_t {
     AjExcecao = 0,  // (código | bd << 8 | cop << 9, pc) -> vetor
     AjSeExcecao,    // (condição, pc / 4 * 4 | bd | 2 = trap) -> vetor, ou 0 se a condição for 0
@@ -48,15 +49,16 @@ enum Ajudas : uint16_t {
 };
 struct Ganchos {
     void* dono = nullptr;
-    void (*tlb)(void* dono, uint32_t funcao) = nullptr;       // 1 TLBR, 2 TLBWI, 6 TLBWR, 8 TLBP
+    void (*tlb)(void* dono, jit::Contexto& c, uint32_t funcao) = nullptr;       // 1 TLBR, 2 TLBWI, 6 TLBWR, 8 TLBP
     void (*mudou)(void* dono, uint32_t reg) = nullptr;        // MTC0, ou ERET (reg = Status)
     // Memória fora de KSEG0/KSEG1: verdadeiro = falta na TLB (a exceção já entrou nos registradores; `vetor` é o destino).
-    bool (*falta)(void* dono, uint32_t end, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) = nullptr;
+    bool (*falta)(void* dono, jit::Contexto& c, uint32_t end, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) = nullptr;
     uint32_t desl_conta = 1;                                  // o Count anda a cada 1 << desl_conta ciclos do Contexto
 };
 void instalar_ajudas(jit::Contexto& c);
 void reiniciar(jit::Contexto& c, uint32_t pc);
 uint32_t entrar_excecao(jit::Contexto& c, uint32_t codigo, uint32_t pc, bool bd, uint32_t cop = 0);
+uint32_t endereco_errado(jit::Contexto& c, uint32_t end, uint32_t pc, bool escreve, bool no_slot);   // desalinhado -> vetor
 bool interromper_se_preciso(jit::Contexto& c);  // entre fatias
 uint32_t contador(jit::Contexto& c);            // acerta e devolve o Count
 void conta_fp(jit::Contexto& c, uint32_t i);    // qualquer conta da FPU (COP1 com formato), pela instrução
@@ -78,6 +80,15 @@ inline bool usa_cop1(uint32_t i) {
 inline bool eh_memoria(uint32_t i) {
     const uint32_t op = op_de(i);
     return op == 0x1A || op == 0x1B || (op >= 0x20 && op != 0x2F && op != 0x32 && op != 0x33 && op != 0x36 && op != 0x3A && op != 0x3B && op != 0x3E);
+}
+// Bits do endereço que têm de ser zero no acesso (LWL, SWR e parecidas aceitam qualquer um).
+inline uint32_t alinhamento(uint32_t i) {
+    switch (op_de(i)) {
+        case 0x21: case 0x25: case 0x29: return 1;
+        case 0x23: case 0x27: case 0x2B: case 0x30: case 0x31: case 0x38: case 0x39: return 3;
+        case 0x34: case 0x35: case 0x37: case 0x3C: case 0x3D: case 0x3F: return 7;
+        default: return 0;
+    }
 }
 inline bool escreve_memoria(uint32_t i) { return (op_de(i) & 0x38) == 0x28 || (op_de(i) & 0x38) == 0x38; }
 inline uint32_t ciclos_de(uint32_t i) {

@@ -148,6 +148,105 @@ std::string montar_rom(const std::string& pasta, int save) {
     std::ofstream(arq, std::ios::binary).write(reinterpret_cast<const char*>(r.data()), (std::streamsize)r.size());
     return arq;
 }
+// As exceções de memória (D-385): endereço desalinhado, TLB com e sem ASID, página inválida e só de leitura. Os dois vetores
+// anotam o que o processador disse em 0x110000 e continuam no endereço que está em s7.
+constexpr uint32_t kAnotado = 0x110000, kLido = 0x118000;
+struct Excecao { uint32_t vetor, causa, epc, ruim; };
+std::string montar_excecoes(const std::string& pasta, std::vector<Excecao>& quer, std::vector<uint32_t>& lidos) {
+    enum { T0 = 8, T1 = 9, T2 = 10, T3 = 11, S0 = 16, S1 = 17, S6 = 22, S7 = 23, K0 = 26, K1 = 27 };
+    constexpr uint32_t kProg = 0x80001000;
+    const auto mtc0 = [](int r, int c) { return 0x40800000u | (uint32_t)r << 16 | (uint32_t)c << 11; };
+    const auto mfc0 = [](int r, int c) { return 0x40000000u | (uint32_t)r << 16 | (uint32_t)c << 11; };
+    const auto jr = [](int r) { return 8u | (uint32_t)r << 21; };
+    const auto trata = [&](uint32_t vetor) {
+        Montador t;
+        t.i(0x24000000 | K0 << 16 | vetor), t.sw(K0, 0, S6);
+        const int c[3] = {13, 14, 8};
+        for (int k = 0; k < 3; k++) t.i(mfc0(K0, c[k])), t.sw(K0, 4 + 4 * k, S6);
+        t.i(0x24000000 | S6 << 21 | S6 << 16 | 16), t.i(mtc0(S7, 14)), t.i(0), t.i(0x42000018), t.i(0);   // eret
+        return t.w;
+    };
+    Montador m;
+    quer.clear(), lidos.clear();
+    const auto pc = [&](size_t mais = 0) { return kProg + 4 * (uint32_t)(m.aqui() + mais); };
+    const auto falha = [&](std::initializer_list<uint32_t> is, uint32_t vetor, uint32_t causa, uint32_t ruim, int qual, uint32_t epc = 0) {   // `is`: o que dá a exceção
+        m.li(S7, pc(2 + is.size() + 2));
+        quer.push_back({vetor, causa, epc ? epc : pc((size_t)qual), ruim});
+        for (uint32_t i : is) m.i(i);
+        m.li(T3, 0xBAD), m.i(0);   // não pode passar por aqui inteiro
+    };
+    const auto guarda = [&](int r, uint32_t v) { m.li(T0, 0xA0000000 | (kLido + 4 * (uint32_t)lidos.size())), m.sw(r, 0, T0), lidos.push_back(v); };
+    const auto pagina = [&](uint32_t k, uint32_t alto, uint32_t f0, uint32_t f1, uint32_t bits0, uint32_t bits1) {
+        m.i(0x24000000 | T0 << 16 | k), m.i(mtc0(T0, 0)), m.i(mtc0(0, 5)), m.li(T0, alto), m.i(mtc0(T0, 10));
+        m.li(T0, f0 >> 6 | bits0), m.i(mtc0(T0, 2)), m.li(T0, f1 >> 6 | bits1), m.i(mtc0(T0, 3)), m.i(0x42000002), m.i(0);
+    };
+    const auto asid = [&](uint32_t a) { m.i(0x24000000 | T0 << 16 | a), m.i(mtc0(T0, 10)), m.i(0); };
+    const auto mem = [](uint32_t op, int r, int off, int b) { return op << 26 | (uint32_t)b << 21 | (uint32_t)r << 16 | ((uint32_t)off & 0xFFFF); };
+    constexpr uint32_t V = 2, D = 4, G = 1;
+
+    m.li(S6, 0xA0000000 | kAnotado);
+    m.i(0x24000000 | S1 << 16 | 3);
+    const size_t volta = m.aqui();
+    m.li(T0, 0x34000000), m.i(mtc0(T0, 12)), m.i(0);
+    // Desalinhados, na memória comum
+    m.li(S0, 0x80100000), m.li(T1, 0x11223344), m.i(mem(0x2B, T1, 0, S0)), m.i(mem(0x2B, T1, 4, S0));
+    falha({mem(0x23, T2, 2, S0)}, 1, 4 << 2, 0x80100002, 0);
+    falha({mem(0x23, T2, 4, S0), mem(0x29, T2, 1, S0)}, 1, 5 << 2, 0x80100001, 1);
+    falha({mem(0x37, T2, 4, S0)}, 1, 4 << 2, 0x80100004, 0);
+    falha({mem(0x3F, T2, 12, S0)}, 1, 5 << 2, 0x8010000C, 0);
+    falha({mem(0x31, 4, -1, S0)}, 1, 4 << 2, 0x800FFFFF, 0);
+    falha({0x10000001, mem(0x21, T2, 7, S0)}, 1, 0x80000000 | 4 << 2, 0x80100007, 0);   // no lugar de atraso: a EPC é a do desvio
+    m.i(mem(0x22, T3, 0, S0)), m.i(mem(0x26, T3, 3, S0)), guarda(T3, 0x11223344);      // LWL e LWR não dão exceção
+    m.li(T2, 0x80002002);
+    falha({jr(T2), 0}, 1, 4 << 2, 0x80002002, 0, 0x80002002);
+    // Duas páginas no mesmo endereço, uma por ASID, e uma de todos
+    m.li(S0, 0x80200000), m.li(T1, 0xAAAA0001), m.sw(T1, 0, S0), m.li(T1, 0xBBBB0002), m.sw(T1, 0x2000, S0), m.li(T1, 0xCCCC0003), m.sw(T1, 0x4000, S0), m.li(T1, 0xDDDD0004), m.sw(T1, 0x1000, S0);
+    for (uint32_t k = 0; k < 2; k++) {   // e o mesmo endereço com um programa de cada: jr ra, com o valor no lugar de atraso
+        m.li(S0, 0x80200100 + 0x2000 * k), m.li(T1, jr(31)), m.sw(T1, 0, S0), m.li(T1, 0x24000000 | T2 << 16 | (0x111 * (k + 1))), m.sw(T1, 4, S0);
+    }
+    pagina(0, 0x00400001, 0x200000, 0x201000, V | D, V), pagina(1, 0x00400002, 0x202000, 0, V | D, 0), pagina(2, 0x00800005, 0x204000, 0, V | D | G, G);
+    for (uint32_t volta_asid = 0; volta_asid < 2; volta_asid++) for (uint32_t a = 1; a <= 2; a++) {
+        asid(a), m.li(S0, 0x00400000), m.lw(T1, 0, S0), guarda(T1, a == 1 ? 0xAAAA0001 : 0xBBBB0002);
+        m.li(T2, 0x00400100), m.i(0x0000F809 | (uint32_t)T2 << 21), m.i(0), guarda(T2, 0x111 * a);   // jalr
+        m.li(S0, 0x00800000), m.lw(T1, 0, S0), guarda(T1, 0xCCCC0003);
+    }
+    asid(3), m.li(S0, 0x00400010);
+    falha({mem(0x23, T2, 0, S0)}, 0, 2 << 2, 0x00400010, 0);      // de outro programa: falta na TLB, no vetor dela
+    falha({mem(0x2B, T2, 4, S0)}, 0, 3 << 2, 0x00400014, 0);
+    falha({0x10000001, mem(0x2B, T2, 4, S0)}, 0, 0x80000000 | 3 << 2, 0x00400014, 0);
+    m.i(0x42000008), m.i(mfc0(T1, 0)), m.i(0), m.i(0x00094FC2), guarda(T1, 1);   // TLBP também não acha
+    asid(1), m.li(S0, 0x00401000), m.lw(T1, 0, S0), guarda(T1, 0xDDDD0004);
+    falha({mem(0x2B, T2, 8, S0)}, 1, 1 << 2, 0x00401008, 0);      // só de leitura
+    asid(2);
+    falha({mem(0x23, T2, 8, S0)}, 1, 2 << 2, 0x00401008, 0);      // inválida
+    falha({mem(0x23, T2, 9, S0)}, 1, 4 << 2, 0x00401009, 0);      // o desalinhado vem antes da TLB
+    m.li(T2, 0x00C00040);
+    falha({jr(T2), 0}, 0, 2 << 2, 0x00C00040, 0, 0x00C00040);     // buscar instrução onde não há página
+    m.i(0x24000000 | (uint32_t)S1 << 21 | S1 << 16 | 0xFFFF);
+    m.bne(S1, volta);
+    m.por(0xA0000000 | (kLido - 4), 0x600D);
+    m.beq(0, m.aqui());
+
+    // Quem carrega tudo: o programa na RAM e os vetores nos lugares deles
+    Montador c;
+    c.pi(0x1000, 0x10001000, ((uint32_t)m.w.size() * 4 + 8) & ~7u, false);
+    for (uint32_t k = 0; k < 2; k++) {
+        const auto t = trata(k);
+        for (size_t j = 0; j < t.size(); j++) c.por(0xA0000000 + 0x180 * k + 4 * (uint32_t)j, t[j]);
+    }
+    c.li(T0, kProg), c.i(jr(T0)), c.i(0);
+    std::vector<uint8_t> r(0x101000);
+    const auto g = [&](size_t o, uint32_t v) { for (int k = 0; k < 4; k++) r[o + (size_t)k] = (uint8_t)(v >> (24 - 8 * k)); };
+    g(0, 0x80371240), g(4, 0xF), g(8, 0x80000400);
+    std::memcpy(&r[0x20], "EXCECOES DO RH-EMU  ", 20), std::memcpy(&r[0x3B], "NEXE", 4);
+    CONFERE(c.w.size() < 0x3F0, "programa grande demais: %zu", c.w.size());
+    for (size_t k = 0; k < c.w.size(); k++) g(0x40 + 4 * k, c.w[k]);
+    for (size_t k = 0; k < m.w.size(); k++) g(0x1000 + 4 * k, m.w[k]);
+    fs::create_directories(pasta);
+    const std::string arq = pasta + "/excecoes.z64";
+    std::ofstream(arq, std::ios::binary).write(reinterpret_cast<const char*>(r.data()), (std::streamsize)r.size());
+    return arq;
+}
 uint32_t le(rhemu::Core& c, uint32_t e) { const uint8_t* p = rhemu::ram_n64(c) + e; return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
 // v0.4, Prompt 1 (D-235): a tabela da raiz do RSP, agora por busca binária, igual à conta antiga de 1 em 1.
@@ -209,6 +308,27 @@ void console(const std::string& tmp) {
     std::printf("n64: console conferido\n");
 }
 
+void excecoes(const std::string& tmp) {
+    std::vector<Excecao> quer;
+    std::vector<uint32_t> lidos;
+    const std::string rom = montar_excecoes(tmp, quer, lidos);
+    for (const char* cpu : {"tradutor", "interpretador", "comparar"}) {
+        const bool comp = cpu[0] == 'c';
+        Jogo j;
+        if (!j.abrir("n64", rom, {{"cpu", comp ? "tradutor" : cpu}, {"comparar", comp ? "1" : "0"}})) return;
+        j.rodar(20);
+        CONFERE(j.n->parada().empty(), "%s", j.n->parada().c_str());
+        CONFERE(le(*j.n, kLido - 4) == 0x600D, "%s: o programa não chegou ao fim", cpu);
+        for (uint32_t v = 0; v < 3; v++) for (size_t k = 0; k < quer.size(); k++) {
+            const uint32_t e = kAnotado + 16 * (uint32_t)(v * quer.size() + k);
+            const Excecao t{le(*j.n, e), le(*j.n, e + 4) & 0x8000007C, le(*j.n, e + 8), le(*j.n, e + 12)}, &q = quer[k];
+            CONFERE(t.vetor == q.vetor && t.causa == q.causa && t.epc == q.epc && t.ruim == q.ruim, "%s, volta %u, exceção %zu: vetor %u, causa %x, EPC %x, endereço %x; esperava %u, %x, %x, %x", cpu, v, k, t.vetor, t.causa, t.epc, t.ruim, q.vetor, q.causa, q.epc, q.ruim);
+        }
+        for (size_t k = 0; k < lidos.size(); k++) CONFERE(le(*j.n, kLido + 4 * (uint32_t)k) == lidos[k], "%s: leitura %zu deu %x, esperava %x", cpu, k, le(*j.n, kLido + 4 * (uint32_t)k), lidos[k]);
+    }
+    std::printf("n64: %zu exceções e %zu leituras pela TLB, 3 vezes, nos três modos\n", quer.size(), lidos.size());
+}
+
 void comparar(const std::string& pasta, const std::string& arq, int parte, int de) {
     const auto l = ler_lista(arq);
     int n = 0;
@@ -244,7 +364,7 @@ int main(int argc, char** argv) {
         if (a == "--gravar") gravar = true;
     }
     if (modo != "console" && !pasta.empty()) pular_sem_externo(pasta);
-    if (modo == "console") console(tmp);
+    if (modo == "console") console(tmp), excecoes(tmp);
     else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");
     else if (modo == "comparar") comparar(pasta, lista, parte, de);
     else if (modo == "placa") {

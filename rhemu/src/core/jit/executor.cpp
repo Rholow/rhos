@@ -869,7 +869,7 @@ void Executor::rodar_normal(uint32_t ate) {
 void Executor::rodar(uint32_t ate) {
     if (!relatorio_.empty()) return;
     receber();
-    if (comparar_ && o_.motor != Motor::Referencia) rodar_comparando(ate);
+    if (comparar_ && o_.motor != Motor::Referencia) rodar_comparando(ate), repetindo_ = false;
     else rodar_normal(ate);
 }
 
@@ -890,6 +890,7 @@ void Executor::rodar_comparando(uint32_t ate) {
     gravando_ = false;
     ctx_.esc_pag = esc_rapida_.data();
     if (!relatorio_.empty()) return;
+    repetindo_ = true;
     const Contexto depois = ctx_;
     if (ctx_.extra) {  // o interpretador refaz a fatia a partir do estado extra de antes
         extra_depois.assign(ctx_.extra, ctx_.extra + ctx_.extra_bytes);

@@ -265,6 +265,7 @@ public:
     // Na primeira diferença o executor para (diferenca() = true) e monta o relatório.
     void comparar(bool ligado);
     bool comparando() const { return comparar_; }
+    bool repetindo() const { return repetindo_; }   // o interpretador está refazendo a fatia: os ganchos não mudam o console de novo
     bool diferenca() const { return !relatorio_.empty(); }
     const std::string& relatorio() const { return relatorio_; }
 
@@ -395,7 +396,7 @@ private:
     uint32_t versao_mapa_ = 0;
 
     // comparação
-    bool comparar_ = false, gravando_ = false;
+    bool comparar_ = false, gravando_ = false, repetindo_ = false;
     std::vector<Acesso> registro_;
     // Páginas de leitura que mudaram durante a fatia (S4: copiar o mapa inteiro a cada fatia custava 8 MB no PS1).
     struct MudancaMapa { uint32_t pagina; uint8_t* antigo; uint8_t* novo; };

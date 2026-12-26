@@ -203,7 +203,7 @@ aberto:
 - **Velocidade no Switch nunca medida.** O RSP é interpretado, na mesma thread da CPU: é o primeiro lugar para olhar se um jogo
   ficar lento (traduzi-lo, ou pô-lo em outra thread).
 - Nenhum jogo comercial testado (jogo não entra na nuvem).
-- Rumble Pak e Transfer Pak; filtros de borda da saída de vídeo; ASID do TLB; exceção de endereço desalinhado; 64DD; os três
+- Rumble Pak e Transfer Pak; filtros de borda da saída de vídeo; 64DD; os três
   bancos de SRAM do Dezaemon 3D; `LoadTLUT` com textura que não é de 16 bits e as instruções reservadas do RSP (nenhum jogo usa).
 
 **Nintendo DS: feito** (24/12, D-125 a D-128): as duas telas, 3D na placa, som, caneta, saves, estado salvo, pré-converter e

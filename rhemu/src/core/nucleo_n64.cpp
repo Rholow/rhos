@@ -62,8 +62,8 @@ public:
         m.vale = [](void* p, uint32_t e) -> uint32_t { return (e & 0x1FF00000) == 0x04400000 ? eu(p)->linha_vale() : eu(p)->rsp_.ocupado() ? 0 : jit::kValeAteOFim; };
         ganchos_.dono = this;
         ganchos_.desl_conta = 0;
-        ganchos_.tlb = [](void* p, uint32_t f) { eu(p)->tlb(f); };
-        ganchos_.falta = [](void* p, uint32_t e, uint32_t pc, bool w, bool slot, uint32_t& v) { return eu(p)->faltou(e, pc, w, slot, v); };
+        ganchos_.tlb = [](void* p, jit::Contexto& c, uint32_t f) { eu(p)->tlb(c, f); };
+        ganchos_.falta = [](void* p, jit::Contexto& c, uint32_t e, uint32_t pc, bool w, bool slot, uint32_t& v) { return eu(p)->faltou(c, e, pc, w, slot, v); };
         ganchos_.mudou = [](void* p, uint32_t r) { eu(p)->cop0_mudou(r); };
         c_.ctx.usuario = &ganchos_;
         pif_.saves = &saves_;
@@ -191,6 +191,7 @@ public:
         for (int k = 0; k < 32; k++) mapear_tlb(k, false);
         size_t o = sizeof c;
         partes([&](void* p, size_t n) { std::memcpy(p, d.data() + o, n), o += n; });
+        asid_ = c_.ctx.regs[vr::C0 + vr::C0EntryHi] & 255;
         for (int k = 0; k < 32; k++) mapear_tlb(k, true);
         base_ = c_.ctx.ciclos;
         c_.ctx.fp_modo = vr::modo_fp(c_.ctx.regs[vr::FCR31]);
@@ -310,7 +311,7 @@ private:
     void ligar_console() {
         if (desenho_) desenho_->antes(0, kRam, true);
         for (int k = 0; k < 32; k++) mapear_tlb(k, false);
-        m_ = Maquina{};
+        m_ = Maquina{}, asid_ = 0;
         for (EntradaTlb& e : m_.tlb) e.alto = 0x80000000u;   // não casam com nada
         std::fill(m_.quando, m_.quando + kEventos, kNunca);
         std::memset(ram_, 0, sizeof ram_), std::memset(oculto_, 0, sizeof oculto_);
@@ -348,6 +349,7 @@ private:
         jit::Contexto& c = c_.ctx;
         acertar_base();
         falta_ = 0;
+        if (c_.exec->comparando()) std::copy(m_.tlb, m_.tlb + 32, tlb_antes_), asid_antes_ = asid_;
         vr::interromper_se_preciso(c);
         const uint64_t t = m_.t;
         uint64_t prox = *std::min_element(m_.quando, m_.quando + kEventos);
@@ -428,6 +430,7 @@ private:
     void cop0_mudou(uint32_t r) {
         if (r == vr::C0Count || r == vr::C0Compare) comparar_mudou();
         else if (r == vr::C0Status || r == vr::C0Cause) parar();
+        else if (r == vr::C0EntryHi && !c_.exec->repetindo()) ver_asid();
     }
 
     // Antes de mexer num pedaço da RDRAM por fora da CPU.
@@ -438,9 +441,22 @@ private:
         if (c_.exec) for (uint32_t o = ini & ~4095u; o < std::min(ini + n, kRam); o += 4096) c_.exec->escrita_externa(ram_, o);
     }
 
-    // ---- TLB: as páginas entram no mapa do tradutor. Falta de página em dados não vira exceção; em código, sim.
+    // ---- TLB: as páginas entram no mapa do tradutor. As que não são globais só valem com o ASID do EntryHi (D-385).
+    bool vale(const EntradaTlb& e) const { return (e.baixo[0] & 1) || (e.alto & 255) == asid_; }
+    // O jogo trocou o ASID (MTC0 ou TLBR): saem as páginas do outro programa e entram as deste.
+    void ver_asid() {
+        const uint32_t novo = c_.ctx.regs[vr::C0 + vr::C0EntryHi] & 255;
+        if (novo == asid_) return;
+        bool muda = false;
+        for (int k = 0; k < 32; k++) if (!(m_.tlb[k].baixo[0] & 1) && (m_.tlb[k].alto & 255) == asid_) mapear_tlb(k, false), muda = true;
+        asid_ = novo;
+        for (const EntradaTlb& e : m_.tlb) muda |= !(e.baixo[0] & 1) && (e.alto & 255) == asid_;
+        if (muda) for (int k = 0; k < 32; k++) mapear_tlb(k, true);
+        parar();
+    }
     void mapear_tlb(int k, bool liga) {
         const EntradaTlb& e = m_.tlb[k];
+        if (liga && !vale(e)) return;
         const uint32_t tam = ((e.masc | 0x1FFF) + 1) >> 1, base = e.alto & ~(e.masc | 0x1FFF);
         for (uint32_t j = 0; j < 2; j++) {
             const uint32_t lo = e.baixo[j], v = base + j * tam, f = (lo >> 6 & 0xFFFFF) << 12;
@@ -459,19 +475,24 @@ private:
         if (v >= 0x80000000u && v < 0xC0000000u) return v & 0x1FFFFFFF;
         for (const EntradaTlb& e : m_.tlb) {
             const uint32_t tam = ((e.masc | 0x1FFF) + 1) >> 1;
-            if ((v & ~(2 * tam - 1)) != (e.alto & ~(e.masc | 0x1FFF))) continue;
+            if ((v & ~(2 * tam - 1)) != (e.alto & ~(e.masc | 0x1FFF)) || !vale(e)) continue;
             const uint32_t lo = e.baixo[v & tam ? 1 : 0];
             if (lo & 2) return (((lo >> 6 & 0xFFFFF) << 12) & ~(tam - 1)) | (v & (tam - 1));
         }
         if (tem) *tem = false;
         return 0x1FFFFFFC;
     }
-    void tlb(uint32_t f) {
-        uint32_t* z = c_.ctx.regs + vr::C0;
+    // Comparando os dois processadores, a fatia é refeita: aí valem a TLB e o ASID do começo dela (quem muda a TLB acaba a fatia).
+    const EntradaTlb* tabela() const { return c_.exec && c_.exec->repetindo() ? tlb_antes_ : m_.tlb; }
+    void tlb(jit::Contexto& c, uint32_t f) {
+        uint32_t* z = c.regs + vr::C0;
+        const bool repete = c_.exec && c_.exec->repetindo();
         if (f == 1) {
-            const EntradaTlb& e = m_.tlb[z[0] & 31];
+            const EntradaTlb& e = tabela()[z[0] & 31];
             z[5] = e.masc, z[10] = e.alto, z[2] = e.baixo[0], z[3] = e.baixo[1];
+            if (!repete) ver_asid();
         } else if (f == 2 || f == 6) {
+            if (repete) return;
             const uint32_t w = z[6] & 31, k = f == 2 ? z[0] & 31 : 31 - c_.ctx.ciclos % (32 - w);
             mapear_tlb((int)k, false);
             const uint32_t g = z[2] & z[3] & 1, masc = z[5] & 0x01FFE000;
@@ -481,33 +502,35 @@ private:
         } else if (f == 8) {
             z[0] = 0x80000000u;
             for (uint32_t k = 0; k < 32; k++) {
-                const EntradaTlb& e = m_.tlb[k];
+                const EntradaTlb& e = tabela()[k];
                 const uint32_t masc = ~(e.masc | 0x1FFF);
                 if ((e.alto & masc) == (z[10] & masc) && ((e.baixo[0] & 1) || (e.alto & 255) == (z[10] & 255))) { z[0] = k; break; }
             }
         }
     }
     // Falta (sem a página: vetor próprio), página inválida ou só de leitura.
-    bool faltou(uint32_t v, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) {
+    bool faltou(jit::Contexto& c, uint32_t v, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) {
         if (v >> 30 == 2) return false;
         const EntradaTlb* achou = nullptr;
         uint32_t lo = 0;
-        for (const EntradaTlb& e : m_.tlb) {
+        const uint32_t asid = c_.exec->repetindo() ? asid_antes_ : asid_;
+        for (int k = 0; k < 32; k++) {
+            const EntradaTlb& e = tabela()[k];
             const uint32_t masc = e.masc | 0x1FFF;
-            if (((v ^ e.alto) & ~masc) == 0) { achou = &e, lo = e.baixo[v & ((masc + 1) >> 1) ? 1 : 0]; break; }
+            if (((v ^ e.alto) & ~masc) == 0 && ((e.baixo[0] & 1) || (e.alto & 255) == asid)) { achou = &e, lo = e.baixo[v & ((masc + 1) >> 1) ? 1 : 0]; break; }
         }
         if (achou && (lo & 2) && (!escreve || (lo & 4))) return false;
-        uint32_t* z = c_.ctx.regs + vr::C0;
+        uint32_t* z = c.regs + vr::C0;
         const bool dentro = z[vr::C0Status] & vr::kStEXL;
         z[vr::C0BadVAddr] = v, z[4] = (z[4] & 0xFF800000) | (v >> 13 << 4), z[vr::C0EntryHi] = (v & ~0x1FFFu) | (z[vr::C0EntryHi] & 255);
-        vetor = vr::entrar_excecao(c_.ctx, achou && (lo & 2) ? 1 : escreve ? 3 : 2, pc, no_slot);
+        vetor = vr::entrar_excecao(c, achou && (lo & 2) ? 1 : escreve ? 3 : 2, pc, no_slot);
         if (!achou && !dentro) vetor -= z[vr::C0Status] >> (v >> 31 ? 7 : 5) & 1 ? 0x100 : 0x180;   // endereços de 64 bits: outro vetor
         return true;
     }
     void faltou_pagina() {
         jit::Contexto& c = c_.ctx;
         c.regs[vr::ATRASO] = c.regs[vr::ATRASO_ALVO] = 0;
-        faltou(falta_, falta_, false, false, c.pc);
+        faltou(c, falta_, falta_, false, falta_no_slot_, c.pc);
     }
 
     // ---- barramento (registradores e cartucho; a RDRAM e a ROM passam direto)
@@ -515,7 +538,7 @@ private:
         bool tem;
         const uint32_t a = fisico(v, &tem);
         if (!tem) {
-            if ((c_.ctx.pc & ~3u) == v && !falta_) falta_ = v, parar();
+            if ((c_.ctx.pc & ~3u) == v && !falta_) falta_ = v, falta_no_slot_ = c_.ctx.regs[vr::ATRASO], parar();
             return 0;
         }
         if (a < kRam) return p32(ram_ + a);
@@ -849,7 +872,10 @@ private:
     }
 
     bool aberto_ = false, quer_placa_ = true, quadro_pronto_ = false, texto_liga_ = false, usado_[4] = {};
-    uint32_t tam_rom_ = 0, base_ = 0, falta_ = 0;
+    uint32_t tam_rom_ = 0, base_ = 0, falta_ = 0, asid_ = 0;
+    bool falta_no_slot_ = false;
+    EntradaTlb tlb_antes_[32]{};
+    uint32_t asid_antes_ = 0;
     uint16_t flash_alto_ = 0;
     std::vector<uint8_t> guarda_;
     uint8_t* rom_ = nullptr;

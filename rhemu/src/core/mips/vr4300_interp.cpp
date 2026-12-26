@@ -11,9 +11,10 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
     uint32_t* r = c.regs;
     const uint32_t pc = c.pc & ~3u;
     const bool no_slot = r[ATRASO] != 0;
-    uint32_t prox = no_slot ? r[ATRASO_ALVO] : pc + 4;
+    const uint32_t destino = r[ATRASO_ALVO];
+    uint32_t prox = no_slot ? destino : pc + 4;
+    const uint32_t i = bus.ler(pc, 32);   // antes de esquecer o desvio: a falta de página na busca precisa dele
     r[ATRASO] = r[ATRASO_ALVO] = 0;
-    const uint32_t i = bus.ler(pc, 32);
     c.ciclos += ciclos_de(i);
     const uint32_t rs = rs_de(i), rt = rt_de(i), rd = rd_de(i), sa = sa_de(i), fn = fn_de(i), op = op_de(i);
     const auto G = [&](uint32_t k) { return k ? (uint64_t)r[k + ALTO] << 32 | r[k] : 0ull; };
@@ -45,7 +46,8 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
 
     const Ganchos* h = static_cast<const Ganchos*>(c.usuario);
     if (usa_cop1(i) && !(r[C0 + C0Status] & kStCU1)) excecao(ExcCpU, 1);
-    else if (h && h->falta && eh_memoria(i) && ea >> 30 != 2 && h->falta(h->dono, ea, pc, escreve_memoria(i), no_slot, prox)) {}
+    else if (eh_memoria(i) && (ea & alinhamento(i))) prox = endereco_errado(c, ea, pc, escreve_memoria(i), no_slot);
+    else if (h && h->falta && eh_memoria(i) && ea >> 30 != 2 && h->falta(h->dono, c, ea, pc, escreve_memoria(i), no_slot, prox)) {}
     else switch (op) {
         case 0x00:
             switch (fn) {
@@ -187,6 +189,12 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         case 0x3D: esc64(ea, par(f64(rt, fr))); break;
         case 0x3F: esc64(ea, t); break;
         default: excecao(ExcRI);
+    }
+    if (no_slot && prox == destino && (prox & 3)) {   // JR e JALR para um endereço desalinhado: a exceção é da busca, no destino
+        const bool dentro = r[C0 + C0Status] & kStEXL;
+        const uint32_t alvo = prox;
+        prox = endereco_errado(c, alvo, alvo, false, false);
+        if (!dentro) r[C0 + C0EPC] = alvo;
     }
     c.pc = (prox & ~3u) | modo_pc(r[C0 + C0Status]);
 }
