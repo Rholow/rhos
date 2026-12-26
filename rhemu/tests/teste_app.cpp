@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
     c.jogo_inicial = cue;
     c.quadros = 60;
     Falsa sem;
-    CONFERE(rodar_app(sem, c) == 1);  // sem BIOS não abre
+    CONFERE(rodar_app(sem, c) == 0 && sem.quadros_jogo == 60);  // D-380: sem a do dono, com a livre de dentro do app
     fs::copy_file(u8(std::string(argv[3]) + "/ps1/bios/openbios.bin"), u8(raiz + "/bios/openbios.bin"),
                   fs::copy_options::overwrite_existing, ec);
     Falsa f;

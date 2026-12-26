@@ -149,7 +149,7 @@ std::string TesteVelocidade::obs(const ResultadoTeste& r) const {
   if (r.quadros < quadros_) o = "parou antes dos " + std::to_string(quadros_) + " quadros";
   if (!r.p.estimativa_ms)
     o += std::string(o.empty() ? "" : "; ") + (r.p.video3d == "placa" ? "sem estimativa (o qemu não conta o desenho na placa)" : "sem estimativa ainda");
-  if (r.p.console == "ps1") o += std::string(o.empty() ? "" : "; ") + "a estimativa é com a OpenBIOS; aqui, a BIOS do seu console";
+  if (r.p.console == "ps1") o += std::string(o.empty() ? "" : "; ") + "a estimativa é com a OpenBIOS; aqui, com a BIOS de bios/, se houver";
   return o;
 }
 

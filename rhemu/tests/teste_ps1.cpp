@@ -1,5 +1,5 @@
 // RH-Emu — teste do núcleo do PlayStation (S4b, D-84): R3000A e GTE traduzidos com GPU, SPU, CD-ROM, MDEC e portas
-// derivados do ares. A BIOS é a OpenBIOS, livre, só daqui (a de verdade é do dono).
+// derivados do ares. A BIOS é a OpenBIOS baixada, no lugar da do dono, e a que vai dentro do app.
 //  1. ps1-tests: a VRAM inteira com hash fixo, conferido ponto a ponto com as capturas do console que vêm junto
 //     (D-84), e os testes que escrevem "pass" e "fail" pela BIOS;
 //  2. um CD montado aqui (ps1_disco.hpp, com o programa dados/ps1-disco.c): partida pelo SYSTEM.CNF, dados por DMA e
@@ -197,13 +197,17 @@ void cache(const std::string& arq, const std::string& tmp) {
     std::filesystem::remove_all(tmp);
 }
 
+// D-380: sem a BIOS do dono, o jogo abre com a OpenBIOS que vai dentro do app, e a imagem é a mesma.
 void sem_bios() {
+    const rhemu::Pastas antes = pastas;
+    pastas.bios = pasta + "/ps1/240p";   // sem nenhuma BIOS
     std::string erro;
-    rhemu::Pastas p;
-    p.bios = pasta + "/ps1/240p";
-    auto n = rhemu::abrir_nucleo("ps1", p, erro);
-    if (!n) return;
-    CONFERE(!n->carregar_jogo(pasta + "/" + k240p, erro) && erro.find("BIOS") != erro.npos, "sem BIOS: \"%s\"", erro.c_str());
+    auto n = rhemu::abrir_nucleo("ps1", pastas, erro);
+    CONFERE(n && n->carregar_jogo(pasta + "/" + k240p, erro) && n->status().find("OpenBIOS (livre") != std::string::npos, "sem BIOS: \"%s\"", erro.c_str());
+    vram("gpu/triangle/triangle", 300, 0x0c9e7529952c0851);
+    vram("gpu/transparency/transparency", 300, 0x187c559b8f7a6b51, 320, 240);
+    if (!rapido) vram("mdec/mdec-24bit", 300, 0x01c2b5e47170d2a5), escrito("spu/memory-transfer/memory-transfer", 400, 9);
+    pastas = antes;
 }
 
 }  // namespace
@@ -239,6 +243,12 @@ int main(int argc, char** argv) {
     }
     escrito("gpu/gp0-e1/gp0-e1", 400, 10);
     disco(tmp + "-disco");
+    {   // o disco nosso (CD-ROM, cartão, controle, XA) também com a BIOS de dentro do app
+        const rhemu::Pastas antes = pastas;
+        pastas.bios = pasta + "/ps1/240p";
+        disco(tmp + "-disco");
+        pastas = antes;
+    }
     telas240p();
     motores(tmp + "-disco/teste.cue", rapido ? 500 : 1100, rapido ? 420 : 900);
     if (!rapido) motores(pasta + "/" + k240p, 1200, 700);

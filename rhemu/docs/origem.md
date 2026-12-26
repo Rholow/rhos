@@ -166,6 +166,7 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Testes do PS1: ps1-tests (build-98) | baixados (fora do git) | GitHub `JaCzekanski/ps1-tests` | **MIT** | só teste; capturas feitas num console |
 | Teste do PS1: 240p Test Suite (19122020) | baixado (fora do git) | GitHub `filipalac/240pTestSuite-PS1` | **GPL-2.0** | só teste |
 | BIOS livre dos testes do PS1: OpenBIOS | baixada (fora do git) | Código no GitHub `grumpycoders/pcsx-redux` (`src/mips/openbios`); binário do Libreboot 20241206 (`roms/playstation/openbios.bin`), sha256 conferido | **MIT** | só teste; nunca vai no app; não é a da Sony |
+| BIOS livre do PS1 dentro do app: OpenBIOS | `third_party/openbios/` | GitHub `pcsx-redux/nugget`, commit `8b157ceb04a2963611ac773d0767ab45093042dc` (submódulo `src/mips` do `grumpycoders/pcsx-redux`, commit `574ebbd0ab7008f080fdc21e22bfa3cca1426639`) | MIT; `xprintf.c` e as fontes, domínio público | D-380, montada a cada build |
 | Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
 | GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64 e DS: núcleo próprio (v0.3). 3DS: tradutor próprio (S5); os chips, na v0.4 | — | — |
 

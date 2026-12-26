@@ -12,7 +12,7 @@ mostrar (seção 6).
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
 - o Switch com essa release v0.3 do RH Pack instalada;
-- os seus jogos (cópias dos seus cartuchos e discos) e, para o PlayStation, a BIOS do seu console;
+- os seus jogos (cópias dos seus cartuchos e discos); a BIOS do seu PlayStation é opcional;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
 
@@ -51,7 +51,7 @@ RH-Emu. Por isso, use o microSD:
      tradutor: troca de banco o tempo todo e usa a interrupção por linha.
    - **SNES:** escolha **um** jogo pesado, com bastante coisa na tela.
    - **Os outros:** um jogo de cada um que você tiver, para a seção 6 ("Consoles 2D e PS1 (S4)" e "Consoles 3D (S5)").
-     A BIOS do PlayStation vai em `switch/rhemu/bios/`.
+     A BIOS do PlayStation (opcional desde a v0.4) vai em `switch/rhemu/bios/`.
 4. Ponha o microSD de volta e ligue o Switch.
 
 Os jogos ficam só no seu cartão. **Nunca** vão para o GitHub, para a nuvem ou para a release.

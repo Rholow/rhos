@@ -5,9 +5,10 @@
 // interrupções e a troca do "cache isolado" acontecem entre fatias: o acesso que pede isso faz a fatia acabar no fim
 // do bloco.
 //
-// BIOS: só a do dono (pasta bios/, qualquer arquivo de 512 KB de um PS1; escolhe a da região do disco).
+// BIOS: a do dono (pasta bios/, qualquer arquivo de 512 KB de um PS1; escolhe a da região do disco) ou, sem ela, a OpenBIOS,
+// livre, que vai dentro do app (D-380).
 //
-// Opções (além das comuns de cpu_traduzida.hpp): bios = nome do arquivo; intro = 1 | 0 (0 pula a abertura);
+// Opções (além das comuns de cpu_traduzida.hpp): bios = nome do arquivo, ou livre; intro = 1 | 0 (0 pula a abertura);
 // controle = dualshock | digital; analogico = 0 | 1 (1 = já liga com os analógicos); tty = 0 | 1 (texto da BIOS no
 // status, para testes).
 #include <algorithm>
@@ -28,6 +29,9 @@
 #include "ps1/spu.hpp"
 #include "ps1/tempos.hpp"
 #include "rhemu/util.hpp"
+
+extern const unsigned char kOpenBios[];   // a BIOS livre, montada no build (D-380)
+extern const unsigned kOpenBiosTam;
 
 namespace rhemu {
 
@@ -90,10 +94,7 @@ public:
             chave.resize(2352 * 8);
             for (int k = 0; k < 8; k++) cd_.disco.ler(16 + k, chave.data() + 2352 * k);
         }
-        if (!abrir_bios(regiao, erro)) {
-            cd_.disco.fechar();
-            return false;
-        }
+        abrir_bios(regiao);
         c_.abrir_cache(op_, jit::pasta_do_jogo("ps1", "", chave.data(), chave.size()), trad_);
         sio_.formatar();
         aberto_ = true;
@@ -305,11 +306,12 @@ private:
             if (*q != ' ') u = (char)*q;
         return u == 'A' || u == 'E' ? u : 'I';  // as japonesas acabam em J ou sem letra
     }
-    bool abrir_bios(char regiao, std::string& erro) {
+    void abrir_bios(char regiao) {
         namespace fs = std::filesystem;
         std::vector<std::string> nomes;
         std::error_code ec;
-        if (!opcao_bios_.empty() && opcao_bios_ != "auto") {
+        if (opcao_bios_ == "livre") {
+        } else if (!opcao_bios_.empty() && opcao_bios_ != "auto") {
             nomes.push_back(opcao_bios_);
         } else {
             const std::u8string pasta(pasta_bios_.begin(), pasta_bios_.end());
@@ -339,12 +341,17 @@ private:
             nome_bios_ = n;
             regiao_ = r ? r : regiao ? regiao : 'A';
         }
+        if (melhor < 0 && opcao_bios_ != "auto" && opcao_bios_ != "livre" && !opcao_bios_.empty())
+            anotar("PS1: a BIOS pedida (%s) não está em %s: usando a livre", opcao_bios_.c_str(), pasta_bios_.c_str());
         if (melhor < 0) {
-            erro = "falta a BIOS do PlayStation: copie a do seu console (512 KB, por exemplo scph5501.bin) para " + pasta_bios_;
-            return false;
+            std::memset(bios_, 0, sizeof bios_);
+            std::memcpy(bios_, kOpenBios, std::min<size_t>(kOpenBiosTam, sizeof bios_));
+            nome_bios_ = "OpenBIOS (livre, dentro do app)";
+            regiao_ = regiao ? regiao : 'A';
+            anotar("PS1: sem a BIOS do console em %s: usando a OpenBIOS, livre. Se um jogo não abrir ou falhar com ela, ponha a do seu "
+                   "console lá (512 KB, por exemplo scph5501.bin).", pasta_bios_.c_str());
         }
         cd_.regiao_bios = regiao_;
-        return true;
     }
 
     void configurar() { c_.criar(op_, trad_, ref_, 32u << 20); }

@@ -331,12 +331,11 @@ console", ou no leitor).
   Roda sempre, também na bateria (so_dock_ou_carregando=1 no rhemu.ini deixa só no
   dock ou carregando).
 - Saves em switch/rhemu/saves/ e estados em switch/rhemu/estados/.
-- BIOS: o PlayStation só abre com a BIOS do seu próprio console (arquivo de 512 KB)
-  em switch/rhemu/bios/. O PlayStation 2, o PSP, o Nintendo 64 e o Nintendo DS não
-  precisam de BIOS. O Dreamcast e o Saturn abrem com uma BIOS livre do RH-Emu; a
-  do seu console em switch/rhemu/bios/ é opcional. A do Game Boy Advance
-  (gba_bios.bin) também é opcional. Nenhuma BIOS da Nintendo, da Sony ou da Sega
-  vem no pack.
+- BIOS: nenhum console precisa de uma. O PlayStation (OpenBIOS), o Dreamcast e o
+  Saturn abrem com uma BIOS livre que já vem no RH-Emu; se um jogo falhar com ela,
+  ponha a do seu próprio console em switch/rhemu/bios/ (a do PlayStation tem 512 KB)
+  e ela passa a ser usada. A do Game Boy Advance (gba_bios.bin) também é opcional.
+  Nenhuma BIOS da Nintendo, da Sony ou da Sega vem no pack.
 - Saves no Google Drive (opcional): o RH-Emu usa o seu switch/rhemu/nuvem.ini (o
   cliente do Google do seu projeto no Google Cloud). Mande o arquivo pelo RH
   Transfer (destino "Nuvem do RH-Emu") ou cole pelo celular no RH Setup (RH

@@ -157,6 +157,18 @@ if(NOT MSVC)
 endif()
 
 set(RHEMU_FP_FONTES src/core/jit/fp_host.cpp src/core/jit/vetor.cpp src/core/mips/allegrex_vfpu.cpp src/core/mips/vr4300.cpp src/core/mips/ee_interp.cpp src/core/ps2/vu.cpp src/core/ps2/vu_interp.cpp src/core/ps2/gs.cpp src/core/ps2/gs_software.cpp src/core/sh/sh.cpp src/core/arm/novas.cpp)
+# A BIOS livre do PS1 (OpenBIOS, D-380), montada do código em third_party/openbios e posta dentro do app.
+find_program(RHEMU_MIPS_GCC NAMES mipsel-linux-gnu-gcc mipsel-none-elf-gcc)
+if(NOT RHEMU_MIPS_GCC)
+  message(FATAL_ERROR "falta o compilador da BIOS livre do PS1: apt-get install gcc-mipsel-linux-gnu")
+endif()
+string(REGEX REPLACE "^.*/([^/]*)-gcc$" "\\1" RHEMU_MIPS ${RHEMU_MIPS_GCC})
+file(GLOB_RECURSE RHEMU_OPENBIOS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/third_party/openbios/*)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gerado/openbios.cpp
+  COMMAND ${CMAKE_COMMAND} -E env MIPS=${RHEMU_MIPS} sh ${CMAKE_SOURCE_DIR}/third_party/openbios/montar.sh ${CMAKE_BINARY_DIR}/gerado/openbios.bin
+  COMMAND ${CMAKE_COMMAND} -DENTRA=${CMAKE_BINARY_DIR}/gerado/openbios.bin -DSAI=${CMAKE_BINARY_DIR}/gerado/openbios.cpp
+          -DNOME=kOpenBios -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+  DEPENDS ${RHEMU_OPENBIOS} ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake COMMENT "OpenBIOS (BIOS livre do PS1)" VERBATIM)
 # Interface rhemu::Core, adaptador libretro (só PC), estados, ajustes, trapaças, som, medidor.
 add_library(rhemu-core STATIC
   src/core/util.cpp
@@ -212,6 +224,7 @@ add_library(rhemu-core STATIC
   src/core/ps1/spu.cpp
   src/core/ps1/sio.cpp
   src/core/nucleo_ps1.cpp
+  ${CMAKE_BINARY_DIR}/gerado/openbios.cpp
   src/core/n64/rsp.cpp
   src/core/n64/rdp.cpp
   src/core/n64/rdp_software.cpp

@@ -69,7 +69,7 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
   | Dreamcast **(novo na v0.3)** | `switch/rhemu/jogos/dc/` | `.chd`, ou `.gdi`/`.cue` com as faixas ao lado (o `.cdi` não abre) |
   | Saturn **(novo na v0.3)** | `switch/rhemu/jogos/saturn/` | `.chd`, ou `.cue` com os `.bin` ao lado |
 
-- [ ] BIOS do PlayStation (a do seu console, 512 KB, por exemplo `scph1001.bin`) em `switch/rhemu/bios/`. A do Game Boy
+- [ ] *(Opcional desde a v0.4)* BIOS do PlayStation (a do seu console, 512 KB, por exemplo `scph1001.bin`) em `switch/rhemu/bios/`; sem ela, o PS1 abre com a BIOS livre do RH-Emu. A do Game Boy
       Advance (`gba_bios.bin`) é opcional. PS2, PSP, Nintendo 64 e Nintendo DS não precisam. **(novo na v0.3)** As do
       Dreamcast e do Saturn **ainda não**: a parte 7d testa primeiro sem elas.
 - [ ] (Opcional) Instale uma demo gratuita da eShop na NAND original: ela vira o app fixo na parte 3 (`LEIA-ME.txt`,
