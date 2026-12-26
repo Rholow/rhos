@@ -119,6 +119,9 @@ log (`anotar`). A lista de cada trava e o que foi feito dela está na **D-370**.
   `rhemu.ini` numa fonte só, com as chaves novas acrescentadas (D-379); troca de disco e `.m3u` (D-387).
 - **Correções:** P-22, um defeito do GCC com o UBSan (D-389); soma da VU e espera entre blocos no PS2 (D-391); espera das memórias lentas
   no Saturn (D-392).
+- **Bateria (26/12):** PC 123 testes e ARM64 pelo qemu 100, todos verdes (o `http` é pulado sem rede local); Windows e Switch compilam sem
+  avisos. O job do ASan e UBSan cabe inteiro e está verde: a falha dele em `8041643` e `9df0416` era só o tempo do job (D-395). O
+  resultado de cada run no `main` está no `rhemu.yml`.
 - **Nada disso rodou com um jogo comercial nem no Switch:** os passos estão em `teste-final.md`, "Sem travas: o que agora abre".
 
 ## O que existe e onde fica
