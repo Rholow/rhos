@@ -7,11 +7,13 @@ aqui=$(cd "$(dirname "$0")" && pwd)
 saida=$1
 P=${MIPS:-mipsel-linux-gnu}
 F=elf32-littlemips
+# Só os cabeçalhos do próprio compilador: os da biblioteca C do alvo não vêm com ele em toda máquina, e a BIOS não os usa.
+I="-nostdinc -isystem $($P-gcc -print-file-name=include) -D_LIBC_LIMITS_H_"
 [ "$P" = mipsel-linux-gnu ] && F=elf32-tradlittlemips
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 A="-march=mips1 -mabi=32 -EL -fno-pic -mno-shared -mno-abicalls -mfp32 -mno-llsc -fno-stack-protector -nostdlib -ffreestanding"
-C="$A -Os -ffunction-sections -fdata-sections -mno-gpopt -fomit-frame-pointer -fno-builtin -fno-strict-aliasing -Wno-attributes
+C="$A $I -Os -ffunction-sections -fdata-sections -mno-gpopt -fomit-frame-pointer -fno-builtin -fno-strict-aliasing -Wno-attributes
    -DNUGGET_BIOS_LONG_CALLS -DXPRINTFNOALLOC -DOPENBIOS_BOOT_MODE_NO_SHELL -I$aqui"
 cd "$aqui/openbios"
 k=0 objs=
