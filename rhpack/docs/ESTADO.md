@@ -4,9 +4,33 @@
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
 seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção RH-Emu: D4-75 a D4-78).
+`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7: v0.4 publicada, D4-40 a D4-45).
 
-## Prompt Correção RH-Emu (26/12/2026; sem release: a versão segue 0.3)
+## v0.4 publicada (Prompt 7, 26/12/2026): a Parte 1
+
+- **Release:** [v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), a `latest`, sem pré-release; **tag `v0.4` no commit
+  `3139ba5`** ([build 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329): montagem de verdade, conferência
+  22/22, testes do RH-Emu verdes no próprio build). Arquivos: **`RH-Pack-v0.4-microSD.zip`** (o que o Rholow baixa) e
+  `RH-Pack-v0.4.zip`, 199.447.867 bytes cada, e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`,
+  `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`). Conferida baixando da release, 0 falhas (D4-44). A v0.3 foi
+  apagada pelo `limpeza.yml` (D4-45): só a `v0.4` existe, 0 artefatos.
+- **Versões:** pack 0.4, RH-Emu **0.4.0**, RH Transfer **0.2.1** (o único app do pack que mudou de código); RH Launcher 0.3.2, RH
+  Setup 0.3.0, RH Boot e `rh-uv-ok` iguais aos da v0.3 (`payload.bin` e `nyx.bin` byte a byte) (D4-41).
+- **O que entrou, por prompt:** **Prompt 1** — fechar pelo HOME salva, clock sempre devolvido, foco e sono, gravação segura,
+  `medidas.txt` e Teste de velocidade; o RH Transfer pega os dois arquivos (D-230 a D-241, D4-1 a D4-3). **Prompt 2** — laços de
+  espera pulados e gerador ARM64 mais enxuto: Dreamcast −78%, N64 −46%, DS −10% (D-245 a D-258). **Correção RH-Emu** — nenhum
+  núcleo recusa jogo, o erro da placa no PS2 não fecha o app (Budokai 3), PSP comercial criptografado e saves como no PSP, PS1 sem
+  BIOS (OpenBIOS), formatos novos (`.zip`, `.7z`, `.m3u`, `.pbp`, `.zso`, `.cdi`), voltar no tempo e troca de disco em todos,
+  chips do SNES, mappers do NES, o PS2 pelo processador 76% mais leve; GPL 3.0 nos zips (D-370 a D-395, D4-75 a D4-78).
+  **Prompt 7** — versões, medição v0.3 → v0.4 (`rhemu/docs/desempenho.md`), LEIA-ME e roteiro único (D4-40 a D4-45, D-330 a D-332).
+- **Fica para a v0.5:** os Prompts **O** (otimizações, com os modos Exato, Equilibrado e Rápido) e **4** (até 4 jogadores, vibração,
+  trapaças e patches), e os Prompts **3, 5 e 6**; layout novo, capas; Nintendo 3DS e os jogos só de DSi (D4-40).
+- **Teste no console:** `teste-final.md`, de cima para baixo; o novo da v0.4 é a **parte 7.0**, logo ao abrir o RH-Emu: Teste de
+  velocidade (portátil e TV), Budokai 3 (placa e processador, com os dois logs baixados na hora), um `.cso` de PSP, PS1 sem BIOS e
+  fechar pelo HOME, discos, o que antes era recusado, os mais leves, voltar no tempo e Álbum. Guardar para o Claude ler:
+  `rhemu-teste-velocidade.txt`, `rhemu-medidas.txt`, `rhemu-log.txt` (e os do Budokai 3), mais o que a parte 10 pede.
+
+## Prompt Correção RH-Emu (26/12/2026; na release v0.4)
 
 - RH-Emu: nenhum núcleo recusa mais um jogo por escolha nossa, o erro da placa no PS2 não fecha o app, PSP comercial, PS1 sem BIOS,
   formatos novos, troca de disco, chips do SNES e o resto (`rhemu/docs/ESTADO.md`, D-370 a D-395).
@@ -17,7 +41,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   [`build.yml`](https://github.com/Rholow/rhos/actions/runs/51930576147), que montou e conferiu o pack. Um run verde do `build.yml` pode
   ter **pulado** a montagem: olhe o job "Montar e conferir o pack".
 
-## v0.4, Prompt 1 (25/12/2026; sem release: a versão segue 0.3 até o Prompt 7)
+## v0.4, Prompt 1 (25/12/2026; na release v0.4)
 
 - RH-Emu: fechar pelo HOME salva, clock sempre devolvido, foco e sono, gravação segura no Switch, applet com limite
   por console, `medidas.txt` e **Teste de velocidade** (`rhemu/docs/ESTADO.md`, D-230 a D-241).
@@ -26,7 +50,8 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Versão publicada
 
-- **v0.3**, publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
+- **v0.4**, publicada no Prompt 7 (D4-44), tag no `3139ba5`: resumo na seção do topo. Abaixo, o que veio até a v0.3.
+- **v0.3** (apagada no Prompt 7, D4-45), publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
   tag `v0.3` no commit `f938e48` ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046), conferência 22/22).
   Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 198.329.028 bytes cada (307
   entradas, com o código-fonte do RH Boot em `rhpack/fonte/`, D3-26), e os sete do RH Updater (`RH-Boot.zip`,
@@ -90,12 +115,12 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   segurando R no Álbum, abre o Álbum de verdade. O RH Setup ("App fixo") mantém as duas linhas e não duplica o Álbum;
   o RH Updater nunca troca um `override_config.ini` que já existe (`preservar=atmosphere/config/*`); a conferência
   exige as duas linhas nos dois zips. Passo para o console: `teste-final.md`, parte 3, "(corrigido na v0.3)".
-- Não existe mais v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28, D3-31 e D3-34); 0 artefatos.
+- Não existe mais v0.3, v0.2 nem v0.1, nem a pré-release `rhpack-teste` (apagadas pelo `limpeza.yml`, D3-25, D3-28, D3-31, D3-34 e D4-45); 0 artefatos.
 - Versões: RH Boot do pack v0.3 (hekate 6.5.6 + Correção emuNAND + Correção sysNAND; `payload.bin` 114.360 bytes no
-  CI da Correção sysNAND, **11.936 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.0, RH Setup 0.3.0, RH-Emu 0.3.0;
+  CI da Correção sysNAND, **11.936 bytes livres** até o limite de 126.296; na release v0.3 ainda 111.808), RH Launcher 0.3.2, RH Transfer 0.2.1, RH Setup 0.3.0, RH-Emu 0.4.0 (v0.4; o RH Boot não mudou);
   terceiros novos do U3: SimpleModDownloader 2.3.0 e SimpleModManager 2.1.4.
-- `rhpack/packages.json` e `version.json` em `"versao": "0.3"`. Um push no `main` que mude o pack recria a pré-release
-  `rhpack-teste` (zips `RH-Pack-v0.3*.zip`); a v0.4 sobe a versão só no prompt que publica.
+- `rhpack/packages.json` e `version.json` em `"versao": "0.4"`. Um push no `main` que mude o pack recria a pré-release
+  `rhpack-teste` (zips `RH-Pack-v0.4*.zip`); a v0.5 sobe a versão só no prompt que publica.
 
 ## O que existe e onde fica
 
@@ -104,17 +129,17 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 | RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar, trava de escrita na NAND original, cópia dos jogos, undervolt direto com proteção) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
 | Sysmodule `rh-uv-ok` (sinal "chegou ao menu" do undervolt, só na emuNAND, D3-62) | `rhpack/apps/rhuvok` (sai `atmosphere/contents/4200000000525548/exefs.nsp`) |
 | RH Launcher 0.3.2 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste, cópias em `switch/MeusApps/`, D3-15, D3-19 e D3-32) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
-| RH Transfer 0.2.0 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
+| RH Transfer 0.2.1 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
 | RH Setup 0.3.0 (primeira configuração: tema com "Instalar todos os temas", perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17 e D3-84) | `rhpack/apps/rhsetup` |
 | Código comum dos apps (o `nuvem.ini`: ler, conferir e gravar) | `rhpack/apps/comum` |
-| RH-Emu 0.3.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
+| RH-Emu 0.4.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
 | Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
 | Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
 | Terceiros fixados por SHA-256 | `rhpack/terceiros.lock`: `itens` (21 releases do GitHub: Hekate, Atmosphère, Horizon OC, Ultrahand, nx-ovlloader, DBI PT-BR e config, MissionControl, NXThemes Installer, SimpleModDownloader, SimpleModManager, sys-ftpd-light, Homebrew App Store, PortNX, JKSV, sys-con, SysDVR, Status Monitor, OpenNOW, green-nx, Moonlight-Switch), `ferramentas` (nx-hbloader, hactool), `imagens` (devkita64, devkitarm), `temas` (5 do Themezer) |
 | Créditos e licenças | `rhpack/licencas/` (a do FFmpeg do RH-Emu sai do `rhemu/third_party/ffmpeg-atrac`, D3-20) |
 | Ferramentas do build | `rhpack/tools/`: `terceiros.py`, `conferir.py` (conferência do pack), `decidir.py` (o que o build faz), `consoles.py`, `patch_hoc_kip.py`; testes em `rhpack/tools/testes/*_teste.py` |
 | Scripts da raiz | `tools/compilar.sh`, `tools/chaves-cache.sh` (chaves do cache), `tools/preparar-nuvem.sh`, `tools/preparar-testes.sh`, `tools/testar-rhemu.sh` |
-| Teste no console (único, v0.3) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
+| Teste no console (único, v0.4) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
 | Caminho tudo no GitHub | `rhpack/docs/tudo-no-github.md` |
 
 ### Workflows (`.github/workflows`)
@@ -139,7 +164,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Pendências abertas
 
-- **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` (v0.3) e manda a lista, a
+- **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` (v0.4) e manda a lista, a
   tabela de FPS, os relatórios e os logs (parte 10).
 - **R-1** — Cobrança do Actions (auditoria-v0.1.md): só o Rholow resolve, se voltar a faltar minuto.
 - **R-2** — Repositório público: o dono decide se fica privado no fim (o RH Updater continua funcionando, C11-10).
@@ -153,9 +178,9 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
 - **N-1** — O `nuvem.ini`, a tela do RH Setup e o RetroAchievements só foram testados no PC: falta o console
   (`teste-final.md`, partes 2, 3, 7g e 7h).
-- **v0.4** — RH Steam; PS2: vibração e multitap; Saturn e Dreamcast: segundo controle; DS: Wi-Fi e microfone; N64: Rumble
-  Pak e Transfer Pak.
-- **v0.5** — Nintendo 3DS e DSi; melhoria gráfica, layout, fonte e capas.
+- **v0.5** — os Prompts O (otimizações: Exato, Equilibrado e Rápido), 4 (até 4 jogadores, vibração, trapaças e patches), 3, 5
+  e 6 (D4-40); RH Steam; PS2: vibração e multitap; Saturn e Dreamcast: segundo controle; DS: Wi-Fi e microfone; N64: Rumble Pak e
+  Transfer Pak; Nintendo 3DS e DSi; layout novo, fonte e capas.
 
 ## Regras que valem sempre
 
@@ -168,15 +193,14 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 - Terceiros só da página original no GitHub (os temas, do Themezer), com SHA-256 no `terceiros.lock` e licença
   conferida.
 - Builds em `rhpack/build`, fora do git. Não mudar a visibilidade do repositório.
-- Não pedir confirmação: decidir, anotar no `decisoes-v0.3.md` e seguir. Ao fim de cada item: `git pull --rebase`,
+- Não pedir confirmação: decidir, anotar no `decisoes-v0.4.md` (a v0.5 abre o `decisoes-v0.5.md`) e seguir. Ao fim de cada item: `git pull --rebase`,
   commit e push no `main`.
 - Depois de cada release nova, rodar o `limpeza.yml` com a versão nova.
 
 ## Próximo passo
 
-A **v0.3 está publicada** com tudo até o Prompt U3 (tag no `f938e48`; histórico no `PLANO.md`). O Rholow baixa o
-`RH-Pack-v0.3-microSD.zip` e pode apagar o segredo `PROD_KEYS` (não é mais usado). Depois: o teste no console
-(`rhpack/docs/teste-final.md`, com o passo 7b2 de velocidade e som, os passos novos do undervolt, o "Instalar todos
-os temas" na parte 3 os apps de mods na parte 6 e as partes 9b e 9c do RH-Emu) e, com o
-resultado, a **v0.4** (pendências acima e a escolha do Rholow entre os caminhos da D-189 do RH-Emu para N64, Saturn,
-DS, Dreamcast e PSP).
+A **v0.4 está publicada** (tag no `3139ba5`; a v0.3 foi apagada). O Rholow baixa o **`RH-Pack-v0.4-microSD.zip`** da
+[release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), copia na raiz do microSD e faz o teste no console com
+`teste-final.md`, começando o RH-Emu pela **parte 7.0** (o novo da v0.4), e manda a lista marcada, a tabela de FPS, o
+`rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, os logs (os do Budokai 3 primeiro) e o Relatório do teste. Depois, a
+**v0.5**: os Prompts O, 4, 3, 5 e 6, layout novo, capas, 3DS e DSi.

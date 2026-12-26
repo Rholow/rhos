@@ -1,20 +1,25 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção; as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção:
-sem travas nos emuladores, PS2, PSP e correções gerais).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7:
+RH-Emu 0.4.0 publicado no RH Pack v0.4).
 
 ## Versão publicada
 
-- **RH-Emu 0.3.0** (`CMakeLists.txt`), dentro do **RH Pack v0.3**, republicado no Prompt 9B em 25/12/2026:
-  [release](https://github.com/Rholow/rhos/releases/tag/v0.3), tag `v0.3` no commit `d888b4a`
-  ([build 51816575308](https://github.com/Rholow/rhos/actions/runs/51816575308)). O `rhemu.nro` (12,0 MB, com LTO) vai nos
-  dois zips (`switch/rhemu/rhemu.nro` e a cópia `switch/MeusApps/RH-Emu.nro`) e solto na release para o RH Updater; é o do
-  último RH-Emu verde ([run 51804149502](https://github.com/Rholow/rhos/actions/runs/51804149502), `e2952eb`). Fases feitas:
-  0, 1, S1 a S7 e os Prompts 4, 5, 5B e 9B da v0.3.
-- Forwarder `RH-Emu.nsp` (Title ID `0552484C45000000`) em `rhpack/instalar/` nos dois zips (C11-4); ele só abre
-  `sdmc:/switch/rhemu/rhemu.nro`, então mudar o RH-Emu não refaz o forwarder.
+- **RH-Emu 0.4.0** (`CMakeLists.txt`), dentro do **RH Pack v0.4**, publicado no Prompt 7 em 26/12/2026:
+  [release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), tag `v0.4` no commit `3139ba5`
+  ([build 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329), que também rodou a bateria do RH-Emu, verde). O
+  `rhemu.nro` (13,4 MB, com LTO) vai nos dois zips (`switch/rhemu/rhemu.nro` e a cópia igual `switch/MeusApps/RH-Emu.nro`) e solto
+  na release para o RH Updater; o `rhemu.ini` do pack é o `config/rhemu.ini`, e a `LICENSE` (GPL 3.0) vai como
+  `rhpack/licencas/RH-Emu-GPL-3.0.txt` (D-330 a D-332; conferência no D4-44 do pack). A v0.3 foi apagada.
+- **O que entrou:** o Prompt 1 (fechar pelo HOME, clock, foco e sono, gravação segura, `medidas.txt`, Teste de velocidade), o
+  Prompt 2 (laços de espera e gerador ARM64) e a Correção (sem travas, PS2, PSP, PS1 sem BIOS, formatos, discos, voltar no tempo em
+  todos, chips do SNES, mappers do NES...). As seções de cada um estão abaixo. **Medição v0.3 → v0.4** em `desempenho.md`: Dreamcast
+  16,1 → 3,5 ms, N64 54,7 → 29,5, PS2 pelo processador 129,6 → 30,6, DS 13,2 → 11,9, Saturn 52,1 → 49,8; 2D e PSP iguais.
+- **Para a 0.5.0:** os Prompts O (otimizações: Exato, Equilibrado e Rápido) e 4 (até 4 jogadores, vibração, trapaças e patches),
+  e os 3, 5 e 6; layout novo, capas, 3DS e DSi.
+- Não há mais forwarder no pack (D3-64 do pack): o RH-Emu abre pelo app fixo ou segurando R.
 
 ## O que a v0.3 trouxe (tudo conferido só na nuvem: PC e ARM64 pelo qemu; Windows e Switch compilam)
 
@@ -68,7 +73,7 @@ escolher na D-189).
 - Conferido na nuvem: bateria completa do PC (100 de 100) e o RH-Emu do `main` verde no `ee86bb4`
   ([run 51822408804](https://github.com/Rholow/rhos/actions/runs/51822408804): PC, ARM64, Windows e Switch).
 
-## v0.4, Prompt 1: sem perder nada ao fechar, e medidas no console (25/12/2026; ainda sem release, a versão segue 0.3.0)
+## v0.4, Prompt 1: sem perder nada ao fechar, e medidas no console (25/12/2026; na release v0.4)
 
 - **Fechar pelo HOME salva** (D-230): `appletLockExit` na abertura; o pedido de saída fecha o jogo pelo caminho normal (save,
   "onde parou", conquistas, clock devolvido, log) e só então `appletUnlockExit`.
@@ -86,7 +91,7 @@ escolher na D-189).
 - **Job "PC com ASan e UBSan"** no `rhemu.yml` (D-240, `tools/compilar.sh asan`), sem segurar o build do pack; achados em
   D-241 e seguintes.
 
-## v0.4, Prompt 2: tradutor sem gastar tempo em laço de espera (25/12/2026; ainda sem release, a versão segue 0.3.0)
+## v0.4, Prompt 2: tradutor sem gastar tempo em laço de espera (25/12/2026; na release v0.4)
 
 - **Laços de espera pulados** (D-245 a D-248 e D-258; `src/core/jit/espera.*`) no GBA, DS (duas CPUs), N64, Dreamcast, Saturn
   (dois SH-2), PS1 e PSP: o bloco, ou o laço de 2 ou 3 blocos, que só espera anda um número inteiro de voltas até o próximo
@@ -100,7 +105,7 @@ escolher na D-189).
   13,2 → 11,9, Saturn 52,1 → 50,9; GBA, PS1 e PSP iguais (os programas de teste livres deles quase não esperam em laço).
 - **Testes novos:** `espera-cpu` e `espera-{gba,nds,n64,dc,saturn,ps1,psp}`, e 12.000 blocos sorteados no `jit`, no PC e no ARM64.
 
-## Prompt Correção: sem travas, PS2, PSP e correções gerais (26/12/2026; ainda sem release, a versão segue 0.3.0)
+## Prompt Correção: sem travas, PS2, PSP e correções gerais (26/12/2026; na release v0.4)
 
 **Regra nova:** nenhum núcleo recusa abrir um jogo por escolha nossa; onde falta algo, abre, avisa (`avisar_dono`) e grava o motivo no
 log (`anotar`). A lista de cada trava e o que foi feito dela está na **D-370**.
@@ -185,9 +190,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); velocidade do SuperFX e do SA-1 no Switch não medida.
-- **v0.4** — controles, vibração e trapaças (Prompt 4): vibração e multitap no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e
-  Transfer Pak no N64; Wi-Fi e microfone no DS. (RH Steam: pasta `rhsteam`.)
-- **v0.5** — Nintendo 3DS e DSi; melhoria gráfica, layout, fonte e capas.
+- **v0.5** — Prompt O (otimizações: Exato, Equilibrado e Rápido); Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
+  vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompts 3, 5 e 6; Wi-Fi e microfone no DS;
+  Nintendo 3DS e DSi; layout novo, fonte e capas. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre
@@ -203,7 +208,7 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **Prompt Correção RH-Emu** está feito (D-370 a D-395; D-396 a D-399 sem uso; no pack, D4-75 a D4-78). A versão segue 0.3 (RH-Emu 0.3.0),
-sem release. Agora: o **próximo prompt da v0.4** e, no teste no console, as partes 9b e 9c do `rhpack/docs/teste-final.md`. O primeiro log
-para olhar é o do Budokai 3: diz o erro da placa e os registradores da tela (P-20). Depois, a escolha do dono entre os caminhos da D-189
-(N64 e Saturn continuam longe dos 60) e, na v0.5, o 3DS e o DSi.
+O **RH-Emu 0.4.0 está publicado** no RH Pack v0.4 (tag no `3139ba5`). Agora, o teste no console: `rhpack/docs/teste-final.md`,
+**parte 7.0** primeiro (detalhe e linhas do log em `teste-final.md`, seção "Novo na v0.4"). Os primeiros arquivos para olhar quando o
+dono mandar: os dois logs do Budokai 3 (o erro da placa e os registradores da tela, P-20), o `teste-velocidade.txt` (a razão
+real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. Depois, a **v0.5**: Prompts O, 4, 3, 5 e 6, layout, capas, 3DS e DSi.

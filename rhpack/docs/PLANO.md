@@ -6,6 +6,22 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` e `decisoes-v0.4.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt 7 (26/12/2026): RH Pack v0.4 (Parte 1), textos e publicação — feito
+Decisões em `decisoes-v0.4.md`, seção "Prompt 7" (D4-40 a D4-45; D4-46 a D4-59 sem uso); do RH-Emu, D-330 a D-332.
+- [x] 0. A v0.4 é a Parte 1 (Prompts 1, 2 e Correção); O, 4, 3, 5 e 6 para a v0.5 (D4-40)
+- [x] 1. Pack 0.4, RH-Emu 0.4.0, RH Transfer 0.2.1; os outros apps sem mudança de código ficam (D4-41, D-330)
+- [x] 2. Medição (run 51934143976): tabela v0.3 → v0.4 e a razão do Teste de velocidade em `rhemu/docs/desempenho.md`; Exato,
+  Equilibrado e Rápido são do Prompt O; estimativas do PS2 e do Saturn trocadas (D-331)
+- [x] 3. LEIA-ME com o "Novo na v0.4" e roteiro único na parte 7.0 do `teste-final.md` (D4-42, D4-43)
+- [x] 4. v0.4 publicada no `3139ba5` ([run 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329), 22/22), zips
+  conferidos baixando da release, 0 falhas (D4-44, D-332)
+- [x] 5. Limpeza com `manter=v0.4`: só a v0.4 ficou (D4-45)
+- [x] 6. ESTADO dos dois projetos e o resumo
+
+**Próximo passo:** o Rholow baixa o `RH-Pack-v0.4-microSD.zip` da [release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4),
+copia na raiz do microSD e faz o teste com `teste-final.md` (o RH-Emu começa pela parte 7.0); com o resultado, a v0.5 (Prompts O, 4,
+3, 5 e 6, layout novo, capas, 3DS e DSi).
+
 ## Prompt Correção RH-Emu (26/12/2026): sem travas nos emuladores, PS2, PSP e correções gerais — feito
 
 - RH-Emu: D-370 a D-395 (`rhemu/docs/decisoes.md`; a lista das travas na D-370). Pack: D4-75 (GPL 3.0 nos zips), D4-76 (`rhemu.ini`

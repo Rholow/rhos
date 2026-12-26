@@ -2,7 +2,7 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> Mantido a cada fase. Última atualização: **25/12/2026 (v0.4, Prompt 2: laços de espera; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
+> Mantido a cada fase. Última atualização: **26/12/2026 (Prompt 7: RH-Emu 0.4.0 publicado no RH Pack v0.4; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e
 > PSP). **A v0.2 saiu** (release v0.2 do RH Pack, RH-Emu 0.2.0). **A S7 está feita no código (24/12, RH-Emu 0.3.0).** **O que faltava no PS2 e no PSP também (D-117 a D-122).** **Os outros consoles 3D também, menos o 3DS (D-123 a D-138).** **Próximo passo: publicar a v0.3 (Prompt 6)**. O teste no
@@ -393,3 +393,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   voltar no tempo em todos; `rhemu.ini` numa fonte só; P-16, P-17 e P-22 fechadas, P-23 aberta. **Não achado sem o jogo:** o desenho
   exato que faz a placa falhar no Budokai 3 e a causa da tela sem imagem pelo processador. **Próximo passo:** o próximo prompt da v0.4;
   no console, a parte 9c do `rhpack/docs/teste-final.md`, com o log do Budokai 3 para fechar a P-20.
+- **26/12/2026** — **Prompt 7: RH-Emu 0.4.0 publicado** no RH Pack v0.4 (tag `v0.4` no `3139ba5`, D-330 a D-332). A v0.4 é a Parte 1:
+  Prompts 1, 2 e Correção; os Prompts O e 4 e os 3, 5 e 6 ficam para a 0.5.0 (D4-40 do pack). Medição v0.3 → v0.4 em `desempenho.md`
+  (run 51934143976) e as estimativas do Teste de velocidade do PS2 (30,6 ms) e do Saturn (49,8) trocadas (D-331). Roteiro único do
+  novo na v0.4 em `teste-final.md` ("Novo na v0.4") e na parte 7.0 do `rhpack/docs/teste-final.md`; a seção dos forwarders saiu.
+  **Próximo passo:** o teste no console (parte 7.0 primeiro) e, com o resultado, a v0.5.

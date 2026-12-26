@@ -74,3 +74,24 @@ publica a v0.4 (RH-Emu 0.4.0), que é a Parte 1 (D4-40).
   B volta) saiu, porque a D-377 trocou a recusa pelo aviso. Saiu também a seção 10 dele (forwarders), que não vale desde a D3-64.
   Nada do roteiro dependia dos Prompts O e 4 (eles não rodaram); o "Não é defeito" cita vibração, mais de 2 jogadores, trapaças e
   patches para a v0.5. O cabeçalho diz release v0.4, `RH-Boot-src-v0.4.zip`, `RH-Emu-GPL-3.0.txt`, RH Transfer 0.2.1 e RH-Emu 0.4.0.
+- **D4-44 — v0.4 publicada no `3139ba5` e conferida.** O RH-Emu do `3139ba5` (run 51938140961) passou no ASan, no Switch e no PC,
+  mas o job "PC, ARM64 (qemu) e Windows" estourou os 150 minutos: a máquina do Actions estava lenta (no ARM64 o `app` levou 2.727 s
+  e o `snes-programas` passou do limite de 1.800 s; na segunda vez passou em 300 s) e a segunda tentativa do `testar-rhemu.sh`
+  refaz o PC e o ARM64 inteiros. Não era o código (os dois runs anteriores, de `8b7451b` e `a7f501a`, com o mesmo código do
+  emulador fora duas constantes, passaram). O Run workflow do `build.yml` com `versao=v0.4`
+  ([run 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329)) rodou os testes do RH-Emu ele mesmo (job "Testes
+  do RH-Emu", verde em 1h35), compilou os apps (o RH Transfer 0.2.1), **montou de verdade** e conferiu **22/22** de primeira, e o
+  Publicar criou a release **`v0.4`**, a `latest`, sem pré-release, com a tag no `3139ba5`. Zips com 199.447.867 bytes cada
+  (308 entradas, 289 arquivos). **Conferido baixando da release** (script fora do repositório, com o `proibidos()` e o
+  `credencial_google` do `build.py`), 0 falhas nos dois zips: `switch/rhemu/rhemu.nro` 0.4.0 = `switch/MeusApps/RH-Emu.nro` = o
+  `rhemu.nro` solto (13.379.781 bytes); `rhemu.ini` igual ao `rhemu/config/rhemu.ini`, com `cache=1` e `video3d`; o
+  `RH-Emu-GPL-3.0.txt` com o `rhemu/LICENSE` inteiro, e `GPL-2.0.txt`, `GPL-3.0.txt`, `FFmpeg-LGPL-2.1.txt`, `CREDITOS.txt` e
+  `RH-Emu-avisos.txt`; `payload.bin` com a marca RHBT e `nyx.bin` **iguais byte a byte** aos do `RH-Boot.zip` da v0.3 (o RH Boot
+  não mudou); o `override_config.ini` com o R; os 5 temas; nenhum `.nsp` para instalar nem `rhpack/instalar/`; `version.json`
+  0.4, `RH-Boot-src-v0.4.zip` e o LEIA-ME com o "Novo na v0.4"; o RH Transfer do zip diz 0.2.1; nada da lista proibida, nenhuma
+  credencial do Google, nenhum `nuvem.ini`, `conquistas/`, chave, sigpatch nem sys-patch; os dois zips iguais nos 289 arquivos.
+- **D4-45 — Limpeza com `manter=v0.4`.** Depois da conferência, o `limpeza.yml`
+  ([run 51967431060](https://github.com/Rholow/rhos/actions/runs/51967431060)) apagou a release e a tag `v0.3` e 38 caches velhos
+  (a pré-release `rhpack-teste` já não existia: nenhum push desde o Prompt Correção chegou a publicá-la). Conferido pela API: só a
+  release `v0.4` e só a tag `v0.4`, 0 artefatos. Os commits de texto depois disso levam `[skip ci]`.
+- D4-46 a D4-59 ficaram sem uso.
