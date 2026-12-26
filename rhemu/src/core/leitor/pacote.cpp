@@ -1,12 +1,16 @@
 #include "pacote.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <mutex>
 
 #include "../sistemas.hpp"
+#include "imagem.hpp"
 #include "miniz.h"
 #include "rhemu/util.hpp"
 extern "C" {
@@ -444,6 +448,44 @@ int nota(const std::string& nome) {   // o que abrir num pacote com vários arqu
     for (size_t k = 0; k < std::size(ordem); k++) if (m.ends_with(ordem[k])) return 40 - (int)k;
     return 60;   // cartucho com a extensão do console
 }
+
+// "Jogo (Disc 2) (Europe).chd" = disco 2 de "jogo (disc #) (europe)". O número vem depois de disc, disk, disco, cd ou dvd.
+bool marca_de_disco(const std::string& arquivo, std::string& chave, int& n) {
+    std::string m = minusculas(arquivo.substr(0, arquivo.find_last_of('.')));
+    const auto letra = [](char c) { return std::isalnum((unsigned char)c) != 0; };
+    for (const char* p : {"disco", "disc", "disk", "dvd", "cd"}) {
+        const size_t t = std::strlen(p);
+        for (size_t i = m.find(p); i != m.npos; i = m.find(p, i + 1)) {
+            if (i == 0 || letra(m[i - 1])) continue;
+            size_t a = i + t;
+            while (a < m.size() && (m[a] == ' ' || m[a] == '_' || m[a] == '-')) a++;
+            size_t b = a;
+            while (b < m.size() && b < a + 2 && std::isdigit((unsigned char)m[b])) b++;
+            if (b == a || (b < m.size() && letra(m[b])) || !(n = std::atoi(m.substr(a, b - a).c_str()))) continue;
+            chave = m.substr(0, a) + "#" + m.substr(b);
+            return true;
+        }
+    }
+    return false;
+}
+// Os irmãos de `nome` na lista, um por número; com dois formatos do mesmo disco, o melhor deles.
+std::map<int, std::string> irmaos(const std::string& nome, const std::vector<std::string>& lista) {
+    const auto so = [](const std::string& c) { return c.substr(c.find_last_of("/\\") + 1); };
+    const auto vale = [&](const std::string& c) { return pacote::e_pacote(c) ? 50 : nota(c); };
+    std::map<int, std::string> r;
+    std::string chave, k;
+    int n = 0, eu = 0;
+    if (!marca_de_disco(so(nome), chave, eu)) return r;
+    r[eu] = nome;
+    for (const std::string& c : lista) {
+        if (nota(c) == 60 && !pacote::e_pacote(c)) continue;
+        if (!marca_de_disco(so(c), k, n) || k != chave || n == eu) continue;
+        std::string& x = r[n];
+        if (x.empty() || vale(c) > vale(x) || (vale(c) == vale(x) && c < x)) x = c;
+    }
+    return r;
+}
+bool e_m3u(const std::string& c) { return c.size() > 4 && minusculas(c.substr(c.size() - 4)) == ".m3u"; }
 }  // namespace
 
 std::unique_ptr<Fonte> abrir_fonte(const std::string& caminho, std::string& erro) {
@@ -472,8 +514,18 @@ bool dentro(const std::string& c, std::string* pac, std::string* ent) {
     }
     return false;
 }
+namespace {
+std::string primeiro_do_m3u(const std::string& c, std::string* erro) {
+    std::string e;
+    for (const std::string& x : linhas_m3u(c))
+        if (const std::string j = jogo(x, &e); !j.empty() && rhemu::existe(j.substr(0, j.find('|')))) return j;
+    if (erro) *erro = "o .m3u não cita nenhum disco que esteja no cartão";
+    return {};
+}
+}  // namespace
 std::string jogo(const std::string& c, std::string* erro) {
     std::error_code ec;
+    if (e_m3u(c)) return primeiro_do_m3u(c, erro);
     if (!e_pacote(c) || !fs::is_regular_file(de(c), ec)) return c;
     std::string e, melhor;
     std::lock_guard<std::recursive_mutex> t(g_mu);
@@ -488,7 +540,80 @@ std::string jogo(const std::string& c, std::string* erro) {
         if (n > maior) maior = n, melhor = i.nome;
     }
     if (melhor.empty()) return erro ? *erro = "o pacote não tem um jogo que o RH-Emu reconheça", "" : "";
+    if (e_m3u(melhor)) return primeiro_do_m3u(c + "/" + melhor, erro);
+    std::vector<std::string> todos;
+    for (const auto& i : p->itens) todos.push_back(i.nome);
+    if (const auto v = irmaos(melhor, todos); !v.empty()) melhor = v.begin()->second;   // com vários discos, o primeiro
     return c + "/" + melhor;
+}
+std::vector<std::string> linhas_m3u(const std::string& c) {
+    std::vector<uint8_t> d;
+    std::vector<std::string> r;
+    std::string e;
+    if (!ler_arquivo(c, d, e)) return r;
+    if (d.size() > 65536) d.resize(65536);
+    std::string s(d.begin(), d.end()), linha;
+    if (s.rfind("\xEF\xBB\xBF", 0) == 0) s.erase(0, 3);
+    for (size_t i = 0; i <= s.size(); i++) {
+        if (i < s.size() && s[i] != '\n' && s[i] != '\r') { linha += s[i]; continue; }
+        while (!linha.empty() && (linha.back() == ' ' || linha.back() == '\t')) linha.pop_back();
+        linha.erase(0, linha.find_first_not_of(" \t"));
+        std::replace(linha.begin(), linha.end(), '\\', '/');
+        while (linha.rfind("./", 0) == 0) linha.erase(0, 2);
+        if (!linha.empty() && linha[0] != '#' && !e_m3u(linha)) {
+            const bool inteiro = linha[0] == '/' || linha.find(":/") != linha.npos;
+            r.push_back(inteiro ? linha : c.substr(0, c.find_last_of("/\\") + 1) + linha);
+        }
+        linha.clear();
+    }
+    return r;
+}
+std::vector<std::string> discos(const std::string& c, size_t& qual, std::string* erro) {
+    std::vector<std::string> r;
+    qual = 0;
+    const auto juntar = [&](const std::string& x, std::string* e) {
+        const std::string j = jogo(x, e);
+        if (j.empty() || !rhemu::existe(j.substr(0, j.find('|')))) return anotar("O disco %s não está no cartão", x.c_str()), false;
+        const int n = j.find('|') == j.npos && minusculas(j).ends_with(".pbp") ? Imagem::discos(j) : 1;
+        if (n <= 1) r.push_back(j);
+        else for (int k = 1; k <= n; k++) r.push_back(j + "|" + std::to_string(k));
+        return true;
+    };
+    std::lock_guard<std::recursive_mutex> t(g_mu);
+    // O .m3u aberto, ou o que está dentro do pacote aberto.
+    std::string lista = e_m3u(c) ? c : "", e;
+    std::error_code ec;
+    const bool pac = e_pacote(c) && fs::is_regular_file(de(c), ec);
+    std::vector<std::string> todos;
+    if (pac) if (const auto p = abrir_pacote(c, e)) for (const auto& i : p->itens) {
+        todos.push_back(c + "/" + i.nome);
+        if (lista.empty() && e_m3u(i.nome)) lista = todos.back();
+    }
+    if (!lista.empty()) {
+        for (const std::string& x : linhas_m3u(lista)) juntar(x, &e);
+        if (r.empty() && erro) *erro = "o .m3u não cita nenhum disco que esteja no cartão";
+        return r;
+    }
+    const std::string meu = jogo(c, erro);
+    if (meu.empty()) return r;
+    if (pac && !irmaos(meu, todos).empty()) {   // vários discos no mesmo pacote
+        for (const auto& [n, x] : irmaos(meu, todos)) juntar(x, &e);
+        if (r.size() > 1) return r;
+        r.clear();
+    }
+    if (std::string s; !pac && dentro(c, &s)) return r.push_back(meu), r;   // já é o caminho de um arquivo dentro de um pacote
+    const std::string pasta = c.substr(0, c.find_last_of("/\\") + 1);
+    todos.clear();
+    for (fs::directory_iterator i(de(pasta.empty() ? "." : pasta), ec), f; !ec && i != f; i.increment(ec)) {
+        const auto n = i->path().filename().u8string();
+        if (i->is_regular_file(ec)) todos.push_back(pasta + std::string(n.begin(), n.end()));
+    }
+    for (const auto& [n, x] : irmaos(c, todos)) {
+        if (x == c) qual = r.size();
+        juntar(x, &e);
+    }
+    if (r.empty()) juntar(c, erro);
+    return r;
 }
 bool existe(const std::string& c) {
     std::string p, e, erro;

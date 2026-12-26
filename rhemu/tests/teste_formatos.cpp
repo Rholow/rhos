@@ -295,6 +295,24 @@ int main(int argc, char** argv) {
     gravar("dois.pbp", pbp({psiso(bin, (uint32_t)f2, (uint32_t)f2 + 150), psiso(bin2, (uint32_t)f2, (uint32_t)f2 + 150)}));
     CONFERE(rhemu::leitor::Imagem::discos(tmp + "/dois.pbp") == 2, "dois.pbp: quantos discos");
     cd("dois.pbp", "teste.cue"), cd("dois.pbp|1", "teste.cue"), cd("dois.pbp|2", "segundo.cue");
+    {   // D-387: a lista de discos de um .pbp e de pacotes, com e sem .m3u
+        const auto lista = [&](const std::string& c, const std::string& certo) {
+            size_t q = 9;
+            std::string s;
+            for (const std::string& x : pacote::discos(tmp + "/" + c, q, &e)) s += x.substr(tmp.size() + 1) + ";";
+            CONFERE(s == certo && q == 0, "%s: %s (disco %zu, %s)", c.c_str(), s.c_str(), q, e.c_str());
+        };
+        lista("dois.pbp", "dois.pbp|1;dois.pbp|2;"), lista("um.pbp", "um.pbp;");
+        const Bytes a = leia(), b = outro();
+        gravar("varios.zip", zip({{"J (Disc 2).iso", b}, {"J (Disc 1).iso", a}, {"leia.txt", a}}));
+        lista("varios.zip", "varios.zip/J (Disc 1).iso;varios.zip/J (Disc 2).iso;");
+        gravar("com-lista.zip", zip({{"d/x.iso", b}, {"d/y.iso", a}, {"d/j.m3u", texto("y.iso\nx.iso\n")}}));
+        lista("com-lista.zip", "com-lista.zip/d/y.iso;com-lista.zip/d/x.iso;");
+        gravar("Z (Disc 1).zip", zip({{"a.iso", a}})), gravar("Z (Disc 2).zip", zip({{"b.iso", b}}));
+        lista("Z (Disc 1).zip", "Z (Disc 1).zip/a.iso;Z (Disc 2).zip/b.iso;");
+        gravar("fora.m3u", texto("Z (Disc 2).zip\ndois.pbp|2\num.pbp\n"));
+        lista("fora.m3u", "Z (Disc 2).zip/b.iso;dois.pbp|2;um.pbp;");
+    }
     CONFERE(!rhemu::leitor::Imagem::abrir(tmp + "/dois.pbp|3", e) && e.find("disco 3") != e.npos, "terceiro disco: \"%s\"", e.c_str());
     for (const uint32_t v : {0x80000004u, 0x80000005u, 0x80000006u}) {
         Bytes inicio(150 * 2352);

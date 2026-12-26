@@ -33,7 +33,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();
-        caminho_ = caminho;
+        caminho_ = primeiro_ = caminho;
         p_ = std::make_unique<ps2::Ps2>();
         if (!iniciar(erro)) return p_.reset(), false;
         aberto_ = true;
@@ -43,7 +43,7 @@ public:
         aberto_ = false;
         if (p_) p_->fechar();
         p_.reset();
-        disco_.reset();
+        disco_.reset(), novo_.reset(), tampa_ = 0;
         som_.clear(), texto_.clear();
     }
     InfoAV av() const override {
@@ -80,8 +80,28 @@ public:
             if (k && b) p_->controle2 = true;   // o segundo controle aparece quando alguém mexe nele
         }
     }
+    // D-387: a troca de disco. Enquanto a conta corre, a tampa está aberta.
+    bool por_disco(const std::string& caminho, std::string& erro, bool ja) override {
+        auto d = std::make_unique<leitor::Disco>();
+        if (!aberto_ || !disco_) return erro = "não há disco para trocar", false;
+        if (!d->abrir(caminho, erro) || !d->iso(erro)) return false;
+        novo_ = std::move(d), caminho_ = caminho;
+        if (ja) return fechar_tampa(), true;
+        p_->arq.disco = nullptr;
+        p_->abrir_tampa();
+        tampa_ = kQuadrosTampa;
+        return true;
+    }
+    void fechar_tampa() {
+        tampa_ = 0;
+        if (novo_) disco_ = std::move(novo_);
+        p_->arq.disco = disco_.get();
+        p_->fechar_tampa();
+    }
+
     void rodar_quadro(Saida& s) override {
         if (!aberto_) return;
+        if (tampa_ && !--tampa_) fechar_tampa();
         const ps2::Ps2::Tempos t0 = p_->tempos();
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
@@ -102,7 +122,15 @@ public:
     }
     void reiniciar() override {
         std::string e;
-        if (aberto_ && !iniciar(e)) erro_ = e;
+        novo_.reset(), tampa_ = 0;
+        if (!aberto_ || iniciar(e)) return;
+        if (caminho_ != primeiro_) {   // o disco 2 pode não ter programa: volta o primeiro
+            const std::string este = caminho_;
+            anotar("Reiniciar pelo disco %s: %s; volta o primeiro", caminho_.c_str(), e.c_str());
+            caminho_ = primeiro_;
+            if (iniciar(e)) return void(por_disco(este, e, true));
+        }
+        erro_ = e;
     }
     bool salvar_estado(std::vector<uint8_t>& d) override {
         if (!aberto_ || p_->acabou() || p_->diferenca()) return false;
@@ -176,13 +204,14 @@ public:
     }
 
 private:
-    std::string identidade() const { return serial_.empty() ? para(de(caminho_).stem()) : serial_; }
+    std::string identidade() const { return serial_1_.empty() ? para(de(primeiro_).stem()) : serial_1_; }   // a do disco com que o jogo abriu
     bool ler_estado(std::span<const uint8_t> d) {
         Arq a;
         a.lendo = true, a.p = d.data() + 8, a.fim = d.data() + d.size();
         std::string jogo;
         a.v(jogo);
         if (!a.ok || jogo != identidade()) return false;
+        if (tampa_) fechar_tampa();
         p_->estado(a);
         erro_.clear();
         return a.ok && a.p == a.fim;
@@ -212,6 +241,7 @@ private:
             serial_ = serial(a.caminho);
             p.arq.disco = disco_.get();
         }
+        if (caminho_ == primeiro_) serial_1_ = serial_;
         std::error_code ec;
         p.arq.pasta_mc = pastas_.saves + "/ps2/cartao";
         fs::create_directories(de(p.arq.pasta_mc), ec);
@@ -296,8 +326,9 @@ private:
     Pastas pastas_;
     std::vector<std::pair<uint32_t, uint32_t>> faixas_;   // código do programa (Pré-converter)
     std::vector<uint32_t> entradas_;
-    std::string caminho_, serial_, video3d_ = "auto", texto_, erro_, arq_perfil_;
-    std::unique_ptr<leitor::Disco> disco_;
+    std::string caminho_, primeiro_, serial_, serial_1_, video3d_ = "auto", texto_, erro_, arq_perfil_;
+    std::unique_ptr<leitor::Disco> disco_, novo_;   // novo_: entra quando a tampa fechar (D-387)
+    int tampa_ = 0;                                 // quadros até lá
     std::unique_ptr<ps2::Ps2> p_;
     ps2::Perfil perfil_;
     MapaAjustes linha_;

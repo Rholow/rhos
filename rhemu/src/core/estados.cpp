@@ -108,6 +108,10 @@ bool salvar_estado_arquivo(Core& c, const std::string& caminho, std::string& err
     erro = "o núcleo não salvou o estado";
     return false;
   }
+  if (c.discos() > 1) {   // D-387: qual disco está no leitor
+    dados.insert(dados.end(), {'R', 'H', 'D', 'C'});
+    por32(dados, static_cast<uint32_t>(c.disco_atual() + 1));
+  }
   auto arq = empacotar_estado(c.info().nome, dados, anexo);
   return gravar_atomico(caminho, arq, erro);
 }
@@ -120,6 +124,14 @@ bool carregar_estado_arquivo(Core& c, const std::string& caminho, std::string& e
   if (!nucleo.empty() && nucleo != c.info().nome) {
     erro = "estado é do núcleo " + nucleo + ", não de " + c.info().nome;
     return false;
+  }
+  if (const size_t t = dados.size(); t > 8 && std::memcmp(&dados[t - 8], "RHDC", 4) == 0) {
+    const size_t n = static_cast<size_t>(ler_n(&dados[t - 4], 4));
+    dados.resize(t - 8);
+    if (n && n != c.disco_atual() + 1 && !c.trocar_disco(n - 1, erro, true)) {
+      erro = "o estado é do disco " + std::to_string(n) + " (" + erro + ")";
+      return false;
+    }
   }
   if (!c.carregar_estado(dados)) {
     erro = "o núcleo recusou o estado";

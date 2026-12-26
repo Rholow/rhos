@@ -23,7 +23,12 @@ namespace pacote {
 bool e_pacote(const std::string& caminho);                      // termina em .zip ou .7z
 bool dentro(const std::string& caminho, std::string* pacote = nullptr, std::string* entrada = nullptr);
 // O jogo que está no pacote: "x.zip" vira "x.zip/jogo.cue". O que não é pacote volta igual; sem jogo dentro, vazio e o motivo.
+// Um .m3u (solto ou no pacote) vira o primeiro disco dele.
 std::string jogo(const std::string& caminho, std::string* erro = nullptr);
+// D-387: todos os discos do jogo, na ordem, prontos para o núcleo abrir: as linhas do .m3u, os discos de um .pbp ou os irmãos pelo
+// nome ("Jogo (Disc 1).chd", "Jogo (Disc 2).chd"), soltos ou no mesmo pacote. `qual` diz qual deles é o arquivo aberto.
+std::vector<std::string> discos(const std::string& caminho, size_t& qual, std::string* erro = nullptr);
+std::vector<std::string> linhas_m3u(const std::string& caminho);   // os arquivos que o .m3u cita, com a pasta dele na frente
 bool existe(const std::string& caminho);
 bool ler_inteiro(const std::string& caminho, std::vector<uint8_t>& d, std::string& erro, uint64_t max = ~0ull);
 

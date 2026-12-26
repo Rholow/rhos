@@ -50,8 +50,8 @@ inline Bytes embaralhar(const Bytes& p) {
     return r;
 }
 // A faixa de dados em setores de 2048: IP.BIN, pasta, programa e arquivo. lba = onde ela começa.
-inline Bytes dados(uint32_t lba, bool gd) {
-    const Bytes prog = gd ? programa() : embaralhar(programa()), arq = arquivo();
+inline Bytes dados(uint32_t lba, bool gd, const Bytes& cru = programa(), const Bytes& arq = arquivo()) {
+    const Bytes prog = gd ? cru : embaralhar(cru);
     const uint32_t s_prog = 20, s_arq = s_prog + (uint32_t)(prog.size() + 2047) / 2048, fim = s_arq + 2;
     Bytes d((size_t)std::max(fim, 302u) * 2048);
     const std::string ip = std::string("SEGA SEGAKATANA SEGA ENTERPRISES") + (gd ? "0000 GD-ROM1/1  " : "0000 CD-ROM1/1  ") + "JUE     E000F10RHEMU-TESTEV1.00020261224        1ST_READ.BIN    RH-EMU          TESTE DO RH-EMU";

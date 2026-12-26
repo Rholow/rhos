@@ -31,6 +31,22 @@ void BlocoCd::reiniciar(uint64_t t) {
     dir.clear();
 }
 
+// A tampa (D-387): o jogo vê a situação "aberta" e o aviso DCHG; com o disco novo, ele tem de conferir e ler a raiz de novo.
+void BlocoCd::abrir_tampa() {
+    disco.fechar(), dir.clear(), dir_fad_ = dir_tam_ = 0;
+    parar(Aberto);
+    e.t_busca = kNada, e.cheio = 0, e.autenticado = 0, e.cdda_n = e.cdda_pos = 0;
+    const bool lia = e.lendo_arq;
+    e.lendo_arq = 0;
+    aviso(lia ? Dchg | Efls : Dchg);
+}
+void BlocoCd::fechar_tampa(uint64_t t) {
+    e.fad = 150, e.cdrom = 0, e.repete = e.max_repete = 0;
+    if (disco.tem()) buscar(t, 150, Pausa);
+    else parar(SemDisco);
+    aviso(Dchg);
+}
+
 uint64_t BlocoCd::passo() const {   // um setor; o som sempre em velocidade normal
     const auto* f = disco.faixa_em((int32_t)e.fad - 150);
     return hz / (e.velocidade == 1 || (f && f->audio) ? 75 : 150);

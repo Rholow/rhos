@@ -614,6 +614,21 @@ void Conquistas::fechou() {
   if (fase_ > Fase::Pronta && rc_client_get_user_info(rc_)) fase_ = Fase::Pronta, texto_.clear(), tentar_em_ = 0;
 }
 
+// O site quer saber qual disco entrou. Um disco que ele não conhece não desliga as conquistas (só o hardcore, que é regra dele).
+void Conquistas::trocou_disco(const std::string& caminho) {
+  caminho_ = caminho;
+  if (fase_ != Fase::Jogando) return void(hash_.clear());
+  mandar([this, n = partida_, s = sistema_, c = caminho]() -> Volta {
+    return [this, n, h = hash_do_jogo(s, c)] {
+      if (n != partida_ || !core_ || fase_ != Fase::Jogando || h.empty()) return;
+      hash_ = h;
+      rc_client_begin_change_media(rc_, h.c_str(), [](int r, const char* e, rc_client_t* c, void*) {
+        if (r != RC_OK) eu(c).anotar("troca de disco nas conquistas: " + std::string(e ? e : rc_error_str(r)));
+      }, nullptr);
+    };
+  });
+}
+
 void Conquistas::quadro() {
   if (fase_ != Fase::Jogando) return;
   rc_client_do_frame(rc_);

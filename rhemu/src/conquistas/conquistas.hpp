@@ -90,6 +90,7 @@ class Conquistas {
   void quadro();        // depois de cada quadro do jogo
   void parado();        // a cada quadro da tela, com ou sem jogo: recebe respostas e tenta de novo o que falhou
   void reiniciou();
+  void trocou_disco(const std::string& caminho);   // D-387: o disco que entrou no leitor
   // O andamento das conquistas (contagens) vai junto com o estado salvo. Vazio = recomeça as contagens.
   std::vector<uint8_t> progresso() const;
   void progresso(std::span<const uint8_t> d);

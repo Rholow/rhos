@@ -116,6 +116,20 @@ class Core {
   virtual bool salvar_estado(std::vector<uint8_t>& dados) = 0;
   virtual bool carregar_estado(std::span<const uint8_t> dados) = 0;
 
+  // D-387: os discos do jogo (leitor::pacote::discos), na ordem; `atual` é o que carregar_jogo abriu. trocar_disco abre a tampa, põe o
+  // disco `n` e fecha dali a kQuadrosTampa quadros; com `ja`, ele entra na hora (é o que carregar um estado faz).
+  static constexpr int kQuadrosTampa = 120;
+  void definir_discos(std::vector<std::string> v, size_t atual) { discos_ = std::move(v), disco_atual_ = atual; }
+  size_t discos() const { return discos_.size(); }
+  size_t disco_atual() const { return disco_atual_; }
+  std::string caminho_do_disco() const { return disco_atual_ < discos_.size() ? discos_[disco_atual_] : std::string(); }
+  bool trocar_disco(size_t n, std::string& erro, bool ja = false) {
+    if (n >= discos_.size()) return erro = "este jogo não tem o disco " + std::to_string(n + 1), false;
+    if (!por_disco(discos_[n], erro, ja)) return false;
+    disco_atual_ = n;
+    return true;
+  }
+
   // Save do cartucho (SRAM), se o console tiver. Vazio = não tem.
   virtual std::span<uint8_t> memoria_save() { return {}; }
 
@@ -145,6 +159,13 @@ class Core {
   virtual std::string status() const { return {}; }
   // Se o núcleo parou sozinho (ex.: o modo de comparação achou uma diferença), o relatório; senão, vazio.
   virtual std::string parada() const { return {}; }
+
+ protected:
+  virtual bool por_disco(const std::string& caminho, std::string& erro, bool ja) { return erro = "este console não troca de disco", false; }
+
+ private:
+  std::vector<std::string> discos_;
+  size_t disco_atual_ = 0;
 };
 
 // Abre um núcleo pelo nome ("teste") ou pelo caminho de uma biblioteca libretro (.dll/.so).

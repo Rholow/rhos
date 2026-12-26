@@ -88,6 +88,8 @@ public:
     bool pode_dma() const { return e.pede_dados && e.carregado && e.dados_p < e.dados_n; }
     uint32_t dma_ler();
     void amostra(int32_t& l, int32_t& r) override;
+    void abrir_tampa();            // tira o disco
+    void fechar_tampa();           // com o que estiver em `disco`
 
 private:
     int32_t periodo() const { return 451584 >> (e.modo >> 7); }

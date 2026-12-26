@@ -44,8 +44,8 @@ const std::vector<Sistema>& sistemas() {
         {"sms", "Master System", "SMS", "sms", ".sms", "z80", false, true, true, ""},
         {"gg", "Game Gear", "GG", "gg", ".gg", "z80", false, true, true, ""},
         {"md", "Mega Drive", "MD", "md", ".md .gen .smd", "68000", false, true, true, ""},
-        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .cso .zso .cdi .iso .img .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin (e os .wav) ao lado"},
-        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso .zso", "ee", true, true, true, "",
+        {"ps1", "PlayStation", "PS1", "ps1", ".cue .chd .pbp .cso .zso .cdi .iso .img .m3u .exe", "r3000", true, true, true, "", "no .cue, deixe os .bin (e os .wav) ao lado"},
+        {"ps2", "PlayStation 2", "PS2", "ps2", ".iso .chd .cso .zso .m3u", "ee", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
         {"psp", "PSP", "PSP", "psp", ".iso .cso .zso .chd .pbp", "allegrex", true, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
@@ -53,9 +53,9 @@ const std::vector<Sistema>& sistemas() {
          "nenhum jogo comercial foi testado ainda"},
         {"nds", "Nintendo DS", "DS", "nds", ".nds", "arm946e-s", false, true, true, "",
          "nenhum jogo comercial foi testado ainda"},
-        {"dc", "Dreamcast", "DC", "dc", ".gdi .chd .cdi .cue .iso", "sh4", true, true, true, "",
+        {"dc", "Dreamcast", "DC", "dc", ".gdi .chd .cdi .cue .iso .m3u", "sh4", true, true, true, "",
          "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
-        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd .iso", "sh2", true, true, true, "",
+        {"saturn", "Saturn", "SAT", "saturn", ".cue .chd .iso .m3u", "sh2", true, true, true, "",
          "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
         // S5: a CPU já tem tradutor de entrada; os chips de vídeo e som ainda não (docs/origem.md, "Chips dos consoles 3D").
         {"3ds", "Nintendo 3DS", "3DS", "3ds", ".3ds .cci", "arm11", false, true, false, "núcleo com os chips de vídeo e som, depois da S5"},
@@ -83,7 +83,7 @@ std::string sistema_do_caminho(const std::string& caminho) {
     for (const Sistema& s : sistemas())
         if (!s.disco && tem_ext(s, e)) return s.id;
     if (e == ".iso" || e == ".bin" || e == ".cue" || e == ".img" || e == ".gdi" || e == ".chd" || e == ".cso" ||
-        e == ".zso" || e == ".cdi" || e == ".pbp")
+        e == ".zso" || e == ".cdi" || e == ".pbp" || e == ".m3u")
         return "disco";
     if (e == ".exe" && pasta == "ps1") return "ps1";
     return {};

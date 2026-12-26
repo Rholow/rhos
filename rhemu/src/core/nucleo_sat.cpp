@@ -140,6 +140,7 @@ public:
         if (vdp1_.d) vdp1_.d->esperar();
         cpu_[0].fechar(), cpu_[1].fechar(), som68_.fechar();
         std::fill(save_.begin(), save_.end(), 0);
+        novo_.fechar(), tampa_ = 0;
         aberto_ = false;
     }
 
@@ -176,8 +177,26 @@ public:
         }
     }
 
+    // D-387: a troca de disco. Enquanto a conta corre, a tampa está aberta.
+    bool por_disco(const std::string& caminho, std::string& erro, bool ja) override {
+        ps1::Disco d;
+        if (!aberto_) return erro = "não há jogo aberto", false;
+        if (!d.abrir(caminho, erro)) return false;
+        novo_ = std::move(d);
+        if (ja) return fechar_tampa(), true;
+        cd_.abrir_tampa();
+        tampa_ = kQuadrosTampa;
+        return true;
+    }
+    void fechar_tampa() {
+        tampa_ = 0;
+        cd_.disco = std::move(novo_), novo_.fechar();
+        cd_.fechar_tampa(agora());
+    }
+
     void rodar_quadro(Saida& sd) override {
         if (!aberto_) return;
+        if (tampa_ && !--tampa_) fechar_tampa();
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
@@ -190,6 +209,8 @@ public:
 
     void reiniciar() override {
         if (!aberto_) return;
+        if (tampa_) fechar_tampa();
+        if (uint8_t s[2048]; cd_.disco.tem() && cd_.dados(150, s) && !std::memcmp(s, "SEGA SEGASATURN ", 16)) std::memcpy(ini_, s, sizeof ini_);   // o disco que está no leitor
         ligar_console();
         esquecer();
     }
@@ -217,11 +238,13 @@ public:
         tira(cab, sizeof cab);
         if (cab[0] != 0x5441'5352 || cab[1] != 1 || cab[2] != sizeof m_ || cab[3] != cart_.size()) return false;
         if (vdp1_.d) vdp1_.d->esperar();
+        if (tampa_) fechar_tampa();
         for (CpuTraduzida* c : {&cpu_[0], &cpu_[1], &som68_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
         tudo(tira);
         uint32_t t[2];
         tira(t, sizeof t);
         cd_.dir_fad_ = t[0], cd_.dir_tam_ = t[1], cd_.refazer_dir();
+        if (cd_.e.situacao == sat::BlocoCd::Aberto) cd_.fechar_tampa(agora());   // salvo no meio de uma troca
         vdp2_.e.cram_mudou = 1;
         scsp_.refazer();
         q_ = {};
@@ -980,6 +1003,8 @@ private:
     Smpc smpc_;
     ScuDsp dsp_;
     BlocoCd cd_;
+    ps1::Disco novo_;              // o disco que entra quando a tampa fechar (D-387)
+    int tampa_ = 0;                // quadros até lá
     Vdp1 vdp1_;
     Vdp2 vdp2_;
     std::unique_ptr<DesenhistaVdp2> vdp2_d_;

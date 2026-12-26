@@ -23,6 +23,23 @@ void Cdrom::reiniciar() {
     xa_zerar();
 }
 
+// A tampa (D-387). Aberta, o disco para e o que estava em curso acaba no erro 8; o jogo vê o bit 4 do estado até perguntar por ele com a
+// tampa já fechada, como no console.
+void Cdrom::abrir_tampa() {
+    const bool ocupado = e.lendo || e.tocando || e.buscando || e.busca != SemBusca || e.segunda;
+    disco.fechar();
+    parar_busca();
+    e.lendo = e.tocando = e.segunda = e.motor = e.cab_valido = false;
+    e.atraso_cab = 0;
+    e.adiada[1].tipo = e.adiada[2].tipo = 0;
+    e.aberto = true;
+    if (ocupado) falha(8);
+}
+void Cdrom::fechar_tampa() {
+    e.motor = disco.tem();
+    e.lba = e.pedido = 0, e.pedido_novo = false;
+}
+
 // ---------------------------------------------------------------- tempo
 
 uint32_t Cdrom::passo_max() const {
@@ -425,6 +442,11 @@ void Cdrom::executar() {
     const bool um = c == 0x0E || c == 0x12 || c == 0x14;
     if ((sem && np) || (um && np != 1) || (c == 0x02 && np != 3) || (c == 0x03 && np > 1)) {
         falha(ErroContagem);
+        e.param.limpar();
+        return;
+    }
+    if (!disco.tem() && (c == 0x03 || c == 0x06 || c == 0x15 || c == 0x16 || c == 0x1B)) {   // sem disco, não há o que ler nem procurar
+        falha(ErroAinda);
         e.param.limpar();
         return;
     }

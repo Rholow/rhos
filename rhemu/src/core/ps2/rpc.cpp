@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <ctime>
 #include <filesystem>
+#include <utility>
 
 #include "ps2.hpp"
 
@@ -396,6 +397,13 @@ uint32_t Ps2::fluxo(uint32_t lba, uint32_t n, uint32_t cmd, uint8_t* m, uint32_t
         default: return 0;
     }
 }
+// A tampa (D-387). O disco em `arq` é de quem chama; `tampa_mudou_` fica até o jogo perguntar por ela.
+void Ps2::abrir_tampa() { tampa_ = true, tampa_mudou_ = 1, st_anda_ = false, cd_erro_ = 1, cd_livre_ = std::min(cd_livre_, agora()); }
+void Ps2::fechar_tampa() { tampa_ = false, tampa_mudou_ = 1, cd_pos_ = 0, cd_livre_ = agora() + kBusca; }
+uint32_t Ps2::pedir_tampa(uint32_t pedido) {   // 0 abre, 1 fecha e 2 pergunta: aqui só quem está jogando mexe nela
+    return pedido == 2 ? std::exchange(tampa_mudou_, 0u) : 0;
+}
+uint32_t Ps2::situacao_disco() const { return tampa_ ? 1 : agora() < cd_livre_ ? 6 : 0xA; }
 void Ps2::vencer_disco() {
     const uint64_t t = agora();
     for (size_t k = 0; k < adiados_.size();) {
@@ -410,8 +418,8 @@ void Ps2::vencer_disco() {
 void Ps2::servidores_disco() {
     iop.servidor(0x80000592, [](Rpc& r) { resp(r, {1, 0x201, 0x201, 0}); return true; });
     iop.servidor(0x80000596, [](Rpc& r) { resp(r, {1}); return true; });
-    iop.servidor(0x8000059A, [this](Rpc& r) { resp(r, {agora() < cd_livre_ ? 6u : 2u}); return true; });
-    iop.servidor(0x8000059C, [this](Rpc& r) { resp(r, {agora() < cd_livre_ ? 6u : 2u}); return true; });
+    iop.servidor(0x8000059A, [this](Rpc& r) { resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true; });
+    iop.servidor(0x8000059C, [this](Rpc& r) { resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true; });
     iop.servidor(0x80000597, [this](Rpc& r) {
         // {arquivo de 32 bytes, nome[256], destino}; as versões de 0x12C e 0x128 têm mais campos antes do nome.
         const uint32_t n = (uint32_t)r.dados.size(), o = n >= 0x12C ? 0x24 : 0x20;
@@ -433,8 +441,8 @@ void Ps2::servidores_disco() {
             }
             case 3: resp(r, {arq.disco ? 0x14u : 0u}); return true;
             case 4: resp(r, {cd_erro_}); return true;
-            case 5: resp(r, {1, 0}); return true;
-            case 12: resp(r, {agora() < cd_livre_ ? 6u : 0xAu}); return true;
+            case 5: { const uint32_t v = pedir_tampa(r.w(0)); resp(r, {1, v}); return true; }
+            case 12: resp(r, {situacao_disco()}); return true;
             case 22: cd_livre_ = agora(), resp(r, {1}); return true;
             default: resp(r, {1, 0, 0, 0}); return true;
         }
@@ -468,7 +476,7 @@ void Ps2::servidores_disco() {
                 resp(r, {1});
                 return depois(r);
             }
-            case 14: resp(r, {agora() < cd_livre_ ? 6u : 2u}); return true;
+            case 14: resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true;
             case 15: case 16: {
                 for (uint32_t k = 0; k < 64 && r.w(12 * k) != ~0u && r.w(12 * k + 4) != ~0u; k++) {
                     const uint32_t b = r.w(12 * k + 8);
@@ -513,7 +521,8 @@ void Ps2::servidores_disco() {
                 else ret = agora() < cd_livre_;
                 return true;
             case 12: ret = arq.disco ? 0x14 : 0; return true;
-            case 13: ret = !(A(0) & 1) || agora() >= cd_livre_ ? 2 : 6; if (ret == 2) cd_livre_ = std::min(cd_livre_, agora()); return true;
+            case 14: { const uint32_t v = pedir_tampa(A(0)), a = A(1) & (kIopRam - 4); if (A(1)) std::memcpy(iop.ram() + a, &v, 4), iop.escrita_externa(a, 4); return true; }
+            case 13: if (tampa_) { ret = 6; return true; } ret = !(A(0) & 1) || agora() >= cd_livre_ ? 2 : 6; if (ret == 2) cd_livre_ = std::min(cd_livre_, agora()); return true;
             case 21: ret = 1; return true;
             case 24: {
                 const std::tm h = hora();
@@ -522,7 +531,7 @@ void Ps2::servidores_disco() {
                 iop.escrita_externa(A(0) & (kIopRam - 1), 8);
                 return true;
             }
-            case 28: ret = agora() < cd_livre_ ? 6 : 0xA; return true;
+            case 28: ret = situacao_disco(); return true;
             case 37: ret = cd_volta_, cd_volta_ = A(0); return true;
             case 39: cd_livre_ = agora(), adiados_.erase(std::remove_if(adiados_.begin(), adiados_.end(), [](const Adiado& a) { return a.motivo; }), adiados_.end()); return true;
             case 56: ret = fluxo(A(0), 0, 5, nullptr, 0); return true;

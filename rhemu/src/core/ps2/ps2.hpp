@@ -75,6 +75,8 @@ public:
     bool acabou() const { return acabou_; }
     bool diferenca() const;
     std::string relatorio() const;
+    void abrir_tampa();    // o disco já saiu de `arq`
+    void fechar_tampa();   // com o disco novo em `arq`
     double fps() const { return gs.modo() == 3 ? 50.0 : 59.94; }
     const std::string& diario() const { return diario_; }
     void falta(const std::string& s) {
@@ -270,11 +272,15 @@ private:
     struct Adiado { uint64_t t = 0; uint32_t motivo = 0; Rpc r; void arq(Arq& a) { a.vs(t, motivo, r); } };   // motivo 0 = resposta ao EE; outro = aviso ao módulo do IOP
     std::vector<Adiado> adiados_;
     uint64_t cd_livre_ = 0, st_livre_ = 0;
+    bool tampa_ = false;            // aberta; fora do estado salvo, que sempre volta com ela fechada
+    uint32_t tampa_mudou_ = 0;
     uint32_t cd_pos_ = 0, cd_erro_ = 0, cd_volta_ = 0, st_pos_ = 0, st_tam_ = 0;
     bool st_anda_ = false;
     bool ler_setores(uint32_t lba, uint32_t n, uint8_t* m, uint32_t cabe);
     uint32_t achar_no_disco(const std::string& nome, uint8_t* saida);
     uint32_t fluxo(uint32_t lba, uint32_t n, uint32_t cmd, uint8_t* m, uint32_t cabe);
     void vencer_disco();
+    uint32_t pedir_tampa(uint32_t pedido);
+    uint32_t situacao_disco() const;
 };
 }  // namespace rhemu::ps2

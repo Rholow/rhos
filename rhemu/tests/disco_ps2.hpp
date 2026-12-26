@@ -19,11 +19,12 @@ inline std::vector<uint8_t> entrada(const std::string& nome, uint32_t lba, uint3
     std::memcpy(&r[33], nome.data(), nome.size());
     return r;
 }
-inline std::vector<uint8_t> montar_iso(const uint32_t* prog = kPs2Disco, size_t palavras = std::size(kPs2Disco)) {
+inline std::vector<uint8_t> montar_iso(const uint32_t* prog = kPs2Disco, size_t palavras = std::size(kPs2Disco), const std::vector<uint8_t>& extra = {}) {
     const std::string cnf = "BOOT2 = cdrom0:\\RHPS_000.01;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n";
     const auto bytes = [](const uint32_t* w, size_t n) { std::vector<uint8_t> b(4 * n); std::memcpy(b.data(), w, b.size()); return b; };
-    const std::vector<std::pair<std::string, std::vector<uint8_t>>> arqs = {
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> arqs = {
         {"RHPS_000.01;1", bytes(prog, palavras)}, {"SOM.IRX;1", bytes(kPs2Som, std::size(kPs2Som))}, {"SYSTEM.CNF;1", {cnf.begin(), cnf.end()}}};
+    if (!extra.empty()) arqs.insert(arqs.begin(), {"DISCO.BIN;1", extra});
     std::vector<uint8_t> d(128 * 2048), dir(2048);
     size_t o = 0;
     uint32_t lba = 24;

@@ -102,22 +102,13 @@ public:
             if (prog.size() < 64 || std::memcmp(prog.data(), "\177ELF", 4)) return erro = "o arquivo .elf não é um programa", false;
             pasta = jit::pasta_do_jogo("dc", "", prog.data(), prog.size());
         } else {
-            if (!d.abrir(caminho, erro)) return false;
-            ini.resize(16 * 2048);
-            for (uint32_t k = 0; k < 16; k++) if (!d.dados(d.base() + k, &ini[k * 2048])) return erro = "o disco não abriu (setor " + std::to_string(k) + ")", false;
-            if (std::memcmp(ini.data(), "SEGA SEGAKATANA ", 16)) return erro = "o disco não parece um jogo de Dreamcast", false;
-            std::string nome(reinterpret_cast<const char*>(&ini[0x60]), 16);
-            while (!nome.empty() && (nome.back() == ' ' || !nome.back())) nome.pop_back();
-            if (!d.arquivo(nome, prog)) return erro = "o disco não tem o programa " + nome, false;
-            if (nome == "0WINCEOS.BIN") prog.erase(prog.begin(), prog.begin() + (std::ptrdiff_t)std::min<size_t>(2048, prog.size()));
-            if (prog.empty() || prog.size() > kRam - 0x10000) return erro = "o programa do disco não cabe na memória", false;
+            if (!d.abrir(caminho, erro) || !ler_programa(d, ini, prog, erro)) return false;
             pasta = jit::pasta_do_jogo("dc", "", ini.data(), 0x100);
         }
         descarregar_jogo();
         serial_.clear();
         pasta_ = pasta;
         disco_ = std::move(d), ini_ = std::move(ini), prog_ = std::move(prog), elf_ = elf;
-        if (!elf_ && disco_.gd() == false) desembaralhar(prog_);
         escolher_regiao();
         abrir_bios();
         sh_.abrir_cache(op_, pasta, trad4_), arm_.abrir_cache(op_, pasta, trad7_);
@@ -129,7 +120,21 @@ public:
         sh_.exec->precarregar(), arm_.exec->precarregar();
         return true;
     }
+    // O começo do disco e o programa dele, pronto para a memória.
+    static bool ler_programa(Disco& d, std::vector<uint8_t>& ini, std::vector<uint8_t>& prog, std::string& erro) {
+        ini.resize(16 * 2048);
+        for (uint32_t k = 0; k < 16; k++) if (!d.dados(d.base() + k, &ini[k * 2048])) return erro = "o disco não abriu (setor " + std::to_string(k) + ")", false;
+        if (std::memcmp(ini.data(), "SEGA SEGAKATANA ", 16)) return erro = "o disco não parece um jogo de Dreamcast", false;
+        std::string nome(reinterpret_cast<const char*>(&ini[0x60]), 16);
+        while (!nome.empty() && (nome.back() == ' ' || !nome.back())) nome.pop_back();
+        if (!d.arquivo(nome, prog)) return erro = "o disco não tem o programa " + nome, false;
+        if (nome == "0WINCEOS.BIN") prog.erase(prog.begin(), prog.begin() + (std::ptrdiff_t)std::min<size_t>(2048, prog.size()));
+        if (prog.empty() || prog.size() > kRam - 0x10000) return erro = "o programa do disco não cabe na memória", false;
+        if (!d.gd()) desembaralhar(prog);
+        return true;
+    }
     void descarregar_jogo() override {
+        novo_ = Disco(), tampa_ = 0;
         if (des_ && desenhando_) des_->pronto(), desenhando_ = false;
         sh_.fechar(), arm_.fechar();
         mmu_vista_ = false;
@@ -161,8 +166,29 @@ public:
         }
     }
 
+    // D-387: a troca de disco. Enquanto a conta corre, a tampa está aberta.
+    bool por_disco(const std::string& caminho, std::string& erro, bool ja) override {
+        Disco d;
+        if (!aberto_ || elf_) return erro = "não há disco para trocar", false;
+        if (!d.abrir(caminho, erro)) return false;
+        novo_ = std::move(d);
+        if (ja) return fechar_tampa(), true;
+        disco_ = Disco(), cd_tem_ = ~0u;
+        leitor_.abrir_tampa();
+        if (Comando& g = m_.gd; g.estado == kAndando || g.estado == kSegue) g.erro = 2, g.resta = 0, g.estado = kCompleta, m_.t_gd = kNunca;
+        ver_irq();
+        tampa_ = kQuadrosTampa;
+        return true;
+    }
+    void fechar_tampa() {
+        tampa_ = 0;
+        disco_ = std::move(novo_), novo_ = Disco(), cd_tem_ = ~0u;
+        leitor_.fechar_tampa();
+    }
+
     void rodar_quadro(Saida& sd) override {
         if (!aberto_) return;
+        if (tampa_ && !--tampa_) fechar_tampa();
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
@@ -176,6 +202,7 @@ public:
     void reiniciar() override {
         if (!aberto_) return;
         largar_desenho();
+        programa_do_leitor();
         ligar_console();
         sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
     }
@@ -227,15 +254,19 @@ public:
             ls.push_back(std::move(l));
         }
         largar_desenho();
+        if (tampa_) fechar_tampa();
         p = ini;
         listas_ = std::move(ls);
         for (CpuTraduzida* c : {&sh_, &arm_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
         std::memcpy(sh_.ctx.regs + jit::kRegsEstado, resto, sizeof resto), tlb_ = tlb;
         if (cab[1] == 2) leitor_.e = *leitor; else leitor_.ligar();
+        const bool tampa = leitor_.e.aberta;   // salvo no meio de uma troca: ela acaba aqui
         sh_.ctx.fp_modo = sh::modo_fp(sh_.ctx.regs[sh::FPSCR]);
         tira(&m_, sizeof m_), tira(&aica_.e, sizeof aica_.e), tira(&maple_.e, sizeof maple_.e), tira(maple_.vmu.data(), Maple::kVmu);
         for (std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) tira(v->data(), v->size());
         tira(reg_.data(), reg_.size() * 4);
+        if (tampa) leitor_.fechar_tampa();
+        cd_tem_ = ~0u;
         aica_.refazer(), vram_.sujar_tudo();
         som_.clear();
         if ((m_.mmucr & 1) != mmu_) trocar_mmu();
@@ -426,6 +457,14 @@ private:
         return aberto_ ? (double)kHz / (linhas * m_.ciclos_linha) : 59.94;
     }
 
+    void programa_do_leitor() {   // ao reiniciar, vale o disco que está no leitor (D-387)
+        if (tampa_) fechar_tampa();
+        if (discos() < 2 || elf_) return;
+        std::vector<uint8_t> ini, prog;
+        std::string e;
+        if (ler_programa(disco_, ini, prog, e)) ini_ = std::move(ini), prog_ = std::move(prog);
+        else anotar("Reiniciar: %s; volta o programa do disco de antes", e.c_str());
+    }
     void ligar_console() {
         m_ = Maquina{}, tlb_ = Tlb{}, falta_ = Falta{};
         erro_.clear(), som_.clear(), listas_.clear();
@@ -567,6 +606,7 @@ private:
     }
     void de_novo() {
         largar_desenho();
+        programa_do_leitor();
         ligar_console();
         sh_.exec->esquecer_tudo(), arm_.exec->esquecer_tudo();
     }
@@ -1522,7 +1562,7 @@ private:
             case 2: return 0;
             case 3: g = Comando{}, m_.t_gd = kNunca; return 0;
             case 4: {   // estado e tipo do disco
-                const uint32_t est = !disco_.aberto() ? 7 : g.estado == kAndando ? 0 : m_.cd_toca == 1 ? 3 : m_.cd_toca == 2 ? 1 : m_.escrito ? 1 : 2;
+                const uint32_t est = leitor_.e.aberta ? 6 : !disco_.aberto() ? 7 : g.estado == kAndando ? 0 : m_.cd_toca == 1 ? 3 : m_.cd_toca == 2 ? 1 : m_.escrito ? 1 : 2;
                 e32(r4, est), e32(r4 + 4, disco_.aberto() ? disco_.tipo() : 0);
                 return 0;
             }
@@ -1581,6 +1621,7 @@ private:
         g.estado = kCompleta;
         const auto gravar = [&](uint32_t para, const uint8_t* d, uint32_t n) { for (uint32_t k = 0; k < n; k++) dma_grava(para + k, d[k], 8); };
         if (!disco_.aberto() && g.cmd != GdVersao && g.cmd != GdModo) { g.erro = 2; return; }   // sem disco
+        if (leitor_.avisar_troca() && g.cmd != GdVersao) { g.erro = 6; return; }                 // o disco mudou
         switch (g.cmd) {
             case GdPio: case GdDma:
                 m_.cd_toca = 0, m_.escrito = 1;
@@ -1659,7 +1700,8 @@ private:
     Aica aica_;
     Maple maple_;
     Vram vram_;
-    Disco disco_;
+    Disco disco_, novo_;
+    int tampa_ = 0;                // quadros até a tampa fechar (D-387)
     Tlb tlb_{};
     Falta falta_{};
     bool mmu_ = false, mmu_vista_ = false, priv_mapa_ = true;

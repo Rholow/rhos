@@ -77,6 +77,22 @@ struct ItemJogo {
   std::string sistema;  // id da tabela de sistemas (sistemas.hpp)
 };
 
+// D-387: os arquivos que os .m3u da pasta citam não aparecem sozinhos: a lista mostra só o .m3u.
+std::set<std::string> discos_de_m3u(const std::vector<std::string>& pasta) {
+  const auto igual = [](std::string s) {   // "a\\b" e "a/b" são o mesmo arquivo
+    std::replace(s.begin(), s.end(), '\\', '/');
+    return s;
+  };
+  std::set<std::string> citados, r;
+  for (const std::string& c : pasta)
+    if (extensao_minuscula(c) == ".m3u")
+      for (const std::string& x : leitor::pacote::linhas_m3u(c)) citados.insert(igual(x.substr(0, x.find('|'))));
+  if (!citados.empty())
+    for (const std::string& c : pasta)
+      if (citados.count(igual(c))) r.insert(c);
+  return r;
+}
+
 // S4: jogos/<pasta>/ de cada console da tabela de sistemas, e jogos/ solto. Os consoles ainda sem núcleo
 // aparecem também (com o aviso do que falta), para o dono ver que o jogo foi achado.
 std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
@@ -94,8 +110,10 @@ std::vector<ItemJogo> listar_jogos(const std::string& raiz) {
       const std::string e = extensao_minuscula(aqui.back());
       tem_indice |= e == ".cue" || e == ".gdi";
     }
+    const std::set<std::string> citados = discos_de_m3u(aqui);
     for (const std::string& c : aqui) {
       const std::string e = extensao_minuscula(c);
+      if (citados.count(c)) continue;
       if (tem_indice && (e == ".bin" || e == ".img")) continue;
       const std::string sis = sistema_do_arquivo(c);
       if (!sis.empty()) r.push_back({nome_sem_extensao(c), c, sis});
@@ -137,7 +155,11 @@ std::vector<ItemBiblioteca> listar_biblioteca(const std::string& raiz) {
       i.sistema = sis;
       aqui.push_back(i);
     }
+    std::vector<std::string> nomes;
+    for (const auto& i : aqui) nomes.push_back(i.caminho);
+    const std::set<std::string> citados = discos_de_m3u(nomes);
     for (auto& i : aqui) {
+      if (citados.count(i.caminho)) continue;
       const std::string e = extensao_minuscula(i.caminho);
       if (tem_indice && (e == ".bin" || e == ".img")) continue;
       r.push_back(i);
@@ -547,6 +569,7 @@ class App {
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
   int slot_ = 1;
+  size_t disco_sel_ = 0;   // o disco escolhido na barra (D-387)
   int vale_ = 0;                 // os ajustes da barra valem para: 0 este jogo, 1 este console, 2 todos
   Ajustes aj_;
   // Controles (Prompt U1, D-195 a D-199): as teclas separadas (o analógico à parte), os botões do console e o que liga cada um,
@@ -1294,9 +1317,13 @@ class App {
     try {
       // D-381: de um .zip ou .7z, o núcleo recebe o jogo que está dentro; saves, estados e ajustes usam o nome do pacote.
       leitor::pacote::andamento([this](const std::string& nome, uint64_t feito, uint64_t total) { return tela_abrindo(nome, feito, total); });
-      const std::string dentro = leitor::pacote::jogo(caminho, &erro);
-      if (dentro != caminho && !dentro.empty()) RLOG("Dentro do pacote: %s", dentro.c_str() + caminho.size() + 1);
-      abriu = !dentro.empty() && n->carregar_jogo(dentro, erro);
+      // D-387: com mais de um disco (.m3u, .pbp ou "(Disc 1)", "(Disc 2)"...), todos entram na lista da barra.
+      size_t qual = 0;
+      const std::vector<std::string> discos = leitor::pacote::discos(caminho, qual, &erro);
+      if (!discos.empty() && discos[qual] != caminho) RLOG("O jogo aberto: %s", discos[qual].c_str());
+      if (discos.size() > 1) RLOG("Jogo de %lu discos; no leitor, o disco %lu.", static_cast<unsigned long>(discos.size()), static_cast<unsigned long>(qual + 1));
+      n->definir_discos(discos, qual);
+      abriu = !discos.empty() && n->carregar_jogo(discos[qual], erro);
     } catch (const std::bad_alloc&) {
       erro = kSemMemoria;
     }
@@ -1341,7 +1368,7 @@ class App {
     aplicar_ajustes();
     if (ra_) {
       const std::string a_mao = ajuste("ra_jogo", "");
-      ra_->abriu(*nucleo_, sistema, leitor::pacote::jogo(caminho), a_mao.substr(0, a_mao.find(' ')));
+      ra_->abriu(*nucleo_, sistema, nucleo_->caminho_do_disco(), a_mao.substr(0, a_mao.find(' ')));
     }
     volta_.abrir(sistema, cfg_.voltar_max_ms, [this] { return p_.memoria_livre(); });
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
@@ -1460,7 +1487,10 @@ class App {
     std::string erro;
     const std::string nome = slot == SlotAuto ? "onde você parou" : "slot " + std::to_string(slot);
     std::vector<uint8_t> andamento;
-    if (carregar_estado(*nucleo_, local_, slot, erro, &andamento)) {
+    const size_t disco = nucleo_->disco_atual();
+    const bool foi = carregar_estado(*nucleo_, local_, slot, erro, &andamento);
+    if (ra_ && nucleo_->disco_atual() != disco) ra_->trocou_disco(nucleo_->caminho_do_disco());   // o estado era de outro disco
+    if (foi) {
       if (ra_) ra_->progresso(andamento);
       saida_.recomecar();
       volta_.esquecer();
@@ -1857,10 +1887,31 @@ class App {
       ajustes_gerais();
     }
     pausa_ = true;
+    if (nucleo_ && nucleo_->discos() > 1) disco_sel_ = (nucleo_->disco_atual() + 1) % nucleo_->discos();   // o que mais se quer: o próximo
     pagina_ = Pagina::Principal;
     barra_l_.ao_topo("RH-Emu");
     barra_l_.ao_topo("Ajustes");
     tela_suja_ = true;
+  }
+  void trocar_disco(size_t n) {
+    std::string erro;
+    bool foi = false;
+    try {
+      leitor::pacote::andamento([this](const std::string& nome, uint64_t feito, uint64_t total) { return tela_abrindo(nome, feito, total); });
+      foi = nucleo_->trocar_disco(n, erro);
+    } catch (const std::bad_alloc&) {
+      erro = kSemMemoria;
+    }
+    leitor::pacote::andamento({});
+    if (!foi) {
+      RLOG("ERRO ao trocar para o disco %lu: %s", static_cast<unsigned long>(n + 1), erro.c_str());
+      return avisar("Não trocou o disco: " + erro);
+    }
+    volta_.esquecer();   // as fotos de antes são com o outro disco
+    if (ra_) ra_->trocou_disco(nucleo_->caminho_do_disco());
+    RLOG("Disco %lu de %lu no leitor; a tampa fecha em %s s.", static_cast<unsigned long>(n + 1), static_cast<unsigned long>(nucleo_->discos()),
+         num(Core::kQuadrosTampa / nucleo_->av().fps, 0).c_str());
+    avisar("Disco " + std::to_string(n + 1) + " no leitor");
   }
   void fechar_barra() {
     pausa_ = false;
@@ -1958,6 +2009,15 @@ class App {
       car.acao = [this, vazio] { avisar(vazio); }, car.ajuda = vazio;
     }
     v.push_back(car);
+    if (const size_t n = nucleo_->discos(); n > 1) {   // D-387
+      const size_t ja = nucleo_->disco_atual();
+      disco_sel_ = std::min(disco_sel_, n - 1);
+      const bool mesmo = disco_sel_ == ja;
+      v.push_back({"Trocar disco", "disco " + std::to_string(disco_sel_ + 1) + " de " + std::to_string(n), [this] { trocar_disco(disco_sel_); fechar_barra(); },
+                   [this, n](int d) { disco_sel_ = (disco_sel_ + n + static_cast<size_t>(d + static_cast<int>(n))) % n; }, "",
+                   "No leitor está o disco " + std::to_string(ja + 1) + ". Esquerda e direita escolhem; A " +
+                       (mesmo ? "abre e fecha a tampa com o mesmo disco." : "abre a tampa, põe o disco e fecha, como no console.")});
+    }
     if (existe(caminho_estado(local_, SlotAuto)))
       v.push_back({"Continuar de onde parei", "", [this] { carregar(SlotAuto); fechar_barra(); }, {}, "", "Volta para onde o jogo estava quando você o fechou da última vez."});
     const double pode = volta_.segundos();

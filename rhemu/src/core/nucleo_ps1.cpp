@@ -105,7 +105,7 @@ public:
     }
     void descarregar_jogo() override {
         c_.fechar();
-        cd_.disco.fechar();
+        cd_.disco.fechar(), novo_.fechar(), tampa_ = 0;
         aberto_ = false;
     }
 
@@ -131,8 +131,26 @@ public:
         }
     }
 
+    // D-387: a troca de disco. Enquanto a conta corre, a tampa está aberta.
+    bool por_disco(const std::string& caminho, std::string& erro, bool ja) override {
+        ps1::Disco d;
+        if (!aberto_) return erro = "não há jogo aberto", false;
+        if (!d.abrir(caminho, erro)) return false;
+        novo_ = std::move(d);
+        if (ja) return fechar_tampa(), true;
+        cd_.abrir_tampa();
+        tampa_ = kQuadrosTampa;
+        return true;
+    }
+    void fechar_tampa() {
+        tampa_ = 0;
+        cd_.disco = std::move(novo_), novo_.fechar();
+        cd_.fechar_tampa();
+    }
+
     void rodar_quadro(Saida& sd) override {
         if (!aberto_) return;
+        if (tampa_ && !--tampa_) fechar_tampa();
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.t = agora(), base_ = c_.ctx.ciclos;
@@ -148,6 +166,7 @@ public:
 
     void reiniciar() override {
         if (!aberto_) return;
+        if (tampa_) fechar_tampa();
         ligar_console();
         c_.exec->esquecer_tudo();
     }
@@ -168,6 +187,7 @@ public:
         if (d.size() != tamanho_estado()) return false;
         std::memcpy(&c, d.data(), sizeof c);
         if (std::memcmp(c.marca, "RHP1", 4) || c.versao != 1 || c.tamanho != d.size()) return false;
+        if (tampa_) fechar_tampa();
         size_t o = sizeof c;
         partes([&](void* p, size_t n) { std::memcpy(p, d.data() + o, n), o += n; });
         base_ = c_.ctx.ciclos;
@@ -780,6 +800,8 @@ private:
     ps1::Tempos tempos_{irq_, gpu_};
     ps1::Mdec mdec_;
     ps1::Cdrom cd_{irq_};
+    ps1::Disco novo_;              // o disco que entra quando a tampa fechar (D-387)
+    int tampa_ = 0;                // quadros até lá
     ps1::Spu spu_{irq_, cd_};
     ps1::Sio sio_{irq_};
 

@@ -519,6 +519,45 @@ int main(int argc, char** argv) {
     CONFERE(fs::file_size(u8(raiz + "/estados/ps2/disco.state"), ec) > 1u << 20);
   }
 
+  // 10c. D-387: um .m3u de dois discos. A lista mostra só o .m3u; a barra troca o disco; o estado do slot lembra o disco 2.
+  {
+    for (const char* n : {"parte-a.iso", "parte-b.iso"}) fs::copy_file(u8(raiz + "/jogos/ps2/disco.iso"), u8(raiz + "/jogos/ps2/" + n), ec);
+    std::string erro;
+    const std::string m3u = "parte-a.iso\nparte-b.iso\n";
+    CONFERE(gravar_atomico(raiz + "/jogos/ps2/Dois Discos.m3u", std::vector<uint8_t>(m3u.begin(), m3u.end()), erro));
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(4).ver([](Falsa& p) { CONFERE(p.na_tela("Dois Discos") && !p.na_tela("parte-a") && !p.na_tela("parte-b")); });
+      ConfigApp c;
+      c.raiz = raiz, c.quadros = 12;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+    }
+    for (int volta = 0; volta < 2; volta++) {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      if (!volta) {
+        r.esperar(10).apertar(TMais | TMenos).ir("Trocar disco").ver([](Falsa& p) { CONFERE(p.na_tela("disco 2 de 2") && p.na_tela("No leitor está o disco 1")); });
+        r.apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("disco 1 de 2")); }).apertar(TEsquerda).escolher("Trocar disco");
+        r.ate([](Falsa& p) { return p.na_tela("Disco 2 no leitor"); }, "aviso da troca de disco", 60).esperar(8);
+        r.apertar(TMais | TMenos).escolher("Salvar estado").esperar(4);
+      } else {
+        r.esperar(10).apertar(TMais | TMenos).escolher("Carregar estado");
+        r.ate([](Falsa& p) { return p.na_tela("Carregado: slot 1"); }, "o estado do disco 2", 60);
+        r.apertar(TMais | TMenos).ir("Trocar disco").ver([](Falsa& p) { CONFERE(p.na_tela("No leitor está o disco 2")); });
+      }
+      ConfigApp c;
+      c.raiz = raiz, c.jogo_inicial = raiz + "/jogos/ps2/Dois Discos.m3u", c.quadros = 110;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      if (!r.falha.empty()) std::fprintf(stderr, "%s\n", r.falha.c_str());
+    }
+    for (const char* n : {"parte-a.iso", "parte-b.iso", "Dois Discos.m3u"}) fs::remove(u8(raiz + "/jogos/ps2/" + n), ec);
+  }
+
   // 11. "Medir 3 minutos" (S6): na página Medir da barra; desliga a comparação e grava o ritmo no RESUMO.
   {
     Falsa f;

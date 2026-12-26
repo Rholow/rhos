@@ -57,6 +57,8 @@ public:
     void andar(uint64_t t);
     void som(int16_t* s);                            // uma amostra do CD de áudio
     bool dados(uint32_t fad, uint8_t* d);            // 2048 bytes
+    void abrir_tampa();                              // tira o disco
+    void fechar_tampa(uint64_t t);                   // com o que estiver em `disco`
     void refazer_dir() { ler_dir(dir_fad_, dir_tam_); }
     uint32_t dir_fad_ = 0, dir_tam_ = 0;
 

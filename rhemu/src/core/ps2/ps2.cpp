@@ -119,7 +119,7 @@ void Ps2::reiniciar() {
     iop_desde_ = 0, vif_volta_ = 0, gasto_vu_ = 0, est_dma_ = est_vu_ = 0;
     quadro_novo_ = acabou_ = sys_ = false;
     area_pad_[0] = area_pad_[1] = 0, quadro_pad_ = estado_pad_ = 0, mc_visto_ = false, mod_hle_ = 100;
-    cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false;
+    cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false, tampa_ = false, tampa_mudou_ = 0;
     diario_.clear();
     arq.fechar_todos();
     gs.reiniciar(), ipu_.reiniciar(), iop.reiniciar(), spu.reiniciar();

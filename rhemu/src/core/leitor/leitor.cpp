@@ -559,8 +559,9 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
     return true;
 }
 
-std::string sistema_do_disco(const std::string& caminho) {
+std::string sistema_do_disco(const std::string& pedido) {
     const pacote::SoOlhar so_olhar;
+    const std::string caminho = pacote::jogo(pedido);   // o primeiro disco de um .m3u, ou o jogo dentro de um pacote
     Disco d;
     std::string erro;
     uint8_t s0[2048] = {};

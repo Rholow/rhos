@@ -46,6 +46,16 @@ public:
     }
     // O disco mudou: o próximo comando avisa o jogo ("unit attention").
     void trocou() { parar(), e.sentido = 6, e.asc = 0x28, e.ascq = 0; }
+    // A tampa (D-387). O comando que estava em curso acaba em erro.
+    void abrir_tampa() {
+        const bool andava = e.fase != Livre;
+        parar(), e.aberta = 1;
+        m_.toca = 0, m_.girando = 0;
+        if (andava) falhou(2, 0x3A);
+    }
+    void fechar_tampa() { e.aberta = 0, e.fad = 0, trocou(); }
+    // Para a BIOS livre: o primeiro comando depois da troca avisa, uma vez só.
+    bool avisar_troca() { const bool s = e.sentido == 6; if (s) e.sentido = e.asc = e.ascq = 0; return s; }
 
     uint32_t ler(uint32_t o) {
         switch (o) {
