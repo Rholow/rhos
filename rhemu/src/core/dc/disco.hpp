@@ -32,6 +32,7 @@ public:
     uint32_t base() const { return base_; }     // FAD da faixa de onde o jogo começa
     uint32_t fim(bool alta) const;              // onde a área acaba
     bool dados(uint32_t fad, uint8_t* d);       // 2048 bytes
+    bool bruto(uint32_t fad, uint8_t* d);       // o setor inteiro, de 2352 bytes
     bool audio(uint32_t fad, int16_t* d);       // 588 amostras estéreo; silêncio fora das faixas de som
     // O índice de uma área: 99 faixas, primeira, última e fim, na ordem dos bytes do chip.
     void indice(bool alta, uint8_t* d) const;   // 408 bytes

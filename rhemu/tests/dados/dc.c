@@ -10,7 +10,7 @@ typedef int s32;
 #define R16(a) (*(volatile u16*)(a))
 #define PVR(o) R32(0xA05F8000 + (o))
 #define NOTA ((volatile u32*)0xAC200000)
-enum { Quadros, Teclas, Eixos, Cena, Antes, Depois, Arm, DiscoPio, DiscoDma, Toc, Relogio, Unidade, Pronto };
+enum { Quadros, Teclas, Eixos, Cena, Antes, Depois, Arm, DiscoPio, DiscoDma, Toc, Relogio, Unidade, Pronto, RegPio, RegDma, RegToc, RegErro, RegModo, RegEstado };
 
 extern char tabela[];
 __asm__(
@@ -271,6 +271,66 @@ static int comando(u32 c, u32* p) {
     do gd(0, 0, 2), r = gd((u32)id, st, 1); while (r == 1);
     return r;
 }
+// ---------------------------------------------------------------- o leitor pelos registradores, como os jogos de Windows CE (D-384)
+#define LEITOR8(o) (*(volatile u8*)(0xA05F7000 + (o)))
+#define LEITOR16 (*(volatile u16*)0xA05F7080)
+#define EXTERNA (R32(0xA05F6904) & 1)
+static int pedido(const u8* c, u32 dma) {   // manda um pacote e espera a interrupção do leitor
+    while (LEITOR8(0x18) & 0x88) {}
+    LEITOR8(0x84) = (u8)dma, LEITOR8(0x90) = 0, LEITOR8(0x94) = 0x80, LEITOR8(0x9C) = 0xA0;
+    while ((LEITOR8(0x18) & 0x88) != 8) {}
+    for (u32 k = 0; k < 12; k += 2) LEITOR16 = (u16)(c[k] | c[k + 1] << 8);
+    if (dma) return 0;
+    while (!EXTERNA) {}
+    return LEITOR8(0x9C);
+}
+static u32 pela_porta(volatile u16* d) {   // tudo o que ele mandar; devolve os bytes
+    u32 n = 0;
+    for (u8 e = LEITOR8(0x18); e & 8; e = LEITOR8(0x9C)) {
+        const u32 k = LEITOR8(0x90) | LEITOR8(0x94) << 8;
+        for (u32 j = 0; j < k; j += 2) *d++ = LEITOR16;
+        n += k;
+        while (!EXTERNA) {}
+    }
+    LEITOR8(0x9C);
+    return n;
+}
+static u32 soma(volatile u32* l, u32 n) { u32 s = 0; for (u32 k = 0; k < n; k++) s = s * 31 + l[k]; return s; }
+static void leitor(u32 onde) {
+    static u32 dados[1024] __attribute__((aligned(32)));
+    volatile u32* l = LIVRE(dados);
+    static u8 le[12] = {0x30, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 2};
+    le[2] = (u8)(onde >> 16), le[3] = (u8)(onde >> 8), le[4] = (u8)onde;
+    pedido(le, 0);
+    NOTA[RegPio] = pela_porta((volatile u16*)l) == 4096 ? soma(l, 1024) : 0xFFFFFFFF;
+    for (u32 k = 0; k < 1024; k++) l[k] = 0;
+    R32(0xA05F6900) = 0x4000;
+    R32(0xA05F7404) = (u32)dados & 0x1FFFFFFF, R32(0xA05F7408) = 4096, R32(0xA05F740C) = 1, R32(0xA05F7414) = 1;
+    pedido(le, 1);
+    R32(0xA05F7418) = 1;
+    while (!(R32(0xA05F6900) & 0x4000)) {}
+    NOTA[RegDma] = R32(0xA05F74F8) == 4096 && !R32(0xA05F7418) && EXTERNA && !(LEITOR8(0x9C) & 0x89) && !EXTERNA ? soma(l, 1024) : 0xFFFFFFFF;
+    static const u8 toc[12] = {0x14, 1, 0, 408 >> 8, 408 & 255};
+    pedido(toc, 0);
+    NOTA[RegToc] = pela_porta((volatile u16*)l) == 408 ? l[2] : 0;
+    static const u8 ruim[12] = {0x7F}, motivo[12] = {0x13, 0, 0, 0, 10};
+    const u32 e = (u32)pedido(ruim, 0) & 1;
+    pedido(motivo, 0);
+    pela_porta((volatile u16*)l);
+    NOTA[RegErro] = e << 16 | (l[0] >> 16 & 15) << 8 | (l[2] & 0xFF);
+    static const u8 poe[12] = {0x12, 0, 0, 0, 10}, tira[12] = {0x11, 0, 4, 0, 6};
+    pedido(poe, 0);
+    for (u32 k = 0; k < 5; k++) LEITOR16 = (u16)(0x1111 * k);
+    while (!EXTERNA) {}
+    LEITOR8(0x9C);
+    pedido(tira, 0);
+    pela_porta((volatile u16*)l);
+    NOTA[RegModo] = l[0];
+    static const u8 est[12] = {0x10, 0, 0, 0, 10};
+    pedido(est, 0);
+    pela_porta((volatile u16*)l);
+    NOTA[RegEstado] = l[0];
+}
 static void disco(void) {
     static u32 p[4], toc[102], un[2];
     static u32 dados[1024] __attribute__((aligned(32)));
@@ -290,6 +350,7 @@ static void disco(void) {
     }
     p[0] = 1, p[1] = (u32)toc;
     if (comando(19, p) == 2) NOTA[Toc] = toc[2];
+    leitor(onde);
 }
 
 // ---------------------------------------------------------------- som

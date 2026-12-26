@@ -218,8 +218,6 @@ conquistas. Fica aberto:
 conquistas. Fica aberto:
 - **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado.
 - Vibração, teclado, pistola, tela da VMU e modem. Os jogos de **Windows CE** abrem (a MMU existe, D-383), mas nenhum foi testado.
-- O disco comandado direto pelos registradores, sem a BIOS, só tem as respostas que os programas livres usam. Se um jogo parar na
-  abertura ou acusar falta de disco, é o primeiro lugar para olhar.
 - A fonte da BIOS livre não tem kana nem kanji: jogo japonês que escreve com a fonte do console mostra quadrados, a não ser que o
   `dc_boot.bin` do dono esteja em `bios/`.
 - Vídeo: três detalhes em que a escolha foi nossa e só um console de verdade confirma (nível do mipmap, textura sem filtro na divisa

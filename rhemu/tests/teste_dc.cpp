@@ -29,7 +29,7 @@ using dc_disco::texto;
 std::string programa(const std::string& tmp) { return gravar(tmp, "teste.elf", dc_disco::elf()); }
 
 // O que o programa anota, em 0x8C200000
-enum { Quadros, Teclas, Eixos, Cena, Antes, Depois, Arm, DiscoPio, DiscoDma, Toc, Relogio, Unidade, Pronto };
+enum { Quadros, Teclas, Eixos, Cena, Antes, Depois, Arm, DiscoPio, DiscoDma, Toc, Relogio, Unidade, Pronto, RegPio, RegDma, RegToc, RegErro, RegModo, RegEstado };
 uint32_t anotado(Jogo& j, int k) {
     uint32_t v;
     std::memcpy(&v, j.n->memoria_conquistas()[0].p + 0x200000 + 4 * k, 4);
@@ -186,7 +186,12 @@ void disco(const std::string& tmp) {
         if (!j.abrir("dc", tmp + "/" + nome, {{"video3d", "processador"}, {"bios", "livre"}}) || !esperar(j)) return;
         CONFERE(anotado(j, DiscoPio) == certo && anotado(j, DiscoDma) == certo, "%s: o arquivo veio %x pela porta e %x por DMA; o certo é %x", nome, anotado(j, DiscoPio), anotado(j, DiscoDma), certo);
         CONFERE((anotado(j, Unidade) >> 8 & 0xFF) == (gd ? 0x80u : 0x10u), "%s: tipo do disco %x", nome, anotado(j, Unidade));
+        // O mesmo sem a BIOS, pelos registradores do leitor (D-384)
+        CONFERE(anotado(j, RegPio) == certo && anotado(j, RegDma) == certo, "%s, pelos registradores: %x pela porta e %x por DMA; o certo é %x", nome, anotado(j, RegPio), anotado(j, RegDma), certo);
+        CONFERE(anotado(j, RegErro) == 0x10520 && anotado(j, RegModo) == 0x33332222, "%s: motivo do erro %x e modo %x", nome, anotado(j, RegErro), anotado(j, RegModo));
+        CONFERE(anotado(j, RegEstado) == (gd ? 0x03418001u : 0x01411001u), "%s: estado do leitor %x", nome, anotado(j, RegEstado));
         if (!gd) continue;
+        CONFERE(anotado(j, RegToc) == (0x5Eu << 24 | 0xB0u << 16 | 0x41), "%s: a faixa 3 começa em %x pelos registradores", nome, anotado(j, RegToc));
         CONFERE(anotado(j, Toc) == (0x41u << 24 | 45150), "%s: a faixa 3 começa em %x", nome, anotado(j, Toc));
         Lados mudo, som, depois;
         aperta(j, mudo, 0, 10), aperta(j, j.c, 1u << rhemu::BotaoBaixo, 60), aperta(j, som, 1u << rhemu::BotaoBaixo, 60);

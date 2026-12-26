@@ -69,6 +69,16 @@ bool Disco::dados(uint32_t fad, uint8_t* d) {
     std::memset(d, 0, 2048);
     return false;
 }
+bool Disco::bruto(uint32_t fad, uint8_t* d) {
+    const Faixa* f = faixa(fad);
+    if (f && f->audio) return audio(fad, reinterpret_cast<int16_t*>(d));
+    if (f && f->tam_setor == 2352) return cru(*f, fad, 0, d, 2352) == 2352;
+    // A imagem só tem os dados: a sincronia e o cabeçalho são refeitos; a correção de erros fica em zero.
+    std::memset(d, 0, 2352), std::memset(d + 1, 0xFF, 10);
+    const auto bcd = [](uint32_t v) { return (uint8_t)(v / 10 << 4 | v % 10); };
+    d[12] = bcd(fad / 4500), d[13] = bcd(fad / 75 % 60), d[14] = bcd(fad % 75), d[15] = 1;
+    return dados(fad, d + 16);
+}
 bool Disco::audio(uint32_t fad, int16_t* d) {
     const Faixa* f = faixa(fad);
     if (!f || !f->audio || cru(*f, fad, 0, d, 2352) != 2352) return std::memset(d, 0, 2352), false;

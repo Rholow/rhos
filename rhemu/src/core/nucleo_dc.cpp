@@ -13,6 +13,7 @@
 #include <cstring>
 #include <ctime>
 #include <map>
+#include <memory>
 
 #include "arm/interpretador.hpp"
 #include "arm/tradutor.hpp"
@@ -20,6 +21,7 @@
 #include "dc/aica.hpp"
 #include "dc/bios_livre.hpp"
 #include "dc/disco.hpp"
+#include "dc/leitor_gd.hpp"
 #include "dc/maple.hpp"
 #include "dc/pvr.hpp"
 #include "rhemu/util.hpp"
@@ -184,7 +186,7 @@ public:
         d.clear();
         const uint32_t cab[4] = {0x4344'4852, 2, sizeof m_, (uint32_t)sizeof aica_.e};
         por(d, cab, sizeof cab);
-        por(d, sh_.ctx.regs + jit::kRegsEstado, 4 * kRegsSh2), por(d, &tlb_, sizeof tlb_);   // v2: o resto dos registradores (XF) e a MMU
+        por(d, sh_.ctx.regs + jit::kRegsEstado, 4 * kRegsSh2), por(d, &tlb_, sizeof tlb_), por(d, &leitor_.e, sizeof leitor_.e);   // v2: o resto dos registradores (XF), a MMU e o leitor
         for (CpuTraduzida* c : {&sh_, &arm_}) por(d, c->ctx.regs, 4 * jit::kRegsEstado), por(d, &c->ctx.pc, 4), por(d, &c->ctx.ciclos, 4);
         por(d, &m_, sizeof m_), por(d, &aica_.e, sizeof aica_.e), por(d, &maple_.e, sizeof maple_.e), por(d, maple_.vmu.data(), Maple::kVmu);
         for (const std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) por(d, v->data(), v->size());
@@ -205,7 +207,8 @@ public:
         if (!tira(cab, sizeof cab) || cab[0] != 0x4344'4852 || cab[1] < 1 || cab[1] > 2 || cab[2] != sizeof m_ || cab[3] != sizeof aica_.e) return false;
         uint32_t resto[kRegsSh2] = {};   // os estados da v0.3 não têm
         Tlb tlb{};
-        if (cab[1] == 2 && (!tira(resto, sizeof resto) || !tira(&tlb, sizeof tlb))) return false;
+        const auto leitor = std::make_unique<LeitorGd::Estado>();
+        if (cab[1] == 2 && (!tira(resto, sizeof resto) || !tira(&tlb, sizeof tlb) || !tira(leitor.get(), sizeof *leitor) || leitor->pos + 1 >= sizeof leitor->buf || leitor->n > sizeof leitor->buf || leitor->np > (leitor->fase == LeitorGd::Pacote ? 10 : 12) || leitor->modo_de > 10 || (leitor->tam != 2048 && leitor->tam != 2340 && leitor->tam != 2352) || leitor->no_setor >= leitor->tam)) return false;
         const size_t fixo = 2 * (4 * jit::kRegsEstado + 8) + sizeof m_ + sizeof aica_.e + sizeof maple_.e + Maple::kVmu + ram_.size() + som_ram_.size() + vram_.m.size() + flash_.size() + reg_.size() * 4 + 4;
         if ((size_t)(f - p) < fixo) return false;
         // As listas primeiro: se algo não bater, nada muda.
@@ -228,6 +231,7 @@ public:
         listas_ = std::move(ls);
         for (CpuTraduzida* c : {&sh_, &arm_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
         std::memcpy(sh_.ctx.regs + jit::kRegsEstado, resto, sizeof resto), tlb_ = tlb;
+        if (cab[1] == 2) leitor_.e = *leitor; else leitor_.ligar();
         sh_.ctx.fp_modo = sh::modo_fp(sh_.ctx.regs[sh::FPSCR]);
         tira(&m_, sizeof m_), tira(&aica_.e, sizeof aica_.e), tira(&maple_.e, sizeof maple_.e), tira(maple_.vmu.data(), Maple::kVmu);
         for (std::vector<uint8_t>* v : {&ram_, &som_ram_, &vram_.m, &flash_}) tira(v->data(), v->size());
@@ -427,7 +431,7 @@ private:
         erro_.clear(), som_.clear(), listas_.clear();
         std::fill(ram_.begin(), ram_.end(), 0), std::fill(som_ram_.begin(), som_ram_.end(), 0), std::fill(vram_.m.begin(), vram_.m.end(), 0), std::fill(reg_.begin(), reg_.end(), 0u);
         vram_.sujar_tudo();
-        aica_.reiniciar();
+        aica_.reiniciar(), leitor_.ligar();
         maple_.e = {};
         m_.t_desenho = m_.t_gd = kNunca;
         for (uint64_t& t : m_.t_dma) t = kNunca;
@@ -517,7 +521,7 @@ private:
         if ((m_.pdt[0] & i) && (m_.pd[0x14 / 4] & 1) && m_.pd[0x10 / 4] == 1) dma_pvr();
         if (m_.g2dt[0] & i) for (uint32_t c = 0; c < 4; c++) if ((m_.g2[(c * 0x20 + 0x14) / 4] & 1) && (m_.g2[(c * 0x20 + 0x10) / 4] & 3) == 2) dma_g2(c);
     }
-    uint32_t istext() const { return aica_.irq_sh4() ? 2 : 0; }
+    uint32_t istext() const { return (aica_.irq_sh4() ? 2 : 0) | (leitor_.irq() ? 1 : 0); }
     // O pedido mais alto que passa da máscara do SR; devolve o código (INTEVT) ou 0.
     uint32_t irq_pendente(uint32_t& nivel) const {
         uint32_t cod = 0;
@@ -542,7 +546,7 @@ private:
         if ((m_.mmucr & 1) != mmu_) trocar_mmu();
         else if (mmu_ && privilegiado() != priv_mapa_) remapear();
         uint64_t ev = m_.t_amostra;
-        ev = std::min({ev, m_.t_linha, m_.t_desenho, m_.t_gd});
+        ev = std::min({ev, m_.t_linha, m_.t_desenho, m_.t_gd, leitor_.proximo()});
         for (uint64_t t : m_.t_dma) ev = std::min(ev, t);
         for (int k = 0; k < 3; k++) ev = std::min(ev, estouro(k));
         const uint32_t alvo = (uint32_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, 100000);
@@ -573,6 +577,8 @@ private:
         if (m_.t_desenho <= t) m_.t_desenho = kNunca, fim_do_desenho();
         for (uint32_t k = 0; k < 6; k++) if (m_.t_dma[k] <= t) m_.t_dma[k] = kNunca, fim_da_dma(k);
         if (m_.t_gd <= t) m_.t_gd = kNunca, andar_gd();
+        if (leitor_.e.t <= t) leitor_.andar(t, LeitorGd::custo(m_.g1[2]));
+        if (leitor_.e.dma_t <= t) dma_g1();
         while (m_.t_amostra <= t) amostra();
     }
     void amostra() {
@@ -899,6 +905,16 @@ private:
         m_.pd[0x18 / 4] = 1;
         copiar(m_.pd[0] & 0x1FFFFFE0, m_.pd[4 / 4], n, m_.pd[0xC / 4] & 1);
         acabar_dma(1, IrqPvr, n / 4 + 200);
+    }
+    void dma_g1() {   // o leitor de disco para a memória
+        const uint32_t para = m_.g1[1] & 0x1FFFFFE0, n = m_.g1[2] & 0x01FFFFE0;
+        leitor_.e.dma = 0, leitor_.e.dma_t = kNunca;
+        const uint32_t foi = leitor_.dma(n ? n : 0x02000000, [&](uint32_t o, const uint8_t* d, uint32_t k) {
+            if (((para + o) >> 26 & 7) == 3) na_ram(para + o, d, k);
+            else for (uint32_t j = 0; j + 4 <= k; j += 4) { uint32_t v; std::memcpy(&v, d + j, 4), esc(para + o + j, v, 32); }
+        });
+        m_.g1[6] = 0, m_.g1[0xF4 / 4] = para + foi, m_.g1[0xF8 / 4] = foi;
+        pedir(IrqGd);
     }
     void dma_g2(uint32_t c) {
         uint32_t* r = &m_.g2[c * 0x20 / 4];
@@ -1348,12 +1364,7 @@ private:
                 return 0;
             }
             case 0x5F6C00: return (a & 0xFF) == 0xF4 ? m_.mp[4 / 4] : m_.mp[(a & 0xFF) >> 2];
-            case 0x5F7000: {   // o leitor direto pelos registradores: só o estado (o jogo usa a BIOS)
-                const uint32_t o = a & 0xFF;
-                if (o == 0x18 || o == 0x9C) return 0x50;
-                if (o == 0x8C) return disco_.aberto() ? disco_.tipo() | 1 : 7;
-                return 0;
-            }
+            case 0x5F7000: { const uint32_t v = leitor_.ler(a & 0xFF); ver_irq(); return v; }   // o leitor direto pelos registradores
             case 0x5F7400: return m_.g1[(a & 0xFF) >> 2];
             case 0x5F7800: return (a & 0xFF) == 0x80 ? 0x12 : m_.g2[(a & 0xFF) >> 2];
             case 0x5F7C00: return (a & 0xFF) == 0x80 ? 1 : m_.pd[(a & 0xFF) >> 2];
@@ -1399,7 +1410,18 @@ private:
                 m_.mp[k] = v;
                 if (o == 0x18) { m_.mp[k] = 0; if ((v & 1) && (m_.mp[0x14 / 4] & 1)) dma_maple(); }
                 return;
-            case 0x5F7400: m_.g1[k] = o == 0x18 ? 0 : v; return;
+            case 0x5F7000: {
+                const uint64_t antes = leitor_.proximo();
+                leitor_.esc(o, v, agora());
+                if (leitor_.proximo() < antes) parar();
+                return ver_irq();
+            }
+            case 0x5F7400:
+                m_.g1[k] = v;
+                if (o == 0x18 && !(v & m_.g1[5] & 1)) m_.g1[k] = 0;
+                else if (o == 0x18) leitor_.pedir_dma(true, agora(), LeitorGd::custo(m_.g1[2])), parar();
+                else if (o == 0x14 && !(v & 1)) leitor_.pedir_dma(false, 0, 0), m_.g1[6] = 0;
+                return;
             case 0x5F7800:
                 m_.g2[k] = v;
                 if (o < 0x80 && (o & 0x1F) == 0x18) { m_.g2[k] = 0; if ((v & 1) && (m_.g2[k - 1] & 1)) dma_g2(o >> 5); }
@@ -1597,14 +1619,8 @@ private:
             case GdModo: for (uint32_t k = 0; k < 4; k++) e32(g.p[0] + 4 * k, m_.gd_modo[k]); g.feito = 10; break;
             case GdPorModo: for (uint32_t k = 0; k < 4; k++) m_.gd_modo[k] = g.p[k]; break;
             case GdSubcodigo: {
-                uint8_t s[100] = {};
-                const uint32_t fad = m_.cd_toca ? m_.cd_fad : disco_.base(), n = (g.p[0] & 15) == 0 ? 100 : 14;
-                const Disco::Faixa* f = disco_.faixa(fad);
-                const uint32_t no = f && fad >= f->inicio ? fad - f->inicio : 0;
-                s[1] = (uint8_t)(m_.cd_toca == 1 ? 0x11 : m_.cd_toca == 2 ? 0x12 : m_.cd_toca == 3 ? 0x13 : 0x15), s[3] = (uint8_t)n;
-                const uint8_t q[10] = {(uint8_t)(f && !f->audio ? 0x41 : 0x01), (uint8_t)(f ? f->numero : 0xAA), 1, (uint8_t)(no >> 16), (uint8_t)(no >> 8), (uint8_t)no, 0, (uint8_t)(fad >> 16), (uint8_t)(fad >> 8), (uint8_t)fad};
-                if (n == 14) std::memcpy(s + 4, q, 10);
-                else for (uint32_t k = 0; k < 80; k++) if (q[k >> 3] >> (7 - (k & 7)) & 1) s[4 + k] = 0x40;
+                uint8_t s[100];
+                const uint32_t n = leitor_.subcodigo(g.p[0] & 15, disco_.base(), s);
                 gravar(g.p[2], s, std::min(n, g.p[1] ? g.p[1] : n)), g.feito = n;
                 break;
             }
@@ -1653,6 +1669,7 @@ private:
     std::unique_ptr<DesenhistaPvr> des_;
     std::array<uint32_t, 7> saida_{};
     Maquina m_{};
+    LeitorGd leitor_{disco_, {m_.cd_toca, m_.cd_fad, m_.cd_ini, m_.cd_fim, m_.cd_voltas, m_.cd_pos, m_.escrito}};
     std::vector<uint8_t> ram_, som_ram_, rom_, flash_, ini_, prog_;
     std::vector<uint32_t> reg_, tela_;
     int16_t cd_[588 * 2] = {};
