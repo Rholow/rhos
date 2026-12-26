@@ -49,6 +49,8 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
     const uint32_t ims = (uint32_t)(int32_t)(int8_t)im;
     c.ciclos += ciclos_de(i, K);
     const uint32_t rn = r[n], rm = r[m];
+    const auto ler = [&](uint32_t e, uint32_t larg) { if (!S4) c.ciclos += (uint32_t)(int32_t)c.espera[larg == 32 ? EspLe32 : EspLe16][onde_espera(e)]; return bus.ler(e, larg); };
+    const auto esc = [&](uint32_t e, uint32_t v, uint32_t larg) { if (!S4) c.ciclos += (uint32_t)(int32_t)c.espera[larg == 32 ? EspEsc32 : EspEsc16][onde_espera(e)]; bus.esc(e, v, larg); };
     const auto desviar = [&](uint32_t alvo) { r[ATRASO] = 1, r[ATRASO_ALVO] = alvo; };
     const auto sx8 = [](uint32_t v) { return (uint32_t)(int32_t)(int8_t)v; };
     const auto sx16 = [](uint32_t v) { return (uint32_t)(int32_t)(int16_t)v; };
@@ -89,20 +91,20 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
                 case 3:
                     if (m == 0) desviar(pc + 4 + rn), r[PR] = pc + 4;
                     else if (m == 2) desviar(pc + 4 + rn);
-                    else if (S4 && m == 8) bus.esc((rn >> 26) == 0x38 ? rn | kPrefFila : kPrefNada, 0, 32);
+                    else if (S4 && m == 8) esc((rn >> 26) == 0x38 ? rn | kPrefFila : kPrefNada, 0, 32);
                     else if (S4 && m >= 9 && m <= 11) {}
-                    else if (S4 && m == 12) bus.esc(rn, r[0], 32);
+                    else if (S4 && m == 12) esc(rn, r[0], 32);
                     else ilegal();
                     break;
-                case 4: bus.esc(r[0] + rn, rm & 255, 8); break;
-                case 5: bus.esc(r[0] + rn, rm & 0xFFFF, 16); break;
-                case 6: bus.esc(r[0] + rn, rm, 32); break;
+                case 4: esc(r[0] + rn, rm & 255, 8); break;
+                case 5: esc(r[0] + rn, rm & 0xFFFF, 16); break;
+                case 6: esc(r[0] + rn, rm, 32); break;
                 case 7: r[MACL] = rn * rm; break;
                 case 8:
                     if (m == 0) r[T] = 0;
                     else if (m == 1) r[T] = 1;
                     else if (m == 2) r[MACH] = r[MACL] = 0;
-                    else if (S4 && m == 3) bus.esc(kLdtlb, 0, 32);
+                    else if (S4 && m == 3) esc(kLdtlb, 0, 32);
                     else if (S4 && m == 4) r[SR] &= ~kSrS;
                     else if (S4 && m == 5) r[SR] |= kSrS;
                     else ilegal();
@@ -126,17 +128,17 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
                     else if (m == 1) c.ajudas[AjDormir](&c, 0, 0);
                     else if (m == 2 && S4) desviar(r[SPC]), c.ajudas[AjSr](&c, r[SSR], 0);
                     else if (m == 2) {
-                        const uint32_t a = bus.ler(r[15], 32), s = bus.ler(r[15] + 4, 32);
+                        const uint32_t a = ler(r[15], 32), s = ler(r[15] + 4, 32);
                         r[15] += 8, desviar(a), c.ajudas[AjSr](&c, s, 0);
                     } else ilegal();
                     break;
-                case 12: r[n] = sx8(bus.ler(r[0] + rm, 8)); break;
-                case 13: r[n] = sx16(bus.ler(r[0] + rm, 16)); break;
-                case 14: r[n] = bus.ler(r[0] + rm, 32); break;
+                case 12: r[n] = sx8(ler(r[0] + rm, 8)); break;
+                case 13: r[n] = sx16(ler(r[0] + rm, 16)); break;
+                case 14: r[n] = ler(r[0] + rm, 32); break;
                 case 15: {
-                    const uint32_t a = bus.ler(rn, 32);
+                    const uint32_t a = ler(rn, 32);
                     r[n] += 4;
-                    const uint32_t b = bus.ler(r[m], 32);
+                    const uint32_t b = ler(r[m], 32);
                     r[m] += 4;
                     c.ajudas[AjMacL](&c, a, b);
                     break;
@@ -144,15 +146,15 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
                 default: ilegal();
             }
             break;
-        case 0x1: bus.esc(rn + 4 * d, rm, 32); break;
+        case 0x1: esc(rn + 4 * d, rm, 32); break;
         case 0x2:
             switch (d) {
-                case 0: bus.esc(rn, rm & 255, 8); break;
-                case 1: bus.esc(rn, rm & 0xFFFF, 16); break;
-                case 2: bus.esc(rn, rm, 32); break;
-                case 4: bus.esc(rn - 1, rm & 255, 8), r[n] = rn - 1; break;
-                case 5: bus.esc(rn - 2, rm & 0xFFFF, 16), r[n] = rn - 2; break;
-                case 6: bus.esc(rn - 4, rm, 32), r[n] = rn - 4; break;
+                case 0: esc(rn, rm & 255, 8); break;
+                case 1: esc(rn, rm & 0xFFFF, 16); break;
+                case 2: esc(rn, rm, 32); break;
+                case 4: esc(rn - 1, rm & 255, 8), r[n] = rn - 1; break;
+                case 5: esc(rn - 2, rm & 0xFFFF, 16), r[n] = rn - 2; break;
+                case 6: esc(rn - 4, rm, 32), r[n] = rn - 4; break;
                 case 7: r[Q] = rn >> 31, r[M] = rm >> 31, r[T] = r[Q] != r[M]; break;
                 case 8: r[T] = (rn & rm) == 0; break;
                 case 9: r[n] &= rm; break;
@@ -194,17 +196,17 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
             break;
         case 0x4:
             if (d == 15) {
-                const uint32_t a = bus.ler(rn, 16);
+                const uint32_t a = ler(rn, 16);
                 r[n] += 2;
-                const uint32_t b = bus.ler(r[m], 16);
+                const uint32_t b = ler(r[m], 16);
                 r[m] += 2;
                 c.ajudas[AjMacW](&c, a, b);
                 break;
             }
             if (S4 && d == 12) { r[n] = (int32_t)rm >= 0 ? rn << (rm & 31) : (rm & 31) ? (uint32_t)((int32_t)rn >> (32 - (rm & 31))) : (uint32_t)((int32_t)rn >> 31); break; }
             if (S4 && d == 13) { r[n] = (int32_t)rm >= 0 ? rn << (rm & 31) : (rm & 31) ? rn >> (32 - (rm & 31)) : 0; break; }
-            if (d == 3 && tem_ctl(m)) { const uint32_t v = ctl(m); bus.esc(rn - 4, v, 32), r[n] = rn - 4; break; }
-            if (d == 7 && tem_ctl(m)) { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, por_ctl(m, v); break; }
+            if (d == 3 && tem_ctl(m)) { const uint32_t v = ctl(m); esc(rn - 4, v, 32), r[n] = rn - 4; break; }
+            if (d == 7 && tem_ctl(m)) { const uint32_t v = ler(rn, 32); r[n] = rn + 4, por_ctl(m, v); break; }
             if (d == 14 && tem_ctl(m)) { por_ctl(m, rn); break; }
             switch (im) {
                 case 0x00: case 0x20: r[T] = rn >> 31, r[n] = rn << 1; break;
@@ -223,22 +225,22 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
                 case 0x09: r[n] = rn >> 2; break;
                 case 0x19: r[n] = rn >> 8; break;
                 case 0x29: r[n] = rn >> 16; break;
-                case 0x02: case 0x12: case 0x22: bus.esc(rn - 4, r[sis[m]], 32), r[n] = rn - 4; break;
-                case 0x06: case 0x16: case 0x26: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[sis[m]] = v; break; }
+                case 0x02: case 0x12: case 0x22: esc(rn - 4, r[sis[m]], 32), r[n] = rn - 4; break;
+                case 0x06: case 0x16: case 0x26: { const uint32_t v = ler(rn, 32); r[n] = rn + 4, r[sis[m]] = v; break; }
                 case 0x0A: case 0x1A: case 0x2A: r[sis[m]] = rn; break;
                 case 0x0B: desviar(rn), r[PR] = pc + 4; break;
                 case 0x2B: desviar(rn); break;
-                case 0x1B: { const uint32_t v = bus.ler(rn, 8); r[T] = v == 0; bus.esc(rn, v | 0x80, 8); break; }
+                case 0x1B: { const uint32_t v = ler(rn, 8); r[T] = v == 0; esc(rn, v | 0x80, 8); break; }
                 default:
                     if constexpr (S4) {
                         switch (im) {
-                            case 0x32: bus.esc(rn - 4, r[SGR], 32), r[n] = rn - 4; return fechar();
-                            case 0xF2: bus.esc(rn - 4, r[DBR], 32), r[n] = rn - 4; return fechar();
-                            case 0x52: bus.esc(rn - 4, r[FPUL], 32), r[n] = rn - 4; return fechar();
-                            case 0x62: bus.esc(rn - 4, r[FPSCR], 32), r[n] = rn - 4; return fechar();
-                            case 0x56: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[FPUL] = v; return fechar(); }
-                            case 0x66: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, por_fp(v); return fechar(); }
-                            case 0xF6: { const uint32_t v = bus.ler(rn, 32); r[n] = rn + 4, r[DBR] = v; return fechar(); }
+                            case 0x32: esc(rn - 4, r[SGR], 32), r[n] = rn - 4; return fechar();
+                            case 0xF2: esc(rn - 4, r[DBR], 32), r[n] = rn - 4; return fechar();
+                            case 0x52: esc(rn - 4, r[FPUL], 32), r[n] = rn - 4; return fechar();
+                            case 0x62: esc(rn - 4, r[FPSCR], 32), r[n] = rn - 4; return fechar();
+                            case 0x56: { const uint32_t v = ler(rn, 32); r[n] = rn + 4, r[FPUL] = v; return fechar(); }
+                            case 0x66: { const uint32_t v = ler(rn, 32); r[n] = rn + 4, por_fp(v); return fechar(); }
+                            case 0xF6: { const uint32_t v = ler(rn, 32); r[n] = rn + 4, r[DBR] = v; return fechar(); }
                             case 0x5A: r[FPUL] = rn; return fechar();
                             case 0x6A: por_fp(rn); return fechar();
                             case 0xFA: r[DBR] = rn; return fechar();
@@ -248,16 +250,16 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
                     ilegal();
             }
             break;
-        case 0x5: r[n] = bus.ler(rm + 4 * d, 32); break;
+        case 0x5: r[n] = ler(rm + 4 * d, 32); break;
         case 0x6:
             switch (d) {
-                case 0: r[n] = sx8(bus.ler(rm, 8)); break;
-                case 1: r[n] = sx16(bus.ler(rm, 16)); break;
-                case 2: r[n] = bus.ler(rm, 32); break;
+                case 0: r[n] = sx8(ler(rm, 8)); break;
+                case 1: r[n] = sx16(ler(rm, 16)); break;
+                case 2: r[n] = ler(rm, 32); break;
                 case 3: r[n] = rm; break;
-                case 4: { const uint32_t v = sx8(bus.ler(rm, 8)); r[m] = rm + 1, r[n] = v; break; }
-                case 5: { const uint32_t v = sx16(bus.ler(rm, 16)); r[m] = rm + 2, r[n] = v; break; }
-                case 6: { const uint32_t v = bus.ler(rm, 32); r[m] = rm + 4, r[n] = v; break; }
+                case 4: { const uint32_t v = sx8(ler(rm, 8)); r[m] = rm + 1, r[n] = v; break; }
+                case 5: { const uint32_t v = sx16(ler(rm, 16)); r[m] = rm + 2, r[n] = v; break; }
+                case 6: { const uint32_t v = ler(rm, 32); r[m] = rm + 4, r[n] = v; break; }
                 case 7: r[n] = ~rm; break;
                 case 8: r[n] = (rm & 0xFFFF0000u) | (rm & 255) << 8 | (rm >> 8 & 255); break;
                 case 9: r[n] = rm << 16 | rm >> 16; break;
@@ -272,46 +274,46 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
         case 0x7: r[n] = rn + ims; break;
         case 0x8:
             switch (n) {
-                case 0: bus.esc(rm + d, r[0] & 255, 8); break;
-                case 1: bus.esc(rm + 2 * d, r[0] & 0xFFFF, 16); break;
-                case 4: r[0] = sx8(bus.ler(rm + d, 8)); break;
-                case 5: r[0] = sx16(bus.ler(rm + 2 * d, 16)); break;
+                case 0: esc(rm + d, r[0] & 255, 8); break;
+                case 1: esc(rm + 2 * d, r[0] & 0xFFFF, 16); break;
+                case 4: r[0] = sx8(ler(rm + d, 8)); break;
+                case 5: r[0] = sx16(ler(rm + 2 * d, 16)); break;
                 case 8: r[T] = r[0] == ims; break;
                 case 9: case 11: if (r[T] == (n == 9)) prox = pc + 4 + 2 * ims; break;
                 case 13: case 15: desviar(r[T] == (n == 13) ? pc + 4 + 2 * ims : pc + 4); break;
                 default: ilegal();
             }
             break;
-        case 0x9: r[n] = sx16(bus.ler(pc + 4 + 2 * im, 16)); break;
+        case 0x9: r[n] = sx16(ler(pc + 4 + 2 * im, 16)); break;
         case 0xA: desviar(pc + 4 + 2 * (uint32_t)((int32_t)(i << 20) >> 20)); break;
         case 0xB: desviar(pc + 4 + 2 * (uint32_t)((int32_t)(i << 20) >> 20)), r[PR] = pc + 4; break;
         case 0xC: {
             const uint32_t g = r[GBR], x = r[0] + g;
             switch (n) {
-                case 0: bus.esc(g + im, r[0] & 255, 8); break;
-                case 1: bus.esc(g + 2 * im, r[0] & 0xFFFF, 16); break;
-                case 2: bus.esc(g + 4 * im, r[0], 32); break;
+                case 0: esc(g + im, r[0] & 255, 8); break;
+                case 1: esc(g + 2 * im, r[0] & 0xFFFF, 16); break;
+                case 2: esc(g + 4 * im, r[0], 32); break;
                 case 3:
                     if (S4) { prox = c.ajudas[AjTrapa](&c, im << 2, pc); break; }
-                    bus.esc(r[15] - 4, sr_de(r), 32), bus.esc(r[15] - 8, pc + 2, 32), r[15] -= 8;
-                    prox = bus.ler(r[VBR] + 4 * im, 32);
+                    esc(r[15] - 4, sr_de(r), 32), esc(r[15] - 8, pc + 2, 32), r[15] -= 8;
+                    prox = ler(r[VBR] + 4 * im, 32);
                     break;
-                case 4: r[0] = sx8(bus.ler(g + im, 8)); break;
-                case 5: r[0] = sx16(bus.ler(g + 2 * im, 16)); break;
-                case 6: r[0] = bus.ler(g + 4 * im, 32); break;
+                case 4: r[0] = sx8(ler(g + im, 8)); break;
+                case 5: r[0] = sx16(ler(g + 2 * im, 16)); break;
+                case 6: r[0] = ler(g + 4 * im, 32); break;
                 case 7: r[0] = ((pc + 4) & ~3u) + 4 * im; break;
                 case 8: r[T] = (r[0] & im) == 0; break;
                 case 9: r[0] &= im; break;
                 case 10: r[0] ^= im; break;
                 case 11: r[0] |= im; break;
-                case 12: r[T] = (bus.ler(x, 8) & im) == 0; break;
-                case 13: bus.esc(x, bus.ler(x, 8) & im, 8); break;
-                case 14: bus.esc(x, bus.ler(x, 8) ^ im, 8); break;
-                default: bus.esc(x, bus.ler(x, 8) | im, 8);
+                case 12: r[T] = (ler(x, 8) & im) == 0; break;
+                case 13: esc(x, ler(x, 8) & im, 8); break;
+                case 14: esc(x, ler(x, 8) ^ im, 8); break;
+                default: esc(x, ler(x, 8) | im, 8);
             }
             break;
         }
-        case 0xD: r[n] = bus.ler(((pc + 4) & ~3u) + 4 * im, 32); break;
+        case 0xD: r[n] = ler(((pc + 4) & ~3u) + 4 * im, 32); break;
         case 0xE: r[n] = ims; break;
         default: {
             if (!S4) { ilegal(); break; }
@@ -320,12 +322,12 @@ void InterpretadorSh<K>::passo(Contexto& c, jit::Barramento& real) {
             // Um par vai para FR (número par) ou XF (número ímpar).
             const auto p = [&](uint32_t k) { return r + (k & 1 ? XF : FR) + (k & 14); };
             const auto le = [&](uint32_t e) {
-                if (!sz) fn = bus.ler(e, 32);
-                else { const uint32_t a = bus.ler(e, 32), b = bus.ler(e + 4, 32); p(n)[0] = a, p(n)[1] = b; }
+                if (!sz) fn = ler(e, 32);
+                else { const uint32_t a = ler(e, 32), b = ler(e + 4, 32); p(n)[0] = a, p(n)[1] = b; }
             };
             const auto escreve = [&](uint32_t e) {
-                if (!sz) bus.esc(e, fm, 32);
-                else bus.esc(e, p(m)[0], 32), bus.esc(e + 4, p(m)[1], 32);
+                if (!sz) esc(e, fm, 32);
+                else esc(e, p(m)[0], 32), esc(e + 4, p(m)[1], 32);
             };
             const uint32_t tam = sz ? 8 : 4;
             if (pr && (d < 6 || (d == 13 && (m == 2 || m == 3 || m == 6 || m == 10 || m == 11)))) { c.ajudas[AjDobro](&c, i, 0); break; }

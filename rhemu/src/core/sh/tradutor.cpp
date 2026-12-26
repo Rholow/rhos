@@ -90,12 +90,13 @@ bool TradutorSh<K>::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
         static const uint8_t sis[3] = {MACH, MACL, PR};
         // Com a MMU, o acesso que faltou sai antes de a instrução mudar qualquer registrador.
         const auto falta = [&] { if (virt) m.sai_se(m.ek(R(kRegCodigoEscrito), kFaltou), dest_k(no_slot ? pc_desvio : pc)); };
-        const auto L8 = [&](uint32_t e) { const uint32_t v = m.ler8(e); return falta(), v; };
-        const auto L16 = [&](uint32_t e) { const uint32_t v = m.ler16(e); return falta(), v; };
-        const auto L32 = [&](uint32_t e) { const uint32_t v = m.ler32(e); return falta(), v; };
-        const auto E8 = [&](uint32_t e, uint32_t v) { m.esc8(e, v), falta(); };
-        const auto E16 = [&](uint32_t e, uint32_t v) { m.esc16(e, v), falta(); };
-        const auto E32 = [&](uint32_t e, uint32_t v) { m.esc32(e, v), falta(); };
+        const auto espera = [&](uint16_t linha, uint32_t e) { if (!S4) m.ciclos_tab(linha, m.xou(m.xou(e, m.shrk(e, 7)), m.shrk(e, 2))); };
+        const auto L8 = [&](uint32_t e) { const uint32_t v = m.ler8(e); return falta(), espera(EspLe16, e), v; };
+        const auto L16 = [&](uint32_t e) { const uint32_t v = m.ler16(e); return falta(), espera(EspLe16, e), v; };
+        const auto L32 = [&](uint32_t e) { const uint32_t v = m.ler32(e); return falta(), espera(EspLe32, e), v; };
+        const auto E8 = [&](uint32_t e, uint32_t v) { m.esc8(e, v), falta(), espera(EspEsc16, e); };
+        const auto E16 = [&](uint32_t e, uint32_t v) { m.esc16(e, v), falta(), espera(EspEsc16, e); };
+        const auto E32 = [&](uint32_t e, uint32_t v) { m.esc32(e, v), falta(), espera(EspEsc32, e); };
         const auto empilha = [&](uint32_t v) { const uint32_t e = m.subk(R(n), 4); E32(e, v), W(n, e); };
         const auto desempilha = [&] { const uint32_t e = R(n), v = L32(e); W(n, m.somak(e, 4)); return v; };
         const uint32_t rel8 = pc + 4 + 2 * ims, rel12 = pc + 4 + 2 * (uint32_t)((int32_t)(i << 20) >> 20);

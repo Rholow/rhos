@@ -488,6 +488,21 @@ private:
         q_ = {};
         tela_.clear();
     }
+    // Quanto a CPU espera cada memória, além do ciclo da instrução (D-392). Só o que é certo, para nenhum jogo ficar mais lento do
+    // que no console: a leitura fora do cache paga a memória inteira; a que passa pelo cache, nada (acerto); a escrita, que o
+    // SH-2 guarda e solta, paga o que sobra depois das instruções entre duas escritas seguidas.
+    static void esperas(jit::Contexto& c) {
+        std::memset(c.espera, 0, sizeof c.espera);
+        const auto por = [&](uint32_t regiao, int le16, int le32, int esc16, int esc32) {
+            const uint32_t com = sh::onde_espera(regiao << 24), sem = sh::onde_espera(regiao << 24 | 0x20000000);
+            c.espera[sh::EspLe16][sem] = (int8_t)le16, c.espera[sh::EspLe32][sem] = (int8_t)le32;
+            for (uint32_t o : {com, sem}) c.espera[sh::EspEsc16][o] = (int8_t)esc16, c.espera[sh::EspEsc32][o] = (int8_t)esc32;
+        };
+        por(0, 7, 14, 3, 10);                                        // BIOS, saves e a RAM baixa: 16 bits de largura
+        for (uint32_t r : {2u, 3u, 4u}) por(r, 5, 10, 2, 4);         // cartucho
+        por(5, 14, 28, 2, 4);                                        // CD, som, VDP1 e VDP2 (o VDP2 e o som esperam ainda mais)
+        for (uint32_t r : {6u, 7u}) por(r, 6, 6, 0, 0);              // RAM alta: SDRAM de 32 bits
+    }
     void ligar_sh2(int k) {
         jit::Contexto& c = cpu_[k].ctx;
         const uint32_t cic = c.ciclos;
@@ -495,6 +510,7 @@ private:
         c.regs[15] = be32(&rom_[4]);
         c.usuario = &ganchos_[k];
         c.ciclos = cic;
+        esperas(c);
     }
     void relogio() {
         const bool alto = smpc_.e.clock352;

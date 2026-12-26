@@ -1,6 +1,6 @@
 #!/bin/bash
-# Monta o nosso programa de teste do Saturn (tests/dados/sat.c) e o do cartucho de ROM (sat-cart.c) e grava os .hpp. Só é preciso rodar de novo se o
-# sat.c ou o sat-cart.c mudar. Precisa do sh-elf-gcc (apt install gcc-sh-elf). Uso: [COPIA=teste.elf] tools/gerar-teste-sat.sh
+# Monta o nosso programa de teste do Saturn (tests/dados/sat.c) e o do cartucho de ROM (sat-cart.c) e o das memórias lentas (sat-espera.c) e grava os .hpp. Só é preciso rodar de novo se o
+# sat.c, o sat-cart.c ou o sat-espera.c mudar. Precisa do sh-elf-gcc (apt install gcc-sh-elf). Uso: [COPIA=teste.elf] tools/gerar-teste-sat.sh
 #   tools/gerar-teste-sat.sh chd build/teste_sat: embala o CD do teste com o chdman (mame-tools) e grava tests/dados/sat-chd.hpp
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,5 +29,6 @@ P
 }
 montar sat kProgramaSat
 montar sat-cart kCartSat
+montar sat-espera kEsperaSat
 [ -z "${COPIA:-}" ] || cp "$T/sat.elf" "$COPIA"
-ls -l tests/dados/sat.hpp tests/dados/sat-cart.hpp
+ls -l tests/dados/sat.hpp tests/dados/sat-cart.hpp tests/dados/sat-espera.hpp

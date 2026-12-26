@@ -62,6 +62,11 @@ struct Ganchos {
     void (*dormiu)(void* dono) = nullptr;                                // SLEEP: o console termina a fatia no fim do bloco
 };
 
+// SH-2: a espera de cada acesso (Contexto::espera, que o console preenche; zero = nenhuma), por região e por ir ou não pelo cache.
+enum EsperaSh : uint16_t { EspLe16, EspLe32, EspEsc16, EspEsc32 };   // as de 16 bits valem também para as de 8
+// Onde o endereço cai na tabela: os bits 24 a 26 (a região) misturados com o 29 (sem cache) e o 31 (memória do cache).
+constexpr uint32_t onde_espera(uint32_t e) { return (e ^ e >> 7 ^ e >> 2) >> 24 & 15; }
+
 inline uint32_t sr_de(const uint32_t* r) { return r[SR] | r[T] | r[Q] << 8 | r[M] << 9; }
 inline uint32_t modo_pc(uint32_t fpscr) { return (fpscr >> 19 & 1) << 30 | (fpscr >> 20 & 1) << 28; }
 inline uint32_t modo_fp(uint32_t fpscr) { return (fpscr & 3) | (fpscr >> 18 & 1) << 2; }

@@ -857,6 +857,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME sat COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat tradutor)
   add_test(NAME sat-interpretador COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat-i interpretador)
   add_test(NAME sat-cartucho COMMAND teste_sat cartucho ${CMAKE_BINARY_DIR}/tmp-sat-cartucho)
+  add_test(NAME sat-espera COMMAND teste_sat espera ${CMAKE_BINARY_DIR}/tmp-sat-espera)
   add_test(NAME sat-disco COMMAND teste_sat disco ${CMAKE_BINARY_DIR}/tmp-sat-disco)
   math(EXPR sat_c "${dc_c} * 2")
   foreach(p 0 1)   # em duas metades, para rodarem ao mesmo tempo

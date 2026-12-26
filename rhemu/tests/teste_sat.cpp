@@ -4,6 +4,7 @@
 //   console: botões, controle 3D, save, som, 68000, segundo SH-2, DSP do SCU, interrupções, relógio e estado salvo;
 //   disco: .cue, .chd e .iso, lidos pela porta e por DMA, e a música do disco;
 //   cartucho: o cartucho de ROM do KOF '95 e do Ultraman, com um conteúdo nosso (D-388);
+//   espera: quantos ciclos o SH-2 paga em cada memória (D-392), medidos por ele mesmo;
 //   cenas: as 72 cenas, conferidas pelo hash. Os hashes entraram depois de cada tela sair igual, ponto por ponto, à de um emulador
 //          de referência;
 //   placa: as mesmas, com o desenho nos sombreadores (OpenGL): a tela tem de ser igual;
@@ -17,6 +18,7 @@
 #include "consoles.hpp"
 #include "dados/sat-cart.hpp"
 #include "dados/sat-chd.hpp"
+#include "dados/sat-espera.hpp"
 #include "rhemu/util.hpp"
 #include "sat_disco.hpp"
 #ifdef RHEMU_COM_EGL
@@ -256,6 +258,19 @@ void cartucho(const std::string& tmp) {
     }
 }
 
+// A espera das memórias (D-392): RAM baixa, RAM alta, VDP1 e cartucho, cada uma fora do cache e pelo cache.
+void espera(const std::string& tmp) {
+    static constexpr uint32_t certo[4][8] = {{7, 0, 6, 0, 14, 0, 5, 0}, {14, 0, 6, 0, 28, 0, 10, 0}, {3, 3, 0, 0, 2, 2, 2, 2}, {10, 10, 0, 0, 4, 4, 4, 4}};
+    static constexpr const char* tipo[4] = {"leitura de 16", "leitura de 32", "escrita de 16", "escrita de 32"};
+    for (const char* cpu : {"tradutor", "interpretador"}) {
+        Jogo j;
+        if (!j.abrir("saturn", gravar_cue(tmp + "/" + cpu, 0, 'U', kEsperaSat), {{"cpu", cpu}, {"video3d", "processador"}, {"bios", "livre"}}) || !j.rodar(60)) return;
+        CONFERE(anotado(j, 32) == 0x600D600D, "%s: o programa não terminou", cpu);
+        for (int t = 0; t < 4; t++)
+            for (int k = 0; k < 8; k++) CONFERE(anotado(j, t * 8 + k) == certo[t][k], "%s, %s, memória %d: %u ciclos, esperava %u", cpu, tipo[t], k, anotado(j, t * 8 + k), certo[t][k]);
+    }
+}
+
 int main(int argc, char** argv) {
     const std::string modo = argc > 1 ? argv[1] : "", tmp = argc > 2 ? argv[2] : "tmp-sat", lista = argc > 3 ? argv[3] : "";
     int parte = 0, de = 1;
@@ -268,6 +283,7 @@ int main(int argc, char** argv) {
     if (modo == "console") console(tmp, lista);   // o terceiro argumento escolhe um processador só
     else if (modo == "disco") disco(tmp);
     else if (modo == "cartucho") cartucho(tmp);
+    else if (modo == "espera") espera(tmp);
     else if (modo == "cue") gravar_cue(tmp);    // para o tools/gerar-teste-sat.sh embalar em .chd
     else if (modo == "cenas") cenas(tmp, lista, false, parte, de, lista_nova);
     else if (modo == "comparar") comparar(tmp, parte, de);
@@ -280,7 +296,7 @@ int main(int argc, char** argv) {
 #else
         return 77;
 #endif
-    } else { std::printf("uso: teste_sat console|disco|cartucho|cenas|placa|comparar ...\n"); return 2; }
+    } else { std::printf("uso: teste_sat console|disco|cartucho|espera|cenas|placa|comparar ...\n"); return 2; }
     std::fprintf(lista_nova ? stderr : stdout, falhas ? "%d falha(s)\n" : "teste_sat: tudo certo\n", falhas);
     return falhas != 0;
 }

@@ -227,7 +227,7 @@ conquistas. Fica aberto:
 estado salvo, pré-converter e conquistas. Fica aberto:
 - **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado. São três processadores numa thread só: é o primeiro lugar
   para olhar se um jogo ficar lento (pôr o som, com o 68000, noutra thread; aumentar a fatia dos dois SH-2).
-- A CPU não paga a espera das memórias lentas (D-133): um jogo pode andar adiantado ou, raramente, travar por chegar cedo demais.
+- ~~A CPU não paga a espera das memórias lentas~~: feito em 26/12 (D-392).
 - A BIOS do dono é usada, mas nunca foi testada aqui.
 - Segundo controle, pistola, mouse, multitap, placa de MPEG e cartucho de saves.
 - Tempo do VDP1 é uma conta aproximada: um jogo que dependa de o desenho não caber no quadro pode mostrar diferença.
