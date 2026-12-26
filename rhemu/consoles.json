@@ -10,13 +10,13 @@
     {"id": "sms", "nome": "Master System", "pasta": "sms", "extensoes": [".sms", ".zip", ".7z"], "pronto": true},
     {"id": "gg", "nome": "Game Gear", "pasta": "gg", "extensoes": [".gg", ".zip", ".7z"], "pronto": true},
     {"id": "md", "nome": "Mega Drive", "pasta": "md", "extensoes": [".md", ".gen", ".smd", ".zip", ".7z"], "pronto": true},
-    {"id": "ps1", "nome": "PlayStation", "pasta": "ps1", "extensoes": [".cue", ".chd", ".pbp", ".cso", ".zso", ".cdi", ".iso", ".img", ".zip", ".7z"], "pronto": true, "aviso": "no .cue, deixe os .bin (e os .wav) ao lado"},
-    {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso", ".chd", ".cso", ".zso", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
+    {"id": "ps1", "nome": "PlayStation", "pasta": "ps1", "extensoes": [".cue", ".chd", ".pbp", ".cso", ".zso", ".cdi", ".iso", ".img", ".m3u", ".zip", ".7z"], "pronto": true, "aviso": "no .cue, deixe os .bin (e os .wav) ao lado"},
+    {"id": "ps2", "nome": "PlayStation 2", "pasta": "ps2", "extensoes": [".iso", ".chd", ".cso", ".zso", ".m3u", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "psp", "nome": "PSP", "pasta": "psp", "extensoes": [".iso", ".cso", ".zso", ".chd", ".pbp", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "n64", "nome": "Nintendo 64", "pasta": "n64", "extensoes": [".z64", ".n64", ".v64", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
     {"id": "nds", "nome": "Nintendo DS", "pasta": "nds", "extensoes": [".nds", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda"},
-    {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi", ".chd", ".cdi", ".cue", ".iso", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
-    {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue", ".chd", ".iso", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
+    {"id": "dc", "nome": "Dreamcast", "pasta": "dc", "extensoes": [".gdi", ".chd", ".cdi", ".cue", ".iso", ".m3u", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .gdi e no .cue, deixe as faixas ao lado"},
+    {"id": "saturn", "nome": "Saturn", "pasta": "saturn", "extensoes": [".cue", ".chd", ".iso", ".m3u", ".zip", ".7z"], "pronto": true, "aviso": "nenhum jogo comercial foi testado ainda; no .cue, deixe o .bin ao lado"},
     {"id": "3ds", "nome": "Nintendo 3DS", "pasta": "3ds", "extensoes": [".3ds", ".cci"], "pronto": false}
   ]
 }
