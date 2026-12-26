@@ -22,6 +22,7 @@
 #include <functional>
 #include <thread>
 #include <map>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "../src/app/som.hpp"
 #include "../src/app/voltar.hpp"
 #include "dados/ps1-disco.hpp"
+#include "dados/psp-disco.hpp"
 #include "plataforma_falsa.hpp"
 #include "ps1_disco.hpp"
 #include "rhemu/ajustes.hpp"
@@ -204,7 +206,7 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache_mb == 128 && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock);  // D-184: padrão 0
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock);  // D-184: padrão 0
     CONFERE(l.size() == 2 && l[0].find("lido") != std::string::npos && l[1].find("overclock=1") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
@@ -213,8 +215,36 @@ int main(int argc, char** argv) {
     CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(t.begin(), t.end()), erro));
     ConfigApp e;
     l = ler_ini(raiz, e);
-    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache_mb == 64 && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
-    CONFERE(l.size() == 3 && l[0].find("linha 5") != std::string::npos);
+    CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
+    const auto tem = [&](const char* x) { return std::any_of(l.begin(), l.end(), [&](const std::string& y) { return y.find(x) != std::string::npos; }); };
+    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video."));
+    const auto ler = [&] { std::vector<uint8_t> b; CONFERE(ler_arquivo(raiz + "/rhemu.ini", b, erro)); return std::string(b.begin(), b.end()); };
+    const std::string depois = ler();
+    CONFERE(depois.rfind(t, 0) == 0 && depois.find("cache=1\n") != std::string::npos && depois.find("video=auto\n") != std::string::npos);
+    l = ler_ini(raiz, e);
+    CONFERE(!tem("acrescentadas") && ler() == depois);   // só uma vez
+    // Item 5: o rhemu.ini que a v0.3 pôs no cartão (sem cache, video3d e video), com um valor mudado pelo dono.
+    std::vector<uint8_t> v03;
+    CONFERE(ler_arquivo(RHEMU_FONTE "/tests/dados/rhemu-v0.3.ini", v03, erro));
+    for (const bool sem_cache : {false, true}) {
+      std::string x(v03.begin(), v03.end());
+      x.replace(x.find("\ncomparar=0"), 11, "\ncomparar=1");
+      if (sem_cache) x.replace(x.find("cache_mb=128"), 12, "cache_mb=0");
+      CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(x.begin(), x.end()), erro));
+      ConfigApp g;
+      l = ler_ini(raiz, g);
+      CONFERE(tem("acrescentadas no fim: cache, video3d, video.") && g.comparar && g.cache == !sem_cache && g.overclock);
+      const std::string y = ler();
+      CONFERE(y.rfind(x, 0) == 0 && y.find(sem_cache ? "\ncache=0\n" : "\ncache=1\n") != std::string::npos && y.find("; Quem desenha o 3D") != std::string::npos);
+      ConfigApp h;
+      ler_ini(raiz, h);
+      CONFERE(h.comparar && h.cache == !sem_cache && h.video3d == "auto" && ler() == y);
+    }
+    // O de fábrica é o mesmo arquivo do config/, e quem apaga o do cartão ganha ele inteiro.
+    fs::remove(u8(raiz + "/rhemu.ini"), ec);
+    ler_ini(raiz, e);
+    std::vector<uint8_t> fab;
+    CONFERE(ler_arquivo(RHEMU_FONTE "/config/rhemu.ini", fab, erro) && ler() == std::string(fab.begin(), fab.end()));
     fs::remove(u8(raiz + "/rhemu.ini"), ec);
   }
 
@@ -289,34 +319,29 @@ int main(int argc, char** argv) {
     CONFERE(f.na_tela("não aumenta o FPS"));
   }
 
-  // 9c. v0.4, Prompt 1 (D-234): no applet, o PS2 com 150 MB livres não abre (mostra o motivo e o "segure R"); com 300 MB
-  // abre; o SNES (2D) abre com 1 MB livre.
+  // 9c. v0.4 (D-234 e D-377): no applet, o PS2 com 150 MB livres mostra o aviso e abre com "Abrir assim mesmo" (o de
+  // fábrica), ou volta para a lista; com 300 MB abre direto; o SNES (2D) abre com 1 MB livre, sem aviso.
   {
     std::string e2;
     CONFERE(gravar_atomico(raiz + "/jogos/ps2/disco.iso", disco_ps2::montar_iso(), e2));
-    for (const uint64_t livre_mb : {150ull, 300ull}) {
+    for (const int caso : {0, 1, 2}) {   // abrir assim mesmo, voltar, memória que chega
       Falsa f;
       f.applet = true;
-      f.livre = livre_mb << 20;
+      f.livre = caso == 2 ? 300u << 20 : 150u << 20;
       f.limite = 400;
       Robo r;
       f.robo = &r;
       r.esperar(3).apertar(TA);   // o aviso do applet: continuar mesmo assim
-      if (livre_mb == 150)
-        r.ate([](Falsa& p) { return p.na_tela("Pouca memória para o PlayStation 2") && p.na_tela("segure R e") && p.na_tela("SNES"); },
-              "a recusa", 100).apertar(TB).esperar(3)
-            .ate([](Falsa& p) { return p.viu_lista; }, "a lista", 50).apertar(TMais);
+      const auto aviso = [](Falsa& p) { return p.na_tela("Pode faltar memória para o PlayStation 2") && p.na_tela("segure R ao abrir um jogo") && p.na_tela("Abrir assim mesmo"); };
+      if (caso == 0) r.ate(aviso, "o aviso", 100).apertar(TA).ate([](Falsa& p) { return p.quadros_jogo > 20; }, "o jogo", 200).apertar(TMais | TMenos).escolher("Sair do RH-Emu");
+      if (caso == 1) r.ate(aviso, "o aviso", 100).apertar(TBaixo).apertar(TA).esperar(3).ate([](Falsa& p) { return p.viu_lista; }, "a lista", 50).apertar(TMais);
+      if (caso == 2) r.ate([](Falsa& p) { return p.quadros_jogo > 20; }, "o jogo", 200).apertar(TMais | TMenos).escolher("Sair do RH-Emu");
       ConfigApp c;
       c.raiz = raiz;
       c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
-      if (livre_mb != 150) c.quadros = 60;   // com quadros, um jogo que não abre sai com 1 (teste automático)
       CONFERE(rodar_app(f, c) == 0);
-      if (livre_mb == 150) {
-        CONFERE(r.falha.empty() && r.acabou());
-        CONFERE(f.quadros_jogo == 0);
-      } else {
-        CONFERE(f.quadros_jogo > 0);
-      }
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE((f.quadros_jogo > 0) == (caso != 1));
     }
     Falsa f;
     f.applet = true;
@@ -328,6 +353,57 @@ int main(int argc, char** argv) {
     c.quadros = 60;
     CONFERE(rodar_app(f, c) == 0);
     CONFERE(f.quadros_jogo > 0);
+  }
+
+  // 9d. D-377: a memória acaba no meio do jogo. O app guarda o save e onde parou, volta para a lista com o motivo e não
+  // fecha; a lista abre outro jogo depois. A falta é a de verdade: o que o new chama quando não acha lugar.
+  {
+    std::error_code e3;
+    fs::remove(u8(raiz + "/estados/snes/Teste Ação.auto.state"), e3);
+    Falsa f;
+    Robo r;
+    f.robo = &r;
+    r.ate([](Falsa& p) { return p.quadros_jogo > 700; }, "o jogo", 3000).ver([](Falsa&) {
+      CONFERE(std::get_new_handler() != nullptr);
+      std::get_new_handler()();
+    });
+    r.ate([](Falsa& p) { return p.na_tela("a memória acabou"); }, "a volta para a lista", 200).apertar(TMais);
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = raiz + "/jogos/snes/Teste Ação.sfc";
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(fs::exists(u8(raiz + "/estados/snes/Teste Ação.auto.state")));
+  }
+
+  // 9e. D-377: o cache só é limpo com o cartão quase cheio, do mais velho para o mais novo, e nunca o do jogo que abre.
+  {
+    const auto poe = [&](const char* jogo, int dias) {
+      const std::string p = raiz + "/cache/" + jogo + "/65C816.rhc";
+      std::string e3;
+      CONFERE(gravar_atomico(p, std::vector<uint8_t>(1 << 20, 7), e3));
+      fs::last_write_time(u8(p), fs::file_time_type::clock::now() - std::chrono::hours(24 * dias), ec);
+    };
+    poe("Velho A", 90), poe("Velho B", 60), poe("Novo C", 1);
+    fs::create_directories(raiz + "/cache/outra coisa", ec);
+    const auto ha = [&](const char* jogo) { return fs::exists(u8(raiz + "/cache/" + jogo)); };
+    for (const uint64_t livre : {uint64_t(400) << 20, (uint64_t(298) << 20) + 1}) {
+      Falsa f;
+      f.cartao = livre;
+      ConfigApp c;
+      c.raiz = raiz;
+      c.jogo_inicial = raiz + "/jogos/snes/Teste Ação.sfc";
+      c.quadros = 30;
+      CONFERE(rodar_app(f, c) == 0);
+      const bool cheio = livre < 300u << 20;
+      CONFERE(ha("Velho A") != cheio && ha("Velho B") != cheio && ha("Novo C") && ha("outra coisa"));
+      std::vector<uint8_t> u;
+      std::string e3;
+      CONFERE(ler_arquivo(raiz + "/cache/ultimos.txt", u, e3) && !u.empty());
+      const std::string t(u.begin(), u.end()), ultimo = t.substr(t.rfind('\n', t.size() - 2) + 1);
+      CONFERE(ultimo.rfind("snes-", 0) == 0 && ha(ultimo.substr(0, ultimo.size() - 1).c_str()));   // o jogo aberto fica
+    }
+    for (const char* x : {"Novo C", "outra coisa"}) fs::remove_all(u8(raiz + "/cache/" + x), ec);
   }
 
   // 10. PS2 (S6) pelo app, com o nosso disco: abre pela pasta, toca som e, só com overclock=1, pede os clocks do perfil,
@@ -425,13 +501,13 @@ int main(int argc, char** argv) {
     if (caso == 2) fs::remove(u8(raiz + "/config/geral.conf"), ec);
   }
 
-  // 10b. Estado salvo do PS2 pela barra (D-119): salva no slot 1, joga, carrega; o voltar no tempo segue apagado, com o motivo.
+  // 10b. Estado salvo do PS2 pela barra (D-119): salva no slot 1, joga, carrega; e o voltar no tempo, com as fotos espaçadas (D-378).
   {
     Falsa f;
     Robo r;
     f.robo = &r;
     r.esperar(20).apertar(TMais | TMenos).escolher("Salvar estado").esperar(10);
-    r.apertar(TMais | TMenos).ir("Carregar estado").apertar(TBaixo).ver([](Falsa& p) { CONFERE(p.na_tela("cada foto teria até 40 MB")); });
+    r.apertar(TMais | TMenos).ir("Carregar estado").apertar(TBaixo).ver([](Falsa& p) { CONFERE(p.na_tela("Ainda não há o que voltar")); });
     // O aviso fica 2 s na tela, e no qemu um quadro leva quase 1 s: confere quadro a quadro, sem contar quantos.
     r.escolher("Carregar estado").ate([](Falsa& p) { return p.na_tela("Carregado: slot 1"); }, "aviso de estado carregado", 60).esperar(10);
     ConfigApp c;
@@ -515,7 +591,7 @@ int main(int argc, char** argv) {
       }
     }
     CONFERE(!VoltarNoTempo::aplicar({0x05, 0x01, 0x7F, 0x00}, e));  // foto estragada não escreve fora
-    for (const char* s : {"ps2", "psp", "n64", "nds", "dc", "saturn"}) CONFERE(limite_voltar(s).bytes == 0 && !limite_voltar(s).motivo.empty());
+    for (const char* s : {"ps2", "psp", "n64", "nds", "dc", "saturn"}) CONFERE(limite_voltar(s).bytes >= 96u << 20 && limite_voltar(s).quadros >= 120);   // D-378: todos têm
 
     std::string erro;
     Pastas p;
@@ -544,6 +620,7 @@ int main(int argc, char** argv) {
     double voltou = 0;
     CONFERE(v.motivo().empty());
     CONFERE(v.segundos() > 55 && v.segundos() < 62 && v.bytes() < limite_voltar("snes").bytes);
+    const size_t cheias = v.bytes();
     for (const double s : {5.0, 1.0, 30.0}) {
       CONFERE(v.voltar(*n, s, voltou));
       CONFERE(voltou >= s - 0.01 && voltou < s + 1.01);
@@ -557,13 +634,57 @@ int main(int argc, char** argv) {
     CONFERE(v.voltar(*n, 600, voltou) && voltou < 61);
     v.esquecer();
     CONFERE(!v.voltar(*n, 1, voltou));
-    // Lento demais três vezes seguidas: desliga e diz por quê (com o limite em zero, toda foto é lenta).
+    // Lento três vezes seguidas: as fotos ficam mais espaçadas, e o voltar no tempo continua (com o limite em zero, toda
+    // foto é lenta).
     v.abrir("snes", 0);
     q = 0;
     roda(60);
-    CONFERE(v.motivo().empty());
-    roda(90);
-    CONFERE(v.motivo().find("mais de 6 ms") != std::string::npos && !v.voltar(*n, 1, voltou));
+    CONFERE(v.entre_fotos() == 0.5);
+    roda(600);
+    CONFERE(v.motivo().empty() && v.entre_fotos() >= 2 && v.voltar(*n, 1, voltou) && voltou >= 1);
+    // Memória pequena (um terço do que está livre): as fotos se espaçam até os 60 s caberem.
+    std::vector<uint8_t> um;
+    n->salvar_estado(um);
+    uint64_t livre = 0;
+    const size_t teto = um.size() + (cheias - um.size()) / 4;   // um quarto do que as fotos de 60 s pedem
+    v.abrir("snes", 1e9, [&] { return std::exchange(livre, uint64_t(1) << 30) ? livre : 3 * teto; });
+    q = 0;
+    roda(9000);
+    CONFERE(v.motivo().empty() && v.bytes() <= teto && v.segundos() > 0 && v.entre_fotos() > 0.5);
+    // Sem memória para mais uma foto: pula, sem desligar; sobrando de novo, volta a tirar.
+    v.abrir("snes", 1e9, [&] { return livre; });
+    q = 0, livre = 0;
+    roda(120), v.acompanhar();
+    const double antes = v.segundos();
+    livre = 1 << 20;
+    roda(600), v.acompanhar();
+    CONFERE(v.motivo().empty() && v.segundos() >= antes + 7);   // o tempo anda, as fotos não
+    const size_t b1 = v.bytes();
+    livre = 1ull << 30;
+    roda(720), v.acompanhar();
+    CONFERE(v.bytes() > b1);
+    v.desligar("a memória acabou");
+    CONFERE(!v.voltar(*n, 1, voltou) && v.motivo() == "a memória acabou" && !v.bytes());
+
+    // D-378: os consoles grandes, de verdade: volta para um quadro de antes, com o estado igual ao daquela hora.
+    const std::vector<uint8_t> elf(reinterpret_cast<const uint8_t*>(kPspDisco), reinterpret_cast<const uint8_t*>(kPspDisco) + sizeof kPspDisco);
+    CONFERE(gravar_atomico(raiz + "/teste.elf", elf, erro) && gravar_atomico(raiz + "/teste.iso", disco_ps2::montar_iso(), erro));
+    for (const auto& [sis, arq] : {std::pair{"psp", "/teste.elf"}, std::pair{"ps2", "/teste.iso"}}) {
+      p.dados = raiz + "/dados";
+      auto c = abrir_nucleo(sis, p, erro);
+      c->definir_opcao("video3d", "processador"), c->definir_opcao("cpu", "tradutor");
+      CONFERE(c->carregar_jogo(raiz + arq, erro));
+      v.abrir(sis, 1e9);
+      std::vector<uint8_t> na_foto, agora;
+      for (int k = 1; k <= 500; k++) {
+        c->rodar_quadro(nada), v.quadro(*c);
+        if (k == 240) c->salvar_estado(na_foto);
+      }
+      v.acompanhar();
+      CONFERE(v.voltar(*c, 4, voltou) && c->salvar_estado(agora));
+      CONFERE(voltou > 4 && voltou < 4.5 && agora == na_foto);
+      v.fechar();
+    }
   }
 
   // 14. S7: a barra inteira num jogo: velocidade só deste jogo, filtro para todos, slot 3, voltar no tempo, onde parou.

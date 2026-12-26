@@ -24,7 +24,7 @@ struct OpcoesCpu {
     bool conta_arm64 = false;  // conta_arm64=1: o status traz as instruções ARM64 por operação da IR (medição no PC, D-250)
     bool so_mapa = false;    // preconverter=1: só monta o console; o cache não abre (D-114)
     std::string pasta_cache;
-    uint64_t limite = 128ull << 20;
+    uint64_t limite = 1ull << 40;
 
     // Devolve true se a chave é uma destas; `refazer` = os executores precisam ser criados de novo.
     bool definir(const std::string& k, const std::string& v, bool& refazer) {

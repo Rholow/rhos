@@ -5,7 +5,7 @@
 //   comparar = 0 | 1   modo de comparação (D-50): tradutor e interpretador lado a lado, para na
 //                      primeira diferença de registrador ou memória e o relatório sai em parada().
 //   cache    = pasta   cache em disco do tradutor (S3): <pasta>/<nes-xxh3 da ROM>/2a03.rhc; vazio = sem cache
-//   cache_mb = N       limite do cache por jogo, em MB (0 = sem cache)
+//   cache_mb = N       limite do cache por jogo, em MB (0 = sem cache; de fábrica, sem limite)
 //   thread   = 0 | 1   thread de tradução no 3º núcleo (padrão 1)
 // As três valem para o próximo carregar_jogo.
 #include <cstdlib>
@@ -138,7 +138,7 @@ class NucleoNes final : public Core {
  private:
   nes::Console nes_;
   std::string pasta_cache_;
-  uint64_t limite_ = 128ull << 20;
+  uint64_t limite_ = 1ull << 40;
   bool carregado_ = false;
   double acumulado_ = 0;
   Medidor* medidor_ = nullptr;

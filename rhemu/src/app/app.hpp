@@ -100,6 +100,8 @@ class Plataforma {
   virtual std::string memoria() = 0;     // texto para o log, ex.: "3,2 GB"
   // v0.4, Prompt 1 (D-234): bytes que o app ainda pode pedir agora (no Switch, o que sobra do heap); 0 = não sei (não recusa).
   virtual uint64_t memoria_livre() { return 0; }
+  // D-377: bytes livres no cartão em que está a pasta (0 = não sei).
+  virtual uint64_t espaco_livre(const std::string& pasta);
   // Testes: onde anotar os textos de cada tela (nulo = não anota).
   virtual std::vector<Tela::Escrito>* diario() { return nullptr; }
   // Energia agora (o app pergunta uma vez por segundo). Padrão: PC na tomada.
@@ -135,7 +137,7 @@ struct ConfigApp {
   long quadros = 0;             // > 0: sai depois deste número de quadros de jogo (testes no PC)
   bool comparar = false;        // NES: modo de comparação tradutor x interpretador (S2, D-50)
   std::string cpu;              // NES: "tradutor", "ir" ou "interpretador" (vazio = padrão do núcleo)
-  long cache_mb = 128;          // S3: limite do cache de tradução por jogo em <raiz>/cache (0 = sem cache)
+  bool cache = true;            // cache de tradução em <raiz>/cache, sem limite de tamanho (D-377)
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
   bool so_dock_ou_carregando = false;  // S3b: Pré-converter e Otimizar só no dock ou carregando (D-184: padrão 0)
@@ -154,7 +156,9 @@ std::string sistema_do_arquivo(const std::string& caminho);
 // não conseguiu criar alguma.
 bool preparar_pastas(const std::string& raiz);
 
-// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache_mb, video3d, video, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
+// O config/rhemu.ini, que vai dentro do app.
+const char* ini_de_fabrica();
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache, video3d, video, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);

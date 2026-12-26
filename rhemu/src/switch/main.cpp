@@ -400,6 +400,11 @@ class PlataformaSwitch final : public Plataforma {
     const uint64_t usado = static_cast<uint64_t>(m.arena) - static_cast<uint64_t>(m.fordblks);
     return heap > usado ? heap - usado : 0;
   }
+  uint64_t espaco_livre(const std::string&) override {
+    s64 n = 0;
+    FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
+    return sd && R_SUCCEEDED(fsFsGetFreeSpace(sd, "/", &n)) && n > 0 ? static_cast<uint64_t>(n) : 0;
+  }
   std::string memoria() override {
     u64 total = 0, usada = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);

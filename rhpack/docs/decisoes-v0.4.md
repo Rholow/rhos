@@ -33,3 +33,7 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
   código, porque a GPL dá esse direito. O `conferir.py` exige o arquivo nos dois zips, com o texto igual ao `LICENSE`, e o
   LEIA-ME (parte 17) e o `CREDITOS.txt` citam. O `RH-Emu-avisos.txt` ganhou os avisos que faltavam (libchdr, zstd, miniz,
   edge264, rcheevos, parallel-rdp, FSR) e perdeu o do SoftFloat, que saiu do app. O motivo está na D-374 do RH-Emu.
+- **D4-76 — O `rhemu.ini` do pack vem do RH-Emu.** A fonte é `rhemu/config/rhemu.ini`; o `build.py` copia para
+  `sd-overlay/switch/rhemu/rhemu.ini` a cada build, e essa cópia saiu do git. O `conferir.py` exige que o do zip seja igual à
+  fonte, que o `rhemu.nro` leve o mesmo texto dentro e, como antes (D3-50, D3-51), `cpu=tradutor`,
+  `so_dock_ou_carregando=0` e `overclock=1`; o `cache_mb=128` virou `cache=1` (D-377 do RH-Emu).

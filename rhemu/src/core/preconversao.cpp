@@ -188,7 +188,7 @@ public:
 
 private:
     const jit::ParteCodigo& parte() const { return con_->partes[0]; }
-    uint64_t teto() const { return std::min<uint64_t>(limite_ / 4 * 3, 48u << 20); }
+    uint64_t teto() const { return std::min<uint64_t>(limite_ / 4 * 3, 256u << 20); }
     jit::OpcoesDescoberta opcoes() const {
         jit::OpcoesDescoberta o = parte().opcoes;
         o.max_blocos = 150000;
@@ -551,7 +551,7 @@ public:
             return true;
         }
         est_.fase = EstadoTrabalho::SemTradutor;
-        est_.texto = info_.sistema + ": " + (sem_cache_ && pode_preconverter(info_.sistema) ? "o cache está desligado (cache_mb=0)" : sem_preconversao(info_.sistema));
+        est_.texto = info_.sistema + ": " + (sem_cache_ && pode_preconverter(info_.sistema) ? "o cache está desligado (cache=0)" : sem_preconversao(info_.sistema));
         return true;
     }
     void suspender() override {}

@@ -188,7 +188,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 
 ### S2: tradutor universal (IR, gerador ARM64, ligação de blocos, comparação) com o NES
 
-- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, video=auto, so_dock_ou_carregando=0.`** e **`rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, ...)`**, ou, na primeira
+- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video=auto, so_dock_ou_carregando=0.`** e **`rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, ...)`**, ou, na primeira
       abertura, `rhemu.ini não existia: criado com os valores padrão`.
 - [ ] Há **`TESTE DE 10 MINUTOS COMEÇOU (600 s de jogo, NES com o modo de comparação LIGADO)`**.
 - [ ] A cada 60 s há uma linha **`Status (N s de jogo): NES: ... CPU tradutor com comparação ...`** com:
@@ -679,10 +679,10 @@ comentários em português:
 
 | Chave | Valores | Padrão | O que faz |
 |---|---|---|---|
-| `comparar` | `0` ou `1` | `0` | Liga o modo de comparação do NES desde o primeiro quadro |
-| `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU do NES: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
+| `comparar` | `0` ou `1` | `0` | Liga o modo de comparação, em todos os consoles, desde o primeiro quadro |
+| `cpu` | `tradutor`, `ir` ou `interpretador` | `tradutor` | CPU de todos os consoles: o gerador ARM64, a IR interpretada ou o interpretador instrução por instrução |
 | `segundos` | número inteiro | `0` | Fecha o RH-Emu sozinho depois de tantos segundos de jogo (`0` = nunca) |
-| `cache_mb` | número inteiro | `128` | Limite do cache de tradução **por jogo**, em MB; passando dele, saem os blocos usados há mais tempo (`0` = sem cache) |
+| `cache` | `0` ou `1` | `1` | Guarda o código traduzido de cada jogo, sem limite de tamanho (D-377). Só com menos de 300 MB livres no cartão saem os caches dos jogos parados há mais tempo, com aviso (`0` = sem cache). O `cache_mb` da v0.3 não limita mais nada |
 | `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP e o vídeo do PS2: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
 | `so_dock_ou_carregando` | `0` ou `1` | `0` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre; padrão desde o Prompt 9B) |
 | `overclock` | `0` ou `1` | `1` | Durante o jogo, pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz (no PS2, os clocks do perfil do jogo) e devolve na pausa, na lista e ao sair; sem os dois, o modo rápido do sistema nos consoles 2D sem FSR (padrão `1` desde o Prompt 9B) |

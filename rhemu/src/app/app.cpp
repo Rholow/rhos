@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <deque>
 #include <filesystem>
 #include <memory>
+#include <new>
 #include <optional>
 #include <set>
 #include <thread>
@@ -28,6 +30,7 @@
 #include "rhemu/audio.hpp"
 #include "rhemu/estados.hpp"
 #include "rhemu/util.hpp"
+#include "rhemu_ini.hpp"   // montado pelo CMake de config/rhemu.ini
 #include "som.hpp"
 #include "teclas.hpp"
 #include "velocidade.hpp"
@@ -195,15 +198,6 @@ uint32_t memoria_console_mb(const std::string& s) {
   const auto i = t.find(s);
   return i == t.end() ? 0 : i->second;
 }
-// Os consoles que abrem sempre no applet: "NES, SNES, ...".
-std::string consoles_2d() {
-  std::vector<std::string> v;
-  for (const Sistema& x : sistemas())
-    if (x.nucleo && !memoria_console_mb(x.id)) v.push_back(x.sigla);
-  std::string r;
-  for (size_t i = 0; i < v.size(); i++) r += (i ? (i + 1 == v.size() ? " e " : ", ") : "") + v[i];
-  return r;
-}
 constexpr uint32_t kFolgaMemoriaMb = 64;   // a tela, o som, os saves e o que o jogo crescer depois
 
 std::string sigla(const std::string& sistema) {
@@ -347,8 +341,9 @@ class App {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
     if (p_.modo_applet() && !aviso_applet()) return 0;
-    if (cfg_.cache_mb > 0) {
-      fundo_ = std::make_unique<Fundo>(juntar(cfg_.raiz, "cache"), static_cast<uint64_t>(cfg_.cache_mb) << 20);
+    armar_reserva();
+    if (cfg_.cache) {
+      fundo_ = std::make_unique<Fundo>(juntar(cfg_.raiz, "cache"), kCacheSemLimiteMb << 20);
       RLOG("Pré-converter/Otimizar: %s", cfg_.so_dock_ou_carregando ? "só no dock ou carregando (so_dock_ou_carregando=1)"
                                                                      : "sempre (so_dock_ou_carregando=0)");
     }
@@ -390,8 +385,6 @@ class App {
         quadro_folha();
       else if (!nucleo_ && vel_teste_)
         quadro_velocidade();
-      else if (!nucleo_ && !recusa_.empty())
-        quadro_recusa();
       else if (!nucleo_ && pausa_)
         quadro_barra();
       else if (!nucleo_ && biblioteca_)
@@ -624,24 +617,152 @@ class App {
   std::vector<std::string> linhas_teste_;
 
   // ------------------------------------------------------------------ aviso do modo applet
-  // D-234: a tela de "pouca memória no applet", até o A ou o B.
-  std::string recusa_, recusa_titulo_;
-  void quadro_recusa() {
-    if (teclas_.apertou(TA) || teclas_.apertou(TB)) {
-      recusa_.clear();
-      tela_suja_ = true;
+  // D-234 e D-377: "pode faltar memória", antes de abrir um console grande no applet. true = abrir assim mesmo.
+  bool aviso_memoria(const Sistema& x, uint64_t livre, uint32_t precisa) {
+    RLOG("Aviso: %s no modo applet com %llu MB livres; o %s costuma usar uns %u MB, mais %u de folga.", x.nome, (unsigned long long)livre, x.nome,
+         (unsigned)precisa, (unsigned)kFolgaMemoriaMb);
+    if (cfg_.quadros > 0) return true;   // teste automático
+    int sel = 0;
+    while (p_.continuar()) {
+      teclas_.atualizar(p_.teclas());
+      if (teclas_.apertou(TCima)) sel = 0;
+      if (teclas_.apertou(TBaixo)) sel = 1;
+      const bool volta = teclas_.apertou(TB);
+      if (volta || teclas_.apertou(TA)) {
+        RLOG("Escolhido: %s.", volta || sel ? "voltar" : "abrir assim mesmo");
+        tela_suja_ = true;
+        return !volta && !sel;
+      }
+      tela_.limpar(cor::Fundo);
+      tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
+      tela_.texto(24, 64, "Pode faltar memória para o " + std::string(x.nome), cor::Aviso, 2);
+      const std::string msg = "Pode faltar memória; para a memória cheia, segure R ao abrir um jogo.\n\nAberto pelo Álbum (modo applet), o Switch dá ao "
+                              "RH-Emu só uma parte da memória: sobraram " + std::to_string(livre) + " MB, e este console costuma usar uns " +
+                              std::to_string(precisa) + " MB. Se ela acabar no meio do jogo, o RH-Emu salva o que der e volta para a lista.";
+      int y = 100;
+      for (auto& l : Tela::quebrar(msg, 74)) tela_.texto(24, y, l, cor::Texto), y += 12;
+      const char* op[2] = {"Abrir assim mesmo", "Voltar"};
+      for (int k = 0; k < 2; k++) {
+        y += 20;
+        if (k == sel) tela_.retangulo(20, y - 5, 260, 18, cor::Painel);
+        tela_.texto(28, y, op[k], k == sel ? cor::Destaque : cor::Texto);
+      }
+      tela_.texto(24, AlturaTela - 30, "Cima e baixo: escolher    A: confirmar    B: voltar", cor::Apagado);
+      p_.apresentar(false, tela_, true);
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------------ memória que acaba no meio do jogo (D-377)
+  // Uma exceção não atravessa o código do tradutor. Então a falta é vista antes: na primeira vez que o new não acha lugar,
+  // a reserva abaixo é solta (o jogo segue) e a marca fica ligada; o app olha a marca a cada quadro, com calma.
+  static constexpr const char* kSemMemoria = "a memória acabou. Para a memória cheia, segure R ao abrir um jogo";
+  static constexpr size_t kReserva = 24u << 20;
+  static std::atomic<bool>& memoria_acabou() { static std::atomic<bool> b{false}; return b; }
+  static std::atomic<uint8_t*>& reserva() { static std::atomic<uint8_t*> p{nullptr}; return p; }
+  static void sem_memoria() {
+    uint8_t* r = reserva().exchange(nullptr);
+    memoria_acabou() = true;
+    if (!r) throw std::bad_alloc();
+    std::free(r);
+  }
+  // false = nem a reserva cabe.
+  static bool armar_reserva() {
+    std::set_new_handler(sem_memoria);
+    memoria_acabou() = false;
+    if (!reserva()) reserva() = static_cast<uint8_t*>(std::malloc(kReserva));
+    return reserva() != nullptr;
+  }
+  void cuidar_memoria() {
+    if (!memoria_acabou()) return;
+    const size_t fotos = volta_.bytes();
+    if (volta_.motivo().empty()) volta_.desligar("A memória ficou curta neste jogo: desligado até o próximo");
+    if (fotos >= 2 * kReserva && armar_reserva()) {
+      RLOG_JA("A memória acabou no meio do jogo: soltei as fotos do voltar no tempo (%u MB) e o jogo seguiu.", (unsigned)(fotos >> 20));
+      avisar("A memória ficou curta: voltar no tempo desligado neste jogo", 6.0);
       return;
     }
-    tela_.limpar(cor::Fundo);
-    tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
-    tela_.texto(24, 64, recusa_titulo_, cor::Aviso, 2);
-    int y = 100;
-    for (auto& l : Tela::quebrar(recusa_, 74)) {
-      tela_.texto(24, y, l, cor::Texto);
-      y += 12;
+    fechar_sem_memoria();
+  }
+  void fechar_sem_memoria() {
+    RLOG_JA("ERRO: a memória acabou no meio do jogo. Gravando o save e voltando para a lista.");
+    volta_.fechar();
+    try {
+      fechar_jogo();
+    } catch (const std::bad_alloc&) {   // nem o estado coube: o save já foi gravado antes dele
+      RLOG_JA("A memória não deu para guardar onde o jogo parou; o save foi gravado.");
+      nucleo_.reset();
+      if (com_placa(sistema_)) apagar_marca();
+      if (fundo_) fundo_->pausar_para_jogo(false);
+      if (nuvem_) nuvem_->jogando(false);
+      pausa_ = false;
     }
-    tela_.texto(24, AlturaTela - 30, "A ou B: voltar à lista", cor::Destaque);
-    p_.apresentar(false, tela_, true);
+    armar_reserva();
+    lista_lida_ = false;
+    status_ = std::string("O jogo fechou: ") + kSemMemoria;
+    tela_suja_ = true;
+  }
+
+  // ------------------------------------------------------------------ limpeza do cache (D-377)
+  static constexpr uint64_t kCacheSemLimiteMb = 1ull << 20;
+  static constexpr uint64_t kCartaoCheio = 300ull << 20;
+  // O cache não tem limite. Só com o cartão quase cheio saem os de outros jogos, do parado há mais tempo para o mais novo.
+  // A ordem de uso fica em cache/ultimos.txt (o arquivo do cache só é regravado quando muda, e a data dele não serve).
+  void limpar_cache() {
+    namespace fs = std::filesystem;
+    const std::string pasta = juntar(cfg_.raiz, "cache"), lista = juntar(pasta, "ultimos.txt");
+    std::set<std::string> deste;   // as pastas do jogo aberto, pelo que o núcleo diz
+    const std::string st = nucleo_->status(), marca = "Cache: " + pasta + "/";
+    for (size_t i = st.find(marca); i != std::string::npos; i = st.find(marca, i + 1)) {
+      const size_t a = i + marca.size();
+      deste.insert(st.substr(a, st.find('/', a) - a));
+    }
+    if (deste.empty()) return;
+    std::vector<std::string> ordem;
+    std::vector<uint8_t> d;
+    std::string erro, novo;
+    if (existe(lista) && ler_arquivo(lista, d, erro))
+      for (size_t i = 0; i < d.size();) {
+        size_t f = i;
+        while (f < d.size() && d[f] != '\n') f++;
+        if (std::string l(d.begin() + (long)i, d.begin() + (long)f); !l.empty() && !deste.count(l)) ordem.push_back(l);
+        i = f + 1;
+      }
+    const uint64_t livre = p_.espaco_livre(pasta);
+    int n = 0;
+    if (livre && livre < kCartaoCheio) {
+      struct Velho { long uso; fs::file_time_type quando; fs::path p; uint64_t bytes; };
+      std::vector<Velho> v;
+      std::error_code ec;
+      for (const auto& x : fs::directory_iterator(caminho_u8(pasta), ec)) {
+        const std::string nome = texto_u8(x.path().filename());
+        if (!x.is_directory(ec) || deste.count(nome)) continue;
+        Velho o{std::find(ordem.begin(), ordem.end(), nome) - ordem.begin(), fs::file_time_type::min(), x.path(), 0};
+        if (o.uso == static_cast<long>(ordem.size())) o.uso = -1;   // de antes desta lista: os primeiros, pela data
+        bool e_cache = false;
+        for (const auto& a : fs::directory_iterator(x.path(), ec)) {
+          if (!a.is_regular_file(ec)) continue;
+          e_cache |= a.path().extension() == ".rhc";
+          o.bytes += a.file_size(ec), o.quando = std::max(o.quando, a.last_write_time(ec));
+        }
+        if (e_cache) v.push_back(std::move(o));
+      }
+      std::sort(v.begin(), v.end(), [](const Velho& a, const Velho& b) { return a.uso != b.uso ? a.uso < b.uso : a.quando < b.quando; });
+      uint64_t soltos = 0;
+      for (const Velho& x : v) {
+        if (livre + soltos >= kCartaoCheio) break;
+        const std::string nome = texto_u8(x.p.filename());
+        fs::remove_all(x.p, ec);
+        if (ec) continue;
+        n++, soltos += x.bytes, std::erase(ordem, nome);
+        RLOG("Cartão quase cheio: apagado o cache %s (%.1f MB).", nome.c_str(), x.bytes / 1048576.0);
+      }
+      if (n) avisar_dono("Cartão quase cheio: apaguei o cache de " + std::to_string(n) + " jogo(s), os mais antigos");
+      else RLOG("Aviso: cartão quase cheio (%llu MB livres) e nenhum cache de outro jogo para apagar.", (unsigned long long)(livre >> 20));
+    }
+    for (const auto& l : ordem) novo += l + "\n";
+    for (const auto& l : deste) novo += l + "\n";
+    if (std::vector<uint8_t> t(novo.begin(), novo.end()); t != d && !gravar_atomico(lista, t, erro)) RLOG("Aviso: %s", erro.c_str());
   }
 
   bool aviso_applet() {
@@ -1112,24 +1233,16 @@ class App {
       erro = std::string(sx->nome) + ": " + (sx->tradutor ? "a CPU já tem tradutor; falta o " : "falta o ") + sx->fase;
       return false;
     }
-    // D-234: no applet (aberto pelo Álbum) o Switch dá só uma parte da memória; um console maior que o que sobra não abre,
-    // com o motivo e o caminho para a memória cheia. Os 2D abrem sempre.
+    // D-234 e D-377: no applet (aberto pelo Álbum) o Switch dá só uma parte da memória. O jogo abre sempre; se ela parecer
+    // pouca, um aviso antes.
     if (const uint32_t precisa = memoria_console_mb(sistema); precisa && p_.modo_applet()) {
       const uint64_t livre = p_.memoria_livre();
-      if (livre && livre < static_cast<uint64_t>(precisa + kFolgaMemoriaMb) << 20) {
-        const uint64_t livre_mb = livre >> 20;
-        erro = std::string(sx->nome) + " precisa de uns " + std::to_string(precisa + kFolgaMemoriaMb) + " MB e o modo applet só deixou " +
-               std::to_string(livre_mb) + " MB livres";
-        recusa_ = "Aberto pelo Álbum (modo applet), o Switch dá ao RH-Emu só uma parte da memória. Sobraram " + std::to_string(livre_mb) +
-                  " MB, e o " + sx->nome + " precisa de uns " + std::to_string(precisa) + " MB, mais " + std::to_string(kFolgaMemoriaMb) +
-                  " MB de folga. Abrir assim travaria ou fecharia o jogo no meio.\n\nPara a memória cheia: feche o RH-Emu, segure R e "
-                  "abra qualquer jogo na tela inicial (continue segurando até o RH Launcher aparecer) e, no RH Launcher, escolha "
-                  "o RH-Emu. Ou abra o app fixo do RH Pack (LEIA-ME, parte 9).\n\nNo applet continuam abrindo os consoles 2D (" +
-                  consoles_2d() + ").";
-        recusa_titulo_ = "Pouca memória para o " + std::string(sx->nome);
+      if (livre && livre < static_cast<uint64_t>(precisa + kFolgaMemoriaMb) << 20 && !aviso_memoria(*sx, livre >> 20, precisa)) {
+        erro = "você escolheu voltar (memória do modo applet)";
         return false;
       }
     }
+    armar_reserva();
     auto n = abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
     if (com_tradutor(sistema)) {
@@ -1137,7 +1250,7 @@ class App {
       if (comparar_) n->definir_opcao("comparar", "1");
       // S3: cache de tradução em <raiz>/cache/<jogo>/ e a thread de tradução no 3º núcleo.
       n->definir_opcao("cache", juntar(cfg_.raiz, "cache"));
-      n->definir_opcao("cache_mb", std::to_string(cfg_.cache_mb));
+      n->definir_opcao("cache_mb", std::to_string(cfg_.cache ? kCacheSemLimiteMb : 0));
     }
     // D-372: a marca do último jogo na placa ainda está aqui? Então ele não fechou direito: este jogo passa para o processador.
     volta_da_placa_ = false;
@@ -1157,12 +1270,23 @@ class App {
       marcar_jogo(caminho);
       RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
     }
-    if (!n->carregar_jogo(caminho, erro)) return apagar_marca(), false;
+    bool abriu = false;
+    try {
+      abriu = n->carregar_jogo(caminho, erro);
+    } catch (const std::bad_alloc&) {
+      erro = kSemMemoria;
+    }
+    if (!abriu) {
+      n.reset();
+      memoria_acabou().exchange(false);
+      return apagar_marca(), false;
+    }
     nucleo_ = std::move(n);
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
     caminho_jogo_ = caminho;
     parada_.clear();
+    if (com_tradutor(sistema) && cfg_.cache) limpar_cache();
     if (com_tradutor(sistema)) {
       RLOG("%s: CPU %s, modo de comparação %s", sigla(sistema).c_str(), cfg_.cpu.empty() ? "tradutor (padrão)" : cfg_.cpu.c_str(),
            comparar_ ? "LIGADO" : "desligado");
@@ -1194,8 +1318,7 @@ class App {
       const std::string a_mao = ajuste("ra_jogo", "");
       ra_->abriu(*nucleo_, sistema, caminho, a_mao.substr(0, a_mao.find(' ')));
     }
-    volta_.abrir(sistema, cfg_.voltar_max_ms);
-    if (!volta_.motivo().empty()) RLOG("Voltar no tempo: %s", volta_.motivo().c_str());
+    volta_.abrir(sistema, cfg_.voltar_max_ms, [this] { return p_.memoria_livre(); });
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
          nucleo_->info().versao.c_str(), av.largura, av.altura, num(av.fps, 3).c_str(),
          static_cast<unsigned long>(nucleo_->memoria_save().size()));
@@ -1361,11 +1484,19 @@ class App {
     const uint64_t placa0 = espera_placa_ns();   // D-238
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
-      nucleo_->rodar_quadro(saida_);
-      if (ra_) ra_->quadro();
-      volta_.quadro(*nucleo_);
+      try {
+        nucleo_->rodar_quadro(saida_);
+        if (ra_) ra_->quadro();
+        volta_.quadro(*nucleo_);
+      } catch (const std::bad_alloc&) {
+        quadros_jogo_ = 0;   // o quadro ficou pela metade: o estado dele não serve para o "onde parei"
+        fechar_sem_memoria();
+        return;
+      }
       quadros_jogo_++;
     }
+    cuidar_memoria();
+    if (!nucleo_) return;
     double nucleo_ms = (agora_s() - t0) * 1000.0;
     if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
     const double placa_ms = static_cast<double>(espera_placa_ns() - placa0) / 1e6 / n;
@@ -1815,7 +1946,7 @@ class App {
                         avisar("Não deu para voltar no tempo");
                       }
                       fechar_barra();
-                    }, [this](int d) { volta_sel_ = (volta_sel_ + d + 5) % 5; }, "", "Dá para voltar até " + num(pode, 0) + " s agora (no máximo 60)."};
+                    }, [this](int d) { volta_sel_ = (volta_sel_ + d + 5) % 5; }, "", "Dá para voltar até " + num(pode, 0) + " s agora (no máximo 60). Neste jogo, uma foto a cada " + num(volta_.entre_fotos(), 0) + " s."};
     if (!volta_.motivo().empty()) tempo.desligado = volta_.motivo() + ".";
     else if (pode < 1) tempo.desligado = "Ainda não há o que voltar: jogue alguns segundos.";
     v.push_back(tempo);
@@ -2498,56 +2629,34 @@ bool preparar_pastas(const std::string& raiz) {
   return ok;
 }
 
+const char* ini_de_fabrica() { return kIniDeFabrica; }
+// O arquivo de fábrica em pedaços: a chave e o texto dela (comentários e valor).
+static std::vector<std::pair<std::string, std::string>> blocos_do_ini(const std::string& t) {
+  std::vector<std::pair<std::string, std::string>> v;
+  std::string bloco;
+  for (size_t i = 0; i < t.size();) {
+    const size_t f = std::min(t.find('\n', i), t.size() - 1);
+    const std::string l = t.substr(i, f + 1 - i);
+    i = f + 1;
+    if (l == "\n") {
+      bloco.clear();
+      continue;
+    }
+    bloco += l;
+    if (const auto ig = l.find('='); l[0] != ';' && ig != std::string::npos) v.push_back({l.substr(0, ig), bloco}), bloco.clear();
+  }
+  return v;
+}
+
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
   std::vector<std::string> log;
   const std::string arq = juntar(raiz, "rhemu.ini");
   std::vector<uint8_t> dados;
   std::string erro;
   if (!existe(arq)) {
-    static const char padrao[] =
-        "; RH-Emu: configuração (sdmc:/switch/rhemu/rhemu.ini)\n"
-        "; Linhas que começam com ; são comentários. Apague este arquivo para voltar aos valores padrão:\n"
-        "; o RH-Emu cria outro na próxima vez que abrir.\n"
-        "\n"
-        "; Modo de comparação do NES: roda o tradutor e o interpretador lado a lado e para na primeira\n"
-        "; diferença de registrador ou memória (relatório em comparacao-<jogo>.txt). Deixa o jogo mais lento.\n"
-        "; 0 = desligado (padrão), 1 = ligado. O item \"Teste de 10 minutos\" do menu de pausa liga sozinho.\n"
-        "comparar=0\n"
-        "\n"
-        "; CPU do NES: tradutor (padrão; no Switch, o gerador ARM64 pela jitCreate), ir (a IR interpretada,\n"
-        "; sem código gerado) ou interpretador (instrução por instrução, o mais lento).\n"
-        "cpu=tradutor\n"
-        "\n"
-        "; Fecha o RH-Emu sozinho depois de tantos segundos de jogo e grava o RESUMO no log.\n"
-        "; 0 = nunca (padrão). Para o teste do Switch, use o \"Teste de 10 minutos\" do menu de pausa.\n"
-        "segundos=0\n"
-        "\n"
-        "; Cache de tradução: o código já traduzido de cada jogo fica em cache/<jogo>/ e a próxima vez abre\n"
-        "; sem traduzir de novo. Limite por jogo, em MB: passando dele, os blocos usados há mais tempo saem.\n"
-        "; 0 = sem cache. Padrão: 128. Pode apagar a pasta cache/ quando quiser: ela é refeita jogando.\n"
-        "cache_mb=128\n"
-        "\n"
-        "; Quem desenha o 3D (PSP, PS2 e N64): auto (padrão: a placa de vídeo, se ela passar na conferência; senão o\n"
-        "; processador) ou processador. Se a imagem sair errada ou lenta, tente processador.\n"
-        "video3d=auto\n"
-        "\n"
-        "; Vídeo do RH-Emu no Switch: auto (padrão: deko3d; passa sozinho para o OpenGL se ele não abrir), deko3d ou opengl.\n"
-        "; Se a tela ficar preta, use opengl, ou segure L e R ao abrir o RH-Emu. No OpenGL não existe o filtro FSR.\n"
-        "video=auto\n"
-        "\n"
-        "; Pré-converter jogos (X na lista ou no menu lateral): traduz antes o código dos jogos e tira as travadas da\n"
-        "; primeira vez que cada parte roda; não aumenta o FPS. 0 (padrão) = roda sempre; 1 = só com o Switch no dock\n"
-        "; ou carregando (na bateria fica em pausa e continua sozinho depois).\n"
-        "so_dock_ou_carregando=0\n"
-        "\n"
-        "; CPU rápida no jogo: 1 (padrão) = pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz enquanto joga (no PS2,\n"
-        "; os clocks do perfil do jogo), sem mexer na GPU, na memória, no perfil nem no undervolt, e devolve na pausa,\n"
-        "; na lista e ao sair. Sem os dois, usa o modo de impulso do sistema nos consoles 2D sem o filtro FSR.\n"
-        "; Esquenta e gasta mais bateria. 0 = clock normal.\n"
-        "overclock=1\n";
-    const std::string t = padrao;
+    const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
-      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache_mb=128, video3d=auto, video=auto, "
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video=auto, "
                     "so_dock_ou_carregando=0, overclock=1).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
@@ -2567,6 +2676,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
   };
   size_t ini = 0;
   int n = 0;
+  bool tem_cache = false;
+  std::set<std::string> vistas;
   while (ini <= texto.size()) {
     size_t fim = texto.find('\n', ini);
     if (fim == std::string::npos) fim = texto.size();
@@ -2581,6 +2692,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     for (auto& c : chave) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     for (auto& c : valor) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     const std::string onde = "rhemu.ini, linha " + std::to_string(n) + ": ";
+    vistas.insert(chave);
     if (chave == "comparar" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
       cfg.comparar = valor == "1" || valor == "sim";
     } else if (chave == "cpu" && (valor == "tradutor" || valor == "ir" || valor == "interpretador")) {
@@ -2593,26 +2705,51 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.so_dock_ou_carregando = valor == "1" || valor == "sim";
     } else if (chave == "overclock" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
       cfg.overclock = valor == "1" || valor == "sim";
-    } else if (chave == "cache_mb" && !valor.empty() &&
-               valor.find_first_not_of("0123456789") == std::string::npos && valor.size() <= 5) {
-      cfg.cache_mb = std::atol(valor.c_str());
+    } else if (chave == "cache" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.cache = valor == "1" || valor == "sim", tem_cache = true;
+    } else if (chave == "cache_mb" && !valor.empty() && valor.find_first_not_of("0123456789") == std::string::npos) {
+      // Até a v0.3 era o limite por jogo. O limite acabou (D-377); o 0 continua querendo dizer "sem cache".
+      const bool zero = valor.find_first_not_of('0') == std::string::npos;
+      if (!tem_cache) cfg.cache = !zero;
+      log.push_back(onde + (zero ? "cache_mb=0 vale como cache=0 (sem cache)." : "cache_mb não limita mais nada: o cache não tem limite de tamanho."));
     } else if (chave == "video3d" && (valor == "auto" || valor == "processador")) {
       cfg.video3d = valor;
     } else if (chave == "video" && (valor == "auto" || valor == "deko3d" || valor == "opengl")) {
       cfg.video = valor;
     } else {
       log.push_back(onde + "\"" + linha +
-                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache_mb=N, video3d=auto|processador, video=auto|deko3d|opengl, "
+                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video=auto|deko3d|opengl, "
                     "so_dock_ou_carregando=0|1, overclock=0|1).");
     }
   }
+  // Item 5 (D-379): as chaves que o arquivo não tem entram no fim, com o comentário e o valor de fábrica. O cache_mb=0 da
+  // v0.3 (sem cache) vira cache=0, para a chave nova não ligar o que o dono tinha desligado.
+  std::string novas, quais;
+  for (const auto& [chave, bloco] : blocos_do_ini(kIniDeFabrica)) {
+    if (vistas.count(chave)) continue;
+    std::string b = bloco;
+    if (chave == "cache" && !cfg.cache) b.replace(b.rfind("cache=1"), 7, "cache=0");
+    novas += "\n" + b, quais += (quais.empty() ? "" : ", ") + chave;
+  }
+  if (!novas.empty()) {
+    const std::string fim = texto.empty() || texto.back() == '\n' ? "" : "\n";
+    const std::string t = texto + fim + novas;
+    if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro)) log.push_back("rhemu.ini: chaves novas acrescentadas no fim: " + quais + ".");
+    else log.push_back("ERRO: não consegui acrescentar chaves ao rhemu.ini: " + erro);
+  }
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
-                ", segundos=" + num(cfg.segundos, 0) + ", cache_mb=" + std::to_string(cfg.cache_mb) + ", video3d=" + cfg.video3d + ", video=" + cfg.video +
+                ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
   log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
                                : "rhemu.ini: overclock=0 (CPU no clock normal).");
   return log;
+}
+
+uint64_t Plataforma::espaco_livre(const std::string& pasta) {
+  std::error_code ec;
+  const auto e = std::filesystem::space(caminho_u8(pasta), ec);
+  return ec ? 0 : e.available;
 }
 
 int rodar_app(Plataforma& p, const ConfigApp& cfg) {

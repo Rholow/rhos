@@ -605,7 +605,7 @@ class NucleoSnes final : public Core {
   bool so_mapa_ = false;       // preconverter=1
   std::string arquivo_;        // do cache deste jogo
   std::string pasta_cache_;
-  uint64_t limite_ = 128ull << 20;
+  uint64_t limite_ = 1ull << 40;
   uint64_t base_ = 0;  // Snes::cycles - Contexto::ciclos
 };
 

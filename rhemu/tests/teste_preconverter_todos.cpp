@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
         CONFERE(t->estado().fase == EstadoTrabalho::SemTradutor, "3ds: %s", t->relatorio().c_str());
         auto z = criar_trabalho(TipoTrabalho::PreConverter, x + "/gb/ucity.gbc", tmp + "/outros/cache", 0);
         z->passo(10);
-        CONFERE(z->relatorio().find("cache_mb=0") != std::string::npos, "cache desligado: %s", z->relatorio().c_str());
+        CONFERE(z->relatorio().find("cache=0") != std::string::npos, "cache desligado: %s", z->relatorio().c_str());
     }
     std::printf("pré-converter em todos: %s\n", falhas ? "FALHOU" : "ok");
     return falhas ? 1 : 0;

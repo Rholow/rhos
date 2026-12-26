@@ -377,12 +377,13 @@ uint64_t CacheDisco::bytes() const {
 }
 
 std::string CacheDisco::descrever() const {
-    char t[400];
+    char t[400], de[32] = "";
+    if (limite_ < 1ull << 40) std::snprintf(de, sizeof de, " de %.0f MB", limite_ / (1024.0 * 1024.0));
     std::snprintf(t, sizeof t,
-                  "Cache: %s, sessão %u, %zu blocos (%zu otimizados, %.1f KB de %.0f MB), %u lidos do disco em "
+                  "Cache: %s, sessão %u, %zu blocos (%zu otimizados, %.1f KB%s), %u lidos do disco em "
                   "%.1f ms, %u achados, %u novos/melhorados",
                   arquivo_.c_str(), sessao_, blocos(), blocos_otimizados(), bytes() / 1024.0,
-                  limite_ / (1024.0 * 1024.0), est_.lidos, est_.ms_abrir, est_.achados, est_.guardados);
+                  de, est_.lidos, est_.ms_abrir, est_.achados, est_.guardados);
     return t;
 }
 

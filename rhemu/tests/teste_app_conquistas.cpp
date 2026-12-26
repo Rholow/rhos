@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
   // O cartucho de teste soma 1 em $0000 por quadro.
   s.conquistas = falso::Site::conquista(1, "Chegou no 200", "0xH0000=200", 5) + "," + falso::Site::conquista(2, "Impossível", "0xH0001=99", 10);
   ConfigApp c;
-  c.raiz = raiz, c.versao = "0.3.0", c.cache_mb = 0;
+  c.raiz = raiz, c.versao = "0.3.0", c.cache = false;
   const auto rodar = [&](Robo& r, const char* nome, std::vector<std::string> digitar = {}) {
     Falsa f;
     f.dorme_ms = 1, f.limite = 20000, f.robo = &r, f.digitar = std::move(digitar);

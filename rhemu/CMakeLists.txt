@@ -396,6 +396,11 @@ endif()
 
 # ---------------------------------------------------------------- app (igual no Switch e no PC)
 # Lista de jogos, jogo, pausa, FPS, saves; cada plataforma só implementa rhemu::app::Plataforma.
+# O rhemu.ini de fábrica (config/rhemu.ini, a fonte só) dentro do app.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/rhemu.ini)
+file(READ ${CMAKE_SOURCE_DIR}/config/rhemu.ini RHEMU_INI)
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gerado/rhemu_ini.hpp @ONLY
+     CONTENT "#pragma once\nstatic const char kIniDeFabrica[] = R\"INI(@RHEMU_INI@)INI\";\n")
 add_library(rhemu-app STATIC
   src/app/app.cpp
   src/app/barra.cpp
@@ -419,6 +424,7 @@ add_library(rhemu-app STATIC
 )
 target_link_libraries(rhemu-app PUBLIC rcheevos rhemu-core)
 # v0.4 (D-237): o Teste de velocidade monta os nossos programas pelos ajudantes dos testes (o do disco usa o miniz).
+target_include_directories(rhemu-app PRIVATE ${CMAKE_BINARY_DIR}/gerado)
 target_include_directories(rhemu-app SYSTEM PRIVATE third_party/libchdr/deps/miniz-3.1.2)
 # A ponte para o gancho de desbloqueio do rc_client (D-170) lê os cabeçalhos internos do rcheevos, sem mudá-los.
 set_source_files_properties(src/conquistas/gancho_rc.c PROPERTIES INCLUDE_DIRECTORIES
@@ -943,6 +949,7 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
   # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
   add_executable(teste_app tests/teste_app.cpp)
   target_link_libraries(teste_app rhemu-app)
+  target_compile_definitions(teste_app PRIVATE RHEMU_FONTE="${CMAKE_SOURCE_DIR}")
   add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app
            ${CMAKE_SOURCE_DIR}/tests/externos)
   set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)

@@ -44,3 +44,5 @@ rhpack/meus-arquivos/**/*.cue
 rhpack/meus-arquivos/**/*.sms
 rhpack/meus-arquivos/**/*.gg
 rhpack/meus-arquivos/**/*.gen
+# Copiado do rhemu/config/rhemu.ini pelo build do pack (D4-76).
+rhpack/sd-overlay/switch/rhemu/rhemu.ini

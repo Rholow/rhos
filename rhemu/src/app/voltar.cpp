@@ -5,18 +5,15 @@
 
 #include "../core/jit/fila_traducao.hpp"
 #include "registro.hpp"
+#include "rhemu/util.hpp"
 
 namespace rhemu::app {
 
 LimiteVoltar limite_voltar(const std::string& s) {
   LimiteVoltar l;
-  if (s == "ps2") return l.motivo = "PS2: cada foto teria até 40 MB e faria o jogo engasgar", l;
-  if (s == "psp") return l.motivo = "PSP: cada foto teria dezenas de MB, não cabe na memória", l;
-  if (s == "n64") return l.motivo = "N64: cada foto teria mais de 8 MB e faria o jogo engasgar", l;
-  if (s == "nds") return l.motivo = "DS: cada foto teria mais de 5 MB e faria o jogo engasgar", l;
-  if (s == "dc") return l.motivo = "Dreamcast: cada foto teria mais de 26 MB e faria o jogo engasgar", l;
-  if (s == "saturn") return l.motivo = "Saturn: cada foto teria mais de 4 MB e faria o jogo engasgar", l;
   if (s == "ps1") return l.bytes = 64u << 20, l.quadros = 60, l;  // estado de ~3,9 MB
+  if (s == "n64" || s == "nds" || s == "saturn") return l.bytes = 96u << 20, l.quadros = 120, l;   // 4 a 9 MB
+  if (s == "ps2" || s == "psp" || s == "dc") return l.bytes = 256u << 20, l.quadros = 240, l;      // até 40 MB
   return l.bytes = 24u << 20, l.quadros = 30, l;                  // NES a Mega Drive e SNES: de 20 KB a 0,5 MB
 }
 
@@ -70,12 +67,22 @@ bool VoltarNoTempo::aplicar(const std::vector<uint8_t>& d, std::vector<uint8_t>&
   return true;
 }
 
-void VoltarNoTempo::abrir(const std::string& sistema, double max_ms) {
+void VoltarNoTempo::abrir(const std::string& sistema, double max_ms, std::function<uint64_t()> livre) {
   fechar();
   limite_ = limite_voltar(sistema);
-  motivo_ = limite_.motivo;
-  quadro_ = 0, lentas_ = 0, demoradas_ = 0, max_ms_ = max_ms;
-  if (motivo_.empty()) t_ = std::thread([this] { laco(); });
+  livre_agora_ = std::move(livre);
+  if (const uint64_t m = livre_agora_ ? livre_agora_() : 0) limite_.bytes = std::min<uint64_t>(limite_.bytes, m / 3);
+  motivo_.clear();
+  quadros_ = limite_.quadros;
+  quadro_ = 0, proxima_ = static_cast<uint64_t>(limite_.quadros), ultimo_ = 0, pulou_ = false;
+  lentas_ = 0, demoradas_ = 0, espacou_ = 0, max_ms_ = max_ms;
+  t_ = std::thread([this] { laco(); });
+}
+
+void VoltarNoTempo::desligar(const std::string& por) {
+  if (!motivo_.empty()) return;
+  fechar();
+  motivo_ = por;
 }
 
 void VoltarNoTempo::fechar() {
@@ -96,7 +103,14 @@ void VoltarNoTempo::fechar() {
 
 void VoltarNoTempo::quadro(Core& c) {
   quadro_++;
-  if (!motivo_.empty() || quadro_ % static_cast<uint64_t>(limite_.quadros)) return;
+  if (!motivo_.empty() || quadro_ < proxima_) return;
+  proxima_ = quadro_ + static_cast<uint64_t>(quadros_);
+  // Uma foto pede o estado inteiro mais uma vez, e a thread guarda outra enquanto compara: sem lugar para as duas, pula.
+  if (const uint64_t m = livre_agora_ && ultimo_ ? livre_agora_() : 0; m && m < 2 * ultimo_ + (16u << 20)) {
+    if (!pulou_) anotar("Voltar no tempo: pouca memória livre (%llu MB), fotos puladas até sobrar mais", (unsigned long long)(m >> 20));
+    pulou_ = true;
+    return;
+  }
   std::vector<uint8_t> d;
   {
     std::lock_guard<std::mutex> t(mu_);
@@ -106,21 +120,25 @@ void VoltarNoTempo::quadro(Core& c) {
   const double t0 = agora_s();
   const bool ok = c.salvar_estado(d);
   const double ms = (agora_s() - t0) * 1000;
-  lentas_ = ms > max_ms_ ? lentas_ + 1 : 0;
-  // D-181: acima de 1 ms três vezes seguidas, uma foto a cada 60 quadros em vez de 30 (metade das travadinhas).
-  demoradas_ = ms > 1.0 ? demoradas_ + 1 : 0;
-  if (demoradas_ >= 3 && limite_.quadros < 60) {
-    limite_.quadros = 60, demoradas_ = 0;
-    RLOG("Voltar no tempo: cada foto leva %.1f ms; agora uma a cada 60 quadros", ms);
-  }
-  if (!ok || d.size() > kMaxEstado || lentas_ >= 3) {
-    motivo_ = !ok                      ? "este jogo não deixou salvar o estado"
-              : d.size() > kMaxEstado ? "o estado deste jogo é grande demais (" + std::to_string(d.size() >> 20) + " MB; o limite é 8)"
-                                      : "salvar o estado deste jogo travaria a imagem (mais de 6 ms)";
-    RLOG("Voltar no tempo desligado: %s", motivo_.c_str());
-    esquecer();
+  if (!ok) {   // o console está no meio de algo que não cabe no estado: a próxima tenta de novo
+    if (!pulou_) anotar("Voltar no tempo: o jogo não deixou tirar uma foto agora; a próxima tenta de novo");
+    pulou_ = true;
     return;
   }
+  ultimo_ = d.size();
+  // D-181 e D-378: três fotos seguidas lentas, e elas ficam mais espaçadas: acima de 1 ms, uma por segundo; acima do limite
+  // (6 ms), 20 quadros de espaço para cada ms.
+  const auto espacar = [&](int n) {
+    n = std::min(n, kMaxQuadros);
+    lentas_ = demoradas_ = 0;
+    if (n <= quadros_) return;
+    quadros_ = n;
+    anotar("Voltar no tempo: cada foto leva %.1f ms (%.1f MB); agora uma a cada %.0f s", ms, ultimo_ / 1048576.0, n / 60.0);
+  };
+  lentas_ = ms > max_ms_ ? lentas_ + 1 : 0;
+  demoradas_ = ms > 1.0 ? demoradas_ + 1 : 0;
+  if (lentas_ >= 3) espacar(std::max(120, static_cast<int>(std::min(ms, 60.0) * 20)));
+  else if (demoradas_ >= 3) espacar(60);
   {
     std::lock_guard<std::mutex> t(mu_);
     chegando_.push_back({quadro_, std::move(d)});
@@ -156,9 +174,16 @@ void VoltarNoTempo::laco() {
     bytes_ += nova.dados.size();
     fotos_.push_back(std::move(nova));
     const uint64_t vale = static_cast<uint64_t>(kSegundos) * 60;
+    bool apertou = false;
     while (fotos_.size() > 1 && (bytes_ > limite_.bytes || fotos_.back().quadro - fotos_.front().quadro > vale)) {
+      apertou |= bytes_ > limite_.bytes && fotos_.back().quadro - fotos_.front().quadro <= vale;
       bytes_ -= fotos_.front().dados.size();
       fotos_.pop_front();
+    }
+    // Não couberam os 60 s: as próximas ficam mais espaçadas, até caberem.
+    if (apertou && quadros_ < kMaxQuadros && fotos_.back().quadro >= espacou_ + 4 * static_cast<uint64_t>(quadros_)) {
+      quadros_ = std::min(quadros_ * 3 / 2, kMaxQuadros), espacou_ = fotos_.back().quadro;
+      anotar("Voltar no tempo: as fotos encheram %u MB; agora uma a cada %.0f s", (unsigned)(limite_.bytes >> 20), quadros_ / 60.0);
     }
     if (chegando_.empty()) cv_vazia_.notify_all();
   }
@@ -195,6 +220,7 @@ bool VoltarNoTempo::voltar(Core& c, double segundos, double& voltou) {
   bytes_ += e.size() - fotos_.back().dados.size();
   fotos_.back().dados = std::move(e);
   quadro_ = fotos_.back().quadro;
+  proxima_ = quadro_ + static_cast<uint64_t>(quadros_), espacou_ = std::min(espacou_, quadro_);
   return true;
 }
 

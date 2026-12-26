@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
   registro().abrir(raiz + "/log.txt");
   falso::Google g;
   ConfigApp c;
-  c.raiz = raiz, c.versao = "0.3.0", c.cache_mb = 0;
+  c.raiz = raiz, c.versao = "0.3.0", c.cache = false;
   const auto rodar = [&](Robo& r, const char* nome) {
     Falsa f;
     f.dorme_ms = 2, f.limite = 20000, f.robo = &r;

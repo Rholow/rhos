@@ -177,7 +177,11 @@ def rhemu(p):
     d = p.nro("switch/rhemu/rhemu.nro")
     exigir(b"RH-Emu" in d, "rhemu.nro sem o nome RH-Emu")
     ini = p.texto("switch/rhemu/rhemu.ini")
-    exigir("cpu=tradutor" in ini and "cache_mb=128" in ini, "rhemu.ini sem os valores padrão")
+    exigir("cpu=tradutor" in ini and "cache=1" in ini, "rhemu.ini sem os valores padrão")
+    # Uma fonte só (D4-76): o do pack é o rhemu/config/rhemu.ini, e o app leva o mesmo texto dentro.
+    fonte = montador.RHEMU_INI.read_text(encoding="utf-8")
+    exigir(ini.replace("\r\n", "\n") == fonte, "rhemu.ini diferente do rhemu/config/rhemu.ini")
+    exigir(fonte.encode() in d, "o rhemu.nro não leva o rhemu/config/rhemu.ini dentro")
     exigir("so_dock_ou_carregando=0" in ini and "overclock=1" in ini,
            "rhemu.ini sem so_dock_ou_carregando=0 e overclock=1 (D3-50)")
     lista, de_onde = consoles.carregar()

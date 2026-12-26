@@ -115,6 +115,8 @@ FFMPEG_CABECALHO = (
     "==============================================================================\n\n")
 # O RH-Emu inteiro segue a GPL 3.0 (D-374 do RH-Emu e D4-75): o texto é o rhemu/LICENSE.
 RHEMU_GPL = RAIZ.parent / "rhemu" / "LICENSE"
+RHEMU_INI = RAIZ.parent / "rhemu" / "config" / "rhemu.ini"
+RHEMU_INI_NO_OVERLAY = OVERLAY / "switch" / "rhemu" / "rhemu.ini"
 RHEMU_GPL_NO_SD = "RH-Emu-GPL-3.0.txt"
 RHEMU_GPL_CABECALHO = (
     "RH-Emu (switch/rhemu/rhemu.nro)\n"
@@ -359,6 +361,9 @@ def instalar_uv_ok(prontos=None):
 
 def copiar_overlay(versao, lista_consoles):
     log("\n== Copiando sd-overlay/ por cima")
+    # O rhemu.ini tem uma fonte só, a do RH-Emu (D4-76): a cópia do sd-overlay é refeita a cada build e fica fora do git.
+    RHEMU_INI_NO_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
+    RHEMU_INI_NO_OVERLAY.write_bytes(RHEMU_INI.read_bytes())
     for origem in sorted(OVERLAY.rglob("*")):
         if origem.is_dir() or origem.name == ".gitkeep":
             continue

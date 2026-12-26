@@ -178,6 +178,8 @@ class Falsa final : public Plataforma {
   std::string memoria() override { return "teste"; }
   uint64_t livre = 0;   // D-234: memória livre (0 = não sei)
   uint64_t memoria_livre() override { return livre; }
+  uint64_t cartao = 0;  // D-377: espaço livre no cartão (0 = não sei)
+  uint64_t espaco_livre(const std::string&) override { return cartao; }
 };
 
 inline Robo& Robo::ir(const std::string& item) {
