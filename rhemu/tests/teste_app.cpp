@@ -354,6 +354,50 @@ int main(int argc, char** argv) {
     }
   }
 
+  // 10-marca. D-372: a marca "jogo aberto" some ao fechar direito; se ficou, o mesmo jogo abre com o processador e avisa, e
+  // a barra volta para a placa. Outro jogo não muda.
+  {
+    const std::string marca = raiz + "/cache/jogo-aberto.txt", jogo = raiz + "/jogos/ps2/disco.iso", conf = raiz + "/config/ps2/disco.conf";
+    std::string e2;
+    std::vector<uint8_t> d;
+    const auto por = [&](const std::string& t) { CONFERE(gravar_atomico(marca, std::vector<uint8_t>(t.begin(), t.end()), e2)); };
+    ConfigApp c;
+    c.raiz = raiz, c.jogo_inicial = jogo, c.quadros = 40;
+    {   // sem marca: placa, e a marca existe só enquanto o jogo está aberto
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).ver([&](Falsa&) { CONFERE(ler_arquivo(marca, d, e2) && std::string(d.begin(), d.end()) == jogo + "\n"); });
+      CONFERE(rodar_app(f, c) == 0 && r.acabou());
+      CONFERE(!fs::exists(marca) && !fs::exists(conf));
+    }
+    por(raiz + "/jogos/ps2/outro.iso\n");   // a marca de outro jogo não mexe neste
+    {
+      Falsa f;
+      CONFERE(rodar_app(f, c) == 0 && !fs::exists(marca) && !fs::exists(conf));
+    }
+    por(jogo + "\n");   // o app foi fechado no meio deste
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.ate([](Falsa& p) { return p.na_tela("3D pelo processador"); }, "o aviso da volta para o processador", 30);
+      r.ver([&](Falsa&) { CONFERE(!fs::exists(marca)); });
+      CONFERE(rodar_app(f, c) == 0 && r.falha.empty() && r.acabou());
+      CONFERE(ler_arquivo(conf, d, e2) && std::string(d.begin(), d.end()).find("video3d = processador") != std::string::npos);
+    }
+    {   // continua no processador, sem avisar de novo, e o dono volta para a placa pela barra
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).ver([&](Falsa& p) { CONFERE(!p.na_tela("3D pelo processador") && !fs::exists(marca)); });
+      r.apertar(TMais | TMenos).ir("Desenho 3D").ver([](Falsa& p) { CONFERE(p.na_tela("Processador")); }).apertar(TDireita).esperar(2);
+      r.ver([&](Falsa& p) { CONFERE(p.na_tela("Placa de vídeo") && fs::exists(marca)); });
+      CONFERE(rodar_app(f, c) == 0 && r.falha.empty() && r.acabou());
+      CONFERE(!fs::exists(marca));
+    }
+  }
+
   // 10a. Console 2D (D-178): overclock=1 pede só a CPU a 1785 MHz; com o serviço não usa o impulso, sem o serviço usa
   // o impulso do sistema e devolve na pausa e ao sair; com o FSR, nem o impulso.
   for (int caso = 0; caso < 3; caso++) {

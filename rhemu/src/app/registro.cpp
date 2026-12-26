@@ -3,6 +3,9 @@
 #include <chrono>
 #include <cstring>
 #include <ctime>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace rhemu::app {
 
@@ -49,6 +52,7 @@ void Registro::escrever_v(const char* fmt, va_list ap) {
   std::vsnprintf(texto, sizeof texto, fmt, ap);
   char linha[1100];
   std::snprintf(linha, sizeof linha, "[%9.3f] %s\n", agora_s() - t0_, texto);
+  std::lock_guard<std::recursive_mutex> trava(mu_);
   std::fputs(linha, stdout);
   std::fflush(stdout);
   if (arq_) {
@@ -62,6 +66,18 @@ void Registro::escrever_v(const char* fmt, va_list ap) {
       ultimo_ = t, pendente_ = false;
     }
   }
+}
+
+void Registro::escrever_ja(const char* fmt, ...) {
+  std::lock_guard<std::recursive_mutex> trava(mu_);
+  va_list ap;
+  va_start(ap, fmt);
+  escrever_v(fmt, ap);
+  va_end(ap);
+  descarregar();
+#ifndef _WIN32
+  if (arq_) fsync(fileno(arq_));
+#endif
 }
 
 void Registro::descarregar() {

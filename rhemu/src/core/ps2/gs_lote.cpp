@@ -5,6 +5,8 @@
 #include <random>
 #include <unordered_map>
 
+#include "rhemu/libretro_core.hpp"
+
 namespace rhemu::ps2 {
 std::unique_ptr<Desenhista> (*fabrica_gs_de_teste)() = nullptr;
 namespace {
@@ -26,6 +28,7 @@ public:
     void primitiva(const EstadoGs& e, const VerticeGs* v, int tipo) override {
         PrimGs p;
         if (!preparar_gs(e, v, tipo, p)) return;
+        if (!cabe(e, p)) return pelo_processador(e, v, tipo);
         const bool usa_z = !e.zmsk || ((e.test_lo >> 16 & 1) && (e.test_lo >> 17 & 3) >= 2);
         const bool mesmo = tem_ult_ && ult_ == e;
         // Páginas novas para este lote? Compara a caixa com a que este estado já marcou.
@@ -117,6 +120,34 @@ private:
         uint32_t primeiro;
         std::vector<uint32_t> onde;
     };
+    static bool psm_certo(uint32_t p) {
+        switch (p) {
+            case PSMCT32: case PSMCT24: case PSMCT16: case PSMCT16S: case PSMT8: case PSMT4: case PSMT8H: case PSMT4HL: case PSMT4HH:
+            case PSMZ32: case PSMZ24: case PSMZ16: case PSMZ16S: return true;
+            default: return false;
+        }
+    }
+    // D-371: tudo o que o sombreador usa como endereço ou tamanho tem de estar dentro do que ele conhece.
+    static bool cabe(const EstadoGs& e, const PrimGs& p) {
+        return e.fbw >= 1 && e.fbw <= 63 && e.fbp <= 0x3FFF && e.zbp <= 0x3FFF && psm_certo(e.fpsm) && ((e.zmsk && !(e.test_lo >> 18 & 1)) || psm_certo(e.zpsm)) && e.paleta < kGuardadas &&
+               (!(e.prim & 16) || psm_certo(e.tex0_lo >> 20 & 63)) && p.x0 >= 0 && p.y0 >= 0 && p.x0 <= p.x1 && p.y0 <= p.y1 && p.x1 < 2048 && p.y1 < 2048;
+    }
+    // O que não couber é desenhado pelo processador na mesma memória, e a placa segue do resultado.
+    void pelo_processador(const EstadoGs& e, const VerticeGs* v, int tipo) {
+        if (!sw_) {
+            sw_ = desenhista_software();
+            char t[160];
+            std::snprintf(t, sizeof t, "GS: um desenho foi pelo processador (alvo 0x%x, largura %u, formato 0x%x; Z 0x%x; textura 0x%x)", e.fbp, e.fbw, e.fpsm, e.zpsm, e.tex0_lo >> 20 & 63);
+            registrar(2, t);
+        }
+        uint8_t* m = para_cpu(true, 0, kVram);
+        std::memcpy(sw_->para_cpu(true, 0, kVram), m, kVram);
+        EstadoGs c = e;
+        c.paleta = sw_->paleta(&pals_[(e.paleta % kGuardadas) * 256]);
+        sw_->primitiva(c, v, tipo);
+        std::memcpy(m, sw_->para_cpu(false, 0, kVram), kVram);
+        tem_ult_ = false;
+    }
     uint32_t* bl(BlocoGs b) { return p_->bloco(fatia_, b); }
 
     void abrir_lote() {
@@ -224,6 +255,7 @@ private:
     }
 
     std::unique_ptr<PlacaGs> p_;
+    std::unique_ptr<Desenhista> sw_;
     std::vector<uint8_t> m_;
     std::array<bool, kPaginasGs> na_placa_{}, suja_{}, lida_{};
     std::array<uint16_t, kPaginasGs> dono_{};

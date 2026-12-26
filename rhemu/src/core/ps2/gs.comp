@@ -85,7 +85,7 @@ uint texel(uint bp, uint bw, int x, int y) {
     if (tbits == 32u) return v;
     if (tbits == 24u) return v | (aem != 0u && v == 0u ? 0u : ta0) << 24;
     if (tbits == 16u) return (abrir16(v) & 0xFFFFFFu) | ((v >> 15) != 0u ? ta1 : aem != 0u && v == 0u ? 0u : ta0) << 24;
-    return pal[tpal + v];
+    return pal[(tpal + v) & 0xFFFFu];
 }
 uint amostra(int tipo, bool fst, float fx, float fy) {
     precise float u = plano(PS, fx, fy);
@@ -138,7 +138,7 @@ uint cor, fundo;
 bool mudou_cor, mudou_z;
 
 void desenhar(uint quem, int x, int y) {
-    pb = quem * POR_PRIM;
+    pb = min(quem, 16383u) * POR_PRIM;   // D-371: nenhum índice sai do bloco, mesmo com a lista estragada
     if (x < I(X0) || x > I(X1) || y < I(Y0) || y > I(Y1)) return;
     int tipo = I(TIPO);
     if (tipo == 3) {
@@ -150,7 +150,7 @@ void desenhar(uint quem, int x, int y) {
         precise float k = F(INI) + F(INC) * (I(PA) != 0 ? fy : fx) + 0.5;
         if ((I(PA) != 0 ? x : y) != int(floor(k))) return;
     }
-    eb = uint(I(PESTADO)) * POR_EST;
+    eb = min(uint(I(PESTADO)), 4095u) * POR_EST;
     uint bits = bits_de(E(FPSM)), zbits = bits_de(E(ZPSM)), prim = E(PRIM), teste = E(TESTE);
     uint z = uint(I(PZ));
     if (tipo == 1 || tipo == 3) {
@@ -235,7 +235,7 @@ void main() {
     uint g = gl_WorkGroupID.x * 8u;
     if (lis[g + 2u] != 0u) {   // página que o processador escreveu: 2.048 palavras, 16 por invocação
         uint o = gl_LocalInvocationIndex * 16u, para = lis[g] * 2048u + o, de = lis[g + 1u] * 2048u + o;
-        for (uint k = 0u; k < 16u; k++) vram[para + k] = pag[de + k];
+        for (uint k = 0u; k < 16u; k++) vram[(para + k) & 0xFFFFFu] = pag[(de + k) & 0xFFFFFu];
         return;
     }
     int x = int((lis[g] & 0xFFFFu) * 16u + gl_LocalInvocationID.x), y = int((lis[g] >> 16) * 8u + gl_LocalInvocationID.y);
@@ -246,7 +246,12 @@ void main() {
     fundo = 0u;
     if (tem_z) { za = endereco(zpsm, lis[g + 6u], lis[g + 4u], uint(x), uint(y)); fundo = le(za, bz); }
     mudou_cor = mudou_z = false;
-    for (uint no = lis[g + 1u]; no != FIM; no = nos[no * 2u + 1u]) desenhar(nos[no * 2u], x, y);
+    uint no = lis[g + 1u];
+    for (uint v = 0u; no != FIM && v < 16384u; v++) {
+        no = (no & 0x1FFFFu) * 2u;
+        desenhar(nos[no], x, y);
+        no = nos[no + 1u];
+    }
     if (mudou_cor) {
         if (bc == 32u) vram[ea >> 3] = cor;
         else {   // dois pixels na mesma palavra: o outro é de outra invocação deste grupo

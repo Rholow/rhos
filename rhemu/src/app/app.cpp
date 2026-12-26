@@ -604,6 +604,8 @@ class App {
   long lentos_jogo_ = 0;       // D-185: quadros com o núcleo acima de 16,7 ms desde que o jogo abriu
   unsigned faltas_jogo_ = 0;   // faltas de som quando o jogo abriu
   bool applet_ = false;
+  std::string video3d_ = "auto";   // D-372: o que o núcleo está usando agora
+  bool volta_da_placa_ = false;
   uint32_t cpu_mhz_ = 0;       // D-186
   // v0.4 (D-236 e D-238): a partida para o medidas.txt e a espera da placa no "Mostrar FPS" (média do último segundo).
   Partida partida_;
@@ -1136,9 +1138,26 @@ class App {
       // S3: cache de tradução em <raiz>/cache/<jogo>/ e a thread de tradução no 3º núcleo.
       n->definir_opcao("cache", juntar(cfg_.raiz, "cache"));
       n->definir_opcao("cache_mb", std::to_string(cfg_.cache_mb));
-      n->definir_opcao("video3d", cfg_.video3d);
     }
-    if (!n->carregar_jogo(caminho, erro)) return false;
+    // D-372: a marca do último jogo na placa ainda está aqui? Então ele não fechou direito: este jogo passa para o processador.
+    volta_da_placa_ = false;
+    if (com_placa(sistema)) {
+      aj_ = Ajustes();
+      std::string e4;
+      const std::string jogo = nome_sem_extensao(caminho);
+      aj_.carregar(cfg_.raiz, sistema, jogo, e4);
+      if (marca_de(caminho) && desenho_3d() == "auto") {
+        if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, sistema, jogo, "video3d", "processador", e4)) RLOG("ERRO ao gravar o ajuste video3d: %s", e4.c_str());
+        volta_da_placa_ = true;
+        RLOG_JA("Este jogo não fechou direito da última vez, com o 3D na placa de vídeo: agora ele abre com o processador. "
+                "Para voltar à placa: menu do jogo, item \"Desenho 3D\".");
+      }
+      video3d_ = desenho_3d();
+      n->definir_opcao("video3d", video3d_);
+      marcar_jogo(caminho);
+      RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
+    }
+    if (!n->carregar_jogo(caminho, erro)) return apagar_marca(), false;
     nucleo_ = std::move(n);
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
@@ -1161,6 +1180,7 @@ class App {
       }
     }
     std::string e2;
+    if (com_placa(sistema)) RLOG_JA("Jogo aberto; começando o primeiro quadro.");
     save_ = SaveCartucho();
     if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
     InfoAV av = nucleo_->av();
@@ -1188,8 +1208,30 @@ class App {
     fps_.comecar(p_.modo());
     texto_fps_.clear();
     tela_suja_ = true;
+    if (volta_da_placa_) avisar("Fechou com erro da última vez: 3D pelo processador (menu: Desenho 3D)", 8.0);
     return true;
   }
+
+  // ------------------------------------------------------------------ a marca "jogo aberto" (D-372)
+  // Um erro da placa de vídeo pode fechar o app sem passar por nada nosso. Enquanto um jogo desenha pela placa, a marca
+  // fica no cartão; fechar direito a apaga. Se ela ficou, o mesmo jogo abre com o processador.
+  static bool com_placa(const std::string& s) { return s == "psp" || s == "ps2" || s == "n64" || s == "nds" || s == "dc" || s == "saturn"; }
+  std::string arquivo_marca() const { return juntar(cfg_.raiz, "cache/jogo-aberto.txt"); }
+  bool marca_de(const std::string& caminho) const {
+    std::vector<uint8_t> d;
+    std::string e;
+    return existe(arquivo_marca()) && ler_arquivo(arquivo_marca(), d, e) && std::string(d.begin(), d.end()) == caminho + "\n";
+  }
+  // O rhemu.ini manda (video3d=processador vale para todos); com "auto", o ajuste do jogo ou do console.
+  std::string desenho_3d() const { return cfg_.video3d == "processador" || ajuste("video3d", "auto") == "processador" ? "processador" : "auto"; }
+  void marcar_jogo(const std::string& caminho) {
+    if (video3d_ != "auto") return apagar_marca();
+    const std::string t = caminho + "\n";
+    std::string e;
+    criar_pastas(juntar(cfg_.raiz, "cache"));
+    if (!gravar_atomico(arquivo_marca(), std::vector<uint8_t>(t.begin(), t.end()), e)) RLOG("Aviso: a marca \"jogo aberto\" não foi gravada: %s", e.c_str());
+  }
+  void apagar_marca() { std::remove(arquivo_marca().c_str()); }
 
   void gravar_save() {
     if (!nucleo_) return;
@@ -1219,6 +1261,7 @@ class App {
          applet_ ? "COMO APPLET (Álbum): menos memória e CPU, o jogo pode ficar lento" : "como aplicativo (forwarder ou título)");
     gravar_medidas();
     nucleo_.reset();
+    if (com_placa(sistema_)) apagar_marca();   // só depois de a placa largar tudo
     if (fundo_) fundo_->pausar_para_jogo(false);
     if (nuvem_) {
       nuvem_->jogando(false);
@@ -1617,6 +1660,12 @@ class App {
     o.intensidade = forca == "fraca" ? 0 : forca == "forte" ? 2 : 1;
     if (nucleo_) {
       if (sistema_ == "nds") nucleo_->definir_opcao("telas", ajuste("telas", "altas"));
+      if (com_placa(sistema_) && desenho_3d() != video3d_) {
+        video3d_ = desenho_3d();
+        marcar_jogo(caminho_jogo_);
+        RLOG_JA("Desenho 3D: %s", video3d_ == "auto" ? "placa de vídeo" : "processador");
+        nucleo_->definir_opcao("video3d", video3d_);
+      }
       const InfoAV av = nucleo_->av();
       o.proporcao = av.proporcao > 0 ? av.proporcao : av.altura ? static_cast<float>(av.largura) / static_cast<float>(av.altura) : 4.0f / 3.0f;
     }
@@ -1705,6 +1754,12 @@ class App {
     if (nucleo_ && sistema_ == "nds")
       v.push_back(escolha("Telas do DS", "telas", ajuste("telas", "altas"), {{"altas", "Uma sobre a outra"}, {"lado", "Lado a lado"}},
                           "Lado a lado, cada tela fica maior. A caneta é o dedo na tela, ou o analógico direito com ZR."));
+    if (nucleo_ && com_placa(sistema_)) {
+      ItemBarra d3 = escolha("Desenho 3D", "video3d", desenho_3d(), {{"auto", "Placa de vídeo"}, {"processador", "Processador"}},
+                             "A placa é bem mais rápida. O processador serve para quando a imagem sai errada ou o jogo fecha.");
+      if (cfg_.video3d == "processador") d3.desligado = "O rhemu.ini está com video3d=processador, que vale para todos os jogos.";
+      v.push_back(d3);
+    }
     v.push_back(escolha("Mostrar FPS", "mostrar_fps", mostrar_fps_ ? "1" : "0", {{"0", "Não"}, {"1", "Sim"}}, ""));
   }
 

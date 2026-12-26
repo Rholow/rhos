@@ -10,6 +10,8 @@ std::unique_ptr<Computo> (*fabrica_computo_de_teste)(const DescricaoComputo&) = 
 #ifdef __SWITCH__
 #include <deko3d.h>
 
+#include "guarda.hpp"
+#include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
 
 namespace rhemu::g3d {
@@ -20,7 +22,14 @@ class Deko final : public Computo {
 public:
     explicit Deko(const DescricaoComputo& d) : d_(d) {}
     ~Deko() override {
-        if (travada_) return;   // a placa não respondeu: esperar por ela travaria o app
+        if (travada_ && !(fila_ && dkQueueIsInErrorState(fila_))) return;   // a placa não respondeu: esperar por ela travaria o app
+        com_guarda("fechar", [&] { largar(); });
+    }
+    bool abrir() {
+        bool ok = false;
+        return com_guarda("abrir a placa", [&] { ok = abrir_(); }) && ok;
+    }
+    void largar() {
         if (fila_) dkQueueWaitIdle(fila_), dkQueueDestroy(fila_);
         for (int n = 0; n < d_.fatias; n++) {
             Fatia& f = f_[n];
@@ -31,18 +40,16 @@ public:
         if (mem_cod_) dkMemBlockDestroy(mem_cod_);
         if (dev_) dkDeviceDestroy(dev_);
     }
-    bool abrir() {
+    bool abrir_() {
         DkDeviceMaker md;
         dkDeviceMakerDefaults(&md);
-        md.userData = this;
-        md.cbDebug = [](void* u, const char*, DkResult r, const char*) { if (r != DkResult_Success) static_cast<Deko*>(u)->erro_ = true; };
-        if (!(dev_ = dkDeviceCreate(&md)) || erro_) return false;
+        if (!(dev_ = dkDeviceCreate(&md))) return false;
         if (!(mem_cod_ = memoria(d_.tam_codigo + DK_SHADER_CODE_UNUSABLE_SIZE, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code))) return false;
         std::memcpy(dkMemBlockGetCpuAddr(mem_cod_), d_.codigo, d_.tam_codigo);
         DkShaderMaker ms;
         dkShaderMakerDefaults(&ms, mem_cod_, 0);
         dkShaderInitialize(&shader_, &ms);
-        if (erro_ || !dkShaderIsValid(&shader_) || dkShaderGetStage(&shader_) != DkStage_Compute) return false;
+        if (!dkShaderIsValid(&shader_) || dkShaderGetStage(&shader_) != DkStage_Compute) return false;
         for (int n = 0; n < d_.fatias; n++) {
             Fatia& f = f_[n];
             for (int k = 0; k < d_.blocos; k++) {
@@ -53,17 +60,24 @@ public:
             if (!(f.mem_cmd = memoria(kMemCmd, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached))) return false;
             DkCmdBufMaker mc;
             dkCmdBufMakerDefaults(&mc, dev_);
-            if (!(f.cmd = dkCmdBufCreate(&mc)) || erro_) return false;
+            if (!(f.cmd = dkCmdBufCreate(&mc))) return false;
         }
         DkQueueMaker mq;
         dkQueueMakerDefaults(&mq, dev_);
         mq.flags = DkQueueFlags_Compute;
-        return (fila_ = dkQueueCreate(&mq)) && !erro_;
+        return (fila_ = dkQueueCreate(&mq));
     }
     const char* nome() const override { return "placa de vídeo (deko3d)"; }
     uint32_t* bloco(int f, int b) override { return static_cast<uint32_t*>(dkMemBlockGetCpuAddr(f_[f].mem[b])); }
     bool enviar(int n, uint32_t grupos, const uint32_t* usadas) override {
-        if (travada_) return false;
+        if (travada_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        if (passos_ < kPassos) registrar(kRegistroJa, std::string(d_.sombreador) + " na placa, envio " + std::to_string(passos_ + 1) + ": " + std::to_string(grupos) + " grupos");
+        const bool ok = com_guarda(d_.sombreador, [&] { enviar_(n, grupos, usadas); });
+        if (!ok || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        if (passos_ < kPassos) registrar(kRegistroJa, std::string(d_.sombreador) + " na placa, envio " + std::to_string(++passos_) + ": enviado");
+        return true;
+    }
+    void enviar_(int n, uint32_t grupos, const uint32_t* usadas) {
         Fatia& f = f_[n];
         DkBufExtents e[kMaxBlocosComputo];
         for (int k = 0; k < d_.blocos; k++) {
@@ -76,33 +90,38 @@ public:
         const DkShader* s = &shader_;
         dkCmdBufBindShaders(f.cmd, DkStageFlag_Compute, &s, 1);
         dkCmdBufBindStorageBuffers(f.cmd, DkStage_Compute, 0, e, (uint32_t)d_.blocos);
-        dkCmdBufDispatchCompute(f.cmd, grupos, 1, 1);
+        if (grupos) dkCmdBufDispatchCompute(f.cmd, grupos, 1, 1);
         dkCmdBufBarrier(f.cmd, DkBarrier_Full, DkInvalidateFlags_L2Cache);
         dkQueueSubmitCommands(fila_, dkCmdBufFinishList(f.cmd));
         dkQueueSignalFence(fila_, &f.fim, true);
         dkQueueFlush(fila_);
         f.em_voo = true;
-        return !erro_;
     }
     bool esperar(int n, const uint32_t* voltam) override {
         Fatia& f = f_[n];
         if (travada_) return false;
-        if (!f.em_voo) return !erro_;
+        if (!f.em_voo) return true;
         f.em_voo = false;
-        if (medir_espera_placa([&] { return dkFenceWait(&f.fim, 2'000'000'000); }) != DkResult_Success || erro_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        DkResult r = DkResult_Fail;
+        const bool ok = com_guarda("espera da placa", [&] { r = medir_espera_placa([&] { return dkFenceWait(&f.fim, 2'000'000'000); }); });
+        if (!ok || r != DkResult_Success || dkQueueIsInErrorState(fila_)) {
+            if (ok) anotar_erro_placa(r == DkResult_Timeout ? "a placa não respondeu em 2 segundos" : "espera da placa");
+            return !(travada_ = true);
+        }
         for (int k = 0; k < d_.blocos; k++) if (voltam[k]) dkMemBlockFlushCpuCache(f.mem[k], 0, arredonda(voltam[k] * 4, 64));   // joga fora o que estava velho no cache
         return true;
     }
 
 private:
     static constexpr uint32_t kMemCmd = 0x10000;
+    static constexpr int kPassos = 3;
+    int passos_ = 0;
     struct Fatia { DkMemBlock mem[kMaxBlocosComputo] = {}, mem_cmd = nullptr; DkCmdBuf cmd = nullptr; DkFence fim{}; bool em_voo = false; };
     DkMemBlock memoria(uint32_t n, uint32_t marcas) {
         DkMemBlockMaker mm;
         dkMemBlockMakerDefaults(&mm, dev_, arredonda(n, DK_MEMBLOCK_ALIGNMENT));
         mm.flags = marcas;
-        const DkMemBlock m = dkMemBlockCreate(&mm);
-        return erro_ ? nullptr : m;
+        return dkMemBlockCreate(&mm);
     }
     DescricaoComputo d_;
     DkDevice dev_ = nullptr;
@@ -110,7 +129,7 @@ private:
     DkQueue fila_ = nullptr;
     DkShader shader_{};
     Fatia f_[kMaxFatiasComputo];
-    bool erro_ = false, travada_ = false;
+    bool travada_ = false;
 };
 }  // namespace
 

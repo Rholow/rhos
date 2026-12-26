@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "../app/registro.hpp"
+#include "../core/g3d/guarda.hpp"
 #include "../video/plano.hpp"
 #include "video.hpp"
 
@@ -17,6 +18,7 @@ extern const unsigned kQuadroVertTam, kJogoFragTam, kEasuFragTam, kRcasFragTam, 
 
 namespace rhemu {
 namespace {
+using g3d::com_guarda;
 constexpr uint32_t arredonda(uint32_t v, uint32_t a) { return (v + a - 1) / a * a; }
 
 class VideoDeko final : public Video {
@@ -24,15 +26,25 @@ public:
     ~VideoDeko() override { fechar(); }
 
     bool iniciar() override {
-        const bool ok = abrir();
-        if (!ok) {
-            RLOG("ERRO no vídeo (deko3d): %s", erro_ ? texto_erro_ : "faltou memória ou o sombreador não serviu");
-            fechar();
-        }
-        return ok;
+        bool ok = false;
+        if (com_guarda("abrir o vídeo", [&] { ok = abrir(); }) && ok) return true;
+        RLOG("ERRO no vídeo (deko3d): faltou memória ou o sombreador não serviu");
+        fechar();
+        return false;
     }
 
+    bool parou() const override { return travado_; }
+
     void subir_jogo(const Quadro& q) override {
+        if (!travado_ && !com_guarda("vídeo do app, imagem do jogo", [&] { subir_(q); })) travar("a imagem do jogo");
+    }
+    void apresentar(bool com_jogo, const app::Tela& tela, bool tela_mudou) override {
+        if (travado_) return svcSleepThread(16'666'667);
+        if (!com_guarda("vídeo do app", [&] { apresentar_(com_jogo, tela, tela_mudou); })) travar("o quadro");
+    }
+
+private:
+    void subir_(const Quadro& q) {
         if (!q.pixels || !q.largura || !q.altura || q.formato != FormatoPixel::XRGB8888 || travado_) return;
         if (!livre(f_[vez_])) return;
         const bool metade = opcoes_.filtro == app::Filtro::Fsr && video::dobrada(q);
@@ -43,8 +55,7 @@ public:
         subir_l_ = l, subir_a_ = a;
     }
 
-    void apresentar(bool com_jogo, const app::Tela& tela, bool tela_mudou) override {
-        if (travado_) return svcSleepThread(16'666'667);
+    void apresentar_(bool com_jogo, const app::Tela& tela, bool tela_mudou) {
         acertar_tamanho();
         Fatia& f = f_[vez_];
         if (!livre(f) || !troca_) return svcSleepThread(16'666'667);
@@ -53,12 +64,13 @@ public:
         // Imagem de tamanho novo: espera a placa terminar antes de trocar a memória dela.
         if (subir_l_ && (subir_l_ != jogo_.l || subir_a_ != jogo_.a)) {
             if (!imagem(jogo_, DescJogo, subir_l_, subir_a_, 0)) return;
-            RLOG("Vídeo: imagem do jogo %ux%u", jogo_.l, jogo_.a);
+            RLOG_JA("Vídeo: imagem do jogo %ux%u", jogo_.l, jogo_.a);
+            passos_ = 0;
         }
         if (sobe_tela && (tela.largura() != tela_.l || tela.altura() != tela_.a) && !imagem(tela_, DescTela, tela.largura(), tela.altura(), 0)) return;
 
         const int n = dkQueueAcquireImage(fila_, troca_);
-        if (erro_ || n < 0 || n >= kTelas) return travar("dkQueueAcquireImage");
+        if (n < 0 || n >= kTelas) return travar("dkQueueAcquireImage");
         const DkCmdBuf c = f.cmd;
         dkCmdBufClear(c);
         dkCmdBufAddMemory(c, f.mem, 0, kMemCmd);
@@ -110,10 +122,10 @@ public:
         dkQueuePresentImage(fila_, troca_, n);
         f.em_voo = true;
         vez_ = (vez_ + 1) % kFatias;
-        if (erro_ || dkQueueIsInErrorState(fila_)) travar("envio");
+        if (dkQueueIsInErrorState(fila_)) return travar("envio");
+        if (jogo && passos_ < 2) RLOG_JA("Vídeo: quadro %d do jogo na tela", ++passos_);
     }
 
-private:
     static constexpr int kTelas = 3, kFatias = 2;
     static constexpr uint32_t kMemCmd = 0x10000, kDados = 0x100;
     enum { DescJogo, DescTela, DescMeio, DescMeio2, DescN };
@@ -136,30 +148,22 @@ private:
     Fatia f_[kFatias];
     int vez_ = 0, largura_ = 0, altura_ = 0;
     uint32_t subir_l_ = 0, subir_a_ = 0;
-    bool erro_ = false, travado_ = false;
-    char texto_erro_[160] = {};
+    int passos_ = 2;   // quadros do jogo já anotados no log
+    bool travado_ = false, sem_resposta_ = false;
 
-    // Sem o cbDebug, o deko3d fecharia o app no primeiro erro.
-    static void anotar(void* u, const char* onde, DkResult r, const char* msg) {
-        if (r == DkResult_Success) return;
-        auto* v = static_cast<VideoDeko*>(u);
-        if (!v->erro_) std::snprintf(v->texto_erro_, sizeof v->texto_erro_, "%s: erro %d (%s)", onde ? onde : "?", (int)r, msg ? msg : "");
-        v->erro_ = true;
-    }
     void travar(const char* onde) {
         travado_ = true;
-        RLOG("ERRO no vídeo (deko3d), %s: %s. A imagem parou; feche o RH-Emu e abra segurando L e R para usar o OpenGL.", onde, texto_erro_);
+        RLOG_JA("ERRO no vídeo (deko3d), %s: o RH-Emu abre o vídeo de novo.", onde);
     }
     DkMemBlock memoria(uint32_t n, uint32_t marcas) {
         DkMemBlockMaker m;
         dkMemBlockMakerDefaults(&m, dev_, arredonda(n, DK_MEMBLOCK_ALIGNMENT));
         m.flags = marcas;
-        const DkMemBlock b = dkMemBlockCreate(&m);
-        return erro_ ? nullptr : b;
+        return dkMemBlockCreate(&m);
     }
     bool caber(DkMemBlock& m, uint32_t& tem, uint32_t n) {   // só com a fatia livre
         if (n <= tem) return m;
-        if (m) dkMemBlockDestroy(m);
+        if (m) dkMemBlockDestroy(m), m = nullptr, tem = 0;
         m = memoria(n, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
         tem = m ? n : 0;
         if (!m) travar("memória");
@@ -167,7 +171,7 @@ private:
     }
     bool livre(Fatia& f) {
         if (!f.em_voo) return true;
-        if (dkFenceWait(&f.fim, 2'000'000'000) != DkResult_Success) return travar("a placa não respondeu em 2 segundos"), false;
+        if (dkFenceWait(&f.fim, 2'000'000'000) != DkResult_Success) return sem_resposta_ = true, travar("a placa não respondeu em 2 segundos"), false;
         f.em_voo = false;
         return true;
     }
@@ -175,9 +179,7 @@ private:
     bool abrir() {
         DkDeviceMaker md;
         dkDeviceMakerDefaults(&md);
-        md.userData = this;
-        md.cbDebug = anotar;
-        if (!(dev_ = dkDeviceCreate(&md)) || erro_) return false;
+        if (!(dev_ = dkDeviceCreate(&md))) return false;
         const struct { const unsigned char* p; unsigned n; } cod[SombN] = {{kQuadroVert, kQuadroVertTam}, {kJogoFrag, kJogoFragTam}, {kEasuFrag, kEasuFragTam}, {kRcasFrag, kRcasFragTam}, {kTelaFrag, kTelaFragTam}};
         uint32_t total = 0;
         for (const auto& c : cod) total += arredonda(c.n, DK_SHADER_CODE_ALIGNMENT);
@@ -188,7 +190,7 @@ private:
             DkShaderMaker ms;
             dkShaderMakerDefaults(&ms, mem_cod_, onde);
             dkShaderInitialize(&somb_[k], &ms);
-            if (erro_ || !dkShaderIsValid(&somb_[k]) || dkShaderGetStage(&somb_[k]) != (k == Vert ? DkStage_Vertex : DkStage_Fragment)) return false;
+            if (!dkShaderIsValid(&somb_[k]) || dkShaderGetStage(&somb_[k]) != (k == Vert ? DkStage_Vertex : DkStage_Fragment)) return false;
         }
         constexpr uint32_t marcas = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
         if (!(mem_desc_ = memoria(DescN * sizeof(DkImageDescriptor) + sizeof(DkSamplerDescriptor), marcas)) || !(mem_dados_ = memoria(kDados, marcas))) return false;
@@ -204,15 +206,14 @@ private:
             if (!(f.mem = memoria(kMemCmd, marcas))) return false;
             DkCmdBufMaker mc;
             dkCmdBufMakerDefaults(&mc, dev_);
-            mc.userData = this;
-            if (!(f.cmd = dkCmdBufCreate(&mc)) || erro_) return false;
+            if (!(f.cmd = dkCmdBufCreate(&mc))) return false;
         }
         DkQueueMaker mq;
         dkQueueMakerDefaults(&mq, dev_);
         mq.flags = DkQueueFlags_Graphics;
-        if (!(fila_ = dkQueueCreate(&mq)) || erro_) return false;
+        if (!(fila_ = dkQueueCreate(&mq))) return false;
         acertar_tamanho();
-        if (!troca_ || erro_) return false;
+        if (!troca_) return false;
         RLOG("Vídeo: deko3d, tela %dx%d, sombreadores prontos do build", largura_, altura_);
         return true;
     }
@@ -242,7 +243,7 @@ private:
         DkSwapchainMaker mt;
         dkSwapchainMakerDefaults(&mt, dev_, nwindowGetDefault(), v, kTelas);
         troca_ = dkSwapchainCreate(&mt);
-        if (!troca_ || erro_) return travar("dkSwapchainCreate");
+        if (!troca_) return travar("dkSwapchainCreate");
         dkSwapchainSetSwapInterval(troca_, 1);
         if (!primeira) RLOG("Vídeo: tela %dx%d", l, a);
     }
@@ -316,7 +317,17 @@ private:
 
     void fechar() {
         if (!dev_) return;
-        if (travado_ && fila_) return;   // esperar por uma placa parada travaria a saída; o sistema recolhe tudo ao fechar
+        // Sem resposta, esperar por ela travaria o app: solta só a janela, para o próximo vídeo poder usar. O resto o sistema
+        // recolhe ao fechar.
+        if (sem_resposta_ && fila_ && !dkQueueIsInErrorState(fila_)) {
+            com_guarda("soltar a janela", [&] { if (troca_) dkSwapchainDestroy(troca_), troca_ = nullptr; });
+            dev_ = nullptr;
+            return;
+        }
+        com_guarda("fechar o vídeo", [&] { largar(); });
+        dev_ = nullptr, fila_ = nullptr, troca_ = nullptr;
+    }
+    void largar() {
         if (fila_) dkQueueWaitIdle(fila_);
         soltar_telas();
         if (fila_) dkQueueDestroy(fila_);
@@ -334,7 +345,6 @@ private:
             *m = nullptr;
         }
         dkDeviceDestroy(dev_);
-        dev_ = nullptr, fila_ = nullptr;
     }
 };
 }  // namespace

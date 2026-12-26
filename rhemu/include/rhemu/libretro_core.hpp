@@ -23,7 +23,8 @@
 namespace rhemu {
 
 // Registro (mensagens do núcleo e do adaptador). Padrão: avisos e erros no stderr.
-// nivel: 0 depuração, 1 informação, 2 aviso, 3 erro.
+// nivel: 0 depuração, 1 informação, 2 aviso, 3 erro, kRegistroJa = a linha tem de estar no cartão antes de seguir (D-371).
+constexpr int kRegistroJa = 4;
 void definir_registro(std::function<void(int nivel, const std::string& texto)> f);
 void registrar(int nivel, const std::string& texto);
 

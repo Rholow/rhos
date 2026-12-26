@@ -15,6 +15,8 @@
 #include <malloc.h>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -230,11 +232,28 @@ class PlataformaSwitch final : public Plataforma {
   }
 
   void video_jogo(const Quadro& q) override { video->subir_jogo(q); }
-  void definir_video(const OpcoesVideo& o) override { video->definir(o); }
+  void definir_video(const OpcoesVideo& o) override { video->definir(opcoes_video_ = o); }
   bool tem_filtro(Filtro f) override { return !video || video->tem_filtro(f); }
   void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) override {
     video->apresentar(com_jogo, tela, tela_mudou);
+    if (video->parou()) return reabrir_video();
     if (quadros_ < kQuadrosDeProva && ++quadros_ == kQuadrosDeProva) provado();
+  }
+  // D-371: a placa falhou no meio: o deko3d abre de novo uma vez e, se falhar outra, o OpenGL. O jogo continua.
+  void reabrir_video() {
+    video.reset();
+    if (!reaberto_) {
+      reaberto_ = true;
+      video = video_deko();
+      if (video->iniciar()) {
+        RLOG_JA("Vídeo: deko3d aberto de novo; o jogo continua.");
+        return video->definir(opcoes_video_);
+      }
+    }
+    RLOG_JA("Vídeo: passando para o OpenGL (sem o FSR).");
+    video = video_gl();
+    if (!video->iniciar()) RLOG_JA("ERRO: o OpenGL também não abriu.");
+    video->definir(opcoes_video_);
   }
   // Escolhe e abre o vídeo (D-112): deko3d; OpenGL se o deko3d não abrir, se travou o app da última vez (o arquivo de prova
   // ficou para trás), com video=opengl no rhemu.ini ou com L e R apertados ao abrir.
@@ -365,6 +384,8 @@ class PlataformaSwitch final : public Plataforma {
   bool impulso_ = false, clkrst_tentado_ = false, clkrst_ok_ = false;
   ClkrstSession sessao_cpu_{};
   std::string prova_;
+  bool reaberto_ = false;
+  OpcoesVideo opcoes_video_;
   int quadros_ = 0;
   void provado() { quadros_ = kQuadrosDeProva, std::remove(prova_.c_str()); }
 
@@ -431,6 +452,27 @@ void gancho(AppletHookType tipo, void* p) {
 }
 }  // namespace
 
+// D-231: o clock volta antes de o sistema fechar o app, sem esperar mais de 500 ms.
+namespace {
+void devolver_clock() {
+  if (!g_socorro_ok) return;
+  ueventSignal(&g_socorro);
+  const bool ok = R_SUCCEEDED(waitSingle(waiterForUEvent(&g_socorro_feito), 500'000'000ull));
+  RLOG(ok ? "Clock devolvido antes de fechar." : "O serviço do clock não respondeu em 500 ms: reinicie o console se a CPU ficar alta.");
+}
+// D-371: uma exceção do C++ que ninguém pegou (falta de memória, por exemplo) também deixa o motivo no log.
+[[noreturn]] void sem_volta() {
+  std::string o = "sem exceção";
+  if (const std::exception_ptr e = std::current_exception()) {
+    try { std::rethrow_exception(e); } catch (const std::bad_alloc&) { o = "a memória acabou"; } catch (const std::exception& x) { o = x.what(); } catch (...) { o = "exceção desconhecida"; }
+  }
+  RLOG_JA("ERRO: o app parou (%s)", o.c_str());
+  devolver_clock();
+  registro().descarregar();
+  std::abort();
+}
+}  // namespace
+
 // D-182: se o app travar (uma exceção da CPU), o log vai para o cartão antes de o sistema fechar o app.
 // A pilha própria (64 KB) está em excecao_pilha.c.
 extern "C" {
@@ -440,11 +482,7 @@ void __libnx_exception_handler(ThreadExceptionDump* ctx) {
     dentro = true;
     RLOG("ERRO: o app travou (exceção 0x%x, pc 0x%llx, endereço 0x%llx)", ctx->error_desc,
          static_cast<unsigned long long>(ctx->pc.x), static_cast<unsigned long long>(ctx->far.x));
-    if (g_socorro_ok) {   // D-231: o clock volta antes de o sistema fechar o app, sem esperar mais de 500 ms
-      ueventSignal(&g_socorro);
-      const bool ok = R_SUCCEEDED(waitSingle(waiterForUEvent(&g_socorro_feito), 500'000'000ull));
-      RLOG(ok ? "Clock devolvido antes de fechar." : "O serviço do clock não respondeu em 500 ms: reinicie o console se a CPU ficar alta.");
-    }
+    devolver_clock();
     registro().descarregar();
   }
   svcReturnFromException(0xF801);  // não tratada: o sistema fecha o app como antes
@@ -462,7 +500,11 @@ int main(int argc, char** argv) {
   registro().abrir(std::string(Raiz) + "/log.txt");
   RLOG("RH-Emu %s para Switch (libnx), nxlink %s", RHEMU_VERSAO, nxlink ? "ligado" : "desligado");
   if (!pastas_ok) RLOG("ERRO: não consegui criar as pastas em %s", Raiz);
-  definir_registro([](int nivel, const std::string& t) { RLOG("[núcleo] %s", t.c_str()); });
+  definir_registro([](int nivel, const std::string& t) {
+    if (nivel == kRegistroJa) RLOG_JA("[núcleo] %s", t.c_str());
+    else RLOG("[núcleo] %s", t.c_str());
+  });
+  std::set_terminate(sem_volta);
 
   ConfigApp cfg;
   cfg.raiz = Raiz;

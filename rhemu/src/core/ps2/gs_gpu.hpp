@@ -9,7 +9,9 @@ namespace rhemu::ps2 {
 
 enum BlocoGs { BgVram, BgEstados, BgPrims, BgLista, BgNos, BgPaletas, BgPaginas, kBlocosGs };
 constexpr int kFatiasGs = 3;   // lotes em voo
-constexpr uint32_t kMaxEstadosGs = 4096, kMaxPrimsGs = 16384, kMaxListaGs = 33280, kMaxNosGs = 1u << 19, kMaxPaletasGs = 256, kPaginasGs = 512;
+constexpr uint32_t kMaxEstadosGs = 4096, kMaxPrimsGs = 16384, kMaxListaGs = 33280, kMaxNosGs = 1u << 17, kMaxPaletasGs = 256, kPaginasGs = 512;
+// D-371: kMaxNosGs é também o teto de trabalho de um lote (131.072 quadrados de 128 pixels, ou 58 telas de 640×448): um
+// lote maior podia passar do tempo que o sistema dá para a placa. Mudou aqui, muda a máscara em gs.comp.
 constexpr uint32_t kPalavrasGs[kBlocosGs] = {kVram / 4, 36 * kMaxEstadosGs, 46 * kMaxPrimsGs, 8 * kMaxListaGs, 2 * kMaxNosGs, 256 * kMaxPaletasGs, 2048 * kPaginasGs};
 
 class PlacaGs {

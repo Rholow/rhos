@@ -38,7 +38,7 @@ void registrar(int nivel, const std::string& texto) {
   if (g_registro) {
     g_registro(nivel, texto);
   } else if (nivel >= 2) {
-    std::fprintf(stderr, "%s%s\n", nivel >= 3 ? "erro: " : "aviso: ", texto.c_str());
+    std::fprintf(stderr, "%s%s\n", nivel == 3 ? "erro: " : nivel == 2 ? "aviso: " : "", texto.c_str());
   }
 }
 
