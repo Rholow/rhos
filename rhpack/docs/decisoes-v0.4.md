@@ -37,3 +37,9 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
   `sd-overlay/switch/rhemu/rhemu.ini` a cada build, e essa cópia saiu do git. O `conferir.py` exige que o do zip seja igual à
   fonte, que o `rhemu.nro` leve o mesmo texto dentro e, como antes (D3-50, D3-51), `cpu=tradutor`,
   `so_dock_ou_carregando=0` e `overclock=1`; o `cache_mb=128` virou `cache=1` (D-377 do RH-Emu).
+- **D4-77 — Formatos novos e o "(em breve)" da v0.5.** O LEIA-ME e o RH Transfer leem os formatos do `rhemu/consoles.json`:
+  entraram `.zip`, `.7z`, `.m3u`, `.pbp`, `.zso` e `.cdi` (D-381 e D-387 do RH-Emu); uma linha só diz que todos abrem em `.zip` e
+  `.7z`. O Nintendo 3DS passou para a v0.5, e o texto "Chegam na ..." nunca promete antes dela (`MINIMA_EM_BREVE` no
+  `consoles.py`). A parte 12 do LEIA-ME diz o que agora abre, a troca de disco, o aviso do applet e a volta sozinha para o processador;
+  o `teste-final.md` ganhou a parte 9c. O `RH-Emu-avisos.txt` ganhou o PPSSPP, o FAAD2, a OpenBIOS e o bsnes.
+- D4-78 a D4-89 ficaram sem uso.

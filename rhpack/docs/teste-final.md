@@ -47,7 +47,7 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
       `totk-settings.nxtheme`.
 - [ ] Em `switch/rhemu/jogos/` existem as **15 pastas** dos consoles prontos: `nes`, `snes`, `gb`, `gbc`, `gba`, `sms`,
       `gg`, `md`, `ps1`, `ps2`, `psp` e **(novo na v0.3)** `n64`, `nds`, `dc` e `saturn`. Não há pasta do Nintendo 3DS:
-      ele é o único **(em breve)**, para a v0.4.
+      ele é o único **(em breve)**, para a v0.5.
 - [ ] Os jogos vão para a pasta de cada console pelo **RH Transfer** (parte 2, destino "Jogos do RH-Emu") ou aqui, no
       leitor. Um de cada console que você tiver (não é preciso ter todos):
 
@@ -339,48 +339,47 @@ dentro do jogo, feche, abra de novo e o save continua; **salvar e carregar estad
 - [ ] **Game Boy Advance** (≥ 59 FPS; `Status` diz `BIOS: do dono (gba_bios.bin)` ou `BIOS: livre (Cult-of-GBA)`).
 - [ ] **Master System** e **Game Gear** (≥ 59 FPS, europeu 50; no SMS B = 1, A = 2; o GG com a tela pequena cheia).
 - [ ] **Mega Drive** (botões Y = A, B = B, A = C, L = X, X = Y, R = Z; som FM, vozes e PSG juntos; `saves/md`).
-- [ ] **PlayStation**: sem BIOS, erro que fala da BIOS e o app não fecha; com a BIOS, a abertura do PlayStation e o
+- [ ] **PlayStation**: abre sem BIOS (a livre, OpenBIOS) ou com a sua em `bios/`, e chega ao
       jogo (≥ 59 FPS americano/japonês, ≥ 49 europeu); cartão de memória do slot 1 (`saves/ps1`); B = X, A = círculo,
-      Y = quadrado, X = triângulo. **(novo na v0.3)** O `.chd` e o `.cso` abrem como o `.cue`; `.pbp` dá erro claro.
+      Y = quadrado, X = triângulo. **(novo na v0.3)** O `.chd`, o `.cso` e o `.pbp` abrem como o `.cue`.
 - [ ] **PSP**: jogo em 3D chega ao jogo; `Status` diz **`Vídeo 3D: placa de vídeo (deko3d)`**; save em
-      `switch/rhemu/dados/psp/ms/PSP/SAVEDATA`. Se aparecer **`o executável está criptografado (~PSP)`**, ponha o
-      `EBOOT.BIN` descriptografado ao lado da ISO como `<nome do jogo>.EBOOT.BIN`. **(novo na v0.3)** O **vídeo de
+      `switch/rhemu/dados/psp/ms/PSP/SAVEDATA`. **(novo na v0.4)** O programa criptografado (`~PSP`)
+      abre sozinho. **(novo na v0.3)** O **vídeo de
       abertura** (PMF) aparece com as cores certas e junto com o som; **música e vozes** (ATRAC3, ATRAC3+, MP3) tocam sem
-      picotar; anote o FPS durante o vídeo; estado salvo no meio do vídeo continua do mesmo ponto. Música em AAC e vídeo
-      MP4 ficam para a v0.4.
+      picotar; anote o FPS durante o vídeo; estado salvo no meio do vídeo continua do mesmo ponto.
 - [ ] **PlayStation 2** (seção "PS2 (S6)"): nenhum jogo comercial de PS2 rodou ainda; **se não abrir, anote a
       mensagem: também é resultado**. Abra o God of War II (USA) no portátil, chegue ao começo da primeira fase, jogue
       1 minuto e, na barra, **Medir → Medir 3 minutos (FPS e som)**; duas medidas. Anote o FPS médio, o 1% pior, as
       travadas e as falhas de som da linha `RESUMO portátil`. O `Status` diz **`GS: placa de vídeo (deko3d), VU1 e GS
       na thread deles`**. Save em `saves/ps2/cartao`. **(novo na v0.3)** Os **vídeos dos jogos** aparecem e o **estado
-      salvo** pela barra funciona. Sem vibração e sem multitap (v0.4). Antes de abrir o RH-Emu de novo, no **RH
+      salvo** pela barra funciona. Sem vibração e sem multitap. Antes de abrir o RH-Emu de novo, no **RH
       Transfer → Pegar do console** baixe o **`rhemu-log.txt`** e guarde como **`log-ps2.txt`**.
 
 **7d. Os consoles novos (novo na v0.3)** (seções "Nintendo 64", "Nintendo DS", "Dreamcast" e "Saturn (Prompt 5)").
 Nenhum jogo comercial desses quatro rodou ainda: **se não abrir, anote a mensagem**. Um jogo de cada (dois, se tiver
 tempo), uns 15 minutos por console, no portátil e uns minutos na TV. Em cada um: chega ao jogo com imagem e som certos,
 anote o FPS do `RESUMO`, salve dentro do jogo, feche, abra de novo e o save continua; **salvar e carregar estado** pela
-barra funciona; `Voltar no tempo` está apagado, com o motivo. Se a imagem sair errada, ponha `video3d=processador` no
+barra funciona, e `Voltar no tempo` também. Se a imagem sair errada, ponha `video3d=processador` no
 `rhemu.ini`, abra o mesmo jogo, anote o que mudou e volte para `video3d=auto`.
 - [ ] **Nintendo 64** (sem BIOS): `Status` com **`Vídeo: placa de vídeo (deko3d)`**. Analógico esquerdo = o do N64;
       A = A, B = B, ZL ou ZR = Z, + = Start; botões C no analógico direito (X = C↑, Y = C←). Save em `saves/n64` (e o
-      Controller Pak). Sem Rumble Pak e sem Transfer Pak (v0.4).
+      Controller Pak). Sem Rumble Pak e sem Transfer Pak.
 - [ ] **Nintendo DS** (sem BIOS nem firmware): abre direto, com as **duas telas**; `Status` com **`3D: placa de vídeo
       (deko3d)`**. No portátil, o dedo na tela de baixo faz a caneta (teste nos cantos); na TV, o analógico direito move
       o cursor e ZR encosta. Na barra, **Lado a lado** e **Uma sobre a outra**. + = Start, − = Select. Save em
-      `saves/nds`. Sem Wi-Fi e sem microfone (v0.4).
+      `saves/nds`. Sem Wi-Fi e sem microfone.
 - [ ] **Dreamcast, primeiro sem BIOS:** abre direto do disco; o `Status` diz **`BIOS: livre (RH-Emu); vídeo: placa de
       vídeo (deko3d)`**. Olhe a névoa, as sombras e as transparências. B = A, A = B, Y = X, X = Y, + = Start, ZL e ZR
-      são os gatilhos. A música do disco toca. Save na VMU (`saves/dc`). Jogos de Windows CE dizem por que não abrem;
-      sem segundo controle e sem `.cdi` (v0.4).
+      são os gatilhos. A música do disco toca. Save na VMU (`saves/dc`). Sem segundo
+      controle.
 - [ ] **Dreamcast com a BIOS do seu console (opcional):** feche o RH-Emu, mande o `dc_boot.bin` (e o `dc_flash.bin`, se
       tiver) pelo RH Transfer, destino **BIOS do RH-Emu**, e abra o mesmo jogo: o `Status` passa a dizer **`BIOS: livre
       (RH-Emu), fonte do dono`** (o código continua o nosso; da sua só entram a fonte e os ajustes). Anote se algo mudou
       (letras de jogo japonês, idioma, hora).
 - [ ] **Saturn, primeiro sem BIOS:** abre direto do disco; o `Status` diz **`BIOS: livre (RH-Emu); vídeo: placa de vídeo
       (deko3d) e placa de vídeo (deko3d)`** (VDP2 e VDP1). Olhe o chão que gira, as sombras e as transparências. B, A e R
-      = A, B e C; Y, X e L = X, Y e Z; ZL e ZR = L e R; + = Start. A música do disco toca. Save em `saves/saturn`. Troca
-      de disco, segundo controle e cartucho de ROM ficam para a v0.4.
+      = A, B e C; Y, X e L = X, Y e Z; ZL e ZR = L e R; + = Start. A música do disco toca. Save em `saves/saturn`. Sem
+      segundo controle.
 - [ ] **Saturn com a BIOS do seu console (opcional):** mande a sua (`mpr-17933.bin` americana ou europeia,
       `sega_101.bin` japonesa) pelo RH Transfer, destino **BIOS do RH-Emu**, e abra o mesmo jogo: o `Status` diz
       **`BIOS: a do dono`**. Anote se mudou (jogo que não abria passa a abrir, por exemplo).
@@ -397,8 +396,7 @@ jogo de SNES e um de PlayStation)
       antigo) e mande o log.
 - [ ] **Filtro da tela**: **Nítido**, **Suave** e **FSR 1** trocam sem travar; anote o FPS com o FSR na TV, no
       PlayStation (os filtros de TV e o de portátil estão no 7b3).
-- [ ] **Voltar no tempo** 5 s, 10 s e 30 s: volta sem travar e sem estalo (no PSP, PS2, N64, DS, Dreamcast e Saturn fica
-      apagado, com o motivo).
+- [ ] **Voltar no tempo** 5 s, 10 s e 30 s: volta sem travar e sem estalo, em todos os consoles.
 - [ ] **Voltar à biblioteca** e **continuar de onde parei** (**R**) volta ao mesmo ponto.
 
 **7f. Overclock do RH-Emu pelo Horizon OC (novo na v0.3, opcional)** (seção "PS2 (S6)", fim)
@@ -543,6 +541,20 @@ Detalhes e linhas do log em `rhemu/docs/teste-final.md`, seção "Fechar pelo HO
       (uns 2 minutos cada; **B** cancela). As duas rodadas ficam no mesmo arquivo.
 - [ ] Pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**) baixe **`rhemu-teste-velocidade.txt`** e
       **`rhemu-medidas.txt`** e guarde os dois para o Claude ler.
+
+## 9c. RH-Emu: o que agora abre (novo na v0.4)
+
+Detalhes, mensagens e o que anotar em `rhemu/docs/teste-final.md`, seção "Sem travas: o que agora abre". **Se não abrir, anote a
+mensagem e mande o log: também é resultado.**
+- [ ] **PS2: Dragon Ball Z - Budokai 3 de novo, pela placa de vídeo** (`video3d=auto`): o RH-Emu não fecha. Anote a imagem e o FPS.
+      Depois, na barra, **Desenho 3D** → **Processador**, e anote os dois outra vez.
+- [ ] **PSP: o `.cso` comercial** que dizia "o executável está criptografado" abre e salva.
+- [ ] **PS1 sem a BIOS** em `switch/rhemu/bios/`: um jogo abre, salva no cartão e continua.
+- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast): barra → **Trocar disco** quando o jogo pedir.
+- [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2, por exemplo).
+- [ ] **Um jogo 3D aberto como applet** (pelo Álbum): aviso de memória, **Abrir assim mesmo**, e o app não fecha.
+- [ ] **SNES com chip:** Star Fox, Yoshi's Island, Super Mario RPG ou Star Ocean. Anote o FPS.
+- [ ] **NES** com um cartucho que antes era recusado (Castlevania III, Punch-Out!!...), e **um jogo dentro de um `.zip`**.
 
 ## 10. O que mandar de volta
 

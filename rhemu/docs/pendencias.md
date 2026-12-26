@@ -193,7 +193,7 @@ preferência. Provado com um programa nosso; um jogo comercial só no teste fina
 - A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
   textura no mesmo quadro: hoje a placa para e a imagem volta para a memória do processador.
 
-## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta (v0.3; o 3DS na v0.4)
+## P-19. Chips de vídeo e som de Dreamcast, Nintendo 64, Saturn, DS e 3DS (D-96) — aberta (o 3DS e o DSi na v0.5)
 
 Os tradutores dos processadores estão prontos e conferidos no CI. Nos quatro consoles da v0.3 os chips também estão feitos; falta o
 3DS e o que está listado em cada um.
@@ -209,7 +209,7 @@ aberto:
 **Nintendo DS: feito** (24/12, D-125 a D-128): as duas telas, 3D na placa, som, caneta, saves, estado salvo, pré-converter e
 conquistas. Fica aberto:
 - **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado.
-- Wi-Fi, microfone, cartucho de GBA no slot 2 e DSi.
+- Wi-Fi, microfone e cartucho de GBA no slot 2. O começo cifrado sem a `bios7.bin` do dono (D-382).
 - Proteções de memória do ARM9 (data abort) e o tempo exato da fila de comandos do 3D: num exemplo do devkitPro (BoxTest) a conta de
   tempo mostrada na tela é outra.
 - 3D: bordas suavizadas com um nível de cor de diferença em alguns pixels (D-126).
@@ -232,7 +232,10 @@ estado salvo, pré-converter e conquistas. Fica aberto:
 - Segundo controle, pistola, mouse, multitap, placa de MPEG e cartucho de saves.
 - Tempo do VDP1 é uma conta aproximada: um jogo que dependa de o desenho não caber no quadro pode mostrar diferença.
 
-**Nintendo 3DS: fica para a v0.4** (decisão do dono, Prompt 5). Continua "(em breve)".
+**Nintendo 3DS e Nintendo DSi: ficam para a v0.5** (Prompt Correção, 26/12). São consoles novos inteiros. O 3DS continua "(em
+breve)"; o jogo que é só de DSi diz isso na tela (os que rodam também no DS comum abrem). O DSi pede a segunda memória, o ARM9 mais
+rápido, o cartão interno e o AES; o 3DS, dois ARM11, a placa PICA200 e o sistema. Um jogo de 3DS criptografado precisa das chaves do
+dono, que nunca entram aqui.
 
 ## P-20. O que falta no PlayStation 2 (S6) — aberta
 
@@ -240,11 +243,11 @@ estado salvo, pré-converter e conquistas. Fica aberto:
   disco nosso.
 - **IPU:** feita na v0.3 (D-118) e conferida só com vídeos nossos. Se um jogo parar na abertura, ou o vídeo sair em blocos, é o
   primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
-- **Voltar no tempo:** desligado, porque o estado passa de 8 MB e de 6 ms (D-119). O estado salvo existe desde a v0.3.
+- **Budokai 3 (D-371 a D-373):** a queda do app foi fechada, mas o desenho que faz a placa falhar e a causa da tela sem imagem pelo
+  processador não foram achados sem o jogo. O log novo diz os dois; fecha com o `log.txt` do teste no console.
 - Multitap, vibração, segundo cartão e USB.
-- **Diferenças conhecidas do ps2autotests:** 9 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt`. O
-  `vu/games/triace` importa para os jogos da tri-Ace (Star Ocean 3, Valkyrie Profile 2, Radiata Stories): se um deles travar, é o
-  primeiro lugar para olhar, com um ajuste só do perfil do jogo.
+- **Diferenças conhecidas do ps2autotests:** 7 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
+  podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391). O EATAN da EFU ainda erra o último bit.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
 - **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".
 
@@ -261,3 +264,11 @@ O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servid
 
 Era um defeito do GCC 13 com o UBSan em `(cond ? a : b)[indice]`, não memória lida antes de escrita. Os quatro lugares do
 código foram reescritos e os dois testes voltaram ao job do ASan.
+
+## P-23. Chips do SNES (D-393) — aberta
+
+- **DSP-3** (SD Gundam GX), **ST-0011** e **ST-0018** (dois jogos de shogi): só com o firmware do chip, que não entra aqui. O jogo abre
+  com aviso.
+- A espera do SA-1 quando as duas CPUs pedem a mesma memória não é contada; os conversores de gráficos dele seguem o ares e não têm
+  programa livre que os confira.
+- SuperFX e SA-1 são interpretados: a velocidade no Switch nunca foi medida, e nenhum jogo comercial foi testado.

@@ -4,8 +4,15 @@
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
 seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 25/12/2026 (Prompt U3: apps de mods, "Instalar todos os temas" no RH Setup e a v0.3 republicada
-com o U1, o U2 e o U3).
+`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção RH-Emu: D4-75 a D4-77).
+
+## Prompt Correção RH-Emu (26/12/2026; sem release: a versão segue 0.3)
+
+- RH-Emu: nenhum núcleo recusa mais um jogo por escolha nossa, o erro da placa no PS2 não fecha o app, PSP comercial, PS1 sem BIOS,
+  formatos novos, troca de disco, chips do SNES e o resto (`rhemu/docs/ESTADO.md`, D-370 a D-394).
+- Pack: a **GPL 3.0** do RH-Emu nos dois zips, conferida (D4-75); o `rhemu.ini` do pack vem de `rhemu/config/rhemu.ini`, conferido igual
+  ao de dentro do `.nro` (D4-76); formatos novos no LEIA-ME e no RH Transfer e o 3DS para a v0.5 (D4-77). LEIA-ME parte 12 e
+  `teste-final.md` parte 9c (novo na v0.4).
 
 ## v0.4, Prompt 1 (25/12/2026; sem release: a versão segue 0.3 até o Prompt 7)
 
@@ -125,7 +132,7 @@ com o U1, o U2 e o U3).
 
 - **Prontos (15):** NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega
   Drive, PlayStation, PlayStation 2, PSP, Nintendo 64, Nintendo DS, Dreamcast e Saturn.
-- **(em breve) (1):** Nintendo 3DS, na v0.4.
+- **(em breve) (1):** Nintendo 3DS, na v0.5.
 
 ## Pendências abertas
 
@@ -143,9 +150,9 @@ com o U1, o U2 e o U3).
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
 - **N-1** — O `nuvem.ini`, a tela do RH Setup e o RetroAchievements só foram testados no PC: falta o console
   (`teste-final.md`, partes 2, 3, 7g e 7h).
-- **v0.4** — Nintendo 3DS; RH Steam; PSP: AAC e MP4; PS2: vibração e multitap; Saturn: troca de disco, segundo
-  controle e cartucho de ROM; Dreamcast: Windows CE, segundo controle e `.cdi`; DS: Wi-Fi e microfone; N64: Rumble
+- **v0.4** — RH Steam; PS2: vibração e multitap; Saturn e Dreamcast: segundo controle; DS: Wi-Fi e microfone; N64: Rumble
   Pak e Transfer Pak.
+- **v0.5** — Nintendo 3DS e DSi; melhoria gráfica, layout, fonte e capas.
 
 ## Regras que valem sempre
 
@@ -167,6 +174,6 @@ com o U1, o U2 e o U3).
 A **v0.3 está publicada** com tudo até o Prompt U3 (tag no `f938e48`; histórico no `PLANO.md`). O Rholow baixa o
 `RH-Pack-v0.3-microSD.zip` e pode apagar o segredo `PROD_KEYS` (não é mais usado). Depois: o teste no console
 (`rhpack/docs/teste-final.md`, com o passo 7b2 de velocidade e som, os passos novos do undervolt, o "Instalar todos
-os temas" na parte 3 e os apps de mods na parte 6) e, com o
+os temas" na parte 3 os apps de mods na parte 6 e as partes 9b e 9c do RH-Emu) e, com o
 resultado, a **v0.4** (pendências acima e a escolha do Rholow entre os caminhos da D-189 do RH-Emu para N64, Saturn,
 DS, Dreamcast e PSP).

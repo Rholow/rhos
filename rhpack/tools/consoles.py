@@ -75,12 +75,20 @@ def proxima(versao):
     return f"v{m[1]}.{int(m[2]) + 1}" if m else ""
 
 
+MINIMA_EM_BREVE = (0, 5)  # D4-77: o que está "(em breve)" (o 3DS) não chega antes da v0.5
+
+
+def quando_em_breve(versao):
+    p = proxima(versao)
+    return max(p, "v{}.{}".format(*MINIMA_EM_BREVE), key=lambda v: tuple(map(int, v[1:].split(".")))) if p else ""
+
+
 def texto_em_breve(cs, versao=""):
     """versao = a do pack deste build: os "(em breve)" chegam na seguinte (D3-22)."""
     nomes = [c["nome"] for c in cs if not c["pronto"]]
     if not nomes:
         return "- Todos os consoles da biblioteca já rodam."
-    quando = f"na {proxima(versao)} do RH Pack" if proxima(versao) else "numa versão nova do RH-Emu"
+    quando = f"na {quando_em_breve(versao)} do RH Pack" if quando_em_breve(versao) else "numa versão nova do RH-Emu"
     palavras = ("- Aparecem na biblioteca como \"(em breve)\" e ainda não abrem: " + _junta(nomes, "e")
                 + f". Chegam {quando}.").split(" ")
     linhas = [palavras[0]]

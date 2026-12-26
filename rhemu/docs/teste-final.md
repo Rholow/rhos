@@ -415,7 +415,7 @@ só é usada quando um jogo pede um módulo de dentro dela. Deixe o `rhemu.ini` 
       travar neles ou andarem devagar, anote o jogo e mande o log.
 - [ ] **Estado salvo:** no meio de uma fase, `Salvar estado`; jogue 1 minuto; `Carregar estado`: volta ao mesmo ponto, com imagem e
       som. Feche o jogo e o app, abra de novo e carregue outra vez. Anote quanto tempo leva para salvar (o arquivo tem até 40 MB).
-- [ ] `Voltar no tempo` está apagado, com o motivo (as fotos são grandes demais).
+- [ ] `Voltar no tempo` (5 s, 10 s e 30 s) funciona, com uma foto a cada 4 segundos (D-378). Anote se o jogo engasga.
 - [ ] O mesmo jogo em `.chd` e em `.cso` abre e carrega no mesmo tempo que em `.iso`, sem engasgar nas cenas com vídeo.
 - **Não é defeito nesta versão:** sem vibração; carregar um estado não desfaz o que o jogo gravou no cartão; um estado de mais de
   8 MB não sobe para a nuvem.
@@ -449,7 +449,7 @@ e um pesado, em `switch/rhemu/jogos/n64/` (`.z64`, `.n64` ou `.v64`).
       os **botões C** no analógico da direita (e **X = C↑**, **Y = C←**).
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/n64`). O Controller Pak também funciona,
       nos jogos que gravam nele.
-- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` também (D-378).
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - **Não é defeito nesta versão:** sem vibração (Rumble Pak), sem Transfer Pak e sem 64DD; as bordas saem mais serrilhadas que no console,
   porque os filtros da saída de vídeo não foram feitos.
@@ -472,7 +472,7 @@ seus: um em 2D e um em 3D, em `switch/rhemu/jogos/nds/` (`.nds`).
 - [ ] **Telas do DS** na barra: **Lado a lado** e **Uma sobre a outra** trocam na hora, e a caneta continua certa nos dois.
 - [ ] **Botões:** iguais aos do DS (A, B, X, Y, L, R, direcional), **+ = Start**, **− = Select**.
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/nds`).
-- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` também (D-378).
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - **Não é defeito nesta versão:** sem Wi-Fi, sem microfone (jogo que pede para soprar não passa dali) e sem jogos de DSi.
 
@@ -480,7 +480,7 @@ seus: um em 2D e um em 3D, em `switch/rhemu/jogos/nds/` (`.nds`).
 
 Vale para a **release v0.3 em diante**. Nenhum jogo comercial de Dreamcast rodou ainda neste emulador, e a velocidade no Switch nunca
 foi medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de BIOS. Uns 20 minutos, com dois jogos seus, em
-`switch/rhemu/jogos/dc/`: `.chd`, ou `.gdi` com todas as faixas ao lado. O `.cdi` não abre.
+`switch/rhemu/jogos/dc/`: `.chd`, `.cdi`, ou `.gdi` com todas as faixas ao lado.
 
 - [ ] O jogo aparece com a sigla **DC**, abre direto (sem a tela do console), passa do título e chega ao jogo, com a imagem certa e o som
       sem picotar. Anote o FPS do `RESUMO` na tabela de "Consoles 3D", no portátil e na TV. Muitos jogos rodam a 60, vários a 30.
@@ -495,9 +495,9 @@ foi medida. **O jogo pode não abrir, e isso também é resultado.** Não precis
       O analógico esquerdo é o do controle.
 - [ ] A **música do disco** toca, se o jogo tiver (os da Sega de 1999 costumam ter), e continua certa depois de salvar e carregar estado.
 - [ ] Salve dentro do jogo, na VMU, feche, abra de novo: o save continua lá (`switch/rhemu/saves/dc`). Cada jogo tem a sua VMU.
-- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` também (D-378).
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
-- **Não é defeito nesta versão:** jogos de Windows CE não abrem e dizem por quê (Sega Rally 2 é o mais conhecido), sem vibração, sem segundo controle e
+- **Não é defeito nesta versão:** sem vibração, sem segundo controle e
   sem a telinha da VMU. Um jogo japonês pode mostrar quadrados no lugar de letras se o `dc_boot.bin` do seu console não estiver em `bios/`.
 
 ### Saturn (Prompt 5)
@@ -518,12 +518,12 @@ medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de
       esquerdo vale como direcional, ou como o analógico do controle 3D nos jogos que o aceitam (NiGHTS, por exemplo).
 - [ ] A **música do disco** toca, se o jogo tiver, e continua certa depois de salvar e carregar estado.
 - [ ] Salve dentro do jogo, feche, abra de novo: o save continua lá (`switch/rhemu/saves/saturn`). Cada jogo tem a sua memória de saves.
-- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` está apagado, com o motivo.
+- [ ] Salvar e carregar estado pela barra funciona. `Voltar no tempo` também (D-378).
 - [ ] Pré-converter na biblioteca termina em "pré pronto".
 - [ ] Só se o jogo não abrir e você tiver a BIOS do **seu** Saturn: ponha em `switch/rhemu/bios/` como `mpr-17933.bin` (americana ou europeia)
       ou `sega_101.bin` (japonesa), abra de novo e anote se mudou. O `Status` passa a dizer `BIOS: a do dono`.
-- **Não é defeito nesta versão:** jogo de dois ou mais discos para na hora de trocar, sem segundo controle, sem pistola e sem os jogos que
-  vinham com cartucho de ROM (The King of Fighters '95 e Ultraman).
+- **Não é defeito nesta versão:** sem segundo controle e sem pistola. The King of Fighters '95 e Ultraman precisam do arquivo do
+  cartucho deles ao lado do jogo (`<nome do jogo>.cart`); sem ele, abrem com um aviso e param.
 
 ### Velocidade e som (Prompt 9B)
 
@@ -580,7 +580,7 @@ Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou 
 - [ ] **Filtro da tela**: **Nítido** (pixels iguais, sem tremer na rolagem), **Suave** e **FSR 1**. Trocar não trava o jogo. Anote o FPS com
       o FSR na TV, no PlayStation.
 - [ ] **Voltar no tempo** 5 s, 10 s e 30 s: o jogo volta, sem travar, e o som recomeça sem estalo. Anote se o FPS mudou em
-      relação à v0.2 (as fotos do jogo são tiradas o tempo todo). No PSP e no PS2 o item está **apagado**, com o motivo embaixo.
+      relação à v0.2 (as fotos do jogo são tiradas o tempo todo).
 - [ ] Jogue 1 minuto e use **Voltar à biblioteca**. Na lista aparece **continuar de onde parei**: **R** volta ao mesmo ponto.
 - [ ] **Biblioteca** (X) → pré-converter um jogo de cada console, na base: a barra anda e termina em "pré pronto", ou a linha de
       baixo diz por que não. O jogo pré-convertido trava menos no começo.
@@ -670,6 +670,42 @@ leve.
 - [ ] Se um jogo travar ou ficar diferente, anote o jogo e o ponto e mande o log. Para saber se é daqui, abra de novo com
       `comparar=1` no `rhemu.ini` (fica bem mais lento): comparando, nenhum laço é pulado.
 
+### Sem travas: o que agora abre (Prompt Correção, novo na v0.4)
+
+Uns 60 minutos, com os jogos que você tiver. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
+texto da tela e mande o `log.txt`. Nada daqui rodou com um jogo comercial antes.
+
+- [ ] **PS2, Dragon Ball Z - Budokai 3 (o `.iso` que fechava), pela placa.** No `rhemu.ini`, `video3d=auto`. Abra: ele não fecha mais o
+      app. Anote até onde vai, se a imagem aparece e o FPS. O log tem agora cada passo da abertura e do primeiro quadro (`Vídeo:`,
+      `GS:`) e, se a placa falhar, uma linha que diz o erro e que o jogo segue pelo processador.
+- [ ] **Se mesmo assim ele fechar:** abra o mesmo jogo de novo. Aparece **"Fechou com erro da última vez: 3D pelo processador (menu:
+      Desenho 3D)"** e ele abre pelo processador. Na barra, **Desenho 3D** → **Placa de vídeo** volta para a placa.
+- [ ] **O mesmo jogo pelo processador** (barra → **Desenho 3D** → **Processador**): anote o FPS (era 9,7) e se há imagem. Se a tela
+      continuar preta, deixe 1 minuto e mande o log: ele traz os registradores da tela, que faltavam para achar a causa.
+- [ ] **PSP, o `.cso` comercial** que dizia "o executável está criptografado": abre, passa do título e chega ao jogo. O log diz
+      **`PSP: abrindo pelo EBOOT.BIN (descriptografado na memória)`** (ou pelo `BOOT.BIN`). Salve, feche, abra de novo: o save continua lá.
+- [ ] **PS1 sem a BIOS:** tire a sua de `switch/rhemu/bios/` e abra um jogo. O `Status` diz **`BIOS: OpenBIOS (livre, dentro do app)`**. Chegue ao
+      jogo, salve no cartão, feche e abra. Se um jogo falhar, ponha a sua BIOS de volta e anote se com ela funciona.
+- [ ] **Um jogo de dois discos** (PS1, PS2, Saturn ou Dreamcast), com os dois arquivos na mesma pasta e nomes iguais fora o "(Disc 1)" e
+      "(Disc 2)". Ele aparece na lista e a barra tem **Trocar disco: disco 1 de 2**. Quando o jogo pedir (ou no menu que ele tiver
+      para isso), escolha o outro com a direita e aperte **A**: a tampa abre por 2 segundos e o jogo aceita o disco. Salve um estado no
+      disco 2, feche, abra e carregue: ele põe o disco certo.
+- [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2 é o mais conhecido): abre. Anote até onde vai.
+- [ ] **Um jogo 3D aberto como applet** (pelo Álbum): se a memória livre parecer pouca, o aviso **"pode faltar memória"** vem antes, com
+      **Abrir assim mesmo** e **Voltar**. Abrir não fecha o app; se a memória acabar, ele volta para a lista com o motivo.
+- [ ] **Um jogo em `.zip`** (de cartucho) e, se tiver, um `.pbp` de PS1, um `.cdi` de Dreamcast ou um `.zso`: abrem.
+- [ ] **NES fora dos seis circuitos de antes** (Castlevania III, Punch-Out!!, Batman: Return of the Joker, Gimmick!...): abre, com
+      imagem certa e o som extra, se o cartucho tiver.
+- [ ] **SNES com chip no cartucho:** Star Fox ou Yoshi's Island (SuperFX), Super Mario RPG ou Kirby Super Star (SA-1), Super Mario Kart
+      (DSP-1), Star Ocean ou Street Fighter Alpha 2 (S-DD1). O `Status` traz **`Chip do cartucho: ...`**. Anote o FPS: o SuperFX e o SA-1
+      são interpretados e a velocidade no Switch nunca foi medida.
+- [ ] **N64:** GoldenEye 007, se tiver (usa a tradução de endereços que faltava). Anote até onde vai.
+- [ ] **Voltar no tempo** no PS2, no PSP e no Dreamcast: 5 s e 10 s. Anote se o jogo engasga a cada 4 segundos.
+- [ ] **O seu `rhemu.ini` antigo:** depois de abrir o RH-Emu, os valores que você mudou continuam iguais e, no fim do arquivo, estão as
+      chaves novas com o comentário. O log diz quais entraram.
+- **Não é defeito nesta versão:** 3DS e jogos só de DSi (v0.5); no SNES, SD Gundam GX e dois jogos de shogi (chips DSP-3, ST-0011 e
+  ST-0018) abrem com aviso e param; no DS, um arquivo com o começo ainda cifrado precisa da `bios7.bin`; pacote com senha.
+
 ## 7. O `rhemu.ini`
 
 Fica em `sdmc:/switch/rhemu/rhemu.ini`. Se ele não existir, o RH-Emu cria um com estes valores e com
@@ -698,7 +734,9 @@ comentários em português:
 | Tela "Diferença entre o tradutor e o interpretador" | Erro do tradutor. O `comparacao-<jogo>.txt` tem tudo para achar o erro: três estados, últimas 24 instruções, acessos à memória e a IR do bloco |
 | `Motor: tradutor (IR interpretada)` e `memória executável: nenhuma` | A `jitCreate` falhou. Confira se abriu pelo app fixo e não pelo Álbum |
 | "Este cartucho usa um circuito (mapper N) que o RH-Emu não conhece" ao abrir o NES | O jogo abre assim mesmo, mas pode travar ou aparecer errado. Anote o jogo e o número |
-| SNES com FPS perto de 30 e "núcleo" acima de 16,7 ms | O SNES ainda roda no interpretador LakeSnes. Anote o jogo; o caminho é o tradutor 65816 |
+| SNES com FPS baixo e "núcleo" acima de 16,7 ms | Se o `Status` diz `Chip do cartucho: SuperFX` ou `SA-1`, é o chip, que é interpretado. Anote o jogo e o número |
+| "Este jogo usa o chip ..., que o RH-Emu não tem" | O jogo abre assim mesmo e deve parar logo. Anote o nome |
+| "Fechou com erro da última vez: 3D pelo processador" | O jogo tinha fechado com a placa de vídeo. Volte em **Desenho 3D**; mande o `log-anterior.txt` |
 | O RH-Emu fecha ou trava | O `log.txt` é gravado linha a linha e vai até onde o app chegou |
 | Imagem ou som estranhos no NES, sem diferença na comparação | A CPU está certa; o problema é da PPU ou da APU, que ficam fora da comparação. Anote o jogo e o trecho |
 | A tela do Álbum não apareceu (seção 3) | Mande o `log-anterior.txt` |

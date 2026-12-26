@@ -386,3 +386,10 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   console em `teste-final.md`, "Laços de espera e tradutor mais enxuto". Bateria inteira e `rhemu.yml` verdes no
   `b86c670` ([run 51863881876](https://github.com/Rholow/rhos/actions/runs/51863881876)). **Próximo passo:** o próximo prompt da
   v0.4; a P-22.
+- **26/12/2026** — **Prompt Correção RH-Emu: sem travas, PS2, PSP e correções gerais (D-370 a D-394; D-395 a D-399 sem uso).** Nenhum
+  núcleo recusa mais um jogo por escolha nossa (a lista na D-370). GPL 3.0; o erro da placa não fecha mais o app e a marca "jogo aberto"
+  volta para o processador; PSP com `EBOOT.BIN` e saves criptografados, AAC e MP4; PS1 pela OpenBIOS; formatos, `.zip`, `.7z`, `.m3u` e
+  troca de disco; mappers do NES; chips do SNES; MMU do SH-4 e disco do Dreamcast; exceções do N64; cartuchos e esperas do Saturn;
+  voltar no tempo em todos; `rhemu.ini` numa fonte só; P-16, P-17 e P-22 fechadas, P-23 aberta. **Não achado sem o jogo:** o desenho
+  exato que faz a placa falhar no Budokai 3 e a causa da tela sem imagem pelo processador. **Próximo passo:** o próximo prompt da v0.4;
+  no console, a parte 9c do `rhpack/docs/teste-final.md`, com o log do Budokai 3 para fechar a P-20.

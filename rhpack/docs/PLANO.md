@@ -6,6 +6,13 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` e `decisoes-v0.4.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt Correção RH-Emu (26/12/2026): sem travas nos emuladores, PS2, PSP e correções gerais — feito
+
+- RH-Emu: D-370 a D-394 (`rhemu/docs/decisoes.md`; a lista das travas na D-370). Pack: D4-75 (GPL 3.0 nos zips), D4-76 (`rhemu.ini`
+  numa fonte só) e D4-77 (formatos novos e o 3DS para a v0.5).
+- LEIA-ME parte 12 e `teste-final.md` parte 9c. Nada publicado: a versão segue 0.3.
+- **Próximo passo:** o próximo prompt da v0.4; no console, as partes 9b e 9c do `teste-final.md`.
+
 ## v0.4, Prompt 1 (25/12/2026): RH-Emu sem perder nada ao fechar, e medidas do teste no console — feito
 
 - RH-Emu (D-230 a D-241, em `rhemu/docs/decisoes.md`): HOME > Fechar salva pelo caminho normal; clock com marca, desfeito

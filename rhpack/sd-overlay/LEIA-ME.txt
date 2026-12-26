@@ -298,9 +298,33 @@ console", ou no leitor).
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
 - Abra pelo app fixo ou segurando R ao abrir um jogo (parte 14), nunca pelo Álbum: pelo Álbum
-  (modo applet) sobra menos memória e CPU e o jogo fica lento. Lá os consoles 2D abrem;
-  um console maior que não cabe na memória que sobrou não abre: o RH-Emu diz o motivo
-  e como abrir com a memória cheia.
+  (modo applet) sobra menos memória e CPU e o jogo fica lento. O jogo abre assim mesmo;
+  se a memória parecer pouca para aquele console, um aviso antes pergunta: "Abrir assim
+  mesmo" ou "Voltar". Se ela acabar no meio do jogo, o RH-Emu salva o que der e volta
+  para a lista, com o motivo.
+- Nenhum jogo é recusado por faltar algo no RH-Emu: ele abre, avisa na tela o que pode
+  sair errado e grava o motivo no log.txt. Só dá erro o arquivo estragado, com senha ou
+  que não é um jogo daquele console. Ainda não há Nintendo 3DS nem os jogos que são só
+  do Nintendo DSi.
+- PSP: os jogos comerciais abrem como estão, com o programa criptografado (EBOOT.BIN),
+  e os saves são iguais aos do PSP. Som AAC e vídeos MP4 também tocam.
+- Jogo dentro de .zip ou .7z abre direto. Um disco grande é aberto antes no microSD
+  (precisa do espaço livre). Pacote com senha não abre.
+- Jogo de mais de um disco (PlayStation, PlayStation 2, Saturn e Dreamcast): deixe os
+  discos na mesma pasta com o mesmo nome e "(Disc 1)", "(Disc 2)"..., ou faça um .m3u com
+  o nome de um arquivo por linha. Quando o jogo pedir o outro disco: menu do jogo
+  (- e + juntos) > Trocar disco, escolha com esquerda e direita e aperte A.
+- Saturn: The King of Fighters '95 e Ultraman usam um cartucho que vinha com o jogo.
+  Ponha o arquivo do seu ao lado do jogo, com o mesmo nome dele e .cart no fim.
+- DS: um arquivo de jogo com o começo ainda cifrado só passa do início com a bios7.bin
+  do seu DS em switch/rhemu/bios/. Os arquivos comuns não precisam.
+- Se a placa de vídeo falhar num jogo 3D, o RH-Emu continua pelo processador. Se ele
+  fechar no meio de um jogo 3D, na próxima vez esse jogo abre com o desenho pelo
+  processador (mais lento) e um aviso. Para voltar para a placa: menu do jogo >
+  Desenho 3D > Placa de vídeo.
+- Voltar no tempo funciona em todos os consoles (no PS2, no PSP e no Dreamcast, de 4 em 4
+  segundos). O cache dos jogos não tem limite de tamanho: só se o cartão ficar quase
+  cheio (menos de 300 MB) saem os dos jogos parados há mais tempo, com aviso.
 - Fechar pelo HOME (HOME > Fechar) ou desligar no meio do jogo salva como sair pelo
   menu: o save, o "continuar de onde parei" e as conquistas, e a CPU volta ao normal.
   Com o HOME aberto o jogo fica parado, como na pausa, e volta quando você voltar.

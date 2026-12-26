@@ -1,9 +1,9 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-394, do Prompt Correção; as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 25/12/2026 (v0.4, Prompt 1: fechar pelo HOME,
-clock, foco, gravação, applet, Teste de velocidade e ASan; e Prompt 2: laços de espera e gerador ARM64).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção:
+sem travas nos emuladores, PS2, PSP e correções gerais).
 
 ## Versão publicada
 
@@ -100,6 +100,27 @@ escolher na D-189).
   13,2 → 11,9, Saturn 52,1 → 50,9; GBA, PS1 e PSP iguais (os programas de teste livres deles quase não esperam em laço).
 - **Testes novos:** `espera-cpu` e `espera-{gba,nds,n64,dc,saturn,ps1,psp}`, e 12.000 blocos sorteados no `jit`, no PC e no ARM64.
 
+## Prompt Correção: sem travas, PS2, PSP e correções gerais (26/12/2026; ainda sem release, a versão segue 0.3.0)
+
+**Regra nova:** nenhum núcleo recusa abrir um jogo por escolha nossa; onde falta algo, abre, avisa (`avisar_dono`) e grava o motivo no
+log (`anotar`). A lista de cada trava e o que foi feito dela está na **D-370**.
+
+- **Licença:** o RH-Emu segue a **GPL 3.0** (`LICENSE`, nos dois zips); código de emuladores GPL pode entrar (D-374).
+- **PS2 que fechava na placa** (Budokai 3): a libdeko3d de release termina o processo em qualquer erro da placa; agora o erro é visto antes
+  e o desenho segue pelo processador, com os limites conferidos antes de cada lote (D-371). Se o app fechar mesmo assim, uma marca no
+  cartão faz o jogo abrir pelo processador (D-372). Pelo processador, os 9,7 FPS foram explicados e corrigidos; a causa da tela sem
+  imagem **não foi achada** sem o jogo, e o log passou a dizer os registradores dela (D-373).
+- **PSP:** `EBOOT.BIN`, módulos e saves criptografados (D-375, D-376); AAC, `sceMp4` e `sceVideocodec` (D-390).
+- **Abrem agora:** PS1 sem BIOS, pela OpenBIOS (D-380); `.pbp`, `.cdi`, CSO 2, ZSO, `.cue` com WAVE, `.zip` e `.7z` (D-381); 166 mappers
+  do NES (D-386) e ROM cortada (D-394); os chips do SNES: SuperFX, SA-1, DSP, S-DD1, SPC7110... (D-393); Windows CE no Dreamcast, com a
+  MMU e o disco pelos registradores (D-383, D-384); exceções de TLB e de endereço no N64 (D-385); cartuchos de ROM do Saturn (D-388).
+  O DS com o começo cifrado abre, mas só decifra com a `bios7.bin` do dono (D-382).
+- **App:** applet sem limite, com aviso, e memória que acaba sem fechar; cache sem limite (D-377); voltar no tempo em todos (D-378);
+  `rhemu.ini` numa fonte só, com as chaves novas acrescentadas (D-379); troca de disco e `.m3u` (D-387).
+- **Correções:** P-22, um defeito do GCC com o UBSan (D-389); soma da VU e espera entre blocos no PS2 (D-391); espera das memórias lentas
+  no Saturn (D-392).
+- **Nada disso rodou com um jogo comercial nem no Switch:** os passos estão em `teste-final.md`, "Sem travas: o que agora abre".
+
 ## O que existe e onde fica
 
 | O quê | Onde |
@@ -113,13 +134,15 @@ escolher na D-189).
 | Filtros de vídeo (sombreadores do `uam`) | `rhemu/src/video`, `rhemu/src/switch/video_deko.cpp` |
 | Front-end de teste | `rhemu/src/headless` |
 | Tradutor antigo da Fase 1 (sai na P2, D-56) | `rhemu/src/tradutor`, `rhemu/src/cpu` |
-| Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, chips, cult-of-gba, edge264, ffmpeg-atrac, font8x8, fsr, lakesnes, libchdr, libretro, minimp3, musashi, qrcodegen, rcheevos, sameboy, skyemu, xxhash, ymfm) |
+| Terceiros (licença conferida, origem em `docs/origem.md`) | `rhemu/third_party` (ares, bsnes-chips, chips, cult-of-gba, edge264, faad2, ffmpeg-atrac, font8x8, fsr, lakesnes, libchdr, libretro, minimp3, musashi, openbios, ppsspp-crypto, qrcodegen, rcheevos, sameboy, skyemu, xxhash, ymfm) |
 | Testes | `rhemu/tests` (um `teste_*.cpp` por parte; programas livres baixados por `tests/baixar-externos.sh`) |
 | Compilar e testar | `rhemu/tools/testar-ci.sh`, `rhemu/tools/compilar.sh`, `tools/testar-rhemu.sh` (raiz) |
 | Workflow | `.github/workflows/rhemu.yml`: PC, ARM64 (qemu), Windows (MinGW) e Switch (`rhemu.nro`, guardado no cache para o build do pack). Verde no `main`, chama o build do pack, que sai **uma vez** por commit, depois do RH-Emu do código mais novo (D3-6 do `rhpack/docs/decisoes-v0.3.md`) |
 | Teste no console | roteiro único `rhpack/docs/teste-final.md`, parte 7 (detalhe e linhas do log em `rhemu/docs/teste-final.md`) |
 
 ## Consoles (do `rhemu/consoles.json`)
+
+Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 | Pronto | Console | Pasta | Formatos |
 |---|---|---|---|
@@ -131,14 +154,14 @@ escolher na D-189).
 | sim | Master System | `sms` | `.sms` |
 | sim | Game Gear | `gg` | `.gg` |
 | sim | Mega Drive | `md` | `.md`, `.gen`, `.smd` |
-| sim | PlayStation | `ps1` | `.cue`, `.chd`, `.cso`, `.iso`, `.img` |
-| sim | PlayStation 2 | `ps2` | `.iso`, `.chd`, `.cso` |
-| sim | PSP | `psp` | `.iso`, `.cso`, `.chd` |
+| sim | PlayStation | `ps1` | `.cue`, `.chd`, `.pbp`, `.cso`, `.zso`, `.cdi`, `.iso`, `.img`, `.m3u` |
+| sim | PlayStation 2 | `ps2` | `.iso`, `.chd`, `.cso`, `.zso`, `.m3u` |
+| sim | PSP | `psp` | `.iso`, `.cso`, `.zso`, `.chd`, `.pbp` |
 | sim | Nintendo 64 | `n64` | `.z64`, `.n64`, `.v64` |
 | sim | Nintendo DS | `nds` | `.nds` |
-| sim | Dreamcast | `dc` | `.gdi`, `.chd`, `.cue`, `.iso` |
-| sim | Saturn | `saturn` | `.cue`, `.chd`, `.iso` |
-| em breve | Nintendo 3DS | — | — |
+| sim | Dreamcast | `dc` | `.gdi`, `.chd`, `.cdi`, `.cue`, `.iso`, `.m3u` |
+| sim | Saturn | `saturn` | `.cue`, `.chd`, `.iso`, `.m3u` |
+| em breve (v0.5) | Nintendo 3DS | — | — |
 
 ## Pendências abertas (`pendencias.md`)
 
@@ -152,14 +175,16 @@ escolher na D-189).
 - **P-11**, **P-13**, **P-15** — S2, cache (S3) e Pré-converter/Otimizar (S3b) no Switch: no teste final.
 - **P-16** — fechada (D-381): `.pbp`, `.cdi`, CSO 2, ZSO, WAVE, `.zip` e `.7z` abrem.
 - **P-17** — fechada (D-375): o `EBOOT.BIN` criptografado do PSP abre.
-- **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
-- **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS na v0.4.
-- **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.
+- **P-18** — PSP: eco do SAS, fontes, rede; velocidade no Switch não medida.
+- **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS e DSi na v0.5.
+- **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 7 diferenças do ps2autotests; a causa da tela
+  sem imagem do Budokai 3 pelo processador.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
-- **P-22** — Imagem do DS e um programa do EE que mudam só no build com ASan e UBSan (e o EE no valgrind); o job do
-  ASan deixa `nds-cenas` e `ps2-cpu` de fora até fechar (v0.4, Prompt 1, D-241).
-- **v0.4** — Nintendo 3DS; PSP: AAC e MP4; PS2: vibração e multitap; Saturn: troca de disco, segundo controle e cartucho de
-  ROM; Dreamcast: Windows CE e segundo controle; DS: Wi-Fi e microfone; N64: Rumble Pak e Transfer Pak. (RH Steam: pasta `rhsteam`.)
+- **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
+- **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); velocidade do SuperFX e do SA-1 no Switch não medida.
+- **v0.4** — controles, vibração e trapaças (Prompt 4): vibração e multitap no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e
+  Transfer Pak no N64; Wi-Fi e microfone no DS. (RH Steam: pasta `rhsteam`.)
+- **v0.5** — Nintendo 3DS e DSi; melhoria gráfica, layout, fonte e capas.
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre
@@ -175,8 +200,7 @@ escolher na D-189).
 
 ## Próximo passo
 
-Os **Prompts 1 e 2 da v0.4** estão feitos (o `rhemu.yml` verde no `b86c670`, [run 51863881876](https://github.com/Rholow/rhos/actions/runs/51863881876): PC, ARM64, Windows, Switch e o ASan com os 104 testes) (D-230 a D-241 e D-245 a D-258; D-242 a D-244 e D-259 sem uso). A versão segue 0.3
-(RH-Emu 0.3.0) até o Prompt 7, sem release. Agora: o **próximo prompt da v0.4**; a P-22; e,
-no teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
-portátil e na TV), com o `teste-velocidade.txt` e o `medidas.txt` mandados para o Claude acertar as estimativas do
-`desempenho.md`. Depois, a escolha do dono entre os caminhos da D-189 (N64 e Saturn continuam longe dos 60) e o 3DS.
+O **Prompt Correção RH-Emu** está feito (D-370 a D-394; D-395 a D-399 sem uso; no pack, D4-75 a D4-77). A versão segue 0.3 (RH-Emu 0.3.0),
+sem release. Agora: o **próximo prompt da v0.4** e, no teste no console, as partes 9b e 9c do `rhpack/docs/teste-final.md`. O primeiro log
+para olhar é o do Budokai 3: diz o erro da placa e os registradores da tela (P-20). Depois, a escolha do dono entre os caminhos da D-189
+(N64 e Saturn continuam longe dos 60) e, na v0.5, o 3DS e o DSi.

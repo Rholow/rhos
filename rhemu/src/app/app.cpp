@@ -822,7 +822,7 @@ class App {
       tela_.texto(24, 64, "Aberto pelo Álbum (modo applet)", cor::Aviso, 2);
       std::string msg =
           "O RH-Emu precisa da memória toda do Switch. Aberto pelo Álbum, ele recebe só uma parte: os "
-          "consoles 2D abrem, e os maiores só abrem se couberem na memória que sobrou.\n\n"
+          "consoles 2D abrem bem, e os maiores podem ficar lentos ou parar por falta de memória.\n\n"
           "Abra o RH-Emu de um destes jeitos:\n"
           "- segure R e abra qualquer jogo na tela inicial: entra o RH Launcher com a memória cheia; "
           "nele, escolha o RH-Emu;\n"
