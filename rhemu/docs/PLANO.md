@@ -383,5 +383,6 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   espera pulados até o próximo evento no GBA, DS, N64, Dreamcast, Saturn, PS1 e PSP, sem mudar nenhum resultado, com tabela de
   leituras sem efeito por console, `laco_espera=0` e contagem no status; gerador ARM64 mais enxuto e contado por operação da
   IR; testes `espera-*`. Dreamcast 16,1 → 3,5 ms, N64 54,7 → 29,4, DS 13,2 → 11,9, Saturn 52,1 → 50,9 (`desempenho.md`). Passos do
-  console em `teste-final.md`, "Laços de espera e tradutor mais enxuto". **Próximo passo:** o próximo prompt da v0.4; as
-  estimativas novas no "Teste de velocidade" (`src/app/velocidade.hpp`); a P-22.
+  console em `teste-final.md`, "Laços de espera e tradutor mais enxuto". Bateria inteira e `rhemu.yml` verdes no
+  `b86c670` ([run 51863881876](https://github.com/Rholow/rhos/actions/runs/51863881876)). **Próximo passo:** o próximo prompt da
+  v0.4; a P-22.
