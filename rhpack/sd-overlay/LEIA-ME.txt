@@ -426,6 +426,8 @@ Para desligar de novo, apague o boot2.flag.
   versão e licença (os textos das licenças estão na mesma pasta).
 - O RH Boot é um fork do hekate (CTCaer), licença GPLv2. O código-fonte dele,
   com a lista de mudanças, está em rhpack/fonte/.
+- O RH-Emu segue a GPL 3.0 ou mais nova: o texto está em
+  rhpack/licencas/RH-Emu-GPL-3.0.txt.
 - O RH-Emu leva os decodificadores ATRAC3 e ATRAC3+ do FFmpeg (som do PSP), licença
   LGPL 2.1: o texto está em rhpack/licencas/FFmpeg-LGPL-2.1.txt. O código inteiro
   do RH-Emu e o build estão em github.com/Rholow/rhos, pasta rhemu/.

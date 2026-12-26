@@ -194,6 +194,11 @@ def rhemu(p):
     exigir(montador.FFMPEG_LGPL.read_text(encoding="utf-8") in lgpl and montador.FFMPEG_CODIGO in lgpl,
            f"{montador.FFMPEG_LGPL_NO_SD} sem o texto da LGPL 2.1 ou sem a linha do código")
     exigir(montador.FFMPEG_LGPL_NO_SD in leia, "o LEIA-ME não diz onde está a licença do FFmpeg")
+    # O RH-Emu inteiro: GPL 3.0 ou mais nova (D4-75), igual ao rhemu/LICENSE.
+    gpl = p.texto(f"{montador.LICENCAS_NO_SD}/{montador.RHEMU_GPL_NO_SD}")
+    exigir(montador.RHEMU_GPL.read_text(encoding="utf-8") in gpl and montador.FFMPEG_CODIGO in gpl and "Version 3, 29 June 2007" in gpl,
+           f"{montador.RHEMU_GPL_NO_SD} sem o texto da GPL 3 ou sem a linha do código")
+    exigir(montador.RHEMU_GPL_NO_SD in leia, "o LEIA-ME não diz onde está a licença do RH-Emu")
     commit = git("log", "-1", "--format=%h", "--", "rhemu").strip()
     com, sem = ([c["nome"] for c in lista if c["pronto"] is x] for x in (True, False))
     difs = consoles.diferencas(lista)
@@ -552,6 +557,7 @@ def mods_dois(p, m):
         upd = z.texto("switch/rh-launcher/updater.ini")
         cred = z.texto("rhpack/licencas/CREDITOS.txt")
         exigir(z.ler("rhpack/licencas/GPL-3.0.txt") and z.ler("rhpack/licencas/GPL-2.0.txt"), "faltam as licenças GPL")
+        exigir(z.ler(f"rhpack/licencas/{montador.RHEMU_GPL_NO_SD}") and z.ler(f"rhpack/licencas/{montador.FFMPEG_LGPL_NO_SD}"), "falta a licença do RH-Emu ou a do FFmpeg")
         for nome, item, repo, arq, copia in MODS:
             d = z.nro(arq)
             fixo = lock[item]["arquivos"][0]

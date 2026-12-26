@@ -113,6 +113,17 @@ FFMPEG_CABECALHO = (
     f"Código inteiro do RH-Emu e o build, para trocar esta parte: {FFMPEG_CODIGO}\n"
     "(rhemu/third_party/ffmpeg-atrac; compila com rhemu/tools/compilar.sh ou pelo workflow RH-Emu).\n"
     "==============================================================================\n\n")
+# O RH-Emu inteiro segue a GPL-3.0-ou-mais-nova (D-374 do RH-Emu e D4-75): o texto é o rhemu/LICENSE.
+RHEMU_GPL = RAIZ.parent / "rhemu" / "LICENSE"
+RHEMU_GPL_NO_SD = "RH-Emu-GPL-3.0.txt"
+RHEMU_GPL_CABECALHO = (
+    "RH-Emu (switch/rhemu/rhemu.nro)\n"
+    "==============================================================================\n"
+    "Licença: GNU GPL 3.0 ou mais nova (texto abaixo, sem mudança).\n"
+    f"Código inteiro e o build: {FFMPEG_CODIGO}. Sem acesso ao repositório, peça\n"
+    "o código a quem passou este pack para você: ele vai junto, de graça.\n"
+    "Partes de terceiros e a licença de cada uma: RH-Emu-avisos.txt.\n"
+    "==============================================================================\n\n")
 FONTE_NO_SD = "rhpack/fonte"
 # switch/MeusApps/: uma cópia de cada .nro do pack, com o nome do app (D3-32). Lista única no RH Launcher
 # (meusapps.h), que também troca as cópias no console; o build lê a lista de lá.
@@ -569,6 +580,9 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
     if not FFMPEG_LGPL.is_file():
         raise ErroBuild(f"{FFMPEG_LGPL}: não existe (licença do FFmpeg do RH-Emu)")
     (destino / FFMPEG_LGPL_NO_SD).write_text(FFMPEG_CABECALHO + FFMPEG_LGPL.read_text(encoding="utf-8"), encoding="utf-8")
+    if not RHEMU_GPL.is_file():
+        raise ErroBuild(f"{RHEMU_GPL}: não existe (licença do RH-Emu)")
+    (destino / RHEMU_GPL_NO_SD).write_text(RHEMU_GPL_CABECALHO + RHEMU_GPL.read_text(encoding="utf-8"), encoding="utf-8")
     tags = {i["nome"]: i.get("tag", "") for i in lock["itens"]}
     linhas = [f"RH Pack v{cfg['pack']['versao']} - créditos e licenças", "=" * 40, "",
               "O RH Pack junta programas de outros autores, baixados das releases originais",
@@ -590,7 +604,8 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
                    "  libcurl, jansson e minizip): textos em Bibliotecas-apps-nro.txt.",
                    "  O RH Launcher substitui o hbmenu.nro do Atmosphère. A aba RH Updater usa o cliente",
                    "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.",
-                   "  RH-Emu: código em rhemu/ do mesmo repositório; bibliotecas em RH-Emu-avisos.txt.",
+                   f"  RH-Emu: licença GPL 3.0 ou mais nova ({RHEMU_GPL_NO_SD}); código em rhemu/ do mesmo",
+                   "  repositório; bibliotecas em RH-Emu-avisos.txt.",
                    "  Os decodificadores ATRAC3 e ATRAC3+ do PSP no RH-Emu são do FFmpeg, licença LGPL 2.1",
                    f"  ({FFMPEG_LGPL_NO_SD}); código inteiro e build em {FFMPEG_CODIGO}", ""]
     faltando = []

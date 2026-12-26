@@ -22,3 +22,7 @@ com cache em disco (xxh3 + versão do tradutor) reotimizado em segundo plano.
 
 Nunca entram no repositório: jogos, BIOS, firmware, `prod.keys` ou qualquer chave, ISOs, NSPs,
 builds, `bios/`, `cache/` e `forwarders/`. A BIOS de PS1/PS2 é sempre a do console do dono.
+
+## Licença
+
+GPL-3.0 ou mais nova ([`LICENSE`](LICENSE)). As partes de terceiros e a licença de cada uma: [`docs/origem.md`](docs/origem.md).

@@ -23,8 +23,27 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 
 ## Tabela
 
-"Licença" é a do arquivo no RH-Emu. Código novo do RH-Emu: do dono, sem licença declarada (repositório
-privado), como o `rhos-emu` (`diagnostico.md`, a).
+"Licença" é a do arquivo no RH-Emu. Onde se lê "do dono", o código é do RH-Emu e segue, desde 26/12/2026, a
+**GPL-3.0-ou-mais-nova** (`LICENSE`, D-374), como o app inteiro.
+
+### Licenças de `third_party` contra a GPL 3 (conferidas uma por uma em 26/12/2026, D-374)
+
+| Pasta | Licença | Combina com a GPL 3 |
+|---|---|---|
+| `ares` | ISC | sim |
+| `chips` | zlib | sim |
+| `cult-of-gba`, `fsr`, `lakesnes`, `musashi`, `parallel-rdp`, `qrcodegen`, `rcheevos`, `sameboy` (Expat), `skyemu`, `libretro` (o cabeçalho) | MIT | sim |
+| `edge264`, `libchdr` (com zstd), `mame` (só partes BSD), `ymfm` | BSD-3-Clause | sim |
+| `xxhash.h` | BSD-2-Clause | sim |
+| `ffmpeg-atrac` | LGPL-2.1 ou mais nova | sim |
+| `minimp3`, `font8x8`, `dr_flac` e LZMA SDK (no `libchdr`) | CC0 ou domínio público | sim |
+| `miniz` (no `libchdr`) | MIT | sim |
+| `ppsspp-crypto` (item 3 do Prompt Correção) | GPL-2.0 ou mais nova | sim, usada como GPL 3 |
+| `musashi/softfloat` (SoftFloat 2b) | própria, com cláusula de indenização | **não: saiu** (só a FPU do 68040 usava) |
+| do devkitPro, ligadas no `.nro`: libnx (ISC), deko3d (zlib), Mesa e libdrm_nouveau (MIT), libcurl (curl), zlib (zlib), newlib (BSD) e libgcc/libstdc++ (GPL 3 com a exceção de execução) | | sim |
+
+A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir o cabeçalho de cada arquivo antes de trazer
+(o melonDS, o Mesen e o PCSX2 são GPL 3; o PPSSPP e o DeSmuME são GPL 2 ou mais nova; no Flycast varia por arquivo).
 
 | Parte do rhemu-core | Arquivos no RH-Emu | De onde veio (RhOS) | Licença | Dependência do RhOS/Linux tirada |
 |---|---|---|---|---|

@@ -261,7 +261,7 @@ add_library(rhemu-core STATIC
   third_party/musashi/m68kcpu.c
   third_party/musashi/m68kops.c
   third_party/musashi/m68kdasm.c
-  third_party/musashi/softfloat/softfloat.c
+  src/core/m68k/sem_fpu.c
   src/core/mips/gte.cpp
   src/core/mips/interpretador.cpp
   src/core/mips/tradutor.cpp
@@ -344,8 +344,8 @@ if(NOT MSVC)
 endif()
 # S4: o Musashi (MIT) é a referência do 68000; compilado como está, sem avisos (código de terceiros).
 set(RHEMU_MUSASHI third_party/musashi/m68kcpu.c third_party/musashi/m68kops.c third_party/musashi/m68kdasm.c
-    third_party/musashi/softfloat/softfloat.c src/core/m68k/m68k_ponte.c)
-set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/musashi)
+    src/core/m68k/sem_fpu.c src/core/m68k/m68k_ponte.c)
+set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/third_party/musashi;${CMAKE_SOURCE_DIR}/src/core/m68k")
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()

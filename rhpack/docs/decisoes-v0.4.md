@@ -24,3 +24,12 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
   e uma na TV (as rodadas se acumulam no mesmo arquivo, a mais nova no fim, D-237); baixar os dois arquivos pelo RH
   Transfer e guardar para o Claude ler (também na parte 10). Os detalhes e as linhas do log ficam na seção nova do
   `rhemu/docs/teste-final.md`.
+
+## Prompt Correção RH-Emu
+
+- **D4-75 — O RH-Emu segue a GPL 3.0 ou mais nova, e a licença vai nos dois zips.** O `build.py` grava
+  `rhpack/licencas/RH-Emu-GPL-3.0.txt` a partir do `rhemu/LICENSE` (fonte única, como a D3-20 fez com o FFmpeg), com um
+  cabeçalho: o que é, a licença, onde está o código e que quem recebe o pack sem acesso ao repositório pode pedir o
+  código, porque a GPL dá esse direito. O `conferir.py` exige o arquivo nos dois zips, com o texto igual ao `LICENSE`, e o
+  LEIA-ME (parte 17) e o `CREDITOS.txt` citam. O `RH-Emu-avisos.txt` ganhou os avisos que faltavam (libchdr, zstd, miniz,
+  edge264, rcheevos, parallel-rdp, FSR) e perdeu o do SoftFloat, que saiu do app. O motivo está na D-374 do RH-Emu.
