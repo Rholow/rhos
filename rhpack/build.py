@@ -526,7 +526,8 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         "    RH-BOOT-MUDANCAS.txt       (v0.1)\n"
         "    RH-BOOT-MUDANCAS-v0.2.txt  (v0.2: o Desligar)\n"
         "    RH-BOOT-MUDANCAS-v0.3.txt  (v0.3: a Correção emuNAND e a Correção sysNAND)\n"
-        "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n\n"
+        "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n"
+        "Na v0.4 o RH Boot não mudou: o código é o mesmo da v0.3.\n\n"
         "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
         "    python3 build_rhboot.py <pasta_de_saida>\n"
         "Gera payload.bin, nyx.bin, libsys_lp0.bso e libsys_minerva.bso.\n")

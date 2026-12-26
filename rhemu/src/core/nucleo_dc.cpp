@@ -90,7 +90,7 @@ public:
     }
     ~NucleoDc() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"dc", "RH-Emu v0.3 (SH-4 e ARM7 traduzidos, PowerVR2 e BIOS próprios, AICA do MAME)", "gdi|cue|chd|iso"}; }
+    InfoNucleo info() const override { return {"dc", "RH-Emu v0.4 (SH-4 e ARM7 traduzidos, PowerVR2 e BIOS próprios, AICA do MAME)", "gdi|cue|chd|iso"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> ini, prog;

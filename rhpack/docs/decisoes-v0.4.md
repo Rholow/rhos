@@ -1,8 +1,8 @@
 # RH Pack v0.4 — decisões
 
 Continuação de `decisoes-v0.3.md`. Numeração D4-1, D4-2...; cada prompt da v0.4 acrescenta a sua parte, na sua seção. O
-que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada daqui foi publicado: a versão continua 0.3
-(RH-Emu 0.3.0) até o Prompt 7, e nenhum prompt antes dele publica release.
+que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Até o Prompt 6 nada foi publicado; o Prompt 7
+publica a v0.4 (RH-Emu 0.4.0), que é a Parte 1 (D4-40).
 
 ## Prompt 1: RH-Emu sem perder nada ao fechar, e medidas do teste no console (25/12/2026)
 
@@ -46,3 +46,18 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
   RH-Emu cria no cartão (`CRIADOS_DEPOIS` do `conferir.py`): o LEIA-ME cita os dois e a montagem do pack parava aí. Não tinha
   aparecido porque os runs verdes do `build.yml` desde então tinham pulado a montagem.
 - D4-79 a D4-89 ficaram sem uso.
+
+## Prompt 7: RH Pack v0.4 (Parte 1), textos e publicação (26/12/2026)
+
+- **D4-40 — A v0.4 é a Parte 1.** Entram os Prompts 1, 2 e Correção RH-Emu, conferidos no `git log` do `main` pelas marcas
+  "[fim do Prompt 1]" (`a9ae58e`), "[fim do Prompt 2]" (`a10964f`) e "[fim do Prompt Correção RH-Emu]" (`f2ca1e2`). Os Prompts O
+  e 4 (otimizações; até 4 jogadores, vibração, trapaças e patches) e os Prompts 3, 5 e 6 passam para a **v0.5**: o dono pode
+  rodá-los depois sem limite de uso, e a v0.4 não espera "[fim do Prompt O]" nem "[fim do Prompt 4]". Tudo o que dependia deles
+  sai do roteiro do teste no console.
+- **D4-41 — Versões.** Pack **0.4** (`rhpack/packages.json` e `rhpack/version.json`, lido pelo RH Boot, pelo Relatório do RH
+  Launcher e pelo RH Updater; zips `RH-Pack-v0.4.zip` e `RH-Pack-v0.4-microSD.zip`; o LEIA-ME pega do `@VERSAO@`) e **RH-Emu
+  0.4.0** (D-330). Dos outros apps, só o **RH Transfer** mudou de código desde a tag `v0.3` (`pegar.c`, `destinos.c` e
+  `pagina.html`: os dois arquivos de medida, D4-1, e os formatos novos, D4-77): **0.2.0 → 0.2.1**. RH Launcher 0.3.2, RH Setup
+  0.3.0, RH Boot (o `payload.bin` e o `nyx.bin` saem iguais aos da v0.3) e o `rh-uv-ok` não mudaram de código e ficam como estão.
+  O código-fonte do RH Boot vai como `RH-Boot-src-v0.4.zip`, com o LEIA-ME-FONTE dizendo que ele não mudou na v0.4.
+

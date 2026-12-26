@@ -113,7 +113,7 @@ public:
     }
     ~NucleoSat() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"saturn", "RH-Emu v0.3 (SH-2 e 68000 traduzidos, VDP1, VDP2 e BIOS próprios, SCSP e CD do MAME)", "cue|chd|iso"}; }
+    InfoNucleo info() const override { return {"saturn", "RH-Emu v0.4 (SH-2 e 68000 traduzidos, VDP1, VDP2 e BIOS próprios, SCSP e CD do MAME)", "cue|chd|iso"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         ps1::Disco d;

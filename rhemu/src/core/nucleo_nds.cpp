@@ -68,7 +68,7 @@ public:
     }
     ~NucleoNds() override { descarregar_jogo(); }
 
-    InfoNucleo info() const override { return {"nds", "RH-Emu v0.3 (ARM9 e ARM7 traduzidos, 2D, 3D e som próprios)", "nds"}; }
+    InfoNucleo info() const override { return {"nds", "RH-Emu v0.4 (ARM9 e ARM7 traduzidos, 2D, 3D e som próprios)", "nds"}; }
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> rom;
