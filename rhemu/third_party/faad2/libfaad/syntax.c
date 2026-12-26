@@ -1753,7 +1753,7 @@ static uint8_t section_data(NeAACDecStruct *hDecoder, ic_stream *ics, bitfile *l
     printf("   sect    top     cb\n");
 #endif
 
-    for (g = 0; g < ics->num_window_groups; g++)
+    for (g = 0; g < ics->num_window_groups && g < 8; g++) /* RH-Emu: num_sec[8]; o limite explicito tira o aviso do GCC com LTO */
     {
         uint8_t k = 0;
         uint8_t i = 0;

@@ -203,7 +203,7 @@ std::vector<uint8_t> cifrar_save(int modo, std::span<const uint8_t> d, const uin
 
 bool decifrar_save(int modo, std::span<const uint8_t> d, const uint8_t* chave, const uint8_t* resumo, std::vector<uint8_t>& fora) {
     fora.clear();
-    if (d.size() <= 16) return false;
+    if (d.size() <= 16 || d.size() > (size_t)1 << 28) return false;  // nenhum save do PSP chega perto de 256 MB
     std::vector<uint8_t> o((d.size() + 15) & ~(size_t)15);
     std::memcpy(o.data(), d.data(), d.size());
     const bool certo = !resumo || !std::memcmp(resumo_save(modo, o, chave).data(), resumo, 16);

@@ -222,7 +222,7 @@ biblioteca com "(em breve)" (P-19).
 | `lieff/minimp3` (`0dd168c`) | **CC0** | som MP3 | `third_party/minimp3`, sem mudança |
 | `FFmpeg/FFmpeg` n4.4.5 (`9bcede2`) | **LGPL-2.1 ou mais nova** | só os decodificadores de ATRAC3 e ATRAC3+ | `third_party/ffmpeg-atrac/libavcodec`, sem mudança; `cola/` é nossa, na mesma licença |
 | `tvlabs/edge264` (`9a9c72e`) | **BSD-3-Clause** | vídeo H.264 dos PMF | `third_party/edge264`, sem mudança |
-| `knik0/faad2` 2.11.4 (`a335040`) | **GPL-2.0 ou mais nova** | som AAC-LC (D-390) | `third_party/faad2`, sem mudança; a ponte `aac_ponte.c` é nossa |
+| `knik0/faad2` 2.11.4 (`a335040`) | **GPL-2.0 ou mais nova** | som AAC-LC (D-390) | `third_party/faad2`, só com um limite explícito num laço (D-395); a ponte `aac_ponte.c` é nossa |
 | `hrydgard/ppsspp` (`049b908`), `jpcsp/jpcsp` (`00ac4d6`) | GPL-2.0 ou mais nova; GPL-3.0 ou mais nova | o que fazem `sceAac`, `sceMp4` e `sceVideocodec`: contextos, erros, tempos e o bloco da trilha (D-390) | reescrito em `src/core/psp/aac.cpp` e `mp4.cpp` |
 | `hrydgard/pspautotests` | sem licença escrita | programas de teste e a saída do PSP, que guiou `sceMp3`, `sceAtrac`, `sceMpeg`, `scePsmf` e `scePsmfPlayer` | baixado pelos testes, nunca redistribuído |
 
