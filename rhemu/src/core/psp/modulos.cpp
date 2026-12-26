@@ -1,11 +1,12 @@
 // RH-Emu — PSP: carregador de ELF/PRX/PBP, ligação das funções importadas, módulos e memória do sistema (S5, D-87).
 //
-// O EBOOT.BIN dos discos comerciais é criptografado ("~PSP") e as chaves não entram no projeto (D-88): o RH-Emu abre
-// o BOOT.BIN do disco quando ele presta, homebrew, e EBOOT já descriptografado pelo dono.
+// O EBOOT.BIN e os módulos dos discos comerciais são criptografados ("~PSP"): abrem aqui, só na memória (D-375).
 #include <algorithm>
 
+#include "cripto.hpp"
 #include "io.hpp"
 #include "psp.hpp"
+#include "rhemu/util.hpp"
 
 namespace rhemu::psp {
 
@@ -122,10 +123,7 @@ std::vector<uint8_t> Psp::desembrulhar(const std::vector<uint8_t>& d, std::strin
         if (o[6] >= d.size() || o[7] > d.size() || o[7] < o[6]) return erro = "PBP cortado", std::vector<uint8_t>{};
         return desembrulhar({d.begin() + o[6], d.begin() + o[7]}, erro);
     }
-    if (d.size() >= 4 && !std::memcmp(d.data(), "~PSP", 4)) {
-        erro = "o executável está criptografado (~PSP). O RH-Emu não tem chaves: use um EBOOT.BIN já descriptografado (o PSP com CFW faz isso)";
-        return {};
-    }
+    if (d.size() >= 4 && (!std::memcmp(d.data(), "~PSP", 4) || !std::memcmp(d.data(), "~SCE", 4))) return abrir_psp(d, erro);
     if (d.size() < 52 || std::memcmp(d.data(), "\x7f" "ELF", 4)) return erro = "não é um programa de PSP (ELF, PRX ou PBP)", std::vector<uint8_t>{};
     return d;
 }
@@ -391,15 +389,26 @@ const Funcao kMemoria[] = {
 // Módulos do firmware que o HLE atende: carregar é só responder que deu certo.
 bool do_sistema(const std::string& caminho, const std::string& nome) {
     if (caminho.rfind("flash0:", 0) == 0) return true;
+    // Os nomes mudam de maiúscula para minúscula de um jogo para outro.
+    const auto igual = [&](const char* n) {
+        return nome.size() == std::strlen(n) && std::equal(nome.begin(), nome.end(), n, [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); });
+    };
     static const char* k[] = {"sceATRAC3plus_Library", "sceFont_Library", "sceMpeg_library", "SceFont_Library_Module", "sceMp3_Library", "sceNetApctl_Library",
                               "sceNetAdhoc_Library", "sceNetAdhocctl_Library", "sceNetAdhocMatching_Library", "sceNetAdhocDownload_Library", "sceNetIfhandle_Service",
                               "sceNetInet_Library", "sceNetResolver_Library", "sceNet_Library", "scePsmf_library", "scePsmfP_library", "sceSAScore", "sceCcc_Library",
                               "sceHttp_Library", "sceSsl_Module", "sceParseHttp_Library", "sceParseUri_Library", "sceMp4_Library", "sceAAC_Library", "sceVshCommonUtil_Module",
                               "sceDeflt", "sceG729_Library", "sceMemab", "sceHeap", "sceATRAC3plus", "sceAdler", "sceSircs_IrDA_Driver", "sceMD5", "sceSHA256", "sceVaudio",
                               "sceVideocodec_Driver", "sceAudiocodec_Driver", "sceMpegVsh_library", "sceMgr_Driver", "sceChnnlsv", "sceNp", "sceNpAuth", "sceNpService",
-                              "sceP3da_Library", "sceGameUpdate_Library", "sceUsbCam_Driver", "sceUsbMic_Driver", "sceUSBGps_Driver", "sceMpegbase_Driver"};
+                              "sceP3da_Library", "sceGameUpdate_Library", "sceUsbCam_Driver", "sceUsbMic_Driver", "sceUSBGps_Driver", "sceMpegbase_Driver",
+                              // Desde que os módulos do disco abrem (D-375), a lista precisa de todos os que são do firmware.
+                              "sceNetAdhocDiscover_Library", "sceNetApDialogDummy_Library", "sceNetAdhocAuth_Service", "sceAvcodec_driver", "sceAudiocodec",
+                              "sceVideocodec", "sceMpegbase", "scePsmfPlayer", "mp4msv_module", "SceParseHTTPheader_Library", "SceParseURI_Library",
+                              "sceDEFLATE_Library", "sceADLER32_Library", "sceMD5_Library", "sceSHA256_Library", "sceMT19937_Library", "sceSfmt19937_Library",
+                              "sceHeap_Library", "sceJpeg", "sceJpeg_Library", "sceNpDrm", "sceNpCommerce2", "sceNpMatching2", "sceNpInstall_Driver",
+                              "sceDNASCore_Library", "sceDNAS_Library", "sceOpenPSID_Service", "sceMemab_Library", "sceUsb_Driver", "sceUsbPspcm_Driver",
+                              "sceUsbStorBoot_Driver", "sceUsbAcc_Driver", "sceLFatFs_Updater_Driver"};
     for (const char* n : k)
-        if (nome == n) return true;
+        if (igual(n)) return true;
     return false;
 }
 void carregar_por_caminho(Psp& p, const std::string& caminho) {
@@ -412,16 +421,22 @@ void carregar_por_caminho(Psp& p, const std::string& caminho) {
     std::vector<uint8_t> d;
     const uint32_t e = p.io->ler_tudo(p, caminho, d);
     if (e) return p.ret(e == ErrNoEnt ? (uint32_t)ErrNoEnt : e);
-    if (d.size() > 0x150 && !std::memcmp(d.data(), "~PSP", 4)) {
-        // Módulo criptografado do disco: quase sempre uma biblioteca do firmware, que o HLE já atende.
-        char n[29] = {};
-        std::memcpy(n, d.data() + 10, 28);
+    std::string erro, n;
+    if (e_psp(d)) {
+        n = nome_psp(d);
+        if (do_sistema(caminho, n) || do_nucleo_psp(d)) {  // biblioteca do firmware: o HLE já atende
+            Modulo* m = p.novo<Modulo>(ObjModulo, n);
+            m->nomod = 1;
+            return p.ret((uint32_t)m->uid);
+        }
+    }
+    const std::vector<uint8_t> x = p.desembrulhar(d, erro);
+    if (x.empty() && !n.empty()) {  // o jogo segue sem o módulo, e o log diz por quê
+        anotar("PSP: o módulo %s (%s) não abriu: %s", caminho.c_str(), n.c_str(), erro.c_str());
         Modulo* m = p.novo<Modulo>(ObjModulo, n);
-        m->nomod = do_sistema(caminho, n) ? 1 : 2;
+        m->nomod = 2;
         return p.ret((uint32_t)m->uid);
     }
-    std::string erro;
-    const std::vector<uint8_t> x = p.desembrulhar(d, erro);
     if (x.empty()) return p.ret(ErrTipoPrx);
     Modulo* m = p.carregar_modulo(x, "modulo", erro);
     if (!m) return p.ret(ErrMemoria);
@@ -457,8 +472,15 @@ const Funcao kModulos[] = {
         std::vector<uint8_t> d;
         std::string erro;
         if (!p.io->ler_aberto(p, p.s(0), d)) return p.ret(ErrBadf);
+        if (e_psp(d))
+            if (const std::string n = nome_psp(d); do_sistema("", n) || do_nucleo_psp(d)) {
+                Modulo* m = p.novo<Modulo>(ObjModulo, n);
+                m->nomod = 1;
+                return p.ret((uint32_t)m->uid);
+            }
         const std::vector<uint8_t> x = p.desembrulhar(d, erro);
         if (x.empty()) {
+            anotar("PSP: um módulo do jogo não abriu: %s", erro.c_str());
             Modulo* m = p.novo<Modulo>(ObjModulo, "modulo");
             m->nomod = 2;
             return p.ret((uint32_t)m->uid);

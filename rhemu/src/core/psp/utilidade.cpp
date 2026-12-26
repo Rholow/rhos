@@ -1,5 +1,5 @@
-// RH-Emu — PSP: sceUtility e bibliotecas opcionais (S5). Os dados salvos ficam sem criptografia na pasta do Memory
-// Stick (D-88: nenhuma chave da Sony no projeto).
+// RH-Emu — PSP: sceUtility e bibliotecas opcionais (S5). Os dados salvos ficam na pasta do Memory Stick, cifrados como no
+// PSP (D-376); os que o RH-Emu gravava abertos até a v0.3 continuam abrindo.
 #include "utilidade.hpp"
 
 #include <algorithm>
@@ -8,7 +8,9 @@
 #include <fstream>
 #include <map>
 
+#include "cripto.hpp"
 #include "io.hpp"
+#include "rhemu/util.hpp"
 
 namespace fs = std::filesystem;
 
@@ -70,6 +72,15 @@ struct Sfo {
         }
         return true;
     }
+    // Onde está o valor de k num arquivo já montado (0 = não está).
+    static size_t posicao(const std::vector<uint8_t>& d, const std::string& k) {
+        const auto r32 = [&](size_t i) { uint32_t x = 0; if (i + 4 <= d.size()) std::memcpy(&x, &d[i], 4); return x; };
+        for (uint32_t i = 0; i < r32(16); i++) {
+            const size_t n = r32(8) + (r32(20 + 16 * i) & 0xFFFF);
+            if (n + k.size() < d.size() && !std::memcmp(&d[n], k.c_str(), k.size() + 1)) return r32(12) + r32(32 + 16 * i);
+        }
+        return 0;
+    }
     std::vector<uint8_t> montar() const {
         std::vector<uint8_t> ind, nomes, dados, r;
         const auto p32 = [](std::vector<uint8_t>& o, uint32_t x) { for (int i = 0; i < 4; i++) o.push_back((uint8_t)(x >> 8 * i)); };
@@ -102,6 +113,38 @@ struct Dados {
     fs::path pasta(const std::string& s) const {
         const std::string n = p.io->real(p, Disp::Ms, "/PSP/SAVEDATA/" + jogo() + (s == "<>" ? "" : s), true);
         return fs::path(std::u8string(n.begin(), n.end()));
+    }
+    // A chave do jogo e o modo da cifra: só os pedidos de 1536 bytes trazem os dois; o SDK 2.07 trocou o modo.
+    std::array<uint8_t, 16> chave() const {
+        std::array<uint8_t, 16> k{};
+        if (p.r32(e) >= 1536)
+            if (const uint8_t* q = p.ptr(e + 1500, 16)) std::memcpy(k.data(), q, 16);
+        return k;
+    }
+    int modo_cifra() const {
+        if (p.r32(e) < 1536) return 1;
+        const uint32_t v = p.r32(e + 1516);
+        const bool novo = p.versao_sdk >= 0x02070000;
+        return v == 0 ? (novo ? 5 : 3) : v == 2 ? 3 : v == 3 && novo ? 5 : 1;
+    }
+    bool falta_chave() const {
+        const auto k = chave();
+        return p.r32(e) >= 1536 && p.r32(e + 1516) != 1 && std::all_of(k.begin(), k.end(), [](uint8_t b) { return !b; });
+    }
+    // SAVEDATA_FILE_LIST: 99 linhas de 32 bytes, com o nome (13), o resumo do arquivo (16) e 3 de sobra.
+    static constexpr size_t kLista = 99 * 32;
+    static const uint8_t* linha_da_lista(const Sfo& f, const std::string& nome) {
+        const auto it = f.v.find("SAVEDATA_FILE_LIST");
+        if (it == f.v.end()) return nullptr;
+        const auto& d = it->second.second;
+        for (size_t i = 0; i + 32 <= d.size(); i += 32)
+            if (d[i] && !std::strncmp(reinterpret_cast<const char*>(&d[i]), nome.c_str(), 13)) return &d[i];
+        return nullptr;
+    }
+    static int modo_gravado(const Sfo& f) {
+        const auto it = f.v.find("SAVEDATA_PARAMS");
+        const uint8_t b = it == f.v.end() || it->second.second.empty() ? 0 : it->second.second[0];
+        return !b ? 0 : b & 0x40 ? 5 : b & 0x20 ? 3 : 1;
     }
     static bool ler(const fs::path& c, std::vector<uint8_t>& d) {
         std::ifstream f(c, std::ios::binary);
@@ -143,16 +186,21 @@ struct Dados {
         if (uint8_t* b = k ? p.ptr(buf, k) : nullptr) std::memcpy(b, x.data(), k), p.mudou(buf, k);
         p.w32(e + o + 8, k);
     }
-    uint32_t salvar(const std::string& s, bool so_dados) const {
+    uint32_t salvar(const std::string& s, bool so_dados, bool cifra = true) const {
+        if (cifra && (p.r32(e) >= 1536 && p.r32(e + 1516) > 3)) return so_dados ? 0x80110328 : 0x80110388;
+        if (cifra && falta_chave()) return so_dados ? 0x80110328 : 0x80110388;
         const fs::path d = pasta(s);
         std::error_code ec;
+        Bloco16 resumo{};
         if (so_dados && !fs::is_directory(d, ec)) return 0x80110327;
         fs::create_directories(d, ec);
         const uint32_t buf = p.r32(e + 116), n = std::min(p.r32(e + 124), p.r32(e + 120));
         if (!arquivo().empty() && buf) {
             const uint8_t* b = n ? p.ptr(buf, n) : nullptr;
             if (n && !b) return so_dados ? 0x80110328 : 0x80110388;
-            if (!gravar(d / arquivo(), b, n)) return so_dados ? 0x80110325 : 0x80110385;
+            std::vector<uint8_t> c;
+            if (cifra) c = cifrar_save(modo_cifra(), {b, n}, modo_cifra() > 1 ? chave().data() : nullptr, p.hora_base + p.us(), resumo);
+            if (!gravar(d / arquivo(), cifra ? c.data() : b, cifra ? c.size() : n)) return so_dados ? 0x80110325 : 0x80110385;
         }
         Sfo x;
         std::vector<uint8_t> velho;
@@ -160,24 +208,37 @@ struct Dados {
         if (!so_dados || velho.empty()) {
             x.texto("TITLE", campo(128, 128), 128), x.texto("SAVEDATA_TITLE", campo(256, 128), 128), x.texto("SAVEDATA_DETAIL", campo(384, 1024), 1024);
             x.num("PARENTAL_LEVEL", p.r8(e + 1408)), x.texto("CATEGORY", "MS", 4), x.texto("SAVEDATA_DIRECTORY", jogo() + (s == "<>" ? "" : s), 64);
-            std::vector<uint8_t> params(128);
-            x.bruto("SAVEDATA_PARAMS", params, 128);
         }
-        const auto sfo = x.montar();
+        const bool era_cifrado = modo_gravado(x) != 0;
+        auto& lf = x.v["SAVEDATA_FILE_LIST"];
+        lf.first = 0x0004, lf.second.resize(kLista), x.cabe["SAVEDATA_FILE_LIST"] = (uint32_t)kLista;
+        if (!arquivo().empty() && buf) {  // a linha deste arquivo: o resumo quando vai cifrado; sem cifra, sai da lista
+            uint8_t* l = const_cast<uint8_t*>(linha_da_lista(x, arquivo()));
+            for (size_t i = 0; !l && cifra && i < kLista; i += 32)
+                if (!lf.second[i]) l = &lf.second[i];
+            if (l && cifra) std::memset(l, 0, 32), std::memcpy(l, arquivo().data(), arquivo().size()), std::copy(resumo.begin(), resumo.end(), l + 13);
+        }
+        x.bruto("SAVEDATA_PARAMS", std::vector<uint8_t>(128), 128);
+        auto sfo = x.montar();
+        if (cifra || era_cifrado)
+            if (const size_t q = Sfo::posicao(sfo, "SAVEDATA_PARAMS")) assinar_sfo(sfo, q, modo_cifra());
         gravar(d / "PARAM.SFO", sfo.data(), sfo.size());
         if (!so_dados) anexo(d, "ICON0.PNG", 1412, true), anexo(d, "ICON1.PMF", 1428, true), anexo(d, "PIC1.PNG", 1444, true), anexo(d, "SND0.AT3", 1460, true);
         return 0;
     }
-    uint32_t carregar(const std::string& s, bool so_dados) const {
+    uint32_t carregar(const std::string& s, bool so_dados, bool cifra = true) const {
         const uint32_t base = so_dados ? 0x80110320 : 0x80110300;
+        if (cifra && ((p.r32(e) >= 1536 && p.r32(e + 1516) > 3) || falta_chave())) return base + 8;
         const fs::path d = pasta(s);
         std::error_code ec;
         if (!fs::is_directory(d, ec)) return base + 7;
+        if (!fs::exists(d / "PARAM.SFO", ec)) return base + 6;  // save com defeito
         std::vector<uint8_t> x;
         if (!arquivo().empty()) {
-            if (!ler(d / arquivo(), x)) return base + (so_dados ? 9 : 7);
+            if (!ler(d / arquivo(), x)) return base + 9;
+            if (cifra && !abrir_cifra(d, x)) return base + 6;
             const uint32_t buf = p.r32(e + 116), max = p.r32(e + 120);
-            if (x.size() > max) return base + (so_dados ? 8 : 6);
+            if (x.size() > max) return base + 6;
             if (uint8_t* b = buf && !x.empty() ? p.ptr(buf, (uint32_t)x.size()) : nullptr) std::memcpy(b, x.data(), x.size()), p.mudou(buf, (uint32_t)x.size());
             p.w32(e + 124, (uint32_t)x.size());
         }
@@ -189,6 +250,23 @@ struct Dados {
         if (!so_dados) anexo(d, "ICON0.PNG", 1412, false), anexo(d, "ICON1.PMF", 1428, false), anexo(d, "PIC1.PNG", 1444, false), anexo(d, "SND0.AT3", 1460, false);
         p.w32(e + 52, 1021);
         return 0;
+    }
+    // Como no PSP (pspautotests, utility/savedata/secureversion): vale o modo do pedido, e um arquivo que não bate com o
+    // resumo do PARAM.SFO é um save com defeito. SAVEDATA_PARAMS zerado = gravado aberto (RH-Emu até a v0.3, PPSSPP).
+    bool abrir_cifra(const fs::path& d, std::vector<uint8_t>& x) const {
+        Sfo f;
+        std::vector<uint8_t> t, fora;
+        if (!ler(d / "PARAM.SFO", t) || !f.ler(t) || !modo_gravado(f)) return true;
+        const int m = modo_cifra();
+        const uint8_t* l = linha_da_lista(f, arquivo());
+        if (!l) return true;  // gravado pelos pedidos sem cifra (MAKEDATA e WRITEDATA)
+        const auto k = chave();
+        if (!decifrar_save(m, x, m > 1 ? k.data() : nullptr, l + 13, fora)) {
+            anotar("PSP: o save %s/%s não bate com o resumo do PARAM.SFO (outra chave, ou arquivo com defeito).", jogo().c_str(), arquivo().c_str());
+            return false;
+        }
+        x = std::move(fora);
+        return true;
     }
     uint32_t apagar(const std::string& s, uint32_t erro) const {
         std::error_code ec;
@@ -274,22 +352,26 @@ struct Dados {
         const fs::path d = pasta(campo(76, 20));
         std::error_code ec;
         if (!fs::is_directory(d, ec)) return 0x80110327;
+        if (!fs::exists(d / "PARAM.SFO", ec)) return 0x80110326;
         if (!l) return 0;
         uint32_t n[3] = {};
         const uint32_t max[3] = {p.r32(l), p.r32(l + 4), p.r32(l + 8)}, out[3] = {p.r32(l + 24), p.r32(l + 28), p.r32(l + 32)};
         std::vector<fs::path> v;
         for (fs::directory_iterator it(d, ec), fim; !ec && it != fim; it.increment(ec)) v.push_back(it->path());
         std::sort(v.begin(), v.end());
+        Sfo f;
+        if (std::vector<uint8_t> t; ler(d / "PARAM.SFO", t)) f.ler(t);
         for (const auto& c : v) {
             const auto u = c.filename().u8string();
             const std::string s(u.begin(), u.end());
-            if (s == "PARAM.SFO") continue;
-            const int q = s == "ICON0.PNG" || s == "ICON1.PMF" || s == "PIC1.PNG" || s == "SND0.AT3" ? 2 : 0;
+            const int q = s == "PARAM.SFO" || s == "ICON0.PNG" || s == "ICON1.PMF" || s == "PIC1.PNG" || s == "SND0.AT3" ? 2 : linha_da_lista(f, s) ? 0 : 1;
+            const uint64_t cifra = q == 0 && modo_gravado(f) ? 16 : 0;
             if (!out[q] || n[q] >= max[q]) continue;
             const uint32_t o = out[q] + 80 * n[q]++;
-            p.w32(o, 0x21FF), p.w32(o + 4, 0), p.w64(o + 8, fs::file_size(c, ec)), hora(o + 16, c), p.w_txt(o + 64, s, 16);
+            p.w32(o, 0x21FF), p.w64(o + 8, std::max(fs::file_size(c, ec), cifra) - cifra), hora(o + 16, c), p.w_txt(o + 64, s, 16);
         }
         for (uint32_t i = 0; i < 3; i++) p.w32(l + 12 + 4 * i, n[i]);
+        p.w32(e + 52, 1021);
         return 0;
     }
     uint32_t tamanho_pedido() const {
@@ -337,9 +419,9 @@ struct Dados {
             case 9: case 10: return apagar(s, 0x80110347);
             case 11: return listar_ids();
             case 12: return listar_arquivos();
-            case 13: case 14: return salvar(s, false);
-            case 15: case 16: return carregar(s, true);
-            case 17: case 18: return salvar(s, true);
+            case 13: case 14: return salvar(s, false, m == 13);
+            case 15: case 16: return carregar(s, true, m == 15);
+            case 17: case 18: return salvar(s, true, m == 17);
             case 19: case 20: case 21: {
                 std::error_code ec;
                 if (!fs::is_directory(pasta(s), ec)) return 0x80110327;

@@ -204,7 +204,7 @@ static void teste_leitor(const std::string& externos, const std::string& tmp) {
     gravar(d + "/psp.iso", montar_iso(psp));
     CONFERE(leitor::ler_jogo(d + "/psp.iso", j, erro), "PSP: %s", erro.c_str());
     CONFERE(j.sistema == "psp" && j.serial == "ULUS00000" && j.titulo == "RH-EMU TESTE PSP" &&
-                tem_entrada(j, "início", 0x08804000) && j.executaveis.size() == 2 && !j.executaveis[1].aviso.empty(),
+                tem_entrada(j, "início", 0x08804000) && j.executaveis.size() == 2 && j.executaveis[1].tipo == "PRX criptografado" && j.executaveis[1].aviso.empty(),
             "PSP: sistema %s serial %s título %s", j.sistema.c_str(), j.serial.c_str(), j.titulo.c_str());
 
     // Saturn: cabeçalho no setor 0 e o "1st read" (o primeiro arquivo da raiz).

@@ -284,6 +284,7 @@ threads/wakeup/wakeup
 umd/callbacks/umd
 utility/dialog/priority
 utility/savedata/initstatus
+utility/savedata/secureversion
 video/mpeg/cscavc
 video/mpeg/cscvme
 video/mpeg/decodeend

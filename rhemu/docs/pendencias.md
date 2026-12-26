@@ -178,10 +178,10 @@ do dono. Está na seção 6, "Pré-converter e Otimizar (S3b)", do `teste-final.
 O `.chd` e o `.cso` abrem desde a v0.3 no PS1, no PS2 e no PSP, e o `.chd` também no Dreamcast (D-129). O leitor dá erro claro nos
 outros: `.cdi`, `.pbp`, `.cso` da versão 2 e ZSO (LZ4).
 
-## P-17. Jogos comerciais de PSP: `EBOOT.BIN` descriptografado (D-88) — depende do dono, só no teste final
+## P-17. Jogos comerciais de PSP com o `EBOOT.BIN` criptografado — **fechada** (D-375, 26/12)
 
-O RH-Emu não traz chaves. Para o jogo comercial abrir, o dono põe `<nome da ISO>.EBOOT.BIN`, já descriptografado, ao lado da
-ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comercial foi testado.
+O `EBOOT.BIN` e os módulos `~PSP` abrem na memória. O `<nome da ISO>.EBOOT.BIN` ao lado da ISO continua valendo e tem
+preferência. Provado com um programa nosso; um jogo comercial só no teste final.
 
 ## P-18. PSP: o que falta no núcleo (D-90, D-99) — aberta
 
@@ -189,7 +189,7 @@ ISO. O CI prova o PSP com os programas livres do pspautotests; nenhum jogo comer
   do pspautotests, nenhum jogo. Falta: som **AAC** (raro; o jogo segue em silêncio), `sceVideocodec` direto e vídeo MP4
   (`sceMp4`), que um ou outro jogo usa no lugar do PMF, e a velocidade do vídeo no Switch, não medida.
 - `sceSasCore` básico (12 programas `audio/sascore`): códigos de erro e curvas de envelope diferentes do PSP em casos de canto.
-- Mipmaps interpolados, eco do SAS, fontes do sistema, rede, tela de escolha de saves, saves criptografados.
+- Mipmaps interpolados, eco do SAS, fontes do sistema, rede, tela de escolha de saves.
 - A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
   textura no mesmo quadro: hoje a placa para e a imagem volta para a memória do processador.
 

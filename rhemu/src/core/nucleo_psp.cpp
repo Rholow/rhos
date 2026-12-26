@@ -1,6 +1,5 @@
 // RH-Emu — núcleo do PSP (S5, D-87): o Allegrex pelo tradutor universal, o sistema por HLE (psp/) e o GE pela camada
-// 3D comum. Não usa BIOS nem chave nenhuma: jogos cujo EBOOT está criptografado precisam do EBOOT descriptografado
-// (D-88).
+// 3D comum. Não usa BIOS nem chave nenhuma: o EBOOT criptografado (~PSP) abre na memória (D-375).
 //
 // Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; teste = 0 | 1 (o dispositivo
 // "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados).
@@ -12,6 +11,7 @@
 #include "../app/tela.hpp"
 #include "cpu_traduzida.hpp"
 #include "psp/audio.hpp"
+#include "psp/cripto.hpp"
 #include "psp/ge.hpp"
 #include "psp/io.hpp"
 #include "psp/psp.hpp"
@@ -200,17 +200,33 @@ private:
             if (!p.io->disco.abrir(caminho_, erro) || !p.io->disco.iso(erro)) return false;
             p.io->tem_disco = true;
             leitor::Disco::Arquivo a;
-            // O EBOOT.BIN costuma estar criptografado; o BOOT.BIN, quando o disco traz ele inteiro, é o mesmo programa.
-            for (const char* q : {"PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/SYSDIR/BOOT.BIN"}) {
-                std::vector<uint8_t> d;
-                if (!p.io->disco.achar(q, a) || !p.io->disco.ler_arquivo(a, d) || d.size() < 64) continue;
-                if (exec.empty()) exec = d;
-                if (!std::memcmp(d.data(), "\x7f" "ELF", 4)) { exec = d; break; }
+            // D-375: primeiro o "<nome do jogo>.EBOOT.BIN" do dono, ao lado da imagem; depois o BOOT.BIN, que é o mesmo
+            // programa sem criptografia, quando o disco traz ele inteiro; depois o EBOOT.BIN, que abre só na memória.
+            std::string motivo;
+            const auto tentar = [&](const char* de_onde, const std::vector<uint8_t>& d, bool diz) {
+                std::string e;
+                std::vector<uint8_t> x = p.desembrulhar(d, e);
+                if (x.empty() || !psp::elf_presta(x, e)) {
+                    if (diz) motivo += (motivo.empty() ? "" : "; ") + std::string(de_onde) + ": " + e;
+                    return false;
+                }
+                anotar("PSP: abrindo pelo %s%s", de_onde, psp::e_psp(d) ? " (descriptografado na memória)" : "");
+                exec = std::move(x);
+                return true;
+            };
+            if (std::ifstream f(de(caminho_).replace_extension(".EBOOT.BIN"), std::ios::binary); f) {
+                const std::vector<uint8_t> d{std::istreambuf_iterator<char>(f), {}};
+                tentar("EBOOT.BIN ao lado do jogo", d, true);
             }
-            if (exec.empty()) return erro = "a imagem não tem PSP_GAME/SYSDIR/EBOOT.BIN: não é um jogo de PSP", false;
-            // Ao lado da ISO, "<nome do jogo>.EBOOT.BIN" vale no lugar do criptografado.
-            if (std::ifstream f(de(caminho_).replace_extension(".EBOOT.BIN"), std::ios::binary); f)
-                exec.assign(std::istreambuf_iterator<char>(f), {});
+            bool tem = false;
+            for (const char* q : {"BOOT.BIN", "EBOOT.BIN"}) {
+                std::vector<uint8_t> d;
+                if (!exec.empty() || !p.io->disco.achar(std::string("PSP_GAME/SYSDIR/") + q, a) || !p.io->disco.ler_arquivo(a, d) || d.size() < 64) continue;
+                tem = true;
+                tentar(q, d, *q == 'E');
+            }
+            if (exec.empty() && !tem && motivo.empty()) return erro = "a imagem não tem PSP_GAME/SYSDIR/EBOOT.BIN: não é um jogo de PSP", false;
+            if (exec.empty()) return erro = motivo.empty() ? "o BOOT.BIN do disco está vazio e não há EBOOT.BIN" : motivo, false;
         } else {
             std::ifstream f(de(caminho_), std::ios::binary);
             if (!f) return erro = "não consegui abrir " + caminho_, false;

@@ -486,15 +486,17 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
                 x.principal = j.entradas.empty();
                 if (x.principal) j.entradas.push_back({"início", x.entrada});
             } else if (e.size() >= 4 && std::memcmp(e.data(), "~PSP", 4) == 0) {
-                x.tipo = "PRX criptografado";
-                x.aviso = "criptografado: precisa do EBOOT.BIN descriptografado pelo dono";
+                x.tipo = "PRX criptografado";   // o núcleo abre na memória (D-375); o cabeçalho diz onde ele começa
+                if (e.size() >= 0x34) x.entrada = le32(e.data() + 0x30);
+                x.principal = j.entradas.empty();
+                if (x.principal) j.entradas.push_back({"início", x.entrada});
             } else {
                 x.tipo = "binário";
                 x.aviso = "sem cabeçalho ELF (vazio ou zerado)";
             }
             j.executaveis.push_back(x);
         }
-        if (j.entradas.empty()) j.avisos.push_back("nenhum executável legível: a pré-conversão do PSP depende da S6");
+        if (j.entradas.empty()) j.avisos.push_back("nenhum executável legível no disco");
         return true;
     }
     // PS1 e PS2: SYSTEM.CNF

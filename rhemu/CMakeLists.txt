@@ -137,6 +137,12 @@ endif()
 if(RHEMU_ALVO STREQUAL "switch")
   target_compile_definitions(edge264 PRIVATE CLOCK_PROCESS_CPUTIME_ID=CLOCK_MONOTONIC sysconf=rhemu_sysconf)
 endif()
+# PSP: executáveis ~PSP e KIRK do PPSSPP (GPL 3, third_party/ppsspp-crypto/ORIGEM.md e D-375). Os cabeçalhos que não vieram
+# de lá estão em src/core/psp/cifra.
+file(GLOB PSPCRYPTO_FONTES ${CMAKE_SOURCE_DIR}/third_party/ppsspp-crypto/ext/libkirk/*.c)
+add_library(ppsspp-crypto STATIC third_party/ppsspp-crypto/Core/ELF/PrxDecrypter.cpp ${PSPCRYPTO_FONTES})
+target_include_directories(ppsspp-crypto SYSTEM PUBLIC src/core/psp/cifra third_party/ppsspp-crypto)
+target_compile_options(ppsspp-crypto PRIVATE -w -fno-strict-aliasing)
 if(NOT MSVC)
   target_link_libraries(atrac PUBLIC m)
 endif()
@@ -302,6 +308,7 @@ add_library(rhemu-core STATIC
   src/core/psp/threads.cpp
   src/core/psp/esperas.cpp
   src/core/psp/modulos.cpp
+  src/core/psp/cripto.cpp
   src/core/psp/servicos.cpp
   src/core/psp/io.cpp
   src/core/psp/ge.cpp
@@ -349,7 +356,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES "${C
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr atrac edge264)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr atrac edge264 ppsspp-crypto)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -707,6 +714,10 @@ if(RHEMU_ALVO STREQUAL "pc")
 
   add_executable(teste_psp tests/teste_psp.cpp)
   target_link_libraries(teste_psp rhemu-core)
+  add_executable(teste_psp_cifra tests/teste_psp_cifra.cpp)   # D-375: ~PSP e saves cifrados, com um programa nosso
+  target_include_directories(teste_psp_cifra SYSTEM PRIVATE third_party/libchdr/deps/miniz-3.1.2)
+  target_link_libraries(teste_psp_cifra rhemu-core ppsspp-crypto chdr)
+  add_test(NAME psp-cifra COMMAND teste_psp_cifra ${CMAKE_BINARY_DIR}/tmp-psp-cifra)
   # Programas de teste livres rodados num PSP de verdade (pspautotests): a lista dos que têm de bater linha a linha.
   set(PSP_T teste_psp ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/tests)
   set(PSP_L ${CMAKE_SOURCE_DIR}/tests/dados)

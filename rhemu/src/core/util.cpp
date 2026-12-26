@@ -3,8 +3,11 @@
 #include "rhemu/util.hpp"
 
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
+#include <deque>
 #include <filesystem>
+#include <mutex>
 #include <system_error>
 
 #include "../../third_party/xxhash.h"
@@ -19,6 +22,35 @@
 namespace fs = std::filesystem;
 
 namespace rhemu {
+
+namespace {
+std::atomic<void (*)(const char*)> g_anotar{nullptr};
+std::mutex g_avisos_mu;
+std::deque<std::string> g_avisos;
+}  // namespace
+
+void ao_anotar(void (*f)(const char*)) { g_anotar = f; }
+void anotar(const char* fmt, ...) {
+  char b[1024];
+  va_list ap;
+  va_start(ap, fmt);
+  std::vsnprintf(b, sizeof b, fmt, ap);
+  va_end(ap);
+  if (auto* f = g_anotar.load()) f(b);
+  else std::fprintf(stderr, "%s\n", b);
+}
+void avisar_dono(const std::string& texto) {
+  anotar("AVISO: %s", texto.c_str());
+  std::lock_guard<std::mutex> t(g_avisos_mu);
+  if (g_avisos.size() < 8) g_avisos.push_back(texto);
+}
+std::string tomar_aviso() {
+  std::lock_guard<std::mutex> t(g_avisos_mu);
+  if (g_avisos.empty()) return {};
+  std::string r = std::move(g_avisos.front());
+  g_avisos.pop_front();
+  return r;
+}
 
 static fs::path caminho_de(const std::string& s) {
   // Caminhos são UTF-8 em todo o RH-Emu (no Windows também).

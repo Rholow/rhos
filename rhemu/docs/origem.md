@@ -139,6 +139,8 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 |---|---|---|---|---|
 | Tradutor Allegrex (PSP) com VFPU e referência | `src/core/mips/allegrex*` | Novos, pela documentação pública do Allegrex e da VFPU; dúvidas resolvidas consultando o comportamento do PPSSPP | do dono | D-86 |
 | Sistema do PSP em HLE, GE e som | `src/core/psp/`, `src/core/nucleo_psp.cpp` | Novos. O GitHub `hrydgard/ppsspp`, commit `facf1f401c5fe1cf56c66463352c80ec1f2f7419` (**GPL-2.0 ou posterior**), foi só consultado; nada dele foi copiado (D-27) | do dono | D-87 |
+| Executáveis `~PSP` e KIRK | `third_party/ppsspp-crypto/` | GitHub `hrydgard/ppsspp`, commit `049b908fed6e5cf6d13776d54c9cca0e8c94e1c6`: `Core/ELF/PrxDecrypter.cpp` e `ext/libkirk/`, sem mudança. O `PrxDecrypter.h` (só GPL 2.0) não veio | por arquivo, ver `ORIGEM.md` | D-375 |
+| Ponte do `~PSP` e cifra dos saves do PSP | `src/core/psp/cripto.cpp`, `src/core/psp/cifra/` | Novos; as constantes e a ordem das contas dos saves vêm de `Core/HLE/sceChnnlsv.cpp` e `Core/Dialog/SavedataParam.cpp` do PPSSPP (GPL 2.0 ou mais nova) | do dono, com o aviso do PPSSPP | D-376 |
 | Camada 3D comum | `src/core/g3d/` | Nova | do dono | D-89 |
 | Ubershader dos consoles 3D | `src/core/g3d/ubershader.comp`, `lote.*`, `gpu.cpp` | Novos, pela documentação da libdeko3d; compilado pelo UAM do devkitPro (que não entra no app) | do dono; a libdeko3d ligada ao `.nro` é zlib | D-99; os testes usam o OpenGL do Mesa da máquina |
 | Testes do PSP: pspautotests | baixados (fora do git) | GitHub `hrydgard/pspautotests`, commit `49ed32cd5890d3817d18d253fa7ea95b7faa8279` | sem arquivo de licença; usados só como teste baixado na hora, nunca redistribuídos | saídas gravadas num PSP |

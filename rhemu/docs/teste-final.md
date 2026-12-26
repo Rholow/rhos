@@ -337,10 +337,9 @@ Ponha **um jogo de cada**, se tiver (não é preciso ter todos):
 | **Nintendo DS** (v0.3) | `jogos/nds` | `.nds` | [ ] | [ ] | ______ | ______ |
 | Nintendo 3DS | `jogos/3ds` | `.3ds` ou `.cci` | "(em breve)" | — | — | — |
 
-**Antes: o `EBOOT.BIN` do PSP.** Quase todo jogo comercial de PSP vem com o programa criptografado, e o RH-Emu não traz
-chaves. Se o jogo mostrar o erro **`o executável está criptografado (~PSP)`**, ponha o `EBOOT.BIN` já descriptografado (um
-PSP seu com CFW faz isso) ao lado da ISO, com o nome do jogo: para `MeuJogo.iso`, o arquivo é `MeuJogo.EBOOT.BIN`. Jogo
-feito por fãs (homebrew) não precisa disso. Não é preciso BIOS.
+**O `EBOOT.BIN` do PSP.** Quase todo jogo comercial de PSP vem com o programa criptografado (`~PSP`). Desde a v0.4 o RH-Emu
+abre ele sozinho, só na memória: não precisa de arquivo nenhum ao lado. Se um jogo não abrir, a tela diz o motivo; mande o
+`log.txt`.
 
 **PSP**
 

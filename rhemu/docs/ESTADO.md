@@ -151,7 +151,7 @@ escolher na D-189).
 - **P-10** — Retirar o tradutor antigo da Fase 1: decidido (D-56), na P2.
 - **P-11**, **P-13**, **P-15** — S2, cache (S3) e Pré-converter/Otimizar (S3b) no Switch: no teste final.
 - **P-16** — Formatos `.cdi` e `.pbp` ainda não lidos (D-66, D-120).
-- **P-17** — PSP comercial: `EBOOT.BIN` descriptografado (depende do dono, teste final).
+- **P-17** — fechada (D-375): o `EBOOT.BIN` criptografado do PSP abre.
 - **P-18** — PSP: AAC, vídeo MP4, eco do SAS, fontes, rede; velocidade no Switch não medida.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS na v0.4.
 - **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 9 diferenças do ps2autotests.

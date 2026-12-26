@@ -2163,10 +2163,14 @@ class App {
 
   // ------------------------------------------------------------------ RetroAchievements (S7, D-116)
   void cuidar_conquistas() {
-    if (!ra_) return;
-    ra_->parado();
-    for (const auto& l : ra_->pegar_log()) RLOG("%s", l.c_str());
-    for (const auto& a : ra_->pegar_avisos()) {
+    if (ra_) {
+      ra_->parado();
+      for (const auto& l : ra_->pegar_log()) RLOG("%s", l.c_str());
+    }
+    // O que o núcleo avisa (D-375) entra na mesma fila.
+    if (nucleo_)
+      for (std::string t; !(t = tomar_aviso()).empty();) fila_avisos_.push_back({t, 6, false});
+    for (const auto& a : ra_ ? ra_->pegar_avisos() : std::vector<conquistas::Aviso>{}) {
       // Fora do jogo, os que importam ali (a fila subiu, o login venceu...) aparecem na linha de baixo da lista.
       if (!nucleo_ && a.lista) aviso_lista_ = a.texto, aviso_lista_ate_ = agora_s() + a.segundos + 2, RLOG("%s", a.texto.c_str());
       fila_avisos_.push_back(a);

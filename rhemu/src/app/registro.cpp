@@ -1,4 +1,5 @@
 #include "registro.hpp"
+#include "rhemu/util.hpp"
 
 #include <chrono>
 #include <cstring>
@@ -32,6 +33,7 @@ bool Registro::abrir(const std::string& caminho) {
   std::remove(anterior.c_str());
   std::rename(caminho.c_str(), anterior.c_str());
   arq_ = std::fopen(caminho.c_str(), "w");
+  ao_anotar([](const char* linha) { registro().escrever_ja("%s", linha); });  // o que os núcleos têm a dizer (D-375)
   return arq_ != nullptr;
 }
 

@@ -44,6 +44,18 @@ auto medir_espera_placa(F&& f) {
   return r;
 }
 
+// Prompt Correção (D-375): o núcleo fala com o app sem depender dele. anotar() vai para o log.txt, já gravado no cartão;
+// avisar_dono() também aparece na tela, uma vez, por cima do jogo (o que pode sair errado num jogo que abriu mesmo assim).
+// Sem app (headless, testes) as duas saem no stderr.
+void anotar(const char* fmt, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
+void avisar_dono(const std::string& texto);
+std::string tomar_aviso();                          // o próximo aviso para a tela; vazio = nenhum
+void ao_anotar(void (*f)(const char* linha));       // o app põe o log dele aqui
+
 uint64_t xxh3(const void* dados, size_t n);
 std::string hex64(uint64_t v);
 
