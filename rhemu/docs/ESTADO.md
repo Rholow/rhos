@@ -175,7 +175,7 @@ escolher na D-189).
 
 ## Próximo passo
 
-Os **Prompts 1 e 2 da v0.4** estão feitos (D-230 a D-241 e D-245 a D-258; D-242 a D-244 e D-259 sem uso). A versão segue 0.3
+Os **Prompts 1 e 2 da v0.4** estão feitos (o `rhemu.yml` verde no `b86c670`, [run 51863881876](https://github.com/Rholow/rhos/actions/runs/51863881876): PC, ARM64, Windows, Switch e o ASan com os 104 testes) (D-230 a D-241 e D-245 a D-258; D-242 a D-244 e D-259 sem uso). A versão segue 0.3
 (RH-Emu 0.3.0) até o Prompt 7, sem release. Agora: o **próximo prompt da v0.4**; a P-22; e,
 no teste no console, a parte 9b do `rhpack/docs/teste-final.md` (fechar pelo HOME, Status Monitor e Teste de velocidade no
 portátil e na TV), com o `teste-velocidade.txt` e o `medidas.txt` mandados para o Claude acertar as estimativas do
