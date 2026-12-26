@@ -48,14 +48,28 @@ struct Contas {
         else if (s.origem == 1) b = perm(cru ? vf(s.ft) : vf_p(s.ft), (uint16_t)(s.k * 0x55));
         else { const uint32_t x = s.origem == 2 ? q : m.ler(I); b = m.splat(cru || !prender ? x : m.fprende(x)); }
         switch (s.op) {
-            case S::Soma: return m.v2(Op::VFSoma, 32, a, b);
-            case S::Sub: return m.v2(Op::VFSub, 32, a, b);
+            case S::Soma: case S::Sub: {
+                uint32_t v = m.v2(s.op == S::Soma ? Op::VFSoma : Op::VFSub, 32, a, b);
+                if (soma_curta(s)) for (uint32_t k = 0; k < 4; k++) if (s.dest >> (3 - k) & 1) v = m.mescla(v, m.splat(curta(s, k)), (uint16_t)(1u << k));
+                return v;
+            }
             case S::Mul: return m.v2(Op::VFMul, 32, a, b);
             case S::Madd: return m.v2(Op::VFSoma, 32, m.vler(ACC), m.v2(Op::VFMul, 32, a, b));
             case S::Msub: return m.v2(Op::VFSub, 32, m.vler(ACC), m.v2(Op::VFMul, 32, a, b));
             case S::Max: return m.v2(Op::VFMax, 32, a, b);
             default: return m.v2(Op::VFMin, 32, a, b);
         }
+    }
+    // Um componente do ADDi ou do SUBi, com os bits que o somador joga fora (soma_curta).
+    uint32_t curta(const Sup& s, uint32_t k) {
+        const auto pr = [&](uint32_t v) { return prender ? m.fprende(v) : v; };
+        const uint32_t a = pr(esc1(s.fs, k)), b = pr(m.ler(I));
+        const uint32_t d = m.sub(m.ek(m.shrk(a, 23), 255), m.ek(m.shrk(b, 23), 255)), neg = m.menor_s(d, m.k(0));
+        const uint32_t n = m.sel(neg, m.sub(m.k(0), d), d);          // quanto o menor fica abaixo
+        const uint32_t masc = m.sel(m.menor_u(n, m.k(25)), m.shl(m.k(~0u), m.ek(m.somak(n, ~0u), 31)), m.k(0x80000000u));
+        const uint32_t todos = m.sel(m.igualk(n, 0), m.k(~0u), masc);
+        const uint32_t x = m.e(a, m.sel(neg, todos, m.k(~0u))), y = m.e(b, m.sel(neg, m.k(~0u), todos));
+        return s.op == S::Soma ? m.fsoma(x, y) : m.fsub(x, y);
     }
     uint32_t marcas(uint32_t v, uint32_t dest) {
         const uint32_t x = m.ou(m.shlk(m.emitir(Op::VMascS, v), 4), m.emitir(Op::VMascZ, v));
@@ -140,6 +154,7 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
     for (int k = 0; k < 3; k++)
         for (int j = 0; j < 4; j++) filas[k]->f.push_back({j, usa[k] ? m.ler((uint16_t)(base[k] + j)) : 0});
     t.q_quando = (int)(pc0 >> kPcQ & 15), t.p_quando = (int)(pc0 >> kPcP & 63);
+    t.ler_espera(pc0);
     t.q = m.ler(Q), t.di = m.ler(DI), t.p = m.ler(P);
     if (t.q_quando) t.q_novo = m.ler(Q_NOVO), t.di_novo = m.ler(DI_NOVO);
     if (t.p_quando) t.p_novo = m.ler(P_NOVO);
@@ -289,9 +304,16 @@ bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& bl) {
             m.esc(VI_ANTES, acabou || !vi_reg ? m.k(0) : vi_antes);
             if (acabou) m.ajuda(AjFim, m.k(0), m.k(0));
             const uint32_t resto = bits | (uint32_t)fq << kPcQ | (uint32_t)fp << kPcP;
-            if (!desviou) m.sai_k(pc | resto);
-            else if (desvio == Fixo) m.sai_k(alvo_k | resto);
-            else if (desvio == Cond) m.sai_se(cond, alvo_k | resto), m.sai_k(seguinte | resto);
+            const auto la = [&](uint32_t x) {     // o destino, com a espera pelos VF deste bloco
+                return x | resto | (!fq && !fp ? 0 : t.espera_vf([&](int i) {
+                    uint32_t b0, c0;
+                    buscar((x + 8 * (uint32_t)i) & mp_, b0, c0);
+                    return uso_do_par(decod_sup(c0), c0 >> 31 ? Inf{} : decod_inf(b0));
+                }));
+            };
+            if (!desviou) m.sai_k(la(pc));
+            else if (desvio == Fixo) m.sai_k(la(alvo_k));
+            else if (desvio == Cond) { const uint32_t sim = la(alvo_k), nao = la(seguinte); m.sai_se(cond, sim), m.sai_k(nao); }
             else m.sai(m.ouk(m.ek(alvo_v, mp_), resto));
             return true;
         }

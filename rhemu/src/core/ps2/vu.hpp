@@ -46,7 +46,7 @@ constexpr uint32_t kUm = 0x3F800000u;
 // CFC2 dos registradores reservados 19 e 24 e do CMSAR1 (31, só de escrita): o que um PS2 de verdade devolveu no ps2autotests.
 constexpr uint32_t reservado(uint32_t r) { return r == 19 ? 0x2E30 : r == 24 ? 0x0C0C : r == 31 ? 0xFFFF : 0; }
 constexpr uint32_t kPcMac = 1, kPcStatus = 2, kPcClip = 4;
-constexpr int kPcQ = 16, kPcP = 20;
+constexpr int kPcQ = 16, kPcP = 20, kPcVf = 26;
 constexpr int kMaxPares = 48;
 constexpr uint32_t kDados = 0x4000, kChip = 0x8000;
 constexpr uint32_t kVu0NoEe = 0x11004000;  // memória de dados da VU0 no mapa do EE (VLQI, VSQI... do COP2)
@@ -112,9 +112,11 @@ struct Tempo {
     Fila mac, status, clip;
     T q{}, q_novo{}, di{}, di_novo{}, p{}, p_novo{};
     int q_quando = 0, p_quando = 0;   // 0 = nada para aparecer
+    int minimo[3] = {};               // os três primeiros pares não saem antes disto: VF escritos pelo bloco anterior (kPcVf)
     // Para em que ciclo o par sai; o par anterior saiu em `t` (ou é o primeiro).
     int sair(const Uso& u, const Inf& f) {
         int s = pares ? t + 1 : 0;
+        if (pares < 3) s = std::max(s, minimo[pares]);
         for (int k = 0; k < u.n; k++)
             for (int c = 0; c < 4; c++)
                 if (u.le[k].c >> (3 - c) & 1) s = std::max(s, vf[u.le[k].r][c]);
@@ -134,9 +136,29 @@ struct Tempo {
         for (int k = 0; k < 4; k++) if (c >> (3 - k) & 1) vf[r][k] = t + lat;
     }
     int falta(int quando) const { return quando ? std::max(0, quando - (t + 1)) : 0; }
+    // Q ou P ainda por aparecer: a espera pelos VF que este bloco escreveu muda qual valor o bloco seguinte lê. `par(i)` = o que
+    // o par i de lá usa. O resultado vai no PC (kPcVf); `ler_espera` desfaz.
+    template <class F> uint32_t espera_vf(F&& par) const {
+        int m[3] = {};
+        for (int i = 0; i < 3; i++) {
+            const Uso u = par(i);
+            for (int k = 0; k < u.n; k++)
+                for (int c = 0; c < 4; c++)
+                    if (u.le[k].c >> (3 - c) & 1) m[i] = std::max(m[i], falta(vf[u.le[k].r][c]));
+        }
+        const int b = m[1] > m[0] + 1 ? m[1] - 1 : 0, c = m[2] > 2 && !m[0] && !b;
+        return (uint32_t)(m[0] | b << 2 | c << 4) << kPcVf;
+    }
+    void ler_espera(uint32_t pc) {
+        const int v = (int)(pc >> kPcVf & 31);
+        minimo[0] = v & 3, minimo[1] = v >> 2 & 3 ? (v >> 2 & 3) + 1 : 0, minimo[2] = v >> 4 ? 3 : 0;
+    }
 };
 
 // ---------------------------------------------------------------- contas usadas pelos dois
+// ADDi e SUBi: o somador da VU joga fora os bits do número menor que passam do bit de guarda. Os jogos da tri-Ace (Star Ocean 3,
+// Valkyrie Profile 2, Radiata Stories) decifram dados com isso e não abrem com a soma exata.
+inline bool soma_curta(const Sup& s) { return s.origem == 3 && (s.op == S::Soma || s.op == S::Sub); }
 uint32_t efu(L op, const uint32_t* fs, uint32_t fsf);   // no modo de agora (corta para o zero)
 
 // ---------------------------------------------------------------- COP2 do EE (modo macro)
@@ -167,6 +189,7 @@ private:
     Tempo<uint32_t> t_;
     int desvio_ = -1;          // pares até o desvio acontecer
     int fim_ = -1;
+    bool calculado_ = false;   // o desvio é um JR ou JALR
     uint32_t alvo_ = 0, vi_reg_ = 0, vi_antes_ = 0;
 };
 
@@ -178,7 +201,7 @@ public:
     void instalar_ajudas(jit::Contexto& c) override { vu::instalar_ajudas(c, 0); }
     uint32_t desloc_pc() const override { return 0; }
     bool usa_fp() const override { return true; }
-    uint32_t versao() const override { return prender ? 1 : 2; }
+    uint32_t versao() const override { return prender ? 3 : 4; }
     bool prender = true;       // perfil por jogo: false = não troca infinito e NaN das entradas (mais rápido)
 
 private:

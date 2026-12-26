@@ -323,7 +323,7 @@ void reiniciar(Contexto& c) {
 }
 void preparar_mapa(jit::Mapa& m, uint8_t* micro, uint8_t* dados, uint32_t tamanho, void* dono, void (*chip_esc)(void*, uint32_t, uint32_t, uint32_t)) {
     m.preparar(16, 12);
-    m.bits_pc = 26;
+    m.bits_pc = 31;   // até o fim de kPcVf
     for (uint32_t e = 0; e < 0x4000; e += tamanho) m.ligar(e, tamanho, micro, true, true), m.ligar(kDados + e, tamanho, dados, true, true);
     m.chip = dono;
     m.chip_ler = [](void*, uint32_t) -> uint32_t { return 0; };

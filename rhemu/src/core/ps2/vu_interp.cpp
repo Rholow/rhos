@@ -14,6 +14,13 @@ using jit::Op;
 
 namespace {
 uint32_t conta(Op o, uint32_t a, uint32_t b) { return jit::fp_conta(o, jit::prender(a), jit::prender(b)); }
+void cortar(uint32_t& a, uint32_t& b) {   // soma_curta: tira do menor o que o somador não vê
+    a = jit::prender(a), b = jit::prender(b);
+    const int d = (int)(a >> 23 & 255) - (int)(b >> 23 & 255);
+    uint32_t& m = d > 0 ? b : a;
+    const int n = std::abs(d);
+    if (n) m &= n >= 25 ? 0x80000000u : ~0u << (n - 1);
+}
 bool zero(uint32_t v) { return !(v & 0x7F800000u); }
 bool tem(uint32_t dest, int k) { return dest >> (3 - k) & 1; }
 
@@ -25,8 +32,9 @@ Res calcular(const uint32_t* r, const Sup& s, uint32_t q) {
     static const int y1[3] = {1, 2, 0}, z1[3] = {2, 0, 1};
     for (int k = 0; k < 4; k++) {
         if (!tem(s.dest, k)) continue;
-        const uint32_t a = fs[k], b = s.origem == 0 ? ft[k] : s.origem == 1 ? ft[s.k] : s.origem == 2 ? q : r[I];
+        uint32_t a = fs[k], b = s.origem == 0 ? ft[k] : s.origem == 1 ? ft[s.k] : s.origem == 2 ? q : r[I];
         uint32_t v = 0;
+        if (soma_curta(s)) cortar(a, b);
         switch (s.op) {
             case S::Soma: v = conta(Op::FSoma, a, b); break;
             case S::Sub: v = conta(Op::FSub, a, b); break;
@@ -121,6 +129,8 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         fila(t_.mac, MAC), fila(t_.status, STATUS), fila(t_.clip, CLIP);
         t_.q = r[Q], t_.q_novo = r[Q_NOVO], t_.di = r[DI], t_.di_novo = r[DI_NOVO], t_.p = r[P], t_.p_novo = r[P_NOVO];
         t_.q_quando = (int)(c.pc >> kPcQ & 15), t_.p_quando = (int)(c.pc >> kPcP & 63);
+        t_.ler_espera(c.pc);
+        calculado_ = false;
         desvio_ = fim_ = -1;
         vi_reg_ = r[VI_REG], vi_antes_ = r[VI_ANTES];
     }
@@ -187,8 +197,8 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         case L::Fmor: wi(f.it, t_.mac.visto(t) | vi(f.is)); break;
         case L::B: saltar(rel()); break;
         case L::Bal: wi(f.it, (pc + 16) >> 3), saltar(rel()); break;
-        case L::Jr: saltar(vi(f.is) << 3); break;   // sem o atraso dos desvios condicionais
-        case L::Jalr: { const uint32_t a = vi(f.is) << 3; wi(f.it, (pc + 16) >> 3), saltar(a); break; }
+        case L::Jr: calculado_ |= desvio_ < 0, saltar(vi(f.is) << 3); break;   // sem o atraso dos desvios condicionais
+        case L::Jalr: { const uint32_t a = vi(f.is) << 3; wi(f.it, (pc + 16) >> 3), calculado_ |= desvio_ < 0, saltar(a); break; }
         case L::Ibeq: saltar(vb(f.is) == vb(f.it) ? rel() : pc + 16); break;
         case L::Ibne: saltar(vb(f.is) != vb(f.it) ? rel() : pc + 16); break;
         case L::Ibltz: saltar(sb(f.is) < 0 ? rel() : pc + 16); break;
@@ -245,7 +255,13 @@ void Interpretador::passo(Contexto& c, jit::Barramento& bus) {
         r[Q] = t_.q, r[Q_NOVO] = t_.q_novo, r[DI] = t_.di, r[DI_NOVO] = t_.di_novo, r[P] = t_.p, r[P_NOVO] = t_.p_novo;
         r[VI_REG] = acabou ? 0 : vi_reg_, r[VI_ANTES] = acabou ? 0 : vi_antes_;
         no_meio_ = false;
-        c.pc = prox | bits | (uint32_t)fq << kPcQ | (uint32_t)fp << kPcP;
+        uint32_t espera = 0;
+        if ((fq || fp) && !(desviou && calculado_)) espera = t_.espera_vf([&](int i) {
+            uint32_t w[2] = {};
+            for (uint32_t k = 0; k < 8; k++) w[k / 4] |= (bus.espiar(((prox + 8 * (uint32_t)i) & mp_) + k) & 255) << (8 * (k & 3));
+            return uso_do_par(decod_sup(w[1]), w[1] >> 31 ? Inf{} : decod_inf(w[0]));
+        });
+        c.pc = prox | bits | espera | (uint32_t)fq << kPcQ | (uint32_t)fp << kPcP;
         if (acabou) c.ajudas[AjFim](&c, 0, 0);
         return;
     }

@@ -6,6 +6,4 @@ cpu/ee_fpu/compare.elf modo rápido: expoente 255 preso antes de comparar
 cpu/ee_fpu/fcr.elf modo rápido: expoente 255 preso
 cpu/ee_fpu/muldiv.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
 cpu/ee_fpu/sqrt.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
-vu/games/triace.elf o somador da VU perde os bits do número menor que passam do bit de guarda; imitar em cada soma custaria velocidade em todos os jogos
-vu/lower/efu.elf último bit do EATAN (nenhuma ordem de soma testada dá o do console); expoente 255 preso
-vu/lower/fdivdelay.elf espera por VF não passa de um bloco para o outro (até 3 ciclos), e Q aparece mais tarde
+vu/lower/efu.elf último bit do EATAN (nenhuma das 362 mil ordens de soma dos termos dá o do console, com o somador comum ou com o do ADDi); expoente 255 preso
