@@ -1,6 +1,6 @@
 // RH-Emu — PSP: som comprimido e vídeo dos jogos (sceMp3, sceAudiocodec, sceAtrac3plus, sceMpeg, scePsmf e scePsmfPlayer).
 // O comportamento vem dos resultados do PSP de verdade no pspautotests; os decodificadores são o minimp3 (CC0), os ATRAC
-// do FFmpeg (LGPL 2.1+) e o edge264 (BSD-3), D-121.
+// do FFmpeg (LGPL 2.1+), o edge264 (BSD-3), D-121, e o AAC-LC do FAAD2 (GPL 2 ou mais nova), D-390.
 #pragma once
 #include <deque>
 #include <map>
@@ -10,6 +10,7 @@
 #include "psp.hpp"
 
 struct Atrac;
+struct Aac;
 
 namespace rhemu::psp {
 
@@ -43,6 +44,43 @@ struct DecAtrac {
 private:
     ::Atrac* d_ = nullptr;
     std::deque<std::vector<uint8_t>> ultimos_;   // para o estado salvo: reabre e decodifica de novo os últimos quadros
+};
+
+// AAC-LC: quadros de 1024 amostras, sempre em estéreo intercalado.
+struct DecAac {
+    DecAac() = default;
+    ~DecAac() { fechar(); }
+    DecAac(const DecAac&) = delete;
+    DecAac& operator=(const DecAac&) = delete;
+    DecAac(DecAac&& o) noexcept { *this = std::move(o); }
+    DecAac& operator=(DecAac&& o) noexcept {
+        std::swap(hz, o.hz), std::swap(canais, o.canais), std::swap(quadros, o.quadros), std::swap(d_, o.d_), std::swap(ultimo_, o.ultimo_);
+        return std::swap(semente_, o.semente_), *this;
+    }
+    int hz = 0, canais = 0;
+    uint32_t quadros = 0;           // decodificados desde que abriu
+    bool abrir(int hz, int canais);
+    void fechar();
+    bool aberto() const { return d_ != nullptr; }
+    // Um quadro sem cabeçalho ADTS: devolve quantos bytes ele tinha, ou 0 se os dados não prestam. `sai` pode ser nulo.
+    int quadro(const uint8_t* d, size_t n, int16_t* sai);
+    void arq(Arq& a);
+
+private:
+    ::Aac* d_ = nullptr;
+    std::vector<uint8_t> ultimo_;   // para o estado salvo
+    uint32_t semente_[2] = {};
+};
+int cab_adts(const uint8_t* b, size_t n, int& quadro);
+
+struct TocaAac {     // sceAac
+    uint8_t usado = 0;
+    uint64_t ini = 0, fim = 0, fonte = 0, posto = 0, lido = 0;      // `posto` e `lido`: bytes que entraram no anel e que saíram dele
+    uint32_t buf = 0, tam = 0, pcm = 0, tam_pcm = 0, saida = 0, soma = 0;
+    int hz = 0;
+    int32_t laco = -1;
+    DecAac dec;
+    void arq(Arq& a) { a.vs(usado, ini, fim, fonte, posto, lido, buf, tam, pcm, tam_pcm, saida, soma, hz, laco, dec); }
 };
 
 struct Mp3 {
@@ -83,8 +121,9 @@ struct Midia {
     uint8_t mp3_ligado = 0;
     Mp3 mp3[2];
     // sceAudiocodec: um decodificador por contexto do jogo
-    struct Codec { DecMp3 mp3; DecAtrac at; uint8_t comecou = 0; void arq(Arq& a) { a.vs(mp3, at, comecou); } };
+    struct Codec { DecMp3 mp3; DecAtrac at; DecAac aac; uint8_t comecou = 0; void arq(Arq& a) { a.vs(mp3, at, aac, comecou); } };
     std::map<uint32_t, Codec> codec;
+    std::vector<TocaAac> aac;       // sceAac
     // sceAtrac3plus: o estado de cada número fica na memória do PSP, onde o jogo e o sceSas o leem
     uint32_t at_tipo[6] = {0x1000, 0x1000, 0x1001, 0x1001};
     uint8_t at_usado[6] = {}, at_canais[6] = {2, 2, 2, 2, 2, 2};
@@ -100,6 +139,7 @@ int16_t para_s16(float x);
 void devolver(Psp& p, uint32_t v, uint32_t us);
 void registrar_midia(Psp&);
 void registrar_atrac(Psp&);
+void registrar_aac(Psp&);
 void registrar_videos(Psp&);
 
 }  // namespace rhemu::psp

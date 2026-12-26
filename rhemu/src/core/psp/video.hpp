@@ -13,11 +13,12 @@ struct Quadro {
     int l = 0, a = 0;
     int64_t pts = -1;
     uint32_t au = 0;            // de que unidade veio
+    uint8_t inteira = 0;        // dá para começar a decodificar por ela (IDR)
     std::vector<uint8_t> d;     // Y, Cb, Cr
     const uint8_t* y() const { return d.data(); }
     const uint8_t* cb() const { return d.data() + l * a; }
     const uint8_t* cr() const { return cb() + (l / 2) * (a / 2); }
-    void arq(Arq& x) { x.vs(l, a, pts, au, d); }
+    void arq(Arq& x) { x.vs(l, a, pts, au, inteira, d); }
 };
 
 struct DecH264 {
@@ -27,6 +28,10 @@ struct DecH264 {
     DecH264& operator=(const DecH264&) = delete;
     std::deque<Quadro> prontos;     // na ordem de exibição
     uint32_t aus = 0;               // unidades desde o começo ou desde a última limpeza
+    // Fora do PSMF (sceMp4 e sceVideocodec) a imagem sai quando o PSP a daria (pspautotests video/mp4/avchold): com o tempo no
+    // fluxo (HRD e SEI), o atraso que ele diz; sem ele, três unidades depois. Mais de três referências ele recusa.
+    uint8_t como_no_me = 0, recusado = 0;
+    bool sair(Quadro& q);           // a imagem que sai depois da última unidade
     void decodificar(const std::vector<uint8_t>& au, int64_t pts);
     void fim();                     // não vem mais nada: solta o que faltava mostrar
     void limpar();                  // esquece tudo, menos os parâmetros do fluxo
@@ -45,6 +50,10 @@ private:
     std::vector<uint32_t> saidas_;
     size_t hist_bytes_ = 0;
     std::map<uint32_t, int64_t> pts_;
+    void ver_tempo(const std::vector<uint8_t>& au);
+    std::vector<uint32_t> inteiras_;            // as unidades com IDR ainda não mostradas
+    uint32_t segura_ = 3, soltas_ = 0, bits_cpb_ = 0, bits_dpb_ = 0;    // bits dos atrasos no SEI (0 = o fluxo não os traz)
+    uint8_t acabou_ = 0;
 };
 
 // Um fluxo elementar tirado dos pacotes, ainda não lido pelo jogo.
@@ -128,7 +137,52 @@ struct Tocador {
     void arq(Arq& x);
 };
 
+// ------------------------------------------------------------------ MP4 (sceMp4) e sceVideocodec, D-390
+struct AvcC {                       // do cabeçalho do MP4: bytes do tamanho de cada pedaço e os parâmetros com 00 00 01 na frente
+    uint32_t bytes = 4;
+    std::vector<uint8_t> param;
+    void arq(Arq& a) { a.vs(bytes, param); }
+};
+// Uma unidade com 00 00 01 na frente de cada pedaço; a do MP4 vem com o tamanho deles, e os parâmetros vão antes das IDR.
+std::vector<uint8_t> em_codigos(const uint8_t* b, size_t n, const AvcC& c, bool primeira);
+struct TrilhaMp4 {
+    uint32_t escala = 0, canais = 0;
+    uint64_t duracao = 0;
+    std::vector<uint32_t> tam, inteiras;        // de cada amostra; as que começam uma imagem inteira
+    std::vector<uint64_t> onde, dts;            // dts tem uma a mais: o fim da última
+    std::vector<int32_t> atraso;                // de decodificar para mostrar
+    void arq(Arq& a) { a.vs(escala, canais, duracao, tam, inteiras, onde, dts, atraso); }
+};
+struct ArqMp4 {
+    uint32_t cb[4] = {}, buf = 0, tam = 0;      // param, ler, ir e o gp do jogo; o buffer de leitura
+    uint32_t trilhas = 0, escala = 0;
+    uint64_t duracao = 0, pos = 0, falta = 0;   // até onde o índice foi lido e quanto falta do moov
+    std::vector<uint8_t> moov;
+    TrilhaMp4 video, som;
+    AvcC avcc;
+    void arq(Arq& a) { a.vs(cb, buf, tam, trilhas, escala, duracao, pos, falta, moov, video, som, avcc); }
+};
+struct PistaMp4 {
+    uint32_t mp4 = 0, tipo = 0, cb[4] = {};
+    void arq(Arq& a) { a.vs(mp4, tipo, cb); }
+};
+struct VideoCodec {
+    DecH264 dec;
+    uint32_t planos = 0, saidas = 0;
+    int l = 0, a = 0;
+    void arq(Arq& x) { x.vs(dec, planos, saidas, l, a); }
+};
+
 struct Video {
+    std::map<uint32_t, ArqMp4> mp4;             // pelo bloco do jogo
+    std::map<uint32_t, PistaMp4> pista;
+    std::map<uint32_t, DecAac> mp4_som;
+    std::map<uint32_t, VideoCodec> codec;       // pelo contexto do sceVideocodec
+    AvcC avcc;                                  // do último MP4 que deu uma unidade de vídeo
+    int mp4_dono = 0;                           // a thread que está lendo o arquivo
+    uint32_t avc_es = 0;                        // sceMpegAvcResourceInit
+    Quadro me[8];                               // as últimas imagens do sceVideocodec, na memória do Media Engine
+    uint32_t me_prox = 0;
     std::map<uint32_t, std::unique_ptr<Mpeg>> mpeg;     // pelo endereço do cabeçalho
     std::map<uint32_t, CabPsmf> psmf;
     std::map<uint32_t, int32_t> psmf_atual;
@@ -139,5 +193,10 @@ struct Video {
 
 // Continuação do sceMpegRingbufferPut quando a função do jogo que lê o arquivo termina.
 void mpeg_put_volta(Psp& p, const uint32_t* w, uint32_t r);
+void mp4_volta(Psp& p, const uint32_t* w, uint32_t r);      // a do sceMp4: w[4] diz o que continuar
+void registrar_mp4(Psp& p);
+void indice_mp4(ArqMp4& a, const uint8_t* b, size_t n);      // o índice de um arquivo inteiro na memória
+uint32_t por_no_me(Psp& p, uint32_t i);         // o endereço do pedaço `i` da próxima imagem
+void guardar_no_me(Psp& p, Quadro&& q);
 
 }  // namespace rhemu::psp

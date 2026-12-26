@@ -84,7 +84,7 @@ void DecAtrac::arq(Arq& a) {
 Midia::Midia() : video(std::make_unique<Video>()) {}
 Midia::~Midia() = default;
 void Midia::arq(Psp& p, Arq& a) {
-    a.vs(mp3_ligado, codec, at_tipo, at_usado, at_canais);
+    a.vs(mp3_ligado, codec, aac, at_tipo, at_usado, at_canais);
     for (Mp3& m : mp3) m.arq(a);
     for (DecAtrac& d : at) d.arq(a);
     for (VozAtrac& v : voz) v.arq(a);
@@ -354,7 +354,7 @@ void ac_abrir(Psp& p) {
     if (!codec_ok(p)) return;
     const uint32_t c = p.a(0), k = p.a(1);
     Midia::Codec& d = p.midia->codec[c];
-    d.comecou = 0, d.at.fechar(), d.mp3.zerar();
+    d.comecou = 0, d.at.fechar(), d.aac.fechar(), d.mp3.zerar();
     p.w32(c + AcMagica, 0x05100601);
     if (k == kAt3p) {
         const Plus f = formato_plus(p.r8(c + AcFmt), p.r8(c + AcFmt + 1));
@@ -380,6 +380,7 @@ void ac_abrir(Psp& p) {
     } else if (k == kAac) {
         if (Mono || !hz_do_aac(p.r32(c + AcFmt))) return p.ret(kAcParam);
         if (p.r8(c + 0x2C) || p.r8(c + 0x2D)) return devolver(p, kAcParam, 60);
+        d.aac.abrir((int)p.r32(c + AcFmt), 2);
     } else {
         return p.ret(kAcParam);
     }
@@ -437,8 +438,12 @@ void ac_decodificar(Psp& p) {
         d.mp3.quadro(b, cab, s);
         p.w32(c + 0x30, (uint32_t)cab.canais), p.w32(c + 0x34, cab.versao == 3 ? 2 : 1);
         leu = (uint32_t)cab.bytes, fez = (uint32_t)cab.amostras * 4;
-    } else if (k == kAac) {     // sem decodificador de AAC (D-121): o tempo anda e o som é silêncio
-        std::fill(s, s + 2048, 0), fez = 4096;
+    } else if (k == kAac) {     // os dois primeiros quadros não dão som (pspautotests audio/audiocodec/basic)
+        if (!d.aac.aberto()) d.aac.abrir((int)p.r32(c + AcFmt), 2);
+        const uint8_t* b = p.ptr(ent, 0x600);
+        const int n = d.aac.quadro(b, 0x600, s);
+        if (!n) return falhou(0x182);
+        leu = (uint32_t)n, fez = d.aac.quadros > 2 ? 4096 : 0, us = 1400 + std::min(leu, 400u) * 16 / 10;
     } else {
         return p.ret(kAcParam);
     }
@@ -483,6 +488,7 @@ void registrar_midia(Psp& p) {
     PSP_FUNCS(p, "sceMp3", kMp3);
     PSP_FUNCS(p, "sceAudiocodec", kAudiocodec);
     registrar_atrac(p);
+    registrar_aac(p);
     registrar_videos(p);
 }
 

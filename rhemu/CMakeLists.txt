@@ -147,6 +147,13 @@ endif()
 if(RHEMU_ALVO STREQUAL "switch")
   target_compile_definitions(edge264 PRIVATE CLOCK_PROCESS_CPUTIME_ID=CLOCK_MONOTONIC sysconf=rhemu_sysconf)
 endif()
+# PSP: AAC-LC do FAAD2 (GPL 2 ou mais nova, third_party/faad2/ORIGEM.md e D-390).
+file(GLOB FAAD_FONTES ${CMAKE_SOURCE_DIR}/third_party/faad2/libfaad/*.c)
+add_library(faad2 STATIC ${FAAD_FONTES} src/core/psp/aac_ponte.c)
+target_include_directories(faad2 PRIVATE third_party/faad2/include third_party/faad2/libfaad)
+target_compile_definitions(faad2 PRIVATE LC_ONLY_DECODER DISABLE_SBR NDEBUG HAVE_INTTYPES_H=1 HAVE_MEMCPY=1 HAVE_STRING_H=1
+  HAVE_SYS_TYPES_H=1 HAVE_LRINTF=1 PACKAGE_VERSION=\"2.11.4\")
+target_compile_options(faad2 PRIVATE -w)
 # PSP: executáveis ~PSP e KIRK do PPSSPP (GPL 3, third_party/ppsspp-crypto/ORIGEM.md e D-375). Os cabeçalhos que não vieram
 # de lá estão em src/core/psp/cifra.
 file(GLOB PSPCRYPTO_FONTES ${CMAKE_SOURCE_DIR}/third_party/ppsspp-crypto/ext/libkirk/*.c)
@@ -155,6 +162,7 @@ target_include_directories(ppsspp-crypto SYSTEM PUBLIC src/core/psp/cifra third_
 target_compile_options(ppsspp-crypto PRIVATE -w -fno-strict-aliasing)
 if(NOT MSVC)
   target_link_libraries(atrac PUBLIC m)
+  target_link_libraries(faad2 PUBLIC m)
 endif()
 
 # ---------------------------------------------------------------- rhemu-core
@@ -342,6 +350,8 @@ add_library(rhemu-core STATIC
   src/core/psp/audio.cpp
   src/core/psp/utilidade.cpp
   src/core/psp/midia.cpp
+  src/core/psp/aac.cpp
+  src/core/psp/mp4.cpp
   src/core/psp/atrac.cpp
   src/core/psp/video.cpp
   src/core/psp/h264.cpp
@@ -382,7 +392,7 @@ set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES INCLUDE_DIRECTORIES "${C
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_MUSASHI} PROPERTIES COMPILE_OPTIONS "-w")
 endif()
-target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr sete-zip atrac edge264 ppsspp-crypto)
+target_link_libraries(rhemu-core PUBLIC rhcpu lakesnes sameboy ymfm Threads::Threads PRIVATE chdr sete-zip atrac edge264 faad2 ppsspp-crypto)
 if(RHEMU_ALVO STREQUAL "pc" AND NOT WIN32)
   target_link_libraries(rhemu-core PUBLIC ${CMAKE_DL_LIBS})
 endif()
@@ -767,6 +777,10 @@ if(RHEMU_ALVO STREQUAL "pc")
   # Programas de teste livres rodados num PSP de verdade (pspautotests): a lista dos que têm de bater linha a linha.
   set(PSP_T teste_psp ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/tests)
   set(PSP_L ${CMAKE_SOURCE_DIR}/tests/dados)
+  add_executable(teste_psp_midia tests/teste_psp_midia.cpp)   # D-390: sceAac e sceVideocodec
+  target_include_directories(teste_psp_midia PRIVATE include)
+  target_link_libraries(teste_psp_midia rhemu-core)
+  add_test(NAME psp-midia COMMAND teste_psp_midia ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/tests)
   if(CMAKE_CROSSCOMPILING)
     add_test(NAME psp COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp @${PSP_L}/psp-curta.txt)
   else()

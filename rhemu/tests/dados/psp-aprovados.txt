@@ -20,6 +20,8 @@ audio/atrac/second/setbuffer
 audio/atrac/setdata
 audio/audiocodec/at3errors
 audio/audiocodec/at3param
+audio/audiocodec/basic
+audio/audiocodec/context
 audio/mp3/checkneeded
 audio/mp3/getbitrate
 audio/mp3/getchannel
@@ -285,6 +287,7 @@ umd/callbacks/umd
 utility/dialog/priority
 utility/savedata/initstatus
 utility/savedata/secureversion
+video/mp4/avchold
 video/mpeg/cscavc
 video/mpeg/cscvme
 video/mpeg/decodeend

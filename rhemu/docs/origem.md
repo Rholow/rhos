@@ -36,6 +36,7 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 | `edge264`, `libchdr` (com zstd), `mame` (só partes BSD), `ymfm` | BSD-3-Clause | sim |
 | `xxhash.h` | BSD-2-Clause | sim |
 | `ffmpeg-atrac` | LGPL-2.1 ou mais nova | sim |
+| `faad2` (só o AAC-LC, D-390) | GPL-2.0 ou mais nova, com o aviso "Code from FAAD2 is copyright (c) Nero AG, www.nero.com" | sim |
 | `minimp3`, `font8x8`, `dr_flac` e LZMA SDK (no `libchdr`) | CC0 ou domínio público | sim |
 | `miniz` (no `libchdr`) | MIT | sim |
 | `ppsspp-crypto` (D-375) | por arquivo: `kirk_engine` GPL 3 ou mais nova; `ec.c` e `bn.c` GPL 2 ou 3; `PrxDecrypter.cpp` sem aviso próprio (vale o README do PPSSPP: GPL 2.0 ou mais nova); AES em domínio público | sim, na GPL 3. O `PrxDecrypter.h` diz só "2.0" e **não entrou** |
@@ -174,13 +175,13 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Disco de teste do PS1 | `tests/ps1_disco.hpp`, `tests/dados/ps1-disco.c` e `.hpp` | Novos | do dono | D-84 |
 | GB/GBC, N64, DS, 3DS | gambatte, mupen64plus_next, melondsds, azahar | GB/GBC: núcleo próprio (S4b). N64 e DS: núcleo próprio (v0.3). 3DS: tradutor próprio (S5); os chips, na v0.4 | — | — |
 
-O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo e
-não liga código GPL dentro do próprio executável (D-27).
+O RH-Emu **carrega** o núcleo que o dono compilou ou baixou da página original; não distribui o núcleo. Desde a D-374
+(26/12/2026) o app é GPL 3.0, e código de emulador GPL pode entrar nele, com a origem e a licença anotadas aqui.
 
 ## Chips dos consoles 3D: o que há pronto e o que foi escolhido (S5, D-96)
 
-Conferido em 23/12/2026 no GitHub de cada projeto, lendo o arquivo de licença ou o cabeçalho dos arquivos. Regra: nada
-GPL dentro do executável (D-27). O que é GPL serve só para consultar o comportamento.
+Conferido em 23/12/2026 no GitHub de cada projeto, lendo o arquivo de licença ou o cabeçalho dos arquivos. Regra da
+época: nada GPL dentro do executável (D-27); por isso "só consulta" na tabela. A D-374 trocou essa regra em 26/12/2026.
 
 | Console | Projeto (commit) | Licença | O que cobre | Escolha |
 |---|---|---|---|---|
@@ -189,6 +190,7 @@ GPL dentro do executável (D-27). O que é GPL serve só para consultar o compor
 | Dreamcast | `flyinghead/flycast` (`6c97987`), `inolen/redream` (`ffb7302`) | GPL-2.0, GPL-3.0 | tudo | só consulta |
 | Saturn | `mamedev/mame` (`a9ce991`): `sega/saturn*`, `saturn_scu`, `saturn_vdp2`, `smpc` (880), `saturn_cd_hle` (3.062), `sound/scsp` + `scspdsp` (1.998) | **BSD-3-Clause** nos arquivos lidos | som, disco em HLE, controle; o vídeo é parcial | **usado na v0.3**: SCSP, SMPC, DSP do SCU e CD em HLE partem dele; VDP1, VDP2, SCU e BIOS são nossos (D-133 a D-138) |
 | Saturn | `ares-emulator/ares` (`99a40a4`), `ares/saturn` | ISC | só o esqueleto do sistema | não serve ainda |
+| Saturn | `libretro/beetle-saturn-libretro` (`863e876`, Mednafen) | GPL-2.0 ou mais nova | tudo | os números de série dos jogos que usam cartucho de RAM ou de ROM (D-388), em `nucleo_sat.cpp` |
 | Saturn | `ymir-emu/Ymir` (`e12c868`), Mednafen (`f0ee9d5`) | GPL-3.0; GPL-2.0+ | tudo | só consulta |
 | N64 | `ares-emulator/ares` (`99a40a4`), `ares/n64` | **ISC** | RSP, som, cartucho, saves (o RDP dele é o parallel-rdp, só em Vulkan) | **base escolhida**; feito na v0.3 (D-123) |
 | N64 | `Themaister/parallel-rdp` (`1cecd04`) | **MIT** | RDP na placa de vídeo | exige Vulkan; o Switch com libnx só tem deko3d e OpenGL. Foi a referência do nosso (D-124) |
@@ -217,6 +219,8 @@ biblioteca com "(em breve)" (P-19).
 | `lieff/minimp3` (`0dd168c`) | **CC0** | som MP3 | `third_party/minimp3`, sem mudança |
 | `FFmpeg/FFmpeg` n4.4.5 (`9bcede2`) | **LGPL-2.1 ou mais nova** | só os decodificadores de ATRAC3 e ATRAC3+ | `third_party/ffmpeg-atrac/libavcodec`, sem mudança; `cola/` é nossa, na mesma licença |
 | `tvlabs/edge264` (`9a9c72e`) | **BSD-3-Clause** | vídeo H.264 dos PMF | `third_party/edge264`, sem mudança |
+| `knik0/faad2` 2.11.4 (`a335040`) | **GPL-2.0 ou mais nova** | som AAC-LC (D-390) | `third_party/faad2`, sem mudança; a ponte `aac_ponte.c` é nossa |
+| `hrydgard/ppsspp` (`049b908`), `jpcsp/jpcsp` (`00ac4d6`) | GPL-2.0 ou mais nova; GPL-3.0 ou mais nova | o que fazem `sceAac`, `sceMp4` e `sceVideocodec`: contextos, erros, tempos e o bloco da trilha (D-390) | reescrito em `src/core/psp/aac.cpp` e `mp4.cpp` |
 | `hrydgard/pspautotests` | sem licença escrita | programas de teste e a saída do PSP, que guiou `sceMp3`, `sceAtrac`, `sceMpeg`, `scePsmf` e `scePsmfPlayer` | baixado pelos testes, nunca redistribuído |
 
 ## O que ainda não foi trazido (e por quê)

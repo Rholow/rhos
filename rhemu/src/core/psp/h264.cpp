@@ -46,7 +46,8 @@ struct Escritor {
 };
 // O codificador da Sony não escreve no SPS quantas imagens saem fora de ordem, e o decodificador então guardaria até 16 antes
 // de mostrar a primeira. O PSP atrasa sempre uma só: completa o SPS com esse limite. Sem entender, devolve como veio.
-std::vector<uint8_t> completar_sps(const uint8_t* p, size_t n) {
+struct InfoSps { uint32_t refs = 0, bits_cpb = 0, bits_dpb = 0; };
+std::vector<uint8_t> completar_sps(const uint8_t* p, size_t n, uint32_t atraso, InfoSps* info = nullptr) {
     const std::vector<uint8_t> igual(p, p + n);
     std::vector<uint8_t> r;
     for (size_t i = 0; i < n; i++) {
@@ -78,6 +79,7 @@ std::vector<uint8_t> completar_sps(const uint8_t* p, size_t n) {
         for (uint32_t k = b.ue(); k && !b.acabou; k--) b.se();
     }
     const uint32_t refs = b.ue();
+    if (info) info->refs = refs;
     b.u(1), b.ue(), b.ue();
     if (!b.u(1)) b.u(1);
     b.u(1);
@@ -94,7 +96,10 @@ std::vector<uint8_t> completar_sps(const uint8_t* p, size_t n) {
             const uint32_t k = b.ue() + 1;
             b.u(8);
             for (uint32_t i = 0; i < k && !b.acabou; i++) b.ue(), b.ue(), b.u(1);
-            b.u(20);
+            b.u(5);
+            const uint32_t cpb = b.u(5) + 1, dpb = b.u(5) + 1;
+            b.u(5);
+            if (info && !b.acabou) info->bits_cpb = cpb, info->bits_dpb = dpb;
         };
         const bool h1 = b.u(1);
         if (h1) hrd();
@@ -110,7 +115,7 @@ std::vector<uint8_t> completar_sps(const uint8_t* p, size_t n) {
     Bits c{r};
     for (size_t i = 0; i < ate; i++) e.u(c.u(1), 1);
     if (!vui) e.u(1, 1), e.u(0, 8);
-    const uint32_t atraso = ordem == 2 ? 0 : 1;
+    if (ordem == 2) atraso = 0;
     e.u(1, 1), e.u(1, 1);               // os limites vêm; vetores podem sair da imagem
     e.ue(2), e.ue(1), e.ue(16), e.ue(16);
     e.ue(atraso), e.ue(std::max(refs, std::max(atraso, 1u)));
@@ -170,11 +175,59 @@ void DecH264::recolher(const std::vector<uint32_t>* pular) {
             const int l = k ? s.l / 2 : s.l, a = k ? s.a / 2 : s.a, passo = k ? q.fmt.stride_chroma : q.fmt.stride_luma;
             for (int y = 0; y < a; y++, o += l) std::memcpy(o, q.samples[k] + (size_t)y * passo, l);
         }
+        if (const auto k = std::find(inteiras_.begin(), inteiras_.end(), s.au); k != inteiras_.end()) s.inteira = 1, inteiras_.erase(inteiras_.begin(), k + 1);
         saidas_.push_back(s.au);
         prontos.push_back(std::move(s));
     }
 }
+// Lê, antes de decodificar, quanto o PSP seguraria as imagens deste fluxo.
+void DecH264::ver_tempo(const std::vector<uint8_t>& au) {
+    const uint8_t* p = au.data();
+    bool idr = false;
+    int64_t atraso = -1;
+    for (size_t i = codigo(p, au.size(), 0); i < au.size();) {
+        const size_t f = codigo(p, au.size(), i + 3), t = f - i - 3;
+        const uint8_t* q = p + i + 3;
+        i = f;
+        if (!t) continue;
+        const int tipo = q[0] & 31;
+        idr |= tipo == 5;
+        if (tipo == 7) {
+            InfoSps s;
+            completar_sps(q, t, 0, &s);
+            bits_cpb_ = s.bits_cpb, bits_dpb_ = s.bits_dpb, recusado = s.refs > 3;
+        }
+        if (tipo != 6 || !bits_dpb_) continue;
+        std::vector<uint8_t> r;
+        for (size_t k = 1; k < t; k++)
+            if (!(k >= 3 && q[k] == 3 && !q[k - 1] && !q[k - 2])) r.push_back(q[k]);
+        for (size_t k = 0; k + 2 < r.size() && atraso < 0;) {
+            uint32_t qual = 0, n = 0;
+            while (k < r.size() && r[k] == 255) qual += 255, k++;
+            if (k < r.size()) qual += r[k++];
+            while (k < r.size() && r[k] == 255) n += 255, k++;
+            if (k < r.size()) n += r[k++];
+            if (qual == 1) {
+                Bits b{r, k * 8};
+                b.u((int)bits_cpb_);
+                atraso = b.u((int)bits_dpb_);
+                if (b.acabou) atraso = -1;
+            }
+            k += n;
+        }
+    }
+    if (idr || !aus) segura_ = atraso >= 0 ? (uint32_t)std::min<int64_t>(atraso / 2, 16) : 3;
+}
+bool DecH264::sair(Quadro& q) {
+    if (prontos.empty() || (!acabou_ && aus - soltas_ <= segura_)) return false;
+    q = std::move(prontos.front()), prontos.pop_front(), soltas_++;
+    return true;
+}
 void DecH264::decodificar(const std::vector<uint8_t>& au, int64_t pts) {
+    if (como_no_me) {
+        ver_tempo(au);
+        if (recusado) return;
+    }
     const uint32_t n = aus++;
     if (pts >= 0) pts_[n] = pts;
     const uint8_t* p = au.data();
@@ -190,13 +243,13 @@ void DecH264::decodificar(const std::vector<uint8_t>& au, int64_t pts) {
         const int tipo = q[0] & 31;
         std::vector<uint8_t> s;
         if (tipo == 7) {
-            s = completar_sps(q, t);
+            s = completar_sps(q, t, como_no_me ? std::min(segura_, 3u) : 1);
             sps_ = {0, 0, 1}, sps_.insert(sps_.end(), s.begin(), s.end()), pps_.clear();
             nal(s.data(), s.size(), n);
             continue;
         }
         if (tipo == 8) pps_.insert(pps_.end(), {0, 0, 1}), pps_.insert(pps_.end(), q, q + t);
-        if (tipo == 5) primeira = true;
+        if (tipo == 5 && !primeira) primeira = true, inteiras_.push_back(n);
         if (tipo != 8) novo.insert(novo.end(), {0, 0, 1}), novo.insert(novo.end(), q, q + t);
         nal(q, t, n);
     }
@@ -210,12 +263,12 @@ void DecH264::fim() {
     if (!d_) return;
     edge264_end_stream(d_);
     recolher(nullptr);
-    fechar(), hist_.clear(), saidas_.clear(), pts_.clear(), hist_bytes_ = 0;
+    fechar(), hist_.clear(), saidas_.clear(), pts_.clear(), inteiras_.clear(), hist_bytes_ = 0, acabou_ = 1;
 }
-void DecH264::limpar() { fechar(), prontos.clear(), hist_.clear(), saidas_.clear(), pts_.clear(), hist_bytes_ = 0, aus = 0; }
+void DecH264::limpar() { fechar(), prontos.clear(), hist_.clear(), saidas_.clear(), pts_.clear(), inteiras_.clear(), hist_bytes_ = 0, aus = 0, soltas_ = 0, acabou_ = 0; }
 void DecH264::arq(Arq& a) {
     std::map<uint32_t, int64_t> pts = pts_;
-    a.vs(prontos, aus, sps_, pps_, hist_, saidas_, hist_bytes_, pts);
+    a.vs(prontos, aus, sps_, pps_, hist_, saidas_, hist_bytes_, pts, como_no_me, recusado, segura_, soltas_, bits_cpb_, bits_dpb_, acabou_, inteiras_);
     if (!a.lendo || !a.ok) return;
     fechar(), pts_.clear();
     if (hist_.empty()) return pts_.swap(pts);
@@ -231,6 +284,23 @@ void DecH264::arq(Arq& a) {
         recolher(&ja);
     }
     prontos = std::move(tem), pts_.swap(pts);
+}
+
+// ------------------------------------------------------------------ unidades do MP4
+std::vector<uint8_t> em_codigos(const uint8_t* b, size_t n, const AvcC& c, bool primeira) {
+    std::vector<uint8_t> r;
+    bool idr = primeira;
+    size_t o = 0;
+    while (o + c.bytes <= n) {
+        size_t t = 0;
+        for (uint32_t i = 0; i < c.bytes; i++) t = t << 8 | b[o + i];
+        if (!t || t > n - o - c.bytes) break;
+        o += c.bytes, idr |= (b[o] & 31) == 5;
+        r.insert(r.end(), {0, 0, 1}), r.insert(r.end(), b + o, b + o + t), o += t;
+    }
+    if (o != n) return {b, b + n};      // já tem os códigos
+    if (idr) r.insert(r.begin(), c.param.begin(), c.param.end());
+    return r;
 }
 
 // ------------------------------------------------------------------ fluxos

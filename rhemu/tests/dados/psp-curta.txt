@@ -78,3 +78,4 @@ video/mpeg/cscavc
 video/mpeg/decoderepeat
 video/mpeg/ringbuffer/memsize
 video/psmfplayer/getvideodata
+audio/audiocodec/basic

@@ -14,6 +14,7 @@ enum : uint32_t {
     TcEstado = 0x80616001, TcCodec = 0x80616003, TcTamanho = 0x80616005, TcFluxo = 0x80616006, TcParam = 0x80616008, TcSemDados = 0x8061600C,
 };
 constexpr uint32_t kMe = 0x00200000;        // endereços de faz de conta das imagens que ficam na memória do Media Engine
+constexpr uint32_t kMeCodec = kMe + 0x80000;     // e das do sceVideocodec: 0x200 por imagem, 0x40 por pedaço
 constexpr int kPacote = 2048;
 
 // ------------------------------------------------------------------ cores (BT.601, faixa de vídeo, como o conversor do PSP)
@@ -158,7 +159,8 @@ void Tocador::arq(Arq& x) {
     if (x.lendo) f.reset();     // abre de novo quando precisar
 }
 void Video::arq(Psp&, Arq& a) {
-    a.vs(psmf, psmf_atual, t, csc_largura, csc_formato);
+    a.vs(psmf, psmf_atual, t, csc_largura, csc_formato, mp4, pista, mp4_som, codec, avcc, mp4_dono, avc_es, me_prox);
+    for (Quadro& q : me) q.arq(a);
     uint32_t n = (uint32_t)mpeg.size();
     a.v(n);
     if (!a.lendo) {
@@ -241,10 +243,18 @@ uint32_t us_do_quadro(const Quadro& q) { return 800 + (uint32_t)(q.l * q.a) / 40
 bool decodificar(Psp& p, Mpeg& m, uint32_t au) {
     const uint32_t es = p.r32(au + 16);
     m.tem = 0;
-    if (!p.r32(au + 20) || es < 1 || es > 2 || m.au[es].empty()) return false;
-    m.dec.decodificar(m.au[es], m.au_pts[es]);
-    m.au[es].clear(), p.w32(au + 20, 0);
-    if (m.dec.aus >= 2 && !m.dec.prontos.empty()) m.ultimo = std::move(m.dec.prontos.front()), m.dec.prontos.pop_front(), m.tem = 1;
+    if (const uint8_t* b = es > 2 ? p.ptr(es, p.r32(au + 20)) : nullptr) {      // unidade na memória do jogo: veio do sceMp4
+        m.dec.como_no_me = 1;
+        m.dec.decodificar(em_codigos(b, p.r32(au + 20), p.midia->video->avcc, !m.dec.aus), (int64_t)p.r32(au + 4));
+        p.w32(au + 20, 0);
+        if (m.dec.recusado) return false;
+        m.tem = m.dec.sair(m.ultimo);
+    } else {
+        if (!p.r32(au + 20) || es < 1 || es > 2 || m.au[es].empty()) return false;
+        m.dec.como_no_me = 0, m.dec.decodificar(m.au[es], m.au_pts[es]);
+        m.au[es].clear(), p.w32(au + 20, 0);
+    }
+    if (!m.dec.como_no_me && m.dec.aus >= 2 && !m.dec.prontos.empty()) m.ultimo = std::move(m.dec.prontos.front()), m.dec.prontos.pop_front(), m.tem = 1;
     const uint32_t ctx = m.end + 0xB300;
     if (m.tem) {
         for (uint32_t i = 0; i < 8; i++) p.w32(ctx + 0x180 + i * 4, kMe + i * 0x10000);
@@ -252,11 +262,19 @@ bool decodificar(Psp& p, Mpeg& m, uint32_t au) {
     }
     return true;
 }
-bool parar(Mpeg& m) {
+// Entrega o que faltava mostrar, chamando f(ordem) com cada imagem em `ultimo`; devolve quantas. No PSMF é sempre uma; as do
+// MP4 saem todas de uma vez, cada uma no seu buffer (pspautotests video/mp4/avchold).
+template <class F> uint32_t parar(Mpeg& m, F&& f) {
+    uint32_t n = 0;
     m.dec.fim();
+    if (m.dec.como_no_me) {
+        for (; n < 4 && m.dec.sair(m.ultimo); n++) f(n);
+        return m.dec.limpar(), m.tem = n != 0, n;
+    }
     m.tem = !m.dec.prontos.empty();
     if (m.tem) m.ultimo = std::move(m.dec.prontos.front()), m.dec.prontos.pop_front();
     if (m.dec.prontos.empty()) m.dec.limpar();
+    if (m.tem) f(0);
     return m.tem;
 }
 // Imagem 4:2:0 guardada no buffer do jogo (o formato só interessa ao próprio sceMpeg): 128 bytes de cabeçalho e os planos.
@@ -422,8 +440,10 @@ const Funcao kMpeg[] = {
     }},
     {"sceMpegAvcDecodeStop", [](Psp& p) {           // número, largura, onde*, saiu imagem*
         com(p, [&](Mpeg& m) {
-            if (parar(m)) escrever_rgb(p, p.r32(p.a(2)), p.s(1) > 0 ? p.s(1) : m.largura, m.formato, planos(m.ultimo), 0, 0, m.ultimo.l, m.ultimo.a);
-            p.w32(p.a(3), m.tem), devolver(p, 0, 500);
+            const uint32_t n = parar(m, [&](uint32_t i) {
+                escrever_rgb(p, p.r32(p.a(2) + i * 4), p.s(1) > 0 ? p.s(1) : m.largura, m.formato, planos(m.ultimo), 0, 0, m.ultimo.l, m.ultimo.a);
+            });
+            p.w32(p.a(3), n), devolver(p, 0, 500);
         });
     }},
     {"sceMpegAvcDecodeFlush", [](Psp& p) { com(p, [&](Mpeg& m) { m.dec.limpar(), m.tem = 0, p.ret(0); }); }},
@@ -454,8 +474,8 @@ const Funcao kMpeg[] = {
     }},
     {"sceMpegAvcDecodeStopYCbCr", [](Psp& p) {      // número, onde*, saiu imagem*
         com(p, [&](Mpeg& m) {
-            if (parar(m)) guardar_yuv(p, p.r32(p.a(1)), m.ultimo);
-            p.w32(p.a(2), m.tem), devolver(p, 0, 500);
+            const uint32_t n = parar(m, [&](uint32_t i) { guardar_yuv(p, p.r32(p.a(1) + i * 4), m.ultimo); });
+            p.w32(p.a(2), n), devolver(p, 0, 500);
         });
     }},
     {"sceMpegAvcCopyYCbCr", [](Psp& p) {            // número, destino, origem
@@ -501,8 +521,21 @@ const Funcao kMpeg[] = {
             r->f.limpar(), p.ret(0);
         });
     }},
-    {"sceMpegAvcResourceInit", nada}, {"sceMpegAvcResourceFinish", nada}, {"sceMpegAvcResourceGetAvcDecTopAddr", nada},
-    {"sceMpegAvcResourceGetAvcEsBuf", nada},
+    // O buffer das unidades de vídeo de quem não usa o anel do sceMpeg (o MP4): um bloco de 128 KB na memória do jogo.
+    {"sceMpegAvcResourceInit", [](Psp& p) {
+        uint32_t& es = p.midia->video->avc_es;
+        if (p.a(0) != 1) return p.ret(MpValor);
+        if (es) return p.ret(MpRepetido);
+        if (!(es = p.part_usuario.alocar(0x20000, false, "SceMpegAvcResource"))) return p.ret(ErrMemoria);
+        devolver(p, 0, 100);
+    }},
+    {"sceMpegAvcResourceFinish", [](Psp& p) {
+        uint32_t& es = p.midia->video->avc_es;
+        if (es) p.part_usuario.soltar(es);
+        es = 0, p.ret(0);
+    }},
+    {"sceMpegAvcResourceGetAvcDecTopAddr", [](Psp& p) { p.ret(p.midia->video->avc_es & 0xFFC00000); }},
+    {"sceMpegAvcResourceGetAvcEsBuf", [](Psp& p) { p.ret(p.midia->video->avc_es); }},
 };
 
 // ------------------------------------------------------------------ sceMpegbase: a conversão de cores com as imagens em pedaços
@@ -524,9 +557,9 @@ bool ler_pedacos(Psp& p, uint32_t e, Pedacos& t) {      // {altura, largura, ?, 
     t.a = (int)p.r32(e), t.l = (int)p.r32(e + 4);
     if (t.a <= 0 || t.l <= 0 || t.a > 36 || t.l > 45) return false;
     t.tamanhos();
-    if (p.r32(e + 16) - kMe < 0x80000) {
-        const Quadro* q = imagem_me(p);
-        if (!q) return false;
+    if (const uint32_t d = p.r32(e + 16) - kMe; d < 0x80000 + 8 * 0x200) {
+        const Quadro* q = d < 0x80000 ? imagem_me(p) : &p.midia->video->me[(d - 0x80000) / 0x200];
+        if (!q || q->d.empty()) return false;
         for (int y = 0; y < std::min(q->a, t.a * 16); y++)
             for (int x = 0; x < std::min(q->l, t.l * 16); x++) {
                 *t.y(x, y) = q->y()[y * q->l + x];
@@ -991,7 +1024,11 @@ const Funcao kTocador[] = {
 };
 }  // namespace
 
+uint32_t por_no_me(Psp& p, uint32_t i) { return kMeCodec + p.midia->video->me_prox % 8 * 0x200 + i * 0x40; }
+void guardar_no_me(Psp& p, Quadro&& q) { p.midia->video->me[p.midia->video->me_prox++ % 8] = std::move(q); }
+
 void mpeg_put_volta(Psp& p, const uint32_t* w, uint32_t r) {
+    if (w[4]) return mp4_volta(p, w, r);
     Anel* a = anel(p, w[0]);
     if (!a || (int)r <= 0) return p.ret(w[2] ? w[2] : r);
     r = std::min(r, w[3]);
@@ -1005,5 +1042,6 @@ void registrar_videos(Psp& p) {
     PSP_FUNCS(p, "sceMpegbase", kBase);
     PSP_FUNCS(p, "scePsmf", kPsmf);
     PSP_FUNCS(p, "scePsmfPlayer", kTocador);
+    registrar_mp4(p);
 }
 }  // namespace rhemu::psp

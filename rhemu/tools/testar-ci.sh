@@ -49,7 +49,7 @@ if [ "$alvo" != switch ]; then
     fi
   done
   # S7: o app inteiro, a nuvem e as conquistas, com os servidores falsos.
-  for t in espera-cpu espera-gba espera-nds espera-n64 espera-dc espera-saturn espera-ps1 espera-psp snes-programas psp psp-cifra n64 n64-comparar nds nds-cenas nds-comparar dc dc-disco dc-cenas dc-comparar sat sat-disco sat-cenas-0 sat-cenas-1 sat-comparar app nuvem app-nuvem conquistas app-conquistas clocks fila-som headless-psp-cubo; do
+  for t in espera-cpu espera-gba espera-nds espera-n64 espera-dc espera-saturn espera-ps1 espera-psp snes-programas psp psp-cifra psp-midia n64 n64-comparar nds nds-cenas nds-comparar dc dc-disco dc-cenas dc-comparar sat sat-disco sat-cenas-0 sat-cenas-1 sat-comparar app nuvem app-nuvem conquistas app-conquistas clocks fila-som headless-psp-cubo; do
     if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt 2 ]; then
       echo "ERRO: o teste \"$t\" não passou no PC e no ARM64"; exit 1
     fi

@@ -432,7 +432,6 @@ Vale para a **release v0.3 em diante**. O PS2 está na lista "PS2 (S6)" logo aci
 - [ ] **Estado salvo no meio do vídeo ou da música**: salve, espere 10 segundos e carregue. A imagem e o som continuam do mesmo ponto.
 - [ ] **PS1, PS2 e PSP em `.chd`; PS2 e PSP em `.cso`**: abrem como o `.iso` ou o `.cue`.
 - [ ] Se faltar algo, o `Status` diz **`Funções do PSP que faltam:`**. Mande o log.
-- **Não é defeito nesta versão:** música em AAC fica em silêncio (são poucos jogos); voltar no tempo apagado no PSP.
 
 ### Nintendo 64 (Prompt 5)
 

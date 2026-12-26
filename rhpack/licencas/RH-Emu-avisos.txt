@@ -474,6 +474,14 @@ Copyright (C) PPSSPP Project; KIRK engine: Draan, Proxima e outros (ver rhemu/th
 Software livre sob a GNU General Public License. Sem nenhuma garantia. O texto da GPL está em RH-Emu-GPL-3.0.txt.
 
 ------------------------------------------------------------------------------
+FAAD2 (som AAC do PSP)  -  licença: GPL 2 ou mais nova
+Fonte: https://github.com/knik0/faad2
+------------------------------------------------------------------------------
+Code from FAAD2 is copyright (c) Nero AG, www.nero.com
+Copyright (C) 2003-2005 M. Bakker, Nero AG, http://www.nero.com
+Software livre sob a GNU General Public License. Sem nenhuma garantia. O texto da GPL está em RH-Emu-GPL-3.0.txt.
+
+------------------------------------------------------------------------------
 OpenBIOS (BIOS livre do PlayStation, do PCSX-Redux)  -  licença: MIT
 Fonte: https://github.com/pcsx-redux/nugget (openbios/)
 ------------------------------------------------------------------------------
@@ -500,5 +508,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-Sem exigência de aviso (domínio público ou CC0): minimp3, font8x8, dr_flac e LZMA SDK (dentro do libchdr).
+Sem exigência de aviso (domínio público ou CC0): minimp3, font8x8, dr_flac, LZMA SDK (dentro do libchdr) e a parte
+em C do 7-Zip que lê .7z.
 ------------------------------------------------------------------------------

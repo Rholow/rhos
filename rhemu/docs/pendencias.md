@@ -186,8 +186,8 @@ preferência. Provado com um programa nosso; um jogo comercial só no teste fina
 ## P-18. PSP: o que falta no núcleo (D-90, D-99) — aberta
 
 - **Som comprimido e vídeo:** feitos na v0.3 (D-121): MP3, ATRAC3, ATRAC3+ e os vídeos PMF. Conferidos com os programas livres
-  do pspautotests, nenhum jogo. Falta: som **AAC** (raro; o jogo segue em silêncio), `sceVideocodec` direto e vídeo MP4
-  (`sceMp4`), que um ou outro jogo usa no lugar do PMF, e a velocidade do vídeo no Switch, não medida.
+  do pspautotests, nenhum jogo. O som AAC, os vídeos MP4 (`sceMp4`) e o `sceVideocodec` vieram em 26/12 (D-390). Falta medir a
+  velocidade do vídeo no Switch.
 - `sceSasCore` básico (12 programas `audio/sascore`): códigos de erro e curvas de envelope diferentes do PSP em casos de canto.
 - Mipmaps interpolados, eco do SAS, fontes do sistema, rede, tela de escolha de saves.
 - A velocidade do ubershader no Switch não foi medida. Se for baixa, o primeiro lugar para olhar é o alvo de desenho que vira
