@@ -220,6 +220,8 @@ CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak",
                   "rhpack/relatorio/relatorio-", "switch/rhemu/nuvem.ini", "rhpack/docs/teste-final.md",
                   # e a pasta das conquistas sem internet, que o RH-Emu cria (nunca no zip, D3-21)
                   "switch/rhemu/conquistas/",
+                  # v0.4: os números das partidas e do Teste de velocidade, que o RH-Emu grava (D-236, D-237; D4-78)
+                  "switch/rhemu/medidas.txt", "switch/rhemu/teste-velocidade.txt",
                   # Correção sysNAND: o log do RH Boot e o hekate_ipl.ini de antes de regravar a [NAND original] (D3-36)
                   "rhpack/logs/rhboot-emunand.txt", "bootloader/hekate_ipl-anterior.ini"}
 

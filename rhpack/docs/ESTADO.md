@@ -4,7 +4,7 @@
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
 seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção RH-Emu: D4-75 a D4-77).
+`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt Correção RH-Emu: D4-75 a D4-78).
 
 ## Prompt Correção RH-Emu (26/12/2026; sem release: a versão segue 0.3)
 

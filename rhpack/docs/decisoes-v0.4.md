@@ -42,4 +42,7 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-230 em diante). Nada da
   `.7z`. O Nintendo 3DS passou para a v0.5, e o texto "Chegam na ..." nunca promete antes dela (`MINIMA_EM_BREVE` no
   `consoles.py`). A parte 12 do LEIA-ME diz o que agora abre, a troca de disco, o aviso do applet e a volta sozinha para o processador;
   o `teste-final.md` ganhou a parte 9c. O `RH-Emu-avisos.txt` ganhou o PPSSPP, o FAAD2, a OpenBIOS e o bsnes.
-- D4-78 a D4-89 ficaram sem uso.
+- **D4-78 — Conferência do LEIA-ME.** O `medidas.txt` e o `teste-velocidade.txt` (Prompt 1) entram na lista dos arquivos que o
+  RH-Emu cria no cartão (`CRIADOS_DEPOIS` do `conferir.py`): o LEIA-ME cita os dois e a montagem do pack parava aí. Não tinha
+  aparecido porque os runs verdes do `build.yml` desde então tinham pulado a montagem.
+- D4-79 a D4-89 ficaram sem uso.
