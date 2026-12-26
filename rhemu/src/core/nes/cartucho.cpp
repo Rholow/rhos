@@ -1,7 +1,9 @@
 #include "cartucho.hpp"
 
+#include <algorithm>
 #include <cstring>
 
+#include "rhemu/util.hpp"
 #include "serial.hpp"
 
 namespace rhemu::nes {
@@ -17,27 +19,50 @@ bool Cartucho::carregar(const std::vector<uint8_t>& a, std::string& erro) {
     if (!nes2 && (a[12] | a[13] | a[14] | a[15])) f7 = 0;  // cabeçalho sujo ("DiskDude!")
     mapper = (f6 >> 4) | (f7 & 0xF0);
     if (nes2) mapper |= (a[8] & 0x0F) << 8;
+    submapper = nes2 ? a[8] >> 4 : 0;
     bateria = f6 & 2;
     espelho_cabecalho_ = (f6 & 8) ? Espelho::Quatro : (f6 & 1) ? Espelho::Vertical : Espelho::Horizontal;
+    uma_tela_ = (f6 & 9) == 8;
+    resets_ = 0;
     size_t pos = 16 + ((f6 & 4) ? 512 : 0);
-    const size_t n_prg = (size_t)a[4] * 0x4000, n_chr = (size_t)a[5] * 0x2000;
+    // No NES 2.0 os tamanhos têm mais 4 bits; com os 4 ligados, o byte é expoente e multiplicador.
+    auto tamanho = [&](uint8_t b, uint8_t alto, size_t un) -> size_t {
+        if (!nes2) return b * un;
+        if (alto == 15) return (b >> 2) > 26 ? 0 : ((size_t)1 << (b >> 2)) * ((b & 3) * 2 + 1);
+        return ((size_t)alto << 8 | b) * un;
+    };
+    const size_t n_prg = tamanho(a[4], a[9] & 15, 0x4000), n_chr = tamanho(a[5], a[9] >> 4, 0x2000);
     if (n_prg == 0 || a.size() < pos + n_prg + n_chr) {
         erro = "ROM .nes cortada ou com tamanho errado";
         return false;
     }
-    switch (mapper) {
-        case 0: case 1: case 2: case 3: case 4: case 7: break;
-        default:
-            erro = "mapper " + std::to_string(mapper) + " ainda não suportado (a S2 tem 0, 1, 2, 3, 4 e 7)";
-            return false;
-    }
     prg.assign(a.begin() + pos, a.begin() + pos + n_prg);
     pos += n_prg;
+    prg.resize((prg.size() + 0x1FFF) & ~(size_t)0x1FFF, 0xFF);
     chr_e_ram = n_chr == 0;
-    if (chr_e_ram) chr.assign(0x2000, 0);
+    if (chr_e_ram) chr.assign(nes2 && a[11] ? std::max<size_t>(0x2000, (size_t)64 << (a[11] & 15)) : 0x2000, 0);
     else chr.assign(a.begin() + pos, a.begin() + pos + n_chr);
-    prg_ram.assign(0x2000, 0);
+    chr.resize((chr.size() + 0x3FF) & ~(size_t)0x3FF, 0);
+    size_t n_ram = 0x2000;
+    if (nes2) {
+        const size_t n = ((a[10] & 15) ? (size_t)64 << (a[10] & 15) : 0) + ((a[10] >> 4) ? (size_t)64 << (a[10] >> 4) : 0);
+        n_ram = std::max(n_ram, (n + 0x1FFF) & ~(size_t)0x1FFF);
+    }
+    prg_ram.assign(n_ram, 0);
+    chr2.clear();
     vram.assign(espelho_cabecalho_ == Espelho::Quatro ? 0x1000 : 0x800, 0);
+    vazio_.resize(0x400);
+    for (size_t i = 0; i < vazio_.size(); i++) vazio_[i] = (uint8_t)i;
+    if (mapper == 155) mapper = 1;  // MMC1A: a RAM está sempre ligada, como já fica aqui
+    novo_ = !(mapper <= 4 || mapper == 7);
+    som.ligar(SomExtra::Chip::Nenhum);
+    ligar_novo();
+    if (f6 & 4) std::copy_n(a.begin() + 16, 512, prg_ram.begin() + (prg_ram.size() >= 0x1200 ? 0x1000 : 0));  // "trainer"
+    if (!mapper_conhecido(mapper)) {
+        anotar("NES: o mapper %d não é conhecido; o jogo abre como NROM", mapper);
+        avisar_dono("Este cartucho usa um circuito (mapper " + std::to_string(mapper) +
+                    ") que o RH-Emu não conhece. O jogo abre assim mesmo, mas pode travar ou aparecer errado.");
+    }
     reiniciar();
     return true;
 }
@@ -51,11 +76,22 @@ void Cartucho::reiniciar() {
     recarga_ = irq_ligado_ = irq = false;
     r_[6] = 0;
     r_[7] = 1;
+    if (novo_) {
+        e_ = EstadoMapper{};
+        iniciar_novo();
+    }
     atualizar();
 }
 
 void Cartucho::atualizar() {
-    const uint32_t n8 = (uint32_t)(prg.size() / 0x2000), n1 = (uint32_t)(chr.size() / 0x400);
+    if (novo_) {
+        atualizar_novo();
+        return;
+    }
+    uint32_t prg_banco[4], chr_banco[8];
+    Espelho espelho;
+    sram(true, true, mapper == 1 && prg_ram.size() > 0x2000 ? (prg_ram.size() > 0x4000 ? chr0_ >> 2 : chr0_ >> 3) & 3 : 0);
+    const uint32_t n8 = (uint32_t)(prg.size() / 0x2000);
     auto prg16 = [&](uint32_t a, uint32_t b) {
         prg_banco[0] = a * 2;
         prg_banco[1] = a * 2 + 1;
@@ -107,17 +143,23 @@ void Cartucho::atualizar() {
             for (int i = 0; i < 8; i++) chr_banco[(seletor_ & 0x80) ? (i ^ 4) : i] = c[i];
             break;
         }
-        case 7:
+        default:  // 7
             for (int i = 0; i < 4; i++) prg_banco[i] = (prg_reg_ & 7) * 4 + i;
             espelho = (prg_reg_ & 0x10) ? Espelho::Tela1 : Espelho::Tela0;
             chr8(0);
             break;
     }
-    for (uint32_t& b : prg_banco) b %= n8;
-    for (uint32_t& b : chr_banco) b %= n1;
+    for (int i = 0; i < 4; i++) p8(i, (int)prg_banco[i]);
+    for (int i = 0; i < 8; i++) c1(i, (int)chr_banco[i]);
+    espelhar(espelho);
 }
 
 void Cartucho::escrever(uint32_t end, uint8_t v) {
+    if (novo_) {
+        escrever_novo(end, v);
+        return;
+    }
+    if (end < 0x8000) return;
     switch (mapper) {
         case 1:
             if (v & 0x80) {
@@ -155,14 +197,21 @@ void Cartucho::escrever(uint32_t end, uint8_t v) {
 }
 
 void Cartucho::linha() {
-    if (mapper != 4) return;
+    if (mapper == 64 || mapper == 158) {
+        linha_rambo();
+        return;
+    }
+    if (mapper != 4 && mapper != 48 && !mmc3_) return;
+    const bool mudou = contador_ > 0 || recarga_;
     if (contador_ == 0 || recarga_) {
         contador_ = latch_;
         recarga_ = false;
     } else {
         contador_--;
     }
-    if (contador_ == 0 && irq_ligado_) irq = true;
+    if (contador_ || !irq_ligado_) return;
+    if (mapper == 48) e_.atraso = submapper == 1 ? 6 : 22, e_.irq_on = 1;   // TC0690: a IRQ sai um pouco depois
+    else if ((mapper != 12 && mapper != 114) || mudou) irq = true;         // esses dois usam a revisão A do MMC3
 }
 
 void Cartucho::estado(Serial& s) {
@@ -173,6 +222,11 @@ void Cartucho::estado(Serial& s) {
     s.campo(shift_); s.campo(cont_); s.campo(controle_); s.campo(chr0_); s.campo(chr1_); s.campo(prg_reg_);
     s.campo(seletor_); s.campo(latch_); s.campo(contador_); s.campo(espelho_reg_); s.campo(recarga_);
     s.campo(irq_ligado_); s.campo(irq);
+    if (novo_) {
+        s.campo(e_);
+        if (!chr2.empty()) s.vetor(chr2);
+        som.estado(s);
+    }
     if (!s.salvando()) atualizar();
 }
 

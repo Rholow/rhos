@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "serial.hpp"
+#include "som_extra.hpp"
 
 namespace rhemu::nes {
 
@@ -167,7 +168,8 @@ void Apu::passo_cpu() {
     const uint8_t p1 = p_[0].saida(true), p2 = p_[1].saida(false);
     const uint8_t t = kTriangulo[tri_.passo];
     const uint8_t n = (ruido_.comprimento && !(ruido_.lfsr & 1)) ? ruido_.env.saida() : 0;
-    const float mix = tab_pulso_[p1 + p2] + tab_tnd_[3 * t + 2 * n + dmc_.saida];
+    float mix = tab_pulso_[p1 + p2] + tab_tnd_[3 * t + 2 * n + dmc_.saida];
+    if (extra) mix += extra->passo();
     acumulado_ += mix;
     n_acum_++;
     frac_ += 1.0;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "cartucho.hpp"
 #include "serial.hpp"
 
 namespace rhemu::nes {
@@ -61,28 +62,40 @@ void Ppu::reiniciar() {
 uint8_t Ppu::ler_vram(uint32_t a) {
     a &= 0x3FFF;
     if (a < 0x2000) {
-        uint8_t* const* banco = chr;  // (o GCC 13 dá um falso aviso de limite com chr[...] direto)
+        uint8_t* const* banco = cart->chr_jan;  // (o GCC 13 dá um falso aviso de limite com chr_jan[...] direto)
         return banco[(a >> 10) & 7][a & 0x3FF];
     }
-    if (a < 0x3F00) return tela[(a >> 10) & 3][a & 0x3FF];
+    if (a < 0x3F00) return cart->tela_jan[(a >> 10) & 3][a & 0x3FF];
     uint32_t i = a & 0x1F;
     if ((i & 0x13) == 0x10) i &= 0x0F;
     return paleta_[i];
 }
 
+uint8_t Ppu::ler_dados(uint32_t a) {
+    a &= 0x3FFF;
+    if (a >= 0x2000) return ler_vram(a);
+    return cart->chr_dados()[a >> 10][a & 0x3FF];
+}
+
 void Ppu::esc_vram(uint32_t a, uint8_t v) {
     a &= 0x3FFF;
     if (a < 0x2000) {
-        if (chr_ram) chr[(a >> 10) & 7][a & 0x3FF] = v;
+        if (cart->chr_esc[(a >> 10) & 7]) cart->chr_jan[(a >> 10) & 7][a & 0x3FF] = v;
         return;
     }
     if (a < 0x3F00) {
-        tela[(a >> 10) & 3][a & 0x3FF] = v;
+        if (cart->tela_esc[(a >> 10) & 3]) cart->tela_jan[(a >> 10) & 3][a & 0x3FF] = v;
         return;
     }
     uint32_t i = a & 0x1F;
     if ((i & 0x13) == 0x10) i &= 0x0F;
     paleta_[i] = v & 0x3F;
+}
+
+void Ppu::mudar_v(uint16_t novo) {
+    const bool subiu = !(v_ & 0x1000) && (novo & 0x1000);
+    v_ = novo;
+    if (subiu && (vblank_ || !render_ligado())) cart->linha();
 }
 
 uint8_t Ppu::ler_reg(uint32_t reg) {
@@ -100,12 +113,13 @@ uint8_t Ppu::ler_reg(uint32_t reg) {
             uint8_t r;
             if (a < 0x3F00) {
                 r = buffer_;
-                buffer_ = ler_vram(a);
+                buffer_ = ler_dados(a);
+                if (cart->tem_trava && a < 0x2000) cart->padrao_lido(a);
             } else {
                 r = (ler_vram(a) & 0x3F) | (aberto_ & 0xC0);
                 buffer_ = ler_vram(a - 0x1000);
             }
-            v_ = (v_ + ((ctrl_ & 4) ? 32 : 1)) & 0x7FFF;
+            mudar_v((v_ + ((ctrl_ & 4) ? 32 : 1)) & 0x7FFF);
             aberto_ = r;
             return r;
         }
@@ -140,13 +154,13 @@ void Ppu::esc_reg(uint32_t reg, uint8_t v) {
                 t_ = (uint16_t)((t_ & 0x00FF) | ((v & 0x3F) << 8));
             } else {
                 t_ = (uint16_t)((t_ & 0xFF00) | v);
-                v_ = t_;
+                mudar_v(t_);
             }
             w_ = !w_;
             break;
         case 7:
             esc_vram(v_, v);
-            v_ = (v_ + ((ctrl_ & 4) ? 32 : 1)) & 0x7FFF;
+            mudar_v((v_ + ((ctrl_ & 4) ? 32 : 1)) & 0x7FFF);
             break;
     }
 }
@@ -181,37 +195,8 @@ void Ppu::linha_visivel(int y) {
         std::fill(saida, saida + 256, c);
         return;
     }
-    // --- fundo ---
-    uint8_t fundo[256 + 16];
-    if (mask_ & 0x08) {
-        uint16_t v = v_;
-        const uint32_t fy = (v >> 12) & 7;
-        const uint32_t base = (ctrl_ & 0x10) ? 0x1000 : 0;
-        uint8_t* p = fundo;
-        for (int tile = 0; tile < 33; tile++) {
-            const uint8_t nome = ler_vram(0x2000 | (v & 0x0FFF));
-            const uint8_t atrib = ler_vram(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07));
-            const uint8_t pal = (atrib >> (((v >> 4) & 4) | (v & 2))) & 3;
-            const uint32_t end = base + nome * 16 + fy;
-            const uint8_t lo = ler_vram(end), hi = ler_vram(end + 8);
-            for (int b = 7; b >= 0; b--) {
-                const uint8_t c = ((lo >> b) & 1) | (((hi >> b) & 1) << 1);
-                *p++ = c ? (uint8_t)((pal << 2) | c) : 0;
-            }
-            if ((v & 0x1F) == 31) {
-                v &= ~0x1F;
-                v ^= 0x0400;
-            } else {
-                v++;
-            }
-        }
-        if (!(mask_ & 0x02)) std::fill(fundo + x_, fundo + x_ + 8, 0);
-    } else {
-        std::fill(fundo, fundo + sizeof fundo, 0);
-    }
-    const uint8_t* fd = fundo + ((mask_ & 0x08) ? x_ : 0);
-
-    // --- sprites ---
+    if (cart->e_mmc5) cart->mmc5_linha(ctrl_ & 0x20);
+    // --- sprites --- (antes do fundo, como o console busca: a última leitura deles pode trocar a CHR do MMC2)
     uint8_t spr[256];
     bool spr_frente[256];
     bool spr0[256];
@@ -238,6 +223,7 @@ void Ppu::linha_visivel(int y) {
                 end = ((ctrl_ & 0x08) ? 0x1000 : 0) + o[1] * 16 + lin;
             }
             const uint8_t lo = ler_vram(end), hi = ler_vram(end + 8);
+            if (cart->tem_trava) cart->padrao_lido(end + 8);
             for (int px = 0; px < 8; px++) {
                 const int xx = o[3] + px;
                 if (xx > 255) break;
@@ -251,6 +237,43 @@ void Ppu::linha_visivel(int y) {
             }
         }
     }
+
+    // --- fundo ---
+    uint8_t fundo[256 + 16];
+    if (mask_ & 0x08) {
+        uint16_t v = v_;
+        const uint32_t fy = (v >> 12) & 7;
+        const uint32_t base = (ctrl_ & 0x10) ? 0x1000 : 0;
+        uint8_t* p = fundo;
+        for (int tile = 0; tile < 33; tile++) {
+            uint8_t pal, lo, hi;
+            if (cart->e_mmc5) {
+                cart->mmc5_bloco(tile, y, v, base + fy, pal, lo, hi);
+            } else {
+                const uint8_t nome = ler_vram(0x2000 | (v & 0x0FFF));
+                const uint8_t atrib = ler_vram(0x23C0 | (v & 0x0C00) | ((v >> 4) & 0x38) | ((v >> 2) & 0x07));
+                pal = (atrib >> (((v >> 4) & 4) | (v & 2))) & 3;
+                const uint32_t end = base + nome * 16 + fy;
+                if (cart->e_96) cart->tela_lida(v);
+                lo = ler_vram(end), hi = ler_vram(end + 8);
+                if (cart->tem_trava) cart->padrao_lido(end + 8);
+            }
+            for (int b = 7; b >= 0; b--) {
+                const uint8_t c = ((lo >> b) & 1) | (((hi >> b) & 1) << 1);
+                *p++ = c ? (uint8_t)((pal << 2) | c) : 0;
+            }
+            if ((v & 0x1F) == 31) {
+                v &= ~0x1F;
+                v ^= 0x0400;
+            } else {
+                v++;
+            }
+        }
+        if (!(mask_ & 0x02)) std::fill(fundo + x_, fundo + x_ + 8, 0);
+    } else {
+        std::fill(fundo, fundo + sizeof fundo, 0);
+    }
+    const uint8_t* fd = fundo + ((mask_ & 0x08) ? x_ : 0);
 
     // --- mistura ---
     for (int x = 0; x < 256; x++) {
@@ -274,11 +297,15 @@ void Ppu::linha_pre_render() {
 }
 
 void Ppu::comecar_vblank() {
+    vblank_ = true;
     status_ |= 0x80;
     if (ctrl_ & 0x80) nmi = true;
 }
 
-void Ppu::terminar_vblank() { status_ &= 0x1F; }
+void Ppu::terminar_vblank() {
+    vblank_ = false;
+    status_ &= 0x1F;
+}
 
 void Ppu::estado(Serial& s) {
     s.campo(ctrl_); s.campo(mask_); s.campo(status_); s.campo(oam_addr_); s.campo(buffer_); s.campo(aberto_);

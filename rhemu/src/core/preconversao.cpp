@@ -232,7 +232,7 @@ struct MapaNes {
         cart.reiniciar();
         mapa.preparar(16, 8);
         for (uint32_t e = 0; e < 0x2000; e += 0x800) mapa.ligar(e, 0x800, ram, true, true);
-        mapa.ligar(0x6000, 0x2000, cart.prg_ram.data(), true, true);
+        if (cart.prg_jan[0]) mapa.ligar(0x6000, 0x2000, cart.prg_jan[0], true, cart.prg_esc[0]);
         for (int i = 0; i < 4; i++) mapa.ligar(0x8000 + i * 0x2000, 0x2000, cart.prg_janela(i), true, false);
         opcoes.so_rom = true;
         opcoes.banco_ini = 0x8000;
@@ -244,6 +244,20 @@ struct MapaNes {
             case 2: grupos = {{0, 2}}; break;           // UxROM: 16 KB em $8000
             case 4: grupos = {{0, 1}, {1, 1}, {2, 1}}; break;  // MMC3: 8 KB em $8000, $A000 e $C000
             case 7: grupos = {{0, 4}}; break;           // AxROM: 32 KB
+            // Os da D-386 mais comuns; os outros são traduzidos ao jogar.
+            case 9: grupos = {{0, 1}}; break;                              // MMC2
+            case 10: case 67: case 68: case 70: case 71: case 72: case 73: case 78: case 89: case 93: case 94: case 152: case 232:
+                grupos = {{0, 2}};
+                break;
+            case 97: case 180: grupos = {{2, 2}}; break;
+            case 11: case 34: case 38: case 39: case 66: case 79: case 86: case 113: case 140: case 240: case 241:
+                grupos = {{0, 4}};
+                break;
+            case 24: case 26: grupos = {{0, 2}, {2, 1}}; break;            // VRC6
+            case 18: case 19: case 21: case 22: case 23: case 25: case 33: case 48: case 64: case 65: case 69: case 75: case 76: case 80:
+            case 82: case 85: case 88: case 95: case 118: case 119: case 154: case 206: case 210:
+                grupos = {{0, 1}, {1, 1}, {2, 1}};
+                break;
             default: break;                             // NROM, CNROM: PRG fixa
         }
         const size_t n8 = cart.prg.size() / 0x2000;

@@ -213,6 +213,8 @@ add_library(rhemu-core STATIC
   src/core/cpu6502/interpretador.cpp
   src/core/cpu6502/tradutor.cpp
   src/core/nes/cartucho.cpp
+  src/core/nes/mappers.cpp
+  src/core/nes/som_extra.cpp
   src/core/nes/ppu.cpp
   src/core/nes/apu.cpp
   src/core/nes/nes.cpp
@@ -572,6 +574,12 @@ if(RHEMU_ALVO STREQUAL "pc")
   foreach(p cpus comparar quadros)
     add_test(NAME nes-${p} COMMAND teste_nes ${CMAKE_SOURCE_DIR}/tests/externos ${p})
     set_tests_properties(nes-${p} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+  endforeach()
+  add_executable(teste_mappers tests/teste_mappers.cpp)
+  target_link_libraries(teste_mappers rhemu-core)
+  foreach(p classe acaso roms)
+    add_test(NAME nes-mappers-${p} COMMAND teste_mappers ${CMAKE_SOURCE_DIR}/tests/externos ${p})
+    set_tests_properties(nes-mappers-${p} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
   endforeach()
 
   # S3: cache em disco e thread de tradução; a mesma ROM livre duas vezes (a 2ª com menos quadros > 33 ms).

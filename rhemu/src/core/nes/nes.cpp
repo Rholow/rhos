@@ -33,6 +33,7 @@ Console::Console() {
     ctx_.usuario = this;
     apu_.ler_memoria = ler_dmc_c;
     apu_.usuario = this;
+    ppu_.cart = &cart_;
 }
 
 Console::~Console() {
@@ -88,7 +89,7 @@ bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
     std::fill(mapa_.ler.begin(), mapa_.ler.end(), nullptr);
     std::fill(mapa_.esc.begin(), mapa_.esc.end(), nullptr);
     for (uint32_t e = 0; e < 0x2000; e += 0x800) mapa_.ligar(e, 0x800, ram_, true, true);
-    mapa_.ligar(0x6000, 0x2000, cart_.prg_ram.data(), true, true);
+    apu_.extra = cart_.som.chip() == SomExtra::Chip::Nenhum ? nullptr : &cart_.som;
     carregado_ = true;
     if (!pasta_cache_.empty() && limite_cache_ > 0 && rom.size() > 16) {
         cache_ = std::make_unique<jit::CacheDisco>(arquivo_cache(pasta_cache_, rom), assinatura_cache(), limite_cache_);
@@ -98,7 +99,7 @@ bool Console::carregar(const std::vector<uint8_t>& rom, std::string& erro) {
     carregando_ = true;
     configurar(modo_, comparar_);
     carregando_ = false;
-    reiniciar();  // instala os blocos do cache (precarregar) antes da primeira tela
+    ligar_de_novo();  // instala os blocos do cache (precarregar) antes da primeira tela
     return true;
 }
 
@@ -120,6 +121,11 @@ void Console::configurar(ModoCpu modo, bool comparar) {
 
 void Console::reiniciar() {
     if (!carregado_) return;
+    cart_.botao_reset();
+    ligar_de_novo();
+}
+
+void Console::ligar_de_novo() {
     std::memset(ram_, 0, sizeof ram_);
     cart_.reiniciar();
     aplicar_bancos();
@@ -138,22 +144,29 @@ void Console::reiniciar() {
     }
     Interpretador::reset(ctx_, exec_->barramento());
     apu_.sincronizar(ctx_.ciclos);
+    cart_.sincronizar(ctx_.ciclos);
     base_ = ctx_.ciclos;
 }
 
-void Console::aplicar_bancos() {
-    for (int i = 0; i < 4; i++) {
-        uint8_t* p = cart_.prg_janela(i);
-        const uint32_t pag = (0x8000 + i * 0x2000) >> 8;
-        if (mapa_.ler[pag] == p) continue;
-        mapa_.ligar(0x8000 + i * 0x2000, 0x2000, p, true, false);
-        if (exec_) exec_->mapa_mudou(pag, 0x20);
+void Console::janela(uint32_t end, uint32_t tam, uint8_t* p, bool escreve) {
+    const uint32_t pag = end >> 8, n = tam >> 8;
+    uint8_t* const e = escreve ? p : nullptr;
+    if (mapa_.ler[pag] == p && mapa_.esc[pag] == e) return;
+    for (uint32_t i = 0; i < n; i++) {
+        mapa_.ler[pag + i] = p ? p + i * 0x100 : nullptr;
+        mapa_.esc[pag + i] = e ? e + i * 0x100 : nullptr;
     }
-    for (int i = 0; i < 8; i++) ppu_.chr[i] = cart_.chr_janela(i);
-    ppu_.chr_ram = cart_.chr_e_ram;
-    static const uint8_t tabela[5][4] = {{0, 0, 1, 1}, {0, 1, 0, 1}, {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 1, 2, 3}};
-    const uint8_t* t = tabela[(int)cart_.espelho];
-    for (int i = 0; i < 4; i++) ppu_.tela[i] = cart_.vram.data() + (size_t)(t[i] * 0x400) % cart_.vram.size();
+    if (exec_) exec_->mapa_mudou(pag, n);
+}
+
+void Console::aplicar_bancos() {
+    uint8_t* const r = cart_.prg_jan[0];
+    if (cart_.protegida) for (uint32_t i = 0; i < 4; i++) janela(0x6000 + i * 0x800, 0x800, r + i * 0x800, !(cart_.protegida >> i & 1));
+    else for (uint32_t i = 0; i < 4; i++) janela(0x6000 + i * 0x800, 0x800, r ? r + i * 0x800 : nullptr, cart_.prg_esc[0]);
+    for (uint32_t i = 0; i < 4; i++) {
+        const uint32_t fim = cart_.pagina_ff && i == 3 ? 0x1F00 : 0x2000;
+        janela(0x8000 + i * 0x2000, fim, cart_.prg_janela((int)i), cart_.prg_esc[i + 1]);
+    }
 }
 
 uint32_t Console::chip_ler_c(void* c, uint32_t end) { return static_cast<Console*>(c)->chip_ler(end); }
@@ -169,7 +182,9 @@ uint8_t Console::espiar(uint32_t end) {
 uint32_t Console::chip_ler(uint32_t end) {
     uint8_t r;
     if (end < 0x4000) {
+        const bool irq = cart_.irq;
         r = ppu_.ler_reg(end & 7);
+        if (exec_ && !irq && cart_.irq) exec_->sair();
     } else if (end == 0x4015) {
         apu_.avancar_ate(ctx_.ciclos);
         r = (uint8_t)((apu_.ler_status() & ~0x20) | (aberto_ & 0x20));
@@ -180,6 +195,12 @@ uint32_t Console::chip_ler(uint32_t end) {
         if (!strobe_) deslocador_[j] = (uint8_t)((deslocador_[j] >> 1) | 0x80);
     } else {
         r = (uint8_t)(end >> 8);  // barramento aberto: o último byte lido era o alto do endereço
+        if (end >= 0x4020) {
+            cart_.avancar_ate(ctx_.ciclos);
+            if (apu_.extra) apu_.avancar_ate(ctx_.ciclos);
+            cart_.ler(end, r, r);
+            aplicar_bancos();
+        }
     }
     aberto_ = r;
     return r;
@@ -187,9 +208,10 @@ uint32_t Console::chip_ler(uint32_t end) {
 
 void Console::chip_esc(uint32_t end, uint8_t v) {
     if (end < 0x4000) {
-        const bool antes = ppu_.nmi;
+        const bool antes = ppu_.nmi, irq = cart_.irq;
         ppu_.esc_reg(end & 7, v);
-        if (!antes && ppu_.nmi && exec_) exec_->pedir_parada();  // NMI ligado no meio do vblank
+        // NMI ligado no meio do vblank, ou a IRQ do MMC3 que sobe pelo endereço do $2006 e do $2007.
+        if (exec_ && ((!antes && ppu_.nmi) || (!irq && cart_.irq))) exec_->sair();
     } else if (end == 0x4014) {
         uint8_t pag[256];
         const uint8_t* p = mapa_.ler[v];
@@ -206,9 +228,14 @@ void Console::chip_esc(uint32_t end, uint8_t v) {
     } else if (end <= 0x4017) {
         apu_.avancar_ate(ctx_.ciclos);
         apu_.esc_reg(end, v);
-    } else if (end >= 0x8000) {
+    } else if (end >= 0x4020) {
+        cart_.avancar_ate(ctx_.ciclos);
+        if (apu_.extra) apu_.avancar_ate(ctx_.ciclos);
+        const bool antes = cart_.irq;
         cart_.escrever(end, v);
         aplicar_bancos();
+        // O contador do cartucho pode ter mudado: a fatia é refeita com o ciclo da próxima IRQ.
+        if (exec_ && (cart_.conta_ciclos() || (cart_.irq && !antes))) exec_->sair();
     }
 }
 
@@ -216,6 +243,7 @@ uint32_t Console::fim_linha(int y, int ponto) const { return base_ + (resto_ + (
 
 void Console::cpu_ate(uint32_t fim) {
     while (!parado() && !jit::passou(ctx_.ciclos, fim)) {
+        cart_.avancar_ate(ctx_.ciclos);
         if (ppu_.nmi) {
             ppu_.nmi = false;
             Interpretador::interromper(ctx_, exec_->barramento(), true);
@@ -225,7 +253,12 @@ void Console::cpu_ate(uint32_t fim) {
             Interpretador::interromper(ctx_, exec_->barramento(), false);
             continue;
         }
-        exec_->rodar(fim);
+        if (cart_.irq) {
+            // A IRQ do cartucho espera o CLI: instrução por instrução, para ela não passar de um "cli, nop, sei".
+            ref_.passo(ctx_, exec_->barramento());
+            continue;
+        }
+        exec_->rodar(ctx_.ciclos + cart_.ate_irq(fim - ctx_.ciclos));
     }
 }
 
@@ -235,6 +268,7 @@ void Console::quadro() {
     for (int y = 0; y < 262; y++) {
         if (y == 241) ppu_.comecar_vblank();
         if (y == 261) ppu_.terminar_vblank();
+        cart_.comeco_linha(y, ppu_.render_ligado());
         if (y < 240 || y == 261) {
             // A linha é desenhada no ponto 256: escritas antes valem para ela, as do hblank para a próxima.
             cpu_ate(fim_linha(y, 256));
@@ -268,6 +302,7 @@ constexpr uint32_t kMagica = 0x31534E52;  // "RNS1"
 
 bool Console::salvar_estado(std::vector<uint8_t>& d) {
     if (!carregado_) return false;
+    cart_.avancar_ate(ctx_.ciclos);
     d.clear();
     Serial s(d);
     uint32_t m = kMagica;
@@ -314,6 +349,7 @@ bool Console::carregar_estado(const uint8_t* d, size_t n) {
         return false;
     }
     apu_.sincronizar(ctx_.ciclos);
+    cart_.sincronizar(ctx_.ciclos);
     aplicar_bancos();
     if (exec_) {
         exec_->esquecer_tudo();  // RAM e bancos mudaram de uma vez

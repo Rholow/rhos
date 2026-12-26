@@ -88,6 +88,8 @@ private:
     uint32_t chip_ler(uint32_t end);
     void chip_esc(uint32_t end, uint8_t v);
     void aplicar_bancos();
+    void janela(uint32_t end, uint32_t tam, uint8_t* p, bool escreve);
+    void ligar_de_novo();
     void cpu_ate(uint32_t fim);
     uint32_t fim_linha(int y, int ponto) const;
 

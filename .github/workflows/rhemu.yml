@@ -53,7 +53,7 @@ jobs:
       - name: Ferramentas
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu cmake ninja-build g++ qemu-user \
+          sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu cmake ninja-build g++ qemu-user cc65 python3-pil \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu libc6-dev-arm64-cross g++-mingw-w64-x86-64-posix \
             libegl-dev libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri
           # O rhpack/meus-arquivos tem checagem própria (build.yml); a do testar-ci.sh recusa .bin e .szs no
@@ -76,7 +76,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-mipsel-linux-gnu cmake ninja-build g++ libegl-dev libgl-dev libegl1 \
-            libegl-mesa0 libgl1-mesa-dri
+            libegl-mesa0 libgl1-mesa-dri cc65 python3-pil
       - name: Compilar e testar
         working-directory: rhemu
         env:

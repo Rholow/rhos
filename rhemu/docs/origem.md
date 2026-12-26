@@ -77,6 +77,9 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Tabela de opcodes, interpretador de referência e tradutor de entrada do 6502/2A03 | `src/core/cpu6502/` | Novos, escritos pela documentação pública do 6502 (o tradutor antigo da Fase 1 em `src/tradutor` e `src/cpu/mos6502` sai no começo da P2, lista na D-56) | do dono | — |
 | Núcleo de NES: cartucho (iNES, mappers 0, 1, 2, 3, 4, 7), PPU por linha, APU, console, `NucleoNes` | `src/core/nes/`, `src/core/nucleo_nes.cpp` | Novos, pela documentação pública do nesdev (o RhOS usava o fceumm pela libretro). Paleta calculada, sem tabela de terceiros (D-55) | do dono | — |
 | ROMs de teste do 6502/NES: `nestest.nes` + `nestest.log` (kevtris), `instr_test-v5` `official_only.nes` e `all_instrs.nes` (blargg) | baixadas por `tests/baixar-externos.sh` para `tests/externos/` (**fora do git**) | GitHub `christopherpow/nes-test-roms`, commit `95d8f621ae55cee0d09b91519a8989ae0e64753b`, sha256 conferido | livres para teste (distribuídas pelos autores para isso); não entram no repositório nem no zip | D-52 |
+| Mappers e som dos cartuchos do NES | `src/core/nes/mappers.cpp`, `som_extra.*` | Novos, pela documentação do nesdev; o comportamento foi conferido com o GitHub `SourMesen/Mesen2`, commit `b9fa69ddc6d0a331fb103fdb5eef6904305703c2` (**GPL-3.0**). O VRC7 usa o `third_party/ymfm` | do dono | D-386 |
+| ROMs de teste dos mappers: `mmc3_test_2` (blargg) e `mmc5exram` (Quietust) | baixadas (fora do git) | GitHub `christopherpow/nes-test-roms`, o mesmo commit, sha256 conferido | livres para teste | D-386 |
+| Teste dos mappers: Holy Mapperel (Damian Yerrick) | baixado e montado no teste (fora do git) | GitHub `pinobatch/holy-mapperel`, commit `4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61` | zlib | D-386 |
 
 ### Fase S4
 

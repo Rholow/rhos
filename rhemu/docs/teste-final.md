@@ -46,9 +46,8 @@ RH-Emu. Por isso, use o microSD:
 
    O Nintendo 3DS aparece como "(em breve)" e fica para depois; a pasta dele o RH-Emu cria na primeira vez que abre.
 
-   - **NES:** escolha **um** jogo de mapper 0, 1, 2, 3, 4 ou 7. Quase todos os jogos de NES conhecidos
-     estão nesses mappers. Se puder, use um jogo de **MMC3** (mapper 4), que é o que mais exercita o
-     tradutor: troca de banco o tempo todo e usa a interrupção por linha.
+   - **NES:** escolha **um** jogo qualquer (desde a v0.4 abrem os cartuchos de quase todos os jogos lançados). Se puder,
+     use um jogo de **MMC3**, que é o que mais exercita o tradutor: troca de banco o tempo todo e usa a interrupção por linha.
    - **SNES:** escolha **um** jogo pesado, com bastante coisa na tela.
    - **Os outros:** um jogo de cada um que você tiver, para a seção 6 ("Consoles 2D e PS1 (S4)" e "Consoles 3D (S5)").
      A BIOS do PlayStation (opcional desde a v0.4) vai em `switch/rhemu/bios/`.
@@ -699,7 +698,7 @@ comentários em português:
 |---|---|
 | Tela "Diferença entre o tradutor e o interpretador" | Erro do tradutor. O `comparacao-<jogo>.txt` tem tudo para achar o erro: três estados, últimas 24 instruções, acessos à memória e a IR do bloco |
 | `Motor: tradutor (IR interpretada)` e `memória executável: nenhuma` | A `jitCreate` falhou. Confira se abriu pelo app fixo e não pelo Álbum |
-| `mapper N ainda não suportado` ao abrir o NES | Escolha outro jogo de NES (mappers 0, 1, 2, 3, 4 ou 7) |
+| "Este cartucho usa um circuito (mapper N) que o RH-Emu não conhece" ao abrir o NES | O jogo abre assim mesmo, mas pode travar ou aparecer errado. Anote o jogo e o número |
 | SNES com FPS perto de 30 e "núcleo" acima de 16,7 ms | O SNES ainda roda no interpretador LakeSnes. Anote o jogo; o caminho é o tradutor 65816 |
 | O RH-Emu fecha ou trava | O `log.txt` é gravado linha a linha e vai até onde o app chegou |
 | Imagem ou som estranhos no NES, sem diferença na comparação | A CPU está certa; o problema é da PPU ou da APU, que ficam fora da comparação. Anote o jogo e o trecho |

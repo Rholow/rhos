@@ -54,6 +54,12 @@ baixar $NTR/other/nestest.nes nestest.nes f67d55fd6b3cf0bad1cc85f1df0d739c65b53e
 baixar $NTR/other/nestest.log nestest.log 442c4dd5539c7e88b3fd73c7b732a7eadbd22b47c2cd9e58397ef147f64f6f8f
 baixar $NTR/instr_test-v5/official_only.nes instr_official_only.nes 589b8835deb5cbc69618dac193a3dbd675540f7f2794e2d2a92e97beb8abc3cb
 baixar $NTR/instr_test-v5/all_instrs.nes instr_all_instrs.nes 353870c157242e3d428ef7387109deaee0d2e158bdb432ab9aae4e657072c785
+# Mappers (D-386): o contador de linhas do MMC3 (blargg) e código rodando na ExRAM do MMC5 (Quietust), do mesmo commit.
+baixar $NTR/mmc3_test_2/rom_singles/1-clocking.nes mmc3_1_clocking.nes b06d8a97f0ca672be92c841d6af7d1e650696e86e9cc0cf6eeb90d67a6ab499b
+baixar $NTR/mmc3_test_2/rom_singles/2-details.nes mmc3_2_details.nes e7af16c764b119e60effb7b1cfeec3dd8e2e657041283693cdbbeedb4081f1e3
+baixar $NTR/mmc3_test_2/rom_singles/3-A12_clocking.nes mmc3_3_a12.nes b375f15b9f9d372c8084b9c50928be9e41a3ac48be831ce82d203c18891433ad
+baixar $NTR/mmc3_test_2/rom_singles/5-MMC3.nes mmc3_5_mmc3.nes e0824123d60b83868dac1189b28250f8e10376a01be468a5a74aa59937cb32ca
+baixar $NTR/exram/mmc5exram.nes mmc5exram.nes 8297cfb986a8393ffbd47549b120d16fac53c1bf96da4f26ceb9ff30ecca50d2
 # 240p test suite do NES (Damian Yerrick, licença zlib; cópia do mesmo commit fixo): um programa de
 # verdade com o código na ROM, para o teste do cache em disco (S3).
 baixar $NTR/240pee/240pee.nes 240pee.nes 228a370b32daacec4c95927aa18243a57be2d45d1d038479ba9d4bb19d05985e
@@ -254,5 +260,20 @@ grep -v '^#' dados/n64.txt | cut -d' ' -f4- | clonar_parte https://github.com/Pe
 
 # Prompt 9B: programas de teste do SNES (PeterLemon/SNES, domínio público como o do N64). Só os da lista dados/snes.txt.
 grep -v '^#' dados/snes.txt | cut -d' ' -f4- | clonar_parte https://github.com/PeterLemon/SNES 350b394e86ec5d62f600b5cbf64cdce3721bb6ef snes
+
+# D-386: Holy Mapperel (Damian Yerrick, licença zlib), que confere cada banco de 17 mappers. Vem só em código: monta aqui
+# com o cc65 e o Pillow. Sem eles, o teste roda com as outras ROMs.
+clonar https://github.com/pinobatch/holy-mapperel 4e48b59432b5f1d3c011ac830e40ddf7ed5bbc61 mapperel-fonte
+if [ ! -f externos/mapperel/.ok ]; then
+    if command -v ca65 > /dev/null && python3 -c 'import PIL' 2>/dev/null; then
+        (cd externos/mapperel-fonte && mkdir -p obj/nes testroms && make mapperel-primary.nes && cd tools && python3 make_roms.py) > /dev/null
+        rm -rf externos/mapperel
+        mkdir -p externos/mapperel
+        cp externos/mapperel-fonte/testroms/*.nes externos/mapperel/
+        : > externos/mapperel/.ok
+    else
+        echo "Holy Mapperel: faltam o cc65 e o python3-pil (só ele fica de fora)" >&2
+    fi
+fi
 
 echo "externos ok"

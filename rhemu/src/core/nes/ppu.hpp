@@ -7,14 +7,13 @@
 namespace rhemu::nes {
 
 class Serial;
+class Cartucho;
 
 class Ppu {
 public:
     Ppu();
-    // Mapa de vídeo: CHR em 8 janelas de 1 KB e as 4 telas (nametables) de 1 KB.
-    uint8_t* chr[8] = {};
-    bool chr_ram = false;
-    uint8_t* tela[4] = {};
+    // Mapa de vídeo: CHR em 8 janelas de 1 KB e as 4 telas (nametables) de 1 KB, as do cartucho.
+    Cartucho* cart = nullptr;
 
     void reiniciar();
     uint8_t ler_reg(uint32_t reg);           // $2000–$2007 (já espelhado)
@@ -34,7 +33,10 @@ public:
 
 private:
     uint8_t ler_vram(uint32_t a);
+    uint8_t ler_dados(uint32_t a);  // pelo $2007
     void esc_vram(uint32_t a, uint8_t v);
+    void mudar_v(uint16_t novo);     // o endereço vai para o barramento: o A12 que sobe conta no MMC3
+    bool vblank_ = false;            // da linha 241 à 261 (o bit do $2002 apaga ao ser lido)
     void incrementar_y();
 
     uint8_t ctrl_ = 0, mask_ = 0, status_ = 0, oam_addr_ = 0, buffer_ = 0, aberto_ = 0;

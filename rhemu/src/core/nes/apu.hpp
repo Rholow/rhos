@@ -7,6 +7,7 @@
 namespace rhemu::nes {
 
 class Serial;
+class SomExtra;
 
 class Apu {
 public:
@@ -20,6 +21,7 @@ public:
     // O DMC lê a memória da CPU por aqui (sem custo de ciclos por enquanto).
     uint8_t (*ler_memoria)(void* u, uint32_t end) = nullptr;
     void* usuario = nullptr;
+    SomExtra* extra = nullptr;  // o chip de som do cartucho, quando ele tem um
     // Amostras estéreo 16 bits prontas (o console esvazia a cada quadro).
     std::vector<int16_t> amostras;
     void sincronizar(uint32_t ciclo) { ciclo_ = ciclo; }
