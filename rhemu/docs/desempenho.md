@@ -1,4 +1,4 @@
-# Desempenho do RH-Emu (Prompt 9B, 25/12/2026)
+# Desempenho do RH-Emu (Prompt 9B, 25/12/2026; v0.4 no Prompt 7, 26/12/2026)
 
 Medido na nuvem com `tools/medir-desempenho.sh` (no Actions: `rhemu.yml` com `medir=true`, job "Medição de
 desempenho"), só com ROMs e demos de teste livres (`tests/baixar-externos.sh`), 600 quadros cada. Nada de jogo
@@ -14,6 +14,58 @@ comercial.
   thread (`ppu_thread=0`) e só a CPU (`ppu_desenho=0`); o tempo no Switch é o da parte maior (o caminho mais longo).
 
 "Antes" é o commit `7d1b396` (antes do Prompt 9B); "depois", o `adfb49d`.
+
+## v0.3 → v0.4 por console (Prompt 7, 26/12/2026)
+
+O job "Medição de desempenho" (`rhemu.yml` com `medir=true`, 600 quadros por programa de teste livre, nenhum jogo comercial)
+rodou no `f2ca1e2` ([run 51934143976](https://github.com/Rholow/rhos/actions/runs/51934143976)), que tem o mesmo código do
+RH-Emu publicado na v0.4 (o Prompt 7 só mudou o número da versão e as estimativas abaixo). A v0.3 é o `a2a0f27`
+([run 51840441601](https://github.com/Rholow/rhos/actions/runs/51840441601), o código da release v0.3). Estimativa no Switch a
+1785 MHz (instruções ARM64 contadas no qemu ÷ 1,9 bilhão por segundo), o programa mais pesado de cada console.
+
+**Exato, Equilibrado e Rápido:** esses três modos são do Prompt O (otimizações), que passou para a v0.5 (D4-40). Na v0.4 o
+RH-Emu tem um modo só, que dá o resultado exato (o tradutor com a mesma conta do interpretador, conferida pelo `comparar=1`); a
+coluna dele está abaixo como **Exato**, e as de Equilibrado e Rápido ficam vazias até a v0.5.
+
+| Console | Programa | v0.3 (ms) | v0.4 Exato (ms) | v0.4 Equilibrado | v0.4 Rápido | Mudou | 60 FPS (16,7 ms)? |
+|---|---|---|---|---|---|---|---|
+| NES | 240pee.nes | 3,2 | 3,4 | — | — | +5% (oscila) | sim, com folga |
+| Game Boy | gb240p.gb | 5,5 | 5,5 | — | — | 0 | sim, com folga |
+| Game Boy Color | ucity.gbc | 12,4 | 12,4 | — | — | 0 | sim, com pouca folga |
+| Game Boy Advance | 240pee_mb.gba | 2,4 | 2,4 | — | — | 0 | sim, com folga |
+| Master System | SMSTestSuite.sms | 1,7 | 1,6 | — | — | 0 | sim, com folga |
+| Mega Drive | cubo.md | 3,2 | 3,2 | — | — | 0 | sim, com folga |
+| SNES | MonsterFarmJump.sfc | 8,4 | 8,4 | — | — | 0 | sim, com folga |
+| PlayStation | teste.cue (o do Teste de velocidade) | 8,8 | 8,9 | — | — | +1% | sim, com folga |
+| PlayStation 2 | ps2.iso (o do Teste de velocidade, desenho pelo processador) | 129,6 | 30,6 | — | — | −76% | não (a placa desenha nos jogos) |
+| PSP | celshading.pbp | 20,5 | 20,5 | — | — | 0 | não, perto |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 54,7 | 29,5 | — | — | −46% | não |
+| Nintendo DS | teste.nds | 13,2 | 11,9 | — | — | −10% | sim, com pouca folga |
+| Dreamcast | teste.elf | 16,1 | 3,5 | — | — | −78% | sim, com folga |
+| Saturn | teste.cue | 52,1 | 49,8 | — | — | −4% | não |
+
+- **De onde vem cada ganho:** Dreamcast, N64 e DS, dos laços de espera e do gerador ARM64 do Prompt 2 (D-245 a D-258); o PS2
+  pelo processador, do desenho por trechos de linha da Correção (D-373), que deixou cada camada de tela cheia umas 10 vezes mais
+  rápida; o Saturn, dos laços do Prompt 2 e da espera das memórias lentas (D-392), que muda pouco no programa de teste. Nos 2D e
+  no PSP não houve trabalho de velocidade na v0.4: a diferença é a oscilação de uma rodada para outra (o NES 240pee já deu 3,2
+  e 3,4 com o mesmo código).
+- O `ps2.iso` da v0.3 foi medido no Prompt 1 (D-237), com o mesmo código de desenho da v0.3. O `label.elf` do PS2 (2,2 ms) só
+  monta a tela uma vez, por isso a linha usa o `ps2.iso`, que é o que o Teste de velocidade roda.
+- **Outros programas (v0.4):** PSP `cube.pbp` 4,9 e `blend.pbp` 10,4; N64 Mandelbrot 1,6; SNES Axel-F 5,0 e Perspective 6,4;
+  GBA `cartucho.gba` 0,3 e `ucity-advance.gba` 2,2; Mega Drive `estrelas.md` 3,0; PS1 240p 4,7; PS2 `signal.elf` 2,2.
+- **O ms do PC** (o primeiro número das linhas do log do job) não entra: a máquina do Actions muda de um run para outro.
+
+### O Teste de velocidade e a razão
+
+O "Teste de velocidade" do menu da lista roda no console os programas do DS, do Dreamcast, do Saturn (cada um pelo processador e
+pela placa), do PS1, do PS2 (pelo processador) e do GBA, 600 quadros sem esperar a tela, e grava em `teste-velocidade.txt`, para
+cada um, o **ms real** (média e p99), a **estimativa** desta tabela (a 1785 MHz e levada ao clock que o console estava de verdade:
+estimativa × 1785 ÷ clock real) e a **razão = real ÷ estimativa**. Razão 1,0 quer dizer que a conta do qemu acertou; acima de 1,
+que o Switch é mais lento do que a conta (o qemu não conta cache, memória nem a espera da placa); abaixo de 1, mais rápido. As
+estimativas dentro do app (`src/app/velocidade.hpp`) foram trocadas pelas desta medição: Saturn 50,9 → 49,8 e PS2 129,6 → 30,6
+(D-331); as outras não mudaram (DS 11,9, Dreamcast 3,5, PS1 8,9, GBA 0,3). Os programas pela placa saem sem estimativa (o qemu não
+conta a GPU). **O número real só vem do console:** o dono roda o teste no portátil e na TV (`teste-final.md`, parte 7.0) e manda o
+`rhemu-teste-velocidade.txt`; com a razão de cada console, as estimativas daqui passam a valer como tempo do Switch.
 
 ## Uma linha por console (o programa mais pesado de cada um)
 

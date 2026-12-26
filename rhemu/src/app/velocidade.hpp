@@ -13,9 +13,10 @@ namespace rhemu::app {
 
 // Estimativas do docs/desempenho.md (ms por quadro no Switch a 1785 MHz) dos mesmos programas, com os laços de espera
 // e o gerador ARM64 do Prompt 2 da v0.4 (DS, Dreamcast e Saturn da tabela "antes e depois"; PS1 16,9 e GBA 0,5 milhões
-// de instruções por quadro; o PS2 não mudou).
-inline constexpr double kEstimativaNds = 11.9, kEstimativaDc = 3.5, kEstimativaSat = 50.9;
-inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 129.6, kEstimativaGba = 0.3;   // D-237
+// de instruções por quadro) e, no Prompt 7, a medição da v0.4 (run 51934143976: Saturn 49,8 e o PS2 30,6, com o desenho
+// por trechos de linha da D-373; D-331).
+inline constexpr double kEstimativaNds = 11.9, kEstimativaDc = 3.5, kEstimativaSat = 49.8;
+inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 30.6, kEstimativaGba = 0.3;   // D-237, D-331
 
 struct ProgramaTeste {
   std::string console;    // id do sistema ("nds", "dc"...)
