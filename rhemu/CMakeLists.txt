@@ -1101,3 +1101,11 @@ foreach(t sh psp psp-0 psp-1 psp-2 psp-3 psp-estado psp-placa n64-programas n64-
     set_tests_properties(${t} PROPERTIES SKIP_RETURN_CODE 77)
   endif()
 endforeach()
+
+# D-395: os mais demorados começam primeiro (o ctest usa a ordem da lista na primeira vez), para não sobrarem sozinhos no
+# fim: a bateria acaba antes, e no job do ASan, que tem hora para parar, eles cabem.
+foreach(t ps1 psp-estado snes-programas app)
+  if(TEST ${t})
+    set_tests_properties(${t} PROPERTIES COST 1000)
+  endif()
+endforeach()
