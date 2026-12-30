@@ -403,3 +403,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   amostras do DSP, jogos europeus a 50, som no `log.txt`, **Teste de som** no menu da lista. De 10 dB com 7 a 11 buracos por segundo para
   94 dB sem buracos. P-24 aberta. **Próximo passo:** publicar a v0.4.1 (outro prompt) e ouvir no console: `rhpack/docs/teste-final.md`, parte
   7.0b, e mandar `rhemu-log.txt`, `rhemu-teste-som.txt` e `rhemu-teste-som.wav`.
+- **30/12/2026** — **Prompt PS2 Correção: jogos de PS2 com imagem (D-435 a D-440; D-441 a D-454 sem uso).** Partida dos jogos (IOP, FILEIO por
+  versão, módulos pelo nome interno, multitap, chip SIO2), miudezas do kernel e do GS, rede de segurança da imagem e o log que diz por
+  que a tela está preta. A causa no Budokai 3 é a mais provável, não provada: o log do dono não chegou. **Próximo passo:** publicar (o
+  roteiro já chama de v0.4.1), o dono fazer o "Novo na v0.4.1" do `teste-final.md` e mandar os dois logs; com eles, fechar a P-20 ou seguir
+  de onde o jogo parou (as linhas `PS2: EE:` e `PS2: RPC:`).

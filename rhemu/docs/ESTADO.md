@@ -1,8 +1,8 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7:
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt PS2 Correção; antes, Prompt 7:
 RH-Emu 0.4.0 publicado no RH Pack v0.4).
 
 ## Prompt S (30/12/2026): som sem ruído — no `main`, ainda não numa release
@@ -143,6 +143,22 @@ log (`anotar`). A lista de cada trava e o que foi feito dela está na **D-370**.
   resultado de cada run no `main` está no `rhemu.yml`.
 - **Nada disso rodou com um jogo comercial nem no Switch:** os passos estão em `teste-final.md`, "Sem travas: o que agora abre".
 
+## Prompt PS2 Correção: jogos de PS2 com imagem (30/12/2026; no `main`, ainda sem release; é o que o teste chama de v0.4.1)
+
+O dono testou a v0.4 em 26/12: o jogo de PS2 abre, não fecha e fica com a tela toda preta. O log não chegou.
+- **A causa mais provável** (achada na revisão, **não provada com o jogo**): a partida do jogo. Havia vários pontos da conversa com o IOP em
+  que um jogo comercial gira para sempre antes de ligar a tela, igual pela placa e pelo processador. **Corrigidos** (D-435): procura de
+  arquivo com o pedido de 0x128 bytes, versão do IOP tirada da imagem `IOPRP*.IMG`, FILEIO 2.1 e 2.2 em diante, reinício do IOP, aviso de
+  desligar, multitap, módulos pelo nome interno, respostas adiadas do CDVD. O **chip dos controles** (`src/core/ps2/sio2.cpp`, D-436) agora
+  existe, e os módulos `sio2d` e `dbcman` rodam de verdade. Kernel e GS: SMODE2 pelo `SetGsCrt`, fim de linha, `SifDmaStat` e outros (D-437).
+- O caminho do quadro (registradores da tela, formatos, os dois circuitos, `src/video`, deko3d) foi conferido contra o PCSX2: fora os dois
+  pontos da D-437 (SMODE2 e fim de linha), nada diferente que apagasse a imagem.
+- **Rede de segurança** (`rede_imagem.hpp`, D-438): 5 s de preto pela placa → processador; se só ele dá imagem, fica gravado no ajuste do
+  jogo; preto nos dois → aparece o desenho mais novo do jogo, com aviso.
+- **Log** (D-439): uma linha por segundo nos primeiros 30 s com o que o jogo mandou para a tela; com ela preta, onde ele está parado.
+- Teste: `ps2-disco` com `tests/dados/ps2-carga.c` e `ps2-sio2.c`, que falham no código da v0.4 e passam agora. Um estado salvo de PS2 da
+  v0.4 não carrega mais.
+
 ## O que existe e onde fica
 
 | O quê | Onde |
@@ -199,8 +215,8 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-17** — fechada (D-375): o `EBOOT.BIN` criptografado do PSP abre.
 - **P-18** — PSP: eco do SAS, fontes, rede; velocidade no Switch não medida.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS e DSi na v0.5.
-- **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 7 diferenças do ps2autotests; a causa da tela
-  sem imagem do Budokai 3 pelo processador.
+- **P-20** — PS2: nenhum jogo comercial testado, velocidade não medida, multitap, vibração, 7 diferenças do ps2autotests; a tela
+  preta do Budokai 3 (causa provável corrigida nas D-435 a D-437; falta o log da v0.4.1).
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-24** — som sem ruído: falta ouvir num Switch.
@@ -223,7 +239,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **RH-Emu 0.4.0 está publicado** no RH Pack v0.4 (tag no `3139ba5`). Agora, o teste no console: `rhpack/docs/teste-final.md`,
+**Primeiro, publicar as correções do PS2** (o Prompt PS2 Correção está no `main`, sem release) e fazer o "Novo na v0.4.1" do
+`teste-final.md`: o `log.txt` dele diz se o Budokai 3 passou da carga ou onde parou. O **RH-Emu 0.4.0 está publicado** no RH Pack v0.4 (tag no
+`3139ba5`). Depois, o teste no console: `rhpack/docs/teste-final.md`,
 **parte 7.0** primeiro (detalhe e linhas do log em `teste-final.md`, seção "Novo na v0.4"). Os primeiros arquivos para olhar quando o
 dono mandar: os dois logs do Budokai 3 (o erro da placa e os registradores da tela, P-20), o `teste-velocidade.txt` (a razão
 real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. Depois, a **v0.5**: Prompts O, 4, 3, 5 e 6, layout, capas, 3DS e DSi.
