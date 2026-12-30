@@ -160,6 +160,9 @@ class Core {
   // Se o núcleo parou sozinho (ex.: o modo de comparação achou uma diferença), o relatório; senão, vazio.
   virtual std::string parada() const { return {}; }
 
+  // D-438: o núcleo desistiu da placa neste jogo, porque só o processador dá imagem. true uma vez só: o app grava no ajuste do jogo.
+  virtual bool ficou_no_processador() { return false; }
+
  protected:
   virtual bool por_disco(const std::string& caminho, std::string& erro, bool ja) { return erro = "este console não troca de disco", false; }
 

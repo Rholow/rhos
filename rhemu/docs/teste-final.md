@@ -624,7 +624,30 @@ conversaram com servidores de mentira. Uns 20 minutos.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
-### Novo na v0.4: Prompts 1, 2 e Correção (faça primeiro; parte 7.0 do `rhpack/docs/teste-final.md`)
+### Novo na v0.4.1: PS2 com imagem (faça antes de tudo; parte 7.0 do `rhpack/docs/teste-final.md`)
+
+Uns 15 minutos, no portátil, com o **Dragon Ball Z - Budokai 3** e **mais um jogo de PS2** seu. O jogo pode não abrir, e isso também é
+resultado: o `log.txt` agora diz o motivo. Ligue **Mostrar FPS** na barra.
+
+Com cada um dos dois jogos:
+
+- [ ] **Pela placa:** abra o jogo e, na barra (**−** e **+** juntos), confira se **Desenho 3D** está em **Placa de vídeo** (se estiver em
+      Processador, troque, feche o jogo e abra de novo). Espere **1 minuto** sem mexer. Anote se aparece imagem, até onde vai e o FPS.
+- [ ] **Se a tela ficar preta:** não feche. Em 5 a 15 segundos aparece um aviso embaixo, e o RH-Emu tenta sozinho: primeiro o processador e
+      depois o último desenho do jogo. **Tire uma foto da tela** com o aviso e outra depois de 1 minuto.
+- [ ] **Feche o jogo pela barra** (Voltar à biblioteca) e **guarde o log já**, antes de abrir qualquer outro: RH Transfer → **4. Pegar do
+      console** → `rhemu-log.txt`, com o nome do jogo e "placa". O log é reescrito a cada vez que o RH-Emu abre.
+- [ ] **Pelo processador:** abra de novo, **Desenho 3D** → **Processador**, feche o jogo e abra outra vez. Espere 1 minuto, anote o mesmo e
+      guarde o log com o nome do jogo e "processador". Depois volte para **Placa de vídeo**.
+
+O que o log diz: `PS2 12 s: placa | mostrou a tela do jogo, 640x448, TODA PRETA (60 de 60 quadros pretos) | Tela: ligada, ... PMODE ...`,
+uma linha por segundo até 30 s; `o desenho passou para o processador` e `este jogo fica nele` quando ele troca sozinho; e, com a tela preta,
+`PS2: EE: ...` e `PS2: RPC: ... sem servidor: ...`, que mostram onde o jogo está parado.
+
+- **Não é defeito:** um estado salvo de PS2 feito na v0.4 não carrega na v0.4.1 (os saves de dentro do jogo continuam valendo). Uma carga
+  com a tela preta por mais de 5 segundos pode mostrar o aviso da troca; se a placa estiver boa, o jogo volta para ela sozinho.
+
+### Novo na v0.4: Prompts 1, 2 e Correção (faça depois do novo na v0.4.1; parte 7.0 do `rhpack/docs/teste-final.md`)
 
 Uns 90 minutos, nesta ordem, com `overclock=1` e `video3d=auto` (os de fábrica). **Se um jogo não abrir ou parar, isso também é
 resultado:** anote o jogo, o ponto e o texto da tela e mande o `log.txt`. Nada daqui rodou com um jogo comercial antes. O Status

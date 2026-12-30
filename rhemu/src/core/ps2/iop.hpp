@@ -223,6 +223,8 @@ private:
     std::vector<uint32_t> filas_rpc_;
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> cmds_;   // sifcmd: função e argumento
     uint32_t strtok_ = 0;
+    std::map<uint32_t, uint32_t> sem_servidor_;   // SIDs que o jogo procurou e não achou, e quantas vezes (para o log)
+    uint32_t rpc_sid_ = 0, rpc_fno_ = 0;
     std::string diario_;
 };
 

@@ -296,6 +296,10 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
 **7.0. Primeiro: o que é novo na v0.4** (uns 90 minutos; detalhes, mensagens e linhas do log em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4"). Nesta ordem. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
 texto da tela e siga.
+- [ ] **(novo na v0.4.1) PS2: Budokai 3 e mais um jogo de PS2**, com **Mostrar FPS** ligado: cada um 1 minuto com **Desenho 3D** →
+      **Placa de vídeo** e depois 1 minuto com **Processador**. Se a tela ficar preta, **foto** (com o aviso que aparece embaixo). O
+      `log.txt` é reescrito a cada abertura: **logo depois de fechar cada jogo**, baixe o **`rhemu-log.txt`** pelo RH Transfer e
+      guarde com o nome do jogo e "placa" ou "processador". Passo a passo em `rhemu/docs/teste-final.md`, "Novo na v0.4.1".
 - [ ] **Teste de velocidade:** lista do RH-Emu → **−** → **Teste de velocidade**, uma vez **no portátil** e uma **na TV**
       (uns 2 minutos cada; **B** cancela). As duas rodadas ficam no mesmo arquivo.
 - [ ] **PS2: Dragon Ball Z - Budokai 3, pela placa de vídeo** (o de fábrica): o RH-Emu não fecha mais. Anote até onde vai,

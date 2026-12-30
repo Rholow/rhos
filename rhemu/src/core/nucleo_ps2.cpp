@@ -2,8 +2,9 @@
 // na placa de vídeo. Funciona sem BIOS; a do dono, em bios/, só empresta os módulos "rom0:" que algum jogo pedir.
 //
 // Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; vu_thread, prender_vu = 0 | 1;
-// ciclos_ee = 50 a 150; teste = 0 | 1 (o texto do programa no status).
+// ciclos_ee = 50 a 150; teste = 0 | 1 (o texto do programa no status); rede_imagem = 0 | 1 (D-438 e D-439; o app liga).
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include "cpu_traduzida.hpp"
 #include "ps2/perfis.hpp"
 #include "ps2/ps2.hpp"
+#include "ps2/rede_imagem.hpp"
 #include "rhemu/ajustes.hpp"
 #include "rhemu/util.hpp"
 
@@ -115,7 +117,8 @@ public:
             medidor_->somar(parte_cpu_, -(p_->com_thread() ? esp : vu));
         }
         p_->tela(tela_);
-        entregar(s, tela_.pixels.data(), tela_.largura, tela_.altura, (size_t)tela_.largura * 4);
+        const ps2::TelaGs& t = rede_ligada_ ? vigiar() : tela_;
+        entregar(s, t.pixels.data(), t.largura, t.altura, (size_t)t.largura * 4);
         som_.swap(p_->spu.som());
         p_->spu.som().clear();
         entregar_som(s);
@@ -157,7 +160,9 @@ public:
             if (p_ && refazer) p_->configurar(op_);
         } else if (k == "video3d") {
             video3d_ = v;
-            if (p_) escolher_video();
+            if (p_) escolher_video(), rede_.recomecar();
+        } else if (k == "rede_imagem") {
+            rede_ligada_ = v == "1";
         } else if (k == "teste") {
             teste_ = v == "1" || v == "sim";
         } else if (k == "ciclos_ee" || k == "vu_thread" || k == "prender_vu") {
@@ -165,6 +170,7 @@ public:
             if (p_) aplicar();
         }
     }
+    bool ficou_no_processador() override { return std::exchange(gravar_, false); }
     std::map<std::string, uint32_t> clocks() const override {
         if (!p_) return {};
         return {{"cpu", perfil_.clock_cpu}, {"gpu", perfil_.clock_gpu}, {"mem", perfil_.clock_mem}};
@@ -191,6 +197,7 @@ public:
         for (const auto& [n, c] : cpus) s += std::string(n) + ": " + c->status();
         s += std::string("GS: ") + p_->gs.desenhista().nome() + (p_->com_thread() ? ", VU1 e GS na thread deles\n" : "\n");
         s += p_->gs.descrever() + "\n";
+        if (tela_.pixels.empty() || tela_.preta()) s += "Tela preta. " + p_->situacao() + "\n" + p_->iop.situacao() + "\n";
         if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(perfil_.ciclos_ee) + "%)\n";
         if (!p_->diario().empty()) s += "O que o jogo pediu e falta:\n" + p_->diario();
         if (!p_->iop.diario().empty()) s += "No IOP:\n" + p_->iop.diario();
@@ -214,6 +221,7 @@ private:
         if (tampa_) fechar_tampa();
         p_->estado(a);
         erro_.clear();
+        rede_.recomecar();
         return a.ok && a.p == a.fim;
     }
     bool iniciar(std::string& erro) {
@@ -259,6 +267,7 @@ private:
             if (texto_.size() > 1u << 16) texto_.erase(0, texto_.size() - (1u << 15));
         };
         escolher_video();
+        rede_.recomecar(), log_s_ = 0, log_n_ = 0, gravar_ = false, tela_ = {}, conta_ = {};
         if (!p.carregar_elf(elf, nome, {}, erro)) return false;
         faixas_.clear(), entradas_.clear();
         if (op_.so_mapa) {
@@ -285,10 +294,62 @@ private:
         perfil_.de = de_onde;
         p_->ajuste.ciclos_ee = perfil_.ciclos_ee, p_->ajuste.prender_vu = perfil_.prender_vu, p_->ajuste.vu_thread = perfil_.vu_thread;
     }
-    void escolher_video() {
+    void escolher_video() { por_desenhista(video3d_ != "processador"); }
+    void por_desenhista(bool placa) {
         std::unique_ptr<ps2::Desenhista> d;
-        if (video3d_ != "processador") d = ps2::desenhista_gpu();
+        if (placa) d = ps2::desenhista_gpu();
         p_->trocar_desenhista(d ? std::move(d) : ps2::desenhista_software());
+    }
+    const char* caminho_do_desenho() const { return p_->gs.desenhista().pela_placa() ? "placa" : "processador"; }
+    // A rede de segurança (D-438) e as linhas do log dos primeiros 30 s (D-439). Devolve a imagem que vai para a tela.
+    const ps2::TelaGs& vigiar() {
+        const auto agora = std::chrono::steady_clock::now();
+        const double real = quando_.time_since_epoch().count() ? std::chrono::duration<double>(agora - quando_).count() : 0;
+        const double s = std::max(1 / p_->fps(), std::min(real, 0.25));   // um jogo lento conta pelo relógio; a pausa não conta
+        quando_ = agora;
+        const bool preta = tela_.preta();
+        const uint64_t prim = p_->gs.primitivas, cop = p_->gs.copias;
+        const bool desenhou = prim != prim_ || cop != cop_;
+        prim_ = prim, cop_ = cop;
+        const uint64_t h = preta || !rede_.provando() ? 0 : xxh3(tela_.pixels.data(), tela_.pixels.size() * 4);
+        switch (rede_.quadro(preta, desenhou, h, p_->gs.desenhista().pela_placa(), s)) {
+            case ps2::RedeImagem::Nada: break;
+            case ps2::RedeImagem::Processador:
+                por_desenhista(false);
+                anotar("PS2: 5 s de tela preta pela placa, com o jogo desenhando: o desenho passou para o processador.");
+                avisar_dono("Tela preta pela placa: desenhando agora pelo processador");
+                break;
+            case ps2::RedeImagem::Placa:
+                por_desenhista(true);
+                anotar("PS2: a imagem apareceu pelo processador; provando a placa de novo.");
+                break;
+            case ps2::RedeImagem::Gravar:
+                video3d_ = "processador", gravar_ = true;
+                anotar("PS2: a imagem só aparece pelo processador: este jogo fica nele.");
+                break;
+            case ps2::RedeImagem::Desenho:
+                anotar("PS2: 5 s de tela preta também pelo processador: mostrando o desenho mais novo do jogo no lugar da tela. %s", p_->gs.descrever().c_str());
+                avisar_dono("Sem imagem do jogo: mostrando o último desenho dele. Mande uma foto");
+                break;
+            case ps2::RedeImagem::Avisar:
+                avisar_dono("O jogo está rodando, mas nenhuma imagem chegou à tela ainda");
+                break;
+        }
+        bool desenho = false;
+        if (preta && rede_.mostrar_desenho()) desenho = p_->tela_do_desenho(desenho_);
+        if (log_n_ < 30) {
+            conta_.quadros++, conta_.pretos += preta, log_s_ += s;
+            if (log_s_ >= log_n_ + 1) {
+                log_n_ = std::min(30, (int)log_s_);
+                anotar("PS2 %d s: %s | mostrou %s, %ux%u, %s (%u de %u quadros pretos) | %s | +%llu primitivas, +%llu imagens", log_n_, caminho_do_desenho(),
+                       desenho ? "o desenho mais novo" : tela_.ligada ? "a tela do jogo" : "nada: tela desligada pelo jogo", desenho ? desenho_.largura : tela_.largura, desenho ? desenho_.altura : tela_.altura,
+                       desenho ? "com imagem" : preta ? "TODA PRETA" : "com imagem", conta_.pretos, conta_.quadros, p_->gs.descrever().c_str(),
+                       (unsigned long long)(prim - conta_.prim), (unsigned long long)(cop - conta_.cop));
+                if (preta && (log_n_ == 5 || log_n_ == 15 || log_n_ == 30)) anotar("PS2: %s", p_->situacao().c_str()), anotar("PS2: %s", p_->iop.situacao().c_str());
+                conta_ = {0, 0, prim, cop};
+            }
+        }
+        return desenho ? desenho_ : tela_;
     }
     // BIOS do dono: qualquer arquivo de 4 MB com a tabela de módulos ("RESET"). Só leitura e só na memória.
     void abrir_bios(std::vector<uint8_t>& b) {
@@ -332,7 +393,14 @@ private:
     std::unique_ptr<ps2::Ps2> p_;
     ps2::Perfil perfil_;
     MapaAjustes linha_;
-    ps2::TelaGs tela_;
+    ps2::TelaGs tela_, desenho_;
+    ps2::RedeImagem rede_;
+    bool rede_ligada_ = false, gravar_ = false;
+    std::chrono::steady_clock::time_point quando_{};
+    uint64_t prim_ = 0, cop_ = 0;
+    double log_s_ = 0;
+    int log_n_ = 0;
+    struct { uint32_t quadros = 0, pretos = 0; uint64_t prim = 0, cop = 0; } conta_;
     bool aberto_ = false, teste_ = false;
     int parte_vu_ = -1, parte_espera_ = -1;
 };

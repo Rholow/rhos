@@ -245,6 +245,7 @@ void Gs::reiniciar() {
     modo_ = 2, entrelaca_ = 1, por_quadro_ = 0;
     rgbaq_ = 0, s_ = t_ = 0, q_ = 1, nv_ = 0, sujo_ = paleta_suja_ = true, trans_ = 3, resto_bits_ = resto_ = 0, tx_ = ty_ = 0;
     cbp_[0] = cbp_[1] = ~0u;
+    for (Alvo& v : alvos_) v = {};
 }
 void Gs::estado(Arq& a) {
     a.memoria(des_->para_cpu(a.lendo, 0, kVram), kVram);
@@ -332,6 +333,7 @@ void Gs::reg(uint32_t r, uint64_t v) {
             return;
         }
         case 0x53:
+            copias++;
             r_[r] = v, trans_ = v & 3, tx_ = ty_ = 0, resto_bits_ = resto_ = 0;
             if (trans_ == 2) copiar(), trans_ = 3;
             return;
@@ -411,6 +413,15 @@ const EstadoGs& Gs::estado_atual() {
         }
     }
     sujo_ = false;
+    if (e.fbw && e.fbmsk != ~0u && !(e.fpsm & 0x30)) {
+        Alvo* v = &alvos_[0];
+        for (Alvo& k : alvos_) {
+            if (k.vez && k.bp == e.fbp && k.psm == e.fpsm && k.bw == e.fbw) { v = &k; break; }
+            if (k.vez < v->vez) v = &k;
+        }
+        if (!v->vez || v->bp != e.fbp || v->psm != e.fpsm || v->bw != e.fbw) *v = {e.fbp, e.fbw, e.fpsm, 0, 0, 0};
+        v->l = std::clamp(e.sx1 + 1, v->l, (int)e.fbw * 64), v->a = std::max(v->a, std::min(e.sy1 + 1, 1080)), v->vez = ++vez_;
+    }
     return e;
 }
 void Gs::vertice(uint32_t x, uint32_t y, uint32_t z, uint32_t fog, bool desenha) {
@@ -596,6 +607,34 @@ std::string Gs::descrever() const {
                   (priv_[0] & 1 && priv_[8]) || (priv_[0] & 2 && priv_[10]) ? "ligada" : "DESLIGADA pelo jogo", (unsigned)modo_, (unsigned long long)priv_[0], (unsigned long long)priv_[2],
                   (unsigned long long)priv_[7], (unsigned long long)priv_[9], (unsigned long long)priv_[8], (unsigned long long)priv_[10], (unsigned long long)priv_[14], (unsigned long long)primitivas);
     return b;
+}
+bool Gs::tela_do_desenho(TelaGs& t) {
+    int maior = 0;
+    for (const Alvo& v : alvos_) maior = std::max(maior, v.l * v.a);
+    std::vector<const Alvo*> ordem;
+    for (const Alvo& v : alvos_) if (v.vez && v.l >= 128 && v.a >= 64) ordem.push_back(&v);
+    // Primeiro os do tamanho da tela, do mais novo para o mais velho; sombras e brilhos, menores, só se não houver outro.
+    std::sort(ordem.begin(), ordem.end(), [&](const Alvo* x, const Alvo* y) {
+        const bool gx = x->l * x->a * 2 >= maior, gy = y->l * y->a * 2 >= maior;
+        return gx != gy ? gx : x->vez > y->vez;
+    });
+    for (const Alvo* v : ordem) {
+        uint32_t ini, n;
+        faixa(v->psm, v->bp, v->bw, 0, (uint32_t)v->a, (uint32_t)v->l, ini, n);
+        const uint8_t* m = des_->para_cpu(false, ini, n);
+        t.largura = (uint32_t)v->l, t.altura = (uint32_t)v->a, t.pixels.resize((size_t)v->l * (size_t)v->a);
+        for (int y = 0; y < v->a; y++) {
+            LinhaGs li;
+            li.por(v->psm, v->bp, v->bw, (uint32_t)y);
+            for (int x = 0; x < v->l; x++) {
+                uint32_t c = ler_px(m, v->psm, li.em((uint32_t)x));
+                if (bits_gs(v->psm) == 16) c = abrir16_gs(c);
+                t.pixels[(size_t)y * (size_t)v->l + (size_t)x] = (c & 0xFF00) | (c & 255) << 16 | (c >> 16 & 255);
+            }
+        }
+        if (!t.preta()) return true;
+    }
+    return false;
 }
 void Gs::tela(TelaGs& t) {
     const uint32_t pmode = (uint32_t)priv_[0], sm2 = (uint32_t)priv_[2];

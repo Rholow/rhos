@@ -92,6 +92,8 @@ public:
     void fechar();                                                      // guarda os caches e para a thread
     void trocar_desenhista(std::unique_ptr<Desenhista> d);
     void tela(TelaGs& t);
+    bool tela_do_desenho(TelaGs& t);
+    std::string situacao() const;                                       // onde cada thread do EE está, para o log
     bool com_thread() const { return fio_.joinable(); }
     struct Tempos { double vu_ms = 0, espera_ms = 0; };
     Tempos tempos() const { return tempos_; }

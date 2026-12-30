@@ -10,6 +10,9 @@
 #include "dados/ps2-camadas.hpp"
 #include "dados/ps2-carga.hpp"
 #include "disco_ps2.hpp"
+#include "placa_cega.hpp"
+#include "../src/core/ps2/rede_imagem.hpp"
+#include "rhemu/util.hpp"
 #ifdef RHEMU_TEM_EGL
 #include "placa_gl.hpp"
 #endif
@@ -125,6 +128,59 @@ std::vector<uint8_t> falso_padman() {
     return d;
 }
 }  // namespace
+
+// A rede de segurança da imagem (D-438), quadro a quadro, sem PS2 nenhum.
+using Rede = rhemu::ps2::RedeImagem;
+std::string passos(int n, const std::function<bool(int, bool placa, int fase)>& preta, const std::function<bool(int)>& desenhou, bool placa = true, bool parada = false) {
+    Rede r;
+    std::string s;
+    for (int q = 0, desde = 0; q < n; q++) {
+        const Rede::Acao a = r.quadro(preta(q, placa, q - desde), desenhou(q), (uint64_t)(parada ? q % 2 : q), placa, 1 / 60.0);
+        if (a == Rede::Processador) s += "P", placa = false, desde = q;
+        else if (a == Rede::Placa) s += "V", placa = true, desde = q;
+        else if (a != Rede::Nada) s += a == Rede::Gravar ? "G" : a == Rede::Desenho ? "D" : "A";
+    }
+    return s;
+}
+void testar_rede() {
+    const std::function<bool(int)> sempre = [](int) { return true; }, nunca = [](int) { return false; }, lento = [](int q) { return q % 4 == 0; };
+    const auto conf = [](const char* nome, const std::string& a, const char* b) { CONFERE(a == b, "rede da imagem, %s: \"%s\", devia ser \"%s\"", nome, a.c_str(), b); };
+    conf("tudo certo", passos(3000, [](int q, bool, int) { return q < 200; }, sempre), "");
+    conf("troca de cena de 4 s", passos(3000, [](int q, bool, int) { return q % 600 < 240; }, sempre), "");
+    conf("a placa não desenha", passos(3000, [](int, bool p, int) { return p; }, sempre), "PVPG");
+    conf("a placa não desenha, jogo a 15 quadros", passos(3000, [](int, bool p, int) { return p; }, lento), "PVPG");
+    conf("a placa mostra só o que o processador deixou", passos(3000, [](int q, bool p, int) { return p && q < 400; }, sempre, true, true), "PVPG");
+    conf("uma placa boa, depois de uma carga ainda mais demorada", passos(3000, [](int q, bool, int) { return q < 700; }, sempre), "PDV");
+    conf("carga demorada: a placa não tem culpa", passos(3000, [](int q, bool, int) { return q < 420; }, sempre), "PV");
+    conf("nem o processador dá imagem", passos(3000, [](int, bool, int) { return true; }, sempre), "PD");
+    conf("pelo processador desde o começo", passos(3000, [](int, bool, int) { return true; }, sempre, false), "D");
+    conf("o jogo não desenha nada", passos(3000, [](int, bool, int) { return true; }, nunca), "A");
+    conf("a tela volta e some de novo", passos(3000, [](int q, bool, int) { return q < 400 || q > 1000; }, sempre, false), "DD");
+}
+std::string anotado;
+// Roda até aparecer no log o que se espera (ou acabar o limite) e devolve quantas cores a última tela tem.
+size_t ate(const Opcoes& op, const char* espera, int limite, bool* gravou = nullptr) {
+    rhemu::Pastas p;
+    p.bios = raiz + "/bios", p.saves = raiz + "/saves", p.dados = raiz + "/dados";
+    std::string erro;
+    auto n = rhemu::abrir_nucleo("ps2", p, erro);
+    anotado.clear();
+    rhemu::ao_anotar([](const char* l) { anotado += l, anotado += '\n'; });
+    for (const auto& [k, x] : op) n->definir_opcao(k, x);
+    n->definir_opcao("rede_imagem", "1");
+    CONFERE(n->carregar_jogo(iso, erro), "não abriu: %s", erro.c_str());
+    Fim f;
+    for (int q = 0, mais = 12; q < limite && mais; q++) {
+        n->rodar_quadro(f);
+        if (gravou) *gravou |= n->ficou_no_processador();
+        if (anotado.find(espera) != std::string::npos) mais--;
+    }
+    CONFERE(n->parada().empty(), "%s", n->parada().c_str());
+    rhemu::ao_anotar(nullptr);
+    std::map<uint32_t, int> c;
+    for (const uint32_t x : f.tela) c[x]++;
+    return c.size();
+}
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -243,6 +299,26 @@ int main(int argc, char** argv) {
         std::printf("camadas na placa: %zu pontos diferentes\n", dif);
     }
 #endif
+    // ---- a rede de segurança (D-438) e as linhas do log (D-439)
+    testar_rede();
+    {
+        const auto antes = rhemu::ps2::fabrica_gs_de_teste;
+        rhemu::ps2::fabrica_gs_de_teste = []() -> std::unique_ptr<rhemu::ps2::Desenhista> { return std::make_unique<PlacaCega>(); };
+        bool gravou = false;
+        const size_t cores_ = ate({{"vu_thread", "1"}}, "este jogo fica nele", 2000, &gravou);
+        CONFERE(gravou && cores_ > 5000, "placa que não desenha: gravou %d, %zu cores\n%s", gravou, cores_, anotado.c_str());
+        CONFERE(anotado.find("PS2 1 s: placa | mostrou a tela do jogo, 640x448, TODA PRETA") != std::string::npos && anotado.find("PMODE 8067, SMODE2 1") != std::string::npos &&
+                anotado.find("PS2: EE: 1(prio 0)") != std::string::npos && anotado.find("sem servidor: nenhum") != std::string::npos, "log:\n%s", anotado.c_str());
+        // A mesma tela com os dois circuitos desligados: só o desenho do jogo tem o que mostrar.
+        std::vector<uint32_t> sem(kPs2Camadas, kPs2Camadas + std::size(kPs2Camadas));
+        int n = 0;
+        for (uint32_t& w : sem) if ((w & 0xFFE0FFFF) == 0x34008067) w &= ~7u, n++;
+        CONFERE(n == 1 && rhemu::gravar_atomico(iso, disco_ps2::montar_iso(sem.data(), sem.size()), erro), "%d %s", n, erro.c_str());
+        const size_t d = ate({{"video3d", "processador"}, {"vu_thread", "1"}}, "mostrando o desenho mais novo", 1000);
+        CONFERE(d > 5000 && anotado.find("AVISO: Sem imagem do jogo") != std::string::npos && anotado.find("mostrou nada: tela desligada pelo jogo") != std::string::npos, "tela desligada: %zu cores\n%s", d, anotado.c_str());
+        rhemu::ps2::fabrica_gs_de_teste = antes;
+        std::printf("rede de segurança da imagem: a placa que não desenha e a tela desligada\n");
+    }
     fs::remove_all(raiz);
     std::printf(falhas ? "%d falha(s)\n" : "teste_ps2_disco: tudo certo\n", falhas);
     return falhas != 0;

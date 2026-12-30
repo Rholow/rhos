@@ -1386,6 +1386,7 @@ class App {
       }
       video3d_ = desenho_3d();
       n->definir_opcao("video3d", video3d_);
+      n->definir_opcao("rede_imagem", "1");   // D-438: só o PS2 usa
       marcar_jogo(caminho);
       RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
     }
@@ -1639,6 +1640,13 @@ class App {
     }
     cuidar_memoria();
     if (!nucleo_) return;
+    if (nucleo_->ficou_no_processador()) {   // D-438
+      video3d_ = "processador";
+      std::string e3;
+      if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, sistema_, local_.jogo, "video3d", "processador", e3)) RLOG("ERRO ao gravar o ajuste video3d: %s", e3.c_str());
+      apagar_marca();
+      RLOG_JA("Desenho 3D deste jogo gravado: processador. Para voltar à placa: menu do jogo, item \"Desenho 3D\".");
+    }
     double nucleo_ms = (agora_s() - t0) * 1000.0;
     if (n) {   // um jogo de 50 quadros por segundo não roda em 1 de cada 6 quadros da tela
       if (nucleo_ms / n > QuadroMs) lentos_jogo_++;

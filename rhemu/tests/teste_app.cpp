@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include "placa_cega.hpp"
 #include "disco_ps2.hpp"
 #include "../src/app/app.hpp"
 #include "../src/core/sistemas.hpp"
@@ -472,6 +473,24 @@ int main(int argc, char** argv) {
       CONFERE(rodar_app(f, c) == 0 && r.falha.empty() && r.acabou());
       CONFERE(!fs::exists(marca));
     }
+    // D-438: a placa não desenha nada; o app passa sozinho para o processador, avisa e grava no ajuste do jogo.
+    // Num disco só dele: o jogo passa de 10 s e deixa um "continuar de onde parei".
+    const std::string cega = raiz + "/jogos/ps2/cega.iso", conf_cega = raiz + "/config/ps2/cega.conf";
+    fs::copy_file(jogo, cega);
+    rhemu::ps2::fabrica_gs_de_teste = []() -> std::unique_ptr<rhemu::ps2::Desenhista> { return std::make_unique<PlacaCega>(); };
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.ate([](Falsa& p) { return p.na_tela("Tela preta pela placa"); }, "o aviso da troca para o processador", 400);
+      r.ate([&](Falsa&) { return ler_arquivo(conf_cega, d, e2) && std::string(d.begin(), d.end()).find("video3d = processador") != std::string::npos; }, "o ajuste gravado", 600);
+      r.ver([&](Falsa&) { CONFERE(!fs::exists(marca)); });
+      ConfigApp c2 = c;
+      c2.quadros = 1000, c2.jogo_inicial = cega;
+      CONFERE(rodar_app(f, c2) == 0 && r.falha.empty() && r.acabou());
+    }
+    rhemu::ps2::fabrica_gs_de_teste = nullptr;
+    fs::remove(cega);
   }
 
   // 10a. Console 2D (D-178): overclock=1 pede só a CPU a 1785 MHz; com o serviço não usa o impulso, sem o serviço usa

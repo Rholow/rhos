@@ -137,6 +137,7 @@ bool Ps2::mandar(int via, const uint32_t* w, uint32_t q) {
 }
 
 void Ps2::trocar_desenhista(std::unique_ptr<Desenhista> d) { juntar(), gs.trocar_desenhista(std::move(d)); }
+bool Ps2::tela_do_desenho(TelaGs& t) { return juntar(), gs.tela_do_desenho(t); }
 void Ps2::tela(TelaGs& t) {
     juntar();
     gs.tela(t);

@@ -243,9 +243,12 @@ dono, que nunca entram aqui.
   disco nosso.
 - **IPU:** feita na v0.3 (D-118) e conferida só com vídeos nossos. Se um jogo parar na abertura, ou o vídeo sair em blocos, é o
   primeiro lugar para olhar; o tempo por macrobloco é uma estimativa.
-- **Budokai 3 (D-371 a D-373):** a queda do app foi fechada, mas o desenho que faz a placa falhar e a causa da tela sem imagem pelo
-  processador não foram achados sem o jogo. O log novo diz os dois; fecha com o `log.txt` do teste no console.
-- Multitap, vibração, segundo cartão e USB.
+- **Budokai 3 (D-371 a D-373, D-435 a D-439):** a queda do app foi fechada na v0.4. No teste dela (26/12) o jogo abre e fica com a tela
+  toda preta. O log não chegou; na revisão do Prompt PS2 Correção, a causa **mais provável** é a partida do jogo: pontos da conversa com
+  o IOP em que ele giraria para sempre antes de ligar a tela, todos corrigidos e testados com um programa nosso. **Não está provado com o
+  jogo.** Fecha com o `log.txt` da v0.4.1, que agora diz a cada segundo o que o jogo mandou para a tela e, com ela preta, onde ele
+  está parado. O desenho que faz a placa falhar também continua sem ser achado.
+- Multitap (hoje o jogo recebe "não há"), vibração, segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 7 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
   podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391). O EATAN da EFU ainda erra o último bit.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).

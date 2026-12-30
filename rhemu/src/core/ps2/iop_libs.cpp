@@ -56,7 +56,11 @@ int Iop::procurar_modulo(const std::string& nome) const {
 }
 std::string Iop::situacao() const {
     static const char* const esp[] = {"-", "dormindo", "tempo", "semáforo", "evento", "caixa", "vpl", "fpl", "vblank", "RPC"};
-    std::string s = "IOP:";
+    std::string s = "RPC:";
+    char q[80];
+    std::snprintf(q, sizeof q, " o último, %08x função %u; sem servidor:", rpc_sid_, rpc_fno_), s += q;
+    for (const auto& [sid, n] : sem_servidor_) std::snprintf(q, sizeof q, " %08x (%u vezes)", sid, n), s += q;
+    s += sem_servidor_.empty() ? " nenhum | IOP:" : " | IOP:";
     for (const auto& [id, m] : mods_) s += " " + m.nome + (m.entrada ? "" : "*");
     s += " | threads";
     int n = 0;
@@ -219,12 +223,15 @@ void Iop::comando_do_ee(const uint8_t* pac) {
         case 0x80000003: if (elo.reinicio) elo.reinicio(std::string(reinterpret_cast<const char*>(pac) + 24, strnlen(reinterpret_cast<const char*>(pac) + 24, 80))); return;
         case 0x80000009: {
             const uint32_t s = achar_servidor(k[8]);
+            if (s) sem_servidor_.erase(k[8]);
+            else if (sem_servidor_.size() < 32) sem_servidor_[k[8]]++;
             fim_rpc(k[5], k[7], k[2], s, s ? r32(s + 8) : 0);
             return;
         }
         case 0x8000000A: {
             const uint32_t s = k[13];
             if (!s) return;
+            rpc_sid_ = r32(s), rpc_fno_ = k[8];
             if (r32(s + 64) == 0xFFFFFFFF) {
                 Rpc r;
                 r.pacote = k[5] | (k[12] ? 0 : 1), r.cliente = k[7], r.receber = k[10], r.tam_receber = k[11], r.sid = r32(s), r.fno = k[8];

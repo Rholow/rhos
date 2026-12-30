@@ -27,6 +27,24 @@ void Ps2::comecar(Th& t, uint32_t arg) {
     t.regs[ee::FCR31] = 0x01000001;
     pronta(t);
 }
+std::string Ps2::situacao() const {
+    std::string s = "EE:";
+    int n = 0;
+    for (const auto& [id, t] : ths_) {
+        if (n++ == 12) { s += " ..."; break; }
+        const uint32_t* r = &t == atual_ ? ee.ctx.regs : t.regs;
+        char b[96];
+        std::snprintf(b, sizeof b, " %d(prio %d) %s", id, t.prio, t.estado == Roda ? "roda" : t.estado == Pronta ? "pronta" : t.estado == Parada ? "parada" : t.estado & Suspensa ? "suspensa" : t.esp == 2 ? "semáforo " : "dormindo");
+        s += b;
+        if (t.estado == Parada) { s += ";"; continue; }
+        if (t.estado & Espera && t.esp == 2) s += std::to_string(t.esp_id);
+        std::snprintf(b, sizeof b, " em %08x (de %08x);", &t == atual_ ? ee.ctx.pc : t.pc, r[4 * 31]);
+        s += b;
+    }
+    char b[96];
+    std::snprintf(b, sizeof b, " INTC %x/%x DMA %x IOP versão %d", i_stat_, i_mask_, d_stat_, iop_versao_);
+    return s + b;
+}
 void Ps2::escolher() {
     if (em_irq_) return;
     if (atual_ && atual_->estado == Roda && sem_troca_) return;

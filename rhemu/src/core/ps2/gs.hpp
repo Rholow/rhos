@@ -86,7 +86,12 @@ public:
 std::unique_ptr<Desenhista> desenhista_software(bool rapido = true);   // sem `rapido`, pixel por pixel: a referência dos testes
 std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva
 
-struct TelaGs { uint32_t largura = 640, altura = 448; std::vector<uint32_t> pixels; bool ligada = false; };
+struct TelaGs {
+    uint32_t largura = 640, altura = 448;
+    std::vector<uint32_t> pixels;
+    bool ligada = false;
+    bool preta() const { for (const uint32_t p : pixels) if (p & 0xFCFCFC) return false; return true; }   // para no primeiro ponto aceso
+};
 
 class Gs {
 public:
@@ -105,11 +110,12 @@ public:
     void vsync(bool campo);                                 // começo do apagamento vertical
     void descarregar(uint8_t* d, uint32_t qwc);             // memória do GS -> EE (VIF1 ao contrário)
     void tela(TelaGs& t);
+    bool tela_do_desenho(TelaGs& t);   // o desenho grande mais novo que não está preto, em vez da tela que o jogo mandou (D-438)
     std::string descrever() const;   // os registradores da tela, para o log: diz se o jogo já ligou a imagem
     uint8_t* vram(bool escrever = false) { return des_->para_cpu(escrever, 0, kVram); }
     Desenhista& desenhista() { return *des_; }
     void estado(Arq& a);
-    uint64_t primitivas = 0;
+    uint64_t primitivas = 0, copias = 0;   // copias: imagens mandadas ou copiadas na memória do GS
 
 private:
     struct Via { uint32_t laco = 0, regs = 0, n = 0, i = 0, modo = 0; uint64_t desc = 0; bool fim = true; uint32_t dado[4] = {}, tem = 0; };
@@ -129,6 +135,9 @@ private:
     uint64_t siglblid_ = 0;
     uint32_t csr_ = 0, imr_ = 0xFF00, linha_limpa_ = 0;
     uint32_t modo_ = 2, entrelaca_ = 1, por_quadro_ = 0;
+    struct Alvo { uint32_t bp = 0, bw = 0, psm = 0; int l = 0, a = 0; uint64_t vez = 0; };
+    Alvo alvos_[8];       // os últimos lugares onde o jogo desenhou
+    uint64_t vez_ = 0;
     uint32_t rgbaq_ = 0;
     float s_ = 0, t_ = 0, q_ = 1;
     VerticeGs fila_[3] = {};
