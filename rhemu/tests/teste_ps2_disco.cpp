@@ -8,6 +8,7 @@
 
 #include "consoles.hpp"
 #include "dados/ps2-camadas.hpp"
+#include "dados/ps2-carga.hpp"
 #include "disco_ps2.hpp"
 #ifdef RHEMU_TEM_EGL
 #include "placa_gl.hpp"
@@ -112,6 +113,17 @@ void estados(const char* nome, const Opcoes& op, const Opcoes& outra) {
 }
 uint32_t px(const Fim& f, unsigned x, unsigned y) { return x < f.l && y < f.a ? f.tela[y * f.l + x] & 0xFFFFFF : ~0u; }
 int longe(uint32_t a, uint32_t b) { int m = 0; for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs((int)(a >> s & 255) - (int)(b >> s & 255))); return m; }
+// Um módulo do IOP que se chama "padman" por dentro e, se rodar, não acaba nunca: como o de verdade, sem o chip que ele espera.
+std::vector<uint8_t> falso_padman() {
+    std::vector<uint8_t> d(1024);
+    const auto w = [&](size_t o, uint32_t v) { std::memcpy(&d[o], &v, 4); };
+    w(0, 0x464C457F), w(4, 0x00010101), w(16, 0x0008FF80), w(20, 1), w(24, 0), w(28, 52), w(36, 0x20924001), w(40, 32u << 16 | 52), w(44, 2 | 40u << 16);
+    w(52, 0x70000080), w(56, 128), w(68, 64), w(72, 64), w(76, 4), w(80, 4);
+    w(84, 1), w(88, 256), w(100, 64), w(104, 64), w(108, 7), w(112, 16);
+    w(128, ~0u), std::memcpy(&d[128 + 26], "padman", 7);
+    w(256, 0x1000FFFF);   // b .
+    return d;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -199,6 +211,18 @@ int main(int argc, char** argv) {
         }
     }
 #endif
+    // ---- a partida de um jogo comercial (D-435 e D-436): cada linha era um ponto onde o jogo girava para sempre com a tela preta
+    {
+        CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(kPs2Carga, std::size(kPs2Carga), falso_padman(), kPs2Sio2, std::size(kPs2Sio2)), erro), "%s", erro.c_str());
+        const char* const certo = "carga\nIOP reiniciado\nversao 3000....\nabriu 1\nleu 100\ndado 464c457f\ntamanho 400\nfechou 0\nachou 10400\nachou 10400\nachou 10400\nmultitap 0\n"
+                                  "DMA na fila\nmodulo da memoria certo\nSIO2 790f41\npronto 2\npausa certa\nninguem desligou\nlinha certa\ntela ligada\n";
+        for (const char* fio : {"0", "1"}) {
+            const Volta c = rodar({{"video3d", "processador"}, {"vu_thread", fio}}, 150);
+            CONFERE(c.texto == certo, "partida: o programa escreveu:\n%s", c.texto.c_str());
+            CONFERE(c.parada.empty() && c.f.l == 640 && c.f.a == 224 && px(c.f, 300, 100) == 0x204080, "partida: tela %u×%u, %06X\n%s", c.f.l, c.f.a, (unsigned)px(c.f, 300, 100), c.status.c_str());
+        }
+        std::printf("partida de um jogo comercial: certa, até a tela ligada\n");
+    }
     // ---- as camadas de tela cheia, do jeito dos jogos (D-373): a tela aparece, igual com e sem a thread, e na placa
     CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(kPs2Camadas, std::size(kPs2Camadas)), erro), "%s", erro.c_str());
     const auto t0 = std::chrono::steady_clock::now();

@@ -78,7 +78,7 @@ void Iop::estado(Arq& a) {
     }
     a.vs(semas_, evs_, caixas_, vpls_, fpls_, mem_, alarmes_, rel_, trat_, vbl_, irq_pend_, irq_masc_);
     a.vs(reg_istat_, reg_imask_, reg_dma_, reg_dpcr_, reg_dicr_, reg_outro_, dma_volta_, exportadas_, mods_, filas_rpc_, cmds_, strtok_, diario_);
-    a.vs(ee_comandos, sreg);
+    a.vs(ee_comandos, sreg), sio2.estado(a);
     // Cada importação de um módulo guarda na RAM a posição da biblioteca nesta lista.
     std::vector<std::string> nomes;
     for (const Lib& l : libs_) nomes.push_back(l.nome);
@@ -101,7 +101,7 @@ void Ps2::Vif::arq(Arq& a) {
 void Ps2::estado(Arq& a) {
     juntar();
     // Um RH-Emu com outra forma por dentro não lê este estado.
-    uint32_t forma = 1;
+    uint32_t forma = 2;
     for (const size_t t : {sizeof(Th), sizeof(Canal), sizeof(Relogio), sizeof(Trat), sizeof(Alarme), sizeof(Sema), sizeof ee.ctx.regs, sizeof(VerticeGs)}) forma = forma * 31 + (uint32_t)t;
     const uint32_t esta = forma;
     a.v(forma);
@@ -117,7 +117,7 @@ void Ps2::estado(Arq& a) {
     for (auto& t : trat_dma_) a.v(t);
     a.vs(alarmes_, sys_jogo_, i_stat_, i_mask_, d_ctrl_, d_stat_, d_pcr_, d_sqwc_, d_rbsr_, d_rbor_, d_stadr_, d_enable_, can_, rel_, vif_[0], vif_[1]);
     a.vs(sif_reg_, sif_soft_, comandos_, ipu_le_, gif_ctrl_, gif_mode_, m3p_, fifo_, fim_heap_, osd_, vsync_flag_, outros_, diario_);
-    a.vs(area_pad_, quadro_pad_, estado_pad_, pad_, controle2, mc_pasta_, mc_lista_, mc_visto_, mod_hle_);
+    a.vs(area_pad_, quadro_pad_, estado_pad_, pad_, controle2, mc_pasta_, mc_lista_, mc_visto_, iop_versao_, fio_volta_, sif_quando_, sif_num_);
     a.vs(adiados_, cd_livre_, st_livre_, cd_pos_, cd_erro_, cd_volta_, st_pos_, st_tam_, st_anda_);
     ipu_.estado(a), gs.estado(a), iop.estado(a), spu.estado(a), arq.estado(a);
     if (!a.lendo) return;

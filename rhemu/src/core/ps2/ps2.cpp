@@ -58,6 +58,7 @@ Ps2::Ps2() {
         if (std::this_thread::get_id() == id_fio_) gs_irq_ = true;   // entregue em juntar()
         else intc(0), parar();
     };
+    gs.linha = [this] { return (uint32_t)(agora() / 18743); };
     ipu_.interrupcao = [this] { intc(8), parar(); };
     ipu_.mais = [this] {   // a entrada secou no meio de um comando: o canal 4 manda mais na hora
         if (can_[4].pendente && (d_ctrl_ & 1) && !(d_enable_ & 0x10000)) rodar_canal(4);
@@ -65,7 +66,7 @@ Ps2::Ps2() {
     Iop::Elos& e = iop.elo;
     e.ee_ram = ram_;
     e.ee_escrita = [this](uint32_t a, uint32_t n) { mudou(a, n); };
-    e.comando = [this](const uint32_t* k) { std::array<uint32_t, 28> c; std::memcpy(c.data(), k, 112), comandos_.push_back(c); };
+    e.comando = [this](const uint32_t* k) { Pacote c; std::memcpy(c.k.data(), k, 112), comandos_.push_back(std::move(c)); };
     e.reinicio = [this](const std::string& a) { iop_volta_ = agora() + 2000000, args_iop_ = a; };
     e.texto = [this](const std::string& s) { if (texto) texto(s); };
     e.abrir = [this](const std::string& n, int m2) { return arq.abrir(n, m2); };
@@ -73,6 +74,14 @@ Ps2::Ps2() {
     e.ler = [this](int f, uint8_t* b, uint32_t n) { return arq.ler(f, b, n); };
     e.escrever = [this](int f, const uint8_t* b, uint32_t n) { return arq.escrever(f, b, n); };
     e.andar = [this](int f, int d, int de) { return arq.andar(f, d, de); };
+    iop.sio2.controle = [this](int k) {
+        Sio2::Lido l;
+        l.ligado = k == 0 || controle2, l.d[0] = (uint8_t)botoes[k], l.d[1] = (uint8_t)(botoes[k] >> 8);
+        std::memcpy(l.d + 2, eixos[k], 4);
+        static const uint8_t ordem[12] = {5, 7, 4, 6, 12, 13, 14, 15, 10, 11, 8, 9};
+        for (int q = 0; q < 12; q++) l.d[6 + q] = botoes[k] >> ordem[q] & 1 ? 0 : 0xFF;
+        return l;
+    };
     arq.texto = e.texto;
     spu.ligar(iop);
     servidores();
@@ -118,7 +127,8 @@ void Ps2::reiniciar() {
     t_ = 0, base_ = ee.ctx.ciclos, proximo_vbl_ = kQuadro60, fim_vbl_ = ~0ull, campo_ = 0, iop_volta_ = 0;
     iop_desde_ = 0, vif_volta_ = 0, gasto_vu_ = 0, est_dma_ = est_vu_ = 0;
     quadro_novo_ = acabou_ = sys_ = false;
-    area_pad_[0] = area_pad_[1] = 0, quadro_pad_ = estado_pad_ = 0, mc_visto_ = false, mod_hle_ = 100;
+    area_pad_[0] = area_pad_[1] = 0, quadro_pad_ = estado_pad_ = 0, mc_visto_ = false;
+    iop_versao_ = 1000, fio_volta_[0] = fio_volta_[1] = 0, sif_quando_ = 0, sif_num_ = 0;
     cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false, tampa_ = false, tampa_mudou_ = 0;
     diario_.clear();
     arq.fechar_todos();
@@ -134,9 +144,41 @@ void Ps2::reiniciar_iop(const std::string& args) {
     iop_desde_ += t;
     adiados_.clear(), cd_volta_ = 0, area_pad_[0] = area_pad_[1] = estado_pad_ = 0;
     comandos_.clear();
-    sif_reg_[3] |= 0x70000;
+    sif_reg_[3] |= 0x70000, sif_reg_[1] = kIopCmd;
     // "rom0:UDNL ...": o jogo trouxe módulos do sistema mais novos. Os de sistema são do HLE; nada a carregar.
-    if (!args.empty()) falta("IOP reiniciado: " + args);
+    iop_versao_ = versao_da_imagem(args), fio_volta_[0] = fio_volta_[1] = 0;
+    if (!args.empty()) falta("IOP reiniciado: " + args + " (versão " + std::to_string(iop_versao_) + ")");
+}
+// "rom0:UDNL cdrom0:\\MODULES\\IOPRP300.IMG;1": a versão do sistema que o jogo traz. Primeiro pelo que está escrito na imagem, depois pelo
+// nome dela (como o Play!, BSD). Dela depende como a biblioteca do EE fala com o módulo de arquivos (rpc.cpp).
+int Ps2::versao_da_imagem(const std::string& args) const {
+    const size_t e = args.find(' ');
+    if (e == std::string::npos) return 1000;
+    std::string nome = args.substr(args.find_first_not_of(' ', e) == std::string::npos ? args.size() : args.find_first_not_of(' ', e));
+    nome = nome.substr(0, nome.find(' '));
+    if (nome.empty()) return 1000;
+    std::vector<uint8_t> d;
+    Arquivos& q = const_cast<Arquivos&>(arq);
+    if (const int f = q.abrir(nome, 1); f >= 0) d.resize((size_t)std::max(0, q.tamanho(f))), q.ler(f, d.data(), (uint32_t)d.size()), q.fechar(f);
+    d.resize(d.size() + 32);
+    for (size_t k = 0; k + 32 <= d.size(); k++) {
+        if (d[k] != 'P' && d[k] != 'i') continue;
+        for (const char* m : {"PsIIfileio  ", "PsIIsysmem  ", "PsIIloadcore", "ioprp"})
+            if (!std::memcmp(&d[k], m, std::strlen(m))) {
+                int v = 0;
+                for (size_t c = k + std::strlen(m); d[c] >= '0' && d[c] <= '9' && v < 10000; c++) v = 10 * v + d[c] - '0';
+                if (v >= 1000 && v < 10000) return v;
+            }
+    }
+    const std::string n = leitor::maiusculas(nome);
+    for (const char* m : {"IOPRP", "DNAS"}) {
+        const size_t k = n.rfind(m);
+        if (k == std::string::npos) continue;
+        int v = 0;
+        for (size_t c = k + std::strlen(m); c < n.size() && std::isdigit((unsigned char)n[c]) && v < 10000; c++) v = 10 * v + n[c] - '0';
+        if (v) return v < 100 ? v * 100 : v < 1000 ? v * 10 : v;
+    }
+    return 1000;
 }
 bool Ps2::diferenca() const {
     for (const CpuTraduzida* c : {&ee, &vu0, &vu1}) if (c->exec && c->exec->diferenca()) return true;
@@ -410,7 +452,7 @@ void Ps2::vencer() {
         if (alarmes_[k].t > t) { k++; continue; }
         const Alarme a = alarmes_[k];
         alarmes_.erase(alarmes_.begin() + (long)k);
-        chamar(a.f, (uint32_t)a.id, a.tempo, a.arg);
+        chamar(a.f, (uint32_t)a.id, a.tempo, a.arg, a.gp);
         k = 0;
     }
 }

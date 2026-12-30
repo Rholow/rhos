@@ -120,11 +120,11 @@ private:
         uint32_t regs[ee::ATRASO] = {}, pc = 0;
     };
     struct Sema { int conta, max, ini; uint32_t attr, option; };
-    struct Trat { int id; uint32_t f, arg; bool dois; };
-    struct Alarme { int id; uint64_t t; uint32_t f, arg, tempo; };
+    struct Trat { int id; uint32_t f, arg, gp, dois; };   // gp: o de quem registrou
+    struct Alarme { int id; uint64_t t; uint32_t f, arg, tempo, gp; };
     Th* th(uint32_t id) { auto i = ths_.find((int)id); return i == ths_.end() ? nullptr : &i->second; }
     void syscall();
-    uint32_t chamar(uint32_t f, uint32_t a0 = 0, uint32_t a1 = 0, uint32_t a2 = 0);
+    uint32_t chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp);
     void guardar();
     void escolher();
     void pronta(Th& t) { t.estado = Pronta, t.ordem = ordem_++; }
@@ -238,6 +238,8 @@ private:
     std::string args_iop_;
     std::vector<std::string> args_ee_;
     int saida_ = 0, sif_espera_ = 0;
+    uint64_t sif_quando_ = 0;                        // o último SifSetDma: a fila ainda "anda" por um instante
+    uint32_t sif_num_ = 0;
     uint32_t vif_volta_ = 0;
     void atualizar_controles();
     int em_irq_ = 0;
@@ -254,7 +256,9 @@ private:
     Canal can_[10];
     struct Relogio { uint32_t modo = 0, comp = 0xFFFF, hold = 0, base = 0; uint64_t desde = 0; bool passou = false; } rel_[4];
     uint32_t sif_reg_[8] = {}, sif_soft_[32] = {};
-    std::deque<std::array<uint32_t, 28>> comandos_;
+    // Um comando do IOP para o EE; os dados que o acompanham só vão para a memória quando ele é entregue.
+    struct Pacote { std::array<uint32_t, 28> k{}; uint32_t para = 0; std::vector<uint8_t> dados; void arq(Arq& a) { a.vs(k, para, dados); } };
+    std::deque<Pacote> comandos_;
     Ipu ipu_;
     uint32_t ipu_le_[4] = {};                        // o bloco que o EE está lendo do FIFO de saída
     uint32_t gif_ctrl_ = 0, gif_mode_ = 0, m3p_ = 0, fifo_[4] = {};
@@ -267,7 +271,12 @@ private:
     std::string mc_pasta_;
     std::vector<std::array<uint8_t, 64>> mc_lista_;
     bool mc_visto_ = false;
-    int mod_hle_ = 100;
+    int iop_versao_ = 1000;                          // da imagem com que o jogo reiniciou o IOP (IOPRP*.IMG)
+    uint32_t fio_volta_[2] = {};                     // onde a FILEIO nova põe as respostas
+    static constexpr uint32_t kArquivos = 0xF11E;    // Adiado::motivo de uma resposta dela
+    void arquivos_novos(Rpc& r);
+    void mandar_resposta(const Rpc& v);
+    int versao_da_imagem(const std::string& args) const;
     // disco
     struct Adiado { uint64_t t = 0; uint32_t motivo = 0; Rpc r; void arq(Arq& a) { a.vs(t, motivo, r); } };   // motivo 0 = resposta ao EE; outro = aviso ao módulo do IOP
     std::vector<Adiado> adiados_;

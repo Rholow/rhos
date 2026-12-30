@@ -55,7 +55,7 @@ void Ps2::comecar_programa(uint32_t entrada, uint32_t gp, const std::vector<std:
     ids_ = 1, atual_ = nullptr, i_mask_ = 0, d_stat_ &= 0xFFFF;
     Th& t = ths_[ids_] = Th{ids_};
     ids_++;
-    t.entrada = entrada, t.gp = gp, t.pilha = kRam - 0x20000, t.tam = 0x20000, t.prio_ini = 1;
+    t.entrada = entrada, t.gp = gp, t.pilha = kRam - 0x20000, t.tam = 0x20000, t.prio_ini = 0;   // há jogo que gira a fila de prioridade 0 contando com isto
     comecar(t, 0);
     // Os argumentos ficam guardados para o SetupThread, que os entrega ao crt0.
     args_ee_ = args;
@@ -67,12 +67,12 @@ bool Ps2::irq_aberta() {
     const uint32_t s = R()[ee::C0 + ee::C0Status];
     return (s & (ee::kStIE | ee::kStEIE)) == (ee::kStIE | ee::kStEIE) && !(s & (ee::kStEXL | ee::kStERL)) && !R()[ee::ATRASO];
 }
-uint32_t Ps2::chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2) {
+uint32_t Ps2::chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp) {
     static thread_local uint32_t guarda[8][ee::ATRASO + 1];
     if (em_irq_ >= 8) return 0;
     uint32_t* g = guarda[em_irq_];
     std::memcpy(g, R(), 4 * ee::ATRASO);
-    const uint32_t pc = ee.ctx.pc, gp = atual_ ? atual_->gp : ths_.empty() ? 0 : ths_.begin()->second.gp;
+    const uint32_t pc = ee.ctx.pc;
     const bool visto = sys_ret_;
     sys_ret_ = false;
     R()[4 * 4] = a0, R()[4 * 4 + 1] = (uint32_t)((int32_t)a0 >> 31), R()[4 * 5] = a1, R()[4 * 5 + 1] = 0, R()[4 * 6] = a2, R()[4 * 6 + 1] = 0;
@@ -104,11 +104,11 @@ void Ps2::atender_irq() {
             d_stat_ &= ~(1u << causa);
             l = trat_dma_[causa];
         }
-        for (const Trat& t : l) if ((int32_t)chamar(t.f, causa, t.arg, 0) < 0) break;   // negativo: os próximos não rodam
+        for (const Trat& t : l) if ((int32_t)chamar(t.f, causa, t.arg, 0, t.gp) < 0) break;   // negativo: os próximos não rodam
     }
 }
 int Ps2::por_tratador(std::vector<Trat>& l, uint32_t f, int antes, uint32_t arg, bool dois) {
-    const Trat t{hids_++, f, arg, dois};
+    const Trat t{hids_++, f, arg, R()[4 * 28], dois};
     auto i = l.end();
     if (antes == 0) i = l.begin();
     else if (antes > 0) {
@@ -125,7 +125,9 @@ void Ps2::sif_dma(uint32_t lista, uint32_t n) {
         const uint32_t e = lista + 16 * k, de = r32(e), para = r32(e + 4) & (kIopRam - 1), attr = r32(e + 12);
         uint32_t tam = (r32(e + 8) + 15) & ~15u;
         if (!tam) continue;
-        if ((attr & 4) && para == (sif_reg_[1] & (kIopRam - 1))) {
+        // O pedido de reinício pode vir antes de a biblioteca perguntar o endereço dos comandos: aí o destino é zero.
+        const bool cmd = para == (sif_reg_[1] & (kIopRam - 1)) && ((attr & 4) || r32(de + 8) >> 31);
+        if (cmd || (!para && (r32(de) & 0xFF) >= 24 && r32(de + 8) == 0x80000003)) {
             uint8_t c[128] = {};
             for (uint32_t o = 0; o < 112; o++) c[o] = *p(de + o);
             iop.comando_do_ee(c);
@@ -143,7 +145,9 @@ void Ps2::entregar_comandos() {
     const uint32_t b = iop.ee_comandos & 0x1FFFFFFF;
     if (r32(b) & 0xFF) { if (++sif_espera_ < 4000) return; }
     sif_espera_ = 0;
-    std::memcpy(p(b), comandos_.front().data(), 112);
+    Pacote& c = comandos_.front();
+    if (const uint32_t n = std::min((uint32_t)c.dados.size(), kRam - (c.para & (kRam - 1)))) std::memcpy(p(c.para), c.dados.data(), n), mudou(c.para, n);
+    std::memcpy(p(b), c.k.data(), 112);
     mudou(b, 112);
     comandos_.pop_front();
     d_stat_ |= 1u << 5;
@@ -192,7 +196,7 @@ void Ps2::syscall() {
         case 22: case 28: { const uint32_t b = 0x10000u << (A(0) & 15); ret(!(d_stat_ & b)), d_stat_ |= b; break; }
         case 23: case 29: { const uint32_t b = 0x10000u << (A(0) & 15); ret(!!(d_stat_ & b)), d_stat_ &= ~b; break; }
         case 24: case 30: case 252: case 253:   // SetAlarm: em linhas da tela
-            alarmes_.push_back({aids_, agora() + (uint64_t)(A(0) & 0xFFFF) * 18743, A(1), A(2), A(0) & 0xFFFF});
+            alarmes_.push_back({aids_, agora() + (uint64_t)(A(0) & 0xFFFF) * 18743, A(1), A(2), A(0) & 0xFFFF, R()[4 * 28]});
             ret((uint32_t)aids_++);
             break;
         case 25: case 31: case 254: case 255: {
@@ -321,7 +325,7 @@ void Ps2::syscall() {
             if (!atual_) break;
             Th& t = *atual_;
             t.gp = A(0), t.tam = A(2);
-            t.pilha = A(1) == ~0u ? kRam - t.tam : A(1);
+            t.pilha = A(1) == ~0u ? kRam - 0x1000 - t.tam : A(1);   // o kernel guarda os últimos 4 KB
             const uint32_t a = A(3);
             if (a) {
                 uint32_t txt = a + 4 + 16 * 4;
@@ -398,10 +402,12 @@ void Ps2::syscall() {
         case 116:
             // Remendos de biblioteca que trocam serviços daqui são ignorados: o HLE já se comporta como o kernel remendado.
             if (A(0) > 131 && A(0) < 252) sys_jogo_[A(0)] = A(1);
+            else if (A(0) == 0x12C) por_tratador(trat_intc_[12], A(1), 0, 0, false), i_mask_ |= 1u << 12;   // um libcdvd põe assim o tratador do relógio 3
+            ret(0);
             break;
         case 117: if (texto) texto(str(A(0))); ret(0); break;
-        case 118: ret(kErro); break;                                            // SifDmaStat: já acabou
-        case 119: sif_dma(A(0), A(1)), ret(1), ee.ctx.ciclos += 300; break;
+        case 118: ret(A(0) == sif_num_ && agora() - sif_quando_ < 1000 ? 1 : kErro); break;   // SifDmaStat: na fila só por um instante
+        case 119: sif_dma(A(0), std::max(1u, A(1))), sif_quando_ = agora(), ret(++sif_num_ ? sif_num_ : ++sif_num_), ee.ctx.ciclos += 300; break;
         case 120: can_[5].chcr |= 0x100; break;
         case 121: {
             const uint32_t r = A(0), v = A(1);

@@ -326,6 +326,7 @@ add_library(rhemu-core STATIC
   src/core/ps2/ipu.cpp
   src/core/ps2/estado.cpp
   src/core/ps2/iop_libs.cpp
+  src/core/ps2/sio2.cpp
   src/core/ps2/spu2.cpp
   src/core/ps2/gs.cpp
   src/core/ps2/gs_software.cpp

@@ -52,6 +52,7 @@ void Iop::reiniciar() {
     irq_on_ = true, sem_troca_ = chamada_ = ret_visto_ = false;
     em_irq_ = 0, ids_ = 1, strtok_ = 0;
     diario_.clear();
+    sio2.reiniciar();
     mem_[0] = kHeap;
     for (uint32_t k = 1; k < 16; k++) w32(kTrap + 8 * k, 0x0000000Cu | k << 6);
     // Tabela de caracteres do sysclib: 1 maiúscula, 2 minúscula, 4 dígito, 8 espaço, 16 pontuação, 32 controle, 64 hexadecimal.
@@ -342,6 +343,12 @@ void Iop::fim_dma(int b, int k) {
     reg_dicr_[b] |= 1u << (24 + k);
     interrupcao(linha_dma(7 * b + k));
 }
+void Iop::sio2_dma(uint32_t* c) {   // canal 12: espera o chip ter a resposta
+    const uint32_t a = c[0] & (kIopRam - 1), n = std::min(4 * (c[1] & 0xFFFF) * std::max(1u, c[1] >> 16), kIopRam - a);
+    if (!sio2.entregar(p(a), n)) return;
+    escrita_externa(a, n);
+    fim_dma(1, 5);
+}
 void Iop::vblank(bool inicio) {
     interrupcao(inicio ? 0 : 11);
     for (const Trat& v : vbl_[!inicio]) if (v.tem && v.f) chamar(v.f, v.arg);
@@ -383,11 +390,18 @@ uint32_t Iop::ler_chip(uint32_t e, uint32_t l) {
         } else if (a == 0x450) v = 8;
         return v >> s & bits;
     }
+    if (e >= 0x1F808200 && e < 0x1F808300) return sio2.ler(e - 0x1F808200) >> s & bits;
     if (e >= 0x1FC00000) return 0;
     return elo.chip_ler ? elo.chip_ler(e, l) : 0;
 }
 void Iop::esc_chip(uint32_t e, uint32_t v, uint32_t l) {
     e &= 0x1FFFFFFF;
+    if (e >= 0x1F808200 && e < 0x1F808300) {
+        if (!sio2.escrever(e - 0x1F808200, v)) return;
+        if (uint32_t* c = &reg_dma_[1][4 * 5]; c[2] >> 24 & 1) sio2_dma(c);   // a volta já estava pedida
+        interrupcao(17), parar();
+        return;
+    }
     if (e < 0x1F801000 || e >= 0x1F802000) {
         if (elo.chip_esc) elo.chip_esc(e, v, l);
         return;
@@ -405,6 +419,13 @@ void Iop::esc_chip(uint32_t e, uint32_t v, uint32_t l) {
             if (!(c[2] & 1)) escrita_externa(c[0], n * 4);
             dma_volta_[b] = agora() + std::max<uint64_t>(1, demora);
             parar();
+            return;
+        }
+        if (canal == 11) {
+            const uint32_t bloco = 4 * (c[1] & 0xFFFF), n = std::min(bloco * std::max(1u, c[1] >> 16), kIopRam - (c[0] & (kIopRam - 1)));
+            sio2.receber(p(c[0]), bloco, n);
+        } else if (canal == 12) {
+            sio2_dma(c);
             return;
         }
         fim_dma(b, (int)(i >> 2));

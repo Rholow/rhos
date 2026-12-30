@@ -92,6 +92,7 @@ class Gs {
 public:
     Gs();
     std::function<void()> interrupcao;                      // INTC 0
+    std::function<uint32_t()> linha;                        // a linha da tela de agora, para o HSINT
     void trocar_desenhista(std::unique_ptr<Desenhista> d);  // leva a memória junto
     void reiniciar();
     uint32_t gif(int caminho, const uint8_t* d, uint32_t qwc, bool um_pacote = false);  // quantos blocos de 16 bytes usou
@@ -99,7 +100,7 @@ public:
     void soltar(int caminho) { via_[caminho] = {}; }
     uint32_t ler_priv(uint32_t a);
     void esc_priv(uint32_t a, uint32_t v);
-    void crt(uint32_t entrelaca, uint32_t modo, uint32_t quadro) { entrelaca_ = entrelaca, modo_ = modo, por_quadro_ = quadro; }
+    void crt(uint32_t entrelaca, uint32_t modo, uint32_t quadro) { entrelaca_ = entrelaca, modo_ = modo, por_quadro_ = quadro, priv_[2] = (entrelaca & 1) | (quadro & 1) << 1; }   // o SetGsCrt da BIOS também acerta o SMODE2
     uint32_t modo() const { return modo_; }
     void vsync(bool campo);                                 // começo do apagamento vertical
     void descarregar(uint8_t* d, uint32_t qwc);             // memória do GS -> EE (VIF1 ao contrário)
@@ -126,7 +127,7 @@ private:
     uint64_t r_[0x80] = {};
     uint64_t priv_[32] = {};
     uint64_t siglblid_ = 0;
-    uint32_t csr_ = 0, imr_ = 0xFF00;
+    uint32_t csr_ = 0, imr_ = 0xFF00, linha_limpa_ = 0;
     uint32_t modo_ = 2, entrelaca_ = 1, por_quadro_ = 0;
     uint32_t rgbaq_ = 0;
     float s_ = 0, t_ = 0, q_ = 1;

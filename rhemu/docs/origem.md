@@ -212,6 +212,8 @@ biblioteca com "(em breve)" (P-19).
 | `unknownbrackets/ps2autotests` (`97469ff`) | ISC | programas de teste já compilados e a saída de um PS2 de verdade | baixado pelos testes (`tests/externos`), nunca redistribuído |
 | `ps2dev/ps2sdk` | AFL-2.0 | números de função, estruturas e registradores (cabeçalhos) | só consulta |
 | `ARMSX2/ARMSX2` e `PCSX2/pcsx2` | GPL-3.0 | ideias sobre EE, VU e ritmo do console | só consulta; nenhum trecho copiado (D-21) |
+| `PCSX2/pcsx2` (`7b97781`) | GPL-3.0 ou mais nova | circuito de leitura do GS, registradores do SIO2 e respostas do DualShock 2, para conferir | só consulta; `sio2.cpp` é nosso (D-436) |
+| `jpd002/Play-` (`fcca0c4`) | BSD de 2 cláusulas | os formatos da FILEIO por versão do IOP, do CDVDFSV e a versão tirada da imagem IOPRP | só consulta; escrito aqui em `rpc.cpp` e `ps2.cpp` (D-435) |
 | `ares-emulator/ares` (via `src/core/ps1/spu.cpp`) | ISC | regras das vozes, do envelope e da reverberação do SPU do PS1, que o SPU2 repete duas vezes | `src/core/ps1/spu_contas.hpp`, usado pelos dois |
 | Nosso | do dono | GS (`gs*.cpp`, `gs.comp`), DMA, VIF, kernel em HLE, thread da VU1, disco e programas de teste (`tests/dados/ps2-*.c`) | os formatos da memória do GS e os registradores vêm da documentação pública do console e dos cabeçalhos do ps2sdk |
 

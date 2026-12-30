@@ -19,6 +19,7 @@
 #include "../mips/interpretador.hpp"
 #include "../mips/r3000.hpp"
 #include "../mips/tradutor.hpp"
+#include "sio2.hpp"
 
 namespace rhemu::ps2 {
 
@@ -80,6 +81,12 @@ public:
     void servidor(uint32_t sid, Servidor s) { servidores_[sid] = std::move(s); }
     void responder(const Rpc& r);
     static bool do_sistema(const std::string& modulo);   // módulo que o HLE substitui (padman, mcman, cdvdman...)
+    static std::string nome_interno(const std::vector<uint8_t>& irx);
+    static bool do_sistema(const std::vector<uint8_t>& irx);   // o mesmo, pelo nome de dentro do arquivo (D-435)
+    int registrar_hle(const std::string& nome);          // um módulo do sistema ganha número, mas nada roda
+    int procurar_modulo(const std::string& nome) const;  // pelo nome de dentro; negativo = não está carregado
+    std::string situacao() const;        // para o log.txt: o que cada thread espera e as chamadas que faltaram
+    Sio2 sio2;
     uint32_t ee_comandos = 0;            // onde o EE recebe os pacotes de comando
     uint32_t sreg[32] = {};
     uint32_t alocar(uint32_t n, uint32_t modo = 0, uint32_t end = 0);
@@ -161,11 +168,13 @@ private:
     uint64_t proximo(uint64_t ate) const;
     void vencer();
     void fim_dma(int banco, int k);
+    void sio2_dma(uint32_t* c);
     void atender_irq();
     uint64_t passo_relogio(int k) const;
     uint32_t contagem(int k) const;
     uint64_t estouro(int k, bool alvo) const;
     // módulos
+    uint32_t recusar_ou_rodar(const std::vector<uint8_t>& d, const std::string& nome, Modulo*& m);
     Modulo* instalar(const std::vector<uint8_t>& d, const std::string& nome, int& erro);
     void ligar_importacoes(uint32_t ini, uint32_t fim);
     int carregar_por_nome(const std::string& nome, Modulo*& m);

@@ -15,7 +15,7 @@ int linha_relogio(int k) { return k < 3 ? 4 + k : 14 + k - 3; }
 }  // namespace
 
 bool Iop::do_sistema(const std::string& modulo) {
-    static const char* const k[] = {"SIO2MAN", "XSIO2MAN", "SIO2D", "DBCMAN", "DS1O", "DS2O", "PADMAN", "XPADMAN", "MTAPMAN", "XMTAPMAN", "MCMAN", "XMCMAN",
+    static const char* const k[] = {"SIO2MAN", "XSIO2MAN", "PADMAN", "XPADMAN", "MTAPMAN", "XMTAPMAN", "MCMAN", "XMCMAN",
                                     "MCSERV", "XMCSERV", "CDVDMAN", "CDVDFSV", "CDVDSTM", "FILEIO", "LOADFILE", "IOMAN", "IOMANX", "SYSMEM", "LOADCORE",
                                     "THREADMAN", "SIFMAN", "SIFCMD", "TIMRMAN", "TIMEMANI", "MODLOAD", "INTRMANP", "INTRMANI", "HEAPLIB", "EESYNC", "ROMDRV",
                                     "CDVD_DRIVER", "CDVD_EE_DRIVER", "RMMAN", "STDIO", "SYSCLIB", "VBLANK", "EXCEPMAN", "SSBUSC", "DMACMAN"};
@@ -23,6 +23,51 @@ bool Iop::do_sistema(const std::string& modulo) {
     if (const size_t i = m.find_last_of("/\\:"); i != std::string::npos) m = m.substr(i + 1);
     m = m.substr(0, m.find_first_of(".;"));
     return std::any_of(std::begin(k), std::end(k), [&](const char* x) { return m == x; });
+}
+
+// O nome que o próprio módulo traz (segmento .iopmod). Muitos jogos carregam os módulos do sistema da memória ou com outro nome de
+// arquivo; rodar um desses de verdade disputaria com o HLE o lugar do servidor (D-435).
+std::string Iop::nome_interno(const std::vector<uint8_t>& d) {
+    const auto u32 = [&](size_t o) { uint32_t v = 0; if (o + 4 <= d.size()) std::memcpy(&v, &d[o], 4); return v; };
+    std::string s;
+    if (d.size() < 52 || u32(0) != 0x464C457F) return s;
+    for (uint32_t k = 0, n = std::min(u32(44) & 0xFFFF, 16u); k < n; k++)
+        if (const uint32_t h = u32(28) + 32 * k; u32(h) == 0x70000080)
+            for (size_t c = (size_t)u32(h + 4) + 26; c < d.size() && d[c] && s.size() < 64; c++) s += (char)d[c];
+    return s;
+}
+bool Iop::do_sistema(const std::vector<uint8_t>& irx) {
+    static const char* const k[] = {"SIO2MAN", "SIO2MAN_LOGGER", "PADMAN", "MTAPMAN", "MULTITAP_MANAGER", "MCMAN", "MCMAN_CEX", "MCMAN_DEX", "MCSERV", "CDVDMAN", "CDVDFSV", "CDVD_DRIVER", "CDVD_EE_DRIVER",
+                                    "CDVD_ST_DRIVER", "FILEIO", "FILEIO_SERVICE", "IO/FILE_MANAGER", "IOX/FILE_MANAGER", "IOX/FILE_MANAGER_RPC", "IOMANX", "LOADFILE", "LOADMODULEBYEE", "MOLDULE_FILE_LOADER",
+                                    "MODULE_FILE_LOADER", "SYSTEM_MEMORY_MANAGER", "MODULE_MANAGER", "INTERRUPT_MANAGER", "SSBUS_SERVICE", "DMACMAN", "IOP_DMAC_MANAGER", "TIMER_MANAGER", "SYSCLIB", "SYSTEM_C_LIB", "SIFINIT", "HEAP_LIB",
+                                    "MULTI_THREAD_MANAGER", "VBLANK_SERVICE", "STDIO", "IOP_SIF_MANAGER", "IOP_SIF_RPC_INTERFACE", "REBOOTBYEE", "SYNCEE", "EXCEPTION_MANAGER", "ROM_FILE_DRIVER"};
+    const std::string m = leitor::maiusculas(nome_interno(irx));
+    return !m.empty() && std::any_of(std::begin(k), std::end(k), [&](const char* x) { return m == x; });
+}
+int Iop::registrar_hle(const std::string& nome) {
+    const int id = ids_++;
+    mods_[id] = Modulo{id, nome, 0, 0, 0, 0};
+    return id;
+}
+int Iop::procurar_modulo(const std::string& nome) const {
+    const std::string m = leitor::maiusculas(nome);
+    for (const auto& [id, x] : mods_) if (leitor::maiusculas(x.nome) == m) return id;
+    return -202;
+}
+std::string Iop::situacao() const {
+    static const char* const esp[] = {"-", "dormindo", "tempo", "semáforo", "evento", "caixa", "vpl", "fpl", "vblank", "RPC"};
+    std::string s = "IOP:";
+    for (const auto& [id, m] : mods_) s += " " + m.nome + (m.entrada ? "" : "*");
+    s += " | threads";
+    int n = 0;
+    for (const auto& [id, t] : ths_) {
+        if (n++ == 24) { s += " ..."; break; }
+        char b[64];
+        std::snprintf(b, sizeof b, " %d:%s", id, t->estado == Roda ? "roda" : t->estado == Pronta ? "pronta" : t->estado == Parada ? "parada" : esp[t->esp < 10 ? t->esp : 0]);
+        s += b;
+        if (t->esp_id) s += "(" + std::to_string(t->esp_id) + ")";
+    }
+    return s;
 }
 
 std::string Iop::formatar(uint32_t f, const std::function<uint32_t()>& prox) {
@@ -69,12 +114,17 @@ std::vector<uint8_t> Iop::ler_tudo(const std::string& nome) {
 }
 int Iop::carregar_por_nome(const std::string& nome, Modulo*& m) {
     m = nullptr;
-    if (do_sistema(nome)) return ids_++;
+    if (do_sistema(nome)) return registrar_hle(nome);
     const auto d = ler_tudo(nome);
     if (d.empty()) { falta("IOP: módulo não encontrado: " + nome); return -203; }
+    return (int)recusar_ou_rodar(d, nome, m);
+}
+uint32_t Iop::recusar_ou_rodar(const std::vector<uint8_t>& d, const std::string& nome, Modulo*& m) {
+    m = nullptr;
+    if (do_sistema(d)) return (uint32_t)registrar_hle(nome_interno(d));
     int e = 0;
     m = instalar(d, nome, e);
-    return m ? m->id : e;
+    return m ? (uint32_t)m->id : (uint32_t)e;
 }
 uint32_t Iop::comecar_aqui(Modulo& m, const std::vector<std::string>& args, uint32_t resultado) {
     empilhar(TrFimModulo, m.entrada & ~3u, 0, 0, 0, (uint32_t)m.id, resultado);
@@ -250,6 +300,7 @@ void Iop::registrar_libs() {
         F(37, for (size_t k = 0; k < o.alarmes_.size(); k++) if (o.alarmes_[k].f == a && o.alarmes_[k].arg == b) { o.alarmes_.erase(o.alarmes_.begin() + (long)k); return 0; } return (uint32_t)-105;),
         F(39, const uint64_t t = (uint64_t)a * kIopHz / 1000000; o.w32(b, (uint32_t)t); o.w32(b + 4, (uint32_t)(t >> 32)); return 0;),
         F(40, const uint64_t us = (o.r32(a) | (uint64_t)o.r32(a + 4) << 32) * 1000 / (kIopHz / 1000); o.w32(b, (uint32_t)(us / 1000000)); o.w32(c, (uint32_t)(us % 1000000)); return 0;),
+        F(42, return o.atual_ ? (uint32_t)o.atual_->prio : (uint32_t)-100;), F(43, return (uint32_t)o.agora();), F(46, return 0x1000;),
         F(41, for (auto& [k, e] : o.evs_) if (e.option == 0x5359) return (uint32_t)k; const int id = o.ids_++; o.evs_[id] = {2, 0x5359, 0, ~0u}; return (uint32_t)id;),
     };
     // As versões "i" (de dentro de uma interrupção) fazem o mesmo.
@@ -360,6 +411,7 @@ void Iop::registrar_libs() {
         F(8, const bool l = o.irq_on_; o.irq_on_ = false; return l ? 0 : (uint32_t)-102;),
         F(9, o.irq_on_ = true; return 0;),
         F(14, o.empilhar(TrFimModulo, a, b, c, d); return 0;),
+        F(15, return 0;), F(16, return 0;),
         F(17, const bool l = o.irq_on_; if (a) o.w32(a, l); o.irq_on_ = false; return l ? 0 : (uint32_t)-102;),
         F(18, o.irq_on_ = a != 0; return 0;),
         F(23, return o.em_irq_ ? 1 : 0;),
@@ -406,15 +458,44 @@ void Iop::registrar_libs() {
              return 0;),
         F(7, char n[9] = {}; std::memcpy(n, o.p(a + 12), 8); o.exportadas_.erase(n); return 0;),
         F(8, o.ligar_importacoes(a, a + b); return 0;), F(9, return 0;), F(10, return 0;), F(11, char n[9] = {}; std::memcpy(n, o.p(a), 8); const auto i = o.exportadas_.find(n); return i == o.exportadas_.end() ? 0 : i->second + 20;),
-        F(12, return 0;), F(13, return 0;), F(20, return 0;), F(21, return 0;),
+        F(12, return 0;), F(13, return 0;), F(14, return 0;), F(15, return 0;), F(16, return 0;), F(17, return 0;), F(20, return 0;), F(21, return 0;), F(26, return 0;), F(27, return 0;),
     }});
+    // Os canais de DMA do IOP pelas funções do dmacman: os mesmos registradores.
+    static const auto canal = [](uint32_t c) { return c < 7 ? 0x1F801080 + 16 * c : 0x1F801500 + 16 * (c - 7); };
+    std::map<int, Func> dm = {
+        F(4, if (a < 13) o.esc_chip(canal(a), b, 32); return 0;), F(5, return a < 13 ? o.ler_chip(canal(a), 32) : 0;),
+        F(6, if (a < 13) o.esc_chip(canal(a) + 4, b, 32); return 0;), F(7, return a < 13 ? o.ler_chip(canal(a) + 4, 32) : 0;),
+        F(8, if (a < 13) o.esc_chip(canal(a) + 8, b, 32); return 0;), F(9, return a < 13 ? o.ler_chip(canal(a) + 8, 32) : 0;),
+        F(10, if (a < 13) o.esc_chip(canal(a) + 12, b, 32); return 0;), F(11, return a < 13 ? o.ler_chip(canal(a) + 12, 32) : 0;),
+        F(12, return 0;), F(13, return 0;), F(14, o.esc_chip(0x1F8010F0, a, 32); return 0;), F(15, return o.ler_chip(0x1F8010F0, 32);),
+        F(16, o.esc_chip(0x1F801570, a, 32); return 0;), F(17, return o.ler_chip(0x1F801570, 32);), F(18, o.reg_dpcr_[2] = a; return 0;), F(19, return o.reg_dpcr_[2];),
+        F(20, o.esc_chip(0x1F8010F4, a, 32); return 0;), F(21, return o.ler_chip(0x1F8010F4, 32);), F(22, o.esc_chip(0x1F801574, a, 32); return 0;), F(23, return o.ler_chip(0x1F801574, 32);),
+        F(24, return 0;), F(25, return 0;), F(26, return 0;), F(27, return 1;),
+        F(28, if (a > 12 || a == 6) return 0; const uint32_t e = canal(a); o.esc_chip(e, b & 0xFFFFFF, 32); o.esc_chip(e + 4, (c & 0xFFFF) | d << 16, 32); const uint32_t para = o.A(4);
+              o.esc_chip(e + 8, (para & 1) | 0x200 | (para ? 0 : 0x40000000), 32); return 1;),
+        F(32, if (a > 12 || a == 6) return 0; o.esc_chip(canal(a) + 8, o.ler_chip(canal(a) + 8, 32) | 0x01000000, 32); return 0;),
+        F(33, return 0;), F(34, return 0;), F(35, return 0;),
+    };
+    libs_.push_back({"dmacman", dm});
+    std::map<int, Func> ss;   // tempos do barramento: nada depende deles aqui
+    for (int k = 4; k < 18; k++) ss[k] = [](I&) -> uint32_t { return 0; };
+    libs_.push_back({"ssbusc", ss});
     libs_.push_back({"modload", {
         F(6, Modulo* m; return (uint32_t)o.carregar_por_nome(o.texto(a), m);),
         F(7, const std::string n = o.texto(a); Modulo* m; const int id = o.carregar_por_nome(n, m); if (!m) { if (d && id > 0) o.w32(d, 0); return (uint32_t)id; }
              std::vector<std::string> v = {n}; for (uint32_t k = 0; k < b;) { v.push_back(o.texto(c + k)); k += (uint32_t)v.back().size() + 1; } return o.comecar_aqui(*m, v, d);),
-        F(8, const auto i = o.mods_.find((int)a); if (i == o.mods_.end()) return (uint32_t)-202; std::vector<std::string> v = {o.texto(b)};
+        F(5, Modulo* m; return (uint32_t)o.carregar_por_nome(o.texto(a), m);),
+        F(8, const auto i = o.mods_.find((int)a); if (i == o.mods_.end()) return (uint32_t)-202; if (!i->second.entrada) { if (o.A(4)) o.w32(o.A(4), 0); return a; } std::vector<std::string> v = {o.texto(b)};
              for (uint32_t k = 0; k < c;) { v.push_back(o.texto(d + k)); k += (uint32_t)v.back().size() + 1; } return o.comecar_aqui(i->second, v, o.A(4));),
-        F(10, std::vector<uint8_t> v(o.p(a), o.ram_ + kIopRam); int e = 0; Modulo* m = o.instalar(v, "memória", e); return m ? (uint32_t)m->id : (uint32_t)e;),
+        F(9, std::vector<uint8_t> v(o.p(a), o.ram_ + kIopRam); Modulo* m; return o.recusar_ou_rodar(v, "memória", m);),
+        F(10, std::vector<uint8_t> v(o.p(a), o.ram_ + kIopRam); Modulo* m; return o.recusar_ou_rodar(v, "memória", m);),
+        F(16, uint32_t n = 0; for (const auto& [k, m] : o.mods_) if (n < b) o.w32(a + 4 * n++, (uint32_t)k); if (c) o.w32(c, (uint32_t)o.mods_.size()); return n;),
+        F(17, const auto i = o.mods_.find((int)a); if (i == o.mods_.end()) return (uint32_t)-202; const Modulo& m = i->second; char n[28] = {}; std::memcpy(n, m.nome.data(), std::min<size_t>(m.nome.size(), 27)); std::memcpy(o.p(b), n, 28);
+              const uint32_t w[8] = {0x101, 0, a, m.entrada, m.gp, m.base, m.tam, 0}; for (uint32_t k = 0; k < 8; k++) o.w32(b + 28 + 4 * k, w[k]); o.escrita_externa(b, 60); return 0;),
+        F(20, if (!o.mods_.count((int)a)) return (uint32_t)-202; if (o.A(4)) o.w32(o.A(4), 0); return a;),
+        F(21, const auto i = o.mods_.find((int)a); if (i == o.mods_.end()) return (uint32_t)-202; if (i->second.base) o.liberar(i->second.base); o.mods_.erase(i); return a;),
+        F(22, return (uint32_t)o.procurar_modulo(o.texto(a));),
+        F(24, return 0;), F(25, return 0;), F(26, return 0;), F(27, return 0;), F(28, return 0;), F(29, return 0;), F(30, return 0;),
         F(12, return 0;), F(13, return 0;), F(15, return 0;),
     }});
 
@@ -474,6 +555,9 @@ void Iop::registrar_libs() {
         F(6, const uint32_t n = std::min(c, kIopRam - (b & (kIopRam - 1))); const int r = o.elo.ler((int)a, o.p(b), n); o.escrita_externa(b, n); return (uint32_t)r;),
         F(7, if (a == 1 || a == 2) { o.elo.texto(std::string(reinterpret_cast<char*>(o.p(b)), std::min(c, 4096u))); return c; } return (uint32_t)o.elo.escrever((int)a, o.p(b), std::min(c, kIopRam - (b & (kIopRam - 1))));),
         F(8, return (uint32_t)o.elo.andar((int)a, (int)b, (int)c);), F(20, return 0;), F(21, return 0;),
+        F(9, return (uint32_t)-5;), F(10, return (uint32_t)-5;), F(11, return (uint32_t)-5;), F(12, return (uint32_t)-5;), F(13, return (uint32_t)-5;), F(14, return (uint32_t)-5;), F(15, return (uint32_t)-5;),
+        F(16, const int f = o.elo.abrir(o.texto(a), 1); if (f < 0) return (uint32_t)f; const int n = o.elo.andar(f, 0, 2); o.elo.fechar(f);
+              for (uint32_t k = 0; k < 16; k++) o.w32(b + 4 * k, k == 0 ? 0x21FF : k == 2 ? (uint32_t)n : 0); return 0;), F(17, return 0;), F(18, return (uint32_t)-5;),
     };
     libs_.push_back({"ioman", io});
     libs_.push_back({"iomanx", io});

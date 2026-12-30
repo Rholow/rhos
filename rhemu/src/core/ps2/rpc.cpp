@@ -10,6 +10,7 @@
 namespace rhemu::ps2 {
 namespace {
 constexpr uint64_t kSetor = 90000, kBusca = 3000000;   // ciclos do EE: ~6,7 MB/s e 10 ms para mudar de lugar
+constexpr uint64_t kPausa = 600000;                    // 2 ms: o trabalho dos módulos do IOP que respondem depois
 constexpr uint32_t kEe = kRam - 1;
 void resp(Rpc& r, std::initializer_list<uint32_t> v) {
     r.dados.assign(v.size() * 4, 0);
@@ -46,6 +47,26 @@ std::vector<std::string> partir(const std::string& s) {   // argumentos separado
 void Ps2::servidores() {
     // ---- arquivos
     iop.servidor(0x80000001, [this](Rpc& r) {
+        if (r.fno == 0xFF) {   // a biblioteca do EE escolhe o protocolo pela versão do módulo que está no IOP
+            char v[16];
+            std::snprintf(v, sizeof v, "%d....", iop_versao_);
+            fio_volta_[0] = r.w(0) & kEe, fio_volta_[1] = r.w(4) & kEe;
+            r.dados.assign(v, v + 8);
+            return true;
+        }
+        if (iop_versao_ >= 2200) { arquivos_novos(r); return true; }
+        if (iop_versao_ >= 2100 && r.fno < 5 && r.fno != 3) {   // resposta direta, mas sem os ponteiros a mais das leituras
+            if (r.fno == 0) resp(r, {(uint32_t)arq.abrir(r.texto(8), (int)r.w(0))});
+            else if (r.fno == 1) resp(r, {(uint32_t)arq.fechar((int)r.w(0))});
+            else if (r.fno == 4) resp(r, {(uint32_t)arq.andar((int)r.w(0), (int)r.w(4), (int)r.w(8))});
+            else {
+                const uint32_t para = r.w(4) & kEe;
+                const int v = arq.ler((int)r.w(0), ram_ + para, std::min(r.w(8), kRam - para));
+                if (v > 0) mudou(para, (uint32_t)v);
+                resp(r, {(uint32_t)v});
+            }
+            return true;
+        }
         switch (r.fno) {
             case 0: resp(r, {(uint32_t)arq.abrir(r.texto(4), (int)r.w(0))}); return true;
             case 1: resp(r, {(uint32_t)arq.fechar((int)r.w(0))}); return true;
@@ -73,7 +94,8 @@ void Ps2::servidores() {
                 resp(r, {f >= 0 ? 0u : (uint32_t)f});
                 return true;
             }
-            case 0xFF: resp(r, {0}); return true;
+            case 6: case 7: case 8: case 14: case 15: case 16: resp(r, {0}); return true;
+            case 5: case 9: case 10: case 11: resp(r, {(uint32_t)-19}); return true;
             default: falta("fileio " + std::to_string(r.fno)), resp(r, {(uint32_t)-5}); return true;
         }
     });
@@ -84,6 +106,7 @@ void Ps2::servidores() {
     };
     iop.servidor(0x80000006, [this](Rpc& r) {
         const auto modulo = [&](const std::vector<uint8_t>& d, const std::string& nome, const std::string& args) {
+            if (Iop::do_sistema(d)) { resp(r, {(uint32_t)iop.registrar_hle(Iop::nome_interno(d)), 0}); return true; }
             std::string erro;
             const int id = iop.carregar_modulo(d, nome, partir(args), &r, erro);
             if (id >= 0) return false;
@@ -103,7 +126,7 @@ void Ps2::servidores() {
                 const std::string nome = r.texto(8);
                 std::string args;
                 for (uint32_t k = 0; k < std::min(r.w(0), 252u) && 260 + k < r.dados.size(); k++) args += (char)r.dados[260 + k];
-                if (Iop::do_sistema(nome)) { resp(r, {(uint32_t)++mod_hle_, 0}); return true; }
+                if (Iop::do_sistema(nome)) { resp(r, {(uint32_t)iop.registrar_hle(nome), 0}); return true; }
                 std::vector<uint8_t> d;
                 if (!ler(nome, d)) {
                     falta("IOP: módulo não encontrado: " + nome);
@@ -148,9 +171,9 @@ void Ps2::servidores() {
                 for (uint32_t k = 0; k < std::min(r.w(4), 252u) && 260 + k < r.dados.size(); k++) args += (char)r.dados[260 + k];
                 return modulo(d, "memória", args);
             }
-            case 7: case 8: resp(r, {0, 0}); return true;
-            case 9: resp(r, {(uint32_t)(Iop::do_sistema(r.texto(8)) ? 1 : -202)}); return true;
-            case 0xFF: resp(r, {0x01020304}); return true;
+            case 7: case 8: resp(r, {r.w(0), 0}); return true;
+            case 9: { const int id = iop.procurar_modulo(r.texto(8)); resp(r, {(uint32_t)(id < 0 && Iop::do_sistema(r.texto(8)) ? 1 : id)}); return true; }
+            case 0xFF: resp(r, {iop_versao_ == 2020 ? 0x30323032u : iop_versao_ == 2000 ? 0x30303032u : 0x2E2E2E2Eu}); return true;   // "2020", "2000" ou "...."
             default: falta("loadfile " + std::to_string(r.fno)), resp(r, {(uint32_t)-1, 0}); return true;
         }
     });
@@ -169,6 +192,8 @@ void Ps2::servidores() {
         return true;
     });
     servidores_disco();
+    // ---- multitap: a biblioteca se liga aos três e pergunta porta por porta; não há nenhum
+    for (const uint32_t sid : {0x80000901u, 0x80000902u, 0x80000903u}) iop.servidor(sid, [](Rpc& r) { resp(r, {r.w(0), 0, 0, 0}); return true; });
 
     // ---- controle: o módulo novo (xpadman) e o velho da BIOS
     for (const uint32_t sid : {0x80000100u, 0x80000101u, 0x8000010Fu, 0x8000011Fu}) iop.servidor(sid, [this](Rpc& r) {
@@ -324,6 +349,64 @@ void Ps2::servidores() {
     });
 }
 
+// A FILEIO do sistema 2.2 em diante (D-435): cada pedido começa com {semáforo, resultado, tamanho}; a chamada volta logo e a resposta vem
+// depois, na área que o jogo deu ao abrir a biblioteca, com o comando SIF 0x80000011. Formato conferido no Play! (BSD).
+void Ps2::arquivos_novos(Rpc& r) {
+    const uint32_t f = r.fno;
+    Rpc v;
+    const auto volta = [&](std::initializer_list<uint32_t> x) {
+        resp(v, {r.w(0), f, r.w(4), r.w(8)});
+        for (const uint32_t q : x) por(v, (uint32_t)v.dados.size() / 4, q);
+    };
+    const auto simples = [&](int x) { volta({(uint32_t)x, 0, 0, 0}); };
+    uint64_t demora = 0;
+    switch (f) {
+        case 0: simples(arq.abrir(r.texto(20), (int)r.w(12))); break;
+        case 1: simples(arq.fechar((int)r.w(12))); break;
+        case 2: {
+            const uint32_t para = r.w(16) & kEe, n = std::min(r.w(20), kRam - para);
+            const int x = arq.ler((int)r.w(12), ram_ + para, n);
+            if (x > 0) mudou(para, (uint32_t)x);
+            simples(x), demora = kPausa + n / 8;
+            break;
+        }
+        case 3: {   // {fd, de onde, quanto, quanto veio junto, dados[64]}
+            const uint32_t de = r.w(16) & kEe, junto = std::min({r.w(24), r.w(20), 64u});
+            int x = 0;
+            if (junto && r.dados.size() >= 28 + junto) x = arq.escrever((int)r.w(12), &r.dados[28], junto);
+            if (x >= 0 && r.w(20) > junto) { const int y = arq.escrever((int)r.w(12), ram_ + ((de + junto) & kEe), std::min(r.w(20) - junto, kRam - ((de + junto) & kEe))); x = y < 0 ? y : x + y; }
+            simples(x);
+            break;
+        }
+        case 4: simples(arq.andar((int)r.w(12), (int)r.w(16), (int)r.w(20))); break;
+        case 6: case 7: case 8: case 13: case 14: case 18: case 19: case 20: case 21: case 23: case 26:
+            if (f == 23) falta("fileio devctl " + r.texto(12) + " " + std::to_string(r.w(12 + 0x800)));
+            simples(0);
+            break;
+        case 9: case 10: simples(-19); break;                  // pastas: só pelo cdvd
+        case 11: volta({0, r.w(16)}), v.dados.resize(0x158); break;
+        case 12: {
+            const int d = arq.abrir(r.texto(16), 1), n = d < 0 ? 0 : arq.tamanho(d);
+            if (d >= 0) arq.fechar(d);
+            volta({d < 0 ? (uint32_t)d : 0u, r.w(12), 0x21FF, 0, (uint32_t)n}), v.dados.resize(16 + 8 + 64);
+            break;
+        }
+        case 22: { const int x = arq.andar((int)r.w(12), (int)r.w(16), (int)r.w(24)); volta({(uint32_t)x, x < 0 ? ~0u : 0u, 0, 0}); break; }
+        default: falta("fileio nova " + std::to_string(f)), simples(-5);
+    }
+    resp(r, {1});
+    // Uma de cada vez e na ordem: quem pede depois de uma leitura espera por ela.
+    uint64_t t = agora() + demora;
+    for (const Adiado& a : adiados_) if (a.motivo == kArquivos) t = std::max(t, a.t);
+    adiados_.push_back({t, kArquivos, std::move(v)});
+}
+void Ps2::mandar_resposta(const Rpc& v) {
+    Pacote c;
+    c.k[0] = 16, c.k[2] = 0x80000011;
+    if (fio_volta_[0]) c.para = fio_volta_[0], c.dados = v.dados;
+    comandos_.push_back(std::move(c));
+}
+
 void Ps2::atualizar_controles() {
     quadro_pad_++;
     for (int k = 0; k < 2; k++) {
@@ -410,23 +493,26 @@ void Ps2::vencer_disco() {
         if (adiados_[k].t > t) { k++; continue; }
         const Adiado a = std::move(adiados_[k]);
         adiados_.erase(adiados_.begin() + (long)k);
-        if (a.motivo) { if (cd_volta_) iop.chamar_de_fora(cd_volta_, a.motivo); }
+        if (a.motivo == kArquivos) mandar_resposta(a.r);
+        else if (a.motivo) { if (cd_volta_) iop.chamar_de_fora(cd_volta_, a.motivo); }
         else iop.responder(a.r);
         k = 0;
     }
 }
 void Ps2::servidores_disco() {
     iop.servidor(0x80000592, [](Rpc& r) { resp(r, {1, 0x201, 0x201, 0}); return true; });
-    iop.servidor(0x80000596, [](Rpc& r) { resp(r, {1}); return true; });
+    // 1 = "avise quando desligarem o console": a resposta É o aviso, então não vem nunca.
+    iop.servidor(0x80000596, [](Rpc& r) { if (r.fno == 1) return false; resp(r, {1}); return true; });
     iop.servidor(0x8000059A, [this](Rpc& r) { resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true; });
     iop.servidor(0x8000059C, [this](Rpc& r) { resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true; });
     iop.servidor(0x80000597, [this](Rpc& r) {
-        // {arquivo de 32 bytes, nome[256], destino}; as versões de 0x12C e 0x128 têm mais campos antes do nome.
-        const uint32_t n = (uint32_t)r.dados.size(), o = n >= 0x12C ? 0x24 : 0x20;
+        // {arquivo de 32 bytes, nome[256], destino}. Desde a versão 2.0 (0x128 e 0x12C) há um campo de atributos antes do nome (D-435).
+        const uint32_t n = (uint32_t)r.dados.size(), o = n >= 0x128 ? 0x24 : 0x20;
         uint8_t f[32];
         const std::string nome = r.texto(o);
         const uint32_t v = achar_no_disco(nome.substr(nome.find(':') + 1), f), x = r.w(o + 256) & kEe;
         if (v && x) std::memcpy(ram_ + x, f, 32), mudou(x, 32);
+        if (v && x && o == 0x24) w32(x + 32, 0);
         resp(r, {v});
         return true;
     });
@@ -444,6 +530,7 @@ void Ps2::servidores_disco() {
             case 5: { const uint32_t v = pedir_tampa(r.w(0)); resp(r, {1, v}); return true; }
             case 12: resp(r, {situacao_disco()}); return true;
             case 22: cd_livre_ = agora(), resp(r, {1}); return true;
+            case 39: resp(r, {1, 0, 0, 0}); return true;   // ReadDvdDualInfo: uma camada só
             default: resp(r, {1, 0, 0, 0}); return true;
         }
     });
@@ -465,8 +552,14 @@ void Ps2::servidores_disco() {
             case 5: cd_livre_ = agora() + kBusca, cd_pos_ = r.w(0), resp(r, {1}); return depois(r);
             case 9: {
                 const uint32_t m = r.w(8) & kEe, n = std::min(r.w(4), (kRam - m) / 2048), c = r.w(12);
+                if (c == 2 && st_anda_ && !tampa_) {   // a leitura espera o disco e volta com tudo o que foi pedido
+                    const uint64_t t = std::max(st_livre_, agora() + kPausa);
+                    st_livre_ = 0;
+                    resp(r, {fluxo(0, n, 2, ram_ + m, kRam - m)}), mudou(m, 2048 * n);
+                    adiados_.push_back({t, 0, r}), st_livre_ += t - agora();
+                    return false;
+                }
                 const uint32_t v = fluxo(r.w(0), n, c, ram_ + m, kRam - m);
-                if (c == 2 && v) mudou(m, 2048 * n);
                 resp(r, {v});
                 return true;
             }
@@ -476,7 +569,11 @@ void Ps2::servidores_disco() {
                 resp(r, {1});
                 return depois(r);
             }
-            case 14: resp(r, {tampa_ || agora() < cd_livre_ ? 6u : 2u}); return true;
+            case 8: resp(r, {1}); adiados_.push_back({std::max(cd_livre_, agora() + kPausa), 0, r}); return false;
+            case 14:   // sem disco em uso a resposta demora um pouco: há jogo que só segue se a thread dele dormir aqui
+                if (tampa_ || agora() < cd_livre_) { resp(r, {6}); return true; }
+                resp(r, {2}), adiados_.push_back({agora() + kPausa, 0, r});
+                return false;
             case 15: case 16: {
                 for (uint32_t k = 0; k < 64 && r.w(12 * k) != ~0u && r.w(12 * k + 4) != ~0u; k++) {
                     const uint32_t b = r.w(12 * k + 8);
@@ -508,7 +605,7 @@ void Ps2::servidores_disco() {
             }
             case 7: cd_livre_ = agora() + kBusca, cd_pos_ = A(0), avisar(4); return true;
             case 8: ret = cd_erro_; return true;
-            case 10: {
+            case 10: case 84: {
                 std::string s;
                 for (uint32_t a = A(1); iop.ram()[a & (kIopRam - 1)] && s.size() < 256; a++) s += (char)iop.ram()[a & (kIopRam - 1)];
                 uint8_t f[32];
@@ -533,7 +630,7 @@ void Ps2::servidores_disco() {
             }
             case 28: ret = situacao_disco(); return true;
             case 37: ret = cd_volta_, cd_volta_ = A(0); return true;
-            case 39: cd_livre_ = agora(), adiados_.erase(std::remove_if(adiados_.begin(), adiados_.end(), [](const Adiado& a) { return a.motivo; }), adiados_.end()); return true;
+            case 39: cd_livre_ = agora(), adiados_.erase(std::remove_if(adiados_.begin(), adiados_.end(), [](const Adiado& a) { return a.motivo && a.motivo != kArquivos; }), adiados_.end()); return true;
             case 56: ret = fluxo(A(0), 0, 5, nullptr, 0); return true;
             case 57: {
                 const uint32_t m = A(1) & (kIopRam - 1), n = std::min(A(0), (kIopRam - m) / 2048);
@@ -548,7 +645,12 @@ void Ps2::servidores_disco() {
             case 61: ret = fluxo(0, 0, 3, nullptr, 0); return true;
             case 67: ret = fluxo(0, 0, 7, nullptr, 0); return true;
             case 68: ret = fluxo(0, 0, 8, nullptr, 0); return true;
-            case 75: return true;
+            case 16: { const uint8_t* m = iop.ram() + (A(0) & (kIopRam - 1)); const auto d = [](uint8_t v) { return (v >> 4) * 10u + (v & 15u); }; ret = (d(m[0]) * 60 + d(m[1])) * 75 + d(m[2]) - 150; return true; }
+            case 17: { uint8_t* m = iop.ram() + (A(1) & (kIopRam - 1)); const uint32_t s = A(0) + 150; m[0] = bcd((int)(s / 4500)), m[1] = bcd((int)(s / 75 % 60)), m[2] = bcd((int)(s % 75)), m[3] = 0; iop.escrita_externa(A(1) & (kIopRam - 1), 4); ret = A(1); return true; }
+            case 44: ret = 0; return true;
+            case 83: for (int k = 0; k < 2; k++) if (const uint32_t a = A(k) & (kIopRam - 4), z = 0; A(k)) std::memcpy(iop.ram() + a, &z, 4), iop.escrita_externa(a, 4); return true;
+            case 73: case 74: case 75: case 81: return true;
+            case 78: ret = 0; return true;
             default: falta("IOP: cdvdman " + std::to_string(fn)); return true;
         }
     };

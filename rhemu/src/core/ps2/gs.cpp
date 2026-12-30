@@ -248,7 +248,7 @@ void Gs::reiniciar() {
 }
 void Gs::estado(Arq& a) {
     a.memoria(des_->para_cpu(a.lendo, 0, kVram), kVram);
-    a.vs(via_, r_, priv_, clut_, siglblid_, csr_, imr_, modo_, entrelaca_, por_quadro_, rgbaq_, s_, t_, q_, fila_, nv_, cbp_);
+    a.vs(via_, r_, priv_, clut_, siglblid_, csr_, imr_, linha_limpa_, modo_, entrelaca_, por_quadro_, rgbaq_, s_, t_, q_, fila_, nv_, cbp_);
     a.vs(tx_, ty_, resto_bits_, resto_, trans_);
     if (a.lendo) sujo_ = paleta_suja_ = true, nv_ = std::clamp(nv_, 0, 2);
 }
@@ -557,6 +557,7 @@ void Gs::descarregar(uint8_t* d, uint32_t qwc) {
 // ---------------------------------------------------------------- registradores do EE e a tela
 uint32_t Gs::ler_priv(uint32_t a) {
     const bool alto = a & 4;
+    if ((a & 0x1FF8) == 0x1000 && linha && linha() != linha_limpa_) csr_ |= 4;   // HSINT: passou uma linha desde que o jogo o limpou
     switch (a & 0x1FF8) {
         case 0x1000: return alto ? 0 : (csr_ & 0x3F) | 1u << 14 | (csr_ & 0x3000) | 0x551B0000u;
         case 0x1010: return alto ? 0 : imr_;
@@ -571,6 +572,7 @@ void Gs::esc_priv(uint32_t a, uint32_t v) {
         case 0x1000:
             if (alto) return;
             csr_ &= ~(v & 0x1F);
+            if (v & 4 && linha) linha_limpa_ = linha();
             if (v >> 9 & 1) {   // reiniciar
                 for (Via& k : via_) k = {};
                 csr_ &= 0x3000, imr_ = 0xFF00, nv_ = 0, trans_ = 3;
