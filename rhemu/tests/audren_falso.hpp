@@ -66,6 +66,7 @@ struct AudrenFalso {
   std::vector<AudioDriverWaveBuf*> app;            // a lista do driver: mandados e ainda não dados como tocados
   size_t entregues = 0;                            // quantos de `app` o serviço conhece (depois do audrvUpdate)
   unsigned consumidos = 0, vistos = 0;
+  u32 tocadas = 0, tocadas_vistas = 0;             // amostras; o app só vê a conta no audrvUpdate
   bool ja_tocou = false;
   uint64_t seca_amostras = 0;                      // amostras de zero por falta de som, depois da primeira
 
@@ -87,6 +88,7 @@ struct AudrenFalso {
         e = (v[0] * mistura[0][0] + v[1] * mistura[1][0]) * volume;
         d = (v[0] * mistura[0][1] + v[1] * mistura[1][1]) * volume;
         ja_tocou = true;
+        tocadas++;
         if (++s.pos >= s.fim) servico.erase(servico.begin()), consumidos++;
       } else if (ja_tocou) {
         seca_amostras++, faltou = true;
@@ -159,6 +161,7 @@ inline bool audrvVoiceAddWaveBuf(AudioDriver*, int, AudioDriverWaveBuf* w) {
   a.entregar();
   return true;
 }
+inline u32 audrvVoiceGetPlayedSampleCount(AudioDriver*, int) { return AudrenFalso::um().tocadas_vistas; }
 inline Result audrvUpdate(AudioDriver*) {
   AudrenFalso& a = AudrenFalso::um();
   // O serviço recebe os que foram postos nos 4 lugares desde a última vez.
@@ -166,6 +169,7 @@ inline Result audrvUpdate(AudioDriver*) {
     const AudioDriverWaveBuf* w = a.app[i];
     a.servico.push_back({w, nullptr, w->start_sample_offset, w->end_sample_offset});
   }
+  a.tocadas_vistas = a.tocadas;
   // E conta quantos já tocou.
   for (; a.vistos != a.consumidos; a.vistos++) {
     a.app.front()->state = AudioDriverWaveBufState_Done;

@@ -105,18 +105,18 @@ inline Seno seno(const int16_t* v, size_t n, size_t passo, double f_esperada, do
 }
 
 // O mesmo filtro do Reamostrador (sinc com janela de Kaiser), em double e com os coeficientes calculados na posição exata de
-// cada amostra: sem tabela de fases, sem float. `passo` fixo. Devolve em unidades de 16 bits, sem arredondar.
-inline std::vector<double> referencia(const std::vector<int16_t>& x, double passo, int coefs, double beta, double corte) {
+// cada amostra: sem tabela de fases, sem float. A posição p usa as entradas de p - coefs + 1 a p (com o histórico zerado antes
+// do começo): atraso de coefs / 2. Devolve em unidades de 16 bits, sem arredondar.
+inline std::vector<double> referencia(const std::vector<int16_t>& x, const std::vector<double>& onde, int coefs, double beta, double corte) {
   const auto i0 = [](double v) {
     double soma = 1, t = 1;
-    for (int k = 1; k < 60; k++) t *= (v / (2.0 * k)) * (v / (2.0 * k)), soma += t;
+    for (int k = 1; k < 60 && t > soma * 1e-17; k++) t *= (v / (2.0 * k)) * (v / (2.0 * k)), soma += t;
     return soma;
   };
   const double i0b = i0(beta);
   const long n = static_cast<long>(x.size() / 2);
   std::vector<double> s, c(static_cast<size_t>(coefs));
-  // A posição p da saída usa as entradas de p - coefs + 1 a p, com o histórico zerado antes do começo: atraso de coefs / 2.
-  for (double p = 0; static_cast<long>(p) + 1 <= n; p += passo) {
+  for (const double p : onde) {
     const long base = static_cast<long>(p);
     const double frac = p - static_cast<double>(base);
     double soma = 0, v[2] = {};

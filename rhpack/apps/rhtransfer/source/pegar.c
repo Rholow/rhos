@@ -21,6 +21,9 @@ static const Fonte g_fontes[] = {
     // v0.4 (D4-1): só números do jogo e do console, nada da conta.
     { "RH-Emu",                     "switch/rhemu/",               "medidas.txt" },
     { "RH-Emu",                     "switch/rhemu/",               "teste-velocidade.txt" },
+    // Prompt S (D-541): os números do "Teste de som" e o som que ele tocou (nosso, uns 2 MB).
+    { "RH-Emu",                     "switch/rhemu/",               "teste-som.txt" },
+    { "RH-Emu",                     "switch/rhemu/",               "teste-som.wav" },
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand.txt" },
     { "RH Boot",                    "rhpack/logs/",                "rhboot-emunand-anterior.txt" },
     { "Relatório do teste",         "rhpack/relatorio/",           "relatorio-*.txt" },

@@ -340,6 +340,7 @@ mkdir -p "$SD/rhpack/logs" "$SD/rhpack/relatorio" "$SD/atmosphere/crash_reports/
 printf 'log do emu\n' > "$SD/switch/rhemu/log.txt"; printf 'anterior\n' > "$SD/switch/rhemu/log-anterior.txt"
 printf 'cmp\n' > "$SD/switch/rhemu/comparacao-jogo.txt"; printf 'rhboot\n' > "$SD/rhpack/logs/rhboot-emunand.txt"
 printf 'medidas\n' > "$SD/switch/rhemu/medidas.txt"; printf 'velocidade\n' > "$SD/switch/rhemu/teste-velocidade.txt"
+printf 'som\n' > "$SD/switch/rhemu/teste-som.txt"; head -c $((2*1024*1024)) /dev/urandom > "$SD/switch/rhemu/teste-som.wav"
 printf 'rel\n' > "$SD/rhpack/relatorio/relatorio-2026-12-24-1030.txt"
 printf 'crash\n' > "$SD/atmosphere/crash_reports/01234_0100000000001000.log"
 printf 'dump' > "$SD/atmosphere/crash_reports/dumps/x.log"
@@ -356,7 +357,8 @@ lista_tem() { echo "$L" | python3 -I -c 'import json,sys; a=[x["a"] for x in jso
 for a in switch/rhemu/log.txt switch/rhemu/log-anterior.txt switch/rhemu/comparacao-jogo.txt rhpack/logs/rhboot-emunand.txt \
          rhpack/relatorio/relatorio-2026-12-24-1030.txt atmosphere/crash_reports/01234_0100000000001000.log \
          atmosphere/fatal_errors/report_0123.bin switch/rh-launcher/log.txt switch/rhsetup/log.txt \
-         switch/rhemu/medidas.txt switch/rhemu/teste-velocidade.txt; do
+         switch/rhemu/medidas.txt switch/rhemu/teste-velocidade.txt \
+         switch/rhemu/teste-som.txt switch/rhemu/teste-som.wav; do
   confere "lista tem $a" sim "$(lista_tem $a)"
 done
 for a in switch/rhemu/nuvem.ini switch/rhemu/nuvem/conta.txt switch/rhemu/conquistas/conta.txt switch/rhemu/rhemu.ini \
@@ -370,6 +372,9 @@ confere "baixado igual" sim "$(igual "$SD/switch/rhemu/log.txt" "$T/baixado")"
 confere "nome do download rhemu-log.txt" sim "$(grep -qi 'filename="rhemu-log.txt"' "$T/cab" && echo sim || echo não)"
 confere "baixar medidas.txt → 200" 200 "$(b switch/rhemu/medidas.txt)"
 confere "nome do download rhemu-medidas.txt" sim "$(grep -qi 'filename="rhemu-medidas.txt"' "$T/cab" && echo sim || echo não)"
+confere "baixar teste-som.wav → 200" 200 "$(b switch/rhemu/teste-som.wav)"
+confere "teste-som.wav baixado igual" sim "$(igual "$SD/switch/rhemu/teste-som.wav" "$T/baixado")"
+confere "nome do download rhemu-teste-som.wav" sim "$(grep -qi 'filename="rhemu-teste-som.wav"' "$T/cab" && echo sim || echo não)"
 confere "baixar log do RH Setup → 200" 200 "$(b switch/rhsetup/log.txt)"
 confere "nome do download rhsetup-log.txt" sim "$(grep -qi 'filename="rhsetup-log.txt"' "$T/cab" && echo sim || echo não)"
 confere "baixar relatório → 200" 200 "$(b rhpack/relatorio/relatorio-2026-12-24-1030.txt)"

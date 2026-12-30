@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "rhemu/ajustes.hpp"
+#include "../src/app/ritmo.hpp"
 #include "rhemu/audio.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/estados.hpp"
@@ -210,9 +211,51 @@ static void teste_reamostrador() {
   double freq = cruzamentos / 2.0 / ((quadros - 1000) / 48000.0);
   CONFERE(std::fabs(freq - 1000) < 5);
   CONFERE(pico > 15500 && pico < 16500);
-  CONFERE(std::fabs(Reamostrador::ajuste_pela_ocupacao(0.5) - 1.0) < 1e-12);
-  CONFERE(Reamostrador::ajuste_pela_ocupacao(1.0) == 1.005);
-  CONFERE(Reamostrador::ajuste_pela_ocupacao(0.0) == 0.995);
+  // A saída em float é a mesma, sem arredondar; e o estouro corta no limite em vez de dar a volta.
+  CONFERE(Reamostrador::em_16(40000.0f) == 32767 && Reamostrador::em_16(-40000.0f) == -32768 && Reamostrador::em_16(-1.6f) == -2);
+
+  // Prompt S (D-537): o ajuste da taxa. Fila na meta: nada muda. Cheia ou vazia: anda devagar, no máximo 0,5%.
+  AjusteTaxa a;
+  for (int i = 0; i < 600; i++) a.quadro(0, 1 / 60.0, 1);
+  CONFERE(a.fino() == 1 && a.esticar() == 1 && !a.lento() && !a.atrasou());
+  a.quadro(400, 1 / 60.0, 1);
+  CONFERE(a.fino() >= 1 && a.fino() - 1 < 1e-5);   // um quadro só não mexe no tom
+  for (int i = 0; i < 600; i++) a.quadro(3000, 1 / 60.0, 1);
+  CONFERE(a.fino() > 1.004 && a.fino() <= 1.005 && a.esticar() == 1);
+  // Um tranco só: atrasou, mas o tom fica. Jogo a 80%: o som se estica para perto de 0,8 e volta depois.
+  a = AjusteTaxa();
+  for (int i = 0; i < 60; i++) a.quadro(0, 1 / 60.0, 1);
+  a.quadro(-900, 0.035, 1);
+  CONFERE(a.atrasou() && !a.lento() && a.esticar() == 1);
+  a.quadro(0, 1 / 60.0, 1);
+  CONFERE(!a.atrasou());
+  for (int i = 0; i < 200; i++) a.quadro(-300, 1 / 48.0, 1);
+  CONFERE(a.lento() && a.esticar() > 0.77 && a.esticar() < 0.81);
+  for (int i = 0; i < 400; i++) a.quadro(0, 1 / 60.0, 1);
+  CONFERE(!a.lento() && a.esticar() > 0.999);
+  // A fila que ainda está enchendo não é atraso.
+  a.recomecar();
+  a.quadro(-3000, 1 / 60.0, 1);
+  CONFERE(!a.atrasou() && !a.lento());
+
+  // Prompt S (D-538): os quadros do console por quadro da tela.
+  {
+    app::Ritmo r;
+    int q = 0;
+    for (int i = 0; i < 600; i++) q += r.quadros(50, 1, false);
+    CONFERE(q == 500 && app::Ritmo::base(50) == 1);
+    CONFERE(app::Ritmo::base(59.7275) > 1.004 && !app::Ritmo::diferente(59.7275) && app::Ritmo::diferente(50.007) && app::Ritmo::diferente(75.47));
+    q = 0;
+    for (int i = 0; i < 600; i++) q += r.quadros(59.7275, 1, false);
+    CONFERE(q == 600);
+    CONFERE(r.quadros(60, 1, true) == 1);   // ainda não sabe quanto um quadro leva
+    r.custou(5);
+    CONFERE(r.quadros(60, 1, true) == 2 && r.a_mais() == 1);
+    r.custou(5), r.pelo_som(false);
+    CONFERE(r.quadros(60, 1, true) == 1);
+    r.recomecar(), r.pelo_som(true), r.custou(12);
+    CONFERE(r.quadros(60, 1, true) == 1);   // dois não cabem
+  }
 
   ControleVelocidade v;
   v.definir(1.5);

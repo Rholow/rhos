@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock);  // D-184: padrão 0
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock && d.ritmo == "som");  // D-184: padrão 0
     CONFERE(l.size() == 2 && l[0].find("lido") != std::string::npos && l[1].find("overclock=1") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
     l = ler_ini(raiz, e);
     CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
     const auto tem = [&](const char* x) { return std::any_of(l.begin(), l.end(), [&](const std::string& y) { return y.find(x) != std::string::npos; }); };
-    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video."));
+    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video, ritmo."));
     const auto ler = [&] { std::vector<uint8_t> b; CONFERE(ler_arquivo(raiz + "/rhemu.ini", b, erro)); return std::string(b.begin(), b.end()); };
     const std::string depois = ler();
     CONFERE(depois.rfind(t, 0) == 0 && depois.find("cache=1\n") != std::string::npos && depois.find("video=auto\n") != std::string::npos);
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
       CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(x.begin(), x.end()), erro));
       ConfigApp g;
       l = ler_ini(raiz, g);
-      CONFERE(tem("acrescentadas no fim: cache, video3d, video.") && g.comparar && g.cache == !sem_cache && g.overclock);
+      CONFERE(tem("acrescentadas no fim: cache, video3d, video, ritmo.") && g.comparar && g.cache == !sem_cache && g.overclock);
       const std::string y = ler();
       CONFERE(y.rfind(x, 0) == 0 && y.find(sem_cache ? "\ncache=0\n" : "\ncache=1\n") != std::string::npos && y.find("; Quem desenha o 3D") != std::string::npos);
       ConfigApp h;
@@ -1021,6 +1021,38 @@ int main(int argc, char** argv) {
       CONFERE(t.find("CANCELADO com o B") != std::string::npos);
       CONFERE(t.find("gba\tcartucho.gba\t") != std::string::npos && t.find("==========") != std::string::npos);   // a rodada de antes fica
     }
+  }
+
+  // 19. Prompt S (D-541): o "Teste de som" do menu da lista grava o teste-som.txt e o teste-som.wav; o B cancela sem gravar.
+  {
+    const std::string arq = raiz + "/teste-som.txt", wav = raiz + "/teste-som.wav";
+    fs::remove(u8(arq), ec), fs::remove(u8(wav), ec);
+    std::vector<uint8_t> d;
+    std::string e;
+    for (const bool cancela : {true, false}) {
+      Falsa f;
+      f.limite = 3000;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).apertar(TMenos).escolher("Teste de som");
+      if (cancela) r.esperar(30).apertar(TB).ate([](Falsa& p) { return p.na_tela("Cancelado"); }, "o cancelamento", 100);
+      else r.ate([](Falsa& p) { return p.na_tela("Resultado: o caminho do som está limpo."); }, "o fim do teste de som", 1500);
+      r.apertar(TA).esperar(3).apertar(TMais);
+      ConfigApp c;
+      c.raiz = raiz;
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(fs::exists(u8(arq)) == !cancela && fs::exists(u8(wav)) == !cancela && !fs::exists(u8(raiz + "/cache/teste-som.nes")));
+    }
+    CONFERE(ler_arquivo(arq, d, e));
+    const std::string t(d.begin(), d.end());
+    for (const char* x : {"Teste de som", "Ritmo: som", "Seno de 1 kHz, sem núcleo (32040.0 Hz)", "Programa do NES (48000.0 Hz)", "0 falta(s), 0 emenda(s)"})
+      if (t.find(x) == std::string::npos) std::fprintf(stderr, "teste-som.txt sem \"%s\"\n%s\n", x, t.c_str()), ++falhas;
+    CONFERE(ler_arquivo(wav, d, e) && d.size() > 48000 * 4 * 9 && d.size() < 48000 * 4 * 12 && std::memcmp(d.data(), "RIFF", 4) == 0 && std::memcmp(d.data() + 36, "data", 4) == 0);
+    int pico = 0;   // a parte do NES tem som
+    for (size_t i = 44 + 48000 * 4 * 7; i + 1 < std::min<size_t>(d.size(), 44 + 48000 * 4 * 8); i += 2)
+      pico = std::max(pico, std::abs(static_cast<int>(static_cast<int16_t>(d[i] | d[i + 1] << 8))));
+    CONFERE(pico > 2000);
   }
 
   CONFERE(sistema_do_arquivo("x/Jogo.NES") == "nes" && sistema_do_arquivo("y.smc") == "snes" &&

@@ -170,6 +170,9 @@ class PlataformaSwitch final : public Plataforma {
   void audio(const int16_t* a, size_t n) override { som.enviar(a, n); }
   double ocupacao_audio() override { return som.ocupacao(); }
   unsigned faltas_audio() override { return som.faltas(); }
+  FilaSom::Medida medida_audio(bool zerar) override { return som.medida(zerar); }
+  void gravar_som(size_t max) override { som.gravar(max); }
+  std::vector<int16_t> som_gravado() override { return som.gravado(); }
 
   std::string modo() override {
     return appletGetOperationMode() == AppletOperationMode_Console ? "TV" : "portátil";

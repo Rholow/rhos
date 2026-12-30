@@ -211,7 +211,7 @@ class NucleoSnes final : public Core {
   InfoAV av() const override {
     InfoAV a;
     a.fps = pal() ? 50.0069789 : 60.0988118;
-    a.taxa_audio = TaxaAudio;
+    a.taxa_audio = som_nativo_ ? TaxaNativa * a.fps / (pal() ? 50.0 : 60.0) : TaxaAudio;
     // D-177: 256x224 (ou 239) e 512 de largura só com alta resolução; o dobro da altura só com entrelaçado.
     a.largura = saida_fixa_ ? Largura : 256;
     a.altura = saida_fixa_ ? Altura : 224;
@@ -255,6 +255,15 @@ class NucleoSnes final : public Core {
     }
     {
       Medidor::Trecho t(medidor_, parte_audio_);
+      if (som_nativo_) {   // D-539: as amostras do DSP como ele as fez; quem as leva a 48 kHz é o Reamostrador
+        Dsp* d = snes_->apu->dsp;
+        const int n = std::min<int>(static_cast<int>(d->sampleCount), MaxAmostras);
+        d->sampleCount = 0;
+        for (int i = 0; i < n; i++)
+          std::memcpy(&som_[i * 2], &d->sampleBuffer[((d->sampleOffset - static_cast<uint32_t>(n - i)) & 0x7ff) * 2], 4);
+        if (n) s.audio(som_, static_cast<size_t>(n));
+        return;
+      }
       // Amostras deste quadro a 48 kHz, com a fração acumulada (60,0988 Hz -> 798 ou 799).
       acumulado_ += TaxaAudio / av().fps;
       int n = static_cast<int>(acumulado_);
@@ -346,6 +355,8 @@ class NucleoSnes final : public Core {
       ppu_thread_ = !(v == "0" || v == "nao" || v == "não" || v == "false");
       if (!ppu_thread_) linha_ppu_.parar();
       else if (carregado_ && !sem_desenho_) linha_ppu_.ligar();
+    } else if (k == "som_nativo") {  // D-539: 1 = o som do DSP como ele é (32 kHz), sem o repetir de amostras do LakeSnes
+      som_nativo_ = v == "1";
     } else if (k == "saida") {
       // Prompt 9B (D-177): "fixa" = 512x480 com as bordas, como antes da PPU por linha (para conferir os hashes).
       saida_fixa_ = v == "fixa";
@@ -399,6 +410,7 @@ class NucleoSnes final : public Core {
  private:
   static constexpr unsigned Largura = 512, Altura = 480;
   static constexpr double TaxaAudio = 48000.0;
+  static constexpr double TaxaNativa = 32040.0;   // a do apu.c do LakeSnes, para 60 (ou 50) quadros exatos
   static constexpr int MaxAmostras = 1024;
   static constexpr uint32_t kFatia = 128;  // ciclos mestres por fatia do executor (~1/10 de linha)
 
@@ -661,6 +673,7 @@ class NucleoSnes final : public Core {
   bool sem_desenho_ = false;
   LinhaPpu linha_ppu_;
   int16_t som_[2 * MaxAmostras] = {};
+  bool som_nativo_ = false;
   double acumulado_ = 0;
   bool carregado_ = false;
   Medidor* medidor_ = nullptr;

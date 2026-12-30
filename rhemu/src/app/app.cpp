@@ -32,8 +32,10 @@
 #include "rhemu/estados.hpp"
 #include "rhemu/util.hpp"
 #include "rhemu_ini.hpp"   // montado pelo CMake de config/rhemu.ini
+#include "ritmo.hpp"
 #include "som.hpp"
 #include "teclas.hpp"
+#include "teste_som.hpp"
 #include "velocidade.hpp"
 #include "voltar.hpp"
 
@@ -407,6 +409,8 @@ class App {
         quadro_entrada();
       else if (folha_ != Folha::Nenhuma)
         quadro_folha();
+      else if (!nucleo_ && som_teste_)
+        quadro_som();
       else if (!nucleo_ && vel_teste_)
         quadro_velocidade();
       else if (!nucleo_ && pausa_)
@@ -430,6 +434,7 @@ class App {
       RLOG("O sistema pediu para fechar o RH-Emu (HOME > Fechar ou desligar): fechando o jogo pelo caminho normal.");
     }
     if (vel_teste_ && !vel_fim_) vel_teste_->cancelar(), terminar_velocidade();
+    if (som_teste_ && !som_fim_) terminar_som(false);
     fechar_jogo();
     cuidar_clocks();
     esperar_nuvem();
@@ -456,6 +461,7 @@ class App {
         if (nucleo_ && !pausa_ && parada_.empty()) saida_.parar();
         gravar_save();
         cuidar_clocks();
+        if (som_teste_ && !som_fim_) terminar_som(false);
         if (vel_teste_ && !vel_fim_) {   // D-237: medir sem o foco não vale
           vel_teste_->cancelar();
           terminar_velocidade();
@@ -472,7 +478,7 @@ class App {
       saida_.recomecar();
       fps_.comecar(p_.modo());
       t_ultimo_quadro_ = 0, partida_.t_ant = 0;
-      custo_ms_ = 0, conseguida_ = 1;
+      custo_ms_ = 0, conseguida_ = 1, t_som_ = 0;
       t_save_ = agora_s();
       tela_suja_ = true;
       cuidar_clocks();
@@ -632,6 +638,12 @@ class App {
   bool placa_vista_ = false;
   // v0.4 (D-237): o "Teste de velocidade", aberto pelo menu da lista.
   std::unique_ptr<TesteVelocidade> vel_teste_;
+  // Prompt S: o ritmo do jogo (D-538) e o "Teste de som" (D-541).
+  Ritmo ritmo_;
+  double t_som_ = 0, andou_ = 1;   // hora do quadro anterior e quanto do jogo rodou nele, para o ajuste do som
+  std::unique_ptr<TesteSom> som_teste_;
+  bool som_fim_ = false;
+  std::vector<std::string> som_linhas_;
   bool vel_fim_ = false, vel_clock_ = false;
   uint32_t vel_cpu_ = 0;
   int vel_voltas_ = 0;
@@ -901,6 +913,69 @@ class App {
                 num(r.placa_ms, 2).c_str());
     }
   }
+  // ------------------------------------------------------------------ Teste de som (Prompt S, D-541)
+  static constexpr const char* kTextoSom =
+      "Toca 5 segundos de um apito e 5 segundos de uma musiquinha no NES, e grava teste-som.txt (os números) e teste-som.wav "
+      "(o que foi mandado ao Switch). Serve para saber de onde vem um ruído. B cancela.";
+  void comecar_som() {
+    criar_pastas(juntar(cfg_.raiz, "cache"));
+    if (fundo_) fundo_->pausar_para_jogo(true);
+    if (nuvem_) nuvem_->jogando(true);
+    som_teste_ = std::make_unique<TesteSom>(p_, cfg_.ritmo != "tela", juntar(cfg_.raiz, "cache/teste-som.nes"));
+    som_fim_ = false, som_linhas_.clear();
+    RLOG("Teste de som: começou.");
+    tela_suja_ = true;
+  }
+  void terminar_som(bool inteiro) {
+    if (som_fim_ || !som_teste_) return;
+    som_fim_ = true;
+    std::remove(juntar(cfg_.raiz, "cache/teste-som.nes").c_str());
+    if (fundo_) fundo_->pausar_para_jogo(false);
+    if (nuvem_) nuvem_->jogando(false);
+    if (!inteiro) {
+      som_teste_->parar();
+      som_linhas_ = {"Cancelado: nada foi gravado."};
+      RLOG("Teste de som: cancelado.");
+      return;
+    }
+    som_teste_->medir();
+    const uint32_t mhz = p_.cpu_mhz();
+    std::string texto = som_teste_->relatorio("RH-Emu " + cfg_.versao + " — Teste de som\nData: " + p_.data_hora() + "\nModo: " + p_.modo() + " · aberto como " +
+                                              (p_.modo_applet() ? "applet (Álbum)" : "aplicativo") + " · " + p_.sistema() +
+                                              (mhz ? " · CPU " + std::to_string(mhz) + " MHz" : "") + "\n");
+    som_linhas_ = Tela::quebrar(texto, 98);
+    for (const auto& l : som_linhas_) if (!l.empty()) RLOG("Teste de som: %s", l.c_str());
+    std::string erro;
+    const std::string arq = juntar(cfg_.raiz, "teste-som.txt");
+    // Como no teste-velocidade.txt: as rodadas se acumulam, a mais nova no fim. O .wav é só o da última.
+    if (std::vector<uint8_t> antes; ler_arquivo(arq, antes, erro) && !antes.empty() && antes.size() < 200 * 1024)
+      texto = std::string(antes.begin(), antes.end()) + "\n==========\n\n" + texto;
+    if (!gravar_atomico(arq, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(texto.data()), texto.size()), erro) ||
+        !gravar_atomico(juntar(cfg_.raiz, "teste-som.wav"), som_teste_->wav(), erro)) {
+      RLOG("ERRO: o Teste de som não foi gravado: %s", erro.c_str());
+      som_linhas_.insert(som_linhas_.begin(), "Não foi gravado: " + erro);
+    }
+  }
+  void quadro_som() {
+    if (!som_fim_) {
+      if (teclas_.apertou(TB)) terminar_som(false);
+      else if (!som_teste_->passo(agora_s())) terminar_som(true);
+    } else if (teclas_.apertou(TA) || teclas_.apertou(TB)) {
+      som_teste_.reset();
+      return;
+    }
+    tela_.limpar(cor::Fundo);
+    tela_.texto(24, 24, "Teste de som", cor::Texto, 2);
+    int y = 56;
+    if (!som_fim_) {
+      tela_.texto(24, y, som_teste_->atual() == 0 ? "Parte 1 de 2: apito de 1 kHz (deve soar liso, sem chiado)" : "Parte 2 de 2: musiquinha no NES", cor::Texto);
+      barra(24, y + 16, LarguraTela - 48, som_teste_->andamento(), cor::Destaque);
+    }
+    for (const auto& l : som_linhas_) tela_.texto(24, y, l, cor::Texto), y += 12;
+    tela_.texto(24, AlturaTela - 30, som_fim_ ? "A ou B: voltar à lista" : "B: cancelar", cor::Destaque);
+    p_.apresentar(false, tela_, true);
+  }
+
   void quadro_velocidade() {
     TesteVelocidade& t = *vel_teste_;
     if (!vel_fim_) {
@@ -1288,6 +1363,7 @@ class App {
     armar_reserva();
     auto n = abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
+    if (sistema == "snes") n->definir_opcao("som_nativo", "1");   // D-539
     if (com_tradutor(sistema)) {
       if (!cfg_.cpu.empty()) n->definir_opcao("cpu", cfg_.cpu);
       if (comparar_) n->definir_opcao("comparar", "1");
@@ -1360,7 +1436,12 @@ class App {
     save_ = SaveCartucho();
     if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
     InfoAV av = nucleo_->av();
-    saida_.configurar(av.taxa_audio);
+    saida_.configurar(av.taxa_audio, Ritmo::base(av.fps));
+    ritmo_.pelo_som(cfg_.ritmo != "tela"), ritmo_.recomecar();
+    t_som_ = 0, andou_ = 1;
+    p_.medida_audio(true);
+    RLOG("Som: o núcleo informou %s Hz a %s quadros por segundo; ritmo=%s%s.", num(av.taxa_audio, 1).c_str(), num(av.fps, 3).c_str(),
+         cfg_.ritmo.c_str(), Ritmo::diferente(av.fps) ? " (o jogo anda na velocidade dele, não na da tela)" : "");
     aj_ = Ajustes();
     if (std::string e3; !aj_.carregar(cfg_.raiz, sistema, local_.jogo, e3)) RLOG("Aviso: ajustes não lidos: %s", e3.c_str());
     vale_ = 0;
@@ -1534,8 +1615,14 @@ class App {
     // tela continua a 60 e o jogo não trava, mesmo quando o aparelho não alcança o pedido. O som segue o que foi alcançado.
     const bool acelera = vel_.fator() != 1 && !teste_ativo_;
     int n = acelera ? vel_.rodadas() : 1;
-    if (n > 1 && custo_ms_ > 0) n = std::clamp(static_cast<int>(QuadroMs * 0.75 / custo_ms_), 1, n);
+    const bool tudo = !(n > 1 && custo_ms_ > 0) || QuadroMs * 0.75 / custo_ms_ >= n;
+    if (!tudo) n = std::max(1, static_cast<int>(QuadroMs * 0.75 / custo_ms_));
     double t0 = agora_s();
+    // Prompt S (D-537 e D-538): o ajuste do som, uma vez por quadro da tela, e quantos quadros do console cabem neste.
+    const double fps_jogo = nucleo_->av().fps, dt = t_som_ > 0 && t0 - t_som_ < 0.25 ? t0 - t_som_ : 1 / Ritmo::kTela;
+    t_som_ = t0;
+    n = ritmo_.quadros(fps_jogo, n, saida_.quadro(dt, acelera ? dt * Ritmo::kTela : andou_, ritmo_.divida(fps_jogo), !acelera && ritmo_.pode()) && !acelera);
+    andou_ = Ritmo::andou(fps_jogo, n);
     const uint64_t placa0 = espera_placa_ns();   // D-238
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
@@ -1553,13 +1640,17 @@ class App {
     cuidar_memoria();
     if (!nucleo_) return;
     double nucleo_ms = (agora_s() - t0) * 1000.0;
-    if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
-    const double placa_ms = static_cast<double>(espera_placa_ns() - placa0) / 1e6 / n;
-    partida_.quadro(nucleo_ms / n, placa_ms, p_.modo() == "TV", agora_s());
-    placa_janela_ += placa_ms, placa_quadros_++;
-    if (placa_ms > 0) placa_vista_ = true;
-    custo_ms_ = custo_ms_ > 0 ? std::max(nucleo_ms / n, custo_ms_ * 0.9 + nucleo_ms / n * 0.1) : nucleo_ms / n;
-    conseguida_ += (n - conseguida_) / 16;
+    if (n) {   // um jogo de 50 quadros por segundo não roda em 1 de cada 6 quadros da tela
+      if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
+      const double placa_ms = static_cast<double>(espera_placa_ns() - placa0) / 1e6 / n;
+      partida_.quadro(nucleo_ms / n, placa_ms, p_.modo() == "TV", agora_s());
+      placa_janela_ += placa_ms, placa_quadros_++;
+      if (placa_ms > 0) placa_vista_ = true;
+      custo_ms_ = custo_ms_ > 0 ? std::max(nucleo_ms / n, custo_ms_ * 0.9 + nucleo_ms / n * 0.1) : nucleo_ms / n;
+      ritmo_.custou(nucleo_ms / n);
+    }
+    // Rodou tudo o que foi pedido: a velocidade é a pedida, exata (o 1,5× alterna 1 e 2 quadros, e o tom tremia com eles).
+    conseguida_ += ((tudo && acelera && !vel_.maximo() ? vel_.fator() : andou_) - conseguida_) / 16;
     saida_.velocidade(acelera ? conseguida_ : 1, acelera && !vel_.maximo() ? vel_.fator() : 1);
     saida_.mudo(acelera && vel_.mudo());
     if (teste_ativo_) {
@@ -1630,12 +1721,18 @@ class App {
           RLOG("Status (%s s de jogo): %s", num(agora - t_inicio_jogo_, 0).c_str(), st.c_str());
         }
       }
-      if (++conta_segundos_ % 5 == 0)
-        RLOG("FPS %s | núcleo média %s ms%s, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%%, faltas %u | %s%s%s",
+      if (++conta_segundos_ % 5 == 0) {
+        // Prompt S (D-540): a fila entre o mínimo e o máximo dos 5 s, e o que o ajuste da taxa fez com o tom neles.
+        const FilaSom::Medida som = p_.medida_audio(true);
+        const auto [am, ax] = saida_.ajuste_usado();
+        RLOG("FPS %s | núcleo média %s ms%s, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%% (de %d%% a %d%%), faltas %u, emendas %u, "
+             "ajuste de %s a %s, núcleo a %s Hz, %u quadro(s) a mais | %s%s%s",
              num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(),
              placa_vista_ ? (" (placa " + num(placa_ms_, 2) + " ms)").c_str() : "", num(fps_.pior_ms(), 2).c_str(), fps_.acima(),
-             static_cast<int>(p_.ocupacao_audio() * 100), p_.faltas_audio(), modo.c_str(),
+             static_cast<int>(p_.ocupacao_audio() * 100), static_cast<int>(som.min * 100), static_cast<int>(som.max * 100), som.faltas, som.emendas,
+             num(am, 4).c_str(), num(ax, 4).c_str(), num(nucleo_->av().taxa_audio, 0).c_str(), ritmo_.a_mais(), modo.c_str(),
              cpu_mhz_ ? (" | CPU " + std::to_string(cpu_mhz_) + " MHz").c_str() : "", applet_ ? " | APPLET" : "");
+      }
     }
     if (agora - t_save_ > GravarSaveCadaS) {
       gravar_save();
@@ -1992,6 +2089,10 @@ class App {
                      fechar_barra();
                      comecar_velocidade();
                    }, {}, "", kTextoVelocidade});
+      v.push_back({"Teste de som", ">", [this] {
+                     fechar_barra();
+                     comecar_som();
+                   }, {}, "", kTextoSom});
       return v;
     }
     const auto mudar_slot = [this](int d) { slot_ = (slot_ - 1 + d + TotalSlots) % TotalSlots + 1; };
@@ -2742,7 +2843,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video=auto, "
-                    "so_dock_ou_carregando=0, overclock=1).");
+                    "so_dock_ou_carregando=0, overclock=1, ritmo=som).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -2801,10 +2902,12 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.video3d = valor;
     } else if (chave == "video" && (valor == "auto" || valor == "deko3d" || valor == "opengl")) {
       cfg.video = valor;
+    } else if (chave == "ritmo" && (valor == "som" || valor == "tela")) {
+      cfg.ritmo = valor;
     } else {
       log.push_back(onde + "\"" + linha +
                     "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video=auto|deko3d|opengl, "
-                    "so_dock_ou_carregando=0|1, overclock=0|1).");
+                    "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela).");
     }
   }
   // Item 5 (D-379): as chaves que o arquivo não tem entram no fim, com o comentário e o valor de fábrica. O cache_mb=0 da

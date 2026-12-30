@@ -12,6 +12,7 @@
 
 #include "../rede/http.hpp"
 #include "rhemu/core.hpp"
+#include "fila_som.hpp"
 #include "tela.hpp"
 
 namespace rhemu::app {
@@ -94,6 +95,17 @@ class Plataforma {
   virtual void audio(const int16_t* amostras, size_t quadros) = 0;
   virtual double ocupacao_audio() = 0;   // 0..1 da fila de som
   virtual unsigned faltas_audio() = 0;   // vezes que a fila de som esvaziou (acumulado)
+  // Prompt S (D-540): a fila de som desde a última leitura com zerar (ocupação mínima e máxima) e as faltas e emendas
+  // acumuladas. Padrão: só o que as duas de cima dizem.
+  virtual FilaSom::Medida medida_audio(bool zerar) {
+    (void)zerar;
+    FilaSom::Medida m;
+    m.min = m.max = ocupacao_audio(), m.faltas = faltas_audio();
+    return m;
+  }
+  // "Teste de som": guarda uma cópia do que for mandado ao aparelho (até tantas amostras) e a devolve. Vazio = não guarda.
+  virtual void gravar_som(size_t) {}
+  virtual std::vector<int16_t> som_gravado() { return {}; }
   virtual std::string modo() = 0;        // "portátil", "TV" ou "PC"
   // true quando o app não tem a memória toda (Switch aberto pelo Álbum = applet).
   virtual bool modo_applet() = 0;
@@ -144,6 +156,9 @@ struct ConfigApp {
   // S6 e Prompt 9B (D-178): no jogo, pede a CPU a 1785 MHz ao Horizon OC ou ao sys-clk (o PS2, os clocks do perfil dele);
   // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.
   bool overclock = true;
+  // Prompt S (D-538): "som" = num tranco, o jogo roda um quadro a mais (se couber) para a música não atrasar; "tela" = sempre
+  // um quadro do console por quadro da tela.
+  std::string ritmo = "som";
   double voltar_max_ms = 6;  // S7: voltar no tempo se desliga se salvar o estado passar disto (os testes mudam)
   int quadros_velocidade = 600;  // v0.4 (D-237): quadros de cada programa no "Teste de velocidade" (os testes encurtam)
   std::string versao = "0.1.0";
