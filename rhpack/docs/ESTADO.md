@@ -6,6 +6,12 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7: v0.4 publicada, D4-40 a D4-45).
 
+## Prompt S do RH-Emu (30/12/2026): som sem ruído — no `main`, para a v0.4.1
+
+- A causa do ruído em todos os consoles foi achada e corrigida (`rhemu/docs/ESTADO.md`, D-535 a D-542). **A release v0.4 ainda tem o ruído.**
+- No pack: o "Pegar do console" do RH Transfer leva também o `teste-som.txt` e o `teste-som.wav`; o `conferir.py` aceita os dois; LEIA-ME
+  partes 11 e 12; `teste-final.md`, parte **7.0b** (novo na v0.4.1). As versões continuam as da v0.4.
+
 ## v0.4 publicada (Prompt 7, 26/12/2026): a Parte 1
 
 - **Release:** [v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), a `latest`, sem pré-release; **tag `v0.4` no commit

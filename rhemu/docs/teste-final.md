@@ -179,7 +179,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
   - **`RESUMO TV: ... FPS médio ...`**
 
   Passou se, nas duas, o FPS médio for **≥ 59,5** e "% dos segundos a 60 FPS" ficar perto de 100.
-- [ ] Nas linhas `FPS ... | som: fila ..%, faltas N`, o número de **faltas** não sobe sem parar, e o som
+- [ ] Nas linhas `FPS ... | som: fila ..% (de ..% a ..%), faltas N, emendas M`, o número de **faltas** não sobe sem parar, e o som
       não picotou.
 - [ ] Os controles responderam na posição certa: A, B, X, Y; L e R; + e − como Start e Select;
       direcional e analógico esquerdo.
@@ -728,6 +728,25 @@ Monitor é o do Ultrahand (**L + baixo + R3** → Status Monitor). O `log.txt` r
   Gundam GX e dois jogos de shogi (chips DSP-3, ST-0011 e ST-0018) abrem com aviso e param; no DS, um arquivo com o começo ainda
   cifrado precisa da `bios7.bin`; pacote com senha.
 
+### Novo na v0.4.1: som sem ruído (Prompt S; parte 7.0b do `rhpack/docs/teste-final.md`)
+
+O ruído em todos os consoles vinha de o som do Switch ficar sem som para tocar de 7 a 11 vezes por segundo (D-535, D-536). Foi
+corrigido e medido só na nuvem, com uma imitação do serviço de som: **este é o primeiro teste num Switch**. Uns 15 minutos.
+
+- [ ] **Teste de som, uma vez:** lista → **−** → **Teste de som**. O apito de 5 s tem de sair liso, sem chiado nem estalo; depois, 5 s
+      de uma musiquinha no NES. Se der, ouça com fone. A tela mostra os números.
+- [ ] **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** (alto-falante e fone) e **na TV**: o ruído sumiu? Anote
+      por jogo: "limpo", "chiado" (constante) ou "estalo" (de vez em quando).
+- [ ] No mesmo jogo de SNES: pausa e volta, **2×** e de volta a 1×, **voltar no tempo**, HOME e volta, sono e volta. O som some e volta
+      sem estalo.
+- [ ] **Um jogo que não chega a 60 FPS** (3D pesado): o som fica mais grave ou mais lento, mas não picota.
+- [ ] Se tiver, **um jogo europeu** (PAL) de SNES ou NES: anda na velocidade dele (50 FPS), não acelerado.
+- [ ] No `log.txt`: **`Som: audren 48 kHz, 4 buffers de 480 amostras, repostos a cada 5 ms por uma thread`** ao abrir (se disser **`a thread do som
+      não abriu`**, mande o log) e, a cada 5 s, **`som: fila 60% (de 48% a 72%), faltas 0, emendas 0, ajuste de ...`**. **Faltas** não sobe com o jogo a 60 FPS.
+- [ ] **Guardar para o Claude ler** (RH Transfer → **4. Pegar do console**): **`rhemu-log.txt`**, **`rhemu-teste-som.txt`** e
+      **`rhemu-teste-som.wav`**. Se o ruído continuar, estes três dizem se ele nasce antes ou depois do RH-Emu: o `.wav` é o que foi
+      mandado ao Switch.
+
 ## 7. O `rhemu.ini`
 
 Fica em `sdmc:/switch/rhemu/rhemu.ini`. Se ele não existir, o RH-Emu cria um com estes valores e com
@@ -742,6 +761,7 @@ comentários em português:
 | `video3d` | `auto` ou `processador` | `auto` | Quem desenha o 3D do PSP e o vídeo do PS2: a placa de vídeo, se ela passar na conferência da abertura, ou o processador |
 | `so_dock_ou_carregando` | `0` ou `1` | `0` | Pré-converter e Otimizar só com o Switch no dock ou carregando (`0` = sempre; padrão desde o Prompt 9B) |
 | `overclock` | `0` ou `1` | `1` | Durante o jogo, pede ao Horizon OC (ou ao sys-clk) a CPU a 1785 MHz (no PS2, os clocks do perfil do jogo) e devolve na pausa, na lista e ao sair; sem os dois, o modo rápido do sistema nos consoles 2D sem FSR (padrão `1` desde o Prompt 9B) |
+| `ritmo` | `som` ou `tela` | `som` | Num tranco, `som` roda um quadro a mais (se couber) para a música não atrasar; `tela` roda sempre um por quadro da tela e o som se estica (D-538) |
 
 - Para o teste final, deixe tudo no padrão: o **Teste de 10 minutos** liga a comparação sozinho.
 - Uma linha que o RH-Emu não entende é ignorada e aparece no log como `rhemu.ini, linha N: ... ignorada`.
@@ -774,7 +794,8 @@ comentários em português:
 - `log.txt` e `log-anterior.txt`;
 - `comparacao-<jogo>.txt`, se existir;
 - o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou);
-- o `teste-velocidade.txt`, o `medidas.txt` e os logs do Budokai 3 (seção "Novo na v0.4").
+- o `teste-velocidade.txt`, o `medidas.txt` e os logs do Budokai 3 (seção "Novo na v0.4");
+- o `teste-som.txt` e o `teste-som.wav` (seção "Novo na v0.4.1").
 
 ## Controles
 

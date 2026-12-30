@@ -326,6 +326,14 @@ texto da tela e siga.
       **`rhemu-medidas.txt`** e **`rhemu-log.txt`** (o RH-Emu grava `switch/rhemu/teste-velocidade.txt`,
       `switch/rhemu/medidas.txt` e `switch/rhemu/log.txt`).
 
+**7.0b. (novo na v0.4.1) Som sem ruído** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.1"). Só vale com
+um pack de depois da release v0.4: a v0.4 ainda tem o ruído.
+- [ ] **Teste de som**, uma vez: lista do RH-Emu → **−** → **Teste de som**. O apito de 5 s sai liso, sem chiado nem estalo.
+- [ ] **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** e **na TV**: o ruído sumiu? Anote "limpo", "chiado" ou
+      "estalo" em cada um.
+- [ ] Um jogo pesado, abaixo de 60 FPS: o som fica mais grave, mas não picota.
+- [ ] Pelo **RH Transfer**, baixe e guarde para o Claude ler: **`rhemu-log.txt`**, **`rhemu-teste-som.txt`** e **`rhemu-teste-som.wav`**.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -571,6 +579,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] A tabela da parte 7j (jogo e FPS de cada console).
 - [ ] **(novo na v0.4)** Os da parte 7.0: o `rhemu-teste-velocidade.txt` (portátil e TV), o `rhemu-medidas.txt`, o
       `rhemu-log.txt` e os dois logs do Budokai 3.
+- [ ] **(novo na v0.4.1)** Os da parte 7.0b: o `rhemu-teste-som.txt`, o `rhemu-teste-som.wav` e o que você ouviu em cada jogo.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

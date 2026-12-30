@@ -1,9 +1,23 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7:
 RH-Emu 0.4.0 publicado no RH Pack v0.4).
+
+## Prompt S (30/12/2026): som sem ruído — no `main`, ainda não numa release
+
+- **A causa, em todos os consoles desde sempre:** o serviço de som do Switch só conhece 4 buffers por voz, e o app só os repunha uma vez
+  por quadro. Ele secava de 7 a 11 vezes por segundo com a fila do app cheia, sem contar falta. Somavam-se o ajuste de taxa em degraus, um
+  reamostrador grosso e, no SNES, uma subida de 32 para 48 kHz repetindo amostras (D-535, D-536, D-537, D-539).
+- **Agora:** uma thread só do som repõe a cada 5 ms (`src/switch/som_audren.hpp`, `src/app/fila_som.hpp`); reamostrador de 96 coeficientes;
+  `AjusteTaxa` (`audio.hpp`); `Ritmo` (`src/app/ritmo.hpp`, chave `ritmo=som|tela`, `som` de fábrica); jogo pesado estica o som em vez
+  de picotar; jogos europeus andam a 50 (rodavam a 60) (D-538).
+- **Números no teste (seno de 1 kHz, quadros normais):** 10 dB → 94 a 95 dB; de 100 a 154 buracos em 14 s → nenhum; maior salto
+  29.000 → 3.817, o do próprio som. Núcleos contra emuladores de referência: nenhum ruído a mais (D-535, D-539).
+- **Diagnóstico:** linha do som no `log.txt` a cada 5 s (D-540) e **Teste de som** no menu da lista (`teste-som.txt` e `teste-som.wav`, D-541).
+- **Teste novo `som`**, obrigatório no PC e no ARM64 (D-542). **Limite:** tudo foi medido com uma imitação do serviço de som; nada
+  rodou num Switch (P-24; `teste-final.md`, "Novo na v0.4.1").
 
 ## Versão publicada
 
@@ -189,6 +203,7 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
   sem imagem do Budokai 3 pelo processador.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
+- **P-24** — som sem ruído: falta ouvir num Switch.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); velocidade do SuperFX e do SA-1 no Switch não medida.
 - **v0.5** — Prompt O (otimizações: Exato, Equilibrado e Rápido); Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
   vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompts 3, 5 e 6; Wi-Fi e microfone no DS;

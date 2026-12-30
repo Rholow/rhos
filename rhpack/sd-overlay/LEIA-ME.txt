@@ -298,8 +298,8 @@ console", ou no leitor).
     Nuvem do RH-Emu     -> switch/rhemu/nuvem.ini (conferido antes de gravar; se já
                            houver um, a página pergunta antes de trocar)
 - "Pegar do console": baixa pelo navegador os logs do RH-Emu e do RH Boot, o
-  medidas.txt e o teste-velocidade.txt do RH-Emu (parte 12), os relatórios de erro
-  do Atmosphère e o Relatório do teste (parte 10). É uma lista
+  medidas.txt, o teste-velocidade.txt, o teste-som.txt e o teste-som.wav do RH-Emu
+  (parte 12), os relatórios de erro do Atmosphère e o Relatório do teste (parte 10). É uma lista
   fixa: não dá para navegar no microSD, e o nuvem.ini e as contas nunca saem.
 - Deixe a tela aberta até terminar. B sai; Y gera um código novo.
 
@@ -353,6 +353,14 @@ console", ou no leitor).
   jogo fechado, o RH-Emu também anota o FPS e os tempos daquela partida numa linha
   de switch/rhemu/medidas.txt. Os dois arquivos só têm números (nada da sua conta)
   e ajudam a achar o que está lento: mande pelo RH Transfer ("Pegar do console").
+- Teste de som (menu lateral da lista): toca 5 segundos de um apito e 5 segundos de
+  uma musiquinha no NES (nossa, nenhum jogo), e grava switch/rhemu/teste-som.txt (os
+  números) e switch/rhemu/teste-som.wav (o som que o RH-Emu mandou ao Switch, uns
+  2 MB). O apito tem de sair liso, sem chiado nem estalo. B cancela. Os dois saem
+  pelo RH Transfer ("Pegar do console").
+- Ritmo do som: se um jogo pesado não chega a 60 FPS, o som fica um pouco mais grave
+  em vez de picotar. ritmo=som em switch/rhemu/rhemu.ini (de fábrica) recupera os
+  trancos para a música não atrasar; ritmo=tela roda sempre um quadro por vez.
 - Controles (menu lateral > Controles): troque qual botão do Switch faz cada botão
   do console (A, depois o botão novo; Y deixa sem botão; o analógico também vale
   como direcional) e os atalhos do RH-Emu: abrir o menu, salvar e carregar estado,

@@ -275,3 +275,12 @@ código foram reescritos e os dois testes voltaram ao job do ASan.
 - A espera do SA-1 quando as duas CPUs pedem a mesma memória não é contada; os conversores de gráficos dele seguem o ares e não têm
   programa livre que os confira.
 - SuperFX e SA-1 são interpretados: a velocidade no Switch nunca foi medida, e nenhum jogo comercial foi testado.
+
+## P-24. Som sem ruído (Prompt S, D-535 a D-542) — aberta: falta ouvir num Switch
+
+- A causa foi achada e corrigida na nuvem, com uma imitação do serviço de som escrita a partir da libnx. Fecha com o `log.txt`, o
+  `teste-som.txt` e o `teste-som.wav` do console (`teste-final.md`, "Novo na v0.4.1"). O log do dono de antes não chegou a esta sessão.
+- **Se o `.wav` estiver limpo e o ruído continuar**, o defeito está depois do RH-Emu (serviço de som, saída). **Se houver faltas com o jogo a
+  60 FPS**, a thread do som não está acordando a tempo: olhar o núcleo e a prioridade dela no log.
+- **PS1:** 2 dB a mais de volume que o mednafen, e **Game Boy** uns 3 dB a mais que o gambatte. É volume, não ruído; ficou como está.
+- O custo do reamostrador novo no Switch não foi medido (43 µs por quadro no PC).

@@ -398,3 +398,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   (run 51934143976) e as estimativas do Teste de velocidade do PS2 (30,6 ms) e do Saturn (49,8) trocadas (D-331). Roteiro único do
   novo na v0.4 em `teste-final.md` ("Novo na v0.4") e na parte 7.0 do `rhpack/docs/teste-final.md`; a seção dos forwarders saiu.
   **Próximo passo:** o teste no console (parte 7.0 primeiro) e, com o resultado, a v0.5.
+- **30/12/2026** — **Prompt S: som sem ruído em todos os consoles (D-535 a D-542; D-543 a D-549 sem uso).** Teste do caminho do som
+  inteiro com o código do Switch num audren de mentira; thread só do som, reamostrador e ajuste de taxa novos, `ritmo=som|tela`, SNES com as
+  amostras do DSP, jogos europeus a 50, som no `log.txt`, **Teste de som** no menu da lista. De 10 dB com 7 a 11 buracos por segundo para
+  94 dB sem buracos. P-24 aberta. **Próximo passo:** publicar a v0.4.1 (outro prompt) e ouvir no console: `rhpack/docs/teste-final.md`, parte
+  7.0b, e mandar `rhemu-log.txt`, `rhemu-teste-som.txt` e `rhemu-teste-som.wav`.
