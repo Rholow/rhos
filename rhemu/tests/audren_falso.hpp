@@ -15,6 +15,12 @@
 #include <map>
 #include <vector>
 
+#ifdef _WIN32
+// O MinGW não tem aligned_alloc, e o som_audren.hpp a solta com free. No Windows o teste só compila
+// (se um dia rodar lá, o audrvMemPoolAdd daqui acusa a memória sem alinhamento).
+inline void* aligned_alloc(std::size_t, std::size_t tamanho) { return std::malloc(tamanho); }
+#endif
+
 using u8 = uint8_t;
 using u32 = uint32_t;
 using u64 = uint64_t;
