@@ -6,6 +6,10 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` e `decisoes-v0.4.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt S (30/12/2026): som sem ruído no RH-Emu — feito, no `main`, sem release
+Decisões do RH-Emu, D-535 a D-542. No pack: RH Transfer e `conferir.py` com o `teste-som.txt` e o `teste-som.wav`, LEIA-ME partes 11 e 12, e a
+parte 7.0b do `teste-final.md`. **Próximo passo:** publicar a v0.4.1 (outro prompt) e fazer a parte 7.0b no console.
+
 ## Prompt 7 (26/12/2026): RH Pack v0.4 (Parte 1), textos e publicação — feito
 Decisões em `decisoes-v0.4.md`, seção "Prompt 7" (D4-40 a D4-45; D4-46 a D4-59 sem uso); do RH-Emu, D-330 a D-332.
 - [x] 0. A v0.4 é a Parte 1 (Prompts 1, 2 e Correção); O, 4, 3, 5 e 6 para a v0.5 (D4-40)

@@ -401,7 +401,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - **30/12/2026** — **Prompt S: som sem ruído em todos os consoles (D-535 a D-542; D-543 a D-549 sem uso).** Teste do caminho do som
   inteiro com o código do Switch num audren de mentira; thread só do som, reamostrador e ajuste de taxa novos, `ritmo=som|tela`, SNES com as
   amostras do DSP, jogos europeus a 50, som no `log.txt`, **Teste de som** no menu da lista. De 10 dB com 7 a 11 buracos por segundo para
-  94 dB sem buracos. P-24 aberta. **Próximo passo:** publicar a v0.4.1 (outro prompt) e ouvir no console: `rhpack/docs/teste-final.md`, parte
+  94 dB sem buracos. Bateria inteira verde no `ca513e0` ([run 52792328099](https://github.com/Rholow/rhos/actions/runs/52792328099)). P-24 aberta. **Próximo passo:** publicar a v0.4.1 (outro prompt) e ouvir no console: `rhpack/docs/teste-final.md`, parte
   7.0b, e mandar `rhemu-log.txt`, `rhemu-teste-som.txt` e `rhemu-teste-som.wav`.
 - **30/12/2026** — **Prompt PS2 Correção: jogos de PS2 com imagem (D-435 a D-440; D-441 a D-454 sem uso).** Partida dos jogos (IOP, FILEIO por
   versão, módulos pelo nome interno, multitap, chip SIO2), miudezas do kernel e do GS, rede de segurança da imagem e o log que diz por
