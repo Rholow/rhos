@@ -57,3 +57,10 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-515 a D-524 neste promp
   - RH Transfer 0.2.2, RH Launcher 0.3.2, RH Setup 0.3.0, `version.json` 0.4.1 e `RH-Boot-src-v0.4.1.zip`;
   - nada da lista proibida, nem nuvem.ini, conquistas ou credencial do Google;
   - os dois zips iguais por dentro.
+- **D41-25 — Limpeza.** O `limpeza.yml` rodou com `manter=v0.4.1` ([run 52855184020](https://github.com/Rholow/rhos/actions/runs/52855184020)) e terminou com sucesso. Conferido pela
+  API:
+  - só a release `v0.4.1` existe, como `latest` e não como pré-release;
+  - só a tag `v0.4.1` existe;
+  - há 0 artefatos e nenhuma `rhpack-teste`;
+  - os branches antigos (`cloud/*`, `importa/rhos-2.5.0`, `pc/*`) estão intactos.
+  - Sobram sem uso: D41-26 a D41-39; do RH-Emu, D-516 a D-524.

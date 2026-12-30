@@ -1,11 +1,11 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt PS2 Correção; antes, Prompt 7:
-RH-Emu 0.4.0 publicado no RH Pack v0.4).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt F1: RH-Emu 0.4.1 publicado
+no RH Pack v0.4.1, com o Prompt S e o PS2 Correção).
 
-## Prompt S (30/12/2026): som sem ruído — no `main`, ainda não numa release
+## Prompt S (30/12/2026): som sem ruído — na release v0.4.1 (RH-Emu 0.4.1)
 
 - **A causa, em todos os consoles desde sempre:** o serviço de som do Switch só conhece 4 buffers por voz, e o app só os repunha uma vez
   por quadro. Ele secava de 7 a 11 vezes por segundo com a fila do app cheia, sem contar falta. Somavam-se o ajuste de taxa em degraus, um
@@ -23,7 +23,17 @@ RH-Emu 0.4.0 publicado no RH Pack v0.4).
 
 ## Versão publicada
 
-- **RH-Emu 0.4.0** (`CMakeLists.txt`), dentro do **RH Pack v0.4**, publicado no Prompt 7 em 26/12/2026:
+- **RH-Emu 0.4.1** (`CMakeLists.txt`), dentro do **RH Pack v0.4.1**, publicado no Prompt F1 em 30/12/2026:
+  [release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), tag `v0.4.1` no commit `b82cc3b`.
+  - Bateria inteira verde no [run 52831716414](https://github.com/Rholow/rhos/actions/runs/52831716414), do 094ee0c, com o mesmo
+    código: PC com ASan e UBSan, PC, ARM64 e Windows (2 h 14 min) e Switch.
+  - O `rhemu.nro` dos dois zips e o solto têm o NACP 0.4.1; o `rhemu.ini` é igual ao `config/rhemu.ini`, com `ritmo=som`; a GPL vai
+    junto (D-515; conferência na D41-24 do pack).
+  - **Só correções:** o Prompt S (o som) e o PS2 Correção (a imagem). As duas seções estão no topo.
+  - **Fora:** os Prompts 5, 6, PS2 de velocidade, V, O e 4, para a 0.5.0.
+  - **Teste:** a seção "Primeiro: o roteiro curto da v0.4.1" do `teste-final.md`. Primeiro o PS2 (o Budokai 3 pela placa e pelo
+    processador), depois o som (NES, SNES, GBA e o Teste de som). Guardar o `log.txt`, o `teste-som.txt` e o `teste-som.wav`.
+- Antes: **RH-Emu 0.4.0**, dentro do **RH Pack v0.4** (apagado no Prompt F1), publicado no Prompt 7 em 26/12/2026:
   [release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), tag `v0.4` no commit `3139ba5`
   ([build 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329), que também rodou a bateria do RH-Emu, verde). O
   `rhemu.nro` (13,4 MB, com LTO) vai nos dois zips (`switch/rhemu/rhemu.nro` e a cópia igual `switch/MeusApps/RH-Emu.nro`) e solto
@@ -145,7 +155,7 @@ log (`anotar`). A lista de cada trava e o que foi feito dela está na **D-370**.
   resultado de cada run no `main` está no `rhemu.yml`.
 - **Nada disso rodou com um jogo comercial nem no Switch:** os passos estão em `teste-final.md`, "Sem travas: o que agora abre".
 
-## Prompt PS2 Correção: jogos de PS2 com imagem (30/12/2026; no `main`, ainda sem release; é o que o teste chama de v0.4.1)
+## Prompt PS2 Correção: jogos de PS2 com imagem (30/12/2026; na release v0.4.1, RH-Emu 0.4.1)
 
 O dono testou a v0.4 em 26/12: o jogo de PS2 abre, não fecha e fica com a tela toda preta. O log não chegou.
 - **A causa mais provável** (achada na revisão, **não provada com o jogo**): a partida do jogo. Havia vários pontos da conversa com o IOP em
@@ -243,9 +253,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-**Primeiro, publicar as correções do PS2** (o Prompt PS2 Correção está no `main`, sem release) e fazer o "Novo na v0.4.1" do
-`teste-final.md`: o `log.txt` dele diz se o Budokai 3 passou da carga ou onde parou. O **RH-Emu 0.4.0 está publicado** no RH Pack v0.4 (tag no
-`3139ba5`). Depois, o teste no console: `rhpack/docs/teste-final.md`,
+O **RH-Emu 0.4.1 está publicado** no RH Pack v0.4.1, com a tag no `b82cc3b`. O dono faz primeiro o **roteiro curto da v0.4.1**,
+no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador (P-20), depois o Teste de som e um jogo de NES, um de SNES e um
+de GBA (P-24). Ele manda os dois logs do Budokai 3, o `log.txt`, o `teste-som.txt` e o `teste-som.wav`. Depois, o resto do teste no console: `rhpack/docs/teste-final.md`,
 **parte 7.0** primeiro (detalhe e linhas do log em `teste-final.md`, seção "Novo na v0.4"). Os primeiros arquivos para olhar quando o
 dono mandar: os dois logs do Budokai 3 (o erro da placa e os registradores da tela, P-20), o `teste-velocidade.txt` (a razão
 real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. Depois, a **v0.5**: Prompts O, 4, 3, 5 e 6, layout, capas, 3DS e DSi.

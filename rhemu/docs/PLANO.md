@@ -409,4 +409,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   roteiro já chama de v0.4.1), o dono fazer o "Novo na v0.4.1" do `teste-final.md` e mandar os dois logs; com eles, fechar a P-20 ou seguir
   de onde o jogo parou (as linhas `PS2: EE:` e `PS2: RPC:`).
 - **30/12/2026** — **Prompt F1: RH-Emu 0.4.1, só as correções (D-515).** Entram o Prompt S e o PS2 Correção; `CMakeLists.txt` em `0.4.1`;
-  roteiro curto da v0.4.1 no topo do `teste-final.md` (PS2 primeiro, depois o som). Em andamento: a publicação no RH Pack v0.4.1.
+  roteiro curto da v0.4.1 no topo do `teste-final.md` (PS2 primeiro, depois o som). **Publicado** no RH Pack v0.4.1, com a tag no `b82cc3b`;
+  a bateria ficou verde no run 52831716414. D-516 a D-524 ficaram sem uso. **Próximo passo:** o dono faz o roteiro curto e manda os dois
+  logs do Budokai 3, o `log.txt`, o `teste-som.txt` e o `teste-som.wav`. Com eles, fechar a P-20 e a P-24 ou seguir de onde pararam.
+  Depois vem a 0.5.0, com os Prompts 5, 6, PS2 de velocidade, V, O e 4.

@@ -2,17 +2,48 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25) e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 26/12/2026 (Prompt 7: v0.4 publicada, D4-40 a D4-45).
+`rhemu/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt F1: v0.4.1 publicada, D41-20 a D41-25).
 
-## Prompt S do RH-Emu (30/12/2026): som sem ruído — no `main`, para a v0.4.1
+## v0.4.1 publicada (Prompt F1, 30/12/2026): só as correções
+
+- **Release:** [v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), a `latest`, sem pré-release. A **tag `v0.4.1` está no
+  commit `b82cc3b`** ([build 52854323223](https://github.com/Rholow/rhos/actions/runs/52854323223)): montagem de verdade,
+  conferência 22/22 e a bateria do RH-Emu verde no
+  [run 52831716414](https://github.com/Rholow/rhos/actions/runs/52831716414), com o mesmo código.
+  - Arquivos: **`RH-Pack-v0.4.1-microSD.zip`**, que é o que o Rholow baixa, e `RH-Pack-v0.4.1.zip`, com 199.538.014 bytes e 308
+    entradas cada, mais os sete do RH Updater.
+  - Conferida baixando da release, com 0 falhas (D41-24).
+  - O `limpeza.yml` apagou a v0.4 (D41-25): só a `v0.4.1` existe, com 0 artefatos.
+- **Versões (D41-21):**
+  - mudaram: pack 0.4.1, RH-Emu **0.4.1** e RH Transfer **0.2.2** (o "Pegar do console" leva o `teste-som.txt` e o `teste-som.wav`);
+  - ficaram iguais: RH Launcher 0.3.2 e RH Setup 0.3.0; o RH Boot e o `rh-uv-ok`, com `payload.bin` e `nyx.bin` byte a byte iguais
+    aos da v0.4.
+  - Três partes na versão funcionam em todo lugar, com 0.4 < 0.4.1 < 0.5, testado no `logica-pc.sh`.
+- **O que entrou:**
+  - o **Prompt S**: som sem ruído em todos os consoles, Teste de som, jogo pesado que estica o som em vez de picotar, e jogos
+    europeus a 50 quadros (D-535 a D-542);
+  - o **Prompt PS2 Correção**: PS2 com imagem, a tela preta do Budokai 3 e o log que diz onde parou (D-435 a D-440);
+  - o DBI (PT-BR) 921 que o autor trocou na origem (D41-22).
+- **Fica para a v0.5:** os Prompts **5, 6, PS2 de velocidade, V, O e 4**, e o que já estava previsto: o Prompt 3, layout novo,
+  capas, 3DS e DSi (D41-20).
+- **Teste no console:** a seção **"Primeiro: o roteiro curto da v0.4.1"**, no topo do `teste-final.md`, leva uns 40 minutos:
+  1. pôr a v0.4.1 por cima;
+  2. abrir o Budokai 3 pela placa e guardar o `rhemu-log.txt`;
+  3. abrir o Budokai 3 pelo processador e guardar o log;
+  4. rodar o Teste de som;
+  5. jogar um jogo de NES, um de SNES e um de GBA, no portátil e na TV;
+  6. guardar os dois logs do Budokai 3, o `rhemu-log.txt`, o `rhemu-teste-som.txt` e o `rhemu-teste-som.wav` (D41-23).
+  Depois, o resto do `teste-final.md`.
+
+## Prompt S do RH-Emu (30/12/2026): som sem ruído — na release v0.4.1
 
 - A causa do ruído em todos os consoles foi achada e corrigida (`rhemu/docs/ESTADO.md`, D-535 a D-542). **A release v0.4 ainda tem o ruído.**
 - No pack: o "Pegar do console" do RH Transfer leva também o `teste-som.txt` e o `teste-som.wav`; o `conferir.py` aceita os dois; LEIA-ME
-  partes 11 e 12; `teste-final.md`, parte **7.0b** (novo na v0.4.1). As versões continuam as da v0.4.
+  partes 11 e 12; `teste-final.md`, parte **7.0b** (novo na v0.4.1). Publicado na v0.4.1 (D41-24).
 
-## v0.4 publicada (Prompt 7, 26/12/2026): a Parte 1
+## v0.4 publicada (Prompt 7, 26/12/2026): a Parte 1 (apagada no Prompt F1, D41-25)
 
 - **Release:** [v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), a `latest`, sem pré-release; **tag `v0.4` no commit
   `3139ba5`** ([build 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329): montagem de verdade, conferência
@@ -56,7 +87,8 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Versão publicada
 
-- **v0.4**, publicada no Prompt 7 (D4-44), tag no `3139ba5`: resumo na seção do topo. Abaixo, o que veio até a v0.3.
+- **v0.4.1**, publicada no Prompt F1 (D41-24), tag no `b82cc3b`: resumo na seção do topo.
+- **v0.4** (apagada no Prompt F1, D41-25), publicada no Prompt 7 (D4-44), tag no `3139ba5`. Abaixo, o que veio até a v0.3.
 - **v0.3** (apagada no Prompt 7, D4-45), publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
   tag `v0.3` no commit `f938e48` ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046), conferência 22/22).
   Arquivos: `RH-Pack-v0.3-microSD.zip` (o que o Rholow baixa) e `RH-Pack-v0.3.zip`, 198.329.028 bytes cada (307
@@ -145,7 +177,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 | Créditos e licenças | `rhpack/licencas/` (a do FFmpeg do RH-Emu sai do `rhemu/third_party/ffmpeg-atrac`, D3-20) |
 | Ferramentas do build | `rhpack/tools/`: `terceiros.py`, `conferir.py` (conferência do pack), `decidir.py` (o que o build faz), `consoles.py`, `patch_hoc_kip.py`; testes em `rhpack/tools/testes/*_teste.py` |
 | Scripts da raiz | `tools/compilar.sh`, `tools/chaves-cache.sh` (chaves do cache), `tools/preparar-nuvem.sh`, `tools/preparar-testes.sh`, `tools/testar-rhemu.sh` |
-| Teste no console (único, v0.4) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
+| Teste no console (único, v0.4.1) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
 | Caminho tudo no GitHub | `rhpack/docs/tudo-no-github.md` |
 
 ### Workflows (`.github/workflows`)
@@ -205,8 +237,8 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Próximo passo
 
-A **v0.4 está publicada** (tag no `3139ba5`; a v0.3 foi apagada). O Rholow baixa o **`RH-Pack-v0.4-microSD.zip`** da
-[release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), copia na raiz do microSD e faz o teste no console com
-`teste-final.md`, começando o RH-Emu pela **parte 7.0** (o novo da v0.4), e manda a lista marcada, a tabela de FPS, o
-`rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, os logs (os do Budokai 3 primeiro) e o Relatório do teste. Depois, a
-**v0.5**: os Prompts O, 4, 3, 5 e 6, layout novo, capas, 3DS e DSi.
+A **v0.4.1 está publicada** (tag no `b82cc3b`; a v0.4 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.1-microSD.zip`** da
+[release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), copia por cima na raiz do microSD e faz primeiro o **roteiro curto
+da v0.4.1**, no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador, depois o Teste de som e um jogo de NES, um de SNES e
+um de GBA. Ele manda os dois logs do Budokai 3, o `rhemu-log.txt`, o `rhemu-teste-som.txt` e o `rhemu-teste-som.wav`, e depois o resto
+do `teste-final.md`. Em seguida vem a **v0.5**: os Prompts 5, 6, PS2 de velocidade, V, O e 4, mais o 3, layout novo, capas, 3DS e DSi.

@@ -6,15 +6,19 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md` e `decisoes-v0.4.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
-## Prompt F1 (30/12/2026): v0.4.1 só com as correções, textos e publicação — em andamento
-Decisões em `decisoes-v0.4.1.md`, seção "Prompt F1" (D41-20 em diante); do RH-Emu, D-515 em diante.
+## Prompt F1 (30/12/2026): v0.4.1 só com as correções, textos e publicação — feito
+Decisões em `decisoes-v0.4.1.md`, seção "Prompt F1" (D41-20 a D41-25; D41-26 a D41-39 sem uso); do RH-Emu, D-515 (D-516 a D-524 sem uso).
 - [x] 0. Entram o Prompt S e o PS2 Correção (os dois com o "[fim]"); as melhorias ficam para a v0.5 (D41-20)
 - [x] 1. Pack 0.4.1, RH-Emu 0.4.1, RH Transfer 0.2.2; três partes conferidas e testadas no `logica-pc.sh` (D41-21, D-515); DBI (PT-BR)
   trocado pelo autor na origem, lock novo (D41-22)
 - [x] 2. LEIA-ME e os dois `teste-final.md` com o roteiro curto da v0.4.1 (D41-23)
 - [x] 3. Publicada a v0.4.1 (latest, tag no b82cc3b), 22/22 e zips conferidos por fora (D41-24)
-- [ ] 4. Limpeza com `manter=v0.4.1`
-- [ ] 5. ESTADO dos dois projetos e o resumo
+- [x] 4. Limpeza com `manter=v0.4.1`: só a release e a tag v0.4.1, 0 artefatos (D41-25)
+- [x] 5. ESTADO dos dois projetos e o resumo
+
+**Próximo passo:** o Rholow baixa o `RH-Pack-v0.4.1-microSD.zip` e faz o roteiro curto do topo do `teste-final.md`
+(PS2 primeiro, depois o som), mandando os logs e os dois arquivos do Teste de som. Com eles, fechar a P-20 e a P-24 do RH-Emu ou
+seguir de onde pararam. Depois vem a v0.5.
 
 ## Prompt S (30/12/2026): som sem ruído no RH-Emu — feito, no `main`, sem release
 Decisões do RH-Emu, D-535 a D-542. No pack: RH Transfer e `conferir.py` com o `teste-som.txt` e o `teste-som.wav`, LEIA-ME partes 11 e 12, e a
