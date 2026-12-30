@@ -160,6 +160,8 @@ O dono testou a v0.4 em 26/12: o jogo de PS2 abre, não fecha e fica com a tela 
 - **Log** (D-439): uma linha por segundo nos primeiros 30 s com o que o jogo mandou para a tela; com ela preta, onde ele está parado.
 - Teste: `ps2-disco` com `tests/dados/ps2-carga.c` e `ps2-sio2.c`, que falham no código da v0.4 e passam agora. Um estado salvo de PS2 da
   v0.4 não carrega mais.
+- **Conferido:** bateria inteira na nuvem (PC 122 de 122; ARM64 sem falhas, com o `http` pulado; Windows compila) e o `rhemu.yml` verde
+  no `ca513e0` (run 52792328099). Os hashes de imagem do PS2 são os mesmos da v0.4 (D-440). Nada rodou num Switch nem com jogo comercial.
 
 ## O que existe e onde fica
 
