@@ -39,3 +39,21 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-515 a D-524 neste promp
   "RH Pack v0.4.1"), RH Transfer 0.2.2 e RH-Emu 0.4.1 no lugar dos da v0.4. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as
   linhas do log, e as duas "Novo na v0.4.1" ficam como o detalhe. Nada do roteiro dependia de um prompt que ficou de fora (os Prompts 5,
   6, PS2 de velocidade, V, O e 4 não rodaram); o "Não é defeito" da v0.5 (vibração, mais de 2 jogadores, trapaças e patches) continua.
+- **D41-24 — Publicação da v0.4.1.** O RH-Emu run 52831716414 (do 094ee0c) passou inteiro: Switch, PC com ASan e UBSan, e PC, ARM64
+  (qemu) e Windows (2 h 14 min, dentro dos 150). O build do fim dele (run 52853427866) montou a `rhpack-teste` (22/22). Depois, o
+  `build.yml` com `versao=v0.4.1` (run 52854323223, no b82cc3b, o mesmo código do 094ee0c, porque o b82cc3b só mudou textos) pegou os
+  .nro, o RH-Emu e o RH Boot do cache, como manda o `decidir.py`. No job "Montar e conferir o pack", o `build.py` montou de verdade,
+  com 308 entradas e 199,5 MB em cada zip, e a conferência deu **22/22 itens certos**. A release
+  [v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1) saiu como **latest** e não como pré-release, com a tag no commit
+  **b82cc3b6f7521a6bbb77fe0fc061288ad9efbe6a**, os dois zips e os sete do RH Updater soltos. A `rhpack-teste` foi apagada. Os zips
+  foram baixados e conferidos por fora, sem falha:
+  - `rhemu.nro` com NACP RH-Emu 0.4.1, igual a `switch/MeusApps/RH-Emu.nro` e ao solto;
+  - `rhemu.ini` igual a `rhemu/config/rhemu.ini`, com `ritmo=som`;
+  - `RH-Emu-GPL-3.0.txt`, que é o cabeçalho de 8 linhas do RH-Emu (de onde vem o código) mais o `rhemu/LICENSE` sem mudança, e as
+    licenças GPL-2.0, GPL-3.0, FFmpeg-LGPL-2.1, CREDITOS e RH-Emu-avisos;
+  - `payload.bin`, com a marca RHBT, e `nyx.bin`, iguais byte a byte aos da v0.4 (o RH Boot não mudou);
+  - `override_config.ini` com o Álbum e o R, e os 5 temas;
+  - .nsp só os 9 do Atmosphère e dos sysmodules (hbl e exefs);
+  - RH Transfer 0.2.2, RH Launcher 0.3.2, RH Setup 0.3.0, `version.json` 0.4.1 e `RH-Boot-src-v0.4.1.zip`;
+  - nada da lista proibida, nem nuvem.ini, conquistas ou credencial do Google;
+  - os dois zips iguais por dentro.

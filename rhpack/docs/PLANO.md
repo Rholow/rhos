@@ -12,7 +12,7 @@ Decisões em `decisoes-v0.4.1.md`, seção "Prompt F1" (D41-20 em diante); do RH
 - [x] 1. Pack 0.4.1, RH-Emu 0.4.1, RH Transfer 0.2.2; três partes conferidas e testadas no `logica-pc.sh` (D41-21, D-515); DBI (PT-BR)
   trocado pelo autor na origem, lock novo (D41-22)
 - [x] 2. LEIA-ME e os dois `teste-final.md` com o roteiro curto da v0.4.1 (D41-23)
-- [ ] 3. Publicar a v0.4.1 e conferir os zips
+- [x] 3. Publicada a v0.4.1 (latest, tag no b82cc3b), 22/22 e zips conferidos por fora (D41-24)
 - [ ] 4. Limpeza com `manter=v0.4.1`
 - [ ] 5. ESTADO dos dois projetos e o resumo
 
