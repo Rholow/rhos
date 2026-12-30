@@ -74,14 +74,14 @@
         {
           "nome": "DBI.nro",
           "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/DBI.nro",
-          "sha256": "c600be16cc4835129ed28d441e2cfc56a5dbdbe208f2117c4254dd07a041a3ae",
+          "sha256": "c69e4fde1b26c7a1e520da31d3562ad5f10cf14af7ed29ee7f4adf5c838a2f85",
           "bytes": 16637485
         },
         {
           "nome": "translation_ptbr.bin",
           "url": "https://github.com/rashevskyv/DBIPatcher/releases/download/921/translation_ptbr.bin",
-          "sha256": "9d6ae5758333575d24321060eda135cb2b1c2370017ad1388cc4929f09809dd2",
-          "bytes": 871172
+          "sha256": "b001f48bc2da8e3a72d0fd77db3b97a1d1a144297dde8746a67c30d1feb8e5f9",
+          "bytes": 872308
         }
       ]
     },

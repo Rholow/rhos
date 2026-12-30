@@ -30,7 +30,7 @@
 #include "video.hpp"
 
 #ifndef RHEMU_VERSAO
-#define RHEMU_VERSAO "0.4.0"
+#define RHEMU_VERSAO "0.4.1"
 #endif
 
 using namespace rhemu;

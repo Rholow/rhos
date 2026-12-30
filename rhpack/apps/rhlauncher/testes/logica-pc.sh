@@ -330,4 +330,45 @@ rm "$R/switch/rhemu/nuvem.ini" "$R/switch/rhemu/conquistas/fila.json" "$R/switch
 REL2="$(TZ=UTC RHL_SD="$R" RHL_EMUNAND=0 "$T/rel")"
 c "sem nuvem.ini: não" 'grep -qx "Existe: não" "$R/$REL2" && grep -qx "Rodando em: NAND original" "$R/$REL2"'
 c "sem fila e sem conta: 0 e não" 'grep -qx "Conquistas guardadas no microSD esperando o RetroAchievements: 0" "$R/$REL2" && grep -qx "Login no RetroAchievements feito (conquistas/conta.txt existe): não" "$R/$REL2"'
+# ---------------------------------------------------------------- Versões de três partes (v0.4.1, D41-21)
+# A v0.4.1 tem de ficar acima da v0.4 e abaixo da v0.5 no RH Updater, e ser aceita pelo build.yml (decidir.py), pelo
+# build.py e pelo limpeza.yml.
+echo "== Versões de três partes"
+cat > "$T/ver.c" <<'C'
+#include <stdio.h>
+#include "util.h"
+int main(void)
+{
+    static const struct { const char *a, *b; int r; } casos[] = {
+        { "v0.4.1", "v0.4", 1 }, { "v0.4", "v0.4.1", -1 }, { "v0.4.1", "v0.5", -1 }, { "v0.5", "v0.4.1", 1 },
+        { "v0.4.1", "0.4.1", 0 }, { "v0.4", "v0.4.0", 0 }, { "v0.4.1", "v0.4.0", 1 }, { "v0.4.10", "v0.4.9", 1 },
+        { "v0.4.1", "v0.3.2", 1 }, { "v1.0", "v0.4.1", 1 },
+    };
+    int falhas = 0;
+    for (unsigned i = 0; i < sizeof casos / sizeof casos[0]; i++) {
+        int r = util_versao_cmp(casos[i].a, casos[i].b);
+        r = r > 0 ? 1 : r < 0 ? -1 : 0;
+        printf("%s  util_versao_cmp(%s, %s) = %d\n", r == casos[i].r ? "ok    " : "FALHA ", casos[i].a, casos[i].b, r);
+        falhas += r != casos[i].r;
+    }
+    return falhas != 0;
+}
+C
+gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -o "$T/ver" "$T/ver.c" \
+    "$APP/source/util.c" "$APP/source/registro.c"
+"$T/ver" || falhas=$((falhas+1))
+RAIZ="$(cd "$APP/../../.." && pwd)"
+LIMPEZA_RE="$(grep -o "grep -qxE '[^']*'" "$RAIZ/.github/workflows/limpeza.yml" | head -1 | cut -d"'" -f2)"
+c "limpeza.yml aceita v0.4.1 (e recusa 0.4.1 e v0.4.)" \
+  '[ -n "$LIMPEZA_RE" ] && printf v0.4.1 | grep -qxE "$LIMPEZA_RE" && ! printf 0.4.1 | grep -qxE "$LIMPEZA_RE" && ! printf v0.4. | grep -qxE "$LIMPEZA_RE"'
+c "decidir.py (build.yml) e build.py aceitam v0.4.1" '[ "$(cd "$RAIZ" && python3 -I -c "
+import re
+d = open(\"rhpack/tools/decidir.py\", encoding=\"utf-8\").read()
+b = open(\"rhpack/build.py\", encoding=\"utf-8\").read()
+rd = re.search(r\"re\.fullmatch\(r\\\"([^\\\"]+)\\\", versao\)\", d)[1]
+rb = re.search(r\"re\.fullmatch\(r\\\"([^\\\"]+)\\\", str\(pack\", b)[1]
+print(bool(re.fullmatch(rd, \"v0.4.1\")) and not re.fullmatch(rd, \"0.4.1\") and bool(re.fullmatch(rb, \"0.4.1\")))
+")" = True ]'
+c "depois da v0.4.1 vem a v0.5 (o \"em breve\" do LEIA-ME)" \
+  '[ "$(cd "$RAIZ/rhpack/tools" && python3 -I -c "import sys; sys.path.insert(0, \".\"); import consoles; print(consoles.proxima(\"0.4.1\"), consoles.quando_em_breve(\"0.4.1\"))")" = "v0.5 v0.5" ]'
 [ $falhas = 0 ] || exit 1

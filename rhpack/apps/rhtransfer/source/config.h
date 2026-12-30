@@ -2,7 +2,7 @@
 #pragma once
 
 #ifndef APP_VERSION
-#define APP_VERSION "0.2.1"
+#define APP_VERSION "0.2.2"
 #endif
 
 #define RHT_NOME        "RH Transfer"
