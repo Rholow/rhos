@@ -7,6 +7,18 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
+Novo na v0.4.1 (só correções no RH-Emu, parte 12):
+- Som limpo: o chiado e os estalos que apareciam em todos os consoles sumiram.
+  Um jogo pesado deixa o som um pouco mais grave em vez de picotar, e os jogos
+  europeus andam na velocidade certa.
+- Teste de som no menu da lista: toca um apito e uma musiquinha e grava o
+  resultado para você mandar.
+- PlayStation 2: jogos que ficavam com a tela preta (Budokai 3) devem mostrar a
+  imagem. Se a tela continuar preta, o RH-Emu tenta outro jeito de desenhar sozinho
+  e o log diz onde o jogo parou.
+- Um estado salvo de PS2 feito na v0.4 não abre na v0.4.1 (o save de dentro do
+  jogo continua valendo).
+
 Novo na v0.4 (o RH-Emu, parte 12):
 - Nenhum jogo é recusado pelo emulador: ele abre e, se algo puder sair errado,
   avisa na tela.

@@ -408,3 +408,5 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   que a tela está preta. A causa no Budokai 3 é a mais provável, não provada: o log do dono não chegou. **Próximo passo:** publicar (o
   roteiro já chama de v0.4.1), o dono fazer o "Novo na v0.4.1" do `teste-final.md` e mandar os dois logs; com eles, fechar a P-20 ou seguir
   de onde o jogo parou (as linhas `PS2: EE:` e `PS2: RPC:`).
+- **30/12/2026** — **Prompt F1: RH-Emu 0.4.1, só as correções (D-515).** Entram o Prompt S e o PS2 Correção; `CMakeLists.txt` em `0.4.1`;
+  roteiro curto da v0.4.1 no topo do `teste-final.md` (PS2 primeiro, depois o som). Em andamento: a publicação no RH Pack v0.4.1.

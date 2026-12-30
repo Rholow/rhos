@@ -1,23 +1,47 @@
-# Teste final do RH-Emu no Switch (uma vez só, com a release v0.4 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.4.1 do RH Pack)
 
 > **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
 > streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
 > tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-com a **release v0.4 do RH Pack** (RH-Emu 0.4.0: a S7 da v0.3, com barra lateral, velocidade, FSR, voltar no tempo, nuvem e
-conquistas, e a Parte 1 da v0.4, na seção "Novo na v0.4", que é a primeira a fazer). Entre as fases ninguém testa nada no Switch: cada fase
+com a **release v0.4.1 do RH Pack** (RH-Emu 0.4.1: a S7 da v0.3, com barra lateral, velocidade, FSR, voltar no tempo, nuvem e
+conquistas, a Parte 1 da v0.4, na seção "Novo na v0.4", e as correções da v0.4.1, no **roteiro curto logo abaixo, que é o
+primeiro a fazer**). Entre as fases ninguém testa nada no Switch: cada fase
 roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com essa release v0.4 do RH Pack instalada;
+- o Switch com essa release v0.4.1 do RH Pack instalada;
 - os seus jogos (cópias dos seus cartuchos e discos); a BIOS do seu PlayStation é opcional;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
 
 O RH-Emu vem no zip do RH Pack em `sdmc:/switch/rhemu/rhemu.nro`.
+
+## Primeiro: o roteiro curto da v0.4.1 (uns 40 minutos)
+
+A v0.4.1 só tem correções: a **tela preta do PS2** (Prompt PS2 Correção, D-435 a D-440) e o **ruído do som** (Prompt S, D-535 a
+D-542). É o mesmo da seção "Primeiro: o roteiro curto da v0.4.1" do `rhpack/docs/teste-final.md`, com as linhas do log. Os passos
+de cada parte, com mais casos, estão nas duas seções "Novo na v0.4.1" (seção 6). Ligue **Mostrar FPS** na barra antes de começar.
+
+1. **PS2 pela placa:** Dragon Ball Z - Budokai 3 com **Desenho 3D** em **Placa de vídeo**, 1 minuto sem mexer. Anote se há imagem,
+   até onde vai e o FPS. Com a tela preta, não feche: em 5 a 15 s aparece o aviso e o RH-Emu troca sozinho; foto do aviso e outra
+   depois de 1 minuto.
+2. **Guarde o log já:** feche pela barra e, antes de abrir outro jogo, baixe o `rhemu-log.txt` pelo RH Transfer ("budokai-placa").
+3. **PS2 pelo processador:** **Desenho 3D** → **Processador**, feche e abra de novo, 1 minuto, anote o mesmo e guarde o
+   `rhemu-log.txt` ("budokai-processador"). Volte para **Placa de vídeo**. Com outro jogo de PS2, repita 1 a 3.
+4. **Teste de som:** lista → **−** → **Teste de som**. O apito de 5 s sai liso; depois 5 s de uma musiquinha de NES.
+5. **NES, SNES e GBA**, 3 minutos cada, no portátil e na TV: "limpo", "chiado" ou "estalo" em cada um.
+6. **Guardar para o Claude ler:** os dois logs do Budokai 3, o `rhemu-log.txt` do último jogo, o **`rhemu-teste-som.txt`** e o
+   **`rhemu-teste-som.wav`** (o RH-Emu grava `switch/rhemu/log.txt`, `switch/rhemu/teste-som.txt` e `switch/rhemu/teste-som.wav`).
+
+O que procurar no log: no PS2, `PS2 12 s: placa | mostrou a tela do jogo, 640x448, ...` uma vez por segundo até 30 s, `o desenho
+passou para o processador` e `este jogo fica nele` quando ele troca sozinho, e, com a tela preta, `PS2: EE: ...` e `PS2: RPC: ...
+sem servidor: ...` (onde o jogo está parado). No som, ao abrir, `Som: audren 48 kHz, 4 buffers de 480 amostras, repostos a cada 5 ms
+por uma thread` (se disser `a thread do som não abriu`, mande o log) e, a cada 5 s, `som: fila ... faltas 0, emendas 0, ...`.
+**Não é defeito:** um estado salvo de PS2 da v0.4 não carrega na v0.4.1 (o save de dentro do jogo continua valendo).
 
 ## 1. Pôr os jogos no microSD
 
@@ -624,7 +648,7 @@ conversaram com servidores de mentira. Uns 20 minutos.
 
 <!-- As próximas fases acrescentam a subseção delas aqui, no mesmo formato. -->
 
-### Novo na v0.4.1: PS2 com imagem (faça antes de tudo; parte 7.0 do `rhpack/docs/teste-final.md`)
+### Novo na v0.4.1: PS2 com imagem (o roteiro curto do topo, com mais casos; parte 7.0 do `rhpack/docs/teste-final.md`)
 
 Uns 15 minutos, no portátil, com o **Dragon Ball Z - Budokai 3** e **mais um jogo de PS2** seu. O jogo pode não abrir, e isso também é
 resultado: o `log.txt` agora diz o motivo. Ligue **Mostrar FPS** na barra.

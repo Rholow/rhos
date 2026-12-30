@@ -1,14 +1,17 @@
-# RH Pack v0.4 — Teste final no console (o roteiro único)
+# RH Pack v0.4.1 — Teste final no console (o roteiro único)
 
 Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps do RH (RH Transfer, RH Setup, RH Launcher com
 o RH Updater e os Ajustes), o RH-Emu com os 15 consoles, a nuvem, o RetroAchievements, o GeForce NOW, o Xbox Cloud
 Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo: cada parte depende das anteriores. É feito **uma
-vez**, com a release **v0.4** (a v0.3 foi apagada quando a v0.4 saiu). Nada da v0.3 foi testado no console, então
-faça tudo, também o que veio antes.
+vez**, com a release **v0.4.1** (a v0.4 foi apagada quando a v0.4.1 saiu). **Comece pelo roteiro curto logo abaixo**
+(o que a v0.4.1 conserta: a tela preta do PS2 e o ruído do som); depois, se der tempo, o roteiro inteiro da parte 0 em
+diante. Quase nada da v0.3 e da v0.4 foi testado no console (só o PS2 da v0.4, que deu a tela preta), então o roteiro
+inteiro vale todo, também o que veio antes.
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
-- **O que é da v0.4** está na **parte 7.0**, logo no começo do RH-Emu, e marcado com **(novo na v0.4)**. **O que veio
+- **O que é da v0.4.1** está no **roteiro curto do topo** (e repetido nas partes 7.0 e 7.0b, marcado com **(novo na v0.4.1)**).
+  **O que é da v0.4** está na **parte 7.0**, logo no começo do RH-Emu, e marcado com **(novo na v0.4)**. **O que veio
   na v0.3** está marcado com **(novo na v0.3)**; o que foi consertado depois de você achar no
   console está marcado com **(corrigido na v0.3)**. O resto é o mesmo da v0.2 e só precisa continuar igual.
 - Os detalhes de cada item (o que cada tela mostra e o número da decisão) estão em `testes.md` (partes do pack) e em
@@ -25,17 +28,47 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
 1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos), a BIOS do seu PlayStation, o seu `nuvem.ini`
 (na pasta **RhOS** do seu Google Drive) e uma conta do `retroachievements.org`.
 
+## Primeiro: o roteiro curto da v0.4.1 (uns 40 minutos)
+
+A v0.4.1 só tem correções do RH-Emu: a **tela preta do PS2** e o **ruído do som**. Faça isto primeiro, nesta ordem. Se um
+jogo não abrir ou parar, isso também é resultado: anote o jogo, o ponto e o texto da tela, e siga.
+
+1. **Pôr a v0.4.1 no microSD.** Baixe o **`RH-Pack-v0.4.1-microSD.zip`** da [release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1),
+   extraia e copie tudo **por cima** na raiz do microSD, aceitando substituir (não formate e **nunca apague a pasta
+   `emuMMC`**). Se o microSD ainda não tem o pack, faça antes a parte 0 e a parte 1. Ligue na emuNAND e abra o RH-Emu
+   pelo app fixo (ou segurando R num jogo) → RH Launcher → **RH-Emu**. Na barra (**−** e **+** juntos), ligue **Mostrar FPS**.
+2. **PS2 pela placa de vídeo.** Abra o **Dragon Ball Z - Budokai 3**. Na barra, confira que **Desenho 3D** está em **Placa
+   de vídeo** (se estiver em Processador, troque, feche o jogo e abra de novo). Espere **1 minuto** sem mexer e anote: aparece
+   imagem? Até onde vai? Qual o FPS? Se a tela ficar preta, **não feche**: em 5 a 15 segundos aparece um aviso embaixo e o
+   RH-Emu tenta sozinho outro jeito; **tire uma foto** com o aviso e outra depois de 1 minuto.
+3. **Guarde o log já.** Feche o jogo pela barra (**Voltar à biblioteca**) e, antes de abrir qualquer outro jogo, baixe pelo
+   **RH Transfer** (**4. Pegar do console** → **Ver arquivos**) o **`rhemu-log.txt`**; guarde como "budokai-placa". O log é
+   reescrito a cada vez que o RH-Emu abre.
+4. **PS2 pelo processador.** Abra o Budokai 3 de novo, barra → **Desenho 3D** → **Processador**, feche o jogo e abra outra vez.
+   Espere 1 minuto, anote o mesmo do passo 2 e guarde o `rhemu-log.txt` como "budokai-processador". Depois volte o
+   **Desenho 3D** para **Placa de vídeo**. Se tiver outro jogo de PS2, repita os passos 2 a 4 com ele.
+5. **Teste de som.** Na lista do RH-Emu, **−** → **Teste de som** (uns 10 segundos; **B** cancela). O apito tem de sair liso,
+   sem chiado nem estalo; depois toca uma musiquinha de NES. Anote o que ouviu.
+6. **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** (alto-falante e, se tiver, fone) e **na TV**.
+   Anote em cada um: "limpo", "chiado" (o tempo todo) ou "estalo" (de vez em quando).
+7. **Guardar para o Claude ler** (RH Transfer → **4. Pegar do console** → **Ver arquivos**): o **`rhemu-log.txt`** (o do último
+   jogo do passo 6), o **`rhemu-teste-som.txt`** e o **`rhemu-teste-som.wav`**, mais os dois logs do Budokai 3 dos passos 3 e
+   4, as fotos e as anotações. Mande tudo.
+
+Detalhes e as linhas que o log mostra: `rhemu/docs/teste-final.md`, seção "Primeiro: o roteiro curto da v0.4.1". **Não é
+defeito:** um estado salvo de PS2 feito na v0.4 não abre na v0.4.1 (o save de dentro do jogo continua valendo).
+
 ## 0. Preparar o microSD
 
-- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.4**, e baixe **`RH-Pack-v0.4-microSD.zip`** (o
-      `RH-Pack-v0.4.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
+- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.4.1**, e baixe **`RH-Pack-v0.4.1-microSD.zip`** (o
+      `RH-Pack-v0.4.1.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
 - [ ] Backup do microSD inteiro numa pasta fora dele. Se já houver `emuMMC/` (a emuNAND da v0.2), **guarde e não
       apague**: a parte 1 sabe usar ela.
 - [ ] Copie **tudo** o que está dentro do zip para a **raiz** do microSD, por cima (`LEIA-ME.txt`, parte 1). Num
       microSD novo, formate em FAT32 antes.
 - [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
       `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
-      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.4.zip`,
+      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.4.1.zip`,
       **(novo na v0.3)** `rhpack/licencas/FFmpeg-LGPL-2.1.txt` (a licença do som do PSP, com a linha de onde está o
       código) e **(novo na v0.4)** `rhpack/licencas/RH-Emu-GPL-3.0.txt` (a licença do RH-Emu).
 - [ ] **(novo na v0.3)** O zip **não** traz `switch/rhemu/nuvem.ini` nem a pasta `switch/rhemu/conquistas/`: os dois são
@@ -84,7 +117,7 @@ nuvem do projeto ou o zip.
 ## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
 
 - [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e o cartão da emuNAND, sem
-      contagem. Rodapé **"RH Pack v0.4"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
+      contagem. Rodapé **"RH Pack v0.4.1"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
 - [ ] **Desligar**: com o direcional para a direita ou para baixo, **Desligar** fica com a borda azul; A desliga na hora.
       Ligue de novo: o RH Boot volta igual. Repita sem Joy-Con (**VOL-** até ele e **POWER**) e pelo toque.
 - [ ] Controles: toque; Joy-Con (direcional escolhe, A inicia, X marca a caixa, + abre **Avançado**, B volta); sem
@@ -152,7 +185,7 @@ nuvem do projeto ou o zip.
 - [ ] (Só OLED/Lite) **Testar estabilidade** (Y na lista) no Nível 1, jogar 10–15 min, responder "O nível 1 ficou
       estável?" (detalhes em `testes.md`, parte 7).
 
-## 2. RH Transfer 0.2.1 (antes do RH Setup, para mandar um tema e os jogos)
+## 2. RH Transfer 0.2.2 (antes do RH Setup, para mandar um tema e os jogos)
 
 - [ ] Na emuNAND, abra o **Álbum**: abre o **RH Setup** sozinho (é a primeira vez). Aperte **+** > **Sair** só para
       chegar ao RH Launcher agora; o RH Setup é testado na parte 3. Abra **RH Transfer** (fixo no topo da lista).
@@ -287,7 +320,7 @@ o caminho de dentro do NXThemes, na emuNAND.
       (aplicar) → o jogo abre com o mod (anote o que mudou); volte, **desligue** o mod → o jogo abre como antes. Anote
       o jogo, o mod e se algum dos dois apps fechou sozinho. Na NAND original o jogo continua sem mod.
 
-## 7. RH-Emu 0.4.0 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
+## 7. RH-Emu 0.4.1 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 
 O RH-Emu é sempre aberto com a memória cheia: na tela inicial, abra o app fixo **sem segurar R** (ou qualquer jogo
 **segurando R**) → RH Launcher → **RH-Emu**. **(novo na v0.3)** O menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos): "Teste de 10
@@ -296,7 +329,7 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
 **7.0. Primeiro: o que é novo na v0.4** (uns 90 minutos; detalhes, mensagens e linhas do log em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4"). Nesta ordem. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
 texto da tela e siga.
-- [ ] **(novo na v0.4.1) PS2: Budokai 3 e mais um jogo de PS2**, com **Mostrar FPS** ligado: cada um 1 minuto com **Desenho 3D** →
+- [ ] **(novo na v0.4.1; pule se já fez o roteiro curto do topo) PS2: Budokai 3 e mais um jogo de PS2**, com **Mostrar FPS** ligado: cada um 1 minuto com **Desenho 3D** →
       **Placa de vídeo** e depois 1 minuto com **Processador**. Se a tela ficar preta, **foto** (com o aviso que aparece embaixo). O
       `log.txt` é reescrito a cada abertura: **logo depois de fechar cada jogo**, baixe o **`rhemu-log.txt`** pelo RH Transfer e
       guarde com o nome do jogo e "placa" ou "processador". Passo a passo em `rhemu/docs/teste-final.md`, "Novo na v0.4.1".
@@ -327,7 +360,7 @@ texto da tela e siga.
       `switch/rhemu/medidas.txt` e `switch/rhemu/log.txt`).
 
 **7.0b. (novo na v0.4.1) Som sem ruído** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.1"). Só vale com
-um pack de depois da release v0.4: a v0.4 ainda tem o ruído.
+a v0.4.1 ou mais nova: a v0.4 tinha o ruído. **Se já fez o roteiro curto do topo, pule para a 7a.**
 - [ ] **Teste de som**, uma vez: lista do RH-Emu → **−** → **Teste de som**. O apito de 5 s sai liso, sem chiado nem estalo.
 - [ ] **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** e **na TV**: o ruído sumiu? Anote "limpo", "chiado" ou
       "estalo" em cada um.

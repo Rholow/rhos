@@ -30,3 +30,12 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md` (D-515 a D-524 neste promp
   redownload both DBI.nro and translation_<lang>.bin" (o DBI continua o 921, com a tradução nova, e os dois têm de ir juntos). O
   `terceiros.py fixar "DBI (PT-BR)"` do mesmo run deu o `terceiros.lock` novo (`DBI.nro` c69e4fde…, 16.637.485 bytes;
   `translation_ptbr.bin` b001f48b…, 872.308 bytes), copiado igual. A versão no `packages.json` continua `921`.
+- **D41-23 — Textos da v0.4.1.** LEIA-ME: "Novo na v0.4.1" no topo, antes do "Novo na v0.4", com quatro linhas sem termos técnicos
+  (som limpo, Teste de som, PS2 com imagem e a troca sozinha, o estado salvo de PS2 da v0.4 que não abre). `teste-final.md` do pack:
+  título e cabeçalho na v0.4.1, e uma seção nova **"Primeiro: o roteiro curto da v0.4.1"**, antes da parte 0, com 7 passos na ordem do
+  teste (pôr a v0.4.1 por cima, Budokai 3 pela placa, guardar o log, pelo processador, Teste de som, NES, SNES e GBA, e o que guardar:
+  os dois logs do Budokai 3, o `rhemu-log.txt`, o `rhemu-teste-som.txt` e o `rhemu-teste-som.wav`); os passos iguais das partes 7.0 e
+  7.0b dizem "pule se já fez o roteiro curto". Os nomes da release (`RH-Pack-v0.4.1-microSD.zip`, `RH-Boot-src-v0.4.1.zip`, rodapé
+  "RH Pack v0.4.1"), RH Transfer 0.2.2 e RH-Emu 0.4.1 no lugar dos da v0.4. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as
+  linhas do log, e as duas "Novo na v0.4.1" ficam como o detalhe. Nada do roteiro dependia de um prompt que ficou de fora (os Prompts 5,
+  6, PS2 de velocidade, V, O e 4 não rodaram); o "Não é defeito" da v0.5 (vibração, mais de 2 jogadores, trapaças e patches) continua.
