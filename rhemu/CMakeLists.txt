@@ -1029,6 +1029,11 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
   add_test(NAME clocks COMMAND teste_clocks)
   add_executable(teste_fila_som tests/teste_fila_som.cpp)
   add_test(NAME fila-som COMMAND teste_fila_som)
+  # Prompt S (D-535): o caminho do som inteiro, com o código do Switch por cima de um audren de mentira.
+  add_executable(teste_som tests/teste_som.cpp)
+  target_link_libraries(teste_som rhemu-app)
+  add_test(NAME som COMMAND teste_som ${CMAKE_SOURCE_DIR}/tests/externos)
+  set_tests_properties(som PROPERTIES TIMEOUT 900)
 
   # S7: a nuvem e o RetroAchievements com servidores falsos (nenhuma conta de verdade).
   add_executable(teste_nuvem tests/teste_nuvem.cpp)

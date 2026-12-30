@@ -8,7 +8,6 @@ namespace rhemu {
 
 namespace {
 constexpr double Pi = 3.14159265358979323846;
-constexpr double BetaKaiser = 8.0;  // ~ -80 dB nas laterais
 
 double bessel_i0(double x) {
   double soma = 1.0, termo = 1.0;

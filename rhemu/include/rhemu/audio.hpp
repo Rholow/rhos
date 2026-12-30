@@ -19,6 +19,7 @@ class Reamostrador {
  public:
   static constexpr int Coeficientes = 32;
   static constexpr int Fases = 512;
+  static constexpr double BetaKaiser = 8.0;  // ~ -80 dB nas laterais
 
   Reamostrador();
   void configurar(double taxa_entrada, double taxa_saida);
@@ -31,6 +32,7 @@ class Reamostrador {
   // Acrescenta "quadros" pares estéreo de entrada e escreve a saída no fim de "saida".
   void processar(const int16_t* entrada, size_t quadros, std::vector<int16_t>& saida);
   void limpar();
+  double corte() const { return corte_; }   // em ciclos por amostra de entrada
 
   // Ajuste fino pela ocupação (0..1) do buffer de som: meta 0,5; devolve 1 ± até 0,005.
   static double ajuste_pela_ocupacao(double ocupacao);
