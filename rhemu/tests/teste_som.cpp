@@ -324,8 +324,11 @@ void programas(const std::string& pasta) {
 
 int main(int argc, char** argv) {
   const std::string pasta = argc > 1 ? argv[1] : "tests/externos";
-  const int so = argc > 2 ? std::atoi(argv[2]) : -1;   // só um caso, para medir
-  if (so < 0) reamostrador(), programas(pasta);
+  // Sem o 2º argumento, tudo. O ctest divide em "fontes" (o reamostrador e os programas de verdade) e "caminho" (os casos
+  // com o seno), que rodam ao mesmo tempo; um número roda só aquele caso, para medir.
+  const std::string parte = argc > 2 ? argv[2] : "";
+  const int so = parte.empty() || parte == "fontes" || parte == "caminho" ? -1 : std::atoi(parte.c_str());
+  if (parte.empty() || parte == "fontes") reamostrador(), programas(pasta);
   const auto leve = [](int q) { return 2 + 1.5 * sorte(q); };
   const auto medio = [](int q) { return 6 + 6 * sorte(q); };
   const auto tranco = [](int q) { return q % 97 == 50 ? 20 + 20 * sorte(q) : 4 + 3 * sorte(q); };
@@ -360,7 +363,7 @@ int main(int argc, char** argv) {
   l(11).custo = l(12).custo = leve, l(11).tela_ms = l(12).tela_ms = 21;
   l(6).pelo_som = l(12).pelo_som = false;
   for (const Caso& k : casos) {
-    if (so >= 0 && &k != &casos[so]) continue;
+    if (parte == "fontes" || (so >= 0 && &k != &casos[so])) continue;
     std::printf("Caminho inteiro, %s:\n", k.nome);
     for (const Console& c : kConsoles) {
       if (&k >= &casos[2] && &c != &kConsoles[0] && &c != &kConsoles[5]) continue;   // depois dos primeiros, a taxa não muda nada

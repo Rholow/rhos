@@ -16,7 +16,7 @@ RH-Emu 0.4.0 publicado no RH Pack v0.4).
 - **Números no teste (seno de 1 kHz, quadros normais):** 10 dB → 94 a 95 dB; de 100 a 154 buracos em 14 s → nenhum; maior salto
   29.000 → 3.817, o do próprio som. Núcleos contra emuladores de referência: nenhum ruído a mais (D-535, D-539).
 - **Diagnóstico:** linha do som no `log.txt` a cada 5 s (D-540) e **Teste de som** no menu da lista (`teste-som.txt` e `teste-som.wav`, D-541).
-- **Teste novo `som`**, obrigatório no PC e no ARM64 (D-542). **Limite:** tudo foi medido com uma imitação do serviço de som; nada
+- **Testes novos `som` e `som-caminho`**, obrigatórios no PC e no ARM64 (D-542). **Limite:** tudo foi medido com uma imitação do serviço de som; nada
   rodou num Switch (P-24; `teste-final.md`, "Novo na v0.4.1").
 
 ## Versão publicada
