@@ -21,7 +21,7 @@ class PelaPlaca final : public DesenhistaVdp2 {
 public:
     explicit PelaPlaca(std::unique_ptr<g3d::Computo> p) : p_(std::move(p)), sw_(vdp2_software()), copia_(kVram2, 0) { std::memset(p_->bloco(0, BVram), 0, kVram2); }
     ~PelaPlaca() override { pronto(); }
-    const char* nome() const override { return p_->nome(); }
+    const char* nome() const override { return falhou_ ? "processador (a placa falhou)" : p_->nome(); }
     bool pela_placa() const override { return true; }
     bool falhou() const override { return falhou_; }
 

@@ -175,17 +175,28 @@ while IFS='|' read -r con nuc arq op; do
     # D-188: no qemu a thread da PPU do SNES conta também as voltas de espera; conta-se tudo numa thread e, à parte,
     # só a CPU (sem desenhar). O tempo no Switch é o caminho mais longo das duas threads (a maior das duas partes).
     opa=$op
-    [ "$nuc" = snes ] && opa="${op:+$op,}ppu_thread=0"
+    duas="" sem="" com=""
+    [ "$nuc" = snes ] && duas=PPU opa="${op:+$op,}ppu_thread=0" sem="${op:+$op,}ppu_desenho=0"
+    # D-406: o Saturn, o Dreamcast, o DS e o PSP, com o desenho pelo processador (o qemu não tem placa). "com" conta a CPU
+    # com as cópias que ela faz para a outra thread, que sem ela não existem.
+    case $nuc in saturn|dc|nds|psp)
+      duas=vídeo opa="${op:+$op,}video3d=processador,video_thread=0" sem="$opa,video_desenho=0" com="${op:+$op,}video3d=processador,video_thread=1,video_desenho=0" ;;
+    esac
     i0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$opa" "$tmp/a0-$con-$nome")
     iN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$opa" "$tmp/aN-$con-$nome")
     if [ -n "$i0" ] && [ -n "$iN" ]; then
       ipq=$(( (iN - i0) / quadros ))
-      if [ "$nuc" = snes ]; then
-        c0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "${op:+$op,}ppu_desenho=0" "$tmp/c0-$con-$nome")
-        cN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "${op:+$op,}ppu_desenho=0" "$tmp/cN-$con-$nome")
+      if [ -n "$duas" ]; then
+        c0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$sem" "$tmp/c0-$con-$nome")
+        cN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$sem" "$tmp/cN-$con-$nome")
         if [ -n "$c0" ] && [ -n "$cN" ]; then
           cpq=$(( (cN - c0) / quadros )); ppq=$(( ipq - cpq ))
-          obs="${obs:+$obs; }numa thread $ipq; CPU $cpq + PPU $ppq em paralelo"
+          if [ -n "$com" ]; then
+            c0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$com" "$tmp/d0-$con-$nome")
+            cN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$com" "$tmp/dN-$con-$nome")
+            [ -n "$c0" ] && [ -n "$cN" ] && cpq=$(( (cN - c0) / quadros ))
+          fi
+          obs="${obs:+$obs; }numa thread $ipq; CPU $cpq + $duas $ppq em paralelo"
           ipq=$(( cpq > ppq ? cpq : ppq ))
         fi
       fi

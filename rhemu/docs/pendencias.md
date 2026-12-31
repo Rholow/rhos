@@ -225,8 +225,9 @@ conquistas. Fica aberto:
 
 **Saturn: feito** (24/12, D-133 a D-138): VDP1 e VDP2 na placa, som com o 68000 e o DSP, controle comum e 3D, saves, disco com música,
 estado salvo, pré-converter e conquistas. Fica aberto:
-- **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado. São três processadores numa thread só: é o primeiro lugar
-  para olhar se um jogo ficar lento (pôr o som, com o 68000, noutra thread; aumentar a fatia dos dois SH-2).
+- **Velocidade no Switch nunca medida**, e nenhum jogo comercial testado. O vídeo já está noutra
+  thread (D-402), mas os três processadores seguem numa só: é o primeiro lugar para olhar se um jogo ficar lento (pôr o som, com o
+  68000, noutra thread; aumentar a fatia dos dois SH-2).
 - ~~A CPU não paga a espera das memórias lentas~~: feito em 26/12 (D-392).
 - A BIOS do dono é usada, mas nunca foi testada aqui.
 - Segundo controle, pistola, mouse, multitap, placa de MPEG e cartucho de saves.
@@ -284,3 +285,13 @@ código foram reescritos e os dois testes voltaram ao job do ASan.
   60 FPS**, a thread do som não está acordando a tempo: olhar o núcleo e a prioridade dela no log.
 - **PS1:** 2 dB a mais de volume que o mednafen, e **Game Boy** uns 3 dB a mais que o gambatte. É volume, não ruído; ficou como está.
 - O custo do reamostrador novo no Switch não foi medido (43 µs por quadro no PC).
+
+## P-25. Thread de vídeo dos consoles 3D (Prompt 5, D-400 a D-407) — aberta: falta medir num Switch
+
+- As estimativas são o melhor caso (a maior das duas partes, sem as esperas de uma pela outra). O número real é o "núcleo N ms" do Mostrar
+  FPS, com `video_thread` 1 e 0 (`teste-final.md`, "Novo na v0.4.2"). O `Status` do log diz quantas vezes e por quanto tempo a CPU esperou.
+- **DS com captura** (os jogos que mostram 3D nas duas telas): o motor A das linhas capturadas fica na thread da CPU, porque ele grava na VRAM
+  do jogo. Se um deles ficar lento, dá para capturar na outra thread com a tranca de páginas da D-403.
+- **Dreamcast com Windows CE:** a imagem é gravada no aviso de fim de desenho, sem tranca, então ali a CPU espera mais.
+- **Um trabalho por vez na placa.** Dois em voo só valem a pena se a espera da placa aparecer no Mostrar FPS.
+- **SH-2 escravo do Saturn:** segue na thread do mestre (D-402).

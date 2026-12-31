@@ -517,4 +517,19 @@ bool Geometria::repor(const uint8_t*& p, const uint8_t* f) {
     return tirar(p, f, &e, 1) && tirar_lista(p, f, espera_, 1u << 24) && tirar_lista(p, f, verts_, kMaxVert) && tirar_lista(p, f, pols_, kMaxPol);
 }
 
+void Geometria::guardar(std::vector<uint8_t>& d, const Quadro3d& q) {
+    const uint32_t r[7] = {q.por_w, q.controle, q.cor_fundo, q.prof_fundo, q.cor_nevoa, q.desl_nevoa, q.alfa_ref};
+    por_lista(d, q.vertices), por_lista(d, q.poligonos), por(d, r, 7), por(d, q.borda, 8), por(d, q.toon, 32), por(d, q.nevoa, 32);
+}
+bool Geometria::repor(const uint8_t*& p, const uint8_t* f, Quadro3d& q) {
+    Quadro3d n;
+    uint32_t r[7];
+    if (!tirar_lista(p, f, n.vertices, kMaxVert) || !tirar_lista(p, f, n.poligonos, kMaxPol) || !tirar(p, f, r, 7) || !tirar(p, f, n.borda, 8) || !tirar(p, f, n.toon, 32) || !tirar(p, f, n.nevoa, 32)) return false;
+    for (const Poligono& x : n.poligonos)
+        for (int k = 0; k < std::min<int>(x.n, (int)std::size(x.v)); k++) if (x.v[k] >= n.vertices.size()) return false;
+    n.por_w = r[0] != 0, n.controle = r[1], n.cor_fundo = r[2], n.prof_fundo = r[3], n.cor_nevoa = r[4], n.desl_nevoa = r[5], n.alfa_ref = r[6];
+    q = std::move(n);
+    return true;
+}
+
 }  // namespace rhemu::nds

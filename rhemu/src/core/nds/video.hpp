@@ -30,6 +30,11 @@ public:
     void texturas_mudaram();   // o conteúdo foi trocado por fora (estado salvo)
 
     struct Estado { uint8_t cnt[9]; uint8_t sobra[7]; alignas(8) uint8_t mem[kTamVram]; } e;
+    // D-404: a cópia de onde a segunda thread de vídeo desenha. esc() marca a página de 4 KB que mudou.
+    uint8_t suja[kTamVram >> 12] = {};
+    bool mudou = false;
+    int juntas() const { return njunta_; }
+    void copiar_juntas(const Vram& v) { std::memcpy(junta_, v.junta_, sizeof(junta_[0]) * (size_t)v.njunta_); }
     static constexpr uint32_t kBase[9] = {0, 0x20000, 0x40000, 0x60000, 0x80000, 0x90000, 0x94000, 0x98000, 0xA0000};
     static constexpr uint32_t kTam[9] = {0x20000, 0x20000, 0x20000, 0x20000, 0x10000, 0x4000, 0x4000, 0x8000, 0x4000};
 

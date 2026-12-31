@@ -23,6 +23,17 @@ private:
     std::vector<uint32_t> celula_;
 };
 
+// As texturas de um desenho: as visões da VRAM ou a cópia que foi para a placa.
+struct Texturas {
+    const uint8_t *tex[kTamTex >> 14], *pal[kTamPal >> 14];
+    uint32_t versao;
+    Texturas() = default;
+    Texturas(const Vram& v) : versao(v.versao_textura()) {
+        for (uint32_t k = 0; k < kTamTex >> 14; k++) tex[k] = v.pag(VisTex, k);
+        for (uint32_t k = 0; k < kTamPal >> 14; k++) pal[k] = v.pag(VisTexPal, k);
+    }
+};
+
 class Desenhista3d {
 public:
     virtual ~Desenhista3d() = default;
@@ -30,14 +41,14 @@ public:
     virtual bool pela_placa() const { return false; }
     virtual bool falhou() const { return false; }
     // Começa um quadro (pode não esperar) e entrega o último começado: 256 × 192 pixels, cor de 18 bits e alfa em 24.
-    virtual void desenhar(const Trechos& t, const Vram& v) = 0;
+    virtual void desenhar(const Trechos& t, const Texturas& v) = 0;
     virtual const uint32_t* pronto() = 0;
 };
 std::unique_ptr<Desenhista3d> raster_software();
 std::unique_ptr<Desenhista3d> raster_placa();   // nulo = sem placa que sirva
 
 // A última parte (bordas marcadas, névoa e suavização), quando ela precisa dos vizinhos: 6 palavras por pixel.
-void terminar_quadro(const int32_t* quadro, const int32_t* camadas, const Vram& v, uint32_t* sai);
+void terminar_quadro(const int32_t* quadro, const int32_t* camadas, const Texturas& v, uint32_t* sai);
 // Compara dois desenhistas com cenas sorteadas; devolve quantos pixels saíram diferentes.
 int conferir_raster(Desenhista3d& a, Desenhista3d& b, uint32_t semente);
 

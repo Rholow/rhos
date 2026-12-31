@@ -331,7 +331,7 @@ private:
     std::unique_ptr<psp::Psp> p_;
     std::vector<uint32_t> px_ = std::vector<uint32_t>(kL * kA);
     std::string raiz_;
-    bool aberto_ = false, teste_ = false, rastro_ = false, video_thread_ = true, video_desenho_ = true;
+    bool aberto_ = false, teste_ = false, rastro_ = false, video_thread_ = g3d::FilaVideo::de_fabrica, video_desenho_ = true;
     uint64_t inicio_ = 0;
 };
 

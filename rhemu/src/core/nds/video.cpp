@@ -84,14 +84,17 @@ void Vram::esc(Visao v, uint32_t a, uint32_t val, uint32_t larg) {
     const uint32_t p = a >> 14, nb = larg / 8, o = a & 0x3FFF & ~(nb - 1);
     uint16_t q = quais_[v][p];
     if (!q) return;
+    mudou = true;
     if (!(q & (q - 1))) {
         std::memcpy(pag_[v][p] + o, &val, nb);
+        suja[(uint32_t)(pag_[v][p] + o - e.mem) >> 12] = 1;
         return;
     }
     for (int b = 0; b < 9; b++) {   // vai para todos os que estão ali
         if (!(q >> b & 1)) continue;
         uint32_t dentro = v == VisLcdc ? (p << 14) - kBase[b] : (p << 14) & (kTam[b] - 1);
         std::memcpy(e.mem + kBase[b] + dentro + o, &val, nb);
+        suja[(kBase[b] + dentro + o) >> 12] = 1;
     }
     std::memcpy(pag_[v][p] + o, &val, nb);
 }

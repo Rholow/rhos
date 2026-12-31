@@ -1386,6 +1386,7 @@ class App {
       }
       video3d_ = desenho_3d();
       n->definir_opcao("video3d", video3d_);
+      n->definir_opcao("video_thread", cfg_.video_thread ? "1" : "0");
       n->definir_opcao("rede_imagem", "1");   // D-438: só o PS2 usa
       marcar_jogo(caminho);
       RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
@@ -2850,7 +2851,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
   if (!existe(arq)) {
     const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
-      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video=auto, "
+      log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, "
                     "so_dock_ou_carregando=0, overclock=1, ritmo=som).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
@@ -2908,13 +2909,15 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       log.push_back(onde + (zero ? "cache_mb=0 vale como cache=0 (sem cache)." : "cache_mb não limita mais nada: o cache não tem limite de tamanho."));
     } else if (chave == "video3d" && (valor == "auto" || valor == "processador")) {
       cfg.video3d = valor;
+    } else if (chave == "video_thread" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.video_thread = valor == "1" || valor == "sim";
     } else if (chave == "video" && (valor == "auto" || valor == "deko3d" || valor == "opengl")) {
       cfg.video = valor;
     } else if (chave == "ritmo" && (valor == "som" || valor == "tela")) {
       cfg.ritmo = valor;
     } else {
       log.push_back(onde + "\"" + linha +
-                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video=auto|deko3d|opengl, "
+                    "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video_thread=0|1, video=auto|deko3d|opengl, "
                     "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela).");
     }
   }
@@ -2935,7 +2938,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
   }
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
-                ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video=" + cfg.video +
+                ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video_thread=" + (cfg.video_thread ? "1" : "0") + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
   log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
                                : "rhemu.ini: overclock=0 (CPU no clock normal).");

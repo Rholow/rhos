@@ -367,6 +367,14 @@ a v0.4.1 ou mais nova: a v0.4 tinha o ruído. **Se já fez o roteiro curto do to
 - [ ] Um jogo pesado, abaixo de 60 FPS: o som fica mais grave, mas não picota.
 - [ ] Pelo **RH Transfer**, baixe e guarde para o Claude ler: **`rhemu-log.txt`**, **`rhemu-teste-som.txt`** e **`rhemu-teste-som.wav`**.
 
+**7.0c. (novo na v0.4.2) Consoles 3D em mais um núcleo do Switch** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+v0.4.2"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**.
+- [ ] **Um jogo seu de Saturn, um de Dreamcast, um de DS e um de PSP**, 3 minutos cada, no meio do jogo. Anote o **FPS**, o **"núcleo N
+      ms"** e a espera da placa (**"placa Y ms"**). A imagem é a mesma de antes, sem piscar nem pedaço faltando.
+- [ ] Os mesmos quatro com **`video_thread=0`** no `switch/rhemu/rhemu.ini` (pelo leitor; abra de novo o RH-Emu), no mesmo ponto do jogo. Anote e volte para `1`.
+- [ ] Num deles: **voltar no tempo**, **salvar e carregar estado**, **HOME** e sono. O jogo segue do ponto certo.
+- [ ] Pelo **RH Transfer**, baixe e guarde para o Claude ler o **`rhemu-log.txt`** depois de cada jogo, com o nome do console.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -613,6 +621,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4)** Os da parte 7.0: o `rhemu-teste-velocidade.txt` (portátil e TV), o `rhemu-medidas.txt`, o
       `rhemu-log.txt` e os dois logs do Budokai 3.
 - [ ] **(novo na v0.4.1)** Os da parte 7.0b: o `rhemu-teste-som.txt`, o `rhemu-teste-som.wav` e o que você ouviu em cada jogo.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0c: FPS, "núcleo N ms" e "placa Y ms" dos quatro consoles, com `video_thread` 1 e 0, e os logs.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

@@ -11,6 +11,7 @@ struct Vertice {          // já na tela
     int16_t x, y;
     int32_t z, w;         // profundidade de 24 bits e W inteiro
     int16_t cor[3], st[2];   // cor de 9 bits; textura com 4 bits de fração
+    int16_t sobra = 0;       // o enchimento, sempre zero: o estado salvo sai igual
 };
 struct Poligono {
     uint32_t atrib, tex, pal;
@@ -45,6 +46,8 @@ public:
     bool vblank(Quadro3d& q);
     void guardar(std::vector<uint8_t>& d) const;
     bool repor(const uint8_t*& p, const uint8_t* fim);
+    static void guardar(std::vector<uint8_t>& d, const Quadro3d& q);
+    static bool repor(const uint8_t*& p, const uint8_t* fim, Quadro3d& q);
 
 private:
     struct Matriz { int32_t m[16]; };

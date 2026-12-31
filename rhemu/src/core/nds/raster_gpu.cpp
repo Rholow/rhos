@@ -40,7 +40,7 @@ public:
     bool pela_placa() const override { return true; }
     bool falhou() const override { return falhou_; }
 
-    void desenhar(const Trechos& t, const Vram& v) override {
+    void desenhar(const Trechos& t, const Texturas& v) override {
         pronto();
         const uint32_t nt = (uint32_t)t.trecho.size(), np = (uint32_t)t.poligono.size(), ni = (uint32_t)t.itens.size();
         if (falhou_ || nt > kMaxTrechos * kTamTrecho || np > kMaxPoligonos * 4 || ni > kMaxItens) {
@@ -53,34 +53,47 @@ public:
         por(BQuadro, t.quadro, kNoQuadro), por(BQuadro, t.inicio, kGrupos + 1, kNoQuadro);
         por(BTrecho, t.trecho.data(), nt), por(BPoligono, t.poligono.data(), np), por(BItem, t.itens.data(), ni);
         uint32_t usadas[kBlocos] = {0, kNoQuadro + kGrupos + 1, nt, np, ni, 0, 0};
-        if (tem_[fatia_] != v.versao_textura()) {
-            for (uint32_t k = 0; k < kTamTex >> 14; k++) por(BTextura, v.pag(VisTex, k), 0x1000, k * 0x1000);
-            for (uint32_t k = 0; k < kTamPal >> 14; k++) por(BPaleta, v.pag(VisTexPal, k), 0x1000, k * 0x1000);
-            tem_[fatia_] = v.versao_textura();
+        if (tem_[fatia_] != v.versao) {
+            for (uint32_t k = 0; k < kTamTex >> 14; k++) por(BTextura, v.tex[k], 0x1000, k * 0x1000);
+            for (uint32_t k = 0; k < kTamPal >> 14; k++) por(BPaleta, v.pal[k], 0x1000, k * 0x1000);
+            tem_[fatia_] = v.versao;
             usadas[BTextura] = kTamTex / 4, usadas[BPaleta] = kTamPal / 4;
         }
         marcadas_ = t.quadro[0] & 0x20;
-        if (marcadas_) std::copy_n(t.quadro, kNoQuadro, quadro_), vram_ = &v;
-        if (!p_->enviar(fatia_, kGrupos, usadas)) falhou_ = true;
+        if (marcadas_) std::copy_n(t.quadro, kNoQuadro, quadro_), tex_ = v;
+        t_ = &t;
+        if (!p_->enviar(fatia_, kGrupos, usadas)) refazer();
         else voando_ = true;
     }
     const uint32_t* pronto() override {
         if (!voando_) return tela_.data();
         voando_ = false;
         const uint32_t voltam[kBlocos] = {marcadas_ ? kPixels * 6 : kPixels};
-        if (!p_->esperar(fatia_, voltam)) { falhou_ = true; return tela_.data(); }
+        if (!p_->esperar(fatia_, voltam)) return refazer(), tela_.data();
         const uint32_t* s = p_->bloco(fatia_, BSai);
-        if (marcadas_) terminar_quadro(quadro_, reinterpret_cast<const int32_t*>(s), *vram_, tela_.data());
+        if (marcadas_) terminar_quadro(quadro_, reinterpret_cast<const int32_t*>(s), tex_, tela_.data());
         else std::copy_n(s, kPixels, tela_.data());
         return tela_.data();
     }
 
 private:
+    // A placa falhou, no envio ou com o quadro no caminho: ele sai pelo processador, com as texturas que foram para a placa, que a
+    // VRAM já pode ter mudado (D-400). Quem pede guarda os trechos até pronto().
+    void refazer() {
+        falhou_ = true;
+        Texturas v;
+        const auto pag = [&](int b, uint32_t k) { return reinterpret_cast<const uint8_t*>(p_->bloco(fatia_, b)) + (k << 14); };
+        for (uint32_t k = 0; k < kTamTex >> 14; k++) v.tex[k] = pag(BTextura, k);
+        for (uint32_t k = 0; k < kTamPal >> 14; k++) v.pal[k] = pag(BPaleta, k);
+        sw_->desenhar(*t_, v);
+        std::copy_n(sw_->pronto(), kPixels, tela_.data());
+    }
     std::unique_ptr<g3d::Computo> p_;
     std::unique_ptr<Desenhista3d> sw_;
     std::vector<uint32_t> tela_ = std::vector<uint32_t>(kPixels);
     int32_t quadro_[kNoQuadro] = {};
-    const Vram* vram_ = nullptr;
+    Texturas tex_;
+    const Trechos* t_ = nullptr;
     uint32_t tem_[kFatias] = {};
     int fatia_ = 0;
     bool voando_ = false, falhou_ = false, marcadas_ = false;

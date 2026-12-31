@@ -739,7 +739,7 @@ private:
         saida_ = {reg(RFbEsc), reg(RFbPasso), reg(REscSof1), reg(REscSof2), reg(RCorteX), reg(RCorteY), reg(REscala)};
         if (!des_) des_ = pvr_software();   // no Pré-converter não há desenhista
         desenhando_ = true;
-        if (fila_.ligada() && !fila_.solta()) {
+        if (fila_.ligada()) {
             // D-405: a outra thread monta e pinta de uma cópia (a lista, os registradores e as páginas da VRAM que mudaram): o jogo pode
             // escrever nas texturas do quadro seguinte sem esperar.
             lista_v_.d = l->d, lista_v_.passadas = l->passadas, lista_v_.base = l->base;
@@ -747,11 +747,13 @@ private:
             if (!vram_v_) vram_v_ = std::make_unique<Vram>(), vram_.sujar_tudo();
             for (uint32_t k = 0; k < sizeof vram_.suja; k++)
                 if (vram_.suja[k]) std::memcpy(&vram_v_->m[k << 12], &vram_.m[k << 12], 4096), vram_v_->suja[k] = 1, vram_.suja[k] = 0;
-            senha_montar_ = fila_.pedir([this] { quadro_.montar(lista_v_, reg_v_.data(), *vram_v_); });
-            fila_.pedir([this] { des_->desenhar(quadro_, *vram_v_); });
-            fila_.pedir([this] { trazer(*vram_v_); });
-            t_comeco_ = agora(), falta_tempo_ = true;   // o tempo do desenho depende de quantos triângulos ele tem
-            return;
+            if (!fila_.solta()) {
+                senha_montar_ = fila_.pedir([this] { quadro_.montar(lista_v_, reg_v_.data(), *vram_v_); });
+                fila_.pedir([this] { des_->desenhar(quadro_, *vram_v_); });
+                fila_.pedir([this] { trazer(); });
+                t_comeco_ = agora(), falta_tempo_ = true;   // o tempo do desenho depende de quantos triângulos ele tem
+                return;
+            }
         }
         quadro_.montar(*l, reg_.data(), vram_);
         if (!fila_.solta()) {
@@ -772,11 +774,10 @@ private:
         if (!desenhando_) return;
         desenhando_ = false;
         Medidor::Trecho t(medidor_, parte_video_);
-        if (!fila_.solta()) {
-            if (fila_.ligada()) fila_.esperar();
-            else trazer(vram_);
-            gravar_quadro();
-        }
+        if (fila_.solta()) medir_pix();   // só para medir: grava o que houver, que é trabalho da CPU
+        else if (fila_.ligada()) fila_.esperar();
+        else trazer();
+        gravar_quadro();
         if (!pendente_) return;
         pendente_ = false;
         if (sh_.exec) sh_.exec->destrancar();
@@ -813,10 +814,16 @@ private:
     static constexpr uint8_t kBytesFb[8] = {2, 2, 2, 2, 3, 4, 4, 2};
     uint32_t passo_grava() const { return (saida_[1] & 0x1FF) * 8; }
     uint32_t onde_grava() const { return ((saida_[6] >> 17 & 1) && (saida_[6] >> 18 & 1) ? saida_[3] : saida_[2]) & 0xFFFFFF; }
+    void medir_pix() {
+        const int x1 = (int)(saida_[4] >> 16 & 0x7FF), y0 = (int)(saida_[5] & 0x3FF), y1 = (int)(saida_[5] >> 16 & 0x3FF);
+        pix_linha_ = ((uint32_t)(x1 + 1) * kBytesFb[saida_[0] & 7] + 8 + 3) & ~3u, pix_n_ = (uint32_t)std::max(y1 - y0 + 1, 0);
+        pix_.resize((size_t)pix_n_ * pix_linha_ + 8);
+    }
     // Espera os pontos e os deixa no formato do quadro de vídeo, linha por linha, em pix_.
-    void trazer(Vram& v) {
+    void trazer() {
         const uint32_t* p = des_->pronto();
-        if (des_->falhou()) { des_ = pvr_software(); des_->desenhar(quadro_, v); p = des_->pronto(); }
+        std::unique_ptr<DesenhistaPvr> velho;   // a placa falhou: este quadro ela já refez pelo processador, que fica com os próximos (D-400)
+        if (des_->falhou()) velho = std::move(des_), des_ = pvr_software();
         const uint32_t ctl = saida_[0], modo = ctl & 7, esc = saida_[6], ev = esc & 0xFFFF;
         const bool meia = esc >> 16 & 1, entre = esc >> 17 & 1;
         const int x1 = (int)(saida_[4] >> 16 & 0x7FF), y0 = (int)(saida_[5] & 0x3FF), y1 = (int)(saida_[5] >> 16 & 0x3FF);
@@ -825,8 +832,7 @@ private:
         static constexpr uint8_t kPonto[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
         const uint32_t bpp = kBytesFb[modo];
         const bool encolhe = ev && ev != 0x400 && ev != 0x401 && !entre;
-        pix_linha_ = ((uint32_t)(x1 + 1) * bpp + 8 + 3) & ~3u, pix_n_ = 0;
-        pix_.resize((size_t)std::max(y1 - y0 + 1, 0) * pix_linha_ + 8);
+        medir_pix(), pix_n_ = 0;
         for (int y = y0; y <= y1; y++) {
             const int oy = encolhe ? (int)((int64_t)y * ev >> 10) : y;
             if (oy >= quadro_.alt) break;
@@ -1808,7 +1814,7 @@ private:
     std::vector<uint8_t> pix_;               // o quadro pronto, no formato da memória de vídeo
     uint32_t pix_linha_ = 0, pix_n_ = 0, senha_montar_ = 0, pend_ini_ = 0, pend_fim_ = 0, idade_ = 0;
     uint64_t t_comeco_ = 0;
-    bool falta_tempo_ = false, pendente_ = false, video_thread_ = true;
+    bool falta_tempo_ = false, pendente_ = false, video_thread_ = g3d::FilaVideo::de_fabrica;
     Maquina m_{};
     LeitorGd leitor_{disco_, {m_.cd_toca, m_.cd_fad, m_.cd_ini, m_.cd_fim, m_.cd_voltas, m_.cd_pos, m_.escrito}};
     std::vector<uint8_t> ram_, som_ram_, rom_, flash_, ini_, prog_;

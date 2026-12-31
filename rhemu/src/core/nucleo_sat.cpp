@@ -1132,7 +1132,7 @@ private:
     // D-402: a tela adiantada na segunda thread de vídeo
     std::vector<uint8_t> vram2_v_;
     int adiantadas_ = 0, castigo_ = 0;
-    bool adianta_ = false, video_thread_ = true;
+    bool adianta_ = false, video_thread_ = g3d::FilaVideo::de_fabrica;
     std::atomic<bool> larga_{false};
     uint8_t apagadas_[512] = {};
     std::vector<uint32_t> tela_;

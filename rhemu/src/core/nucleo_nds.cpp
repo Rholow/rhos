@@ -10,6 +10,7 @@
 // eeprom64k | eeprom128k | flash256k | flash512k | flash1m; telas = altas | lado; video3d = auto | placa | processador; idioma = 0 a 5; nome;
 // video_thread = 1 | 0 (D-404); video_desenho = 0 (só para medir: nada é desenhado).
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 #include "arm/interpretador.hpp"
@@ -66,7 +67,7 @@ public:
         ganchos_.ler = [](void* p, uint32_t i) { return static_cast<NucleoNds*>(p)->ler_cp15(i); };
         ganchos_.esc = [](void* p, uint32_t i, uint32_t v) { static_cast<NucleoNds*>(p)->esc_cp15(i, v); };
         motor_[0].ligar(paleta_, oam_), motor_[1].ligar(paleta_ + 0x400, oam_ + 0x400);
-        motor_v_[0].ligar(paleta_, oam_), motor_v_[1].ligar(paleta_ + 0x400, oam_ + 0x400);
+        motor_v_[0].ligar(cores_v_, cores_v_ + 0x800), motor_v_[1].ligar(cores_v_ + 0x400, cores_v_ + 0xC00);
         som7_.ligar(&cpu_[1].t.mapa, this, [](void* p, uint32_t e, uint32_t v, uint32_t l) { auto& n = *static_cast<NucleoNds*>(p); n.gravar(n.cpu_[1], e, v, l); });
     }
     ~NucleoNds() override { descarregar_jogo(); }
@@ -187,6 +188,7 @@ public:
         por(d, save_.mem.data(), Save::kTam[save_.tipo]);
         por(d, linha3d_ ? linha3d_ : tela_vazia(), 4 * 256 * 192);
         geo_.guardar(d);
+        por(d, novo3d_), Geometria::guardar(d, quadro3d_);   // D-404: a lista que ainda vai ser desenhada (fora dos estados até a v0.4.1)
         return true;
     }
     bool carregar_estado(std::span<const uint8_t> d) override {
@@ -202,6 +204,11 @@ public:
         const uint8_t* g = p + fixo;
         fila_.esperar();
         if (!geo_.repor(g, f)) return false;
+        if (f > g) {   // os estados até a v0.4.1 acabam aqui
+            const bool novo = *g++ != 0;
+            if (!Geometria::repor(g, f, quadro3d_) || g != f) return false;
+            novo3d_ = novo;
+        }
         for (Cpu& c : cpu_) tira(c.t.ctx.regs, 4 * jit::kRegsEstado), tira(&c.t.ctx.pc, 4), tira(&c.e, sizeof c.e), c.t.ctx.ciclos = 0;
         tira(&m_, sizeof m_), tira(&vram_.e, sizeof vram_.e), tira(&motor_[0].e, sizeof motor_[0].e), tira(&motor_[1].e, sizeof motor_[1].e);
         tira(&som7_.e, sizeof som7_.e), tira(&spi_.e, sizeof spi_.e), tira(&relogio_.e, sizeof relogio_.e), tira(&save_.e, sizeof save_.e);
@@ -212,7 +219,7 @@ public:
         imagem3d_.resize(256 * 192), tira(imagem3d_.data(), 4 * 256 * 192), linha3d_ = imagem3d_.data();
         falta3d_ = false;
         som_.clear();
-        vram_.texturas_mudaram();
+        vram_.texturas_mudaram(), copia_boa_ = false;
         m_.bancos_mudaram = 1;
         montar_mapa();
         for (Cpu& c : cpu_) c.t.exec->esquecer_tudo();
@@ -240,9 +247,9 @@ public:
             if (q != quer_placa_) { quer_placa_ = q; if (aberto_) placa_nova(); }
         } else if (k == "video_thread") {
             video_thread_ = v != "0";
-            if (aberto_ && !op_.so_mapa) fila_.ligar(video_thread_);
+            if (aberto_ && !op_.so_mapa) fila_.ligar(video_thread_), copia_boa_ = false;
         } else if (k == "video_desenho") {
-            fila_.soltar(v == "0");
+            fila_.soltar(v == "0"), copia_boa_ = false;
         } else if (k == "idioma") {
             idioma_ = (uint32_t)std::strtoul(v.c_str(), nullptr, 10) % 6;
         }
@@ -366,7 +373,7 @@ private:
         des_ = quer_placa_ ? raster_placa() : nullptr;
         if (!des_) des_ = raster_software();
         linha3d_ = nullptr, falta3d_ = false;
-        fila_.ligar(video_thread_);
+        fila_.ligar(video_thread_), copia_boa_ = false;
     }
     const uint32_t* tela_vazia() { imagem3d_.assign(256 * 192, 0); return imagem3d_.data(); }
 
@@ -380,6 +387,7 @@ private:
         for (Cpu& c : cpu_) c.e = EstadoCpu{}, c.e.t_irq = 0, c.e.postflg = 1;
         std::memset(ram_, 0, sizeof ram_), std::memset(wram_, 0, sizeof wram_), std::memset(wram7_, 0, sizeof wram7_), std::memset(itcm_, 0, sizeof itcm_), std::memset(dtcm_, 0, sizeof dtcm_);
         std::memset(paleta_, 0, sizeof paleta_), std::memset(oam_, 0, sizeof oam_), std::memset(wifi_, 0, sizeof wifi_);
+        copia_boa_ = false;
         vram_.reiniciar(), motor_[0].reiniciar(), motor_[1].reiniciar(), geo_.reiniciar(), som7_.reiniciar(0), spi_.reiniciar(), relogio_.reiniciar();
         linha3d_ = nullptr, falta3d_ = false;
         som_.clear();
@@ -471,8 +479,11 @@ private:
     // A VRAM se lê direto; a escrita passa pelo chip (o ARM9 não grava bytes nela).
     void refazer_bancos() {
         m_.bancos_mudaram = 0;
-        fila_.esperar();   // os desenhos pendentes leem as páginas de agora
         vram_.refazer();
+        if (fila_.ligada() && copia_boa_) {
+            if (vram_.juntas()) copia_boa_ = false;   // dois bancos no mesmo lugar: raro, e copia-se tudo
+            else fila_.pedir([this, c = std::to_array(vram_.e.cnt)] { std::copy(c.begin(), c.end(), vram_v_.e.cnt), vram_v_.refazer(); });
+        }
         CpuTraduzida &n = cpu_[0].t, &s = cpu_[1].t;
         const auto faixa = [&](CpuTraduzida& c, uint32_t ini, uint32_t fim, Visao v) {
             const uint32_t masc = v == VisLcdc ? 63u : kPaginasVisao[v] - 1u;
@@ -642,9 +653,10 @@ private:
         if (y == 214 && (novo3d_ || versao3d_ != vram_.versao_textura()) && (m_.powcnt1 & 4)) {
             novo3d_ = false, versao3d_ = vram_.versao_textura();
             falta3d_ = true;
-            senha_quadro3d_ = fila_.pedir([this] {   // D-404
+            copiar_mudancas();
+            senha_quadro3d_ = fila_.pedir([this, v = de_onde()] {
                 trechos_.montar(quadro3d_);
-                des_->desenhar(trechos_, vram_);
+                des_->desenhar(trechos_, *v);
             });
         }
         for (Cpu& c : cpu_) {
@@ -656,15 +668,46 @@ private:
     }
     void trazer3d() {
         falta3d_ = false;
-        fila_.pedir([this] {
+        senha_quadro3d_ = fila_.pedir([this] {
             linha3d_ = des_->pronto();
-            if (des_->falhou()) { des_ = raster_software(); des_->desenhar(trechos_, vram_); linha3d_ = des_->pronto(); }
+            if (!des_->falhou()) return;   // D-400: este quadro ela já refez pelo processador, que fica com os próximos
+            imagem3d_.assign(linha3d_, linha3d_ + 256 * 192), linha3d_ = imagem3d_.data();
+            des_ = raster_software();
         });
     }
 
     // ------------------------------------------------------------ vídeo
-    // D-404: a linha sai na segunda thread de vídeo, com os registradores como estavam no HBlank. Quem mudar a paleta, os objetos ou
-    // a VRAM espera antes (esperar_linhas). Na linha com captura, que grava na VRAM, o motor A fica na thread da CPU.
+    // D-404: a linha sai na segunda thread de vídeo, com os registradores como estavam no HBlank e de uma cópia da VRAM, da paleta e
+    // dos objetos: antes de cada linha vão pela fila só as páginas de 4 KB que mudaram, e a CPU nunca espera para escrever. Na linha
+    // com captura, que grava na VRAM, o motor A fica na thread da CPU.
+    static constexpr uint32_t kPagCores = kTamVram >> 12, kCargas = 256;
+    struct Carga { uint32_t pag; uint8_t d[4096]; };
+    const Vram* de_onde() const { return fila_.ligada() ? &vram_v_ : &vram_; }
+    uint8_t* pagina_v(uint32_t p) { return p == kPagCores ? cores_v_ : vram_v_.e.mem + (p << 12); }
+    void copiar_mudancas() {
+        if (!fila_.ligada() || (copia_boa_ && !vram_.mudou && !cores_mudaram_)) return;
+        if (!copia_boa_ || vram_.juntas()) {
+            fila_.esperar();
+            vram_v_.e = vram_.e, vram_v_.refazer(), vram_v_.copiar_juntas(vram_), vram_v_.texturas_mudaram();
+            std::memcpy(cores_v_, paleta_, 0x800), std::memcpy(cores_v_ + 0x800, oam_, 0x800);
+            std::memset(vram_.suja, 0, sizeof vram_.suja);
+            vram_.mudou = cores_mudaram_ = false, copia_boa_ = true;
+            return;
+        }
+        if (cargas_.empty()) cargas_.resize(kCargas);
+        if (fila_.pronta(senha_carga_)) carga_n_ = 0;
+        const auto manda = [&](uint32_t p, const uint8_t* a, const uint8_t* b) {   // duas metades de 2 KB
+            if (carga_n_ == kCargas) fila_.esperar(senha_carga_), carga_n_ = 0;
+            Carga* c = &cargas_[carga_n_++];
+            c->pag = p, std::memcpy(c->d, a, 2048), std::memcpy(c->d + 2048, b, 2048);
+            senha_carga_ = fila_.pedir([this, c] { std::memcpy(pagina_v(c->pag), c->d, 4096); });
+        };
+        if (vram_.mudou)
+            for (uint32_t p = 0; p < kPagCores; p++)
+                if (vram_.suja[p]) vram_.suja[p] = 0, manda(p, vram_.e.mem + (p << 12), vram_.e.mem + (p << 12) + 2048);
+        if (cores_mudaram_) manda(kPagCores, paleta_, oam_);
+        vram_.mudou = cores_mudaram_ = false;
+    }
     struct Linha {
         Motor2d::Estado e[2];
         uint16_t mmem[256];
@@ -675,14 +718,14 @@ private:
         for (int x = 0; x < 256; x++) { const uint32_t c = l[x]; d[x] = (c & 0x3F) << 18 | (c & 0x30) << 12 | (c & 0x3F00) << 2 | (c & 0x3000) >> 4 | (c >> 14 & 0xFC) | (c >> 20 & 3); }
     }
     uint32_t* onde(int y, int tela) { return lado_ ? tela_ + 512 * y + 256 * tela : tela_ + 256 * (y + 192 * tela); }
-    void linha_a(Motor2d& m, const Linha& l, uint32_t n_cap) {
+    void linha_a(Motor2d& m, const Vram& v, const Linha& l, uint32_t n_cap) {
         static const uint32_t nada[256] = {};
         const uint32_t* tres = l.tem3d && linha3d_ ? linha3d_ + 256 * l.y : nada;
         uint32_t a[256], grafico[256];
         if (l.liga_a && (l.modo == 1 || n_cap)) m.linha(l.y, grafico, tres);
         if (!l.liga_a || l.modo == 0) std::fill(a, a + 256, 0x3F3F3Fu);
         else if (l.modo == 1) std::memcpy(a, grafico, sizeof a);
-        else if (l.modo == 2) for (uint32_t x = 0; x < 256; x++) a[x] = cor18(lcdc((l.e[0].dispcnt >> 18 & 3) * 0x20000 + ((uint32_t)l.y * 256 + x) * 2) & 0x7FFF);
+        else if (l.modo == 2) for (uint32_t x = 0; x < 256; x++) a[x] = cor18(v.ler16(VisLcdc, (l.e[0].dispcnt >> 18 & 3) * 0x20000 + ((uint32_t)l.y * 256 + x) * 2) & 0x7FFF);
         else for (uint32_t x = 0; x < 256; x++) a[x] = cor18(l.mmem[x] & 0x7FFFu);
         if (n_cap) capturar(l.y, n_cap, grafico, tres);
         if (l.liga_a) m.brilho(a);
@@ -707,16 +750,15 @@ private:
         if (l.liga_b && (motor_[1].e.dispcnt >> 16 & 1)) motor_[1].andar_janelas(y);
         l.e[0] = motor_[0].e, l.e[1] = motor_[1].e;
         if (l.modo == 3) std::memcpy(l.mmem, mmem_linha_, sizeof l.mmem);
-        if (n_cap) fila_.esperar();
-        if (n_cap && !fila_.solta()) linha_a(motor_[0], l, n_cap);
-        senha_linhas_ = fila_.pedir([this, p = &l] {
-            motor_v_[0].e = p->e[0], motor_v_[1].e = p->e[1];
-            if (!p->so_b) linha_a(motor_v_[0], *p, 0);
-            linha_b(motor_v_[1], *p);
+        copiar_mudancas();
+        if (n_cap) fila_.esperar(senha_quadro3d_), linha_a(motor_[0], vram_, l, n_cap);
+        senha_linhas_ = fila_.pedir([this, p = &l, m = fila_.ligada() ? motor_v_ : motor_, v = de_onde()] {
+            m[0].e = p->e[0], m[1].e = p->e[1];
+            if (!p->so_b) linha_a(m[0], *v, *p, 0);
+            linha_b(m[1], *p);
         });
         motor_[0].fim_linha(), motor_[1].fim_linha();
     }
-    void esperar_linhas() { fila_.esperar(senha_linhas_); }
     static constexpr int kAltCap[4] = {128, 64, 128, 192};
     static constexpr uint32_t kLargCap[4] = {128, 256, 256, 256};
     uint16_t lcdc(uint32_t a) const { return vram_.ler16(VisLcdc, a); }
@@ -744,7 +786,7 @@ private:
         for (uint32_t o : {0u, larg * 2 - 2}) sujar(vram_.pag(VisLcdc, (dst + ((od + o) & 0x1FFFF)) >> 14), (od + o) & 0x3FFF);
     }
     void mostrar(Saida& sd) {
-        esperar_linhas();
+        fila_.esperar(senha_linhas_);
         const unsigned l = lado_ ? 512 : 256, a = lado_ ? 192 : 384;
         if (m_.mostra_cursor > 0) {
             m_.mostra_cursor--;
@@ -899,8 +941,8 @@ private:
         switch (e >> 24) {
             case 2: case 3: gravar(c, e, v, larg); return;
             case 4: (c.nove ? esc_io9(e & ~3u, (v & corte) << d, corte << d) : esc_io7(e & ~3u, (v & corte) << d, corte << d)); return;
-            case 5: if (c.nove && larg != 8) esperar_linhas(), std::memcpy(paleta_ + (e & 0x7FF), &v, larg / 8); return;
-            case 7: if (c.nove && larg != 8) esperar_linhas(), std::memcpy(oam_ + (e & 0x7FF), &v, larg / 8); return;
+            case 5: if (c.nove && larg != 8) cores_mudaram_ = true, std::memcpy(paleta_ + (e & 0x7FF), &v, larg / 8); return;
+            case 7: if (c.nove && larg != 8) cores_mudaram_ = true, std::memcpy(oam_ + (e & 0x7FF), &v, larg / 8); return;
             case 6: {
                 if (c.nove && larg == 8) return;
                 if (m_.bancos_mudaram) refazer_bancos();
@@ -908,7 +950,6 @@ private:
                 const Visao vis = !c.nove ? VisArm7 : r == 0 ? VisABg : r == 1 ? VisBBg : r == 2 ? VisAObj : r == 3 ? VisBObj : VisLcdc;
                 uint32_t a = e & (vis == VisLcdc ? 0xFFFFF : (uint32_t)kPaginasVisao[vis] * 0x4000 - 1);
                 if (vis == VisLcdc && a >= kTamVram) return;
-                esperar_linhas();
                 vram_.esc(vis, a, v, larg);
                 sujar(vram_.pag(vis, a >> 14) + (a & 0x3000), a & 0xFFF);
                 return;
@@ -1251,10 +1292,16 @@ private:
     arm::Ganchos ganchos_;
     Vram vram_;
     Motor2d motor_[2] = {Motor2d{true, vram_}, Motor2d{false, vram_}};
-    Motor2d motor_v_[2] = {Motor2d{true, vram_}, Motor2d{false, vram_}};   // os da outra thread
+    // D-404: o que é da segunda thread de vídeo
+    Vram vram_v_;
+    alignas(8) uint8_t cores_v_[4096] = {};   // a paleta e os objetos
+    Motor2d motor_v_[2] = {Motor2d{true, vram_v_}, Motor2d{false, vram_v_}};
+    std::vector<Carga> cargas_;
+    uint32_t carga_n_ = 0, senha_carga_ = 0;
+    bool copia_boa_ = false, cores_mudaram_ = false;
     Linha linhas_[192];
     uint32_t senha_linhas_ = 0, senha_quadro3d_ = 0;
-    bool video_thread_ = true;
+    bool video_thread_ = g3d::FilaVideo::de_fabrica;
     Geometria geo_;
     Quadro3d quadro3d_;
     Trechos trechos_;

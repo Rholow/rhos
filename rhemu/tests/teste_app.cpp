@@ -207,7 +207,7 @@ int main(int argc, char** argv) {
     CONFERE(!c.comparar && c.segundos == 0);
     ConfigApp d;
     l = ler_ini(raiz, d);  // o criado é lido de volta com os mesmos padrões
-    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache && d.video3d == "auto" && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock && d.ritmo == "som");  // D-184: padrão 0
+    CONFERE(!d.comparar && d.cpu == "tradutor" && d.segundos == 0 && d.cache && d.video3d == "auto" && d.video_thread && d.video == "auto" && !d.so_dock_ou_carregando && d.overclock && d.ritmo == "som");  // D-184: padrão 0
     CONFERE(l.size() == 2 && l[0].find("lido") != std::string::npos && l[1].find("overclock=1") != std::string::npos);
     const std::string t =
         "\xEF\xBB\xBF; comentário\r\ncomparar = 1\r\ncpu=IR\r\nsegundos=600\r\nvelocidade=9\r\ncache_mb=64\r\nvideo3d=Processador\r\n"
@@ -218,7 +218,7 @@ int main(int argc, char** argv) {
     l = ler_ini(raiz, e);
     CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
     const auto tem = [&](const char* x) { return std::any_of(l.begin(), l.end(), [&](const std::string& y) { return y.find(x) != std::string::npos; }); };
-    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video, ritmo."));
+    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video_thread, video, ritmo."));
     const auto ler = [&] { std::vector<uint8_t> b; CONFERE(ler_arquivo(raiz + "/rhemu.ini", b, erro)); return std::string(b.begin(), b.end()); };
     const std::string depois = ler();
     CONFERE(depois.rfind(t, 0) == 0 && depois.find("cache=1\n") != std::string::npos && depois.find("video=auto\n") != std::string::npos);
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
       CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(x.begin(), x.end()), erro));
       ConfigApp g;
       l = ler_ini(raiz, g);
-      CONFERE(tem("acrescentadas no fim: cache, video3d, video, ritmo.") && g.comparar && g.cache == !sem_cache && g.overclock);
+      CONFERE(tem("acrescentadas no fim: cache, video3d, video_thread, video, ritmo.") && g.comparar && g.cache == !sem_cache && g.overclock);
       const std::string y = ler();
       CONFERE(y.rfind(x, 0) == 0 && y.find(sem_cache ? "\ncache=0\n" : "\ncache=1\n") != std::string::npos && y.find("; Quem desenha o 3D") != std::string::npos);
       ConfigApp h;

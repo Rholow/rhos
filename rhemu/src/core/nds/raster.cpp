@@ -248,11 +248,11 @@ void terminar_linha(Conta& c, const int32_t* m, int y, uint32_t* sai) {
 class Software final : public Desenhista3d {
 public:
     const char* nome() const override { return "processador"; }
-    void desenhar(const Trechos& t, const Vram& v) override {
+    void desenhar(const Trechos& t, const Texturas& v) override {
         Conta c;
         c.qu = t.quadro;
-        for (uint32_t k = 0; k < 32; k++) c.tex[k] = v.pag(VisTex, k);
-        for (uint32_t k = 0; k < 6; k++) c.pal[k] = v.pag(VisTexPal, k);
+        std::copy(std::begin(v.tex), std::end(v.tex), c.tex);
+        std::copy(std::begin(v.pal), std::end(v.pal), c.pal);
         const bool depois = t.quadro[G_CONTROLE] & 0x20;
         int32_t est[kPorColuna];
         for (int y = 0; y < kAlt3d; y++)
@@ -287,11 +287,11 @@ private:
 };
 }  // namespace
 
-void terminar_quadro(const int32_t* quadro, const int32_t* camadas, const Vram& v, uint32_t* sai) {
+void terminar_quadro(const int32_t* quadro, const int32_t* camadas, const Texturas& v, uint32_t* sai) {
     Conta c;
     c.qu = quadro;
-    for (uint32_t k = 0; k < 32; k++) c.tex[k] = v.pag(VisTex, k);
-    for (uint32_t k = 0; k < 6; k++) c.pal[k] = v.pag(VisTexPal, k);
+    std::copy(std::begin(v.tex), std::end(v.tex), c.tex);
+    std::copy(std::begin(v.pal), std::end(v.pal), c.pal);
     for (int y = 0; y < kAlt3d; y++) terminar_linha(c, camadas + 6 * y * kLarg3d, y, sai + y * kLarg3d);
 }
 std::unique_ptr<Desenhista3d> raster_software() { return std::make_unique<Software>(); }

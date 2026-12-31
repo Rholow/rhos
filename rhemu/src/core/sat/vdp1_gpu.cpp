@@ -27,7 +27,7 @@ public:
         for (uint32_t k = 1; k < kInversos; k++) v[k] = (uint32_t)(0x80000000u / k);
     }
     ~PelaPlaca() override { esperar(); }
-    const char* nome() const override { return p_->nome(); }
+    const char* nome() const override { return falhou_ ? "processador (a placa falhou)" : p_->nome(); }
     bool pela_placa() const override { return true; }
     bool falhou() const override { return falhou_; }
 

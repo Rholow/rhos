@@ -152,6 +152,7 @@ struct ConfigApp {
   bool cache = true;            // cache de tradução em <raiz>/cache, sem limite de tamanho (D-377)
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
+  bool video_thread = true;      // D-406: o vídeo do Saturn, do Dreamcast, do DS e do PSP num núcleo do Switch só dele
   bool so_dock_ou_carregando = false;  // S3b: Pré-converter e Otimizar só no dock ou carregando (D-184: padrão 0)
   // S6 e Prompt 9B (D-178): no jogo, pede a CPU a 1785 MHz ao Horizon OC ou ao sys-clk (o PS2, os clocks do perfil dele);
   // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.
@@ -173,7 +174,7 @@ bool preparar_pastas(const std::string& raiz);
 
 // O config/rhemu.ini, que vai dentro do app.
 const char* ini_de_fabrica();
-// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache, video3d, video, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
+// Lê <raiz>/rhemu.ini (comparar, cpu, segundos, cache, video3d, video_thread, video, so_dock_ou_carregando, overclock) para dentro de "cfg". Se o arquivo não existir, cria
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);

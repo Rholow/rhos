@@ -29,6 +29,7 @@ public:
     bool solta() const { return soltar_; }
     // Quem desenha pelo processador está na thread de vídeo? Então fica nela: outra thread tomaria o lugar da CPU do console.
     static bool aqui() { return na_fila_; }
+    static inline bool de_fabrica = true;   // os testes de sempre rodam também com 0 (RHEMU_TESTE_VIDEO_THREAD)
 
     // Pede uma tarefa: uma lambda pequena, que se copia byte a byte (ponteiros e números). Volta a senha dela.
     template <class F>

@@ -212,7 +212,7 @@ Switch. Os nomes entre aspas são o texto exato do log.
 
 ### S2: tradutor universal (IR, gerador ARM64, ligação de blocos, comparação) com o NES
 
-- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video=auto, so_dock_ou_carregando=0.`** e **`rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, ...)`**, ou, na primeira
+- [ ] `log.txt` tem **`rhemu.ini lido: comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, so_dock_ou_carregando=0.`** e **`rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, ...)`**, ou, na primeira
       abertura, `rhemu.ini não existia: criado com os valores padrão`.
 - [ ] Há **`TESTE DE 10 MINUTOS COMEÇOU (600 s de jogo, NES com o modo de comparação LIGADO)`**.
 - [ ] A cada 60 s há uma linha **`Status (N s de jogo): NES: ... CPU tradutor com comparação ...`** com:
@@ -549,6 +549,23 @@ medida. **O jogo pode não abrir, e isso também é resultado.** Não precisa de
       ou `sega_101.bin` (japonesa), abra de novo e anote se mudou. O `Status` passa a dizer `BIOS: a do dono`.
 - **Não é defeito nesta versão:** sem segundo controle e sem pistola. The King of Fighters '95 e Ultraman precisam do arquivo do
   cartucho deles ao lado do jogo (`<nome do jogo>.cart`); sem ele, abrem com um aviso e param.
+
+### Novo na v0.4.2: os consoles 3D em mais um núcleo do Switch (Prompt 5, D-400 a D-407)
+
+O vídeo do Saturn, do Dreamcast, do DS e do PSP roda agora ao lado da CPU do console, noutro núcleo do Switch, e o jogo não para no
+meio do quadro para esperar a placa. A imagem tem de ser **igual** à de antes. Nada disso rodou num Switch ainda. Ligue **Mostrar
+FPS** e deixe o `rhemu.ini` como veio (`video_thread=1`, `video3d=auto`).
+
+- [ ] **Um jogo seu de cada: Saturn, Dreamcast, DS e PSP**, 3 minutos no meio do jogo. Anote o **FPS**, o **"núcleo N ms"** e o
+      **"placa Y ms"** (a espera da placa) de cada um. Imagem certa, sem piscar, sem pedaço faltando e sem som picotado.
+- [ ] **Os mesmos quatro com `video_thread=0`:** edite o `switch/rhemu/rhemu.ini` com o microSD no leitor, abra de novo o RH-Emu e anote os mesmos
+      números no mesmo lugar do jogo. Depois volte para `video_thread=1`. A diferença é o que o núcleo a mais trouxe.
+- [ ] Em um deles, **voltar no tempo** (5 s e 10 s), **salvar e carregar estado** e **Desenho 3D** → **Processador** e de volta:
+      o jogo segue do ponto certo, com a imagem certa.
+- [ ] **HOME e sono** no meio de um jogo 3D: volta de onde parou.
+- [ ] **Teste de velocidade** outra vez, no portátil: compare com o da v0.4.1.
+- [ ] No `log.txt`: `rhemu.ini lido: ... video_thread=1 ...` e, no `Status` de 60 em 60 s, `vídeo em outra thread (núcleo 1 no Switch); N tarefas,
+      M esperas da CPU (T ms)`. Se a placa falhar no meio, o jogo segue pelo processador, com aviso, sem fechar.
 
 ### Velocidade e som (Prompt 9B)
 

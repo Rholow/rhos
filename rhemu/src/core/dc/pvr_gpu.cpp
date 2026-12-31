@@ -48,29 +48,30 @@ public:
             usadas[BVram] = (k + 1) * kPag / 4;
         }
         pontos_ = (uint32_t)(q.larg * q.alt);
-        if (!p_->enviar(0, (uint32_t)((q.larg + 7) / 8 * ((q.alt + 7) / 8)), usadas)) refazer(q, v);
-        else voando_ = true, q_ = &q, vram_ = &v;
+        if (!p_->enviar(0, (uint32_t)((q.larg + 7) / 8 * ((q.alt + 7) / 8)), usadas)) refazer(q);
+        else voando_ = true, q_ = &q;
     }
     const uint32_t* pronto() override {
         if (!voando_) return tela_.data();
         voando_ = false;
         const uint32_t voltam[kBlocos] = {pontos_};
         tela_.resize(pontos_);
-        if (!p_->esperar(0, voltam)) return refazer(*q_, *vram_), tela_.data();
+        if (!p_->esperar(0, voltam)) return refazer(*q_), tela_.data();
         std::copy_n(p_->bloco(0, BSai), pontos_, tela_.data());
         return tela_.data();
     }
 
 private:
-    // A placa falhou, no envio ou com o quadro no caminho: ele sai pelo processador (D-400). Quem pede guarda o quadro e a memória
-    // até pronto() (o núcleo desenha de uma cópia, D-405).
-    void refazer(const Quadro& q, Vram& v) {
+    // A placa falhou, no envio ou com o quadro no caminho: ele sai pelo processador (D-400). Quem pede guarda o quadro até
+    // pronto(); a memória é a que foi para a placa, que o jogo já pode ter mudado a dele.
+    void refazer(const Quadro& q) {
         falhou_ = true;
-        sw_->desenhar(q, v);
+        const auto v = std::make_unique<Vram>();
+        std::memcpy(v->m.data(), p_->bloco(0, BVram), kVram);
+        sw_->desenhar(q, *v);
         tela_.assign(sw_->pronto(), sw_->pronto() + (size_t)q.larg * (size_t)q.alt);
     }
     const Quadro* q_ = nullptr;
-    Vram* vram_ = nullptr;
     std::unique_ptr<g3d::Computo> p_;
     std::unique_ptr<DesenhistaPvr> sw_;
     std::vector<uint32_t> tela_ = std::vector<uint32_t>(1280 * 1024);

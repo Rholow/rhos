@@ -10,6 +10,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../src/core/g3d/fila_video.hpp"
 #include "consoles.hpp"
 #include "dados/nds.hpp"
 #ifdef RHEMU_COM_EGL
@@ -277,6 +278,7 @@ void comparar(const std::string& tmp, int parte, int de) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (const char* t = std::getenv("RHEMU_TESTE_VIDEO_THREAD")) rhemu::g3d::FilaVideo::de_fabrica = *t != '0';   // D-407
     const std::string modo = argc > 1 ? argv[1] : "", tmp = argc > 2 ? argv[2] : "tmp-nds", lista = argc > 3 ? argv[3] : "";
     int parte = 0, de = 1;
     bool gravar = false;

@@ -44,8 +44,15 @@ jobs:
           key: ${{ steps.c.outputs.rhemu }}
           lookup-only: true
 
+  # Em dois jobs ao mesmo tempo (D-407): juntos levavam 131 dos 150 minutos do limite, antes dos testes da thread de vídeo.
   pc-arm64-windows:
-    name: PC, ARM64 (qemu) e Windows
+    name: ${{ matrix.nome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nome: PC e Windows, alvo: pc-windows}
+          - {nome: ARM64 (qemu), alvo: arm64}
     runs-on: ubuntu-24.04
     timeout-minutes: 150   # cabe uma 2ª tentativa por limite de tempo
     steps:
@@ -60,16 +67,16 @@ jobs:
           # git. Muda só o índice desta cópia; nenhum arquivo é apagado.
           git rm -r -q --cached --ignore-unmatch rhpack/meus-arquivos
       - name: Compilar e testar
-        run: tools/testar-rhemu.sh
+        run: tools/testar-rhemu.sh ${{ matrix.alvo }}
 
   # v0.4, Prompt 1 (D-240): o PC com AddressSanitizer e UBSan, a bateria do PC inteira (rhemu/tools/compilar.sh asan).
-  # Só aponta: uma falha aqui não derruba o run, e o limite fica abaixo do tempo do job "PC, ARM64 (qemu) e Windows"
+  # Só aponta: uma falha aqui não derruba o run, e o limite fica abaixo do tempo do job "ARM64 (qemu)"
   # (57 a 90 min), para o build do pack (que espera o run inteiro) não esperar por ele.
   asan:
     name: PC com ASan e UBSan
     continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 75   # o job "PC, ARM64 (qemu) e Windows" leva de 57 a 90 min: este não atrasa o run
+    timeout-minutes: 75   # perto do tempo do job "ARM64 (qemu)": este não atrasa o run
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas

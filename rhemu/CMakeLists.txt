@@ -883,6 +883,32 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME sat-comparar COMMAND teste_sat comparar ${CMAKE_BINARY_DIR}/tmp-sat-comparar ${SAT_L} --parte 1 ${dc_d})
   set_tests_properties(sat sat-interpretador sat-disco sat-cenas-0 sat-cenas-1 sat-comparar PROPERTIES TIMEOUT 900)
 
+  # Prompt 5 (v0.4.2): a segunda thread de vídeo destes quatro. Os testes de cima rodam com ela (o de fábrica); estes repetem com
+  # video_thread=0, com os mesmos hashes (D-407), e o teste_video_thread cuida do estado salvo, do voltar no tempo e da placa que falha.
+  add_test(NAME nds-t0 COMMAND teste_nds console ${CMAKE_BINARY_DIR}/tmp-nds-t0 tradutor)
+  add_test(NAME nds-cenas-t0 COMMAND teste_nds cenas ${CMAKE_BINARY_DIR}/tmp-nds-cenas-t0 ${NDS_L} --parte 0 ${nds_c})
+  add_test(NAME dc-t0 COMMAND teste_dc console ${CMAKE_BINARY_DIR}/tmp-dc-t0 tradutor)
+  add_test(NAME dc-cenas-t0 COMMAND teste_dc cenas ${CMAKE_BINARY_DIR}/tmp-dc-cenas-t0 ${DC_L} --parte 0 ${dc_c})
+  add_test(NAME sat-t0 COMMAND teste_sat console ${CMAKE_BINARY_DIR}/tmp-sat-t0 tradutor)
+  foreach(p 0 1)
+    add_test(NAME sat-cenas-t0-${p} COMMAND teste_sat cenas ${CMAKE_BINARY_DIR}/tmp-sat-cenas-t0 ${SAT_L} --parte ${p} ${sat_c})
+  endforeach()
+  add_test(NAME psp-t0 COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-t0 @${PSP_L}/psp-curta.txt)
+  set_tests_properties(nds-t0 nds-cenas-t0 dc-t0 dc-cenas-t0 sat-t0 sat-cenas-t0-0 sat-cenas-t0-1 psp-t0
+                       PROPERTIES TIMEOUT 1500 ENVIRONMENT RHEMU_TESTE_VIDEO_THREAD=0)
+  add_executable(teste_video_thread tests/teste_video_thread.cpp)
+  target_link_libraries(teste_video_thread rhemu-app)
+  if(CMAKE_CROSSCOMPILING)
+    set(vt_q 45)
+  else()
+    set(vt_q 90)
+  endif()
+  foreach(c nds dc saturn psp)
+    add_test(NAME video-thread-${c} COMMAND teste_video_thread ${CMAKE_BINARY_DIR}/tmp-video-thread-${c}
+             ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --quadros ${vt_q} ${c})
+    set_tests_properties(video-thread-${c} PROPERTIES TIMEOUT 900)
+  endforeach()
+
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por
   # software. Sem EGL na máquina, o teste é pulado (77); o ARM64 e o Windows não têm.
   find_library(RHEMU_LIB_EGL_PC EGL)
@@ -974,6 +1000,22 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_test(NAME psp-placa COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-placa
              --placa ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp --so gpu/ @${CMAKE_SOURCE_DIR}/tests/dados/psp-aprovados.txt)
     set_tests_properties(psp-placa PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    # D-407: as placas com video_thread=0 e a placa que falha com um quadro no caminho.
+    add_test(NAME nds-placa-t0 COMMAND teste_nds placa ${CMAKE_BINARY_DIR}/tmp-nds-placa-t0 ${NDS_L} ${CMAKE_SOURCE_DIR}/src/core)
+    add_test(NAME dc-placa-t0 COMMAND teste_dc placa ${CMAKE_BINARY_DIR}/tmp-dc-placa-t0 ${DC_L} ${CMAKE_SOURCE_DIR}/src/core)
+    add_test(NAME sat-placa-t0 COMMAND teste_sat placa ${CMAKE_BINARY_DIR}/tmp-sat-placa-t0 ${SAT_L} ${CMAKE_SOURCE_DIR}/src/core --parte 0 2)
+    add_test(NAME psp-placa-t0 COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-placa-t0
+             --placa ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp --so gpu/ @${CMAKE_SOURCE_DIR}/tests/dados/psp-aprovados.txt)
+    set_tests_properties(nds-placa-t0 dc-placa-t0 sat-placa-t0 psp-placa-t0
+                         PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 ENVIRONMENT RHEMU_TESTE_VIDEO_THREAD=0)
+    target_compile_definitions(teste_video_thread PRIVATE RHEMU_COM_EGL)
+    target_include_directories(teste_video_thread PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_video_thread ${RHEMU_LIB_EGL_PC})
+    foreach(c nds dc saturn psp)
+      add_test(NAME video-thread-placa-${c} COMMAND teste_video_thread ${CMAKE_BINARY_DIR}/tmp-video-thread-placa-${c}
+               ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --placa ${CMAKE_SOURCE_DIR}/src/core --quadros 48 ${c})
+      set_tests_properties(video-thread-placa-${c} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    endforeach()
   endif()
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).
