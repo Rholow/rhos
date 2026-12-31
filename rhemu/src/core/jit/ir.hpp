@@ -81,6 +81,7 @@ enum class Op : uint8_t {
     // com aux = 1 volta para o começo do próprio laço: dali os ciclos pulam para o fim da fatia (Contexto::pular).
     EsperaIni,
     SaiLimite,   // se os ciclos já chegaram ao fim da fatia, sai para o PC a (imediato): o ponto entre dois blocos juntados
+    LerCiclos,   // v = ctx.ciclos, com os que este bloco já somou (D-421: a espera com hora marcada do GSU)
     Total,
     // S6: vetores. larg = largura do elemento (8, 16, 32 ou 64).
     VetorPrimeira = 0xC0,
@@ -219,6 +220,7 @@ public:
     void vesc_local(uint32_t end, uint32_t v, uint8_t larg) { emitir(Op::VEsc, end, v, 0, 1, larg); }
     void ciclos(uint32_t n) { if (n) emitir(Op::Ciclos, n); }
     void ciclos_v(uint32_t v) { emitir(Op::CiclosV, v); }
+    uint32_t agora() { return emitir(Op::LerCiclos); }
     void ciclos_tab(uint16_t linha, uint32_t end, uint32_t n = 1) { if (n) emitir(Op::CiclosTab, end, n, 0, linha); }
     uint32_t ajuda(uint16_t id, uint32_t x, uint32_t y) { return emitir(Op::Ajuda, x, y, 0, id); }
     void sai_se(uint32_t cond, uint32_t pc) { emitir(Op::SaiSeK, cond, pc); }

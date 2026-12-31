@@ -61,6 +61,7 @@ constexpr InfoOp kInfo[(int)Op::Total] = {
     {"fprende",      1, Tipo::I32,  false, false, false, false},
     {"esperaini",    0, Tipo::Nada, true,  false, false, false},
     {"sailimite",    0, Tipo::Nada, true,  false, false, false},
+    {"lerciclos",    0, Tipo::I32,  false, false, false, false},
 };
 constexpr InfoOp kInfoV[(int)Op::VTotal - (int)Op::VetorPrimeira] = {
     {"vlerreg",      0, Tipo::V128, false, false, false, false},

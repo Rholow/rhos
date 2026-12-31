@@ -223,7 +223,7 @@ Bloco gerar_bloco(std::mt19937& rng, bool fp, bool vetores) {
                 else m.emitir(Op::Esc, end, qualquer(), 0, 0, rng() % 4 ? 8 : larg());
                 break;
             }
-            case 11: m.ciclos(1 + rng() % 7); break;
+            case 11: m.ciclos(1 + rng() % 7); if (rng() % 3 == 0) vals.push_back(m.agora()); break;
             case 12:
                 if (rng() & 1) m.ciclos_v(m.ek(qualquer(), 7));
                 else m.ciclos_tab((uint16_t)(rng() % kLinhasEspera), qualquer(), 1 + rng() % 9);

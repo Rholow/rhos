@@ -16,7 +16,7 @@ bool puro(const Bloco& b) {
     for (const Inst& in : b.insts) {
         if (eh_vetor(in.op)) return false;
         switch (in.op) {
-            case Op::Esc: case Op::Ajuda: case Op::FModo: return false;
+            case Op::Esc: case Op::Ajuda: case Op::FModo: case Op::LerCiclos: return false;
             default: break;
         }
     }

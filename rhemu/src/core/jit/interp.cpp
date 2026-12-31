@@ -57,6 +57,7 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             }
             case Op::Ciclos: ctx.ciclos += in.a; break;
             case Op::CiclosV: ctx.ciclos += v[in.a]; break;
+            case Op::LerCiclos: v[i] = ctx.ciclos; break;
             case Op::CiclosTab: ctx.ciclos += in.b * (uint32_t)ctx.espera[in.aux][(v[in.a] >> 24) & 15]; break;
             case Op::Ajuda: v[i] = ctx.ajudas[in.aux](&ctx, v[in.a], v[in.b]); break;
             case Op::FModo: ctx.fp_modo = v[in.a]; fp_aplicar(ctx.fp_modo); break;

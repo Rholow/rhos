@@ -203,6 +203,7 @@ add_library(rhemu-core STATIC
   src/core/snes/chips.cpp
   src/core/snes/sa1.cpp
   src/core/snes/superfx.cpp
+  src/core/snes/gsu.cpp
   src/core/jit/ir.cpp
   src/core/jit/otimizador.cpp
   src/core/jit/espera.cpp

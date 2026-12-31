@@ -176,6 +176,7 @@ EstatisticaOtimizador otimizar(Bloco& bl) {
                 break;
             }
             case Op::Ler: novo[i] = emitir(in, in.larg); break;
+            case Op::LerCiclos: novo[i] = emitir(in, 32); break;   // muda a cada soma de ciclos: sempre lê
             case Op::FSoma: case Op::FSub: case Op::FMul: case Op::FDiv: case Op::FRaiz: case Op::FMulSoma: case Op::FDeInt:
             case Op::FParaInt:
                 novo[i] = emitir(in, 32);

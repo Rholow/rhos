@@ -1,31 +1,67 @@
 // RH-Emu — SuperFX (GSU) do SNES: Star Fox, Yoshi's Island, Doom, Stunt Race FX. Reescrito a partir do ares
 // (ares/component/processor/gsu e ares/sfc/coprocessor/superfx, ISC, third_party/ares/ORIGEM.md), com registradores comuns
-// no lugar dos tipos do projeto e sem thread própria: o chip anda até o relógio do console (chips.hpp).
+// no lugar dos tipos do projeto e sem thread própria: o chip anda até o relógio do console (chips.hpp). Aqui fica o que o
+// console vê; a CPU do chip, traduzida (D-421) ou interpretada, está em gsu.cpp.
 //
 // A diferença do ares: quando a CPU tira a RAM do jogo do chip (SCMR.RAN = 0), ele para antes da instrução que precisa
 // dela, em vez de parar no meio. A ROM não muda, então a leitura dela não espera (SCMR.RON só vale para os vetores).
 #include <algorithm>
 #include <cstring>
 
+#include "../cpu_traduzida.hpp"
 #include "chips.hpp"
+#include "gsu.hpp"
 
 namespace rhemu::snes_chips {
 namespace {
 
 class SuperFx final : public Chip {
 public:
-    explicit SuperFx(Snes* s) : Chip(s) {}
+    explicit SuperFx(Snes* s) : Chip(s) {
+        mem_ = {s->cart->ram, s->cart->ramSize - 1, rom(), mascara_rom()};
+        jit::Mapa& m = c_.mapa;
+        m.preparar(24, 12);
+        m.bits_pc = 27;
+        for (uint32_t e = 0; e < 0x600000; e += 0x1000)
+            m.ler[(gsu::kGsu | e) >> 12] = const_cast<uint8_t*>(rom()) + (e < 0x400000 ? ((e & 0x3F0000) >> 1 | (e & 0x7FFF)) & mascara_rom() : e & 0x1FFFFF & mascara_rom());
+        if (mem_.mascara_ram >= 0xFFF)
+            for (uint32_t a = 0; a < 0x20000; a += 0x1000) m.ler[a >> 12] = m.esc[a >> 12] = mem_.ram + (a & mem_.mascara_ram);
+        m.ram = mem_.ram, m.mascara_ram = mem_.mascara_ram, m.local = true;
+        m.chip = this;
+        m.chip_ler = [](void* p, uint32_t e) -> uint32_t {
+            const gsu::Memoria& q = static_cast<SuperFx*>(p)->mem_;
+            return e & gsu::kGsu ? q.ler(e & 0x7FFFFF) : q.ram[e & q.mascara_ram];
+        };
+        m.chip_esc = [](void* p, uint32_t e, uint32_t v) {
+            const gsu::Memoria& q = static_cast<SuperFx*>(p)->mem_;
+            q.ram[e & q.mascara_ram] = (uint8_t)v;
+        };
+        c_.ctx.usuario = &mem_;
+        c_.ctx.extra = reinterpret_cast<uint8_t*>(&x_), c_.ctx.extra_bytes = sizeof x_;
+    }
+    ~SuperFx() override { c_.fechar(); }
     const char* nome() const override { return "SuperFX"; }
 
     void ligar() override {
-        std::memset(static_cast<void*>(&e_), 0, sizeof e_);
-        e_.vcr = 4;
-        e_.pipeline = 0x01;  // nop
-        e_.px[0].offset = e_.px[1].offset = 0xFFFF;
-        e_.ron = false;
+        std::memset(r_, 0, sizeof(uint32_t) * (gsu::PIPE + 1));
+        std::memset(static_cast<void*>(&x_), 0, sizeof x_);
+        vcr_ = 4, bramr_ = false, ron_ = ran_ = false;
+        relogio_ = 0;
+        r_[gsu::PIPE] = 0x01;  // nop
+        x_.px[0].offset = x_.px[1].offset = 0xFFFF;
+        r_[gsu::ROMT] = r_[gsu::RAMT] = c_.ctx.ciclos;
+        custos();
+        gsu::fechar(c_.ctx);
         vetores();
     }
-    bool irq() const override { return e_.linha; }
+    void configurar(const OpcoesCpu& o, const std::string& pasta) override {
+        c_.abrir_cache(o, pasta, trad_);
+        c_.criar(o, trad_, ref_, 8u << 20);
+        c_.exec->precarregar();
+    }
+    std::string status() const override { return "CPU do SuperFX:\n" + c_.status(); }
+    std::string parada() const override { return c_.exec && c_.exec->diferenca() ? "SuperFX\n" + c_.exec->relatorio() : std::string(); }
+    bool irq() const override { return r_[gsu::LINHA]; }
 
     bool pagina(uint32_t e, const uint8_t*& p) const override {
         const uint32_t b = e >> 16, a = e & 0xFFFF;
@@ -64,19 +100,89 @@ public:
     }
 
     void andar(uint64_t ate) override {
-        while (e_.g && e_.relogio < ate) {
-            if (!e_.ran && precisa_ram()) break;
-            instrucao();
+        if (relogio_ >= ate) return;
+        jit::Contexto& c = c_.ctx;
+        if (r_[gsu::G]) {
+            // Horas que já passaram há muito tempo não podem virar futuro quando o contador der a volta.
+            for (const uint32_t t : {gsu::ROMT, gsu::RAMT})
+                if (jit::passou(c.ciclos, r_[t])) r_[t] = c.ciclos;
+            while (r_[gsu::G] && relogio_ < ate) {
+                const uint32_t antes = c.ciclos;
+                if (ran_ && c_.exec) {
+                    if (c_.exec->diferenca()) break;
+                    c_.exec->rodar(antes + (uint32_t)(ate - relogio_));
+                } else {
+                    gsu::abrir(c);
+                    if (!ran_ && gsu::precisa_ram(c)) break;
+                    gsu::passo(c, nullptr);
+                }
+                relogio_ += c.ciclos - antes;
+            }
+            gsu::abrir(c);   // o console lê R15
+            if (!r_[gsu::G]) vetores();
         }
-        if (e_.relogio < ate) {
-            if (!e_.g && (e_.romcl || e_.ramcl)) passo((uint32_t)std::min<uint64_t>(ate - e_.relogio, 64));
-            e_.relogio = std::max(e_.relogio, ate);
-        }
+        if (relogio_ < ate) c.ciclos += (uint32_t)(ate - relogio_), relogio_ = ate;
     }
 
+    // O formato é o de antes do tradutor.
     void estado(StateHandler* sh) override {
-        sh_handleByteArray(sh, reinterpret_cast<uint8_t*>(&e_), sizeof e_);
-        if (!sh->saving) vetores();
+        Estado e;
+        std::memset(static_cast<void*>(&e), 0, sizeof e);
+        const uint32_t agora = c_.ctx.ciclos;
+        const auto falta = [&](uint32_t t) { return jit::passou(agora, r_[t]) ? 0u : r_[t] - agora; };
+        if (sh->saving) {
+            using namespace gsu;
+            e.relogio = relogio_, e.romcl = falta(ROMT);   // a escrita na RAM já foi feita
+            for (int k = 0; k < 16; k++) e.r[k] = (uint16_t)r_[k];
+            e.ramaddr = (uint16_t)r_[RAMADDR], e.cbr = (uint16_t)r_[CBR];
+            e.pipeline = (uint8_t)r_[PIPE], e.pbr = (uint8_t)r_[PBR], e.rombr = (uint8_t)r_[ROMBR], e.scbr = (uint8_t)r_[SCBR];
+            e.colr = (uint8_t)r_[COLR], e.vcr = vcr_, e.romdr = (uint8_t)r_[ROMDR];
+            e.fonte = (uint8_t)r_[FONTE], e.destino = (uint8_t)r_[DESTINO];
+            e.m14 = r_[M14], e.z = r_[FZ], e.cy = r_[FC], e.s = r_[FS], e.ov = r_[FV], e.g = r_[G], e.lendo = falta(ROMT);
+            e.alt1 = r_[ALT1], e.alt2 = r_[ALT2], e.b = r_[B], e.irq = r_[IRQ], e.il = il_, e.ih = ih_;
+            e.rambr = r_[RAMBR], e.bramr = bramr_, e.clsr = r_[CLSR], e.irq_mask = r_[IRQ_MASK], e.ms0 = r_[MS0];
+            e.ron = ron_, e.ran = ran_, e.linha = r_[LINHA], e.ht = (uint8_t)r_[HT], e.md = (uint8_t)r_[MD];
+            const uint32_t p = r_[POR];
+            e.obj = p & 16, e.metade_alta = p & 8, e.nibble_alto = p & 4, e.dither = p & 2, e.transparente = p & 1;
+            for (int k = 0; k < 32; k++) e.valida[k] = r_[VAL] >> k & 1;
+            std::memcpy(e.cache, x_.cache, sizeof e.cache);
+            for (int k = 0; k < 2; k++) {
+                e.px[k].offset = x_.px[k].offset, e.px[k].pend = x_.px[k].pend;
+                std::memcpy(e.px[k].cor, &x_.px[k].cor, 8);
+            }
+        }
+        sh_handleByteArray(sh, reinterpret_cast<uint8_t*>(&e), sizeof e);
+        if (sh->saving) return;
+        {
+            using namespace gsu;
+            std::memset(r_, 0, sizeof(uint32_t) * (PIPE + 1));
+            relogio_ = e.relogio, r_[ROMT] = agora + e.romcl, r_[RAMT] = agora + e.ramcl;
+            for (int k = 0; k < 16; k++) r_[k] = e.r[k];
+            r_[RAMADDR] = e.ramaddr, r_[CBR] = e.cbr, r_[PIPE] = e.pipeline, r_[PBR] = e.pbr, r_[ROMBR] = e.rombr, r_[SCBR] = e.scbr;
+            r_[COLR] = e.colr, vcr_ = e.vcr, r_[FONTE] = e.fonte, r_[DESTINO] = e.destino;
+            r_[RAMBR] = e.rambr, bramr_ = e.bramr, r_[CLSR] = e.clsr, r_[IRQ_MASK] = e.irq_mask, r_[MS0] = e.ms0;
+            if (e.ramcl) mem_.ram[((uint32_t)e.rambr << 16 | e.ramar) & mem_.mascara_ram] = e.ramdr;
+            r_[ROMDR] = e.romcl ? mem_.ler((uint32_t)e.rombr << 16 | e.r[14]) : e.romdr;
+            r_[M14] = e.m14, r_[FZ] = e.z, r_[FC] = e.cy, r_[FS] = e.s, r_[FV] = e.ov, r_[G] = e.g;
+            r_[ALT1] = e.alt1, r_[ALT2] = e.alt2, r_[B] = e.b, r_[IRQ] = e.irq, il_ = e.il, ih_ = e.ih;
+            ron_ = e.ron, ran_ = e.ran, r_[LINHA] = e.linha, r_[HT] = e.ht, r_[MD] = e.md;
+            r_[POR] = (uint32_t)(e.obj << 4 | e.metade_alta << 3 | e.nibble_alto << 2 | e.dither << 1 | e.transparente);
+            std::memcpy(x_.cache, e.cache, sizeof e.cache);
+            for (uint32_t k = 0; k < 32; k++) {   // a linha igual à da ROM pode ser traduzida
+                if (!e.valida[k]) continue;
+                r_[VAL] |= 1u << k;
+                bool igual = e.pbr < 0x60;
+                for (uint32_t n = 0; n < 16 && igual; n++) igual = mem_.ler((uint32_t)e.pbr << 16 | ((e.cbr + k * 16 + n) & 0xFFFF)) == e.cache[k * 16 + n];
+                if (igual) r_[VALT] |= 1u << k;
+            }
+            for (int k = 0; k < 2; k++) {
+                x_.px[k].offset = e.px[k].offset, x_.px[k].pend = e.px[k].pend;
+                std::memcpy(&x_.px[k].cor, e.px[k].cor, 8);
+            }
+        }
+        custos();
+        gsu::fechar(c_.ctx);
+        vetores();
     }
 
 private:
@@ -100,12 +206,21 @@ private:
         bool valida[32];
         uint8_t cache[512];
         Pixels px[2];
-    } e_{};
+    };   // só o formato do estado salvo
+    CpuTraduzida c_;
+    gsu::Tradutor trad_;
+    gsu::Interpretador ref_;
+    gsu::Extra x_{};
+    gsu::Memoria mem_{};
+    uint32_t* const r_ = c_.ctx.regs;
+    uint64_t relogio_ = 0;
+    uint8_t vcr_ = 4;
+    bool bramr_ = false, ron_ = false, ran_ = false, il_ = false, ih_ = false;
     uint8_t pag_f_[4096] = {};  // $00:F000 com os vetores que a CPU vê enquanto o chip está com a ROM
 
     void vetores() {
         std::memcpy(pag_f_, rom() + (0x7000 & mascara_rom()), sizeof pag_f_);
-        if (!e_.g || !e_.ron) return;
+        if (!r_[gsu::G] || !ron_) return;
         static constexpr uint8_t v[16] = {0, 1, 0, 1, 4, 1, 0, 1, 0, 1, 8, 1, 0, 1, 12, 1};
         std::memcpy(pag_f_ + 0xFE0, v, 16);
         std::memcpy(pag_f_ + 0xFF0, v, 16);
@@ -116,7 +231,7 @@ private:
 
     int ler_ram(uint32_t a) {
         andar(snes_->cycles);
-        if (e_.g && e_.ran) return aberto();
+        if (r_[gsu::G] && ran_) return aberto();
         return ram()[a & mascara_ram()];
     }
     void esc_ram(uint32_t a, uint8_t v) {
@@ -124,463 +239,78 @@ private:
         ram()[a & mascara_ram()] = v;
     }
 
+    void custos() {   // ciclos a mais das multiplicações
+        const uint32_t um = r_[gsu::CLSR] ? 1 : 2;
+        r_[gsu::CUSTO_M] = r_[gsu::MS0] ? 0 : um;
+        r_[gsu::CUSTO_F] = (r_[gsu::MS0] ? 3 : 7) * um;
+    }
+
     // ---- registradores vistos pela CPU
     uint8_t ler_reg(uint32_t a) {
+        using namespace gsu;
         a &= 0x3FF;
-        if (a >= 0x100 && a < 0x300) return e_.cache[(a - 0x100 + e_.cbr) & 511];
-        if (a < 0x20) return (uint8_t)(e_.r[a >> 1] >> ((a & 1) << 3));
+        if (a >= 0x100 && a < 0x300) return x_.cache[(a - 0x100 + r_[CBR]) & 511];
+        if (a < 0x20) return (uint8_t)(r_[a >> 1] >> ((a & 1) << 3));
         switch (a) {
-            case 0x30: return (uint8_t)(e_.z << 1 | e_.cy << 2 | e_.s << 3 | e_.ov << 4 | e_.g << 5 | e_.lendo << 6);
+            case 0x30: {
+                const uint32_t lendo = !jit::passou(c_.ctx.ciclos, r_[ROMT]);
+                return (uint8_t)(r_[FZ] << 1 | r_[FC] << 2 | r_[FS] << 3 | r_[FV] << 4 | r_[G] << 5 | lendo << 6);
+            }
             case 0x31: {
-                const uint8_t v = (uint8_t)(e_.alt1 | e_.alt2 << 1 | e_.il << 2 | e_.ih << 3 | e_.b << 4 | e_.irq << 7);
-                e_.irq = e_.linha = false;
+                const uint8_t v = (uint8_t)(r_[ALT1] | r_[ALT2] << 1 | (uint32_t)il_ << 2 | (uint32_t)ih_ << 3 | r_[B] << 4 | r_[IRQ] << 7);
+                r_[IRQ] = r_[LINHA] = 0;
                 return v;
             }
-            case 0x34: return e_.pbr;
-            case 0x36: return e_.rombr;
-            case 0x3B: return e_.vcr;
-            case 0x3C: return e_.rambr;
-            case 0x3E: return (uint8_t)e_.cbr;
-            case 0x3F: return (uint8_t)(e_.cbr >> 8);
+            case 0x34: return (uint8_t)r_[PBR];
+            case 0x36: return (uint8_t)r_[ROMBR];
+            case 0x3B: return vcr_;
+            case 0x3C: return (uint8_t)r_[RAMBR];
+            case 0x3E: return (uint8_t)r_[CBR];
+            case 0x3F: return (uint8_t)(r_[CBR] >> 8);
         }
         return 0;
     }
     void esc_reg(uint32_t a, uint8_t v) {
-        a &= 0x3FF;
+        escrever(a & 0x3FF, v);
+        gsu::fechar(c_.ctx);   // R15, o banco, os prefixos e a cache decidem quem faz a próxima instrução
+    }
+    void escrever(uint32_t a, uint8_t v) {
+        using namespace gsu;
         if (a >= 0x100 && a < 0x300) {
-            const uint32_t i = (a - 0x100 + e_.cbr) & 511;
-            e_.cache[i] = v;
-            if ((i & 15) == 15) e_.valida[i >> 4] = true;
+            const uint32_t i = (a - 0x100 + r_[CBR]) & 511;
+            x_.cache[i] = v;
+            r_[VALT] &= ~(1u << (i >> 4));
+            if ((i & 15) == 15) r_[VAL] |= 1u << (i >> 4);
             return;
         }
         if (a < 0x20) {
             const unsigned n = a >> 1;
-            set(n, a & 1 ? v << 8 | (e_.r[n] & 0xFF) : (e_.r[n] & 0xFF00) | v);
-            if (n == 14) rom_pedir();
-            if (a == 0x1F) e_.g = true, vetores();
+            r_[n] = a & 1 ? (uint32_t)v << 8 | (r_[n] & 0xFF) : (r_[n] & 0xFF00) | v;
+            if (n == 14) r_[M14] = 1, rom_pedir(c_.ctx);
+            if (a == 0x1F) r_[G] = 1, vetores();
             return;
         }
         switch (a) {
             case 0x30: {
-                const bool antes = e_.g;
-                e_.z = v & 2, e_.cy = v & 4, e_.s = v & 8, e_.ov = v & 16, e_.g = v & 32, e_.lendo = v & 64;
-                if (antes && !e_.g) e_.cbr = 0, limpar_cache();
+                const bool antes = r_[G];
+                r_[FZ] = v >> 1 & 1, r_[FC] = v >> 2 & 1, r_[FS] = v >> 3 & 1, r_[FV] = v >> 4 & 1, r_[G] = v >> 5 & 1;
+                if (antes && !r_[G]) r_[CBR] = 0, r_[VAL] = r_[VALT] = 0;
                 vetores();
                 break;
             }
             case 0x31:
-                e_.alt1 = v & 1, e_.alt2 = v & 2, e_.il = v & 4, e_.ih = v & 8, e_.b = v & 16, e_.irq = v & 128;
+                r_[ALT1] = v & 1, r_[ALT2] = v >> 1 & 1, il_ = v & 4, ih_ = v & 8, r_[B] = v >> 4 & 1, r_[IRQ] = v >> 7;
                 break;
-            case 0x33: e_.bramr = v & 1; break;
-            case 0x34: e_.pbr = v & 0x7F, limpar_cache(); break;
-            case 0x37: e_.irq_mask = v & 0x80, e_.ms0 = v & 0x20; break;
-            case 0x38: e_.scbr = v; break;
-            case 0x39: e_.clsr = v & 1; break;
+            case 0x33: bramr_ = v & 1; break;
+            case 0x34: r_[PBR] = v & 0x7F, r_[VAL] = r_[VALT] = 0; break;
+            case 0x37: r_[IRQ_MASK] = v >> 7, r_[MS0] = v >> 5 & 1, custos(); break;
+            case 0x38: r_[SCBR] = v; break;
+            case 0x39: r_[CLSR] = v & 1, custos(); break;
             case 0x3A:
-                e_.ht = (uint8_t)((v & 0x20 ? 2 : 0) | (v & 4 ? 1 : 0)), e_.md = v & 3;
-                e_.ron = v & 0x10, e_.ran = v & 8;
+                r_[HT] = (v & 0x20 ? 2 : 0) | (v & 4 ? 1 : 0), r_[MD] = v & 3;
+                ron_ = v & 0x10, ran_ = v & 8;
                 vetores();
                 break;
-        }
-    }
-
-    // ---- tempo e memória do chip
-    void passo(uint32_t n) {
-        if (e_.romcl) {
-            e_.romcl -= std::min(n, e_.romcl);
-            if (!e_.romcl) e_.lendo = false, e_.romdr = mem((uint32_t)e_.rombr << 16 | e_.r[14]);
-        }
-        if (e_.ramcl) {
-            e_.ramcl -= std::min(n, e_.ramcl);
-            if (!e_.ramcl) ram()[((uint32_t)e_.rambr << 16 | e_.ramar) & mascara_ram()] = e_.ramdr;
-        }
-        e_.relogio += n;
-    }
-    uint32_t acesso() const { return e_.clsr ? 5 : 6; }
-
-    uint8_t mem(uint32_t e) const {
-        if (e < 0x400000) return rom()[((e & 0x3F0000) >> 1 | (e & 0x7FFF)) & mascara_rom()];
-        if (e < 0x600000) return rom()[e & 0x1FFFFF & mascara_rom()];
-        if ((e & 0xFE0000) == 0x700000) return ram()[e & 0x1FFFF & mascara_ram()];
-        return 0;
-    }
-    uint8_t buscar(uint16_t a) {
-        const uint16_t o = (uint16_t)(a - e_.cbr);
-        if (o < 512) {
-            if (e_.valida[o >> 4]) {
-                passo(e_.clsr ? 1 : 2);
-            } else {
-                const uint32_t dp = o & 0x1F0, sp = (uint32_t)e_.pbr << 16 | ((e_.cbr + dp) & 0xFFF0);
-                for (uint32_t n = 0; n < 16; n++) passo(acesso()), e_.cache[dp + n] = mem(sp + n);
-                e_.valida[o >> 4] = true;
-            }
-            return e_.cache[o];
-        }
-        if (e_.pbr <= 0x5F) rom_esperar();
-        else ram_esperar();
-        passo(acesso());
-        return mem((uint32_t)e_.pbr << 16 | a);
-    }
-    void limpar_cache() { std::memset(e_.valida, 0, sizeof e_.valida); }
-    void rom_pedir() { e_.lendo = true, e_.romcl = acesso(); }
-    void rom_esperar() { if (e_.romcl) passo(e_.romcl); }
-    void ram_esperar() { if (e_.ramcl) passo(e_.ramcl); }
-    uint8_t rom_ler() { return rom_esperar(), e_.romdr; }
-    uint8_t ram_ler(uint32_t a) { return ram_esperar(), mem(0x700000 | (uint32_t)e_.rambr << 16 | (a & 0xFFFF)); }
-    void ram_esc(uint32_t a, uint32_t v) {
-        ram_esperar();
-        e_.ramcl = acesso(), e_.ramar = (uint16_t)a, e_.ramdr = (uint8_t)v;
-    }
-    uint8_t pipe() {
-        const uint8_t v = e_.pipeline;
-        e_.pipeline = buscar(++e_.r[15]);
-        e_.m15 = false;
-        return v;
-    }
-    // A próxima instrução pode mexer na RAM do jogo (ou ser lida dela)?
-    bool precisa_ram() const {
-        if (e_.ramcl || e_.pbr >= 0x60) return true;
-        const uint8_t op = e_.pipeline;
-        if (op >= 0x30 && op < 0x3C) return true;
-        if (op >= 0x40 && op < 0x4D) return true;
-        if (op == 0x90) return true;
-        return (e_.alt1 || e_.alt2) && ((op & 0xF0) == 0xA0 || (op & 0xF0) == 0xF0);
-    }
-
-    // ---- desenho
-    uint8_t cor(uint8_t v) const {
-        if (e_.nibble_alto) return (uint8_t)((e_.colr & 0xF0) | v >> 4);
-        if (e_.metade_alta) return (uint8_t)((e_.colr & 0xF0) | (v & 15));
-        return v;
-    }
-    uint32_t endereco_linha(uint32_t x, uint32_t y, uint32_t& bpp) const {
-        uint32_t c = 0;
-        switch (e_.obj ? 3 : e_.ht) {
-            case 0: c = ((x & 0xF8) << 1) + ((y & 0xF8) >> 3); break;
-            case 1: c = ((x & 0xF8) << 1) + ((x & 0xF8) >> 1) + ((y & 0xF8) >> 3); break;
-            case 2: c = ((x & 0xF8) << 1) + (x & 0xF8) + ((y & 0xF8) >> 3); break;
-            case 3: c = ((y & 0x80) << 2) + ((x & 0x80) << 1) + ((y & 0x78) << 1) + ((x & 0x78) >> 3); break;
-        }
-        bpp = 2u << (e_.md - (e_.md >> 1));
-        return c * (bpp << 3) + ((uint32_t)e_.scbr << 10) + (y & 7) * 2;
-    }
-    void despejar(Pixels& p) {
-        if (!p.pend) return;
-        uint32_t bpp;
-        const uint32_t base = endereco_linha((uint8_t)(p.offset << 3), (uint8_t)(p.offset >> 5), bpp);
-        for (uint32_t n = 0; n < bpp; n++) {
-            uint8_t v = 0;
-            for (uint32_t x = 0; x < 8; x++) v |= (uint8_t)((p.cor[x] >> n & 1) << x);
-            const uint32_t a = (base + ((n >> 1) << 4) + (n & 1)) & 0x1FFFF;
-            if (p.pend != 0xFF) {
-                passo(acesso());
-                v = (uint8_t)((v & p.pend) | (ram()[a & mascara_ram()] & ~p.pend));
-            }
-            passo(acesso());
-            ram()[a & mascara_ram()] = v;
-        }
-        p.pend = 0;
-    }
-    void plotar(uint8_t x, uint8_t y) {
-        if (!e_.transparente) {
-            if (e_.md == 3 && !e_.metade_alta) {
-                if (!e_.colr) return;
-            } else if (!(e_.colr & 15)) {
-                return;
-            }
-        }
-        uint8_t c = e_.colr;
-        if (e_.dither && e_.md != 3) c = ((x ^ y) & 1 ? c >> 4 : c) & 15;
-        const uint16_t o = (uint16_t)((y << 5) + (x >> 3));
-        if (o != e_.px[0].offset) {
-            despejar(e_.px[1]);
-            e_.px[1] = e_.px[0];
-            e_.px[0].pend = 0, e_.px[0].offset = o;
-        }
-        x = (x & 7) ^ 7;
-        e_.px[0].cor[x] = c;
-        e_.px[0].pend |= (uint8_t)(1 << x);
-        if (e_.px[0].pend == 0xFF) {
-            despejar(e_.px[1]);
-            e_.px[1] = e_.px[0];
-            e_.px[0].pend = 0;
-        }
-    }
-    uint8_t ler_pixel(uint8_t x, uint8_t y) {
-        despejar(e_.px[1]);
-        despejar(e_.px[0]);
-        uint32_t bpp;
-        const uint32_t base = endereco_linha(x, y, bpp);
-        x = (x & 7) ^ 7;
-        uint8_t v = 0;
-        for (uint32_t n = 0; n < bpp; n++) {
-            passo(acesso());
-            v |= (uint8_t)((ram()[(base + ((n >> 1) << 4) + (n & 1)) & 0x1FFFF & mascara_ram()] >> x & 1) << n);
-        }
-        return v;
-    }
-
-    // ---- instruções
-    void set(unsigned n, uint32_t v) {
-        e_.r[n] = (uint16_t)v;
-        if (n == 14) e_.m14 = true;
-        else if (n == 15) e_.m15 = true;
-    }
-    uint16_t sr() const { return e_.r[e_.fonte]; }
-    void fim() { e_.b = e_.alt1 = e_.alt2 = false, e_.fonte = e_.destino = 0; }
-    void sz(uint32_t v) { e_.s = v & 0x8000, e_.z = !(v & 0xFFFF); }
-    void dar(uint32_t v) { set(e_.destino, v), sz(v), fim(); }
-
-    void instrucao() {
-        const uint8_t op = e_.pipeline;
-        e_.pipeline = buscar(e_.r[15]);
-        e_.m15 = false;
-        executar(op);
-        if (e_.m14) e_.m14 = false, rom_pedir();
-        if (e_.m15) e_.m15 = false;
-        else e_.r[15]++;
-    }
-    void saltar(bool c) {
-        const int8_t d = (int8_t)pipe();
-        if (c) set(15, e_.r[15] + d);
-    }
-
-    void executar(uint8_t op) {
-        const unsigned n = op & 15;
-        switch (op >> 4) {
-            case 0x0:
-                switch (n) {
-                    case 0x0:  // stop
-                        if (!e_.irq_mask) e_.irq = e_.linha = true;
-                        e_.g = false, e_.pipeline = 1;
-                        fim();
-                        vetores();
-                        return;
-                    case 0x1: return fim();
-                    case 0x2:  // cache
-                        if (e_.cbr != (e_.r[15] & 0xFFF0)) e_.cbr = e_.r[15] & 0xFFF0, limpar_cache();
-                        return fim();
-                    case 0x3: {  // lsr
-                        const uint16_t v = sr();
-                        e_.cy = v & 1;
-                        return dar(v >> 1);
-                    }
-                    case 0x4: {  // rol
-                        const uint16_t v = sr();
-                        const bool c = e_.cy;
-                        e_.cy = v >> 15;
-                        return dar((v << 1 | c) & 0xFFFF);
-                    }
-                    case 0x5: return saltar(true);
-                    case 0x6: return saltar(e_.s == e_.ov);
-                    case 0x7: return saltar(e_.s != e_.ov);
-                    case 0x8: return saltar(!e_.z);
-                    case 0x9: return saltar(e_.z);
-                    case 0xA: return saltar(!e_.s);
-                    case 0xB: return saltar(e_.s);
-                    case 0xC: return saltar(!e_.cy);
-                    case 0xD: return saltar(e_.cy);
-                    case 0xE: return saltar(!e_.ov);
-                    default: return saltar(e_.ov);
-                }
-            case 0x1:  // to / move
-                if (!e_.b) e_.destino = (uint8_t)n;
-                else set(n, sr()), fim();
-                return;
-            case 0x2: e_.fonte = e_.destino = (uint8_t)n, e_.b = true; return;  // with
-            case 0x3:
-                if (n < 12) {  // stw / stb
-                    e_.ramaddr = e_.r[n];
-                    const uint16_t v = sr();
-                    ram_esc(e_.ramaddr, v);
-                    if (!e_.alt1) ram_esc(e_.ramaddr ^ 1, v >> 8);
-                    return fim();
-                }
-                if (n == 12) {  // loop
-                    set(12, e_.r[12] - 1);
-                    sz(e_.r[12]);
-                    if (!e_.z) set(15, e_.r[13]);
-                    return fim();
-                }
-                e_.b = false;  // alt1, alt2, alt3
-                if (n != 14) e_.alt1 = true;
-                if (n != 13) e_.alt2 = true;
-                return;
-            case 0x4:
-                if (n < 12) {  // ldw / ldb
-                    e_.ramaddr = e_.r[n];
-                    uint32_t v = ram_ler(e_.ramaddr);
-                    if (!e_.alt1) v |= (uint32_t)ram_ler(e_.ramaddr ^ 1) << 8;
-                    set(e_.destino, v);
-                    return fim();
-                }
-                if (n == 12) {  // plot / rpix
-                    if (e_.alt1) return dar(ler_pixel((uint8_t)e_.r[1], (uint8_t)e_.r[2]));
-                    plotar((uint8_t)e_.r[1], (uint8_t)e_.r[2]);
-                    set(1, e_.r[1] + 1);
-                    return fim();
-                }
-                if (n == 13) return dar((sr() >> 8 | sr() << 8) & 0xFFFF);  // swap
-                if (n == 14) {  // color / cmode
-                    const uint8_t v = (uint8_t)sr();
-                    if (!e_.alt1) e_.colr = cor(v);
-                    else e_.obj = v & 16, e_.metade_alta = v & 8, e_.nibble_alto = v & 4, e_.dither = v & 2, e_.transparente = v & 1;
-                    return fim();
-                }
-                return dar(~sr() & 0xFFFF);  // not
-            case 0x5: {  // add, adc
-                const uint32_t a = sr(), b = e_.alt2 ? n : e_.r[n], r = a + b + (e_.alt1 && e_.cy);
-                e_.ov = ~(a ^ b) & (b ^ r) & 0x8000;
-                e_.cy = r > 0xFFFF;
-                return dar(r & 0xFFFF);
-            }
-            case 0x6: {  // sub, sbc, cmp
-                const int32_t a = sr(), b = e_.alt2 && !e_.alt1 ? (int32_t)n : e_.r[n];
-                const int32_t r = a - b - (!e_.alt2 && e_.alt1 && !e_.cy);
-                e_.ov = (a ^ b) & (a ^ r) & 0x8000;
-                e_.cy = r >= 0;
-                sz((uint32_t)r & 0xFFFF);
-                if (!e_.alt2 || !e_.alt1) set(e_.destino, (uint32_t)r);
-                return fim();
-            }
-            case 0x7: {
-                if (n == 0) {  // merge
-                    const uint32_t v = (e_.r[7] & 0xFF00) | e_.r[8] >> 8;
-                    set(e_.destino, v);
-                    e_.ov = v & 0xC0C0, e_.s = v & 0x8080, e_.cy = v & 0xE0E0, e_.z = v & 0xF0F0;
-                    return fim();
-                }
-                const uint32_t b = e_.alt2 ? n : e_.r[n];  // and, bic
-                return dar(sr() & (e_.alt1 ? ~b : b));
-            }
-            case 0x8: {  // mult, umult
-                const uint32_t b = e_.alt2 ? n : e_.r[n];
-                const uint32_t v = e_.alt1 ? (uint32_t)(uint8_t)sr() * (uint8_t)b : (uint32_t)((int8_t)sr() * (int8_t)b);
-                dar(v & 0xFFFF);
-                if (!e_.ms0) passo(e_.clsr ? 1 : 2);
-                return;
-            }
-            case 0x9:
-                switch (n) {
-                    case 0x0: {  // sbk
-                        const uint16_t v = sr();
-                        ram_esc(e_.ramaddr, v);
-                        ram_esc(e_.ramaddr ^ 1, v >> 8);
-                        return fim();
-                    }
-                    case 0x1: case 0x2: case 0x3: case 0x4: set(11, e_.r[15] + n); return fim();  // link
-                    case 0x5: return dar((uint32_t)(int8_t)sr() & 0xFFFF);                        // sex
-                    case 0x6: {  // asr, div2
-                        const uint16_t v = sr();
-                        e_.cy = v & 1;
-                        return dar((uint32_t)(((int16_t)v >> 1) + (e_.alt1 ? (v + 1) >> 16 : 0)) & 0xFFFF);
-                    }
-                    case 0x7: {  // ror
-                        const uint16_t v = sr();
-                        const uint32_t r = (uint32_t)e_.cy << 15 | v >> 1;
-                        e_.cy = v & 1;
-                        return dar(r);
-                    }
-                    case 0xE: {  // lob
-                        const uint8_t v = (uint8_t)sr();
-                        set(e_.destino, v);
-                        e_.s = v & 0x80, e_.z = !v;
-                        return fim();
-                    }
-                    case 0xF: {  // fmult, lmult
-                        const uint32_t r = (uint32_t)((int16_t)sr() * (int16_t)e_.r[6]);
-                        if (e_.alt1) set(4, r);
-                        const uint32_t v = r >> 16;
-                        e_.cy = r & 0x8000;
-                        dar(v);
-                        passo((e_.ms0 ? 3 : 7) * (e_.clsr ? 1 : 2));
-                        return;
-                    }
-                    default:  // jmp, ljmp
-                        if (!e_.alt1) {
-                            set(15, e_.r[n]);
-                        } else {
-                            e_.pbr = e_.r[n] & 0x7F;
-                            set(15, sr());
-                            e_.cbr = e_.r[15] & 0xFFF0;
-                            limpar_cache();
-                        }
-                        return fim();
-                }
-            case 0xA:  // ibt, lms, sms
-            case 0xF:  // iwt, lm, sm
-                if (!e_.alt1 && !e_.alt2) {
-                    if (op < 0xB0) {
-                        set(n, (uint32_t)(int8_t)pipe());
-                    } else {
-                        const uint8_t lo = pipe();
-                        const uint8_t hi = pipe();
-                        set(n, hi << 8 | lo);
-                    }
-                    return fim();
-                }
-                if (op < 0xB0) {
-                    e_.ramaddr = (uint16_t)(pipe() << 1);
-                } else {
-                    const uint8_t lo = pipe();
-                    e_.ramaddr = (uint16_t)(pipe() << 8 | lo);
-                }
-                if (e_.alt1) {
-                    const uint8_t lo = ram_ler(e_.ramaddr);
-                    set(n, ram_ler(e_.ramaddr ^ 1) << 8 | lo);
-                } else {
-                    ram_esc(e_.ramaddr, e_.r[n]);
-                    ram_esc(e_.ramaddr ^ 1, e_.r[n] >> 8);
-                }
-                return fim();
-            case 0xB:  // from, moves
-                if (!e_.b) {
-                    e_.fonte = (uint8_t)n;
-                } else {
-                    const uint16_t v = e_.r[n];
-                    e_.ov = v & 0x80;
-                    dar(v);
-                }
-                return;
-            case 0xC: {
-                if (n == 0) {  // hib
-                    const uint8_t v = (uint8_t)(sr() >> 8);
-                    set(e_.destino, v);
-                    e_.s = v & 0x80, e_.z = !v;
-                    return fim();
-                }
-                const uint32_t b = e_.alt2 ? n : e_.r[n];  // or, xor
-                return dar(e_.alt1 ? sr() ^ b : sr() | b);
-            }
-            case 0xD:
-                if (n < 15) {  // inc
-                    set(n, e_.r[n] + 1);
-                    sz(e_.r[n]);
-                } else if (!e_.alt2) {  // getc
-                    e_.colr = cor(rom_ler());
-                } else if (!e_.alt1) {  // ramb
-                    ram_esperar();
-                    e_.rambr = sr() & 1;
-                } else {  // romb
-                    rom_esperar();
-                    e_.rombr = sr() & 0x7F;
-                }
-                return fim();
-            default:  // 0xE
-                if (n < 15) {  // dec
-                    set(n, e_.r[n] - 1);
-                    sz(e_.r[n]);
-                    return fim();
-                }
-                {  // getb, getbh, getbl, getbs
-                    const uint8_t v = rom_ler();
-                    uint32_t r = v;
-                    if (e_.alt1 && e_.alt2) r = (uint32_t)(int8_t)v;
-                    else if (e_.alt1) r = v << 8 | (sr() & 0xFF);
-                    else if (e_.alt2) r = (sr() & 0xFF00) | v;
-                    set(e_.destino, r);
-                }
-                return fim();
         }
     }
 };

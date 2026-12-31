@@ -7,6 +7,7 @@
 //   * SA-1 e SuperFX trabalhando sem parar (D-420), para o tools/medir-desempenho.sh e o modo de comparação;
 //   * um cartucho que pede um chip que não temos abre assim mesmo, com aviso.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -346,21 +347,57 @@ static std::vector<uint8_t> carga_sa1() {
 
 // D-420: o GSU sem descanso a 21 MHz, com o código na cache: 256x128 pontos de 4 bits com uma conta por ponto, depois 4000
 // voltas de contas com escrita na RAM; quando para, o console mostra a conta no fundo e começa de novo.
-static std::vector<uint8_t> carga_gsu() {
+// Com `semente`, o programa do GSU é sorteado: instruções, prefixos, desvios, cache, trocas de banco (D-421).
+static std::vector<uint8_t> carga_gsu(uint32_t semente = 0) {
   constexpr uint16_t kWram = 0x8100, kGsu = 0x8800;
   Prog s;
   s.o({0x78, 0x18, 0xFB, 0xC2, 0x10, 0xE2, 0x20, 0xA2, 0xFF, 0x1F, 0x9A});
   s.o({0xA2, 0x7F, 0x00, 0xBD, kWram & 0xFF, kWram >> 8, 0x9D, 0x00, 0x02, 0xCA, 0x10, 0xF7, 0x4C, 0x00, 0x02});
   s.b.resize(kWram - 0x8000, 0xEA);
   const int w = (int)s.b.size();   // na WRAM, porque a ROM é do chip enquanto ele roda
-  s.a8(0x3039, 1), s.a8(0x3037, 0xA0), s.a8(0x3038, 8), s.a8(0x3034, 0), s.a8(0x2100, 0x0F);
+  s.a8(0x3039, semente % 4 != 1), s.a8(0x3037, semente % 3 == 1 ? 0x80 : 0xA0), s.a8(0x3038, 8), s.a8(0x3034, 0), s.a8(0x2100, 0x0F);
   const int laco = 0x200 + (int)s.b.size() - w;
-  s.a8(0x303A, 0x1D);
+  s.a8(0x303A, semente ? 0x18 | (semente * 7 & 0x27) : 0x1D);
   s.x16(0x301E, kGsu);
   s.o({0xAD, 0x30, 0x30, 0x29, 0x20, 0xD0, 0xF9});
   s.a8(0x303A, 0);
   s.o({0x9C, 0x21, 0x21, 0xAF, 0x00, 0x10, 0x70, 0x8D, 0x22, 0x21, 0x8D, 0x22, 0x21, 0x4C, laco & 0xFF, laco >> 8});
   s.b.resize(kGsu - 0x8000, 0xEA);
+  if (semente) {
+    uint32_t x = semente * 0x9E3779B9u;
+    const auto sorte = [&](uint32_t n) { x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (int)((x >> 8) % n); };
+    s.o({0x02, 0xFD, 0x20, 0x88});                               // cache ; R13 no meio do programa
+    for (int k = 0; k < 13; k++) s.o({0xF0 | k, sorte(256), sorte(256)});
+    while (s.b.size() < 0xC00) {
+      static constexpr uint8_t prefixo[] = {0x10, 0x20, 0xB0, 0x3D, 0x3E, 0x3F};
+      for (int q = sorte(3); q > 0; q--) {
+        const int p = prefixo[sorte(6)];
+        s.o({p < 0x3D || p == 0xB0 ? p | sorte(sorte(9) ? 14 : 16) : p});
+      }
+      switch (sorte(16)) {
+        case 0: s.o({5 + sorte(11), sorte(40) ? sorte(24) : -sorte(60)}); break;  // desvio, quase sempre para a frente: o programa chega ao fim
+        case 1: s.o({sorte(12) ? 0x01 : sorte(4) ? 0x3C : 0x98 + sorte(6)}); break;  // nop, loop, jmp, ljmp
+        case 2: s.o({0xA0 | sorte(15), sorte(256)}); break;
+        case 3: s.o({0xF0 | (sorte(30) ? sorte(15) : 15), sorte(256), 0x88 + sorte(4)}); break;
+        case 4: s.o({0x4C}); break;
+        case 5: s.o({0xDF}); break;
+        case 6: s.o({0xEF}); break;
+        case 7: s.o({sorte(9) ? 0x4E : sorte(12) ? 2 : 0}); break;                        // cor; às vezes stop, nop, cache
+        case 8: s.o({(sorte(2) ? 0x30 : 0x40) + sorte(12)}); break;
+        case 9: s.o({0x90 + sorte(8)}); break;
+        default: {
+          static constexpr uint8_t alto[] = {0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xC0, 0xD0, 0xE0, 0x00};
+          int v = alto[sorte(10)] | sorte(16);
+          if (v < 0x10) v = 3 + (v & 1);
+          s.o({v});
+        }
+      }
+    }
+    s.o({0x01, 0x01, 0x01, 0x00, 0x01});
+    auto rom = cartucho(0x80000, false, 0x20, 0x15, 5, 0, s.b);
+    for (size_t k = 0x10000; k < 0x20000; k++) rom[k] = (uint8_t)sorte(256);
+    return rom;
+  }
   s.o({0x02, 0xFA, 0x00, 0x10, 0x19, 0x4A, 0xD9, 0xB9, 0x3A});               // conta as voltas em $70:1000
   s.o({0xA2, 0x00, 0xF8, 0x80, 0x00, 0xF4, 0x23, 0x01, 0xF6, 0x5A, 0x5A});
   const int linha = (int)s.b.size();
@@ -380,7 +417,7 @@ struct Hash final : Saida {
   void audio(const int16_t*, size_t) override {}
 };
 
-static void sa1(const std::string& pasta) {
+static void sa1(const std::string& pasta, uint32_t sorteados, uint32_t primeiro) {
   std::string erro;
   const std::string arq = pasta + "/sa1.sfc";
   CONFERE(gravar_atomico(arq, cartucho_sa1(), erro));
@@ -439,6 +476,24 @@ static void sa1(const std::string& pasta) {
     std::printf("%s: %s %s %s\n", nome + 1, hex64(h[0]).c_str(), hex64(h[1]).c_str(), hex64(h[2]).c_str());
     CONFERE(h[1] == h[2]);
   }
+  // Programas de GSU sorteados no modo de comparação.
+  uint64_t instrucoes = 0;
+  for (uint32_t k = 1; k <= sorteados; k++) {
+    const std::string onde = pasta + "/gsu-sorteado.sfc";
+    CONFERE(gravar_atomico(onde, carga_gsu(primeiro + k), erro));
+    auto n = abrir_nucleo("snes", pastas, erro);
+    n->definir_opcao("cpu", "tradutor"), n->definir_opcao("comparar", "1");
+    CONFERE(n->carregar_jogo(onde, erro));
+    Hash c;
+    for (int i = 0; i < 6; i++) n->rodar_quadro(c);
+    const std::string st = n->status();
+    const size_t p = st.find("fatias comparadas", st.find("SuperFX"));
+    if (p != std::string::npos) instrucoes += std::strtoull(st.c_str() + st.find('(', p) + 1, nullptr, 10);
+    if (n->parada().empty()) continue;
+    std::fprintf(stderr, "GSU sorteado %u:\n%s\n", primeiro + k, n->parada().substr(0, 6000).c_str()), falhas++;
+    break;
+  }
+  std::printf("GSU: %u programas sorteados, %llu instruções comparadas\n", sorteados, (unsigned long long)instrucoes);
   // Um cartucho que pede um chip que não temos abre, com aviso na tela.
   tomar_aviso();
   const std::string sem = pasta + "/st018.sfc";
@@ -454,7 +509,7 @@ int main(int argc, char** argv) {
   sdd1();
   spc7110();
   outros();
-  sa1(pasta);
+  sa1(pasta, argc > 2 ? (uint32_t)std::atoi(argv[2]) : 40, argc > 3 ? (uint32_t)std::atoi(argv[3]) : 0);
   if (falhas) return std::fprintf(stderr, "%d falha(s)\n", falhas), 1;
   std::printf("chips do SNES: PASSOU\n");
   return 0;

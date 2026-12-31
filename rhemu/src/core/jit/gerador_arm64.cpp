@@ -1431,6 +1431,13 @@ bool Gerador::gerar(std::string* erro) {
                 e_.w(0x35000000u | (uint32_t)rc);  // cbnz wc, fora
                 break;
             }
+            case Op::LerCiclos: {
+                const int d = destino(i);
+                if (pend_) e_.add_imm(d, 21, pend_);
+                else e_.mov(d, 21);
+                guardar(i, d);
+                break;
+            }
             case Op::EsperaIni:  // (a primeira do bloco: sem ciclos pendentes)
                 e_.str_w(21, 19, kOffEsperaIni);
                 e_.ldr_w(16, 19, kOffEsperaLiga);
