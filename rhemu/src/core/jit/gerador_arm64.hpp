@@ -28,6 +28,7 @@ struct ConfigGerador {
     uint32_t desloc_pc = 0;
     bool grande_endian = false;
     uint32_t fora_da_ram = 0, mascara_ram = 0;  // S6: Mapa::ram; zero = só pela tabela de páginas
+    bool local = false, local_livre = false;    // D-416: Mapa::ram é a memória local (mascara_ram), e a escrita nela vai direto
     bool contar = false;  // só para medir (Executor::relatorio_arm64)
     bool fp = false;  // S5: o tradutor usa ponto flutuante (s8–s31, e o FPCR do console durante a fatia)
 };

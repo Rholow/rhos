@@ -47,6 +47,7 @@ Vet mover(uint8_t larg, const Vet& a, const Vet& b, G g) {
     std::memcpy(&r, s, 16);
     return r;
 }
+uint32_t meia(const Vet& v, int k) { return v.w[k / 2] >> (16 * (k & 1)) & 0xFFFF; }
 Vet fp(Op op, const Vet& a, const Vet& b, uint16_t aux = 0) {
     Vet r;
     for (int k = 0; k < 4; k++) r.w[k] = fp_conta(op, a.w[k], b.w[k], 0, aux);
@@ -69,7 +70,11 @@ Vet vetor_avaliar(const Inst& in, const Vet& a, const Vet& b, const Vet& c, uint
             r.w[0] = a.w[in.aux * l / 32] >> (in.aux * l % 32);
             if (l < 32) r.w[0] &= (uint32_t)mu;
             return r;
-        case Op::VPoe: r = a, r.w[in.aux] = x; return r;
+        case Op::VPoe:
+            r = a;
+            if (l == 16) r.w[in.aux / 2] = in.aux & 1 ? (r.w[in.aux / 2] & 0xFFFF) | x << 16 : (r.w[in.aux / 2] & 0xFFFF0000u) | (x & 0xFFFF);
+            else r.w[in.aux] = x;
+            return r;
         case Op::VE: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] & b.w[k]; return r;
         case Op::VOu: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] | b.w[k]; return r;
         case Op::VXou: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] ^ b.w[k]; return r;
@@ -106,6 +111,41 @@ Vet vetor_avaliar(const Inst& in, const Vet& a, const Vet& b, const Vet& c, uint
         case Op::VFParaInt: return fp(Op::FParaInt, a, a, 1);
         case Op::VMascS: for (int k = 0; k < 4; k++) r.w[0] |= (a.w[k] >> 31) << (3 - k); return r;
         case Op::VMascZ: for (int k = 0; k < 4; k++) r.w[0] |= (uint32_t)!(a.w[k] & 0x7FFFFFFF) << (3 - k); return r;
+        // RSP (D-416)
+        case Op::VMul: return sem_sinal(l, a, b, [](int64_t p, int64_t q) { return (int64_t)((uint64_t)p * (uint64_t)q); });
+        case Op::VMulLS: case Op::VMulLU: case Op::VMacLS:
+            for (int k = 0; k < 4; k++) {
+                const uint32_t p = meia(a, 4 * in.aux + k), q = meia(b, 4 * in.aux + k);
+                r.w[k] = in.op == Op::VMulLU ? p * q : (uint32_t)((int32_t)(int16_t)p * (int32_t)(int16_t)q);
+                if (in.op == Op::VMacLS) r.w[k] += c.w[k];
+            }
+            return r;
+        case Op::VAlargS: for (int k = 0; k < 4; k++) r.w[k] = (uint32_t)(int32_t)(int16_t)meia(a, 4 * in.aux + k); return r;
+        case Op::VAlargU: for (int k = 0; k < 4; k++) r.w[k] = meia(a, 4 * in.aux + k); return r;
+        case Op::VSomaLU: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] + meia(b, 4 * in.aux + k); return r;
+        case Op::VSubLS: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] - (uint32_t)(int32_t)(int16_t)meia(b, 4 * in.aux + k); return r;
+        case Op::VSomaSar: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] + (uint32_t)((int32_t)b.w[k] >> in.aux); return r;
+        case Op::VSomaShr: for (int k = 0; k < 4; k++) r.w[k] = a.w[k] + (b.w[k] >> in.aux); return r;
+        case Op::VSarArr: for (int k = 0; k < 4; k++) r.w[k] = (uint32_t)(((int64_t)(int32_t)a.w[k] + (1ll << (in.aux - 1))) >> in.aux); return r;
+        case Op::VEstreitaSS:
+            for (int k = 0; k < 8; k++) {
+                const int32_t v = std::clamp<int32_t>((int32_t)(k < 4 ? a : b).w[k & 3], -32768, 32767);
+                r.w[k / 2] |= (uint32_t)(uint16_t)v << (16 * (k & 1));
+            }
+            return r;
+        case Op::VTrocaB: for (int k = 0; k < 4; k++) r.w[k] = (a.w[k] & 0x00FF00FF) << 8 | (a.w[k] >> 8 & 0x00FF00FF); return r;
+        case Op::VDup: { const uint32_t v = meia(a, in.aux) * 0x10001u; return Vet{{v, v, v, v}}; }
+        case Op::VTrn1: return mover(l, a, b, [&](size_t k, size_t n) { return z((k & ~size_t(1)) + (k & 1) * n); });
+        case Op::VTrn2: return mover(l, a, b, [&](size_t k, size_t n) { return z((k | 1) + (k & 1) * n); });
+        case Op::VMaiorU: return sem_sinal(l, a, b, [](int64_t p, int64_t q) { return p > q ? -1 : 0; });
+        case Op::VJunta: {
+            uint8_t p[16], q[16];
+            std::memcpy(p, &a, 16), std::memcpy(q, &b, 16);
+            for (int k = 0; k < 16; k++) if (const uint8_t o = (uint8_t)(k + x); o < 16) p[k] = q[o];
+            std::memcpy(&r, p, 16);
+            return r;
+        }
+        case Op::VMasc16: for (int k = 0; k < 8; k++) r.w[0] |= meia(a, k) & (1u << k); return r;
         default: return r;
     }
 }

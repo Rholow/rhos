@@ -61,6 +61,11 @@ struct alignas(16) Contexto {
     uint32_t espera_liga = 0, espera_viva = 0, espera_ini = 0, espera_ate = 0;
     void (*pular)(Contexto* ctx) = nullptr;
     uint64_t espera_pulados = 0;  // ciclos pulados desde o começo
+    // D-416. Memória local: o tamanho menos 1 e se a escrita vai direto (0 no modo de comparação, que anota cada uma).
+    uint32_t local_masc = 0, local_livre = 0;
+    // Constantes que o gerador carrega: os números de 0 a 15 em bytes e o peso de cada elemento de 16 bits.
+    alignas(16) uint8_t iota[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    alignas(16) uint16_t pesos[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 };
 
 // Deslocamentos usados pelo gerador.
@@ -82,6 +87,9 @@ constexpr uint32_t kOffRam = offsetof(Contexto, ram), kOffVlerLento = offsetof(C
 constexpr uint32_t kOffVescLento = offsetof(Contexto, vesc_lento), kOffVet = offsetof(Contexto, vet);
 constexpr uint32_t kOffEsperaLiga = offsetof(Contexto, espera_liga), kOffEsperaViva = offsetof(Contexto, espera_viva);
 constexpr uint32_t kOffEsperaIni = offsetof(Contexto, espera_ini), kOffPular = offsetof(Contexto, pular);
+constexpr uint32_t kOffIota = offsetof(Contexto, iota), kOffPesos = offsetof(Contexto, pesos);
+static_assert(kOffIota % 16 == 0 && kOffPesos % 16 == 0 && kOffPesos < 65536, "cabe no imediato do ldr q");
+constexpr uint32_t kLargLocal = 0x100;   // marca na largura do caminho lento dos vetores: memória local
 static_assert(kOffPular < 16384 && kOffPular % 8 == 0, "cabe no imediato do ldr");
 static_assert(kOffPc == 4 * kMaxRegs && kOffCiclos == kOffPc + 4 && kOffLimite == kOffPc + 8, "layout do Contexto");
 static_assert(kOffLerPag % 8 == 0 && kOffAjudas % 8 == 0, "ponteiros alinhados");

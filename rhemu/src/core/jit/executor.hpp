@@ -67,6 +67,7 @@ struct Mapa {
     // escritas (que precisam saber se há código na página). Zero = desligado.
     uint8_t* ram = nullptr;
     uint32_t fora_da_ram = 0, mascara_ram = 0;
+    bool local = false;   // D-416: `ram` é a memória local da IR (aux = 1), com mascara_ram + 1 bytes; nela não há código
     // Laços de espera (D-245): o tradutor procura e o executor pula. As leituras de chip que não têm efeito, declaradas pelo
     // console; de fábrica, nenhuma.
     bool espera = false;

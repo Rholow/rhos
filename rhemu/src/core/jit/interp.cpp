@@ -28,6 +28,11 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
                 break;
             }
             case Op::Ler: {
+                if (in.aux) {
+                    const uint32_t end = v[in.a] & ctx.local_masc, nb = in.larg >> 3;
+                    v[i] = end + nb <= ctx.local_masc + 1 ? ler_direto(ctx.ram + end, nb, ctx.grande_endian) : ctx.ler_lento(&ctx, end, in.larg);
+                    break;
+                }
                 const uint32_t end = v[in.a] & ctx.mascara_end;
                 const uint32_t nb = in.larg >> 3;
                 const uint8_t* p = (end & (nb - 1)) == 0 ? ctx.ler_pag[end >> ctx.bits_pagina] : nullptr;
@@ -35,6 +40,13 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
                 break;
             }
             case Op::Esc: {
+                if (in.aux) {
+                    const uint32_t end = v[in.a] & ctx.local_masc, nb = in.larg >> 3;
+                    const uint32_t val = in.larg == 32 ? v[in.b] : v[in.b] & ((1u << in.larg) - 1);
+                    if (ctx.local_livre && end + nb <= ctx.local_masc + 1) esc_direto(ctx.ram + end, nb, val, ctx.grande_endian);
+                    else ctx.esc_lento(&ctx, end, val, in.larg);
+                    break;
+                }
                 const uint32_t end = v[in.a] & ctx.mascara_end;
                 const uint32_t val = in.larg == 32 ? v[in.b] : v[in.b] & ((1u << in.larg) - 1);
                 const uint32_t nb = in.larg >> 3;
@@ -55,6 +67,17 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             case Op::VLerReg: std::memcpy(&vv[i], ctx.regs + in.aux, 16); break;
             case Op::VEscReg: std::memcpy(ctx.regs + in.aux, &vv[in.a], in.larg / 8); break;
             case Op::VLer: case Op::VEsc: {
+                if (in.aux) {
+                    const uint32_t end = v[in.a] & ctx.local_masc, nb = in.larg >> 3;
+                    const bool cabe = end + nb <= ctx.local_masc + 1;
+                    if (in.op == Op::VLer) {
+                        vv[i] = Vet{};
+                        if (cabe) std::memcpy(&vv[i], ctx.ram + end, nb);
+                        else ctx.vler_lento(&ctx, end, in.larg | kLargLocal), std::memcpy(&vv[i], ctx.vet, nb);
+                    } else if (cabe && ctx.local_livre) std::memcpy(ctx.ram + end, &vv[in.b], nb);
+                    else std::memcpy(ctx.vet, &vv[in.b], 16), ctx.vesc_lento(&ctx, end, in.larg | kLargLocal);
+                    break;
+                }
                 const uint32_t nb = in.larg >> 3, end = v[in.a] & ctx.mascara_end & ~(nb - 1);
                 if (in.op == Op::VLer) {
                     vv[i] = Vet{};
@@ -81,7 +104,7 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
                     static const Vet zero{};
                     const int n = info(in.op).operandos;
                     const auto w = [&](int k, uint32_t o) -> const Vet& { return k < n && tipo_operando(in.op, k) == Tipo::V128 ? vv[o] : zero; };
-                    const Vet r = vetor_avaliar(in, w(0, in.a), w(1, in.b), w(2, in.c), in.op == Op::VSplat ? v[in.a] : in.op == Op::VPoe ? v[in.b] : 0);
+                    const Vet r = vetor_avaliar(in, w(0, in.a), w(1, in.b), w(2, in.c), in.op == Op::VSplat ? v[in.a] : in.op == Op::VPoe ? v[in.b] : in.op == Op::VJunta ? v[in.c] : 0);
                     if (info(in.op).tipo == Tipo::I32) v[i] = r.w[0];
                     else vv[i] = r;
                     break;

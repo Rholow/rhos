@@ -81,8 +81,12 @@ struct Maquina {
             std::snprintf(t, sizeof t, "E%u %04X=%X @%u", l, e, v, c->ciclos);
             m->log.push_back(t);
         };
-        ctx.vler_lento = [](Contexto* c, uint32_t e, uint32_t l) { for (uint32_t k = 0; k < l / 32; k++) c->vet[k] = c->ler_lento(c, e + 4 * k, 32); };
-        ctx.vesc_lento = [](Contexto* c, uint32_t e, uint32_t l) { for (uint32_t k = 0; k < l / 32; k++) c->esc_lento(c, e + 4 * k, c->vet[k], 32); };
+        ctx.vler_lento = [](Contexto* c, uint32_t e, uint32_t l) {
+            if (l & kLargLocal) { for (uint32_t k = 0; k < (l & 0xFF) / 8; k++) ((uint8_t*)c->vet)[k] = (uint8_t)c->ler_lento(c, e + k, 8); return; }
+            for (uint32_t k = 0; k < l / 32; k++) c->vet[k] = c->ler_lento(c, e + 4 * k, 32); };
+        ctx.vesc_lento = [](Contexto* c, uint32_t e, uint32_t l) {
+            if (l & kLargLocal) { for (uint32_t k = 0; k < (l & 0xFF) / 8; k++) c->esc_lento(c, e + k, ((uint8_t*)c->vet)[k], 8); return; }
+            for (uint32_t k = 0; k < l / 32; k++) c->esc_lento(c, e + 4 * k, c->vet[k], 32); };
         ctx.ajudas[0] = [](Contexto* c, uint32_t a, uint32_t b) -> uint32_t { return a * 31 + b + c->regs[3]; };
         for (int i = 0; i < kMaxRegs; i++) ctx.regs[i] = 0x1000u * i + 0x55u;
         for (int i = 0; i < kLinhasEspera * 16; i++) ctx.espera[i / 16][i % 16] = (int8_t)(i * 37 % 23 - 5);
@@ -104,14 +108,21 @@ void vetor_qualquer(std::mt19937& rng, Montador& m, std::vector<uint32_t>& vals,
     switch (op) {
         case Op::VSplat: vets.push_back(m.splat(x(), todos[rng() % 3])); return;
         case Op::VTira: larg = todos[rng() % 3], vals.push_back(m.tira(v(), (uint16_t)(rng() % (128 / larg)), larg)); return;
-        case Op::VPoe: vets.push_back(m.poe(v(), rng() % 4, x())); return;
+        case Op::VPoe: larg = rng() & 1 ? 16 : 32, vets.push_back(m.poe(v(), (uint16_t)(rng() % (128 / larg)), x(), larg)); return;
+        case Op::VJunta: vets.push_back(m.v3(op, 8, v(), v(), rng() & 1 ? m.k(rng() % 33 - 16) : m.sub(m.ek(x(), 31), m.k(16)))); return;
+        case Op::VMasc16: vals.push_back(m.emitir(op, v())); return;
+        case Op::VMulLS: case Op::VMulLU: case Op::VMacLS: case Op::VAlargS: case Op::VAlargU: case Op::VSomaLU: case Op::VSubLS: larg = 16, aux = rng() & 1; break;
+        case Op::VSomaSar: case Op::VSomaShr: case Op::VSarArr: aux = (uint16_t)(1 + rng() % 31); break;
+        case Op::VEstreitaSS: case Op::VTrocaB: larg = 16; break;
+        case Op::VDup: larg = 16, aux = rng() % 8; break;
+        case Op::VMul: larg = todos[1 + rng() % 2]; break;
         case Op::VMascS: case Op::VMascZ: vals.push_back(m.emitir(op, v())); return;
         case Op::VMescla: aux = rng() % 16; break;
         case Op::VPerm: case Op::VPermH: { const uint8_t c[] = {0, 0x55, 0xAA, 0xFF, 0xB1, 0x4E, 0x1B, 0xE4}; aux = rng() & 1 ? c[rng() % 8] : rng() % 256; break; }
         case Op::VSoma: case Op::VSub: case Op::VSomaSS: case Op::VSomaSU: case Op::VSubSS: case Op::VSubSU: case Op::VIgual:
-        case Op::VMaiorS: case Op::VMaxS: case Op::VMinS: case Op::VAbsSS: larg = todos[rng() % 3]; break;
+        case Op::VMaiorS: case Op::VMaiorU: case Op::VMaxS: case Op::VMinS: case Op::VAbsSS: larg = todos[rng() % 3]; break;
         case Op::VShl: case Op::VShr: case Op::VSar: larg = todos[rng() % 3], aux = (uint16_t)(rng() % larg); break;
-        case Op::VZip1: case Op::VZip2: case Op::VUzp1: case Op::VUzp2: larg = todos[rng() % 4]; break;
+        case Op::VZip1: case Op::VZip2: case Op::VUzp1: case Op::VUzp2: case Op::VTrn1: case Op::VTrn2: larg = todos[rng() % 4]; break;
         default: break;
     }
     const int n = info(op).operandos;
@@ -150,8 +161,11 @@ Bloco gerar_bloco(std::mt19937& rng, bool fp, bool vetores) {
             const uint16_t r = (uint16_t)(4 * (rng() % 6));
             const uint8_t l = rng() & 1 ? 128 : 64;
             const uint32_t end = rng() & 1 ? m.k(rng() & 0xFFFF) : qualquer();
-            switch (rng() % 12) {
+            const auto le = [&] { return rng() & 1 ? m.k(rng() % 3 ? rng() & 0x7FFF : 0x7FF0 + rng() % 16) : rng() & 1 ? m.ek(qualquer(), 0x7FF0) : qualquer(); };
+            switch (rng() % 14) {
                 case 0: case 1: vets.push_back(m.vler(r)); break;
+                case 7: if (rng() & 1) vets.push_back(m.vler_local(le(), l)); else m.vesc_local(le(), v(), l); break;   // D-416
+                case 8: if (rng() & 1) vals.push_back(m.ler_local(le(), larg())); else m.esc_local(le(), qualquer(), larg()); break;
                 case 2: case 3: m.vesc(r, v(), l); break;
                 case 4: vets.push_back(m.vmem(end, l)); break;
                 case 5: m.vmem_esc(end, v(), l); break;
@@ -325,11 +339,11 @@ void testar(int quantos, bool fp, bool vetores = false, bool um = false, bool fo
     for (int k = 0; k < quantos; k++) {
         Bloco b = formas ? gerar_formas(rng) : um ? gerar_um_vetor(rng) : gerar_bloco(rng, fp, vetores);
         const uint32_t semente = rng();
-        const auto preparar = [&](Maquina& mq) { std::mt19937 r2(semente); if (vetores || formas) sortear_regs(r2, mq.ctx); if (vetores) mq.ctx.ram = mq.ram.data(); };
+        const auto preparar = [&](Maquina& mq) { std::mt19937 r2(semente); if (vetores || formas) sortear_regs(r2, mq.ctx); if (vetores) mq.ctx.ram = mq.ram.data(), mq.ctx.local_masc = 0x7FFF, mq.ctx.local_livre = !(k & 4); };
         const uint32_t modo = vetores ? FpZero | (rng() & 4) : rng() & 7;  // S6: o PS2 sempre corta para o zero
         std::string erro;
         if (!validar(b, &erro)) { CONFERE(false, "bloco aleatório inválido: %s", erro.c_str()); return; }
-        const bool gr = (k & 1) && !vetores;  // metade dos blocos com a memória big-endian (68000)
+        const bool gr = (k & 1) && (!vetores || !(k & 2));  // metade dos blocos com a memória big-endian (68000)
         Maquina a(gr);
         a.ctx.fp_modo = modo;
         preparar(a);
@@ -355,7 +369,8 @@ void testar(int quantos, bool fp, bool vetores = false, bool um = false, bool fo
             cfg.despacho_rapido = false;
             cfg.grande_endian = gr;
             cfg.fp = fp;
-            if (vetores && (k & 2)) cfg.fora_da_ram = 0x8000, cfg.mascara_ram = 0x7FFF;  // S6: RAM num bloco só
+            if (vetores && (k & 2)) cfg.fora_da_ram = 0x8000;  // S6: RAM num bloco só
+            if (vetores) cfg.mascara_ram = 0x7FFF, cfg.local = true, cfg.local_livre = !(k & 4);
             if (!gerar_arm64(*bl, cfg, cg, &erro)) { CONFERE(false, "gerador recusou: %s", erro.c_str()); continue; }
             if (mem.usado() + cg.codigo.size() + 64 > mem.tamanho()) mem.limpar();
             uint8_t* cod = mem.colocar(cg.codigo.data(), cg.codigo.size());
@@ -551,12 +566,16 @@ int main(int argc, char** argv) {
     CONFERE(imediato_logico32(0xFF, campos) && imediato_logico32(0xFFFF, campos) && imediato_logico32(0x80000001u, campos) &&
                 !imediato_logico32(0, campos) && !imediato_logico32(0x1234, campos),
             "imediatos lógicos");
-    ir_aleatoria::testar(3000, false);
-    ir_aleatoria::testar(3000, true);
-    ir_aleatoria::testar(12000, false, false, false, true);
-    ir_aleatoria::testar(12000, true, true, true);
-    ir_aleatoria::testar(4000, true, true);
-    if (argc > 2 && std::string(argv[2]) == "so-ir") {  // conferência rápida do gerador (qemu)
+    // Partes (o ctest roda uma de cada vez, em paralelo): ir1 a ir5 = só aquele tipo de bloco; so-ir = as cinco;
+    // so-cpu = só o 6502; sem nada = tudo.
+    const std::string parte = argc > 2 ? argv[2] : "";
+    const auto ir = [&](int n) { return parte.empty() || parte == "so-ir" || parte == "ir" + std::to_string(n); };
+    if (ir(1)) ir_aleatoria::testar(3000, false);
+    if (ir(2)) ir_aleatoria::testar(3000, true);
+    if (ir(3)) ir_aleatoria::testar(12000, false, false, false, true);
+    if (ir(4)) ir_aleatoria::testar(12000, true, true, true);
+    if (ir(5)) ir_aleatoria::testar(4000, true, true);
+    if (parte.compare(0, 2, "ir") == 0 || parte == "so-ir") {
         std::printf(falhas ? "%d falha(s)\n" : "teste_jit (só a IR aleatória): tudo certo\n", falhas);
         return falhas ? 1 : 0;
     }

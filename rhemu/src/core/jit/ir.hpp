@@ -24,7 +24,7 @@
 namespace rhemu::jit {
 
 // Muda quando o formato ou o significado de uma operação muda.
-constexpr uint32_t kVersaoIR = 7;  // 7: laços de espera (EsperaIni, SaiLimite e a marca nas saídas, D-245); 6: S6 (512 registradores, vetores de 128 bits, FPrende); 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
+constexpr uint32_t kVersaoIR = 8;  // 8: RSP do N64 (memória local e os vetores de VMul em diante, D-416); 7: laços de espera (EsperaIni, SaiLimite e a marca nas saídas, D-245); 6: S6 (512 registradores, vetores de 128 bits, FPrende); 5: S5 (256 registradores, 64 ajudas, ponto flutuante de 32 bits); 4: CiclosTab; 3: S4 (64 registradores, 32 ajudas, MulAltoU/MulAltoS/Ror, Ler/Esc de 16/32 bits direto)
 
 enum class Tipo : uint8_t { Nada = 0, I32, V128 };
 
@@ -45,7 +45,8 @@ enum class Op : uint8_t {
     SubF,        // v = (a - b - c) & máscara(larg); c = empréstimo de entrada (0 ou 1)
     CarryDe,     // pseudo: carry de saída de v[a] (SomaF: vai-um; SubF: 1 = sem empréstimo, como no 6502/ARM)
     OverflowDe,  // pseudo: estouro com sinal de v[a]
-    // Memória do console. larg = 8, 16 ou 32; aux = espaço de endereços (0 por enquanto). Leitura e
+    // Memória do console. larg = 8, 16 ou 32; aux = espaço de endereços: 0 = o mapa; 1 = a memória local (D-416: a DMEM do
+    // RSP, Mapa::ram com Mapa::mascara_ram), que dá a volta no fim e aceita qualquer alinhamento. No mapa, leitura e
     // escrita de 16/32 bits alinhadas numa página direta vão direto à memória, na ordem de bytes do
     // console (Contexto::grande_endian); o resto passa por ler_lento/esc_lento.
     Ler,         // v = mem[v[a]]
@@ -89,7 +90,7 @@ enum class Op : uint8_t {
     VEsc,        // mem[v[a]] = v[b]; idem
     VSplat,      // todos os elementos = v[a] (I32)
     VTira,       // I32 = elemento aux de v[a], sem sinal
-    VPoe,        // v[a] com o elemento aux (32 bits) = v[b] (I32)
+    VPoe,        // v[a] com o elemento aux (32 ou 16 bits) = v[b] (I32)
     VE, VOu, VXou, VNao,
     VSel,        // bit a bit: a ? b : c
     VMescla,     // elementos de 32 bits: os de aux (bit k = elemento k) vêm de b, os outros de a
@@ -109,6 +110,23 @@ enum class Op : uint8_t {
     VFDeInt, VFParaInt,      // com sinal; para inteiro corta e satura
     VMascS,      // I32: bit de sinal de cada elemento de 32 bits, o elemento 0 no bit 3 (a ordem da VU)
     VMascZ,      // I32: idem, 1 onde o float é +0 ou -0
+    // RSP do N64 (D-416). `metade` em aux: 0 = os elementos 0 a 3, 1 = os 4 a 7. VLer e VEsc com aux = 1 são na memória local:
+    // sem alinhar, dando a volta no fim.
+    VMul,        // a parte de baixo do produto; 16 ou 32
+    VMulLS, VMulLU,          // 4 produtos de 16 × 16 → 32, com e sem sinal; aux = metade
+    VMacLS,      // c + VMulLS(a, b)
+    VAlargS, VAlargU,        // 16 → 32; aux = metade
+    VSomaLU,     // a (4 × 32) + metade de b (16, sem sinal)
+    VSubLS,      // a (4 × 32) − metade de b (16, com sinal)
+    VSomaSar, VSomaShr,      // a + (b >> aux), 32 bits
+    VSarArr,     // >> aux arredondando (meio para cima), 32 bits, sem perder o vai-um
+    VEstreitaSS, // 8 × 16 com saturação: a embaixo, b em cima
+    VTrocaB,     // troca os bytes de cada elemento de 16
+    VDup,        // todos = o elemento aux (16 bits)
+    VTrn1, VTrn2,            // pares / ímpares de a e b lado a lado: a0 b0 a2 b2 ... / a1 b1 a3 b3 ...
+    VMaiorU,
+    VJunta,      // byte k = b[k + c] se 0 <= k + c < 16, senão a[k]; c é I32, de -16 a 16
+    VMasc16,     // I32: bit k = bit k do elemento k (16 bits); numa máscara, o elemento 0 no bit 0
     VTotal,
 };
 
@@ -194,6 +212,11 @@ public:
     void esc16(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 16); }
     uint32_t ler32(uint32_t end) { return emitir(Op::Ler, end, 0, 0, 0, 32); }
     void esc32(uint32_t end, uint32_t v) { escreveu_ = true; emitir(Op::Esc, end, v, 0, 0, 32); }
+    // Memória local (D-416): não pode ter código, e não liga kRegCodigoEscrito.
+    uint32_t ler_local(uint32_t end, uint8_t larg) { return emitir(Op::Ler, end, 0, 0, 1, larg); }
+    void esc_local(uint32_t end, uint32_t v, uint8_t larg) { emitir(Op::Esc, end, v, 0, 1, larg); }
+    uint32_t vler_local(uint32_t end, uint8_t larg) { return emitir(Op::VLer, end, 0, 0, 1, larg); }
+    void vesc_local(uint32_t end, uint32_t v, uint8_t larg) { emitir(Op::VEsc, end, v, 0, 1, larg); }
     void ciclos(uint32_t n) { if (n) emitir(Op::Ciclos, n); }
     void ciclos_v(uint32_t v) { emitir(Op::CiclosV, v); }
     void ciclos_tab(uint16_t linha, uint32_t end, uint32_t n = 1) { if (n) emitir(Op::CiclosTab, end, n, 0, linha); }
@@ -220,11 +243,12 @@ public:
     void vesc(uint16_t r, uint32_t v, uint8_t larg = 128) { emitir(Op::VEscReg, v, 0, 0, r, larg); }
     uint32_t vmem(uint32_t end, uint8_t larg = 128) { return emitir(Op::VLer, end, 0, 0, 0, larg); }
     void vmem_esc(uint32_t end, uint32_t v, uint8_t larg = 128) { escreveu_ = true; emitir(Op::VEsc, end, v, 0, 0, larg); }
-    uint32_t v2(Op o, uint8_t larg, uint32_t x, uint32_t y) { return emitir(o, x, y, 0, 0, larg); }
+    uint32_t v2(Op o, uint8_t larg, uint32_t x, uint32_t y, uint16_t aux = 0) { return emitir(o, x, y, 0, aux, larg); }
     uint32_t v1(Op o, uint8_t larg, uint32_t x, uint16_t aux = 0) { return emitir(o, x, 0, 0, aux, larg); }
     uint32_t splat(uint32_t v, uint8_t larg = 32) { return emitir(Op::VSplat, v, 0, 0, 0, larg); }
     uint32_t tira(uint32_t v, uint16_t k, uint8_t larg = 32) { return emitir(Op::VTira, v, 0, 0, k, larg); }
-    uint32_t poe(uint32_t v, uint16_t k, uint32_t x) { return emitir(Op::VPoe, v, x, 0, k, 32); }
+    uint32_t poe(uint32_t v, uint16_t k, uint32_t x, uint8_t larg = 32) { return emitir(Op::VPoe, v, x, 0, k, larg); }
+    uint32_t v3(Op o, uint8_t larg, uint32_t x, uint32_t y, uint32_t z, uint16_t aux = 0) { return emitir(o, x, y, z, aux, larg); }
     uint32_t mescla(uint32_t x, uint32_t y, uint16_t de_y) { return de_y == 15 ? y : emitir(Op::VMescla, x, y, 0, de_y, 32); }
     uint32_t vsel(uint32_t c, uint32_t x, uint32_t y) { return emitir(Op::VSel, c, x, y); }
     uint32_t fneg(uint32_t x) { return xou(x, k(0x80000000u)); }

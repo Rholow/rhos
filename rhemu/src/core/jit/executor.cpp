@@ -69,6 +69,7 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
     ctx_.pular = pular_espera;
     ligar_espera();
     ctx_.ram = mapa_.ram;
+    ctx_.local_masc = mapa_.local ? mapa_.mascara_ram : 0, ctx_.local_livre = mapa_.local;
     ctx_.bits_pagina = mapa_.bits_pagina;
     ctx_.mascara_end = mapa_.mascara_end();
     ctx_.grande_endian = mapa_.grande_endian ? 1 : 0;
@@ -255,10 +256,18 @@ void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
 
 // Em pedaços de 32 bits, do endereço menor para o maior: é o que o interpretador de referência também faz.
 void Executor::vler_lento(uint32_t end, uint32_t larg) {
+    if (larg & kLargLocal) {
+        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) reinterpret_cast<uint8_t*>(ctx_.vet)[k] = (uint8_t)ler_lento(end + k, 8);
+        return;
+    }
     for (uint32_t k = 0; k < larg / 32; k++) ctx_.vet[k] = ler_lento(end + 4 * k, 32);
 }
 void Executor::vesc_lento(uint32_t end, uint32_t larg) {
     const uint32_t v[4] = {ctx_.vet[0], ctx_.vet[1], ctx_.vet[2], ctx_.vet[3]};
+    if (larg & kLargLocal) {
+        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) esc_lento(end + k, reinterpret_cast<const uint8_t*>(v)[k], 8);
+        return;
+    }
     for (uint32_t k = 0; k < larg / 32; k++) esc_lento(end + 4 * k, v[k], 32);
 }
 
@@ -273,9 +282,14 @@ ConfigGerador config_do_gerador(const Tradutor& t, const Mapa& m, bool despacho_
     cfg.fp = t.usa_fp();
     // A máscara vira uma instrução só: se os bits não forem contíguos, fica a tabela de páginas.
     if (uint32_t c; m.ram && imediato_logico32(m.fora_da_ram, c)) cfg.fora_da_ram = m.fora_da_ram, cfg.mascara_ram = m.mascara_ram;
+    cfg.local = cfg.local_livre = m.local;
     return cfg;
 }
-ConfigGerador Executor::config_gerador() const { return config_do_gerador(t_, mapa_, o_.despacho_rapido); }
+ConfigGerador Executor::config_gerador() const {
+    ConfigGerador c = config_do_gerador(t_, mapa_, o_.despacho_rapido);
+    c.local_livre = ctx_.local_livre != 0;
+    return c;
+}
 
 // ------------------------------------------------------------------ blocos
 
@@ -875,7 +889,10 @@ void Executor::rodar(uint32_t ate) {
 
 // D-247: comparando, o salto fica desligado (o tradutor e o interpretador rodam todas as voltas, e o interpretador recebe todas
 // as leituras de chip); os laços juntados pela tradução continuam sendo comparados.
-void Executor::comparar(bool ligado) { comparar_ = ligado, ligar_espera(); }
+void Executor::comparar(bool ligado) {
+    if (mapa_.local && comparar_ != ligado) esquecer_tudo(), ctx_.local_livre = !ligado;   // a escrita na memória local passa a ser anotada
+    comparar_ = ligado, ligar_espera();
+}
 
 void Executor::rodar_comparando(uint32_t ate) {
     const Contexto antes = ctx_;

@@ -163,6 +163,7 @@ struct Lento {  // caminho lento de Ler/Esc, gerado depois do corpo
     uint32_t pend;
     uint32_t end_k = 0;
     int reg_end = 1;  // -1 = constante, end_k; registrador com o endereço (o caminho lento mascara e põe em w1)
+    bool local = false;      // D-416: memória local; o endereço já está em w17
     size_t pos_ram = SIZE_MAX;  // S6: desvio do endereço fora da RAM, para tentar a tabela de páginas antes da chamada
 };
 
@@ -300,6 +301,14 @@ private:
                     }
                 return false;
             };
+            // Quem acumula fica no mesmo registrador, se o valor de antes morre aqui (poupa um mov).
+            const Inst& in = b_.insts[i];
+            const uint32_t de = in.op == Op::VMacLS ? in.c : in.op == Op::VSomaSar || in.op == Op::VSomaShr || in.op == Op::VPoe ? in.a : UINT32_MAX;
+            if (de != UINT32_MAX && val_[de].loc == Loc::RegV && ocupante_f_[val_[de].reg] < 0 && (!cruza || val_[de].reg >= 16)) {
+                ocupante_f_[val_[de].reg] = (int)i;
+                val_[i].loc = Loc::RegV, val_[i].reg = val_[de].reg;
+                return;
+            }
             if (!tenta_v(kFpLivres) && !(!cruza && tenta_v(kFpSalvos))) val_[i].loc = Loc::PilhaV;
             return;
         }
@@ -320,7 +329,7 @@ private:
         }
         auto tenta = [&](const int* lista, size_t n) {
             for (size_t k = 0; k < n; k++)
-                if (ocupante_[lista[k]] < 0 && !(cfg_.fora_da_ram && lista[k] == kRegRam)) {
+                if (ocupante_[lista[k]] < 0 && !((cfg_.fora_da_ram || cfg_.local) && lista[k] == kRegRam)) {
                     ocupante_[lista[k]] = (int)i;
                     val_[i].loc = Loc::Reg;
                     val_[i].reg = lista[k];
@@ -440,6 +449,8 @@ private:
     bool fpu(uint32_t i, const Inst& in);
     void prender_v(int d, int a, bool q);
     void vetor_mem(uint32_t i, const Inst& in);
+    void memoria_local(uint32_t i, const Inst& in);
+    bool acumular(uint32_t i, const Inst& in, uint32_t acc, uint32_t x, uint32_t y, uint32_t base);
     bool vetor(uint32_t i, const Inst& in);
     void classificar();
 };
@@ -577,7 +588,74 @@ void Gerador::prender_v(int d, int a, bool q) {
     e_.v3(0x4EA06C00u - c, d, d, 2);                // smin
 }
 
+// Memória local (D-416): endereço & máscara, e a leitura ou escrita direta de qualquer alinhamento; só o acesso que passa do fim
+// (ou a escrita, no modo de comparação) vai pelo caminho lento.
+void Gerador::memoria_local(uint32_t i, const Inst& in) {
+    const bool vet = eh_vetor(in.op), esc = in.op == Op::Esc || in.op == Op::VEsc;
+    const uint32_t nb = in.larg / 8u;
+    const Val& ve = val_[in.a];
+    const bool fixo = ve.loc == Loc::Constante;
+    const uint32_t k = fixo ? ve.k & cfg_.mascara_ram : 0;
+    const bool cabe = fixo ? k + nb <= cfg_.mascara_ram + 1 : zeros(in.a) >= __builtin_ctz(nb);
+    int rv;
+    if (vet) rv = esc ? operando_v(in.b, 1) : destino_v(i);
+    else rv = esc ? operando(in.b, 3) : destino(i);
+    uint32_t campos = 0;
+    imediato_logico32(cfg_.mascara_ram, campos);
+    if (fixo) e_.mov_imm(17, k);
+    else e_.logico_imm(0x12000000u, 17, operando(in.a, 2), campos);
+    Lento l;
+    l.pos_cbz = SIZE_MAX;
+    const bool direto = !esc || cfg_.local_livre, sempre = direto && cabe;
+    if (!direto || (fixo && !cabe)) l.pos_cbz = e_.pos(), e_.w(0x14000000u);
+    else if (!cabe) {
+        const uint32_t lim = cfg_.mascara_ram + 1 - nb;
+        if (lim < 4096) e_.cmp_imm(17, lim);
+        else e_.mov_imm(16, lim), e_.cmp(17, 16);
+        l.pos_cbz = e_.pos();
+        e_.w(0x54000000u | 8u);   // b.hi
+    }
+    if (direto && !(fixo && !cabe)) {
+        const uint32_t reg = (17u << 16) | ((uint32_t)kRegRam << 5);
+        if (vet) e_.w((esc ? (nb == 16 ? 0x3CA06800u : 0xFC206800u) : (nb == 16 ? 0x3CE06800u : 0xFC606800u)) | reg | (uint32_t)rv);
+        else {
+            const uint32_t tam = nb == 1 ? 0x38000000u : nb == 2 ? 0x78000000u : 0xB8000000u, vira = nb == 2 ? 0x5AC00400u : 0x5AC00800u;
+            int r = rv;
+            if (esc && cfg_.grande_endian && nb > 1 && r != 31) e_.w(vira | ((uint32_t)r << 5) | 5u), r = 5;
+            e_.w(tam | (esc ? 0x00206800u : 0x00606800u) | reg | (uint32_t)r);
+            if (!esc && cfg_.grande_endian && nb > 1) e_.w(vira | ((uint32_t)r << 5) | (uint32_t)r);
+        }
+        if (!esc) {
+            if (vet) guardar_v(i, rv);
+            else if (val_[i].loc != Loc::Reg) guardar(i, rv);
+        }
+    }
+    if (sempre) return;
+    l.local = true;
+    l.escrita = esc, l.larg = in.larg, l.pos_alinh = SIZE_MAX;
+    l.pos_volta = e_.pos();
+    l.salvos = vivos_chamador(i);
+    l.destino = val_[i];
+    l.indice = i;
+    l.reg_valor = rv;
+    l.pend = pend_;
+    lentos_.push_back(std::move(l));
+}
+
+// d = acc com a conta `base` (que soma no próprio destino) de x e y.
+bool Gerador::acumular(uint32_t i, const Inst&, uint32_t acc, uint32_t x, uint32_t y, uint32_t base) {
+    const int a = operando_v(acc, 3), n = operando_v(x, 0), m = y == UINT32_MAX ? 0 : operando_v(y, 1), d = destino_v(i);
+    const int r = d == a || (d != n && d != m) ? d : 3;
+    e_.mov_v(r, a);
+    if (y == UINT32_MAX) e_.v2(base, r, n);
+    else e_.v3(base, r, n, m);
+    if (r != d) e_.mov_v(d, r);
+    guardar_v(i, d);
+    return true;
+}
+
 void Gerador::vetor_mem(uint32_t i, const Inst& in) {
+    if (in.aux) return memoria_local(i, in);
     const bool esc = in.op == Op::VEsc, q = in.larg == 128;
     endereco_mascarado(in.a);
     const int rv = esc ? operando_v(in.b, 1) : destino_v(i);
@@ -645,10 +723,9 @@ bool Gerador::vetor(uint32_t i, const Inst& in) {
             return true;
         }
         case Op::VPoe: {
-            const int a = operando_v(in.a, 0), b = operando(in.b, 2), d = destino_v(i);
-            e_.mov_v(3, a);
-            e_.v2(0x4E001C00u | (in.aux * 8u + 4) << 16, 3, b);
-            e_.mov_v(d, 3);
+            const int a = operando_v(in.a, 3), b = operando(in.b, 2), d = destino_v(i);   // (o destino pode ser o próprio a)
+            e_.mov_v(d, a);
+            e_.v2(0x4E001C00u | (in.larg == 16 ? in.aux * 4u + 2 : in.aux * 8u + 4) << 16, d, b);
             guardar_v(i, d);
             return true;
         }
@@ -658,9 +735,14 @@ bool Gerador::vetor(uint32_t i, const Inst& in) {
         case Op::VNao: return dois(0x6E205800u);
         case Op::VSel: {
             const int m = operando_v(in.a, 0), b = operando_v(in.b, 1), c = operando_v(in.c, 2), d = destino_v(i);
-            e_.mov_v(3, m);
-            e_.v3(0x6E601C00u, 3, b, c);  // bsl
-            e_.mov_v(d, 3);
+            if (d == c) e_.v3(0x6EA01C00u, d, b, m);        // bit
+            else if (d == b) e_.v3(0x6EE01C00u, d, c, m);   // bif
+            else {
+                const int r = d == m || (d != b && d != c) ? d : 3;
+                e_.mov_v(r, m);
+                e_.v3(0x6E601C00u, r, b, c);  // bsl
+                e_.mov_v(d, r);
+            }
             guardar_v(i, d);
             return true;
         }
@@ -747,6 +829,52 @@ bool Gerador::vetor(uint32_t i, const Inst& in) {
         }
         case Op::VFDeInt: return dois(0x4E21D800u);
         case Op::VFParaInt: return dois(0x4EA1B800u);
+        // RSP (D-416). Metade de cima: o bit Q (a forma "2" da instrução).
+        case Op::VMul: return tres(0x4E209C00u | sz);
+        case Op::VMulLS: return tres(0x0E60C000u | (uint32_t)in.aux << 30);
+        case Op::VMulLU: return tres(0x2E60C000u | (uint32_t)in.aux << 30);
+        case Op::VMacLS: return acumular(i, in, in.c, in.a, in.b, 0x0E608000u | (uint32_t)in.aux << 30);
+        case Op::VAlargS: return dois(0x0F10A400u | (uint32_t)in.aux << 30);
+        case Op::VAlargU: return dois(0x2F10A400u | (uint32_t)in.aux << 30);
+        case Op::VSomaLU: return tres(0x2E601000u | (uint32_t)in.aux << 30);   // uaddw
+        case Op::VSubLS: return tres(0x0E603000u | (uint32_t)in.aux << 30);    // ssubw
+        case Op::VSomaSar: return acumular(i, in, in.a, in.b, UINT32_MAX, 0x4F001400u | (64u - in.aux) << 16);   // ssra
+        case Op::VSomaShr: return acumular(i, in, in.a, in.b, UINT32_MAX, 0x6F001400u | (64u - in.aux) << 16);   // usra
+        case Op::VSarArr: return dois(0x4F002400u | (64u - in.aux) << 16);     // srshr
+        case Op::VEstreitaSS: {
+            const int a = operando_v(in.a, 0), b = operando_v(in.b, 1), d = destino_v(i), r = d == b ? 3 : d;
+            e_.v2(0x0E614800u, r, a);      // sqxtn
+            e_.v2(0x4E614800u, r, b);      // sqxtn2
+            e_.mov_v(d, r);
+            guardar_v(i, d);
+            return true;
+        }
+        case Op::VTrocaB: return dois(0x4E201800u);                            // rev16
+        case Op::VDup: return dois(0x4E000400u | (in.aux * 4u + 2) << 16);
+        case Op::VTrn1: return tres(0x4E002800u | sz);
+        case Op::VTrn2: return tres(0x4E006800u | sz);
+        case Op::VMaiorU: return tres(0x6E203400u | sz);
+        case Op::VJunta: {
+            const int d = destino_v(i);
+            e_.v2(0x4E010C00u, 2, operando_rn(in.c, 2));   // dup v2.16b
+            e_.ldr_q(0, 19, kOffIota);
+            e_.v3(0x4E208400u, 2, 2, 0);                   // add: de onde vem cada byte
+            const int a = operando_v(in.a, 3), b = operando_v(in.b, 1), r = d == b ? 3 : d;
+            e_.mov_v(r, a);
+            e_.v3(0x4E001000u, r, b, 2);                   // tbx: fora de 0 a 15 fica o de antes
+            e_.mov_v(d, r);
+            guardar_v(i, d);
+            return true;
+        }
+        case Op::VMasc16: {
+            const int a = operando_v(in.a, 0), d = destino(i);
+            e_.ldr_q(3, 19, kOffPesos);
+            e_.v3(0x4E201C00u, 3, 3, a);
+            e_.v2(0x4E71B800u, 3, 3);                      // addv h3
+            e_.v2(0x0E023C00u, d, 3);                      // umov
+            guardar(i, d);
+            return true;
+        }
         case Op::VMascS: case Op::VMascZ: {
             const int a = operando_v(in.a, 0), d = destino(i);
             int s = a;
@@ -1216,6 +1344,7 @@ bool Gerador::gerar(std::string* erro) {
             case Op::Ler: case Op::Esc: {
                 const bool esc = in.op == Op::Esc;
                 const uint32_t nb = in.larg / 8;
+                if (in.aux) { memoria_local(i, in); break; }
                 if (acesso_constante(i, in)) break;
                 const int re = endereco(in.a);
                 int rv = 31;
@@ -1421,12 +1550,15 @@ bool Gerador::gerar(std::string* erro) {
         e_.ligar(p_cbz, e_.pos());
         if (vet) {
             if (l.escrita) e_.str_q(l.reg_valor, 19, kOffVet);
+            if (l.local) e_.mov(1, 17);
             salvar(l.salvos);
             gravar_ciclos(l.pend);
-            uint32_t campos = 0;
-            imediato_logico32(~(l.larg / 8u - 1), campos);
-            e_.logico_imm(0x12000000u, 1, 1, campos);
-            e_.mov_imm(2, l.larg);
+            if (!l.local) {
+                uint32_t campos = 0;
+                imediato_logico32(~(l.larg / 8u - 1), campos);
+                e_.logico_imm(0x12000000u, 1, 1, campos);
+            }
+            e_.mov_imm(2, l.larg | (l.local ? kLargLocal : 0));
             e_.w(0xAA1303E0u);
             e_.ldr_x(16, 19, l.escrita ? kOffVescLento : kOffVlerLento);
             e_.blr(16);
@@ -1443,7 +1575,8 @@ bool Gerador::gerar(std::string* erro) {
             continue;
         }
         if (l.pos_alinh != SIZE_MAX) e_.ligar(l.pos_alinh, e_.pos());
-        if (l.reg_end < 0) e_.mov_imm(1, l.end_k);
+        if (l.local) e_.mov(1, 17);
+        else if (l.reg_end < 0) e_.mov_imm(1, l.end_k);
         else if (l.pos_ram == SIZE_MAX) mascarar(l.reg_end);
         salvar(l.salvos);
         gravar_ciclos(l.pend);

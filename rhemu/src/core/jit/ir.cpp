@@ -106,6 +106,25 @@ constexpr InfoOp kInfoV[(int)Op::VTotal - (int)Op::VetorPrimeira] = {
     {"vfparaint",    1, Tipo::V128, false, false, false, false},
     {"vmascs",       1, Tipo::I32,  false, false, false, false},
     {"vmascz",       1, Tipo::I32,  false, false, false, false},
+    {"vmul",          2, Tipo::V128, false, false, false, false},
+    {"vmulls",        2, Tipo::V128, false, false, false, false},
+    {"vmullu",        2, Tipo::V128, false, false, false, false},
+    {"vmacls",        3, Tipo::V128, false, false, false, false},
+    {"valargs",       1, Tipo::V128, false, false, false, false},
+    {"valargu",       1, Tipo::V128, false, false, false, false},
+    {"vsomalu",       2, Tipo::V128, false, false, false, false},
+    {"vsubls",        2, Tipo::V128, false, false, false, false},
+    {"vsomasar",      2, Tipo::V128, false, false, false, false},
+    {"vsomashr",      2, Tipo::V128, false, false, false, false},
+    {"vsararr",       1, Tipo::V128, false, false, false, false},
+    {"vestreitass",   2, Tipo::V128, false, false, false, false},
+    {"vtrocab",       1, Tipo::V128, false, false, false, false},
+    {"vdup",          1, Tipo::V128, false, false, false, false},
+    {"vtrn1",         2, Tipo::V128, false, false, false, false},
+    {"vtrn2",         2, Tipo::V128, false, false, false, false},
+    {"vmaioru",       2, Tipo::V128, false, false, false, false},
+    {"vjunta",        3, Tipo::V128, false, false, false, false},
+    {"vmasc16",      1, Tipo::I32,  false, false, false, false},
 };
 const InfoOp kInvalida = {"invalida", 0, Tipo::Nada, true, false, false, false};
 }  // namespace
@@ -119,6 +138,7 @@ Tipo tipo_operando(Op op, int k) {
     if (!eh_vetor(op) || op == Op::VLer || op == Op::VSplat) return Tipo::I32;
     if (op == Op::VEsc) return k == 0 ? Tipo::I32 : Tipo::V128;
     if (op == Op::VPoe) return k == 0 ? Tipo::V128 : Tipo::I32;
+    if (op == Op::VJunta) return k < 2 ? Tipo::V128 : Tipo::I32;
     return Tipo::V128;
 }
 

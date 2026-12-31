@@ -571,7 +571,11 @@ if(RHEMU_ALVO STREQUAL "pc")
 
   add_executable(teste_jit tests/teste_jit.cpp)
   target_link_libraries(teste_jit rhemu-core)
-  add_test(NAME jit COMMAND teste_jit ${CMAKE_SOURCE_DIR}/tests/externos)
+  # Em partes: no qemu o teste inteiro levava ~8 min numa thread só.
+  add_test(NAME jit COMMAND teste_jit ${CMAKE_SOURCE_DIR}/tests/externos so-cpu)
+  foreach(k 1 2 3 4 5)
+    add_test(NAME jit-ir${k} COMMAND teste_jit ${CMAKE_SOURCE_DIR}/tests/externos ir${k})
+  endforeach()
   set_tests_properties(jit PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
 
   # Laços de espera (D-245): nos processadores e nos consoles inteiros, com programas montados no próprio teste.
