@@ -12,9 +12,9 @@ núcleo imprime "arena <nome> <início> <fim>" no stderr quando RHEMU_ARENAS=1 (
 PECAS_PS2 = [
     ('IPU', r'ps2::Ipu::|alimentar_ipu'),
     ('SPU2', r'ps2::Spu2::|código gerado: spu'),
-    ('GS (desenho)', r'\(anonymous namespace\)::(Rapido|Pintor|Software|PorLote|Fila)|ps2::LinhaGs::|endereco_gs|bits_gs|preparar_gs'),
-    ('GS (tela)', r'ps2::Gs::tela|Gs::vsync'),
-    ('GS (GIF, estado e imagens)', r'ps2::Gs::|ps2::\(anonymous namespace\)::(esc_px|ler_px|faixa)'),
+    ('GS (desenho)', r'\(anonymous namespace\)::(Rapido|Pintor|Software|PorLote|Texturas|LinhaGs)|ps2::NaFila::|ps2::LinhaGs::|endereco_gs|bits_gs|preparar_gs'),
+    ('GS (tela)', r'ps2::Gs::tela|Gs::vsync|linha_tela'),
+    ('GS (GIF, estado e imagens)', r'ps2::Gs::|ps2::faixa_gs|ps2::escrever_imagem|ps2::\(anonymous namespace\)::(esc_px|ler_px|linha_imagem)'),
     ('VIF', r'desempacotar|Ps2::vif|escrever_micro|continuar_vif|Ps2::simples|Ps2::mandar'),
     ('DMA', r'Ps2::(rodar_canal|mover|buscar_tag|ligar_dma|esc_canal|ler_canal|fim_canal|gif3|kick)'),
     ('VU1', r'código gerado: VU1|Ps2::rodar_vu|Ps2::preparar_vu'),
@@ -99,6 +99,9 @@ def main():
         print('-- peças do console')
         for n, v in pecas.most_common():
             print('%12d  %6.2f ms  %5.1f%%  %s' % (v // a.quadros, v / a.quadros / 1.9e6, 100 * v / (t1 - t0), n))
+        # D-443: no Switch, a VU1, o VIF1 e o GS ficam no núcleo 1; o resto, no 0. Medir com vu_thread=0 e video_thread=0.
+        um = sum(pecas[n] for n in ('VU1', 'VIF', 'GS (desenho)', 'GS (GIF, estado e imagens)'))
+        print('-- em dois núcleos: %.2f ms no 0 (EE, IOP, som, tela), %.2f ms no 1 (VIF, VU1, GS)' % ((t1 - t0 - um) / a.quadros / 1.9e6, um / a.quadros / 1.9e6))
     if a.funcoes:
         print('-- funções')
         g = collections.Counter({n: v - f0[n] for n, v in f1.items()}).most_common(a.funcoes)

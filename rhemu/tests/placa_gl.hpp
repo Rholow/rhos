@@ -156,11 +156,12 @@ public:
         }
         return true;
     }
-    ~GlGs() override { gl::glDeleteBuffers(rhemu::ps2::kBlocosGs, b_), gl::glDeleteProgram(prog_); }
+    ~GlGs() override { aqui(), gl::glDeleteBuffers(rhemu::ps2::kBlocosGs, b_), gl::glDeleteProgram(prog_); }
     const char* nome() const override { return "OpenGL"; }
     uint32_t* bloco(int, rhemu::ps2::BlocoGs b) override { return m_[b].data(); }   // aqui a cópia sai na hora: uma fatia só
     bool enviar(int, uint32_t copias, uint32_t inicio, uint32_t grupos, const uint32_t (&usadas)[rhemu::ps2::kBlocosGs]) override {
         using namespace rhemu::ps2;
+        aqui();
         gl::glUseProgram(prog_);
         for (int k = 0; k < kBlocosGs; k++) {
             gl::glBindBufferBase(GL_SHADER_STORAGE_BUFFER, (GLuint)k, b_[k]);
@@ -168,13 +169,14 @@ public:
         }
         if (copias) gl::glDispatchCompute(copias, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS);
         gl::glBindBufferRange(GL_SHADER_STORAGE_BUFFER, BgLista, b_[BgLista], (GLintptr)inicio * 32, (GLsizeiptr)grupos * 32);
-        gl::glDispatchCompute(grupos, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS);
+        gl::glDispatchCompute(grupos, 1, 1), gl::glMemoryBarrier(GL_ALL_BARRIER_BITS), gl::glFinish();
         const GLenum e = gl::glGetError();
         if (e) std::printf("enviar: erro %x (%u páginas, %u grupos)\n", e, copias, grupos);
         return e == GL_NO_ERROR;
     }
     bool esperar(int) override { return true; }
     bool trazer(uint8_t* para, uint32_t ini, uint32_t n) override {
+        aqui();
         gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[0]);
         gl::glGetBufferSubData(GL_SHADER_STORAGE_BUFFER, ini, n, para);
         const GLenum e = gl::glGetError();

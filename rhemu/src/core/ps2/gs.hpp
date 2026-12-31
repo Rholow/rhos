@@ -80,6 +80,13 @@ struct PrimGs {
 static_assert(sizeof(PrimGs) % 4 == 0);
 bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p);
 
+struct ImagemGs {   // uma imagem que o jogo está mandando para a memória do GS, e onde ela está
+    uint32_t bp = 0, bw = 0, psm = 0, x0 = 0, y0 = 0, l = 0, a = 0, tx = 0, ty = 0, resto = 0, bits = 0;
+};
+void escrever_imagem(uint8_t* m, ImagemGs& i, const uint8_t* d, uint32_t bytes);
+// Pedaço da memória que as linhas y0..y1 de um desenho tocam, em bytes.
+void faixa_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uint32_t largura, uint32_t& ini, uint32_t& n);
+
 class Desenhista {
 public:
     virtual ~Desenhista() = default;
@@ -88,12 +95,17 @@ public:
     virtual uint32_t paleta(const uint32_t* cores) = 0;                            // guarda 256 cores e devolve o índice
     // A memória do GS para o processador, com o que já foi desenhado naquele pedaço (em bytes; pode passar do fim e voltar).
     virtual uint8_t* para_cpu(bool vai_escrever, uint32_t ini, uint32_t n) = 0;
+    virtual void imagem(ImagemGs& i, const uint8_t* d, uint32_t bytes, uint32_t ini, uint32_t n) { escrever_imagem(para_cpu(true, ini, n), i, d, bytes); }
     virtual void fim_do_quadro() {}
     virtual bool falhou() const { return false; }      // a placa parou de responder: quem usa troca de desenhista
-    virtual bool pela_placa() const { return false; }  // copiar dentro da memória do GS sai mais barato desenhando
+    virtual bool pela_placa() const { return false; }
+    virtual bool copia_desenhando() const { return pela_placa(); }  // copiar dentro da memória do GS sai mais barato desenhando
+    virtual std::string texto() const { return {}; }   // para o Status: em que thread ele está
+    virtual void soltar(bool) {}                       // só para medir: nada é pintado
     uint64_t pixels = 0, envios = 0, esperas = 0;
 };
 std::unique_ptr<Desenhista> desenhista_software(bool rapido = true);   // sem `rapido`, pixel por pixel: a referência dos testes
+std::unique_ptr<Desenhista> desenhista_na_fila(std::unique_ptr<Desenhista> d);   // o mesmo, noutra thread (gs_fila.hpp)
 std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva
 
 struct TelaGs {

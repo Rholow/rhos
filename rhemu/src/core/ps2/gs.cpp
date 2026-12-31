@@ -86,13 +86,6 @@ void esc_px(uint8_t* m, uint32_t psm, uint32_t e, uint32_t v) {
         default: *p = (uint8_t)(e & 1 ? (*p & 0x0F) | v << 4 : (*p & 0xF0) | (v & 15));
     }
 }
-// Pedaço da memória que as linhas y0..y1 de um desenho tocam.
-void faixa(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uint32_t largura, uint32_t& ini, uint32_t& n) {
-    const uint32_t alt = psm == PSMT8 ? 6 : psm == PSMT4 ? 7 : bits_gs(psm) == 16 ? 6 : 5, por = psm == PSMT8 || psm == PSMT4 ? std::max(1u, bw >> 1) : std::max(1u, bw);
-    const uint32_t cols = std::max(por, (largura >> (psm == PSMT8 || psm == PSMT4 ? 7 : 6)) + 1);
-    ini = bp * 256 + (y0 >> alt) * por * 8192;
-    n = std::min(kVram, ((y1 >> alt) - (y0 >> alt)) * por * 8192 + cols * 8192);
-}
 // n pontos de uma linha, a partir de x, com vermelho e azul já trocados (XRGB, como a tela do app quer). O alfa fica em cima.
 void linha_tela(const uint8_t* m, uint32_t psm, const LinhaGs& li, uint32_t x, uint32_t n, uint32_t* o) {
     using namespace v8;
@@ -141,6 +134,58 @@ void linha_imagem(uint8_t* m, const LinhaGs& li, uint32_t x, uint32_t n, const u
 }
 uint32_t campo(uint64_t v, int b, int n) { return (uint32_t)(v >> b) & ((1u << n) - 1); }
 }  // namespace
+void faixa_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uint32_t largura, uint32_t& ini, uint32_t& n) {
+    const uint32_t alt = psm == PSMT8 ? 6 : psm == PSMT4 ? 7 : bits_gs(psm) == 16 ? 6 : 5, por = psm == PSMT8 || psm == PSMT4 ? std::max(1u, bw >> 1) : std::max(1u, bw);
+    const uint32_t cols = std::max(por, (largura >> (psm == PSMT8 || psm == PSMT4 ? 7 : 6)) + 1);
+    ini = bp * 256 + (y0 >> alt) * por * 8192;
+    n = std::min(kVram, ((y1 >> alt) - (y0 >> alt)) * por * 8192 + cols * 8192);
+}
+void escrever_imagem(uint8_t* m, ImagemGs& g, const uint8_t* d, uint32_t bytes) {
+    const uint32_t bits = bits_gs(g.psm), L = g.l, A = g.a, x0 = g.x0;
+    uint32_t resto = g.resto, tem = g.bits;
+    LinhaGs li;
+    const auto linha = [&] { li.por(g.psm, g.bp, g.bw, (g.y0 + g.ty) & 2047); };
+    linha();
+    for (uint32_t o = 0; o < bytes && g.ty < A;) {
+        uint32_t v;
+        // Os pontos inteiros desta linha que já chegaram, de uma vez.
+        if (const uint32_t k = tem || bits == 24 ? 0 : std::min(L - g.tx, (bytes - o) * 8 / bits) & (bits == 4 ? ~1u : ~0u)) {
+            const uint32_t x = x0 + g.tx;
+            switch (bits) {
+                case 32: linha_imagem<32>(m, li, x, k, d + o); break;
+                case 16: linha_imagem<16>(m, li, x, k, d + o); break;
+                case 8: linha_imagem<8>(m, li, x, k, d + o); break;
+                default: linha_imagem<4>(m, li, x, k, d + o);
+            }
+            o += k * bits / 8;
+            if ((g.tx += k) == L) g.tx = 0, g.ty++, linha();
+            continue;
+        }
+        if (bits == 24) {
+            while (tem < 24 && o < bytes) resto |= (uint32_t)d[o++] << tem, tem += 8;
+            if (tem < 24) break;
+            v = resto, resto = 0, tem = 0;
+        } else if (bits == 32) {
+            std::memcpy(&v, d + o, 4), o += 4;
+        } else if (bits == 16) {
+            v = d[o] | (uint32_t)d[o + 1] << 8, o += 2;
+        } else if (bits == 8) {
+            v = d[o++];
+        } else if (tem) {
+            v = resto, tem = 0;
+        } else {
+            v = d[o] & 15, resto = d[o++] >> 4, tem = 4;
+        }
+        esc_px(m, g.psm, li.em(x0 + g.tx), v);
+        if (++g.tx == L) g.tx = 0, g.ty++, linha();
+        if (bits == 4 && tem && o == bytes && g.ty < A) {   // o último meio byte deste pedaço
+            esc_px(m, g.psm, li.em(x0 + g.tx), resto);
+            tem = 0;
+            if (++g.tx == L) g.tx = 0, g.ty++, linha();
+        }
+    }
+    g.resto = bits == 24 ? resto : 0, g.bits = bits == 24 ? tem : 0;
+}
 
 // ---------------------------------------------------------------- primitiva pronta
 bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p) {
@@ -494,7 +539,7 @@ void Gs::carregar_paleta(uint64_t v) {
     const uint64_t tc = r_[0x1C];
     const uint32_t bw = csm ? campo(tc, 0, 6) : 1;
     uint32_t ini, tam;
-    faixa(cpsm, cbp, bw, 0, csm ? campo(tc, 12, 10) : 16, 64, ini, tam);
+    faixa_gs(cpsm, cbp, bw, 0, csm ? campo(tc, 12, 10) : 16, 64, ini, tam);
     const uint8_t* m = des_->para_cpu(false, ini, tam);
     for (uint32_t k = 0; k < n; k++) {
         uint32_t x, y;
@@ -514,51 +559,10 @@ void Gs::imagem(const uint8_t* d, uint32_t bytes) {
     if (!L || ty_ >= A) return;
     const uint32_t bits = bits_gs(psm);
     uint32_t ini, n;
-    faixa(psm, bp, bw, (y0 + ty_) & 2047, std::min((y0 + ty_ + bytes * 8 / bits / L + 1) & 4095, 2047u), x0 + L, ini, n);
-    uint8_t* m = des_->para_cpu(true, ini, n);
-    uint32_t resto = resto_, tem = resto_bits_;
-    LinhaGs li;
-    const auto linha = [&] { li.por(psm, bp, bw, (y0 + ty_) & 2047); };
-    linha();
-    for (uint32_t o = 0; o < bytes && ty_ < A;) {
-        uint32_t v;
-        // Os pontos inteiros desta linha que já chegaram, de uma vez.
-        if (const uint32_t k = tem || bits == 24 ? 0 : std::min(L - tx_, (bytes - o) * 8 / bits) & (bits == 4 ? ~1u : ~0u)) {
-            const uint32_t x = x0 + tx_;
-            switch (bits) {
-                case 32: linha_imagem<32>(m, li, x, k, d + o); break;
-                case 16: linha_imagem<16>(m, li, x, k, d + o); break;
-                case 8: linha_imagem<8>(m, li, x, k, d + o); break;
-                default: linha_imagem<4>(m, li, x, k, d + o);
-            }
-            o += k * bits / 8;
-            if ((tx_ += k) == L) tx_ = 0, ty_++, linha();
-            continue;
-        }
-        if (bits == 24) {
-            while (tem < 24 && o < bytes) resto |= (uint32_t)d[o++] << tem, tem += 8;
-            if (tem < 24) break;
-            v = resto, resto = 0, tem = 0;
-        } else if (bits == 32) {
-            std::memcpy(&v, d + o, 4), o += 4;
-        } else if (bits == 16) {
-            v = d[o] | (uint32_t)d[o + 1] << 8, o += 2;
-        } else if (bits == 8) {
-            v = d[o++];
-        } else if (tem) {
-            v = resto, tem = 0;
-        } else {
-            v = d[o] & 15, resto = d[o++] >> 4, tem = 4;
-        }
-        esc_px(m, psm, li.em(x0 + tx_), v);
-        if (++tx_ == L) tx_ = 0, ty_++, linha();
-        if (bits == 4 && tem && o == bytes && ty_ < A) {   // o último meio byte deste pedaço
-            esc_px(m, psm, li.em(x0 + tx_), resto);
-            tem = 0;
-            if (++tx_ == L) tx_ = 0, ty_++, linha();
-        }
-    }
-    resto_ = bits == 24 ? resto : 0, resto_bits_ = bits == 24 ? tem : 0;
+    faixa_gs(psm, bp, bw, (y0 + ty_) & 2047, std::min((y0 + ty_ + bytes * 8 / bits / L + 1) & 4095, 2047u), x0 + L, ini, n);
+    ImagemGs i{bp, bw, psm, x0, y0, L, A, tx_, ty_, resto_, resto_bits_};
+    des_->imagem(i, d, bytes, ini, n);
+    tx_ = i.tx, ty_ = i.ty, resto_ = i.resto, resto_bits_ = i.bits;
     if (ty_ >= A) trans_ = 3;
 }
 void Gs::copiar() {
@@ -567,9 +571,9 @@ void Gs::copiar() {
     const uint32_t sx = campo(pos, 0, 11), sy = campo(pos, 16, 11), dx = campo(pos, 32, 11), dy = campo(pos, 48, 11), dir = campo(pos, 59, 2), L = campo(tam, 0, 12), A = campo(tam, 32, 12);
     if (!L || !A) return;
     uint32_t ini, n, ini2, n2;
-    faixa(sf, sp, sw, sy, std::min(sy + A, 2047u), sx + L, ini, n);
-    faixa(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L, ini2, n2);
-    if (des_->pela_placa() && sf == df && bits_gs(sf) >= 16 && !dir && sw && dw && sx + L <= 1024 && sy + A <= 1024 && dx + L <= 2048 && dy + A <= 2048 && (ini + n <= ini2 || ini2 + n2 <= ini)) {
+    faixa_gs(sf, sp, sw, sy, std::min(sy + A, 2047u), sx + L, ini, n);
+    faixa_gs(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L, ini2, n2);
+    if (des_->copia_desenhando() && sf == df && bits_gs(sf) >= 16 && !dir && sw && dw && sx + L <= 1024 && sy + A <= 1024 && dx + L <= 2048 && dy + A <= 2048 && (ini + n <= ini2 || ini2 + n2 <= ini)) {
         // Um retângulo com a própria memória de textura, texel por texel: a placa faz na ordem, sem ninguém esperar.
         EstadoGs e{};
         e.fbp = dp, e.fbw = dw, e.fpsm = sf, e.zpsm = PSMZ32, e.zmsk = 1, e.prim = 16 | 256, e.test_lo = 3u << 16, e.colclamp = 1;
@@ -661,7 +665,7 @@ bool Gs::tela_do_desenho(TelaGs& t) {
     });
     for (const Alvo* v : ordem) {
         uint32_t ini, n;
-        faixa(v->psm, v->bp, v->bw, 0, (uint32_t)v->a, (uint32_t)v->l, ini, n);
+        faixa_gs(v->psm, v->bp, v->bw, 0, (uint32_t)v->a, (uint32_t)v->l, ini, n);
         const uint8_t* m = des_->para_cpu(false, ini, n);
         t.largura = (uint32_t)v->l, t.altura = (uint32_t)v->a, t.pixels.resize((size_t)v->l * (size_t)v->a);
         for (int y = 0; y < v->a; y++) {
@@ -706,7 +710,7 @@ void Gs::tela(TelaGs& t) {
     for (const Circ& q : c) {
         if (!q.on) continue;
         uint32_t ini, n;
-        faixa(q.psm, q.bp, q.bw, q.dby & 2047, std::min(q.dby + (uint32_t)q.a, 2047u), q.dbx + (uint32_t)q.l, ini, n);
+        faixa_gs(q.psm, q.bp, q.bw, q.dby & 2047, std::min(q.dby + (uint32_t)q.a, 2047u), q.dbx + (uint32_t)q.l, ini, n);
         m = des_->para_cpu(false, ini, n);
     }
     const uint32_t alp = pmode >> 8 & 255;

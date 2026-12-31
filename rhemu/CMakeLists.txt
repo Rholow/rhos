@@ -334,6 +334,7 @@ add_library(rhemu-core STATIC
   src/core/ps2/spu2.cpp
   src/core/ps2/gs.cpp
   src/core/ps2/gs_software.cpp
+  src/core/ps2/gs_fila.cpp
   src/core/ps2/gs_gpu.cpp
   src/core/ps2/gs_lote.cpp
   src/core/ps2/dma.cpp

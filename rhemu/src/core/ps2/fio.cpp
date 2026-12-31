@@ -136,11 +136,15 @@ bool Ps2::mandar(int via, const uint32_t* w, uint32_t q) {
     return true;
 }
 
-void Ps2::trocar_desenhista(std::unique_ptr<Desenhista> d) { juntar(), gs.trocar_desenhista(std::move(d)); }
+void Ps2::trocar_desenhista(std::unique_ptr<Desenhista> d) {
+    juntar();
+    gs.trocar_desenhista(ajuste.video_thread ? desenhista_na_fila(std::move(d)) : std::move(d));
+    if (!ajuste.video_desenho) gs.desenhista().soltar(true);
+}
 bool Ps2::tela_do_desenho(TelaGs& t) { return juntar(), gs.tela_do_desenho(t); }
 void Ps2::tela(TelaGs& t) {
     juntar();
     gs.tela(t);
-    if (gs.desenhista().falhou()) falta("GS: a placa de vídeo parou de responder; o processador assumiu"), gs.trocar_desenhista(desenhista_software());
+    if (gs.desenhista().falhou()) falta("GS: a placa de vídeo parou de responder; o processador assumiu"), trocar_desenhista(desenhista_software());
 }
 }  // namespace rhemu::ps2

@@ -1,7 +1,7 @@
 // RH-Emu — núcleo do PS2 (S6, D-101 a D-106): EE, VU0, VU1 e IOP pelo tradutor universal, sistema em HLE (ps2/) e o GS
 // na placa de vídeo. Funciona sem BIOS; a do dono, em bios/, só empresta os módulos "rom0:" que algum jogo pedir.
 //
-// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; vu_thread, prender_vu = 0 | 1;
+// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; vu_thread, prender_vu, video_thread = 0 | 1; video_desenho = 0 (só para medir);
 // ciclos_ee = 50 a 150; teste = 0 | 1 (o texto do programa no status); rede_imagem = 0 | 1 (D-438 e D-439; o app liga).
 #include <algorithm>
 #include <chrono>
@@ -10,6 +10,7 @@
 #include <fstream>
 
 #include "cpu_traduzida.hpp"
+#include "g3d/fila_video.hpp"
 #include "ps2/perfis.hpp"
 #include "ps2/ps2.hpp"
 #include "ps2/rede_imagem.hpp"
@@ -165,6 +166,9 @@ public:
             rede_ligada_ = v == "1";
         } else if (k == "teste") {
             teste_ = v == "1" || v == "sim";
+        } else if (k == "video_thread" || k == "video_desenho") {   // D-443: o GS pinta noutra thread (0 = na mesma); video_desenho=0: só para medir
+            (k == "video_thread" ? video_thread_ : video_desenho_) = v != "0";
+            if (p_) aplicar(), escolher_video();
         } else if (k == "ciclos_ee" || k == "vu_thread" || k == "prender_vu") {
             linha_[k] = v;
             if (p_) aplicar();
@@ -195,7 +199,9 @@ public:
         std::string s;
         const std::pair<const char*, const CpuTraduzida*> cpus[] = {{"EE", &p_->ee}, {"VU0", &p_->vu0}, {"VU1", &p_->vu1}, {"IOP", &p_->iop.cpu()}};
         for (const auto& [n, c] : cpus) s += std::string(n) + ": " + c->status();
-        s += std::string("GS: ") + p_->gs.desenhista().nome() + (p_->com_thread() ? ", VU1 e GS na thread deles\n" : "\n");
+        s += std::string("GS: ") + p_->gs.desenhista().nome() + (p_->com_thread() ? ", VU1 e GS na thread deles" : "");
+        if (const std::string t = p_->gs.desenhista().texto(); !t.empty()) s += "; " + t;
+        s += "\n";
         s += p_->gs.descrever() + "\n";
         if (tela_.pixels.empty() || tela_.preta()) s += "Tela preta. " + p_->situacao() + "\n" + p_->iop.situacao() + "\n";
         if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(perfil_.ciclos_ee) + "%)\n";
@@ -293,6 +299,7 @@ private:
         ps2::aplicar_perfil(perfil_, linha_);
         perfil_.de = de_onde;
         p_->ajuste.ciclos_ee = perfil_.ciclos_ee, p_->ajuste.prender_vu = perfil_.prender_vu, p_->ajuste.vu_thread = perfil_.vu_thread;
+        p_->ajuste.video_thread = video_thread_ && !op_.comparar && !op_.so_mapa, p_->ajuste.video_desenho = video_desenho_;
     }
     void escolher_video() { por_desenhista(video3d_ != "processador"); }
     void por_desenhista(bool placa) {
@@ -393,6 +400,7 @@ private:
     std::unique_ptr<ps2::Ps2> p_;
     ps2::Perfil perfil_;
     MapaAjustes linha_;
+    bool video_thread_ = g3d::FilaVideo::de_fabrica, video_desenho_ = true;
     ps2::TelaGs tela_, desenho_;
     ps2::RedeImagem rede_;
     bool rede_ligada_ = false, gravar_ = false;

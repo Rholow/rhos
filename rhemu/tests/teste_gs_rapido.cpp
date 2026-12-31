@@ -11,11 +11,12 @@ using namespace rhemu::ps2;
 
 namespace {
 // As imagens que o jogo manda e a tela mostrada, em todos os formatos, contra a conta ponto por ponto (D-442).
-int imagens_e_tela(int voltas) {
+int imagens_e_tela(int voltas, bool fila) {
     std::mt19937 g(77);
     const auto R = [&](uint32_t n) { return (uint32_t)(g() % n); };
     int falhas = 0;
     Gs gs;
+    if (fila) gs.trocar_desenhista(desenhista_na_fila(desenhista_software()));
     std::vector<uint8_t> ref(kVram + 8);
     static const uint32_t formatos[] = {PSMCT32, PSMCT24, PSMCT16, PSMCT16S, PSMT8, PSMT4, PSMT8H, PSMT4HL, PSMT4HH, PSMZ32, PSMZ24, PSMZ16, PSMZ16S};
     for (int k = 0; k < voltas; k++) {
@@ -80,6 +81,62 @@ int imagens_e_tela(int voltas) {
     }
     return falhas;
 }
+// Comandos do GS ao acaso, como um jogo os manda: desenho, imagens, paletas lidas da memória, cópias dentro dela e leitura de volta,
+// com o desenho na mesma thread e noutra (D-443). A memória e o que foi lido no caminho têm de ser iguais.
+int fila_igual(int voltas) {
+    int falhas = 0;
+    for (int k = 0; k < voltas; k++) {
+        uint64_t h[2] = {};
+        std::vector<uint8_t> mem[2];
+        for (int f = 0; f < 2; f++) {
+            Gs gs;
+            gs.trocar_desenhista(f ? desenhista_na_fila(desenhista_software()) : desenhista_software());
+            std::mt19937 g(900u + (uint32_t)k);
+            const auto R = [&](uint32_t n) { return (uint32_t)(g() % n); };
+            const auto anotar = [&](const void* p, size_t n) { for (size_t i = 0; i + 8 <= n; i += 8) { uint64_t v; std::memcpy(&v, (const uint8_t*)p + i, 8), h[f] = (h[f] ^ v) * 0x9E3779B97F4A7C15ull, h[f] ^= h[f] >> 31; } };
+            const auto reg = [&](uint32_t r, uint32_t a, uint32_t b) { const uint32_t w[8] = {1 | 1u << 15, 1u << 28, 0xE, 0, a, b, r, 0}; gs.gif(3, (const uint8_t*)w, 2); };
+            static const uint32_t cores[] = {PSMCT32, PSMCT24, PSMCT16, PSMCT16S}, texs[] = {PSMCT32, PSMCT16, PSMT8, PSMT4, PSMT8H};
+            for (int n = 0; n < 400; n++) {
+                const uint32_t o = R(20);
+                if (o == 0) reg(0x4C, R(8) << 6, R(4) ? 0 : g());
+                else if (o < 3) reg(0x4C, R(8) << 6 | (4 + R(8)) << 16 | cores[R(4)] << 24, R(4) ? 0 : g());
+                else if (o == 3) reg(0x4E, (R(8) << 6) | (R(4) ? 0 : R(3)) << 24, R(2));
+                else if (o == 4) reg(0x40, 639u << 16, 447u << 16), reg(0x47, R(4) ? 5u << 16 : R(1u << 19), 0), reg(0x42, R(256), R(256)), reg(0x46, R(2), 0);
+                else if (o < 8) reg(0x06, R(0x4000) | (1 + R(8)) << 14 | texs[R(5)] << 20 | (3 + R(6)) << 26 | (3 + R(2)) << 30, R(2) | R(8) << 2 | R(0x4000) << 5 | (R(3) ? 0 : 2) << 19 | R(32) << 24 | (1 + R(5)) << 29);
+                else if (o < 11) {   // uma imagem, em dois pedaços
+                    const uint32_t psm = texs[R(5)], L = 16 * (1 + R(8)), A = 1 + R(40), qwc = (L * A * bits_gs(psm) / 8 + 15) / 16;
+                    reg(0x50, 0, R(0x4000) | (1 + R(8)) << 16 | psm << 24), reg(0x51, 0, R(64) | R(64) << 16), reg(0x52, L, A), reg(0x53, 0, 0);
+                    std::vector<uint32_t> d(4 + 4 * (size_t)qwc);
+                    d[0] = qwc | 1u << 15, d[1] = 2u << 26;
+                    for (size_t i = 4; i < d.size(); i++) d[i] = g();
+                    const uint32_t c = R(qwc + 1);
+                    gs.gif(3, (const uint8_t*)d.data(), c), gs.gif(3, (const uint8_t*)d.data() + 16 * (size_t)c, 1 + qwc - c);
+                } else if (o == 11) {
+                    const uint32_t psm = cores[R(4)];
+                    reg(0x50, R(0x4000) | (1 + R(8)) << 16 | psm << 24, R(0x4000) | (1 + R(8)) << 16 | (R(3) ? psm : cores[R(4)]) << 24), reg(0x51, R(64) | R(64) << 16, R(64) | R(64) << 16 | (R(3) ? 0 : R(4)) << 27);
+                    reg(0x52, 1 + R(200), 1 + R(100)), reg(0x53, 2, 0);
+                } else if (o == 12 && !R(3)) {   // de volta para o EE
+                    const uint32_t L = 16 * (1 + R(4)), A = 1 + R(16);
+                    reg(0x50, R(0x4000) | (1 + R(8)) << 16, 0), reg(0x51, R(64), 0), reg(0x52, L, A), reg(0x53, 1, 0);
+                    std::vector<uint8_t> d((size_t)L * A * 4);
+                    gs.descarregar(d.data(), (uint32_t)d.size() / 16), anotar(d.data(), d.size());
+                } else if (o == 13 && !R(4)) {
+                    gs.esc_priv(0x00, 2), gs.esc_priv(0x90, R(8) << 1 | 10u << 9), gs.esc_priv(0xA0, 0), gs.esc_priv(0xA4, 639u | 223u << 12);
+                    TelaGs t;
+                    gs.tela(t), anotar(t.pixels.data(), t.pixels.size() * 4);
+                } else {
+                    static const uint32_t formas[] = {3, 3, 4, 5, 6, 6, 1, 0};
+                    reg(0x00, formas[R(8)] | (R(256) << 3), 0), reg(0x01, g(), 0x3F800000);
+                    for (uint32_t v = 3 + R(6); v--;) reg(0x03, R(4096) | R(4096) << 16, 0), reg(0x02, 0x3F000000 + R(1u << 23), 0x3F000000 + R(1u << 23)), reg(0x05, R(640 * 16) | R(448 * 16) << 16, g());
+                }
+            }
+            const uint8_t* m = gs.vram();
+            mem[f].assign(m, m + kVram);
+        }
+        if (h[0] != h[1] || mem[0] != mem[1]) falhas++, std::printf("FALHOU: fila %d (%s)\n", k, mem[0] != mem[1] ? "memória" : "o que foi lido no meio");
+    }
+    return falhas;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -105,7 +162,7 @@ int main(int argc, char** argv) {
     igual(*r, *s, "camadas", 0);
     gs_casos::sem_sentido(*r, 7);   // sem resposta certa: só não pode sair da memória
     std::printf("camadas de tela cheia: %.1f ms pixel por pixel, %.1f ms pelo caminho rápido (%.1f vezes)\n", ms[1], ms[0], ms[1] / ms[0]);
-    falhas += imagens_e_tela(25 * cenas);
+    falhas += imagens_e_tela(25 * cenas, false) + imagens_e_tela(10 * cenas, true) + fila_igual(cenas);
     std::printf(falhas ? "%d falha(s)\n" : "teste_gs_rapido: tudo certo\n", falhas);
     return falhas != 0;
 }

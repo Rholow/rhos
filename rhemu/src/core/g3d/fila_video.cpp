@@ -46,7 +46,9 @@ void FilaVideo::esperar_(uint32_t senha) {
     const auto t0 = std::chrono::steady_clock::now();
     esperas_++;
     for (int i = 0; !pronta(senha); i++)
-        if (i > 20000) {
+        if (junto_) {
+            std::this_thread::sleep_for(std::chrono::microseconds(20));   // ceder a vez não basta: a outra tem prioridade menor
+        } else if (i > 20000) {
 #ifdef __SWITCH__
             std::this_thread::yield();
 #else
@@ -61,7 +63,7 @@ void FilaVideo::laco() {
     na_fila_ = true;
 #ifdef __SWITCH__
     svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 1u << 1);
-    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2C);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, junto_ ? 0x2D : 0x2C);
 #endif
     uint32_t feita = feitas_.load(std::memory_order_relaxed);
     while (true) {

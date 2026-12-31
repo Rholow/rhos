@@ -24,6 +24,8 @@ public:
     // Liga ou desliga a thread (espera o que estiver pendente). Se o sistema não der a thread, segue tudo na mesma.
     void ligar(bool sim);
     bool ligada() const { return t_.joinable(); }
+    // Quem pede também está no núcleo 1 (a VU1 do PS2, D-443): a de vídeo fica com prioridade menor, e quem espera dorme em vez de girar.
+    void no_nucleo_do_dono(bool sim) { junto_ = sim; }
     // Só para medir (video_desenho=0): as tarefas não rodam, e a conta é a da CPU sozinha.
     void soltar(bool sim) { esperar(), soltar_ = sim; }
     bool solta() const { return soltar_; }
@@ -74,7 +76,7 @@ private:
     std::thread t_;
     uint32_t pedidas_ = 0;                                  // só a CPU mexe
     uint64_t esperas_ = 0, ns_ = 0;
-    bool soltar_ = false;
+    bool soltar_ = false, junto_ = false;
     alignas(64) std::atomic<uint32_t> pedido_{0};           // até onde a thread pode ir
     alignas(64) std::atomic<uint32_t> feitas_{0};
     alignas(64) std::atomic<bool> dormindo_{false};
