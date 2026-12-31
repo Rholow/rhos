@@ -8,6 +8,26 @@ Roda o headless no qemu com o plugin tools/partes-qemu.c (0 quadros e N quadros)
 do código (pelo nm da biblioteca). O que não tem símbolo é o código que o tradutor gerou, separado pela arena: o
 núcleo imprime "arena <nome> <início> <fim>" no stderr quando RHEMU_ARENAS=1 (só no Linux).
 """
+# Prompt PS2 (D-441): com --nucleo ps2, também por peça do console, pelo nome da função.
+PECAS_PS2 = [
+    ('IPU', r'ps2::Ipu::|alimentar_ipu'),
+    ('SPU2', r'ps2::Spu2::|código gerado: spu'),
+    ('GS (desenho)', r'\(anonymous namespace\)::(Rapido|Pintor|Software|PorLote|Fila)|ps2::LinhaGs::|endereco_gs|bits_gs|preparar_gs'),
+    ('GS (tela)', r'ps2::Gs::tela|Gs::vsync'),
+    ('GS (GIF, estado e imagens)', r'ps2::Gs::|ps2::\(anonymous namespace\)::(esc_px|ler_px|faixa)'),
+    ('VIF', r'desempacotar|Ps2::vif|escrever_micro|continuar_vif|Ps2::simples|Ps2::mandar'),
+    ('DMA', r'Ps2::(rodar_canal|mover|buscar_tag|ligar_dma|esc_canal|ler_canal|fim_canal|gif3|kick)'),
+    ('VU1', r'código gerado: VU1|Ps2::rodar_vu|Ps2::preparar_vu'),
+    ('VU0', r'código gerado: VU0|vu0_macro|iniciar_vu0'),
+    ('ajudas da VU', r'ps2::vu::'),
+    ('IOP', r'ps2::Iop::|código gerado: r3000|ps2::iop'),
+    ('EE (código traduzido)', r'código gerado: EE'),
+    ('EE (ajudas)', r'(^|[ :])ee::|mips::ee'),
+    ('EE (chips, relógios e kernel)', r'ps2::Ps2::'),
+    ('tradução', r'jit::(gerar_arm64|otimizar|info|imediato|validar|\(anonymous namespace\)::Gerador|traduzir)|Emissor'),
+    ('executor', r'jit::'),
+    ('headless e bibliotecas', r'.'),
+]
 import argparse, collections, concurrent.futures, os, re, shutil, subprocess, sys, tempfile
 
 def main():
@@ -51,7 +71,7 @@ def main():
             elif p[0] == 's':
                 x = int(p[2], 16)
                 nome = next((n for n, i, e in arenas if i - 0xfffff <= x < e), None)
-                s['código gerado: ' + nome if nome else 'sem símbolo %x' % (x >> 24)] += int(p[1])
+                s['código gerado: ' + nome if nome else 'bibliotecas (memcpy, memset)' if arenas else 'sem símbolo %x' % (x >> 24)] += int(p[1])
             elif p[0] == 'total':
                 t = int(p[1])
         shutil.rmtree(d)
@@ -69,6 +89,15 @@ def main():
     print('total por quadro: %d (%.2f ms a 1785 MHz)' % ((t1 - t0) // a.quadros, (t1 - t0) / a.quadros / 1.9e6))
     for n, v in partes.most_common(25):
         if v > (t1 - t0) * 0.002:
+            print('%12d  %6.2f ms  %5.1f%%  %s' % (v // a.quadros, v / a.quadros / 1.9e6, 100 * v / (t1 - t0), n))
+    if a.nucleo == 'ps2':
+        tudo = [(n, v - f0[n]) for n, v in f1.items()] + [(n, v - s0[n]) for n, v in s1.items()]
+        nomes = subprocess.run(['c++filt'], input='\n'.join(n for n, _ in tudo), capture_output=True, text=True).stdout.splitlines()
+        pecas = collections.Counter()
+        for (_, v), nome in zip(tudo, nomes):
+            pecas[next(p for p, r in PECAS_PS2 if re.search(r, nome))] += v
+        print('-- peças do console')
+        for n, v in pecas.most_common():
             print('%12d  %6.2f ms  %5.1f%%  %s' % (v // a.quadros, v / a.quadros / 1.9e6, 100 * v / (t1 - t0), n))
     if a.funcoes:
         print('-- funções')

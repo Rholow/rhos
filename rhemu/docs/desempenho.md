@@ -343,3 +343,60 @@ entre eles, não para o Switch.
 | TV de tubo | 3,51 | 7,51 |
 | TV de tubo leve | 2,91 | 6,57 |
 | Tela de portátil | 2,15 | 4,41 |
+
+## PlayStation 2: onde vai o quadro (Prompt PS2, D-441)
+
+Medido com `tools/partes.py --nucleo ps2` (qemu 9.2.0 com o plugin de instruções, headless ARM64 `-mcpu=cortex-a57`, ÷ 1,9 bilhão por
+segundo a 1785 MHz), desenho pelo processador e tudo numa thread (`vu_thread=0`), no `54eef2c`, antes de qualquer mudança deste prompt.
+
+**O ponto de partida não é 129,6 ms.** Esse número é o da v0.3; a D-373 (Prompt Correção, já na v0.4) o tinha levado a 30,8 ms, abaixo dos
+33 ms pedidos. E o `ps2.iso` quase só espera: ele não diz quanto custa um jogo. Por isso entrou o **`ps2-jogo.iso`**
+(`tests/dados/ps2-jogo.c`, código nosso): ossos e pele de dois personagens pela VU0, colisão, ordenação, descompressão, MMI, 116 lotes de
+60 vértices pela VU1, uma textura nova por quadro e camadas transparentes de tela cheia.
+
+| Peça | ps2.iso: mi instr. | ms | % | ps2-jogo.iso: mi instr. | ms | % |
+|---|---|---|---|---|---|---|
+| GS, desenho | 43,64 | 22,97 | 74,4 | 469,94 | 247,34 | 89,0 |
+| GS, montar a tela | 5,90 | 3,10 | 10,1 | 5,90 | 3,10 | 1,1 |
+| GS, GIF, registradores e imagens | 0,47 | 0,25 | 0,8 | 2,26 | 1,19 | 0,4 |
+| EE, código traduzido | 0,48 | 0,25 | 0,8 | 32,80 | 17,26 | 6,2 |
+| EE, registradores dos chips, relógios e kernel | 2,61 | 1,37 | 4,4 | 0,49 | 0,26 | 0,1 |
+| VU0 (dentro do EE, em modo macro) | — | — | — | — | — | — |
+| VU1 | 0,01 | 0,00 | 0,0 | 2,40 | 1,26 | 0,5 |
+| VIF | 0,01 | 0,01 | 0,0 | 3,37 | 1,77 | 0,6 |
+| DMA | 0,07 | 0,04 | 0,1 | 0,23 | 0,12 | 0,0 |
+| IOP | 0,28 | 0,15 | 0,5 | 0,32 | 0,17 | 0,1 |
+| SPU2 | 2,80 | 1,47 | 4,8 | 2,79 | 1,47 | 0,5 |
+| IPU (nenhum dos dois toca vídeo) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Executor e tradução | 1,36 | 0,71 | 2,3 | 0,45 | 0,24 | 0,1 |
+| Headless, memcpy e memset | 0,99 | 0,52 | 1,7 | 6,91 | 3,63 | 1,3 |
+| **Total** | **58,63** | **30,86** | | **527,87** | **277,82** | |
+
+As 20 funções que mais pesam (milhares de instruções ARM64 por quadro):
+
+| ps2.iso | mil | % | ps2-jogo.iso | mil | % |
+|---|---|---|---|---|---|
+| `Rapido::trecho` | 41886 | 71,4 | `Rapido::trecho` | 221585 | 42,0 |
+| `Gs::tela` | 5898 | 10,1 | `Rapido::amostras<8>` | 127376 | 24,1 |
+| `Spu2::voz` | 1416 | 2,4 | `endereco_gs` | 53363 | 10,1 |
+| `Spu2::amostra` | 1181 | 2,0 | `LinhaGs::por` | 42996 | 8,1 |
+| `XXH3 (o hash do headless)` | 770 | 1,3 | `Software::primitiva` | 20442 | 3,9 |
+| `leitura de registrador (lambda do mapa)` | 746 | 1,3 | `Gs::tela` | 5898 | 1,1 |
+| `Rapido::linha_tex<8>` | 684 | 1,2 | `Ps2::desempacotar` | 3166 | 0,6 |
+| `Ps2::valor_reg` | 680 | 1,2 | `preparar_gs` | 3029 | 0,6 |
+| `jit::Executor::ler_chip_larg` | 647 | 1,1 | `Spu2::voz` | 1413 | 0,3 |
+| `jit::Executor::ler_lento` | 493 | 0,8 | `Spu2::amostra` | 1180 | 0,2 |
+| `Gs::ler_priv` | 445 | 0,8 | `bits_gs` | 1146 | 0,2 |
+| `Ps2::juntar` | 430 | 0,7 | `XXH3 (o hash do headless)` | 770 | 0,1 |
+| `Software::primitiva` | 401 | 0,7 | `Gs::gif` | 706 | 0,1 |
+| `endereco_gs` | 370 | 0,6 | `Gs::vertice` | 596 | 0,1 |
+| `Gs::linha (lambda)` | 338 | 0,6 | `Gs::imagem` | 557 | 0,1 |
+| `LinhaGs::por` | 290 | 0,5 | `esc_px` | 301 | 0,1 |
+| `Iop::vencer` | 158 | 0,3 | `Iop::vencer` | 177 | 0,0 |
+| `Ps2::vencer` | 105 | 0,2 | `Ps2::vencer` | 119 | 0,0 |
+| `Ps2::proximo` | 72 | 0,1 | `jit::Executor::rodar_normal` | 108 | 0,0 |
+| `Spu2::envelope` | 68 | 0,1 | `Ps2::vif` | 99 | 0,0 |
+
+**No PC** (x86-64, a mesma cena, uma thread; `--medidor`): `ps2.iso` 4,23 ms de média por quadro e `ps2-jogo.iso` 117,1 ms. Pelo
+callgrind, o `ps2.iso` é 62% desenho do GS (`Rapido::trecho`), 9% a montagem da tela e 9% a IR interpretada; no `ps2-jogo.iso` a IR
+interpretada leva mais de 60% (o PC não tem gerador de código, só a IR), e o desenho 30%. Por isso as decisões saem da conta do ARM64.

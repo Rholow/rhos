@@ -17,7 +17,7 @@ namespace rhemu::app {
 // por trechos de linha da D-373; D-331).
 // Prompt 5 (run 52944870790): DS, Dreamcast e Saturn com o vídeo noutra thread, a maior das duas partes (D-406).
 inline constexpr double kEstimativaNds = 7.8, kEstimativaDc = 3.3, kEstimativaSat = 45.7;
-inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 30.6, kEstimativaGba = 0.3;   // D-237, D-331
+inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 30.6, kEstimativaPs2Jogo = 277.8, kEstimativaGba = 0.3;   // D-237, D-331, D-441
 inline constexpr double kEstimativaSa1 = 8.7, kEstimativaGsu = 10.8;   // SNES com SA-1 e com SuperFX (D-419 a D-421)
 
 struct ProgramaTeste {

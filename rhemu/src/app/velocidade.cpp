@@ -14,6 +14,7 @@
 #include "../../tests/dados/gba-cartucho.hpp"
 #include "../../tests/dados/nds.hpp"
 #include "../../tests/dados/ps1-disco.hpp"
+#include "../../tests/dados/ps2-jogo.hpp"
 #include "../../tests/dados/snes-cargas.hpp"
 #include "../../tests/dc_disco.hpp"
 #include "../../tests/disco_ps2.hpp"
@@ -63,6 +64,9 @@ std::vector<ProgramaTeste> programas_de_teste(const std::string& pasta) {
   const auto iso = disco_ps2::montar_iso();
   const std::string ps2 = pasta + "/ps2.iso";
   gravar_bytes(ps2, iso.data(), iso.size());
+  const auto iso_jogo = disco_ps2::montar_iso(kPs2Jogo, std::size(kPs2Jogo));   // um quadro cheio como o de um jogo de luta (D-441)
+  const std::string ps2_jogo = pasta + "/ps2-jogo.iso";
+  gravar_bytes(ps2_jogo, iso_jogo.data(), iso_jogo.size());
   const std::string gba = pasta + "/cartucho.gba";
   gravar_bytes(gba, kGbaCartucho, sizeof kGbaCartucho);
   const std::string sa1 = pasta + "/sa1-carga.sfc", gsu = pasta + "/gsu-carga.sfc";
@@ -78,6 +82,8 @@ std::vector<ProgramaTeste> programas_de_teste(const std::string& pasta) {
   }
   por("ps1", "teste.cue", ps1, {}, "", kEstimativaPs1);
   por("ps2", "ps2.iso", ps2, {}, "processador", kEstimativaPs2);
+  por("ps2", "ps2-jogo.iso", ps2_jogo, {}, "processador", kEstimativaPs2Jogo);
+  por("ps2", "ps2-jogo.iso", ps2_jogo, {}, "placa", 0);
   por("gba", "cartucho.gba", gba, {}, "", kEstimativaGba);
   // Numa thread só, como na conta do qemu; no jogo, o vídeo do SNES fica na segunda (D-188).
   por("snes", "sa1-carga.sfc", sa1, {{"ppu_thread", "0"}}, "", kEstimativaSa1);

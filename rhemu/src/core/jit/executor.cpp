@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <cstring>
 #include <deque>
@@ -99,6 +100,11 @@ Executor::Executor(Tradutor& t, Referencia& ref, Contexto& ctx, Mapa& mapa, Opco
             ctx_.saida = trampolim_ + off_saida;
             mem_->fixar_inicio();
             ctx_.despacho = o_.despacho_rapido ? despacho_.topo() : nullptr;
+#if defined(__linux__)
+            // Para o tools/partes.py separar o código gerado de cada processador.
+            if (const char* v = std::getenv("RHEMU_ARENAS"); v && *v == '1')
+                std::fprintf(stderr, "arena %s %llx %llx\n", t_.nome(), (unsigned long long)(uintptr_t)trampolim_, (unsigned long long)(uintptr_t)trampolim_ + o_.memoria);
+#endif
         } else {
             mem_.reset();
             o_.motor = Motor::InterpretadorIR;
