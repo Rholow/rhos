@@ -377,7 +377,7 @@ set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" I
 if(NOT MSVC)
   set_source_files_properties(${RHEMU_FP_FONTES} PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off")
   # O desenho do GS por software vive de laços que o compilador põe em SIMD (D-373).
-  set_source_files_properties(src/core/ps2/gs_software.cpp PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off;-O3")
+  set_source_files_properties(src/core/ps2/gs_software.cpp PROPERTIES COMPILE_OPTIONS "-frounding-math;-ffp-contract=off;-O3;-fno-stack-protector")
   # Prompt 9B (D-190): o desenho 3D por software (PSP, e o g3d comum) sem juntar multiplicação e soma (FMA): no ARM64
   # o compilador juntava em lugares diferentes com e sem LTO, e a imagem mudava de hash entre o PC, o ARM64 e o Switch.
   set_source_files_properties(src/core/psp/ge.cpp src/core/psp/ge_desenho.cpp src/core/g3d/software.cpp

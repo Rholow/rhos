@@ -1,5 +1,6 @@
 // RH-Emu — GS do PS2 (S6): GIF, registradores, transferências, tabela de cores e a tela.
 #include "gs.hpp"
+#include "gs_vetor.hpp"
 
 #include <cstdio>
 
@@ -45,44 +46,25 @@ uint32_t endereco_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_
     }
     return (((bp + (pag << 5)) << 9) + ((blo ^ z) << 9) + col) & (2 * kVram - 1);
 }
-namespace {
-struct TabX { uint32_t v[2][2048]; };
-int forma(uint32_t psm) {
-    switch (psm) {
-        case PSMT8: return 0;
-        case PSMT4: return 1;
-        case PSMCT16: return 2;
-        case PSMCT16S: return 3;
-        case PSMZ16: return 4;
-        case PSMZ16S: return 5;
-        case PSMT8H: case PSMT4HL: return 6;
-        case PSMT4HH: return 7;
-        case PSMZ32: case PSMZ24: return 8;
-        default: return 9;
+const uint8_t forma_gs[64] = {9, 9, 2, 9, 9, 9, 9, 9, 9, 9, 3, 9, 9, 9, 9, 9, 9, 9, 9, 0, 1, 9, 9, 9, 9, 9, 9, 6, 9, 9, 9, 9,
+                              9, 9, 9, 9, 6, 9, 9, 9, 9, 9, 9, 9, 7, 9, 9, 9, 8, 8, 4, 8, 8, 8, 8, 8, 8, 8, 5, 8, 8, 8, 8, 8};
+const FormaGs* const formas_gs = [] {
+    static FormaGs r[10];
+    static const uint32_t psm[10] = {PSMT8, PSMT4, PSMCT16, PSMCT16S, PSMZ16, PSMZ16S, PSMT8H, PSMT4HH, PSMZ32, PSMCT32};
+    for (int f = 0; f < 10; f++) {
+        FormaGs& o = r[f];
+        const uint32_t p = psm[f];
+        o.meia = f < 2, o.alt = f == 1 ? 7 : f == 0 || (f >= 2 && f <= 5) ? 6 : 5;
+        for (uint32_t x = 0; x < 2048; x++) {
+            const uint32_t pag = f < 2 ? x >> 7 : x >> 6, resto = x & (f < 2 ? 127 : 63);
+            o.x[0][x] = (pag << 14) + endereco_gs(p, 0, 2, resto, 0) - endereco_gs(p, 0, 2, 0, 0);
+            // Nos de 8 e 4 bits um bit de x entra num "ou exclusivo" com dois de y: a segunda tabela é a da linha em que ele vira.
+            o.x[1][x] = f < 2 ? (pag << 14) + endereco_gs(p, 0, 2, resto, 2) - endereco_gs(p, 0, 2, 0, 2) : o.x[0][x];
+        }
+        for (uint32_t y = 0; y < 1u << o.alt; y++) o.y[y] = endereco_gs(p, 0, 2, 0, y);
     }
-}
-const TabX* tabelas_x() {
-    static const std::vector<TabX> t = [] {
-        std::vector<TabX> r(10);
-        static const uint32_t psm[10] = {PSMT8, PSMT4, PSMCT16, PSMCT16S, PSMZ16, PSMZ16S, PSMT8H, PSMT4HH, PSMZ32, PSMCT32};
-        for (int f = 0; f < 10; f++)
-            for (uint32_t x = 0; x < 2048; x++) {
-                const uint32_t pag = f < 2 ? x >> 7 : x >> 6, resto = x & (f < 2 ? 127 : 63);
-                r[(size_t)f].v[0][x] = (pag << 14) + endereco_gs(psm[f], 0, 2, resto, 0);
-                // Nos de 8 e 4 bits um bit de x entra num "ou exclusivo" com dois de y: a segunda tabela é a da linha em que ele vira.
-                r[(size_t)f].v[1][x] = f < 2 ? (pag << 14) + (endereco_gs(psm[f], 0, 2, resto, 2) - endereco_gs(psm[f], 0, 2, 0, 2)) + 0u : r[(size_t)f].v[0][x];
-            }
-        return r;
-    }();
-    return t.data();
-}
-}  // namespace
-void LinhaGs::por(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y) {
-    const int f = forma(psm);
-    const TabX& t = tabelas_x()[f];
-    x_ = t.v[f < 2 ? (y >> 1 ^ y >> 2) & 1 : 0];
-    base = endereco_gs(psm, bp, bw, 0, y) - x_[0];
-}
+    return r;
+}();
 namespace {
 uint32_t ler_px(const uint8_t* m, uint32_t psm, uint32_t e) {
     uint32_t v;
@@ -110,6 +92,52 @@ void faixa(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uin
     const uint32_t cols = std::max(por, (largura >> (psm == PSMT8 || psm == PSMT4 ? 7 : 6)) + 1);
     ini = bp * 256 + (y0 >> alt) * por * 8192;
     n = std::min(kVram, ((y1 >> alt) - (y0 >> alt)) * por * 8192 + cols * 8192);
+}
+// n pontos de uma linha, a partir de x, com vermelho e azul já trocados (XRGB, como a tela do app quer). O alfa fica em cima.
+void linha_tela(const uint8_t* m, uint32_t psm, const LinhaGs& li, uint32_t x, uint32_t n, uint32_t* o) {
+    using namespace v8;
+    const uint32_t bits = bits_gs(psm), fim = x + n;
+    const auto troca = [](auto v) { return (v & 0xFF00FF00) | (v & 0xFF) << 16 | (v >> 16 & 0xFF); };
+    const auto um = [&] {
+        uint32_t v = ler_px(m, psm, li.em(x++));
+        if (bits == 16) v = abrir16_gs(v);
+        else if (bits == 24) v |= 0x80000000u;
+        *o++ = troca(v);
+    };
+    if (bits >= 24) {
+        const U32 ou = u32(bits == 24 ? 0x80000000u : 0), e = u32(bits == 24 ? 0xFFFFFF : ~0u);
+        while (x < fim && x & 7) um();
+        for (; x + 8 <= fim; x += 8, o += 8) {
+            U32 a, b;
+            le32(m + (li.em(x) >> 1), a, b);
+            poe(o, troca((a & e) | ou)), poe(o + 4, troca((b & e) | ou));
+        }
+    } else if (bits == 16) {
+        while (x < fim && x & 15) um();
+        for (; x + 16 <= fim; x += 16, o += 16) {   // o ponto x + 8 está na metade de cima da mesma palavra
+            U32 q[2];
+            le32(m + (li.em(x) >> 1), q[0], q[1]);
+            for (int k = 0; k < 4; k++) {
+                const U32 v = k & 2 ? q[k & 1] >> 16 : q[k & 1];
+                poe(o + 4 * k, (v & 31) << 19 | (v & 0x3E0) << 6 | (v >> 7 & 0xF8) | (v & 0x8000) << 16);
+            }
+        }
+    }
+    while (x < fim) um();
+}
+// Uma linha de uma imagem que o jogo manda: n pontos seguidos.
+template <int B>
+void linha_imagem(uint8_t* m, const LinhaGs& li, uint32_t x, uint32_t n, const uint8_t* d) {
+    uint32_t k = 0;
+    if constexpr (B == 32)
+        for (; k < n && ((x + k) & 7); k++) std::memcpy(m + (li.em(x + k) >> 1), d + 4 * k, 4);
+    if constexpr (B == 32)
+        for (; k + 8 <= n; k += 8) v8::esc32(m + (li.em(x + k) >> 1), v8::le<v8::U32>(d + 4 * k), v8::le<v8::U32>(d + 4 * k + 16));
+    for (; k < n; k++) {
+        const uint32_t e = li.em(x + k);
+        if constexpr (B >= 8) std::memcpy(m + (e >> 1), d + (size_t)k * (B / 8), B / 8);
+        else { uint8_t& q = m[e >> 1]; const uint32_t v = d[k >> 1] >> 4 * (k & 1) & 15; q = (uint8_t)(e & 1 ? (q & 0x0F) | v << 4 : (q & 0xF0) | v); }
+    }
 }
 uint32_t campo(uint64_t v, int b, int n) { return (uint32_t)(v >> b) & ((1u << n) - 1); }
 }  // namespace
@@ -494,6 +522,19 @@ void Gs::imagem(const uint8_t* d, uint32_t bytes) {
     linha();
     for (uint32_t o = 0; o < bytes && ty_ < A;) {
         uint32_t v;
+        // Os pontos inteiros desta linha que já chegaram, de uma vez.
+        if (const uint32_t k = tem || bits == 24 ? 0 : std::min(L - tx_, (bytes - o) * 8 / bits) & (bits == 4 ? ~1u : ~0u)) {
+            const uint32_t x = x0 + tx_;
+            switch (bits) {
+                case 32: linha_imagem<32>(m, li, x, k, d + o); break;
+                case 16: linha_imagem<16>(m, li, x, k, d + o); break;
+                case 8: linha_imagem<8>(m, li, x, k, d + o); break;
+                default: linha_imagem<4>(m, li, x, k, d + o);
+            }
+            o += k * bits / 8;
+            if ((tx_ += k) == L) tx_ = 0, ty_++, linha();
+            continue;
+        }
         if (bits == 24) {
             while (tem < 24 && o < bytes) resto |= (uint32_t)d[o++] << tem, tem += 8;
             if (tem < 24) break;
@@ -626,11 +667,9 @@ bool Gs::tela_do_desenho(TelaGs& t) {
         for (int y = 0; y < v->a; y++) {
             LinhaGs li;
             li.por(v->psm, v->bp, v->bw, (uint32_t)y);
-            for (int x = 0; x < v->l; x++) {
-                uint32_t c = ler_px(m, v->psm, li.em((uint32_t)x));
-                if (bits_gs(v->psm) == 16) c = abrir16_gs(c);
-                t.pixels[(size_t)y * (size_t)v->l + (size_t)x] = (c & 0xFF00) | (c & 255) << 16 | (c >> 16 & 255);
-            }
+            uint32_t* o = &t.pixels[(size_t)y * (size_t)v->l];
+            linha_tela(m, v->psm, li, 0, (uint32_t)v->l, o);
+            for (int x = 0; x < v->l; x++) o[x] &= 0xFFFFFF;
         }
         if (!t.preta()) return true;
     }
@@ -660,7 +699,7 @@ void Gs::tela(TelaGs& t) {
     // Um deslocamento de um pixel entre os circuitos é o filtro contra tremor dos jogos: na imagem inteira, só borra.
     if (c[0].on && c[1].on && std::abs(c[0].y - c[1].y) <= 1 && c[0].bp == c[1].bp) c[0].y = c[1].y = y0 = std::min(c[0].y, c[1].y), y1 = y0 + std::max(c[0].a, c[1].a);
     t.largura = (uint32_t)std::min(x1 - x0, 1920), t.altura = (uint32_t)std::min(y1 - y0, 1080);
-    const uint32_t fundo = (uint32_t)priv_[14] & 0xFFFFFF;
+    const uint32_t fundo = ((uint32_t)priv_[14] & 0xFF00) | ((uint32_t)priv_[14] & 255) << 16 | ((uint32_t)priv_[14] >> 16 & 255);   // aqui tudo já é XRGB8888, a tela do app
     t.pixels.assign((size_t)t.largura * t.altura, fundo);
     // Só o pedaço que aparece: o resto fica na placa.
     const uint8_t* m = nullptr;
@@ -681,23 +720,24 @@ void Gs::tela(TelaGs& t) {
             uint32_t* o = &t.pixels[(size_t)dy * t.largura];
             LinhaGs li;
             li.por(q.psm, q.bp, q.bw, (q.dby + (uint32_t)y) & 2047);
-            for (int x = 0; x < q.l; x++) {
-                const int dx = q.x - x0 + x;
-                if (dx < 0 || dx >= (int)t.largura) continue;
-                uint32_t v = ler_px(m, q.psm, li.em(q.dbx + (uint32_t)x));
-                if (bits_gs(q.psm) == 16) v = abrir16_gs(v);
-                else if (bits_gs(q.psm) == 24) v |= 0x80000000u;
-                if (k == 0 && (c[1].on || sem2)) {
-                    const uint32_t a = usa_alp ? alp : std::min(255u, (v >> 24) * 2);
+            const int de = std::max(0, x0 - q.x), ate = std::min(q.l, (int)t.largura - (q.x - x0));
+            if (de >= ate) continue;
+            o += q.x - x0 + de;
+            const int n = ate - de;
+            if (k == 0 && (c[1].on || sem2)) {
+                uint32_t b[1920];
+                linha_tela(m, q.psm, li, q.dbx + (uint32_t)de, (uint32_t)n, b);
+                for (int x = 0; x < n; x++) {
+                    const uint32_t v = b[x], a = usa_alp ? alp : std::min(255u, (v >> 24) * 2);
                     uint32_t r = 0;
-                    for (int s = 0; s < 24; s += 8) r |= ((v >> s & 255) * a + (o[dx] >> s & 255) * (255 - a)) / 255 << s;
-                    v = r;
+                    for (int s = 0; s < 24; s += 8) r |= ((v >> s & 255) * a + (o[x] >> s & 255) * (255 - a)) / 255 << s;
+                    o[x] = r;
                 }
-                o[dx] = v & 0xFFFFFF;
+            } else {
+                linha_tela(m, q.psm, li, q.dbx + (uint32_t)de, (uint32_t)n, o);
+                for (int x = 0; x < n; x++) o[x] &= 0xFFFFFF;
             }
         }
     }
-    // Para a tela do app: XRGB8888.
-    for (uint32_t& v : t.pixels) v = (v & 0xFF00) | (v & 255) << 16 | (v >> 16 & 255);
 }
 }  // namespace rhemu::ps2

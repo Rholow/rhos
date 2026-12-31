@@ -48,10 +48,20 @@ enum FormatoGs : uint32_t {
 uint32_t endereco_gs(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y);
 uint32_t bits_gs(uint32_t psm);
 // Uma linha de um desenho na memória: endereco_gs(psm, bp, bw, x, y) == (base + x_[x]) & máscara, em meios bytes.
+struct FormaGs {   // um formato: a soma que cada x e cada y dão ao endereço (montadas uma vez, em gs.cpp)
+    uint32_t x[2][2048], y[128];
+    uint32_t alt = 0, meia = 0;   // log2 das linhas de uma página; 1 = páginas de 128 pontos, com metade da largura
+};
+extern const FormaGs* const formas_gs;
+extern const uint8_t forma_gs[64];
 struct LinhaGs {
     const uint32_t* x_ = nullptr;
     uint32_t base = 0;
-    void por(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y);
+    void por(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y) {
+        const FormaGs& f = formas_gs[forma_gs[psm & 63]];
+        x_ = f.x[f.meia & (y >> 1 ^ y >> 2)];
+        base = (bp << 9) + ((y >> f.alt) * (bw >> f.meia) << 14) + f.y[y & ((1u << f.alt) - 1)];
+    }
     uint32_t em(uint32_t x) const { return (base + x_[x & 2047]) & (2 * kVram - 1); }
 };
 inline uint32_t abrir16_gs(uint32_t v) { return (v & 0x1F) << 3 | (v & 0x3E0) << 6 | (v & 0x7C00) << 9 | (v & 0x8000) << 16; }

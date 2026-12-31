@@ -17,7 +17,7 @@ uint32_t classe(uint32_t psm) { return e16(psm) ? psm : psm & 0x30; }     // 32 
 
 class PorLote final : public Desenhista {
 public:
-    explicit PorLote(std::unique_ptr<PlacaGs> p) : p_(std::move(p)), m_(kVram + 16), pals_(kGuardadas * 256) {
+    explicit PorLote(std::unique_ptr<PlacaGs> p) : p_(std::move(p)), m_(kVram + 80), pals_(kGuardadas * 256) {
         for (auto& s : suja_) s = true;
         abrir_lote();
     }
