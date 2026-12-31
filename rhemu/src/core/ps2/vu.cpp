@@ -1,5 +1,9 @@
 #include "vu.hpp"
 
+#include <bit>
+
+#include "conta_ps2.hpp"
+
 #include <algorithm>
 #include <cstring>
 
@@ -247,27 +251,25 @@ uint32_t leitores(const uint8_t* micro, uint32_t tamanho) {
 
 // ---------------------------------------------------------------- EFU (manual da VU, capítulo da EFU)
 namespace {
-struct F {  // conta do PS2: entradas presas, no modo de arredondamento de agora
-    uint32_t v;
-    static F de(float x) { F f; std::memcpy(&f.v, &x, 4); return f; }
-};
-F conta(Op o, F a, F b) { return F{jit::prender(jit::fp_conta(o, jit::prender(a.v), jit::prender(b.v)))}; }
-F operator+(F a, F b) { return conta(Op::FSoma, a, b); }
-F operator-(F a, F b) { return conta(Op::FSub, a, b); }
-F operator*(F a, F b) { return conta(Op::FMul, a, b); }
-bool zero(F a) { return !(a.v & 0x7F800000u); }
-F operator/(F a, F b) { return zero(b) ? F{((a.v ^ b.v) & 0x80000000u) | 0x7F7FFFFFu} : conta(Op::FDiv, a, b); }
-F raiz(F a) { return F{jit::prender(jit::fp_conta(Op::FRaiz, jit::prender(a.v & 0x7FFFFFFFu)))}; }
+// D-447: com as contas do console, bit a bit. A ordem das somas e dos fatores é a que dá os 176 resultados de vu/lower/efu; nas séries,
+// o manual só diz quais são os termos.
+struct F { uint32_t v; };
+constexpr F de(float x) { return F{std::bit_cast<uint32_t>(x)}; }
+F operator+(F a, F b) { return F{ps2::conta::soma(a.v, b.v)}; }
+F operator-(F a, F b) { return F{ps2::conta::menos(a.v, b.v)}; }
+F operator*(F a, F b) { return F{ps2::conta::vezes(a.v, b.v)}; }   // a * b e b * a podem diferir no último bit
+F operator/(F a, F b) { return F{ps2::conta::dividir(a.v, b.v)}; }
+F raiz(F a) { return F{ps2::conta::raiz(a.v)}; }
 F atan_de(F num, F den) {
-    static const float c[8] = {0.999999344348907f, -0.333298563957214f, 0.199465364217758f, -0.139085337519646f, 0.096420042216778f, -0.055909886956215f, 0.021861229091883f, -0.004054057877511f};
+    static constexpr float c[8] = {0.999999344348907f, -0.333298563957214f, 0.199465364217758f, -0.139085337519646f, 0.096420042216778f, -0.055909886956215f, 0.021861229091883f, -0.004054057877511f};
     const F t = num / den, t2 = t * t;
-    F p = t, s = F::de(c[0]) * t;
-    for (int k = 1; k < 8; k++) p = p * t2, s = s + F::de(c[k]) * p;
-    return s + F{0x3F490FDAu};
+    F p = t, q[8];
+    for (int k = 0; k < 8; k++) q[k] = p * de(c[k]), p = p * t2;
+    return q[1] + q[3] + q[5] + q[0] + q[2] + q[4] + q[6] + F{0x3F490FDAu} + q[7];
 }
 }  // namespace
 uint32_t efu(L op, const uint32_t* fs, uint32_t fsf) {
-    const F x{fs[0]}, y{fs[1]}, z{fs[2]}, w{fs[3]}, s{fs[fsf]}, um = F::de(1.0f);
+    const F x{fs[0]}, y{fs[1]}, z{fs[2]}, w{fs[3]}, s{fs[fsf]}, um{ps2::conta::kUm};
     const auto soma2 = [&] { return x * x + y * y + z * z; };
     switch (op) {
         case L::Esadd: return soma2().v;
@@ -282,16 +284,16 @@ uint32_t efu(L op, const uint32_t* fs, uint32_t fsf) {
         case L::Esqrt: return raiz(s).v;
         case L::Ersqrt: return (um / raiz(s)).v;
         case L::Esin: {
-            static const float c[4] = {-0.166666567325592f, 0.008333025500178f, -0.000198074136279f, 0.000002601886990f};
+            static constexpr float c[4] = {-0.166666567325592f, 0.008333025500178f, -0.000198074136279f, 0.000002601886990f};
             const F s2 = s * s;
             F p = s, r = s;
-            for (float k : c) p = p * s2, r = r + F::de(k) * p;
+            for (float k : c) p = p * s2, r = r + p * de(k);
             return r.v;
         }
         case L::Eexp: {
-            static const float c[6] = {0.249998688697815f, 0.031257584691048f, 0.002591371303424f, 0.000171562001924f, 0.000005430199963f, 0.000000690600018f};
-            F p = s, r = um + F::de(c[0]) * s;
-            for (int k = 1; k < 6; k++) p = p * s, r = r + F::de(c[k]) * p;
+            static constexpr float c[6] = {0.249998688697815f, 0.031257584691048f, 0.002591371303424f, 0.000171562001924f, 0.000005430199963f, 0.000000690600018f};
+            F p = s, r = p * de(c[0]), ultimo{};
+            for (int k = 1; k < 6; k++) p = p * s, ultimo = p * de(c[k]), r = k < 5 ? r + ultimo : r + um + ultimo;
             r = r * r;
             return (um / (r * r)).v;
         }

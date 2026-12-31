@@ -6,4 +6,3 @@ cpu/ee_fpu/compare.elf modo rápido: expoente 255 preso antes de comparar
 cpu/ee_fpu/fcr.elf modo rápido: expoente 255 preso
 cpu/ee_fpu/muldiv.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
 cpu/ee_fpu/sqrt.elf modo rápido: expoente 255 preso (x/0 dá 7F7FFFFF)
-vu/lower/efu.elf último bit do EATAN (nenhuma das 362 mil ordens de soma dos termos dá o do console, com o somador comum ou com o do ADDi); expoente 255 preso
