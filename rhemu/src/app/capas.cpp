@@ -585,7 +585,7 @@ bool Capas::preparar_indice(const std::string& sis) {
   criar_pastas(pasta(sis));
   std::string erro;
   gravar_atomico(arq, std::span(reinterpret_cast<const uint8_t*>(ind.data()), ind.size()), erro);
-  anotar("capas: índice do %s com %zu nomes", sis.c_str(), static_cast<size_t>(std::count(ind.begin(), ind.end(), '\n')));
+  anotar("capas: índice do %s com %lu nomes", sis.c_str(), static_cast<unsigned long>(std::count(ind.begin(), ind.end(), '\n')));
   return true;
 }
 
