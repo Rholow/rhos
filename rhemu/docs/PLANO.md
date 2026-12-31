@@ -427,6 +427,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - **31/12/2026** — **Prompt PS2: PlayStation 2 mais rápido (D-441 a D-448; D-449 a D-454 sem uso).** Programa novo de medida (`ps2-jogo.iso`), GS pelo processador
   refeito e em duas metades, GS noutra thread, esperas puladas, VIF em vetores, EFU igual à do console. `ps2.iso` de 30,9 para 5,9 ms; `ps2-jogo.iso` de 277,8 para
   43,6 ms pelo processador e 8,3 ms de núcleo pela placa. Números em `desempenho.md` e no topo do `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2.
+  Bateria inteira verde no main, no `d310e68` ([run 53017721801](https://github.com/Rholow/rhos/actions/runs/53017721801)). Prompt terminado.
   **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0e do `rhpack/docs/teste-final.md` e manda os dois logs do Budokai 3. Se pela placa ele ainda
   ficar lento, olhar a espera da placa no log; se for o núcleo 0, medir de novo por peça com `tools/partes.py --nucleo ps2`.
 - **31/12/2026** — **Prompt V: visual novo, letra lisa e capas (D-455 a D-463; D-464 a D-474 sem uso).** Inter 4.1 pelo stb_truetype, a Tela no tamanho da

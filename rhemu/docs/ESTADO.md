@@ -47,6 +47,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabelas em `dese
 - **EFU da VU1 igual à do console, bit a bit** (`conta_ps2.hpp`, D-447): a lista de diferenças foi de 7 para 6 programas.
 - **Budokai 3: a causa da lentidão não está provada.** O log da v0.4.1 não chegou. As suspeitas corrigidas: a CPU esperava a placa em todo quadro, e o jogo
   rodava de verdade as voltas de espera. O número a bater é 17,6 FPS e 56,4 ms.
+- **Bateria:** `rhemu.yml` verde no main no `d310e68`, com PC e Windows, ASan e UBSan, ARM64 (qemu) e Switch ([run 53017721801](https://github.com/Rholow/rhos/actions/runs/53017721801)).
 - **Falta:** o dono medir o Budokai 3 pela placa e pelo processador (`teste-final.md`, "Novo na v0.4.2: PlayStation 2 mais rápido"; parte 7.0e do pack). Pelo
   processador, uma cena cheia de transparência ainda passa de 33 ms.
 
