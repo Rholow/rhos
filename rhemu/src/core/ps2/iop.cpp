@@ -14,6 +14,7 @@ int linha_relogio(int k) { return k < 3 ? 4 + k : 14 + k - 3; }
 
 Iop::Iop() {
     jit::Mapa& m = c_.mapa;
+    m.espera = true;   // só lendo a RAM (D-444)
     m.preparar(29, 12);
     m.bits_pc = 32;
     m.chip = this;

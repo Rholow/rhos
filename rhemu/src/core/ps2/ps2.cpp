@@ -27,6 +27,7 @@ Ps2::Ps2() {
     m.ligar(0x30000000, kRam, ram_, true, true);
     m.ligar(0x40000000, kRam, ram_, true, true);   // não existe, mas o teste rápido de bits (contíguos, por causa do ARM64) não a distingue
     m.ram = ram_, m.fora_da_ram = 0x1E000000, m.mascara_ram = kRam - 1;
+    m.espera = true;   // laços que só leem a RAM (D-444); os que leem chip continuam com o ocioso_, que já existia
     for (uint32_t a = 0x70000000; a < 0x70010000; a += 0x4000) m.ligar(a, 0x4000, spr_, true, true);
     // Memórias das VUs: os dados direto; o microcódigo se lê direto e se escreve pelo chip (o tradutor precisa saber).
     for (uint32_t a = 0; a < 0x4000; a += 0x1000) m.ligar(0x11000000 + a, 0x1000, micro_[0], true, false), m.ligar(0x11004000 + a, 0x1000, dados_[0], true, true);
