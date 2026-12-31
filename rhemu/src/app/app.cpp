@@ -597,7 +597,8 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo };
+  std::string arq_rel_, arq_confirmar_;   // Prompt N: o arquivo escolhido na página Arquivos e o "A de novo para apagar"
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -3016,11 +3017,16 @@ class App {
     using nuvem::Fase;
     if (!nuvem_) return {"Nuvem", "", {}, {}, "Este RH-Emu foi feito sem internet.", ""};
     const nuvem::Situacao s = nuvem_->situacao();
-    ItemBarra i{"Nuvem", ">", [this] { pagina_ = Pagina::Nuvem; }, {}, "", s.texto};
+    // Prompt N (D-584): sem conta e sem jogo aberto, o QR aparece na hora; com conta, o menu da nuvem.
+    ItemBarra i{"Nuvem", ">", [this] {
+                  if (!nuvem_->situacao().ligada() && !nucleo_) entrando_ = true, pausa_ = false, nuvem_->entrar();
+                  else pagina_ = Pagina::Nuvem;
+                }, {}, "", s.ligada() ? s.texto : s.texto + ". A: mostra o QR para entrar com a sua conta do Google."};
     if (s.fase == Fase::SemConfig) {
       i.texto = "Nuvem desligada: falta configurar", i.valor = "";
       i.acao = {};
-      i.ajuda = s.texto.find('(') != std::string::npos ? s.texto : "Falta o seu cliente do Google em switch/rhemu/nuvem.ini. O guia ensina a criar pelo celular.";
+      i.ajuda = s.texto.find('(') != std::string::npos ? s.texto
+                : "Este RH-Emu veio sem o cliente do Google e não há nuvem.ini em switch/rhemu. O guia diz como pôr um.";
     }
     return i;
   }
@@ -3031,9 +3037,11 @@ class App {
     const std::string com_jogo = nucleo_ ? "Feche o jogo primeiro." : "";
     if (!s.ligada()) {
       v.push_back({"Entrar com o Google", "", [this] { entrando_ = true, pausa_ = false; nuvem_->entrar(); }, {}, com_jogo,
-                   "Mostra um QR para você confirmar no celular. O RH-Emu só vê os arquivos que ele mesmo criar no seu Drive."});
+                   "Mostra um QR: escaneie com o celular e escolha a conta. O RH-Emu só vê os arquivos que ele mesmo criar no seu Drive."});
       return v;
     }
+    v.push_back({"Arquivos na nuvem", ">", [this] { nuvem_->pedir(nuvem::Nuvem::Acao::Listar); pagina_ = Pagina::Arquivos; }, {}, com_jogo,
+                 "Saves, estados e cartões de memória: o que está na nuvem e no cartão. Enviar, baixar, trocar e apagar."});
     const LocalJogo l = nucleo_ ? local_ : jogos_.empty() ? LocalJogo{} : LocalJogo{cfg_.raiz, jogos_[sel_].sistema, jogos_[sel_].nome};
     std::string sem_jogo = com_jogo.empty() && l.jogo.empty() ? "Escolha um jogo na lista." : com_jogo;
     v.push_back({"Subir agora", l.jogo.empty() ? "" : cortar(l.jogo, 18), [this, l] { nuvem_->depois_de_fechar(l); }, {}, sem_jogo,
@@ -3051,8 +3059,81 @@ class App {
     };
     v.push_back(sim_nao("Estados dos slots 1 a 4", "nuvem_estados", "0", "O \"continuar de onde parei\" sempre sobe. Estado maior que 8 MB não sobe."));
     v.push_back(sim_nao("Ajustes na nuvem", "nuvem_ajustes", "1", "Filtro, velocidade e os outros. Se mudaram nos dois lugares, vale o deste console."));
-    v.push_back({"Desligar esta conta", "", [this] { nuvem_->sair_da_conta(); pagina_ = Pagina::Principal; }, {}, com_jogo,
-                 "Os saves continuam no console e no seu Drive."});
+    v.push_back({"Sair da conta", "", [this] { nuvem_->sair_da_conta(); pagina_ = Pagina::Principal; }, {}, com_jogo,
+                 "Apaga daqui a entrada na sua conta. Os saves continuam no console e no seu Drive; para voltar, é só o QR de novo."});
+    return v;
+  }
+
+  // ------------------------------------------------------------------ nuvem: a página Arquivos (Prompt N, D-583)
+  // "saves/snes/Jogo.srm" -> "Jogo (save SNES)"; o cartão do PS2 e os dados do PSP pelo nome da pasta.
+  static std::string nome_arquivo(const std::string& rel) {
+    const auto sigla = [](const std::string& id) {
+      for (const Sistema& x : sistemas())
+        if (id == x.id) return std::string(x.sigla);
+      return id;
+    };
+    const auto tira = [](std::string t, const std::string& fim) { return t.ends_with(fim) ? t.substr(0, t.size() - fim.size()) : t; };
+    if (rel.rfind("saves/ps2/cartao/", 0) == 0) return tira(rel.substr(17), ".pasta") + " (cartão do PS2)";
+    if (rel.rfind("saves/psp/SAVEDATA/", 0) == 0) return tira(rel.substr(19), ".pasta") + " (dados do PSP)";
+    const size_t a = rel.find('/'), b = rel.find('/', a + 1);
+    if (a == std::string::npos || b == std::string::npos) return rel;
+    const std::string sis = sigla(rel.substr(a + 1, b - a - 1));
+    std::string n = rel.substr(b + 1);
+    if (rel.rfind("saves/", 0) == 0) return tira(n, ".srm") + " (save " + sis + ")";
+    n = tira(n, ".state");
+    if (n.ends_with(".auto")) return tira(n, ".auto") + " (onde parou, " + sis + ")";
+    if (n.size() > 2 && n[n.size() - 2] == '.' && n.back() >= '2' && n.back() <= '4')
+      return n.substr(0, n.size() - 2) + " (estado " + n.back() + ", " + sis + ")";
+    return n + " (estado 1, " + sis + ")";
+  }
+  static std::string onde_esta(const nuvem::Arquivo& a) {
+    if (a.no_cartao && a.na_nuvem) return a.iguais ? "iguais" : "diferentes";
+    return a.na_nuvem ? "só na nuvem" : "só no cartão";
+  }
+  static std::string detalhe_arquivo(const nuvem::Arquivo& a) {
+    const auto kb = [](uint64_t b) { return std::to_string((b + 1023) / 1024) + " KB"; };
+    std::string t;
+    if (a.no_cartao) t += "No cartão: " + nuvem::quando(a.cartao) + ", " + kb(a.bytes_cartao) + ". ";
+    if (a.na_nuvem) t += "Na nuvem: " + nuvem::quando(a.nuvem) + ", " + kb(a.bytes_nuvem) + ".";
+    return t;
+  }
+  std::vector<ItemBarra> itens_arquivos() {
+    std::vector<ItemBarra> v;
+    const std::string com_jogo = nucleo_ ? "Feche o jogo primeiro." : "";
+    const auto lista = nuvem_->arquivos();
+    for (const nuvem::Arquivo& a : lista)
+      v.push_back({cortar(nome_arquivo(a.rel), 30), onde_esta(a), [this, rel = a.rel] { arq_rel_ = rel, arq_confirmar_.clear(); pagina_ = Pagina::Arquivo; }, {}, com_jogo,
+                   detalhe_arquivo(a)});
+    if (v.empty())
+      v.push_back({nuvem_->listando() ? "Lendo..." : "Nenhum save ainda", "", {}, {}, "", "Jogue um jogo: o save e o \"onde parou\" aparecem aqui."});
+    v.push_back({"Ler de novo", "", [this] { nuvem_->pedir(nuvem::Nuvem::Acao::Listar); }, {}, com_jogo,
+                 "Só os arquivos que o RH-Emu criou no seu Drive aparecem (regra do Google para o login pelo QR)."});
+    return v;
+  }
+  std::vector<ItemBarra> itens_arquivo() {
+    using Acao = nuvem::Nuvem::Acao;
+    std::vector<ItemBarra> v;
+    nuvem::Arquivo a;
+    for (const auto& x : nuvem_->arquivos()) if (x.rel == arq_rel_) a = x;
+    const std::string com_jogo = nucleo_ ? "Feche o jogo primeiro." : nuvem_->listando() ? "Esperando a nuvem terminar." : "";
+    const auto fazer = [this](Acao ac) { return [this, ac] { arq_confirmar_.clear(); nuvem_->pedir(ac, arq_rel_); }; };
+    // Apagar pede o A duas vezes.
+    const auto apagar = [this](Acao ac, const char* qual) {
+      return [this, ac, qual] {
+        if (arq_confirmar_ != qual) { arq_confirmar_ = qual; return; }
+        arq_confirmar_.clear();
+        nuvem_->pedir(ac, arq_rel_);
+      };
+    };
+    const auto falta = [&](bool tem, const char* sem) { return !com_jogo.empty() ? com_jogo : tem ? std::string() : std::string(sem); };
+    v.push_back({a.na_nuvem ? "Enviar (troca o da nuvem)" : "Enviar para a nuvem", "", fazer(Acao::Enviar), {}, falta(a.no_cartao, "Não está no cartão."),
+                 "Põe o do cartão na nuvem. Se já havia um lá, ele é trocado por este."});
+    v.push_back({a.no_cartao ? "Baixar (troca o do cartão)" : "Baixar para o cartão", "", fazer(Acao::Baixar), {}, falta(a.na_nuvem, "Não está na nuvem."),
+                 "Põe o da nuvem no cartão. O que estava no cartão fica guardado: \"Desfazer a última troca\", no menu Nuvem, volta ele."});
+    v.push_back({"Apagar da nuvem", arq_confirmar_ == "nuvem" ? "A de novo: apaga" : "", apagar(Acao::ApagarNuvem, "nuvem"), {}, falta(a.na_nuvem, "Não está na nuvem."),
+                 "Vai para a lixeira do seu Drive (30 dias lá). Se você jogar este jogo de novo, o save volta a subir ao fechar."});
+    v.push_back({"Apagar do cartão", arq_confirmar_ == "cartao" ? "A de novo: apaga" : "", apagar(Acao::ApagarCartao, "cartao"), {}, falta(a.no_cartao, "Não está no cartão."),
+                 "Tira do cartão; fica uma cópia em nuvem/antes. Ao abrir o jogo, o da nuvem (se houver) volta sozinho."});
     return v;
   }
 
@@ -3079,13 +3160,16 @@ class App {
       linhas("2. Digite este código:", cor::Texto);
       tela_.texto(x, y, s.codigo, 0xFFFFFFFF, tela_.medir_t(s.codigo, 3) + x + 16 <= static_cast<int>(LarguraTela) ? 3 : 2);
       y += 36;
-      linhas("3. Escolha a sua conta e toque em permitir.", cor::Texto);
-      linhas("Se aparecer \"O Google não verificou este app\", é o seu próprio cliente: toque em Avançado e continue.", cor::Apagado);
+      linhas("3. Escolha a sua conta e toque em Permitir. Pronto: esta tela fecha sozinha.", cor::Texto);
+      linhas("Se aparecer \"O Google não verificou este app\", toque em Avançado e continue: o app é o RhOS, o do RH Pack.", cor::Apagado);
     } else {
       int y = 60;
       for (const auto& l : tela_.quebrar_l(s.texto, 592)) tela_.texto(24, y, l, s.fase == nuvem::Fase::Entrando ? cor::Texto : cor::Aviso), y += 12;
     }
-    rodape("B: voltar");
+    // Prompt N: se o pedido do código não deu certo (sem internet, cliente recusado), A pede de novo.
+    const bool parou = s.fase == nuvem::Fase::Desligada;
+    if (parou && teclas_.apertou(TA)) nuvem_->entrar();
+    rodape(parou ? "A: tentar de novo  B: voltar" : "B: voltar");
     mostrar(false, tela_, true);
   }
 
@@ -3098,7 +3182,9 @@ class App {
         fechar_barra();
         return;
       }
-      pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : pagina_ == Pagina::Capa ? Pagina::Jogo : Pagina::Principal;
+      pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : pagina_ == Pagina::Capa ? Pagina::Jogo
+              : pagina_ == Pagina::Arquivo ? Pagina::Arquivos : pagina_ == Pagina::Arquivos ? Pagina::Nuvem : Pagina::Principal;
+      arq_confirmar_.clear();
       pendente_.reset();
     }
     montar_pagina();
@@ -3144,6 +3230,13 @@ class App {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
       case Pagina::Conquistas: barra_l_.pagina("Conquistas", itens_conquistas(), "", ra_->situacao().texto); break;
       case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
+      case Pagina::Arquivos: barra_l_.pagina("Arquivos na nuvem", itens_arquivos(), "", nuvem_->situacao().texto); break;
+      case Pagina::Arquivo: {
+        nuvem::Arquivo a;
+        for (const auto& x : nuvem_->arquivos()) if (x.rel == arq_rel_) a = x;
+        barra_l_.pagina(nome_arquivo(arq_rel_), itens_arquivo(), detalhe_arquivo(a), nuvem_->situacao().texto);
+        break;
+      }
       case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;

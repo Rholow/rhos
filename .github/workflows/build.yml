@@ -4,7 +4,8 @@
 #   Run workflow, versao=v0.3 -> o mesmo da tag, criando a tag pelo Actions (vazio = como o push no main)
 #   RH-Emu verde no main      -> como o push no main, mas só se algo do pack mudou desde a última pré-release
 #                                e ainda não há build deste commit (D3-6)
-# O pack não leva .nsp para instalar (Prompt U2, D3-64): os forwarders e o forwarders.yml saíram, e nenhum segredo é usado.
+# O pack não leva .nsp para instalar (Prompt U2, D3-64): os forwarders e o forwarders.yml saíram. Os únicos secrets são os
+# dois do cliente do Google do RH-Emu (Prompt N, D-580), que vão embaralhados dentro do rhemu.nro e nunca num log.
 #
 # Para gastar poucos minutos (C9-11):
 #   - só roda quando muda algo que entra no pack; push só no rhemu/ roda o workflow RH-Emu, não este;
@@ -82,6 +83,9 @@ jobs:
         run: python3 -I rhpack/tools/decidir.py
       - id: c
         shell: bash   # com pipefail
+        env:   # Prompt N (D-580): só para o resumo na chave do rhemu.nro (a mesma do rhemu.yml); mascarados nos logs
+          RHEMU_GOOGLE_ID: ${{ secrets.RHEMU_GOOGLE_ID }}
+          RHEMU_GOOGLE_SEGREDO: ${{ secrets.RHEMU_GOOGLE_SEGREDO }}
         run: tools/chaves-cache.sh | tee -a "$GITHUB_OUTPUT"
       # Só olha se existe, sem baixar.
       - uses: actions/cache/restore@v4
@@ -172,6 +176,9 @@ jobs:
           key: ${{ needs.versao.outputs.chave_nros }}
       - name: RH-Emu
         if: needs.versao.outputs.tem_rhemu != 'true'
+        env:   # Prompt N (D-580): o cliente do Google embutido (como no rhemu.yml); sem os secrets, sai vazio
+          RHEMU_GOOGLE_ID: ${{ secrets.RHEMU_GOOGLE_ID }}
+          RHEMU_GOOGLE_SEGREDO: ${{ secrets.RHEMU_GOOGLE_SEGREDO }}
         run: tools/compilar.sh switch rhemu
       - uses: actions/cache/save@v4
         if: needs.versao.outputs.tem_rhemu != 'true'

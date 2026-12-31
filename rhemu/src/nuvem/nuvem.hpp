@@ -7,8 +7,11 @@
 //   * tudo o que a nuvem troca no console deixa uma cópia, para o Desfazer;
 //   * sem internet, o que falta subir fica numa fila gravada no cartão.
 //
-// Arquivos em <raiz>: nuvem.ini (o cliente do Google, posto pelo dono), nuvem/conta.txt (só o token de renovação),
-// nuvem/base.txt, nuvem/fila.txt e nuvem/antes/ (as cópias do Desfazer). Nenhum deles vai para o log nem para a nuvem.
+// O cliente do Google (Prompt N, D-580): o nuvem.ini do cartão, se existir e estiver certo (vale como troca); senão o que o
+// build embutiu no app (dos secrets do repositório); sem os dois, "falta configurar".
+//
+// Arquivos em <raiz>: nuvem.ini (opcional), nuvem/conta.txt (só o token de renovação), nuvem/base.txt, nuvem/fila.txt e
+// nuvem/antes/ (as cópias do Desfazer). Nenhum deles vai para o log nem para a nuvem.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -29,11 +32,17 @@ namespace rhemu::nuvem {
 
 struct Cliente { std::string id, segredo; };
 // <raiz>/nuvem.ini: "identificador" e "segredo" (ou client_id e client_secret), ou o arquivo .json do Google colado inteiro.
-// Se o arquivo não existe, cria um vazio com as explicações. false = falta configurar; `aviso` diz o que está errado.
-bool ler_cliente(const std::string& raiz, Cliente& c, std::string& aviso);
+// Se o arquivo não existe e `criar_modelo`, cria um vazio com as explicações. false = falta configurar; `aviso` diz o que
+// está errado.
+bool ler_cliente(const std::string& raiz, Cliente& c, std::string& aviso, bool criar_modelo = true);
+std::string conferir_cliente(const Cliente& c);   // "" = parece certo; senão, o que falta
+// O cliente embutido no build (vazio se o build não tinha os secrets). `revelar` desfaz o embaralhamento.
+Cliente cliente_embutido();
+std::string revelar(const unsigned char* d, size_t n);
 
 struct Enderecos {   // só os testes mudam
   std::string conta = "https://oauth2.googleapis.com", api = "https://www.googleapis.com";
+  const Cliente* embutido = nullptr;   // nullptr = o do build (cliente_embutido)
 };
 
 struct Opcoes {
@@ -48,6 +57,15 @@ struct Item {
   bool pasta = false, ajuste = false;
 };
 
+// Um save, estado ou cartão de memória, na nuvem e/ou no cartão (Prompt N: a página Arquivos).
+struct Arquivo {
+  std::string rel;                         // o nome na nuvem: "saves/snes/Jogo.srm", "saves/ps2/cartao/BASCUS-1.pasta"
+  bool pasta = false;
+  bool no_cartao = false, na_nuvem = false, iguais = false;
+  uint64_t bytes_cartao = 0, bytes_nuvem = 0;
+  std::time_t cartao = 0, nuvem = 0;       // quando mudou
+};
+
 struct Conflito {
   std::string o_que;                 // "save", "estado"
   std::time_t console = 0, nuvem = 0;  // quando cada um mudou
@@ -55,7 +73,7 @@ struct Conflito {
 };
 
 enum class Fase : uint8_t {
-  SemConfig,     // falta o nuvem.ini
+  SemConfig,     // sem cliente do Google (nem nuvem.ini, nem embutido)
   Desligada,     // configurada, sem conta
   Entrando,      // esperando a pessoa pôr o código no celular
   EmDia, Trabalhando, SemInternet, Conflito, Erro,
@@ -82,6 +100,13 @@ class Nuvem {
   void entrar();            // pede o código ao Google; o andamento sai em situacao()
   void desistir_de_entrar();
   void sair_da_conta();     // apaga o token aqui e avisa o Google
+  std::string cliente() const;   // de onde veio o cliente: "o nuvem.ini do cartão", "o cliente embutido" ou ""
+
+  // A página Arquivos: a lista junta (feita na thread) e o que fazer com cada um. Nada disso roda com um jogo aberto.
+  enum class Acao : uint8_t { Listar, Enviar, Baixar, ApagarNuvem, ApagarCartao };
+  void pedir(Acao a, const std::string& rel = "");
+  std::vector<Arquivo> arquivos() const;
+  bool listando() const;    // há pedido da página Arquivos esperando ou correndo
 
   // Antes de abrir: busca o jogo e o app espera por abrir(). `desistir_de_abrir` larga a busca ("jogar sem esperar"): depois
   // dele a nuvem não troca mais nenhum arquivo deste jogo.
@@ -114,6 +139,10 @@ class Nuvem {
   void fazer_entrada();
   void fazer_saida();
   void fazer_abrir();
+  void fazer_pedido(Acao a, const std::string& rel);
+  void montar_lista();
+  bool item_de(const std::string& rel, Item& i) const;
+  std::string nome_do_cliente() const;
   bool fazer_fila();        // true = trabalhou
   bool token();
   rede::Resposta api(rede::Pedido p);
@@ -138,6 +167,7 @@ class Nuvem {
   const Enderecos end_;
   std::unique_ptr<rede::Http> http_;
   Cliente cliente_;
+  bool do_ini_ = false;
 
   // Só a thread mexe:
   std::string acesso_;                    // token de acesso, nunca gravado
@@ -161,6 +191,9 @@ class Nuvem {
   std::string aviso_;
   bool de_novo_ = false;        // pediram o jogo da frente enquanto ele subia: ele fica na fila para mais uma volta
   std::deque<LocalJogo> fila_;
+  std::deque<std::pair<Acao, std::string>> pedidos_;
+  bool pedido_correndo_ = false;
+  std::vector<Arquivo> lista_;
   std::map<std::string, Remoto> remotos_;  // por rel
   double tentar_de_novo_ = 0;
   int tentativas_ = 0;

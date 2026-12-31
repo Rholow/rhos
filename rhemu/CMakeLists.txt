@@ -463,6 +463,9 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 file(READ ${CMAKE_SOURCE_DIR}/config/rhemu.ini RHEMU_INI)
 file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gerado/rhemu_ini.hpp @ONLY
      CONTENT "#pragma once\nstatic const char kIniDeFabrica[] = R\"INI(@RHEMU_INI@)INI\";\n")
+# Prompt N (D-580): o cliente do Google embutido, dos secrets do repositório (só o Actions os tem); sem eles, vazio.
+include(${CMAKE_SOURCE_DIR}/cmake/cliente_google.cmake)
+rhemu_cliente_google(${CMAKE_BINARY_DIR}/gerado/cliente_google.h "$ENV{RHEMU_GOOGLE_ID}" "$ENV{RHEMU_GOOGLE_SEGREDO}")
 # Prompt V (D-455): a Inter (OFL 1.1) dentro do app, normal e SemiBold.
 foreach(par "Regular kInterNormal" "SemiBold kInterForte")
   separate_arguments(par UNIX_COMMAND "${par}")
@@ -491,6 +494,7 @@ add_library(rhemu-app STATIC
   src/rede/json.cpp
   src/nuvem/arquivos.cpp
   src/nuvem/nuvem.cpp
+  src/nuvem/embutido.cpp
   src/conquistas/conquistas.cpp
   src/conquistas/fila.cpp
   src/conquistas/gancho_rc.c
@@ -1136,6 +1140,9 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   # S7: a nuvem e o RetroAchievements com servidores falsos (nenhuma conta de verdade).
   add_executable(teste_nuvem tests/teste_nuvem.cpp)
   target_link_libraries(teste_nuvem rhemu-app)
+  # Prompt N (D-580): o mesmo embaralhamento com valores de teste, para conferir a volta.
+  rhemu_cliente_google(${CMAKE_BINARY_DIR}/gerado/teste/cliente_google.h "123-abc.apps.googleusercontent.com" "segredo-de-teste")
+  target_include_directories(teste_nuvem PRIVATE ${CMAKE_BINARY_DIR}/gerado/teste)
   add_test(NAME nuvem COMMAND teste_nuvem ${CMAKE_BINARY_DIR}/tmp-nuvem)
   set_tests_properties(nuvem PROPERTIES TIMEOUT 300)
 

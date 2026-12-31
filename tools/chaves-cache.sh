@@ -17,6 +17,14 @@ echo "rhboot=rhpack-rhboot-$arm-$(h rhpack/apps/rhboot tools/compilar.sh)"
 # O RH Transfer lê a lista dos consoles do rhemu/consoles.json; o rhpack/apps/comum tem o nuvem_ini.c (D3-12, D3-17).
 echo "nros=rhpack-nros-$a64-$(h rhpack/apps/rhlauncher rhpack/apps/rhtransfer rhpack/apps/rhsetup rhpack/apps/comum rhpack/apps/rhuvok \
   rhpack/sd-overlay/switch/rh-launcher rhemu/consoles.json tools/compilar.sh)"
+# Prompt N (D-580): o rhemu.nro leva o cliente do Google dos secrets RHEMU_GOOGLE_ID e RHEMU_GOOGLE_SEGREDO. Trocar ou pôr
+# os secrets tem de compilar de novo: a chave ganha um resumo dos dois (sha256, 12 letras, que não deixa chegar aos
+# valores; "g0" = sem os secrets). Os valores nunca são impressos.
+if [ -n "${RHEMU_GOOGLE_ID:-}" ] && [ -n "${RHEMU_GOOGLE_SEGREDO:-}" ]; then
+  g="g$(printf 'rhemu-cliente\n%s\n%s\n' "$RHEMU_GOOGLE_ID" "$RHEMU_GOOGLE_SEGREDO" | sha256sum | cut -c1-12)"
+else
+  g=g0
+fi
 echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
-  rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)"
+  rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)-$g"
 echo "testes=rhpack-testes-$(tudo rhpack tools rhemu/consoles.json .github/workflows/build.yml)"

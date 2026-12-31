@@ -1,4 +1,4 @@
-// RH-Emu — nuvem: o nuvem.ini e as pastas (cartão do PS2, dados do PSP) num arquivo só.
+// RH-Emu — nuvem: o nuvem.ini (opcional desde o Prompt N) e as pastas (cartão do PS2, dados do PSP) num arquivo só.
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -25,8 +25,9 @@ std::string sem_bordas(std::string s) {
   return s.substr(k);
 }
 constexpr char kModelo[] =
-    "; RH-Emu — saves no Google Drive. Só funciona com o seu cliente do Google, que você cria uma vez pelo navegador do\n"
-    "; celular. O passo a passo está no guia do RH Pack (teste final, parte da v0.3).\n"
+    "; RH-Emu — saves no Google Drive. Este RH-Emu foi compilado sem o cliente do Google embutido, então a nuvem precisa\n"
+    "; do seu: o passo a passo está no guia do RH Pack (teste final, parte da v0.3). Com o cliente embutido (o normal), este\n"
+    "; arquivo é opcional e só serve para trocar o cliente.\n"
     "; Cole abaixo os dois textos que o Google mostra. O segredo aparece uma vez só, na hora em que o cliente é criado.\n"
     "; Não mande este arquivo para ninguém.\n"
     "identificador=\n"
@@ -34,13 +35,22 @@ constexpr char kModelo[] =
 constexpr char kMarca[] = "RHPASTA1\n";
 }  // namespace
 
-bool ler_cliente(const std::string& raiz, Cliente& c, std::string& aviso) {
+std::string conferir_cliente(const Cliente& c) {
+  static const std::string fim = ".apps.googleusercontent.com";
+  if (c.id.empty()) return "falta o identificador";
+  if (c.segredo.empty()) return "falta o segredo";
+  if (c.id.size() <= fim.size() || c.id.compare(c.id.size() - fim.size(), fim.size(), fim) != 0) return "o identificador tem de terminar em " + fim;
+  return "";
+}
+
+bool ler_cliente(const std::string& raiz, Cliente& c, std::string& aviso, bool criar_modelo) {
   const std::string arq = juntar(raiz, "nuvem.ini");
   c = Cliente();
   aviso.clear();
   std::vector<uint8_t> d;
   std::string erro;
   if (!existe(arq)) {
+    if (!criar_modelo) return false;
     const std::string m = kModelo;
     gravar_atomico(arq, std::span(reinterpret_cast<const uint8_t*>(m.data()), m.size()), erro);
     return false;
@@ -68,11 +78,7 @@ bool ler_cliente(const std::string& raiz, Cliente& c, std::string& aviso) {
     }
   }
   if (c.id.empty() && c.segredo.empty()) return false;
-  static const std::string fim = ".apps.googleusercontent.com";
-  if (c.id.empty()) aviso = "nuvem.ini: falta o identificador";
-  else if (c.segredo.empty()) aviso = "nuvem.ini: falta o segredo";
-  else if (c.id.size() <= fim.size() || c.id.compare(c.id.size() - fim.size(), fim.size(), fim) != 0)
-    aviso = "nuvem.ini: o identificador tem de terminar em " + fim;
+  if (const std::string e = conferir_cliente(c); !e.empty()) aviso = "nuvem.ini: " + e;
   return aviso.empty();
 }
 

@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "../src/nuvem/nuvem.hpp"
+#include "cliente_google.h"   // o de teste (gerado/teste), com os valores do Google de mentira
 #include "google_falso.hpp"
 #include "rhemu/util.hpp"
 
@@ -39,13 +40,23 @@ struct Console {
   std::string raiz;
   falso::Google& g;
   std::unique_ptr<Nuvem> n;
+  Cliente emb;   // o "embutido no build" deste console (vazio = o build não tinha os secrets)
   Console(const std::string& r, falso::Google& go, const std::string& ini = "") : raiz(r), g(go) {
     fs::remove_all(r);
     fs::create_directories(r);
     por(r + "/nuvem.ini", ini.empty() ? "identificador = " + go.id + "\nsegredo=" + go.segredo + "\n" : ini);
     ligar();
   }
-  void ligar() { n.reset(), n = std::make_unique<Nuvem>(raiz, std::make_unique<falso::HttpFalso>(g)); }
+  void ligar() {
+    Enderecos e;
+    e.embutido = &emb;
+    n.reset(), n = std::make_unique<Nuvem>(raiz, std::make_unique<falso::HttpFalso>(g), e);
+  }
+  std::string log() {
+    std::string t;
+    for (const auto& l : n->pegar_log()) t += l + "\n";
+    return t;
+  }
   bool entrar() {
     n->entrar();
     return ate([&] { return n->situacao().fase == Fase::EmDia; });
@@ -89,6 +100,40 @@ static void configuracao(const std::string& tmp) {
   CONFERE(ler_cliente(c.raiz, cl, aviso) && cl.id == "9.apps.googleusercontent.com" && cl.segredo == "s", "o .json do Google colado");
   por(c.raiz + "/nuvem.ini", "Client_ID = \"9.apps.googleusercontent.com\"\r\nclient_secret = s \r\n");
   CONFERE(ler_cliente(c.raiz, cl, aviso) && cl.id == "9.apps.googleusercontent.com" && cl.segredo == "s", "com aspas e nomes em inglês");
+
+  std::printf("== cliente embutido (Prompt N) ==\n");
+  // O embaralhamento do CMake e o do app são o mesmo, e o texto não fica legível no binário.
+  CONFERE(revelar(kClienteId, kClienteIdN) == g.id && revelar(kClienteSegredo, kClienteSegredoN) == g.segredo, "o embaralhamento não volta");
+  CONFERE(std::string(reinterpret_cast<const char*>(kClienteId), kClienteIdN).find("googleusercontent") == std::string::npos &&
+          std::string(reinterpret_cast<const char*>(kClienteSegredo), kClienteSegredoN).find("segredo") == std::string::npos, "legível no binário");
+  // Sem nuvem.ini e com o embutido: entra sem configurar nada, e o modelo do nuvem.ini não é criado.
+  fs::remove(c.raiz + "/nuvem.ini");
+  c.emb = {g.id, g.segredo};
+  c.ligar();
+  std::string lg = c.log();
+  CONFERE(c.n->situacao().fase == Fase::Desligada && !existe(c.raiz + "/nuvem.ini") && c.n->cliente() == "o cliente embutido", "com o embutido: %s", c.n->situacao().texto.c_str());
+  CONFERE(lg.find("embutido") != std::string::npos && lg.find(g.segredo) == std::string::npos && lg.find("123-abc") == std::string::npos, "o log do cliente: %s", lg.c_str());
+  CONFERE(c.entrar(), "login com o embutido: %s", c.n->situacao().texto.c_str());
+  // O nuvem.ini do cartão vale mais (troca o cliente): com ele errado, o Google recusa, mesmo com o embutido certo.
+  por(c.raiz + "/nuvem.ini", "identificador=outro.apps.googleusercontent.com\nsegredo=x\n");
+  c.ligar();
+  CONFERE(c.n->cliente() == "o nuvem.ini do cartão" && c.log().find("nuvem.ini do cartão") != std::string::npos, "o nuvem.ini primeiro");
+  CONFERE(ate([&] { return c.n->situacao().fase == Fase::Erro; }) && c.n->situacao().texto.find("Em produção") != std::string::npos, "cliente recusado: %s", c.n->situacao().texto.c_str());
+  // O nuvem.ini com defeito fica de fora e vale o embutido (o log diz por quê).
+  por(c.raiz + "/nuvem.ini", "identificador=abc\nsegredo=x\n");
+  c.ligar();
+  lg = c.log();
+  CONFERE(c.n->cliente() == "o cliente embutido" && lg.find("ficou de fora") != std::string::npos, "nuvem.ini com defeito: %s", lg.c_str());
+  CONFERE(ate([&] { return c.n->situacao().texto == "Nuvem em dia"; }), "com o embutido de novo: %s", c.n->situacao().texto.c_str());
+  // O modelo vazio do nuvem.ini também não atrapalha.
+  por(c.raiz + "/nuvem.ini", "identificador=\nsegredo=\n");
+  c.ligar();
+  CONFERE(c.n->cliente() == "o cliente embutido", "o modelo vazio com o embutido");
+  // Embutido com defeito e sem nuvem.ini: como antes.
+  fs::remove(c.raiz + "/nuvem.ini");
+  c.emb = {"x", "y"};
+  c.ligar();
+  CONFERE(c.n->situacao().fase == Fase::SemConfig && c.n->cliente().empty(), "embutido com defeito: %s", c.n->situacao().texto.c_str());
 }
 
 static void entrada(const std::string& tmp) {
@@ -112,7 +157,8 @@ static void entrada(const std::string& tmp) {
 
   g.recusar = true;
   c.n->entrar();
-  CONFERE(ate([&] { return c.n->situacao().texto.find("recusado") != std::string::npos; }) && c.n->situacao().fase == Fase::Desligada, "recusado: %s", c.n->situacao().texto.c_str());
+  CONFERE(ate([&] { return c.n->situacao().texto.find("recusado") != std::string::npos; }) && c.n->situacao().fase == Fase::Desligada &&
+          c.n->situacao().texto.find("Em produção") != std::string::npos, "recusado: %s", c.n->situacao().texto.c_str());
   g.recusar = false, g.pendentes = 0, g.sem_permissao = true;
   c.n->entrar();
   CONFERE(ate([&] { return c.n->situacao().texto.find("permissão") != std::string::npos; }), "sem a permissão: %s", c.n->situacao().texto.c_str());
@@ -130,7 +176,8 @@ static void entrada(const std::string& tmp) {
   por(c.raiz + "/nuvem.ini", "identificador=outro.apps.googleusercontent.com\nsegredo=x\n");
   c.ligar();
   c.n->entrar();
-  CONFERE(ate([&] { return c.n->situacao().texto.find("não reconheceu") != std::string::npos; }), "cliente errado: %s", c.n->situacao().texto.c_str());
+  CONFERE(ate([&] { return c.n->situacao().texto.find("não reconheceu") != std::string::npos; }) && c.n->situacao().texto.find("Em produção") != std::string::npos,
+          "cliente errado: %s", c.n->situacao().texto.c_str());
   for (const auto& p : g.problemas) CONFERE(false, "o Google recusaria: %s", p.c_str());
 }
 
@@ -316,6 +363,70 @@ static void pastas(const std::string& tmp) {
   for (const auto& p : g.problemas) CONFERE(false, "o Google recusaria: %s", p.c_str());
 }
 
+// Prompt N (D-583): a página Arquivos. Enviar, apagar do cartão, baixar de volta, trocar, apagar da nuvem.
+static void arquivos(const std::string& tmp) {
+  std::printf("== arquivos ==\n");
+  falso::Google g;
+  g.pendentes = 0;
+  Console a(tmp + "/arq", g);
+  CONFERE(a.entrar(), "login");
+  const auto pedir = [&](Nuvem::Acao ac, const std::string& rel = "") {
+    a.n->pedir(ac, rel);
+    CONFERE(ate([&] { return !a.n->listando(); }), "o pedido não terminou: %s", a.n->situacao().texto.c_str());
+  };
+  const auto achar = [&](const std::string& rel) {
+    for (const Arquivo& x : a.n->arquivos()) if (x.rel == rel) return x;
+    return Arquivo{};
+  };
+  const std::string save = a.raiz + "/saves/snes/Jogo.srm", rel = "saves/snes/Jogo.srm";
+  por(save, "save-1");
+  por(a.raiz + "/estados/snes/Jogo.auto.state", "auto");
+  por(a.raiz + "/saves/ps2/cartao/BASCUS-1/icon.sys", "ic");
+  por(a.raiz + "/saves/snes/nota.txt", "não é save");
+  pedir(Nuvem::Acao::Listar);
+  Arquivo x = achar(rel);
+  CONFERE(x.no_cartao && !x.na_nuvem && x.bytes_cartao == 6, "lista: só no cartão");
+  CONFERE(achar("estados/snes/Jogo.auto.state").no_cartao && achar("saves/ps2/cartao/BASCUS-1.pasta").pasta, "lista: o estado e o cartão do PS2");
+  CONFERE(a.n->arquivos().size() == 3, "a lista tem %zu (o .txt não entra)", a.n->arquivos().size());
+  pedir(Nuvem::Acao::Enviar, rel);
+  x = achar(rel);
+  CONFERE(x.na_nuvem && x.iguais && !g.achar("snes/Jogo.srm").empty(), "enviar: %s", a.n->situacao().texto.c_str());
+  pedir(Nuvem::Acao::Enviar, "saves/ps2/cartao/BASCUS-1.pasta");
+  CONFERE(achar("saves/ps2/cartao/BASCUS-1.pasta").iguais, "enviar a pasta do PS2");
+  pedir(Nuvem::Acao::ApagarCartao, rel);
+  x = achar(rel);
+  CONFERE(!existe(save) && !x.no_cartao && x.na_nuvem && ler(a.raiz + "/nuvem/antes/" + rel) == "save-1", "apagar do cartão: %s", a.n->situacao().texto.c_str());
+  pedir(Nuvem::Acao::Baixar, rel);
+  CONFERE(ler(save) == "save-1" && achar(rel).iguais, "baixar de volta: %s", a.n->situacao().texto.c_str());
+  // Trocar (editar): o do cartão mudou e vai no lugar do da nuvem; depois a nuvem mudou e vem no lugar do do cartão.
+  por(save, "save-2");
+  pedir(Nuvem::Acao::Listar);
+  CONFERE(!achar(rel).iguais && achar(rel).no_cartao && achar(rel).na_nuvem, "diferentes");
+  pedir(Nuvem::Acao::Enviar, rel);
+  CONFERE(g.arquivos[g.achar("snes/Jogo.srm")].dados == "save-2" && achar(rel).iguais, "trocar o da nuvem");
+  g.arquivos[g.achar("snes/Jogo.srm")].dados = "save-3";
+  pedir(Nuvem::Acao::Baixar, rel);
+  CONFERE(ler(save) == "save-3" && ler(a.raiz + "/nuvem/antes/" + rel) == "save-2", "trocar o do cartão");
+  pedir(Nuvem::Acao::ApagarNuvem, rel);
+  x = achar(rel);
+  CONFERE(!x.na_nuvem && x.no_cartao && g.achar("snes/Jogo.srm").empty() && ler(save) == "save-3", "apagar da nuvem: %s", a.n->situacao().texto.c_str());
+  for (const char* ruim : {"saves/../fora.srm", "saves/snes/../../x.srm", "ajustes/geral.conf", "saves/snes/a\\b.srm", "x", "saves/ps2/cartao/...pasta"}) {
+    pedir(Nuvem::Acao::Enviar, ruim);
+    CONFERE(a.n->situacao().texto.find("recusado") != std::string::npos, "aceitou %s: %s", ruim, a.n->situacao().texto.c_str());
+  }
+  // Com um jogo aberto, nada da página corre; ao fechar, corre.
+  a.n->jogando(true);
+  a.n->pedir(Nuvem::Acao::Enviar, rel);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  CONFERE(a.n->listando() && g.achar("snes/Jogo.srm").empty(), "correu com o jogo aberto");
+  a.n->jogando(false);
+  CONFERE(ate([&] { return !a.n->listando(); }) && !g.achar("snes/Jogo.srm").empty(), "não correu depois do jogo");
+  // Sair da conta: o token some; a lista também.
+  a.n->sair_da_conta();
+  CONFERE(ate([&] { return a.n->situacao().fase == Fase::Desligada; }) && !existe(a.raiz + "/nuvem/conta.txt") && a.n->arquivos().empty(), "sair da conta");
+  for (const auto& p : g.problemas) CONFERE(false, "o Google recusaria: %s", p.c_str());
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) return 2;
   const std::string tmp = argv[1];
@@ -331,6 +442,7 @@ int main(int argc, char** argv) {
   sincronia(tmp);
   quedas(tmp);
   pastas(tmp);
+  arquivos(tmp);
   std::printf("nuvem: %s\n", falhas ? "FALHOU" : "ok");
   return falhas ? 1 : 0;
 }

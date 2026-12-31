@@ -62,7 +62,8 @@ int main(int argc, char** argv) {
   por(raiz + "/conquistas/cache/jogo-00000000000000000000000000000001.json", "{}");
   {  // Login pelo QR, jogar, fechar: o save sobe sozinho.
     Robo r;
-    r.esperar(3).apertar(TMenos).esperar(2).escolher("Nuvem").esperar(2).escolher("Entrar com o Google");
+    // Prompt N (D-584): "Nuvem" sem conta já mostra o QR e o código, sem outro botão.
+    r.esperar(3).apertar(TMenos).esperar(2).escolher("Nuvem");
     r.ate([](Falsa& f) { return f.na_tela("GQVQ-JKEC"); }, "o código do login");
     r.ver([&](Falsa& f) { CONFERE(f.na_tela("https://www.google.com/device")); f.foto = raiz + "/login.ppm"; }).esperar(3);
     r.ate([](Falsa& f) { return f.na_tela("Subir agora"); }, "o login terminar");
@@ -107,6 +108,21 @@ int main(int argc, char** argv) {
     r.ver([](Falsa& f) { f.quadros_jogo = 0; }).apertar(TA).ate([](Falsa& f) { return f.quadros_jogo > 20; }, "abrir sem internet").apertar(Menu).esperar(2).escolher("Sair do RH-Emu");
     rodar(r, "continuar e sem internet");
     CONFERE(ler(raiz + "/nuvem/fila.txt") == "snes\tJogo\n");
+  }
+  g.sem_internet = false;
+  {  // Prompt N (D-583): a página Arquivos (apagar do cartão, baixar de volta) e o Sair da conta.
+    Robo r;
+    r.esperar(5).apertar(TMenos).esperar(2).escolher("Nuvem").esperar(2).escolher("Arquivos na nuvem");
+    r.ate([](Falsa& f) { return f.na_tela("Jogo (onde parou, SNES)"); }, "a lista dos arquivos");
+    r.ver([&](Falsa& f) { CONFERE(f.na_tela("iguais") || f.na_tela("diferentes") || f.na_tela("só no cartão")); f.foto = raiz + "/arquivos.ppm"; });
+    r.escolher("Jogo (onde parou, SNES)").esperar(2).escolher("Apagar do cartão").esperar(2);
+    r.ver([&](Falsa& f) { CONFERE(f.na_tela("A de novo: apaga") && existe(estado)); }).apertar(TA);
+    r.ate([&](Falsa&) { return !existe(estado); }, "apagar do cartão").ate([](Falsa& f) { return f.na_tela("apagado do cartão"); }, "o aviso");
+    r.ate([](Falsa& f) { return f.selecionado().rfind("Baixar para o cartão", 0) == 0 || f.na_tela("Baixar para o cartão"); }, "o Baixar");
+    r.escolher("Baixar para o cartão").ate([&](Falsa&) { return existe(estado); }, "baixar de volta");
+    r.esperar(5).apertar(TB).esperar(2).apertar(TB).esperar(2).escolher("Sair da conta");
+    r.ate([&](Falsa&) { return !existe(raiz + "/nuvem/conta.txt"); }, "sair da conta").esperar(5).apertar(TB).esperar(3).apertar(TMais);
+    rodar(r, "arquivos e sair da conta");
   }
   for (const auto& [i, a] : g.arquivos)
     CONFERE(a.nome.find("fila") == std::string::npos && a.nome.find("conquistas") == std::string::npos && a.nome.find("conta") == std::string::npos && a.nome.find("jogo-") == std::string::npos);

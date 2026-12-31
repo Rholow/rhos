@@ -36,6 +36,9 @@ jobs:
       - uses: actions/checkout@v4
       - id: c
         shell: bash   # com pipefail
+        env:   # Prompt N (D-580): só para o resumo na chave do rhemu.nro; o GitHub mascara os dois nos logs
+          RHEMU_GOOGLE_ID: ${{ secrets.RHEMU_GOOGLE_ID }}
+          RHEMU_GOOGLE_SEGREDO: ${{ secrets.RHEMU_GOOGLE_SEGREDO }}
         run: tools/chaves-cache.sh | tee -a "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
         id: cache
@@ -189,6 +192,11 @@ jobs:
       - name: Compilar
         env:
           DEVKITPRO: /opt/devkitpro
+          # Prompt N (D-580): o cliente do Google embutido no rhemu.nro (cmake/cliente_google.cmake, embaralhado). Sem os
+          # secrets (fork, pull request de fora), sai vazio e a nuvem fica só com o nuvem.ini do cartão. O GitHub troca os
+          # dois por *** em qualquer log; o CMake nunca os imprime.
+          RHEMU_GOOGLE_ID: ${{ secrets.RHEMU_GOOGLE_ID }}
+          RHEMU_GOOGLE_SEGREDO: ${{ secrets.RHEMU_GOOGLE_SEGREDO }}
         run: tools/compilar.sh switch rhemu   # chama o rhemu/tools/testar-ci.sh switch
       - uses: actions/cache/save@v4
         with:

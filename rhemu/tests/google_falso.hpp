@@ -166,6 +166,14 @@ class Google {
       if (i == arquivos.end()) return erro(404, "notFound");
       return r_(200, cair_no_meio ? i->second.dados.substr(0, i->second.dados.size() / 2) : i->second.dados);
     }
+    if (cam.rfind("/drive/v3/files/", 0) == 0 && p.metodo == "PATCH") {   // Prompt N: para a lixeira
+      const auto i = arquivos.find(cam.substr(16));
+      if (i == arquivos.end() || i->second.lixo) return erro(404, "notFound");
+      Json j;
+      if (!Json::ler(p.corpo, j) || j["trashed"].tipo() != Json::Logico) problemas.push_back("PATCH sem trashed: " + p.corpo);
+      else i->second.lixo = j["trashed"].logico();
+      return r_(200, "{\"id\":\"" + i->first + "\"}");
+    }
     if (cam.rfind("/upload/drive/v3/files", 0) == 0) {
       if (cheio) return erro(403, "storageQuotaExceeded");
       const std::string i = cam.size() > 23 ? cam.substr(23) : "";

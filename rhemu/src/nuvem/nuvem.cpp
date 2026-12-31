@@ -91,6 +91,22 @@ bool gravar_texto(const std::string& arq, const std::string& t) {
   return gravar_atomico(arq, std::span(reinterpret_cast<const uint8_t*>(t.data()), t.size()), erro);
 }
 std::string marca(const std::string& rel) { return hex64(xxh3(rel.data(), rel.size())); }
+// Prompt N (D-582): o que dizer quando o Google recusa o cliente ou a conta, em palavras simples.
+constexpr char kProducao[] = "o app do Google precisa estar \"Em produção\" (Google Cloud, projeto RhOS: Tela de consentimento OAuth > Publicar app)";
+bool nome_bom(const std::string& n) {
+  return !n.empty() && n != "." && n != ".." && n.find_first_of("/\\:") == std::string::npos;
+}
+uint64_t tamanho(const Item& i) {
+  std::error_code ec;
+  if (!i.pasta) {
+    const auto t = fs::file_size(cam(i.local), ec);
+    return ec ? 0 : t;
+  }
+  uint64_t t = 0;
+  for (fs::recursive_directory_iterator k(cam(i.local), ec), f; !ec && k != f; k.increment(ec))
+    if (k->is_regular_file()) t += k->file_size(ec);
+  return t;
+}
 bool mesmo(const LocalJogo& a, const LocalJogo& b) { return a.sistema == b.sistema && a.jogo == b.jogo; }
 }  // namespace
 
@@ -100,9 +116,20 @@ Nuvem::Nuvem(std::string raiz, std::unique_ptr<rede::Http> http, Enderecos e) : 
     sit_.texto = "Nuvem desligada: este RH-Emu foi feito sem internet";
     return;
   }
-  if (!ler_cliente(raiz_, cliente_, aviso)) {
+  // Prompt N (D-581): o nuvem.ini do cartão vale primeiro (troca o cliente); senão, o embutido no build.
+  const Cliente emb = end_.embutido ? *end_.embutido : cliente_embutido();
+  const bool tem_emb = conferir_cliente(emb).empty();
+  Cliente ini;
+  if (ler_cliente(raiz_, ini, aviso, !tem_emb)) {
+    cliente_ = ini, do_ini_ = true;
+    log_.push_back("Nuvem: cliente do Google: o do nuvem.ini do cartão");
+  } else if (tem_emb) {
+    cliente_ = emb;
+    log_.push_back("Nuvem: cliente do Google: o embutido no RH-Emu" + (aviso.empty() ? std::string() : " (o nuvem.ini do cartão ficou de fora: " + aviso + ")"));
+  } else {
     sit_.texto = "Nuvem desligada: falta configurar";
     if (!aviso.empty()) sit_.texto += " (" + aviso + ")";
+    log_.push_back("Nuvem: nenhum cliente do Google (nem nuvem.ini no cartão, nem embutido neste RH-Emu)");
     return;
   }
   for (const std::string& l : linhas(juntar(raiz_, "nuvem/conta.txt")))
@@ -214,7 +241,28 @@ void Nuvem::depois_de_fechar(const LocalJogo& j) {
 }
 bool Nuvem::parada() const {
   std::lock_guard l(mu_);
-  return !ocupada_ && !quer_sair_ && (fila_.empty() || relogio() < tentar_de_novo_ || jogando_ || renovar_.empty());
+  return !ocupada_ && !quer_sair_ && (pedidos_.empty() || jogando_ || renovar_.empty()) &&
+         (fila_.empty() || relogio() < tentar_de_novo_ || jogando_ || renovar_.empty());
+}
+std::string Nuvem::cliente() const {
+  if (cliente_.id.empty()) return "";
+  return do_ini_ ? "o nuvem.ini do cartão" : "o cliente embutido";
+}
+std::string Nuvem::nome_do_cliente() const { return do_ini_ ? "o cliente do nuvem.ini" : "o cliente do Google do RH-Emu"; }
+void Nuvem::pedir(Acao a, const std::string& rel) {
+  std::lock_guard l(mu_);
+  if (renovar_.empty()) return;
+  if (a == Acao::Listar && std::any_of(pedidos_.begin(), pedidos_.end(), [](const auto& p) { return p.first == Acao::Listar; })) return;
+  pedidos_.emplace_back(a, rel);
+  cv_.notify_all();
+}
+std::vector<Arquivo> Nuvem::arquivos() const {
+  std::lock_guard l(mu_);
+  return lista_;
+}
+bool Nuvem::listando() const {
+  std::lock_guard l(mu_);
+  return pedido_correndo_ || !pedidos_.empty();
 }
 bool Nuvem::tem_na_nuvem(const std::string& rel) const {
   std::lock_guard l(mu_);
@@ -291,24 +339,30 @@ void Nuvem::laco() {
   std::unique_lock l(mu_);
   for (;;) {
     const auto pode_fila = [&] { return !fila_.empty() && !jogando_ && !renovar_.empty() && abrir_ == Abrir::Nada; };
-    while (!parar_ && !quer_entrar_ && !quer_sair_ && abrir_ != Abrir::Buscando && !(primeira && !jogando_) && !(pode_fila() && relogio() >= tentar_de_novo_)) {
+    const auto pode_pedido = [&] { return !pedidos_.empty() && !jogando_ && !renovar_.empty() && abrir_ == Abrir::Nada; };
+    while (!parar_ && !quer_entrar_ && !quer_sair_ && abrir_ != Abrir::Buscando && !(primeira && !jogando_) && !pode_pedido() &&
+           !(pode_fila() && relogio() >= tentar_de_novo_)) {
       if (pode_fila()) cv_.wait_for(l, std::chrono::duration<double>(std::max(0.05, tentar_de_novo_ - relogio())));
       else cv_.wait(l);
     }
     if (parar_) return;
     ocupada_ = true, cancelar_ = false, falha_ = {};
     const bool sair = std::exchange(quer_sair_, false), entrar = !sair && std::exchange(quer_entrar_, false), abre = !sair && !entrar && abrir_ == Abrir::Buscando;
+    const bool pede = !sair && !entrar && !abre && pode_pedido();
+    std::pair<Acao, std::string> pedido;
+    if (pede) pedido = pedidos_.front(), pedidos_.pop_front(), pedido_correndo_ = true;
     l.unlock();
     if (sair) fazer_saida();
     else if (entrar) fazer_entrada();
     else if (abre) fazer_abrir();
+    else if (pede) fazer_pedido(pedido.first, pedido.second);
     else if (std::exchange(primeira, false)) {   // ao abrir o app: a lista do que há na nuvem
       if (token() && listar()) fase(Fase::EmDia, "Nuvem em dia");
     } else fazer_fila();
     if (abre) primeira = false;
     l.lock();
     if (sit_.fase == Fase::Trabalhando) sit_.fase = Fase::EmDia, sit_.texto = "Nuvem ligada";   // largada no meio
-    ocupada_ = false, cancelar_ = false;
+    ocupada_ = false, cancelar_ = false, pedido_correndo_ = false;
   }
 }
 
@@ -355,9 +409,10 @@ bool Nuvem::token() {
     return true;
   }
   Json::ler(r.corpo, j);
-  if (j["error"].texto() == "invalid_grant") perdeu_a_conta("o Google encerrou o acesso; entre de novo");
+  if (j["error"].texto() == "invalid_grant")
+    perdeu_a_conta(std::string("o Google encerrou o acesso; entre de novo. Se isso acontece a cada 7 dias, ") + kProducao);
   else if (j["error"].texto() == "invalid_client" || j["error"].texto() == "unauthorized_client") {
-    falha_ = {false, "o Google não reconheceu o cliente do nuvem.ini"};
+    falha_ = {false, "o Google não reconheceu " + nome_do_cliente() + "; " + kProducao};
     fase(Fase::Erro, "Nuvem: " + falha_.texto);
   } else falhou(r, "renovar o acesso");
   return false;
@@ -389,7 +444,8 @@ void Nuvem::fazer_entrada() {
   if (!r.ok()) {
     const std::string e = j["error"].tipo() == Json::Texto ? j["error"].texto() : j["error_code"].texto();
     return acabou(r.codigo == 0 ? r.erro
-                  : e == "invalid_client" || e == "unauthorized_client" ? "o Google não reconheceu o cliente do nuvem.ini (o tipo tem de ser \"TVs e dispositivos de entrada limitada\")"
+                  : e == "invalid_client" || e == "unauthorized_client" ? "o Google não reconheceu " + nome_do_cliente() + ": " + kProducao +
+                                                                              ", e o cliente, do tipo \"TVs e dispositivos de entrada limitada\""
                                           : "o Google respondeu " + std::to_string(r.codigo) + (e.empty() ? "" : " (" + e + ")"));
   }
   const std::string aparelho = j["device_code"].texto();
@@ -436,7 +492,9 @@ void Nuvem::fazer_entrada() {
     }
     if (e == "authorization_pending") continue;
     if (e == "slow_down") { intervalo += 5; continue; }
-    if (e == "access_denied") return acabou("o pedido foi recusado no celular");
+    if (e == "access_denied") return acabou(std::string("o pedido foi recusado. Se você não recusou no celular, ") + kProducao);
+    if (e == "org_internal" || e == "admin_policy_enforced" || e == "unauthorized_client" || e == "invalid_client")
+      return acabou("o Google não deixou esta conta usar " + nome_do_cliente() + ": " + kProducao);
     if (e == "expired_token" || e == "invalid_grant") break;
     return acabou("o Google respondeu " + std::to_string(r.codigo) + (e.empty() ? "" : " (" + e + ")"));
   }
@@ -448,7 +506,7 @@ void Nuvem::fazer_saida() {
   {
     std::lock_guard l(mu_);
     t = std::exchange(renovar_, "");
-    fila_.clear(), remotos_.clear();
+    fila_.clear(), remotos_.clear(), pedidos_.clear(), lista_.clear();
     abrir_ = Abrir::Nada;
     sit_ = {Fase::Desligada, "Nuvem desligada: entre com a sua conta do Google", "", "", 0};
     log_.push_back("Nuvem: conta desligada");
@@ -771,6 +829,159 @@ bool Nuvem::fazer_fila() {
   if (conflito) sit_.fase = Fase::Conflito, sit_.texto = "Nuvem: " + j.jogo + " mudou nos dois lugares; abra o jogo para escolher";
   else sit_.fase = Fase::EmDia, sit_.texto = "Nuvem em dia";
   return true;
+}
+
+
+// ---------------------------------------------------------------- a página Arquivos (Prompt N, D-583)
+// O nome na nuvem diz onde o arquivo fica no cartão. Só saves, estados e as pastas do cartão do PS2 e dos dados do PSP;
+// os ajustes ficam de fora (sobem sozinhos). Nome com barra, "..", dois pontos ou outra coisa fora disto é recusado.
+bool Nuvem::item_de(const std::string& rel, Item& i) const {
+  const auto pasta_de_save = [&](const std::string& antes, const std::string& local) {
+    if (rel.rfind(antes, 0) != 0 || !rel.ends_with(".pasta")) return false;
+    const std::string n = rel.substr(antes.size(), rel.size() - antes.size() - 6);
+    if (!nome_bom(n)) return false;
+    i = {rel, juntar(juntar(raiz_, local), n), true, false};
+    return true;
+  };
+  if (pasta_de_save("saves/ps2/cartao/", "saves/ps2/cartao") || pasta_de_save("saves/psp/SAVEDATA/", "dados/psp/ms/PSP/SAVEDATA")) return true;
+  const size_t a = rel.find('/'), b = a == std::string::npos ? a : rel.find('/', a + 1);
+  if (b == std::string::npos) return false;
+  const std::string tipo = rel.substr(0, a), sis = rel.substr(a + 1, b - a - 1), nome = rel.substr(b + 1);
+  if (!nome_bom(sis) || !nome_bom(nome)) return false;
+  if ((tipo == "saves" && nome.ends_with(".srm")) || (tipo == "estados" && nome.ends_with(".state"))) {
+    i = {rel, juntar(juntar(juntar(raiz_, tipo), sis), nome), false, false};   // o mesmo de caminho_save e caminho_estado
+    return true;
+  }
+  return false;
+}
+
+// A lista junta. Roda na thread: lê o cartão (o md5 só quando os dois têm o mesmo tamanho).
+void Nuvem::montar_lista() {
+  std::map<std::string, Arquivo> m;
+  std::error_code ec;
+  const auto do_cartao = [&](const std::string& rel) {
+    Item i;
+    if (!item_de(rel, i)) return;
+    Arquivo& a = m[rel];
+    a.rel = rel, a.pasta = i.pasta, a.no_cartao = true, a.bytes_cartao = tamanho(i), a.cartao = mudou_em(i);
+  };
+  const auto pastas = [&](const std::string& local, const std::string& rel) {
+    for (fs::directory_iterator k(cam(juntar(raiz_, local)), ec), f; !ec && k != f; k.increment(ec)) {
+      const std::string n = nome_de(k->path());
+      if (k->is_directory() && !n.ends_with(".nuvem") && !n.ends_with(".antes") && !fs::is_empty(k->path(), ec)) do_cartao(rel + n + ".pasta");
+    }
+    ec.clear();
+  };
+  for (const char* tipo : {"saves", "estados"}) {
+    for (fs::directory_iterator s(cam(juntar(raiz_, tipo)), ec), f; !ec && s != f; s.increment(ec)) {
+      if (!s->is_directory()) continue;
+      const std::string sis = nome_de(s->path());
+      std::error_code e2;
+      for (fs::directory_iterator k(s->path(), e2), g; !e2 && k != g; k.increment(e2))
+        if (k->is_regular_file()) do_cartao(std::string(tipo) + "/" + sis + "/" + nome_de(k->path()));
+    }
+    ec.clear();
+  }
+  pastas("saves/ps2/cartao", "saves/ps2/cartao/");
+  pastas("dados/psp/ms/PSP/SAVEDATA", "saves/psp/SAVEDATA/");
+  {
+    std::lock_guard l(mu_);
+    for (const auto& [rel, x] : remotos_) {
+      Item i;
+      if (!item_de(rel, i)) continue;
+      Arquivo& a = m[rel];
+      a.rel = rel, a.pasta = i.pasta, a.na_nuvem = true, a.bytes_nuvem = x.bytes, a.nuvem = x.mudou;
+    }
+  }
+  for (auto& [rel, a] : m) {
+    if (!a.no_cartao || !a.na_nuvem) continue;
+    std::string md5;
+    {
+      std::lock_guard l(mu_);
+      md5 = remotos_[rel].md5;
+    }
+    Item i;
+    std::vector<uint8_t> d;
+    // A pasta vira um arquivo só (com nomes e tamanhos), então o tamanho dela no cartão não é o da nuvem: lê sempre.
+    if ((a.pasta || a.bytes_cartao == a.bytes_nuvem) && item_de(rel, i) && ler_item(i, d)) a.iguais = rede::md5(d) == md5;
+  }
+  std::vector<Arquivo> v;
+  for (auto& [rel, a] : m) v.push_back(std::move(a));
+  std::lock_guard l(mu_);
+  lista_ = std::move(v);
+}
+
+void Nuvem::fazer_pedido(Acao a, const std::string& rel) {
+  const std::string nome = rel.substr(rel.rfind('/') + 1);
+  const auto pronto = [&](const std::string& t) {
+    montar_lista();
+    log(t);
+    fase(Fase::EmDia, "Nuvem: " + t);
+  };
+  fase(Fase::Trabalhando, a == Acao::Listar ? "Nuvem: lendo o que há na nuvem" : "Nuvem: " + nome + "...");
+  if (!token() || !listar()) {
+    montar_lista();   // o que há no cartão aparece mesmo sem internet
+    return;
+  }
+  if (a == Acao::Listar) {
+    montar_lista();
+    fase(Fase::EmDia, "Nuvem em dia");
+    return;
+  }
+  Item i;
+  if (!item_de(rel, i)) return pronto("nome recusado: " + nome);
+  Passo p;
+  p.item = i;
+  p.tem_local = ler_item(i, p.local);
+  if (p.tem_local) p.md5_local = rede::md5(p.local);
+  std::string id, md5;
+  {
+    std::lock_guard l(mu_);
+    if (const auto x = remotos_.find(rel); x != remotos_.end()) id = x->second.id, md5 = x->second.md5;
+  }
+  switch (a) {
+    case Acao::Enviar:
+      if (!p.tem_local) return pronto(nome + " não está no cartão");
+      if (md5 == p.md5_local) { base_[rel] = {md5}; gravar_base(); return pronto(nome + " já está igual na nuvem"); }
+      if (!subir(p)) { if (falha_.texto.empty()) falha_ = {false, "não deu certo"}; break; }
+      gravar_base();
+      return pronto(nome + (id.empty() ? " enviado" : " enviado, no lugar do que estava na nuvem"));
+    case Acao::Baixar:
+      if (id.empty()) return pronto(nome + " não está na nuvem");
+      if (md5 == p.md5_local) { base_[rel] = {md5}; gravar_base(); return pronto(nome + " já está igual no cartão"); }
+      if (!baixar(p, false)) { if (falha_.texto.empty()) falha_ = {false, "não deu certo"}; break; }
+      gravar_base();
+      return pronto(nome + (p.tem_local ? " baixado, no lugar do que estava no cartão (o de antes fica para o Desfazer)" : " baixado"));
+    case Acao::ApagarNuvem: {
+      if (id.empty()) return pronto(nome + " já não está na nuvem");
+      // Vai para a lixeira do Drive (30 dias lá), não some de vez.
+      const Resposta r = api({"PATCH", end_.api + "/drive/v3/files/" + rede::codificar_url(id) + "?fields=id", {"Content-Type: application/json; charset=UTF-8"},
+                              "{\"trashed\":true}", kLimiteCurto, nullptr});
+      if (!r.ok() && r.codigo != 404) { if (falha_.texto.empty()) falhou(r, "apagar " + nome); break; }
+      {
+        std::lock_guard l(mu_);
+        remotos_.erase(rel);
+      }
+      base_.erase(rel), gravar_base();
+      return pronto(nome + " apagado da nuvem (fica 30 dias na lixeira do Drive)");
+    }
+    case Acao::ApagarCartao: {
+      if (!p.tem_local) return pronto(nome + " já não está no cartão");
+      std::lock_guard l(mu_);   // como no baixar: a troca de arquivos com mu_ preso
+      if (!guardar_antes(i, p.local)) { falha_ = {false, "o cartão não deixou guardar a cópia; nada foi apagado"}; break; }
+      std::error_code ec;
+      if (i.pasta) fs::remove_all(cam(i.local), ec);
+      else fs::remove(cam(i.local), ec);
+      if (ec) { falha_ = {false, "o cartão não deixou apagar " + nome}; break; }
+      log_.push_back("Nuvem: " + rel + " apagado do cartão (cópia em nuvem/antes)");
+      break;
+    }
+    case Acao::Listar: break;
+  }
+  if (a == Acao::ApagarCartao && falha_.texto.empty()) return pronto(nome + " apagado do cartão (a cópia fica para o Desfazer)");
+  montar_lista();
+  if (a == Acao::ApagarCartao) log("não deu certo (" + nome + "): " + falha_.texto);   // os outros o falhou() já anotou
+  fase(falha_.rede ? Fase::SemInternet : Fase::Erro, "Nuvem: " + falha_.texto);
 }
 
 }  // namespace rhemu::nuvem

@@ -65,6 +65,9 @@ jobs:
         shell: bash
         env:
           TERCEIROS: rhpack-terceiros-${{ hashFiles('rhpack/terceiros.lock') }}
+          # Prompt N (D-580): a chave do rhemu.nro leva um resumo dos dois secrets; sem eles aqui, o do código atual sairia.
+          RHEMU_GOOGLE_ID: ${{ secrets.RHEMU_GOOGLE_ID }}
+          RHEMU_GOOGLE_SEGREDO: ${{ secrets.RHEMU_GOOGLE_SEGREDO }}
         run: |
           declare -A visto
           manter="$(tools/chaves-cache.sh | cut -d= -f2-; echo "$TERCEIROS")"
