@@ -6,6 +6,7 @@
 //   3. o voltar no tempo (o do app) com a thread ligada;
 //   4. ligar e desligar a thread no meio do jogo;
 //   5. com --placa: a placa falha com um quadro no caminho; aquele quadro sai pelo processador e nenhum pixel muda.
+#include <ctime>
 #include <filesystem>
 
 #include "../src/app/velocidade.hpp"
@@ -17,6 +18,15 @@
 
 using namespace consoles;
 namespace fs = std::filesystem;
+
+// O relógio do console sai da hora de quando ele abre e vai no estado salvo: parado, os dois que se comparam abrem na mesma hora.
+#ifndef _WIN32
+extern "C" time_t time(time_t* t) noexcept {
+    constexpr time_t agora = 1767225600;
+    if (t) *t = agora;
+    return agora;
+}
+#endif
 
 namespace {
 struct Programa { std::string console, arquivo; Opcoes op; };
@@ -63,7 +73,12 @@ void conferir(const Programa& p, int q) {
         if (!anda(um, p, 3, (size_t)k) || !anda(zero, p, 3, (size_t)k)) return;
         std::vector<uint8_t> a, b;
         CONFERE(um.n->salvar_estado(a) && zero.n->salvar_estado(b), "%s: o estado não salvou no quadro %d", c, k + 3);
-        estados_ruins += a != b;
+        if (a != b && !estados_ruins++) {   // onde: ajuda a achar o campo
+            size_t n = 0, de = 0, ate = 0;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); i++)
+                if (a[i] != b[i]) de = n++ ? de : i, ate = i;
+            std::printf("%s: quadro %d, estados de %zu e %zu bytes, %zu diferentes entre %zu e %zu\n", c, k + 3, a.size(), b.size(), n, de, ate);
+        }
         if (k / 3 % 10 == 4) fotos.push_back({um.quadros.size(), std::move(a)});
     }
     CONFERE(!diferentes(um.quadros, zero.quadros), "%s: %d quadros diferentes entre video_thread 1 e 0", c, diferentes(um.quadros, zero.quadros));
