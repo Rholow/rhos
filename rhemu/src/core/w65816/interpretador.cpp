@@ -24,7 +24,10 @@ void esc_cb(void* mem, uint32_t adr, uint8_t v) {
     i->ctx_->ciclos += velocidade(adr, i->ctx_->regs[VEL_RAPIDA]);
     i->bus_->esc(adr & 0xFFFFFF, v, 8);
 }
-void ocioso_cb(void* mem, bool) { static_cast<Interpretador*>(mem)->ctx_->ciclos += 6; }
+void ocioso_cb(void* mem, bool) {
+    auto* c = static_cast<Interpretador*>(mem)->ctx_;
+    c->ciclos += interno(c->regs[VEL_RAPIDA]);
+}
 
 }  // namespace
 

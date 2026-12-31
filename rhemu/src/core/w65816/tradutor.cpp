@@ -18,18 +18,25 @@ struct G {
     uint32_t k = 0, pc = 0;  // próximo byte a buscar (o PC anda dentro do banco)
     uint32_t e = 0, mf = 0, xf = 0;
     bool falhou = false;
+    const bool sa1;
 
-    G(Bloco& bb, const Mapa& mp) : m(bb), mapa(mp), b(bb) {}
+    G(Bloco& bb, const Mapa& mp, bool s) : m(bb), mapa(mp), b(bb), sa1(s) {}
 
     uint32_t pc_de(uint32_t p) const { return montar_pc(k, p, e, mf, xf); }
 
     // ---- ciclos e acessos
     void cic_k(uint32_t adr) {
+        if (sa1) return m.ciclos(velocidade_sa1(adr));
         const uint32_t banco = adr >> 16, a = adr & 0xFFFF;
         if ((!(banco & 0x40) && a < 0x8000) || banco < 0x80) m.ciclos(velocidade(adr, 8));
         else m.ciclos_v(m.ler(VEL_RAPIDA));
     }
     uint32_t vel(uint32_t adr) {
+        if (sa1) {   // 4 na BW-RAM ($6000-$7FFF dos bancos baixos e os bancos $40-$6F), 2 no resto
+            const uint32_t janela = m.igualk(m.ek(adr, 0x40E000), 0x6000);
+            const uint32_t bancos = m.menor_u(m.subk(m.shrk(adr, 20), 4), m.k(3));
+            return m.somak(m.shlk(m.ou(janela, bancos), 1), 2);
+        }
         const uint32_t banco = m.ek(m.shrk(adr, 16), 0xFF), a = m.ek(adr, 0xFFFF);
         const uint32_t baixo = m.e(m.igualk(m.ek(banco, 0x40), 0), m.menor_u(a, m.k(0x8000)));
         const uint32_t lento = m.ou(m.menor_u(a, m.k(0x2000)), m.xouk(m.menor_u(a, m.k(0x6000)), 1));
@@ -50,8 +57,8 @@ struct G {
         m.ciclos_v(vel(adr));
         m.esc8(adr, m.ek(v, 0xFF));
     }
-    void idle() { m.ciclos(6); }
-    void idle_se(uint32_t cond) { m.ciclos_v(m.sel(cond, m.k(6), m.k(0))); }
+    void idle() { m.ciclos(sa1 ? 2 : 6); }
+    void idle_se(uint32_t cond) { m.ciclos_v(m.sel(cond, m.k(sa1 ? 2 : 6), m.k(0))); }
 
     // Busca estática (o código está numa página direta).
     uint32_t op8() {
@@ -390,7 +397,7 @@ struct G {
 bool Tradutor::traduzir(uint32_t pc0, const Mapa& mapa, Bloco& b) {
     b = Bloco{};
     b.pc = pc0;
-    G g(b, mapa);
+    G g(b, mapa, sa1);
     Montador& m = g.m;
     g.k = (pc0 >> 16) & 0xFF;
     g.pc = pc0 & 0xFFFF;

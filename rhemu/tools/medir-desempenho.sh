@@ -96,6 +96,10 @@ sms|sms|sega/SMSTestSuite.sms|
 snes|snes|snes/Games/MonsterFarmJump/MonsterFarmJump.sfc|
 snes|snes|snes/PPU/Mode7/Perspective/Perspective.sfc|
 snes|snes|snes/SPC700/Axel-F/Axel-F.sfc|
+snes|snes|snes/CHIP/GSU/8BPP/FillPoly/256x192/GSU8BPP256x192FillPoly.sfc|
+snes|snes|snes/CHIP/GSU/8BPP/PlotLine/256x192/GSU8BPP256x192PlotLine.sfc|
+snes|snes|$raiz_rhemu/build/tmp-snes-chips/sa1-carga.sfc|
+snes|snes|$raiz_rhemu/build/tmp-snes-chips/gsu-carga.sfc|
 ps1|ps1|ps1/240p/240pTestSuitePS1-EMU.cue|
 psp|psp|pspautotests/demos/cube.pbp|
 psp|psp|pspautotests/demos/celshading.pbp|

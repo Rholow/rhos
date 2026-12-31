@@ -24,6 +24,7 @@
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
+#include "cpu_traduzida.hpp"
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
@@ -400,11 +401,11 @@ class NucleoSnes final : public Core {
             std::to_string(linha_ppu_.esperas()) + " esperas da CPU";
     else
       st += "\nPPU: na mesma thread da CPU";
-    if (chip_) st += std::string("\nChip do cartucho: ") + chip_->nome();
+    if (chip_) st += std::string("\nChip do cartucho: ") + chip_->nome() + "\n" + chip_->status();
     return st;
   }
   std::string parada() const override {
-    return carregado_ && exec_ && exec_->diferenca() ? exec_->relatorio() : std::string();
+    return !carregado_ || !exec_ ? std::string() : exec_->diferenca() ? exec_->relatorio() : chip_ ? chip_->parada() : std::string();
   }
 
  private:
@@ -445,6 +446,12 @@ class NucleoSnes final : public Core {
     exec_.reset();
     exec_ = std::make_unique<jit::Executor>(trad_, ref_, ctx_, mapa_, o);
     exec_->comparar(comparar_ && motor_ != jit::Motor::Referencia);
+    if (chip_) {   // a CPU do SA-1, com as mesmas opções
+      OpcoesCpu c;
+      c.motor = motor_, c.comparar = comparar_, c.thread = thread_, c.so_mapa = so_mapa_;
+      c.pasta_cache = pasta_cache_, c.limite = limite_;
+      chip_->configurar(c, jit::pasta_do_jogo("snes", "", snes_->cart->rom, snes_->cart->romSize));
+    }
   }
 
   // ---- memória

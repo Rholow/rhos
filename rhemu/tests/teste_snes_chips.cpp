@@ -4,6 +4,7 @@
 //     interpretador e com o tradutor, e o estado salvo no meio;
 //   * S-DD1 e SPC7110: descompressão de dados sorteados; o hash é o da mesma conta feita com o código original do ares;
 //   * OBC1, S-RTC, o relógio da Epson, DSP-1, DSP-2, DSP-4 e ST-0010: comandos com resposta conhecida;
+//   * SA-1 e SuperFX trabalhando sem parar (D-420), para o tools/medir-desempenho.sh e o modo de comparação;
 //   * um cartucho que pede um chip que não temos abre assim mesmo, com aviso.
 #include <cstdio>
 #include <cstring>
@@ -314,6 +315,65 @@ static std::vector<uint8_t> cartucho_sa1() {
   return r;
 }
 
+// D-420: o SA-1 sem descanso: ROM, I-RAM, BW-RAM, multiplicação, pilha e chamadas; o console só mostra a conta no fundo.
+static std::vector<uint8_t> carga_sa1() {
+  constexpr uint16_t kSa1 = 0x8800, kSub = 0x8900, kDados = 0x9000;
+  Prog s;
+  s.o({0x78, 0x18, 0xFB, 0xC2, 0x10, 0xE2, 0x20, 0xA2, 0xFF, 0x1F, 0x9A});
+  s.a8(0x2226, 0x80), s.a8(0x2229, 0xFF), s.x16(0x2203, kSa1), s.a8(0x2200, 0x00), s.a8(0x2100, 0x0F);
+  const int laco = (int)s.b.size();
+  s.nops(200);
+  s.o({0x9C, 0x21, 0x21, 0xAD, 0x30, 0x30, 0x8D, 0x22, 0x21, 0x8D, 0x22, 0x21});  // a conta do SA-1 na cor do fundo
+  s.o({0x4C, laco & 0xFF, 0x80 + (laco >> 8)});
+  s.b.resize(kSa1 - 0x8000, 0xEA);
+  s.o({0x78, 0x18, 0xFB, 0xC2, 0x10, 0xE2, 0x20, 0xA2, 0xFF, 0x07, 0x9A});
+  s.a8(0x2227, 0x80), s.a8(0x222A, 0xFF), s.a8(0x2250, 0), s.o({0xC2, 0x30});
+  const int fora = (int)s.b.size();
+  s.o({0xA2, 0xFE, 0x01});
+  const int dentro = (int)s.b.size();
+  s.o({0xBD, 0x00, 0x90, 0x18, 0x6D, 0x30, 0x30, 0x8D, 0x51, 0x22, 0xBD, 0x01, 0x90, 0x8D, 0x53, 0x22, 0xEA, 0xEA});
+  s.o({0xAD, 0x06, 0x23, 0x4D, 0x40, 0x30, 0x8D, 0x40, 0x30, 0x9D, 0x00, 0x60});
+  s.o({0x20, kSub & 0xFF, kSub >> 8, 0xCA, 0xCA});
+  s.o({0x10, dentro - (int)s.b.size() - 2});
+  s.o({0xEE, 0x30, 0x30});
+  s.o({0x80, fora - (int)s.b.size() - 2});
+  s.b.resize(kSub - 0x8000, 0xEA);
+  s.o({0x48, 0x0A, 0x26, 0x50, 0x68, 0x29, 0xFF, 0x00, 0xA8, 0xB9, 0x00, 0x90, 0x65, 0x52, 0x85, 0x52, 0x60});
+  s.b.resize(kDados - 0x8000, 0xEA);
+  for (int i = 0; i < 0x210; i++) s.o({(i * 37 + (i >> 3)) & 0xFF});
+  return cartucho(0x80000, false, 0x23, 0x35, 5, 0, s.b);
+}
+
+// D-420: o GSU sem descanso a 21 MHz, com o código na cache: 256x128 pontos de 4 bits com uma conta por ponto, depois 4000
+// voltas de contas com escrita na RAM; quando para, o console mostra a conta no fundo e começa de novo.
+static std::vector<uint8_t> carga_gsu() {
+  constexpr uint16_t kWram = 0x8100, kGsu = 0x8800;
+  Prog s;
+  s.o({0x78, 0x18, 0xFB, 0xC2, 0x10, 0xE2, 0x20, 0xA2, 0xFF, 0x1F, 0x9A});
+  s.o({0xA2, 0x7F, 0x00, 0xBD, kWram & 0xFF, kWram >> 8, 0x9D, 0x00, 0x02, 0xCA, 0x10, 0xF7, 0x4C, 0x00, 0x02});
+  s.b.resize(kWram - 0x8000, 0xEA);
+  const int w = (int)s.b.size();   // na WRAM, porque a ROM é do chip enquanto ele roda
+  s.a8(0x3039, 1), s.a8(0x3037, 0xA0), s.a8(0x3038, 8), s.a8(0x3034, 0), s.a8(0x2100, 0x0F);
+  const int laco = 0x200 + (int)s.b.size() - w;
+  s.a8(0x303A, 0x1D);
+  s.x16(0x301E, kGsu);
+  s.o({0xAD, 0x30, 0x30, 0x29, 0x20, 0xD0, 0xF9});
+  s.a8(0x303A, 0);
+  s.o({0x9C, 0x21, 0x21, 0xAF, 0x00, 0x10, 0x70, 0x8D, 0x22, 0x21, 0x8D, 0x22, 0x21, 0x4C, laco & 0xFF, laco >> 8});
+  s.b.resize(kGsu - 0x8000, 0xEA);
+  s.o({0x02, 0xFA, 0x00, 0x10, 0x19, 0x4A, 0xD9, 0xB9, 0x3A});               // conta as voltas em $70:1000
+  s.o({0xA2, 0x00, 0xF8, 0x80, 0x00, 0xF4, 0x23, 0x01, 0xF6, 0x5A, 0x5A});
+  const int linha = (int)s.b.size();
+  s.o({0xA1, 0x00, 0xFC, 0x00, 0x01, 0xB2, 0x13, 0x59, 0x2F, 0x1D});
+  s.o({0x23, 0x54, 0xB3, 0x15, 0x9F, 0xB5, 0x4E, 0x3C, 0x4C});               // um ponto
+  s.o({0xD2, 0xB2, 0x3F, 0x68, 0x08, 0});
+  s.b.back() = (uint8_t)(linha - (int)s.b.size());
+  s.o({0x01, 0xFC, 0xA0, 0x0F, 0xF7, 0x00, 0x11, 0x2F, 0x1D});
+  s.o({0x23, 0x54, 0xB3, 0x15, 0x9F, 0x25, 0x63, 0x25, 0xC4, 0x25, 0x03, 0xB5, 0x37, 0xD7, 0xD7, 0x3C, 0x01});
+  s.o({0x00, 0x01});
+  return cartucho(0x80000, false, 0x20, 0x15, 5, 0, s.b);
+}
+
 struct Hash final : Saida {
   uint64_t h = 0;
   void video(const Quadro& q) override { h = xxh3(q.pixels, q.passo * q.altura) ^ h * 31; }
@@ -358,6 +418,26 @@ static void sa1(const std::string& pasta) {
     n->reiniciar();
     for (int i = 0; i < 5; i++) n->rodar_quadro(b);
     CONFERE(w32(0) == (uint32_t)(-2 * 0x123));
+  }
+  // Carga sem parar: o modo de comparação não acha diferença nem muda nada. (O interpretador para em outro ponto da fatia,
+  // então a memória no fim do quadro não é a mesma: aqui só se confere que ele roda.)
+  for (const auto& [rom, nome, onde] : {std::tuple{carga_sa1(), "/sa1-carga.sfc", 0x1FC}, std::tuple{carga_gsu(), "/gsu-carga.sfc", 0x1000}}) {
+    CONFERE(gravar_atomico(pasta + nome, rom, erro));
+    uint64_t h[3] = {};
+    for (int m = 0; m < 3; m++) {
+      auto n = abrir_nucleo("snes", pastas, erro);
+      n->definir_opcao("cpu", m ? "tradutor" : "interpretador");
+      if (m == 2) n->definir_opcao("comparar", "1");
+      CONFERE(n->carregar_jogo(pasta + nome, erro));
+      Hash c;
+      for (int i = 0; i < 30; i++) n->rodar_quadro(c);
+      const auto r = n->memoria_save();
+      CONFERE(r.size() == 0x8000 && (r[(size_t)onde] | r[(size_t)onde + 1]));
+      h[m] = xxh3(r.data(), r.size()) ^ c.h;
+      if (n->parada().size()) std::fprintf(stderr, "%s\n", n->parada().c_str()), falhas++;
+    }
+    std::printf("%s: %s %s %s\n", nome + 1, hex64(h[0]).c_str(), hex64(h[1]).c_str(), hex64(h[2]).c_str());
+    CONFERE(h[1] == h[2]);
   }
   // Um cartucho que pede um chip que não temos abre, com aviso na tela.
   tomar_aviso();

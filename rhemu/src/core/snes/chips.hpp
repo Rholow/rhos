@@ -13,6 +13,8 @@ extern "C" {
 #include "snes.h"
 }
 
+namespace rhemu { struct OpcoesCpu; }
+
 namespace rhemu::snes_chips {
 
 class Chip {
@@ -32,6 +34,11 @@ public:
     virtual bool irq() const { return false; }
     virtual void reg_dma(uint32_t a, uint8_t v) { (void)a, (void)v; }  // escrita em $43xx
     virtual void estado(StateHandler* sh) = 0;        // guarda ou repõe (sh->saving)
+
+    // SA-1 (D-419): a CPU do chip é traduzida como a do console, com as mesmas opções. `pasta`: a do jogo no cache.
+    virtual void configurar(const OpcoesCpu& o, const std::string& pasta) { (void)o, (void)pasta; }
+    virtual std::string status() const { return {}; }
+    virtual std::string parada() const { return {}; }   // a diferença do modo de comparação
 
     bool mapa_mudou = false;  // o núcleo refaz o mapa da CPU e zera
 

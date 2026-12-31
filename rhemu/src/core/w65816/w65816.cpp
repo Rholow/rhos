@@ -113,7 +113,7 @@ void reiniciar(Contexto& c) {
 
 uint32_t entrar_interrupcao(Contexto& c, jit::Barramento& b, bool nmi) {
     // leitura do PC (descartada) e ciclo interno, como o LakeSnes
-    uint32_t ciclos = velocidade(c.pc & 0xFFFFFF, c.regs[VEL_RAPIDA]) + 6;
+    uint32_t ciclos = velocidade(c.pc & 0xFFFFFF, c.regs[VEL_RAPIDA]) + interno(c.regs[VEL_RAPIDA]);
     const bool e = c.regs[FE] & 1;
     auto empilhar = [&](uint32_t v) {
         ciclos += velocidade(c.regs[S] & 0xFFFF, c.regs[VEL_RAPIDA]);

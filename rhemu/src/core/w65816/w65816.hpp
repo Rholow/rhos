@@ -24,7 +24,7 @@ enum Reg : uint16_t {
     FN = 6, FV = 7, FZ = 8, FC = 9, FI = 10, FD = 11,
     FM = 12, FX = 13, FE = 14,     // espelho dos bits do PC (a referência usa)
     ESPERA = 15, PARADO = 16,
-    VEL_RAPIDA = 17,                // 6 (FastROM ligado, $420D) ou 8
+    VEL_RAPIDA = 17,                // 6 (FastROM ligado, $420D) ou 8; kRapidaSa1 na CPU do SA-1
     kRegsVisiveis = 17,             // VEL_RAPIDA é do console, não entra na comparação
 };
 
@@ -46,8 +46,16 @@ inline uint32_t pc_do_contexto(const jit::Contexto& c, uint32_t k, uint32_t pc) 
     return montar_pc(k, pc, c.regs[FE], c.regs[FM], c.regs[FX]);
 }
 
+// D-419: VEL_RAPIDA = 2 é a CPU do SA-1: 2 ciclos mestres por acesso (4 na BW-RAM) e por ciclo interno.
+constexpr uint32_t kRapidaSa1 = 2;
+inline uint32_t velocidade_sa1(uint32_t adr) {
+    const uint32_t banco = (adr >> 16) & 0xFF;
+    return (!(banco & 0x40) && (adr & 0xE000) == 0x6000) || (banco >= 0x40 && banco < 0x70) ? 4 : 2;
+}
+inline uint32_t interno(uint32_t rapida) { return rapida == kRapidaSa1 ? 2 : 6; }
 // Ciclos mestres de um acesso (LakeSnes, snes_getAccessTime).
 inline uint32_t velocidade(uint32_t adr, uint32_t rapida) {
+    if (rapida == kRapidaSa1) return velocidade_sa1(adr);
     const uint32_t banco = (adr >> 16) & 0xFF, a = adr & 0xFFFF;
     if (!(banco & 0x40) && a < 0x8000) {
         if (a < 0x2000 || a >= 0x6000) return 8;
