@@ -24,10 +24,23 @@ separa por parte do código. "Antes" é a v0.4.1.
 |---|---|---|---|---|---|
 | Game Boy | gb240p.gb | 5,5 | 1,7 | passos quietos juntos (D-418) | sim, com folga |
 | Game Boy Color | ucity.gbc | 12,4 | 2,5 | passos quietos juntos (D-418) | sim, com folga |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 29,4 numa thread | 25,5 numa thread | tela limpa sem conta por ponto (D-424); com o RDP noutra thread (D-423, ainda fora do main), CPU 3,5 + RDP 22,0 em paralelo | só com a placa (padrão no Switch); pelo processador, perto de 39 FPS (D-425) |
+| Nintendo 64 | Mandelbrot32BPP320X240.N64 | 1,9 | 1,9 | só VR4300 | sim |
+| Nintendo 64 | RSPTrans3DRectangle.N64 | 8,3 | 2,6 | tela limpa sem conta por ponto (D-424); aqui o RSP pesa menos de 0,1 | sim |
+| Nintendo 64 | rsp.z64 (nosso, RSP sem descanso) | 106,4 | 49,3 | RSP traduzido (D-416) | não: é o pior caso, montado para isso, não um jogo |
 | SNES, SA-1 | sa1-carga.sfc | 12,9 | 8,7 | CPU do SA-1 traduzida (D-419); a parte do chip, 3,8 → perto de 2 | sim |
 | SNES, SuperFX | gsu-carga.sfc | 16,1 | 10,8 | GSU traduzido (D-421); a parte do chip, 8,3 → perto de 3 | sim |
 | SNES, SuperFX | GSU8BPP256x192FillPoly.sfc | 10,7 | 10,6 | o chip fica parado depois do desenho: é o tempo do console | sim |
 | SNES, SuperFX | GSU8BPP256x192PlotLine.sfc | 10,7 | 10,6 | idem | sim |
+
+O cubo por parte (600 quadros, ms a 1785 MHz, desenho pelo processador; o qemu não tem placa):
+
+| Parte | Antes | Depois | Onde roda |
+|---|---|---|---|
+| VR4300, barramento e executor | 3,0 | 3,1 | núcleo 0 |
+| RSP | 0 (o cubo não o usa) | 0 | núcleo 0; no rsp.z64, 106,4 → 49,3 com tudo |
+| RDP, lista e formas | 0,4 | 0,4 | núcleo 0 |
+| RDP, pintura | 26,0 | 22,0 | núcleo 0, ou a placa (núcleo 1 com a D-423) |
 
 As linhas do SNES são com tudo numa thread só (`ppu_thread=0`); no jogo, o vídeo do SNES vai para a segunda thread (D-188) e a
 principal fica com menos. As duas cargas são nossas (D-420): o chip trabalha sem parar, o que nenhum jogo faz o tempo todo. Dos

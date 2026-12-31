@@ -327,7 +327,7 @@ private:
     void ligar_console() {
         if (desenho_) desenho_->antes(0, kRam, true);
         for (int k = 0; k < 32; k++) mapear_tlb(k, false);
-        m_ = Maquina{}, asid_ = 0;
+        std::memset(static_cast<void*>(&m_), 0, sizeof m_), asid_ = 0;   // com o enchimento, que vai no estado salvo
         for (EntradaTlb& e : m_.tlb) e.alto = 0x80000000u;   // não casam com nada
         std::fill(m_.quando, m_.quando + kEventos, kNunca);
         std::memset(ram_, 0, sizeof ram_), std::memset(oculto_, 0, sizeof oculto_);

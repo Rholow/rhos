@@ -71,6 +71,7 @@ public:
         Conta c{p.estado, p.forma, p.linhas, p.tmem};
         const uint32_t masc = kRam - 1;
         const int fb = p.alvo.fb;
+        if ((p.estado[0] >> 20 & 3) == 3 && fb >= FbRgba16) return preencher(c, p);
         for (int y = p.y0; y <= p.y1; y++, c.l_ += kLinhaRdp) {
             if (!(c.l_[14] & 1)) continue;
             const int xi = c.l_[13] & 0xFFFF, xf = std::min((int)(c.l_[13] >> 16 & 0xFFFF), p.x1);
@@ -92,6 +93,39 @@ public:
     }
 
 private:
+    // Modo de preencher (é o que limpa a tela): a cor só depende da posição na palavra de 8 bytes. A conta sai uma vez para quatro
+    // pontos, e a linha é uma cópia deles (D-424).
+    void preencher(Conta& c, const PedidoRdp& p) {
+        const int fb = p.alvo.fb;
+        const uint32_t por = p.alvo.bytes(1), hpor = por / 2, base = p.alvo.cor / por;
+        uint8_t cor4[32], oc4[16];   // duas vezes os quatro pontos, para começar em qualquer um
+        bool pronto = false;
+        for (int y = p.y0; y <= p.y1; y++, c.l_ += kLinhaRdp) {
+            if (!(c.l_[14] & 1)) continue;
+            const int xi = c.l_[13] & 0xFFFF, xf = std::min((int)(c.l_[13] >> 16 & 0xFFFF), p.x1);
+            const uint32_t n0 = (uint32_t)y * p.alvo.larg + (uint32_t)xi, o = p.alvo.cor + por * n0;
+            if (xi > xf || o >= kRam) continue;
+            const uint32_t n = std::min((uint32_t)(xf - xi + 1), (kRam - o + por - 1) / por);
+            if (!pronto) {
+                pronto = true;
+                for (int k = 0; k < 8; k++) {
+                    int v = 0, z = 0;
+                    c.ponto_rdp(xi, y, k & 3, fb, v, z);
+                    fechar_cor_rdp(cor4 + k * (int)por, oc4 + k * (int)hpor, fb, (uint32_t)v, false);
+                }
+            }
+            const uint32_t fase = (base + n0) & 3;
+            repetir(m_.ram + o, cor4 + fase * por, 4 * por, n * por);
+            repetir(m_.oculto + (o >> 1), oc4 + fase * hpor, 4 * hpor, n * hpor);
+        }
+    }
+    static void repetir(uint8_t* d, const uint8_t* m, uint32_t passo, uint32_t n) {
+        uint8_t b[64];   // um múltiplo do passo (4, 8 ou 16)
+        for (uint32_t k = 0; k < sizeof b; k += passo) std::memcpy(b + k, m, passo);
+        for (; n >= sizeof b; n -= sizeof b, d += sizeof b) std::memcpy(d, b, sizeof b);
+        std::memcpy(d, b, n);
+    }
+
     MemoriaRdp m_;
 };
 }  // namespace

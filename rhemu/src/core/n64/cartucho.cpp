@@ -125,7 +125,7 @@ bool preparar_rom(std::vector<uint8_t>& rom, InfoRom& info) {
 // ---------------------------------------------------------------- PIF
 void Pif::reiniciar() {
     const int64_t d = e.relogio_desvio;
-    e = {};
+    std::memset(static_cast<void*>(&e), 0, sizeof e);   // com o enchimento, que vai no estado salvo
     e.relogio_desvio = d;
     std::fill(e.skip, e.skip + 5, 1);
 }

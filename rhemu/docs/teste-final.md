@@ -567,6 +567,22 @@ FPS** e deixe o `rhemu.ini` como veio (`video_thread=1`, `video3d=auto`).
 - [ ] No `log.txt`: `rhemu.ini lido: ... video_thread=1 ...` e, no `Status` de 60 em 60 s, `vídeo em outra thread (núcleo 1 no Switch); N tarefas,
       M esperas da CPU (T ms)`. Se a placa falhar no meio, o jogo segue pelo processador, com aviso, sem fechar.
 
+### Novo na v0.4.2: N64, Game Boy Color e chips do SNES mais rápidos (Prompt 6, D-415 a D-425)
+
+O RSP do N64 (som e geometria), a CPU do SA-1 e o SuperFX deixaram de ser interpretados e a tela é limpa mais depressa;
+o Game Boy Color ficou mais leve. Imagem e som têm de ser **iguais** aos de antes. Nada disso rodou num Switch ainda, nem com um jogo
+comercial. Ligue **Mostrar FPS**, no portátil, com `video_thread=1` e `video3d=auto` (os de fábrica). Uns 20 minutos.
+
+- [ ] **Um jogo seu de N64** (Super Mario 64, por exemplo), 5 minutos, dentro do jogo. Anote o **FPS**, o **"núcleo N ms"** e o
+      **"placa Y ms"**. Imagem sem pedaço faltando nem objeto na frente do que devia tapar; som sem falha.
+- [ ] No mesmo jogo de N64: **salvar e carregar estado**, **voltar no tempo** e **Desenho 3D** → **Processador** (anote o FPS também) e de volta para **Placa**.
+- [ ] **Um jogo seu de Game Boy Color**, 3 minutos: 60 FPS e "núcleo N ms" (a estimativa é de 2 a 6 ms).
+- [ ] **Um jogo seu de SA-1** (Super Mario RPG, Kirby Super Star) **ou de SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms" (a
+      estimativa é de 9 a 11 ms com o chip sem descanso). Imagem certa, sem travar.
+- [ ] **Teste de velocidade:** agora são **11 programas** (entraram o SA-1 e o SuperFX). A tela diz "Programa N de 11".
+- [ ] Se um deles travar ou sair diferente, abra de novo com `cpu=interpretador` no `rhemu.ini`: se aí ficar certo, o erro é do tradutor. Mande o
+      `log.txt` das duas vezes e volte para `cpu=tradutor`.
+
 ### Velocidade e som (Prompt 9B)
 
 Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto
@@ -696,7 +712,7 @@ Monitor é o do Ultrahand (**L + baixo + R3** → Status Monitor). O `log.txt` r
 `log-anterior.txt`): baixe pelo RH Transfer quando o passo pedir.
 
 **1. Teste de velocidade** (Prompt 1)
-- [ ] **No portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" com a barra andando e os resultados
+- [ ] **No portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" (11 a partir da v0.4.2) com a barra andando e os resultados
       embaixo; leva uns 2 minutos e termina com **"Pronto: gravado em switch/rhemu/teste-velocidade.txt"**. **A** volta à lista.
 - [ ] **Na TV:** ponha o Switch no dock e rode de novo. O arquivo guarda as duas rodadas (a mais nova no fim, depois de uma linha
       `==========`).
@@ -738,8 +754,8 @@ Monitor é o do Ultrahand (**L + baixo + R3** → Status Monitor). O `log.txt` r
 - [ ] **Um jogo de Windows CE no Dreamcast** (Sega Rally 2 é o mais conhecido): abre. Anote até onde vai.
 - [ ] **N64:** GoldenEye 007, se tiver (usa a tradução de endereços que faltava). Anote até onde vai.
 - [ ] **SNES com chip no cartucho:** Star Fox ou Yoshi's Island (SuperFX), Super Mario RPG ou Kirby Super Star (SA-1), Super Mario Kart
-      (DSP-1), Star Ocean ou Street Fighter Alpha 2 (S-DD1). O `Status` traz **`Chip do cartucho: ...`**. Anote o FPS: o SuperFX e o
-      SA-1 são interpretados e a velocidade no Switch nunca foi medida.
+      (DSP-1), Star Ocean ou Street Fighter Alpha 2 (S-DD1). O `Status` traz **`Chip do cartucho: ...`**. Anote o FPS: a
+      velocidade no Switch nunca foi medida (até a v0.4.1, o SuperFX e o SA-1 são interpretados; desde a v0.4.2, não).
 - [ ] **NES fora dos seis circuitos de antes** (Castlevania III, Punch-Out!!, Batman: Return of the Joker, Gimmick!...): abre, com
       imagem certa e o som extra, se o cartucho tiver.
 - [ ] **Um jogo em `.zip`** (de cartucho) e, se tiver, um `.7z`, um `.pbp` de PS1, um `.cdi` de Dreamcast ou um `.zso`: abrem.
@@ -817,7 +833,7 @@ comentários em português:
 | Tela "Diferença entre o tradutor e o interpretador" | Erro do tradutor. O `comparacao-<jogo>.txt` tem tudo para achar o erro: três estados, últimas 24 instruções, acessos à memória e a IR do bloco |
 | `Motor: tradutor (IR interpretada)` e `memória executável: nenhuma` | A `jitCreate` falhou. Confira se abriu pelo app fixo e não pelo Álbum |
 | "Este cartucho usa um circuito (mapper N) que o RH-Emu não conhece" ao abrir o NES | O jogo abre assim mesmo, mas pode travar ou aparecer errado. Anote o jogo e o número |
-| SNES com FPS baixo e "núcleo" acima de 16,7 ms | Se o `Status` diz `Chip do cartucho: SuperFX` ou `SA-1`, é o chip, que é interpretado. Anote o jogo e o número |
+| SNES com FPS baixo e "núcleo" acima de 16,7 ms | Se o `Status` diz `Chip do cartucho: SuperFX` ou `SA-1`, é o chip (interpretado até a v0.4.1; traduzido desde a v0.4.2). Anote o jogo e o número |
 | "Este jogo usa o chip ..., que o RH-Emu não tem" | O jogo abre assim mesmo e deve parar logo. Anote o nome |
 | "Fechou com erro da última vez: 3D pelo processador" | O jogo tinha fechado com a placa de vídeo. Volte em **Desenho 3D**; mande o `log-anterior.txt` |
 | O RH-Emu fecha ou trava | O `log.txt` é gravado linha a linha e vai até onde o app chegou |

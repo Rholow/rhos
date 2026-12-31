@@ -418,4 +418,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   passo:** o Prompt F2 publica a v0.4.2; no console, `rhpack/docs/teste-final.md`, parte 7.0c, e mandar o `rhemu-log.txt` de cada jogo.
   - **Tempo dos testes no Actions:** o [run 52955375831](https://github.com/Rholow/rhos/actions/runs/52955375831) foi cancelado no ARM64 pelo limite de 150 minutos: a máquina
     estava de 1,5 a 2 vezes mais lenta, o `snes-programas` passou dos 1800 s e a 2ª tentativa não coube. O limite dele foi para 3600 s. **Ao juntar o Prompt 6:** o
-    `22b7194` dele põe `TIMEOUT 3000` no teste `app`, que no ARM64 não tinha limite e já levou 3145 e 4194 s; precisa ser 6000 ou valer só no ASan.
+    `22b7194` dele põe `TIMEOUT 3000` no teste `app`, que no ARM64 não tinha limite e já levou 3145 e 4194 s; precisa ser 6000 ou valer só no ASan (feito: 6000).
+- **31/12/2026** — **Prompt 6: N64, Game Boy Color e chips do SNES mais rápidos (D-415 a D-425).** RSP do N64, CPU do SA-1 e SuperFX no
+  tradutor universal; RDP do N64 na segunda thread pronto e testado, mas só no branch `claude/laughing-ride-h42o3s` (o "[fim do Prompt 5]" não saiu a tempo; P-19); vídeo do Game Boy por passos juntos. Números em `desempenho.md` e no topo do
+  `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** com o Prompt 5 fechado, fazer o merge do item 3; publicar a v0.4.2 com os Prompts 5 e 6; o dono faz as partes 7.0c
+  e 7.0d do `rhpack/docs/teste-final.md`. Se o N64 ficar lento pela placa ou pelo processador, seguir a lista da D-425.

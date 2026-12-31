@@ -200,8 +200,10 @@ Os tradutores dos processadores estão prontos e conferidos no CI. Nos quatro co
 
 **Nintendo 64: feito** (24/12, D-123 e D-124): vídeo na placa, som, controle, saves, estado salvo, pré-converter e conquistas. Fica
 aberto:
-- **Velocidade no Switch nunca medida.** O RSP é interpretado, na mesma thread da CPU: é o primeiro lugar para olhar se um jogo
-  ficar lento (traduzi-lo, ou pô-lo em outra thread).
+- **Velocidade no Switch nunca medida.** Desde 31/12 o RSP é traduzido (D-416) e a tela é limpa sem conta por ponto (D-424).
+- **Falta pôr no main o RDP na segunda thread (Prompt 6, item 3, D-423).** Pronto e verde no branch `claude/laughing-ride-h42o3s`; esperava o
+  "[fim do Prompt 5]", que não saiu nas 4 horas combinadas. Quando sair: merge do branch no main e a bateria inteira. Se um jogo
+  ainda ficar lento, a lista do que falta, em ordem de ganho, está na D-425.
 - Nenhum jogo comercial testado (jogo não entra na nuvem).
 - Rumble Pak e Transfer Pak; filtros de borda da saída de vídeo; 64DD; os três
   bancos de SRAM do Dezaemon 3D; `LoadTLUT` com textura que não é de 16 bits e as instruções reservadas do RSP (nenhum jogo usa).

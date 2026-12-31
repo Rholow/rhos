@@ -1078,7 +1078,9 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   target_compile_definitions(teste_app PRIVATE RHEMU_FONTE="${CMAKE_SOURCE_DIR}")
   add_test(NAME app COMMAND teste_app ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app
            ${CMAKE_SOURCE_DIR}/tests/externos)
-  set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes)
+  # Com o ASan leva 1330 a 1375 s, e uma máquina do Actions 40% mais lenta passou dos 1800 s de fábrica (run 52953927128); no ARM64
+  # (qemu), de 2350 a 2870 s, e até 4194 s numa máquina lenta.
+  set_tests_properties(app PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 6000)
 
   # Overclock com serviços falsos do Horizon OC e do sys-clk (D-117).
   add_executable(teste_clocks tests/teste_clocks.cpp)
