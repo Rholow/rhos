@@ -65,6 +65,11 @@ public:
     virtual bool falhou() const { return false; }
     virtual void desenhar(const Quadro2& q) = 0;    // começa; as memórias podem mudar depois
     virtual const uint32_t* pronto() = 0;           // larg × alt, 0xBBGGRR
+    // D-402: as linhas de y0 a y1, com as fichas que já existem (o processador, na segunda thread, adianta a tela enquanto o jogo
+    // anda).
+    struct Fichas { const int32_t *linhas, *x, *cor; const uint8_t *vram, *quadro; int larg; };
+    virtual bool aos_poucos() const { return false; }
+    virtual void faixa(const Fichas&, int, int) {}
 };
 std::unique_ptr<DesenhistaVdp2> vdp2_software();
 std::unique_ptr<DesenhistaVdp2> vdp2_placa();       // nulo = sem placa que sirva

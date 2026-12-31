@@ -41,6 +41,7 @@ template <class M, class F> static void mapa(Arq& a, M& m, F&& valor) {
 }
 
 void Psp::arq(Arq& a) {
+    ge->vram_pronta();   // o desenho pendente entra no estado (ou não pisa no que chega)
     a.bytes(ram.data(), ram.size()), a.bytes(vram.data(), vram.size()), a.bytes(rapida.data(), rapida.size());
     a.bytes(c.ctx.regs, sizeof c.ctx.regs);
     a.vs(c.ctx.pc, c.ctx.ciclos, c.ctx.fp_modo, tty, saida_teste);

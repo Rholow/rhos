@@ -50,7 +50,7 @@ struct Borda {
 }  // namespace
 
 void Vdp1::reiniciar() {
-    if (d) d->esperar();
+    esperar();
     e = {};
     e.ux1 = e.uy1 = 0x3FF, e.passo = 0x1FF, e.edsr = 0;
     std::fill(vram.begin(), vram.end(), 0);
@@ -81,29 +81,34 @@ bool Vdp1::esc(uint32_t o, uint16_t v) {
     return false;
 }
 
+// Na ordem dos desenhos: com a segunda thread, depois do que ainda falta pintar e do VDP2 que ainda lê este quadro.
 void Vdp1::limpar(int linhas) {
-    uint8_t* const q = quadro[e.qual ^ 1].data();
-    for (int y = e.ay; y <= e.by && linhas-- > 0; y++) {
-        const uint32_t base = (uint32_t)(y & 255) << 9 | (e.rot8 ? (uint32_t)y & 256 : 0);
-        uint32_t x = e.ax;
-        do {
-            for (int k = 0; k < 8; k++, x++) {
-                const uint32_t o = (base + (x & e.passo)) * 2;
-                q[o] = (uint8_t)(e.cheio >> 8), q[o + 1] = (uint8_t)e.cheio;
-            }
-        } while (x < e.bx);
-    }
+    const auto f = [d1 = d.get(), q = quadro[e.qual ^ 1].data(), linhas, ax = e.ax, ay = e.ay, bx = e.bx, by = e.by, cheio = e.cheio, passo = e.passo, rot8 = e.rot8] {
+        if (d1) d1->esperar();
+        int n = linhas;
+        for (int y = ay; y <= by && n-- > 0; y++) {
+            const uint32_t base = (uint32_t)(y & 255) << 9 | (rot8 ? (uint32_t)y & 256 : 0);
+            uint32_t x = ax;
+            do {
+                for (int k = 0; k < 8; k++, x++) {
+                    const uint32_t o = (base + (x & passo)) * 2;
+                    q[o] = (uint8_t)(cheio >> 8), q[o + 1] = (uint8_t)cheio;
+                }
+            } while (x < bx);
+        }
+    };
+    if (fila) fila->pedir(f);
+    else f();
 }
 void Vdp1::entrar_no_vblank(int altura) {
-    if (e.apagar) { if (d) d->esperar(); limpar(altura); e.apagar = 0; }
+    if (e.apagar) limpar(altura), e.apagar = 0;
     if (e.tvmr & 8) e.apagar_vb |= 2;
 }
 bool Vdp1::sair_do_vblank() {
     bool ja = false;
     if (e.apagar_vb & 2) limpar(512), e.apagar_vb = 0;
     if (e.apagar_vb & 1) e.apagar_vb = 2;   // no próximo VBlank
-    if (!(e.fbcr & 2) || (e.manual && (e.fbcr & 1))) {
-        if (d) d->esperar();
+    if (!(e.fbcr & 2) || (e.manual && (e.fbcr & 1))) {   // o desenho que ainda falta fica para quem for ler o quadro (D-400)
         e.desenhando = 0;
         e.qual ^= 1;
         e.edsr >>= 1, e.lopr = e.copr;
@@ -121,13 +126,23 @@ bool Vdp1::sair_do_vblank() {
 }
 
 uint32_t Vdp1::desenhar() {
-    if (d) d->esperar();
+    const bool outra = fila && fila->ligada() && !fila->solta();
+    // O desenho de antes acaba aqui: a lista e a cópia da memória são dele até o fim. Já faz um quadro, quase sempre está pronto.
+    if (outra) fila->pedir([d1 = d.get()] { d1->esperar(); }), fila->esperar();
+    else if (d) d->esperar();
     uint32_t ciclos = 16;
     lista_.reta.clear(), lista_.cmd.clear();
     e.edsr &= (uint16_t)~2;
     e.desenhando = 1;
     montar(lista_, ciclos);
-    if (d && !lista_.reta.empty()) d->desenhar(lista_, vram.data(), quadro[e.qual].data());
+    if (d && !lista_.reta.empty() && outra) {
+        lista_v_.reta.swap(lista_.reta), lista_v_.cmd.swap(lista_.cmd), lista_v_.tv = lista_.tv, lista_v_.entre = lista_.entre;
+        const bool nova = vram_v_.empty();
+        vram_v_.resize(kVram1);
+        for (uint32_t k = 0; k < kVram1; k += 4096)   // só o que mudou
+            if (nova || std::memcmp(&vram_v_[k], &vram[k], 4096)) std::memcpy(&vram_v_[k], &vram[k], 4096);
+        fila->pedir([d1 = d.get(), l = &lista_v_, v = vram_v_.data(), q = quadro[e.qual].data()] { d1->desenhar(*l, v, q); });
+    } else if (d && !lista_.reta.empty() && !(fila && fila->solta())) d->desenhar(lista_, vram.data(), quadro[e.qual].data());
     return ciclos + (uint32_t)((uint64_t)ciclos * (e.tvmr & 1 ? 24 : 48) >> 8);
 }
 

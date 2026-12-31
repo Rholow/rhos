@@ -22,10 +22,15 @@ public:
     virtual ~Aparelho() = default;
     virtual const char* nome() const = 0;
     virtual uint32_t* bloco(Bloco b) = 0;  // memória do bloco, para o processador
-    // Roda o ubershader em `grupos` quadrados e espera acabar. `usadas` = palavras com valor em cada bloco.
-    // Falso = a placa falhou.
-    virtual bool rodar(uint32_t grupos, const uint32_t (&usadas)[kNumBlocos]) = 0;
+    // Manda o ubershader rodar em `grupos` quadrados. `usadas` = palavras com valor em cada bloco. Falso = a placa falhou.
+    virtual bool enviar(uint32_t grupos, const uint32_t (&usadas)[kNumBlocos]) = 0;
+    // Espera o que foi enviado (um lote por vez); a cor e o fundo voltam nos blocos deles. Falso = a placa falhou no caminho.
+    virtual bool esperar(const uint32_t (&usadas)[kNumBlocos]) = 0;
 };
+
+// Os triângulos de um lote pintados pelo processador, com os estados e os texels como vão para a placa (D-400).
+void pintar_lote(const Alvo& a, const std::vector<Tri>& tri, const uint32_t* estados, const uint32_t* texels);
+constexpr uint32_t kPalavrasEstado = 64;   // o Estado e, depois dele, onde começa a textura (56), a largura, a altura e se há textura
 
 std::unique_ptr<Desenhista> criar_por_lote(std::unique_ptr<Aparelho> a);
 // Fora do Switch não há placa: os testes põem aqui quem cria uma (OpenGL), e criar_gpu() a usa.

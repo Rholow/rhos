@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "../g3d/g3d.hpp"
+#include "ge_fila.hpp"
 #include "psp.hpp"
 
 namespace rhemu::psp {
@@ -53,8 +53,15 @@ struct Ge {
     uint8_t fora_da_tela = 0, prim_ant = 0;
     uint8_t clut[1024] = {};
 
-    std::unique_ptr<g3d::Desenhista> d;
-    void usar(std::unique_ptr<g3d::Desenhista> novo) { d = std::move(novo), sujo = true; }
+    // Quem pinta, na segunda thread de vídeo (D-403). Com desenho pendente, as páginas da memória de vídeo ficam trancadas para a
+    // CPU, e quem for ler ou escrever nela pelas funções do sistema passa por Psp::ptr: os dois esperam em vram_pronta().
+    DesenhoNaFila d;
+    void usar(std::unique_ptr<g3d::Desenhista> novo) { vram_pronta(), d.usar(std::move(novo)), sujo = true; }
+    void vram_pronta();
+    bool pinta_em(uint32_t o, uint32_t n) const;   // há desenho pendente nestes bytes da memória de vídeo?
+    void fim_do_quadro();
+    void video_thread(bool sim) { vram_pronta(), d.fila.ligar(sim); }
+    void video_desenho(bool sim) { vram_pronta(), d.fila.soltar(!sim), tercos_antes = d.tercos(); }
 
 private:
     struct VertLido {
@@ -80,6 +87,7 @@ private:
     Psp& p;
     bool sujo = true;
     g3d::Estado e;
+    g3d::Alvo alvo;
     g3d::Textura tex;
     std::unordered_map<uint64_t, Guardada> cache;
     uint32_t epoca = 1, prox_tex = 1;
@@ -88,6 +96,21 @@ private:
     std::vector<VertRec> verts;
     float tex_escala[2] = {1, 1}, uv_ant[2] = {};
     uint64_t custo = 0;
+    // O tempo do GE conta os pixels pintados, que a outra thread ainda está contando: cada trecho de lista guarda o que falta.
+    struct Trecho { uint64_t t, fixo, tercos; };
+    static constexpr uint32_t kTrechos = 256;
+    Trecho trechos[kTrechos];
+    uint32_t n_trechos = 0;
+    uint64_t tercos_antes = 0;
+    void fechar_trecho(uint64_t fixo);
+    void acertar_tempo();
+    // Onde há desenho pendente na memória de vídeo.
+    struct Faixa { uint32_t ini, fim; };
+    std::vector<Faixa> pintando;
+    uint32_t idade = 0;
+    bool faixa_nova = true;
+    void prender_vram();
+    const uint8_t* ler_mem(uint32_t e, uint32_t n);   // o que o GE lê: só espera se for um lugar que está sendo pintado
 
     bool executar(Lista& q, uint32_t op);
     void preparar();

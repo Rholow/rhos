@@ -70,12 +70,17 @@ public:
     }
     const char* nome() const override { return "placa de vídeo (deko3d)"; }
     uint32_t* bloco(Bloco b) override { return static_cast<uint32_t*>(dkMemBlockGetCpuAddr(mem_[b])); }
-    bool rodar(uint32_t grupos, const uint32_t (&usadas)[kNumBlocos]) override {
+    bool enviar(uint32_t grupos, const uint32_t (&usadas)[kNumBlocos]) override {
         if (travada_ || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
         if (passos_ < kPassos) registrar(kRegistroJa, "3D na placa, lote " + std::to_string(passos_ + 1) + ": " + std::to_string(usadas[BlTriangulos] / 52) + " triângulos, " + std::to_string(grupos) + " quadrados");
-        DkFence fim{};
+        fim_ = {};
+        if (!com_guarda("envio 3D", [&] { enviar_(grupos, usadas, fim_); }) || dkQueueIsInErrorState(fila_)) return !(travada_ = true);
+        return true;
+    }
+    bool esperar(const uint32_t (&usadas)[kNumBlocos]) override {
+        if (travada_) return false;
         DkResult r = DkResult_Fail;
-        const bool ok = com_guarda("lote 3D", [&] { enviar_(grupos, usadas, fim); r = medir_espera_placa([&] { return dkFenceWait(&fim, 2'000'000'000); }); });
+        const bool ok = com_guarda("lote 3D", [&] { r = medir_espera_placa([&] { return dkFenceWait(&fim_, 2'000'000'000); }); });
         if (!ok || r != DkResult_Success || dkQueueIsInErrorState(fila_)) {
             if (ok) anotar_erro_placa(r == DkResult_Timeout ? "a placa não respondeu em 2 segundos" : "espera da placa");
             return !(travada_ = true);
@@ -110,6 +115,7 @@ private:
     DkMemBlock mem_[kNumBlocos] = {}, mem_cod_ = nullptr, mem_cmd_ = nullptr;
     DkCmdBuf cmd_ = nullptr;
     DkQueue fila_ = nullptr;
+    DkFence fim_{};
     DkShader shader_{};
     bool travada_ = false;
 };

@@ -256,6 +256,7 @@ add_library(rhemu-core STATIC
   src/core/n64/rdp_software.cpp
   src/core/n64/rdp_gpu.cpp
   src/core/g3d/computo.cpp
+  src/core/g3d/fila_video.cpp
   src/core/n64/cartucho.cpp
   src/core/nucleo_n64.cpp
   src/core/nds/video.cpp

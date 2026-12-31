@@ -73,7 +73,7 @@ void Ge::preparar() {
     a.cor = p.vram.data() + cor;
     a.linhas = (kVram - cor) / (a.passo * (a.formato == F8888 ? 4 : 2));
     if (a.passo_z) a.z = reinterpret_cast<uint16_t*>(p.vram.data() + z), a.linhas_z = (kVram - z) / (a.passo_z * 2);
-    d->alvo(a);
+    d.alvo(a), alvo = a, faixa_nova = true;
     e.formato = a.formato;
     e.alfa_estencil = 1;
     const auto corte = [&](int c, int s) { return (int32_t)(cmd[c] >> s & 0x3FF); };
@@ -120,8 +120,7 @@ void Ge::preparar() {
 
 void Ge::carregar_clut() {
     const uint32_t end = (cmd[0xB0] & 0xFFFFF0) | (cmd[0xB1] & 0x0F0000) << 8, n = std::min((cmd[0xC4] & 63) * 32, 1024u);
-    if ((end & 0x3F000000) == 0x04000000) d->terminar();
-    if (const uint8_t* b = n ? p.ptr(end, n) : nullptr) std::memcpy(clut, b, n);
+    if (const uint8_t* b = n ? ler_mem(end, n) : nullptr) std::memcpy(clut, b, n);
     clut_resumo = resumir(clut, sizeof clut);
     custo += n / 8;
 }
@@ -145,21 +144,20 @@ void Ge::preparar_textura() {
     // No embaralhado as linhas andam em blocos de 16 bytes por 8 linhas.
     const uint32_t linhas = f >= 8 ? (A + 3) / 4 : emb ? (A + 7) & ~7u : A;
     uint32_t bytes = linha * linhas;
-    const uint8_t* src = p.ptr(end, bytes);
+    const uint8_t* src = ler_mem(end, bytes);
     if (!src) {
         // A textura passa do fim da memória: usa o que existe.
         const uint32_t e29 = end & 0x3FFFFFFF;
-        if (!p.ptr(end)) return;
+        if (!p.ptr_cru(end)) return;
         const uint32_t fim = e29 >= 0x08000000 ? 0x0A000000 : 0x04200000;
         if (e29 >= fim) return;
         static thread_local std::vector<uint8_t> t;
         t.assign(bytes, 0);
         const uint32_t tem = std::min(bytes, fim - e29);
-        if (const uint8_t* q = p.ptr(end, tem)) std::memcpy(t.data(), q, tem);
+        if (const uint8_t* q = ler_mem(end, tem)) std::memcpy(t.data(), q, tem);
         src = t.data();
     }
     const bool na_vram = (end & 0x3F000000) == 0x04000000;
-    if (na_vram) d->terminar();
     const uint32_t cf = cmd[0xC5] & 0xFFFFFF;
     uint64_t chave = resumir(reinterpret_cast<const uint8_t*>(&end), 4);
     const uint64_t resto[2] = {(uint64_t)f | (uint64_t)passo << 8 | (uint64_t)L << 24 | (uint64_t)A << 40 | (uint64_t)emb << 56, usa_clut ? clut_resumo ^ cf : 0};
@@ -173,6 +171,7 @@ void Ge::preparar_textura() {
     g.epoca = epoca;
     if (!g.px.empty() && g.resumo == r) return entrega();
     if (!g.id) g.id = prox_tex++;
+    if (!g.px.empty()) d.fila.esperar();   // um desenho pendente pode estar lendo a versão de antes
     g.resumo = r, g.larg = L, g.alt = A, g.versao++;
     g.px.assign((size_t)L * A, 0);
 
@@ -255,6 +254,7 @@ void Ge::preparar_textura() {
             }
     }
     entrega();
+    if (cache.size() > 1500) d.fila.esperar();
     if (cache.size() > 1500)
         for (auto it = cache.begin(); it != cache.end();) it = it->second.uso + 120 < epoca ? cache.erase(it) : std::next(it);
     tex.px = cache[chave].px.data();
@@ -439,7 +439,7 @@ bool Ge::ler_vertices(uint32_t n, std::vector<VertLido>& s, FormatoVert& f) {
     s.resize(n);
     static const uint32_t ti[4] = {0, 1, 2, 4};
     const uint8_t* ix = nullptr;
-    if (f.idx && !(ix = p.ptr(iaddr, n * ti[f.idx]))) return false;
+    if (f.idx && !(ix = ler_mem(iaddr, n * ti[f.idx]))) return false;
     uint32_t ultimo = ~0u;
     for (uint32_t i = 0; i < n; i++) {
         uint32_t k = i;
@@ -447,7 +447,7 @@ bool Ge::ler_vertices(uint32_t n, std::vector<VertLido>& s, FormatoVert& f) {
         else if (f.idx == 2) k = ix[2 * i] | ix[2 * i + 1] << 8;
         else if (f.idx == 3) k = ix[4 * i] | ix[4 * i + 1] << 8;  // só 16 bits valem
         if (k == ultimo) { s[i] = s[i - 1]; continue; }
-        const uint8_t* b = p.ptr(vaddr + k * f.tam, f.tam);
+        const uint8_t* b = ler_mem(vaddr + k * f.tam, f.tam);
         if (!b) return false;
         ler_vertice(f, b, s[i]);
         // Sem coordenada de textura vale a do último vértice que teve.
@@ -539,9 +539,9 @@ void Ge::tri(const VertRec& a, const VertRec& b, const VertRec& c, bool inverte,
 }
 void Ge::mandar(g3d::Prim q) {
     if (saida.empty()) return;
-    const uint64_t antes = d->pixels;
-    d->desenhar(e, tex, q, saida.data(), (uint32_t)saida.size());
-    custo += (d->pixels - antes) / 3 + saida.size() * 4;
+    prender_vram();
+    d.desenhar(e, tex, q, saida.data(), (uint32_t)saida.size());
+    custo += saida.size() * 4;   // e os pixels, que quem pinta conta
     saida.clear();
 }
 void Ge::montar(uint32_t tipo, const FormatoVert& f) {
@@ -731,7 +731,7 @@ void Ge::copiar_bloco() {
     const uint32_t ps = cmd[0xB3] & 0x7F8, pd = cmd[0xB5] & 0x7F8, bpp = cmd[0xEA] & 1 ? 4 : 2;
     const uint32_t sx = cmd[0xEB] & 1023, sy = cmd[0xEB] >> 10 & 1023, dx = cmd[0xEC] & 1023, dy = cmd[0xEC] >> 10 & 1023;
     const uint32_t L = (cmd[0xEE] & 1023) + 1, A = (cmd[0xEE] >> 10 & 1023) + 1;
-    d->terminar();
+    vram_pronta();
     for (uint32_t y = 0; y < A; y++) {
         const uint8_t* s = p.ptr(src + ((sy + y) * ps + sx) * bpp, L * bpp);
         const uint32_t ed = dst + ((dy + y) * pd + dx) * bpp;
@@ -740,7 +740,7 @@ void Ge::copiar_bloco() {
         std::memmove(o, s, L * bpp);
         p.mudou(ed, L * bpp);
     }
-    d->memoria_mudou();
+    d.memoria_mudou();
     epoca++;
     sujo = true;
     custo += (uint64_t)L * A * bpp / 4;

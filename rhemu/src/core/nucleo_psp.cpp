@@ -102,7 +102,6 @@ public:
         d.assign({'R', 'H', 'P', 'S', 1, 0, 0, 0});
         psp::Arq a;
         a.s = &d;
-        p_->ge->d->terminar();
         p_->arq(a);
         a.v(inicio_);
         return true;
@@ -120,11 +119,17 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (p_) {
-                if (refazer) p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
+                if (refazer) p_->ge->vram_pronta(), p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
             }
         } else if (k == "video3d") {
             video3d_ = v;
             if (p_) escolher_video();
+        } else if (k == "video_thread") {   // D-403: 0 = o GE pinta na mesma thread da CPU
+            video_thread_ = v != "0";
+            if (p_ && aberto_ && !op_.so_mapa) p_->ge->video_thread(video_thread_);
+        } else if (k == "video_desenho") {  // só para medir: 0 = nada é pintado
+            video_desenho_ = v != "0";
+            if (p_) p_->ge->video_desenho(video_desenho_);
         } else if (k == "teste") {
             teste_ = v == "1" || v == "sim";
             if (p_) p_->teste = teste_;
@@ -162,7 +167,7 @@ public:
         if (!p_) return {};
         if (teste_) return p_->saida_teste;
         std::string s = p_->c.status();
-        s += std::string("Vídeo 3D: ") + p_->ge->d->nome() + "\n";
+        s += std::string("Vídeo 3D: ") + p_->ge->d.nome() + "; " + p_->ge->d.fila.texto() + "\n";
         if (!p_->faltou.empty()) {
             s += "Funções do PSP que faltam:";
             int n = 0;
@@ -248,8 +253,9 @@ private:
     void escolher_video() {
         std::unique_ptr<g3d::Desenhista> d;
         if (video3d_ != "processador") d = g3d::criar_gpu();
-        p_->ge->d->terminar();
         p_->ge->usar(d ? std::move(d) : g3d::criar_software());
+        p_->ge->video_desenho(video_desenho_);
+        p_->ge->video_thread(video_thread_ && !op_.so_mapa);
     }
     void trocar_programa() {
         // sceKernelLoadExec: outro programa toma o lugar, com o mesmo disco e o mesmo cartão.
@@ -278,8 +284,11 @@ private:
     void mostrar(Saida& s) {
         const psp::Psp::Tela& t = p_->tela;
         const uint32_t passo = t.largura ? t.largura : 512, bpp = t.formato == 3 ? 4 : 2;
-        const uint8_t* b = t.end ? p_->ptr(t.end, (passo * (kA - 1) + kL) * bpp) : nullptr;
-        if (b && (t.end & 0x0F000000) == 0x04000000) p_->ge->d->terminar();
+        const uint32_t n = (passo * (kA - 1) + kL) * bpp;
+        const uint8_t* b = t.end ? p_->ptr_cru(t.end, n) : nullptr;
+        // O quadro pendente que não está na tela fica para depois: com duas telas, a espera cai no quadro seguinte (D-400).
+        if (b && (t.end & 0x0F000000) == 0x04000000 && p_->ge->pinta_em((uint32_t)(b - p_->vram.data()), n)) p_->ge->vram_pronta();
+        p_->ge->fim_do_quadro();
         for (unsigned y = 0; y < kA; y++) {
             uint32_t* o = &px_[y * kL];
             if (!b) {
@@ -322,7 +331,7 @@ private:
     std::unique_ptr<psp::Psp> p_;
     std::vector<uint32_t> px_ = std::vector<uint32_t>(kL * kA);
     std::string raiz_;
-    bool aberto_ = false, teste_ = false, rastro_ = false;
+    bool aberto_ = false, teste_ = false, rastro_ = false, video_thread_ = true, video_desenho_ = true;
     uint64_t inicio_ = 0;
 };
 

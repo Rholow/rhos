@@ -44,7 +44,7 @@ public:
             if (nova_ || std::memcmp(&copia_[k], vram + k, kPag)) std::memcpy(&copia_[k], vram + k, kPag), std::memcpy(d + k, vram + k, kPag), usadas[BVram] = (k + kPag) / 4;
         if (nova_) usadas[BInversos] = kInversos;
         nova_ = false;
-        quadro_ = quadro, tv_ = l.tv;
+        quadro_ = quadro, tv_ = l.tv, lista_ = &l;
         if (p_->enviar(0, (uint32_t)(ped_.size() - 2) / 3, usadas)) voando_ = true;
         else falhou_ = true, sw_->desenhar(l, vram, quadro);
     }
@@ -52,7 +52,8 @@ public:
         if (!voando_) return;
         voando_ = false;
         const uint32_t voltam[kBlocos] = {kFb / 4};
-        if (!p_->esperar(0, voltam)) { falhou_ = true; return; }
+        // Falhou com o desenho no caminho: o quadro ainda está como antes dele, e a memória, na nossa cópia (D-400).
+        if (!p_->esperar(0, voltam)) { falhou_ = true, sw_->desenhar(*lista_, copia_.data(), quadro_); return; }
         const auto* s = reinterpret_cast<const uint8_t*>(p_->bloco(0, BSai));
         for (size_t k = 2; k < ped_.size(); k += 3) {   // só os pedaços que alguma reta tocou
             const int col = tv_ == 1 ? 32 : 16, x = ped_[k] % col * (tv_ ? 32 : 64), y0 = ped_[k] / col * 32;
@@ -118,6 +119,7 @@ private:
     std::vector<int32_t> ped_, itens_;
     int conta_[256] = {}, tv_ = 0;
     uint8_t* quadro_ = nullptr;
+    const Lista1* lista_ = nullptr;
     bool voando_ = false, falhou_ = false, nova_ = true;
 };
 }  // namespace

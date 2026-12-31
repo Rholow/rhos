@@ -10,9 +10,74 @@ constexpr uint32_t kMascId = 0x35000000, kSdkVelho = 0x02000010;
 bool sdk_novo(const Psp& p) { return p.versao_sdk > kSdkVelho; }
 }  // namespace
 
-Ge::Ge(Psp& q) : d(g3d::criar_software()), p(q) { reiniciar(); }
+Ge::Ge(Psp& q) : p(q) { reiniciar(); }
+
+// ------------------------------------------------------------------ o desenho pendente (D-403)
+void Ge::prender_vram() {
+    if (!d.adia()) return;
+    if (!p.vram_presa) {
+        p.vram_presa = true, idade = 0, faixa_nova = true, pintando.clear();
+        static constexpr jit::Executor::Paginas kPaginas[1] = {{0x04000000 >> 12, 0x800000 >> 12}};
+        if (p.c.exec) p.c.exec->trancar(kPaginas, [](void* g) { static_cast<Ge*>(g)->vram_pronta(); }, this);
+    }
+    if (!faixa_nova) return;
+    faixa_nova = false;
+    const auto por = [&](uint32_t ini, uint32_t passo, uint32_t linhas) {   // `passo` em bytes
+        const uint32_t n = std::min(linhas, (uint32_t)std::max(e.tes_y1 + 1, 0)) * passo, fim = std::min(ini + n, kVram);
+        for (Faixa& f : pintando)
+            if (f.ini == ini) { f.fim = std::max(f.fim, fim); return; }
+        if (pintando.size() >= 16) pintando.assign(1, {0, kVram});
+        else pintando.push_back({ini, fim});
+    };
+    por((uint32_t)(alvo.cor - p.vram.data()), alvo.passo * (alvo.formato == g3d::F8888 ? 4 : 2), alvo.linhas);
+    if (alvo.z) por((uint32_t)(reinterpret_cast<uint8_t*>(alvo.z) - p.vram.data()), alvo.passo_z * 2, alvo.linhas_z);
+}
+void Ge::vram_pronta() {
+    if (!p.vram_presa) return;
+    p.vram_presa = false;
+    d.terminar();
+    if (p.c.exec) p.c.exec->destrancar();
+    pintando.clear(), faixa_nova = true;
+}
+bool Ge::pinta_em(uint32_t o, uint32_t n) const {
+    if (!p.vram_presa) return false;
+    for (const Faixa& f : pintando) if (o < f.fim && f.ini < o + n) return true;
+    return false;
+}
+const uint8_t* Ge::ler_mem(uint32_t en, uint32_t n) {
+    const uint8_t* q = p.ptr_cru(en, n);
+    if (p.vram_presa && q >= p.vram.data() && q < p.vram.data() + kVram && pinta_em((uint32_t)(q - p.vram.data()), n)) vram_pronta();
+    return q;
+}
+// O desenho de um quadro não passa do fim do quadro seguinte.
+void Ge::fim_do_quadro() {
+    if (p.vram_presa && ++idade >= 2) vram_pronta();
+}
+
+// ------------------------------------------------------------------ o tempo do GE
+void Ge::fechar_trecho(uint64_t fixo) {
+    if (!d.fila.ligada()) {
+        t_ge = std::max(t_ge, p.t) + fixo + (d.tercos() - tercos_antes);
+        tercos_antes = d.tercos();
+        return;
+    }
+    if (n_trechos == kTrechos) acertar_tempo();
+    trechos[n_trechos] = {p.t, fixo, 0};
+    d.marcar_tercos(&trechos[n_trechos++].tercos);
+}
+void Ge::acertar_tempo() {
+    d.fila.esperar();
+    for (uint32_t k = 0; k < n_trechos; k++) {
+        const Trecho& x = trechos[k];
+        t_ge = std::max(t_ge, x.t) + x.fixo + (x.tercos - tercos_antes);
+        tercos_antes = x.tercos;
+    }
+    n_trechos = 0;
+}
 
 void Ge::reiniciar() {
+    vram_pronta(), acertar_tempo();
+    tercos_antes = d.tercos();
     for (auto& x : l) x = {};
     for (auto& x : cbs) x = {};
     fila.clear();
@@ -31,9 +96,10 @@ void Ge::reiniciar() {
     epoca++, sujo = true, custo = 0;
 }
 void Ge::arq(Arq& a) {
+    vram_pronta(), acertar_tempo();
     a.vs(l, cbs, fila, prox_id, traducao, t_ge, espera_evento, cmd, osso, mundo, camera, proj, mtex, n_osso, n_mundo, n_camera, n_proj, n_mtex);
     a.vs(vaddr, iaddr, fora_da_tela, prim_ant, clut, clut_resumo);
-    if (a.lendo) epoca++, sujo = true, d->memoria_mudou(), cache.clear();
+    if (a.lendo) epoca++, sujo = true, d.memoria_mudou(), d.fila.esperar(), cache.clear();
 }
 
 // ------------------------------------------------------------------ contexto na memória do jogo (512 palavras)
@@ -84,7 +150,7 @@ void Ge::rodar() {
         bool segue = true;
         while (segue) {
             if (parou_em(q)) break;
-            const uint8_t* b = p.ptr(q.pc, 4);
+            const uint8_t* b = ler_mem(q.pc, 4);
             if (!b || ++n > 20000000) {
                 q.pc = q.stall;  // lista estragada: fica parada
                 break;
@@ -94,8 +160,9 @@ void Ge::rodar() {
             q.pc += 4;
             segue = executar(q, op);
         }
-        if (segue || parou_em(q)) d->terminar();
-        t_ge = std::max(t_ge, p.t) + n * 2 + custo;
+        // No fim da lista, a placa começa o que juntou; parada no meio, junta mais (D-400).
+        if (!segue && p.vram_presa) d.fechar();
+        fechar_trecho(n * 2 + custo);
         if (segue) return;
     }
 }
@@ -136,11 +203,13 @@ bool Ge::executar(Lista& q, uint32_t op) {
             return true;
         case 0x0F: return true;
         case 0x0C: {
-            const uint32_t ant = q.pc >= 8 ? p.r32(q.pc - 8) : 0, tipo = ant >> 24;
+            uint32_t ant = 0;
+            if (const uint8_t* b = q.pc >= 8 ? ler_mem(q.pc - 8, 4) : nullptr) std::memcpy(&ant, b, 4);
+            const uint32_t tipo = ant >> 24;
             if (tipo == 0x0F) {
                 espera_evento = 1;
-                d->terminar();
-                p.marcar(std::max(t_ge, p.t) + custo, EvGe, 0, (ant & 0xFFFF) | 0x80000000);
+                acertar_tempo();
+                p.marcar(std::max(t_ge, p.t) + custo + (d.tercos() - tercos_antes), EvGe, 0, (ant & 0xFFFF) | 0x80000000);
                 return false;
             }
             if (tipo != 0x0E) return true;
@@ -150,7 +219,8 @@ bool Ge::executar(Lista& q, uint32_t op) {
                 case 1: case 2: case 3:
                     espera_evento = 1;
                     q.sinal_arg = arg;
-                    p.marcar(std::max(t_ge, p.t) + custo, EvGe, 0, arg | qual << 16);
+                    acertar_tempo();
+                    p.marcar(std::max(t_ge, p.t) + custo + (d.tercos() - tercos_antes), EvGe, 0, arg | qual << 16);
                     return false;
                 case 8: return true;
                 case 0x10: q.pc = alvo & ~3u; return true;

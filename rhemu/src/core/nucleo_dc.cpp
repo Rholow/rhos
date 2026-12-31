@@ -7,6 +7,7 @@
 //
 // BIOS: sempre a nossa (dc/bios). Do dono, em bios/, só entram a fonte de dc_boot.bin e os ajustes de dc_flash.bin.
 // Opções (além das de cpu_traduzida.hpp): bios = auto | livre; cabo = auto | vga | tv; video3d = auto | placa | processador;
+// video_thread = 1 | 0 (D-405); video_desenho = 0 (só para medir: nada é desenhado);
 // idioma = 0 a 5; regiao = auto | j | u | e; serial = 1 (guarda o que o programa escreve na porta serial; testes).
 #include <algorithm>
 #include <array>
@@ -18,6 +19,7 @@
 #include "arm/interpretador.hpp"
 #include "arm/tradutor.hpp"
 #include "cpu_traduzida.hpp"
+#include "g3d/fila_video.hpp"
 #include "dc/aica.hpp"
 #include "dc/bios_livre.hpp"
 #include "dc/disco.hpp"
@@ -135,7 +137,8 @@ public:
     }
     void descarregar_jogo() override {
         novo_ = Disco(), tampa_ = 0;
-        if (des_ && desenhando_) des_->pronto(), desenhando_ = false;
+        if (desenhando_) largar_desenho();
+        fila_.ligar(false);
         sh_.fechar(), arm_.fechar();
         mmu_vista_ = false;
         if (mmu_) mmu_ = trad4_.mmu = ref4_.mmu = false, montar_mapa();
@@ -281,7 +284,7 @@ public:
     void definir_opcao(const std::string& k, const std::string& v) override {
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
-            if (refazer && aberto_) configurar();
+            if (refazer && aberto_) largar_desenho(), configurar();
         } else if (k == "bios") opcao_bios_ = v;
         else if (k == "cabo") cabo_ = v;
         else if (k == "regiao") opcao_regiao_ = v;
@@ -290,6 +293,11 @@ public:
         else if (k == "video3d") {
             const bool q = v != "processador";
             if (q != quer_placa_) { quer_placa_ = q; if (aberto_) largar_desenho(), placa_nova(); }
+        } else if (k == "video_thread") {   // D-405: 0 = o PowerVR2 desenha na mesma thread da CPU
+            video_thread_ = v != "0";
+            if (aberto_ && !op_.so_mapa) largar_desenho(), vram_.sujar_tudo(), fila_.ligar(video_thread_);
+        } else if (k == "video_desenho") {  // só para medir: 0 = nada é desenhado
+            largar_desenho(), fila_.soltar(v == "0");
         }
     }
 
@@ -315,7 +323,8 @@ public:
 
     std::string status() const override {
         if (!aberto_) return {};
-        std::string s = "BIOS: " + texto_bios_ + "; vídeo: " + (des_ ? des_->nome() : "desligado") + ", cabo " + (m_.vga ? "VGA" : "de TV") + "\n";
+        fila_.esperar();   // o nome de quem desenha pode mudar na outra thread
+        std::string s = "BIOS: " + texto_bios_ + "; vídeo: " + (des_ ? des_->nome() : "desligado") + ", cabo " + (m_.vga ? "VGA" : "de TV") + "; " + fila_.texto() + "\n";
         if (!erro_.empty()) s += "Aviso: " + erro_ + "\n";
         if (guardar_serial_) s += "Serial: " + serial_ + "\n";
         return s + "SH-4: " + sh_.status() + "ARM7: " + arm_.status();
@@ -448,6 +457,7 @@ private:
         des_ = quer_placa_ ? pvr_placa() : nullptr;
         if (!des_) des_ = pvr_software();
         vram_.sujar_tudo();
+        fila_.ligar(video_thread_);
     }
     void configurar() {
         sh_.criar(op_, trad4_, ref4_, 48u << 20), arm_.criar(op_, trad7_, ref7_, 8u << 20);
@@ -588,6 +598,7 @@ private:
         ev = std::min({ev, m_.t_linha, m_.t_desenho, m_.t_gd, leitor_.proximo()});
         for (uint64_t t : m_.t_dma) ev = std::min(ev, t);
         for (int k = 0; k < 3; k++) ev = std::min(ev, estouro(k));
+        if (falta_tempo_ && t_comeco_ + kDesenhoMin < ev) acertar_tempo(), ev = std::min(ev, m_.t_desenho);
         const uint32_t alvo = (uint32_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, 100000);
         jit::Contexto& c = sh_.ctx;
         uint32_t n = 0;
@@ -614,6 +625,7 @@ private:
         const uint64_t t = m_.t;
         for (int k = 0; k < 3; k++) if (estouro(k) <= t) andar_timer(k, t);
         if (m_.t_linha <= t) nova_linha();
+        if (falta_tempo_ && t_comeco_ + kDesenhoMin <= t) acertar_tempo();
         if (m_.t_desenho <= t) m_.t_desenho = kNunca, fim_do_desenho();
         for (uint32_t k = 0; k < 6; k++) if (m_.t_dma[k] <= t) m_.t_dma[k] = kNunca, fim_da_dma(k);
         if (m_.t_gd <= t) m_.t_gd = kNunca, andar_gd();
@@ -691,6 +703,10 @@ private:
             else if (m_.campo) base = s2;
         }
         alt = std::min(alt, 1024u);
+        if (pendente_) {   // o quadro que falta gravar é o que está na tela, ou já é do quadro passado?
+            const auto [ini, fim] = na_ordem(base & ~3u, alt * passo + 8, false);
+            if (pisa(ini, fim - ini) || ++idade_ >= 2) largar_desenho();
+        }
         tela_.assign((size_t)larg * alt, 0xFF000000u);
         if ((ctl & 1) && !(reg(RVoCtrl) & 8)) {
             const uint32_t soma = ctl >> 4 & 7;
@@ -720,46 +736,102 @@ private:
         if (!l) for (const ListaTa& x : listas_) if ((x.base & 0xF00000) == base) l = &x;
         static const ListaTa vazia{};
         if (!l) l = &vazia;
-        quadro_.montar(*l, reg_.data(), vram_);
         saida_ = {reg(RFbEsc), reg(RFbPasso), reg(REscSof1), reg(REscSof2), reg(RCorteX), reg(RCorteY), reg(REscala)};
         if (!des_) des_ = pvr_software();   // no Pré-converter não há desenhista
-        {
+        desenhando_ = true;
+        if (fila_.ligada() && !fila_.solta()) {
+            // D-405: a outra thread monta e pinta de uma cópia (a lista, os registradores e as páginas da VRAM que mudaram): o jogo pode
+            // escrever nas texturas do quadro seguinte sem esperar.
+            lista_v_.d = l->d, lista_v_.passadas = l->passadas, lista_v_.base = l->base;
+            reg_v_ = reg_;
+            if (!vram_v_) vram_v_ = std::make_unique<Vram>(), vram_.sujar_tudo();
+            for (uint32_t k = 0; k < sizeof vram_.suja; k++)
+                if (vram_.suja[k]) std::memcpy(&vram_v_->m[k << 12], &vram_.m[k << 12], 4096), vram_v_->suja[k] = 1, vram_.suja[k] = 0;
+            senha_montar_ = fila_.pedir([this] { quadro_.montar(lista_v_, reg_v_.data(), *vram_v_); });
+            fila_.pedir([this] { des_->desenhar(quadro_, *vram_v_); });
+            fila_.pedir([this] { trazer(*vram_v_); });
+            t_comeco_ = agora(), falta_tempo_ = true;   // o tempo do desenho depende de quantos triângulos ele tem
+            return;
+        }
+        quadro_.montar(*l, reg_.data(), vram_);
+        if (!fila_.solta()) {
             Medidor::Trecho t(medidor_, parte_video_);
             des_->desenhar(quadro_, vram_);
         }
-        desenhando_ = true;
-        m_.t_desenho = agora() + std::min<uint64_t>(400000 + quadro_.tri.size() * 2, 1500000);
+        t_comeco_ = agora(), acertar_tempo();
+    }
+    // Quando o desenho acaba no console. Com a outra thread, só é contado quando o relógio chega perto do menor tempo possível.
+    static constexpr uint64_t kDesenhoMin = 400000;
+    void acertar_tempo() {
+        if (falta_tempo_) fila_.esperar(senha_montar_), falta_tempo_ = false;
+        m_.t_desenho = t_comeco_ + std::min<uint64_t>(kDesenhoMin + quadro_.tri.size() * 2, 1500000);
     }
     // Traz o desenho para a memória de vídeo, onde o jogo (ou a tela) vai buscar.
     void largar_desenho() {
+        if (falta_tempo_) acertar_tempo();
         if (!desenhando_) return;
         desenhando_ = false;
         Medidor::Trecho t(medidor_, parte_video_);
-        const uint32_t* p = des_->pronto();
-        if (des_->falhou()) { des_ = pvr_software(); des_->desenhar(quadro_, vram_); p = des_->pronto(); }
-        gravar_quadro(p);
+        if (!fila_.solta()) {
+            if (fila_.ligada()) fila_.esperar();
+            else trazer(vram_);
+            gravar_quadro();
+        }
+        if (!pendente_) return;
+        pendente_ = false;
+        if (sh_.exec) sh_.exec->destrancar();
     }
+    // O console avisa que acabou na hora certa. Se o quadro ainda não chegou (da outra thread ou da placa), o lugar dele na VRAM fica
+    // trancado (D-403) e ele é gravado quando alguém for ler ou escrever ali, na tela que o mostra ou no desenho seguinte (D-405).
     void fim_do_desenho() {
-        largar_desenho();
+        if (desenhando_ && !mmu_ && !fila_.solta() && (fila_.ligada() || des_->pela_placa()) && sh_.exec) {
+            const uint32_t bpp = kBytesFb[saida_[0] & 7], x1 = saida_[4] >> 16 & 0x7FF, y0 = saida_[5] & 0x3FF, y1 = saida_[5] >> 16 & 0x3FF;
+            const auto [ini, fim] = na_ordem(onde_grava() & ~3u, (y1 >= y0 ? (y1 - y0) * passo_grava() : 0) + (x1 + 1) * bpp + 8, saida_[2] >> 24 & 1);
+            pend_ini_ = ini, pend_fim_ = fim, pendente_ = true, idade_ = 0;
+            std::array<jit::Executor::Paginas, 16> p;
+            uint32_t n = 0;
+            for (uint32_t s : {0u, 0x80000000u, 0xA0000000u, 0xC0000000u})
+                for (uint32_t k : {0x04000000u, 0x04800000u, 0x06000000u, 0x06800000u}) p[n++] = {(s + k + ini) >> 12, ((fim + 4095) >> 12) - (ini >> 12)};
+            sh_.exec->trancar(p, [](void* c) { static_cast<NucleoDc*>(c)->largar_desenho(); }, this);
+        } else {
+            largar_desenho();
+        }
         pedir(IrqVideo | IrqIsp | IrqTsp);
     }
-    void gravar_quadro(const uint32_t* p) {
+    // Um pedaço do quadro de vídeo, em endereços da ordem da memória (na área de 32 bits os dois bancos se alternam).
+    static std::pair<uint32_t, uint32_t> na_ordem(uint32_t a, uint32_t n, bool textura) {
+        a &= kVram - 1;
+        if (textura) return a + n <= kVram ? std::pair{a, a + n} : std::pair{0u, kVram};
+        if ((a & 0x3FFFFF) + n > 0x400000) return {0, kVram};
+        return {(a & 0x3FFFFC) << 1, std::min((((a & 0x3FFFFF) + n + 3) & ~3u) << 1, kVram)};
+    }
+    bool pisa(uint32_t o, uint32_t n) const { return o < pend_fim_ && pend_ini_ < o + n; }
+    void esc_vram(uint32_t o, const void* p, uint32_t n) {
+        if (pendente_ && pisa(o, n)) largar_desenho();
+        vram_.esc(o, p, n);
+    }
+    static constexpr uint8_t kBytesFb[8] = {2, 2, 2, 2, 3, 4, 4, 2};
+    uint32_t passo_grava() const { return (saida_[1] & 0x1FF) * 8; }
+    uint32_t onde_grava() const { return ((saida_[6] >> 17 & 1) && (saida_[6] >> 18 & 1) ? saida_[3] : saida_[2]) & 0xFFFFFF; }
+    // Espera os pontos e os deixa no formato do quadro de vídeo, linha por linha, em pix_.
+    void trazer(Vram& v) {
+        const uint32_t* p = des_->pronto();
+        if (des_->falhou()) { des_ = pvr_software(); des_->desenhar(quadro_, v); p = des_->pronto(); }
         const uint32_t ctl = saida_[0], modo = ctl & 7, esc = saida_[6], ev = esc & 0xFFFF;
-        const bool textura = saida_[2] >> 24 & 1, meia = esc >> 16 & 1, entre = esc >> 17 & 1;
-        const int x0 = (int)(saida_[4] & 0x7FF), x1 = (int)(saida_[4] >> 16 & 0x7FF), y0 = (int)(saida_[5] & 0x3FF), y1 = (int)(saida_[5] >> 16 & 0x3FF);
-        const uint32_t passo = (saida_[1] & 0x1FF) * 8, base = (entre && (esc >> 18 & 1) ? saida_[3] : saida_[2]) & 0xFFFFFF;
+        const bool meia = esc >> 16 & 1, entre = esc >> 17 & 1;
+        const int x1 = (int)(saida_[4] >> 16 & 0x7FF), y0 = (int)(saida_[5] & 0x3FF), y1 = (int)(saida_[5] >> 16 & 0x3FF);
         const uint32_t kval = ctl >> 8 & 255, corte = ctl >> 16 & 255;
         const bool pontilha = ctl & 8;
         static constexpr uint8_t kPonto[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-        static constexpr uint32_t kBytes[8] = {2, 2, 2, 2, 3, 4, 4, 2};
-        const uint32_t bpp = kBytes[modo];
+        const uint32_t bpp = kBytesFb[modo];
         const bool encolhe = ev && ev != 0x400 && ev != 0x401 && !entre;
-        std::vector<uint8_t> lin((size_t)(x1 + 1) * bpp + 8);
+        pix_linha_ = ((uint32_t)(x1 + 1) * bpp + 8 + 3) & ~3u, pix_n_ = 0;
+        pix_.resize((size_t)std::max(y1 - y0 + 1, 0) * pix_linha_ + 8);
         for (int y = y0; y <= y1; y++) {
             const int oy = encolhe ? (int)((int64_t)y * ev >> 10) : y;
             if (oy >= quadro_.alt) break;
             const int oy2 = encolhe ? std::clamp((int)(((int64_t)(y + 1) * ev >> 10) - 1), oy, quadro_.alt - 1) : oy;
-            uint8_t* d = lin.data();
+            uint8_t* d = pix_.data() + (size_t)pix_n_++ * pix_linha_;
             for (int x = 0; x <= x1; x++) {
                 uint32_t c = 0;
                 const int ox = meia ? x * 2 : x;
@@ -787,13 +859,30 @@ private:
                 std::memcpy(d, &v, 4);
                 d += bpp;
             }
-            // Na área das texturas (64 bits) ou na do vídeo (32 bits, os dois bancos alternados).
-            const uint32_t ini = base + (uint32_t)(y - y0) * passo + (uint32_t)x0 * bpp, nb = (uint32_t)(x1 - x0 + 1) * bpp;
-            const uint8_t* s = lin.data() + (size_t)x0 * bpp;
+        }
+    }
+    // Na área das texturas (64 bits) ou na do vídeo (32 bits, os dois bancos alternados).
+    void gravar_quadro() {
+        const bool textura = saida_[2] >> 24 & 1;
+        const uint32_t bpp = kBytesFb[saida_[0] & 7], x0 = saida_[4] & 0x7FF, x1 = saida_[4] >> 16 & 0x7FF, passo = passo_grava(), base = onde_grava(), nb = x1 >= x0 ? (x1 - x0 + 1) * bpp : 0;
+        for (uint32_t y = 0; y < pix_n_; y++) {
+            const uint32_t ini = base + y * passo + x0 * bpp;
+            const uint8_t* s = pix_.data() + (size_t)y * pix_linha_ + x0 * bpp;
             for (uint32_t k = 0; k < nb;) {
-                const uint32_t a = (ini + k) & (kVram - 1), n = std::min(nb - k, 4 - (a & 3));
-                vram_.esc(textura ? a : Vram::de32(a), s + k, n);
-                k += n;
+                const uint32_t a = (ini + k) & (kVram - 1);
+                if ((a & 3) || nb - k < 4) {
+                    const uint32_t n = std::min(nb - k, 4 - (a & 3));
+                    vram_.esc(textura ? a : Vram::de32(a), s + k, n);
+                    k += n;
+                    continue;
+                }
+                // As palavras inteiras, até o fim da página de 4 KB.
+                const uint32_t o = textura ? a : Vram::de32(a), n = std::min((nb - k) / 4, textura ? (4096 - (a & 4095)) / 4 : (2048 - (a & 2047)) / 4);
+                uint8_t* d = &vram_.m[o];
+                vram_.suja[o >> 12] = 1;
+                if (textura) std::memcpy(d, s + k, n * 4);
+                else for (uint32_t j = 0; j < n; j++) std::memcpy(d + 8 * j, s + k + 4 * j, 4);
+                k += n * 4;
             }
         }
     }
@@ -859,7 +948,7 @@ private:
                 const uint32_t w = u | yy[o] << 8 | v << 16 | (uint32_t)yy[o + 1] << 24;
                 // Uma textura só, ou uma de 16 × 16 por bloco.
                 const uint32_t a = ctl >> 16 & 1 ? base + (m_.yuv_y * larg + m_.yuv_x) * 512 + (y * 16 + x) * 2 : base + ((m_.yuv_y * 16 + y) * larg * 16 + m_.yuv_x * 16 + x) * 2;
-                vram_.esc(a & (kVram - 4), &w, 4);
+                esc_vram(a & (kVram - 4), &w, 4);
             }
             reg(RYuvCont)++;
             if (++m_.yuv_x >= larg) {
@@ -877,7 +966,7 @@ private:
                 else ta_bloco(p);
             } else {
                 const bool em32 = m_.c2d[(e & 0x02000000 ? 0x88 : 0x84) / 4] & 1;
-                for (uint32_t j = 0; j < 8; j++) { const uint32_t a = (e + j * 4) & (kVram - 1); vram_.esc(em32 ? Vram::de32(a) : a, p + j, 4); }
+                for (uint32_t j = 0; j < 8; j++) { const uint32_t a = (e + j * 4) & (kVram - 1); esc_vram(em32 ? Vram::de32(a) : a, p + j, 4); }
             }
         }
     }
@@ -1213,6 +1302,7 @@ private:
     void trocar_mmu() {
         mmu_ = trad4_.mmu = ref4_.mmu = m_.mmucr & 1;
         if (mmu_ && !mmu_vista_) mmu_vista_ = true, anotar("Dreamcast: o jogo ligou a MMU do SH-4 (é um jogo de Windows CE).");
+        largar_desenho();
         const std::string aviso = sh_.aviso;
         sh_.fechar();
         montar_mapa();
@@ -1335,6 +1425,7 @@ private:
                 return ler_reg(a & ~3u) >> (a & 3) * 8 & masc;
             case 1: {
                 const uint32_t o = a & 0x01000000 ? Vram::de32(a & (kVram - 1)) : a & (kVram - 1);
+                if (pendente_ && pisa(o, 8)) largar_desenho();
                 std::memcpy(&v, &vram_.m[o], l / 8);
                 return v;
             }
@@ -1364,7 +1455,7 @@ private:
                 return esc_reg(a & ~3u, l == 32 ? v : v << (a & 3) * 8, l == 32 ? ~0u : ((1u << l) - 1) << (a & 3) * 8);
             case 1: {
                 const uint32_t o = a & 0x01000000 ? Vram::de32(a & (kVram - 1)) : a & (kVram - 1);
-                vram_.esc(o, &v, l / 8);
+                esc_vram(o, &v, l / 8);
                 return;
             }
             case 3: na_ram(a, &v, l / 8); return;
@@ -1710,6 +1801,14 @@ private:
     dc::Quadro quadro_;
     std::unique_ptr<DesenhistaPvr> des_;
     std::array<uint32_t, 7> saida_{};
+    // D-405: o desenho na segunda thread de vídeo
+    ListaTa lista_v_;
+    std::vector<uint32_t> reg_v_;
+    std::unique_ptr<Vram> vram_v_;
+    std::vector<uint8_t> pix_;               // o quadro pronto, no formato da memória de vídeo
+    uint32_t pix_linha_ = 0, pix_n_ = 0, senha_montar_ = 0, pend_ini_ = 0, pend_fim_ = 0, idade_ = 0;
+    uint64_t t_comeco_ = 0;
+    bool falta_tempo_ = false, pendente_ = false, video_thread_ = true;
     Maquina m_{};
     LeitorGd leitor_{disco_, {m_.cd_toca, m_.cd_fad, m_.cd_ini, m_.cd_fim, m_.cd_voltas, m_.cd_pos, m_.escrito}};
     std::vector<uint8_t> ram_, som_ram_, rom_, flash_, ini_, prog_;
@@ -1718,6 +1817,7 @@ private:
     uint32_t cd_tem_ = ~0u, regiao_ = 1, idioma_ = 1, fim_elf_ = 0;
     bool aberto_ = false, elf_ = false, desenhando_ = false, quer_placa_ = true, guardar_serial_ = false;
     std::string pasta_bios_, pasta_, texto_bios_, opcao_bios_ = "auto", cabo_ = "auto", opcao_regiao_ = "auto", erro_, serial_;
+    mutable g3d::FilaVideo fila_;   // por último: a thread para antes de o resto sumir
 };
 
 }  // namespace

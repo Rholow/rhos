@@ -56,6 +56,7 @@ public:
     void comecar_quadro();
     // Desenha a linha com os planos, os objetos e o 3D (sem o brilho geral). `tres`: a linha do 3D, ou nulo.
     void linha(int y, uint32_t* sai, const uint32_t* tres);
+    void andar_janelas(int y);                             // liga e desliga as janelas na vertical, como linha() faz (repetir não muda nada)
     void fim_linha();                                      // anda as referências dos planos girados
     void brilho(uint32_t* linha) const;
 

@@ -15,7 +15,7 @@ public:
     const char* nome() const override { return nome_.c_str(); }
     void alvo(const Alvo& a) override {
         if (a == alvo_) return;
-        terminar();
+        fechar();
         alvo_ = a;
         if (reserva_) reserva_->alvo(a);
     }
@@ -40,24 +40,30 @@ public:
             for (uint32_t i = 0; i < n; i++) preparar_ponto(e, tex, L, A, v[i], fn);
         }
     }
-    void terminar() override {
+    // D-400: o lote vai para a placa e fica lá; quem espera por ele é terminar() ou o envio do lote seguinte. A memória do console
+    // continua como antes do lote até a espera: se a placa falhar no caminho, o lote sai inteiro pelo processador.
+    void fechar() override {
         if (tri_.empty()) return;
+        receber();
+        if (reserva_) return perdido();
         const uint32_t grupos = separar();
-        copiar(true);
+        copiar(alvo_, quanto_, true);
         std::memcpy(b_[BlTriangulos], tri_.data(), tri_.size() * sizeof(Tri));
-        int32_t* c = reinterpret_cast<int32_t*>(b_[BlEstados]);
+        int32_t c[16] = {};
         c[0] = kMaxLinha, c[1] = alvo_.formato, c[2] = alvo_.z ? (int32_t)alvo_.passo_z : 0, c[3] = alvo_.z ? (int32_t)std::min<uint32_t>(alvo_.linhas_z, kMaxLinha) : 0;
-        const uint32_t usadas[kNumBlocos] = {16 + 64 * n_est_, 52 * (uint32_t)tri_.size(), 4 * kQuadrados + (uint32_t)refs_.size(), n_tex_,
-                                             kMaxLinha * (uint32_t)(y1_ + 1), kMaxLinha * (uint32_t)(y1_ + 1)};
-        if (ap_->rodar(grupos, usadas)) {
-            copiar(false);
-        } else {  // daqui em diante, pelo processador; só este lote se perde
-            reserva_ = criar_software();
-            reserva_->alvo(alvo_);
-            nome_ += " (falhou: seguindo pelo processador)";
-        }
+        std::memcpy(b_[BlEstados], c, sizeof c);
+        std::memcpy(b_[BlEstados] + 16, estados_.data(), estados_.size() * 4);
+        const uint32_t usadas[kNumBlocos] = {16 + (uint32_t)estados_.size(), 52 * (uint32_t)tri_.size(), 4 * kQuadrados + (uint32_t)refs_.size(), n_tex_,
+                                             kMaxLinha * (uint32_t)(quanto_.y1 + 1), kMaxLinha * (uint32_t)(quanto_.y1 + 1)};
+        const bool ok = ap_->enviar(grupos, usadas);
+        std::copy(std::begin(usadas), std::end(usadas), voo_.usadas);
+        voo_.alvo = alvo_, voo_.quanto = quanto_, voo_.tri.swap(tri_), voo_.estados.swap(estados_);
+        voando_ = true;
         esvaziar();
+        if (!ok) refazer();
     }
+    void terminar() override { fechar(), receber(); }
+    bool adia() const override { return true; }
 
 private:
     std::unique_ptr<Aparelho> ap_;
@@ -69,10 +75,15 @@ private:
     struct Ref { uint32_t quadrado, tri; };
     std::vector<Ref> refs_;
     std::vector<uint32_t> conta_ = std::vector<uint32_t>(kQuadrados);
-    uint32_t n_est_ = 0, n_tex_ = 0;
-    bool le_z_ = false, grava_z_ = false;             // o lote usa a profundidade? Ela pode estar na memória da cor
+    std::vector<uint32_t> estados_;                   // kPalavrasEstado para cada um; vão para a placa no envio
+    uint32_t n_tex_ = 0;
     int est_ = -1;                                    // estado do desenho de agora, se já foi escrito
-    int x0_ = kMaxLinha, y0_ = kMaxLinha, x1_ = -1, y1_ = -1;
+    struct Quanto {                                   // o pedaço do alvo que o lote toca
+        int x0 = kMaxLinha, y0 = kMaxLinha, x1 = -1, y1 = -1;
+        bool le_z = false, grava_z = false;           // o lote usa a profundidade? Ela pode estar na memória da cor
+    } quanto_;
+    struct { Alvo alvo; Quanto quanto; std::vector<Tri> tri; std::vector<uint32_t> estados; uint32_t usadas[kNumBlocos]; } voo_;
+    bool voando_ = false;                             // voo_ está na placa
     struct Guardada { uint32_t versao, larg, alt, ini; };
     std::unordered_map<uint32_t, Guardada> tex_;      // texturas que já estão na memória da placa
 
@@ -81,10 +92,24 @@ private:
         reserva_->desenhar(e, t, p, v, n);
         pixels += reserva_->pixels - a, triangulos += reserva_->triangulos - b;
     }
-    void esvaziar() {
-        tri_.clear(), refs_.clear();
-        n_est_ = 0, est_ = -1, le_z_ = grava_z_ = false;
-        x0_ = y0_ = kMaxLinha, x1_ = y1_ = -1;
+    void esvaziar() { tri_.clear(), refs_.clear(), estados_.clear(), est_ = -1, quanto_ = {}; }
+    void receber() {
+        if (!voando_) return;
+        if (!ap_->esperar(voo_.usadas)) return refazer();
+        voando_ = false;
+        copiar(voo_.alvo, voo_.quanto, false);
+    }
+    // A placa falhou com o lote no caminho: ele e tudo o que vier depois saem pelo processador.
+    void refazer() {
+        voando_ = false;
+        pintar_lote(voo_.alvo, voo_.tri, voo_.estados.data(), b_[BlTexels]);
+        reserva_ = criar_software();
+        reserva_->alvo(alvo_);
+        nome_ += " (falhou: seguindo pelo processador)";
+    }
+    void perdido() {   // o que se juntava quando a placa falhou
+        pintar_lote(alvo_, tri_, estados_.data(), b_[BlTexels]);
+        esvaziar();
     }
     uint32_t por_textura(const Textura& t) {
         const uint32_t n = t.larg * t.alt;
@@ -99,17 +124,29 @@ private:
         if (t.id) tex_[t.id] = {t.versao, t.larg, t.alt, ini};
         return ini;
     }
+    // Um triângulo já preparado, quando a placa falhou no meio de um desenho.
+    void na_reserva(const Estado& e, const Textura& t, bool tex, const Tri& r) {
+        std::vector<uint32_t> s(kPalavrasEstado);
+        std::memcpy(s.data(), &e, sizeof e);
+        s[57] = t.larg, s[58] = t.alt, s[59] = tex;
+        std::vector<Tri> um(1, r);
+        um[0].estado = 0;
+        pintar_lote(alvo_, um, s.data(), t.px);
+    }
     void juntar(const Estado& e, const Textura& t, bool tex, Tri r) {
         const uint32_t cabe = (uint32_t)((r.x1 / 8 - r.x0 / 8 + 1) * (r.y1 / 8 - r.y0 / 8 + 1));
-        if (tri_.size() == kMaxTri || refs_.size() + cabe > kMaxRefs || (est_ < 0 && n_est_ == kMaxEstados)) terminar();
+        if (tri_.size() == kMaxTri || refs_.size() + cabe > kMaxRefs || (est_ < 0 && estados_.size() == kPalavrasEstado * kMaxEstados)) fechar();
+        if (reserva_) return na_reserva(e, t, tex, r);
         if (est_ < 0) {
             const uint32_t ini = tex ? por_textura(t) : 0;  // pode esvaziar o lote
-            int32_t* s = reinterpret_cast<int32_t*>(b_[BlEstados]) + 16 + 64 * n_est_;
+            if (reserva_) return na_reserva(e, t, tex, r);
+            est_ = (int)(estados_.size() / kPalavrasEstado);
+            estados_.resize(estados_.size() + kPalavrasEstado);
+            uint32_t* s = &estados_[kPalavrasEstado * (uint32_t)est_];
             std::memcpy(s, &e, sizeof e);
-            s[56] = (int32_t)ini, s[57] = (int32_t)t.larg, s[58] = (int32_t)t.alt;
-            est_ = (int)n_est_++;
+            s[56] = ini, s[57] = t.larg, s[58] = t.alt, s[59] = tex;
             const bool g = e.limpar ? e.limpa_z : e.grava_z;
-            grava_z_ |= g, le_z_ |= g || (!e.limpar && e.testa_z != 1);
+            quanto_.grava_z |= g, quanto_.le_z |= g || (!e.limpar && e.testa_z != 1);
         }
         r.estado = est_;
         const uint32_t k = (uint32_t)tri_.size();
@@ -126,7 +163,8 @@ private:
             }
         if (!algum) return;
         tri_.push_back(r);
-        x0_ = std::min(x0_, r.x0), y0_ = std::min(y0_, r.y0), x1_ = std::max(x1_, r.x1), y1_ = std::max(y1_, r.y1);
+        Quanto& q = quanto_;
+        q.x0 = std::min(q.x0, r.x0), q.y0 = std::min(q.y0, r.y0), q.x1 = std::max(q.x1, r.x1), q.y1 = std::max(q.y1, r.y1);
     }
     // Lista de triângulos de cada quadrado, na ordem do desenho. Devolve quantos quadrados têm algum.
     uint32_t separar() {
@@ -145,26 +183,26 @@ private:
         return grupos;
     }
     // O pedaço do alvo que o lote toca, entre a memória do console e a da placa (sempre RGBA8888 e 32 bits por pixel).
-    void copiar(bool ida) {
-        for (int y = y0_; y <= y1_; y++) {
-            uint32_t* c = b_[BlCor] + y * kMaxLinha + x0_;
-            const size_t n = (size_t)(x1_ - x0_ + 1);
-            uint8_t* m = alvo_.cor + ((size_t)y * alvo_.passo + (size_t)x0_) * (alvo_.formato == F8888 ? 4 : 2);
+    void copiar(const Alvo& a, const Quanto& t, bool ida) {
+        for (int y = t.y0; y <= t.y1; y++) {
+            uint32_t* c = b_[BlCor] + y * kMaxLinha + t.x0;
+            const size_t n = (size_t)(t.x1 - t.x0 + 1);
+            uint8_t* m = a.cor + ((size_t)y * a.passo + (size_t)t.x0) * (a.formato == F8888 ? 4 : 2);
             uint16_t* m16 = reinterpret_cast<uint16_t*>(m);
             const auto todos = [&](auto abre, auto fecha) {
                 if (ida) for (size_t i = 0; i < n; i++) c[i] = abre(m16[i]);
                 else for (size_t i = 0; i < n; i++) m16[i] = fecha(c[i]);
             };
-            switch (alvo_.formato) {
+            switch (a.formato) {
                 case F565: todos(abrir565, fechar565); break;
                 case F5551: todos(abrir5551, fechar5551); break;
                 case F4444: todos(abrir4444, fechar4444); break;
                 default: ida ? std::memcpy(c, m, 4 * n) : std::memcpy(m, c, 4 * n);
             }
-            if (!alvo_.z || (uint32_t)y >= alvo_.linhas_z || !(ida ? le_z_ : grava_z_)) continue;
-            uint32_t* f = b_[BlFundo] + y * kMaxLinha + x0_;
-            uint16_t* z = alvo_.z + (size_t)y * alvo_.passo_z + (size_t)x0_;
-            const size_t nz = std::min<size_t>(n, alvo_.passo_z > (uint32_t)x0_ ? alvo_.passo_z - (uint32_t)x0_ : 0);
+            if (!a.z || (uint32_t)y >= a.linhas_z || !(ida ? t.le_z : t.grava_z)) continue;
+            uint32_t* f = b_[BlFundo] + y * kMaxLinha + t.x0;
+            uint16_t* z = a.z + (size_t)y * a.passo_z + (size_t)t.x0;
+            const size_t nz = std::min<size_t>(n, a.passo_z > (uint32_t)t.x0 ? a.passo_z - (uint32_t)t.x0 : 0);
             if (ida) for (size_t i = 0; i < nz; i++) f[i] = z[i];
             else for (size_t i = 0; i < nz; i++) z[i] = (uint16_t)f[i];
         }

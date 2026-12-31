@@ -146,6 +146,11 @@ Psp::Psp() {
 Psp::~Psp() { c.fechar(); }
 
 uint8_t* Psp::ptr(uint32_t a, uint32_t n) {
+    uint8_t* q = ptr_cru(a, n);
+    if (vram_presa && q >= vram.data() && q < vram.data() + kVram) ge->vram_pronta();
+    return q;
+}
+uint8_t* Psp::ptr_cru(uint32_t a, uint32_t n) {
     const uint32_t alto = a >> 29;
     if (alto != 0 && alto != 2 && alto != 4 && alto != 5) return nullptr;
     a &= 0x1FFFFFFF;
@@ -158,7 +163,7 @@ uint8_t* Psp::ptr(uint32_t a, uint32_t n) {
     return nullptr;
 }
 void Psp::mudou(uint32_t a, uint32_t n) {
-    uint8_t* p = n ? ptr(a, n) : nullptr;
+    uint8_t* p = n ? ptr_cru(a, n) : nullptr;
     if (!p || !c.exec) return;
     uint8_t* base = p >= ram.data() && p < ram.data() + kRam ? ram.data() : p >= vram.data() && p < vram.data() + kVram ? vram.data() : rapida.data();
     const uint32_t o = (uint32_t)(p - base);
@@ -657,6 +662,7 @@ void Psp::reiniciar() {
     subintr.clear();
     tratadores.clear();
     exportados.clear();
+    if (ge) ge->vram_pronta();
     sem_dono.clear();
     adiado = false, curtas = 0;
     atual = 0, despacho = intr = true, em_intr = 0, syscall_pend = -1, fim_chamada = false;

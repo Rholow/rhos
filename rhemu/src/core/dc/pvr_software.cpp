@@ -4,6 +4,7 @@
 #include <bit>
 #include <thread>
 
+#include "../g3d/fila_video.hpp"
 #include "pvr.hpp"
 
 namespace rhemu::dc {
@@ -47,7 +48,7 @@ public:
                     for (int x = 0; x < q.larg; x++) tela_[(size_t)j * (size_t)q.larg + (size_t)x] = (uint32_t)c.ponto_pvr(x, j);
         };
         std::vector<std::thread> t;
-        for (int k = 1; k < 3; k++) t.emplace_back(anda);
+        for (int k = 1; k < 3 && !g3d::FilaVideo::aqui(); k++) t.emplace_back(anda);
         anda();
         for (auto& x : t) x.join();
     }

@@ -5,7 +5,7 @@
 #include <cstring>
 #include <vector>
 
-#include "preparo.hpp"
+#include "lote.hpp"
 
 namespace rhemu::g3d {
 
@@ -94,6 +94,8 @@ public:
             for (uint32_t i = 0; i < n; i++) preparar_ponto(e, tem_tex_, L, A, v[i], fn);
         }
     }
+
+    void desenhar_pronto(const Estado& e, const Textura& t, bool tem_tex, const Tri& r) { e_ = &e, t_ = &t, tem_tex_ = tem_tex, desenhar_tri(r); }
 
 private:
     Alvo a_;
@@ -406,6 +408,24 @@ private:
 };
 
 }  // namespace
+
+void pintar_lote(const Alvo& a, const std::vector<Tri>& tri, const uint32_t* estados, const uint32_t* texels) {
+    auto sw = std::make_unique<Software>();
+    sw->alvo(a);
+    int32_t atual = -1;
+    Estado e;
+    Textura t;
+    bool tem = false;
+    for (const Tri& r : tri) {
+        if (r.estado != atual) {
+            atual = r.estado;
+            const uint32_t* s = estados + kPalavrasEstado * (uint32_t)atual;
+            std::memcpy(static_cast<void*>(&e), s, sizeof e);
+            t.px = texels + s[56], t.larg = s[57], t.alt = s[58], tem = s[59];
+        }
+        sw->desenhar_pronto(e, t, tem, r);
+    }
+}
 
 std::unique_ptr<Desenhista> criar_software() { return std::make_unique<Software>(); }
 

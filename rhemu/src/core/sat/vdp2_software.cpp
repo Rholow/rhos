@@ -3,6 +3,7 @@
 #include <cstring>
 #include <thread>
 
+#include "../g3d/fila_video.hpp"
 #include "vdp2.hpp"
 
 namespace rhemu::sat {
@@ -39,11 +40,19 @@ public:
                     for (int x = 0; x < q.larg; x++) tela_[(size_t)j * (size_t)q.larg + (size_t)x] = (uint32_t)c.ponto_vdp2(j, x);
         };
         std::vector<std::thread> t;
-        for (int k = 1; k < 3; k++) t.emplace_back(anda);
+        for (int k = 1; k < 3 && !g3d::FilaVideo::aqui(); k++) t.emplace_back(anda);
         anda();
         for (auto& x : t) x.join();
     }
     const uint32_t* pronto() override { return tela_.data(); }
+    bool aos_poucos() const override { return true; }
+    void faixa(const Fichas& f, int y0, int y1) override {
+        if (tela_.size() < (size_t)f.larg * (size_t)y1) tela_.resize((size_t)f.larg * 256);
+        Conta c{};
+        c.l_ = f.linhas, c.x_ = f.x, c.c_ = f.cor, c.v_ = f.vram, c.f_ = f.quadro;
+        for (int y = y0; y < y1; y++)
+            for (int x = 0; x < f.larg; x++) tela_[(size_t)y * (size_t)f.larg + (size_t)x] = (uint32_t)c.ponto_vdp2(y, x);
+    }
 
 private:
     std::vector<uint32_t> tela_;

@@ -193,8 +193,10 @@ struct Psp {
     ~Psp();
     // Ponteiro para n bytes do console, ou nulo se o endereço não é memória.
     uint8_t* ptr(uint32_t a, uint32_t n = 1);
-    bool valido(uint32_t a, uint32_t n = 1) { return ptr(a, n) != nullptr; }
-    bool valido4(uint32_t a, uint32_t n = 4) { return !(a & 3) && ptr(a, n); }
+    uint8_t* ptr_cru(uint32_t a, uint32_t n = 1);   // sem esperar pelo desenho pendente (D-403)
+    bool vram_presa = false;                         // há desenho pendente: ptr() na memória de vídeo espera por ele
+    bool valido(uint32_t a, uint32_t n = 1) { return ptr_cru(a, n) != nullptr; }
+    bool valido4(uint32_t a, uint32_t n = 4) { return !(a & 3) && ptr_cru(a, n); }
     template <class T> T ler(uint32_t a) {
         T v{};
         if (const uint8_t* p = ptr(a, sizeof v)) std::memcpy(&v, p, sizeof v);

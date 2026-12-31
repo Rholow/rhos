@@ -337,12 +337,15 @@ void Motor2d::objetos(int y) {
     }
 }
 
-void Motor2d::janelas(int y, uint8_t* w) {
-    const uint32_t quais = e.dispcnt >> 13 & 7;
+void Motor2d::andar_janelas(int y) {
     for (int k = 0; k < 2; k++) {   // o console liga e desliga a janela quando a linha bate com os limites
         if (y == e.winv[k] >> 8) e.janela_v[k] = 1;
         if (y == (e.winv[k] & 0xFF)) e.janela_v[k] = 0;
     }
+}
+void Motor2d::janelas(int y, uint8_t* w) {
+    const uint32_t quais = e.dispcnt >> 13 & 7;
+    andar_janelas(y);
     if (!quais) {
         std::memset(w, 0x3F, 256);
         return;

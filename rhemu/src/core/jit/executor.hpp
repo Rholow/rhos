@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -213,6 +214,11 @@ public:
     void mapa_mudou(uint32_t pagina, uint32_t n);
     // O mesmo quando só mapa.codigo mudou nesta página (o PC pode ter bits de modo que o endereço não tem).
     void codigo_mudou(uint32_t pagina) { paginas_mudadas_.push_back(pagina), pedir_parada(); }
+    // D-403: tranca páginas de memória direta sem mudar o mapa: enquanto a segunda thread de vídeo ou a placa escrevem nelas, o
+    // primeiro acesso da CPU chama `abrir`, que espera o desenho e chama destrancar(). Chamado fora do código traduzido.
+    struct Paginas { uint32_t ini, n; };
+    void trancar(std::span<const Paginas> quais, void (*abrir)(void*), void* dono);
+    void destrancar();
     // Para a CPU no próximo ponto de ligação (o bloco atual termina).
     void pedir_parada();
     // S4: termina o rodar() atual no fim do bloco (WAI/STP do 65816, HALT do SM83): o console decide o resto.
@@ -379,6 +385,14 @@ private:
     std::unordered_map<const uint8_t*, uint32_t> codigo_na_pagina_;  // página real -> nº de blocos
     std::unordered_map<const uint8_t*, std::vector<BlocoX*>> blocos_da_pagina_;
     std::vector<uint8_t*> esc_rapida_, esc_nula_;
+    std::vector<uint8_t*> ler_rapida_;            // só com tranca (D-403): a tabela de leitura do código traduzido
+    std::vector<Paginas> tranca_;                 // páginas trancadas agora
+    void (*tranca_abrir_)(void*) = nullptr;
+    void* tranca_dono_ = nullptr;
+    bool trancada(uint32_t pagina) const {
+        for (const Paginas& t : tranca_) if (pagina - t.ini < t.n) return true;
+        return false;
+    }
     std::vector<uint8_t*> ler_conhecido_, esc_conhecido_;
     // S4: páginas do mapa por ponteiro de escrita (os espelhos da mesma RAM), para não varrer o mapa inteiro
     // (o PS1 e o GBA têm dezenas de milhares de páginas).

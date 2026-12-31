@@ -6,6 +6,8 @@
 #include <memory>
 #include <vector>
 
+#include "../g3d/fila_video.hpp"
+
 namespace rhemu::sat {
 
 constexpr uint32_t kVram1 = 0x80000, kFb = 0x40000;
@@ -39,7 +41,8 @@ public:
     virtual const char* nome() const = 0;
     virtual bool pela_placa() const { return false; }
     virtual bool falhou() const { return false; }
-    virtual void desenhar(const Lista1& l, const uint8_t* vram, uint8_t* quadro) = 0;   // começa; o quadro fica com ele até esperar()
+    // Começa; o quadro e a lista ficam com ele até esperar(). Se a placa falhar no caminho, esperar() refaz pelo processador.
+    virtual void desenhar(const Lista1& l, const uint8_t* vram, uint8_t* quadro) = 0;
     virtual void esperar() = 0;
 };
 std::unique_ptr<DesenhistaVdp1> vdp1_software();
@@ -58,11 +61,13 @@ public:
     } e{};
     std::vector<uint8_t> vram = std::vector<uint8_t>(kVram1), quadro[2] = {std::vector<uint8_t>(kFb), std::vector<uint8_t>(kFb)};
     std::unique_ptr<DesenhistaVdp1> d;
+    g3d::FilaVideo* fila = nullptr;          // D-402: as retas são pintadas na segunda thread de vídeo
 
     void reiniciar();
     uint16_t ler(uint32_t o) const;
     bool esc(uint32_t o, uint16_t v);        // verdadeiro = mandou desenhar já
-    uint8_t* desenho() { if (d) d->esperar(); return quadro[e.qual].data(); }
+    void esperar() { if (fila) fila->esperar(); if (d) d->esperar(); }   // os dois quadros prontos na memória
+    uint8_t* desenho() { esperar(); return quadro[e.qual].data(); }
     const uint8_t* mostrado() { return quadro[e.qual ^ 1].data(); }
     uint32_t onde(uint32_t o) const {        // endereço do quadro visto pelo processador
         o &= kFb - 1;
@@ -75,7 +80,8 @@ public:
 private:
     void montar(Lista1& l, uint32_t& ciclos);
     void limpar(int linhas);
-    Lista1 lista_;
+    Lista1 lista_, lista_v_;                 // a que se monta e a que a outra thread está pintando
+    std::vector<uint8_t> vram_v_;            // a memória como estava quando o desenho começou
 };
 
 }  // namespace rhemu::sat

@@ -69,6 +69,10 @@ public:
     virtual void desenhar(const Estado& e, const Textura& t, Prim p, const Vertice* v, uint32_t n) = 0;
     // Termina o que falta e deixa o resultado na memória do console.
     virtual void terminar() = 0;
+    // Manda o que falta sem esperar por ele (a placa); a memória do console só fica pronta em terminar() (D-400).
+    virtual void fechar() { terminar(); }
+    // O resultado pode ficar para depois?
+    virtual bool adia() const { return false; }
     // O console escreveu na memória do alvo por fora.
     virtual void memoria_mudou() {}
     uint64_t pixels = 0, triangulos = 0;   // para o painel

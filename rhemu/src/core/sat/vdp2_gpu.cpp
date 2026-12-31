@@ -46,9 +46,9 @@ public:
         auto* d = reinterpret_cast<uint8_t*>(p_->bloco(0, BVram));
         for (uint32_t k = 0; k < kVram2; k += kPag)   // só o que mudou
             if (nova_ || std::memcmp(&copia_[k], q.vram + k, kPag)) std::memcpy(&copia_[k], q.vram + k, kPag), std::memcpy(d + k, q.vram + k, kPag), usadas[BVram] = (k + kPag) / 4;
-        nova_ = false;
+        nova_ = false, q_ = &q;
         std::memcpy(p_->bloco(0, BQuadro), q.quadro, kQuadro1), usadas[BQuadro] = kQuadro1 / 4;
-        if (!p_->enviar(0, (uint32_t)(q.larg / 8 * ((q.alt + 7) / 8)), usadas)) falhou_ = true;
+        if (!p_->enviar(0, (uint32_t)(q.larg / 8 * ((q.alt + 7) / 8)), usadas)) refazer();
         else voando_ = true;
     }
     const uint32_t* pronto() override {
@@ -56,17 +56,24 @@ public:
         voando_ = false;
         const uint32_t voltam[kBlocos] = {pontos_};
         tela_.resize(pontos_);
-        if (!p_->esperar(0, voltam)) { falhou_ = true; return tela_.data(); }
+        if (!p_->esperar(0, voltam)) return refazer(), tela_.data();
         std::copy_n(p_->bloco(0, BSai), pontos_, tela_.data());
         return tela_.data();
     }
 
 private:
+    // A placa falhou, no envio ou com a tela no caminho: esta sai pelo processador (D-400). Quem pede a tela não mexe no quadro antes.
+    void refazer() {
+        falhou_ = true;
+        sw_->desenhar(*q_);
+        tela_.assign(sw_->pronto(), sw_->pronto() + pontos_);
+    }
     std::unique_ptr<g3d::Computo> p_;
     std::unique_ptr<DesenhistaVdp2> sw_;
     std::vector<uint8_t> copia_;
     std::vector<uint32_t> tela_ = std::vector<uint32_t>(704 * 256);
     uint32_t pontos_ = 0;
+    const Quadro2* q_ = nullptr;
     bool voando_ = false, falhou_ = false, nova_ = true;
 };
 }  // namespace

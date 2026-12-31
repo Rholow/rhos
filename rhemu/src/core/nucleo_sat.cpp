@@ -7,9 +7,11 @@
 //
 // BIOS: a do dono em bios/ (mpr-17933.bin, sega_101.bin ou saturn_bios.bin), se houver; senão, a nossa (sat/bios).
 // Opções (além das de cpu_traduzida.hpp): bios = auto | livre; controle = auto | padrao | 3d; cartucho = auto | nenhum | 1m | 4m;
-// video3d = auto | placa | processador; idioma = 0 a 5; regiao = auto | j | u | e | t.
+// video3d = auto | placa | processador; idioma = 0 a 5; regiao = auto | j | u | e | t; video_thread = 1 | 0 (D-402); video_desenho = 0
+// (só para medir: nada é desenhado).
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -138,7 +140,8 @@ public:
         return true;
     }
     void descarregar_jogo() override {
-        if (vdp1_.d) vdp1_.d->esperar();
+        vdp1_.esperar();
+        fila_.ligar(false);
         cpu_[0].fechar(), cpu_[1].fechar(), som68_.fechar();
         std::fill(save_.begin(), save_.end(), 0);
         novo_.fechar(), tampa_ = 0;
@@ -218,7 +221,7 @@ public:
 
     bool salvar_estado(std::vector<uint8_t>& d) override {
         if (!aberto_) return false;
-        if (vdp1_.d) vdp1_.d->esperar();
+        vdp1_.esperar();
         d.clear();
         const uint32_t cab[4] = {0x5441'5352, 1, sizeof m_, (uint32_t)cart_.size()};
         por(d, cab, sizeof cab);
@@ -238,7 +241,7 @@ public:
         const auto tira = [&](void* q, size_t n) { if (n) std::memcpy(q, p, n); p += n; };
         tira(cab, sizeof cab);
         if (cab[0] != 0x5441'5352 || cab[1] != 1 || cab[2] != sizeof m_ || cab[3] != cart_.size()) return false;
-        if (vdp1_.d) vdp1_.d->esperar();
+        vdp1_.esperar();
         if (tampa_) fechar_tampa();
         for (CpuTraduzida* c : {&cpu_[0], &cpu_[1], &som68_}) tira(c->ctx.regs, 4 * jit::kRegsEstado), tira(&c->ctx.pc, 4), tira(&c->ctx.ciclos, 4);
         tudo(tira);
@@ -248,7 +251,7 @@ public:
         if (cd_.e.situacao == sat::BlocoCd::Aberto) cd_.fechar_tampa(agora());   // salvo no meio de uma troca
         vdp2_.e.cram_mudou = 1;
         scsp_.refazer();
-        q_ = {};
+        q_ = {}, adianta_ = false;
         som_.clear();
         esquecer();
         return true;
@@ -272,6 +275,11 @@ public:
         else if (k == "video3d") {
             const bool q = v != "processador";
             if (q != quer_placa_) { quer_placa_ = q; if (aberto_) placa_nova(); }
+        } else if (k == "video_thread") {
+            video_thread_ = v != "0";
+            if (aberto_ && !op_.so_mapa) vdp1_.esperar(), adianta_ = false, fila_.ligar(video_thread_);
+        } else if (k == "video_desenho") {
+            vdp1_.esperar(), adianta_ = false, fila_.soltar(v == "0");
         }
     }
 
@@ -301,6 +309,7 @@ public:
         std::string s = "BIOS: " + texto_bios_ + "; vídeo: " + (vdp2_d_ ? vdp2_d_->nome() : "desligado") + " e " + (vdp1_.d ? vdp1_.d->nome() : "desligado") + (pal_ ? ", PAL" : ", NTSC") +
                         (!rom_cart_.empty() ? ", cartucho do jogo" : cart_.empty() ? "" : cart_.size() > 0x100000 ? ", cartucho de 4 MB" : ", cartucho de 1 MB") + "\n";
         if (!erro_.empty()) s += "Aviso: " + erro_ + "\n";
+        s += "VDP1 e VDP2: " + fila_.texto() + "\n";
         return s + "Mestre: " + cpu_[0].status() + "Escravo: " + cpu_[1].status() + "Som: " + som68_.status();
     }
     std::string parada() const override {
@@ -443,11 +452,14 @@ private:
         return r;
     }
     void placa_nova() {
-        if (vdp1_.d) vdp1_.d->esperar();
+        vdp1_.esperar();
+        adianta_ = false;   // no meio de uma tela, ela sai inteira no fim
         vdp1_.d = quer_placa_ ? vdp1_placa() : nullptr;
         if (!vdp1_.d) vdp1_.d = vdp1_software();
         vdp2_d_ = quer_placa_ ? vdp2_placa() : nullptr;
         if (!vdp2_d_) vdp2_d_ = vdp2_software();
+        vdp1_.fila = &fila_;
+        fila_.ligar(video_thread_);
     }
     void configurar() {
         for (int k = 0; k < 2; k++) cpu_[k].exec.reset();
@@ -456,7 +468,7 @@ private:
         som68_.criar(op_, trad68_, ref68_, 8u << 20);
     }
     void ligar_console() {
-        if (vdp1_.d) vdp1_.d->esperar();
+        vdp1_.esperar();
         m_ = Maquina{};
         erro_.clear(), som_.clear();
         for (std::vector<uint8_t>* v : {&alta_, &baixa_, &som_ram_, &vram2_, &vdp1_.vram, &cart_}) std::fill(v->begin(), v->end(), 0);
@@ -485,7 +497,7 @@ private:
         scsp_.reiniciar();
         som68_.ctx.ciclos = 0;
         m_.t_amostra = 0;
-        q_ = {};
+        q_ = {}, adianta_ = false;
         tela_.clear();
     }
     // Quanto a CPU espera cada memória, além do ciclo da instrução (D-392). Só o que é certo, para nenhum jogo ficar mais lento do
@@ -670,8 +682,12 @@ private:
         }
         if (m_.linha >= total) m_.linha = 0;
         vdp2_.contador((int)contagem());
-        if (m_.linha == 0) m_.apagado = !vdp2_.ligado(), vdp2_.comecar(q_);
-        if (m_.linha < alt && (int)m_.linha == q_.alt) vdp2_.linha(q_, (int)m_.linha, (int)m_.campo, vram2_.data(), vdp1_.e.tvmr & 3), apagadas_[m_.linha] = (uint8_t)m_.apagado;
+        if (m_.linha == 0) m_.apagado = !vdp2_.ligado(), vdp2_.comecar(q_), comecar_tela();
+        if (m_.linha < alt && (int)m_.linha == q_.alt) {
+            if (adianta_ && q_.x.capacity() - q_.x.size() < 4096) desistir();   // a tabela mudaria de lugar com a outra thread lendo
+            vdp2_.linha(q_, (int)m_.linha, (int)m_.campo, vram2_.data(), vdp1_.e.tvmr & 3), apagadas_[m_.linha] = (uint8_t)m_.apagado;
+            if (adianta_ && (m_.linha & 7) == 7) adiantar();
+        }
         if (m_.linha == alt) {
             m_.vb = 1, m_.apagado = 1;
             juntar_quadro();
@@ -700,16 +716,59 @@ private:
     void juntar_quadro() {
         if (!vdp2_d_) vdp2_d_ = vdp2_software();
         if (!q_.alt) return;
-        q_.vram = vram2_.data();
-        if (vdp1_.d) vdp1_.d->esperar();
-        q_.quadro = vdp1_.mostrado();
+        // D-402: o VDP2 lê a memória como ela está no fim da tela. As linhas adiantadas valem se ela ainda é a mesma.
+        if (adianta_) {
+            adianta_ = false;
+            if (!std::memcmp(vram2_v_.data(), vram2_.data(), kVram2)) {
+                adianta_ = true, adiantar(), adianta_ = false;
+                desenhou_ = true, dobro_ = vdp2_.entrelaco() == 3, campo_ = (int)m_.campo;
+                return;
+            }
+            desistir();
+            castigo_ = 15;   // este jogo escreve durante a tela: a próxima tentativa fica para depois
+        }
+        // A DMA do vblank já pode escrever na memória com o desenho no caminho: ele lê a cópia.
+        const bool copia = fila_.ligada() || !vdp2_d_->aos_poucos();
+        if (copia) retrato();
+        q_.vram = copia ? vram2_v_.data() : vram2_.data(), q_.quadro = vdp1_.mostrado();
         Medidor::Trecho t(medidor_, parte_video_);
-        vdp2_d_->desenhar(q_);
+        fila_.pedir([d1 = vdp1_.d.get(), d2 = vdp2_d_.get(), q = &q_] { if (d1) d1->esperar(); d2->desenhar(*q); });
         desenhou_ = true, dobro_ = vdp2_.entrelaco() == 3, campo_ = (int)m_.campo;
     }
+    // A tela começa a ser desenhada na outra thread já na linha 0, com uma cópia da memória, oito linhas por vez.
+    void comecar_tela() {
+        adianta_ = false;
+        if (castigo_) { castigo_--; return; }
+        if (!fila_.ligada() || fila_.solta() || !vdp2_d_ || !vdp2_d_->aos_poucos()) return;
+        q_.linhas.reserve(184 * 512), q_.x.reserve(1u << 18), q_.cor.reserve(2048 * 65);   // não mudam de lugar enquanto ela lê
+        retrato();
+        adianta_ = true, adiantadas_ = 0, larga_.store(false, std::memory_order_relaxed);
+    }
+    void retrato() {   // a cópia da memória do VDP2 que a outra thread (ou a placa) lê: só o que mudou
+        const bool nova = vram2_v_.empty();
+        vram2_v_.resize(kVram2);
+        for (uint32_t k = 0; k < kVram2; k += 4096) if (nova || std::memcmp(&vram2_v_[k], &vram2_[k], 4096)) std::memcpy(&vram2_v_[k], &vram2_[k], 4096);
+    }
+    void adiantar() {
+        if (adiantadas_ == q_.alt) return;
+        const DesenhistaVdp2::Fichas f{q_.linhas.data(), q_.x.data(), q_.cor.data(), vram2_v_.data(), vdp1_.mostrado(), q_.larg};
+        fila_.pedir([n = this, f, y0 = (int16_t)adiantadas_, y1 = (int16_t)q_.alt] {
+            if (n->larga_.load(std::memory_order_relaxed)) return;
+            if (n->vdp1_.d) n->vdp1_.d->esperar();
+            n->vdp2_d_->faixa(f, y0, y1);
+        });
+        adiantadas_ = q_.alt;
+    }
+    void desistir() {   // a tela inteira sai no fim
+        larga_.store(true, std::memory_order_relaxed);
+        fila_.esperar();
+        adianta_ = false;
+    }
     void mostrar(Saida& sd) {
+        if (desenhou_ && fila_.solta()) desenhou_ = false;
         if (desenhou_) {
             desenhou_ = false;
+            fila_.esperar();
             const uint32_t* p = vdp2_d_->pronto();
             const int l = q_.larg, a = q_.alt, e = dobro_ ? 2 : 1;
             if (tl_ != l || ta_ != a * e || (int)tela_.size() != l * a * e) tl_ = l, ta_ = a * e, tela_.assign((size_t)(l * a * e), 0xFF000000u);
@@ -879,7 +938,7 @@ private:
             case Smpc::SysRes: m_.reiniciar = 1; break;
             case Smpc::Ck352: case Smpc::Ck320:
                 smpc_.e.clock352 = c == Smpc::Ck352, smpc_.e.escravo = 0, smpc_.e.som = 0;
-                vdp1_.d->esperar(), vdp1_.reiniciar(), vdp2_.reiniciar();
+                vdp1_.reiniciar(), vdp2_.reiniciar();
                 for (DmaScu& d : m_.dma) d = {0, 0, 0, 0x101, 0, 7, 0, kNunca};
                 m_.t1md = 0, m_.t_t1 = kNunca, m_.pend = 0, m_.ims = 0xBFFF, m_.nivel = 0, chip_[0].e.irl = 0, m_.cd_visto = 0;
                 dsp_.reiniciar(), scsp_.reiniciar(), m_.som_visto = 0;
@@ -1070,10 +1129,16 @@ private:
     Vdp2 vdp2_;
     std::unique_ptr<DesenhistaVdp2> vdp2_d_;
     Quadro2 q_;
+    // D-402: a tela adiantada na segunda thread de vídeo
+    std::vector<uint8_t> vram2_v_;
+    int adiantadas_ = 0, castigo_ = 0;
+    bool adianta_ = false, video_thread_ = true;
+    std::atomic<bool> larga_{false};
     uint8_t apagadas_[512] = {};
     std::vector<uint32_t> tela_;
     int tl_ = 0, ta_ = 0, campo_ = 0;
     bool desenhou_ = false, dobro_ = false;
+    g3d::FilaVideo fila_;          // por último: a thread para antes de o resto sumir
 };
 }  // namespace
 
