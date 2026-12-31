@@ -400,3 +400,26 @@ As 20 funções que mais pesam (milhares de instruções ARM64 por quadro):
 **No PC** (x86-64, a mesma cena, uma thread; `--medidor`): `ps2.iso` 4,23 ms de média por quadro e `ps2-jogo.iso` 117,1 ms. Pelo
 callgrind, o `ps2.iso` é 62% desenho do GS (`Rapido::trecho`), 9% a montagem da tela e 9% a IR interpretada; no `ps2-jogo.iso` a IR
 interpretada leva mais de 60% (o PC não tem gerador de código, só a IR), e o desenho 30%. Por isso as decisões saem da conta do ARM64.
+
+## A lista de jogos na TV (Prompt V, D-457)
+
+O desenho da lista nova (fundo com as ondas, linha dos consoles, coluna dos jogos com o quadro das capas e as dicas),
+medido como os núcleos: qemu 9.2.0 com o plugin insn, `rhemu-medir-lista` ARM64 (`-mcpu=cortex-a57`), 300 jogos de
+5 consoles, a seleção mudando a cada 8 quadros (a lista quase sempre em transição) e o fundo animado; a diferença entre
+360 e 60 quadros, ÷ 300. Na lista o app pede 1020 MHz (÷ 1,086 bilhão de instruções por segundo).
+
+| Tela | ARM64 (mi instr./quadro) | Switch 1020 MHz (ms) | Switch 1785 MHz (ms) |
+|---|---|---|---|
+| TV, 1920x1080 | 3,72 | 3,4 | 2,0 |
+| Portátil, 1280x720 | 1,99 | 1,8 | 1,0 |
+
+O que mais pesa, na TV (mi instr./quadro): o texto 1,28, a borda dos retângulos arredondados 0,45, a mistura do
+realce do jogo escolhido 0,45, os ícones e as capas 0,44 e o degradê 0,39. A primeira versão dava 26 milhões (um laço
+por byte, `sqrt` e `lround` por pixel, os ícones redesenhados a cada tamanho da transição): ficou em 3,72 com a mistura
+em inteiros (dois canais por conta) e em NEON no ARM64, os ícones e os quadros "sem capa" guardados prontos em dois
+tamanhos, o realce só do tamanho do que está escrito, a cobertura das letras com a curva já aplicada e as imagens
+copiadas de 4 em 4 pixels quando opacas. Para medir de novo:
+
+    tools/compilar.sh arm64   # ou só o alvo rhemu-medir-lista do build-arm64
+    qemu-aarch64 -L /usr/aarch64-linux-gnu -plugin libinsn.so -d plugin -D a.txt build-arm64/rhemu-medir-lista /tmp/l 60
+    qemu-aarch64 -L /usr/aarch64-linux-gnu -plugin libinsn.so -d plugin -D b.txt build-arm64/rhemu-medir-lista /tmp/l 360

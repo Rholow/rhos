@@ -1,5 +1,9 @@
 #include "tela.hpp"
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -126,6 +130,11 @@ void Tela::tamanho_app(unsigned l, unsigned a, Fonte* fonte, float letra) {
   k_ = static_cast<float>(a) / kLogA;
 }
 
+void Tela::tamanho_livre(unsigned l, unsigned a, float k, Fonte* fonte, float letra) {
+  tamanho_app(l, a, fonte, letra);
+  k_ = k > 0 ? k : 1;
+}
+
 bool Tela::fonte_lisa() const { return app_ && fonte_ && fonte_->aberta(); }
 int Tela::px(float p) const { return static_cast<int>(std::lround(p * k_)); }
 
@@ -148,7 +157,7 @@ void Tela::limpar(uint32_t argb) {
   // D-456: com a mesma cor de antes, só o que foi desenhado desde então precisa voltar (o resto já está nela).
   if (limpa_valida_ && argb == limpa_) {
     if (s0x_ < s1x_ && s0y_ < s1y_) {
-      for (int y = s0y_; y < s1y_; y++) std::fill_n(px_.data() + static_cast<size_t>(y) * largura_ + s0x_, s1x_ - s0x_, argb);
+      for (int y = s0y_; y < s1y_; y++) encher(px_.data() + static_cast<size_t>(y) * largura_ + s0x_, static_cast<size_t>(s1x_ - s0x_), argb);
       if (faixa0_ >= faixa1_) faixa0_ = s0y_, faixa1_ = s1y_;
       else faixa0_ = std::min(faixa0_, s0y_), faixa1_ = std::max(faixa1_, s1y_);
     }
@@ -199,6 +208,21 @@ static inline uint32_t sobre(uint32_t d, uint32_t c, unsigned a) {
   return oa << 24 | r << 16 | g << 8 | b;
 }
 
+void Tela::encher(uint32_t* p, size_t n, uint32_t c) {
+#if defined(__GNUC__)
+  typedef uint32_t V4 __attribute__((vector_size(16), aligned(4)));
+  const V4 v = {c, c, c, c};
+  size_t i = 0;
+  for (; i + 16 <= n; i += 16) {
+    V4* q = reinterpret_cast<V4*>(p + i);
+    q[0] = v, q[1] = v, q[2] = v, q[3] = v;
+  }
+  for (; i < n; i++) p[i] = c;
+#else
+  std::fill_n(p, n, c);
+#endif
+}
+
 // Prompt V (D-457): a mistura das telas do app em inteiros, dois canais por conta (vermelho e azul juntos, verde e alfa
 // juntos), com a + ia = 256: sem divisão e sem ponto flutuante, e o compilador põe o laço em SIMD.
 static inline uint32_t mistura_rapida(uint32_t d, uint32_t c, uint32_t a2) {   // a2 de 0 a 256; c com alfa 0xFF
@@ -218,9 +242,32 @@ static inline uint32_t sobre_app(uint32_t d, uint32_t c, unsigned a) {
 // Um trecho de uma linha, com alfa fixo (todo canal, inclusive o do alfa, vai de d para c).
 static void misturar_trecho(uint32_t* p, int n, uint32_t c, unsigned a) {
   if (n <= 0 || !a) return;
-  if (a >= 255) return (void)std::fill_n(p, n, c | 0xFF000000u);
+  if (a >= 255) return Tela::encher(p, static_cast<size_t>(n), c | 0xFF000000u);
   const uint32_t cc = (c & 0x00FFFFFFu) | 0xFF000000u, a2 = a256(a);
-  for (int i = 0; i < n; i++) p[i] = mistura_rapida(p[i], cc, a2);
+  int i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  // 16 pixels por volta, byte a byte: d·(255−a) + c·a, dividido por 255 com arredondamento.
+  const uint8x16_t c8 = vreinterpretq_u8_u32(vdupq_n_u32(cc));
+  const uint8x8_t ia8 = vdup_n_u8(static_cast<uint8_t>(255 - a));
+  const uint16x8_t ca = vmull_u8(vget_low_u8(c8), vdup_n_u8(static_cast<uint8_t>(a)));
+  const auto quatro = [&](uint32_t* q) {
+    const uint8x16_t d = vld1q_u8(reinterpret_cast<const uint8_t*>(q));
+    const uint16x8_t lo = vmlal_u8(ca, vget_low_u8(d), ia8), hi = vmlal_u8(ca, vget_high_u8(d), ia8);
+    const uint8x8_t rl = vraddhn_u16(lo, vrshrq_n_u16(lo, 8)), rh = vraddhn_u16(hi, vrshrq_n_u16(hi, 8));
+    vst1q_u8(reinterpret_cast<uint8_t*>(q), vcombine_u8(rl, rh));
+  };
+  for (; i + 8 <= n; i += 8) quatro(p + i), quatro(p + i + 4);
+  for (; i + 4 <= n; i += 4) quatro(p + i);
+#endif
+  // O resto (e fora do ARM) com a mesma conta, byte a byte: o resultado é igual no PC e no Switch.
+  (void)a2;
+  uint8_t cb[4];
+  std::memcpy(cb, &cc, 4);
+  uint8_t* b = reinterpret_cast<uint8_t*>(p);
+  for (int k = i * 4; k < n * 4; k++) {
+    const unsigned v = static_cast<unsigned>(b[k]) * (255 - a) + static_cast<unsigned>(cb[k & 3]) * a;
+    b[k] = static_cast<uint8_t>((v + ((v + 128) >> 8) + 128) >> 8);
+  }
 }
 
 void Tela::misturar(float x, float y, float l, float a, uint32_t argb) {
@@ -292,7 +339,7 @@ void Tela::gradiente(float fy0, float fy1, uint32_t c0, uint32_t c1) {
       const unsigned a = (c0 >> s) & 255, b = (c1 >> s) & 255;
       c |= ((a * (256 - t) + b * t) >> 8) << s;
     }
-    std::fill_n(px_.data() + static_cast<size_t>(y) * largura_, largura_, c);
+    encher(px_.data() + static_cast<size_t>(y) * largura_, largura_, c);
   }
 }
 
@@ -309,9 +356,29 @@ void Tela::imagem(int xp, int yp, const uint32_t* img, int l, int a, bool alfa, 
       continue;
     }
     if (mult >= 255) {
-      for (int x = 0; x < x1 - x0; x++) {
-        const unsigned av = s[x] >> 24;
-        if (av) d[x] = app_ ? sobre_app(d[x], s[x], av) : sobre(d[x], s[x], av);
+      // De 4 em 4: os quatro opacos são copiados e os quatro transparentes pulados (a maior parte de um ícone ou de uma
+      // capa); só a borda passa pela mistura.
+      const int n = x1 - x0;
+      int x = 0;
+      for (; x + 4 <= n; x += 4) {
+        const uint32_t e = s[x] & s[x + 1] & s[x + 2] & s[x + 3], o = s[x] | s[x + 1] | s[x + 2] | s[x + 3];
+        if ((e >> 24) == 255) {
+          std::memcpy(d + x, s + x, 16);
+          continue;
+        }
+        if (!(o >> 24)) continue;
+        for (int k = x; k < x + 4; k++) {
+          const uint32_t v = s[k];
+          const unsigned av = v >> 24;
+          if (av == 255) d[k] = v;
+          else if (av) d[k] = app_ ? sobre_app(d[k], v, av) : sobre(d[k], v, av);
+        }
+      }
+      for (; x < n; x++) {
+        const uint32_t v = s[x];
+        const unsigned av = v >> 24;
+        if (av == 255) d[x] = v;
+        else if (av) d[x] = app_ ? sobre_app(d[x], v, av) : sobre(d[x], v, av);
       }
     } else {
       const unsigned m2 = a256(mult);
@@ -435,8 +502,8 @@ void Tela::desenhar_linha(float x, float y, const std::u32string& u, uint32_t ar
     }
     return;
   }
-  const uint8_t* curva = curva_cobertura();
   const int base = static_cast<int>(std::lround(y + fonte_->subida(forte, px)));
+  const uint32_t a2 = a256(alfa), cor_op = argb | 0xFF000000u;
   float pena = x;
   int ant = 0;
   for (char32_t cp : u) {
@@ -455,8 +522,13 @@ void Tela::desenhar_linha(float x, float y, const std::u32string& u, uint32_t ar
       for (int c = c0; c < c1; c++) {
         const unsigned v = cob[c];
         if (!v) continue;
-        const unsigned a = alfa == 255 ? curva[v] : curva[v] * alfa / 255;
-        p[c] = sobre_app(p[c], argb, a);
+        const uint32_t d = p[c];
+        if ((d >> 24) == 255) {   // o normal: a tela opaca (a lista, a barra); a conta rápida, sem divisão
+          const uint32_t av = (a256(v) * a2) >> 8;
+          p[c] = av >= 256 ? cor_op : mistura_rapida(d, cor_op, av);
+        } else {
+          p[c] = sobre(d, argb, alfa == 255 ? v : v * alfa / 255);
+        }
       }
     }
   }

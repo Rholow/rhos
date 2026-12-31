@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <map>
+#include <tuple>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,9 +37,14 @@ class Icones {
  public:
   // Centro e lado em pontos; `alfa` de 0 a 255 (os consoles longe da seleção ficam mais apagados).
   void desenhar(Tela& t, const std::string& sistema, float cx, float cy, float lado, unsigned alfa = 255);
+  // O quadro no lugar de uma capa (a caixa, o ícone e, no grande, o nome do console), guardado pronto por tamanho.
+  void sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande);
 
  private:
-  std::map<std::pair<std::string, int>, std::vector<uint32_t>> feitos_;
+  const std::vector<uint32_t>& base(const std::string& sistema, int n);
+  std::map<std::pair<std::string, int>, std::vector<uint32_t>> feitos_;   // por console e lado em pixels
+  std::map<std::tuple<std::string, int, unsigned>, std::vector<uint32_t>> claros_;   // e com o brilho (de 8 em 8)
+  std::map<std::tuple<std::string, int, bool>, std::vector<uint32_t>> caixas_;
 };
 
 // No lugar da capa: um quadro com o ícone e o nome do console (sem internet, ou sem capa achada).

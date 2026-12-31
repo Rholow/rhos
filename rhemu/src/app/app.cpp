@@ -1253,7 +1253,8 @@ class App {
       const float d = static_cast<float>(i) - pos, x = col + d * passo;
       if (x < -30 || x > Tela::kLogL + 30) continue;
       const float perto = std::max(0.0f, 1 - std::fabs(d));
-      const float lado = 24 + 12 * perto;
+      // Dois tamanhos só (cada ícone é desenhado uma vez por tamanho); a transição vem da posição e do brilho.
+      const float lado = perto > 0.5f ? 36 : 24;
       icones_.desenhar(tela_, abas_[i].empty() ? "todos" : abas_[i], x, cy, lado, static_cast<unsigned>(110 + 145 * perto));
     }
     le = {};
@@ -1314,16 +1315,21 @@ class App {
       for (int i = i0; i < i1; i++) {
         const float k = static_cast<float>(i) - ps, y = y_de(k);
         const float f = std::max(0.0f, 1 - std::fabs(k));   // 1 na escolhida
-        const float caixa = 24 + 24 * f, altura_item = alto + (alto_sel - alto) * f;
+        // A capa e a letra em dois tamanhos (o escolhido e os outros): cada um é desenhado uma vez e fica guardado.
+        const bool grande = f > 0.5f;
+        const float caixa = grande ? 48 : 24, altura_item = alto + (alto_sel - alto) * f;
         if (y < 92 || y + altura_item > baixo + 2) continue;
         const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>(i)])];
-        if (f > 0.5f) tela_.arredondado(x_capa - 6, y - 3, dir - x_capa + 6, altura_item, 7, 0x24FFFFFF);
-        const float cyc = y - 3 + altura_item / 2;
-        desenhar_capa(j, x_capa, cyc - caixa / 2, caixa, f > 0.5f);
         const float xt = x_capa + caixa + 10;
+        const float cyc = y - 3 + altura_item / 2;
+        if (grande) {   // o realce só do tamanho do que está escrito (a tela de 1080p é grande para misturar inteira)
+          const float w = std::max(tela_.medir(j.nome, 16, true), tela_.medir(linha_do_jogo(j), 9.5f));
+          tela_.arredondado(x_capa - 6, y - 3, std::min(dir - x_capa + 6, xt - x_capa + 6 + w + 14), altura_item, 7, 0x24FFFFFF);
+        }
+        desenhar_capa(j, x_capa, cyc - caixa / 2, caixa, grande);
         Tela::Letra ln;
-        ln.tam = 11.5f + 4.5f * f;
-        ln.forte = f > 0.5f;
+        ln.tam = grande ? 16 : 11.5f;
+        ln.forte = grande;
         ln.largura_max = dir - xt - 4;
         ln.linhas_max = 1;
         ln.encolher = 0.6f;   // um nome muito longo diminui mais antes de qualquer "…"

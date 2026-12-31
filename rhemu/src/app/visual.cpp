@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 namespace rhemu::app::visual {
 
@@ -78,10 +79,10 @@ std::vector<Forma> formas(const std::string& s) {
     mais(cruz(.16f, .52f, .14f, 0xFF606068));
     mais({{F::Circ, .80f, .54f, .045f, 0, 0, 0xFFD8352A}, {F::Circ, .89f, .47f, .045f, 0, 0, 0xFFD8352A}});
   } else if (s == "md") {
-    v = {{F::Ret, .5f, .54f, .92f, .44f, .22f, 0xFF26262A}, {F::Circ, .26f, .54f, .12f, 0, 0, 0xFF3A3A42}};
-    mais(cruz(.26f, .54f, .17f, 0xFF6A6A74));
-    mais({{F::Circ, .62f, .61f, .055f, 0, 0, 0xFF5A5A66}, {F::Circ, .74f, .55f, .055f, 0, 0, 0xFF5A5A66},
-          {F::Circ, .86f, .49f, .055f, 0, 0, 0xFF5A5A66}});
+    v = {{F::Ret, .5f, .54f, .92f, .44f, .22f, 0xFF4A4A54}, {F::Circ, .26f, .54f, .12f, 0, 0, 0xFF5E5E68}};
+    mais(cruz(.26f, .54f, .17f, 0xFF9A9AA6));
+    mais({{F::Circ, .62f, .61f, .055f, 0, 0, 0xFF8A8A98}, {F::Circ, .74f, .55f, .055f, 0, 0, 0xFF8A8A98},
+          {F::Circ, .86f, .49f, .055f, 0, 0, 0xFF8A8A98}});
   } else if (s == "ps1" || s == "ps2" || s == "dc") {
     const uint32_t disco = s == "ps1" ? 0xFFC4CAD4 : s == "ps2" ? 0xFF2A3466 : 0xFFE8EAEE;
     const uint32_t anel = s == "ps1" ? 0xFFE6EAF0 : s == "ps2" ? 0xFF4A5AA0 : 0xFFF08020;
@@ -184,7 +185,7 @@ void Fundo::desenhar(Tela& t, const Tema& c, long quadro, bool anda) {
       for (int s = 0; s < 32; s += 8) r |= ((((c.topo >> s) & 255) * (256 - u) + ((c.baixo >> s) & 255) * u) >> 8) << s;
       return r;
     };
-    for (int y = y0_; y < y1_; y++) std::fill_n(faixa_.data() + static_cast<size_t>(y - y0_) * W, W, cor_y(y));
+    for (int y = y0_; y < y1_; y++) Tela::encher(faixa_.data() + static_cast<size_t>(y - y0_) * W, static_cast<size_t>(W), cor_y(y));
     const unsigned wr = (c.onda >> 16) & 255, wg = (c.onda >> 8) & 255, wb = c.onda & 255;
     for (const Onda& o : ondas) {
       const int meia = std::max(2, static_cast<int>(std::lround(o.meia * k)));
@@ -216,8 +217,8 @@ void Fundo::desenhar(Tela& t, const Tema& c, long quadro, bool anda) {
   for (int y = y0_; y < y1_; y++) {
     uint32_t* d = t.linha_px(y, 0, W);
     const uint32_t* s = faixa_.data() + static_cast<size_t>(y - y0_) * W;
-    std::copy(s + desl, s + W, d);
-    std::copy(s, s + desl, d + (W - desl));
+    std::memcpy(d, s + desl, static_cast<size_t>(W - desl) * 4);
+    std::memcpy(d + (W - desl), s, static_cast<size_t>(desl) * 4);
   }
   const int n = std::max(1, H - 1);
   for (int y = y1_; y < H; y++) {
@@ -225,18 +226,13 @@ void Fundo::desenhar(Tela& t, const Tema& c, long quadro, bool anda) {
     uint32_t r = 0;
     for (int s = 0; s < 32; s += 8) r |= ((((c.topo >> s) & 255) * (256 - u) + ((c.baixo >> s) & 255) * u) >> 8) << s;
     uint32_t* d = t.linha_px(y, 0, W);
-    std::fill_n(d, W, r);
+    Tela::encher(d, static_cast<size_t>(W), r);
   }
 }
 
-void Icones::desenhar(Tela& t, const std::string& s, float cx, float cy, float lado, unsigned alfa) {
-  const int n = std::max(4, t.px(lado));
+const std::vector<uint32_t>& Icones::base(const std::string& s, int n) {
   auto& img = feitos_[{s, n}];
   if (img.empty()) {
-    if (feitos_.size() > 96) {   // tamanhos demais guardados: recomeça (fica só este)
-      feitos_.clear();
-      return desenhar(t, s, cx, cy, lado, alfa);
-    }
     img.assign(static_cast<size_t>(n) * n, 0);
     const float p1 = 1.0f / static_cast<float>(n);
     const auto fs = formas(s);
@@ -249,22 +245,67 @@ void Icones::desenhar(Tela& t, const std::string& s, float cx, float cy, float l
         img[static_cast<size_t>(y) * n + x] = c;
       }
   }
-  t.imagem(t.px(cx) - n / 2, t.px(cy) - n / 2, img.data(), n, n, true, std::min(alfa, 255u));
+  return img;
+}
+
+void Icones::desenhar(Tela& t, const std::string& s, float cx, float cy, float lado, unsigned alfa) {
+  const int n = std::max(4, t.px(lado));
+  if (feitos_.size() + claros_.size() + caixas_.size() > 512) feitos_.clear(), claros_.clear(), caixas_.clear();   // tamanhos demais: recomeça
+  const int x = t.px(cx) - n / 2, y = t.px(cy) - n / 2;
+  if (alfa >= 255) {
+    const auto& img = base(s, n);
+    return t.imagem(x, y, img.data(), n, n, true);
+  }
+  // O brilho vem pronto (de 8 em 8): o pixel opaco do ícone apagado é copiado, sem conta.
+  const unsigned q = std::min(255u, (alfa + 4) / 8 * 8);
+  auto& v = claros_[{s, n, q}];
+  if (v.empty()) {
+    v = base(s, n);
+    for (auto& p : v) p = (p & 0x00FFFFFFu) | ((p >> 24) * q / 255) << 24;
+    // O ícone apagado vai sobre o fundo escuro: o que era opaco fica opaco, misturado com o fundo médio da lista.
+    for (auto& p : v)
+      if ((p >> 24) == q && q < 255) {
+        const unsigned a = q, ia = 255 - a;
+        const uint32_t f = 0xFF141A2A;
+        const unsigned r = (((p >> 16) & 255) * a + ((f >> 16) & 255) * ia) / 255, g = (((p >> 8) & 255) * a + ((f >> 8) & 255) * ia) / 255,
+                       b = ((p & 255) * a + (f & 255) * ia) / 255;
+        p = 0xFF000000u | r << 16 | g << 8 | b;
+      }
+  }
+  t.imagem(x, y, v.data(), n, n, true);
+}
+
+void Icones::sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande) {
+  if (!t.modo_app()) return;
+  const int n = std::max(8, t.px(lado));
+  auto& v = caixas_[{sistema, n, grande}];
+  if (v.empty()) {
+    Tela o(1, 1);
+    o.tamanho_livre(static_cast<unsigned>(n), static_cast<unsigned>(n), t.k(), t.fonte(), t.letra());
+    o.limpar(0);
+    const float l = static_cast<float>(n) / t.k();
+    o.arredondado(0, 0, l, l, grande ? 5 : 3, 0xFF262C38);
+    o.arredondado(1.0f / t.k() * std::max(1.0f, std::round(t.k() * 0.5f)), 1.0f / t.k() * std::max(1.0f, std::round(t.k() * 0.5f)),
+                  l - 2.0f / t.k() * std::max(1.0f, std::round(t.k() * 0.5f)), l - 2.0f / t.k() * std::max(1.0f, std::round(t.k() * 0.5f)),
+                  grande ? 4.5f : 2.5f, 0xFF1C212B);
+    const float ld = l * (grande ? 0.5f : 0.66f);
+    desenhar(o, sistema, l / 2, grande ? l * 0.40f : l / 2, ld, 220);
+    if (grande) {
+      Tela::Letra le;
+      le.tam = 8.5f;
+      le.alinhar = 1;
+      le.largura_max = l - 6;
+      le.linhas_max = 2;
+      o.escrever(l / 2, l * 0.70f, nome_console, cor::Apagado, le);
+    }
+    v.assign(o.pixels(), o.pixels() + static_cast<size_t>(n) * n);
+  }
+  t.imagem(t.px(x), t.px(y), v.data(), n, n, true);
 }
 
 void sem_capa(Tela& t, Icones& ic, const std::string& sistema, const std::string& nome_console, float x, float y, float l, float a, bool grande) {
-  t.arredondado(x, y, l, a, grande ? 5 : 3, 0xFF262C38);
-  t.arredondado(x + 1, y + 1, l - 2, a - 2, grande ? 4 : 2, 0xFF1C212B);
-  const float lado = std::min(l, a) * (grande ? 0.5f : 0.66f);
-  ic.desenhar(t, sistema, x + l / 2, y + (grande ? a * 0.40f : a / 2), lado, 220);
-  if (grande) {
-    Tela::Letra le;
-    le.tam = 8.5f;
-    le.alinhar = 1;
-    le.largura_max = l - 6;
-    le.linhas_max = 2;
-    t.escrever(x + l / 2, y + a * 0.70f, nome_console, cor::Apagado, le);
-  }
+  const float lado = std::min(l, a);
+  ic.sem_capa(t, sistema, nome_console, x + (l - lado) / 2, y + (a - lado) / 2, lado, grande);
 }
 
 float botao(Tela& t, float x, float y, const std::string& nome, float alto) {

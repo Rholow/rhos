@@ -73,6 +73,9 @@ const Fonte::Glifo& Fonte::glifo(char32_t cp, bool forte, int px) {
       g.y0 += topo, g.a = base - topo;
     }
     if (!g.a) g.l = 0, g.cob.clear();
+    // A curva da cobertura já vai no cache (Prompt V, D-457): a Tela não olha a tabela por pixel.
+    const uint8_t* curva = curva_cobertura();
+    for (auto& v : g.cob) v = curva[v];
   }
   return cache_.emplace(chave, std::move(g)).first->second;
 }

@@ -28,6 +28,10 @@ class Tela {
   // Prompt V: a imagem no tamanho da tela (pixels), com as contas em 640×360 pontos. `fonte` nula ou fechada = a 8×8 de
   // reserva. `letra` multiplica todo texto (1 normal, 1,15 grande: tamanho_letra no rhemu.ini).
   void tamanho_app(unsigned px_l, unsigned px_a, Fonte* fonte, float letra = 1.0f);
+  // Uma imagem de fora da tela (um quadro guardado para copiar depois), com o mesmo ponto e a mesma letra de outra.
+  void tamanho_livre(unsigned px_l, unsigned px_a, float k, Fonte* fonte, float letra);
+  Fonte* fonte() const { return fonte_; }
+  float letra() const { return letra_; }
   static constexpr int kLogL = 640, kLogA = 360;
   // A margem segura, em pontos: nenhum texto passa dela (D-457).
   static constexpr int kMargemX = 8, kMargemY = 5;
@@ -75,6 +79,8 @@ class Tela {
   void imagem(int xp, int yp, const uint32_t* img, int l, int a, bool alfa, unsigned mult = 255);   // mult: um alfa a mais (0..255)
   // Uma linha de pixels, para quem desenha ponto a ponto (o fundo animado); marca a linha como mudada.
   uint32_t* linha_px(int yp, int x0p, int x1p);
+  // Enche n pixels com a cor, 16 por volta (Prompt V, D-457: a tela de 1080p inteira, todo quadro).
+  static void encher(uint32_t* p, size_t n, uint32_t c);
 
   // As linhas de pixels que mudaram desde zerar_faixa() (y1 = y0 = nenhuma): o vídeo sobe só elas (D-456).
   int faixa_y0() const { return faixa0_; }

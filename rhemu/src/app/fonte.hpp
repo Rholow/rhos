@@ -30,7 +30,7 @@ class Fonte {
     int x0 = 0, y0 = 0, l = 0, a = 0;   // a caixa da letra, a partir do ponto da linha de base
     float avanco = 0;                   // em pixels
     int indice = 0;                     // na fonte (0 = a fonte não tem a letra)
-    std::vector<uint8_t> cob;           // cobertura, l × a
+    std::vector<uint8_t> cob;           // cobertura, l × a (já passada pela curva_cobertura)
   };
   // `px` = altura da linha, em pixels inteiros (da subida à descida da fonte).
   const Glifo& glifo(char32_t cp, bool forte, int px);
