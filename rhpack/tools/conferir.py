@@ -191,7 +191,8 @@ def rhemu(p):
     leia = p.texto("LEIA-ME.txt").replace("\r\n", "\n")
     exigir(consoles.texto_prontos(lista) in leia and consoles.texto_em_breve(lista, json.loads(p.texto("rhpack/version.json"))["versao"]) in leia, "LEIA-ME com outra lista de consoles")
     sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
-             and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini")]
+             and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini",
+                           "switch/rhemu/capas/LEIA-ME.txt")]   # Prompt V (D42-1): o resto de capas/ no item das capas
     exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
     # Licença do FFmpeg (LGPL 2.1, D3-20): o texto do rhemu/third_party, sem mudança, e a linha de onde está o código.
     lgpl = p.texto(f"{montador.LICENCAS_NO_SD}/{montador.FFMPEG_LGPL_NO_SD}")
