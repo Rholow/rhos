@@ -3,6 +3,7 @@
 // para a memória do console quando alguém precisa dele ou quando a interrupção do RDP vai sair. A conta é a mesma do
 // processador, em inteiros: os dois dão os mesmos bits.
 #include <algorithm>
+#include <atomic>
 #include <random>
 
 #include "../g3d/computo.hpp"
@@ -40,7 +41,7 @@ public:
         quad_.assign(kQx * kQy, 0);
     }
     ~PorLote() override { terminar(); }
-    const char* nome() const override { return p_->nome(); }
+    const char* nome() const override { return falhou_ ? "processador (a placa falhou)" : p_->nome(); }
     bool falhou() const override { return falhou_; }
     bool pela_placa() const override { return true; }
 
@@ -61,19 +62,22 @@ public:
         // Outra forma no lote já escreve onde esta lê (ou o contrário)?
         const bool cruza = aberto_.formas && !mesmo;
         if (cruza || nest_ >= kEstados || nform_ >= kFormas || nlin_ + linhas > kLinhas || ntmem_ >= kTmems || nno_ + quads > kNos) fechar();
-        if (!aberto_.formas) aberto_ = {p.alvo, p.y0, p.y1, false, 0};
+        if (!aberto_.formas) aberto_ = {p.alvo, p.y0, p.y1, p.y0, p.y1, false, 0};
+        const Lote antes_desta = aberto_;
         // A profundidade nova não pode cair em cima da cor do lote, nem o contrário.
         aberto_.y0 = std::min(aberto_.y0, p.y0), aberto_.y1 = std::max(aberto_.y1, p.y1);
-        if (p.usa_z) aberto_.alvo.prof = p.alvo.prof, aberto_.usa_z = true;
+        if (p.usa_z) {   // só as linhas de quem usa a profundidade: as outras não são da placa (D-423)
+            aberto_.z0 = aberto_.usa_z ? std::min(aberto_.z0, p.y0) : p.y0, aberto_.z1 = aberto_.usa_z ? std::max(aberto_.z1, p.y1) : p.y1;
+            aberto_.alvo.prof = p.alvo.prof, aberto_.usa_z = true;
+        }
         if (aberto_.usa_z && bate(aberto_.cor(), aberto_.prof())) {
             if (aberto_.formas) {   // só acontece se o lote cresceu: fecha o que havia e recomeça com esta
-                aberto_.y0 = ant_y0_, aberto_.y1 = ant_y1_, aberto_.usa_z = ant_z_;
+                aberto_ = antes_desta;
                 fechar();
                 return desenhar(p);
             }
         }
         aberto_.formas++;
-        ant_y0_ = aberto_.y0, ant_y1_ = aberto_.y1, ant_z_ = aberto_.usa_z;
 
         if (!nest_ || versao_est_ != p.versao_estado) std::memcpy(bl(BEstado) + kEstadoRdp * nest_++, p.estado, 4 * kEstadoRdp), versao_est_ = p.versao_estado;
         if (p.usa_tmem && (!ntmem_ || versao_tmem_ != p.versao_tmem)) std::memcpy(bl(BTmem) + 1024 * ntmem_++, p.tmem, 4096), versao_tmem_ = p.versao_tmem;
@@ -114,15 +118,17 @@ private:
     static bool bate(Faixa a, Faixa b) { return a.ini < b.fim && b.ini < a.fim; }
     struct Lote {
         AlvoRdp alvo;
-        int y0, y1;
+        int y0, y1, z0, z1;   // as linhas pintadas e, delas, as que usam a profundidade
         bool usa_z;
         uint32_t formas;
         Faixa cor() const { return {alvo.cor + alvo.bytes((uint32_t)y0 * alvo.larg), alvo.cor + alvo.bytes((uint32_t)(y1 + 1) * alvo.larg)}; }
-        Faixa prof() const { return {alvo.prof + 2 * (uint32_t)y0 * alvo.larg, alvo.prof + 2 * (uint32_t)(y1 + 1) * alvo.larg}; }
+        Faixa prof() const { return {alvo.prof + 2 * ini_z(), alvo.prof + 2 * fim_z()}; }
         bool toca(Faixa f) const { return bate(cor(), f) || (usa_z && bate(prof(), f)); }
         // Pixels do lote que cabem na memória do console.
         uint32_t ini() const { return (uint32_t)y0 * alvo.larg; }
         uint32_t fim() const { return (uint32_t)(y1 + 1) * alvo.larg; }
+        uint32_t ini_z() const { return (uint32_t)z0 * alvo.larg; }
+        uint32_t fim_z() const { return (uint32_t)(z1 + 1) * alvo.larg; }
     };
     uint32_t* bl(int b) { return p_->bloco(fatia_, b); }
 
@@ -136,15 +142,15 @@ private:
             const uint32_t o = a.alvo.cor + n * por;
             cor[n] = abrir_cor_rdp(m_.ram + o, m_.oculto + (o >> 1), a.alvo.fb);
         }
-        if (a.usa_z) for (uint32_t n = n0; n < n1; n++) {
+        if (a.usa_z) for (uint32_t n = a.ini_z(); n < a.fim_z(); n++) {
             const uint32_t o = a.alvo.prof + 2 * n;
             prof[n] = m_.ram[o] << 10 | m_.ram[o + 1] << 2 | (m_.oculto[o >> 1] & 3);
         }
         uint32_t* lis = bl(BLista);
         for (uint32_t k = 0; k < nlista_; k++) lis[4 * k + 2] = a.alvo.larg | (uint32_t)a.alvo.fb << 16 | (uint32_t)a.usa_z << 20, lis[4 * k + 3] = a.alvo.cor / por & 3;
-        const uint32_t usadas[kBlocos] = {n1, a.usa_z ? n1 : 0, nest_ * kEstadoRdp, nform_ * kPorForma, nlin_ * kLinhaRdp, ntmem_ * 1024, nlista_ * 4, nno_ * 2, 8192 + 64};
-        if (!p_->enviar(fatia_, nlista_, usadas)) falhou_ = true;
-        voo_ = a, voo_fatia_ = fatia_;
+        const uint32_t usadas[kBlocos] = {n1, a.usa_z ? a.fim_z() : 0, nest_ * kEstadoRdp, nform_ * kPorForma, nlin_ * kLinhaRdp, ntmem_ * 1024, nlista_ * 4, nno_ * 2, 8192 + 64};
+        if (falhou_ || !p_->enviar(fatia_, nlista_, usadas)) falhou_ = true, refazer(a, fatia_, nform_);
+        else voo_ = a, voo_fatia_ = fatia_, voo_formas_ = nform_;
         fatia_ = (fatia_ + 1) % kFatias;
         aberto_ = {};
         nest_ = nform_ = nlin_ = ntmem_ = nlista_ = nno_ = 0;
@@ -154,16 +160,29 @@ private:
         if (!voo_.formas) return;
         const Lote a = voo_;
         voo_ = {};
-        const uint32_t n0 = a.ini(), n1 = a.fim(), por = a.alvo.bytes(1), voltam[kBlocos] = {n1, a.usa_z ? n1 : 0};
-        if (!p_->esperar(voo_fatia_, voltam)) { falhou_ = true; return; }
+        const uint32_t n0 = a.ini(), n1 = a.fim(), por = a.alvo.bytes(1), voltam[kBlocos] = {n1, a.usa_z ? a.fim_z() : 0};
+        if (!p_->esperar(voo_fatia_, voltam)) { falhou_ = true, refazer(a, voo_fatia_, voo_formas_); return; }
         const int32_t *cor = reinterpret_cast<const int32_t*>(p_->bloco(voo_fatia_, BCor)), *prof = reinterpret_cast<const int32_t*>(p_->bloco(voo_fatia_, BProf));
         for (uint32_t n = n0; n < n1; n++) {
             const uint32_t o = a.alvo.cor + n * por;
             if (abrir_cor_rdp(m_.ram + o, m_.oculto + (o >> 1), a.alvo.fb) != cor[n]) fechar_cor_rdp(m_.ram + o, m_.oculto + (o >> 1), a.alvo.fb, (uint32_t)cor[n], o & 1);
         }
-        if (a.usa_z) for (uint32_t n = n0; n < n1; n++) {
+        if (a.usa_z) for (uint32_t n = a.ini_z(); n < a.fim_z(); n++) {
             const uint32_t o = a.alvo.prof + 2 * n;
             m_.ram[o] = (uint8_t)(prof[n] >> 10), m_.ram[o + 1] = (uint8_t)(prof[n] >> 2), m_.oculto[o >> 1] = prof[n] & 3;
+        }
+    }
+
+    // A placa falhou com o lote no caminho (D-423): nada dele chegou à memória do console, e as formas ainda estão nos blocos.
+    void refazer(const Lote& a, int fatia, uint32_t formas) {
+        const auto pal = [&](int b, int32_t o) { return reinterpret_cast<const int32_t*>(p_->bloco(fatia, b)) + o; };
+        for (uint32_t k = 0; k < formas; k++) {
+            int32_t w[kPorForma];
+            std::memcpy(w, pal(BForma, (int32_t)(k * kPorForma)), sizeof w);
+            const int32_t* est = pal(BEstado, w[20]);
+            const int y0 = w[1];
+            sw_->desenhar({est, w, pal(BLinha, w[22]), reinterpret_cast<const uint16_t*>(pal(BTmem, w[21])), 0, 0, a.alvo, y0, y0 + (w[23] & 0xFFFF) - 1, 0, w[23] >> 16,
+                           (est[0] >> 20 & 3) < 2 && (est[1] & 0x30), true, 0, 0});
         }
     }
 
@@ -171,9 +190,9 @@ private:
     std::unique_ptr<g3d::Computo> p_;
     std::unique_ptr<DesenhistaRdp> sw_;
     Lote aberto_{}, voo_{};
-    int ant_y0_ = 0, ant_y1_ = 0, fatia_ = 0, voo_fatia_ = 0;
-    bool ant_z_ = false, falhou_ = false;
-    uint32_t nest_ = 0, nform_ = 0, nlin_ = 0, ntmem_ = 0, nlista_ = 0, nno_ = 0, versao_est_ = 0, versao_tmem_ = 0;
+    int fatia_ = 0, voo_fatia_ = 0;
+    std::atomic<bool> falhou_{false};   // o console pergunta da thread dele
+    uint32_t voo_formas_ = 0, nest_ = 0, nform_ = 0, nlin_ = 0, ntmem_ = 0, nlista_ = 0, nno_ = 0, versao_est_ = 0, versao_tmem_ = 0;
     std::vector<uint32_t> quad_, quem_ = std::vector<uint32_t>(kQx * kQy), cauda_ = std::vector<uint32_t>(kQx * kQy);
 public:
     uint64_t lotes = 0;

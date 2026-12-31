@@ -1,4 +1,4 @@
-// RH-Emu — a segunda thread de vídeo do Saturn, do Dreamcast, do DS e do PSP (Prompt 5, item 5; D-401 a D-407), com os nossos
+// RH-Emu — a segunda thread de vídeo do Saturn, do Dreamcast, do DS, do PSP e do N64 (Prompt 5, item 5; D-401 a D-407 e D-423), com os nossos
 // programas de tests/dados e um programa livre do pspautotests:
 //   teste_video_thread <pasta temporária> <pasta do pspautotests> [--placa <src/core>] [--quadros N] [console...]
 //   1. video_thread=1 e =0: os mesmos quadros, o mesmo som e o mesmo estado salvo, byte por byte;
@@ -12,6 +12,7 @@
 #include "../src/app/velocidade.hpp"
 #include "../src/app/voltar.hpp"
 #include "consoles.hpp"
+#include "n64_montador.hpp"
 #ifdef RHEMU_COM_EGL
 #include "placa_gl.hpp"
 #endif
@@ -148,6 +149,11 @@ void placa_que_falha(const Programa& p, int q) {
         if (!certo.abrir(p.console, p.arquivo, com(p, t, "placa")) || !anda(certo, p, q, 0)) return;
         const std::string na_placa = status(certo);
         CONFERE(na_placa.find("OpenGL") != std::string::npos, "%s: não está na placa:\n%s", c, na_placa.c_str());
+        if (p.console == "n64") {   // o RDP dá os mesmos bits na placa e no processador (D-124), mesmo com a CPU mexendo no quadro
+            Jogo cpu;
+            if (!cpu.abrir(p.console, p.arquivo, com(p, t)) || !anda(cpu, p, q, 0)) return;
+            CONFERE(!diferentes(certo.quadros, cpu.quadros), "n64: %d quadros diferentes entre a placa e o processador (video_thread=%s)", diferentes(certo.quadros, cpu.quadros), t);
+        }
         for (int qual : {1, 2, 7}) {
             Jogo j;
             if (!j.abrir(p.console, p.arquivo, com(p, t, "placa")) || !anda(j, p, 24, 0)) return;
@@ -184,6 +190,8 @@ int main(int argc, char** argv) {
     const std::string psp = std::string(argv[2]) + "/demos/cube.pbp";
     if (!tem(psp)) return 1;
     ps.push_back({"psp", psp, {{"teste", "1"}}});
+    // N64 (D-423): a CPU, o cartucho e o RSP mexem no quadro que o RDP está pintando.
+    for (uint32_t k = 1; k <= 2; k++) ps.push_back({"n64", n64_rom::rdp_disputado(std::string(argv[1]) + "/rdp-disputado-" + std::to_string(k) + ".z64", k), {}});
     if (!so.empty()) std::erase_if(ps, [&](const Programa& p) { return std::find(so.begin(), so.end(), p.console) == so.end(); });
     if (placa.empty()) {
         for (const Programa& p : ps) conferir(p, q);

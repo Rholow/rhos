@@ -256,6 +256,7 @@ add_library(rhemu-core STATIC
   src/core/n64/rdp.cpp
   src/core/n64/rdp_software.cpp
   src/core/n64/rdp_gpu.cpp
+  src/core/n64/rdp_fila.cpp
   src/core/g3d/computo.cpp
   src/core/g3d/fila_video.cpp
   src/core/n64/cartucho.cpp
@@ -895,7 +896,10 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_test(NAME sat-cenas-t0-${p} COMMAND teste_sat cenas ${CMAKE_BINARY_DIR}/tmp-sat-cenas-t0 ${SAT_L} --parte ${p} ${sat_c})
   endforeach()
   add_test(NAME psp-t0 COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-t0 @${PSP_L}/psp-curta.txt)
-  set_tests_properties(nds-t0 nds-cenas-t0 dc-t0 dc-cenas-t0 sat-t0 sat-cenas-t0-0 sat-cenas-t0-1 psp-t0
+  add_test(NAME n64-t0 COMMAND teste_n64 console ${CMAKE_BINARY_DIR}/tmp-n64-t0)   # D-423
+  add_test(NAME n64-programas-t0 COMMAND teste_n64 lista ${CMAKE_BINARY_DIR}/tmp-n64-t0 ${CMAKE_SOURCE_DIR}/tests/externos/n64
+           ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 $<IF:$<BOOL:${CMAKE_CROSSCOMPILING}>,8,4>)
+  set_tests_properties(n64-t0 n64-programas-t0 nds-t0 nds-cenas-t0 dc-t0 dc-cenas-t0 sat-t0 sat-cenas-t0-0 sat-cenas-t0-1 psp-t0
                        PROPERTIES TIMEOUT 1500 ENVIRONMENT RHEMU_TESTE_VIDEO_THREAD=0)
   add_executable(teste_video_thread tests/teste_video_thread.cpp)
   target_link_libraries(teste_video_thread rhemu-app)
@@ -904,7 +908,7 @@ if(RHEMU_ALVO STREQUAL "pc")
   else()
     set(vt_q 90)
   endif()
-  foreach(c nds dc saturn psp)
+  foreach(c nds dc saturn psp n64)
     add_test(NAME video-thread-${c} COMMAND teste_video_thread ${CMAKE_BINARY_DIR}/tmp-video-thread-${c}
              ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --quadros ${vt_q} ${c})
     set_tests_properties(video-thread-${c} PROPERTIES TIMEOUT 900)
@@ -1007,12 +1011,14 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_test(NAME sat-placa-t0 COMMAND teste_sat placa ${CMAKE_BINARY_DIR}/tmp-sat-placa-t0 ${SAT_L} ${CMAKE_SOURCE_DIR}/src/core --parte 0 2)
     add_test(NAME psp-placa-t0 COMMAND ${PSP_T} ${CMAKE_BINARY_DIR}/tmp-psp-placa-t0
              --placa ${CMAKE_SOURCE_DIR}/src/core/g3d/ubershader.comp --so gpu/ @${CMAKE_SOURCE_DIR}/tests/dados/psp-aprovados.txt)
-    set_tests_properties(nds-placa-t0 dc-placa-t0 sat-placa-t0 psp-placa-t0
+    add_test(NAME n64-placa-t0 COMMAND teste_n64 placa ${CMAKE_BINARY_DIR}/tmp-n64-placa-t0 ${CMAKE_SOURCE_DIR}/tests/externos/n64
+             ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt ${CMAKE_SOURCE_DIR}/src/core --parte 0 4)
+    set_tests_properties(n64-placa-t0 nds-placa-t0 dc-placa-t0 sat-placa-t0 psp-placa-t0
                          PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 ENVIRONMENT RHEMU_TESTE_VIDEO_THREAD=0)
     target_compile_definitions(teste_video_thread PRIVATE RHEMU_COM_EGL)
     target_include_directories(teste_video_thread PRIVATE ${RHEMU_EGL_INC})
     target_link_libraries(teste_video_thread ${RHEMU_LIB_EGL_PC})
-    foreach(c nds dc saturn psp)
+    foreach(c nds dc saturn psp n64)
       add_test(NAME video-thread-placa-${c} COMMAND teste_video_thread ${CMAKE_BINARY_DIR}/tmp-video-thread-placa-${c}
                ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --placa ${CMAKE_SOURCE_DIR}/src/core --quadros 48 ${c})
       set_tests_properties(video-thread-placa-${c} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)

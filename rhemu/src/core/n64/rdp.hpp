@@ -30,6 +30,7 @@ struct PedidoRdp {
     AlvoRdp alvo;
     int y0, y1, x0, x1;
     bool usa_z, usa_tmem;
+    int corte0, corte1;                       // primeira e última linha do corte (scissor)
 };
 
 class DesenhistaRdp {
@@ -41,6 +42,7 @@ public:
     virtual void antes(uint32_t ini, uint32_t n, bool escreve) {}
     virtual void enviar() {}                 // acabou uma leva: pode começar, sem esperar
     virtual void terminar() {}               // tudo de volta na memória
+    virtual void acabar() { terminar(); }    // a interrupção do fim da lista vai sair: quem pinta noutra thread não espera
     virtual bool falhou() const { return false; }
     virtual bool pela_placa() const { return false; }
     uint64_t pixels = 0;

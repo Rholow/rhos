@@ -11,6 +11,9 @@
 #include <sstream>
 
 #include "consoles.hpp"
+#include "../src/core/g3d/fila_video.hpp"
+#include "n64_montador.hpp"
+using n64_rom::Montador;
 #include "programa_rsp.hpp"
 #include "../src/core/cpu_traduzida.hpp"
 #include "../src/core/n64/rsp.hpp"
@@ -72,28 +75,6 @@ int passar_lista(const std::string& pasta, const std::string& arq, bool placa, i
 }
 
 // ---------------------------------------------------------------- a nossa ROM
-// Um montador do tamanho do que ela precisa.
-struct Montador {
-    std::vector<uint32_t> w;
-    void i(uint32_t v) { w.push_back(v); }
-    void li(int r, uint32_t v) { i(0x3C000000 | (uint32_t)r << 16 | v >> 16), i(0x34000000 | (uint32_t)r << 21 | (uint32_t)r << 16 | (v & 0xFFFF)); }
-    void sw(int r, int off, int b) { i(0xAC000000 | (uint32_t)b << 21 | (uint32_t)r << 16 | ((uint32_t)off & 0xFFFF)); }
-    void lw(int r, int off, int b) { i(0x8C000000 | (uint32_t)b << 21 | (uint32_t)r << 16 | ((uint32_t)off & 0xFFFF)); }
-    size_t aqui() const { return w.size(); }
-    void bne(int r, size_t para) { i(0x14000000 | (uint32_t)r << 21 | (uint32_t)(((int)para - (int)w.size() - 1) & 0xFFFF)), i(0); }
-    void beq(int r, size_t para) { i(0x10000000 | (uint32_t)r << 21 | (uint32_t)(((int)para - (int)w.size() - 1) & 0xFFFF)), i(0); }
-    void por(uint32_t e, uint32_t v) { li(8, e), li(9, v), sw(9, 0, 8); }
-    void espera(uint32_t e, uint32_t m) {   // até os bits apagarem
-        li(8, e);
-        const size_t a = aqui();
-        lw(9, 0, 8), i(0x31290000 | m), bne(9, a);
-    }
-    void bloco(uint32_t e, std::initializer_list<uint32_t> v) { for (uint32_t x : v) por(e, x), e += 4; }
-    void pi(uint32_t ram, uint32_t cart, uint32_t n, bool para_cart) {
-        por(0xA4600000, ram), por(0xA4600004, cart), por(para_cart ? 0xA4600008 : 0xA460000C, n - 1), espera(0xA4600010, 3);
-    }
-    void si(uint32_t ram, bool para_pif) { por(0xA4800000, ram), por(para_pif ? 0xA4800010 : 0xA4800004, 0x1FC007C0), espera(0xA4800018, 3); }
-};
 // save: 1 = EEPROM de 512, 3 = SRAM, 5 = Flash (o byte dos programas caseiros). Tudo o que ela lê vai para a RAM a partir de 0x100000.
 std::string montar_rom(const std::string& pasta, int save) {
     Montador m;
@@ -143,16 +124,8 @@ std::string montar_rom(const std::string& pasta, int save) {
     m.li(8, 0xA450000C), m.lw(9, 0, 8), m.i(0x00094FC2), m.bne(9, laco);   // fila de som cheia
     m.por(0xA4500000, 0x200000), m.por(0xA4500004, 4096);
     m.beq(0, laco);
-    std::vector<uint8_t> r(0x101000);
-    const auto g = [&](size_t o, uint32_t v) { for (int k = 0; k < 4; k++) r[o + (size_t)k] = (uint8_t)(v >> (24 - 8 * k)); };
-    g(0, 0x80371240), g(4, 0xF), g(8, 0x80000400);
-    std::memcpy(&r[0x20], "TESTE DO RH-EMU     ", 20);
-    std::memcpy(&r[0x3B], "NEDE", 4), r[0x3F] = (uint8_t)(save << 4);
     CONFERE(m.w.size() < 0x3F0, "programa grande demais: %zu", m.w.size());
-    for (size_t k = 0; k < m.w.size(); k++) g(0x40 + 4 * k, m.w[k]);
-    fs::create_directories(pasta);
-    const std::string arq = pasta + "/console-" + std::to_string(save) + ".z64";
-    std::ofstream(arq, std::ios::binary).write(reinterpret_cast<const char*>(r.data()), (std::streamsize)r.size());
+    const std::string arq = n64_rom::gravar(pasta + "/console-" + std::to_string(save) + ".z64", m, {}, save);
     return arq;
 }
 // As exceções de memória (D-385): endereço desalinhado, TLB com e sem ASID, página inválida e só de leitura. Os dois vetores
@@ -480,6 +453,7 @@ int main(int argc, char** argv) {
         if (a == "--parte" && k + 2 < argc) parte = std::atoi(argv[k + 1]), de = std::atoi(argv[k + 2]);
         if (a == "--gravar") gravar = true;
     }
+    if (const char* t = std::getenv("RHEMU_TESTE_VIDEO_THREAD")) rhemu::g3d::FilaVideo::de_fabrica = *t != '0';   // D-407 e D-423
     if (modo != "console" && modo != "rsp" && !pasta.empty()) pular_sem_externo(pasta);
     if (modo == "console") console(tmp), excecoes(tmp), programa_do_rsp(tmp);
     else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");

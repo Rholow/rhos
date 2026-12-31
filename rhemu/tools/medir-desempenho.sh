@@ -177,9 +177,9 @@ while IFS='|' read -r con nuc arq op; do
     opa=$op
     duas="" sem="" com=""
     [ "$nuc" = snes ] && duas=PPU opa="${op:+$op,}ppu_thread=0" sem="${op:+$op,}ppu_desenho=0"
-    # D-406: o Saturn, o Dreamcast, o DS e o PSP, com o desenho pelo processador (o qemu não tem placa). "com" conta a CPU
+    # D-406 e D-423: o Saturn, o Dreamcast, o DS, o PSP e o N64, com o desenho pelo processador (o qemu não tem placa). "com" conta a CPU
     # com as cópias que ela faz para a outra thread, que sem ela não existem.
-    case $nuc in saturn|dc|nds|psp)
+    case $nuc in saturn|dc|nds|psp|n64)
       duas=vídeo opa="${op:+$op,}video3d=processador,video_thread=0" sem="$opa,video_desenho=0" com="${op:+$op,}video3d=processador,video_thread=1,video_desenho=0" ;;
     esac
     i0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$opa" "$tmp/a0-$con-$nome")

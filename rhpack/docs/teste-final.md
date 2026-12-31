@@ -377,7 +377,8 @@ v0.4.2"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**.
 
 **7.0d. (novo na v0.4.2) N64, Game Boy Color e chips do SNES** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: N64,
 Game Boy Color e chips do SNES mais rápidos"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**, no portátil.
-- [ ] **Um jogo seu de N64**, 5 minutos: anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Imagem e som certos.
+- [ ] **Um jogo seu de N64**, 5 minutos: anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Imagem e som certos. Depois, o mesmo lugar com
+      **`video_thread=0`** no `rhemu.ini`; anote e volte para `1`.
 - [ ] **Um jogo seu de Game Boy Color**, 3 minutos: FPS e "núcleo N ms".
 - [ ] **Um jogo seu de SNES com SA-1** (Super Mario RPG, Kirby Super Star) **ou SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms".
 - [ ] **Teste de velocidade** (agora com 11 programas) e, pelo **RH Transfer**, baixe o **`rhemu-teste-velocidade.txt`** e o **`rhemu-log.txt`**.
@@ -629,7 +630,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
       `rhemu-log.txt` e os dois logs do Budokai 3.
 - [ ] **(novo na v0.4.1)** Os da parte 7.0b: o `rhemu-teste-som.txt`, o `rhemu-teste-som.wav` e o que você ouviu em cada jogo.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0c: FPS, "núcleo N ms" e "placa Y ms" dos quatro consoles, com `video_thread` 1 e 0, e os logs.
-- [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64, do Game Boy Color e do SNES com chip.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64 (com `video_thread` 1 e 0), do Game Boy Color e do SNES com chip.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

@@ -134,7 +134,7 @@ Barramento& Executor::barramento() { return *bus_real_; }
 
 uint32_t Executor::ler8(uint32_t end) {
     const uint32_t pm = mapa_.tamanho_pagina() - 1;
-    if (trancada(end >> mapa_.bits_pagina)) tranca_abrir_(tranca_dono_);
+    if (trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_abrir_(tranca_dono_);
     const uint8_t* p = mapa_.ler[end >> mapa_.bits_pagina];
     if (p) return p[end & pm];
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
@@ -152,7 +152,7 @@ uint32_t Executor::ler8(uint32_t end) {
 void Executor::esc8(uint32_t end, uint32_t v) {
     v &= 0xFF;
     const uint32_t pm = mapa_.tamanho_pagina() - 1;
-    if (trancada(end >> mapa_.bits_pagina)) tranca_abrir_(tranca_dono_);
+    if (trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_abrir_(tranca_dono_);
     uint8_t* p = mapa_.esc[end >> mapa_.bits_pagina];
     if (p) {
         uint8_t* alvo = p + (end & pm);

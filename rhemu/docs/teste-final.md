@@ -569,13 +569,14 @@ FPS** e deixe o `rhemu.ini` como veio (`video_thread=1`, `video3d=auto`).
 
 ### Novo na v0.4.2: N64, Game Boy Color e chips do SNES mais rápidos (Prompt 6, D-415 a D-425)
 
-O RSP do N64 (som e geometria), a CPU do SA-1 e o SuperFX deixaram de ser interpretados e a tela é limpa mais depressa;
-o Game Boy Color ficou mais leve. Imagem e som têm de ser **iguais** aos de antes. Nada disso rodou num Switch ainda, nem com um jogo
+O RSP do N64 (som e geometria), a CPU do SA-1 e o SuperFX deixaram de ser interpretados; o RDP do N64 (a imagem) foi para outro núcleo do Switch
+e o Game Boy Color ficou mais leve. Imagem e som têm de ser **iguais** aos de antes. Nada disso rodou num Switch ainda, nem com um jogo
 comercial. Ligue **Mostrar FPS**, no portátil, com `video_thread=1` e `video3d=auto` (os de fábrica). Uns 20 minutos.
 
 - [ ] **Um jogo seu de N64** (Super Mario 64, por exemplo), 5 minutos, dentro do jogo. Anote o **FPS**, o **"núcleo N ms"** e o
       **"placa Y ms"**. Imagem sem pedaço faltando nem objeto na frente do que devia tapar; som sem falha.
 - [ ] No mesmo jogo de N64: **salvar e carregar estado**, **voltar no tempo** e **Desenho 3D** → **Processador** (anote o FPS também) e de volta para **Placa**.
+- [ ] **O mesmo jogo de N64 com `video_thread=0`** no `rhemu.ini`: anote o FPS no mesmo lugar e volte para `1`.
 - [ ] **Um jogo seu de Game Boy Color**, 3 minutos: 60 FPS e "núcleo N ms" (a estimativa é de 2 a 6 ms).
 - [ ] **Um jogo seu de SA-1** (Super Mario RPG, Kirby Super Star) **ou de SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms" (a
       estimativa é de 9 a 11 ms com o chip sem descanso). Imagem certa, sem travar.

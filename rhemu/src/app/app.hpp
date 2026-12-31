@@ -152,7 +152,7 @@ struct ConfigApp {
   bool cache = true;            // cache de tradução em <raiz>/cache, sem limite de tamanho (D-377)
   std::string video = "auto";    // S7: vídeo do app no Switch: "auto" e "deko3d" (D-112) ou "opengl"
   std::string video3d = "auto";  // S5: consoles 3D: "auto" (placa de vídeo, se der) ou "processador" (D-99)
-  bool video_thread = true;      // D-406: o vídeo do Saturn, do Dreamcast, do DS e do PSP num núcleo do Switch só dele
+  bool video_thread = true;      // D-406: o vídeo do Saturn, do Dreamcast, do DS, do PSP e do N64 num núcleo do Switch só dele
   bool so_dock_ou_carregando = false;  // S3b: Pré-converter e Otimizar só no dock ou carregando (D-184: padrão 0)
   // S6 e Prompt 9B (D-178): no jogo, pede a CPU a 1785 MHz ao Horizon OC ou ao sys-clk (o PS2, os clocks do perfil dele);
   // sem os dois, o modo de impulso do sistema nos consoles 2D sem o FSR.

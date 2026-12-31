@@ -5,7 +5,8 @@
 // anda até o próximo evento; com o RSP ligado as fatias são curtas e ele anda logo depois, 2/3 dos ciclos dela.
 // Não usa nenhuma ROM do console: o PIF e o CIC são em HLE e o IPL3 é o do próprio cartucho.
 //
-// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | placa | processador; texto = 0 | 1 (saída do IS-Viewer no
+// Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | placa | processador; video_thread = 1 | 0 (D-423);
+// video_desenho = 0 (só para medir: nada é pintado); texto = 0 | 1 (saída do IS-Viewer no
 // status, para testes).
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,7 @@
 #include "mips/vr4300_cpu.hpp"
 #include "n64/cartucho.hpp"
 #include "n64/rdp.hpp"
+#include "n64/rdp_fila.hpp"
 #include "n64/rsp.hpp"
 #include "rhemu/util.hpp"
 
@@ -84,6 +86,8 @@ public:
         rdp_.lig.dmem = rsp_.e.dmem;
         rdp_.lig.pronto = [](void* p, uint32_t n) { eu(p)->marcar(EvDp, eu(p)->agora() + n * 3 / 2); };
         rdp_.memoria({ram_, oculto_});
+        desenho_.lig.dono = this;
+        desenho_.lig.trancar = [](void* p) { eu(p)->trancar_video(); };
         std::memset(&saves_, 0xFF, sizeof saves_);
         for (auto& k : saves_.pak) Pif::formatar_pak(k);
     }
@@ -118,7 +122,7 @@ public:
         c_.fechar(), rsp_.fechar();
         if (rom_) for (uint32_t s : {0x90000000u, 0xB0000000u}) for (uint32_t o = 0; o < tam_rom_; o += 4096) c_.mapa.ler[(s + o) >> 12] = nullptr;
         rom_ = nullptr, guarda_.clear();
-        desenho_.reset(), rdp_.desenhista(nullptr);
+        desenho_.pintor(nullptr), desenho_.ligar(false, false), desenho_.sem_travas(), rdp_.desenhista(nullptr);
         aberto_ = false;
     }
 
@@ -164,7 +168,7 @@ public:
         }
         {
             Medidor::Trecho t(medidor_, parte_video_);
-            if (desenho_->falhou()) quer_placa_ = false, escolher_video();
+            if (desenho_.falhou()) quer_placa_ = false, escolher_video();
             montar_tela();
         }
         entregar(sd, tela_.data(), larg_, alt_, kLargMax * 4);
@@ -179,7 +183,7 @@ public:
 
     bool salvar_estado(std::vector<uint8_t>& d) override {
         if (!aberto_) return false;
-        if (desenho_) desenho_->terminar();
+        desenho_.terminar();
         acertar_base();
         rsp_.guardar_estado();
         const Cabeca c{{'R', 'H', 'N', '6'}, 1, (uint32_t)tamanho_estado()};
@@ -195,7 +199,7 @@ public:
         if (d.size() != tamanho_estado()) return false;
         std::memcpy(&c, d.data(), sizeof c);
         if (std::memcmp(c.marca, "RHN6", 4) || c.versao != 1 || c.tamanho != d.size()) return false;
-        if (desenho_) desenho_->antes(0, kRam, true);
+        desenho_.terminar();
         for (int k = 0; k < 32; k++) mapear_tlb(k, false);
         size_t o = sizeof c;
         partes([&](void* p, size_t n) { std::memcpy(p, d.data() + o, n), o += n; });
@@ -207,6 +211,7 @@ public:
         rdp_.estado_mudou();
         som_.clear();
         c_.exec->esquecer_tudo();
+        if (!desenho_.travas().empty()) trancar_video();
         return true;
     }
     std::span<uint8_t> memoria_save() override { return {reinterpret_cast<uint8_t*>(&saves_), aberto_ ? sizeof saves_ : 0}; }
@@ -224,6 +229,11 @@ public:
         } else if (k == "video3d") {
             const bool p = v != "processador";
             if (p != quer_placa_) quer_placa_ = p, aberto_ ? escolher_video() : void();
+        } else if (k == "video_thread") {   // D-423: 0 = o RDP pinta na mesma thread da CPU
+            video_thread_ = v != "0";
+            if (aberto_) ligar_fila();
+        } else if (k == "video_desenho") {  // só para medir: 0 = nada é pintado
+            desenho_.soltar(v == "0");
         } else if (k == "rsp") {   // auto, tradutor ou interpretador
             const int m = v == "tradutor" ? 2 : v == "interpretador" ? 1 : 0;
             if (m != rsp_modo_) rsp_modo_ = m, aberto_ ? configurar() : void();
@@ -253,12 +263,12 @@ public:
     std::string status() const override {
         if (!aberto_) return {};
         if (texto_liga_) return texto_;
-        return "Vídeo: " + std::string(desenho_ ? desenho_->nome() : "-") + "\nVR4300: " + c_.status() + "RSP: " + rsp_.status();
+        const_cast<RdpNaFila&>(desenho_).terminar();   // a placa pode falhar com um quadro no caminho
+        return "Vídeo: " + std::string(desenho_.nome()) + "; " + desenho_.texto() + "\nVR4300: " + c_.status() + "RSP: " + rsp_.status();
     }
     std::string parada() const override { return !aberto_ || !c_.exec ? std::string() : c_.exec->diferenca() ? c_.exec->relatorio() : rsp_.diferenca() ? "RSP\n" + rsp_.cpu()->exec->relatorio() : std::string(); }
 
-    uint8_t* ram() { return ram_; }
-    const uint8_t* oculto() const { return oculto_; }
+    uint8_t* ram() { return desenho_.terminar(), ram_; }
     uint32_t vi(int k) const { return m_.vi[k]; }
 
 private:
@@ -312,20 +322,45 @@ private:
         // RSP: o tradutor gera código no Switch; no PC a IR interpretada perde do interpretador direto (D-416).
         const bool traduz = op_.motor != jit::Motor::Referencia && (rsp_modo_ == 2 || (!rsp_modo_ && (op_.motor == jit::Motor::Gerador || op_.comparar)));
         rsp_.configurar(op_, traduz, pasta_);
+        ligar_fila();
+    }
+    // No modo de comparação os dois processadores repetem as leituras: o RDP pinta na hora.
+    void ligar_fila() {
+        desenho_.ligar(video_thread_, !op_.comparar && !op_.so_mapa);
+        desenho_.sem_travas();
+        trancar_video();
+    }
+    // As páginas que o RDP está pintando saem do caminho direto da CPU (D-403), nos dois espelhos sem TLB e onde a TLB as puser.
+    // A lista vazia também conta: a tabela com trancas tem de existir antes de o código traduzido começar.
+    void trancar_video() {
+        if (!c_.exec || (!desenho_.adia() && desenho_.travas().empty())) return;
+        paginas_.clear();
+        for (const RdpNaFila::Faixa& t : desenho_.travas()) {
+            for (uint32_t s : {0x80000000u, 0xA0000000u}) paginas_.push_back({(s + t.ini) >> 12, (t.fim - t.ini) >> 12});
+            for (const EntradaTlb& e : m_.tlb) {
+                const uint32_t tam = ((e.masc | 0x1FFF) + 1) >> 1, base = e.alto & ~(e.masc | 0x1FFF);
+                for (uint32_t j = 0; j < 2; j++) {
+                    const uint32_t f = (e.baixo[j] >> 6 & 0xFFFFF) << 12 & ~(tam - 1), a = std::max(f, t.ini), b = std::min(f + tam, t.fim);
+                    if ((e.baixo[j] & 2) && a < b) paginas_.push_back({(base + j * tam + (a - f)) >> 12, (b - a) >> 12});
+                }
+            }
+        }
+        c_.exec->trancar(paginas_, [](void* p) { eu(p)->desenho_.tocou(eu(p)->fisico(eu(p)->c_.exec->tranca_tocada())); }, this);
     }
     void escolher_video() {
-        if (desenho_) desenho_->terminar();
-        desenho_.reset();
-        if (quer_placa_) desenho_ = rdp_gpu({ram_, oculto_});
-        if (!desenho_) desenho_ = rdp_software({ram_, oculto_});
-        rdp_.desenhista(desenho_.get());
+        desenho_.pintor(nullptr);
+        std::unique_ptr<DesenhistaRdp> d;
+        if (quer_placa_) d = rdp_gpu({ram_, oculto_});
+        desenho_.pintor(d ? std::move(d) : rdp_software({ram_, oculto_}));
+        rdp_.desenhista(&desenho_);
         rdp_.estado_mudou();
+        trancar_video();
     }
     uint32_t entrada() const { return p32(rom_ + 8) - (pif_.info.cic == 6103 ? 0x100000 : pif_.info.cic == 6106 ? 0x200000 : 0); }
 
     // O estado em que o IPL1 e o IPL2 deixam o console: o IPL3 (o do cartucho) roda de verdade, na DMEM.
     void ligar_console() {
-        if (desenho_) desenho_->antes(0, kRam, true);
+        desenho_.terminar();
         for (int k = 0; k < 32; k++) mapear_tlb(k, false);
         std::memset(static_cast<void*>(&m_), 0, sizeof m_), asid_ = 0;   // com o enchimento, que vai no estado salvo
         for (EntradaTlb& e : m_.tlb) e.alto = 0x80000000u;   // não casam com nada
@@ -420,7 +455,7 @@ private:
                 m_.si_estado = 0x1000, irq(IrqSi, true);
                 break;
             case EvDp:
-                if (desenho_) desenho_->terminar();
+                desenho_.acabar();
                 irq(IrqDp, true);
                 break;
             case EvComparar: c_.ctx.regs[vr::C0 + vr::C0Cause] |= 0x8000; m_.quando[EvComparar] = q + (1ull << 32) * kFator; break;
@@ -451,7 +486,7 @@ private:
     }
 
     // Antes de mexer num pedaço da RDRAM por fora da CPU.
-    void video(uint32_t ini, uint32_t n, bool escreve) { if (desenho_) desenho_->antes(ini & (kRam - 1), std::min(n, kRam), escreve); }
+    void video(uint32_t ini, uint32_t n, bool escreve) { desenho_.antes(ini & (kRam - 1), std::min(n, kRam), escreve); }
     void vai_mudar(uint32_t ini, uint32_t n) {
         ini &= kRam - 1;
         video(ini, n, true);
@@ -469,6 +504,7 @@ private:
         asid_ = novo;
         for (const EntradaTlb& e : m_.tlb) muda |= !(e.baixo[0] & 1) && (e.alto & 255) == asid_;
         if (muda) for (int k = 0; k < 32; k++) mapear_tlb(k, true);
+        if (muda && !desenho_.travas().empty()) trancar_video();
         parar();
     }
     void mapear_tlb(int k, bool liga) {
@@ -515,6 +551,7 @@ private:
             const uint32_t g = z[2] & z[3] & 1, masc = z[5] & 0x01FFE000;
             m_.tlb[k] = {masc, (z[10] & ~(masc | 0x1F00)), {(z[2] & 0x3FFFFFE) | g, (z[3] & 0x3FFFFFE) | g}};
             for (int n = 0; n < 32; n++) mapear_tlb(n, true);   // a que saiu podia cobrir outra
+            if (!desenho_.travas().empty()) trancar_video();
             parar();
         } else if (f == 8) {
             z[0] = 0x80000000u;
@@ -558,7 +595,7 @@ private:
             if ((c_.ctx.pc & ~3u) == v && !falta_) falta_ = v, falta_no_slot_ = c_.ctx.regs[vr::ATRASO], parar();
             return 0;
         }
-        if (a < kRam) return p32(ram_ + a);
+        if (a < kRam) return video(a, 4, false), p32(ram_ + a);
         const uint32_t k = a >> 2;
         switch (a >> 20) {
             case 0x03F: return m_.rdram[k & 15];
@@ -603,6 +640,7 @@ private:
         const uint32_t a = fisico(v, &tem);
         if (!tem) return;
         if (a < kRam) {
+            video(a, 4, true);
             for (uint32_t k = 0; k < larg / 8; k++) ram_[(a + k) & (kRam - 1)] = (uint8_t)(dado >> (larg - 8 - 8 * k));
             return;
         }
@@ -767,6 +805,7 @@ private:
         return m_.ai[0].tam & 0x3FFF8;
     }
     void andar_som(uint64_t t) {
+        if (m_.ai_n && (m_.ai_ctl & 1)) video(m_.ai[0].end, m_.ai[0].tam, false);
         const uint64_t fim = t << 8, passo = std::max<uint64_t>(passo_ai(), 0x8000);
         constexpr uint64_t p48 = (uint64_t)(kHz * 256 / 48000);
         while (m_.ai_prox < fim) {
@@ -911,12 +950,14 @@ private:
     FlashN64 flash_;
     Saves saves_;
     Rdp rdp_;
-    std::unique_ptr<DesenhistaRdp> desenho_;
+    std::vector<jit::Executor::Paginas> paginas_;
+    bool video_thread_ = g3d::FilaVideo::de_fabrica;
 
     alignas(4096) uint8_t ram_[kRam] = {};
     uint8_t oculto_[kRam / 2] = {};
     uint8_t isv_[0x10000] = {};
     alignas(4096) Rsp rsp_;
+    RdpNaFila desenho_;   // por último: é destruído primeiro, com a thread que pinta em ram_
 };
 }  // namespace
 

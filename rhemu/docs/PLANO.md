@@ -420,6 +420,6 @@ vez; cada fase S/P traz só a parte específica da plataforma.
     estava de 1,5 a 2 vezes mais lenta, o `snes-programas` passou dos 1800 s e a 2ª tentativa não coube. O limite dele foi para 3600 s. O do `app` foi para 6000 s no
     `08e6ebf` (no ARM64 ele já levou 4194 s). Prompt 5 terminado, com a bateria verde no [run 52976532705](https://github.com/Rholow/rhos/actions/runs/52976532705).
 - **31/12/2026** — **Prompt 6: N64, Game Boy Color e chips do SNES mais rápidos (D-415 a D-425).** RSP do N64, CPU do SA-1 e SuperFX no
-  tradutor universal; RDP do N64 na segunda thread pronto e testado, mas só no branch `claude/laughing-ride-h42o3s` (o "[fim do Prompt 5]" não saiu a tempo; P-19); vídeo do Game Boy por passos juntos. Números em `desempenho.md` e no topo do
-  `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** com o Prompt 5 fechado, fazer o merge do item 3; publicar a v0.4.2 com os Prompts 5 e 6; o dono faz as partes 7.0c
+  tradutor universal; RDP do N64 na segunda thread; vídeo do Game Boy por passos juntos. Números em `desempenho.md` e no topo do
+  `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** publicar a v0.4.2 com os Prompts 5 e 6; o dono faz as partes 7.0c
   e 7.0d do `rhpack/docs/teste-final.md`. Se o N64 ficar lento pela placa ou pelo processador, seguir a lista da D-425.

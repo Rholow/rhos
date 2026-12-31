@@ -11,7 +11,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 
 | O quê | Antes | Depois | Decisão |
 |---|---|---|---|
-| N64, cubo | 29,4 ms numa thread | 25,5 numa thread (com o item 3: CPU 3,5 + RDP 22,0 em paralelo) | D-424 |
+| N64, cubo | 29,4 ms numa thread | CPU 3,5 + RDP 22,0 em paralelo, pelo processador | D-423, D-424 |
 | N64, RSPTrans3DRectangle | 8,3 | 2,6 | D-424 |
 | N64, `rsp.z64` (nosso, RSP sem descanso) | 106,4 | 49,3 | D-416, D-417 |
 | Game Boy, gb240p | 5,5 | 1,7 | D-418 |
@@ -19,14 +19,13 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 | SNES, SA-1 sem descanso | 12,9 | 8,7 | D-419, D-420 |
 | SNES, SuperFX sem descanso | 16,1 | 10,8 | D-421 |
 
-- **N64:** o RSP (escalar e vetorial) está no tradutor universal, com o microcódigo guardado por conteúdo.
-- **O item 3 (RDP do N64 na segunda thread, D-423) NÃO está no main:** ele esperava o "[fim do Prompt 5]", que não saiu em 4 horas. O código
-  está pronto e verde na bateria inteira ([run 52963319151](https://github.com/Rholow/rhos/actions/runs/52963319151)) no branch
-  `claude/laughing-ride-h42o3s`. Ver a P-19.
-- **O cubo ainda passa de 16,7 ms pelo processador** (perto de 39 FPS numa thread). No Switch o padrão é a placa, que a estimativa não conta. O que
+- **N64:** o RSP (escalar e vetorial) está no tradutor universal, com o microcódigo guardado por conteúdo; o RDP pinta no núcleo 1
+  (`src/core/n64/rdp_fila.*`, `video_thread`) e a CPU só espera quando lê um endereço ainda não pintado.
+- **O cubo ainda passa de 16,7 ms pelo processador** (perto de 45 FPS). No Switch o padrão é a placa, que a estimativa não conta. O que
   falta, em ordem de ganho: D-425.
 - **PlotPixel 256x192:** não faltavam duas linhas; a imagem do autor é de uma versão mais velha do programa (D-422). Nenhum hash mudou.
-- **Testes novos:** programas de RSP e de GSU sorteados no modo de comparação.
+- **Testes novos:** programas de RSP e de GSU sorteados no modo de comparação; `video-thread-n64`, `video-thread-placa-n64`, `n64-t0`,
+  `n64-programas-t0` e `n64-placa-t0`.
 - **Falta:** o dono medir um jogo de N64, um de GBC e um de SA-1 ou SuperFX (`teste-final.md`, "Novo na v0.4.2"; parte 7.0d do pack).
 
 ## Prompt S (30/12/2026): som sem ruído — na release v0.4.1 (RH-Emu 0.4.1)
