@@ -566,6 +566,11 @@ def mods_dois(p, m):
         cred = z.texto("rhpack/licencas/CREDITOS.txt")
         exigir(z.ler("rhpack/licencas/GPL-3.0.txt") and z.ler("rhpack/licencas/GPL-2.0.txt"), "faltam as licenças GPL")
         exigir(z.ler(f"rhpack/licencas/{montador.RHEMU_GPL_NO_SD}") and z.ler(f"rhpack/licencas/{montador.FFMPEG_LGPL_NO_SD}"), "falta a licença do RH-Emu ou a do FFmpeg")
+        # Prompt V (D42-2): a licença da Inter (a letra do RH-Emu), no CREDITOS.txt e nos avisos do RH-Emu.
+        ofl = z.texto(f"rhpack/licencas/{montador.INTER_OFL_NO_SD}")
+        exigir("SIL OPEN FONT LICENSE Version 1.1" in ofl and "The Inter Project Authors" in ofl, "falta a licença da Inter (OFL)")
+        exigir(montador.INTER_OFL_NO_SD in cred and "rsms/inter" in cred and "nothings/stb" in cred, "a Inter e o stb fora do CREDITOS.txt")
+        exigir("rsms/inter" in z.texto("rhpack/licencas/RH-Emu-avisos.txt"), "a Inter fora do RH-Emu-avisos.txt")
         for nome, item, repo, arq, copia in MODS:
             d = z.nro(arq)
             fixo = lock[item]["arquivos"][0]
@@ -623,6 +628,21 @@ def sem_nsp(p, m):
                 sistema.add(n)
     return (f"nenhum .nsp para instalar nos dois zips, sem rhpack/instalar/ e sem o segredo PROD_KEYS nos workflows; "
             f"ficam só os {len(sistema)} ExeFS do Atmosphère e dos sysmodules (hbl.nsp e exefs.nsp, sem .nca)")
+
+
+def capas_dois(p, m):
+    """Prompt V (D42-1): a pasta switch/rhemu/capas/ vai nos dois zips só com o LEIA-ME.txt; nenhuma imagem de capa
+    (nem em outra pasta capas/) entra, e a licença da fonte (OFL da Inter) vai nos dois."""
+    for z in (p, m):
+        nome_zip = Path(z.z.filename).name
+        dentro = sorted(n for n in z.nomes if n.lower().startswith("switch/rhemu/capas/") and not n.endswith("/"))
+        exigir(dentro == ["switch/rhemu/capas/LEIA-ME.txt"], f"{nome_zip}: switch/rhemu/capas/ com {dentro[:10]}")
+        imagens = [n for n in z.nomes if re.search(r"(^|/)capas/.*\.(png|jpe?g|webp)$", n, re.I)]
+        exigir(not imagens, f"{nome_zip}: imagem de capa no zip: {imagens[:10]}")
+        leia = z.texto("switch/rhemu/capas/LEIA-ME.txt")
+        exigir("capas/snes/" in leia and "Escolher capa" in leia, f"{nome_zip}: o capas/LEIA-ME.txt não explica como pôr a capa")
+        exigir(z.ler(f"rhpack/licencas/{montador.INTER_OFL_NO_SD}"), f"{nome_zip}: falta a licença da Inter")
+    return "switch/rhemu/capas/ só com o LEIA-ME.txt, nenhuma capa e a licença da Inter (OFL) nos dois zips"
 
 
 class SemRedirecionar(urllib.request.HTTPRedirectHandler):
@@ -788,6 +808,7 @@ def main():
     item("Apps de mods e NXThemes Installer (dois zips)", mods_dois, p, m)
     item("Topo do RH Launcher", topo, p)
     item("Nenhum .nsp para instalar (dois zips)", sem_nsp, p, m)
+    item("Capas do RH-Emu e a licença da fonte (dois zips)", capas_dois, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
     item("rhpack/meus-arquivos sem nuvem.ini", meus_arquivos, p)
     item(puro[0].name, limpo, p)

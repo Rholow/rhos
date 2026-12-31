@@ -34,6 +34,14 @@ static uint64_t tamanho_da_parte(uint64_t total, unsigned i)
     return total - ini < p ? total - ini : p;
 }
 
+// Prompt V (D42-3): as capas do RH-Emu (switch/rhemu/capas/) são do dono: o RH Transfer nunca apaga nada lá.
+static bool capa_do_dono(const char *c)
+{
+    while (*c == '/')
+        c++;
+    return strncmp(c, "switch/rhemu/capas/", 19) == 0;
+}
+
 #ifndef RHT_TESTE_PC
 // ================================================================ console (Horizon)
 #include <switch.h>
@@ -298,6 +306,10 @@ bool gravar_fechar(Gravacao *g, bool confirmar)
 
 bool gravar_apagar(const char *c)
 {
+    if (capa_do_dono(c)) {
+        snprintf(g_erro, sizeof g_erro, "capas do RH-Emu: não apaga");
+        return false;
+    }
     char p[FS_MAX_PATH];
     FsFileSystem *fs = sd();
     return fs && caminho(p, c) && !falhou(fsFsDeleteFile(fs, p));
@@ -624,6 +636,10 @@ bool gravar_fechar(Gravacao *g, bool confirmar)
 
 bool gravar_apagar(const char *c)
 {
+    if (capa_do_dono(c)) {
+        snprintf(g_erro, sizeof g_erro, "capas do RH-Emu: não apaga");
+        return false;
+    }
     char r[CAM];
     real(c, r, sizeof r);
     struct stat st;

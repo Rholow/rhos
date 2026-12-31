@@ -120,6 +120,13 @@ with tempfile.TemporaryDirectory() as t:
     confere(r("notas.txt", ("ver " + FIM).encode()) != "" and r("a.bin", b"\0" + PRE.encode()) != "",
             "meus-arquivos recusa os dois textos, até em binário")
     confere(r("switch/rhemu/rhemu.ini", b"tema=escuro\n") == "", "meus-arquivos aceita o resto")
+    # Prompt V (D42-1): nenhuma capa de jogo, em nenhum zip; só o LEIA-ME.txt da pasta capas/.
+    for i, nome in enumerate(("switch/rhemu/capas/snes/Jogo.png", "switch/rhemu/capas/ps1/baixadas-caixa/X.cue.png",
+                              "switch/rhemu/capas/snes/escolhas.txt", "outra/capas/x.JPG")):
+        confere("capas de jogos" in falha(conferir.limpo, zip_com(f"k{i}.zip", {nome: "x"})), f"{nome} no zip: falha")
+    confere(falha(conferir.limpo, zip_com("k9.zip", {"switch/rhemu/capas/LEIA-ME.txt": "x"})) == "", "o capas/LEIA-ME.txt passa")
+    confere(r("switch/rhemu/capas/snes/Jogo.png", b"x") != "" and r("switch/rhemu/capas/LEIA-ME.txt", b"x") == "",
+            "meus-arquivos recusa capas e aceita o LEIA-ME delas")
 
 # Código-fonte do RH Boot: os três arquivos de mudanças (v0.1, v0.2 e v0.3) e o LEIA-ME-FONTE citando os três.
 with tempfile.TemporaryDirectory() as t:

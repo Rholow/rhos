@@ -375,14 +375,18 @@ add_library(rhemu-core STATIC
   src/app/stb_impl.c
   src/app/imagem.cpp
   src/app/visual.cpp
+  src/app/capas.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
 # Prompt V (D-455): a fonte lisa e as capas pelo stb (third_party/stb, domínio público ou MIT), compilado como está.
 set_source_files_properties(src/app/fonte.cpp src/app/stb_impl.c src/app/imagem.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/stb)
 if(NOT MSVC)
-  set_source_files_properties(src/app/stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
+  set_source_files_properties(src/app/stb_impl.c PROPERTIES COMPILE_OPTIONS "-w;-ffp-contract=off")
   # As misturas da tela do app (1920×1080 na TV) em SIMD: só contas inteiras, o resultado é o mesmo.
-  set_source_files_properties(src/app/tela.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+  set_source_files_properties(src/app/tela.cpp PROPERTIES COMPILE_OPTIONS "-O3;-ffp-contract=off")
+  # Prompt V (D-462): a tela do app com o mesmo hash no PC e no ARM64 (sem juntar multiplicação e soma).
+  set_source_files_properties(src/app/visual.cpp src/app/fonte.cpp src/app/imagem.cpp src/app/barra.cpp src/app/app.cpp
+    PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()
 # A tela de texto do app também escreve as mensagens do sistema do PSP.
 set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/font8x8)
@@ -1152,6 +1156,11 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   target_link_libraries(teste_telas rhemu-app)
   add_test(NAME app-telas COMMAND teste_telas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-telas)
   set_tests_properties(app-telas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 3000)
+  # Prompt V (D-463): as capas com o GitHub da Libretro de mentira e a tela da lista com e sem capas, por hash.
+  add_executable(teste_capas tests/teste_capas.cpp)
+  target_link_libraries(teste_capas rhemu-app)
+  add_test(NAME capas COMMAND teste_capas ${CMAKE_BINARY_DIR}/tmp-capas)
+  set_tests_properties(capas PROPERTIES TIMEOUT 900)
 
   add_executable(teste_app_conquistas tests/teste_app_conquistas.cpp)
   target_link_libraries(teste_app_conquistas rhemu-app)

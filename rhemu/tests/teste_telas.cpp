@@ -90,6 +90,7 @@ void rodar(Conferencia& cf, unsigned l, unsigned a, const std::string& raiz, Rob
   f.robo = &r;
   f.limite = 30000;
   f.ao_apresentar = [&cf](Falsa& p, const Tela& t) { cf.conferir(p, t); };
+  f.digitar = {kNomeLongo};
   ConfigApp c;
   c.raiz = raiz;
   c.fundo_animado = false;
@@ -140,7 +141,10 @@ int main(int argc, char** argv) {
       r.apertar(TY).esperar(4).apertar(TBaixo).esperar(4).apertar(TB).esperar(4);
       // O de nome mais longo (com "onde parou" e o tempo de jogo enorme) e o menu dele.
       for (int i = 0; i < 4; i++) r.apertar(TL).esperar(2);   // o primeiro da lista (Aventura); o de nome longo é o 4º
-      r.apertar(TBaixo).esperar(2).apertar(TBaixo).esperar(2).apertar(TBaixo).esperar(12).apertar(TY).esperar(4).apertar(TBaixo).esperar(4).apertar(TB).esperar(4);
+      r.apertar(TBaixo).esperar(2).apertar(TBaixo).esperar(2).apertar(TBaixo).esperar(12).apertar(TY).esperar(4).apertar(TBaixo).esperar(4);
+      // Prompt V (D-462): "Escolher capa" sem internet (a ajuda mais longa) e o "Buscar pelo nome" com o nome longo digitado.
+      r.escolher("Escolher capa").ate([](Falsa& f) { return f.na_tela("Nenhum nome parecido"); }, "a página Escolher capa", 600).esperar(4).apertar(TB).esperar(4);
+      r.escolher("Buscar pelo nome").ate([](Falsa& f) { return f.na_tela("Parecidos com"); }, "a busca pelo nome", 600).esperar(8).apertar(TB).esperar(4).apertar(TB).esperar(4);
       for (int i = 0; i < 4; i++) r.apertar(TL).esperar(2);
       r.apertar(TX).esperar(20).apertar(TB).esperar(6);   // o Pré-converter
       r.apertar(TMenos).escolher("Teste de velocidade").ate([](Falsa& f) { return f.na_tela("Pronto:") || f.na_tela("Cancelado"); }, "o fim do teste de velocidade", 20000)

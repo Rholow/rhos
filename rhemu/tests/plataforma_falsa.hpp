@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <deque>
 #include <functional>
+#include <mutex>
 #include <map>
 #include <string>
 #include <thread>
@@ -171,7 +172,13 @@ class Falsa final : public Plataforma {
   uint32_t cpu_mhz() override { return servico || (!impulsos.empty() && impulsos.back()) ? 1785 : 1020; }
   // S7: a internet é um servidor falso do teste (nulo = sem internet), e o teclado devolve o que o teste mandar.
   std::function<std::unique_ptr<rede::Http>()> internet;
+  // Prompt V (D-463): as capas pedem a internet da thread delas (o agente termina em " capas"); nos testes, só quem põe
+  // `internet_capas` (o site falso da Libretro) responde. Sem ele, as capas ficam sem internet.
+  std::function<std::unique_ptr<rede::Http>()> internet_capas;
+  std::mutex mu_http;
   std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
+    std::lock_guard g(mu_http);
+    if (agente.size() > 6 && agente.compare(agente.size() - 6, 6, " capas") == 0) return internet_capas ? internet_capas() : nullptr;
     agentes.push_back(agente);
     return internet ? internet() : nullptr;
   }

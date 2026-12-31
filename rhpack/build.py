@@ -118,6 +118,15 @@ RHEMU_GPL = RAIZ.parent / "rhemu" / "LICENSE"
 RHEMU_INI = RAIZ.parent / "rhemu" / "config" / "rhemu.ini"
 RHEMU_INI_NO_OVERLAY = OVERLAY / "switch" / "rhemu" / "rhemu.ini"
 RHEMU_GPL_NO_SD = "RH-Emu-GPL-3.0.txt"
+# Prompt V (D42-2): a letra do RH-Emu é a Inter 4.1 (SIL OFL 1.1). O texto vem do rhemu/third_party/inter (uma fonte só).
+INTER_OFL = RAIZ.parent / "rhemu" / "third_party" / "inter" / "OFL.txt"
+INTER_OFL_NO_SD = "Inter-OFL-1.1.txt"
+INTER_CABECALHO = (
+    "Fonte Inter 4.1 (Regular e SemiBold) dentro do RH-Emu (switch/rhemu/rhemu.nro)\n"
+    "==============================================================================\n"
+    "Licença: SIL Open Font License 1.1 (texto abaixo, sem mudança).\n"
+    "Origem: https://github.com/rsms/inter (release v4.1), arquivos .ttf sem mudança.\n"
+    "==============================================================================\n\n")
 RHEMU_GPL_CABECALHO = (
     "RH-Emu (switch/rhemu/rhemu.nro)\n"
     "==============================================================================\n"
@@ -171,6 +180,8 @@ NUNCA = [
     # As conquistas sem internet (Prompt 5B): a fila tem o nome da conta; o cache, o que a conta ganhou (D3-21).
     ("nuvem do RH-Emu", ["nuvem.ini", "nuvem.ini.*", "switch/rhemu/nuvem/?*", "switch/rhemu/conquistas/?*",
                          "*/conquistas/?*", "fila.json", "fila-estragada-*.json"]),
+    # Prompt V (D42-1): as capas só são baixadas no console do dono; no zip, capas/ vai só com o LEIA-ME.txt.
+    ("capas de jogos", ["switch/rhemu/capas/*/*", "*/capas/*.png", "*/capas/*.jpg", "*/capas/*.jpeg"]),
 ]
 # Textos do cliente do Google (D3-16). Em meus-arquivos e nos arquivos de texto dos zips, qualquer um dos dois já
 # recusa. Num binário (.nro, .bin) basta o texto: o RH-Emu e o RH Setup conferem o formato e têm os dois sozinhos;
@@ -589,6 +600,9 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
     if not RHEMU_GPL.is_file():
         raise ErroBuild(f"{RHEMU_GPL}: não existe (licença do RH-Emu)")
     (destino / RHEMU_GPL_NO_SD).write_text(RHEMU_GPL_CABECALHO + RHEMU_GPL.read_text(encoding="utf-8"), encoding="utf-8")
+    if not INTER_OFL.is_file():
+        raise ErroBuild(f"{INTER_OFL}: não existe (licença da fonte do RH-Emu)")
+    (destino / INTER_OFL_NO_SD).write_text(INTER_CABECALHO + INTER_OFL.read_text(encoding="utf-8"), encoding="utf-8")
     tags = {i["nome"]: i.get("tag", "") for i in lock["itens"]}
     linhas = [f"RH Pack v{cfg['pack']['versao']} - créditos e licenças", "=" * 40, "",
               "O RH Pack junta programas de outros autores, baixados das releases originais",
@@ -612,6 +626,9 @@ def copiar_licencas(cfg: dict, lock: dict, apps_nro=()):
                    "  do ams:su do Daybreak (Atmosphère, GPLv2, GPL-2.0.txt): o RH Launcher segue a GPLv2.",
                    f"  RH-Emu: licença GPL 3.0 ({RHEMU_GPL_NO_SD}); código em rhemu/ do mesmo",
                    "  repositório; bibliotecas em RH-Emu-avisos.txt.",
+                   "  A letra do RH-Emu é a Inter 4.1 (https://github.com/rsms/inter), SIL OFL 1.1",
+                   f"  ({INTER_OFL_NO_SD}), desenhada pelo stb_truetype (https://github.com/nothings/stb,",
+                   "  domínio público ou MIT), que com o stb_image também lê as capas.",
                    "  Os decodificadores ATRAC3 e ATRAC3+ do PSP no RH-Emu são do FFmpeg, licença LGPL 2.1",
                    f"  ({FFMPEG_LGPL_NO_SD}); código inteiro e build em {FFMPEG_CODIGO}", ""]
     faltando = []
@@ -855,6 +872,8 @@ def meus_arquivos_recusa(rel: str, dados: bytes) -> str:
     if nome == "nuvem.ini" or nome.startswith("nuvem.ini.") or baixo.startswith(("switch/rhemu/nuvem/",
                                                                                    "switch/rhemu/conquistas/")):
         return "o nuvem.ini e as contas do RH-Emu nunca entram no zip (mande pelo RH Transfer)"
+    if baixo.startswith("switch/rhemu/capas/") and nome != "leia-me.txt":   # Prompt V (D42-1)
+        return "capas de jogos nunca entram no zip (o RH-Emu baixa no console, ou ponha a imagem direto no cartão)"
     achou = credencial_google(dados, True)
     if achou:
         return f"tem \"{achou}\": o cliente do Google nunca entra no zip (mande pelo RH Transfer)"

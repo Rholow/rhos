@@ -114,7 +114,8 @@ bool regras_protegido_rh(const char *rel)
 bool regras_do_dono(const char *rel)
 {
     static const char *dono[] = { "switch/rhemu/nuvem.ini", "switch/rhemu/nuvem.ini.*", "switch/rhemu/nuvem/*",
-                                  "switch/rhemu/conquistas/*", "*/nuvem.ini", "nuvem.ini", NULL };
+                                  "switch/rhemu/conquistas/*", "*/nuvem.ini", "nuvem.ini",
+                                  "switch/rhemu/capas/*", NULL };   // Prompt V (D42-3): as capas do dono
     while (*rel == '/')
         rel++;
     for (int i = 0; dono[i]; i++)

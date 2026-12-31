@@ -119,4 +119,40 @@ class HttpSite final : public rhemu::rede::Http {
   Site& s_;
 };
 
+// Prompt V (D-463): o GitHub da Libretro de mentira, para as capas: os arquivos do raw.githubusercontent.com (as imagens e os
+// .dat) e as árvores do api.github.com, cada um pelo endereço inteiro. O resto é 404, como no GitHub.
+struct Libretro {
+  std::map<std::string, std::string> arquivos;   // endereço -> corpo
+  bool fora = false;                              // sem internet
+  std::vector<std::string> pedidos;
+  std::vector<std::string> problemas;
+  std::mutex mu;
+
+  Resposta responder(const Pedido& p) {
+    std::lock_guard t(mu);
+    if (fora) return {0, "", "sem internet", {}};   // nem chegou ao site: não conta como pedido
+    pedidos.push_back(p.url);
+    if (p.metodo != "GET") problemas.push_back("método " + p.metodo + ": " + p.url);
+    if (p.url.rfind("https://raw.githubusercontent.com/libretro", 0) != 0 && p.url.rfind("https://api.github.com/repos/libretro-thumbnails/", 0) != 0)
+      problemas.push_back("endereço de fora da Libretro: " + p.url);
+    auto it = arquivos.find(p.url);
+    if (it == arquivos.end()) return {404, "404: Not Found", "", {}};
+    return {200, it->second, "", {}};
+  }
+  int quantos(const std::string& comeco) {
+    std::lock_guard t(mu);
+    int n = 0;
+    for (const auto& u : pedidos) n += u.rfind(comeco, 0) == 0;
+    return n;
+  }
+};
+
+class HttpLibretro final : public rhemu::rede::Http {
+ public:
+  explicit HttpLibretro(Libretro& s) : s_(s) {}
+  Resposta pedir(const Pedido& p) override { return s_.responder(p); }
+ private:
+  Libretro& s_;
+};
+
 }  // namespace falso

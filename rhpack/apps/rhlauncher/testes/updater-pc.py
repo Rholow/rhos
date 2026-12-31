@@ -574,15 +574,17 @@ try:
     s = rodar("estado")
     confere(campo(s, "iniciar")[1] == "0" and not os.path.exists(sd("switch/rh-launcher/firmware")),
             "cópia da mesma versão da emuNAND: apagada sem perguntar")
-    print("13. nuvem.ini e contas do RH-Emu nunca são tocados (D3-16)")
+    print("13. nuvem.ini, contas e capas do RH-Emu nunca são tocados (D3-16, D42-3)")
     sd_base()
     gh_base()
     rodar("procurar", "tudo", "sim", "estado")
     escrever_sd("switch/rhemu/nuvem.ini", "identificador=do-dono\nsegredo=do-dono\n")
     escrever_sd("switch/rhemu/nuvem/conta.txt", "conta do dono")
+    escrever_sd("switch/rhemu/capas/snes/Jogo do Dono.png", "capa do dono")   # Prompt V (D42-3)
     release("ndeadly/MissionControl", "v0.15.0", "2026-12-20T00:00:00Z", {"MissionControl-0.15.0-master.zip": zip_bytes({
         "atmosphere/contents/010000000000bd00/exefs.nsp": b"mc 0.15.0", "switch/rhemu/nuvem.ini": b"",
-        "switch/rhemu/nuvem/conta.txt": b"de outro", "switch/rhemu/conquistas/conta.txt": b"de outro"})})
+        "switch/rhemu/nuvem/conta.txt": b"de outro", "switch/rhemu/conquistas/conta.txt": b"de outro",
+        "switch/rhemu/capas/snes/Jogo do Dono.png": b"de outro", "switch/rhemu/capas/nes/Outro.png": b"de outro"})})
     release("Rholow/rhos", "v0.4.0", "2026-12-21T00:00:00Z", {
         "RH-Boot.zip": zip_bytes({"payload.bin": rhbt("RH Boot 0.4.0"), "bootloader/update.bin": rhbt("RH Boot 0.4.0"),
                                   "atmosphere/reboot_payload.bin": rhbt("RH Boot 0.4.0"),
@@ -598,6 +600,8 @@ try:
             "nuvem.ini do dono igual (nem o de terceiro nem o do RH entram)")
     confere(ler_sd("switch/rhemu/nuvem/conta.txt") == b"conta do dono", "nuvem/conta.txt do dono igual")
     confere(ler_sd("switch/rhemu/conquistas/conta.txt") is None, "conquistas/conta.txt não foi criado")
+    confere(ler_sd("switch/rhemu/capas/snes/Jogo do Dono.png") == b"capa do dono", "a capa do dono igual (Prompt V)")
+    confere(ler_sd("switch/rhemu/capas/nes/Outro.png") is None, "nenhuma capa de fora entrou em capas/")
     os.remove(sd("switch/rhemu/nuvem.ini"))
     release("ndeadly/MissionControl", "v0.16.0", "2026-12-22T00:00:00Z", {"MissionControl-0.16.0-master.zip": zip_bytes({
         "atmosphere/contents/010000000000bd00/exefs.nsp": b"mc 0.16.0", "switch/rhemu/nuvem.ini": b""})})

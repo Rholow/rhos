@@ -1,0 +1,15 @@
+Capas dos jogos do RH-Emu
+=========================
+
+Com internet, o RH-Emu baixa sozinho a capa de cada jogo da lista (da Libretro, no GitHub)
+e guarda aqui, numa pasta por console. Nada daqui vai em nenhum zip do RH Pack, e o
+RH Updater e o RH Transfer não apagam esta pasta.
+
+Para pôr uma capa sua: grave a imagem (PNG ou JPG) na pasta do console, com o mesmo nome
+do arquivo do jogo. Exemplo, para jogos/snes/Super Mario World (USA).sfc:
+
+    switch/rhemu/capas/snes/Super Mario World (USA).png
+
+A sua imagem sempre vale mais que a baixada. Para escolher outra capa baixada, aperte Y
+no jogo, na lista, e use "Escolher capa" ou "Buscar pelo nome". Para não baixar nada
+sozinho: capas=0 no switch/rhemu/rhemu.ini.

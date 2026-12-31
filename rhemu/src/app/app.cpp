@@ -26,6 +26,7 @@
 #include "controles.hpp"
 #include "fonte.hpp"
 #include "visual.hpp"
+#include "capas.hpp"
 #include "fundo.hpp"
 #include "qr.hpp"
 #include "registro.hpp"
@@ -394,6 +395,9 @@ class App {
       RLOG("%s.", nuvem_->situacao().texto.c_str());
     }
     if (auto h = p_.criar_http(agente() + " " + conquistas::agente_rcheevos())) ra_ = std::make_unique<conquistas::Conquistas>(cfg_.raiz, std::move(h));
+    // Prompt V (D-460): as capas numa thread de fundo; sem internet, só as do cartão.
+    capas_ = std::make_unique<capas::Capas>(cfg_.raiz, cfg_.tipo_capa, cfg_.capas, [this] { return p_.criar_http(agente() + " capas"); });
+    RLOG("Capas: %s, %s.", cfg_.capas ? "baixa sozinho (capas=1)" : "só as do cartão e as pedidas (capas=0)", capas::pasta_tipo(cfg_.tipo_capa).c_str());
     ajustes_gerais();
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
@@ -565,6 +569,11 @@ class App {
 
   // Conquistas (S7)
   std::unique_ptr<conquistas::Conquistas> ra_;
+  // Capas (Prompt V, D-460): por último na ordem de destruição a sair é a primeira: a thread para antes do resto.
+  std::unique_ptr<capas::Capas> capas_;
+  std::vector<std::string> capa_nomes_;   // a página "Escolher capa"
+  std::string capa_erro_, capa_busca_;
+  bool capa_pronta_ = false;
   std::deque<conquistas::Aviso> fila_avisos_;
   enum class Folha { Nenhuma, Lista, Jogos };   // a lista em tela cheia
   struct Linha { std::string texto, direita, detalhe; uint32_t cor; };
@@ -588,7 +597,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa };
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -1167,6 +1176,7 @@ class App {
   }
 
   void quadro_lista() {
+    if (capas_) capas_->pausar(false);
     if (!lista_lida_) {
       jogos_ = listar_jogos(cfg_.raiz);
       lista_lida_ = true;
@@ -1356,6 +1366,7 @@ class App {
     uint32_t cor_aviso = cor::Ok;
     if (!status_.empty()) aviso = status_, cor_aviso = cor::Erro;
     else if (!aviso_lista_.empty() && agora_s() < aviso_lista_ate_) aviso = aviso_lista_;
+    else if (const std::string c = capas_ ? capas_->situacao() : ""; !c.empty()) aviso = c, cor_aviso = cor::Apagado;
     else if (fundo_) {
       const auto st = fundo_->situacao();
       if (st.ocupado) {
@@ -1374,6 +1385,11 @@ class App {
 
   // A capa de um jogo, ou o quadro com o ícone do console (sem capa ainda, ou sem internet). A capa vem do capas_ (item 4).
   void desenhar_capa(const ItemJogo& j, float x, float y, float lado, bool grande) {
+    const int n = tela_.px(lado);
+    if (const Imagem* im = capas_ ? capas_->capa(j.sistema, j.caminho, n) : nullptr; im && !im->vazia()) {
+      tela_.imagem(tela_.px(x) + (n - im->l) / 2, tela_.px(y) + (n - im->a) / 2, im->px.data(), im->l, im->a, true);
+      return;
+    }
     const Sistema* sx = sistema_por_id(j.sistema);
     visual::sem_capa(tela_, icones_, j.sistema, sx ? sx->sigla : j.sistema, x, y, lado, lado, grande);
   }
@@ -1392,6 +1408,50 @@ class App {
     if (tem_auto(menu_jogo_))
       v.push_back({"Continuar de onde parei", "", [this] { fechar_barra(); pedir_jogo(menu_jogo_, true); }, {}, "",
                    "Volta para onde o jogo estava quando você o fechou da última vez."});
+    // Prompt V (D-462): a capa. A do dono (posta no cartão) não se troca por aqui.
+    if (!capas_) return v;
+    const std::string sem = capas::repositorio(menu_jogo_.sistema).empty() ? "Este console ainda não tem capas na Libretro." : "";
+    if (capas_->do_dono(menu_jogo_.sistema, menu_jogo_.caminho)) {
+      v.push_back({"Escolher capa", "", {}, {}, "A capa é a imagem que você pôs em capas/" + menu_jogo_.sistema + "/: troque o arquivo no cartão.", ""});
+      return v;
+    }
+    ItemBarra esc{"Escolher capa", ">", [this] { abrir_capa(""); }, {}, sem,
+                  "Os 10 nomes mais parecidos da lista de capas da Libretro (baixada uma vez, com internet). A escolha fica guardada para este jogo."};
+    v.push_back(esc);
+    ItemBarra busca{"Buscar pelo nome", ">", [this] {
+                      std::string t = capas::sem_etiquetas(menu_jogo_.nome);
+                      if (p_.teclado("Nome do jogo (em inglês, como na Libretro)", false, t) && !t.empty()) abrir_capa(t);
+                    }, {}, sem, "Digite o nome do jogo e escolha a capa entre os nomes parecidos."};
+    v.push_back(busca);
+    if (capas_->tem_capa(menu_jogo_.sistema, menu_jogo_.caminho))
+      v.push_back({"Apagar capa", "", [this] {
+                     capas_->apagar(menu_jogo_.sistema, menu_jogo_.caminho);
+                     RLOG("Capa apagada: %s.", menu_jogo_.nome.c_str());
+                   }, {}, "", "Tira a capa deste jogo (a lista mostra o quadro do console). Para ter de novo, Escolher capa."});
+    return v;
+  }
+  void abrir_capa(const std::string& busca) {
+    capa_busca_ = busca;
+    capa_pronta_ = false;
+    capa_nomes_.clear(), capa_erro_.clear();
+    capas_->pedir_parecidos(menu_jogo_.sistema, menu_jogo_.caminho, busca);
+    pagina_ = Pagina::Capa;
+    barra_l_.ao_topo("Escolher capa");
+  }
+  std::vector<ItemBarra> itens_capa() {
+    std::vector<ItemBarra> v;
+    if (!capa_pronta_) capa_pronta_ = capas_->parecidos_prontos(capa_nomes_, capa_erro_);
+    if (!capa_pronta_) {
+      v.push_back({"Procurando nomes parecidos…", "", {}, {}, "Baixando a lista de capas da Libretro (uma vez por console).", ""});
+      return v;
+    }
+    for (const auto& n : capa_nomes_)
+      v.push_back({n, "", [this, n] {
+                     capas_->escolher(menu_jogo_.sistema, menu_jogo_.caminho, n);
+                     RLOG("Capa escolhida para %s: %s.", menu_jogo_.nome.c_str(), n.c_str());
+                     pagina_ = Pagina::Jogo;
+                   }, {}, "", "Baixa esta capa e guarda a escolha para este jogo."});
+    if (v.empty()) v.push_back({"Nenhum nome parecido", "", {}, {}, capa_erro_.empty() ? "A lista da Libretro não tem um nome parecido." : capa_erro_, ""});
     return v;
   }
 
@@ -1608,7 +1668,9 @@ class App {
     // O Pré-converter/Otimizar para e solta o cache antes do jogo abrir (o jogo usa o mesmo arquivo).
     if (fundo_) fundo_->pausar_para_jogo(true);
     if (nuvem_) nuvem_->jogando(true);   // daqui até o jogo fechar, nada de internet
+    if (capas_) capas_->pausar(true);    // nem de capas (o jogo tem o processador e a rede)
     const bool ok = abrir_jogo_(caminho, erro);
+    if (!ok && capas_) capas_->pausar(false);
     if (!ok && fundo_) fundo_->pausar_para_jogo(false);
     if (!ok && nuvem_) nuvem_->jogando(false);
     return ok;
@@ -2395,6 +2457,16 @@ class App {
                      fechar_barra();
                      comecar_velocidade();
                    }, {}, "", kTextoVelocidade});
+      // Prompt V (D-462): as capas de todos os jogos da lista, também as que não acharam antes.
+      v.push_back({"Baixar capas de todos", "", [this] {
+                     std::vector<std::pair<std::string, std::string>> js;
+                     for (const auto& j : jogos_) js.push_back({j.sistema, j.caminho});
+                     if (capas_) capas_->baixar_todos(js);
+                     RLOG("Capas: baixar de todos (%lu jogo(s)).", static_cast<unsigned long>(js.size()));
+                     fechar_barra();
+                   }, {}, capas_ ? "" : "Sem capas nesta plataforma.",
+                   "Procura com internet as capas dos jogos que ainda não têm, uma por vez, sem travar a lista. Capas suas: "
+                   "ponha a imagem em capas/<console>/ com o nome do arquivo do jogo."});
       v.push_back({"Teste de som", ">", [this] {
                      fechar_barra();
                      comecar_som();
@@ -3026,7 +3098,7 @@ class App {
         fechar_barra();
         return;
       }
-      pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : Pagina::Principal;
+      pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : pagina_ == Pagina::Capa ? Pagina::Jogo : Pagina::Principal;
       pendente_.reset();
     }
     montar_pagina();
@@ -3075,6 +3147,10 @@ class App {
       case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;
+      case Pagina::Capa:
+        barra_l_.pagina("Escolher capa", itens_capa(), "",
+                        capa_busca_.empty() ? "Parecidos com " + menu_jogo_.nome : "Parecidos com \"" + capa_busca_ + "\"");
+        break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
   }

@@ -516,6 +516,14 @@ John Weidman, Kris Bleakley, Nach, z80 gaiden, Matthew Kendora e Feather.
 Software livre sob a GNU General Public License. Sem nenhuma garantia. O texto da GPL está em RH-Emu-GPL-3.0.txt.
 
 ------------------------------------------------------------------------------
-Sem exigência de aviso (domínio público ou CC0): minimp3, font8x8, dr_flac, LZMA SDK (dentro do libchdr) e a parte
-em C do 7-Zip que lê .7z.
+Inter 4.1 (a letra do app)  -  licença: SIL Open Font License 1.1
+Fonte: https://github.com/rsms/inter (release v4.1; Inter-Regular.ttf e Inter-SemiBold.ttf, sem mudança)
+------------------------------------------------------------------------------
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter). O texto da licença está em
+Inter-OFL-1.1.txt.
+
+------------------------------------------------------------------------------
+Sem exigência de aviso (domínio público ou CC0): minimp3, font8x8, dr_flac, LZMA SDK (dentro do libchdr), a parte
+em C do 7-Zip que lê .7z e o stb_truetype, o stb_image e o stb_image_write (https://github.com/nothings/stb, domínio
+público ou MIT, à escolha: a letra lisa e as capas do app).
 ------------------------------------------------------------------------------

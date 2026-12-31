@@ -1,4 +1,4 @@
-// RH-Emu — imagens das capas (Prompt V, D-459): PNG e JPG lidos pelo stb_image (third_party/stb), reduzidos com média por
+// RH-Emu — imagens das capas (Prompt V, D-460): PNG e JPG lidos pelo stb_image (third_party/stb), reduzidos com média por
 // área e gravados em PNG pelo stb_image_write. Pixels em 0xAARRGGBB, como a Tela.
 #pragma once
 
