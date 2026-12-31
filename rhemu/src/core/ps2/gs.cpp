@@ -188,6 +188,9 @@ void escrever_imagem(uint8_t* m, ImagemGs& g, const uint8_t* d, uint32_t bytes) 
 }
 
 // ---------------------------------------------------------------- primitiva pronta
+typedef double Par __attribute__((vector_size(16)));   // dois atributos de cada vez (D-445): as mesmas contas, na mesma ordem
+typedef float ParF __attribute__((vector_size(8)));
+typedef int32_t ParI __attribute__((vector_size(8)));
 bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p) {
     p = PrimGs{};
     p.tipo = tipo;
@@ -241,6 +244,12 @@ bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p) {
         p.inc = d != 0 ? (float)((p.a[0] ? v[1].x - v[0].x : v[1].y - v[0].y) / d) : 0.f;
         p.ini = (float)((p.a[0] ? v[0].x : v[0].y) / 16.0 + (double)p.inc * (p.a[0] ? oy : ox));
     }
+    // O mesmo, com dois atributos do triângulo juntos.
+    const auto planos = [&](float (&s)[3], float (&t)[3], Par a0, Par a1, Par a2, ParF mais) {
+        const Par d1 = a1 - a0, d2 = a2 - a0, gx = (d1 * dy2 - d2 * dy1) * inv, gy = (d2 * dx1 - d1 * dx2) * inv;
+        const ParF v0 = __builtin_convertvector(a0 + gx * ox + gy * oy, ParF) + mais, vx = __builtin_convertvector(gx, ParF), vy = __builtin_convertvector(gy, ParF);
+        s[0] = v0[0], s[1] = vx[0], s[2] = vy[0], t[0] = v0[1], t[1] = vx[1], t[2] = vy[1];
+    };
     const bool liso = !(e.prim & 8);
     const auto cor = [&](float (&s)[3], int b) {
         const auto c = [&](int k) { return (double)(v[k].rgba >> b & 255); };
@@ -250,10 +259,15 @@ bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p) {
         else plano(s, c(0), c(1), c(2));
         s[0] += 1.f / 64;
     };
-    cor(p.r, 0), cor(p.g, 8), cor(p.bl, 16), cor(p.al, 24);
+    if (tipo == 3 && !liso) {
+        const auto c = [&](int k, int b) { return __builtin_convertvector((ParI{(int32_t)(v[k].rgba >> b & 255), (int32_t)(v[k].rgba >> (b + 8) & 255)}), Par); };
+        planos(p.r, p.g, c(0, 0), c(1, 0), c(2, 0), ParF{1.f / 64, 1.f / 64}), planos(p.bl, p.al, c(0, 16), c(1, 16), c(2, 16), ParF{1.f / 64, 1.f / 64});
+    } else {
+        cor(p.r, 0), cor(p.g, 8), cor(p.bl, 16), cor(p.al, 24);
+    }
     if (tipo == 6 || tipo == 0) p.fog[0] = (float)u.fog + 1.f / 64;
     else if (tipo == 1) eixo(p.fog, v[0].fog, v[1].fog), p.fog[0] += 1.f / 64;
-    else plano(p.fog, v[0].fog, v[1].fog, v[2].fog), p.fog[0] += 1.f / 64;
+    else if (!(e.prim & 16)) plano(p.fog, v[0].fog, v[1].fog, v[2].fog), p.fog[0] += 1.f / 64;   // com textura, vai junto do Q
     if (e.prim & 16) {
         // UV em texels inteiros; ST em texels depois de dividir por Q.
         const bool fst = e.prim & 256;
@@ -273,7 +287,8 @@ bool preparar_gs(const EstadoGs& e, const VerticeGs* v, int tipo, PrimGs& p) {
             p.sobra[0] = 0;
             std::memcpy(&p.sobra[0], &u.q, 4);
         } else if (tipo == 3) {
-            plano(p.s, s[0], s[1], s[2]), plano(p.t, t[0], t[1], t[2]), plano(p.q, q[0], q[1], q[2]);
+            planos(p.s, p.t, Par{s[0], t[0]}, Par{s[1], t[1]}, Par{s[2], t[2]}, ParF{-0.f, -0.f});   // -0 não muda nenhum número
+            planos(p.fog, p.q, Par{(double)v[0].fog, q[0]}, Par{(double)v[1].fog, q[1]}, Par{(double)v[2].fog, q[2]}, ParF{1.f / 64, -0.f});
         } else if (tipo == 1) {
             eixo(p.s, s[0], s[1]), eixo(p.t, t[0], t[1]), eixo(p.q, q[0], q[1]);
         } else {

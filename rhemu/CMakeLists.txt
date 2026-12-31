@@ -338,6 +338,7 @@ add_library(rhemu-core STATIC
   src/core/ps2/gs_gpu.cpp
   src/core/ps2/gs_lote.cpp
   src/core/ps2/dma.cpp
+  src/core/ps2/vif_unpack.cpp
   src/core/ps2/fio.cpp
   src/core/ps2/kernel.cpp
   src/core/ps2/rpc.cpp
@@ -788,6 +789,9 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_gs_rapido rhemu-core)
   add_test(NAME gs-rapido COMMAND teste_gs_rapido)
   set_tests_properties(gs-rapido PROPERTIES TIMEOUT 1200)
+  add_executable(teste_vif_unpack tests/teste_vif_unpack.cpp)
+  target_link_libraries(teste_vif_unpack rhemu-core)
+  add_test(NAME vif-unpack COMMAND teste_vif_unpack)
   add_executable(teste_iop tests/teste_iop.cpp)
   target_link_libraries(teste_iop rhemu-core)
   add_test(NAME iop COMMAND teste_iop ${CMAKE_SOURCE_DIR}/tests/externos/ps2autotests/tests)

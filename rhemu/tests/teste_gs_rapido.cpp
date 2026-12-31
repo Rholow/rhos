@@ -2,10 +2,12 @@
 // sair igual, bit a bit, nas cenas ao acaso, nos casos extremos e nas camadas de tela cheia. Também diz quanto custa um pixel.
 // Uso: teste_gs_rapido [cenas]
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 
 #include "gs_casos.hpp"
+#include "../src/core/ps2/gs_gpu.hpp"
 
 using namespace rhemu::ps2;
 
@@ -139,6 +141,56 @@ int fila_igual(int voltas) {
 }
 }  // namespace
 
+// D-445: ler a memória espera pelo lote que mexeu naquelas páginas, e só até ele.
+int espera_da_placa(int voltas) {
+    struct Vigia final : PlacaGs {
+        std::vector<uint32_t> b[kFatiasGs][kBlocosGs];
+        std::array<int, kPaginasGs> ultimo{};     // último lote que escreveu na página (de 1 em diante)
+        int no_ar[kFatiasGs] = {}, lotes = 0, maior = 0, erros = 0, alvo = 0, pedido = 0;
+        Vigia() { for (auto& f : b) for (int k = 1; k < kBlocosGs; k++) f[k].resize(kPalavrasGs[k]); }
+        const char* nome() const override { return "vigia"; }
+        uint32_t* bloco(int f, BlocoGs k) override { return b[f][k].data(); }
+        bool enviar(int f, uint32_t, uint32_t, uint32_t, const uint32_t (&)[kBlocosGs]) override {
+            erros += no_ar[f] != 0;
+            no_ar[f] = ++lotes, ultimo[(size_t)alvo] = lotes;
+            return true;
+        }
+        bool esperar(int f) override {   // os lotes acabam em ordem
+            const int n = no_ar[f];
+            if (n) maior = std::max(maior, n);
+            for (int& x : no_ar) if (x && x <= n) x = 0;
+            return true;
+        }
+        bool trazer(uint8_t*, uint32_t ini, uint32_t n) override {
+            int precisa = 0;
+            for (uint32_t q = ini >> 13; q < (ini + n) >> 13; q++) precisa = std::max(precisa, ultimo[q]);
+            for (const int x : no_ar) erros += x && x <= precisa;
+            erros += maior > std::max(pedido, lotes - kFatiasGs + 1);   // esperou mais que o preciso
+            return true;
+        }
+    };
+    auto dono = std::make_unique<Vigia>();
+    Vigia& p = *dono;
+    auto d = desenhista_por_lote(std::move(dono));
+    std::mt19937 rng(445);
+    for (int k = 0; k < voltas; k++) {
+        if (rng() % 3) {
+            EstadoGs e{};
+            p.alvo = (int)(rng() % 8);
+            e.fbp = (uint32_t)p.alvo * 32, e.fbw = 1, e.zmsk = 1, e.prim = 6, e.test_lo = 1u << 16 | 1u << 17, e.colclamp = 1, e.sx1 = 63, e.sy1 = 31;
+            const VerticeGs v[2] = {{0, 0, 0, 0, 0, 0, 1, 0, 0}, {64 * 16, 32 * 16, 0, (uint32_t)rng(), 0, 0, 1, 0, 0}};
+            d->primitiva(e, v, 6);
+            d->fim_do_quadro();
+        } else {
+            const uint32_t q = rng() % 8, n = 1 + rng() % (8 - q);
+            p.maior = 0, p.pedido = *std::max_element(p.ultimo.begin() + q, p.ultimo.begin() + q + n);
+            d->para_cpu(false, q << 13, n << 13);
+        }
+    }
+    if (p.erros || p.lotes < voltas / 2) return std::printf("FALHOU: espera da placa: %d erros em %d lotes\n", p.erros, p.lotes), 1;
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const int cenas = argc > 1 ? std::atoi(argv[1]) : 40;
     int falhas = 0;
@@ -162,7 +214,7 @@ int main(int argc, char** argv) {
     igual(*r, *s, "camadas", 0);
     gs_casos::sem_sentido(*r, 7);   // sem resposta certa: só não pode sair da memória
     std::printf("camadas de tela cheia: %.1f ms pixel por pixel, %.1f ms pelo caminho rápido (%.1f vezes)\n", ms[1], ms[0], ms[1] / ms[0]);
-    falhas += imagens_e_tela(25 * cenas, false) + imagens_e_tela(10 * cenas, true) + fila_igual(cenas);
+    falhas += imagens_e_tela(25 * cenas, false) + imagens_e_tela(10 * cenas, true) + fila_igual(cenas) + espera_da_placa(5000);
     std::printf(falhas ? "%d falha(s)\n" : "teste_gs_rapido: tudo certo\n", falhas);
     return falhas != 0;
 }

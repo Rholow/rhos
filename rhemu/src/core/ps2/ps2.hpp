@@ -176,7 +176,7 @@ private:
     void vif(int n, const uint32_t* w, uint32_t palavras);
     void vif_dados(Vif& v);
     void vif_codigo(Vif& v, uint32_t c);
-    void desempacotar(Vif& v);
+    void desempacotar(Vif& v, const uint32_t* w, size_t n);
     void rodar_vu(int n, uint32_t pc, bool continua);
     void vu0_macro(uint32_t inst, uint32_t valor);
     void iniciar_vu0(uint32_t pc);

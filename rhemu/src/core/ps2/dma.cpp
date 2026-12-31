@@ -1,5 +1,6 @@
 // RH-Emu — PS2 (S6): DMAC, VIF0/VIF1, as duas VUs vistas de fora e os relógios do EE.
 #include "ps2.hpp"
+#include "vif_unpack.hpp"
 
 namespace rhemu::ps2 {
 namespace {
@@ -282,6 +283,11 @@ void Ps2::vif(int n, const uint32_t* w, uint32_t q) {
                 const uint32_t b = m / 4;
                 gs.gif(2, reinterpret_cast<const uint8_t*>(w + k), b);
                 k += b * 4, v.faltam -= b * 4;
+            } else if (cmd >= 0x60 && v.dados.empty() && m == v.faltam) {   // o UNPACK inteiro já está aqui: sem cópia
+                desempacotar(v, w + k, m);
+                k += m, v.faltam = 0;
+                if (v.parar_depois) v.parado = true, v.parar_depois = false, v.stat |= 0x400;
+                continue;
             } else {
                 v.dados.insert(v.dados.end(), w + k, w + k + m);
                 k += m, v.faltam -= m;
@@ -344,7 +350,7 @@ void Ps2::vif_codigo(Vif& v, uint32_t c) {
                 const uint32_t bits = vl == 3 && vn == 3 ? 16 : (32 >> vl) * (vn + 1);
                 v.faltam = (bits * n + 31) / 32;
                 v.num = v.n ? num : num & 255;
-                if (!v.faltam) desempacotar(v);
+                if (!v.faltam) desempacotar(v, nullptr, 0);
             } else {
                 v.stat |= 0x2000;   // código que não existe
                 if (!(v.err & 4)) v.parado = true;
@@ -360,7 +366,7 @@ void Ps2::vif_dados(Vif& v) {
         case 0x31: std::memcpy(v.col, v.dados.data(), 16); break;
         case 0x4A: escrever_micro(v.n, (v.cmd & 0xFFFF) * 8, v.dados.data(), (uint32_t)v.dados.size() * 4), v.num = 0; break;
         case 0x50: case 0x51: break;
-        default: desempacotar(v);
+        default: desempacotar(v, v.dados.data(), v.dados.size());
     }
 }
 void Ps2::escrever_micro(int n, uint32_t a, const void* d, uint32_t b) {
@@ -378,58 +384,9 @@ void Ps2::escrever_micro(int n, uint32_t a, const void* d, uint32_t b) {
         a += m, f += m, b -= m;
     }
 }
-void Ps2::desempacotar(Vif& v) {
-    const uint32_t cmd = v.cmd >> 24 & 0x7F, vn = cmd >> 2 & 3, vl = cmd & 3, imm = v.cmd & 0xFFFF, num = (v.cmd >> 16 & 255) ? v.cmd >> 16 & 255 : 256;
-    const bool com_masc = cmd >> 4 & 1, sem_sinal = imm >> 14 & 1, v45 = vn == 3 && vl == 3;
-    const uint32_t cl = v.cycle & 255, wl = (v.cycle >> 8 & 255) ? v.cycle >> 8 & 255 : 256, lim = v.n ? 0x3FF : 0xFF;
-    uint32_t a = (imm & 0x3FF) + ((imm >> 15) && v.n ? v.tops : 0);
-    const uint8_t* d = reinterpret_cast<const uint8_t*>(v.dados.data());
-    const size_t tam = v.dados.size() * 4;
-    const uint32_t b = 4 >> vl, passo = v45 ? 2 : b * (vn + 1);
-    size_t pos = 0;
-    const auto pega = [&](size_t o) -> uint32_t {
-        uint32_t x = 0;
-        if (o + b <= tam) std::memcpy(&x, d + o, b);
-        if (!sem_sinal && b < 4) x = b == 2 ? (uint32_t)(int32_t)(int16_t)x : (uint32_t)(int32_t)(int8_t)x;
-        return x;
-    };
-    uint8_t* mem = dados_[v.n];
-    for (uint32_t k = 0, ciclo = 0; k < num; k++) {
-        const bool tem = wl <= cl || ciclo < cl;   // enchendo: nas linhas a mais não vem dado
-        uint32_t x[4] = {};
-        if (tem) {
-            if (v45) {
-                uint16_t c = 0;
-                if (pos + 2 <= tam) std::memcpy(&c, d + pos, 2);
-                x[0] = (c & 31u) << 3, x[1] = (c >> 5 & 31u) << 3, x[2] = (c >> 10 & 31u) << 3, x[3] = (c >> 15 & 1u) << 7;
-            } else {
-                for (uint32_t i = 0; i < 4; i++) x[i] = pega(pos + (vn == 0 ? 0 : vn == 1 ? i & 1 : i) * b);
-            }
-            pos += passo;
-        }
-        uint8_t* o = mem + (a & lim) * 16;
-        for (uint32_t i = 0; i < 4; i++) {
-            const uint32_t m = com_masc ? v.mask >> (8 * std::min(ciclo, 3u) + 2 * i) & 3 : 0;
-            uint32_t r = x[i];
-            if (m == 3) continue;
-            if (m == 0) {
-                if (!v45 && v.mode) {
-                    if (v.mode == 1) r += v.row[i];
-                    else if (v.mode == 2) r = v.row[i] += r;
-                    else v.row[i] = r;
-                }
-            } else {
-                r = m == 1 ? v.row[i] : v.col[std::min(ciclo, 3u)];
-            }
-            std::memcpy(o + 4 * i, &r, 4);
-        }
-        a++, ciclo++;
-        if (wl <= cl) {
-            if (ciclo == wl) ciclo = 0, a += cl - wl;
-        } else if (ciclo == wl) {
-            ciclo = 0;
-        }
-    }
+void Ps2::desempacotar(Vif& v, const uint32_t* w, size_t n) {
+    PedidoUnpack u{v.cmd, v.cycle, v.mode, v.mask, v.n ? v.tops : 0, v.n ? 0x3FFu : 0xFFu, v.row, v.col, reinterpret_cast<const uint8_t*>(w), n * 4, dados_[v.n]};
+    unpack_vif(u);
     v.num = 0;
 }
 

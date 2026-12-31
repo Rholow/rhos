@@ -15,7 +15,7 @@ PECAS_PS2 = [
     ('GS (desenho)', r'\(anonymous namespace\)::(Rapido|Pintor|Software|PorLote|Texturas|LinhaGs)|ps2::NaFila::|ps2::LinhaGs::|endereco_gs|bits_gs|preparar_gs'),
     ('GS (tela)', r'ps2::Gs::tela|Gs::vsync|linha_tela'),
     ('GS (GIF, estado e imagens)', r'ps2::Gs::|ps2::faixa_gs|ps2::escrever_imagem|ps2::\(anonymous namespace\)::(esc_px|ler_px|linha_imagem)'),
-    ('VIF', r'desempacotar|Ps2::vif|escrever_micro|continuar_vif|Ps2::simples|Ps2::mandar'),
+    ('VIF', r'desempacotar|::unpack|Ps2::vif|escrever_micro|continuar_vif|Ps2::simples|Ps2::mandar'),
     ('DMA', r'Ps2::(rodar_canal|mover|buscar_tag|ligar_dma|esc_canal|ler_canal|fim_canal|gif3|kick)'),
     ('VU1', r'código gerado: VU1|Ps2::rodar_vu|Ps2::preparar_vu'),
     ('VU0', r'código gerado: VU0|vu0_macro|iniciar_vu0'),

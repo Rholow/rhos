@@ -45,31 +45,38 @@ public:
         if (!est_posto_ || !mesmo) por_estado(e), ult_ = e, tem_ult_ = true, est_posto_ = true;
         p.estado = (int32_t)nest_ - 1;
         const uint32_t np = nprim_++;
-        std::memcpy(bl(BgPrims) + 46 * np, &p, sizeof p);
+        std::memcpy(prims_ + 46 * np, &p, sizeof p);
         Alvo& a = alvos_[alvo_];
         const uint32_t bits = bits_gs(e.fpsm);
         const bool cobre = tipo == 6 && !(e.prim & 64) && !(e.test_lo & 1) && !(e.test_lo >> 14 & 1) && !((e.test_lo >> 16 & 1) && (e.test_lo >> 17 & 3) != 1) && !e.fbmsk &&
                            bits != 24 && (!a.tem_z || (!e.zmsk && bits_gs(e.zpsm) != 24));
-        uint32_t* nos = bl(BgNos);
+        uint32_t *const nos = nos_, *const lista = lista_;
+        const int32_t qx0 = p.x0 >> 4, qx1 = p.x1 >> 4;
         for (int32_t qy = p.y0 >> 3; qy <= p.y1 >> 3; qy++) {
             const int32_t ty0 = std::max(qy << 3, p.y0), ty1 = std::min((qy << 3) + 7, p.y1);
-            for (int32_t qx = p.x0 >> 4; qx <= p.x1 >> 4; qx++) {
-                if (tipo == 3) {
+            int32_t ini = qx0, fim = qx1;
+            if (tipo == 3) {
+                // Cada lado do triângulo deixa de fora um começo ou um fim da linha de quadrados: os que tocam nele são vizinhos (D-445).
+                int32_t c[3];
+                for (int k = 0; k < 3; k++) c[k] = p.b[k] * (p.b[k] > 0 ? ty1 : ty0) + p.c[k];
+                const auto fora = [&](int32_t qx) {
                     const int32_t tx0 = std::max(qx << 4, p.x0), tx1 = std::min((qx << 4) + 15, p.x1);
-                    bool fora = false;
-                    for (int k = 0; k < 3 && !fora; k++) fora = p.a[k] * (p.a[k] > 0 ? tx1 : tx0) + p.b[k] * (p.b[k] > 0 ? ty1 : ty0) + p.c[k] < 0;
-                    if (fora) continue;
-                }
+                    return ((p.a[0] * (p.a[0] > 0 ? tx1 : tx0) + c[0]) | (p.a[1] * (p.a[1] > 0 ? tx1 : tx0) + c[1]) | (p.a[2] * (p.a[2] > 0 ? tx1 : tx0) + c[2])) < 0;
+                };
+                while (ini <= fim && fora(ini)) ini++;
+                while (fim > ini && fora(fim)) fim--;
+            }
+            for (int32_t qx = ini; qx <= fim; qx++) {
                 const uint32_t q = (uint32_t)qy * kQx + (uint32_t)qx, no = nnos_++;
                 nos[2 * no] = np, nos[2 * no + 1] = kFim;
                 uint32_t& l = a.onde[q];
                 if (l < a.primeiro || l >= nlista_ || quem_[l] != (alvo_ << 16 | q)) {
                     l = nlista_++;
                     quem_[l] = alvo_ << 16 | q;
-                    uint32_t* i = bl(BgLista) + 8 * l;
+                    uint32_t* i = lista + 8 * l;
                     i[0] = (uint32_t)qx | (uint32_t)qy << 16, i[1] = no, i[2] = 0;
                 } else if (cobre && qx << 4 >= p.x0 && (qx << 4) + 15 <= p.x1 && qy << 3 >= p.y0 && (qy << 3) + 7 <= p.y1) {
-                    bl(BgLista)[8 * l + 1] = no;   // tampa tudo o que veio antes neste quadrado
+                    lista[8 * l + 1] = no;   // tampa tudo o que veio antes neste quadrado
                 } else {
                     nos[2 * cauda_[l] + 1] = no;
                 }
@@ -100,11 +107,18 @@ public:
         }
         if (volta || fecha) fechar();
         if (volta) {
-            for (int f = 0; f < kFatiasGs; f++) falhou_ |= !p_->esperar(f);
+            // D-445: só até o lote que mexeu nestas páginas. A tela que o jogo mostra é a do quadro passado, já pronta: ler essa não
+            // pode esperar pelo que acabou de ir para a placa. Os lotes acabam na ordem em que foram mandados.
+            uint32_t idade = kFatiasGs;
+            for (uint32_t k = 0; k < np; k++) if (const uint32_t q = (p0 + k) & (kPaginasGs - 1); na_placa_[q]) idade = std::min(idade, lotes_ - lote_[q]);
+            for (uint32_t i = kFatiasGs - 1; i >= idade; i--) if (lotes_ >= i) falhou_ |= !p_->esperar((int)((lotes_ - i) % kFatiasGs));
             esperas++;
-            for (uint32_t k = 0; k < np; k++) {
+            for (uint32_t k = 0; k < np;) {
                 const uint32_t q = (p0 + k) & (kPaginasGs - 1);
-                if (na_placa_[q]) falhou_ |= !p_->trazer(m_.data() + (q << 13), q << 13, 8192), na_placa_[q] = false;
+                uint32_t n = 0;
+                while (k + n < np && q + n < kPaginasGs && na_placa_[q + n]) na_placa_[q + n++] = false;
+                if (n) falhou_ |= !p_->trazer(m_.data() + (q << 13), q << 13, n << 13);
+                k += std::max(n, 1u);
             }
         }
         if (escreve) for (uint32_t k = 0; k < np; k++) suja_[(p0 + k) & (kPaginasGs - 1)] = true;
@@ -152,6 +166,7 @@ private:
 
     void abrir_lote() {
         falhou_ |= !p_->esperar(fatia_);
+        nos_ = bl(BgNos), lista_ = bl(BgLista), prims_ = bl(BgPrims);
         nest_ = nprim_ = nnos_ = npal_ = 0, nlista_ = kPaginasGs;   // o começo da lista é das cópias de páginas
         nalvos_ = alvo_ = 0, tem_ult_ = est_posto_ = realimenta_ = false;
         dono_.fill(0), lida_.fill(false), no_lote_.fill(kFim);
@@ -176,9 +191,9 @@ private:
         }
         const uint32_t usadas[kBlocosGs] = {0, 36 * nest_, 46 * nprim_, 8 * nlista_, 2 * nnos_, 256 * npal_, 2048 * copias};
         falhou_ |= !p_->enviar(fatia_, copias, kPaginasGs, nlista_ - kPaginasGs, usadas);
-        for (uint32_t q = 0; q < kPaginasGs; q++) if (dono_[q]) na_placa_[q] = true;
+        for (uint32_t q = 0; q < kPaginasGs; q++) if (dono_[q]) na_placa_[q] = true, lote_[q] = lotes_;
         envios++;
-        fatia_ = (fatia_ + 1) % kFatiasGs;
+        fatia_ = (int)(++lotes_ % kFatiasGs);
         abrir_lote();
     }
     void por_estado(const EstadoGs& e) {
@@ -265,6 +280,9 @@ private:
     std::array<uint32_t, kGuardadas> no_lote_{};
     uint32_t prox_pal_ = 0;
     int fatia_ = 0;
+    uint32_t lotes_ = 0;                             // mandados até agora; o lote n usou a fatia n % kFatiasGs
+    std::array<uint32_t, kPaginasGs> lote_{};        // o último que mexeu em cada página
+    uint32_t *nos_ = nullptr, *lista_ = nullptr, *prims_ = nullptr;   // os blocos da fatia de agora
     uint32_t nest_ = 0, nprim_ = 0, nnos_ = 0, npal_ = 0, nlista_ = 0, nalvos_ = 0, alvo_ = 0;
     std::vector<Alvo> alvos_;
     std::vector<uint32_t> quem_ = std::vector<uint32_t>(kMaxListaGs), cauda_ = std::vector<uint32_t>(kMaxListaGs);
