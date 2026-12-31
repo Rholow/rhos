@@ -392,6 +392,16 @@ v0.4.2: PlayStation 2 mais rápido"). Só vale com a v0.4.2 ou mais nova. Ligue 
       **`processador`**. Volte para **Placa**.
 - [ ] Imagem sem faixas nem pedaço faltando, dos dois jeitos. **Salvar e carregar estado** e **HOME** no meio da luta: segue do ponto certo.
 
+**7.0f. (novo na v0.4.2) A lista nova do RH-Emu e as capas** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+v0.4.2: a lista nova, a letra lisa e as capas"). Só vale com a v0.4.2 ou mais nova. Pelo menos 5 jogos de 3 consoles no cartão.
+- [ ] **No portátil e na TV:** os consoles numa linha em cima, os jogos numa coluna, letra lisa, e **a barra de baixo inteira** (A, Y, ←→,
+      L R, X, − e +), nada cortado nem por cima de outro texto. Esquerda e direita trocam o console, cima e baixo o jogo, L e R a letra.
+- [ ] **Capas baixando com internet:** sem internet aparece o quadro do console; com internet as capas chegam uma por vez, sem travar a lista,
+      e um jogo aberto no meio abre normal.
+- [ ] **"Escolher capa" num jogo sem capa:** Y no jogo → **Escolher capa** → escolha um dos nomes: a capa aparece e continua depois de fechar e
+      abrir o RH-Emu. Teste também **Buscar pelo nome** e **Apagar capa**.
+- [ ] Depois de um **RH Updater** (parte 5), as capas continuam em `switch/rhemu/capas/`.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -641,6 +651,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0c: FPS, "núcleo N ms" e "placa Y ms" dos quatro consoles, com `video_thread` 1 e 0, e os logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64 (com `video_thread` 1 e 0), do Game Boy Color e do SNES com chip.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

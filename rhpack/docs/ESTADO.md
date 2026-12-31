@@ -2,9 +2,21 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25) e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3 e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt F1: v0.4.1 publicada, D41-20 a D41-25).
+`rhemu/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompt V no main, para a v0.4.2; a publicada continua a v0.4.1).
+
+## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — no main, sem release (D42-1 a D42-3)
+
+- **`switch/rhemu/capas/`** vai nos dois zips só com um `LEIA-ME.txt` (como pôr a sua imagem). Nenhuma capa entra em zip
+  nenhum: o "nunca no zip" ganhou "capas de jogos", e o `meus-arquivos` as recusa (D42-1).
+- **A licença da letra do RH-Emu** (Inter 4.1, SIL OFL 1.1) vai como `rhpack/licencas/Inter-OFL-1.1.txt`, tirada do
+  `rhemu/third_party/inter`, e está citada no CREDITOS.txt e no `RH-Emu-avisos.txt`, junto com o stb (D42-2).
+- **O RH Updater e o RH Transfer não apagam `capas/`** (D42-3): `regras_do_dono` no RH Updater, recusa no `gravar_apagar`
+  do RH Transfer.
+- O `conferir.py` confere tudo isso nos dois zips (o item "Capas do RH-Emu e a licença da fonte"). A parte 12 do LEIA-ME e a 7.0f
+  do `teste-final.md` explicam o visual novo e as capas.
+- A versão continua **0.4.1**; nada foi publicado.
 
 ## v0.4.1 publicada (Prompt F1, 30/12/2026): só as correções
 

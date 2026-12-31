@@ -429,3 +429,9 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   43,6 ms pelo processador e 8,3 ms de núcleo pela placa. Números em `desempenho.md` e no topo do `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2.
   **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0e do `rhpack/docs/teste-final.md` e manda os dois logs do Budokai 3. Se pela placa ele ainda
   ficar lento, olhar a espera da placa no log; se for o núcleo 0, medir de novo por peça com `tools/partes.py --nucleo ps2`.
+- **31/12/2026** — **Prompt V: visual novo, letra lisa e capas (D-455 a D-463; D-464 a D-474 sem uso).** Inter 4.1 pelo stb_truetype, a Tela no tamanho da
+  tela, a lista no estilo do menu do PSP (3,4 ms por quadro na TV), tudo dentro da tela (teste `app-telas`) e as capas da Libretro (teste `capas`, hash
+  igual no PC e no ARM64). No pack: `capas/` só com o LEIA-ME, a licença da Inter e o RH Updater e o RH Transfer sem apagar as capas (D42-1 a D42-3).
+  A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0f do `rhpack/docs/teste-final.md` (a lista no
+  portátil e na TV, a barra de baixo inteira, as capas com internet, "Escolher capa"). Se o desenho da lista passar de 4 ms no console, a lista parada
+  pode redesenhar só a faixa das ondas (D-457).

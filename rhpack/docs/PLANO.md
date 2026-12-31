@@ -301,6 +301,12 @@ que sobe a versão para 0.2 e publica.
   `.gitkeep`), os dois com os cinco em `rhpack/instalar/`; na release, só esses dois zips e os sete arquivos do RH Updater
   (C11-11), nenhum `.nsp` solto. Pré-release `rhpack-teste`, o artefato `forwarders-v0.1` e o cache do build apagados
 
+## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — feito, sem release
+
+`switch/rhemu/capas/` vai só com o LEIA-ME; nenhuma capa entra em zip; a licença da Inter (OFL) vai nos dois zips e no CREDITOS.txt; o RH Updater e o
+RH Transfer não apagam `capas/` (D42-1 a D42-3). **Próximo passo:** publicar a v0.4.2 (com os Prompts 5, 6, PS2 e V) e o dono fazer a parte 7.0f do
+`teste-final.md`.
+
 ## Prompt Forwarders (23/12/2026): os .nsp com o repositório público — feito
 - [x] 1. `forwarders.yml` roda com o repositório público (só avisa; decisão do dono, C11-1). Artefato `forwarders-v0.1`
   (1 dia, C11-2)

@@ -1,9 +1,35 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6 e PS2 no main,
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2 e V no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
+
+## Prompt V (31/12/2026): visual novo, letra lisa e capas — no main, para a v0.4.2 (D-455 a D-463)
+
+**Nada rodou num Switch**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: a lista nova, a letra lisa e as capas" (parte 7.0f do pack).
+
+- **Letra lisa:** a **Inter 4.1** (rsms/inter, SIL OFL 1.1; Regular e SemiBold, com todos os acentos e as setas dos botões),
+  desenhada pelo **stb_truetype** (nothings/stb, domínio público ou MIT), com suavização e cache das letras. A Noto Sans ficou de fora:
+  arquivos maiores, e a Inter já era a dos acentos do RH Boot (D-455). A fonte 8x8 só fica de reserva, se a Inter não abrir.
+- **A Tela do app no tamanho da tela** (1280×720 no portátil, 1920×1080 na TV), com o layout em pontos de 640×360; toda letra é
+  desenhada nesse tamanho, sem ampliar (D-456). O PSP continua com a tela dele.
+- **A lista no estilo do menu do PSP** (D-457): os consoles numa linha em cima, com um ícone nosso (formas simples) e a quantidade; os
+  jogos numa coluna, com a capa, o nome grande e uma linha menor (última vez jogado, tempo, save na nuvem, "onde parou"); ondas
+  suaves no fundo (`fundo_animado`). **Botões que mudaram:** ZR continua de onde parou (era o R), L e R pulam de letra, Y abre as
+  opções do jogo. **Desenho da lista na TV: 3,72 milhões de instruções ARM64 por quadro, 3,4 ms a 1020 MHz** (meta: 4 ms).
+- **Tudo dentro da tela** (D-458): texto posto pela largura medida, que diminui e depois quebra a linha, nunca corta. O teste
+  `app-telas` passa por todas as telas no portátil e na TV e falha se um texto sair da área segura ou ficar por cima de outro.
+  A barra lateral, os avisos, o FPS e os testes usam o mesmo estilo (D-459).
+- **Capas** (D-460 a D-462): ficam em `capas/<console>/`. A ordem é: a imagem do dono; a escolha guardada; o nome oficial pelo
+  CRC ou pelo código do disco (o `.dat` do libretro-database, baixado uma vez); o nome do arquivo; o nome sem as etiquetas. A
+  imagem é a Named_Boxarts da libretro-thumbnails, baixada numa thread, uma por vez, e reduzida para 160 px. Sem internet, aparece o
+  quadro do console e nada trava. No menu do jogo: "Escolher capa" (10 parecidos), "Buscar pelo nome" (swkbd) e "Apagar capa";
+  no menu da lista, "Baixar capas de todos". Chaves novas: `capas`, `tipo_capa`, `fundo_animado` e `tamanho_letra` (D-461).
+- **Testes** (D-463): `capas`, com a Libretro de mentira, mais o hash da lista com e sem capas, o mesmo no PC e no ARM64; e o
+  `app-telas`. Os dois são obrigatórios no `testar-ci.sh`.
+- **Falta:** o dono conferir no console (a lista no portátil e na TV, a barra de baixo inteira, as capas com internet, "Escolher
+  capa"). O 3DS fica sem capa (não há repositório na lista).
 
 ## Prompt PS2 (31/12/2026): PlayStation 2 mais rápido — no main, para a v0.4.2 (D-441 a D-448)
 

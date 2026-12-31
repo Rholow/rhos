@@ -602,6 +602,30 @@ no portátil, com o `rhemu.ini` como veio (`video_thread=1`, `video3d=auto`). Un
 - [ ] Outro jogo seu de PS2, se tiver: 3 minutos, os mesmos números.
 - [ ] **Teste de velocidade:** o `ps2.iso` e o `ps2-jogo.iso` (este pelo processador e pela placa). Estimativas: 5,9 ms e, pelo processador, 43,6 ms.
 
+### Novo na v0.4.2: a lista nova, a letra lisa e as capas (Prompt V, D-455 a D-463)
+
+A tela do app foi refeita: letra lisa (a Inter, desenhada no tamanho da tela), a lista no estilo do menu do PSP (consoles numa
+linha em cima, jogos numa coluna com a capa) e as capas baixadas da Libretro. O jogo em si não muda. Uns 25 minutos, com pelo
+menos 5 jogos de 3 consoles no cartão e o `rhemu.ini` como veio (`capas=1`).
+
+- [ ] **Portátil, sem internet** (modo avião): a lista abre na hora, com um quadro com o nome do console no lugar de cada capa.
+      Esquerda e direita trocam o console (o ícone e "N jogos" embaixo), cima e baixo trocam o jogo, L e R pulam de letra. As
+      ondas do fundo andam devagar e nada treme.
+- [ ] **A barra de baixo inteira:** os botões A, Y, ←→, L R, X, − e + aparecem inteiros, nenhum cortado (antes faltava o "Y").
+      Nenhum texto sai da tela nem fica por cima de outro, também com o nome mais longo que você tiver.
+- [ ] **Com internet:** em alguns segundos as capas aparecem, uma por vez, e embaixo passa "Baixando capas: …". A lista não
+      trava enquanto isso: ande, troque de console. Abra um jogo no meio: ele abre normal.
+- [ ] **Na TV:** a mesma lista, com a letra nítida (não ampliada) e tudo dentro da tela. Ligue **Mostrar FPS** num jogo: o FPS fica
+      numa pílula escura no canto, dentro da tela.
+- [ ] **"Escolher capa" num jogo sem capa** (ou com a capa errada): Y no jogo → **Escolher capa**: aparecem até 10 nomes; escolha um e
+      a capa troca. Feche e abra o RH-Emu: a escolha continua. **Buscar pelo nome:** digite parte do nome em inglês e escolha.
+      **Apagar capa:** volta o quadro do console e não baixa de novo sozinha.
+- [ ] **Uma capa sua:** pelo RH Transfer não dá (de propósito); com o cartão no PC, ponha uma imagem `.png` em
+      `switch/rhemu/capas/<console>/` com o nome do arquivo do jogo. Ela aparece no lugar da baixada.
+- [ ] **− → Baixar capas de todos:** as que faltavam são procuradas de novo.
+- [ ] **`fundo_animado=0`** e **`tamanho_letra=grande`** no `rhemu.ini`: as ondas param; a letra fica maior e continua cabendo.
+- [ ] Mande o `log.txt` (as linhas "Capas: …" e "capas: …").
+
 ### Velocidade e som (Prompt 9B)
 
 Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto
@@ -883,6 +907,7 @@ comentários em português:
 | Direcional ou analógico esquerdo | Direcional | Direcional |
 | **− e + juntos** | Barra lateral | Barra lateral |
 
-- **Lista:** A joga, R continua de onde parou, X abre a biblioteca, Y lê a pasta de novo, − abre os ajustes, + sai.
+- **Lista (v0.4.2):** A joga, ZR continua de onde parou, Y abre as opções do jogo (com a lista vazia, lê a pasta de novo), esquerda e
+  direita trocam o console, L e R pulam de letra, X abre a biblioteca, − abre os ajustes, + sai.
 - **Barra lateral:** cima e baixo andam, esquerda e direita mudam o valor, A escolhe, B volta.
 - **Fim do teste:** A volta ao jogo, + sai do RH-Emu.

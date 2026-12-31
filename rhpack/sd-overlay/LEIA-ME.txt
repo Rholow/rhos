@@ -322,6 +322,24 @@ console", ou no leitor).
   do RH-Emu", parte 11), por FTP ou com o microSD no PC. Rodam nesta versão:
 @CONSOLES_PRONTOS@
 @CONSOLES_EM_BREVE@
+- A lista (no estilo do menu do PSP): os consoles numa linha em cima (esquerda e
+  direita trocam; "Todos os jogos" é o primeiro) e os jogos numa coluna, com a capa,
+  o nome e a última vez que você jogou (cima e baixo trocam; L e R pulam de letra).
+  A joga; ZR continua de onde parou; Y abre as opções do jogo; - abre os ajustes;
+  X, o Pré-converter; + sai. Tudo cabe na tela da TV e do portátil, com letra lisa.
+  As ondas do fundo andam devagar (fundo_animado=0 no rhemu.ini deixa paradas) e
+  tamanho_letra=grande aumenta toda a letra.
+- Capas: com internet, o RH-Emu baixa sozinho a capa de cada jogo (da Libretro, no
+  GitHub, pelo nome oficial do jogo ou pelo nome do arquivo), uma por vez, sem
+  travar nada, e guarda em switch/rhemu/capas/<console>/. Sem internet, ou se não
+  achar, aparece um quadro com o nome do console. Capa errada ou que faltou: Y no
+  jogo > "Escolher capa" (os 10 nomes mais parecidos) ou "Buscar pelo nome" (digite
+  o nome em inglês); a escolha fica guardada. "Apagar capa" tira a de um jogo, e
+  "Baixar capas de todos" (botão -, na lista) procura as que faltam. Uma imagem
+  sua (PNG ou JPG) em switch/rhemu/capas/<console>/ com o nome do arquivo do jogo
+  vale mais que a baixada. Nenhuma capa vem no pack, e o RH Updater e o RH Transfer
+  não apagam essa pasta. capas=0 no rhemu.ini: só baixa quando você pede;
+  tipo_capa=titulo ou jogo troca a caixa pela tela de título ou por uma do jogo.
 - Abra pelo app fixo ou segurando R ao abrir um jogo (parte 14), nunca pelo Álbum: pelo Álbum
   (modo applet) sobra menos memória e CPU e o jogo fica lento. O jogo abre assim mesmo;
   se a memória parecer pouca para aquele console, um aviso antes pergunta: "Abrir assim
