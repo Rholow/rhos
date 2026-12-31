@@ -401,6 +401,40 @@ As 20 funções que mais pesam (milhares de instruções ARM64 por quadro):
 callgrind, o `ps2.iso` é 62% desenho do GS (`Rapido::trecho`), 9% a montagem da tela e 9% a IR interpretada; no `ps2-jogo.iso` a IR
 interpretada leva mais de 60% (o PC não tem gerador de código, só a IR), e o desenho 30%. Por isso as decisões saem da conta do ARM64.
 
+### Depois (Prompt PS2, D-442 a D-448)
+
+A mesma conta. "Um núcleo" é tudo somado, como na tabela de cima; no Switch o trabalho se divide: EE, IOP, som e tela no núcleo 0; VIF1, VU1 e
+GS no núcleo 1; pelo processador, a segunda metade do desenho no núcleo 2 (D-446; a tabela conta **uma** metade).
+
+| Cena e desenho | Antes, um núcleo | Agora, núcleo 0 | Agora, núcleo 1 | O quadro (o maior) | 30 FPS (33,3) | 60 FPS (16,7) |
+|---|---|---|---|---|---|---|
+| `ps2.iso`, processador | 30,9 ms | 5,9 | 2,4 | **5,9 ms** | cabe | cabe |
+| `ps2.iso`, placa | — | 6,0 | 0,4 | **6,0 ms** + placa | cabe | cabe |
+| `ps2-jogo.iso`, processador | 277,8 ms | 7,1 | 43,6 | **43,6 ms** | faltam 10 | faltam 27 |
+| `ps2-jogo.iso`, placa | — | 8,3 | 7,2 | **8,3 ms** + placa | cabe | cabe |
+
+- **"+ placa":** o qemu não tem placa de vídeo. A linha usa uma de mentira, que aceita tudo e não desenha: conta o que o processador faz para ela, e
+  não o tempo dela. Só o Switch diz se a placa dá conta.
+- **O `ps2-jogo.iso` é pesado de propósito:** pinta umas 17 telas por quadro, várias com transparência. São 150 quadros; os primeiros pesam menos.
+
+| Peça (ms, numa thread) | ps2.iso antes | agora | ps2-jogo.iso antes | agora | O que mudou |
+|---|---|---|---|---|---|
+| GS, desenho | 22,97 | 2,17 (uma metade) | 247,34 | 41,03 (uma metade) | D-442, D-446 |
+| GS, montar a tela | 3,10 | 1,07 | 3,10 | 1,07 | D-442 |
+| GS, GIF, registradores e imagens | 0,25 | 0,25 | 1,19 | 0,84 | D-443, D-445 |
+| EE, código traduzido | 0,25 | 0,30 | 17,26 | 2,96 | D-444: as voltas de espera são puladas |
+| EE, chips, relógios e kernel | 1,37 | 1,37 | 0,26 | 0,26 | — |
+| VU1 | 0,00 | 0,00 | 1,26 | 1,28 | — |
+| VIF | 0,01 | 0,00 | 1,77 | 0,43 | D-445 |
+| DMA | 0,04 | 0,04 | 0,12 | 0,12 | — |
+| IOP | 0,15 | 0,15 | 0,17 | 0,17 | — |
+| SPU2 | 1,47 | 1,47 | 1,47 | 1,47 | não vale outra thread (D-448) |
+| Executor e tradução | 0,71 | 0,96 | 0,24 | 0,24 | a tradução pesa mais numa medição curta |
+
+**O número do console:** na v0.4, o jogo do dono fez 17,6 FPS, com 56,4 ms de núcleo. A nossa cena pesada, no mesmo código e sem o desenho, dava 30,5 ms.
+Não é uma medida do erro da estimativa: são programas diferentes, e o "núcleo N ms" da tela inclui a espera pela placa. Se a mesma razão (1,85) valesse
+hoje, 8,3 ms na conta seriam uns 15 no Switch. O número que vale é o que sair do roteiro da v0.4.2.
+
 ## A lista de jogos na TV (Prompt V, D-457)
 
 O desenho da lista nova (fundo com as ondas, linha dos consoles, coluna dos jogos com o quadro das capas e as dicas),

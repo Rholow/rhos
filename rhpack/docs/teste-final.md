@@ -381,7 +381,16 @@ Game Boy Color e chips do SNES mais rápidos"). Só vale com a v0.4.2 ou mais no
       **`video_thread=0`** no `rhemu.ini`; anote e volte para `1`.
 - [ ] **Um jogo seu de Game Boy Color**, 3 minutos: FPS e "núcleo N ms".
 - [ ] **Um jogo seu de SNES com SA-1** (Super Mario RPG, Kirby Super Star) **ou SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms".
-- [ ] **Teste de velocidade** (agora com 11 programas) e, pelo **RH Transfer**, baixe o **`rhemu-teste-velocidade.txt`** e o **`rhemu-log.txt`**.
+- [ ] **Teste de velocidade** (agora com 13 programas) e, pelo **RH Transfer**, baixe o **`rhemu-teste-velocidade.txt`** e o **`rhemu-log.txt`**.
+
+**7.0e. (novo na v0.4.2) PlayStation 2 mais rápido: o Budokai 3 de novo** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+v0.4.2: PlayStation 2 mais rápido"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**, no portátil.
+- [ ] **Budokai 3 pela placa** (o de fábrica), até uma luta: a imagem aparece? Anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Na v0.4 foram 17,6 FPS
+      e 56,4 ms.
+- [ ] Pelo **RH Transfer**, baixe o **`rhemu-log.txt`** e guarde com o nome **`placa`**.
+- [ ] **A mesma luta pelo processador** (barra lateral → **Desenho 3D** → **Processador**): os mesmos números, e o **`rhemu-log.txt`** guardado como
+      **`processador`**. Volte para **Placa**.
+- [ ] Imagem sem faixas nem pedaço faltando, dos dois jeitos. **Salvar e carregar estado** e **HOME** no meio da luta: segue do ponto certo.
 
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
@@ -631,6 +640,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.1)** Os da parte 7.0b: o `rhemu-teste-som.txt`, o `rhemu-teste-som.wav` e o que você ouviu em cada jogo.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0c: FPS, "núcleo N ms" e "placa Y ms" dos quatro consoles, com `video_thread` 1 e 0, e os logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64 (com `video_thread` 1 e 0), do Game Boy Color e do SNES com chip.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

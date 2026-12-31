@@ -50,7 +50,7 @@ if [ "$alvo" != switch ] && [ "$alvo" != pc-windows ]; then
 fi
 if [ "$alvo" != switch ]; then
   # S6: o PS2 (EE, VUs, console e disco) tem de rodar de verdade nos dois, com o gerador ARM64 no segundo.
-  for t in ee vu iop ps2-cpu ps2-dma ps2-kernel ps2-memory ps2-gs ps2-vu ps2-vu-thread ps2-disco gs-rapido ipu ps2-video imagens; do
+  for t in ee vu iop ps2-cpu ps2-dma ps2-kernel ps2-memory ps2-gs ps2-vu ps2-vu-thread ps2-disco gs-rapido vif-unpack ipu ps2-video imagens; do
     if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt $vezes ]; then
       echo "ERRO: o teste \"$t\" não passou $onde"; exit 1
     fi

@@ -424,3 +424,8 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** publicar a v0.4.2 com os Prompts 5 e 6; o dono faz as partes 7.0c
   e 7.0d do `rhpack/docs/teste-final.md`. Se o N64 ficar lento pela placa ou pelo processador, seguir a lista da D-425. Prompt 6 terminado, com a bateria
   verde no [run 52990607665](https://github.com/Rholow/rhos/actions/runs/52990607665).
+- **31/12/2026** — **Prompt PS2: PlayStation 2 mais rápido (D-441 a D-448; D-449 a D-454 sem uso).** Programa novo de medida (`ps2-jogo.iso`), GS pelo processador
+  refeito e em duas metades, GS noutra thread, esperas puladas, VIF em vetores, EFU igual à do console. `ps2.iso` de 30,9 para 5,9 ms; `ps2-jogo.iso` de 277,8 para
+  43,6 ms pelo processador e 8,3 ms de núcleo pela placa. Números em `desempenho.md` e no topo do `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2.
+  **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0e do `rhpack/docs/teste-final.md` e manda os dois logs do Budokai 3. Se pela placa ele ainda
+  ficar lento, olhar a espera da placa no log; se for o núcleo 0, medir de novo por peça com `tools/partes.py --nucleo ps2`.

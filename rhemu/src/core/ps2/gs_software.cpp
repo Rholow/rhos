@@ -238,9 +238,10 @@ public:
         return std::make_unique<Software>(m_, par_);
     }
     void so_metade() override { if (!par_) eu_ = 0; }
+    void soltar(bool sim) override { solto_ = sim; }
     void primitiva(const EstadoGs& e, const VerticeGs* v, int tipo) override {
         PrimGs p;
-        if (!preparar_gs(e, v, tipo, p)) return;
+        if (solto_ || !preparar_gs(e, v, tipo, p)) return;
         const Pintor k{e, p, m_, tx_.cores()};
         if (!rapido_) return void(pixels += k.tudo());
         if (!pl_.pronto || !(pl_.e == e)) {
@@ -349,6 +350,7 @@ private:
     std::shared_ptr<Encontros> par_;
     uint32_t encontros_ = 0;
     bool sozinha_ = false;          // o trecho de agora é todo da metade 0
+    bool solto_ = false;            // só para medir: nada é pintado
     std::array<uint16_t, 512> alvo_{};   // quem escreveu em cada página neste trecho (0 = ninguém)
     std::array<bool, 512> lida_{};
     std::vector<std::array<uint32_t, 3>> nomes_;

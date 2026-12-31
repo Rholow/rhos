@@ -580,9 +580,27 @@ comercial. Ligue **Mostrar FPS**, no portátil, com `video_thread=1` e `video3d=
 - [ ] **Um jogo seu de Game Boy Color**, 3 minutos: 60 FPS e "núcleo N ms" (a estimativa é de 2 a 6 ms).
 - [ ] **Um jogo seu de SA-1** (Super Mario RPG, Kirby Super Star) **ou de SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms" (a
       estimativa é de 9 a 11 ms com o chip sem descanso). Imagem certa, sem travar.
-- [ ] **Teste de velocidade:** agora são **11 programas** (entraram o SA-1 e o SuperFX). A tela diz "Programa N de 11".
+- [ ] **Teste de velocidade:** agora são **13 programas** (entraram o SA-1, o SuperFX e o `ps2-jogo.iso`, este duas vezes). A tela diz "Programa N de 13".
 - [ ] Se um deles travar ou sair diferente, abra de novo com `cpu=interpretador` no `rhemu.ini`: se aí ficar certo, o erro é do tradutor. Mande o
       `log.txt` das duas vezes e volte para `cpu=tradutor`.
+
+### Novo na v0.4.2: PlayStation 2 mais rápido (Prompt PS2, D-441 a D-448)
+
+O desenho do PS2 foi para outro núcleo do Switch (pelo processador, para dois), as esperas do jogo são puladas e a placa não é mais
+esperada no meio do quadro. A imagem e o som têm de ser **iguais** aos de antes. Só rodou com programas nossos e livres. Ligue **Mostrar FPS**,
+no portátil, com o `rhemu.ini` como veio (`video_thread=1`, `video3d=auto`). Uns 20 minutos.
+
+- [ ] **Budokai 3 pela placa** (o de fábrica), 5 minutos: abertura, menu e uma luta. A imagem aparece? Na luta, anote o **FPS**, o **"núcleo N ms"** e
+      o **"placa Y ms"**. Na v0.4 foram **17,6 FPS e 56,4 ms**, com a tela preta: é o número a bater.
+- [ ] Saia do jogo e guarde o **`log.txt`** com o nome `placa`. O log diz por onde o vídeo foi, quantas vezes se esperou por ele e, com a tela preta, onde o
+      jogo está parado.
+- [ ] **Budokai 3 pelo processador:** barra lateral → **Desenho 3D** → **Processador**, na mesma luta. Anote os mesmos números e guarde o
+      `log.txt` com o nome `processador`. Aqui pode ficar abaixo de 30 FPS. Volte para **Placa**.
+- [ ] **Imagem:** sem faixas horizontais, sem pedaço faltando e sem piscar, dos dois jeitos. Se só um deles sair errado, diga qual e, se der, mande uma foto.
+- [ ] **O mesmo lugar com `video_thread=0`** no `rhemu.ini`: anote o FPS e volte para `1`.
+- [ ] **Salvar e carregar estado** e **HOME** no meio da luta: o jogo segue do ponto certo.
+- [ ] Outro jogo seu de PS2, se tiver: 3 minutos, os mesmos números.
+- [ ] **Teste de velocidade:** o `ps2.iso` e o `ps2-jogo.iso` (este pelo processador e pela placa). Estimativas: 5,9 ms e, pelo processador, 43,6 ms.
 
 ### Velocidade e som (Prompt 9B)
 
@@ -713,7 +731,7 @@ Monitor é o do Ultrahand (**L + baixo + R3** → Status Monitor). O `log.txt` r
 `log-anterior.txt`): baixe pelo RH Transfer quando o passo pedir.
 
 **1. Teste de velocidade** (Prompt 1)
-- [ ] **No portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" (11 a partir da v0.4.2) com a barra andando e os resultados
+- [ ] **No portátil:** lista → **−** → **Teste de velocidade**. A tela mostra "Programa N de 9" (13 a partir da v0.4.2) com a barra andando e os resultados
       embaixo; leva uns 2 minutos e termina com **"Pronto: gravado em switch/rhemu/teste-velocidade.txt"**. **A** volta à lista.
 - [ ] **Na TV:** ponha o Switch no dock e rode de novo. O arquivo guarda as duas rodadas (a mais nova no fim, depois de uma linha
       `==========`).

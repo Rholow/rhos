@@ -250,10 +250,14 @@ dono, que nunca entram aqui.
   jogo.** Fecha com o `log.txt` da v0.4.1, que agora diz a cada segundo o que o jogo mandou para a tela e, com ela preta, onde ele
   está parado. O desenho que faz a placa falhar também continua sem ser achado.
 - Multitap (hoje o jogo recebe "não há"), vibração, segundo cartão e USB.
-- **Diferenças conhecidas do ps2autotests:** 7 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
-  podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391). O EATAN da EFU ainda erra o último bit.
+- **Diferenças conhecidas do ps2autotests:** 6 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
+  podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391; a EFU bate bit a bit desde a D-447). Cinco são o expoente 255
+  preso da FPU, no modo rápido (D-101), e um são quatro desvios seguidos.
 - **VUs:** marcas de estouro (O/U) e bits D/T (D-102).
-- **Velocidade no Switch:** não medida; o roteiro está em `teste-final.md`, "PS2 (S6)".
+- **Velocidade no Switch:** só o Budokai 3 na v0.4: 17,6 FPS, 56,4 ms de núcleo. O Prompt PS2 (D-441 a D-448, no main para a v0.4.2) mexeu no que
+  pesava, com imagem e som iguais nos testes: o núcleo 0 fica em 6 a 8 ms nas nossas cenas. **Falta medir com o jogo**, pela placa e
+  pelo processador (`teste-final.md`, "Novo na v0.4.2: PlayStation 2 mais rápido"). Se continuar lento pela placa, olhar no log a espera da
+  placa: o tempo dela é o único que nunca foi medido. Pelo processador, uma cena cheia de transparência ainda passa de 33 ms.
 
 ## P-21. Nuvem e conquistas com conta de verdade (S7) — aberta
 
