@@ -8,9 +8,15 @@ namespace {
 template <class T> constexpr uint32_t palavras = (sizeof(T) + 3) / 4;
 }  // namespace
 
-NaFila::NaFila(std::unique_ptr<Desenhista> d) : d_(std::move(d)), placa_(d_->pela_placa()) {
+NaFila::NaFila(std::unique_ptr<Desenhista> d, bool duas) : placa_(d->pela_placa()) {
+    m_[0].d = std::move(d);
     fila_.no_nucleo_do_dono(true);
     fila_.ligar(true);
+    if (!duas || placa_ || !fila_.ligada()) return;
+    fila2_.no_nucleo_2();
+    fila2_.ligar(true);
+    // As duas metades se esperam no meio do caminho: ou as duas têm thread, ou só existe uma.
+    if (fila2_.ligada() && !(m_[1].d = m_[0].d->metade())) fila2_.ligar(false);
 }
 
 uint32_t* NaFila::reservar(Cmd c, uint32_t n) {
@@ -21,7 +27,7 @@ uint32_t* NaFila::reservar(Cmd c, uint32_t n) {
         publicar();
         senha_parte_[parte_] = senha_;
         parte_ = (parte_ + 1) % kPartes, onde_ = ini_ = 0;
-        fila_.esperar(senha_parte_[parte_]);
+        esperar(senha_parte_[parte_]);
     }
     if (!na_leva_) fp_ = fp;
     uint32_t* p = arena_.data() + (size_t)parte_ * kParte + onde_;
@@ -32,35 +38,36 @@ uint32_t* NaFila::reservar(Cmd c, uint32_t n) {
 void NaFila::publicar() {
     if (!na_leva_) return;
     const uint32_t* b = arena_.data() + (size_t)parte_ * kParte;
-    senha_ = fila_.pedir([this, a = b + ini_, f = b + onde_, fp = fp_] {
-        jit::fp_repor(fp);
-        executar(a, f);
-    });
+    for (int k = 0; k < (m_[1].d ? 2 : 1); k++)
+        senha_ = (k ? fila2_ : fila_).pedir([this, k, a = b + ini_, f = b + onde_, fp = fp_] {
+            jit::fp_repor(fp);
+            executar(m_[k], a, f);
+        });
     ini_ = onde_, na_leva_ = 0, my0_ = 1 << 20, my1_ = -1;
 }
-void NaFila::executar(const uint32_t* p, const uint32_t* fim) {
+void NaFila::executar(Metade& m, const uint32_t* p, const uint32_t* fim) {
     for (; p < fim; p += *p & 0xFFFFFFF) {
         const uint32_t* d = p + 1;
         switch (*p >> 28) {
-            case Estado: std::memcpy(&est_v_, d, sizeof est_v_); est_v_.paleta = pal_v_; break;
+            case Estado: std::memcpy(&m.est, d, sizeof m.est); m.est.paleta = m.pal; break;
             case Prim: {
                 VerticeGs v[3] = {};
                 std::memcpy(v, d + 1, std::min(sizeof v, ((size_t)(*p & 0xFFFFFFF) - 2) * 4));
-                d_->primitiva(est_v_, v, (int)*d);
+                m.d->primitiva(m.est, v, (int)*d);
                 break;
             }
-            case Paleta: est_v_.paleta = pal_v_ = d_->paleta(d); break;
+            case Paleta: m.est.paleta = m.pal = m.d->paleta(d); break;
             case Imagem: {
                 ImagemGs i;
                 std::memcpy((void*)&i, d, sizeof i);
                 const uint32_t* q = d + palavras<ImagemGs>;
-                d_->imagem(i, reinterpret_cast<const uint8_t*>(q + 3), q[0], q[1], q[2]);
+                m.d->imagem(i, reinterpret_cast<const uint8_t*>(q + 3), q[0], q[1], q[2]);
                 break;
             }
-            default: d_->fim_do_quadro();
+            default: m.d->fim_do_quadro();
         }
     }
-    if (d_->falhou()) falhou_.store(true, std::memory_order_release);
+    if (m.d->falhou()) falhou_.store(true, std::memory_order_release);
 }
 
 void NaFila::marcar(uint32_t ini, uint32_t n, bool sombra) {
@@ -96,7 +103,7 @@ void NaFila::primitiva(const EstadoGs& e, const VerticeGs* v, int tipo) {
 }
 uint32_t NaFila::paleta(const uint32_t* c) {
     std::memcpy(reservar(Paleta, 256), c, 1024);
-    return 0;   // o número que vale é o da thread de vídeo (pal_v_)
+    return 0;   // o número que vale é o da thread de vídeo (Metade::pal)
 }
 void NaFila::imagem(ImagemGs& i, const uint8_t* d, uint32_t bytes, uint32_t ini, uint32_t n) {
     // Um pacote do GIF pode ser maior que uma parte da arena.
@@ -117,7 +124,8 @@ uint8_t* NaFila::para_cpu(bool escreve, uint32_t ini, uint32_t n) {
     if (escreve) {
         terminar();
         for (uint32_t k = 0; k < np; k++) vale_[(q0 + k) & 511] = false;
-        return d_->para_cpu(true, ini, n);
+        if (m_[1].d) m_[1].d->para_cpu(true, ini, n);
+        return m_[0].d->para_cpu(true, ini, n);
     }
     bool vale = true;
     for (uint32_t k = 0; k < np && vale; k++) vale = vale_[(q0 + k) & 511];
@@ -128,10 +136,10 @@ uint8_t* NaFila::para_cpu(bool escreve, uint32_t ini, uint32_t n) {
         for (uint32_t k = 0; k < np; k++) {
             const uint32_t s = pag_[(q0 + k) & 511];
             if (s == senha_ + 1) publicar();
-            fila_.esperar(s);
+            esperar(s);
         }
     }
-    uint8_t* m = placa_ ? d_->para_cpu(false, ini, n) : d_->para_cpu(false, 0, 0);
+    uint8_t* m = placa_ ? m_[0].d->para_cpu(false, ini, n) : m_[0].d->para_cpu(false, 0, 0);
     if (np <= 4)
         for (uint32_t k = 0; k < np; k++) {
             const uint32_t q = (q0 + k) & 511;
@@ -141,6 +149,6 @@ uint8_t* NaFila::para_cpu(bool escreve, uint32_t ini, uint32_t n) {
 }
 void NaFila::fim_do_quadro() { reservar(Quadro, 0), publicar(); }
 
-std::unique_ptr<Desenhista> desenhista_na_fila(std::unique_ptr<Desenhista> d) { return std::make_unique<NaFila>(std::move(d)); }
+std::unique_ptr<Desenhista> desenhista_na_fila(std::unique_ptr<Desenhista> d, bool duas) { return std::make_unique<NaFila>(std::move(d), duas); }
 
 }  // namespace rhemu::ps2

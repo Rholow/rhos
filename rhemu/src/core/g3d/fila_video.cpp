@@ -62,8 +62,8 @@ void FilaVideo::esperar_(uint32_t senha) {
 void FilaVideo::laco() {
     na_fila_ = true;
 #ifdef __SWITCH__
-    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 1u << 1);
-    svcSetThreadPriority(CUR_THREAD_HANDLE, junto_ ? 0x2D : 0x2C);
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, nucleo_, 1u << nucleo_);
+    svcSetThreadPriority(CUR_THREAD_HANDLE, nucleo_ == 2 ? 0x3B : junto_ ? 0x2D : 0x2C);
 #endif
     uint32_t feita = feitas_.load(std::memory_order_relaxed);
     while (true) {

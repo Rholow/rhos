@@ -84,7 +84,7 @@ public:
         if (d.size() < 8000 && d.find(s) == std::string::npos) d += s + "\n";
     }
     // Perfil por jogo (perfis.hpp).
-    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false, video_thread = false, video_desenho = true; } ajuste;
+    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false, video_thread = false, video_desenho = true, video_metade = false; } ajuste;
     uint8_t* ram() { return ram_; }
     const uint8_t* rapida() const { return spr_; }
     jit::Tradutor& tradutor_ee() { return trad_; }

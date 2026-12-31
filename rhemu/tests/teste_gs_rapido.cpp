@@ -88,11 +88,11 @@ int imagens_e_tela(int voltas, bool fila) {
 int fila_igual(int voltas) {
     int falhas = 0;
     for (int k = 0; k < voltas; k++) {
-        uint64_t h[2] = {};
-        std::vector<uint8_t> mem[2];
-        for (int f = 0; f < 2; f++) {
+        uint64_t h[3] = {};
+        std::vector<uint8_t> mem[3];
+        for (int f = 0; f < 3; f++) {   // na mesma thread, noutra, e em duas metades (D-446)
             Gs gs;
-            gs.trocar_desenhista(f ? desenhista_na_fila(desenhista_software()) : desenhista_software());
+            gs.trocar_desenhista(f ? desenhista_na_fila(desenhista_software(), f == 2) : desenhista_software());
             std::mt19937 g(900u + (uint32_t)k);
             const auto R = [&](uint32_t n) { return (uint32_t)(g() % n); };
             const auto anotar = [&](const void* p, size_t n) { for (size_t i = 0; i + 8 <= n; i += 8) { uint64_t v; std::memcpy(&v, (const uint8_t*)p + i, 8), h[f] = (h[f] ^ v) * 0x9E3779B97F4A7C15ull, h[f] ^= h[f] >> 31; } };
@@ -135,7 +135,8 @@ int fila_igual(int voltas) {
             const uint8_t* m = gs.vram();
             mem[f].assign(m, m + kVram);
         }
-        if (h[0] != h[1] || mem[0] != mem[1]) falhas++, std::printf("FALHOU: fila %d (%s)\n", k, mem[0] != mem[1] ? "memória" : "o que foi lido no meio");
+        for (int f = 1; f < 3; f++)
+            if (h[0] != h[f] || mem[0] != mem[f]) falhas++, std::printf("FALHOU: fila %d, %d thread(s) (%s)\n", k, f, mem[0] != mem[f] ? "memória" : "o que foi lido no meio");
     }
     return falhas;
 }

@@ -156,6 +156,10 @@ struct Plano {
     Nivel n[7];
     int cx0 = 0, cy0 = 0, cx1 = -1, cy1 = -1;   // a caixa dos desenhos que já passaram por aqui
     bool caixa_livre = false;             // nela, nada do que se escreve é lido
+    bool perto = false;                   // mas um tijolo aberto pode ter pegado pontos do que se escreve (fora do que é lido)
+    bool aberta = false;                  // abrir_niveis() já passou
+    bool marcada = false;                 // as páginas da caixa já foram anotadas (D-446)
+    Faixa fc{}, fz{};                     // o que a caixa escreve
 };
 
 constexpr uint16_t kUm = 0xFFFF;
@@ -169,13 +173,19 @@ struct Rapido {
     const EstadoGs& e = k.e;
     const PrimGs& p = k.p;
     uint8_t* const m = k.m;
+    const int eu = 2;                     // a metade que pinta: 0 ou 1 (faixas de 8 linhas); 2 = todas
+    bool minha(int& y) const {            // esta linha é desta metade? Senão, `y` vai para o fim da faixa
+        if (eu == 2 || (y >> 3 & 1) == eu) return true;
+        y |= 7;
+        return false;
+    }
 
     // ------------------------------------------------ preparo
     static bool formato_certo(uint32_t f) {
         switch (f) { case PSMCT32: case PSMCT24: case PSMCT16: case PSMCT16S: case PSMZ32: case PSMZ24: case PSMZ16: case PSMZ16S: return true; default: return false; }
     }
     void por_estado() {
-        pl.pronto = true, pl.caixa_livre = false, pl.cx1 = -1;
+        pl.pronto = true, pl.caixa_livre = pl.perto = pl.marcada = pl.aberta = false, pl.cx1 = -1;
         pl.bits = k.bits, pl.zbits = k.zbits;
         pl.formato = formato_certo(e.fpsm);
         pl.date = (e.test_lo >> 14 & 1) && k.bits != 24;
@@ -228,9 +238,18 @@ struct Rapido {
         while (1u << n.l2 < n.lu) n.l2++;
         n.t = &tx.pegar(k.psm, bp, bw, n.l2, (n.lv + kTijolo - 1) & ~(kTijolo - 1), e.texa_lo & 0x80FF, e.texa_hi & 255);
         n.px = n.t->px.data();
-        if (n.lu <= 64 && n.lv <= 64) tx.garantir(*n.t, 0, 0, n.lu - 1, n.lv - 1);
-        if (!n.t->faltam) n.du1 = (int32_t)n.lu - 1, n.dv1 = (int32_t)n.lv - 1;
         return n;
+    }
+    // Abre as texturas pequenas inteiras, logo antes de pintar: ler a memória antes das duas metades se encontrarem seria cedo (D-446).
+    void abrir_niveis() {
+        pl.aberta = true;
+        if (!k.tex) return;
+        for (uint32_t q = 0; q < pl.niveis; q++) {
+            if (pl.nivel_fixo && q != pl.nivel) continue;
+            Nivel& n = nivel(q);
+            if (n.lu <= 64 && n.lv <= 64) tx.garantir(*n.t, 0, 0, n.lu - 1, n.lv - 1);
+            if (!n.t->faltam) n.du1 = (int32_t)n.lu - 1, n.dv1 = (int32_t)n.lv - 1;
+        }
     }
     void quero(Nivel& n, int32_t u0, int32_t v0, int32_t u1, int32_t v1) const {   // retângulo já dentro da cópia
         if (u0 >= n.du0 && u1 <= n.du1 && v0 >= n.dv0 && v1 <= n.dv1) return;
@@ -248,6 +267,7 @@ struct Rapido {
         // A caixa cresce: primeiro tenta com ela toda, que serve para os próximos; se não der, só com esta primitiva.
         const int x1 = pl.cx1 < 0 ? p.x1 : std::max(p.x1, pl.cx1), y0 = pl.cx1 < 0 ? p.y0 : std::min(p.y0, pl.cy0), y1 = pl.cx1 < 0 ? p.y1 : std::max(p.y1, pl.cy1), x0 = pl.cx1 < 0 ? p.x0 : std::min(p.x0, pl.cx0);
         pl.cx0 = x0, pl.cy0 = y0, pl.cx1 = x1, pl.cy1 = y1;
+        pl.marcada = pl.aberta = false;
         pl.caixa_livre = livre(x1, y0, y1);
         if (!pl.caixa_livre && !livre(p.x1, p.y0, p.y1)) return false;
         return true;
@@ -255,6 +275,7 @@ struct Rapido {
     bool livre(int x1, int y0, int y1) {
         const Faixa cor = paginas(e.fpsm, e.fbp, e.fbw, (uint32_t)x1, (uint32_t)y0, (uint32_t)y1), z = paginas(e.zpsm, e.zbp, e.fbw, (uint32_t)x1, (uint32_t)y0, (uint32_t)y1);
         if (cor.n > 0x4000 || (pl.usa_z && (z.n > 0x4000 || cruza(cor, z)))) return false;
+        pl.fc = cor, pl.fz = z;
         tx.mudou(cor);
         if (pl.grava_z) tx.mudou(z);
         if (!k.tex) return true;
@@ -264,6 +285,8 @@ struct Rapido {
             Nivel& n = pl.n[q];
             n.t = nullptr;   // as versões mudaram: confere de novo
             nivel(q);
+            const Faixa toda = paginas(k.psm, n.t->c.bp, n.t->c.bw, (1u << n.l2) - 1, 0, n.t->c.a - 1);
+            pl.perto |= !sem(toda);   // os tijolos são de 32×32: podem ir além do que é lido
             // O pedaço que os desenhos alcançam, quando dá para saber; senão ela toda.
             uint32_t u1 = n.lu - 1, v0 = 0, v1 = n.lv - 1;
             if (!q && p.tipo == 6 && !pl.caixa_livre) alcance(u1, v0, v1);
@@ -483,7 +506,7 @@ struct Rapido {
     uint64_t so_contar() const {   // Z "nunca": nada muda na memória
         Bordas bd{p};
         uint64_t n = 0;
-        for (int y = p.y0; y <= p.y1; y++) { int xa = p.x0, xb = p.x1; if (bd.trecho(p, y, xa, xb)) n += (uint64_t)(xb - xa + 1); }
+        for (int y = p.y0; y <= p.y1; y++) { int xa = p.x0, xb = p.x1; if (minha(y) && bd.trecho(p, y, xa, xb)) n += (uint64_t)(xb - xa + 1); }
         return n;
     }
     // O nível é o mesmo nos quatro cantos da caixa? Então é em toda ela.
@@ -527,6 +550,7 @@ struct Rapido {
         Bordas bd{p};
         LinhaGs lc, lz;
         for (int y = p.y0; y <= p.y1; y++) {
+            if (!minha(y)) continue;
             int xa = p.x0, xb = p.x1;
             if constexpr (TRI) if (!bd.trecho(p, y, xa, xb)) continue;
             pontos += (uint64_t)(xb - xa + 1);
@@ -737,6 +761,7 @@ struct Rapido {
         const uint32_t z = pl.zbits == 32 ? p.z : std::min(p.z, (1u << pl.zbits) - 1);
         LinhaGs l;
         for (int y = p.y0; y <= p.y1; y++) {
+            if (!minha(y)) continue;
             l.por(e.fpsm, e.fbp, e.fbw, (uint32_t)y);
             if (pl.bits == 16) encher_linha<16>(l, s);
             else encher_linha<32>(l, s);
@@ -745,12 +770,17 @@ struct Rapido {
             if (pl.zbits == 16) encher_linha<16>(l, z);
             else encher_linha<32>(l, z);
         }
-        return (uint64_t)(p.x1 - p.x0 + 1) * (uint64_t)(p.y1 - p.y0 + 1);
+        return area();
+    }
+    uint64_t area() const {
+        int n = 0;
+        for (int y = p.y0; y <= p.y1; y++) if (minha(y)) n++;
+        return (uint64_t)(p.x1 - p.x0 + 1) * (uint64_t)n;
     }
     uint64_t tudo() {
+        if (!pl.aberta) abrir_niveis();
         const uint32_t zt = e.test_lo >> 16 & 1 ? e.test_lo >> 17 & 3 : 1;
-        const uint64_t area = (uint64_t)(p.x1 - p.x0 + 1) * (uint64_t)(p.y1 - p.y0 + 1);
-        if (zt == 0) return p.tipo == 6 ? area : so_contar();   // Z "nunca": nada muda, só a conta de pontos
+        if (zt == 0) return p.tipo == 6 ? area() : so_contar();   // Z "nunca": nada muda, só a conta de pontos
         if (p.tipo == 6) {
             if (pl.cheio) return encher();
             if (k.tex && !pl.nivel_fixo) por_nivel((uint32_t)p.sobra[0], pl.linear, pl.nivel);

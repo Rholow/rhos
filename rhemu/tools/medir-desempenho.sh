@@ -183,7 +183,9 @@ while IFS='|' read -r con nuc arq op; do
     case $nuc in saturn|dc|nds|psp|n64)
       duas=vídeo opa="${op:+$op,}video3d=processador,video_thread=0" sem="$opa,video_desenho=0" com="${op:+$op,}video3d=processador,video_thread=1,video_desenho=0" ;;
       # D-443: a VU1 e o VIF1 ficam no mesmo núcleo do desenho, mas aqui contam com a CPU (separados: tools/partes.py --nucleo ps2).
-      ps2) duas=GS opa="${op:+$op,}video3d=processador,vu_thread=0,video_thread=0" sem="$opa,video_desenho=0" ;;
+      # D-446: pelo processador, metade das linhas fica no núcleo 2: conta-se uma metade.
+      ps2) duas="metade do GS" opa="${op:+$op,}video3d=processador,vu_thread=0,video_thread=0,video_metade=1" sem="$opa,video_desenho=0"
+           com="${op:+$op,}video3d=processador,vu_thread=0,video_thread=1,video_desenho=0" ;;
     esac
     i0=$(instrucoes "$arm" "$nuc" "$jogo" 0 "$opa" "$tmp/a0-$con-$nome")
     iN=$(instrucoes "$arm" "$nuc" "$jogo" "$quadros" "$opa" "$tmp/aN-$con-$nome")

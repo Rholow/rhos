@@ -26,6 +26,8 @@ public:
     bool ligada() const { return t_.joinable(); }
     // Quem pede também está no núcleo 1 (a VU1 do PS2, D-443): a de vídeo fica com prioridade menor, e quem espera dorme em vez de girar.
     void no_nucleo_do_dono(bool sim) { junto_ = sim; }
+    // A segunda metade do desenho do GS (D-446): no núcleo 2, dividindo a vez com a tradução. Também antes de ligar().
+    void no_nucleo_2() { junto_ = true, nucleo_ = 2; }
     // Só para medir (video_desenho=0): as tarefas não rodam, e a conta é a da CPU sozinha.
     void soltar(bool sim) { esperar(), soltar_ = sim; }
     bool solta() const { return soltar_; }
@@ -77,6 +79,7 @@ private:
     uint32_t pedidas_ = 0;                                  // só a CPU mexe
     uint64_t esperas_ = 0, ns_ = 0;
     bool soltar_ = false, junto_ = false;
+    int nucleo_ = 1;
     alignas(64) std::atomic<uint32_t> pedido_{0};           // até onde a thread pode ir
     alignas(64) std::atomic<uint32_t> feitas_{0};
     alignas(64) std::atomic<bool> dormindo_{false};

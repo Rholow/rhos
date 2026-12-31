@@ -101,11 +101,15 @@ public:
     virtual bool pela_placa() const { return false; }
     virtual bool copia_desenhando() const { return pela_placa(); }  // copiar dentro da memória do GS sai mais barato desenhando
     virtual std::string texto() const { return {}; }   // para o Status: em que thread ele está
+    // D-446: outro desenhista na mesma memória. Os dois recebem os mesmos comandos, cada um na sua thread, e cada um pinta as faixas de
+    // linhas dele. Nulo: este não se divide. so_metade(), só para medir: pinta as faixas da primeira metade, sem a outra.
+    virtual std::unique_ptr<Desenhista> metade() { return nullptr; }
+    virtual void so_metade() {}
     virtual void soltar(bool) {}                       // só para medir: nada é pintado
     uint64_t pixels = 0, envios = 0, esperas = 0;
 };
 std::unique_ptr<Desenhista> desenhista_software(bool rapido = true);   // sem `rapido`, pixel por pixel: a referência dos testes
-std::unique_ptr<Desenhista> desenhista_na_fila(std::unique_ptr<Desenhista> d);   // o mesmo, noutra thread (gs_fila.hpp)
+std::unique_ptr<Desenhista> desenhista_na_fila(std::unique_ptr<Desenhista> d, bool duas = true);   // o mesmo, noutra thread (gs_fila.hpp)
 std::unique_ptr<Desenhista> desenhista_gpu();   // nulo sem placa que sirva
 
 struct TelaGs {

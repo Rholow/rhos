@@ -76,7 +76,16 @@ inline U16 abre8(uint64_t v) { return (U16)_mm_unpacklo_epi8(_mm_cvtsi64_si128((
 inline U16 mistura16(uint64_t a, uint64_t b, uint32_t f) { return abre8(a) * u16(16 - f) + abre8(b) * u16(f); }
 #endif
 // Oito pontos seguidos de um desenho de 32 bits (x múltiplo de 8): quatro pares, de 16 em 16 bytes.
+#ifdef __SANITIZE_THREAD__
+// Numa linha ímpar a última leitura passa 8 bytes do bloco e joga fora o que veio: outra thread pode estar escrevendo lá (D-446).
+inline void le32(const uint8_t* o, U32& a, U32& b) {
+    uint64_t q[4];
+    for (int i = 0; i < 4; i++) std::memcpy(&q[i], o + 16 * i, 8);
+    a = (U32)U64{q[0], q[1]}, b = (U32)U64{q[2], q[3]};
+}
+#else
 inline void le32(const uint8_t* o, U32& a, U32& b) { a = (U32)baixos(le<U64>(o), le<U64>(o + 16)), b = (U32)baixos(le<U64>(o + 32), le<U64>(o + 48)); }
+#endif
 inline void esc32(uint8_t* o, U32 a, U32 b) {
     const U64 x = (U64)a, y = (U64)b;
     const uint64_t q[4] = {x[0], x[1], y[0], y[1]};

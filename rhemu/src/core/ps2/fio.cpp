@@ -138,6 +138,7 @@ bool Ps2::mandar(int via, const uint32_t* w, uint32_t q) {
 
 void Ps2::trocar_desenhista(std::unique_ptr<Desenhista> d) {
     juntar();
+    if (ajuste.video_metade) d->so_metade();
     gs.trocar_desenhista(ajuste.video_thread ? desenhista_na_fila(std::move(d)) : std::move(d));
     if (!ajuste.video_desenho) gs.desenhista().soltar(true);
 }
