@@ -16,7 +16,9 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   do RH Transfer.
 - O `conferir.py` confere tudo isso nos dois zips (o item "Capas do RH-Emu e a licença da fonte"). A parte 12 do LEIA-ME e a 7.0f
   do `teste-final.md` explicam o visual novo e as capas.
-- A versão continua **0.4.1**; nada foi publicado.
+- Montado e conferido de verdade no [run 53042358551](https://github.com/Rholow/rhos/actions/runs/53042358551) (`253e7c7`): 23 de 23,
+  310 entradas em cada zip. O primeiro (run 53041603330) parou porque o item "RH-Emu" ainda não aceitava o `capas/LEIA-ME.txt`.
+- A versão continua **0.4.1**; nenhuma release foi publicada (só a pré-release `rhpack-teste`, que todo push no main atualiza).
 
 ## v0.4.1 publicada (Prompt F1, 30/12/2026): só as correções
 

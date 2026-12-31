@@ -28,6 +28,11 @@ para a v0.4.2; a versão publicada é a 0.4.1).
   no menu da lista, "Baixar capas de todos". Chaves novas: `capas`, `tipo_capa`, `fundo_animado` e `tamanho_letra` (D-461).
 - **Testes** (D-463): `capas`, com a Libretro de mentira, mais o hash da lista com e sem capas, o mesmo no PC e no ARM64; e o
   `app-telas`. Os dois são obrigatórios no `testar-ci.sh`.
+- **Conferido na nuvem:** `testar-ci.sh` no PC (161 de 161), no ARM64 (127 de 128 da primeira vez: o `conquistas`, que mede o tempo
+  do envio, perdeu o prazo com a máquina cheia e passou 3 vezes seguidas sozinho; ele não foi mexido) e no Switch (sem avisos); no
+  GitHub, o RH-Emu inteiro verde no [run 53022487275](https://github.com/Rholow/rhos/actions/runs/53022487275) (`1d82f0b`) e no
+  [run 53032268699](https://github.com/Rholow/rhos/actions/runs/53032268699) (`42e286e`, junto com o fim do Prompt PS2), e o
+  build com "Montar e conferir o pack" de verdade, 23 de 23, no [run 53042358551](https://github.com/Rholow/rhos/actions/runs/53042358551).
 - **Falta:** o dono conferir no console (a lista no portátil e na TV, a barra de baixo inteira, as capas com internet, "Escolher
   capa"). O 3DS fica sem capa (não há repositório na lista).
 
