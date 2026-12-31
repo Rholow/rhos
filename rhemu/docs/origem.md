@@ -219,6 +219,8 @@ biblioteca com "(em breve)" (P-19).
 | `PCSX2/pcsx2` (`25320bd`) e `ARMSX2/ARMSX2` (`7a5c868`) | GPL-3.0 ou mais nova | cache de texturas do GS pelo processador, laços de espera, UNPACK por formato e o multiplicador do PS2 | só consulta; nenhum trecho copiado (D-442 a D-447) |
 | `PCSX2/pcsx2` (`7b97781`) | GPL-3.0 ou mais nova | circuito de leitura do GS, registradores do SIO2 e respostas do DualShock 2, para conferir | só consulta; `sio2.cpp` é nosso (D-436) |
 | `jpd002/Play-` (`fcca0c4`) | BSD de 2 cláusulas | os formatos da FILEIO por versão do IOP, do CDVDFSV e a versão tirada da imagem IOPRP | só consulta; escrito aqui em `rpc.cpp` e `ps2.cpp` (D-435) |
+| `jpd002/Play-` (`fcca0c4`) | BSD de 2 cláusulas | os pedidos do `Deci2Call` e a forma do pacote | só consulta; escrito aqui em `kernel.cpp` (D-566) |
+| `devkitPro/uam` (Mesa), `devkitPro/deko3d`, `switchbrew/libnx` e o creport do `Atmosphere-NX/Atmosphere` | ISC/MIT; zlib; ISC; GPL-2.0 | a codificação das instruções do Maxwell, o formato DKSH, o tratador de exceções e o texto dos relatórios | só consulta; escrito aqui em `g3d/barreiras.hpp` e `app/relatorio.cpp` (D-560, D-561) |
 | `ares-emulator/ares` (via `src/core/ps1/spu.cpp`) | ISC | regras das vozes, do envelope e da reverberação do SPU do PS1, que o SPU2 repete duas vezes | `src/core/ps1/spu_contas.hpp`, usado pelos dois |
 | Nosso | do dono | GS (`gs*.cpp`, `gs.comp`), DMA, VIF, kernel em HLE, thread da VU1, disco e programas de teste (`tests/dados/ps2-*.c`) | os formatos da memória do GS e os registradores vêm da documentação pública do console e dos cabeçalhos do ps2sdk |
 
@@ -231,6 +233,7 @@ biblioteca com "(em breve)" (P-19).
 | `tvlabs/edge264` (`9a9c72e`) | **BSD-3-Clause** | vídeo H.264 dos PMF | `third_party/edge264`, sem mudança |
 | `knik0/faad2` 2.11.4 (`a335040`) | **GPL-2.0 ou mais nova** | som AAC-LC (D-390) | `third_party/faad2`, só com um limite explícito num laço (D-395); a ponte `aac_ponte.c` é nossa |
 | `hrydgard/ppsspp` (`049b908`), `jpcsp/jpcsp` (`00ac4d6`) | GPL-2.0 ou mais nova; GPL-3.0 ou mais nova | o que fazem `sceAac`, `sceMp4` e `sceVideocodec`: contextos, erros, tempos e o bloco da trilha (D-390) | reescrito em `src/core/psp/aac.cpp` e `mp4.cpp` |
+| `hrydgard/ppsspp` (`ab9a034`) | GPL-2.0 ou mais nova | o comportamento de `sceGe.cpp`/`GPUCommon.cpp` (sinais e fila), `sceDisplay.cpp`, `scePower.cpp` (0x469989AD) e os ajustes por jogo do `compat.ini` | só consulta; nenhum trecho copiado (D-563 a D-568) |
 | `hrydgard/pspautotests` | sem licença escrita | programas de teste e a saída do PSP, que guiou `sceMp3`, `sceAtrac`, `sceMpeg`, `scePsmf` e `scePsmfPlayer` | baixado pelos testes, nunca redistribuído |
 
 ## O que ainda não foi trazido (e por quê)

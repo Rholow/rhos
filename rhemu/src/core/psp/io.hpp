@@ -50,6 +50,7 @@ struct Io {
     ~Io();
     void reiniciar(Psp& p);
     void evento(Psp& p, int fd);
+    bool colher(Psp& p, int fd, uint32_t pr, uint32_t& r);
     void arq(Psp& p, Arq& a);
     ArqAberto* achar(int fd);
     int livre() const;

@@ -109,6 +109,7 @@ struct Thread : Objeto {
     Espera esp;
     std::vector<int> cbs;       // callbacks desta thread
     std::vector<Moldura> molduras;
+    uint32_t funcao = 0, chamou_de = 0;   // a última função do sistema e quem chamou: só para o log, fora do estado salvo
     void arq(Arq& a) override {
         Objeto::arq(a);
         a.vs(estado, prio, prio_ini, exit, modulo, entrada, pilha, tam_pilha, gp, acordares, rodou, preemp_int, preemp_thr, soltas, ciclos,
@@ -195,6 +196,9 @@ struct Psp {
     // Ponteiro para n bytes do console, ou nulo se o endereço não é memória.
     uint8_t* ptr(uint32_t a, uint32_t n = 1);
     uint8_t* ptr_cru(uint32_t a, uint32_t n = 1);   // sem esperar pelo desenho pendente (D-403)
+    // Endereços que não são memória, usados pelo programa: a leitura dá 0 e a escrita some. Só para o log (D-568).
+    struct { uint32_t vezes = 0, end = 0, pc = 0; } fora_ler, fora_esc;
+    std::string situacao();                          // onde cada thread está, para o log
     bool vram_presa = false;                         // há desenho pendente: ptr() na memória de vídeo espera por ele
     bool valido(uint32_t a, uint32_t n = 1) { return ptr_cru(a, n) != nullptr; }
     bool valido4(uint32_t a, uint32_t n = 4) { return !(a & 3) && ptr_cru(a, n); }
@@ -344,6 +348,7 @@ struct Psp {
     Alocador* particao(int n) { return n == 2 || n == 6 ? &part_usuario : n == 5 ? &part_vsh : nullptr; }
     uint32_t versao_sdk = 0, versao_compilador = 0;
     uint8_t volatil_preso = 0, umd_ativo = 1;
+    uint32_t estado_umd() const { return umd_ativo ? 0x32 : 0x12; }   // 0x32 = presente, inicializado e pronto
     int cb_energia[16] = {}, cb_umd = 0;
     uint32_t mhz = 222, mhz_bus = 111, resto_mhz = 0;
     uint64_t hora_base = 0;         // microssegundos desde 1970 no começo do jogo

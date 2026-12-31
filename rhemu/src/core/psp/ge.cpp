@@ -199,15 +199,22 @@ bool Ge::executar(Lista& q, uint32_t op) {
             return true;
         case 0x0E:
             // O sinal vale quando o END seguinte chega.
-            q.sinal = 1, q.pausa_pedida = (v >> 16) == 3;
+            q.sinal = 1;
             return true;
         case 0x0F: return true;
         case 0x0C: {
             uint32_t ant = 0;
             if (const uint8_t* b = q.pc >= 8 ? ler_mem(q.pc - 8, 4) : nullptr) std::memcpy(&ant, b, 4);
             const uint32_t tipo = ant >> 24;
-            if (tipo == 0x0F) {
+            if (tipo == 0x0F && q.sinal == kSincroniza) return q.sinal = 0, true;   // D-563: depois do sinal 8 a lista continua
+            if (tipo == 0x0F && q.pausa_pedida) {        // a pausa pedida pelo sinal 3 vale aqui, e o tratador é o dele
                 espera_evento = 1;
+                acertar_tempo();
+                p.marcar(std::max(t_ge, p.t) + custo + (d.tercos() - tercos_antes), EvGe, 0, q.sinal_arg | 3u << 16);
+                return false;
+            }
+            if (tipo == 0x0F) {
+                espera_evento = kEsperaFim;
                 acertar_tempo();
                 p.marcar(std::max(t_ge, p.t) + custo + (d.tercos() - tercos_antes), EvGe, 0, (ant & 0xFFFF) | 0x80000000);
                 return false;
@@ -216,13 +223,15 @@ bool Ge::executar(Lista& q, uint32_t op) {
             q.sinal = 0;
             const uint32_t qual = ant >> 16 & 255, arg = ant & 0xFFFF, alvo = (arg << 16 | (v & 0xFFFF));
             switch (qual) {
-                case 1: case 2: case 3:
+                case 3: q.pausa_pedida = 1, q.sinal_arg = arg; return true;     // para no FINISH seguinte
+                case 1: case 2:
                     espera_evento = 1;
                     q.sinal_arg = arg;
                     acertar_tempo();
                     p.marcar(std::max(t_ge, p.t) + custo + (d.tercos() - tercos_antes), EvGe, 0, arg | qual << 16);
                     return false;
-                case 8: return true;
+                case 8: q.sinal = kSincroniza; return true;
+                case 0xF0: case 0xFF: return true;          // pontos de parada: o GE segue
                 case 0x10: q.pc = alvo & ~3u; return true;
                 case 0x11: case 0x14: case 0x16:
                     if (q.np < 32) {
@@ -351,6 +360,17 @@ uint32_t Ge::estado_geral() const {
     return parou_em(q) ? 3 : 2;
 }
 
+std::string Ge::situacao() const {
+    static const char* const nomes[] = {"livre", "na fila", "rodando", "parada", "pronta"};
+    std::string s = std::to_string(fila.size()) + " listas na fila";
+    char b[128];
+    for (size_t k = 0; k < fila.size() && k < 4; k++) {
+        const Lista& q = l[fila[k]];
+        std::snprintf(b, sizeof b, "; lista %d %s em %08x, começou em %08x, espera em %08x, sinal %u", fila[k], nomes[q.estado], q.pc, q.ini, q.stall, q.sinal);
+        s += b;
+    }
+    return s + (espera_evento ? "; à espera da interrupção" : "");
+}
 int Ge::enfileirar(bool cabeca) {
     const uint32_t ini = p.a(0), stall = p.a(1), arg = p.a(3);
     const auto erro = [&](uint32_t v) { return p.ret(v), -1; };
@@ -361,6 +381,8 @@ int Ge::enfileirar(bool cabeca) {
     if (p.versao_sdk > 0x01FFFFFF)
         for (int i : fila) {
             const Lista& q = l[i];
+            // No PSP a que já chegou ao fim e só espera a interrupção não está mais na fila (D-563).
+            if (espera_evento == kEsperaFim && i == fila[0]) continue;
             if (((q.estado == LstParada ? q.pc : q.ini) & m) == (ini & m)) return erro(ErrOcupado);
             if (pilha && q.pilha_jogo == pilha && q.comecou) return erro(ErrOcupado);
         }
@@ -379,7 +401,7 @@ int Ge::enfileirar(bool cabeca) {
         if (q.estado != LstParada) return erro(ErrValor);
         if (!q.quebrada) q.estado = LstFila;
     }
-    prox_id = (uint32_t)id + 1;
+    prox_id = (uint32_t)id + 1, listas++;
     Lista& q = l[id] = {};
     q.ini = q.pc = ini, q.stall = stall, q.cb = p.s(2) >= 0 && p.s(2) < 16 ? p.s(2) : -1;
     q.contexto = arg ? p.r32(arg + 4) : 0, q.pilha_jogo = pilha;
@@ -443,6 +465,8 @@ const Funcao kGe[] = {
         if (i < 0) return p.ret(ErrId);
         Lista& q = p.ge->l[i];
         if (q.estado == LstPronta) return p.ret(ErrJa);
+        // Parada entre o sinal de pausa e o FINISH dele, a lista não anda mais: o PSP só avisa o GE da que está rodando.
+        if (q.pausa_pedida && Ge::parou_em(q)) q.presa = 1;
         q.stall = p.a(1);
         p.ret(0);
         p.gastar(190);

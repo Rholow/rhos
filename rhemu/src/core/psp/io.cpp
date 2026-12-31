@@ -273,14 +273,22 @@ void Io::evento(Psp& p, int fd) {
                 m = th;
                 break;
             }
-    if (!m) return;
-    if (p.valido(m->esp.w[1], 8)) p.w64(m->esp.w[1], (uint64_t)a->res);
-    a->op = 0;
+    uint32_t r = 0;
+    if (m && colher(p, fd, m->esp.w[1], r)) p.acordar(*m, r);
+}
+// Entrega a quem esperava o resultado de um pedido que acabou. Falso = ainda está em andamento.
+bool Io::colher(Psp& p, int fd, uint32_t pr, uint32_t& r) {
+    ArqAberto* a = achar(fd);
+    if (!a) return r = ErrApagada, true;
+    if (a->op == 1) return false;
+    if (!a->op) return r = ErrSemAsync, true;       // outra thread recolheu antes
+    if (p.valido(pr, 8)) p.w64(pr, (uint64_t)a->res);
+    a->op = 0, r = 0;
     if (a->fechar) {
         if (a->f) std::fclose(a->f);
         abertos.erase(std::find_if(abertos.begin(), abertos.end(), [&](auto& x) { return x.get() == a; }));
     }
-    p.acordar(*m, 0);
+    return true;
 }
 void Io::arq(Psp& p, Arq& a) {
     a.v(cwd), a.v(cb_ms);

@@ -540,6 +540,8 @@ void Ge::tri(const VertRec& a, const VertRec& b, const VertRec& c, bool inverte,
 void Ge::mandar(g3d::Prim q) {
     if (saida.empty()) return;
     prender_vram();
+    primitivas++;
+    if (alvo.passo >= 480) ultimo = {0x04000000 | (cmd[0x9C] & 0x1FFFF0), alvo.passo, (uint32_t)alvo.formato};
     d.desenhar(e, tex, q, saida.data(), (uint32_t)saida.size());
     custo += saida.size() * 4;   // e os pixels, que quem pinta conta
     saida.clear();

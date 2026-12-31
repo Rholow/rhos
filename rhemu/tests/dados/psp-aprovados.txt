@@ -71,8 +71,10 @@ cpu/vfpu/prefix_load
 cpu/vfpu/vregs
 ctrl/ctrl
 display/display
+display/setframebuf
 display/setmode
 display/vblankmulti
+display/waitcontext
 gpu/bounding/vertexaddr
 gpu/callbacks/ge_callbacks
 gpu/clipping/guardband
@@ -116,7 +118,11 @@ gpu/rendertarget/copy
 gpu/rendertarget/depal
 gpu/rendertarget/rendertarget
 gpu/signals/continue
+gpu/signals/pause
+gpu/signals/pause2
+gpu/signals/simple
 gpu/signals/suspend
+gpu/signals/sync
 gpu/texcolors/dxt1
 gpu/texcolors/dxt5
 gpu/texcolors/rgb565
@@ -149,6 +155,7 @@ loader/bss/bss
 malloc/malloc
 misc/sdkver
 misc/testgp
+modules/cutrel/cutrel
 modules/cutrel/kernel/cutrel
 mstick/mstick
 rtc/rtc
@@ -286,6 +293,7 @@ threads/wakeup/wakeup
 umd/callbacks/umd
 utility/dialog/priority
 utility/savedata/initstatus
+utility/savedata/loademptyfilename
 utility/savedata/secureversion
 video/mp4/avchold
 video/mpeg/cscavc

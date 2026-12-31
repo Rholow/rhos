@@ -23,6 +23,8 @@ struct CallbackGe {
     uint8_t usado = 0;
 };
 
+constexpr uint8_t kSincroniza = 2;   // Lista::sinal: o último foi o 8, e o FINISH seguinte não termina a lista
+constexpr uint8_t kEsperaFim = 2;    // Ge::espera_evento: a interrupção marcada é a do fim da lista
 struct Ge {
     explicit Ge(Psp& p);
     void reiniciar();
@@ -42,6 +44,8 @@ struct Ge {
     void terminou(int id);
     uint32_t estado(int id) const;
     uint32_t estado_geral() const;
+    // O endereço da parada pode vir pelo espelho sem cache.
+    static bool parou_em(const Lista& q) { return ((q.pc ^ q.stall) & 0x0FFFFFFF) == 0; }
     void acordar_esperas();
     void contexto(uint32_t e, bool salvar);
 
@@ -60,6 +64,10 @@ struct Ge {
     void vram_pronta();
     bool pinta_em(uint32_t o, uint32_t n) const;   // há desenho pendente nestes bytes da memória de vídeo?
     void fim_do_quadro();
+    // Para o log e a rede de segurança da imagem (D-568): só contas, fora do estado salvo.
+    uint64_t listas = 0, primitivas = 0;
+    struct { uint32_t end = 0, passo = 0, formato = 0; } ultimo;   // onde foi o último desenho do tamanho da tela
+    std::string situacao() const;
     void video_thread(bool sim) { vram_pronta(), d.fila.ligar(sim); }
     void video_desenho(bool sim) { vram_pronta(), d.fila.soltar(!sim), tercos_antes = d.tercos(); }
 
@@ -130,8 +138,6 @@ private:
     void caixa(uint32_t n);
     void copiar_bloco();
     void carregar_clut();
-    // O endereço da parada pode vir pelo espelho sem cache.
-    static bool parou_em(const Lista& q) { return ((q.pc ^ q.stall) & 0x0FFFFFFF) == 0; }
     uint32_t end_rel(const Lista& q, uint32_t v) const { return ((cmd[0x10] & 0x0F0000) << 8 | (v & 0xFFFFFF)) + q.base; }
 };
 

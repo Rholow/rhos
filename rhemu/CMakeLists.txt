@@ -823,6 +823,9 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_executable(teste_psp_cifra tests/teste_psp_cifra.cpp)   # D-375: ~PSP e saves cifrados, com um programa nosso
   target_include_directories(teste_psp_cifra SYSTEM PRIVATE third_party/libchdr/deps/miniz-3.1.2)
   target_link_libraries(teste_psp_cifra rhemu-core ppsspp-crypto chdr)
+  add_executable(teste_psp_imagem tests/teste_psp_imagem.cpp)   # D-568: listas do GE, a rede da imagem e a CPU parada, com programas nossos
+  target_link_libraries(teste_psp_imagem rhemu-core)
+  add_test(NAME psp-imagem COMMAND teste_psp_imagem ${CMAKE_BINARY_DIR}/tmp-psp-imagem)
   add_test(NAME psp-cifra COMMAND teste_psp_cifra ${CMAKE_BINARY_DIR}/tmp-psp-cifra)
   # Programas de teste livres rodados num PSP de verdade (pspautotests): a lista dos que têm de bater linha a linha.
   set(PSP_T teste_psp ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/tests)

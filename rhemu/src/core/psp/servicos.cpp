@@ -420,6 +420,14 @@ template <uint32_t v> void fixo(Psp& p) { p.ret(v); }
 void clock(Psp& p, uint32_t cpu, uint32_t bus) {
     p.mhz = std::clamp<uint32_t>(cpu, 19, 333), p.mhz_bus = std::clamp<uint32_t>(bus, 37, 166);
 }
+void mudar_clock(Psp& p) {      // pll, cpu, bus
+    const int pll = p.s(0), cpu = p.s(1), bus = p.s(2);
+    if (pll < 19 || pll < cpu || pll > 333) return p.ret(ErrValor);
+    if (cpu < 1 || cpu > 333 || bus < 1 || bus > 167) return p.ret(ErrValor);
+    clock(p, (uint32_t)cpu, (uint32_t)bus);
+    p.ret(0);
+    p.esperar_ate(EspOcupada, 0, p.t + 222 * 150, false);
+}
 const Funcao kPower[] = {
     {"scePowerRegisterCallback", [](Psp& p) {
         int k = p.s(0);
@@ -459,14 +467,8 @@ const Funcao kPower[] = {
         if (p.a(0) < 1 || p.a(0) > 111) return p.ret(ErrValor);
         clock(p, p.mhz, p.a(0)), p.ret(0);
     }},
-    {"scePowerSetClockFrequency", [](Psp& p) {
-        const int pll = p.s(0), cpu = p.s(1), bus = p.s(2);
-        if (pll < 19 || pll < cpu || pll > 333) return p.ret(ErrValor);
-        if (cpu < 1 || cpu > 333 || bus < 1 || bus > 167) return p.ret(ErrValor);
-        clock(p, (uint32_t)cpu, (uint32_t)bus);
-        p.ret(0);
-        p.esperar_ate(EspOcupada, 0, p.t + 222 * 150, false);
-    }},
+    {"scePowerSetClockFrequency", mudar_clock},
+    {"scePower_469989AD", mudar_clock, 0, 0x469989AD},      // o nome dela nos sistemas 6.30 em diante (D-565)
     {"scePowerGetCpuClockFrequency", [](Psp& p) { p.ret(p.mhz); }},
     {"scePowerGetCpuClockFrequencyInt", [](Psp& p) { p.ret(p.mhz); }},
     {"scePowerGetCpuClockFrequencyFloat", [](Psp& p) { p.retf((float)p.mhz); }},
@@ -540,13 +542,20 @@ const Funcao kSusp[] = {
 
 // ------------------------------------------------------------------ UMD
 constexpr uint32_t kUmdPronto = 0x32;  // presente, inicializado e pronto
-uint32_t estado_umd(Psp& p) { return p.umd_ativo ? kUmdPronto : 0x12; }
+// Quem esperava por este estado acorda.
+void mudou_umd(Psp& p) {
+    std::vector<int> ids;
+    for (auto& [id, o] : p.objetos)
+        if (o->tipo == ObjThread)
+            if (auto* th = static_cast<Thread*>(o.get()); (th->estado & Esperando) && th->esp.tipo == EspUmd && (th->esp.w[0] & p.estado_umd())) ids.push_back(id);
+    for (int id : ids) p.acordar(*p.thread(id), 0);
+}
 void espera_umd(Psp& p, bool cb, uint32_t us) {
     if (!(p.a(0) & 0x3B)) return p.ret(ErrInvalido);
     if (!p.despacho || !p.intr) return p.ret(ErrNaoPodeEsperar);
     if (p.em_intr) return p.ret(ErrContexto);
     p.ret(0);
-    if (p.a(0) & estado_umd(p)) {
+    if (p.a(0) & p.estado_umd()) {
         if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
@@ -561,14 +570,16 @@ const Funcao kUmd[] = {
         p.umd_ativo = 1;
         p.ret(0);
         if (p.cb_umd) p.notificar(p.cb_umd, kUmdPronto);
+        mudou_umd(p);
     }},
     {"sceUmdDeactivate", [](Psp& p) {
         if (p.a(0) > 18 || p.txt(p.a(1), 16) != "disc0:" || (p.a(1) >> 31)) return p.ret(ErrInvalido);
         p.umd_ativo = 0;
         p.ret(0);
         if (p.cb_umd) p.notificar(p.cb_umd, 0x12);
+        mudou_umd(p);
     }},
-    {"sceUmdGetDriveStat", [](Psp& p) { p.ret(estado_umd(p)); }},
+    {"sceUmdGetDriveStat", [](Psp& p) { p.ret(p.estado_umd()); }},
     {"sceUmdGetErrorStat", nada},
     {"sceUmdGetDiscInfo", [](Psp& p) {
         if (!p.valido4(p.a(0), 8) || p.r32(p.a(0)) != 8) return p.ret(ErrInvalido);
@@ -705,11 +716,11 @@ const Funcao kCtrl[] = {
 
 // ------------------------------------------------------------------ tela
 void espera_vblank(Psp& p, bool comeco, bool cb) {
-    if (!p.despacho || !p.intr) return p.ret(ErrNaoPodeEsperar);
-    if (p.em_intr) return p.ret(ErrContexto);
-    if (!comeco && p.no_vblank) {
+    const bool pode = p.despacho && p.intr && !p.em_intr;
+    if (!pode && (comeco || !p.no_vblank)) return p.ret(!p.despacho || !p.intr ? ErrNaoPodeEsperar : ErrContexto);
+    if (!comeco && p.no_vblank) {       // já está nele: não espera, nem dentro de uma interrupção
         p.ret(1);
-        if (cb && p.eu()) p.rodar_callbacks(*p.eu(), true);
+        if (cb && pode && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
     p.ret(0);
@@ -744,9 +755,10 @@ const Funcao kDisplay[] = {
         if ((l & 63) && l) return p.ret(ErrTamanhoG);
         if (f > 3) return p.ret(ErrFormato);
         if (!l && e) return p.ret(ErrTamanhoG);
-        if (s == 0 && (f != p.tela.formato || l != p.tela.largura) && p.tela.end) return p.ret(ErrModoG);
+        // A troca na hora só muda o endereço: o formato e a largura têm de ser os do último pedido (D-565).
+        if (s == 0 && (f != p.tela_prox.formato || l != p.tela_prox.largura)) return p.ret(ErrModoG);
         p.tela_prox = {e, l, f};
-        if (s) p.tela_mudou = 1;
+        if (s) p.tela_mudou = 1, p.tela.largura = l, p.tela.formato = f;
         else p.tela = p.tela_prox, p.tela_mudou = 0;
         p.ret(0);
     }},
@@ -775,8 +787,7 @@ const Funcao kDisplay[] = {
     {"sceDisplayIsVblank", [](Psp& p) { p.ret(p.no_vblank); }},
     {"sceDisplayIsVsync", [](Psp& p) { p.ret(p.no_vblank); }},
     {"sceDisplayGetVblankRest", [](Psp& p) {
-        const uint64_t v = p.t_quadro + 3541308;
-        p.ret((uint32_t)((v > p.t ? v - p.t : 0) / 222));
+        p.ret(p.no_vblank ? (uint32_t)std::max(286 - (int)linha(p), 1) : ~0u);     // linhas que faltam
     }},
     {"sceDisplaySetHoldMode", nada}, {"sceDisplaySetResumeMode", nada}, {"sceDisplayGetResumeMode", nada},
     {"sceDisplayGetBrightness", nada}, {"sceDisplaySetBrightness", nada},

@@ -109,8 +109,15 @@ Psp::Psp() {
     m.bits_pc = 32;
     m.chip = this;
     m.espera = true;   // sem tabela: o programa não fala com chip nenhum, tudo passa pelas funções do sistema (D-246)
-    m.chip_ler = [](void*, uint32_t) -> uint32_t { return 0; };
-    m.chip_esc = [](void*, uint32_t, uint32_t) {};
+    m.chip_ler = [](void* d, uint32_t e) -> uint32_t {
+        Psp& p = *static_cast<Psp*>(d);
+        if (!p.fora_ler.vezes++) p.fora_ler.end = e, p.fora_ler.pc = p.c.ctx.pc;
+        return 0;
+    };
+    m.chip_esc = [](void* d, uint32_t e, uint32_t) {
+        Psp& p = *static_cast<Psp*>(d);
+        if (!p.fora_esc.vezes++) p.fora_esc.end = e, p.fora_esc.pc = p.c.ctx.pc;
+    };
     m.ligar(0x08000000, kRam, ram.data(), true, true);
     for (uint32_t a = 0; a < 0x800000; a += kVram) m.ligar(0x04000000 + a, kVram, vram.data(), true, true);
     m.ligar(0x00010000, kRapida, rapida.data(), true, true);
@@ -475,6 +482,10 @@ void Psp::fim_callback() {
         th->acordares--, pronto = true;
     } else if ((m.esp.tipo == EspVblank && vcount != m.esp.w[1]) || (m.esp.tipo == EspMultiVblank && (int32_t)(vcount - m.esp.w[0]) >= 0)) {
         pronto = true;
+    } else if (m.esp.tipo == EspIo) {       // D-564: o aviso de que a leitura acabou é justamente o que chamou o callback
+        pronto = io->colher(*this, (int)m.esp.w[0], m.esp.w[1], r);
+    } else if (m.esp.tipo == EspUmd && (m.esp.w[0] & estado_umd())) {
+        pronto = true;
     }
     if (!pronto && m.esp.prazo <= t) {
         r = m.esp.tipo == EspAtraso ? 0 : m.esp.tipo == EspOcupada || m.esp.tipo == EspAudio ? th->ctx.r[2] : (uint32_t)ErrTempo, pronto = true;
@@ -623,6 +634,7 @@ void Psp::atender_syscall(uint32_t k) {
     }
     const Funcao* f = funcoes[k].f;
     t += 220;
+    if (Thread* th = eu(); th && !em_intr) th->funcao = k, th->chamou_de = c.ctx.regs[31];
     if (!f) {
         faltou[k]++;
         ret(0);
@@ -635,6 +647,47 @@ void Psp::atender_syscall(uint32_t k) {
     if ((f->regras & ND) && (!despacho || !intr)) return ret(ErrNaoPodeEsperar);
     f->f(*this);
     escolher();
+}
+
+// Uma linha por thread: o que ela espera, a última função do sistema que chamou e de onde (D-568).
+std::string Psp::situacao() {
+    const auto espera = [&](const Espera& w) -> std::string {
+        static const std::pair<int, const char*> nomes[] = {
+            {EspSono, "sceKernelWakeupThread"}, {EspAtraso, "o tempo passar"}, {EspSema, "semáforo"}, {EspEvf, "sinalizador de eventos"}, {EspMbx, "caixa de mensagens"},
+            {EspVpl, "memória (vpl)"}, {EspFpl, "memória (fpl)"}, {EspMpp, "canal de mensagens"}, {EspFim, "o fim da thread"}, {EspMutex, "mutex"}, {EspLwMutex, "mutex leve"},
+            {EspTls, "tls"}, {EspVblank, "o vblank"}, {EspMultiVblank, "o vblank"}, {EspAudio, "o som"}, {EspCtrl, "o controle"}, {EspUmd, "o disco"}, {EspIo, "o arquivo"},
+            {EspGe, "o GE"}, {EspDialogo, "uma janela do sistema"}, {EspModulo, "um módulo"}, {EspOcupada, "uma função demorada"}};
+        std::string s = "espera " + std::to_string(w.tipo);
+        for (const auto& [k, n] : nomes) if (k == w.tipo) s = std::string("espera ") + n;
+        if (w.id) {
+            s += " " + std::to_string(w.id);
+            if (const auto o = objetos.find(w.id); o != objetos.end() && !o->second->nome.empty()) s += " \"" + o->second->nome + "\"";
+        }
+        if (w.prazo != kNunca) s += " por mais " + std::to_string(w.prazo > t ? (w.prazo - t) / 222 : 0) + " us";
+        return s + (w.cb ? " (aceita callback)" : "");
+    };
+    std::string s;
+    char b[160];
+    int n = 0;
+    for (const auto& [uid, o] : objetos) {
+        if (o->tipo != ObjThread || ++n > 16) continue;
+        const Thread& th = static_cast<const Thread&>(*o);
+        const bool roda = uid == atual;
+        std::snprintf(b, sizeof b, "thread %d \"%s\" prio %d: ", uid, th.nome.c_str(), th.prio), s += b;
+        s += roda ? "rodando" : th.estado == Dormente ? "parada" : th.esp.tipo ? espera(th.esp) : "pronta";
+        if (th.suspensa) s += ", suspensa";
+        std::snprintf(b, sizeof b, ", em %08x; a última função foi %s, chamada de %08x\n", roda ? c.ctx.pc : th.ctx.pc,
+                      !th.chamou_de ? "nenhuma" : !funcoes[th.funcao].f ? "uma que falta" : funcoes[th.funcao].f->nome, th.chamou_de);
+        s += b;
+    }
+    std::snprintf(b, sizeof b, "interrupções %s, troca de thread %s, %zu interrupções presas; ", intr ? "ligadas" : "DESLIGADAS", despacho ? "ligada" : "DESLIGADA", pendentes.size());
+    s += b + std::string("GE: ") + ge->situacao();
+    if (fora_ler.vezes || fora_esc.vezes) {
+        std::snprintf(b, sizeof b, "\nendereços fora da memória: %u leituras (a primeira %08x, perto de %08x), %u escritas (a primeira %08x, perto de %08x)",
+                      fora_ler.vezes, fora_ler.end, fora_ler.pc, fora_esc.vezes, fora_esc.end, fora_esc.pc);
+        s += b;
+    }
+    return s;
 }
 
 // ------------------------------------------------------------------ funções
@@ -668,13 +721,14 @@ void Psp::reiniciar() {
     atual = 0, despacho = intr = true, em_intr = 0, syscall_pend = -1, fim_chamada = false;
     parou.clear(), saiu = false, saida_teste.clear();
     t = 0, t_quadro = 0, vcount = 0, no_vblank = 0, hcount_base = 0;
-    tela = tela_prox = {}, tela_mudou = 0, modo[0] = 0, modo[1] = 480, modo[2] = 272;
+    tela = tela_prox = {0x04000000, 512, 3}, tela_mudou = 0, modo[0] = 0, modo[1] = 480, modo[2] = 272;
     ctrl_modo = ctrl_ciclo = ctrl_fez = ctrl_quebrou = ctrl_apertou = ctrl_ant = ctrl_conta = ctrl_w = ctrl_r = 0;
     versao_sdk = versao_compilador = 0, volatil_preso = 0, umd_ativo = 1, cb_umd = 0, mhz = 222, mhz_bus = 111, resto_mhz = 0;
     std::fill(std::begin(cb_energia), std::end(cb_energia), 0);
     ctrl_ocioso[0] = ctrl_ocioso[1] = -1;
     trocar_por.clear();
     tty.clear(), funcoes.resize(funcoes_base), faltou.clear();
+    fora_ler = {}, fora_esc = {};
     std::fill(ram.begin(), ram.end(), 0);
     std::fill(vram.begin(), vram.end(), 0);
     std::fill(rapida.begin(), rapida.end(), 0);

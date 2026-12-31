@@ -2,7 +2,8 @@
 // 3D comum. Não usa BIOS nem chave nenhuma: o EBOOT criptografado (~PSP) abre na memória (D-375).
 //
 // Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; teste = 0 | 1 (o dispositivo
-// "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados).
+// "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados);
+// rede_imagem = 0 | 1 (as linhas "PSP 1 s" do log e a troca para o processador, D-568; o app liga).
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include "psp/io.hpp"
 #include "psp/psp.hpp"
 #include "psp/utilidade.hpp"
+#include "rede_imagem.hpp"
 #include "rhemu/util.hpp"
 
 namespace rhemu {
@@ -130,6 +132,8 @@ public:
         } else if (k == "video_desenho") {  // só para medir: 0 = nada é pintado
             video_desenho_ = v != "0";
             if (p_) p_->ge->video_desenho(video_desenho_);
+        } else if (k == "rede_imagem") {
+            rede_ligada_ = v == "1";
         } else if (k == "teste") {
             teste_ = v == "1" || v == "sim";
             if (p_) p_->teste = teste_;
@@ -140,6 +144,7 @@ public:
             if (p_) p_->rastro = rastro_;
         }
     }
+    bool ficou_no_processador() override { return std::exchange(gravar_, false); }
     // S7 (D-114): o programa principal, já no lugar em que o PSP o carrega. Os módulos do jogo (.prx) entram jogando.
     void partes_de_codigo(std::vector<jit::ParteCodigo>& v) override {
         if (!p_ || p_->c.arquivo.empty()) return;
@@ -248,11 +253,14 @@ private:
         p.c.abrir_cache(op_, "psp-" + pasta, p.trad);
         p.c.criar(op_, p.trad, p.ref, 32u << 20);
         escolher_video();
+        rede_.recomecar(), quando_ = {}, log_s_ = preta_s_ = sem_lista_s_ = 0, listas_ = p.ge->listas, log_n_ = situacoes_ = 0, gravar_ = false, conta_ = {0, 0, p.ge->listas, p.ge->primitivas};
         return p.iniciar_jogo(exec, argv0, erro);
     }
-    void escolher_video() {
+    void escolher_video() { por_desenhista(video3d_ != "processador"); }
+    void por_desenhista(bool placa) {
         std::unique_ptr<g3d::Desenhista> d;
-        if (video3d_ != "processador") d = g3d::criar_gpu();
+        if (placa) d = g3d::criar_gpu();
+        pela_placa_ = d != nullptr;
         p_->ge->usar(d ? std::move(d) : g3d::criar_software());
         p_->ge->video_desenho(video_desenho_);
         p_->ge->video_thread(video_thread_ && !op_.so_mapa);
@@ -267,6 +275,7 @@ private:
         inicio_ = 0;
         p_->hora_base = hora, p_->io->pasta_host = host;
         p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
+        rede_.recomecar();
         escolher_video();
         std::string e;
         if (!p_->iniciar_jogo(d, arg, e)) p_->parou = e;
@@ -281,11 +290,74 @@ private:
         som_.clear();
         return true;
     }
+    // A rede de segurança do PS2 (D-438 e D-439) no PSP (D-568): as linhas do log dos primeiros 30 s, a troca para o processador
+    // quando a placa só dá tela preta e, com a CPU parada, onde ela está.
+    void vigiar(bool preta) {
+        const auto agora = std::chrono::steady_clock::now();
+        const double real = quando_.time_since_epoch().count() ? std::chrono::duration<double>(agora - quando_).count() : 0;
+        const double s = std::max(kQuadro / 222e6, std::min(real, 0.25));
+        quando_ = agora;
+        psp::Ge& ge = *p_->ge;
+        const bool listas = ge.listas != listas_, era_placa = pela_placa_, provando = rede_.provando();
+        listas_ = ge.listas, sem_lista_s_ = listas ? 0 : sem_lista_s_ + s;
+        uint64_t h = 0;
+        if (!preta && rede_.provando()) h = xxh3(px_.data(), px_.size() * 4);
+        switch (rede_.quadro(preta, listas, h, pela_placa_, s)) {
+            case RedeImagem::Nada: break;
+            case RedeImagem::Processador:
+                por_desenhista(false);
+                anotar(provando ? "PSP: a placa continua sem desenhar: de volta ao processador." : "PSP: 5 s de tela preta pela placa, com listas do GE chegando: o desenho passou para o processador.");
+                if (!provando) avisar_dono("Tela preta pela placa: desenhando agora pelo processador");
+                break;
+            case RedeImagem::Placa:
+                por_desenhista(true);
+                anotar("PSP: a imagem apareceu pelo processador; provando a placa de novo.");
+                break;
+            case RedeImagem::Gravar:
+                video3d_ = "processador", gravar_ = true;
+                anotar("PSP: a imagem só aparece pelo processador: este jogo fica nele.");
+                break;
+            case RedeImagem::Desenho:
+                anotar("PSP: 5 s de tela preta também pelo processador: mostrando o último desenho do jogo no lugar da tela. O jogo mostra %08x e desenhou em %08x.", p_->tela.end, ge.ultimo.end);
+                avisar_dono("Sem imagem do jogo: mostrando o último desenho dele. Mande uma foto");
+                break;
+            case RedeImagem::Avisar:
+                avisar_dono("O jogo está rodando, mas nenhuma imagem chegou à tela ainda");
+                break;
+        }
+        if (log_n_ < 30) {
+            conta_.quadros++, conta_.pretos += preta, log_s_ += s;
+            if (log_s_ >= log_n_ + 1) {
+                log_n_ = std::min(30, (int)log_s_);
+                const psp::Psp::Tela& t = p_->tela;
+                static const char* const formatos[4] = {"5650", "5551", "4444", "8888"};
+                anotar("PSP %d s: %s | mostrou %08x, %s, passo %u: %s (%u de %u quadros pretos) | GE: +%llu listas, +%llu desenhos, o último em %08x", log_n_, era_placa ? "placa" : "processador", t.end,
+                       formatos[t.formato & 3], t.largura, preta ? "TODA PRETA" : "com imagem", conta_.pretos, conta_.quadros, (unsigned long long)(ge.listas - conta_.listas),
+                       (unsigned long long)(ge.primitivas - conta_.prim), ge.ultimo.end);
+                conta_ = {0, 0, ge.listas, ge.primitivas};
+            }
+        }
+        if (!preta) {
+            preta_s_ = 0;
+            return;
+        }
+        const double antes = preta_s_;
+        preta_s_ += s;
+        for (const double q : {5., 15., 30.})
+            if (antes < q && preta_s_ >= q && situacoes_ < 6) {
+                situacoes_++;
+                anotar("PSP: %d s de tela preta, %s", (int)q, sem_lista_s_ >= 4 ? "sem nenhuma lista do GE. Onde a CPU está:" : "com listas do GE chegando. Onde a CPU está:");
+                const std::string onde = p_->situacao();
+                for (size_t a = 0, b; a < onde.size(); a = b + 1) b = std::min(onde.find('\n', a), onde.size()), anotar("PSP: %s", onde.substr(a, b - a).c_str());
+            }
+    }
     void mostrar(Saida& s) {
-        const psp::Psp::Tela& t = p_->tela;
+        psp::Psp::Tela t = p_->tela;
+        if (rede_ligada_ && rede_.mostrar_desenho() && p_->ge->ultimo.end) t = {p_->ge->ultimo.end, p_->ge->ultimo.passo, p_->ge->ultimo.formato};
         const uint32_t passo = t.largura ? t.largura : 512, bpp = t.formato == 3 ? 4 : 2;
         const uint32_t n = (passo * (kA - 1) + kL) * bpp;
         const uint8_t* b = t.end ? p_->ptr_cru(t.end, n) : nullptr;
+        if (t.end && !b && t.end != fora_) fora_ = t.end, anotar("PSP: o jogo mostrou %08x (passo %u, formato %u), que não cabe na memória: tela preta", t.end, t.largura, t.formato);
         // O quadro pendente que não está na tela fica para depois: com duas telas, a espera cai no quadro seguinte (D-400).
         if (b && (t.end & 0x0F000000) == 0x04000000 && p_->ge->pinta_em((uint32_t)(b - p_->vram.data()), n)) p_->ge->vram_pronta();
         p_->ge->fim_do_quadro();
@@ -304,6 +376,7 @@ private:
                 o[x] = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
             }
         }
+        if (rede_ligada_) vigiar(!p_->util->aberto() && std::all_of(px_.begin(), px_.end(), [](uint32_t c) { return !(c & 0xFFFFFF); }));
         if (p_->util->aberto()) desenhar_dialogo();
         entregar(s, px_.data(), kL, kA, kL * 4);
     }
@@ -333,6 +406,15 @@ private:
     std::string raiz_;
     bool aberto_ = false, teste_ = false, rastro_ = false, video_thread_ = g3d::FilaVideo::de_fabrica, video_desenho_ = true;
     uint64_t inicio_ = 0;
+    // A rede de segurança da imagem (D-568).
+    RedeImagem rede_;
+    std::chrono::steady_clock::time_point quando_{};
+    bool rede_ligada_ = false, pela_placa_ = false, gravar_ = false;
+    double log_s_ = 0, preta_s_ = 0, sem_lista_s_ = 0;
+    int log_n_ = 0, situacoes_ = 0;
+    uint64_t listas_ = 0;
+    uint32_t fora_ = 0;
+    struct { uint32_t pretos = 0, quadros = 0; uint64_t listas = 0, prim = 0; } conta_;
 };
 
 }  // namespace
