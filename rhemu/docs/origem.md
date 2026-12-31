@@ -39,6 +39,8 @@ Por isso, "copiar" virou duas coisas (`decisoes.md`, D-28):
 | `ffmpeg-atrac` | LGPL-2.1 ou mais nova | sim |
 | `faad2` (só o AAC-LC, D-390) | GPL-2.0 ou mais nova, com o aviso "Code from FAAD2 is copyright (c) Nero AG, www.nero.com" | sim |
 | `minimp3`, `font8x8`, `dr_flac` e LZMA SDK (no `libchdr`) | CC0 ou domínio público | sim |
+| `stb` (stb_truetype, stb_image, stb_image_write; Prompt V) | domínio público ou MIT | sim |
+| `inter` (a fonte do app; Prompt V) | SIL Open Font License 1.1: pode ir embutida num programa GPL, com a licença junto | sim |
 | `miniz` (no `libchdr`) | MIT | sim |
 | `ppsspp-crypto` (D-375) | por arquivo: `kirk_engine` GPL 3 ou mais nova; `ec.c` e `bn.c` GPL 2 ou 3; `PrxDecrypter.cpp` sem aviso próprio (vale o README do PPSSPP: GPL 2.0 ou mais nova); AES em domínio público | sim, na GPL 3. O `PrxDecrypter.h` diz só "2.0" e **não entrou** |
 | `musashi/softfloat` (SoftFloat 2b) | própria, com cláusula de indenização | **não: saiu** (só a FPU do 68040 usava) |
@@ -71,6 +73,8 @@ A GPL 2 sem "ou mais nova" não combina com a GPL 3: num emulador GPL, conferir 
 | Chips dos cartuchos de SNES: DSP-1, DSP-2, DSP-4 e ST-0010 (D-393) | `third_party/bsnes-chips/` | GitHub `bsnes-emu/bsnes`, commit `11fa5e7608b6cc887d900541feef38a5947a8c6f`, `bsnes/sfc/coprocessor/{dsp1,dsp2,dsp4,st0010}`; a ROM de dados do DSP-1B saiu, trocada por fórmula (ver `ORIGEM.md` ali) | **GPL 3.0 ou mais nova** (`LICENSE.txt`) |
 | Chips dos cartuchos de SNES: SuperFX, SA-1, S-DD1, SPC7110, OBC1, S-RTC e relógio da Epson (D-393) | `src/core/snes/` | Reescritos a partir do GitHub `ares-emulator/ares`, commit `99a40a48677075c4b6b120ef69c656fe48fbed98`, `ares/sfc/coprocessor/` (ver `third_party/ares/ORIGEM.md`); os mapas das placas vêm do `boards.bml` do bsnes | **ISC** |
 | **Fase S1:** fonte 8×8 dos menus (com acentos) | `third_party/font8x8/` | GitHub `dhepper/font8x8`, commit `8e279d2d864e79128e96188a6b9526cfa3fbfef9` (`font8x8_basic.h`, `font8x8_ext_latin.h`) | **domínio público** (`README`) | — |
+| **Prompt V:** fonte lisa do app e leitura das capas | `third_party/stb/` (`stb_truetype.h`, `stb_image.h`, `stb_image_write.h`) | GitHub `nothings/stb` (página do autor), commit `21866938dc8288aec83f31bb02e655a0d3847cd7`, sem mudanças (ver `third_party/stb/ORIGEM.md`) | **domínio público ou MIT** | D-455, D-459 |
+| **Prompt V:** a fonte Inter (Regular e SemiBold) | `third_party/inter/` | GitHub `rsms/inter` (página do autor), release v4.1, tag no commit `e3a3d4c57d5ecc01453a575621882a384c1995a3`, `Inter-4.1.zip`, sem mudanças (ver `third_party/inter/ORIGEM.md`) | **OFL 1.1** (vai nos dois zips como `Inter-OFL-1.1.txt`) | D-455 |
 | **Fase S1:** app (lista, jogo, pausa, FPS, log) e front-end do Switch (EGL/GLES2, audren, HID, nxlink) | `src/app/`, `src/switch/main.cpp` | Novos. As ideias vêm do `rhos-ui` (lista, barra lateral) e do `rhos-emu` (ritmo pela tela, reamostragem, contador de FPS: recursos #2, #7–#9, #14, #29), sem código copiado (D-28) | do dono | sem Wayland/ALSA/evdev: libnx |
 
 ### Fase S2

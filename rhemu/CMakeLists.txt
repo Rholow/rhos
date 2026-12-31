@@ -370,8 +370,19 @@ add_library(rhemu-core STATIC
   src/core/nucleo_psp.cpp
   src/app/tela.cpp
   src/app/fonte8x8.c
+  src/app/fonte.cpp
+  src/app/stb_impl.c
+  src/app/imagem.cpp
+  src/app/visual.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
+# Prompt V (D-455): a fonte lisa e as capas pelo stb (third_party/stb, domínio público ou MIT), compilado como está.
+set_source_files_properties(src/app/fonte.cpp src/app/stb_impl.c src/app/imagem.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/stb)
+if(NOT MSVC)
+  set_source_files_properties(src/app/stb_impl.c PROPERTIES COMPILE_OPTIONS "-w")
+  # As misturas da tela do app (1920×1080 na TV) em SIMD: só contas inteiras, o resultado é o mesmo.
+  set_source_files_properties(src/app/tela.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+endif()
 # A tela de texto do app também escreve as mensagens do sistema do PSP.
 set_source_files_properties(src/app/fonte8x8.c PROPERTIES COMPILE_OPTIONS "-w" INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/font8x8)
 # S5: contas no modo de ponto flutuante do console: o compilador não junta nem adianta contas.
@@ -447,7 +458,19 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 file(READ ${CMAKE_SOURCE_DIR}/config/rhemu.ini RHEMU_INI)
 file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gerado/rhemu_ini.hpp @ONLY
      CONTENT "#pragma once\nstatic const char kIniDeFabrica[] = R\"INI(@RHEMU_INI@)INI\";\n")
+# Prompt V (D-455): a Inter (OFL 1.1) dentro do app, normal e SemiBold.
+foreach(par "Regular kInterNormal" "SemiBold kInterForte")
+  separate_arguments(par UNIX_COMMAND "${par}")
+  list(GET par 0 peso)
+  list(GET par 1 simbolo)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/gerado/inter_${peso}.cpp
+    COMMAND ${CMAKE_COMMAND} -DENTRA=${CMAKE_SOURCE_DIR}/third_party/inter/Inter-${peso}.ttf -DSAI=${CMAKE_BINARY_DIR}/gerado/inter_${peso}.cpp
+            -DNOME=${simbolo} -P ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/third_party/inter/Inter-${peso}.ttf ${CMAKE_SOURCE_DIR}/cmake/embutir.cmake COMMENT "Fonte Inter ${peso}" VERBATIM)
+  list(APPEND RHEMU_FONTES_APP ${CMAKE_BINARY_DIR}/gerado/inter_${peso}.cpp)
+endforeach()
 add_library(rhemu-app STATIC
+  ${RHEMU_FONTES_APP}
   src/app/app.cpp
   src/app/barra.cpp
   src/app/controles.cpp
@@ -1116,6 +1139,16 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   target_link_libraries(teste_conquistas rhemu-app chdr)
   add_test(NAME conquistas COMMAND teste_conquistas ${CMAKE_SOURCE_DIR}/tests/externos ${CMAKE_BINARY_DIR}/tmp-conquistas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc)
   set_tests_properties(conquistas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 300)
+  # Prompt V (D-457): o desenho da lista, para medir no ARM64 pelo qemu (docs/desempenho.md).
+  add_executable(rhemu-medir-lista tests/medir_lista.cpp)
+  target_link_libraries(rhemu-medir-lista rhemu-app)
+
+  # Prompt V (D-458): cada tela do app no portátil e na TV, com o texto mais longo: nada fora da tela nem por cima de outro.
+  add_executable(teste_telas tests/teste_telas.cpp)
+  target_link_libraries(teste_telas rhemu-app)
+  add_test(NAME app-telas COMMAND teste_telas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-telas)
+  set_tests_properties(app-telas PROPERTIES FIXTURES_REQUIRED cartucho_snes TIMEOUT 3000)
+
   add_executable(teste_app_conquistas tests/teste_app_conquistas.cpp)
   target_link_libraries(teste_app_conquistas rhemu-app)
   add_test(NAME app-conquistas COMMAND teste_app_conquistas ${CMAKE_BINARY_DIR}/tmp-snes/teste-snes.sfc ${CMAKE_BINARY_DIR}/tmp-app-conquistas)

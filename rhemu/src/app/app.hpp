@@ -114,6 +114,9 @@ class Plataforma {
   virtual uint64_t memoria_livre() { return 0; }
   // D-377: bytes livres no cartão em que está a pasta (0 = não sei).
   virtual uint64_t espaco_livre(const std::string& pasta);
+  // Prompt V (D-456): o tamanho da tela agora, em pixels (portátil 1280×720, TV 1920×1080). A tela do app é desenhada
+  // nele, sem ampliar; o app pergunta a cada quadro (o Switch entra e sai do dock com o app aberto).
+  virtual void tamanho_tela(unsigned& l, unsigned& a) { l = 1280, a = 720; }
   // Testes: onde anotar os textos de cada tela (nulo = não anota).
   virtual std::vector<Tela::Escrito>* diario() { return nullptr; }
   // Energia agora (o app pergunta uma vez por segundo). Padrão: PC na tomada.
@@ -163,6 +166,12 @@ struct ConfigApp {
   double voltar_max_ms = 6;  // S7: voltar no tempo se desliga se salvar o estado passar disto (os testes mudam)
   int quadros_velocidade = 600;  // v0.4 (D-237): quadros de cada programa no "Teste de velocidade" (os testes encurtam)
   std::string versao = "0.1.0";
+  // Prompt V (D-461): capas dos jogos, o visual e a letra (rhemu.ini).
+  bool capas = true;                 // baixar as capas sozinho (com internet)
+  std::string tipo_capa = "caixa";   // caixa (Named_Boxarts), titulo (Named_Titles) ou jogo (Named_Snaps)
+  bool fundo_animado = true;         // a onda suave atrás da lista
+  std::string tamanho_letra = "normal";   // normal ou grande
+  bool fonte_lisa = true;            // só os testes desligam: a fonte 8x8 de reserva, como se a Inter não abrisse
 };
 
 // Sistema do arquivo: pela extensão e pela pasta; disco solto, pelo conteúdo. Vazio = não é jogo.

@@ -33,8 +33,8 @@ class Barra {
   void pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape = "", const std::string& situacao = "");
   // Anda e aciona. O que a pessoa escolheu corre aqui dentro.
   void usar(const Teclas& t);
-  // `fundo` = cor do resto da tela (o jogo escurecido atrás).
-  void desenhar(Tela& t, uint32_t fundo) const;
+  // `fundo` = cor do resto da tela (o jogo escurecido atrás); sem `limpar`, a barra vai por cima do que já está na tela.
+  void desenhar(Tela& t, uint32_t fundo, bool limpar = true) const;
   void ao_topo(const std::string& titulo) { sel_[titulo] = 0; }
   // O texto do item selecionado agora ("" = nenhum).
   std::string selecionado() const;

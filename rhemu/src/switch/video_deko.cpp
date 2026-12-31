@@ -34,6 +34,10 @@ public:
     }
 
     bool parou() const override { return travado_; }
+    void tamanho(unsigned& l, unsigned& a) const override {
+        const bool tv = appletGetOperationMode() == AppletOperationMode_Console;
+        l = tv ? 1920 : 1280, a = tv ? 1080 : 720;
+    }
 
     void subir_jogo(const Quadro& q) override {
         if (!travado_ && !com_guarda("vídeo do app, imagem do jogo", [&] { subir_(q); })) travar("a imagem do jogo");
@@ -59,15 +63,22 @@ private:
         acertar_tamanho();
         Fatia& f = f_[vez_];
         if (!livre(f) || !troca_) return svcSleepThread(16'666'667);
-        const bool sobe_tela = (tela_mudou || tela.largura() != tela_.l || tela.altura() != tela_.a) && caber(f.tela, f.tela_n, tela.largura() * tela.altura() * 4);
-        if (sobe_tela) std::memcpy(dkMemBlockGetCpuAddr(f.tela), tela.pixels(), (size_t)tela.largura() * tela.altura() * 4);
+        // D-456: só as linhas que mudaram sobem (a imagem da tela fica na placa entre um quadro e outro); tamanho novo, tudo.
+        const bool tam_novo = tela.largura() != tela_.l || tela.altura() != tela_.a;
+        uint32_t ty0 = 0, ty1 = tela.altura();
+        if (!tam_novo && tela.faixa_y1() > tela.faixa_y0()) ty0 = (uint32_t)tela.faixa_y0(), ty1 = (uint32_t)tela.faixa_y1();
+        const bool sobe_tela = (tam_novo || (tela_mudou && ty1 > ty0)) && caber(f.tela, f.tela_n, tela.largura() * tela.altura() * 4);
+        if (sobe_tela) {
+            const size_t linha = (size_t)tela.largura() * 4;
+            std::memcpy(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(f.tela)) + ty0 * linha, tela.pixels() + (size_t)ty0 * tela.largura(), (ty1 - ty0) * linha);
+        }
         // Imagem de tamanho novo: espera a placa terminar antes de trocar a memória dela.
         if (subir_l_ && (subir_l_ != jogo_.l || subir_a_ != jogo_.a)) {
             if (!imagem(jogo_, DescJogo, subir_l_, subir_a_, 0)) return;
             RLOG_JA("Vídeo: imagem do jogo %ux%u", jogo_.l, jogo_.a);
             passos_ = 0;
         }
-        if (sobe_tela && (tela.largura() != tela_.l || tela.altura() != tela_.a) && !imagem(tela_, DescTela, tela.largura(), tela.altura(), 0)) return;
+        if (sobe_tela && tam_novo && !imagem(tela_, DescTela, tela.largura(), tela.altura(), 0)) return;
 
         const int n = dkQueueAcquireImage(fila_, troca_);
         if (n < 0 || n >= kTelas) return travar("dkQueueAcquireImage");
@@ -76,7 +87,7 @@ private:
         dkCmdBufAddMemory(c, f.mem, 0, kMemCmd);
         dkCmdBufBarrier(c, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Shader | DkInvalidateFlags_Descriptors | DkInvalidateFlags_L2Cache);
         if (subir_l_) copia(c, f.jogo, jogo_), subir_l_ = subir_a_ = 0;
-        if (sobe_tela) copia(c, f.tela, tela_);
+        if (sobe_tela) copia(c, f.tela, tela_, ty0, ty1);
         dkCmdBufBarrier(c, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_L2Cache);
 
         const DkGpuAddr desc = dkMemBlockGetGpuAddr(mem_desc_);
@@ -278,11 +289,12 @@ private:
         return true;
     }
 
-    void copia(DkCmdBuf c, DkMemBlock de, const Imagem& para) {
-        const DkCopyBuf o = {dkMemBlockGetGpuAddr(de), 0, 0};   // linhas sem folga
+    void copia(DkCmdBuf c, DkMemBlock de, const Imagem& para, uint32_t y0 = 0, uint32_t y1 = ~0u) {
+        y1 = std::min(y1, para.a);
+        const DkCopyBuf o = {dkMemBlockGetGpuAddr(de) + (DkGpuAddr)y0 * para.l * 4, 0, 0};   // linhas sem folga
         DkImageView v;
         dkImageViewDefaults(&v, &para.imagem);
-        const DkImageRect r = {0, 0, 0, para.l, para.a, 1};
+        const DkImageRect r = {0, y0, 0, para.l, y1 - y0, 1};
         dkCmdBufCopyBufferToImage(c, &o, &v, &r, 0);
     }
     void janela(DkCmdBuf c, int x, int y, int l, int a) {

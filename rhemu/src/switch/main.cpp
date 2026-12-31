@@ -118,6 +118,9 @@ class PlataformaSwitch final : public Plataforma {
   void video_jogo(const Quadro& q) override { video->subir_jogo(q); }
   void definir_video(const OpcoesVideo& o) override { video->definir(opcoes_video_ = o); }
   bool tem_filtro(Filtro f) override { return !video || video->tem_filtro(f); }
+  void tamanho_tela(unsigned& l, unsigned& a) override {
+    if (video) video->tamanho(l, a);
+  }
   void apresentar(bool com_jogo, const Tela& tela, bool tela_mudou) override {
     video->apresentar(com_jogo, tela, tela_mudou);
     if (video->parou()) return reabrir_video();

@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
     fs::remove(estado);
     Robo r;
     r.ate([](Falsa& f) { return f.na_tela("continuar de onde parei"); }, "o continuar da nuvem");
-    r.apertar(TR).ate([](Falsa& f) { return f.quadros_jogo > 5; }, "abrir").ver([&](Falsa&) { CONFERE(existe(estado)); g.sem_internet = true; });
+    r.apertar(TZR).ate([](Falsa& f) { return f.quadros_jogo > 5; }, "abrir").ver([&](Falsa&) { CONFERE(existe(estado)); g.sem_internet = true; });
     r.apertar(Menu).esperar(2).escolher("Voltar à biblioteca").ate([](Falsa& f) { return f.na_tela("sem internet"); }, "o aviso sem internet");
     r.ver([](Falsa& f) { f.quadros_jogo = 0; }).apertar(TA).ate([](Falsa& f) { return f.quadros_jogo > 20; }, "abrir sem internet").apertar(Menu).esperar(2).escolher("Sair do RH-Emu");
     rodar(r, "continuar e sem internet");

@@ -17,6 +17,8 @@ public:
     // D-371: true = a placa falhou e este vídeo não desenha mais; o app abre outro no lugar.
     virtual bool parou() const { return false; }
     void definir(const app::OpcoesVideo& o) { opcoes_ = o; }
+    // Prompt V (D-456): o tamanho em que a tela do app deve ser desenhada (o da tela de agora).
+    virtual void tamanho(unsigned& l, unsigned& a) const { l = 1280, a = 720; }
     // Prompt U1: false = este vídeo não tem o filtro (vira Nítido).
     virtual bool tem_filtro(app::Filtro) const { return true; }
 

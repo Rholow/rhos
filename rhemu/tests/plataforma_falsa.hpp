@@ -107,14 +107,20 @@ class Falsa final : public Plataforma {
     if (com_jogo) quadros_jogo++;
     // A barra lateral: a coluna da esquerda opaca com o jogo atrás.
     if (com_jogo && (t.pixels()[(t.altura() - 2) * t.largura() + 3] >> 24) == 0xF0) viu_pausa = true;
-    if (!com_jogo && t.pixels()[0] == cor::Fundo) {
-      // A lista tem a linha separadora em y = 42; o aviso do applet não tem.
-      if (t.pixels()[42 * t.largura() + 100] == cor::Painel)
-        viu_lista = true;
-      else
-        viu_aviso = true;
+    // A lista de jogos tem a dica "Jogar" (ou o aviso de que não há jogos) na barra de baixo; o aviso do applet não tem
+    // (Prompt V: a tela tem o tamanho de pixel da tela, então pelo texto e não por um pixel).
+    if (!com_jogo) {
+      bool lista = false, aviso = false;
+      for (const auto& e : escritos) {
+        lista |= e.texto == "Jogar" || e.texto.rfind("Nenhum jogo encontrado", 0) == 0;
+        aviso |= e.texto.rfind("Aberto pelo Álbum", 0) == 0;
+      }
+      if (lista) viu_lista = true;
+      else if (aviso) viu_aviso = true;
     }
+    if (ao_apresentar) ao_apresentar(*this, t);
   }
+  std::function<void(Falsa&, const Tela&)> ao_apresentar;   // Prompt V: o teste das telas confere cada quadro
   void audio(const int16_t* a, size_t n) override {
     amostras += n;
     if (guardar_som) som.insert(som.end(), a, a + 2 * n);
@@ -127,6 +133,9 @@ class Falsa final : public Plataforma {
   bool tem_filtro(Filtro f) override { return !(sem_fsr && f == Filtro::Fsr); }
   std::vector<Tela::Escrito> escritos;
   std::vector<Tela::Escrito>* diario() override { return &escritos; }
+  // Prompt V (D-456): o tamanho da tela (portátil de fábrica; o teste da tela inteira também usa a TV).
+  unsigned tela_l = 1280, tela_a = 720;
+  void tamanho_tela(unsigned& l, unsigned& a) override { l = tela_l, a = tela_a; }
   // O item selecionado da barra (o único texto branco na coluna dela) e se um texto está na tela.
   std::string selecionado() const {
     for (const auto& e : escritos)

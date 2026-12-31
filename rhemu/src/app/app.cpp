@@ -24,6 +24,8 @@
 #include "../video/plano.hpp"
 #include "barra.hpp"
 #include "controles.hpp"
+#include "fonte.hpp"
+#include "visual.hpp"
 #include "fundo.hpp"
 #include "qr.hpp"
 #include "registro.hpp"
@@ -41,11 +43,17 @@
 
 namespace fs = std::filesystem;
 
+// Prompt V (D-455): a Inter embutida pelo CMake (third_party/inter, OFL 1.1).
+extern const unsigned char kInterNormal[], kInterForte[];
+extern const unsigned kInterNormalTam, kInterForteTam;
+
 namespace rhemu::app {
 
 namespace {
 
-constexpr unsigned LarguraTela = 640, AlturaTela = 360;  // dobrada para 1280×720 no Switch
+// As contas da tela do app, em pontos; a imagem tem o tamanho de pixel da tela (Prompt V, D-456: 2 pixels por ponto no
+// portátil, 3 na TV), e o texto sai na fonte lisa nesse tamanho.
+constexpr unsigned LarguraTela = Tela::kLogL, AlturaTela = Tela::kLogA;
 constexpr double QuadroMs = 1000.0 / 60.0;
 constexpr double GravarSaveCadaS = 30.0;  // como no rhos-emu
 constexpr int TotalSlots = 4;
@@ -201,16 +209,6 @@ bool com_tradutor(const std::string& s) {
 // Consoles com analógico de verdade: nele, o esquerdo do Switch não vale como direcional.
 bool tem_analogico(const std::string& s) { return s == "psp" || s == "ps2" || s == "n64" || s == "dc" || s == "saturn"; }
 
-// "NES e SNES": os consoles que já têm núcleo.
-std::string consoles_jogaveis() {
-  std::vector<std::string> v;
-  for (const Sistema& x : sistemas())
-    if (x.nucleo) v.push_back(x.sigla);
-  std::string r;
-  for (size_t i = 0; i < v.size(); i++) r += (i ? (i + 1 == v.size() ? " e " : ", ") : "") + v[i];
-  return r;
-}
-
 // v0.4, Prompt 1 (D-234): memória que cada console pede ao abrir um jogo (núcleo, jogo carregado e caches), em MB, do
 // pico medido no headless (resumo.txt, "Memória:") com os programas de teste, arredondado para cima. Os 2D não entram: abrem
 // sempre, também no applet. 0 = sem medida (não recusa).
@@ -358,6 +356,24 @@ class App {
   App(Plataforma& p, const ConfigApp& c)
       : p_(p), cfg_(c), tela_(LarguraTela, AlturaTela), saida_(p), comparar_(c.comparar) {
     tela_.diario = p.diario();
+    // Sem a fonte (não abriu, ou o teste pediu), a 8x8 de reserva: o app abre igual (D-455).
+    if (cfg_.fonte_lisa && !fonte_.abrir(kInterNormal, kInterNormalTam, kInterForte, kInterForteTam))
+      RLOG("AVISO: a fonte do app (Inter) não abriu; usando a 8x8 de reserva.");
+    acertar_tela();
+  }
+  // A tela para o vídeo; depois de subida, as linhas mudadas zeram (D-456: o vídeo sobe só a faixa que mudou).
+  void mostrar(bool com_jogo, const Tela& t, bool mudou) {
+    p_.apresentar(com_jogo, t, mudou);
+    if (mudou) tela_.zerar_faixa();
+  }
+  // O tamanho da tela de agora (portátil ou TV): a imagem do app é desenhada nele.
+  void acertar_tela() {
+    unsigned l = 1280, a = 720;
+    p_.tamanho_tela(l, a);
+    if (!l || !a) l = 1280, a = 720;
+    if (l == tela_.largura() && a == tela_.altura() && tela_.modo_app()) return;
+    tela_.tamanho_app(l, a, &fonte_, cfg_.tamanho_letra == "grande" ? 1.15f : 1.0f);
+    tela_suja_ = true;
   }
 
   std::string agente() const { return "RH-Emu/" + cfg_.versao + " (" + p_.sistema() + ")"; }
@@ -394,6 +410,7 @@ class App {
         break;
       }
       if (cuidar_foco()) continue;
+      acertar_tela();
       teclas_agora_ = p_.teclas();
       teclas_.atualizar(teclas_agora_);
       bruto_ = teclas_separadas(teclas_agora_, p_.cruz());   // Prompt U1: o analógico separado do direcional
@@ -524,6 +541,7 @@ class App {
   bool saida_sistema_ = false;   // D-230: o sistema pediu para fechar (sem tela, só o que precisa)
   uint32_t cpu_pedida_ = 0;
   int conferir_cpu_ = 0;
+  Fonte fonte_;
   Tela tela_;
   SaidaApp saida_;
   Teclas teclas_;
@@ -534,7 +552,7 @@ class App {
   // Lista
   std::vector<ItemJogo> jogos_;
   bool lista_lida_ = false;
-  int sel_ = 0, topo_ = 0;
+  int sel_ = 0;
   std::string status_;
   std::string aviso_lista_;   // um aviso das conquistas com a lista de jogos aberta
   double aviso_lista_ate_ = 0;
@@ -570,7 +588,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo };
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -670,22 +688,22 @@ class App {
         tela_suja_ = true;
         return !volta && !sel;
       }
-      tela_.limpar(cor::Fundo);
+      tela_cheia();
       tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
       tela_.texto(24, 64, "Pode faltar memória para o " + std::string(x.nome), cor::Aviso, 2);
       const std::string msg = "Pode faltar memória; para a memória cheia, segure R ao abrir um jogo.\n\nAberto pelo Álbum (modo applet), o Switch dá ao "
                               "RH-Emu só uma parte da memória: sobraram " + std::to_string(livre) + " MB, e este console costuma usar uns " +
                               std::to_string(precisa) + " MB. Se ela acabar no meio do jogo, o RH-Emu salva o que der e volta para a lista.";
       int y = 100;
-      for (auto& l : Tela::quebrar(msg, 74)) tela_.texto(24, y, l, cor::Texto), y += 12;
+      for (auto& l : tela_.quebrar_l(msg, 592)) tela_.texto(24, y, l, cor::Texto), y += 12;
       const char* op[2] = {"Abrir assim mesmo", "Voltar"};
       for (int k = 0; k < 2; k++) {
         y += 20;
         if (k == sel) tela_.retangulo(20, y - 5, 260, 18, cor::Painel);
         tela_.texto(28, y, op[k], k == sel ? cor::Destaque : cor::Texto);
       }
-      tela_.texto(24, AlturaTela - 30, "Cima e baixo: escolher    A: confirmar    B: voltar", cor::Apagado);
-      p_.apresentar(false, tela_, true);
+      rodape("Cima e baixo: escolher    A: confirmar    B: voltar");
+      mostrar(false, tela_, true);
     }
     return false;
   }
@@ -695,15 +713,15 @@ class App {
     if (!p_.continuar()) return false;
     teclas_.atualizar(p_.teclas());
     if (teclas_.apertou(TB)) return false;
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
     tela_.texto(24, 64, "Abrindo o disco compactado", cor::Texto, 2);
     tela_.texto(24, 100, nome, cor::Texto);
     tela_.retangulo(24, 124, LarguraTela - 48, 8, cor::Painel);
     tela_.retangulo(24, 124, static_cast<int>(static_cast<uint64_t>(LarguraTela - 48) * feito / std::max<uint64_t>(total, 1)), 8, cor::Destaque);
     tela_.texto(24, 144, std::to_string(feito >> 20) + " de " + std::to_string(total >> 20) + " MB. Só na primeira vez: o disco aberto fica no cartão.", cor::Apagado);
-    tela_.texto(24, AlturaTela - 30, "B: cancelar", cor::Apagado);
-    p_.apresentar(false, tela_, true);
+    rodape("B: cancelar");
+    mostrar(false, tela_, true);
     return true;
   }
 
@@ -829,7 +847,7 @@ class App {
         return true;
       }
       if (teclas_.apertou(TMais)) return false;
-      tela_.limpar(cor::Fundo);
+      tela_cheia();
       tela_.texto(24, 24, "RH-Emu", cor::Texto, 3);
       tela_.texto(24, 64, "Aberto pelo Álbum (modo applet)", cor::Aviso, 2);
       std::string msg =
@@ -841,12 +859,12 @@ class App {
           "- pelo app fixo do RH Pack: abra sem segurar R o jogo escolhido na tela \"App fixo\" do RH Setup "
           "e, no RH Launcher, escolha o RH-Emu.";
       int y = 100;
-      for (auto& l : Tela::quebrar(msg, 74)) {
+      for (auto& l : tela_.quebrar_l(msg, 592)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
       }
-      tela_.texto(24, AlturaTela - 30, "A: continuar mesmo assim    +: sair", cor::Destaque);
-      p_.apresentar(false, tela_, true);
+      rodape("A: continuar mesmo assim    +: sair");
+      mostrar(false, tela_, true);
     }
     return false;
   }
@@ -964,7 +982,7 @@ class App {
       som_teste_.reset();
       return;
     }
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 24, "Teste de som", cor::Texto, 2);
     int y = 56;
     if (!som_fim_) {
@@ -972,8 +990,8 @@ class App {
       barra(24, y + 16, LarguraTela - 48, som_teste_->andamento(), cor::Destaque);
     }
     for (const auto& l : som_linhas_) tela_.texto(24, y, l, cor::Texto), y += 12;
-    tela_.texto(24, AlturaTela - 30, som_fim_ ? "A ou B: voltar à lista" : "B: cancelar", cor::Destaque);
-    p_.apresentar(false, tela_, true);
+    rodape(som_fim_ ? "A ou B: voltar à lista" : "B: cancelar");
+    mostrar(false, tela_, true);
   }
 
   void quadro_velocidade() {
@@ -988,7 +1006,7 @@ class App {
       vel_teste_.reset();
       return;
     }
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 24, "Teste de velocidade", cor::Texto, 2);
     int y = 56;
     if (const ProgramaTeste* p = vel_fim_ ? nullptr : t.rodando()) {
@@ -1015,8 +1033,8 @@ class App {
       tela_.texto(24, y, cortar(l, 76), r.erro.empty() ? cor::Texto : cor::Apagado);
       y += 12;
     }
-    tela_.texto(24, AlturaTela - 30, vel_fim_ ? "A ou B: voltar à lista" : "B: cancelar", cor::Destaque);
-    p_.apresentar(false, tela_, true);
+    rodape(vel_fim_ ? "A ou B: voltar à lista" : "B: cancelar");
+    mostrar(false, tela_, true);
   }
 
   // ------------------------------------------------------------------ lista de jogos
@@ -1032,16 +1050,131 @@ class App {
   std::string auto_de_;
   bool auto_tem_ = false;
 
+  // Prompt V (D-457): <raiz>/jogados.txt, uma linha por jogo já jogado: "sistema/nome<TAB>segundos<TAB>AAAA-MM-DD HH:MM".
+  // A lista mostra a última vez e o tempo total na linha de baixo do nome.
+  struct Jogado { long segundos = 0; std::string quando; };
+  std::map<std::string, Jogado> jogados_;
+  bool jogados_lidos_ = false;
+  std::string arquivo_jogados() const { return juntar(cfg_.raiz, "jogados.txt"); }
+  void ler_jogados() {
+    jogados_lidos_ = true;
+    jogados_.clear();
+    std::vector<uint8_t> b;
+    std::string erro;
+    if (!ler_arquivo(arquivo_jogados(), b, erro)) return;
+    std::string l;
+    for (size_t i = 0; i <= b.size(); i++) {
+      if (i < b.size() && b[i] != '\n') { l += static_cast<char>(b[i]); continue; }
+      if (!l.empty() && l.back() == '\r') l.pop_back();
+      const size_t t1 = l.find('\t'), t2 = t1 == std::string::npos ? t1 : l.find('\t', t1 + 1);
+      if (t2 != std::string::npos) jogados_[l.substr(0, t1)] = {std::atol(l.substr(t1 + 1, t2 - t1 - 1).c_str()), l.substr(t2 + 1)};
+      l.clear();
+    }
+  }
+  void anotar_jogado(const std::string& sistema, const std::string& nome, double segundos) {
+    if (!jogados_lidos_) ler_jogados();
+    Jogado& j = jogados_[sistema + "/" + nome];
+    j.segundos += static_cast<long>(std::max(0.0, segundos));
+    j.quando = p_.data_hora();
+    std::string t;
+    for (const auto& [k, v] : jogados_) t += k + "\t" + std::to_string(v.segundos) + "\t" + v.quando + "\n";
+    std::string erro;
+    if (!gravar_atomico(arquivo_jogados(), std::vector<uint8_t>(t.begin(), t.end()), erro)) RLOG("AVISO: não gravei o jogados.txt: %s", erro.c_str());
+  }
+  // "Jogado em 31/12/2026 · 2 h 15 min · save na nuvem" (ou "Ainda não jogado").
+  std::string linha_do_jogo(const ItemJogo& j) {
+    if (!jogados_lidos_) ler_jogados();
+    std::vector<std::string> v;
+    const auto it = jogados_.find(j.sistema + "/" + j.nome);
+    if (it == jogados_.end() || it->second.quando.size() < 10) v.push_back("Ainda não jogado");
+    else {
+      const std::string& q = it->second.quando;
+      v.push_back("Jogado em " + q.substr(8, 2) + "/" + q.substr(5, 2) + "/" + q.substr(0, 4));
+      const long m = it->second.segundos / 60;
+      v.push_back(m < 1 ? "menos de 1 min" : m < 60 ? std::to_string(m) + " min" : std::to_string(m / 60) + " h " + std::to_string(m % 60) + " min");
+    }
+    if (nuvem_ && nuvem_->tem_na_nuvem("saves/" + j.sistema + "/" + j.nome + ".srm")) v.push_back("save na nuvem");
+    if (tem_auto(j)) v.push_back("dá para continuar de onde parou");
+    const Sistema* sx = sistema_por_id(j.sistema);
+    if (sx && !sx->nucleo) v.push_back(std::string(sx->sigla) + " em breve");
+    std::string r;
+    for (const auto& x : v) r += (r.empty() ? "" : " · ") + x;
+    return r;
+  }
+
+  // As abas da linha de cima: "" (todos os jogos) e cada console com jogo, na ordem da tabela de sistemas.
+  std::vector<std::string> abas_;
+  size_t aba_ = 0;
+  std::vector<int> vis_;                 // os jogos_ da aba, na ordem da lista
+  std::map<std::string, int> sel_aba_;   // a seleção de cada aba, para voltar a ela
+  float anim_aba_ = 0, anim_sel_ = 0;    // a posição desenhada, que corre atrás da escolhida (as transições)
+  long quadro_lista_n_ = 0;
+  visual::Fundo fundo_v_;
+  visual::Icones icones_;
+
+  void montar_abas() {
+    const std::string antes = aba_ < abas_.size() ? abas_[aba_] : "";
+    abas_ = {""};
+    for (const Sistema& x : sistemas())
+      if (std::any_of(jogos_.begin(), jogos_.end(), [&](const ItemJogo& j) { return j.sistema == x.id; })) abas_.push_back(x.id);
+    aba_ = 0;
+    for (size_t i = 0; i < abas_.size(); i++)
+      if (abas_[i] == antes) aba_ = i;
+    montar_aba();
+    anim_aba_ = static_cast<float>(aba_);
+    anim_sel_ = static_cast<float>(sel_);
+  }
+  void montar_aba() {
+    vis_.clear();
+    for (int i = 0; i < static_cast<int>(jogos_.size()); i++)
+      if (abas_[aba_].empty() || jogos_[static_cast<size_t>(i)].sistema == abas_[aba_]) vis_.push_back(i);
+    sel_ = std::clamp(sel_aba_[abas_[aba_]], 0, std::max(0, static_cast<int>(vis_.size()) - 1));
+  }
+  std::string nome_aba(size_t i) const {
+    if (abas_[i].empty()) return "Todos os jogos";
+    const Sistema* x = sistema_por_id(abas_[i]);
+    return x ? x->nome : abas_[i];
+  }
+  // A letra de um nome para o L e o R: a primeira letra ou número, sem acento e maiúscula ("#" para o resto).
+  static char32_t letra_de(const std::string& nome) {
+    for (char32_t c : utf8_para_u32(nome)) {
+      if (c >= U'a' && c <= U'z') return c - 32;
+      if ((c >= U'A' && c <= U'Z') || (c >= U'0' && c <= U'9')) return c >= U'0' && c <= U'9' ? U'#' : c;
+      static const std::u32string com = U"ÁÀÂÃÄáàâãäÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñ";
+      static const std::u32string sem = U"AAAAAAAAAAEEEEEEEEIIIIIIIIOOOOOOOOOOUUUUUUUUCCNN";
+      if (const size_t k = com.find(c); k != std::u32string::npos) return sem[k];
+      if (c != U' ' && c != U'[' && c != U'(' && c != U'\'' && c != U'"') return U'#';
+    }
+    return U'#';
+  }
+  int pular_letra(int d) const {
+    const int n = static_cast<int>(vis_.size());
+    if (!n) return 0;
+    const auto L = [&](int i) { return letra_de(jogos_[static_cast<size_t>(vis_[static_cast<size_t>(i)])].nome); };
+    int i = sel_;
+    if (d > 0) {
+      while (i < n && L(i) == L(sel_)) i++;
+      return i < n ? i : sel_;
+    }
+    if (i > 0 && L(i - 1) == L(i)) {   // no meio de uma letra: vai para o começo dela
+      while (i > 0 && L(i - 1) == L(sel_)) i--;
+      return i;
+    }
+    if (i == 0) return 0;
+    i--;
+    while (i > 0 && L(i - 1) == L(i)) i--;
+    return i;
+  }
+
   void quadro_lista() {
     if (!lista_lida_) {
       jogos_ = listar_jogos(cfg_.raiz);
       lista_lida_ = true;
-      sel_ = std::min(sel_, std::max(0, static_cast<int>(jogos_.size()) - 1));
+      montar_abas();
       RLOG("Lista: %lu jogo(s).", static_cast<unsigned long>(jogos_.size()));
     }
-    int n = static_cast<int>(jogos_.size());
+    const int n = static_cast<int>(vis_.size());
     if (teclas_.apertou(TMais)) sair_ = true;
-    if (teclas_.apertou(TY)) lista_lida_ = false;
     if (teclas_.apertou(TMenos)) {
       abrir_barra();
       return;
@@ -1052,71 +1185,208 @@ class App {
       RLOG("Biblioteca aberta.");
       return;
     }
+    if (!n && teclas_.apertou(TY)) lista_lida_ = false;
+    if (abas_.size() > 1) {
+      size_t nova = aba_;
+      if (teclas_.repete(TDireita) && aba_ + 1 < abas_.size()) nova = aba_ + 1;
+      if (teclas_.repete(TEsquerda) && aba_ > 0) nova = aba_ - 1;
+      if (nova != aba_) {
+        sel_aba_[abas_[aba_]] = sel_;
+        aba_ = nova;
+        montar_aba();
+        anim_sel_ = static_cast<float>(sel_);
+      }
+    }
     if (n) {
       if (teclas_.repete(TBaixo)) sel_ = (sel_ + 1) % n;
       if (teclas_.repete(TCima)) sel_ = (sel_ + n - 1) % n;
-      if (teclas_.repete(TDireita)) sel_ = std::min(n - 1, sel_ + 10);
-      if (teclas_.repete(TEsquerda)) sel_ = std::max(0, sel_ - 10);
-      const bool parou = tem_auto(jogos_[sel_]);
-      if (teclas_.apertou(TA) || (parou && teclas_.apertou(TR))) {
-        const bool continuar = !teclas_.apertou(TA);
-        pedir_jogo(jogos_[sel_], continuar);
+      if (teclas_.repete(TR)) sel_ = pular_letra(+1);
+      if (teclas_.repete(TL)) sel_ = pular_letra(-1);
+      sel_aba_[abas_[aba_]] = sel_;
+      const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>(sel_)])];
+      const bool parou = tem_auto(j);
+      if (teclas_.apertou(TA) || (parou && teclas_.apertou(TZR))) {
+        pedir_jogo(j, !teclas_.apertou(TA));
+        return;
+      }
+      if (teclas_.apertou(TY)) {
+        abrir_menu_jogo(j);
         return;
       }
     }
+    desenhar_lista();
+    mostrar(false, tela_, true);
+  }
 
-    tela_.limpar(cor::Fundo);
-    tela_.texto(24, 18, "RH-Emu", cor::Texto, 2);
-    tela_.texto(24 + Tela::largura_texto("RH-Emu", 2) + 12, 26, cfg_.versao + " · " + consoles_jogaveis(), cor::Apagado);
-    tela_.texto(LarguraTela - 24 - Tela::largura_texto(p_.modo()), 26, p_.modo(), cor::Apagado);
-    if (const auto [t, c] = nuvem_curta(); !t.empty()) tela_.texto(LarguraTela - 24 - Tela::largura_texto(t), 13, t, c);
-    tela_.retangulo(24, 42, LarguraTela - 48, 1, cor::Painel);
-    const int linhas = 22, y0 = 52;
-    if (!n) {
-      int y = y0 + 10;
-      for (auto& l : Tela::quebrar("Nenhum jogo encontrado. Coloque os seus jogos em sdmc:/switch/rhemu/, uma "
-                                   "pasta por console: " + pastas_e_extensoes(false) +
-                                   ". Depois aperte Y para ler a pasta de novo.",
-                                   70)) {
-        tela_.texto(24, y, l, cor::Texto);
-        y += 12;
-      }
+  // As transições: a posição desenhada anda 40% do que falta a cada quadro (umas 8 telas até parar).
+  static float correr(float& a, float alvo) {
+    a += (alvo - a) * 0.4f;
+    if (std::fabs(alvo - a) < 0.01f) a = alvo;
+    return a;
+  }
+
+  void desenhar_lista() {
+    quadro_lista_n_++;
+    const int n = static_cast<int>(vis_.size());
+    const std::string sis_aba = abas_.empty() ? "" : abas_[aba_];
+    fundo_v_.desenhar(tela_, visual::tema(sis_aba), quadro_lista_n_, cfg_.fundo_animado);
+    const float esq = Tela::kMargemX + 6, dir = Tela::kLogL - Tela::kMargemX - 6;
+    // O topo: o nome do app à esquerda; a nuvem e o modo à direita.
+    Tela::Letra le;
+    le.tam = 13;
+    le.forte = true;
+    tela_.escrever(esq, 7, "RH-Emu", cor::Texto, le);
+    le = {};
+    le.tam = 9;
+    tela_.escrever(esq + tela_.medir("RH-Emu", 13, true) + 6, 10, cfg_.versao, cor::Apagado, le);
+    std::string topo_dir = p_.modo();
+    uint32_t cor_dir = cor::Apagado;
+    if (const auto [t, c] = nuvem_curta(); !t.empty()) topo_dir = t + "  ·  " + topo_dir, cor_dir = c;
+    le.alinhar = 2;
+    le.largura_max = 300;
+    tela_.escrever(dir, 10, topo_dir, cor_dir, le);
+
+    // A linha dos consoles: o escolhido fica na coluna da lista, os outros seguem à direita (e os anteriores à esquerda).
+    const float col = 92, passo = 58, cy = 50;
+    const float pos = correr(anim_aba_, static_cast<float>(aba_));
+    for (size_t i = 0; i < abas_.size(); i++) {
+      const float d = static_cast<float>(i) - pos, x = col + d * passo;
+      if (x < -30 || x > Tela::kLogL + 30) continue;
+      const float perto = std::max(0.0f, 1 - std::fabs(d));
+      const float lado = 24 + 12 * perto;
+      icones_.desenhar(tela_, abas_[i].empty() ? "todos" : abas_[i], x, cy, lado, static_cast<unsigned>(110 + 145 * perto));
+    }
+    le = {};
+    le.tam = 12;
+    le.forte = true;
+    le.alinhar = 1;
+    le.largura_max = 150;
+    le.linhas_max = 1;
+    tela_.escrever(col, 70, nome_aba(aba_), cor::Texto, le);
+    le.tam = 9;
+    le.forte = false;
+    const std::string qtd = n == 1 ? "1 jogo" : std::to_string(n) + " jogos";
+    tela_.escrever(col, 85, qtd, cor::Apagado, le);
+
+    // As dicas de baixo primeiro: a lista vai até o topo delas.
+    std::vector<visual::Dica> d;
+    if (n) {
+      const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>(sel_)])];
+      d.push_back({"A", "Jogar"});
+      if (tem_auto(j)) d.push_back({"ZR", "continuar de onde parei"});
+      d.push_back({"Y", "opções do jogo"});
+      if (abas_.size() > 1) d.push_back({"←→", "console"});
+      d.push_back({"L R", "letra"});
     } else {
-      if (sel_ < topo_) topo_ = sel_;
-      if (sel_ >= topo_ + linhas) topo_ = sel_ - linhas + 1;
-      for (int i = topo_; i < std::min(n, topo_ + linhas); i++) {
-        int y = y0 + (i - topo_) * 12;
-        if (i == sel_) tela_.retangulo(20, y - 2, LarguraTela - 40, 12, cor::Destaque);
-        std::string nome = jogos_[i].nome;
-        auto u = utf8_para_u32(nome);
-        if (u.size() > 66) nome = nome.substr(0, 63) + "...";
-        tela_.texto(28, y, nome, i == sel_ ? 0xFFFFFFFF : cor::Texto);
-        const Sistema* sx = sistema_por_id(jogos_[i].sistema);
-        // console sem núcleo ainda: a sigla vem com "(em breve)" e em cor apagada
-        const std::string sis = sigla(jogos_[i].sistema) + (sx && !sx->nucleo ? " (em breve)" : "");
-        tela_.texto(LarguraTela - 28 - Tela::largura_texto(sis), y, sis,
-                    i == sel_ ? 0xFFFFFFFF : (sx && !sx->nucleo ? cor::Painel : cor::Apagado));
+      d.push_back({"Y", "ler a pasta de novo"});
+    }
+    if (fundo_) d.push_back({"X", "Pré-converter"});
+    d.push_back({"−", "ajustes"});
+    d.push_back({"+", "sair"});
+    const float topo_dicas = visual::dicas(tela_, d);
+    const float baixo = topo_dicas - 16;   // a linha de aviso fica entre a lista e as dicas
+
+    if (!n) {
+      le = {};
+      le.tam = 11;
+      le.largura_max = dir - 70;
+      le.linhas_max = 8;
+      tela_.escrever(70, 110,
+                     "Nenhum jogo encontrado. Coloque os seus jogos em sdmc:/switch/rhemu/, uma pasta por console: " + pastas_e_extensoes(false) +
+                         ". Depois aperte Y para ler a pasta de novo.",
+                     cor::Texto, le);
+    } else {
+      // A coluna dos jogos: o escolhido maior, com a capa grande, o nome em letra grande e a linha de baixo.
+      const float ps = correr(anim_sel_, static_cast<float>(sel_));
+      const float y_sel = 116, alto = 30, alto_sel = 54, x_capa = 60;
+      le = {};
+      le.alinhar = 2;
+      le.tam = 9;
+      const std::string conta = std::to_string(sel_ + 1) + "/" + std::to_string(n);
+      tela_.escrever(dir, 85, conta, cor::Apagado, le);
+      const auto y_de = [&](float k) {   // k = posição relativa à escolhida
+        if (k <= -1) return y_sel - alto + (k + 1) * alto;
+        if (k < 0) return y_sel + k * alto;
+        if (k <= 1) return y_sel + k * alto_sel;
+        return y_sel + alto_sel + (k - 1) * alto;
+      };
+      const int i0 = std::max(0, static_cast<int>(std::floor(ps)) - 2), i1 = std::min(n, static_cast<int>(std::ceil(ps)) + 12);
+      for (int i = i0; i < i1; i++) {
+        const float k = static_cast<float>(i) - ps, y = y_de(k);
+        const float f = std::max(0.0f, 1 - std::fabs(k));   // 1 na escolhida
+        const float caixa = 24 + 24 * f, altura_item = alto + (alto_sel - alto) * f;
+        if (y < 92 || y + altura_item > baixo + 2) continue;
+        const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>(i)])];
+        if (f > 0.5f) tela_.arredondado(x_capa - 6, y - 3, dir - x_capa + 6, altura_item, 7, 0x24FFFFFF);
+        const float cyc = y - 3 + altura_item / 2;
+        desenhar_capa(j, x_capa, cyc - caixa / 2, caixa, f > 0.5f);
+        const float xt = x_capa + caixa + 10;
+        Tela::Letra ln;
+        ln.tam = 11.5f + 4.5f * f;
+        ln.forte = f > 0.5f;
+        ln.largura_max = dir - xt - 4;
+        ln.linhas_max = 1;
+        ln.encolher = 0.6f;   // um nome muito longo diminui mais antes de qualquer "…"
+        const Sistema* sx = sistema_por_id(j.sistema);
+        const bool breve = sx && !sx->nucleo;
+        const uint32_t cn = f > 0.5f ? 0xFFFFFFFFu : breve ? cor::Apagado : cor::Texto;
+        if (f > 0.5f) {
+          const float h1 = tela_.altura_linha(ln.tam);
+          Tela::Letra l2;
+          l2.tam = 9.5f;
+          l2.largura_max = ln.largura_max;
+          l2.linhas_max = 1;
+          const float h2 = tela_.altura_linha(l2.tam);
+          const float y0 = cyc - (h1 + 2 + h2) / 2;
+          tela_.escrever(xt, y0, j.nome, cn, ln);
+          tela_.escrever(xt, y0 + h1 + 2, linha_do_jogo(j), cor::Apagado, l2);
+        } else {
+          tela_.escrever(xt, cyc - tela_.altura_linha(ln.tam) / 2, j.nome, cn, ln);
+        }
       }
-      tela_.texto(LarguraTela - 24 - Tela::largura_texto(std::to_string(sel_ + 1) + "/" + std::to_string(n)),
-                  AlturaTela - 44, std::to_string(sel_ + 1) + "/" + std::to_string(n), cor::Apagado);
     }
-    if (!status_.empty()) tela_.texto(24, AlturaTela - 44, status_, cor::Erro);
-    else if (!aviso_lista_.empty() && agora_s() < aviso_lista_ate_) tela_.texto(24, AlturaTela - 44, aviso_lista_, cor::Ok);
-    tela_.retangulo(24, AlturaTela - 30, LarguraTela - 48, 1, cor::Painel);
-    if (fundo_) {
+    // A linha de aviso: o erro da última tentativa, as conquistas ou o Pré-converter.
+    std::string aviso;
+    uint32_t cor_aviso = cor::Ok;
+    if (!status_.empty()) aviso = status_, cor_aviso = cor::Erro;
+    else if (!aviso_lista_.empty() && agora_s() < aviso_lista_ate_) aviso = aviso_lista_;
+    else if (fundo_) {
       const auto st = fundo_->situacao();
-      if (st.ocupado && status_.empty())
-        tela_.texto(24, AlturaTela - 44,
-                    st.pausa.empty() ? "Biblioteca: " + nome_curto(st.jogo) + " — " + st.estado.texto
-                                     : "Biblioteca em pausa: " + st.pausa,
-                    st.pausa.empty() ? cor::Ok : cor::Aviso);
+      if (st.ocupado) {
+        aviso = st.pausa.empty() ? "Biblioteca: " + nome_curto(st.jogo) + " — " + st.estado.texto : "Biblioteca em pausa: " + st.pausa;
+        if (!st.pausa.empty()) cor_aviso = cor::Aviso;
+      }
     }
-    // D-184: o rodapé em branco, com o Pré-converter pelo nome.
-    tela_.texto(24, AlturaTela - 22,
-                std::string("A: jogar   ") + (n && tem_auto(jogos_[sel_]) ? "R: continuar de onde parei   " : "") +
-                    (fundo_ ? "X: Pré-converter   " : "") + "-: ajustes   Y: reler   +: sair",
-                cor::Texto);
-    p_.apresentar(false, tela_, true);
+    if (!aviso.empty()) {
+      le = {};
+      le.tam = 9.5f;
+      le.largura_max = dir - esq;
+      le.linhas_max = 1;
+      tela_.escrever(esq, baixo + 1, aviso, cor_aviso, le);
+    }
+  }
+
+  // A capa de um jogo, ou o quadro com o ícone do console (sem capa ainda, ou sem internet). A capa vem do capas_ (item 4).
+  void desenhar_capa(const ItemJogo& j, float x, float y, float lado, bool grande) {
+    const Sistema* sx = sistema_por_id(j.sistema);
+    visual::sem_capa(tela_, icones_, j.sistema, sx ? sx->sigla : j.sistema, x, y, lado, lado, grande);
+  }
+
+  // O menu do jogo (Y na lista): jogar, continuar e, com as capas, escolher outra.
+  ItemJogo menu_jogo_;
+  void abrir_menu_jogo(const ItemJogo& j) {
+    menu_jogo_ = j;
+    abrir_barra();
+    pagina_ = Pagina::Jogo;
+    barra_l_.ao_topo(menu_jogo_.nome);
+  }
+  std::vector<ItemBarra> itens_jogo() {
+    std::vector<ItemBarra> v;
+    v.push_back({"Jogar", "", [this] { fechar_barra(); pedir_jogo(menu_jogo_, false); }, {}, "", ""});
+    if (tem_auto(menu_jogo_))
+      v.push_back({"Continuar de onde parei", "", [this] { fechar_barra(); pedir_jogo(menu_jogo_, true); }, {}, "",
+                   "Volta para onde o jogo estava quando você o fechou da última vez."});
+    return v;
   }
 
   // ------------------------------------------------------------------ biblioteca (S3b)
@@ -1150,7 +1420,7 @@ class App {
 
   void botao(int& x, int y, const std::string& tecla, const std::string& nome, bool ativo) {
     const std::string t = tecla + " " + nome;
-    const int l = Tela::largura_texto(t) + 12;
+    const int l = tela_.medir_t(t) + 12;
     tela_.retangulo(x, y, l, 15, ativo ? cor::Destaque : cor::Painel);
     tela_.texto(x + 6, y + 4, t, ativo ? 0xFFFFFFFF : cor::Texto);
     x += l + 8;
@@ -1217,22 +1487,21 @@ class App {
       bib_aviso_ = "fila esvaziada (o trabalho atual termina)";
     }
 
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 12, "Biblioteca", cor::Texto, 2);
     const std::string en = texto_energia(energia_);
-    tela_.texto(LarguraTela - 24 - Tela::largura_texto(en), 18, en, cor::Apagado);
+    tela_.texto(LarguraTela - 24 - tela_.medir_t(en), 18, en, cor::Apagado);
     int bx = 24;
     botao(bx, 34, "X", "Pré-converter", false);
     botao(bx, 34, "R", "Otimizar jogos", false);
     botao(bx, 34, "L", fundo_->pausado_usuario() ? "Continuar" : "Pausar", fundo_->pausado_usuario());
     tela_.retangulo(24, 54, LarguraTela - 48, 1, cor::Painel);
-    const int linhas = 17, y0 = 60;
+    const int linhas = 16, y0 = 60;   // Prompt V: acima das duas linhas de texto e das dicas
     if (!n) {
       int y = y0 + 10;
-      for (auto& l : Tela::quebrar("Nenhum jogo em sdmc:/switch/rhemu/jogos/. Todo console que roda no "
+      for (auto& l : tela_.quebrar_l("Nenhum jogo em sdmc:/switch/rhemu/jogos/. Todo console que roda no "
                                    "RH-Emu tem pré-conversão; os outros aparecem na lista com o motivo de ainda não "
-                                   "terem.",
-                                   70)) {
+                                   "terem.", 560)) {
         tela_.texto(24, y, l, cor::Texto);
         y += 12;
       }
@@ -1294,17 +1563,9 @@ class App {
         }
       }
     }
-    // O jogo selecionado: o texto inteiro do último trabalho (erro, fase do tradutor) ou da situação do cache.
-    if (n) {
-      const ItemBiblioteca& it = bib_[bib_sel_];
-      EstadoTrabalho e;
-      bool f = false;
-      std::string det = it.situacao.texto;
-      if (fundo_->estado_de(it.caminho, TipoTrabalho::PreConverter, e, f) && !e.texto.empty()) det = e.texto;
-      if (!it.situacao.nota.empty() && det == it.situacao.texto) det += ". " + it.situacao.nota;
-      tela_.texto(24, AlturaTela - 54, cortar(sigla(it.sistema) + " · " + det, 73), cor::Apagado);
-    }
-    // Rodapé: o trabalho de agora ou a pausa.
+    // As dicas embaixo; acima delas o trabalho de agora (ou a pausa) e o texto inteiro do jogo selecionado.
+    std::vector<visual::Dica> dd = {{"A", "marcar"}, {"Y", "marcar todos"}, {"ZR", "limpar a fila"}, {"B", "voltar"}, {"+", "sair"}};
+    const float topo_dicas = visual::dicas(tela_, dd);
     std::string linha;
     uint32_t cl = cor::Apagado;
     if (st.ocupado && st.pausa.empty()) {
@@ -1317,11 +1578,22 @@ class App {
       linha = bib_aviso_.empty() ? "Nada na fila. Tira as travadas da primeira vez; não aumenta o FPS." : bib_aviso_;  // D-184
     }
     if (st.na_fila) linha += " (+" + std::to_string(st.na_fila) + " na fila)";
-    linha = cortar(linha, 73);
-    tela_.texto(24, AlturaTela - 40, linha, cl);
-    tela_.retangulo(24, AlturaTela - 28, LarguraTela - 48, 1, cor::Painel);
-    tela_.texto(24, AlturaTela - 20, "A: marcar   Y: marcar todos   ZR: limpar a fila   B: voltar   +: sair", cor::Apagado);
-    p_.apresentar(false, tela_, true);
+    Tela::Letra le;
+    le.tam = 10;
+    le.linhas_max = 1;
+    le.largura_max = Tela::kLogL - 2 * 24;
+    const float lh = tela_.altura_linha(le.tam);
+    tela_.escrever(24, topo_dicas - 4 - lh, linha, cl, le);
+    if (n) {
+      const ItemBiblioteca& it = bib_[bib_sel_];
+      EstadoTrabalho e;
+      bool f = false;
+      std::string det = it.situacao.texto;
+      if (fundo_->estado_de(it.caminho, TipoTrabalho::PreConverter, e, f) && !e.texto.empty()) det = e.texto;
+      if (!it.situacao.nota.empty() && det == it.situacao.texto) det += ". " + it.situacao.nota;
+      tela_.escrever(24, topo_dicas - 6 - 2 * lh, sigla(it.sistema) + " · " + det, cor::Apagado, le);
+    }
+    mostrar(false, tela_, true);
   }
 
   // ------------------------------------------------------------------ jogo
@@ -1513,6 +1785,7 @@ class App {
       RLOG("Status final: %s", st.c_str());
     }
     RLOG("Jogo fechado depois de %ld quadros (%s s).", quadros_jogo_, num(agora_s() - t_inicio_jogo_, 1).c_str());
+    anotar_jogado(local_.sistema, local_.jogo, agora_s() - t_inicio_jogo_);
     // D-185: o que o Rholow manda quando diz que está lento: quadros lentos, faltas de som e como o app foi aberto.
     RLOG("Neste jogo: %ld quadro(s) lento(s) (núcleo acima de 16,7 ms), %u falta(s) de som; aberto %s.", lentos_jogo_,
          p_.faltas_audio() - faltas_jogo_,
@@ -1689,25 +1962,43 @@ class App {
     }
     if (tela_suja_) {
       tela_.limpar(cor::Transparente);
+      // Prompt V (D-459): o FPS, o tempo do teste e os avisos em pílulas escuras, dentro da margem segura da TV.
+      Tela::Letra le;
+      le.tam = 10;
+      le.linhas_max = 1;
+      const float alto = 15, x0 = Tela::kMargemX + 2, y0 = Tela::kMargemY + 2;
+      float fim_fps = x0;
       if (mostrar_fps_ && !texto_fps_.empty()) {
-        tela_.retangulo(4, 4, Tela::largura_texto(texto_fps_) + 8, 14, 0x90000000);
-        tela_.texto(8, 7, texto_fps_, cor::Texto);
+        le.largura_max = Tela::kLogL - 2 * x0 - 120;
+        const float w = std::min(le.largura_max, tela_.medir(texto_fps_, le.tam)) + 12;
+        tela_.arredondado(x0, y0, w, alto, alto / 2, 0xA0000000);
+        tela_.escrever(x0 + 6, y0 + (alto - tela_.altura_linha(le.tam)) / 2, texto_fps_, cor::Texto, le);
+        fim_fps = x0 + w + 6;
       }
       if (teste_ativo_) {
         const int falta = std::max(0, static_cast<int>(std::ceil(dura_teste() - teste_s_)));
         char b[64];
         std::snprintf(b, sizeof b, "%s: falta %d:%02d", medida_ ? "Medida" : "Teste", falta / 60, falta % 60);
-        const int l = Tela::largura_texto(b) + 8;
-        tela_.retangulo(LarguraTela - 4 - l, 4, l, 14, 0x90000000);
-        tela_.texto(LarguraTela - l, 7, b, cor::Destaque);
+        le.largura_max = std::max(40.0f, Tela::kLogL - x0 - fim_fps - 12);
+        const float w = std::min(le.largura_max, tela_.medir(b, le.tam)) + 12, x = Tela::kLogL - x0 - w;
+        tela_.arredondado(x, y0, w, alto, alto / 2, 0xA0000000);
+        tela_.escrever(x + 6, y0 + (alto - tela_.altura_linha(le.tam)) / 2, b, cor::Destaque, le);
       }
       if (!aviso_.empty()) {
-        int l = Tela::largura_texto(aviso_) + 16;
-        tela_.retangulo((LarguraTela - l) / 2, AlturaTela - 36, l, 20, 0xC0000000);
-        tela_.texto((LarguraTela - l) / 2 + 8, AlturaTela - 30, aviso_, cor::Texto);
+        Tela::Letra la;
+        la.tam = 11;
+        la.linhas_max = 2;
+        la.alinhar = 1;
+        la.largura_max = Tela::kLogL - 2 * x0 - 20;
+        const auto ls = tela_.quebrar_l(aviso_, la.largura_max, la.tam);
+        const float h = tela_.altura_linha(la.tam) * static_cast<float>(std::min<size_t>(2, std::max<size_t>(1, ls.size()))) + 8;
+        const float w = std::min(la.largura_max, tela_.medir(aviso_, la.tam)) + 20;
+        const float y = Tela::kLogA - Tela::kMargemY - 4 - h;
+        tela_.arredondado((Tela::kLogL - w) / 2, y, w, h, std::min(h / 2, 9.0f), 0xC8000000);
+        tela_.escrever(Tela::kLogL / 2, y + 4, aviso_, cor::Texto, la);
       }
     }
-    p_.apresentar(true, tela_, tela_suja_);
+    mostrar(true, tela_, tela_suja_);
     tela_suja_ = false;
 
     std::string modo = p_.modo();
@@ -1773,7 +2064,7 @@ class App {
     std::string linha;
     for (char c : r) {
       if (c == '\n') {
-        for (auto& q : Tela::quebrar(linha, 98)) linhas_parada_.push_back(q);
+        for (auto& q : tela_.quebrar_l(linha, 784)) linhas_parada_.push_back(q);
         linha.clear();
       } else {
         linha += c;
@@ -1806,8 +2097,8 @@ class App {
                 cor::Apagado);
     for (int i = 0; i < linhas && topo_parada_ + i < n; i++)
       tela_.texto(16, 52 + i * 11, linhas_parada_[topo_parada_ + i], cor::Texto);
-    tela_.texto(16, AlturaTela - 16, "Cima/baixo: rolar   A: voltar à lista   +: sair", cor::Destaque);
-    p_.apresentar(true, tela_, true);
+    rodape("Cima/baixo: rolar   A: voltar à lista   +: sair");
+    mostrar(true, tela_, true);
   }
 
   // ------------------------------------------------------------------ "Teste de 10 minutos"
@@ -1873,13 +2164,13 @@ class App {
     tela_.texto(24, 24, std::string(nome_teste()) + (medida_ ? " terminada" : " terminou"), cor::Destaque, 2);
     int y = 64;
     for (auto& l : linhas_teste_) {
-      for (auto& q : Tela::quebrar(l, 74)) {
+      for (auto& q : tela_.quebrar_l(l, 592)) {
         tela_.texto(24, y, q, cor::Texto);
         y += 12;
       }
     }
-    tela_.texto(24, AlturaTela - 22, "A: continuar jogando   +: sair do RH-Emu", cor::Destaque);
-    p_.apresentar(true, tela_, true);
+    rodape("A: continuar jogando   +: sair do RH-Emu");
+    mostrar(true, tela_, true);
   }
 
   // ------------------------------------------------------------------ ajustes da barra (S7)
@@ -2278,8 +2569,8 @@ class App {
       else trocar_controle(k.chave, k.atalho ? valor_combinacao(k.junto) : chave_da_tecla(k.junto), k.nome);
     }
     montar_pagina();
-    barra_l_.desenhar(tela_, nucleo_ ? 0x70000000 : cor::Fundo);
-    p_.apresentar(nucleo_ != nullptr, tela_, true);
+    desenhar_barra(0x70000000);
+    mostrar(nucleo_ != nullptr, tela_, true);
   }
   // Confere a troca: recusa a que deixaria o menu sem atalho (D-198) e pede confirmação para um botão com duas funções (D-199).
   void trocar_controle(const std::string& chave, const std::string& valor, const std::string& nome) {
@@ -2415,16 +2706,16 @@ class App {
         return abrir_pedido();
       }
     }
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 24, cortar(abrindo_->jogo.nome, 36), cor::Texto, 2);
     int y = 64;
     const auto linhas = [&](const std::string& t, uint32_t c) {
-      for (const auto& l : Tela::quebrar(t, 74)) tela_.texto(24, y, l, c), y += 12;
+      for (const auto& l : tela_.quebrar_l(t, 592)) tela_.texto(24, y, l, c), y += 12;
       y += 6;
     };
     if (a == Abrir::Buscando) {
       linhas("Buscando o save na nuvem...", cor::Texto);
-      tela_.texto(24, AlturaTela - 30, "B: jogar sem esperar (vale o save deste console)", cor::Destaque);
+      rodape("B: jogar sem esperar (vale o save deste console)");
     } else {
       linhas("Este jogo mudou aqui e na nuvem desde a última vez. Qual dos dois vale?", cor::Aviso);
       for (const auto& c : nuvem_->conflitos()) {
@@ -2433,10 +2724,9 @@ class App {
                    "\n  na nuvem: " + nuvem::quando(c.nuvem) + ", " + kb(c.bytes_nuvem), cor::Texto);
       }
       linhas("O outro não se perde: fica guardado até a próxima troca, em Ajustes > Nuvem > Desfazer.", cor::Apagado);
-      tela_.texto(24, AlturaTela - 42, "A: o deste console     X: o da nuvem", cor::Destaque);
-      tela_.texto(24, AlturaTela - 28, "B: decidir depois (joga com o deste console e nada sobe)", cor::Apagado);
+      rodape("A: o deste console     X: o da nuvem     B: decidir depois (joga com o deste console e nada sobe)");
     }
-    p_.apresentar(false, tela_, true);
+    mostrar(false, tela_, true);
   }
 
   // Ao sair: o que falta subir ganha até 20 s, e a pessoa pode ir embora antes. O que não subir fica para a próxima vez.
@@ -2453,7 +2743,7 @@ class App {
       cuidar_conquistas();
       teclas_.atualizar(p_.teclas());
       if (teclas_.apertou(TB)) break;
-      tela_.limpar(cor::Fundo);
+      tela_cheia();
       tela_.texto(24, 24, "RH-Emu", cor::Texto, 2);
       int y = 64;
       if (nuvem_ && !nuvem_->parada()) {
@@ -2462,8 +2752,8 @@ class App {
         y += 40;
       }
       if (ra_ && ra_->mandando()) tela_.texto(24, y, "Enviando as conquistas... (sair agora: elas ficam guardadas no microSD)", cor::Texto);
-      tela_.texto(24, AlturaTela - 30, "B: sair agora", cor::Destaque);
-      p_.apresentar(false, tela_, true);
+      rodape("B: sair agora");
+      mostrar(false, tela_, true);
     }
     cuidar_nuvem();
     cuidar_conquistas();
@@ -2475,12 +2765,12 @@ class App {
       while (!saida_sistema_ && agora_s() - t1 < 3 && p_.continuar()) {
         teclas_.atualizar(p_.teclas());
         if (teclas_.apertou(TB)) break;
-        tela_.limpar(cor::Fundo);
+        tela_cheia();
         tela_.texto(24, 24, "RH-Emu", cor::Texto, 2);
         tela_.texto(24, 64, t, cor::Texto);
         tela_.texto(24, 80, "Elas vão para o RetroAchievements quando o RH-Emu abrir com internet.", cor::Apagado);
-        tela_.texto(24, AlturaTela - 30, "B: sair agora", cor::Destaque);
-        p_.apresentar(false, tela_, true);
+        rodape("B: sair agora");
+        mostrar(false, tela_, true);
       }
     }
     ra_.reset();
@@ -2602,11 +2892,11 @@ class App {
         return;
       }
     }
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 12, folha_ == Folha::Lista ? "Conquistas" : "Qual é este jogo?", cor::Texto, 2);
     if (n) {
       const std::string onde = std::to_string(sel_folha_ + 1) + " de " + std::to_string(n);
-      tela_.texto(LarguraTela - 24 - Tela::largura_texto(onde), 18, onde, cor::Apagado);
+      tela_.texto(LarguraTela - 24 - tela_.medir_t(onde), 18, onde, cor::Apagado);
     } else {
       tela_.texto(24, 48, vazia, cor::Apagado);
     }
@@ -2616,14 +2906,14 @@ class App {
       const int y = 40 + (i - topo) * 13;
       if (i == sel_folha_) tela_.retangulo(18, y - 2, LarguraTela - 36, 13, cor::Destaque);
       tela_.texto(24, y, cortar(l.texto, 52), i == sel_folha_ ? 0xFFFFFFFF : l.cor);
-      tela_.texto(LarguraTela - 24 - Tela::largura_texto(l.direita), y, l.direita, i == sel_folha_ ? 0xFFFFFFFF : cor::Apagado);
+      tela_.texto(LarguraTela - 24 - tela_.medir_t(l.direita), y, l.direita, i == sel_folha_ ? 0xFFFFFFFF : cor::Apagado);
     }
     int y = 40 + cabem * 13 + 4;
     if (n)
-      for (const auto& q : Tela::quebrar(linhas_folha_[static_cast<size_t>(sel_folha_)].detalhe, 74))
+      for (const auto& q : tela_.quebrar_l(linhas_folha_[static_cast<size_t>(sel_folha_)].detalhe, 592))
         if (y < static_cast<int>(AlturaTela) - 18) tela_.texto(24, y, q, cor::Texto), y += 11;
-    tela_.texto(24, AlturaTela - 12, folha_ == Folha::Jogos ? "A: é este   Esquerda e direita: página   B: voltar" : "Esquerda e direita: página   B: voltar", cor::Apagado);
-    p_.apresentar(nucleo_ != nullptr, tela_, true);
+    rodape(folha_ == Folha::Jogos ? "A: é este   Esquerda e direita: página   B: voltar" : "Esquerda e direita: página   B: voltar");
+    mostrar(nucleo_ != nullptr, tela_, true);
   }
   // O jogo da lista com o começo mais parecido com o nome do arquivo.
   int parecido(const std::string& nome) const {
@@ -2697,28 +2987,28 @@ class App {
       pagina_ = Pagina::Nuvem;
       return;
     }
-    tela_.limpar(cor::Fundo);
+    tela_cheia();
     tela_.texto(24, 18, "Entrar com o Google", cor::Texto, 2);
     if (s.fase == nuvem::Fase::Entrando && !s.codigo.empty()) {
       const int lado = desenhar_qr(tela_, 24, 52, s.url, 232), x = 24 + lado + 24;
       int y = 58;
       const auto linhas = [&](const std::string& t, uint32_t c) {
-        for (const auto& l : Tela::quebrar(t, static_cast<size_t>((LarguraTela - 16 - x) / 8))) tela_.texto(x, y, l, c), y += 12;
+        for (const auto& l : tela_.quebrar_l(t, LarguraTela - 16 - x)) tela_.texto(x, y, l, c), y += 12;
         y += 8;
       };
       linhas("1. Aponte a câmera do celular para o QR, ou abra:", cor::Texto);
       linhas(s.url, cor::Destaque);
       linhas("2. Digite este código:", cor::Texto);
-      tela_.texto(x, y, s.codigo, 0xFFFFFFFF, Tela::largura_texto(s.codigo, 3) + x + 16 <= static_cast<int>(LarguraTela) ? 3 : 2);
+      tela_.texto(x, y, s.codigo, 0xFFFFFFFF, tela_.medir_t(s.codigo, 3) + x + 16 <= static_cast<int>(LarguraTela) ? 3 : 2);
       y += 36;
       linhas("3. Escolha a sua conta e toque em permitir.", cor::Texto);
       linhas("Se aparecer \"O Google não verificou este app\", é o seu próprio cliente: toque em Avançado e continue.", cor::Apagado);
     } else {
       int y = 60;
-      for (const auto& l : Tela::quebrar(s.texto, 74)) tela_.texto(24, y, l, s.fase == nuvem::Fase::Entrando ? cor::Texto : cor::Aviso), y += 12;
+      for (const auto& l : tela_.quebrar_l(s.texto, 592)) tela_.texto(24, y, l, s.fase == nuvem::Fase::Entrando ? cor::Texto : cor::Aviso), y += 12;
     }
-    tela_.texto(24, AlturaTela - 22, "B: voltar", cor::Apagado);
-    p_.apresentar(false, tela_, true);
+    rodape("B: voltar");
+    mostrar(false, tela_, true);
   }
 
   void quadro_barra() {
@@ -2726,7 +3016,7 @@ class App {
     if (captura_) return quadro_captura();
     const bool as_duas = teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos));
     if (as_duas || teclas_.apertou(TB) || (!nucleo_ && teclas_.apertou(TMenos))) {
-      if (pagina_ == Pagina::Principal || as_duas) {
+      if (pagina_ == Pagina::Principal || pagina_ == Pagina::Jogo || as_duas) {
         fechar_barra();
         return;
       }
@@ -2740,8 +3030,36 @@ class App {
     // Prévia (D-203): no filtro e na intensidade, o jogo atrás aparece sem escurecer.
     const std::string sel = barra_l_.selecionado();
     const bool previa = pagina_ == Pagina::Principal && (sel.rfind("Filtro", 0) == 0 || sel.rfind("Intensidade", 0) == 0 || sel.rfind("Nitidez", 0) == 0);
-    barra_l_.desenhar(tela_, !nucleo_ ? cor::Fundo : previa ? 0x00000000u : 0x70000000u);
-    p_.apresentar(nucleo_ != nullptr, tela_, true);
+    desenhar_barra(previa ? 0x00000000u : 0x70000000u);
+    mostrar(nucleo_ != nullptr, tela_, true);
+  }
+  // Com o jogo, a barra vai por cima dele escurecido; na lista, por cima do fundo do console (sem as ondas andando).
+  // Prompt V (D-459): as telas cheias (testes, avisos, nuvem) têm o fundo do console escolhido na lista, parado.
+  void tela_cheia() { fundo_v_.desenhar(tela_, visual::tema(abas_.empty() ? "" : abas_[aba_]), 0, false); }
+  // O rodapé "A: jogar   B: voltar" vira a barra de dicas: cada trecho (separado por dois espaços ou mais) é um botão e o
+  // que ele faz.
+  void rodape(const std::string& linha) {
+    std::vector<visual::Dica> d;
+    size_t i = 0;
+    while (i < linha.size()) {
+      size_t f = linha.find("  ", i);
+      const std::string t = linha.substr(i, f == std::string::npos ? std::string::npos : f - i);
+      const size_t dp = t.find(": ");
+      std::string b = dp == std::string::npos ? "" : t.substr(0, dp), o = dp == std::string::npos ? t : t.substr(dp + 2);
+      if (b == "Cima e baixo" || b == "Cima/baixo") b = "↑↓";
+      else if (b == "Esquerda e direita") b = "←→";
+      else if (b == "A ou B") b = "A/B";
+      if (!t.empty()) d.push_back({b, o});
+      if (f == std::string::npos) break;
+      i = linha.find_first_not_of(' ', f);
+      if (i == std::string::npos) break;
+    }
+    visual::dicas(tela_, d);
+  }
+  void desenhar_barra(uint32_t sobre_jogo) {
+    if (nucleo_) return barra_l_.desenhar(tela_, sobre_jogo);
+    fundo_v_.desenhar(tela_, visual::tema(abas_.empty() ? "" : abas_[aba_]), 0, false);
+    barra_l_.desenhar(tela_, 0, false);
   }
   void montar_pagina() {
     switch (pagina_) {
@@ -2750,6 +3068,7 @@ class App {
       case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
       case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
+      case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
     }
   }
@@ -2852,7 +3171,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, "
-                    "so_dock_ou_carregando=0, overclock=1, ritmo=som).");
+                    "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, tamanho_letra=normal).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -2915,10 +3234,19 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.video = valor;
     } else if (chave == "ritmo" && (valor == "som" || valor == "tela")) {
       cfg.ritmo = valor;
+    } else if (chave == "capas" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.capas = valor == "1" || valor == "sim";   // Prompt V (D-461)
+    } else if (chave == "tipo_capa" && (valor == "caixa" || valor == "titulo" || valor == "título" || valor == "jogo")) {
+      cfg.tipo_capa = valor == "título" ? "titulo" : valor;
+    } else if (chave == "fundo_animado" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.fundo_animado = valor == "1" || valor == "sim";
+    } else if (chave == "tamanho_letra" && (valor == "normal" || valor == "grande")) {
+      cfg.tamanho_letra = valor;
     } else {
       log.push_back(onde + "\"" + linha +
                     "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video_thread=0|1, video=auto|deko3d|opengl, "
-                    "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela).");
+                    "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela, capas=0|1, tipo_capa=caixa|titulo|jogo, fundo_animado=0|1, "
+                    "tamanho_letra=normal|grande).");
     }
   }
   // Item 5 (D-379): as chaves que o arquivo não tem entram no fim, com o comentário e o valor de fábrica. O cache_mb=0 da
@@ -2939,7 +3267,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
   log.push_back("rhemu.ini lido: comparar=" + std::string(cfg.comparar ? "1" : "0") +
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
                 ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video_thread=" + (cfg.video_thread ? "1" : "0") + ", video=" + cfg.video +
-                ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ".");
+                ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ", capas=" + (cfg.capas ? "1" : "0") + ", tipo_capa=" + cfg.tipo_capa +
+                ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", tamanho_letra=" + cfg.tamanho_letra + ".");
   log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
                                : "rhemu.ini: overclock=0 (CPU no clock normal).");
   return log;

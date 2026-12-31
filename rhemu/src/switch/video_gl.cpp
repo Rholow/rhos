@@ -157,14 +157,19 @@ class VideoGL final : public Video {
       }
     }
     glBindTexture(GL_TEXTURE_2D, tex_tela_);
-    if (tela_mudou || tela.largura() != tela_l_) {
+    if (tela_mudou || tela.largura() != tela_l_ || tela.altura() != tela_a_) {
+      int y0 = 0, y1 = (int)tela.altura();
       if (tela.largura() != tela_l_ || tela.altura() != tela_a_) {
         tela_l_ = tela.largura();
         tela_a_ = tela.altura();
-        parametros(GL_NEAREST);
+        parametros(tela_l_ == (unsigned)largura_ ? GL_NEAREST : GL_LINEAR);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tela_l_, tela_a_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      } else if (tela.faixa_y1() > tela.faixa_y0()) {   // D-456: só as linhas que mudaram
+        y0 = tela.faixa_y0(), y1 = tela.faixa_y1();
+      } else {
+        y1 = 0;
       }
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tela_l_, tela_a_, GL_RGBA, GL_UNSIGNED_BYTE, tela.pixels());
+      if (y1 > y0) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, tela_l_, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, tela.pixels() + (size_t)y0 * tela_l_);
     }
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
