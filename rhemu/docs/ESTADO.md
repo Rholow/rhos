@@ -1,6 +1,6 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt F1: RH-Emu 0.4.1 publicado
 no RH Pack v0.4.1, com o Prompt S e o PS2 Correção).
@@ -18,8 +18,7 @@ no RH Pack v0.4.1, com o Prompt S e o PS2 Correção).
 - **Diagnóstico:** linha do som no `log.txt` a cada 5 s (D-540) e **Teste de som** no menu da lista (`teste-som.txt` e `teste-som.wav`, D-541).
 - **Testes novos `som` e `som-caminho`**, obrigatórios no PC e no ARM64 (D-542). **Limite:** tudo foi medido com uma imitação do serviço de som; nada
   rodou num Switch (P-24; `teste-final.md`, "Novo na v0.4.1"). Bateria inteira verde no `ca513e0` ([run 52792328099](https://github.com/Rholow/rhos/actions/runs/52792328099)); o build do
-  Switch passou no `fb25e2b`, com o mesmo código. **O job "PC, ARM64 e Windows" levou 131 dos 150 minutos do limite:** com mais testes, ele
-  precisa ser dividido.
+  Switch passou no `fb25e2b`, com o mesmo código.
 
 ## Versão publicada
 

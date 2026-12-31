@@ -7,7 +7,8 @@ a nova.
 (x86-64), no ARM64 pelo qemu e no Windows (só compila); `tools/testar-ci.sh switch` gera o `.nro`. Ele falha
 com qualquer aviso de compilação, qualquer teste falhando, os testes `cache` e `preconverter` pulados no ARM64, ou chave,
 firmware, BIOS, jogo, ROM, ISO ou NSP no git. O workflow `.github/workflows/rhemu.yml` (na raiz do
-repositório) roda esse script a cada push no `main` que mexe em `rhemu/`, sem gerar artefato nem release.
+repositório) roda esse script a cada push no `main` que mexe em `rhemu/`, sem gerar artefato nem release: em um job o
+`pc-windows`, em outro o `arm64` (D-407).
 
 ## PC (Linux e Windows)
 

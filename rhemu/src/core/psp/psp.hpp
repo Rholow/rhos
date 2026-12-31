@@ -152,6 +152,7 @@ struct Evento {
     uint64_t t;
     uint32_t ordem;
     uint8_t tipo;
+    uint8_t zero[3];   // vai no estado salvo: sem nome, o enchimento levava lixo da pilha
     int id;
     uint32_t p;
 };
@@ -260,7 +261,7 @@ struct Psp {
     std::vector<Evento> eventos;
     uint32_t ordem_ev = 0;
     uint64_t us() const { return t / 222; }
-    void marcar(uint64_t quando, uint8_t tipo, int id, uint32_t p = 0) { eventos.push_back({quando, ordem_ev++, tipo, id, p}); }
+    void marcar(uint64_t quando, uint8_t tipo, int id, uint32_t p = 0) { eventos.push_back({quando, ordem_ev++, tipo, {}, id, p}); }
     void desmarcar(uint8_t tipo, int id);
     void atender_eventos();
     uint64_t proximo_evento() const;

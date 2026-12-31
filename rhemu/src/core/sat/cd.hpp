@@ -16,7 +16,7 @@ public:
     static constexpr int kBlocos = 200, kFiltros = 24;
     enum Hirq : uint16_t { Cmok = 1, Drdy = 2, Csct = 4, Bful = 8, Pend = 0x10, Dchg = 0x20, Esel = 0x40, Ehst = 0x80, Ecpy = 0x100, Efls = 0x200, Scdq = 0x400, Mped = 0x800, Mpcm = 0x1000, Mpst = 0x2000 };
     enum Situacao : uint8_t { Ocupado = 0, Pausa = 1, Parado = 2, Tocando = 3, Procurando = 4, Varrendo = 5, Aberto = 6, SemDisco = 7, Erro = 9 };
-    struct Filtro { uint32_t fad, n; uint8_t modo, fid, chan, smm, cim, smv, civ, sim, nao; };
+    struct Filtro { uint32_t fad, n; uint8_t modo, fid, chan, smm, cim, smv, civ, sim, nao, zero[3]; };   // zero: sem ele, o enchimento levava lixo da pilha para o estado salvo
     struct Bloco { uint32_t fad; uint16_t tam; uint8_t fid, chan, sub, cod, usado; uint8_t d[2352]; };
     struct Particao { uint8_t b[kBlocos]; uint32_t n; };
     struct Arquivo { uint32_t fad, tam; uint8_t unidade, espaco, fid, atrib; };
@@ -82,7 +82,7 @@ private:
     void tocar(uint64_t t);
     void fim_transferencia();
     uint32_t fad_da_faixa(int n) const;
-    void filtro_novo(int k) { e.f[k] = {0, 0, 0, 0, 0, 0, 0, 0, 0, (uint8_t)k, 0xFF}; }
+    void filtro_novo(int k) { e.f[k] = {0, 0, 0, 0, 0, 0, 0, 0, 0, (uint8_t)k, 0xFF, {}}; }
 };
 
 }  // namespace rhemu::sat

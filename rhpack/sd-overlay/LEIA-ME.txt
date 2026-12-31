@@ -339,7 +339,8 @@ console", ou no leitor).
   discos na mesma pasta com o mesmo nome e "(Disc 1)", "(Disc 2)"..., ou faça um .m3u com
   o nome de um arquivo por linha. Quando o jogo pedir o outro disco: menu do jogo
   (- e + juntos) > Trocar disco, escolha com esquerda e direita e aperte A.
-- Saturn, Dreamcast, DS e PSP usam mais um núcleo do Switch para o vídeo (video_thread=0 no rhemu.ini desliga).
+- Saturn, Dreamcast, DS e PSP usam mais um núcleo do Switch, só para o vídeo
+  (video_thread=0 no rhemu.ini desliga).
 - Saturn: The King of Fighters '95 e Ultraman usam um cartucho que vinha com o jogo.
   Ponha o arquivo do seu ao lado do jogo, com o mesmo nome dele e .cart no fim.
 - DS: um arquivo de jogo com o começo ainda cifrado só passa do início com a bios7.bin
