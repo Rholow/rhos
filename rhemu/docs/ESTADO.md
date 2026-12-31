@@ -2,8 +2,8 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção (D-441 a D-454 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 30/12/2026 (Prompt F1: RH-Emu 0.4.1 publicado
-no RH Pack v0.4.1, com o Prompt S e o PS2 Correção).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5 e 6 no main,
+para a v0.4.2; a versão publicada é a 0.4.1).
 
 ## Prompt 6 (31/12/2026): N64 com o RSP traduzido, Game Boy Color mais leve e chips do SNES — no main, ainda não publicado (vai na v0.4.2)
 
@@ -26,6 +26,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 - **PlotPixel 256x192:** não faltavam duas linhas; a imagem do autor é de uma versão mais velha do programa (D-422). Nenhum hash mudou.
 - **Testes novos:** programas de RSP e de GSU sorteados no modo de comparação; `video-thread-n64`, `video-thread-placa-n64`, `n64-t0`,
   `n64-programas-t0` e `n64-placa-t0`.
+- **Bateria inteira verde no main** ([run 52990607665](https://github.com/Rholow/rhos/actions/runs/52990607665), no `2ada835`): PC, Windows, PC com ASan e UBSan, ARM64 e Switch.
 - **Falta:** o dono medir um jogo de N64, um de GBC e um de SA-1 ou SuperFX (`teste-final.md`, "Novo na v0.4.2"; parte 7.0d do pack).
 
 ## Prompt S (30/12/2026): som sem ruído — na release v0.4.1 (RH-Emu 0.4.1)
@@ -270,9 +271,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-24** — som sem ruído: falta ouvir num Switch.
-- **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); velocidade do SuperFX e do SA-1 no Switch não medida.
+- **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
 - **v0.5** — Prompt O (otimizações: Exato, Equilibrado e Rápido); Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
-  vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompts 3, 5 e 6; Wi-Fi e microfone no DS;
+  vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompt 3; Wi-Fi e microfone no DS;
   Nintendo 3DS e DSi; layout novo, fonte e capas. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
@@ -294,4 +295,5 @@ no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador (P-20), d
 de GBA (P-24). Ele manda os dois logs do Budokai 3, o `log.txt`, o `teste-som.txt` e o `teste-som.wav`. Depois, o resto do teste no console: `rhpack/docs/teste-final.md`,
 **parte 7.0** primeiro (detalhe e linhas do log em `teste-final.md`, seção "Novo na v0.4"). Os primeiros arquivos para olhar quando o
 dono mandar: os dois logs do Budokai 3 (o erro da placa e os registradores da tela, P-20), o `teste-velocidade.txt` (a razão
-real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. Depois, a **v0.5**: Prompts O, 4, 3, 5 e 6, layout, capas, 3DS e DSi.
+real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. **Os Prompts 5 e 6 estão prontos no main:** o Prompt F2 publica a v0.4.2
+e o dono faz as partes 7.0c e 7.0d do `rhpack/docs/teste-final.md`. Depois, a **v0.5**: Prompts O, 4 e 3, layout, capas, 3DS e DSi.

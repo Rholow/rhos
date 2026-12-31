@@ -422,4 +422,5 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - **31/12/2026** — **Prompt 6: N64, Game Boy Color e chips do SNES mais rápidos (D-415 a D-425).** RSP do N64, CPU do SA-1 e SuperFX no
   tradutor universal; RDP do N64 na segunda thread; vídeo do Game Boy por passos juntos. Números em `desempenho.md` e no topo do
   `ESTADO.md`. A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** publicar a v0.4.2 com os Prompts 5 e 6; o dono faz as partes 7.0c
-  e 7.0d do `rhpack/docs/teste-final.md`. Se o N64 ficar lento pela placa ou pelo processador, seguir a lista da D-425.
+  e 7.0d do `rhpack/docs/teste-final.md`. Se o N64 ficar lento pela placa ou pelo processador, seguir a lista da D-425. Prompt 6 terminado, com a bateria
+  verde no [run 52990607665](https://github.com/Rholow/rhos/actions/runs/52990607665).
