@@ -87,9 +87,119 @@ static void tirar_regs(const GB_gameboy_t *gb, RhGbRegs *r)
     r->ei = gb->ime_toggle;
 }
 
+// Prompt 6 (D-418): os passos de 4 T-states em que nada acontece andam juntos, com a mesma conta que o
+// GB_advance_cycles faria um por um. Sobra um passo inteiro só quando o timer estoura, o som divide (DIV) ou há DMA, STOP,
+// troca de velocidade, impressora, câmera ou infravermelho.
+//
+// O som: o SameBoy só roda a APU quando chega a hora de uma amostra ou quando algo pede ciclo a ciclo. A conta dele é
+// linear (quick_fraction_multiply_cache[i] = (i + 1) * [0]), então juntar os ciclos dá as mesmas amostras; o canal de onda
+// tocando não precisa de ciclo a ciclo (só o defeito de leitura com ele parado, que olha o barramento).
+static void som_junto(GB_gameboy_t *gb, uint32_t n)
+{
+    const uint32_t a = gb->cgb_double_speed ? 1 : 2, s = gb->apu_output.sample_rate << a, clock = gb->clock_rate;
+    while (n) {
+        const bool um = gb->apu.square_sweep_calculate_countdown || gb->apu.channel_1_restart_hold ||
+                        gb->apu.square_sweep_calculate_countdown_reload_timer || gb->apu.wave_channel.bugged_read_countdown ||
+                        (gb->apu.wave_channel.enable && gb->apu.wave_channel.pulsed && !gb->apu.is_active[GB_WAVE]);
+        uint32_t k = 1;
+        if (!um) {
+            const uint32_t c = gb->apu.apu_cycles + gb->apu_output.cycles_since_render, max = gb->apu_output.max_cycles_per_sample;
+            const uint32_t q = gb->apu_output.sample_cycles;
+            const uint32_t k1 = c < max ? (max - c + a - 1) / a : 1;
+            const uint32_t k2 = !s ? k1 : q < clock ? (clock - q + s - 1) / s : 1;
+            k = k1 < k2 ? k1 : k2;
+        }
+        const bool roda = k <= n;
+        if (!roda) k = n;
+        gb->apu.apu_cycles += k * a;
+        gb->apu_output.sample_cycles += k * s;
+        gb->apu.pcm_mask[0] = gb->apu.pcm_mask[1] = 0xFF;
+        if (roda) GB_apu_run(gb, false);
+        n -= k;
+    }
+}
+// Anda até `max` passos de 4 T-states; devolve quantos andou (0 = este passo precisa ser inteiro). `tela`: o último
+// passo pode ser aquele em que a PPU acorda (ela é a última a andar dentro do passo).
+static uint32_t andar_junto(GB_gameboy_t *gb, uint32_t max, bool tela)
+{
+    if (gb->speed_switch_countdown || gb->speed_switch_halt_countdown || gb->speed_switch_freeze || gb->stopped ||
+        gb->tima_reload_state != GB_TIMA_RUNNING || gb->apu.pending_envelope_tick || gb->dma_current_dest != 0xA1 ||
+        !gb->joypad_is_stable || gb->inputs_changed || gb->div_state != 2 || gb->div_cycles > 0 || gb->div_cycles <= -4 ||
+        gb->delayed_glitch_hblank_interrupt || gb->printer_callback || gb->printer_done_callback ||
+        gb->accessory == GB_ACCESSORY_PRINTER || (gb->wy_check_scheduled && !gb->wy_triggered) || gb->model > GB_MODEL_CGB_E) return 0;
+    const uint8_t *io = gb->io_registers;
+    const GB_cartridge_t *cart = gb->cartridge_type;
+    if (cart->mbc_type == GB_CAMERA || cart->mbc_type == GB_HUC1 || cart->mbc_type == GB_HUC3) return 0;
+    if (gb->cgb_mode && ((io[GB_IO_RP] & 0xC0) == 0xC0 || (io[GB_IO_RP] & 1) || gb->infrared_input ||
+                         gb->cart_ir || gb->ir_warmup || gb->ir_decay)) return 0;
+    const uint32_t cyc = gb->cgb_double_speed ? 4 : 8, div = gb->div_counter;
+    uint32_t n = max;
+#define ATE(x) do { const int32_t q_ = (int32_t)(x); if (q_ <= 0) return 0; if ((uint32_t)q_ < n) n = (uint32_t)q_; } while (0)
+    const uint32_t apu = gb->cgb_double_speed ? 0x2000 : 0x1000;
+    ATE((apu - (div & (apu - 1)) - 1) / 4);
+    const bool tima = io[GB_IO_TAC] & 4;
+    static const uint16_t bits[4] = {512, 8, 32, 128};
+    const uint32_t b2 = 2u * bits[io[GB_IO_TAC] & 3];
+    if (tima) ATE(((0x100u - io[GB_IO_TIMA]) * b2 - (div & (b2 - 1)) - 1) / 4);
+    const uint32_t s2 = 2u * gb->serial_mask;
+    if (s2 && (io[GB_IO_SC] & 0x81) == 0x81) ATE((s2 - (div & (s2 - 1)) - 1) / 4);
+    if (cart->has_rtc) {
+        if (gb->rtc_mode != GB_RTC_MODE_SYNC_TO_HOST) return 0;
+        const uint32_t lim = gb->unmultiplied_clock_rate / 16;
+        if (gb->rtc_cycles >= lim) return 0;
+        ATE((lim - gb->rtc_cycles - 1) / cyc);
+    }
+    // A PPU: dormindo até display_cycles passar de 0, ou juntando ciclos (estados 5 e 3, GB_BATCHPOINT).
+    const int32_t dc = gb->display_cycles;
+    int32_t dorme = gb->display_state == 5 ? 159 - dc : gb->display_state == 3 ? 2 * gb->mode3_batching_length - 1 - dc : -dc;
+    if (io[GB_IO_LCDC] & GB_LCDC_ENABLE) {
+        const int32_t linha = 456 * 2 - 2 * gb->cycles_for_line - dc;
+        if (linha < dorme) dorme = linha;
+    }
+    const uint32_t quietos = dorme > 0 ? (uint32_t)dorme / cyc : 0;
+    bool acorda = false;
+    if (quietos < n) {
+        if (tela) n = quietos + 1, acorda = true;
+        else if (!(n = quietos)) return 0;
+    }
+#undef ATE
+
+    if (tima) gb->io_registers[GB_IO_TIMA] += ((div & (b2 - 1)) + 4 * n) / b2;
+    if (s2) gb->serial_master_clock ^= (((div & (s2 - 1)) + 4 * n) / s2) & 1;
+    gb->div_counter = div + 4 * n;
+    const uint32_t t = n * cyc;
+    if (io[GB_IO_LCDC] & GB_LCDC_ENABLE) gb->double_speed_alignment += t;
+    gb->dma_cycles = 4;
+    gb->cycles_since_last_sync += t;
+    gb->cycles_since_run += t;
+    gb->rumble_on_cycles += n * (gb->rumble_strength & 3);
+    gb->rumble_off_cycles += n * ((gb->rumble_strength & 3) ^ 3);
+    if (gb->data_bus_decay_countdown) {
+        if (gb->data_bus_decay_countdown <= t) gb->data_bus_decay_countdown = 0, gb->data_bus = 0xFF;
+        else gb->data_bus_decay_countdown -= t;
+    }
+    if (cart->has_rtc) gb->rtc_cycles += t;
+    if (gb->cgb_mode) gb->effective_ir_input = false;
+    som_junto(gb, n);
+    if (gb->wy_triggered) gb->wy_check_scheduled = false;
+    const uint32_t d = acorda ? t - cyc : t;
+    gb->display_cycles += d;
+    gb->cycles_since_vblank_callback += d / 2;
+    gb->frame_parity_ticks += d;
+    gb->wy_check_modulo += d;
+    gb->frame_repeat_countdown = d < gb->frame_repeat_countdown ? gb->frame_repeat_countdown - d : 0;
+    if (acorda) GB_display_run(gb, cyc, false);
+    return n;
+}
+
 void rh_gb_andar(RhGb *g, uint32_t t)
 {
     while (t) {
+        const uint32_t n = t >= 4 ? andar_junto(&g->gb, t / 4, true) : 0;
+        if (n) {
+            t -= 4 * n;
+            continue;
+        }
         const uint32_t p = t > 4 ? 4 : t;
         GB_advance_cycles(&g->gb, p);
         t -= p;
@@ -153,7 +263,9 @@ uint32_t rh_gb_passo(RhGb *g, RhGbRegs *r)
     GB_gameboy_t *gb = &g->gb;
     por_regs(gb, r);
     const uint32_t antes = gb->cycles_since_run;
-    GB_cpu_run(gb);
+    // Parado no HALT sem interrupção à espera: nada pode acordar a CPU antes de um passo inteiro.
+    if (!gb->halted || gb->just_halted || gb->ime_toggle || (gb->interrupt_enable & gb->io_registers[GB_IO_IF] & 0x1F) ||
+        !andar_junto(gb, 0x4000, false)) GB_cpu_run(gb);
     tirar_regs(gb, r);
     return gastos(gb, antes);
 }

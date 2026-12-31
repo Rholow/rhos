@@ -15,6 +15,16 @@ comercial.
 
 "Antes" é o commit `7d1b396` (antes do Prompt 9B); "depois", o `adfb49d`.
 
+## Prompt 6 (31/12/2026, novo na v0.4.2)
+
+Mesma conta (instruções ARM64 no qemu ÷ 1,9 bilhão por segundo, a 1785 MHz), medida com o plugin `tools/partes-qemu.c`, que
+separa por parte do código. "Antes" é a v0.4.1.
+
+| Console | Programa | Antes (ms) | Depois (ms) | O que mudou | 60 FPS (16,7 ms)? |
+|---|---|---|---|---|---|
+| Game Boy | gb240p.gb | 5,5 | 1,7 | passos quietos juntos (D-418) | sim, com folga |
+| Game Boy Color | ucity.gbc | 12,4 | 2,5 | passos quietos juntos (D-418) | sim, com folga |
+
 ## v0.3 → v0.4 por console (Prompt 7, 26/12/2026)
 
 O job "Medição de desempenho" (`rhemu.yml` com `medir=true`, 600 quadros por programa de teste livre, nenhum jogo comercial)
