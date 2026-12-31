@@ -20,6 +20,18 @@ no RH Pack v0.4.1, com o Prompt S e o PS2 Correção).
   rodou num Switch (P-24; `teste-final.md`, "Novo na v0.4.1"). Bateria inteira verde no `ca513e0` ([run 52792328099](https://github.com/Rholow/rhos/actions/runs/52792328099)); o build do
   Switch passou no `fb25e2b`, com o mesmo código.
 
+## Prompt 5 (31/12/2026): vídeo dos consoles 3D noutra thread — no main, para a v0.4.2 (D-400 a D-407; D-408 a D-414 sem uso)
+
+- **Estimativa a 1785 MHz, desenho pelo processador:** Saturn 49,8 → 45,7 ms (CPU 4,1, vídeo 45,7), Dreamcast 3,5 → 3,3 ms (CPU 3,3, vídeo 0,2), DS 11,9 → 7,8 ms (CPU 7,8, vídeo 4,6) e PSP celshading 20,5 → 11,4 ms (CPU 9,4, vídeo 11,4) ([run 52944870790](https://github.com/Rholow/rhos/actions/runs/52944870790); `desempenho.md`).
+- **Segunda thread de vídeo** (`src/core/g3d/fila_video.*`), no núcleo 1 do Switch: VDP1 e VDP2 do Saturn, PowerVR2 do Dreamcast, 3D e 2D do DS e
+  GE do PSP. Desenha de cópias das memórias de vídeo. `video_thread=0` no `rhemu.ini` desliga (D-401 a D-406).
+- **Placa sem espera no meio do quadro** (D-400): o trabalho fica em voo até alguém precisar dele ou até o fim do quadro seguinte. Se a placa falha
+  ali, aquele quadro é refeito pelo processador, com as mesmas entradas.
+- **Quadro, som e estado salvo iguais** com a thread ligada e desligada, no PC, na placa (OpenGL do Mesa) e no ARM64 (`teste_video_thread` e os `*-t0`, D-407).
+- **Estado salvo do DS** corrigido: levava um quadro errado logo depois de carregar. Os antigos abrem.
+- **SH-2 escravo** do Saturn continua na thread do mestre: 1,1 ms de ganho no máximo (D-402).
+- O job do Actions virou dois ("PC e Windows" e "ARM64 (qemu)"). **Falta:** medir num Switch (P-25; `teste-final.md`, "Novo na v0.4.2").
+
 ## Versão publicada
 
 - **RH-Emu 0.4.1** (`CMakeLists.txt`), dentro do **RH Pack v0.4.1**, publicado no Prompt F1 em 30/12/2026:

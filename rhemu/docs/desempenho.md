@@ -33,6 +33,34 @@ As linhas do SNES são com tudo numa thread só (`ppu_thread=0`); no jogo, o ví
 principal fica com menos. As duas cargas são nossas (D-420): o chip trabalha sem parar, o que nenhum jogo faz o tempo todo. Dos
 8,7 e 10,8 ms, uns 6 são do LakeSnes (vídeo, som e DMA), e é ali que está o próximo ganho do SNES.
 
+## Prompt 5: consoles 3D com o vídeo noutra thread (31/12/2026, novo na v0.4.2)
+
+O job "Medição de desempenho" no `775da92` ([run 52944870790](https://github.com/Rholow/rhos/actions/runs/52944870790)), 600 quadros, desenho pelo processador, estimativa a 1785 MHz (instruções
+ARM64 ÷ 1,9 bilhão por segundo). **CPU** é tudo que fica na thread do jogo, já com as cópias que ela faz para a outra; **vídeo** é o que vai para
+o núcleo 1; **depois** é a maior das duas, o caminho mais longo (D-406).
+
+| Console | Programa | v0.4.1 (ms) | Agora numa thread (`video_thread=0`) | CPU | Vídeo | Depois (ms) | 60 FPS (16,7 ms)? |
+|---|---|---|---|---|---|---|---|
+| Saturn | teste.cue | 49,8 | 49,7 | 4,1 | 45,7 | **45,7** | não |
+| Dreamcast | teste.elf | 3,5 | 3,5 | 3,3 | 0,2 | **3,3** | sim, com folga |
+| Nintendo DS | teste.nds | 11,9 | 12,3 | 7,8 | 4,6 | **7,8** | sim, com folga |
+| PSP | celshading.pbp | 20,5 | 20,8 | 9,4 | 11,4 | **11,4** | sim, com folga |
+| PSP | blend.pbp | 10,4 | 10,4 | 0,7 | 9,6 | **9,6** | sim, com folga |
+| PSP | cube.pbp | 4,9 | 4,9 | 0,5 | 4,4 | **4,4** | sim, com folga |
+
+- **É o melhor caso:** não conta as vezes em que uma thread espera a outra, nem cache e memória. O número real é o "núcleo N ms" do Mostrar
+  FPS (P-25).
+- **Com a placa de vídeo**, o vídeo do processador quase some, e o que muda é a espera: o quadro N só é esperado quando o console precisa dele ou
+  no fim do quadro N+1 (D-400). O qemu não conta a placa.
+- **Dreamcast:** a montagem dos triângulos vai para a outra thread, mas nesta conta fica na CPU, porque o tempo do console depende dela.
+- **Saturn:** 92% do nosso programa é vídeo, então mudar de núcleo tira só 4 ms e o desenho pelo processador segue longe dos 60. O console executa os
+  mesmos blocos com e sem o desenho (7.219.046 entradas no mestre), então a separação está certa. Os 33% da varredura da v0.4 devem ser do PC, onde o tradutor
+  roda interpretado e a CPU pesa mais (não achei de onde veio aquele perfil). Num jogo com mais CPU o ganho é maior; pela placa, quase todo o vídeo vai para ela.
+- **As duas threads a mais que o Saturn e o Dreamcast já abriam no desenho pelo processador** não ajudavam no Switch: sem núcleo escolhido, a libnx as cria no núcleo do
+  próprio app. No PC ajudavam.
+- **SH-2 escravo do Saturn numa terceira thread:** no máximo 1,1 ms de ganho, menos que os 2 ms pedidos, e sem garantia do mesmo resultado
+  (D-402). Não entrou.
+
 ## v0.3 → v0.4 por console (Prompt 7, 26/12/2026)
 
 O job "Medição de desempenho" (`rhemu.yml` com `medir=true`, 600 quadros por programa de teste livre, nenhum jogo comercial)

@@ -413,3 +413,6 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   a bateria ficou verde no run 52831716414. D-516 a D-524 ficaram sem uso. **Próximo passo:** o dono faz o roteiro curto e manda os dois
   logs do Budokai 3, o `log.txt`, o `teste-som.txt` e o `teste-som.wav`. Com eles, fechar a P-20 e a P-24 ou seguir de onde pararam.
   Depois vem a 0.5.0, com os Prompts 5, 6, PS2 de velocidade, V, O e 4.
+- **31/12/2026** — **Prompt 5: vídeo do Saturn, do Dreamcast, do DS e do PSP noutra thread, e a placa sem espera no meio do quadro (D-400 a D-407;
+  D-408 a D-414 sem uso).** Estimativas: Saturn 49,8 → 45,7 ms (CPU 4,1, vídeo 45,7), Dreamcast 3,5 → 3,3 ms (CPU 3,3, vídeo 0,2), DS 11,9 → 7,8 ms (CPU 7,8, vídeo 4,6) e PSP celshading 20,5 → 11,4 ms (CPU 9,4, vídeo 11,4) ([run 52944870790](https://github.com/Rholow/rhos/actions/runs/52944870790)). O SH-2 escravo não foi para outra thread (D-402). P-25 aberta. **Próximo
+  passo:** o Prompt F2 publica a v0.4.2; no console, `rhpack/docs/teste-final.md`, parte 7.0c, e mandar o `rhemu-log.txt` de cada jogo.

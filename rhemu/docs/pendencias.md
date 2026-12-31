@@ -297,5 +297,7 @@ código foram reescritos e os dois testes voltaram ao job do ASan.
 - **DS com captura** (os jogos que mostram 3D nas duas telas): o motor A das linhas capturadas fica na thread da CPU, porque ele grava na VRAM
   do jogo. Se um deles ficar lento, dá para capturar na outra thread com a tranca de páginas da D-403.
 - **Dreamcast com Windows CE:** a imagem é gravada no aviso de fim de desenho, sem tranca, então ali a CPU espera mais.
+- **Saturn pelo processador: 45,7 ms, quase tudo vídeo** (`desempenho.md`). O próximo ganho é repartir as linhas do VDP2 com o núcleo da CPU, que fica
+  parado esperando, e com o 2, quando não há tradução. Só vale se a placa não servir para algum jogo.
 - **Um trabalho por vez na placa.** Dois em voo só valem a pena se a espera da placa aparecer no Mostrar FPS.
 - **SH-2 escravo do Saturn:** segue na thread do mestre (D-402).

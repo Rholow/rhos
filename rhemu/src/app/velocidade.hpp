@@ -15,7 +15,8 @@ namespace rhemu::app {
 // e o gerador ARM64 do Prompt 2 da v0.4 (DS, Dreamcast e Saturn da tabela "antes e depois"; PS1 16,9 e GBA 0,5 milhões
 // de instruções por quadro) e, no Prompt 7, a medição da v0.4 (run 51934143976: Saturn 49,8 e o PS2 30,6, com o desenho
 // por trechos de linha da D-373; D-331).
-inline constexpr double kEstimativaNds = 11.9, kEstimativaDc = 3.5, kEstimativaSat = 49.8;
+// Prompt 5 (run 52944870790): DS, Dreamcast e Saturn com o vídeo noutra thread, a maior das duas partes (D-406).
+inline constexpr double kEstimativaNds = 7.8, kEstimativaDc = 3.3, kEstimativaSat = 45.7;
 inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 30.6, kEstimativaGba = 0.3;   // D-237, D-331
 inline constexpr double kEstimativaSa1 = 8.7, kEstimativaGsu = 10.8;   // SNES com SA-1 e com SuperFX (D-419 a D-421)
 
