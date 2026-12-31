@@ -55,6 +55,8 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 - **Estado salvo do DS** corrigido: levava um quadro errado logo depois de carregar. Os antigos abrem.
 - **SH-2 escravo** do Saturn continua na thread do mestre: 1,1 ms de ganho no máximo (D-402).
 - O job do Actions virou dois ("PC e Windows" e "ARM64 (qemu)"). **Falta:** medir num Switch (P-25; `teste-final.md`, "Novo na v0.4.2").
+- **Bateria inteira verde no main** ([run 52976532705](https://github.com/Rholow/rhos/actions/runs/52976532705), no `e0f86d7`): PC, Windows, ARM64 e Switch. O job do ASan, que só aponta,
+  parou por tempo (o `app` nos 1800 s e quatro testes do RSP do N64 na hora de parar), sem nenhum erro de memória; o `08e6ebf` já subiu o limite do `app`.
 
 ## Versão publicada
 
