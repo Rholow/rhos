@@ -172,7 +172,7 @@ private:
         dono_.fill(0), lida_.fill(false), no_lote_.fill(kFim);
     }
     void fechar() {
-        if (nlista_ == kPaginasGs) return abrir_lote();   // nada a desenhar
+        if (nlista_ == kPaginasGs || !lote_certo()) return abrir_lote();   // nada a desenhar, ou o que a placa não pode receber
         uint32_t copias = 0;
         uint32_t *l = bl(BgLista), *pg = bl(BgPaginas);
         for (uint32_t q = 0; q < kPaginasGs; q++) {
@@ -195,6 +195,26 @@ private:
         envios++;
         fatia_ = (int)(++lotes_ % kFatiasGs);
         abrir_lote();
+    }
+    // D-562: a última porta antes da placa. cabe() já olha cada primitiva; aqui, o lote inteiro: passou do tamanho de um bloco ou
+    // tem alvo fora da memória do GS, ele não é mandado e vira uma linha no log. Só olha o que está do lado do processador: a
+    // memória dos blocos não passa pelo cache no Switch, e ler dela custaria mais que desenhar.
+    bool lote_certo() {
+        const char* o = nullptr;
+        uint32_t onde = 0;
+        if (nest_ > kMaxEstadosGs || nprim_ > kMaxPrimsGs || nlista_ > kMaxListaGs || nnos_ > kMaxNosGs || npal_ > kMaxPaletasGs) o = "um bloco passou do tamanho";
+        else if (!nest_ || !nprim_ || !nnos_) o = "quadrados sem primitiva";
+        for (uint32_t k = 0; k < nalvos_ && !o; k++)
+            if (const Alvo& a = alvos_[k]; a.fbp > 0x3FFF || a.fbw < 1 || a.fbw > 63 || (a.tem_z && a.zbp > 0x3FFF)) o = "alvo fora da memória do GS", onde = k;
+        for (uint32_t k = kPaginasGs; k < nlista_ && !o; k++)
+            if (quem_[k] >> 16 >= nalvos_ || (quem_[k] & 0xFFFF) >= kQx * kQy || cauda_[k] >= nnos_) o = "quadrado fora do alvo", onde = k - kPaginasGs;
+        if (!o) return true;
+        if (descartados_++ < 8) {
+            char t[200];
+            std::snprintf(t, sizeof t, "GS: lote %u descartado, não foi para a placa: %s (item %u; %u estados, %u primitivas, %u quadrados, %u nós)", lotes_ + 1, o, onde, nest_, nprim_, nlista_ - kPaginasGs, nnos_);
+            registrar(kRegistroJa, t);
+        }
+        return false;
     }
     void por_estado(const EstadoGs& e) {
         EstadoGs c = e;
@@ -280,6 +300,7 @@ private:
     std::array<uint32_t, kGuardadas> no_lote_{};
     uint32_t prox_pal_ = 0;
     int fatia_ = 0;
+    uint32_t descartados_ = 0;
     uint32_t lotes_ = 0;                             // mandados até agora; o lote n usou a fatia n % kFatiasGs
     std::array<uint32_t, kPaginasGs> lote_{};        // o último que mexeu em cada página
     uint32_t *nos_ = nullptr, *lista_ = nullptr, *prims_ = nullptr;   // os blocos da fatia de agora

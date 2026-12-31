@@ -486,6 +486,7 @@ add_library(rhemu-app STATIC
   src/app/fundo.cpp
   src/app/qr.cpp
   src/app/registro.cpp
+  src/app/relatorio.cpp
   src/app/velocidade.cpp
   src/app/voltar.cpp
   src/video/plano.cpp
@@ -1115,6 +1116,10 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   target_link_libraries(rhemu-programas rhemu-app)
 
   # O app com uma plataforma falsa (a mesma lógica do rhemu.nro).
+  # D-560 a D-562: o log na hora, o relatório do Atmosphère e as barreiras dos sombreadores.
+  add_executable(teste_fechamento tests/teste_fechamento.cpp)
+  target_link_libraries(teste_fechamento rhemu-app)
+  add_test(NAME fechamento COMMAND teste_fechamento ${CMAKE_BINARY_DIR}/tmp-fechamento)
   add_executable(teste_app tests/teste_app.cpp)
   target_link_libraries(teste_app rhemu-app)
   target_compile_definitions(teste_app PRIVATE RHEMU_FONTE="${CMAKE_SOURCE_DIR}")

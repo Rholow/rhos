@@ -423,7 +423,6 @@ class App {
       cuidar_clocks();
       cuidar_nuvem();
       cuidar_conquistas();
-      registro().tique();  // D-182
       if (!nucleo_ && abrindo_)
         quadro_abrindo();
       else if (!nucleo_ && entrando_)
@@ -1728,7 +1727,7 @@ class App {
       video3d_ = desenho_3d();
       n->definir_opcao("video3d", video3d_);
       n->definir_opcao("video_thread", cfg_.video_thread ? "1" : "0");
-      n->definir_opcao("rede_imagem", "1");   // D-438: só o PS2 usa
+      n->definir_opcao("rede_imagem", "1");   // D-438 e D-568: só o PS2 e o PSP usam
       marcar_jogo(caminho);
       RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
     }
@@ -2094,7 +2093,7 @@ class App {
         // Prompt S (D-540): a fila entre o mínimo e o máximo dos 5 s, e o que o ajuste da taxa fez com o tom neles.
         const FilaSom::Medida som = p_.medida_audio(true);
         const auto [am, ax] = saida_.ajuste_usado();
-        RLOG("FPS %s | núcleo média %s ms%s, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%% (de %d%% a %d%%), faltas %u, emendas %u, "
+        RLOG_LEVE("FPS %s | núcleo média %s ms%s, pior %s ms, %d quadro(s) acima de 16,7 ms | som: fila %d%% (de %d%% a %d%%), faltas %u, emendas %u, "
              "ajuste de %s a %s, núcleo a %s Hz, %u quadro(s) a mais | %s%s%s",
              num(fps_.fps(), 2).c_str(), num(fps_.media_ms(), 2).c_str(),
              placa_vista_ ? (" (placa " + num(placa_ms_, 2) + " ms)").c_str() : "", num(fps_.pior_ms(), 2).c_str(), fps_.acima(),

@@ -23,6 +23,7 @@
 
 #include "../app/app.hpp"
 #include "../app/registro.hpp"
+#include "../app/relatorio.hpp"
 #include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
 #include "som_audren.hpp"
@@ -38,6 +39,7 @@ using namespace rhemu::app;
 
 extern "C" char* fake_heap_start;   // do libnx: o heap do malloc
 extern "C" char* fake_heap_end;
+extern "C" char __start__[], __bss_end__[];   // do switch.ld: o rhemu.nro na memória (D-560)
 
 namespace {
 
@@ -353,7 +355,7 @@ void devolver_clock() {
   if (!g_socorro_ok) return;
   ueventSignal(&g_socorro);
   const bool ok = R_SUCCEEDED(waitSingle(waiterForUEvent(&g_socorro_feito), 500'000'000ull));
-  RLOG(ok ? "Clock devolvido antes de fechar." : "O serviço do clock não respondeu em 500 ms: reinicie o console se a CPU ficar alta.");
+  registro().escrever_no_fim("%s", ok ? "Clock devolvido antes de fechar." : "O serviço do clock não respondeu em 500 ms: reinicie o console se a CPU ficar alta.");
 }
 // D-371: uma exceção do C++ que ninguém pegou (falta de memória, por exemplo) também deixa o motivo no log.
 [[noreturn]] void sem_volta() {
@@ -363,22 +365,73 @@ void devolver_clock() {
   }
   RLOG_JA("ERRO: o app parou (%s)", o.c_str());
   devolver_clock();
-  registro().descarregar();
   std::abort();
 }
 }  // namespace
 
-// D-182: se o app travar (uma exceção da CPU), o log vai para o cartão antes de o sistema fechar o app.
-// A pilha própria (64 KB) está em excecao_pilha.c.
+// D-182 e D-560: se o app travar (uma exceção da CPU), o log conta onde antes de o sistema fechar o app: PC, LR e a pilha,
+// como deslocamento dentro do rhemu.nro (addr2line no rhemu.elf da mesma versão). Código traduzido aparece como endereço puro.
+// A pilha própria do tratador (64 KB) está em excecao_pilha.c.
+namespace {
+void onde_no_nro(char (&b)[48], u64 a) {
+  const u64 ini = reinterpret_cast<u64>(__start__), fim = reinterpret_cast<u64>(__bss_end__);
+  if (a >= ini && a < fim) std::snprintf(b, sizeof b, "rhemu.nro + 0x%llx", static_cast<unsigned long long>(a - ini));
+  else std::snprintf(b, sizeof b, "0x%llx", static_cast<unsigned long long>(a));
+}
+bool da_para_ler(u64 a) {
+  MemoryInfo mi;
+  u32 pi;
+  return !(a & 7) && R_SUCCEEDED(svcQueryMemory(&mi, &pi, a)) && (mi.perm & Perm_R) && a + 16 <= mi.addr + mi.size;
+}
+void pilha_no_log(u64 fp) {
+  char b[48];
+  for (int k = 0; k < 10 && da_para_ler(fp); k++) {
+    const u64* q = reinterpret_cast<const u64*>(fp);
+    onde_no_nro(b, q[1]);
+    registro().escrever_no_fim("  pilha %d: %s", k, b);
+    if (q[0] <= fp) break;
+    fp = q[0];
+  }
+}
+const char* motivo_da_excecao(u32 d) {
+  switch (d) {
+    case ThreadExceptionDesc_InstructionAbort: return "pulou para um endereço sem código";
+    case ThreadExceptionDesc_MisalignedPC: return "PC desalinhado";
+    case ThreadExceptionDesc_MisalignedSP: return "SP desalinhado";
+    case ThreadExceptionDesc_SError: return "erro da memória";
+    case ThreadExceptionDesc_BadSVC: return "chamada do sistema que não existe";
+    case ThreadExceptionDesc_Trap: return "instrução que não existe";
+    case ThreadExceptionDesc_Other: return "acesso a um endereço que não existe";
+    default: return "outra";
+  }
+}
+}  // namespace
 extern "C" {
+// Um erro sem volta dentro da libnx acaba em svcBreak, que não passa pelo tratador de exceção: também deixa o lugar no log.
+void diagAbortWithResult(Result res) {
+  static bool dentro = false;
+  if (!dentro) {
+    dentro = true;
+    char b[48];
+    onde_no_nro(b, reinterpret_cast<u64>(__builtin_return_address(0)));
+    registro().escrever_no_fim("ERRO: a libnx parou o app (resultado 0x%x, em %s)", res, b);
+    pilha_no_log(reinterpret_cast<u64>(__builtin_frame_address(0)));
+    devolver_clock();
+  }
+  svcBreak(BreakReason_Panic, reinterpret_cast<uintptr_t>(&res), sizeof(res));
+  for (;;) svcSleepThread(1'000'000'000);
+}
 void __libnx_exception_handler(ThreadExceptionDump* ctx) {
   static bool dentro = false;
   if (!dentro) {
     dentro = true;
-    RLOG("ERRO: o app travou (exceção 0x%x, pc 0x%llx, endereço 0x%llx)", ctx->error_desc,
-         static_cast<unsigned long long>(ctx->pc.x), static_cast<unsigned long long>(ctx->far.x));
+    Registro& r = registro();
+    char pc[48], lr[48];
+    onde_no_nro(pc, ctx->pc.x), onde_no_nro(lr, ctx->lr.x);
+    r.escrever_no_fim("ERRO: o app travou (exceção 0x%x: %s; PC %s, LR %s, endereço 0x%llx)", ctx->error_desc, motivo_da_excecao(ctx->error_desc), pc, lr,
+                      static_cast<unsigned long long>(ctx->far.x));
+    pilha_no_log(ctx->fp.x);
     devolver_clock();
-    registro().descarregar();
   }
   svcReturnFromException(0xF801);  // não tratada: o sistema fecha o app como antes
 }
@@ -395,6 +448,16 @@ int main(int argc, char** argv) {
   registro().abrir(std::string(Raiz) + "/log.txt");
   RLOG("RH-Emu %s para Switch (libnx), nxlink %s", RHEMU_VERSAO, nxlink ? "ligado" : "desligado");
   if (!pastas_ok) RLOG("ERRO: não consegui criar as pastas em %s", Raiz);
+  // D-560: por que o app fechou da última vez, e onde o rhemu.nro está desta (os endereços mudam a cada abertura).
+  {
+    for (const auto& l : relatorio::contar(std::string(Raiz) + "/log-anterior.txt", "sdmc:/atmosphere/crash_reports")) RLOG("%s", l.c_str());
+    relatorio::Modulo m;
+    m.ini = reinterpret_cast<uint64_t>(__start__), m.fim = reinterpret_cast<uint64_t>(__bss_end__);
+    svcGetInfo(&m.programa, InfoType_ProgramId, CUR_PROCESS_HANDLE, 0);
+    u64 hora = 0;
+    if (R_SUCCEEDED(timeGetCurrentTime(TimeType_LocalSystemClock, &hora))) m.hora = static_cast<int64_t>(hora);
+    RLOG("%s", relatorio::linha_do_modulo(m).c_str());
+  }
   definir_registro([](int nivel, const std::string& t) {
     if (nivel == kRegistroJa) RLOG_JA("[núcleo] %s", t.c_str());
     else RLOG("[núcleo] %s", t.c_str());

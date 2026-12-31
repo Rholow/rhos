@@ -4,6 +4,7 @@
 #ifdef __SWITCH__
 #include <switch.h>
 
+#include <atomic>
 #include <cstdio>
 #include <mutex>
 
@@ -26,6 +27,14 @@ void anotar_erro_placa(const char* onde) {
     g_ultimo = t, g_codigo = 0, g_placa[0] = 0;
     registrar(kRegistroJa, std::string("ERRO na placa de vídeo (deko3d), ") + t);
 }
+namespace {
+std::atomic<int> g_paradas{0};
+}
+void deixar_placa_parada() {
+    const int n = ++g_paradas;
+    registrar(kRegistroJa, "A placa falhou: o que era dela fica parado até o app fechar (" + std::to_string(n) + " de 3), e o desenho segue pelo processador.");
+}
+bool placa_perdida() { return g_paradas >= 3; }
 std::string erro_da_placa() {
     std::lock_guard<std::mutex> l(g_mu);
     return g_ultimo;

@@ -22,28 +22,32 @@ class Registro {
 #endif
       ;
   void escrever_v(const char* fmt, va_list ap);
-  // D-371: o mesmo, com a linha já gravada no cartão ao voltar (fflush e fsync): os passos da abertura e do primeiro
-  // quadro da placa, para o log mostrar onde parou mesmo se o sistema fechar o app.
+  // D-371: o nome diz que a linha tem de estar no cartão ao voltar. Desde a D-560 é o mesmo que escrever().
   void escrever_ja(const char* fmt, ...)
 #if defined(__GNUC__)
       __attribute__((format(printf, 2, 3)))
 #endif
       ;
-  // D-182: o arquivo vai para o cartão a cada 5 s (e nas linhas de ERRO); isto manda agora (ao sair, ao travar).
+  // D-560: toda linha vai para o cartão na hora (fflush e fsync), para a última antes de um fechamento chegar ao arquivo.
+  // A da medida de cada 5 s é a exceção: só o fflush, que já a tira do app sem esperar pelo cartão.
+  void escrever_leve(const char* fmt, ...)
+#if defined(__GNUC__)
+      __attribute__((format(printf, 2, 3)))
+#endif
+      ;
+  // O tratador de exceção: não fica preso se outra thread parou no meio de uma linha.
+  void escrever_no_fim(const char* fmt, ...)
+#if defined(__GNUC__)
+      __attribute__((format(printf, 2, 3)))
+#endif
+      ;
   void descarregar();
-  // Uma vez por volta do laço do app: o que ficou esperando há mais de 5 s vai para o cartão (um travamento sem log
-  // novo não perde as últimas linhas).
-  void tique() {
-    if (pendente_ && agora_s_() - ultimo_ >= kIntervalo) descarregar();
-  }
-  static constexpr double kIntervalo = 5.0;
 
  private:
   std::FILE* arq_ = nullptr;
   std::recursive_mutex mu_;   // o log recebe linhas da thread do GS e da rede também
-  double t0_ = 0, ultimo_ = 0;
-  bool pendente_ = false;
-  static double agora_s_();
+  double t0_ = 0;
+  void linha_(const char* fmt, va_list ap, bool cartao);
 };
 
 Registro& registro();  // o registro do app
@@ -52,4 +56,5 @@ double agora_s();      // relógio monotônico em segundos
 }  // namespace rhemu::app
 
 #define RLOG(...) ::rhemu::app::registro().escrever(__VA_ARGS__)
+#define RLOG_LEVE(...) ::rhemu::app::registro().escrever_leve(__VA_ARGS__)
 #define RLOG_JA(...) ::rhemu::app::registro().escrever_ja(__VA_ARGS__)

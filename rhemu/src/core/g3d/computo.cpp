@@ -11,6 +11,7 @@ std::unique_ptr<Computo> (*fabrica_computo_de_teste)(const DescricaoComputo&) = 
 #include <deko3d.h>
 
 #include "guarda.hpp"
+#include "barreiras.hpp"
 #include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
 
@@ -22,7 +23,7 @@ class Deko final : public Computo {
 public:
     explicit Deko(const DescricaoComputo& d) : d_(d) {}
     ~Deko() override {
-        if (travada_ && !(fila_ && dkQueueIsInErrorState(fila_))) return;   // a placa não respondeu: esperar por ela travaria o app
+        if (travada_) { deixar_placa_parada(); return; }   // D-562: depois de uma falha nada da placa é mexido
         com_guarda("fechar", [&] { largar(); });
     }
     bool abrir() {
@@ -41,11 +42,13 @@ public:
         if (dev_) dkDeviceDestroy(dev_);
     }
     bool abrir_() {
+        if (placa_perdida()) return false;
         DkDeviceMaker md;
         dkDeviceMakerDefaults(&md);
         if (!(dev_ = dkDeviceCreate(&md))) return false;
         if (!(mem_cod_ = memoria(d_.tam_codigo + DK_SHADER_CODE_UNUSABLE_SIZE, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code))) return false;
         std::memcpy(dkMemBlockGetCpuAddr(mem_cod_), d_.codigo, d_.tam_codigo);
+        consertar_barreiras(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(mem_cod_)), d_.tam_codigo);   // D-561
         DkShaderMaker ms;
         dkShaderMakerDefaults(&ms, mem_cod_, 0);
         dkShaderInitialize(&shader_, &ms);

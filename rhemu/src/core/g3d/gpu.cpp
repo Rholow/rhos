@@ -6,6 +6,7 @@
 #include <deko3d.h>
 
 #include "guarda.hpp"
+#include "barreiras.hpp"
 #include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
 
@@ -23,7 +24,7 @@ constexpr uint32_t arredonda(uint32_t v, uint32_t a) { return (v + a - 1) / a * 
 class Deko final : public Aparelho {
 public:
     ~Deko() override {
-        if (travada_ && !(fila_ && dkQueueIsInErrorState(fila_))) return;   // a placa não respondeu: esperar por ela travaria o app
+        if (travada_) { deixar_placa_parada(); return; }   // D-562: depois de uma falha nada da placa é mexido
         com_guarda("fechar", [&] { largar(); });
     }
     bool abrir() {
@@ -39,6 +40,7 @@ public:
         if (dev_) dkDeviceDestroy(dev_);
     }
     bool abrir_() {
+        if (placa_perdida()) return false;
         DkDeviceMaker md;
         dkDeviceMakerDefaults(&md);
         if (!(dev_ = dkDeviceCreate(&md))) return false;
@@ -54,6 +56,7 @@ public:
         mm.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code;
         if (!(mem_cod_ = dkMemBlockCreate(&mm))) return false;
         std::memcpy(dkMemBlockGetCpuAddr(mem_cod_), kUbershader, kUbershaderTam);
+        consertar_barreiras(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(mem_cod_)), kUbershaderTam);   // D-561
         DkShaderMaker ms;
         dkShaderMakerDefaults(&ms, mem_cod_, 0);
         dkShaderInitialize(&shader_, &ms);

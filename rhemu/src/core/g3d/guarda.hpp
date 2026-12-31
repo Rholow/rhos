@@ -12,6 +12,11 @@ struct GuardaPlaca { std::jmp_buf volta; GuardaPlaca* antes; };
 extern thread_local GuardaPlaca* guarda_placa;
 void anotar_erro_placa(const char* onde);   // no log, já no cartão, com o que a placa contou
 std::string erro_da_placa();                // o último, para a tela
+// D-562: depois de uma falha da placa, a fila, as memórias e o dispositivo dela ficam onde estão até o app fechar. Havia até
+// três lotes em voo, e soltar a memória que o sistema ainda tem mapeada para a placa é o que não se consegue provar que é seguro.
+// O processador segue da cópia. Cada falha custa uns 45 MB; com três, os jogos seguintes já abrem pelo processador.
+void deixar_placa_parada();
+bool placa_perdida();
 
 // Roda f() e devolve true; se o deko3d deu erro no meio, anota e devolve false. Dentro de f() não pode haver objeto com
 // destruidor (o longjmp não passa por eles): só chamadas do deko3d.

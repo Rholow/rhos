@@ -6,6 +6,7 @@
 #include <deko3d.h>
 
 #include "../g3d/guarda.hpp"
+#include "../g3d/barreiras.hpp"
 #include "rhemu/libretro_core.hpp"
 #include "rhemu/util.hpp"
 
@@ -20,7 +21,7 @@ constexpr uint32_t arredonda(uint32_t v, uint32_t a) { return (v + a - 1) / a * 
 class DekoGs final : public PlacaGs {
 public:
     ~DekoGs() override {
-        if (travada_ && !(fila_ && dkQueueIsInErrorState(fila_))) return;   // a placa não respondeu: esperar por ela travaria o app
+        if (travada_) { g3d::deixar_placa_parada(); return; }   // D-562: depois de uma falha nada da placa é mexido
         com_guarda("fechar", [&] { largar(); });
     }
     bool abrir() {
@@ -39,6 +40,7 @@ public:
         if (dev_) dkDeviceDestroy(dev_);
     }
     bool abrir_() {
+        if (g3d::placa_perdida()) return false;
         DkDeviceMaker md;
         dkDeviceMakerDefaults(&md);
         if (!(dev_ = dkDeviceCreate(&md))) return false;
@@ -47,6 +49,7 @@ public:
         dkMemBlockFlushCpuCache(vram_, 0, kVram);
         if (!(mem_cod_ = memoria(kGsCompTam + DK_SHADER_CODE_UNUSABLE_SIZE, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code))) return false;
         std::memcpy(dkMemBlockGetCpuAddr(mem_cod_), kGsComp, kGsCompTam);
+        g3d::consertar_barreiras(static_cast<uint8_t*>(dkMemBlockGetCpuAddr(mem_cod_)), kGsCompTam);   // D-561
         DkShaderMaker ms;
         dkShaderMakerDefaults(&ms, mem_cod_, 0);
         dkShaderInitialize(&shader_, &ms);

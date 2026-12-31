@@ -2,8 +2,8 @@
 #include "rhemu/util.hpp"
 
 #include <chrono>
-#include <cstring>
 #include <ctime>
+#include <thread>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -22,7 +22,7 @@ Registro& registro() {
 
 bool Registro::abrir(const std::string& caminho) {
   fechar();
-  t0_ = ultimo_ = agora_s();
+  t0_ = agora_s();
   std::string anterior = caminho;
   size_t ponto = anterior.find_last_of('.');
   size_t barra = anterior.find_last_of("/\\");
@@ -45,11 +45,40 @@ void Registro::fechar() {
 void Registro::escrever(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  escrever_v(fmt, ap);
+  linha_(fmt, ap, true);
   va_end(ap);
 }
 
-void Registro::escrever_v(const char* fmt, va_list ap) {
+void Registro::escrever_v(const char* fmt, va_list ap) { linha_(fmt, ap, true); }
+
+void Registro::escrever_ja(const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  linha_(fmt, ap, true);
+  va_end(ap);
+}
+
+void Registro::escrever_leve(const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  linha_(fmt, ap, false);
+  va_end(ap);
+}
+
+void Registro::escrever_no_fim(const char* fmt, ...) {
+  int v = 0;
+  while (!mu_.try_lock()) {
+    if (++v > 100) return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  va_list ap;
+  va_start(ap, fmt);
+  linha_(fmt, ap, true);
+  va_end(ap);
+  mu_.unlock();
+}
+
+void Registro::linha_(const char* fmt, va_list ap, bool cartao) {
   char texto[1024];
   std::vsnprintf(texto, sizeof texto, fmt, ap);
   char linha[1100];
@@ -57,36 +86,21 @@ void Registro::escrever_v(const char* fmt, va_list ap) {
   std::lock_guard<std::recursive_mutex> trava(mu_);
   std::fputs(linha, stdout);
   std::fflush(stdout);
-  if (arq_) {
-    std::fputs(linha, arq_);
-    // D-182: antes cada linha ia para o cartão na hora, e cada escrita no microSD podia segurar um quadro. Agora vai a
-    // cada 5 s, nas linhas de ERRO, ao fechar e, no Switch, quando o app trava (o tratador de exceção chama descarregar).
-    const double t = agora_s();
-    pendente_ = true;
-    if (t - ultimo_ >= kIntervalo || !std::strncmp(texto, "ERRO", 4)) {
-      std::fflush(arq_);
-      ultimo_ = t, pendente_ = false;
-    }
-  }
-}
-
-void Registro::escrever_ja(const char* fmt, ...) {
-  std::lock_guard<std::recursive_mutex> trava(mu_);
-  va_list ap;
-  va_start(ap, fmt);
-  escrever_v(fmt, ap);
-  va_end(ap);
-  descarregar();
+  if (!arq_) return;
+  std::fputs(linha, arq_);
+  std::fflush(arq_);
 #ifndef _WIN32
-  if (arq_) fsync(fileno(arq_));
+  if (cartao) fsync(fileno(arq_));
 #endif
 }
 
 void Registro::descarregar() {
-  if (arq_) std::fflush(arq_);
-  ultimo_ = agora_s(), pendente_ = false;
+  std::lock_guard<std::recursive_mutex> trava(mu_);
+  if (!arq_) return;
+  std::fflush(arq_);
+#ifndef _WIN32
+  fsync(fileno(arq_));
+#endif
 }
-
-double Registro::agora_s_() { return agora_s(); }
 
 }  // namespace rhemu::app
