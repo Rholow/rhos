@@ -626,6 +626,24 @@ menos 5 jogos de 3 consoles no cartão e o `rhemu.ini` como veio (`capas=1`).
 - [ ] **`fundo_animado=0`** e **`tamanho_letra=grande`** no `rhemu.ini`: as ondas param; a letra fica maior e continua cabendo.
 - [ ] Mande o `log.txt` (as linhas "Capas: …" e "capas: …").
 
+### Novo na v0.4.2: a nuvem só com o QR (Prompt N, D-580 a D-585)
+
+O RH-Emu passa a trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório): **sem `nuvem.ini`**.
+Só vale depois de o dono gravar os dois secrets (`pendencias.md`, P-21) e de o Google Cloud estar **"Em produção"**. Uns 15 minutos,
+com o Wi-Fi, o celular e um jogo que grave save (SNES ou GBA servem).
+
+- [ ] **Sem o `nuvem.ini`** no cartão (apague o seu, se tiver, ou renomeie): **−** na lista → **Nuvem**. O QR e o código aparecem na
+      hora, sem outro botão. No celular: câmera no QR, digite o código, escolha a conta, **Permitir**. A tela do console fecha sozinha e
+      mostra o menu da nuvem. No `log.txt`: `Nuvem: cliente do Google: o embutido no RH-Emu` (e nada do identificador nem do segredo).
+- [ ] **Enviar um save:** jogue, salve dentro do jogo, **Voltar à biblioteca**. **−** → **Nuvem** → **Arquivos na nuvem**: o save
+      do jogo aparece ("iguais", depois que subir sozinho). Escolha ele → **Enviar** termina com "enviado" ou "já está igual na nuvem".
+- [ ] **Apagar do cartão:** no mesmo arquivo, **Apagar do cartão** → o item pede **A de novo** → A. Aparece "apagado do cartão" e a
+      lista diz "só na nuvem".
+- [ ] **Baixar de volta:** **Baixar para o cartão**: volta "iguais", e o jogo abre com o save.
+- [ ] **Sair da conta:** **B** → **Sair da conta**. **−** → **Nuvem** mostra o QR de novo (não precisa entrar outra vez, é só B).
+- [ ] Se aparecer **"Em produção"** numa mensagem: o app do Google ainda está em teste; é o passo do Google Cloud da P-21.
+- [ ] Um save posto **à mão** no Drive (fora da pasta RH-Emu) **não** aparece em Arquivos: é regra do Google, não defeito.
+
 ### Velocidade e som (Prompt 9B)
 
 Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto
@@ -691,7 +709,7 @@ Vale para a **release v0.3 em diante**. Uns 15 minutos. Use um jogo de SNES (ou 
 Precisa do Wi-Fi ligado. **Nem a nuvem nem as conquistas foram usadas com uma conta de verdade**: na nuvem do projeto elas só
 conversaram com servidores de mentira. Uns 20 minutos.
 
-**Google Drive.** O `nuvem.ini` do dono (o cliente do projeto RhOS, na pasta RhOS do Drive dele) vai para o console pelo RH Transfer ou pelo RH Setup: passo a passo em `rhpack/docs/teste-final.md`, parte 7g (criar um cliente novo fica só como reserva, no fim de lá).
+**Google Drive.** (Da v0.4.2 em diante, o `nuvem.ini` é opcional e o menu mostra o QR direto: veja "Novo na v0.4.2: a nuvem só com o QR".) O `nuvem.ini` do dono (o cliente do projeto RhOS, na pasta RhOS do Drive dele) vai para o console pelo RH Transfer ou pelo RH Setup: passo a passo em `rhpack/docs/teste-final.md`, parte 7g (criar um cliente novo fica só como reserva, no fim de lá).
 
 - [ ] Sem o `nuvem.ini` preenchido, **−** na lista mostra **"Nuvem desligada: falta configurar"**, e tudo o mais funciona.
 - [ ] Com ele, **−** → **Nuvem** → **Entrar com o Google**: aparece o QR e um código. O celular lê o QR; depois de permitir, o

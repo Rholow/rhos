@@ -261,10 +261,27 @@ dono, que nunca entram aqui.
 
 ## P-21. Nuvem e conquistas com conta de verdade (S7) — aberta
 
-O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servidores de mentira. Falta, no teste final
-(`teste-final.md`, "S7 parte 2"):
+O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servidores de mentira.
 
-- o dono pôr o `nuvem.ini` dele (pasta RhOS do Drive) no console (`rhpack/docs/teste-final.md`, 7g) e conferir os nomes dos botões em português;
+**Dois passos do dono, uma vez só, pelo navegador (Prompt N, D-580 a D-585).** Sem eles o RH-Emu continua pedindo o `nuvem.ini`.
+
+1. **Gravar os dois secrets do GitHub** (esta sessão não pôde: o proxy recusa os secrets do Actions; D-585). Os valores estão no
+   `nuvem.ini` da raiz da pasta **RhOS** do seu Google Drive (abra pelo app do Drive, ou baixe e abra num editor de texto). No
+   navegador: **GitHub → Rholow/rhos → Settings → Secrets and variables → Actions → New repository secret**, duas vezes:
+   - **Name** `RHEMU_GOOGLE_ID`; **Secret**: o texto depois de `identificador=` (termina em `.apps.googleusercontent.com`);
+     **Add secret**.
+   - **Name** `RHEMU_GOOGLE_SEGREDO`; **Secret**: o texto depois de `segredo=` (começa com `GOCSPX-`); **Add secret**.
+   Copie só o valor, sem espaço nem o `identificador=`/`segredo=`. Os valores nunca vão para o repositório nem para um log (o
+   GitHub mostra `***`). O próximo build do `rhemu.nro` (qualquer push no `rhemu/` ou o Run workflow do RH-Emu) já sai com o
+   cliente dentro: a chave do cache muda sozinha quando os secrets mudam.
+2. **Publicar o app do Google** (senão o login cai a cada 7 dias e a conta pode ser recusada): no navegador do celular, em
+   **Versão para computador**, `console.cloud.google.com` → projeto **RhOS** → **APIs e serviços → Tela de consentimento OAuth**
+   (ou **Google Auth Platform → Público-alvo**) → **Publicar app**: o status passa de **Em teste** para **Em produção**. Não
+   precisa mandar para verificação: o escopo `drive.file` não pede.
+
+Falta, no teste final (`teste-final.md`, "S7 parte 2" e "Novo na v0.4.2: a nuvem só com o QR"):
+
+- entrar só pelo QR, sem `nuvem.ini` (`rhpack/docs/teste-final.md`, 7.0g), e conferir os nomes dos botões em português;
 - entrar nas duas contas, no console, e ver um save subir e uma conquista valer;
 - **hardcore:** só depois de o site aprovar o RH-Emu (6 meses público e pedido à equipe).
 

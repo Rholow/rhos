@@ -402,6 +402,19 @@ v0.4.2: a lista nova, a letra lisa e as capas"). Só vale com a v0.4.2 ou mais n
       abrir o RH-Emu. Teste também **Buscar pelo nome** e **Apagar capa**.
 - [ ] Depois de um **RH Updater** (parte 5), as capas continuam em `switch/rhemu/capas/`.
 
+**7.0g. (novo na v0.4.2) Nuvem só com o QR Code** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: a
+nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova, depois de gravar os dois secrets do GitHub e de publicar o app no Google Cloud
+(os dois passos estão na P-21 de `rhemu/docs/pendencias.md`). Não precisa de `nuvem.ini`: tire o seu do cartão para este teste.
+- [ ] **Entrar pelo QR:** no RH-Emu, na lista, **−** → **Nuvem**: o QR e o código aparecem na hora. Câmera do celular no QR, digite o
+      código, escolha a sua conta e **Permitir**. A tela do console fecha sozinha.
+- [ ] **Enviar um save:** jogue um jogo, salve dentro dele e **Voltar à biblioteca**. **−** → **Nuvem** → **Arquivos na nuvem** → o save
+      do jogo → **Enviar** (ou ele já aparece "iguais", porque subiu sozinho ao fechar).
+- [ ] **Apagar do cartão:** no mesmo save, **Apagar do cartão** e A de novo: a lista diz "só na nuvem".
+- [ ] **Baixar de volta:** **Baixar para o cartão**: "iguais" de novo, e o jogo abre com o save.
+- [ ] **Sair da conta:** **B** → **Sair da conta**. **−** → **Nuvem** volta a mostrar o QR.
+- [ ] Anote qualquer mensagem com **"Em produção"** (faltou publicar o app do Google) e mande o `rhemu-log.txt` (a linha "cliente do
+      Google: o embutido no RH-Emu").
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -553,7 +566,8 @@ RhOS** do seu Google Drive. Não precisa criar nada no Google Cloud.
       cliente novo do Google**, no fim deste roteiro.
 
 O `nuvem.ini` é só seu: não mande para ninguém nem para o repositório. O login fica em `switch/rhemu/nuvem/conta.txt`,
-sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta**.
+sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta** (na v0.4.2, **Sair da conta**). Da v0.4.2 em diante o
+`nuvem.ini` é opcional: o RH-Emu já traz o cliente e o login é só pelo QR (parte 7.0g).
 
 **7h. RetroAchievements e conquistas sem internet (novo na v0.3)** (seções "S7 parte 2", RetroAchievements, e
 "Conquistas sem internet" do `rhemu/docs/teste-final.md`; uns 30 minutos, com a sua conta do `retroachievements.org` e
@@ -652,6 +666,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64 (com `video_thread` 1 e 0), do Game Boy Color e do SNES com chip.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou só pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,
