@@ -109,11 +109,13 @@ struct Thread : Objeto {
     Espera esp;
     std::vector<int> cbs;       // callbacks desta thread
     std::vector<Moldura> molduras;
+    uint32_t ult_vblank = 0;    // o vblank em que acabou a última espera por ele (D-569)
     uint32_t funcao = 0, chamou_de = 0;   // a última função do sistema e quem chamou: só para o log, fora do estado salvo
     void arq(Arq& a) override {
         Objeto::arq(a);
         a.vs(estado, prio, prio_ini, exit, modulo, entrada, pilha, tam_pilha, gp, acordares, rodou, preemp_int, preemp_thr, soltas, ciclos,
              pilha_ext, suspensa, apagar, cb_vem, ctx, esp, cbs, molduras);
+        if (a.versao >= 2) a.v(ult_vblank);
     }
 };
 
@@ -198,6 +200,8 @@ struct Psp {
     uint8_t* ptr_cru(uint32_t a, uint32_t n = 1);   // sem esperar pelo desenho pendente (D-403)
     // Endereços que não são memória, usados pelo programa: a leitura dá 0 e a escrita some. Só para o log (D-568).
     struct { uint32_t vezes = 0, end = 0, pc = 0; } fora_ler, fora_esc;
+    std::vector<uint32_t> chamadas;                  // quantas vezes cada função foi chamada desde mais_chamadas()
+    std::string mais_chamadas();                     // as três mais chamadas, e zera a conta
     std::string situacao();                          // onde cada thread está, para o log
     bool vram_presa = false;                         // há desenho pendente: ptr() na memória de vídeo espera por ele
     bool valido(uint32_t a, uint32_t n = 1) { return ptr_cru(a, n) != nullptr; }
@@ -326,6 +330,7 @@ struct Psp {
 
     // ---------------------------------------------------------------- vídeo e tempo de quadro
     uint64_t t_quadro = 0;          // começo do quadro atual (fim do vblank)
+    uint64_t t_vblank() const { return t_quadro - 162392 + (no_vblank ? 3703700 : 0); }   // o último começo de vblank
     uint32_t vcount = 0, no_vblank = 0;
     uint64_t hcount_base = 0;
     struct Tela {

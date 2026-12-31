@@ -1222,7 +1222,7 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
            --jogo ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests/demos/cube.pbp --quadros 300 --sem-bmp --pular-sem-jogo
            --opcao video3d=processador
            --raiz ${CMAKE_BINARY_DIR}/tmp-headless-psp --saida ${CMAKE_BINARY_DIR}/tmp-headless/saida-psp-cubo
-           --esperado d140f1212ea12aab)
+           --esperado a9ee3cc395254c48)
   set_tests_properties(headless-psp-cubo PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 

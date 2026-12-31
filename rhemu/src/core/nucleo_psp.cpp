@@ -101,7 +101,7 @@ public:
         // Interrupções na espera são chamadas do C++ e não cabem no arquivo: anda até elas saírem.
         for (int i = 0; i < 200 && !p_->pendentes.empty() && p_->parou.empty(); i++) p_->rodar_ate(p_->t + 222 * 100);
         if (!p_->pendentes.empty()) return false;
-        d.assign({'R', 'H', 'P', 'S', 1, 0, 0, 0});
+        d.assign({'R', 'H', 'P', 'S', 2, 0, 0, 0});
         psp::Arq a;
         a.s = &d;
         p_->arq(a);
@@ -109,7 +109,7 @@ public:
         return true;
     }
     bool carregar_estado(std::span<const uint8_t> d) override {
-        if (!aberto_ || d.size() < 8 || std::memcmp(d.data(), "RHPS\1", 5)) return false;
+        if (!aberto_ || d.size() < 8 || std::memcmp(d.data(), "RHPS", 4) || d[4] < 1 || d[4] > 2) return false;
         std::vector<uint8_t> antes;
         salvar_estado(antes);
         if (ler_estado(d)) return true;
@@ -282,6 +282,7 @@ private:
     }
     bool ler_estado(std::span<const uint8_t> d) {
         psp::Arq a;
+        a.versao = d[4];   // a 1 (v0.4.1) não tem Thread::ult_vblank
         a.lendo = true, a.p = d.data() + 8, a.fim = d.data() + d.size();
         p_->arq(a);
         a.v(inicio_);
@@ -331,9 +332,9 @@ private:
                 log_n_ = std::min(30, (int)log_s_);
                 const psp::Psp::Tela& t = p_->tela;
                 static const char* const formatos[4] = {"5650", "5551", "4444", "8888"};
-                anotar("PSP %d s: %s | mostrou %08x, %s, passo %u: %s (%u de %u quadros pretos) | GE: +%llu listas, +%llu desenhos, o último em %08x", log_n_, era_placa ? "placa" : "processador", t.end,
+                anotar("PSP %d s: %s | mostrou %08x, %s, passo %u: %s (%u de %u quadros pretos) | GE: +%llu listas, +%llu desenhos, o último em %08x | funções: %s", log_n_, era_placa ? "placa" : "processador", t.end,
                        formatos[t.formato & 3], t.largura, preta ? "TODA PRETA" : "com imagem", conta_.pretos, conta_.quadros, (unsigned long long)(ge.listas - conta_.listas),
-                       (unsigned long long)(ge.primitivas - conta_.prim), ge.ultimo.end);
+                       (unsigned long long)(ge.primitivas - conta_.prim), ge.ultimo.end, p_->mais_chamadas().c_str());
                 conta_ = {0, 0, ge.listas, ge.primitivas};
             }
         }

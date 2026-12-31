@@ -71,6 +71,8 @@ cpu/vfpu/prefix_load
 cpu/vfpu/vregs
 ctrl/ctrl
 display/display
+display/isstate
+display/multiphase
 display/setframebuf
 display/setmode
 display/vblankmulti
@@ -98,6 +100,7 @@ gpu/ge/edram
 gpu/ge/enqueueparam
 gpu/ge/intrsuspend
 gpu/ge/queue
+gpu/ge/queue2
 gpu/lighting/shademap
 gpu/primitives/bezier
 gpu/primitives/continue
@@ -118,6 +121,7 @@ gpu/rendertarget/copy
 gpu/rendertarget/depal
 gpu/rendertarget/rendertarget
 gpu/signals/continue
+gpu/signals/jumps
 gpu/signals/pause
 gpu/signals/pause2
 gpu/signals/simple

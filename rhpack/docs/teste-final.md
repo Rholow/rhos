@@ -415,6 +415,17 @@ nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova, depois de gravar os do
 - [ ] Anote qualquer mensagem com **"Em produção"** (faltou publicar o app do Google) e mande o `rhemu-log.txt` (a linha "cliente do
       Google: o embutido no RH-Emu").
 
+**7.0h. (novo na v0.4.2) Budokai 3 e God of War: Ghost of Sparta com imagem** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`,
+seção "Novo na v0.4.2: PS2 e PSP abrindo e com imagem"). Só vale com a v0.4.2 ou mais nova, com o `rhemu.ini` como veio.
+- [ ] **Budokai 3 (PS2) pela placa**, 1 minuto: aparece a abertura e o RH-Emu não fecha. Pelo **RH Transfer**, guarde o **`rhemu-log.txt`** como
+      **`ps2-placa`**.
+- [ ] **Budokai 3 pelo processador** (barra lateral → **Desenho 3D** → **Processador**), 1 minuto. Guarde como **`ps2-processador`**. Volte para **Placa**.
+- [ ] **God of War: Ghost of Sparta (PSP) pela placa**, 2 minutos: aparecem os logotipos e o menu. Guarde como **`psp-placa`**.
+- [ ] **O mesmo pelo processador.** Guarde como **`psp-processador`**.
+- [ ] Com a tela preta, espere **35 segundos** antes de sair (o log escreve onde o jogo parou).
+- [ ] **Se fechar com "O software foi fechado":** abra o RH-Emu mais uma vez, guarde o `rhemu-log.txt` e também o arquivo **`.log` mais novo**
+      da pasta **`atmosphere/crash_reports`** do cartão.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -667,6 +678,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou só pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0h: os quatro logs (PS2 e PSP, pela placa e pelo processador) e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`
       (o do fim e os três da parte 7h) e, na mesma lista, os logs que aparecerem (`rhemu-log.txt`,

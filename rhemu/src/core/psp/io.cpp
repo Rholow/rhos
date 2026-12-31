@@ -62,7 +62,7 @@ void esc_hora(Psp& p, uint32_t e, int64_t t) {
 }
 void esc_stat(Psp& p, uint32_t e, bool pasta, bool umd, uint64_t tam, int64_t hora, uint32_t lba) {
     if (!p.valido(e, 88)) return;
-    std::memset(p.ptr(e, 88), 0, 88);
+    std::memset(p.ptr(e, 64), 0, 64);   // os 24 bytes do fim são do jogo; o disco põe neles onde o arquivo começa
     p.w32(e, pasta ? 0x11FF : umd ? 0x216D : 0x21FF);
     p.w32(e + 4, pasta ? 0x10 : 0x20);
     p.w64(e + 8, pasta ? 0 : tam);

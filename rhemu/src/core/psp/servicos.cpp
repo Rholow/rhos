@@ -48,7 +48,7 @@ void liga_intr(Psp& p) {
     const bool antes = p.intr;
     p.intr = p.a(0) != 0;
     p.ret(0);
-    if (p.intr && !antes) p.intr_ligada_mudou();
+    if (p.intr && !antes) p.adiado = false, p.intr_ligada_mudou();   // quem acordou com elas desligadas entra agora (D-569)
 }
 void copiar(Psp& p) {
     const uint32_t d = p.a(0), n = p.a(2);
@@ -720,6 +720,7 @@ void espera_vblank(Psp& p, bool comeco, bool cb) {
     if (!pode && (comeco || !p.no_vblank)) return p.ret(!p.despacho || !p.intr ? ErrNaoPodeEsperar : ErrContexto);
     if (!comeco && p.no_vblank) {       // já está nele: não espera, nem dentro de uma interrupção
         p.ret(1);
+        if (Thread* th = p.eu(); th && !p.em_intr) th->ult_vblank = p.vcount;
         if (cb && pode && p.eu()) p.rodar_callbacks(*p.eu(), true);
         return;
     }
@@ -731,9 +732,13 @@ void espera_varios(Psp& p, bool cb) {
     if (!p.despacho || !p.intr) return p.ret(ErrNaoPodeEsperar);
     if (p.em_intr) return p.ret(ErrContexto);
     p.ret(0);
-    p.esperar(EspMultiVblank, 0, 0, cb, p.vcount + p.a(0));
+    // Conta desde a última volta de uma espera de vblank desta thread, e não desde a chamada (D-569): um jogo de 30 quadros que
+    // gastou um inteiro com o desenho espera só mais um.
+    const uint32_t alvo = p.eu()->ult_vblank + p.a(0);
+    p.esperar(EspMultiVblank, 0, 0, cb, (int32_t)(alvo - p.vcount) > 0 ? alvo : p.vcount + 1);
 }
 uint32_t linha(const Psp& p) { return (uint32_t)((p.t - p.t_quadro) * 286 / 3703700); }
+uint32_t hcount(const Psp& p) { return (uint32_t)std::min<uint64_t>((p.t - p.t_vblank()) * 286 / 3703700, 285); }   // a partir do começo do vblank
 const Funcao kDisplay[] = {
     {"sceDisplaySetMode", [](Psp& p) {
         if (p.a(0)) return p.ret(ErrModoG);
@@ -776,16 +781,16 @@ const Funcao kDisplay[] = {
     {"sceDisplayWaitVblankStartMulti", [](Psp& p) { espera_varios(p, false); }},
     {"sceDisplayWaitVblankStartMultiCB", [](Psp& p) { espera_varios(p, true); }},
     {"sceDisplayGetVcount", [](Psp& p) { p.gastar(150), p.ret(p.vcount); }},
-    {"sceDisplayGetCurrentHcount", [](Psp& p) { p.gastar(275), p.ret((linha(p) + 1) % 286); }},
-    {"sceDisplayGetAccumulatedHcount", [](Psp& p) { p.gastar(235), p.ret((uint32_t)(p.hcount_base + linha(p))); }},
+    {"sceDisplayGetCurrentHcount", [](Psp& p) { p.gastar(275), p.ret(hcount(p)); }},
+    {"sceDisplayGetAccumulatedHcount", [](Psp& p) { p.gastar(235), p.ret((uint32_t)(p.hcount_base + hcount(p)) & 0x7FFFFFFF); }},
     {"sceDisplayAdjustAccumulatedHcount", [](Psp& p) {
         if (p.s(0) < 0) return p.ret(ErrValor);
-        p.hcount_base = (uint64_t)p.a(0) - linha(p), p.ret(0);
+        p.hcount_base = (uint64_t)p.a(0) - hcount(p), p.ret(0);
     }},
     {"sceDisplayGetFramePerSec", [](Psp& p) { p.retf(59.9400599f); }},
     {"sceDisplayIsForeground", [](Psp& p) { p.ret(p.tela.end != 0); }},
     {"sceDisplayIsVblank", [](Psp& p) { p.ret(p.no_vblank); }},
-    {"sceDisplayIsVsync", [](Psp& p) { p.ret(p.no_vblank); }},
+    {"sceDisplayIsVsync", [](Psp& p) { p.ret(p.no_vblank && p.t - p.t_vblank() >= 131535 && p.t - p.t_vblank() < 161283); }},
     {"sceDisplayGetVblankRest", [](Psp& p) {
         p.ret(p.no_vblank ? (uint32_t)std::max(286 - (int)linha(p), 1) : ~0u);     // linhas que faltam
     }},

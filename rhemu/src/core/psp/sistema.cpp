@@ -244,6 +244,8 @@ void Psp::atender_eventos() {
 void Psp::vblank() {
     no_vblank = 1;
     vcount++;
+    adiado = false;   // a interrupção sempre reconfere quem deve rodar
+    hcount_base += 286;   // as linhas contam a partir daqui (D-569)
     if (tela_mudou) tela = tela_prox, tela_mudou = 0;
     amostrar_controle();
     std::vector<int> ids;
@@ -252,7 +254,7 @@ void Psp::vblank() {
     for (int id : ids) {
         Thread* th = thread(id);
         if (!(th->estado & Esperando)) continue;
-        if (th->esp.tipo == EspVblank || (th->esp.tipo == EspMultiVblank && (int32_t)(vcount - th->esp.w[0]) >= 0)) acordar(*th, 0);
+        if (th->esp.tipo == EspVblank || (th->esp.tipo == EspMultiVblank && (int32_t)(vcount - th->esp.w[0]) >= 0)) acordar(*th, 0), th->ult_vblank = vcount;
     }
     marcar(t_quadro + kQuadro, EvFimVblank, 0);
     subinterrupcao(30);
@@ -260,7 +262,6 @@ void Psp::vblank() {
 void Psp::fim_vblank() {
     no_vblank = 0;
     t_quadro += kQuadro;
-    hcount_base += 286;
     marcar(t_quadro + kVisivel, EvVblank, 0);
 }
 
@@ -634,6 +635,8 @@ void Psp::atender_syscall(uint32_t k) {
     }
     const Funcao* f = funcoes[k].f;
     t += 220;
+    if (chamadas.size() <= k) chamadas.resize(funcoes.size());
+    chamadas[k]++;
     if (Thread* th = eu(); th && !em_intr) th->funcao = k, th->chamou_de = c.ctx.regs[31];
     if (!f) {
         faltou[k]++;
@@ -649,6 +652,19 @@ void Psp::atender_syscall(uint32_t k) {
     escolher();
 }
 
+std::string Psp::mais_chamadas() {
+    std::string s;
+    for (int n = 0; n < 3; n++) {
+        const auto it = std::max_element(chamadas.begin(), chamadas.end());
+        if (it == chamadas.end() || !*it) break;
+        const FuncaoLigada& f = funcoes[(size_t)(it - chamadas.begin())];
+        char b[64];
+        std::snprintf(b, sizeof b, "%s_%08X", f.lib.c_str(), f.nid);
+        s += (n ? ", " : "") + std::string(f.f ? f.f->nome : b) + " " + std::to_string(*it), *it = 0;
+    }
+    std::fill(chamadas.begin(), chamadas.end(), 0u);
+    return s.empty() ? "nenhuma" : s;
+}
 // Uma linha por thread: o que ela espera, a última função do sistema que chamou e de onde (D-568).
 std::string Psp::situacao() {
     const auto espera = [&](const Espera& w) -> std::string {
@@ -728,7 +744,7 @@ void Psp::reiniciar() {
     ctrl_ocioso[0] = ctrl_ocioso[1] = -1;
     trocar_por.clear();
     tty.clear(), funcoes.resize(funcoes_base), faltou.clear();
-    fora_ler = {}, fora_esc = {};
+    fora_ler = {}, fora_esc = {}, chamadas.clear();
     std::fill(ram.begin(), ram.end(), 0);
     std::fill(vram.begin(), vram.end(), 0);
     std::fill(rapida.begin(), rapida.end(), 0);

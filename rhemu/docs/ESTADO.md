@@ -2,8 +2,28 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2 e V no main,
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
+
+## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-569)
+
+Partiu dos logs do dono (v0.4.1): Budokai 3 (PS2) fechando o RH-Emu e God of War: Ghost of Sparta (PSP) com a tela preta. **Nada rodou num
+Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem" (parte 7.0h do pack).
+
+| O que o log mostrou | Causa | Situação |
+|---|---|---|
+| PS2: a placa leu o endereço 0x17b0000 | O compilador de sombreadores (UAM) libera a troca de um registrador um ciclo cedo demais, e a placa lê com meio endereço | **Provada** e corrigida (D-561) |
+| PS2: nenhum módulo do IOP, nenhum RPC, tela desligada | O `scePrintf` da Sony gira até o console de depuração (`Deci2Call`) devolver o pacote, e o nosso kernel nunca devolvia | **Provável**: o mesmo retrato num programa nosso; corrigida (D-566) |
+| PS2: o RH-Emu fecha | O log acaba antes. Fechados os caminhos suspeitos: lote ruim, troca com a placa trabalhando (D-562) | **Não provada**: o próximo log traz o lugar (D-560) |
+| PSP: tela preta com a CPU rodando | Uma espera que nunca acabava: fila e sinais do GE (D-563) ou leitura de arquivo interrompida por callback (D-564) | **Provável**: defeitos provados contra a saída de um PSP de verdade |
+
+- **Log na hora e relatório do Atmosphère** (D-560): cada linha vai para o cartão ao ser escrita; ao abrir depois de um fechamento, o
+  `log.txt` recebe o motivo, o PC, o LR e 10 linhas da pilha, como deslocamento no `rhemu.nro`.
+- **PSP:** `scePower_469989AD` (D-565), `sceDisplayWaitVblankStartMulti` contando da última espera (D-569: jogos de 30 quadros perdiam
+  tempo), 12 programas a mais do pspautotests iguais ao PSP.
+- **Rede de segurança do PS2 também no PSP** (`src/core/rede_imagem.hpp`, D-568): "PSP 1 s" a "PSP 30 s", troca para o processador com 5 s de
+  preto e, por thread, onde a CPU espera.
+- **Testes novos:** `fechamento`, `psp-imagem` e, no `ps2-disco`, a partida pelo disco com módulo e RPC (D-567).
 
 ## Prompt V (31/12/2026): visual novo, letra lisa e capas — no main, para a v0.4.2 (D-455 a D-463)
 
@@ -253,7 +273,7 @@ O dono testou a v0.4 em 26/12: o jogo de PS2 abre, não fecha e fica com a tela 
   existe, e os módulos `sio2d` e `dbcman` rodam de verdade. Kernel e GS: SMODE2 pelo `SetGsCrt`, fim de linha, `SifDmaStat` e outros (D-437).
 - O caminho do quadro (registradores da tela, formatos, os dois circuitos, `src/video`, deko3d) foi conferido contra o PCSX2: fora os dois
   pontos da D-437 (SMODE2 e fim de linha), nada diferente que apagasse a imagem.
-- **Rede de segurança** (`rede_imagem.hpp`, D-438): 5 s de preto pela placa → processador; se só ele dá imagem, fica gravado no ajuste do
+- **Rede de segurança** (`src/core/rede_imagem.hpp`, D-438): 5 s de preto pela placa → processador; se só ele dá imagem, fica gravado no ajuste do
   jogo; preto nos dois → aparece o desenho mais novo do jogo, com aviso.
 - **Log** (D-439): uma linha por segundo nos primeiros 30 s com o que o jogo mandou para a tela; com ela preta, onde ele está parado.
 - Teste: `ps2-disco` com `tests/dados/ps2-carga.c` e `ps2-sio2.c`, que falham no código da v0.4 e passam agora. Um estado salvo de PS2 da

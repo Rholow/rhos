@@ -13,6 +13,7 @@ namespace rhemu {
 
 struct Arq {
     bool lendo = false, ok = true;
+    int versao = 2;   // só o PSP usa: a do arquivo que está sendo lido
     std::vector<uint8_t>* s = nullptr;
     const uint8_t *p = nullptr, *fim = nullptr;
     void bytes(void* d, size_t n) {

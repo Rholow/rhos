@@ -626,6 +626,26 @@ menos 5 jogos de 3 consoles no cartão e o `rhemu.ini` como veio (`capas=1`).
 - [ ] **`fundo_animado=0`** e **`tamanho_letra=grande`** no `rhemu.ini`: as ondas param; a letra fica maior e continua cabendo.
 - [ ] Mande o `log.txt` (as linhas "Capas: …" e "capas: …").
 
+### Novo na v0.4.2: PS2 e PSP abrindo e com imagem (Prompt Correção PS2 e PSP, D-560 a D-569)
+
+Os dois jogos que falharam na v0.4.1, de novo. As causas foram achadas no código e conferidas com programas nossos e livres, **não com os
+jogos**: este teste é o que diz se acabou. `rhemu.ini` como veio (`video3d=auto`, `video_thread=1`). Uns 20 minutos.
+
+- [ ] **Budokai 3 pela placa:** abra e espere 1 minuto. Aparece a abertura, e o RH-Emu **não fecha**? Se aparecer, vá até uma luta.
+      Saia e guarde o **`log.txt`** com o nome `ps2-placa`.
+- [ ] **Budokai 3 pelo processador:** barra lateral → **Desenho 3D** → **Processador**, abra de novo, 1 minuto. Guarde o `log.txt` como
+      `ps2-processador`. Volte para **Placa**.
+- [ ] **God of War: Ghost of Sparta pela placa:** abra e espere 2 minutos (a primeira carga pode ser demorada). Aparecem os logotipos e o
+      menu? Guarde o `log.txt` como `psp-placa`.
+- [ ] **God of War: Ghost of Sparta pelo processador:** o mesmo, com **Desenho 3D** → **Processador**. Guarde como `psp-processador`.
+- [ ] **Tela preta por mais de 5 s:** o RH-Emu troca sozinho para o processador e avisa "Tela preta pela placa". Anote se a imagem
+      apareceu depois disso. Espere **35 segundos** antes de sair: o log escreve onde o jogo está parado aos 5, 15 e 30 s.
+- [ ] **Se aparecer "O software foi fechado":** abra o RH-Emu **mais uma vez** (ele copia para o `log.txt` o resumo do relatório do
+      Atmosphère) e só então guarde o `log.txt`. Guarde também o arquivo **`.log` mais novo** da pasta `atmosphere/crash_reports` do cartão.
+- [ ] Outro jogo seu de PSP e outro de PS2, 2 minutos cada: continuam como antes ou melhor? Um jogo de PSP de 30 quadros pode ficar mais
+      rápido (a espera pela tela contava quadros a mais).
+- [ ] Um **estado salvo de PSP** feito na v0.4.1 ainda abre.
+
 ### Novo na v0.4.2: a nuvem só com o QR (Prompt N, D-580 a D-585)
 
 O RH-Emu passa a trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório): **sem `nuvem.ini`**.

@@ -37,6 +37,7 @@ struct Ge {
     std::vector<int> fila;      // a primeira é a atual
     uint32_t prox_id = 0, traducao = 0x400;
     uint64_t t_ge = 0;          // até quando o GE está ocupado
+    int no_fim = -1;            // a lista cujo callback de fim está rodando
     uint8_t espera_evento = 0;  // parado até a interrupção marcada
     int enfileirar(bool cabeca);
     void rodar();

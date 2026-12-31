@@ -247,8 +247,14 @@ dono, que nunca entram aqui.
 - **Budokai 3 (D-371 a D-373, D-435 a D-439):** a queda do app foi fechada na v0.4. No teste dela (26/12) o jogo abre e fica com a tela
   toda preta. O log não chegou; na revisão do Prompt PS2 Correção, a causa **mais provável** é a partida do jogo: pontos da conversa com
   o IOP em que ele giraria para sempre antes de ligar a tela, todos corrigidos e testados com um programa nosso. **Não está provado com o
-  jogo.** Fecha com o `log.txt` da v0.4.1, que agora diz a cada segundo o que o jogo mandou para a tela e, com ela preta, onde ele
-  está parado. O desenho que faz a placa falhar também continua sem ser achado.
+  jogo.** O `log.txt` da v0.4.1 chegou em 31/12 (Prompt Correção PS2 e PSP): a placa leu 0x17b0000 (**causa provada**, uma espera errada do
+  compilador de sombreadores, corrigida na D-561) e o jogo para antes de carregar módulos, com a tela desligada (**causa provável**: o
+  `scePrintf` da Sony girando à espera do console de depuração, corrigido na D-566 e reproduzido num programa nosso). **O fechamento do
+  RH-Emu não tem causa provada:** os caminhos suspeitos foram fechados (D-562), o log é gravado na hora e o relatório do Atmosphère entra nele
+  (D-560). Fecha com os logs da v0.4.2 (`teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem").
+- **PSP, God of War: Ghost of Sparta (D-563 a D-569):** tela preta na v0.4.1, com a CPU rodando. A causa provável é uma espera que nunca acabava
+  (a fila do GE ou a leitura de arquivo com callback); as duas foram corrigidas contra a saída de um PSP de verdade. Não está provado com o
+  jogo. O log agora mostra, a cada segundo, o framebuffer, as listas do GE e as funções mais chamadas e, com 5 s de preto, o que cada thread espera.
 - Multitap (hoje o jogo recebe "não há"), vibração, segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 6 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
   podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391; a EFU bate bit a bit desde a D-447). Cinco são o expoente 255

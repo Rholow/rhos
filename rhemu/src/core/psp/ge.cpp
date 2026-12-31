@@ -236,14 +236,14 @@ bool Ge::executar(Lista& q, uint32_t op) {
                 case 0x11: case 0x14: case 0x16:
                     if (q.np < 32) {
                         q.pilha[q.np++] = {q.pc, q.base};
-                        q.pc = (qual == 0x11 ? alvo : qual == 0x14 ? q.pc - 4 + alvo : q.ini + alvo) & ~3u;
+                        q.pc = (qual == 0x11 ? alvo : qual == 0x14 ? q.pc - 4 + alvo : q.base + alvo) & ~3u;
                     }
                     return true;
                 case 0x12:
                     if (q.np) q.np--, q.pc = q.pilha[q.np].pc, q.base = q.pilha[q.np].base;
                     return true;
                 case 0x13: q.pc = (q.pc - 4 + alvo) & ~3u; return true;
-                case 0x15: q.pc = (q.ini + alvo) & ~3u; return true;
+                case 0x15: q.pc = (q.base + alvo) & ~3u; return true;   // a origem marcada pelo comando 0x14
                 default: break;
             }
             if ((qual >= 0x20 && qual < 0x28) || (qual >= 0x30 && qual < 0x38) || qual == 0x28 || qual == 0x38) {
@@ -299,6 +299,8 @@ void Ge::terminou(int id) {
     Lista& q = l[id];
     q.estado = LstPronta;
     if (!fila.empty() && fila[0] == id) fila.erase(fila.begin());
+    // A que estava parada debaixo desta (sceGeBreak e sceGeListEnQueueHead) volta a andar (D-569).
+    if (!fila.empty() && l[fila[0]].estado == LstParada) l[fila[0]].estado = LstFila;
 }
 
 void Ge::evento(uint32_t w) {
@@ -312,7 +314,9 @@ void Ge::evento(uint32_t w) {
         if (w >> 31) {
             if (q.contexto) contexto(q.contexto, false);
             terminou(id);
+            no_fim = id;
             if (cb.fim) p.chamar(cb.fim, arg, cb.fim_arg, onde);
+            no_fim = -1;
             espera_evento = 0;
             acordar_esperas();
             rodar();
@@ -378,7 +382,8 @@ int Ge::enfileirar(bool cabeca) {
     const uint32_t m = 0x1FFFFFFF;
     const uint32_t pilha = arg && p.r32(arg) >= 16 ? p.r32(arg + 12) : 0, np = arg && p.r32(arg) >= 16 ? p.r32(arg + 8) : 0;
     if (np >= 256) return erro(ErrTamanhoG);
-    if (p.versao_sdk > 0x01FFFFFF)
+    if (p.versao_sdk > 0x01FFFFFF) {
+        if (no_fim >= 0 && (l[no_fim].ini & m) == (ini & m)) return erro(ErrOcupado);   // dentro do callback de fim dela
         for (int i : fila) {
             const Lista& q = l[i];
             // No PSP a que já chegou ao fim e só espera a interrupção não está mais na fila (D-563).
@@ -386,6 +391,7 @@ int Ge::enfileirar(bool cabeca) {
             if (((q.estado == LstParada ? q.pc : q.ini) & m) == (ini & m)) return erro(ErrOcupado);
             if (pilha && q.pilha_jogo == pilha && q.comecou) return erro(ErrOcupado);
         }
+    }
     int id = -1;
     for (int k = 0; k < 64 && id < 0; k++) {
         const int i = (int)((prox_id + (uint32_t)k) & 63);
