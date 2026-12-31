@@ -9,9 +9,10 @@
 #include "consoles.hpp"
 #include "dados/ps2-camadas.hpp"
 #include "dados/ps2-carga.hpp"
+#include "dados/ps2-partida.hpp"
 #include "disco_ps2.hpp"
 #include "placa_cega.hpp"
-#include "../src/core/ps2/rede_imagem.hpp"
+#include "../src/core/rede_imagem.hpp"
 #include "rhemu/util.hpp"
 #ifdef RHEMU_TEM_EGL
 #include "placa_gl.hpp"
@@ -130,7 +131,7 @@ std::vector<uint8_t> falso_padman() {
 }  // namespace
 
 // A rede de segurança da imagem (D-438), quadro a quadro, sem PS2 nenhum.
-using Rede = rhemu::ps2::RedeImagem;
+using Rede = rhemu::RedeImagem;
 std::string passos(int n, const std::function<bool(int, bool placa, int fase)>& preta, const std::function<bool(int)>& desenhou, bool placa = true, bool parada = false) {
     Rede r;
     std::string s;
@@ -278,6 +279,16 @@ int main(int argc, char** argv) {
             CONFERE(c.parada.empty() && c.f.l == 640 && c.f.a == 224 && px(c.f, 300, 100) == 0x204080, "partida: tela %u×%u, %06X\n%s", c.f.l, c.f.a, (unsigned)px(c.f, 300, 100), c.status.c_str());
         }
         std::printf("partida de um jogo comercial: certa, até a tela ligada\n");
+    }
+    // ---- o scePrintf antes do SIF, o IOP reiniciado com a imagem do disco, um módulo carregado de lá e o RPC dele (D-566 e D-567)
+    {
+        CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(kPs2Partida, std::size(kPs2Partida), {}, kPs2Servidor, std::size(kPs2Servidor)), erro), "%s", erro.c_str());
+        for (const char* fio : {"0", "1"}) {
+            const Volta c = rodar({{"video3d", "processador"}, {"vu_thread", fio}}, 90);
+            CONFERE(c.texto == "antes do SIF\nIOP de volta\nmodulo carregado\nRPC certo\ntela ligada\n", "partida pelo disco: o programa escreveu:\n%s\n%s", c.texto.c_str(), c.status.c_str());
+            CONFERE(c.parada.empty() && px(c.f, 300, 100) == 0x204080, "partida pelo disco: tela %u×%u, %06X\n%s", c.f.l, c.f.a, (unsigned)px(c.f, 300, 100), c.status.c_str());
+        }
+        std::printf("scePrintf, IOPRP, módulo do disco e RPC: certos, até a tela ligada\n");
     }
     // ---- as camadas de tela cheia, do jeito dos jogos (D-373): a tela aparece, igual com e sem a thread, e na placa
     CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(kPs2Camadas, std::size(kPs2Camadas)), erro), "%s", erro.c_str());

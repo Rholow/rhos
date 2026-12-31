@@ -1,14 +1,14 @@
-// RH-Emu — PS2: a rede de segurança da imagem (D-438). O jogo nunca pode ficar só com a tela preta sem o dono ver nada:
+// RH-Emu — a rede de segurança da imagem do PS2 (D-438) e do PSP (D-568). O jogo nunca pode ficar só com a tela preta sem o dono ver nada:
 //   1. a placa deu 5 s seguidos de tela preta com o jogo desenhando: o desenho passa para o processador;
 //   2. a imagem apareceu no processador: a placa é provada de novo. Se nela a imagem também aparece e muda, era só o jogo
 //      (uma carga demorada), e ele segue na placa. Se não, o jogo fica no processador, e o app grava isso no ajuste dele;
 //   3. o processador também deu 5 s de preto: aparece o desenho mais novo do jogo no lugar do que ele mandou para a tela.
-// Aqui só há a conta, sem relógio nem placa: quem usa diz quanto tempo passou. Ver nucleo_ps2.cpp.
+// Aqui só há a conta, sem relógio nem placa: quem usa diz quanto tempo passou. Ver nucleo_ps2.cpp e nucleo_psp.cpp.
 #pragma once
 #include <algorithm>
 #include <cstdint>
 
-namespace rhemu::ps2 {
+namespace rhemu {
 
 class RedeImagem {
 public:
@@ -19,7 +19,7 @@ public:
     void recomecar() { *this = {}; }
     bool mostrar_desenho() const { return desenho_; }
     bool provando() const { return fase_ == Provando; }   // só aí a soma da imagem faz falta
-    // Depois de cada quadro. preta: a tela que o jogo mandou; desenhou: ele escreveu no GS; soma: a da imagem, só enquanto provando().
+    // Depois de cada quadro. preta: a tela que o jogo mandou; desenhou: ele desenhou; soma: a da imagem, só enquanto provando().
     Acao quadro(bool preta, bool desenhou, uint64_t soma, bool placa, double s) {
         fase_s_ += s;
         if (preta) {
@@ -70,4 +70,4 @@ private:
     int pretos_ = 0, com_desenho_ = 0, firme_ = 0, prova_q_ = 0, mexeu_ = 0, provas_ = 0;
     bool viu_ = false, avisou_ = false, desenho_ = false;
 };
-}  // namespace rhemu::ps2
+}  // namespace rhemu

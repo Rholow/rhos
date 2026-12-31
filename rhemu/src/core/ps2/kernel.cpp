@@ -8,6 +8,7 @@ namespace rhemu::ps2 {
 namespace {
 constexpr uint32_t kFimThread = 0x1008, kFimTrat = 0x1010, kPilhaKernel = 0x7F000;
 constexpr uint32_t kErro = ~0u;
+constexpr uint32_t kDeci2 = 0x2000, kNumDeci2 = 32;   // os canais do DECI2 na memória do kernel: em uso, protocolo e o pacote do jogo
 }
 
 // ---------------------------------------------------------------- threads
@@ -42,8 +43,30 @@ std::string Ps2::situacao() const {
         s += b;
     }
     char b[96];
-    std::snprintf(b, sizeof b, " INTC %x/%x DMA %x IOP versão %d", i_stat_, i_mask_, d_stat_, iop_versao_);
+    std::snprintf(b, sizeof b, " INTC pendentes %x ligadas %x, DMA %x, SMFLG %x, IOP versão %d", i_stat_, i_mask_, d_stat_, sif_reg_[3], iop_versao_);
+    s += b;
+    std::snprintf(b, sizeof b, "; último registrador lido %08x = %08x", esp_end_, esp_valor_);
     return s + b;
+}
+// O laço em que o EE está, para achar pelo log o que o jogo espera: o código em volta e os registradores.
+std::string Ps2::onde_gira() const {
+    const Th* t = atual_;
+    if (!t) return {};
+    const auto le = [&](uint32_t a) { uint32_t v = 0; if ((a & 0x1FFFFFFC) + 4 <= kRam) std::memcpy(&v, ram_ + (a & (kRam - 4)), 4); return v; };
+    char b[48];
+    std::string s;
+    const auto codigo = [&](const char* nome, uint32_t a) {
+        std::snprintf(b, sizeof b, "%s %08x:", nome, a & ~3u), s += b;
+        for (uint32_t k = 0; k < 20; k++) std::snprintf(b, sizeof b, " %08x", le(a - 32 + 4 * k)), s += b;
+        s += '\n';
+    };
+    const uint32_t* r = ee.ctx.regs;
+    codigo("código em volta de", ee.ctx.pc);
+    if ((r[4 * 31] ^ ee.ctx.pc) > 32) codigo("código de quem chamou,", r[4 * 31]);
+    static const char* const nomes[32] = {"", "at", "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "t8", "t9", "k0", "k1", "gp", "sp", "s8", "ra"};
+    s += "registradores:";
+    for (int k = 1; k < 32; k++) std::snprintf(b, sizeof b, " %s %x", nomes[k], r[4 * k]), s += b;
+    return s;
 }
 void Ps2::escolher() {
     if (em_irq_) return;
@@ -68,6 +91,7 @@ void Ps2::escolher() {
 }
 void Ps2::comecar_programa(uint32_t entrada, uint32_t gp, const std::vector<std::string>& args) {
     ths_.clear(), semas_.clear(), alarmes_.clear();
+    for (uint32_t k = 0; k < 12 * kNumDeci2; k += 4) w32(kDeci2 + k, 0);   // o programa novo recebe os canais livres
     for (auto& t : trat_intc_) t.clear();
     for (auto& t : trat_dma_) t.clear();
     ids_ = 1, atual_ = nullptr, i_mask_ = 0, d_stat_ &= 0xFFFF;
@@ -169,6 +193,48 @@ void Ps2::entregar_comandos() {
     mudou(b, 112);
     comandos_.pop_front();
     d_stat_ |= 1u << 5;
+}
+
+// O console de depuração, por onde sai o scePrintf dos jogos. No kernel quem envia é o tratador; aqui o texto sai na hora e o pacote
+// volta desocupado: sem isso a biblioteca espera para sempre, antes mesmo de ligar o SIF (D-566).
+// Pacote do jogo (o segundo argumento de sceDeci2Open): +4 quanto falta enviar, +12 ocupado, +16 os dados (12 bytes de cabeçalho e o texto).
+uint32_t Ps2::deci2(uint32_t f, uint32_t q) {
+    const auto canal = [&]() -> uint32_t {
+        const uint32_t id = r32(q);
+        return id && id <= kNumDeci2 && r32(kDeci2 + 12 * (id - 1)) ? r32(kDeci2 + 12 * (id - 1) + 8) : 0;
+    };
+    switch (f) {
+        case 1:
+            for (uint32_t k = 0; k < kNumDeci2; k++) {
+                const uint32_t c = kDeci2 + 12 * k;
+                if (r32(c)) continue;
+                w32(c, 1), w32(c + 4, r32(q)), w32(c + 8, r32(q + 4));
+                return k + 1;
+            }
+            return (uint32_t)-4;    // não cabe mais nenhum
+        case 2:
+            if (const uint32_t id = r32(q); id && id <= kNumDeci2) w32(kDeci2 + 12 * (id - 1), 0);
+            return 1;
+        case 3: {
+            const uint32_t b = canal();
+            if (!b) return (uint32_t)-2;
+            const uint32_t d = r32(b + 16), falta_ = r32(b + 4), n = falta_ >= 12 && falta_ < 0x10000 ? falta_ : d ? r32(d) & 0xFFFF : 0;
+            if (n > 12 && d && texto) {
+                std::string s;
+                for (uint32_t k = 12; k < std::min(n, 1036u) && *p(d + k); k++) s += (char)*p(d + k);
+                texto(s);
+            }
+            w32(b + 4, d ? 0 : kErro), w32(b + 12, 0), mudou(b + 4, 12);
+            return 1;
+        }
+        case 4:
+            if (const uint32_t b = canal()) w32(b + 12, 0), mudou(b + 12, 4);
+            return 1;
+        case 0x10:
+            if (texto) texto(str(r32(q)));
+            return 1;
+        default: return 1;
+    }
 }
 
 // ---------------------------------------------------------------- chamadas do sistema
@@ -413,6 +479,7 @@ void Ps2::syscall() {
         case 90: for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k); mudou(A(0), A(2)); break;
         case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() ? 0 : j->second); break; }
         case 96: case 97: case 98: case 99: case 100: case 101: case 102: case 103: case 104: case 105: ret(0); break;   // cache
+        case 107: ret(0); break;   // SifStopDma: os pacotes do IOP já chegaram inteiros
         case 112: juntar(), ret(gs.ler_priv(0x1010)); break;
         case 113: juntar(), ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;
         case 114: ret(0); break;
@@ -442,12 +509,7 @@ void Ps2::syscall() {
             break;
         }
         case 123: acabou_ = true, parar(); break;
-        case 124: {   // Deci2Call: a escrita no console de depuração
-            const uint32_t q = A(1);
-            if (A(0) == 0x10 && texto) texto(str(r32(q)));
-            ret(1);
-            break;
-        }
+        case 124: ret(deci2(A(0), A(1))); break;
         case 126: ret(0); break;
         case 127: ret(kRam); break;
         default: falta("EE: syscall " + std::to_string(i_ ? -n : n)), ret(0);

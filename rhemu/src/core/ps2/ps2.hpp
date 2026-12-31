@@ -93,6 +93,8 @@ public:
     void trocar_desenhista(std::unique_ptr<Desenhista> d);
     void tela(TelaGs& t);
     bool tela_do_desenho(TelaGs& t);
+    std::string onde_gira() const;                                      // o laço em que o EE está: código e registradores (D-566)
+    uint32_t deci2(uint32_t f, uint32_t q);
     std::string situacao() const;                                       // onde cada thread do EE está, para o log
     bool com_thread() const { return fio_.joinable(); }
     struct Tempos { double vu_ms = 0, espera_ms = 0; };

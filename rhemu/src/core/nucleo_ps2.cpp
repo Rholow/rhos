@@ -13,7 +13,7 @@
 #include "g3d/fila_video.hpp"
 #include "ps2/perfis.hpp"
 #include "ps2/ps2.hpp"
-#include "ps2/rede_imagem.hpp"
+#include "rede_imagem.hpp"
 #include "rhemu/ajustes.hpp"
 #include "rhemu/util.hpp"
 
@@ -320,25 +320,25 @@ private:
         prim_ = prim, cop_ = cop;
         const uint64_t h = preta || !rede_.provando() ? 0 : xxh3(tela_.pixels.data(), tela_.pixels.size() * 4);
         switch (rede_.quadro(preta, desenhou, h, p_->gs.desenhista().pela_placa(), s)) {
-            case ps2::RedeImagem::Nada: break;
-            case ps2::RedeImagem::Processador:
+            case RedeImagem::Nada: break;
+            case RedeImagem::Processador:
                 por_desenhista(false);
                 anotar("PS2: 5 s de tela preta pela placa, com o jogo desenhando: o desenho passou para o processador.");
                 avisar_dono("Tela preta pela placa: desenhando agora pelo processador");
                 break;
-            case ps2::RedeImagem::Placa:
+            case RedeImagem::Placa:
                 por_desenhista(true);
                 anotar("PS2: a imagem apareceu pelo processador; provando a placa de novo.");
                 break;
-            case ps2::RedeImagem::Gravar:
+            case RedeImagem::Gravar:
                 video3d_ = "processador", gravar_ = true;
                 anotar("PS2: a imagem só aparece pelo processador: este jogo fica nele.");
                 break;
-            case ps2::RedeImagem::Desenho:
+            case RedeImagem::Desenho:
                 anotar("PS2: 5 s de tela preta também pelo processador: mostrando o desenho mais novo do jogo no lugar da tela. %s", p_->gs.descrever().c_str());
                 avisar_dono("Sem imagem do jogo: mostrando o último desenho dele. Mande uma foto");
                 break;
-            case ps2::RedeImagem::Avisar:
+            case RedeImagem::Avisar:
                 avisar_dono("O jogo está rodando, mas nenhuma imagem chegou à tela ainda");
                 break;
         }
@@ -352,7 +352,14 @@ private:
                        desenho ? "o desenho mais novo" : tela_.ligada ? "a tela do jogo" : "nada: tela desligada pelo jogo", desenho ? desenho_.largura : tela_.largura, desenho ? desenho_.altura : tela_.altura,
                        desenho ? "com imagem" : preta ? "TODA PRETA" : "com imagem", conta_.pretos, conta_.quadros, p_->gs.descrever().c_str(),
                        (unsigned long long)(prim - conta_.prim), (unsigned long long)(cop - conta_.cop));
-                if (preta && (log_n_ == 5 || log_n_ == 15 || log_n_ == 30)) anotar("PS2: %s", p_->situacao().c_str()), anotar("PS2: %s", p_->iop.situacao().c_str());
+                if (preta && (log_n_ == 5 || log_n_ == 15 || log_n_ == 30)) {
+                    anotar("PS2: %s", p_->situacao().c_str()), anotar("PS2: %s", p_->iop.situacao().c_str());
+                    const std::string onde = p_->onde_gira();   // uma linha de log por linha
+                    for (size_t a = 0, b; a < onde.size(); a = b + 1) b = std::min(onde.find('\n', a), onde.size()), anotar("PS2: %s", onde.substr(a, b - a).c_str());
+                    std::string fim = texto_.substr(texto_.size() - std::min<size_t>(texto_.size(), 300));
+                    for (char& c : fim) if ((unsigned char)c < 32) c = ' ';
+                    anotar("PS2: o jogo escreveu: %s", fim.empty() ? "nada" : fim.c_str());
+                }
                 conta_ = {0, 0, prim, cop};
             }
         }
@@ -402,7 +409,7 @@ private:
     MapaAjustes linha_;
     bool video_thread_ = g3d::FilaVideo::de_fabrica, video_desenho_ = true, video_metade_ = false;
     ps2::TelaGs tela_, desenho_;
-    ps2::RedeImagem rede_;
+    RedeImagem rede_;
     bool rede_ligada_ = false, gravar_ = false;
     std::chrono::steady_clock::time_point quando_{};
     uint64_t prim_ = 0, cop_ = 0;
