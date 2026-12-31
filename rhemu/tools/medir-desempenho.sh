@@ -104,6 +104,7 @@ ps2|ps2|ps2autotests/tests/gs/label.elf|
 ps2|ps2|ps2autotests/tests/gs/signal.elf|
 n64|n64|n64/CP1/Fractal/32BPP/320X240/Mandelbrot/Single/Mandelbrot32BPP320X240.N64|
 n64|n64|n64/RDP/16BPP/Triangle/Cube/FillTriangle320x240/CubeFillTriangle16BPP320X240.N64|
+n64|n64|$raiz_rhemu/build/tmp-n64/rsp.z64|
 nds|nds|$raiz_rhemu/build/tmp-nds/teste.nds|
 dc|dc|$raiz_rhemu/build/tmp-dc/teste.elf|bios=livre
 saturn|saturn|$raiz_rhemu/build/tmp-sat/tradutor/teste.cue|bios=livre

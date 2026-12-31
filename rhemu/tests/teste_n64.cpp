@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include "consoles.hpp"
+#include "programa_rsp.hpp"
 #ifdef RHEMU_COM_EGL
 #include "placa_gl.hpp"
 #endif
@@ -329,6 +330,25 @@ void excecoes(const std::string& tmp) {
     std::printf("n64: %zu exceções e %zu leituras pela TLB, 3 vezes, nos três modos\n", quer.size(), lidos.size());
 }
 
+// O programa nosso do RSP (D-415): com 40 tarefas para a prova, e sem fim para a medição (rsp.z64).
+std::string gravar_rsp(const std::string& tmp, uint32_t tarefas) {
+    const auto r = programa_rsp::rom(tarefas);
+    fs::create_directories(tmp);
+    const std::string arq = tmp + (tarefas ? "/rsp-prova.z64" : "/rsp.z64");
+    std::ofstream(arq, std::ios::binary).write(reinterpret_cast<const char*>(r.data()), (std::streamsize)r.size());
+    return arq;
+}
+void programa_do_rsp(const std::string& tmp) {
+    gravar_rsp(tmp, 0);
+    const std::string rom = gravar_rsp(tmp, 40);
+    Jogo j;
+    if (!j.abrir("n64", rom, {{"video3d", "processador"}})) return;
+    j.rodar(60);
+    CONFERE(le(*j.n, 0x100000) == 0x600D, "o programa do RSP não chegou ao fim");
+    const std::string h = hex(j.c.hash());
+    CONFERE(h == "487ffd88284d8deb", "programa do RSP: tela %s", h.c_str());
+}
+
 void comparar(const std::string& pasta, const std::string& arq, int parte, int de) {
     const auto l = ler_lista(arq);
     int n = 0;
@@ -364,7 +384,7 @@ int main(int argc, char** argv) {
         if (a == "--gravar") gravar = true;
     }
     if (modo != "console" && !pasta.empty()) pular_sem_externo(pasta);
-    if (modo == "console") console(tmp), excecoes(tmp);
+    if (modo == "console") console(tmp), excecoes(tmp), programa_do_rsp(tmp);
     else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");
     else if (modo == "comparar") comparar(pasta, lista, parte, de);
     else if (modo == "placa") {

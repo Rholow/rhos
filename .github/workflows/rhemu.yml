@@ -106,7 +106,7 @@ jobs:
         id: qemu
         with:
           path: ~/qemu-plugins
-          key: qemu-9.2.0-plugins-aarch64-v1
+          key: qemu-9.2.0-plugins-aarch64-v2   # v2: com o cabeçalho, para o tools/partes-qemu.c
       - name: qemu com plugins (o do Ubuntu vem sem)
         if: steps.qemu.outputs.cache-hit != 'true'
         run: |
@@ -118,16 +118,16 @@ jobs:
           cd /tmp/qemu-9.2.0/b
           ../configure --target-list=aarch64-linux-user --enable-plugins --disable-docs --disable-tools --disable-werror
           ninja qemu-aarch64 tests/tcg/plugins/libinsn.so
-          cp qemu-aarch64 tests/tcg/plugins/libinsn.so ~/qemu-plugins/
+          cp qemu-aarch64 tests/tcg/plugins/libinsn.so ../include/qemu/qemu-plugin.h ~/qemu-plugins/
       - name: Compilar o headless (PC e ARM64)
         working-directory: rhemu
         run: |
           tests/baixar-externos.sh
           cmake --preset pc
-          cmake --build build --target rhemu-headless teste_nds teste_dc teste_sat rhemu-programas
-          # os programas de teste do DS, do Dreamcast e do Saturn são montados pelos próprios testes; os do PS1, do PS2
+          cmake --build build --target rhemu-headless teste_nds teste_dc teste_sat teste_n64 rhemu-programas
+          # os programas de teste do DS, do Dreamcast, do Saturn e do RSP do N64 são montados pelos próprios testes; os do PS1, do PS2
           # e do GBA do "Teste de velocidade", pelo rhemu-programas (D-237)
-          ctest --test-dir build -R '^(nds|dc|sat)$' --output-on-failure
+          ctest --test-dir build -R '^(nds|dc|sat|n64)$' --output-on-failure
           build/rhemu-programas build/tmp-velocidade
           cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
@@ -151,6 +151,15 @@ jobs:
           tools/medir-desempenho.sh --juntar /tmp/pc.tsv /tmp/arm1.tsv /tmp/arm2.tsv /tmp/arm3.tsv /tmp/arm4.tsv \
             --saida /tmp/medicao.tsv --md /tmp/medicao.md
           { echo "## RH-Emu: desempenho (600 quadros por programa)"; echo; cat /tmp/medicao.md; } >> "$GITHUB_STEP_SUMMARY"
+          # O N64 por parte: VR4300, RSP e RDP (D-415)
+          gcc -shared -fPIC -O2 $(pkg-config --cflags glib-2.0) -I$Q tools/partes-qemu.c -o /tmp/partes.so
+          { echo; echo "## N64 por parte (60 quadros)"; } >> "$GITHUB_STEP_SUMMARY"
+          for j in build/tmp-n64/rsp.z64 tests/externos/n64/RDP/16BPP/Triangle/Cube/FillTriangle320x240/CubeFillTriangle16BPP320X240.N64; do
+            { echo '```'; basename "$j"
+              tools/partes.py --arm64 build-arm64/rhemu-headless --lib build-arm64/librhemu-core.a --plugin /tmp/partes.so \
+                --qemu $Q/qemu-aarch64 --nucleo n64 --jogo "$j" --quadros 60 --opcao video3d=processador
+              echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
   switch:
     name: Switch (rhemu.nro)
