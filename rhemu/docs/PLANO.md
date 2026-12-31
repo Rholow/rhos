@@ -416,3 +416,6 @@ vez; cada fase S/P traz só a parte específica da plataforma.
 - **31/12/2026** — **Prompt 5: vídeo do Saturn, do Dreamcast, do DS e do PSP noutra thread, e a placa sem espera no meio do quadro (D-400 a D-407;
   D-408 a D-414 sem uso).** Estimativas: Saturn 49,8 → 45,7 ms (CPU 4,1, vídeo 45,7), Dreamcast 3,5 → 3,3 ms (CPU 3,3, vídeo 0,2), DS 11,9 → 7,8 ms (CPU 7,8, vídeo 4,6) e PSP celshading 20,5 → 11,4 ms (CPU 9,4, vídeo 11,4) ([run 52944870790](https://github.com/Rholow/rhos/actions/runs/52944870790)). O SH-2 escravo não foi para outra thread (D-402). P-25 aberta. **Próximo
   passo:** o Prompt F2 publica a v0.4.2; no console, `rhpack/docs/teste-final.md`, parte 7.0c, e mandar o `rhemu-log.txt` de cada jogo.
+  - **Tempo dos testes no Actions:** o [run 52955375831](https://github.com/Rholow/rhos/actions/runs/52955375831) foi cancelado no ARM64 pelo limite de 150 minutos: a máquina
+    estava de 1,5 a 2 vezes mais lenta, o `snes-programas` passou dos 1800 s e a 2ª tentativa não coube. O limite dele foi para 3600 s. **Ao juntar o Prompt 6:** o
+    `22b7194` dele põe `TIMEOUT 3000` no teste `app`, que no ARM64 não tinha limite e já levou 3145 e 4194 s; precisa ser 6000 ou valer só no ASan.

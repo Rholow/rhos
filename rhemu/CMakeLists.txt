@@ -1065,7 +1065,8 @@ if(RHEMU_ALVO STREQUAL "pc")
   add_test(NAME snes-chips COMMAND teste_snes_chips ${CMAKE_BINARY_DIR}/tmp-snes-chips)
 # Prompt 9B (D-177): os programas do PeterLemon/SNES com a PPU por linha, os mesmos quadros da PPU pixel a pixel.
 add_test(NAME snes-programas COMMAND teste_snes lista ${CMAKE_SOURCE_DIR}/tests/externos/snes ${CMAKE_SOURCE_DIR}/tests/dados/snes.txt)
-set_tests_properties(snes-programas PROPERTIES TIMEOUT 1800)
+# No ARM64 (qemu) leva de 1420 a 1630 s; uma máquina do Actions quase 2 vezes mais lenta passou dos 1800 s (run 52955375831).
+set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
 
   # Os programas do "Teste de velocidade" (D-237), para o tools/medir-desempenho.sh medir os mesmos arquivos.
   add_executable(rhemu-programas tests/gravar_programas.cpp)
