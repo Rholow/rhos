@@ -858,7 +858,7 @@ class App {
 
   // ------------------------------------------------------------------ Teste de velocidade (v0.4, Prompt 1, D-237)
   static constexpr const char* kTextoVelocidade =
-      "Roda os programas de teste do RH-Emu (DS, Dreamcast, Saturn, PS1, PS2 e GBA) e grava o tempo de cada um em "
+      "Roda os programas de teste do RH-Emu (DS, Dreamcast, Saturn, PS1, PS2, GBA e SNES) e grava o tempo de cada um em "
       "teste-velocidade.txt, ao lado da conta feita na nuvem. Leva uns 2 minutos; B cancela.";
   std::string pasta_velocidade() const { return juntar(juntar(cfg_.raiz, "cache"), "teste-velocidade"); }
   std::string cabecalho_velocidade(const std::string& clock) {

@@ -275,7 +275,11 @@ código foram reescritos e os dois testes voltaram ao job do ASan.
   com aviso.
 - A espera do SA-1 quando as duas CPUs pedem a mesma memória não é contada; os conversores de gráficos dele seguem o ares e não têm
   programa livre que os confira.
-- SuperFX e SA-1 são interpretados: a velocidade no Switch nunca foi medida, e nenhum jogo comercial foi testado.
+- ~~SuperFX e SA-1 são interpretados~~: os dois estão no tradutor universal desde 31/12 (D-419, D-421). Com o chip trabalhando sem
+  parar, a conta dá 8,7 ms (SA-1) e 10,8 ms (SuperFX) por quadro a 1785 MHz, contra 12,9 e 16,1 antes. **Falta medir num Switch**
+  (o Teste de velocidade agora tem os dois) e testar um jogo comercial de cada.
+- ~~Duas linhas do topo nos PlotPixel 256x192~~: não era erro; a imagem do autor é de uma versão mais velha do programa (D-422).
+- Se um jogo ainda ficar lento: o que sobra é quase todo do LakeSnes (uns 6 ms de vídeo, som e DMA), igual ao de um jogo sem chip.
 
 ## P-24. Som sem ruído (Prompt S, D-535 a D-542) — aberta: falta ouvir num Switch
 

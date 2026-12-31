@@ -24,6 +24,14 @@ separa por parte do código. "Antes" é a v0.4.1.
 |---|---|---|---|---|---|
 | Game Boy | gb240p.gb | 5,5 | 1,7 | passos quietos juntos (D-418) | sim, com folga |
 | Game Boy Color | ucity.gbc | 12,4 | 2,5 | passos quietos juntos (D-418) | sim, com folga |
+| SNES, SA-1 | sa1-carga.sfc | 12,9 | 8,7 | CPU do SA-1 traduzida (D-419); a parte do chip, 3,8 → perto de 2 | sim |
+| SNES, SuperFX | gsu-carga.sfc | 16,1 | 10,8 | GSU traduzido (D-421); a parte do chip, 8,3 → perto de 3 | sim |
+| SNES, SuperFX | GSU8BPP256x192FillPoly.sfc | 10,7 | 10,6 | o chip fica parado depois do desenho: é o tempo do console | sim |
+| SNES, SuperFX | GSU8BPP256x192PlotLine.sfc | 10,7 | 10,6 | idem | sim |
+
+As linhas do SNES são com tudo numa thread só (`ppu_thread=0`); no jogo, o vídeo do SNES vai para a segunda thread (D-188) e a
+principal fica com menos. As duas cargas são nossas (D-420): o chip trabalha sem parar, o que nenhum jogo faz o tempo todo. Dos
+8,7 e 10,8 ms, uns 6 são do LakeSnes (vídeo, som e DMA), e é ali que está o próximo ganho do SNES.
 
 ## v0.3 → v0.4 por console (Prompt 7, 26/12/2026)
 

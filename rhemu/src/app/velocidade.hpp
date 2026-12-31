@@ -1,5 +1,5 @@
 // RH-Emu — "Teste de velocidade" (v0.4, Prompt 1, item 7b; D-237): roda os nossos próprios programas de teste
-// (tests/dados: DS, Dreamcast, Saturn, PS1, PS2 e GBA, código nosso) por 600 quadros cada, sem esperar a tela, e compara
+// (tests/dados: DS, Dreamcast, Saturn, PS1, PS2, GBA e os chips do SNES, código nosso) por 600 quadros cada, sem esperar a tela, e compara
 // o tempo do núcleo com a estimativa do docs/desempenho.md (instruções ARM64 contadas no qemu ÷ 1,9 bilhão por segundo).
 #pragma once
 #include <memory>
@@ -17,6 +17,7 @@ namespace rhemu::app {
 // por trechos de linha da D-373; D-331).
 inline constexpr double kEstimativaNds = 11.9, kEstimativaDc = 3.5, kEstimativaSat = 49.8;
 inline constexpr double kEstimativaPs1 = 8.9, kEstimativaPs2 = 30.6, kEstimativaGba = 0.3;   // D-237, D-331
+inline constexpr double kEstimativaSa1 = 8.7, kEstimativaGsu = 10.8;   // SNES com SA-1 e com SuperFX (D-419 a D-421)
 
 struct ProgramaTeste {
   std::string console;    // id do sistema ("nds", "dc"...)

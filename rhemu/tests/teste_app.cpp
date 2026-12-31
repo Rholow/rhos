@@ -1018,7 +1018,7 @@ int main(int argc, char** argv) {
       const std::string t(d.begin(), d.end());
       CONFERE(t.find("Teste de velocidade") != std::string::npos && t.find("CANCELADO") == std::string::npos);
       for (const char* p : {"nds\tteste.nds\t", "dc\tteste.elf\t", "saturn\tteste.cue\t", "ps1\tteste.cue\t", "ps2\tps2.iso\t",
-                            "gba\tcartucho.gba\t"})
+                            "gba\tcartucho.gba\t", "snes\tsa1-carga.sfc\t", "snes\tgsu-carga.sfc\t"})
         if (t.find(p) == std::string::npos) std::fprintf(stderr, "teste-velocidade.txt sem %s\n%s\n", p, t.c_str()), ++falhas;
       CONFERE(t.find("\t30\t") != std::string::npos);   // 30 quadros
       CONFERE(t.find("razão") != std::string::npos);

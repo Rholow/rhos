@@ -14,6 +14,7 @@
 #include "../../tests/dados/gba-cartucho.hpp"
 #include "../../tests/dados/nds.hpp"
 #include "../../tests/dados/ps1-disco.hpp"
+#include "../../tests/dados/snes-cargas.hpp"
 #include "../../tests/dc_disco.hpp"
 #include "../../tests/disco_ps2.hpp"
 #include "../../tests/ps1_disco.hpp"
@@ -64,6 +65,10 @@ std::vector<ProgramaTeste> programas_de_teste(const std::string& pasta) {
   gravar_bytes(ps2, iso.data(), iso.size());
   const std::string gba = pasta + "/cartucho.gba";
   gravar_bytes(gba, kGbaCartucho, sizeof kGbaCartucho);
+  const std::string sa1 = pasta + "/sa1-carga.sfc", gsu = pasta + "/gsu-carga.sfc";
+  const auto rom_sa1 = snes_cargas::carga_sa1(), rom_gsu = snes_cargas::carga_gsu();
+  gravar_bytes(sa1, rom_sa1.data(), rom_sa1.size());
+  gravar_bytes(gsu, rom_gsu.data(), rom_gsu.size());
   // Os 3D duas vezes: com o desenho no processador (o mesmo trabalho que o qemu contou) e na placa (como no jogo).
   for (const char* v3d : {"processador", "placa"}) {
     const bool p = std::string(v3d) == "processador";
@@ -74,6 +79,9 @@ std::vector<ProgramaTeste> programas_de_teste(const std::string& pasta) {
   por("ps1", "teste.cue", ps1, {}, "", kEstimativaPs1);
   por("ps2", "ps2.iso", ps2, {}, "processador", kEstimativaPs2);
   por("gba", "cartucho.gba", gba, {}, "", kEstimativaGba);
+  // Numa thread só, como na conta do qemu; no jogo, o vídeo do SNES fica na segunda (D-188).
+  por("snes", "sa1-carga.sfc", sa1, {{"ppu_thread", "0"}}, "", kEstimativaSa1);
+  por("snes", "gsu-carga.sfc", gsu, {{"ppu_thread", "0"}}, "", kEstimativaGsu);
   return v;
 }
 
