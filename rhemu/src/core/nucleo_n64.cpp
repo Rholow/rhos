@@ -74,6 +74,12 @@ public:
         rsp_.lig.irq = [](void* p, bool l) { eu(p)->irq(IrqSp, l); };
         rsp_.lig.escreveu = [](void* p, uint32_t i, uint32_t n) { eu(p)->vai_mudar(i, n); };
         rsp_.lig.vai_ler = [](void* p, uint32_t i, uint32_t n) { eu(p)->video(i, n, false); };
+        rsp_.lig.gravar = [](void* p, uint8_t* b, uint32_t o, const void* d, uint32_t n) {
+            jit::Executor& x = *eu(p)->c_.exec;
+            if (!x.comparando()) return false;
+            x.escrever_fora(b, o, d, n);
+            return true;
+        };
         rdp_.lig.dono = this;
         rdp_.lig.dmem = rsp_.e.dmem;
         rdp_.lig.pronto = [](void* p, uint32_t n) { eu(p)->marcar(EvDp, eu(p)->agora() + n * 3 / 2); };
@@ -99,7 +105,8 @@ public:
         rom_ = guarda_.data() + (4096 - ((uintptr_t)guarda_.data() & 4095));
         std::memcpy(rom_, r.data(), r.size());
         for (uint32_t s : {0x90000000u, 0xB0000000u}) c_.mapa.ligar(s, (tam_rom_ + 4095) & ~4095u, rom_, true, false);
-        c_.abrir_cache(op_, jit::pasta_do_jogo("n64", pif_.info.id, rom_, std::min<size_t>(tam_rom_, 1u << 20)), trad_);
+        pasta_ = jit::pasta_do_jogo("n64", pif_.info.id, rom_, std::min<size_t>(tam_rom_, 1u << 20));
+        c_.abrir_cache(op_, pasta_, trad_);
         aberto_ = true;
         escolher_video();
         ligar_console();
@@ -108,7 +115,7 @@ public:
         return true;
     }
     void descarregar_jogo() override {
-        c_.fechar();
+        c_.fechar(), rsp_.fechar();
         if (rom_) for (uint32_t s : {0x90000000u, 0xB0000000u}) for (uint32_t o = 0; o < tam_rom_; o += 4096) c_.mapa.ler[(s + o) >> 12] = nullptr;
         rom_ = nullptr, guarda_.clear();
         desenho_.reset(), rdp_.desenhista(nullptr);
@@ -151,7 +158,7 @@ public:
             acertar_base();
             quadro_pronto_ = false;
             const uint64_t limite = agora() + (uint64_t)(kHz / 25);   // com a VI desligada também sai um quadro
-            while (!quadro_pronto_ && agora() < limite && !c_.exec->diferenca()) fatia();
+            while (!quadro_pronto_ && agora() < limite && !c_.exec->diferenca() && !rsp_.diferenca()) fatia();
             andar_som(agora());
             c_.contar_quadro();
         }
@@ -174,6 +181,7 @@ public:
         if (!aberto_) return false;
         if (desenho_) desenho_->terminar();
         acertar_base();
+        rsp_.guardar_estado();
         const Cabeca c{{'R', 'H', 'N', '6'}, 1, (uint32_t)tamanho_estado()};
         d.clear();
         d.reserve(tamanho_estado());
@@ -216,6 +224,9 @@ public:
         } else if (k == "video3d") {
             const bool p = v != "processador";
             if (p != quer_placa_) quer_placa_ = p, aberto_ ? escolher_video() : void();
+        } else if (k == "rsp") {   // auto, tradutor ou interpretador
+            const int m = v == "tradutor" ? 2 : v == "interpretador" ? 1 : 0;
+            if (m != rsp_modo_) rsp_modo_ = m, aberto_ ? configurar() : void();
         } else if (k == "texto") {
             texto_liga_ = sim;
         }
@@ -242,9 +253,9 @@ public:
     std::string status() const override {
         if (!aberto_) return {};
         if (texto_liga_) return texto_;
-        return "Vídeo: " + std::string(desenho_ ? desenho_->nome() : "-") + "\nVR4300: " + c_.status();
+        return "Vídeo: " + std::string(desenho_ ? desenho_->nome() : "-") + "\nVR4300: " + c_.status() + "RSP: " + rsp_.status();
     }
-    std::string parada() const override { return aberto_ && c_.exec && c_.exec->diferenca() ? c_.exec->relatorio() : std::string(); }
+    std::string parada() const override { return !aberto_ || !c_.exec ? std::string() : c_.exec->diferenca() ? c_.exec->relatorio() : rsp_.diferenca() ? "RSP\n" + rsp_.cpu()->exec->relatorio() : std::string(); }
 
     uint8_t* ram() { return ram_; }
     const uint8_t* oculto() const { return oculto_; }
@@ -296,7 +307,12 @@ private:
         return n;
     }
 
-    void configurar() { c_.criar(op_, trad_, ref_, 48u << 20); }
+    void configurar() {
+        c_.criar(op_, trad_, ref_, 48u << 20);
+        // RSP: o tradutor gera código no Switch; no PC a IR interpretada perde do interpretador direto (D-416).
+        const bool traduz = op_.motor != jit::Motor::Referencia && (rsp_modo_ == 2 || (!rsp_modo_ && (op_.motor == jit::Motor::Gerador || op_.comparar)));
+        rsp_.configurar(op_, traduz, pasta_);
+    }
     void escolher_video() {
         if (desenho_) desenho_->terminar();
         desenho_.reset();
@@ -378,9 +394,10 @@ private:
         return !p32(p + (pc & 0xFFC) + 4) && (i == 0x1000FFFF || i == (0x08000000 | (pc >> 2 & 0x3FFFFFF)));
     }
     void andar_rsp(uint32_t ciclos) {
-        const uint32_t n = ciclos * 2 + m_.rsp_resto;
-        m_.rsp_resto = n % 3;
-        rsp_.rodar(n / 3);
+        // O tradutor termina o bloco: o que passou da conta fica devendo (resto negativo) e sai da próxima fatia (D-416).
+        const int32_t n = (int32_t)(ciclos * 2 + m_.rsp_resto);
+        const uint32_t foi = n >= 3 ? rsp_.rodar((uint32_t)n / 3) : 0;
+        m_.rsp_resto = (uint32_t)(n - 3 * (int32_t)foi);
     }
     void evento(int k, uint64_t q) {
         switch (k) {
@@ -548,7 +565,7 @@ private:
             case 0x040:
                 if (a < 0x04040000) return p32((a & 0x1000 ? rsp_.e.imem : rsp_.e.dmem) + (a & 0xFFC));
                 sincronizar();
-                if (a >= 0x04080000) return rsp_.e.pc;
+                if (a >= 0x04080000) return rsp_.pc();
                 return rsp_.ler_reg(k & 7);
             case 0x041: sincronizar(); return rdp_.ler(k & 7);
             case 0x043:
@@ -602,7 +619,7 @@ private:
                     return;
                 }
                 sincronizar();
-                if (a >= 0x04080000) rsp_.e.pc = dado & 0xFFC, rsp_.e.npc = (dado + 4) & 0xFFC;
+                if (a >= 0x04080000) rsp_.por_pc(dado);
                 else rsp_.esc_reg(k & 7, dado), parar();
                 return;
             case 0x041: sincronizar(), rdp_.escrever(k & 7, dado); return;
@@ -883,6 +900,8 @@ private:
     std::vector<uint32_t> tela_ = std::vector<uint32_t>((size_t)kLargMax * kAltMax);
     unsigned larg_ = 320, alt_ = 240;
 
+    std::string pasta_;   // do jogo, no cache
+    int rsp_modo_ = 0;    // 0 auto, 1 interpretador, 2 tradutor
     CpuTraduzida c_;
     vr::Tradutor trad_;
     vr::Interpretador ref_;

@@ -231,6 +231,14 @@ void Executor::esc_chip_larg(uint32_t end, uint32_t v, uint32_t larg) {
 uint32_t Executor::ler_lento(uint32_t end, uint32_t larg) {
     end &= ctx_.mascara_end;
     if (larg == 8) return ler8(end);
+    if (larg & kLargLocal) {   // D-416: um byte por vez, dando a volta no fim da memória local
+        uint32_t v = 0;
+        for (uint32_t k = 0, nb = (larg & 0xFF) / 8; k < nb; k++) {
+            const uint32_t b = ler8((end + k) & ctx_.local_masc);
+            v = ctx_.grande_endian ? v << 8 | b : v | b << (8 * k);
+        }
+        return v;
+    }
     const uint32_t nb = larg / 8;
     if ((end & (nb - 1)) == 0 && mapa_.chip_ler_larg && !mapa_.ler[end >> mapa_.bits_pagina])
         return ler_chip_larg(end, larg);
@@ -245,6 +253,10 @@ uint32_t Executor::ler_lento(uint32_t end, uint32_t larg) {
 
 void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
     end &= ctx_.mascara_end;
+    if (larg & kLargLocal) {
+        for (uint32_t k = 0, nb = (larg & 0xFF) / 8; k < nb; k++) esc8((end + k) & ctx_.local_masc, valor >> (8 * (ctx_.grande_endian ? nb - 1 - k : k)) & 0xFF);
+        return;
+    }
     const uint32_t nb = larg / 8;
     if (nb > 1 && (end & (nb - 1)) == 0 && mapa_.chip_esc_larg && !mapa_.esc[end >> mapa_.bits_pagina]) {
         esc_chip_larg(end, larg == 32 ? valor : valor & ((1u << larg) - 1), larg);
@@ -257,7 +269,7 @@ void Executor::esc_lento(uint32_t end, uint32_t valor, uint32_t larg) {
 // Em pedaços de 32 bits, do endereço menor para o maior: é o que o interpretador de referência também faz.
 void Executor::vler_lento(uint32_t end, uint32_t larg) {
     if (larg & kLargLocal) {
-        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) reinterpret_cast<uint8_t*>(ctx_.vet)[k] = (uint8_t)ler_lento(end + k, 8);
+        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) reinterpret_cast<uint8_t*>(ctx_.vet)[k] = (uint8_t)ler8((end + k) & ctx_.local_masc);
         return;
     }
     for (uint32_t k = 0; k < larg / 32; k++) ctx_.vet[k] = ler_lento(end + 4 * k, 32);
@@ -265,7 +277,7 @@ void Executor::vler_lento(uint32_t end, uint32_t larg) {
 void Executor::vesc_lento(uint32_t end, uint32_t larg) {
     const uint32_t v[4] = {ctx_.vet[0], ctx_.vet[1], ctx_.vet[2], ctx_.vet[3]};
     if (larg & kLargLocal) {
-        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) esc_lento(end + k, reinterpret_cast<const uint8_t*>(v)[k], 8);
+        for (uint32_t k = 0; k < (larg & 0xFF) / 8; k++) esc8((end + k) & ctx_.local_masc, reinterpret_cast<const uint8_t*>(v)[k]);
         return;
     }
     for (uint32_t k = 0; k < larg / 32; k++) esc_lento(end + 4 * k, v[k], 32);
@@ -283,6 +295,7 @@ ConfigGerador config_do_gerador(const Tradutor& t, const Mapa& m, bool despacho_
     // A máscara vira uma instrução só: se os bits não forem contíguos, fica a tabela de páginas.
     if (uint32_t c; m.ram && imediato_logico32(m.fora_da_ram, c)) cfg.fora_da_ram = m.fora_da_ram, cfg.mascara_ram = m.mascara_ram;
     cfg.local = cfg.local_livre = m.local;
+    if (m.local) cfg.mascara_ram = m.mascara_ram;
     return cfg;
 }
 ConfigGerador Executor::config_gerador() const {

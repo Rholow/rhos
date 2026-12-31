@@ -30,7 +30,7 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
             case Op::Ler: {
                 if (in.aux) {
                     const uint32_t end = v[in.a] & ctx.local_masc, nb = in.larg >> 3;
-                    v[i] = end + nb <= ctx.local_masc + 1 ? ler_direto(ctx.ram + end, nb, ctx.grande_endian) : ctx.ler_lento(&ctx, end, in.larg);
+                    v[i] = end + nb <= ctx.local_masc + 1 ? ler_direto(ctx.ram + end, nb, ctx.grande_endian) : ctx.ler_lento(&ctx, end, in.larg | kLargLocal);
                     break;
                 }
                 const uint32_t end = v[in.a] & ctx.mascara_end;
@@ -44,7 +44,7 @@ uint32_t interpretar(const Bloco& b, Contexto& ctx, std::vector<uint32_t>& v) {
                     const uint32_t end = v[in.a] & ctx.local_masc, nb = in.larg >> 3;
                     const uint32_t val = in.larg == 32 ? v[in.b] : v[in.b] & ((1u << in.larg) - 1);
                     if (ctx.local_livre && end + nb <= ctx.local_masc + 1) esc_direto(ctx.ram + end, nb, val, ctx.grande_endian);
-                    else ctx.esc_lento(&ctx, end, val, in.larg);
+                    else ctx.esc_lento(&ctx, end, val, in.larg | kLargLocal);
                     break;
                 }
                 const uint32_t end = v[in.a] & ctx.mascara_end;

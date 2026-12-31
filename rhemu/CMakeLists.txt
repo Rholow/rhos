@@ -251,6 +251,7 @@ add_library(rhemu-core STATIC
   src/core/nucleo_ps1.cpp
   ${CMAKE_BINARY_DIR}/gerado/openbios.cpp
   src/core/n64/rsp.cpp
+  src/core/n64/rsp_tradutor.cpp
   src/core/n64/rdp.cpp
   src/core/n64/rdp_software.cpp
   src/core/n64/rdp_gpu.cpp
@@ -381,7 +382,7 @@ if(NOT MSVC)
 endif()
 # N64: as contas do RSP e do RDP dão a volta em 32 bits, como nos chips; os vetores do RSP são do tamanho deles.
 if(NOT MSVC)
-  set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
+  set_source_files_properties(src/core/n64/rsp.cpp src/core/n64/rsp_tradutor.cpp src/core/n64/rdp.cpp src/core/n64/rdp_software.cpp src/core/n64/rdp_gpu.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv;-Wno-psabi")
   # DS: as contas do 3D e do 2D também dão a volta em 32 bits.
   set_source_files_properties(src/core/nds/video.cpp src/core/nds/geometria.cpp src/core/nds/raster.cpp src/core/nds/raster_gpu.cpp src/core/dc/pvr_software.cpp src/core/dc/pvr_gpu.cpp src/core/dc/aica.cpp src/core/sat/vdp1.cpp src/core/sat/vdp1_software.cpp src/core/sat/vdp1_gpu.cpp src/core/sat/vdp2.cpp src/core/sat/vdp2_software.cpp src/core/sat/vdp2_gpu.cpp src/core/sat/scu_dsp.cpp src/core/sat/scsp.cpp PROPERTIES COMPILE_OPTIONS "-fwrapv")
 endif()
@@ -808,16 +809,22 @@ if(RHEMU_ALVO STREQUAL "pc")
   target_link_libraries(teste_n64 rhemu-core)
   set(N64_P ${CMAKE_SOURCE_DIR}/tests/externos/n64)
   add_test(NAME n64 COMMAND teste_n64 console ${CMAKE_BINARY_DIR}/tmp-n64)
+  # D-416: microcódigos sorteados e os programas do RSP, pelo tradutor e comparando.
+  add_test(NAME n64-rsp COMMAND teste_n64 rsp ${CMAKE_BINARY_DIR}/tmp-n64 $<IF:$<BOOL:${CMAKE_CROSSCOMPILING}>,4000,20000>)
+  foreach(k 0 1 2 3)
+    add_test(NAME n64-rsp-programas-${k} COMMAND teste_n64 rsp-programas ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte ${k} $<IF:$<BOOL:${CMAKE_CROSSCOMPILING}>,24,4>)
+    list(APPEND n64_rsp n64-rsp-programas-${k})
+  endforeach()
   if(CMAKE_CROSSCOMPILING)
     add_test(NAME n64-programas COMMAND teste_n64 lista ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 8)
     add_test(NAME n64-comparar COMMAND teste_n64 comparar ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 40)
-    set(n64_testes n64 n64-programas n64-comparar)
+    set(n64_testes n64 n64-rsp ${n64_rsp} n64-programas n64-comparar)
   else()
     foreach(k 0 1 2 3)
       add_test(NAME n64-programas-${k} COMMAND teste_n64 lista ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte ${k} 4)
     endforeach()
     add_test(NAME n64-comparar COMMAND teste_n64 comparar ${CMAKE_BINARY_DIR}/tmp-n64 ${N64_P} ${CMAKE_SOURCE_DIR}/tests/dados/n64.txt --parte 0 10)
-    set(n64_testes n64 n64-programas-0 n64-programas-1 n64-programas-2 n64-programas-3 n64-comparar)
+    set(n64_testes n64 n64-rsp ${n64_rsp} n64-programas-0 n64-programas-1 n64-programas-2 n64-programas-3 n64-comparar)
   endif()
   set_tests_properties(${n64_testes} PROPERTIES TIMEOUT 900)
 

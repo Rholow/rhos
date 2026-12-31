@@ -1584,9 +1584,9 @@ bool Gerador::gerar(std::string* erro) {
             if (l.reg_valor == 31) e_.mov_imm(2, 0);
             else if (l.larg == 32) e_.mov(2, l.reg_valor);
             else e_.logico_imm(0x12000000u, 2, l.reg_valor, l.larg - 1);  // and w2, valor, #(2^larg - 1)
-            e_.mov_imm(3, l.larg);
+            e_.mov_imm(3, l.larg | (l.local ? kLargLocal : 0));
         } else {
-            e_.mov_imm(2, l.larg);
+            e_.mov_imm(2, l.larg | (l.local ? kLargLocal : 0));
         }
         e_.w(0xAA1303E0u);  // mov x0, x19   (w1 = endereço)
         e_.ldr_x(16, 19, l.escrita ? kOffEscLento : kOffLerLento);

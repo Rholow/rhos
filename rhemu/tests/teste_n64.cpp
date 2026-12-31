@@ -12,6 +12,9 @@
 
 #include "consoles.hpp"
 #include "programa_rsp.hpp"
+#include "../src/core/cpu_traduzida.hpp"
+#include "../src/core/n64/rsp.hpp"
+#include <random>
 #ifdef RHEMU_COM_EGL
 #include "placa_gl.hpp"
 #endif
@@ -41,15 +44,18 @@ std::string hex(uint64_t v) {
     std::snprintf(b, sizeof b, "%016llx", (unsigned long long)v);
     return b;
 }
+// Só os programas que usam o RSP, comparando instrução por instrução (modo rsp-programas).
+bool so_rsp = false;
 int passar_lista(const std::string& pasta, const std::string& arq, bool placa, int parte, int de, bool gravar) {
     const auto l = ler_lista(arq);
     int feitas = 0;
-    for (size_t k = 0; k < l.size(); k++) {
-        if ((int)(k % (size_t)de) != parte) continue;
+    for (size_t k = 0, n = 0; k < l.size(); k++) {
+        if (so_rsp && l[k].rom.find("RSP") == std::string::npos) continue;
+        if ((int)((so_rsp ? n++ : k) % (size_t)de) != parte) continue;
         // Na placa só interessa quem desenha pelo RDP.
         if (placa && (l[k].rom.rfind("CP", 0) == 0 || l[k].rom.rfind("RSPTest/CP", 0) == 0)) continue;
         Jogo j;
-        if (!j.abrir("n64", pasta + "/" + l[k].rom, {{"video3d", placa ? "placa" : "processador"}})) continue;
+        if (!j.abrir("n64", pasta + "/" + l[k].rom, {{"video3d", placa ? "placa" : "processador"}, {"rsp", so_rsp ? "tradutor" : "auto"}, {"comparar", so_rsp ? "1" : "0"}})) continue;
         if (placa) CONFERE(j.n->status().find("OpenGL") != std::string::npos, "%s: não abriu a placa", l[k].rom.c_str());
         j.rodar(l[k].quadros);
         if (placa) CONFERE(j.n->status().find("OpenGL") != std::string::npos, "%s: a placa parou", l[k].rom.c_str());
@@ -341,12 +347,103 @@ std::string gravar_rsp(const std::string& tmp, uint32_t tarefas) {
 void programa_do_rsp(const std::string& tmp) {
     gravar_rsp(tmp, 0);
     const std::string rom = gravar_rsp(tmp, 40);
-    Jogo j;
-    if (!j.abrir("n64", rom, {{"video3d", "processador"}})) return;
-    j.rodar(60);
-    CONFERE(le(*j.n, 0x100000) == 0x600D, "o programa do RSP não chegou ao fim");
-    const std::string h = hex(j.c.hash());
-    CONFERE(h == "487ffd88284d8deb", "programa do RSP: tela %s", h.c_str());
+    for (const char* modo : {"interpretador", "tradutor", "comparar"}) {
+        Jogo j;
+        const bool comp = !std::strcmp(modo, "comparar");
+        if (!j.abrir("n64", rom, {{"video3d", "processador"}, {"rsp", comp ? "tradutor" : modo}, {"comparar", comp ? "1" : "0"}})) return;
+        // Um estado salvo no meio (o RSP rodando) volta para o mesmo lugar.
+        std::vector<uint8_t> d;
+        j.rodar(3), j.n->salvar_estado(d), j.rodar(2);
+        CONFERE(j.n->carregar_estado(d), "programa do RSP: o estado não voltou");
+        j.rodar(40);
+        CONFERE(le(*j.n, 0x100000) == 0x600D, "%s: o programa do RSP não chegou ao fim", modo);
+        const std::string h = hex(j.c.hash());
+        CONFERE(h == "487ffd88284d8deb", "%s: programa do RSP: tela %s", modo, h.c_str());
+    }
+}
+
+// Microcódigo sorteado (D-416): todas as contas vetoriais, cargas, escritas e desvios, com valores de ponta nos registradores e
+// na DMEM, trocando de microcódigo a cada volta. O modo de comparação confere cada instrução; no fim, o mesmo programa pelo
+// interpretador do rsp.cpp tem de deixar o mesmo estado (registradores, acumulador, flags, DMEM, RDRAM e DMA).
+uint32_t instrucao_do_rsp(std::mt19937& g, uint32_t k, uint32_t n) {
+    const auto a = [&](uint32_t m) { return (uint32_t)(g() % m); };
+    const uint32_t s = a(32), t = a(32), d = a(32);
+    const auto r = [&](uint32_t op) { return op << 26 | s << 21 | t << 16; };
+    switch (a(16)) {
+        case 0: { static const uint8_t f[] = {0, 2, 3, 4, 6, 7, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2A, 0x2B}; return s << 21 | t << 16 | d << 11 | a(32) << 6 | f[a(16)]; }
+        case 1: return r(8 + a(8)) | a(65536);
+        case 2: { static const uint8_t f[] = {0x20, 0x21, 0x23, 0x24, 0x25, 0x27, 0x28, 0x29, 0x2B}; return r(f[a(9)]) | a(65536); }
+        case 3: case 4: case 5: {   // LWC2, SWC2: quase sempre com o elemento zero, como nos jogos
+            const uint32_t el = a(3) ? 0 : a(4) ? a(2) * 8 : a(16);
+            return (a(2) ? 0xC8000000u : 0xE8000000u) | s << 21 | t << 16 | a(12) << 11 | el << 7 | a(128);
+        }
+        case 6: { static const uint8_t f[] = {0, 2, 4, 6}; return 0x48000000u | (uint32_t)f[a(4)] << 21 | t << 16 | d << 11 | a(16) << 7; }
+        case 7:
+            if (k + 3 >= n || a(3)) return 0;
+            { static const uint8_t f[] = {4, 5, 6, 7}; return r(f[a(4)]) | (1 + a(2)); }   // desvio curto para a frente
+        case 8: if (a(2)) return 0x40000000u | t << 16 | (a(2) ? 6u : 4u) << 11; [[fallthrough]];
+        default: return 0x4A000000u | a(16) << 21 | t << 16 | s << 11 | d << 6 | (a(24) ? a(64) : 0x37);
+    }
+}
+void rsp_sorteado(int programas) {
+    std::vector<uint8_t> ram[2] = {std::vector<uint8_t>(1 << 20), std::vector<uint8_t>(1 << 20)};
+    struct Lado { std::unique_ptr<rhemu::n64::Rsp> r; } lado[2];
+    for (int q = 0; q < 2; q++) {
+        lado[q].r = std::make_unique<rhemu::n64::Rsp>(ram[q].data(), 1u << 20);
+        auto& l = lado[q].r->lig;
+        l.rdp_ler = [](void*, uint32_t k) -> uint32_t { return k * 0x1111; };
+        l.rdp_esc = [](void*, uint32_t, uint32_t) {};
+        l.irq = [](void*, bool) {};
+        l.escreveu = l.vai_ler = [](void*, uint32_t, uint32_t) {};
+        lado[q].r->reiniciar();
+    }
+    rhemu::OpcoesCpu o;
+    o.comparar = true;
+    lado[1].r->configurar(o, true, "");
+    std::mt19937 g(20260731);
+    static const uint16_t ponta[] = {0, 1, 0xFFFF, 0x7FFF, 0x8000, 0x8001, 0xFF, 0x100, 0x4000, 0xC000, 0x7FFE, 0xFFFE};
+    const auto v16 = [&] { return g() % 3 ? ponta[g() % 12] : (uint16_t)g(); };
+    int feitos = 0;
+    for (int p = 0; p < programas; p++, feitos++) {
+        auto &a = lado[0].r->e, &b = lado[1].r->e;
+        lado[1].r->guardar_estado();
+        const uint32_t n = 60 + g() % 120, ini = 4 * (g() % 1024);
+        for (uint32_t k = 0; k < 4096; k += 2) { const uint16_t x = v16(); a.dmem[k] = (uint8_t)(x >> 8), a.dmem[k + 1] = (uint8_t)x; }
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t w = instrucao_do_rsp(g, k, n), at = (ini + 4 * k) & 0xFFC;
+            for (int z = 0; z < 4; z++) a.imem[at + (uint32_t)z] = (uint8_t)(w >> (24 - 8 * z));
+        }
+        // DMA para a DMEM e de volta, com linhas, e o BREAK.
+        programa_rsp::Rsp f;
+        f.addi(1, 0, (int)(g() % 512) * 8), f.mtc0(1, 0), f.mtc0(1, 1), f.addi(2, 0, 0x37 + 0x2000 * (int)(g() % 3)), f.mtc0(2, 2 + (int)(g() % 2));
+        f.mfc0(3, 6), f.bne(3, 0, f.aqui() - 1), f.nop(), f.v(0, 1, 2, 3), f.fim();
+        for (uint32_t k = 0; k < f.w.size(); k++) for (int z = 0; z < 4; z++) a.imem[((ini + 4 * (n + k)) & 0xFFC) + (uint32_t)z] = (uint8_t)(f.w[k] >> (24 - 8 * z));
+        for (auto& v : a.v) for (int k = 0; k < 8; k++) v[k] = v16();
+        for (int k = 0; k < 8; k++) a.acc_alto[k] = (int32_t)(g() % 4 ? (uint32_t)(int32_t)(int16_t)v16() : (uint32_t)v16() << 16 | v16()), a.acc_baixo[k] = v16();
+        for (int k = 1; k < 32; k++) a.r[k] = g() % 3 ? g() & 0xFF8 : g() % 2 ? g() & 0xFFF : (uint32_t)v16() << 16 | v16();
+        a.vcol = (uint8_t)g(), a.vcoh = (uint8_t)g(), a.vccl = (uint8_t)g(), a.vcch = (uint8_t)g(), a.vce = (uint8_t)g(), a.divdp = g() & 1;
+        a.divin = (int16_t)v16(), a.divout = (int16_t)v16();
+        a.pc = ini, a.npc = (ini + 4) & 0xFFC, a.status = 0, a.semaforo = 0;
+        std::memcpy(static_cast<void*>(&b), &a, sizeof a);
+        for (auto& l : lado) l.r->estado_mudou();
+        for (int k = 0; k < 4000 && !(a.status & 1); k++) lado[0].r->rodar(1);
+        for (int k = 0; k < 4000 && !(b.status & 1); k++) lado[1].r->rodar(p % 3 ? 1 : 97);   // um bloco por fatia, ou vários
+        lado[1].r->guardar_estado();
+        if (lado[1].r->diferenca()) { CONFERE(false, "RSP sorteado, programa %d:\n%s", p, lado[1].r->cpu()->exec->relatorio().c_str()); return; }
+        std::string o_que;
+        if (!(a.status & 1) || !(b.status & 1)) o_que += " não parou";
+        if (std::memcmp(a.dmem, b.dmem, 4096)) o_que += " DMEM";
+        if (std::memcmp(&a.v, &b.v, sizeof a.v)) o_que += " vetores";
+        if (std::memcmp(&a.acc_alto, &b.acc_alto, 64)) o_que += " acumulador";
+        if (std::memcmp(a.r, b.r, sizeof a.r)) o_que += " registradores";
+        if (a.pc != b.pc || a.npc != b.npc || a.status != b.status) o_que += " pc";
+        if (std::memcmp(&a.vcol, &b.vcol, 6) || a.divin != b.divin || a.divout != b.divout) o_que += " flags";
+        if (a.atual.le != b.atual.le || a.atual.sp != b.atual.sp || a.atual.ram != b.atual.ram) o_que += " DMA";
+        if (a.instrucoes != b.instrucoes) o_que += " instruções";
+        if (ram[0] != ram[1]) o_que += " RDRAM";
+        if (!o_que.empty()) { CONFERE(false, "RSP sorteado, programa %d: diferente do interpretador:%s", p, o_que.c_str()); return; }
+    }
+    std::printf("n64: %d microcódigos sorteados, iguais nos dois interpretadores e no tradutor\n%s", feitos, lado[1].r->status().c_str());
 }
 
 void comparar(const std::string& pasta, const std::string& arq, int parte, int de) {
@@ -383,9 +480,11 @@ int main(int argc, char** argv) {
         if (a == "--parte" && k + 2 < argc) parte = std::atoi(argv[k + 1]), de = std::atoi(argv[k + 2]);
         if (a == "--gravar") gravar = true;
     }
-    if (modo != "console" && !pasta.empty()) pular_sem_externo(pasta);
+    if (modo != "console" && modo != "rsp" && !pasta.empty()) pular_sem_externo(pasta);
     if (modo == "console") console(tmp), excecoes(tmp), programa_do_rsp(tmp);
     else if (modo == "lista") CONFERE(passar_lista(pasta, lista, false, parte, de, gravar), "lista vazia");
+    else if (modo == "rsp") rsp_sorteado(argc > 3 ? std::atoi(argv[3]) : 20000);
+    else if (modo == "rsp-programas") { so_rsp = true; CONFERE(passar_lista(pasta, lista, false, parte, de, false), "lista vazia"); }
     else if (modo == "comparar") comparar(pasta, lista, parte, de);
     else if (modo == "placa") {
 #ifdef RHEMU_COM_EGL

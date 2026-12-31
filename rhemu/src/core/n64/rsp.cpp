@@ -1,57 +1,35 @@
 #include "rsp.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cstring>
 
+#include "../cpu_traduzida.hpp"
+#include "rsp_conta.hpp"
+#include "rsp_tradutor.hpp"
+#include "rhemu/util.hpp"
+
 namespace rhemu::n64 {
+using namespace rsp_conta;
+struct Rsp::Traduzido {
+    CpuTraduzida c;
+    rsp_jit::Tradutor t;
+    rsp_jit::Interpretador r;
+    bool rodando = false;
+    uint32_t dma_em = 0;   // ciclo em que o DMA foi acertado pela última vez
+    // Microcódigo por conteúdo (D-17): cada página de 256 bytes que já passou pela IMEM fica aqui, sem mudar, e o mapa aponta
+    // para ela. Os jogos trocam poucos microcódigos o tempo todo; o limite só existe para o que se perde.
+    struct Pagina { alignas(16) uint8_t b[256]; };
+    static constexpr size_t kMaxPaginas = 4096;
+    std::unordered_multimap<uint64_t, std::unique_ptr<Pagina>> paginas;
+};
+
 namespace {
-using V8 = Rsp::V8;
-using R8 = Rsp::R8;
-typedef int16_t S8 __attribute__((vector_size(16)));
-
-enum Fn : uint8_t {
-    FNada, FSll, FSrl, FSra, FSllv, FSrlv, FSrav, FJr, FJalr, FBreak, FAdd, FSub, FAnd, FOr, FXor, FNor, FSlt, FSltu,
-    FBltz, FBgez, FBltzal, FBgezal, FJ, FJal, FBeq, FBne, FBlez, FBgtz, FAddi, FSlti, FSltiu, FAndi, FOri, FXori, FLui,
-    FLb, FLh, FLw, FLbu, FLhu, FSb, FSh, FSw, FMfc0, FMtc0, FMfc2, FCfc2, FMtc2, FCtc2, FLwc2, FSwc2,
-    FVet,  // FVet + função da unidade vetorial (0-63)
+struct Dmem {
+    uint8_t* m;
+    uint32_t ler(uint32_t a) const { return m[a & 0xFFF]; }
+    void esc(uint32_t a, uint32_t v) { m[a & 0xFFF] = (uint8_t)v; }
 };
-
-struct Tabelas {
-    uint16_t inverso[512], raiz[512];
-    Tabelas() {
-        inverso[0] = 0xFFFF;
-        for (uint32_t i = 1; i < 512; i++) inverso[i] = (uint16_t)(((1ull << 34) / (i + 512) + 1) >> 8);
-        for (uint32_t i = 0; i < 512; i++) raiz[i] = raiz_rsp(i);
-    }
-};
-const Tabelas kTab;
-
-inline uint32_t w32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-inline V8 com_sinal(R8 a) { return __builtin_convertvector((S8)a, V8); }
-inline V8 sem_sinal(R8 a) { return __builtin_convertvector(a, V8); }
-inline R8 estreitar(V8 a) { return __builtin_convertvector(a, R8); }
-inline V8 escolher(V8 m, V8 a, V8 b) { return (m & a) | (~m & b); }  // m = 0 ou -1
-inline V8 prender(V8 a) {  // -32768..32767
-    a = escolher(a > 32767, V8{} + 32767, a);
-    return escolher(a < -32768, V8{} - 32768, a);
-}
-inline V8 de_bits(uint32_t b) {
-    const V8 k = {1, 2, 4, 8, 16, 32, 64, 128};
-    return ((V8{} + (int32_t)b) & k) != 0;
-}
-inline uint8_t em_bits(V8 m) {
-    const V8 k = {1, 2, 4, 8, 16, 32, 64, 128};
-    m &= k;
-    return (uint8_t)(m[0] | m[1] | m[2] | m[3] | m[4] | m[5] | m[6] | m[7]);
-}
-inline uint8_t byte_de(const R8& v, uint32_t b) { return (uint8_t)(b & 1 ? v[b >> 1 & 7] : v[b >> 1 & 7] >> 8); }
-inline void por_byte(R8& v, uint32_t b, uint8_t x) {
-    const uint32_t i = b >> 1 & 7;
-    v[i] = (uint16_t)(b & 1 ? (v[i] & 0xFF00) | x : (v[i] & 0x00FF) | x << 8);
-}
 }  // namespace
-
 // v0.4, Prompt 1 (D-235): o b da conta antiga é o maior inteiro com a·b² < 2⁴⁴ (nunca abaixo de 2¹⁷, e com a de 256 a 1023
 // ele sempre passa de 2¹⁷). A antiga somava de 1 em 1 desde 2¹⁷: ~195 milhões de instruções em toda abertura do app.
 // Agora é uma busca binária de 23 passos; o teste "n64" confere os 512 valores contra a conta antiga.
@@ -66,16 +44,6 @@ uint16_t raiz_rsp(uint32_t i) {
     return (uint16_t)(lo >> 1);
 }
 
-V8 Rsp::com_elemento(uint32_t t, uint32_t el) const {
-    const R8 a = e.v[t];
-    if (el >= 8) return V8{} + (int16_t)a[el - 8];
-    if (el < 2) return com_sinal(a);
-    typedef uint16_t M8 __attribute__((vector_size(16)));
-    static const M8 k[6] = {{0, 0, 2, 2, 4, 4, 6, 6}, {1, 1, 3, 3, 5, 5, 7, 7}, {0, 0, 0, 0, 4, 4, 4, 4},
-                            {1, 1, 1, 1, 5, 5, 5, 5}, {2, 2, 2, 2, 6, 6, 6, 6}, {3, 3, 3, 3, 7, 7, 7, 7}};
-    return com_sinal(__builtin_shuffle(a, k[el - 2]));
-}
-
 void Rsp::reiniciar() {
     std::memset(static_cast<void*>(&e), 0, sizeof e);
     e.status = 1;
@@ -84,93 +52,17 @@ void Rsp::reiniciar() {
     estado_mudou();
 }
 void Rsp::estado_mudou() {
+    sujas_ = 0xFFFF, ops_velhas_ = false;
+    if (t_) rsp_jit::de_estado(t_->c.ctx, e), t_->dma_em = t_->c.ctx.ciclos;
     for (uint32_t k = 0; k < 1024; k++) decodificar(k);
 }
-void Rsp::escreveu_imem(uint32_t o) { decodificar(o >> 2 & 1023); }
-
-void Rsp::decodificar(uint32_t k) {
-    const uint32_t i = w32(e.imem + 4 * k), op = i >> 26, fn = i & 63;
-    Op& o = ops_[k];
-    o = {FNada, (uint8_t)(i >> 21 & 31), (uint8_t)(i >> 16 & 31), (uint8_t)(i >> 11 & 31), (int16_t)i};
-    const auto por = [&](Fn f, uint32_t destino) {
-        o.f = destino ? (uint8_t)f : (uint8_t)FNada;
-    };
-    switch (op) {
-        case 0:
-            o.imm = i >> 6 & 31;
-            switch (fn) {
-                case 0x00: por(FSll, o.d); break;
-                case 0x02: por(FSrl, o.d); break;
-                case 0x03: por(FSra, o.d); break;
-                case 0x04: por(FSllv, o.d); break;
-                case 0x06: por(FSrlv, o.d); break;
-                case 0x07: por(FSrav, o.d); break;
-                case 0x08: o.f = FJr; break;
-                case 0x09: o.f = FJalr; break;
-                case 0x0D: o.f = FBreak; break;
-                case 0x20: case 0x21: por(FAdd, o.d); break;
-                case 0x22: case 0x23: por(FSub, o.d); break;
-                case 0x24: por(FAnd, o.d); break;
-                case 0x25: por(FOr, o.d); break;
-                case 0x26: por(FXor, o.d); break;
-                case 0x27: por(FNor, o.d); break;
-                case 0x2A: por(FSlt, o.d); break;
-                case 0x2B: por(FSltu, o.d); break;
-                default: break;
-            }
-            break;
-        case 0x01:
-            switch (o.t) {
-                case 0x00: o.f = FBltz; break;
-                case 0x01: o.f = FBgez; break;
-                case 0x10: o.f = FBltzal; break;
-                case 0x11: o.f = FBgezal; break;
-                default: break;
-            }
-            break;
-        case 0x02: o.f = FJ, o.imm = (int32_t)(i << 2 & 0xFFC); break;
-        case 0x03: o.f = FJal, o.imm = (int32_t)(i << 2 & 0xFFC); break;
-        case 0x04: o.f = FBeq; break;
-        case 0x05: o.f = FBne; break;
-        case 0x06: o.f = FBlez; break;
-        case 0x07: o.f = FBgtz; break;
-        case 0x08: case 0x09: por(FAddi, o.t); break;
-        case 0x0A: por(FSlti, o.t); break;
-        case 0x0B: por(FSltiu, o.t); break;
-        case 0x0C: por(FAndi, o.t), o.imm = (int32_t)(i & 0xFFFF); break;
-        case 0x0D: por(FOri, o.t), o.imm = (int32_t)(i & 0xFFFF); break;
-        case 0x0E: por(FXori, o.t), o.imm = (int32_t)(i & 0xFFFF); break;
-        case 0x0F: por(FLui, o.t), o.imm = (int32_t)(i << 16); break;
-        case 0x10:
-            if (o.s == 0) o.f = FMfc0;  // ler o semáforo tem efeito mesmo com destino $0
-            else if (o.s == 4) o.f = FMtc0;
-            break;
-        case 0x12:
-            if (o.s & 16) {  // conta vetorial: s = elemento, t = vt, d = vs, imm = vd
-                o.f = (uint8_t)(FVet + fn), o.s &= 15, o.imm = i >> 6 & 31;
-                break;
-            }
-            o.imm = i >> 7 & 15;
-            if (o.s == 0) por(FMfc2, o.t);
-            else if (o.s == 2) por(FCfc2, o.t);
-            else if (o.s == 4) o.f = FMtc2;
-            else if (o.s == 6) o.f = FCtc2;
-            break;
-        case 0x20: por(FLb, o.t); break;
-        case 0x21: por(FLh, o.t); break;
-        case 0x23: case 0x27: por(FLw, o.t); break;
-        case 0x24: por(FLbu, o.t); break;
-        case 0x25: por(FLhu, o.t); break;
-        case 0x28: o.f = FSb; break;
-        case 0x29: o.f = FSh; break;
-        case 0x2B: o.f = FSw; break;
-        case 0x32: case 0x3A:  // d = tipo; imm = deslocamento | elemento << 16
-            o.f = op == 0x32 ? FLwc2 : FSwc2;
-            o.imm = (int32_t)(((int32_t)(i << 25) >> 25 & 0xFFFF) | (i >> 7 & 15) << 16);
-            break;
-        default: break;
-    }
+void Rsp::mudou_imem(uint32_t a, uint32_t n) {
+    for (uint32_t k = a >> 8; k <= (a + n - 1) >> 8; k++) sujas_ |= 1u << (k & 15);
+    if (t_) ops_velhas_ = true;
+    else for (uint32_t k = 0; k < n; k += 4) decodificar((a + k) >> 2 & 1023);
 }
+void Rsp::escreveu_imem(uint32_t o) { mudou_imem(o & 0xFFC, 4); }
+void Rsp::decodificar(uint32_t k) { ops_[k] = decodificar_op(w32(e.imem + 4 * k)); }
 
 // ---- registradores e DMA
 uint32_t Rsp::ler_reg(uint32_t k) {
@@ -232,6 +124,11 @@ void Rsp::andar_dma(uint32_t c) {
         if (!e.dma_falta) linha_do_dma();
     }
 }
+// No modo de comparação, o que muda a memória no meio de uma fatia é desfeito e refeito junto com o acesso que a mudou.
+void Rsp::gravar(uint8_t* base, uint32_t o, const void* d, uint32_t n) {
+    if (t_ && t_->rodando && t_->c.exec->comparando() && base == e.dmem) t_->c.exec->escrever_fora(base, o, d, n);
+    else if (!lig.gravar || !lig.gravar(lig.dono, base, o, d, n)) std::memcpy(base + o, d, n);
+}
 // Os dados vão na hora em que a linha começa: há programa que usa o começo dela antes de o resto chegar.
 void Rsp::copiar_linha() {
     const Dma& d = e.atual;
@@ -240,14 +137,24 @@ void Rsp::copiar_linha() {
     uint8_t* sp = d.sp & 0x1000 ? e.imem : e.dmem;
     if (d.escreve) lig.escreveu(lig.dono, d.ram, n);
     else lig.vai_ler(lig.dono, d.ram, n);
+    const uint32_t a0 = d.sp & 0xFF8, r0 = d.ram & 0xFFFFF8;
+    if (a0 + n <= 0x1000 && r0 + n <= tam_ram_) {   // sem dar a volta: de uma vez
+        if (d.escreve) gravar(ram_, r0, sp + a0, n);
+        else {
+            gravar(sp, a0, ram_ + r0, n);
+            if (d.sp & 0x1000) mudou_imem(a0, n);
+        }
+        return;
+    }
     for (uint32_t i = 0; i < n; i += 8) {
         const uint32_t a = (d.sp + i) & 0xFF8, r = (d.ram + i) & 0xFFFFF8;
         if (d.escreve) {
-            if (r < tam_ram_) std::memcpy(ram_ + r, sp + a, 8);
+            if (r < tam_ram_) gravar(ram_, r, sp + a, 8);
         } else {
-            if (r < tam_ram_) std::memcpy(sp + a, ram_ + r, 8);
-            else std::memset(sp + a, 0, 8);
-            if (d.sp & 0x1000) decodificar(a >> 2), decodificar((a >> 2) + 1);
+            static const uint8_t kZeros[8] = {};
+            const uint8_t* de = r < tam_ram_ ? ram_ + r : kZeros;
+            gravar(sp, a, de, 8);
+            if (d.sp & 0x1000) mudou_imem(a, 8);
         }
     }
 }
@@ -268,15 +175,11 @@ void Rsp::linha_do_dma() {
 }
 
 // ---- laço
-uint32_t Rsp::rodar(uint32_t ciclos) {
+uint32_t Rsp::interpretar(uint32_t ciclos) {
     uint32_t* r = e.r;
     uint8_t* m = e.dmem;
     uint32_t n = 0;
     sair_ = false;
-    if (e.status & 1) {
-        andar_dma(ciclos);
-        return ciclos;
-    }
     while (n < ciclos) {
         const uint32_t pc = e.pc;
         const Op& o = ops_[pc >> 2 & 1023];
@@ -384,9 +287,9 @@ uint32_t Rsp::rodar(uint32_t ciclos) {
                 else e.vce = (uint8_t)v;
                 break;
             }
-            case FLwc2: carregar(o); break;
-            case FSwc2: guardar(o); break;
-            default: vetorial(o); break;
+            case FLwc2: { Dmem mem{m}; carregar(e.v, r[o.s], o, mem); break; }
+            case FSwc2: { Dmem mem{m}; guardar(e.v, r[o.s], o, mem); break; }
+            default: vetorial(e, o); break;
         }
         e.npc = prox;
         if (e.atual.le | e.atual.escreve) {
@@ -399,312 +302,163 @@ uint32_t Rsp::rodar(uint32_t ciclos) {
         }
     }
     e.instrucoes += n;
-    if (e.status & 1) andar_dma(ciclos - n);
     return n;
 }
 
-// ---- memória ↔ vetores
-void Rsp::carregar(const Op& o) {
-    const uint32_t el = (uint32_t)o.imm >> 16;
-    const uint32_t imm = (uint32_t)(int32_t)(int16_t)o.imm, b = e.r[o.s];
-    uint8_t* m = e.dmem;
-    R8& v = e.v[o.t];
-    const auto seguidos = [&](uint32_t a, uint32_t ini, uint32_t fim) {
-        for (uint32_t k = ini; k < fim; k++) por_byte(v, k & 15, m[a++ & 0xFFF]);
-    };
-    switch (o.d) {
-        case 0: por_byte(v, el, m[(b + imm) & 0xFFF]); break;
-        case 1: seguidos(b + imm * 2, el, std::min(el + 2, 16u)); break;
-        case 2: seguidos(b + imm * 4, el, std::min(el + 4, 16u)); break;
-        case 3: seguidos(b + imm * 8, el, std::min(el + 8, 16u)); break;
-        case 4: {
-            const uint32_t a = b + imm * 16;
-            if (!el && !(a & 15)) {
-                R8 t;
-                std::memcpy(&t, m + (a & 0xFFF), 16);
-                v = t << 8 | t >> 8;
-            } else {
-                seguidos(a, el, std::min(16 + el - (a & 15), 16u));
-            }
-            break;
-        }
-        case 5: {
-            const uint32_t a = b + imm * 16;
-            for (uint32_t k = 16 - ((a & 15) - el), p = a & ~15u; (int32_t)k < 16; k++) por_byte(v, k & 15, m[p++ & 0xFFF]);
-            break;
-        }
-        case 6: case 7: {
-            const uint32_t a = b + imm * 8, i = (a & 7) - el, p = a & ~7u;
-            for (uint32_t k = 0; k < 8; k++) v[k] = (uint16_t)(m[(p + ((i + k) & 15)) & 0xFFF] << (o.d == 6 ? 8 : 7));
-            break;
-        }
-        case 8: {
-            const uint32_t a = b + imm * 16, i = (a & 7) - el, p = a & ~7u;
-            for (uint32_t k = 0; k < 8; k++) v[k] = (uint16_t)(m[(p + ((i + k * 2) & 15)) & 0xFFF] << 7);
-            break;
-        }
-        case 9: {
-            const uint32_t a = b + imm * 16, i = (a & 7) - el, p = a & ~7u;
-            R8 t{};
-            for (uint32_t k = 0; k < 4; k++) {
-                t[k] = (uint16_t)(m[(p + ((i + k * 4) & 15)) & 0xFFF] << 7);
-                t[k + 4] = (uint16_t)(m[(p + ((i + k * 4 + 8) & 15)) & 0xFFF] << 7);
-            }
-            for (uint32_t k = el; k < std::min(el + 8, 16u); k++) por_byte(v, k, byte_de(t, k));
-            break;
-        }
-        case 10: {
-            uint32_t a = b + imm * 16;
-            for (uint32_t k = 16 - el; k < el + 16; k++) por_byte(v, k & 15, m[a & 0xFFF]), a += 4;
-            break;
-        }
-        case 11: {
-            const uint32_t a = b + imm * 16, ini = a & ~7u, base = o.t & ~7u;
-            uint32_t p = (el + (a & 8)) & 15;
-            for (uint32_t k = 0, q = el >> 1; k < 8; k++, q = (q + 1) & 7) {
-                por_byte(e.v[base + q], 2 * k, m[(ini + p) & 0xFFF]), p = (p + 1) & 15;
-                por_byte(e.v[base + q], 2 * k + 1, m[(ini + p) & 0xFFF]), p = (p + 1) & 15;
-            }
-            break;
-        }
-        default: break;
-    }
+// ======================================================================= tradutor (D-416)
+Rsp::Rsp(uint8_t* ram, uint32_t tam_ram) : ram_(ram), tam_ram_(tam_ram) {}
+Rsp::~Rsp() = default;
+
+uint32_t Rsp::pc() {
+    guardar_estado();
+    return e.pc;
 }
-void Rsp::guardar(const Op& o) {
-    const uint32_t el = (uint32_t)o.imm >> 16;
-    const uint32_t imm = (uint32_t)(int32_t)(int16_t)o.imm, b = e.r[o.s];
-    uint8_t* m = e.dmem;
-    const R8& v = e.v[o.t];
-    const auto seguidos = [&](uint32_t a, uint32_t n) {
-        for (uint32_t k = el; k < el + n; k++) m[a++ & 0xFFF] = byte_de(v, k & 15);
+void Rsp::por_pc(uint32_t v) {
+    guardar_estado();
+    e.pc = v & 0xFFC, e.npc = (v + 4) & 0xFFC;
+    if (t_) rsp_jit::de_estado(t_->c.ctx, e);
+}
+void Rsp::guardar_estado() { if (t_) rsp_jit::para_estado(t_->c.ctx, e); }
+bool Rsp::diferenca() const { return t_ && t_->c.exec->diferenca(); }
+CpuTraduzida* Rsp::cpu() const { return t_ ? &t_->c : nullptr; }
+std::string Rsp::status() const {
+    if (!t_) return "interpretador\n";
+    return t_->c.status() + "Microcódigo: " + std::to_string(t_->paginas.size()) + " páginas de 256 bytes guardadas\n";
+}
+void Rsp::fechar() {
+    if (!t_) return;
+    guardar_estado();
+    t_->c.fechar();
+    t_.reset();
+    for (uint32_t k = 0; k < 1024; k++) decodificar(k);
+    ops_velhas_ = false;
+}
+
+// O DMA só anda quando alguém olha (MFC0, MTC0 e o fim da fatia).
+void Rsp::acertar_dma() {
+    const uint32_t agora = t_->c.ctx.ciclos, n = agora - t_->dma_em;
+    t_->dma_em = agora;
+    if (n) andar_dma(n);
+}
+
+void Rsp::configurar(const OpcoesCpu& o, bool traduz, const std::string& pasta) {
+    fechar();
+    if (!traduz) return;
+    t_ = std::make_unique<Traduzido>();
+    CpuTraduzida& c = t_->c;
+    jit::Mapa& m = c.mapa;
+    m.preparar(14, 8);
+    m.grande_endian = true;
+    m.ligar(0, 0x1000, e.dmem, true, true);
+    m.ram = e.dmem, m.mascara_ram = 0xFFF, m.local = true;
+    m.chip = this;
+    m.chip_ler = [](void*, uint32_t) -> uint32_t { return 0; };
+    m.chip_esc = [](void*, uint32_t, uint32_t) {};
+    m.chip_ler_larg = [](void* p, uint32_t a, uint32_t) -> uint32_t {
+        Rsp& r = *static_cast<Rsp*>(p);
+        const uint32_t k = a >> 2 & 15;
+        r.acertar_dma();
+        return k & 8 ? r.lig.rdp_ler(r.lig.dono, k & 7) : r.ler_reg(k);
     };
-    switch (o.d) {
-        case 0: m[(b + imm) & 0xFFF] = byte_de(v, el); break;
-        case 1: seguidos(b + imm * 2, 2); break;
-        case 2: seguidos(b + imm * 4, 4); break;
-        case 3: seguidos(b + imm * 8, 8); break;
-        case 4: {
-            const uint32_t a = b + imm * 16;
-            if (!el && !(a & 15)) {
-                const R8 t = v << 8 | v >> 8;
-                std::memcpy(m + (a & 0xFFF), &t, 16);
-            } else {
-                seguidos(a, 16 - (a & 15));
-            }
-            break;
+    m.chip_esc_larg = [](void* p, uint32_t a, uint32_t v, uint32_t) {
+        Rsp& r = *static_cast<Rsp*>(p);
+        const uint32_t k = a >> 2 & 15;
+        r.acertar_dma();
+        if (a == rsp_jit::kParar) {
+            r.e.status |= 3;
+            if (r.e.status & 0x40) r.lig.irq(r.lig.dono, true);
+        } else if (k & 8) r.lig.rdp_esc(r.lig.dono, k & 7, v);
+        else r.esc_reg(k, v);
+        // Parou, passo a passo, microcódigo novo, ou um DMA que ainda copia mais: a fatia acaba aqui (ver traduzido).
+        if ((r.e.status & 0x21) || r.sujas_ || r.e.atual.vezes || r.e.espera.le || r.e.espera.escreve) r.t_->c.exec->sair();
+    };
+    // Laços de espera: o DMA acaba em hora certa; o resto do RSP e do RDP só muda pela CPU, entre fatias. Fora: o semáforo
+    // (ler tem efeito), os endereços que andam com o DMA e o relógio do RDP.
+    m.espera = true;
+    m.fixas = {{0x3010, 0x301C, 0xFFFFFFFFu, true}, {0x3020, 0x3030}};
+    m.vale = [](void* p, uint32_t) -> uint32_t {
+        const Rsp& r = *static_cast<Rsp*>(p);
+        if (!r.e.atual.le && !r.e.atual.escreve) return jit::kValeAteOFim;
+        const uint32_t foi = r.t_->c.ctx.ciclos - r.t_->dma_em;
+        return r.e.dma_falta > foi ? r.e.dma_falta - foi : 0;
+    };
+    c.abrir_cache(o, pasta, t_->t);
+    rsp_jit::de_estado(c.ctx, e);
+    sujas_ = 0xFFFF;
+    ligar_microcodigo();
+    c.criar(o, t_->t, t_->r, 16u << 20);
+    ops_velhas_ = true;
+}
+
+void Rsp::ligar_microcodigo() {
+    CpuTraduzida& c = t_->c;
+    for (; sujas_; sujas_ &= sujas_ - 1) {
+        const uint32_t k = (uint32_t)std::countr_zero(sujas_), pg = (rsp_jit::kCodigo >> 8) + k;
+        const uint8_t* de = e.imem + 256 * k;
+        if (c.mapa.ler[pg] && !std::memcmp(c.mapa.ler[pg], de, 256)) continue;
+        if (t_->paginas.size() >= Traduzido::kMaxPaginas) {   // um programa que gera código sem fim: começa de novo
+            c.exec->esquecer_tudo();
+            for (uint32_t q = 0; q < 16; q++) c.mapa.ler[(rsp_jit::kCodigo >> 8) + q] = nullptr;
+            t_->paginas.clear();
+            sujas_ = 0xFFFF;
+            c.exec->mapa_mudou(rsp_jit::kCodigo >> 8, 16);
+            ligar_microcodigo();
+            return;
         }
-        case 5: {
-            const uint32_t a = b + imm * 16, n = a & 15, base = 16 - n;
-            for (uint32_t k = el, p = a & ~15u; k < el + n; k++) m[p++ & 0xFFF] = byte_de(v, (k + base) & 15);
-            break;
+        const uint64_t h = xxh3(de, 256);
+        uint8_t* p = nullptr;
+        for (auto [i, f] = t_->paginas.equal_range(h); i != f && !p; ++i)
+            if (!std::memcmp(i->second->b, de, 256)) p = i->second->b;
+        if (!p) {
+            auto nova = std::make_unique<Traduzido::Pagina>();
+            std::memcpy(p = nova->b, de, 256);
+            t_->paginas.emplace(h, std::move(nova));
         }
-        case 6: case 7: {
-            uint32_t a = b + imm * 8;
-            for (uint32_t k = el; k < el + 8; k++)
-                m[a++ & 0xFFF] = (uint8_t)(((k & 15) < 8) == (o.d == 6) ? v[k & 7] >> 8 : v[k & 7] >> 7);
-            break;
-        }
-        case 8: {
-            const uint32_t a = b + imm * 16, i = a & 7, p = a & ~7u;
-            for (uint32_t k = 0; k < 8; k++)
-                m[(p + ((i + k * 2) & 15)) & 0xFFF] = (uint8_t)(byte_de(v, (el + k * 2) & 15) << 1 | byte_de(v, (el + k * 2 + 1) & 15) >> 7);
-            break;
-        }
-        case 9: {
-            const uint32_t a = b + imm * 16, i = a & 7, p = a & ~7u;
-            static const int8_t kOrdem[16] = {0, 6, -1, -1, 1, 7, -1, -1, 4, -1, -1, 3, 5, -1, -1, 0};
-            const int q = kOrdem[el];
-            for (int k = 0; k < 4; k++)
-                m[(p + ((i + (uint32_t)k * 4) & 15)) & 0xFFF] = q < 0 ? 0 : (uint8_t)(v[(q & 4) | ((q + k) & 3)] >> 7);
-            break;
-        }
-        case 10: {
-            const uint32_t a = b + imm * 16, p = a & ~7u;
-            for (uint32_t k = el, i = a & 7; k < el + 16; k++, i++) m[(p + (i & 15)) & 0xFFF] = byte_de(v, k & 15);
-            break;
-        }
-        case 11: {
-            const uint32_t a = b + imm * 16, p = a & ~7u, base = o.t & ~7u;
-            uint32_t q = 16 - (el & ~1u), i = (a & 7) - (el & ~1u);
-            for (uint32_t k = 0; k < 8; k++) {
-                m[(p + (i++ & 15)) & 0xFFF] = byte_de(e.v[base + k], q++ & 15);
-                m[(p + (i++ & 15)) & 0xFFF] = byte_de(e.v[base + k], q++ & 15);
-            }
-            break;
-        }
-        default: break;
+        c.mapa.ler[pg] = p;
+        if (c.exec) c.exec->mapa_mudou(pg, 1);
     }
 }
 
-// ---- contas
-void Rsp::divisao(const Op& o, bool raiz, bool baixo) {
-    const int16_t x = (int16_t)e.v[o.t][o.s & 7];
-    const int32_t ent = baixo && e.divdp ? (int32_t)((uint32_t)(uint16_t)e.divin << 16 | (uint16_t)x) : x;
-    const int32_t masc = ent >> 31;
-    int32_t dado = ent ^ masc, res;
-    if (ent > -32768) dado -= masc;
-    if (!dado) res = 0x7FFFFFFF;
-    else if (ent == -32768) res = (int32_t)0xFFFF0000;
-    else {
-        const uint32_t d = (uint32_t)std::countl_zero((uint32_t)dado);
-        const uint32_t i = ((uint32_t)dado << d & 0x7FC00000) >> 22;
-        const uint32_t t = (0x10000u | (raiz ? kTab.raiz[(i & 0x1FE) | (d & 1)] : kTab.inverso[i])) << 14;
-        res = (int32_t)(t >> (raiz ? (31 - d) >> 1 : 31 - d)) ^ masc;
+uint32_t Rsp::traduzido(uint32_t ciclos) {
+    CpuTraduzida& c = t_->c;
+    const uint32_t ini = c.ctx.ciclos;
+    t_->dma_em = ini;
+    uint32_t foi = 0;
+    while (foi < ciclos && !(e.status & 1) && !c.exec->diferenca()) {
+        if (e.status & 0x20) {   // passo a passo: pelo interpretador
+            guardar_estado();
+            if (ops_velhas_) for (uint32_t k = 0; k < 1024; k++) decodificar(k);
+            ops_velhas_ = false;
+            const uint32_t n = interpretar(ciclos - foi);
+            rsp_jit::de_estado(c.ctx, e);
+            c.ctx.ciclos += n, t_->dma_em = c.ctx.ciclos, foi += n;
+            continue;
+        }
+        if (sujas_) ligar_microcodigo();
+        uint32_t n = ciclos - foi;
+        // Um DMA com mais linhas (ou outro na fila) copia a próxima quando esta acaba.
+        if (e.atual.vezes || e.espera.le || e.espera.escreve) n = std::min(n, std::max(e.dma_falta, 1u));
+        const uint32_t antes = c.ctx.ciclos;
+        t_->rodando = true;
+        c.exec->rodar(antes + n);
+        t_->rodando = false;
+        acertar_dma();
+        e.instrucoes += c.ctx.ciclos - antes;
+        foi = c.ctx.ciclos - ini;
     }
-    e.divdp = 0;
-    e.divout = (int16_t)(res >> 16);
-    e.acc_baixo = com_elemento(o.t, o.s) & 0xFFFF;
-    e.v[o.imm][o.d & 7] = (uint16_t)res;
+    if (foi < ciclos) andar_dma(ciclos - foi), foi = ciclos;
+    return foi;
 }
 
-void Rsp::vetorial(const Op& o) {
-    const uint32_t f = (uint32_t)o.f - FVet;
-    const V8 um = V8{} + 1, m16 = V8{} + 0xFFFF;
-    R8& vd = e.v[o.imm];
-    V8& alto = e.acc_alto;
-    V8& baixo = e.acc_baixo;
-    const auto s = [&] { return com_sinal(e.v[o.d]); };
-    const auto su = [&] { return sem_sinal(e.v[o.d]); };
-    const auto t = [&] { return com_elemento(o.t, o.s); };
-    const auto tu = [&] { return com_elemento(o.t, o.s) & m16; };
-    // acumulador += p << 0 (p de 32 bits com sinal)
-    const auto somar = [&](V8 p) {
-        baixo += p & m16;
-        alto += (p >> 16) + (baixo >> 16);
-        baixo &= m16;
-    };
-    const auto preso_baixo = [&] { return escolher(alto < -32768, V8{}, escolher(alto > 32767, m16, baixo)); };
-    const auto resultado = [&](V8 x) { vd = estreitar(x & m16); };
-    const auto comparou = [&](V8 cond, V8 a, V8 b) {
-        e.vccl = em_bits(cond), e.vcch = 0, e.vcol = e.vcoh = 0;
-        baixo = escolher(cond, a, b) & m16;
-        resultado(baixo);
-    };
-    switch (f) {
-        case 0x00: case 0x01: {  // VMULF, VMULU
-            const V8 p = s() * t();
-            const V8 l = ((p << 1) & m16) + 0x8000;
-            alto = (p >> 15) + (l >> 16), baixo = l & m16;
-            resultado(f ? escolher(alto < 0, V8{}, escolher(alto > 32767, m16, alto)) : prender(alto));
-            break;
-        }
-        case 0x08: case 0x09: {  // VMACF, VMACU
-            const V8 p = s() * t();
-            baixo += (p << 1) & m16;
-            alto += (p >> 15) + (baixo >> 16), baixo &= m16;
-            resultado(f & 1 ? escolher(alto < 0, V8{}, escolher(alto > 32767, m16, alto)) : prender(alto));
-            break;
-        }
-        case 0x02: case 0x0A: {  // VRNDP, VRNDN
-            V8 p = t(), a = {}, l = {};
-            if (o.d & 1) a = p;
-            else a = p >> 16, l = p & m16;
-            const V8 quer = f == 2 ? alto >= 0 : alto < 0;
-            baixo += l & quer;
-            alto += (a & quer) + (baixo >> 16), baixo &= m16;
-            resultado(prender(alto));
-            break;
-        }
-        case 0x03: {  // VMULQ
-            V8 p = s() * t();
-            p += (p < 0) & 31;
-            alto = p, baixo = V8{};
-            resultado(prender(p >> 1) & ~15);
-            break;
-        }
-        case 0x0B: {  // VMACQ
-            const V8 livre = (alto & 32) == 0;
-            alto += ((alto < 0) & livre & 32) - ((alto >= 32) & livre & 32);
-            resultado(prender(alto >> 1) & ~15);
-            break;
-        }
-        case 0x04: {  // VMUDL
-            typedef uint32_t U8 __attribute__((vector_size(32)));
-            baixo = (V8)((U8)(su() * tu()) >> 16), alto = V8{};
-            resultado(baixo);
-            break;
-        }
-        case 0x05: { const V8 p = s() * tu(); alto = p >> 16, baixo = p & m16; resultado(alto); break; }   // VMUDM
-        case 0x06: { const V8 p = su() * t(); alto = p >> 16, baixo = p & m16; resultado(baixo); break; }  // VMUDN
-        case 0x07: alto = s() * t(), baixo = V8{}, resultado(prender(alto)); break;                        // VMUDH
-        case 0x0C: {  // VMADL
-            typedef uint32_t U8 __attribute__((vector_size(32)));
-            somar((V8)((U8)(su() * tu()) >> 16));
-            resultado(preso_baixo());
-            break;
-        }
-        case 0x0D: somar(s() * tu()), resultado(prender(alto)); break;    // VMADM
-        case 0x0E: somar(su() * t()), resultado(preso_baixo()); break;    // VMADN
-        case 0x0F: alto += s() * t(), resultado(prender(alto)); break;    // VMADH
-        case 0x10: { const V8 r = s() + t() - de_bits(e.vcol); baixo = r & m16, e.vcol = e.vcoh = 0; resultado(prender(r)); break; }  // VADD
-        case 0x11: { const V8 r = s() - t() + de_bits(e.vcol); baixo = r & m16, e.vcol = e.vcoh = 0; resultado(prender(r)); break; }  // VSUB
-        case 0x13: {  // VABS
-            const V8 a = s(), b = t(), r = escolher(a < 0, -b, escolher(a > 0, b, V8{}));
-            baixo = r & m16;
-            resultado(prender(r));
-            break;
-        }
-        case 0x14: { const V8 r = su() + tu(); baixo = r & m16, e.vcol = em_bits(r > 0xFFFF), e.vcoh = 0; resultado(baixo); break; }     // VADDC
-        case 0x15: { const V8 r = su() - tu(); baixo = r & m16, e.vcol = em_bits(r < 0), e.vcoh = em_bits(r != 0); resultado(baixo); break; }  // VSUBC
-        case 0x1D:  // VSAR
-            vd = o.s == 8 ? estreitar(alto >> 16 & m16) : o.s == 9 ? estreitar(alto & m16) : o.s == 10 ? estreitar(baixo) : R8{};
-            break;
-        case 0x20: { const V8 a = s(), b = t(); comparou((a < b) | ((a == b) & de_bits(e.vcol) & de_bits(e.vcoh)), a, b); break; }     // VLT
-        case 0x21: { const V8 a = s(), b = t(); comparou((a == b) & ~de_bits(e.vcoh), a, b); break; }                                 // VEQ
-        case 0x22: { const V8 a = s(), b = t(); comparou((a != b) | de_bits(e.vcoh), a, b); break; }                                  // VNE
-        case 0x23: { const V8 a = s(), b = t(); comparou((a > b) | ((a == b) & ~(de_bits(e.vcol) & de_bits(e.vcoh))), a, b); break; }  // VGE
-        case 0x24: {  // VCL
-            const V8 a = su(), b = tu(), co = de_bits(e.vcol), ne = de_bits(e.vcoh), ce = de_bits(e.vce);
-            const V8 soma = a + b, zero = (soma & m16) == 0, vai = soma > 0xFFFF;
-            const V8 le = escolher(ce, zero | ~vai, zero & ~vai), ge = a >= b;
-            const V8 l2 = escolher(co & ~ne, le, de_bits(e.vccl)), g2 = escolher(~co & ~ne, ge, de_bits(e.vcch));
-            baixo = escolher(co, escolher(l2, -b, a), escolher(g2, b, a)) & m16;
-            e.vccl = em_bits(l2), e.vcch = em_bits(g2), e.vcol = e.vcoh = e.vce = 0;
-            resultado(baixo);
-            break;
-        }
-        case 0x25: {  // VCH
-            const V8 a = s(), b = t(), troca = (a ^ b) < 0;
-            const V8 soma = a + b, dif = a - b, neg = b < 0;
-            const V8 le = escolher(troca, soma <= 0, neg), ge = escolher(troca, neg, dif >= 0);
-            const V8 r = escolher(troca, soma, dif);
-            e.vccl = em_bits(le), e.vcch = em_bits(ge), e.vcol = em_bits(troca);
-            e.vcoh = em_bits((r != 0) & ((a & m16) != (~b & m16)));
-            e.vce = em_bits(troca & (soma == -1));
-            baixo = escolher(troca, escolher(le, -b, a), escolher(ge, b, a)) & m16;
-            resultado(baixo);
-            break;
-        }
-        case 0x26: {  // VCR
-            const V8 a = s(), b = t(), troca = (a ^ b) < 0, neg = b < 0;
-            const V8 le = escolher(troca, a + b + um <= 0, neg), ge = escolher(troca, neg, a - b >= 0);
-            e.vccl = em_bits(le), e.vcch = em_bits(ge), e.vcol = e.vcoh = e.vce = 0;
-            baixo = escolher(troca, escolher(le, ~b, a), escolher(ge, b, a)) & m16;
-            resultado(baixo);
-            break;
-        }
-        case 0x27: baixo = escolher(de_bits(e.vccl), s(), t()) & m16, e.vcol = e.vcoh = 0, resultado(baixo); break;  // VMRG
-        case 0x28: baixo = s() & t() & m16, resultado(baixo); break;
-        case 0x29: baixo = ~(s() & t()) & m16, resultado(baixo); break;
-        case 0x2A: baixo = (s() | t()) & m16, resultado(baixo); break;
-        case 0x2B: baixo = ~(s() | t()) & m16, resultado(baixo); break;
-        case 0x2C: baixo = (s() ^ t()) & m16, resultado(baixo); break;
-        case 0x2D: baixo = ~(s() ^ t()) & m16, resultado(baixo); break;
-        case 0x30: divisao(o, false, false); break;
-        case 0x31: divisao(o, false, true); break;
-        case 0x34: divisao(o, true, false); break;
-        case 0x35: divisao(o, true, true); break;
-        case 0x32: case 0x36: {  // VRCPH, VRSQH
-            const uint16_t x = e.v[o.t][o.s & 7];
-            baixo = tu();
-            e.divdp = 1, e.divin = (int16_t)x;
-            vd[o.d & 7] = (uint16_t)e.divout;
-            break;
-        }
-        case 0x33: { const V8 x = tu(); baixo = x, vd[o.d & 7] = (uint16_t)x[o.d & 7]; break; }  // VMOV
-        case 0x37: case 0x3F: break;  // VNOP, VNULL
-        default: baixo = (s() + t()) & m16, vd = R8{}; break;  // reservadas: zero no destino
+uint32_t Rsp::rodar(uint32_t ciclos) {
+    if (e.status & 1) {
+        andar_dma(ciclos);
+        return ciclos;
     }
+    if (t_) return traduzido(ciclos);
+    const uint32_t n = interpretar(ciclos);
+    if (e.status & 1) andar_dma(ciclos - n);
+    return ciclos;
 }
 
 }  // namespace rhemu::n64

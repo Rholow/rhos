@@ -64,6 +64,7 @@ struct Maquina {
         ctx.usuario = this;
         ctx.ler_lento = [](Contexto* c, uint32_t e, uint32_t l) -> uint32_t {
             auto* m = (Maquina*)c->usuario;
+            l &= 0xFF;
             if (c->ram && e < 0x8000) {  // S6: com a RAM num bloco só, a leitura desalinhada também é direta
                 uint32_t v = 0;
                 std::memcpy(&v, c->ram + e, l / 8);
