@@ -664,6 +664,27 @@ com o Wi-Fi, o celular e um jogo que grave save (SNES ou GBA servem).
 - [ ] Se aparecer **"Em produção"** numa mensagem: o app do Google ainda está em teste; é o passo do Google Cloud da P-21.
 - [ ] Um save posto **à mão** no Drive (fora da pasta RH-Emu) **não** aparece em Arquivos: é regra do Google, não defeito.
 
+### Novo na v0.4.2: dois jogadores, vibração, trapaças e patches (Prompt 4, D-500 a D-511)
+
+Uns 25 minutos, com dois controles (dois Joy-Con soltos, ou um Pro Controller e um Joy-Con), um jogo de dois jogadores, um jogo de
+PS1 com vibração (ou de N64 com Rumble Pak) e, para os patches, uma tradução de fã de um jogo seu (o RH-Emu não traz nenhuma).
+
+- [ ] **Dois controles:** abra um jogo de dois jogadores (NES, SNES, Mega Drive, PS1...). Menu do jogo → **Controles** → **Trocar
+      controles**: a tela do Switch pede no máximo 2. Com um Joy-Con de lado para cada pessoa, os dois jogam, cada um no seu
+      personagem. No Joy-Con sozinho, deitado: os quatro botões redondos são A, B, X e Y do console, SL e SR são L e R, o + (ou o − no
+      Joy-Con esquerdo) é Start e apertar o analógico é Select. **Jogador 2** na tela Controles troca só as teclas do segundo.
+- [ ] **Vibração:** num jogo de PS1 com DualShock (ou N64 com **Acessório do controle: Rumble Pak** em Controles), uma explosão ou
+      batida vibra o controle de quem jogou. **Controles → Vibração: Forte** vibra mais; **Desligada**, nada. Na pausa e no menu,
+      para na hora.
+- [ ] **Trapaças:** num jogo de SNES ou GBA, menu → **Trapaças** → **Baixar trapaças deste jogo** (com internet): aparece a lista,
+      tudo **Desligada**. Ligue uma (vidas ou dinheiro): muda na hora no jogo; desligue: volta. A página diz que as conquistas desta
+      partida não são enviadas. Feche e abra o jogo: a trapaça que ficou ligada volta ligada.
+- [ ] **Patch de fã:** ponha a tradução em `switch/rhemu/patches/<console>/<nome do arquivo do jogo>/` (pelo RH Transfer ou com o
+      cartão no PC). Menu → **Patches** → ligue o arquivo (**Ligado, 1º**) → **Voltar à biblioteca** e abra de novo: o jogo vem
+      traduzido, com o aviso "Com patch". O save do jogo traduzido começa vazio (é separado); sem o patch, o save de antes continua lá.
+      Um patch de outra versão do jogo mostra "Patch não entrou" e o jogo abre normal.
+- [ ] No `log.txt`: `Controles: 2 ligado(s)`, `Patch ... aplicado na memória` e, se algum não entrou, o motivo.
+
 ### Velocidade e som (Prompt 9B)
 
 Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto

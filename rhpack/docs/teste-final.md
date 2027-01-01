@@ -426,6 +426,17 @@ seção "Novo na v0.4.2: PS2 e PSP abrindo e com imagem"). Só vale com a v0.4.2
 - [ ] **Se fechar com "O software foi fechado":** abra o RH-Emu mais uma vez, guarde o `rhemu-log.txt` e também o arquivo **`.log` mais novo**
       da pasta **`atmosphere/crash_reports`** do cartão.
 
+**7.0i. (novo na v0.4.2) Dois jogadores, vibração, trapaças e patches** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`,
+seção "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches").
+- [ ] **Dois controles num jogo de dois:** menu do jogo → **Controles** → **Trocar controles**, um Joy-Con de lado para cada pessoa:
+      cada um mexe o seu personagem.
+- [ ] **Vibração num jogo de PS1 ou N64** (no N64, **Controles → Acessório do controle: Rumble Pak**): vibra quando o jogo manda; na
+      pausa para; **Vibração: Desligada** não vibra.
+- [ ] **Uma trapaça ligada e desligada:** menu → **Trapaças** → **Baixar trapaças deste jogo**, ligue uma e veja mudar no jogo,
+      desligue e veja voltar.
+- [ ] **Uma tradução de fã num jogo seu:** o patch em `switch/rhemu/patches/<console>/<nome do jogo>/`, menu → **Patches** → ligar,
+      fechar e abrir o jogo: vem traduzido, e o save é outro.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -678,6 +689,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou só pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0h: os quatro logs (PS2 e PSP, pela placa e pelo processador) e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`

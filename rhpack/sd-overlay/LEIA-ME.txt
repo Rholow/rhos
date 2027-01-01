@@ -400,6 +400,31 @@ console", ou no leitor).
   avanço rápido e voltar no tempo (até 2 botões juntos). "Vale para" escolhe este
   jogo, este console ou todos; "Voltar ao padrão" desfaz as trocas daquele nível.
   Segurar - e + por 3 segundos abre o menu sempre, mesmo com outro atalho.
+- Dois jogadores (no máximo 2): NES, SNES, Mega Drive, Master System, PlayStation,
+  PlayStation 2, N64, Dreamcast e Saturn leem o segundo controle; os portáteis, um.
+  Vale um Joy-Con sozinho de lado para cada um, o par ou o Pro Controller. Menu do
+  jogo > Controles > "Trocar controles" abre a tela do Switch para escolher quem é
+  quem; "Jogador 1" e "Jogador 2" têm cada um as suas teclas.
+- Vibração (PlayStation e PlayStation 2 com DualShock, N64 com o Rumble Pak no lugar
+  do Controller Pak, Dreamcast com o Puru Puru e os cartuchos de GBA com motor):
+  Controles > Vibração: Desligada, Fraca, Normal (de fábrica) ou Forte. Para na
+  pausa, no menu e ao sair.
+- Trapaças: menu do jogo > Trapaças, com o arquivo .cht do jogo em
+  switch/rhemu/cheats/<console>/ (o mesmo nome do arquivo do jogo). Cada uma liga e
+  desliga na hora, tudo vem desligado, e a escolha fica guardada no jogo. "Baixar
+  trapaças deste jogo" pega só o arquivo dele, da base da Libretro no GitHub. Vale
+  memória direta e Game Genie, Pro Action Replay e GameShark onde o console usa; o
+  código que não é aceito diz "Não aceito" e o jogo segue. Com uma trapaça ligada,
+  as conquistas daquela partida não são enviadas.
+- Patches de fã (traduções, correções e hacks): menu do jogo > Patches, com os
+  .ips, .bps, .ups, .xdelta ou .ppf em switch/rhemu/patches/<console>/<nome do
+  jogo>/ (nos discos, xdelta e PPF). Cada um liga e desliga, na ordem escolhida, e
+  vale na próxima vez que o jogo abrir. O patch entra só na memória: o arquivo do
+  jogo nunca muda. Um patch para outra versão do jogo avisa e o jogo abre sem ele.
+  O save e os estados do jogo com patch ficam separados; a capa é a mesma. As
+  conquistas só valem se o RetroAchievements conhecer o jogo com aquele patch.
+  Nada de cheats/ nem de patches/ vai na nuvem, e o RH Updater e o RH Transfer não
+  apagam essas pastas.
 - Filtro da tela (menu lateral): Sem filtro, Nítido (padrão nos 2D), Suave (padrão
   nos 3D), FSR 1, Linhas de TV, TV de tubo, TV de tubo leve e Tela de portátil
   (GB, GBC, GBA e DS), com intensidade fraca, média ou forte nos de TV. O jogo atrás

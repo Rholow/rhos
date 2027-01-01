@@ -230,7 +230,7 @@ estado salvo, pré-converter e conquistas. Fica aberto:
   68000, noutra thread; aumentar a fatia dos dois SH-2).
 - ~~A CPU não paga a espera das memórias lentas~~: feito em 26/12 (D-392).
 - A BIOS do dono é usada, mas nunca foi testada aqui.
-- Segundo controle, pistola, mouse, multitap, placa de MPEG e cartucho de saves.
+- ~~Segundo controle~~ (Prompt 4, D-500); pistola, mouse, placa de MPEG e cartucho de saves.
 - Tempo do VDP1 é uma conta aproximada: um jogo que dependa de o desenho não caber no quadro pode mostrar diferença.
 
 **Nintendo 3DS e Nintendo DSi: ficam para a v0.5** (Prompt Correção, 26/12). São consoles novos inteiros. O 3DS continua "(em
@@ -255,7 +255,7 @@ dono, que nunca entram aqui.
 - **PSP, God of War: Ghost of Sparta (D-563 a D-569):** tela preta na v0.4.1, com a CPU rodando. A causa provável é uma espera que nunca acabava
   (a fila do GE ou a leitura de arquivo com callback); as duas foram corrigidas contra a saída de um PSP de verdade. Não está provado com o
   jogo. O log agora mostra, a cada segundo, o framebuffer, as listas do GE e as funções mais chamadas e, com 5 s de preto, o que cada thread espera.
-- Multitap (hoje o jogo recebe "não há"), vibração, segundo cartão e USB.
+- ~~Vibração~~ (Prompt 4, D-504); segundo cartão e USB.
 - **Diferenças conhecidas do ps2autotests:** 6 programas, com o motivo de cada um em `tests/ps2_conhecidos.txt` (os dois que
   podiam estragar um jogo, o da tri-Ace entre eles, foram feitos na D-391; a EFU bate bit a bit desde a D-447). Cinco são o expoente 255
   preso da FPU, no modo rápido (D-101), e um são quatro desvios seguidos.
