@@ -1188,7 +1188,13 @@ class App {
   size_t aba_ = 0;
   std::vector<int> vis_;                 // os jogos_ da aba, na ordem da lista
   std::map<std::string, int> sel_aba_;   // a seleção de cada aba, para voltar a ela
-  float anim_aba_ = 0, anim_sel_ = 0;    // a posição desenhada, que corre atrás da escolhida (as transições)
+  struct Passagem {                     // Prompt L: de onde, para onde, onde está e quando começou
+    float de = 0, para = 0, agora = 0;
+    double t0 = 0;
+  };
+  float anim_aba_ = 0;                  // a posição desenhada, que corre atrás da escolhida (as transições)
+  Passagem anim_sel_;                   // a da lista de jogos (Prompt L): uns 120 ms, pelo relógio
+  visual::Faixa faixa_sel_;             // a faixa do jogo escolhido
   long quadro_lista_n_ = 0;
   visual::Fundo fundo_v_;
   visual::Icones icones_;
@@ -1203,7 +1209,7 @@ class App {
       if (abas_[i] == antes) aba_ = i;
     montar_aba();
     anim_aba_ = static_cast<float>(aba_);
-    anim_sel_ = static_cast<float>(sel_);
+    anim_sel_ = {static_cast<float>(sel_), static_cast<float>(sel_), static_cast<float>(sel_), 0};
   }
   void montar_aba() {
     vis_.clear();
@@ -1276,7 +1282,7 @@ class App {
         sel_aba_[abas_[aba_]] = sel_;
         aba_ = nova;
         montar_aba();
-        anim_sel_ = static_cast<float>(sel_);
+        anim_sel_ = {static_cast<float>(sel_), static_cast<float>(sel_), static_cast<float>(sel_), 0};
       }
     }
     if (n) {
@@ -1300,11 +1306,25 @@ class App {
     mostrar(false, tela_, true);
   }
 
-  // As transições: a posição desenhada anda 40% do que falta a cada quadro (umas 8 telas até parar).
-  static float correr(float& a, float alvo) {
+  // As transições: a posição desenhada anda 40% do que falta a cada quadro (umas 8 telas até parar). Com fundo_animado=0,
+  // sem passagem (Prompt L, D-590).
+  float correr(float& a, float alvo) const {
+    if (!cfg_.fundo_animado) return a = alvo;
     a += (alvo - a) * 0.4f;
     if (std::fabs(alvo - a) < 0.01f) a = alvo;
     return a;
+  }
+  // Prompt L (D-590): a passagem de um jogo para o outro, pelo relógio: uns 120 ms, rápida no começo e mansa no fim, do ponto
+  // onde estava (rolar rápido emenda uma na outra). Com fundo_animado=0, direto.
+  static constexpr double kPassagem = 0.12;
+  float passagem(Passagem& p, float alvo) const {
+    const double t = agora_s();
+    if (alvo != p.para) p.de = p.agora, p.para = alvo, p.t0 = t;
+    if (!cfg_.fundo_animado || std::fabs(p.para - p.de) > 40) return p.agora = p.de = p.para;   // um pulo grande: direto
+    const double u = std::clamp((t - p.t0) / kPassagem, 0.0, 1.0);
+    const float e = static_cast<float>(1 - (1 - u) * (1 - u) * (1 - u));
+    p.agora = u >= 1 ? p.para : p.de + (p.para - p.de) * e;
+    return p.agora;
   }
 
   void desenhar_lista() {
@@ -1379,14 +1399,19 @@ class App {
                          ". Depois aperte Y para ler a pasta de novo.",
                      cor::Texto, le);
     } else {
-      // A coluna dos jogos: o escolhido maior, com a capa grande, o nome em letra grande e a linha de baixo.
-      const float ps = correr(anim_sel_, static_cast<float>(sel_));
-      const float y_sel = 116, alto = 30, alto_sel = 54, x_capa = 60;
+      // A coluna dos jogos (Prompt L, D-590): o escolhido fica parado numa faixa clara de ponta a ponta, com borda e a marca
+      // do console à esquerda, a capa grande, o nome em letra forte e maior e a linha de baixo; a lista passa por baixo dela
+      // (uns 120 ms de um jogo para o outro) e os outros ficam mais apagados, para o A não deixar dúvida.
+      const float ps = passagem(anim_sel_, static_cast<float>(sel_));
+      const float y_sel = 114, alto = 30, alto_sel = 58, x_capa = 60;
       le = {};
       le.alinhar = 2;
       le.tam = 9;
       const std::string conta = std::to_string(sel_ + 1) + "/" + std::to_string(n);
       tela_.escrever(dir, 85, conta, cor::Apagado, le);
+      const visual::Tema tm = visual::tema(sis_aba);
+      faixa_sel_.desenhar(tela_, esq - 4, y_sel - 4, dir - esq + 8, alto_sel, 8, 0x30FFFFFF, 0xC8FFFFFF, 1.25f);
+      tela_.arredondado(esq + 1, y_sel + 8, 3.5f, alto_sel - 24, 1.75f, tm.onda | 0xFF000000u);
       const auto y_de = [&](float k) {   // k = posição relativa à escolhida
         if (k <= -1) return y_sel - alto + (k + 1) * alto;
         if (k < 0) return y_sel + k * alto;
@@ -1399,26 +1424,22 @@ class App {
         const float f = std::max(0.0f, 1 - std::fabs(k));   // 1 na escolhida
         // A capa e a letra em dois tamanhos (o escolhido e os outros): cada um é desenhado uma vez e fica guardado.
         const bool grande = f > 0.5f;
-        const float caixa = grande ? 48 : 24, altura_item = alto + (alto_sel - alto) * f;
+        const float caixa = grande ? 50 : 24, altura_item = alto + (alto_sel - alto) * f;
         if (y < 92 || y + altura_item > baixo + 2) continue;
         const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>(i)])];
         const float xt = x_capa + caixa + 10;
-        const float cyc = y - 3 + altura_item / 2;
-        if (grande) {   // o realce só do tamanho do que está escrito (a tela de 1080p é grande para misturar inteira)
-          const float w = std::max(tela_.medir(j.nome, 16, true), tela_.medir(linha_do_jogo(j), 9.5f));
-          tela_.arredondado(x_capa - 6, y - 3, std::min(dir - x_capa + 6, xt - x_capa + 6 + w + 14), altura_item, 7, 0x24FFFFFF);
-        }
-        desenhar_capa(j, x_capa, cyc - caixa / 2, caixa, grande);
+        const float cyc = y - 4 + altura_item / 2;
+        desenhar_capa(j, x_capa - (grande ? 2 : 0), cyc - caixa / 2, caixa, grande, grande ? 255 : 165);
         Tela::Letra ln;
-        ln.tam = grande ? 16 : 11.5f;
+        ln.tam = grande ? 17 : 11.5f;
         ln.forte = grande;
         ln.largura_max = dir - xt - 4;
         ln.linhas_max = 1;
         ln.encolher = 0.6f;   // um nome muito longo diminui mais antes de qualquer "…"
         const Sistema* sx = sistema_por_id(j.sistema);
         const bool breve = sx && !sx->nucleo;
-        const uint32_t cn = f > 0.5f ? 0xFFFFFFFFu : breve ? cor::Apagado : cor::Texto;
-        if (f > 0.5f) {
+        const uint32_t cn = grande ? 0xFFFFFFFFu : breve ? 0xFF6E7580u : 0xFF9AA1AC;
+        if (grande) {
           const float h1 = tela_.altura_linha(ln.tam);
           Tela::Letra l2;
           l2.tam = 9.5f;
@@ -1427,7 +1448,7 @@ class App {
           const float h2 = tela_.altura_linha(l2.tam);
           const float y0 = cyc - (h1 + 2 + h2) / 2;
           tela_.escrever(xt, y0, j.nome, cn, ln);
-          tela_.escrever(xt, y0 + h1 + 2, linha_do_jogo(j), cor::Apagado, l2);
+          tela_.escrever(xt, y0 + h1 + 2, linha_do_jogo(j), 0xFFC3C8D0, l2);
         } else {
           tela_.escrever(xt, cyc - tela_.altura_linha(ln.tam) / 2, j.nome, cn, ln);
         }
@@ -1456,14 +1477,15 @@ class App {
   }
 
   // A capa de um jogo, ou o quadro com o ícone do console (sem capa ainda, ou sem internet). A capa vem do capas_ (item 4).
-  void desenhar_capa(const ItemJogo& j, float x, float y, float lado, bool grande) {
+  // `alfa` < 255: a dos jogos que não estão escolhidos, mais apagada (Prompt L).
+  void desenhar_capa(const ItemJogo& j, float x, float y, float lado, bool grande, unsigned alfa = 255) {
     const int n = tela_.px(lado);
     if (const Imagem* im = capas_ ? capas_->capa(j.sistema, j.caminho, n) : nullptr; im && !im->vazia()) {
-      tela_.imagem(tela_.px(x) + (n - im->l) / 2, tela_.px(y) + (n - im->a) / 2, im->px.data(), im->l, im->a, true);
+      tela_.imagem(tela_.px(x) + (n - im->l) / 2, tela_.px(y) + (n - im->a) / 2, im->px.data(), im->l, im->a, true, alfa);
       return;
     }
     const Sistema* sx = sistema_por_id(j.sistema);
-    visual::sem_capa(tela_, icones_, j.sistema, sx ? sx->sigla : j.sistema, x, y, lado, lado, grande);
+    visual::sem_capa(tela_, icones_, j.sistema, sx ? sx->sigla : j.sistema, x, y, lado, lado, grande, alfa);
   }
 
   // O menu do jogo (Y na lista): jogar, continuar e, com as capas, escolher outra.

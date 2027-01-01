@@ -16,6 +16,7 @@
 #include "../core/sistemas.hpp"
 #include "../rede/json.hpp"
 #include "rhemu/util.hpp"
+#include "visual.hpp"
 
 namespace rhemu::app::capas {
 
@@ -147,6 +148,11 @@ std::string repositorio(const std::string& s, bool* redump) {
       return r.nome;
     }
   return {};
+}
+
+std::vector<std::string> tipos_do_fundo(const std::string& f) {
+  if (f == "titulo") return {"titulo", "jogo"};
+  return {"jogo", "titulo"};
 }
 
 std::string pasta_tipo(const std::string& tipo) {
@@ -299,8 +305,23 @@ std::string indice_do_dat(const std::string& dat) {
 
 // ------------------------------------------------------------------ a thread
 
+namespace {
+Opcoes opcoes_da_capa(const std::string& tipo) {
+  Opcoes o;
+  o.tipos = {tipo == "titulo" || tipo == "jogo" ? tipo : "caixa"};
+  return o;
+}
+}  // namespace
+
 Capas::Capas(std::string raiz, std::string tipo, bool sozinho, CriarHttp criar_http)
-    : raiz_(std::move(raiz)), tipo_(tipo == "titulo" || tipo == "jogo" ? tipo : "caixa"), sozinho_(sozinho), criar_http_(std::move(criar_http)) {
+    : Capas(std::move(raiz), opcoes_da_capa(tipo), sozinho, std::move(criar_http)) {}
+
+Capas::Capas(std::string raiz, Opcoes o, bool sozinho, CriarHttp criar_http)
+    : raiz_(std::move(raiz)), op_(std::move(o)), sozinho_(sozinho), criar_http_(std::move(criar_http)) {
+  for (auto& t : op_.tipos)
+    if (t != "titulo" && t != "jogo") t = "caixa";
+  if (op_.tipos.empty()) op_.tipos = {"caixa"};
+  tipo_ = op_.tipos[0];
   thread_ = std::thread([this] { trabalhar(); });
 }
 
@@ -315,7 +336,8 @@ Capas::~Capas() {
 }
 
 std::string Capas::pasta(const std::string& sis) const { return juntar(juntar(raiz_, "capas"), sis); }
-std::string Capas::baixadas(const std::string& sis) const { return juntar(pasta(sis), "baixadas-" + tipo_); }
+std::string Capas::pasta_img(const std::string& sis) const { return op_.sub.empty() ? pasta(sis) : juntar(pasta(sis), op_.sub); }
+std::string Capas::baixadas(const std::string& sis, const std::string& tipo) const { return juntar(pasta_img(sis), "baixadas-" + tipo); }
 
 void Capas::pedir_tarefa(Tarefa t, bool frente) {
   {
@@ -326,12 +348,13 @@ void Capas::pedir_tarefa(Tarefa t, bool frente) {
   cv_.notify_all();
 }
 
-void Capas::pedir_capa(const std::string& sis, const std::string& cam, bool forcar, bool frente) {
+void Capas::pedir_capa(const std::string& sis, const std::string& cam, bool forcar, bool frente, int l, int a) {
   Entrada& e = capas_[sis + "/" + arquivo_de(cam)];
   e = Entrada{};
   e.uso = ++relogio_;
   e.ger = ++ger_;
-  Tarefa t{sis, cam, forcar, false, "", e.ger};
+  e.l = l, e.a = a;
+  Tarefa t{sis, cam, forcar, false, "", e.ger, l, a, false};
   if (frente) fila_.push_front(std::move(t));
   else fila_.push_back(std::move(t));
 }
@@ -387,7 +410,7 @@ bool Capas::do_dono(const std::string& sis, const std::string& cam) {
   const std::string arq = arquivo_de(cam), nome = nome_sem_extensao(cam);
   for (const std::string& b : {nome, arq})
     for (const char* e : {".png", ".jpg", ".jpeg", ".PNG", ".JPG"})
-      if (existe(juntar(pasta(sis), b + e))) return true;
+      if (existe(juntar(pasta_img(sis), b + e))) return true;
   return false;
 }
 
@@ -395,12 +418,14 @@ void Capas::escolher(const std::string& sis, const std::string& cam, const std::
   const std::string arq = arquivo_de(cam);
   {
     std::lock_guard g(mu_);   // a thread também lê e grava as tabelas
-    auto esc = ler_tabela(juntar(pasta(sis), "escolhas.txt"));
+    auto esc = ler_tabela(juntar(pasta_img(sis), "escolhas.txt"));
     esc[arq] = nome;
-    gravar_tabela(juntar(pasta(sis), "escolhas.txt"), esc);
+    gravar_tabela(juntar(pasta_img(sis), "escolhas.txt"), esc);
     std::error_code ec;
-    fs::remove(caminho(juntar(baixadas(sis), arq + ".png")), ec);
-    pedir_capa(sis, cam, true, true);
+    for (const auto& tp : op_.tipos) fs::remove(caminho(juntar(baixadas(sis, tp), arq + ".png")), ec);
+    int l = 0, a = 0;
+    if (auto it = capas_.find(sis + "/" + arq); it != capas_.end()) l = it->second.l, a = it->second.a;
+    pedir_capa(sis, cam, true, true, l, a);
   }
   cv_.notify_all();
 }
@@ -408,11 +433,11 @@ void Capas::escolher(const std::string& sis, const std::string& cam, const std::
 void Capas::apagar(const std::string& sis, const std::string& cam) {
   const std::string arq = arquivo_de(cam);
   std::lock_guard g(mu_);
-  auto esc = ler_tabela(juntar(pasta(sis), "escolhas.txt"));
+  auto esc = ler_tabela(juntar(pasta_img(sis), "escolhas.txt"));
   esc[arq] = "-";
-  gravar_tabela(juntar(pasta(sis), "escolhas.txt"), esc);
+  gravar_tabela(juntar(pasta_img(sis), "escolhas.txt"), esc);
   std::error_code ec;
-  fs::remove(caminho(juntar(baixadas(sis), arq + ".png")), ec);
+  for (const auto& tp : op_.tipos) fs::remove(caminho(juntar(baixadas(sis, tp), arq + ".png")), ec);
   capas_.erase(sis + "/" + arq);
 }
 
@@ -424,6 +449,11 @@ void Capas::baixar_todos(const std::vector<std::pair<std::string, std::string>>&
       const std::string chave = sis + "/" + arquivo_de(cam);
       auto it = capas_.find(chave);
       if (it != capas_.end() && it->second.estado == Estado::Pronta) continue;
+      if (op_.fundo) {   // o fundo: só a imagem para o cartão; o pronto sai quando a lista chegar no jogo
+        if (it != capas_.end() && it->second.estado == Estado::Nenhuma) capas_.erase(it);
+        fila_.push_back({sis, cam, true, false, "", 0, 0, 0, true});
+        continue;
+      }
       pedir_capa(sis, cam, true, false);   // a que já estava na fila vai de novo, forçada (a velha é pulada)
     }
     sem_internet_ate_ = 0;
@@ -438,7 +468,7 @@ void Capas::pedir_parecidos(const std::string& sis, const std::string& cam, cons
     parecidos_.clear(), parecidos_erro_.clear();
     sem_internet_ate_ = 0;
   }
-  pedir_tarefa({sis, cam, true, true, busca, 0}, true);
+  pedir_tarefa({sis, cam, true, true, busca, 0, 0, 0, false}, true);
 }
 
 bool Capas::parecidos_prontos(std::vector<std::string>& nomes, std::string& erro) {
@@ -453,6 +483,72 @@ bool Capas::esperar(double s) {
   return cv_.wait_for(g, std::chrono::duration<double>(s), [this] { return fila_.empty() && !ocupada_; });
 }
 
+const Imagem* Capas::fundo(const std::string& sis, const std::string& cam, int l, int a, Situacao* sit) {
+  const std::string chave = sis + "/" + arquivo_de(cam);
+  std::lock_guard g(mu_);
+  auto it = capas_.find(chave);
+  if (it == capas_.end() || it->second.l != l || it->second.a != a ||
+      (it->second.estado == Estado::Nenhuma && it->second.sem_rede && agora() >= sem_internet_ate_)) {
+    pedir_capa(sis, cam, false, true, l, a);
+    cv_.notify_all();
+    if (sit) *sit = Situacao::Vindo;
+    return nullptr;
+  }
+  Entrada& e = it->second;
+  e.uso = ++relogio_;
+  if (sit) *sit = e.estado == Estado::Pronta ? Situacao::Pronto : e.estado == Estado::Nenhuma ? Situacao::Nenhum : Situacao::Vindo;
+  return e.estado == Estado::Pronta && !e.base.vazia() ? &e.base : nullptr;
+}
+
+void Capas::perto(const std::vector<std::pair<std::string, std::string>>& jogos, int l, int a) {
+  std::set<std::string> ficam;
+  {
+    std::lock_guard g(mu_);
+    // Os que faltam vão para a frente, na ordem pedida (o escolhido é o primeiro a sair).
+    for (auto j = jogos.rbegin(); j != jogos.rend(); ++j) {
+      const std::string chave = j->first + "/" + arquivo_de(j->second);
+      ficam.insert(chave);
+      auto it = capas_.find(chave);
+      if (it != capas_.end() && it->second.l == l && it->second.a == a) {
+        Entrada& e = it->second;
+        if (e.estado == Estado::Pronta) continue;
+        if (e.estado == Estado::Nenhuma && !(e.sem_rede && agora() >= sem_internet_ate_)) continue;
+        if (e.estado == Estado::Pedida) {   // vindo: a tarefa dele passa para a frente (a que a thread faz agora fica)
+          const auto t = std::find_if(fila_.begin(), fila_.end(), [&](const Tarefa& x) { return !x.lista && x.ger == e.ger; });
+          if (t != fila_.end()) {
+            Tarefa x = std::move(*t);
+            fila_.erase(t);
+            fila_.push_front(std::move(x));
+          }
+          continue;
+        }
+      }
+      pedir_capa(j->first, j->second, false, true, l, a);
+    }
+    for (auto it = capas_.begin(); it != capas_.end();) {
+      // Os que não acharam ficam (são pequenos e evitam procurar de novo); os outros, só os pedidos agora. Um que estava
+      // vindo e saiu daqui tem a tarefa pulada pela thread.
+      if (!ficam.count(it->first) && (it->second.estado != Estado::Nenhuma || it->second.l != l || it->second.a != a)) it = capas_.erase(it);
+      else ++it;
+    }
+  }
+  cv_.notify_all();
+}
+
+void Capas::soltar() {
+  std::lock_guard g(mu_);
+  for (auto it = capas_.begin(); it != capas_.end();)
+    if (it->second.estado != Estado::Nenhuma) it = capas_.erase(it);
+    else ++it;
+}
+
+size_t Capas::na_memoria() {
+  std::lock_guard g(mu_);
+  size_t n = 0;
+  for (const auto& [k, e] : capas_) n += e.estado == Estado::Pronta && !e.base.vazia();
+  return n;
+}
+
 void Capas::trabalhar() {
   std::unique_lock g(mu_);
   while (true) {
@@ -460,7 +556,7 @@ void Capas::trabalhar() {
     if (parar_) return;
     Tarefa t = std::move(fila_.front());
     fila_.pop_front();
-    if (!t.lista) {   // a capa pode ter saído da memória ou já estar pronta (pedida duas vezes)
+    if (!t.lista && !t.so_baixar) {   // a capa pode ter saído da memória ou já estar pronta (pedida duas vezes)
       auto it = capas_.find(t.sistema + "/" + arquivo_de(t.caminho));
       if (it == capas_.end() || it->second.estado != Estado::Pedida || it->second.ger != t.ger) continue;
     }
@@ -516,17 +612,19 @@ rede::Resposta Capas::pedir(const std::string& url) {
   return http_->pedir(p);
 }
 
-bool Capas::achar_no_cartao(const std::string& sis, const std::string& arq, Imagem& img) {
+bool Capas::achar_no_cartao(const std::string& sis, const std::string& arq, Imagem& img, std::vector<uint8_t>* bytes) {
   const std::string nome = nome_sem_extensao(arq);
   std::vector<uint8_t> d;
   std::string erro;
   for (const std::string& b : {nome, arq})
     for (const char* e : {".png", ".jpg", ".jpeg", ".PNG", ".JPG"}) {
-      const std::string c = juntar(pasta(sis), b + e);
+      const std::string c = juntar(pasta_img(sis), b + e);
       if (!existe(c)) continue;
       Imagem i;
       if (ler_arquivo(c, d, erro) && ler_imagem(d, i)) {
-        img = caber(i, kLadoCartao, kLadoCartao, true);
+        // A capa vai para o tamanho da lista; o fundo fica inteiro (ele é desfocado no tamanho da tela).
+        img = op_.fundo ? std::move(i) : caber(i, op_.max_l, op_.max_a, true);
+        if (bytes) *bytes = std::move(d);
         return true;
       }
       anotar("capas: %s não é PNG nem JPG", c.c_str());
@@ -589,7 +687,7 @@ bool Capas::preparar_indice(const std::string& sis) {
   return true;
 }
 
-bool Capas::preparar_lista(const std::string& sis, std::vector<std::string>& lista, std::string& erro) {
+bool Capas::preparar_lista(const std::string& sis, const std::string& tipo_, std::vector<std::string>& lista, std::string& erro) {
   const std::string arq = juntar(pasta(sis), "libretro-" + tipo_ + ".txt");
   std::vector<uint8_t> d;
   if (!existe(arq)) {
@@ -628,8 +726,8 @@ bool Capas::preparar_lista(const std::string& sis, std::vector<std::string>& lis
   return true;
 }
 
-bool Capas::baixar_nome(const std::string& sis, const std::string& nome, Imagem& img, bool& sem_internet) {
-  const rede::Resposta r = pedir(url_imagem(sis, tipo_, nome));
+bool Capas::baixar_nome(const std::string& sis, const std::string& tipo, const std::string& nome, Imagem& img, bool& sem_internet) {
+  const rede::Resposta r = pedir(url_imagem(sis, tipo, nome));
   if (r.codigo == 0) return sem_internet = true, false;
   if (!r.ok()) {
     if (r.codigo != 404) sem_internet = true;   // 403, 429, 5xx: tenta de novo mais tarde, não marca "não achou"
@@ -637,25 +735,26 @@ bool Capas::baixar_nome(const std::string& sis, const std::string& nome, Imagem&
   }
   Imagem i;
   if (!ler_imagem(std::vector<uint8_t>(r.corpo.begin(), r.corpo.end()), i)) return false;
-  img = caber(i, kLadoCartao, kLadoCartao);
+  img = caber(i, op_.max_l, op_.max_a, op_.fundo);   // o fundo não aumenta (é desfocado depois)
   return true;
 }
 
-bool Capas::baixar(const std::string& sis, const std::string& arq, const std::string& cam, bool forcar, Imagem& img) {
+bool Capas::baixar(const std::string& sis, const std::string& arq, const std::string& cam, bool forcar, const std::string& tipo, Imagem& img,
+                   bool& sem) {
   {
     std::lock_guard g(mu_);
-    if (agora() < sem_internet_ate_) return false;
-    fazendo_ = "Baixando capas: " + nome_sem_extensao(arq);
+    if (agora() < sem_internet_ate_) return sem = true, false;
+    fazendo_ = op_.rotulo + nome_sem_extensao(arq);
   }
-  const std::string na_arq = juntar(pasta(sis), "nao-achou-" + tipo_ + ".txt");
+  const std::string na_arq = juntar(pasta_img(sis), "nao-achou-" + tipo + ".txt");
   std::map<std::string, std::string> esc, nao;
   {
     std::lock_guard g(mu_);
-    esc = ler_tabela(juntar(pasta(sis), "escolhas.txt"));
+    esc = ler_tabela(juntar(pasta_img(sis), "escolhas.txt"));
     nao = ler_tabela(na_arq);
   }
   if (!forcar && nao.count(arq)) return false;
-  bool sem = false;
+  sem = false;
   std::vector<std::string> tentar;
   if (auto it = esc.find(arq); it != esc.end()) {
     tentar.push_back(it->second);
@@ -668,18 +767,18 @@ bool Capas::baixar(const std::string& sis, const std::string& arq, const std::st
   }
   bool achou = false;
   for (const auto& n : tentar)
-    if ((achou = baixar_nome(sis, n, img, sem)) || sem) break;
+    if ((achou = baixar_nome(sis, tipo, n, img, sem)) || sem) break;
   // Sem etiquetas: o nome da lista da Libretro que é o mesmo jogo, com a região mais parecida com a do arquivo.
   if (!achou && !sem && !esc.count(arq)) {
     std::vector<std::string> lista;
     std::string erro;
-    if (preparar_lista(sis, lista, erro)) {
+    if (preparar_lista(sis, tipo, lista, erro)) {
       const std::string base = normalizar(sem_etiquetas(nome_sem_extensao(arq)));
       std::vector<std::string> iguais;
       for (const auto& l : lista)
         if (normalizar(sem_etiquetas(l)) == base) iguais.push_back(l);
       const auto melhor = parecidos(nome_sem_extensao(arq), iguais, 1);
-      if (!melhor.empty() && std::find(tentar.begin(), tentar.end(), melhor[0]) == tentar.end()) achou = baixar_nome(sis, melhor[0], img, sem);
+      if (!melhor.empty() && std::find(tentar.begin(), tentar.end(), melhor[0]) == tentar.end()) achou = baixar_nome(sis, tipo, melhor[0], img, sem);
     } else if (erro.rfind("Sem internet", 0) == 0) {
       sem = true;
     }
@@ -693,9 +792,9 @@ bool Capas::baixar(const std::string& sis, const std::string& arq, const std::st
   nao = ler_tabela(na_arq);
   if (achou) {
     const std::vector<uint8_t> p = png(img);
-    criar_pastas(baixadas(sis));
+    criar_pastas(baixadas(sis, tipo));
     std::string erro;
-    if (p.empty() || !gravar_atomico(juntar(baixadas(sis), arq + ".png"), p, erro)) anotar("capas: não gravou a capa de %s", arq.c_str());
+    if (p.empty() || !gravar_atomico(juntar(baixadas(sis, tipo), arq + ".png"), p, erro)) anotar("capas: não gravou a imagem de %s", arq.c_str());
     if (nao.erase(arq)) gravar_tabela(na_arq, nao);
   } else {
     nao[arq] = tentar.empty() ? "-" : tentar[0];
@@ -707,28 +806,84 @@ bool Capas::baixar(const std::string& sis, const std::string& arq, const std::st
 void Capas::fazer(const Tarefa& t) {
   const std::string arq = arquivo_de(t.caminho), chave = t.sistema + "/" + arq;
   Imagem img;
-  bool achou = achar_no_cartao(t.sistema, arq, img);
+  std::vector<uint8_t> bytes;   // o arquivo de onde veio (o fundo pronto é refeito quando ele muda)
+  bool achou = achar_no_cartao(t.sistema, arq, img, &bytes);
+  if (achou && t.so_baixar) return;
   if (!achou) {
     std::map<std::string, std::string> esc;
     {
       std::lock_guard g(mu_);
-      esc = ler_tabela(juntar(pasta(t.sistema), "escolhas.txt"));
+      esc = ler_tabela(juntar(pasta_img(t.sistema), "escolhas.txt"));
     }
     const auto it = esc.find(arq);
     if (it == esc.end() || it->second != "-") {   // "-" = a pessoa apagou: fica sem capa
-      std::vector<uint8_t> d;
       std::string erro;
-      const std::string b = juntar(baixadas(t.sistema), arq + ".png");
-      if (existe(b) && ler_arquivo(b, d, erro) && ler_imagem(d, img)) achou = true;
-      else if ((sozinho_ || t.forcar) && !repositorio(t.sistema).empty()) achou = baixar(t.sistema, arq, t.caminho, t.forcar, img);
+      // A já baixada, na ordem dos tipos (a cena antes da tela de título).
+      for (const auto& tp : op_.tipos) {
+        const std::string b = juntar(baixadas(t.sistema, tp), arq + ".png");
+        if (existe(b) && ler_arquivo(b, bytes, erro) && ler_imagem(bytes, img)) {
+          achou = true;
+          break;
+        }
+      }
+      if (achou && t.so_baixar) return;
+      if (!achou && (sozinho_ || t.forcar) && !repositorio(t.sistema).empty()) {
+        for (const auto& tp : op_.tipos) {
+          bool sem = false;
+          if (baixar(t.sistema, arq, t.caminho, t.forcar, tp, img, sem)) {
+            achou = true;
+            bytes = png(img);   // o mesmo que foi para o cartão
+            break;
+          }
+          if (sem) break;   // sem internet: o próximo tipo também não vem
+        }
+      }
     }
   }
+  if (t.so_baixar) return;
+  Imagem pronta;
+  if (achou && op_.fundo) achou = this->pronto(t.sistema, arq, img, bytes, t.l, t.a, pronta);
   std::lock_guard g(mu_);
   auto e = capas_.find(chave);
   if (e == capas_.end() || e->second.estado != Estado::Pedida || e->second.ger != t.ger) return;
   e->second.estado = achou ? Estado::Pronta : Estado::Nenhuma;
-  if (achou) e->second.base = std::move(img);
+  if (achou) e->second.base = op_.fundo ? std::move(pronta) : std::move(img);
   e->second.sem_rede = !achou && agora() < sem_internet_ate_;   // a lista pede de novo quando a internet voltar
+}
+
+// Prompt L (D-591): o fundo pronto no tamanho da tela. Fica em cenas/prontas-<l>x<a>/<arquivo>.png, com a marca da imagem de
+// onde veio em prontas.txt; se a imagem mudou (o dono trocou, outra escolha), é feito de novo.
+bool Capas::pronto(const std::string& sis, const std::string& arq, const Imagem& img, const std::vector<uint8_t>& bytes, int l, int a, Imagem& saida) {
+  if (l <= 0 || a <= 0) return false;
+  const std::string dir = juntar(pasta_img(sis), "prontas-" + std::to_string(l) + "x" + std::to_string(a));
+  const std::string tab = juntar(dir, "prontas.txt"), arq_p = juntar(dir, arq + ".png");
+  char marca[24];
+  std::snprintf(marca, sizeof marca, "%016llx", static_cast<unsigned long long>(xxh3(bytes.data(), bytes.size())));
+  std::map<std::string, std::string> t;
+  {
+    std::lock_guard g(mu_);
+    t = ler_tabela(tab);
+  }
+  if (auto it = t.find(arq); it != t.end() && it->second == marca && existe(arq_p)) {
+    std::vector<uint8_t> d;
+    std::string erro;
+    if (ler_arquivo(arq_p, d, erro) && ler_imagem(d, saida) && saida.l == l && saida.a == a) return true;
+  }
+  // DS: a cena da Libretro tem as duas telas, uma em cima da outra; o fundo usa a de cima.
+  saida = preparar_fundo(img, l, a, visual::tema(sis).onda & 0xFFFFFF, sis == "nds");
+  if (saida.vazia()) return false;
+  const std::vector<uint8_t> p = png(saida);
+  criar_pastas(dir);
+  std::string erro;
+  if (p.empty() || !gravar_atomico(arq_p, p, erro)) {
+    anotar("capas: não gravou o fundo pronto de %s", arq.c_str());
+    return true;   // fica só na memória
+  }
+  std::lock_guard g(mu_);
+  t = ler_tabela(tab);
+  t[arq] = marca;
+  gravar_tabela(tab, t);
+  return true;
 }
 
 void Capas::fazer_parecidos(const Tarefa& t) {
@@ -736,7 +891,7 @@ void Capas::fazer_parecidos(const Tarefa& t) {
   std::string erro;
   if (repositorio(t.sistema).empty()) {
     erro = "Este console ainda não tem capas na Libretro.";
-  } else if (preparar_lista(t.sistema, lista, erro)) {
+  } else if (preparar_lista(t.sistema, tipo_, lista, erro)) {
     r = parecidos(t.busca.empty() ? nome_sem_extensao(t.caminho) : t.busca, lista, 10);
     if (r.empty()) erro = "Nenhum nome parecido na lista da Libretro.";
   } else if (!t.busca.empty()) {

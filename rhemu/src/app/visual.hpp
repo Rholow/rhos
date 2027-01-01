@@ -38,7 +38,8 @@ class Icones {
   // Centro e lado em pontos; `alfa` de 0 a 255 (os consoles longe da seleção ficam mais apagados).
   void desenhar(Tela& t, const std::string& sistema, float cx, float cy, float lado, unsigned alfa = 255);
   // O quadro no lugar de uma capa (a caixa, o ícone e, no grande, o nome do console), guardado pronto por tamanho.
-  void sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande);
+  void sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande,
+                unsigned alfa = 255);
 
  private:
   const std::vector<uint32_t>& base(const std::string& sistema, int n);
@@ -48,7 +49,22 @@ class Icones {
 };
 
 // No lugar da capa: um quadro com o ícone e o nome do console (sem internet, ou sem capa achada).
-void sem_capa(Tela& t, Icones& ic, const std::string& sistema, const std::string& nome_console, float x, float y, float l, float a, bool grande);
+void sem_capa(Tela& t, Icones& ic, const std::string& sistema, const std::string& nome_console, float x, float y, float l, float a, bool grande,
+              unsigned alfa = 255);
+
+// Prompt L (D-590): a faixa do jogo escolhido na lista, de ponta a ponta: o miolo claro e translúcido (misturado de uma vez,
+// linha a linha) e a borda, uma moldura guardada pronta por tamanho (quase toda transparente: só a borda é misturada).
+class Faixa {
+ public:
+  // Em pontos; `esp` = a espessura da borda.
+  void desenhar(Tela& t, float x, float y, float l, float a, float raio, uint32_t miolo, uint32_t borda, float esp);
+
+ private:
+  int w_ = 0, h_ = 0;
+  uint32_t borda_ = 0;
+  float raio_ = 0, esp_ = 0;
+  std::vector<uint32_t> moldura_;
+};
 
 // A barra de dicas de baixo: cada uma é o botão (A, B, X, Y, L, R, ZR, +, −...) num botãozinho e o que ele faz. Posta da
 // esquerda, dentro da margem segura, pela largura medida; o que não cabe numa linha vai para a de cima e, se nem em duas, a

@@ -328,8 +328,8 @@ int main(int argc, char** argv) {
   servir(site, crc);
   struct Caso { unsigned l, a; bool com; uint64_t esperado; };
   // Os hashes esperados (D-463): gravados na primeira medida; o mesmo no PC (x86-64) e no ARM64 (qemu).
-  const Caso casos[] = {{1280, 720, false, 0x54fbe1ad7d68ecffull}, {1280, 720, true, 0x0186216e1e77ae6eull},
-                        {1920, 1080, false, 0x8453a1a56d481446ull}, {1920, 1080, true, 0xc2fafd6d545fc510ull}};
+  const Caso casos[] = {{1280, 720, false, 0xdbc58d7f2eea523aull}, {1280, 720, true, 0xdb58c85c52e66d9eull},
+                        {1920, 1080, false, 0x6e19c432e87983efull}, {1920, 1080, true, 0xe72a40ae3d85f91dull}};
   uint64_t visto[4] = {};
   for (int i = 0; i < 4; i++) {
     const Caso& k = casos[i];

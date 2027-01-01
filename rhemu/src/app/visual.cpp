@@ -275,7 +275,7 @@ void Icones::desenhar(Tela& t, const std::string& s, float cx, float cy, float l
   t.imagem(x, y, v.data(), n, n, true);
 }
 
-void Icones::sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande) {
+void Icones::sem_capa(Tela& t, const std::string& sistema, const std::string& nome_console, float x, float y, float lado, bool grande, unsigned alfa) {
   if (!t.modo_app()) return;
   const int n = std::max(8, t.px(lado));
   auto& v = caixas_[{sistema, n, grande}];
@@ -300,12 +300,43 @@ void Icones::sem_capa(Tela& t, const std::string& sistema, const std::string& no
     }
     v.assign(o.pixels(), o.pixels() + static_cast<size_t>(n) * n);
   }
-  t.imagem(t.px(x), t.px(y), v.data(), n, n, true);
+  t.imagem(t.px(x), t.px(y), v.data(), n, n, true, alfa);
 }
 
-void sem_capa(Tela& t, Icones& ic, const std::string& sistema, const std::string& nome_console, float x, float y, float l, float a, bool grande) {
+void sem_capa(Tela& t, Icones& ic, const std::string& sistema, const std::string& nome_console, float x, float y, float l, float a, bool grande,
+              unsigned alfa) {
   const float lado = std::min(l, a);
-  ic.sem_capa(t, sistema, nome_console, x + (l - lado) / 2, y + (a - lado) / 2, lado, grande);
+  ic.sem_capa(t, sistema, nome_console, x + (l - lado) / 2, y + (a - lado) / 2, lado, grande, alfa);
+}
+
+void Faixa::desenhar(Tela& t, float x, float y, float l, float a, float raio, uint32_t miolo, uint32_t borda, float esp) {
+  if (!t.modo_app()) return t.misturar(x, y, l, a, miolo);
+  const int x0 = t.px(x), y0 = t.px(y), w = std::max(4, t.px(x + l) - x0), h = std::max(4, t.px(y + a) - y0);
+  // O miolo: por dentro da borda, pela mistura rápida da Tela.
+  const float e = std::max(esp, 1.0f / t.k());
+  t.arredondado(x + e, y + e, l - 2 * e, a - 2 * e, std::max(0.0f, raio - e), miolo);
+  if (w != w_ || h != h_ || borda != borda_ || raio != raio_ || esp != esp_) {
+    w_ = w, h_ = h, borda_ = borda, raio_ = raio, esp_ = esp;
+    moldura_.assign(static_cast<size_t>(w) * h, 0);
+    const float r = raio * t.k(), ep = e * t.k();
+    const auto dist = [&](float px, float py, float rr, float inset) {   // a distância até a borda do retângulo arredondado
+      const float hx = static_cast<float>(w) / 2 - inset, hy = static_cast<float>(h) / 2 - inset, rc = std::max(0.0f, rr);
+      const float qx = std::fabs(px - static_cast<float>(w) / 2) - (hx - rc), qy = std::fabs(py - static_cast<float>(h) / 2) - (hy - rc);
+      const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+      return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - rc;
+    };
+    const unsigned ab = borda >> 24;
+    for (int yy = 0; yy < h; yy++)
+      for (int xx = 0; xx < w; xx++) {
+        const float cx = static_cast<float>(xx) + 0.5f, cy = static_cast<float>(yy) + 0.5f;
+        const float fora = std::clamp(0.5f - dist(cx, cy, r, 0), 0.0f, 1.0f);
+        const float dentro = std::clamp(0.5f - dist(cx, cy, r - ep, ep), 0.0f, 1.0f);
+        const float cob = std::max(0.0f, fora - dentro);
+        const unsigned av = static_cast<unsigned>(static_cast<float>(ab) * cob + 0.5f);
+        if (av) moldura_[static_cast<size_t>(yy) * w + xx] = av << 24 | (borda & 0xFFFFFFu);
+      }
+  }
+  t.imagem(x0, y0, moldura_.data(), w, h, true);
 }
 
 float botao(Tela& t, float x, float y, const std::string& nome, float alto) {
