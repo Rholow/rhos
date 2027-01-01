@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:   # run repetido do mesmo commit cancela o anterior
-  group: rhemu-${{ github.sha }}
+  group: rhemu-${{ github.sha }}${{ inputs.medir && '-medir' || '' }}   # a medição não derruba o run do push
   cancel-in-progress: true
 
 jobs:
