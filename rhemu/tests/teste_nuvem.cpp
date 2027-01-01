@@ -427,6 +427,27 @@ static void arquivos(const std::string& tmp) {
   for (const auto& p : g.problemas) CONFERE(false, "o Google recusaria: %s", p.c_str());
 }
 
+// Prompt 4 (D-511): os ajustes novos (jogador 2, vibração, trapaças e patches ligados) sobem com os outros ajustes; os
+// arquivos .cht e de patch não sobem.
+static void ajustes_novos(const std::string& tmp) {
+  std::printf("== ajustes do Prompt 4 ==\n");
+  falso::Google g;
+  g.pendentes = 0;
+  Console a(tmp + "/p4a", g), b(tmp + "/p4b", g);
+  CONFERE(a.entrar() && b.entrar(), "login dos dois");
+  const LocalJogo ja = a.jogo("snes", "Jogo (Japan)"), jb = b.jogo("snes", "Jogo (Japan)");
+  const std::string conf = "botao2.a = b\nvibracao = forte\ntrapacas_ligadas = 0,2\npatches_ligados = traducao.ips|correcao.bps\n";
+  por(caminho_save(ja), "save"), por(a.raiz + "/config/snes/Jogo (Japan).conf", conf), por(a.raiz + "/config/geral.conf", "vibracao = fraca\n");
+  por(a.raiz + "/cheats/snes/Jogo (Japan).cht", "cheats = 0\n"), por(a.raiz + "/patches/snes/Jogo (Japan)/traducao.ips", "PATCHEOF");
+  a.fechar(ja);
+  bool cht = false;
+  for (const auto& [id, x] : g.arquivos) cht |= x.nome.ends_with(".cht") || x.nome.ends_with(".ips") || x.nome.find("traducao") != std::string::npos;
+  CONFERE(!cht, "um .cht ou patch subiu");
+  CONFERE(!g.achar("snes/Jogo (Japan).conf").empty() && g.arquivos[g.achar("snes/Jogo (Japan).conf")].dados == conf, "os ajustes do jogo");
+  CONFERE(b.abrir(jb) == Nuvem::Abrir::Pronto && ler(b.raiz + "/config/snes/Jogo (Japan).conf") == conf && ler(b.raiz + "/config/geral.conf") == "vibracao = fraca\n", "chegaram no outro");
+  CONFERE(!fs::exists(b.raiz + "/cheats/snes/Jogo (Japan).cht") && !fs::exists(b.raiz + "/patches/snes"), "o .cht e o patch não descem");
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) return 2;
   const std::string tmp = argv[1];
@@ -443,6 +464,7 @@ int main(int argc, char** argv) {
   quedas(tmp);
   pastas(tmp);
   arquivos(tmp);
+  ajustes_novos(tmp);
   std::printf("nuvem: %s\n", falhas ? "FALHOU" : "ok");
   return falhas ? 1 : 0;
 }
