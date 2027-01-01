@@ -25,8 +25,9 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 - **Os dois secrets do cliente do Google** (`RHEMU_GOOGLE_ID`, `RHEMU_GOOGLE_SEGREDO`) vão só ao passo que compila o `rhemu.nro`
   e aos que calculam a chave do cache (`build.yml`, `rhemu.yml`, `limpeza.yml`); o GitHub os mascara (D42-55). O `rhemu.nro` leva o
   cliente embaralhado, e a regra "cliente do Google nunca no zip" do `build.py` e do `conferir.py` continua igual (D42-56).
-- **Ainda não gravados:** a sessão não tem permissão de secrets. Os passos do dono (os dois secrets, copiados do `nuvem.ini` da pasta
-  RhOS do Drive, e "Publicar app" no Google Cloud) estão na P-21 de `rhemu/docs/pendencias.md` (D42-58).
+- **Gravados pelo dono em 01/01/2027 (D42-24):** a sessão não tem permissão de secrets, e os passos do dono (os dois secrets e "Publicar
+  app" no Google Cloud) estão na P-21 de `rhemu/docs/pendencias.md` (D42-58), agora marcados como feitos. A v0.4.2 é a primeira com o
+  cliente embutido.
 - **Textos (D42-57):** LEIA-ME partes 9 e 12 (é só escanear o QR; o `nuvem.ini` virou opcional), `teste-final.md` parte **7.0g**
   (entrar pelo QR, enviar um save, apagar do cartão, baixar de volta, sair da conta). O RH Setup e o RH Transfer não mudaram.
 - A versão continua **0.4.1**; nenhuma release foi publicada.

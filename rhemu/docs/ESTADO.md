@@ -112,8 +112,8 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
 ## Prompt N (31/12/2026): a nuvem só com o QR Code, sem nuvem.ini — no main, para a v0.4.2 (D-580 a D-585)
 
 **Nada rodou num Switch nem com o Google de verdade**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: a nuvem só com o QR" (parte
-7.0g do pack). **Falta o dono gravar os dois secrets e publicar o app do Google** (P-21 em `pendencias.md`): até lá a nuvem pede o
-`nuvem.ini`, como antes.
+7.0g do pack). **Os dois passos do dono foram feitos em 01/01/2027** (P-21 em `pendencias.md`, D-551): os secrets estão gravados, o app do
+Google está "Em produção", e o `rhemu.nro` da v0.4.2 é o primeiro com o cliente embutido (chave do cache `-g837e…`, não `-g0`).
 
 - **Cliente embutido (D-580):** o build lê os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e põe os dois embaralhados no
   `rhemu.nro` (`cmake/cliente_google.cmake`, `src/nuvem/embutido.cpp`), fora de qualquer `strings` e da regra do pack que procura
@@ -129,7 +129,8 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
 - **Arquivos na nuvem (D-583):** saves, estados e cartões de memória (PS2 e PSP), com "iguais", "diferentes", "só na nuvem" ou "só no
   cartão": enviar, baixar, trocar e apagar (da nuvem vai para a lixeira do Drive; do cartão fica uma cópia para o Desfazer). Por regra
   do Google (escopo `drive.file`, o único de arquivos do login pelo QR), só aparecem a pasta "RH-Emu" e o que o RH-Emu criou.
-- **Secrets (D-585):** a sessão não pôde gravar (o proxy recusa os secrets do Actions), então o `nuvem.ini` do Drive não foi lido.
+- **Secrets (D-585, D-551):** a sessão não pôde gravar (o proxy recusa os secrets do Actions), então o `nuvem.ini` do Drive não foi lido. O
+  dono gravou os dois em 01/01/2027, e o run 53132778848 (Prompt F2) compilou o `rhemu.nro` com eles.
 - **Testes:** `nuvem` (cliente embutido e a volta do embaralhamento, a ordem, as mensagens, a página Arquivos inteira) e `app-nuvem`
   (o QR na hora, a página Arquivos pelo robô, Sair da conta). **Bateria inteira verde no main**, no `93e4da6`
   ([run 53049795462](https://github.com/Rholow/rhos/actions/runs/53049795462)): PC e Windows, ARM64 pelo qemu, ASan e UBSan, e o
@@ -449,8 +450,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS e DSi na v0.5.
 - **P-20** — PS2: nenhum jogo comercial testado, só o Budokai 3 medido (v0.4, 17,6 FPS), 6 diferenças do ps2autotests; a tela
   preta do Budokai 3 (causa provável corrigida nas D-435 a D-437; falta o log da v0.4.1).
-- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7.0g, 7g e 7h). **Antes,
-  dois passos do dono no navegador:** gravar os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e publicar o app do Google (Prompt N).
+- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7.0g, 7g e 7h). Os dois
+  passos do dono no navegador (gravar os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e publicar o app do Google) **foram feitos em
+  01/01/2027** (D-551): a v0.4.2 leva o cliente embutido.
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-24** — som sem ruído: falta ouvir num Switch.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
