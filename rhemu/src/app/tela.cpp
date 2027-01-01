@@ -390,6 +390,35 @@ void Tela::imagem(int xp, int yp, const uint32_t* img, int l, int a, bool alfa, 
   }
 }
 
+// Prompt L: d·(255−a) + s·a, dividido por 255 com arredondamento, byte a byte (a mesma conta do misturar_trecho).
+static void misturar_linha(uint32_t* p, const uint32_t* s, size_t n, unsigned a) {
+  size_t i = 0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+  const uint8x8_t a8 = vdup_n_u8(static_cast<uint8_t>(a)), ia8 = vdup_n_u8(static_cast<uint8_t>(255 - a));
+  for (; i + 4 <= n; i += 4) {
+    const uint8x16_t d = vld1q_u8(reinterpret_cast<const uint8_t*>(p + i)), c = vld1q_u8(reinterpret_cast<const uint8_t*>(s + i));
+    const uint16x8_t lo = vmlal_u8(vmull_u8(vget_low_u8(c), a8), vget_low_u8(d), ia8);
+    const uint16x8_t hi = vmlal_u8(vmull_u8(vget_high_u8(c), a8), vget_high_u8(d), ia8);
+    const uint8x8_t rl = vraddhn_u16(lo, vrshrq_n_u16(lo, 8)), rh = vraddhn_u16(hi, vrshrq_n_u16(hi, 8));
+    vst1q_u8(reinterpret_cast<uint8_t*>(p + i), vcombine_u8(rl, rh));
+  }
+#endif
+  uint8_t* b = reinterpret_cast<uint8_t*>(p);
+  const uint8_t* c = reinterpret_cast<const uint8_t*>(s);
+  for (size_t k = i * 4; k < n * 4; k++) {
+    const unsigned v = static_cast<unsigned>(b[k]) * (255 - a) + static_cast<unsigned>(c[k]) * a;
+    b[k] = static_cast<uint8_t>((v + ((v + 128) >> 8) + 128) >> 8);
+  }
+}
+
+void Tela::cobrir(const uint32_t* img, unsigned alfa) {
+  if (!alfa) return;
+  const size_t n = static_cast<size_t>(largura_) * altura_;
+  if (app_) marcar(0, 0, static_cast<int>(largura_), static_cast<int>(altura_));
+  if (alfa >= 255) return static_cast<void>(std::memcpy(px_.data(), img, n * 4));
+  misturar_linha(px_.data(), img, n, alfa);
+}
+
 uint32_t* Tela::linha_px(int yp, int x0p, int x1p) {
   if (yp < 0 || yp >= static_cast<int>(altura_)) return nullptr;
   if (app_) marcar(x0p, yp, x1p, yp + 1);

@@ -451,6 +451,20 @@ class App {
     // Prompt V (D-460): as capas numa thread de fundo; sem internet, só as do cartão.
     capas_ = std::make_unique<capas::Capas>(cfg_.raiz, cfg_.tipo_capa, cfg_.capas, [this] { return p_.criar_http(agente() + " capas"); });
     RLOG("Capas: %s, %s.", cfg_.capas ? "baixa sozinho (capas=1)" : "só as do cartão e as pedidas (capas=0)", capas::pasta_tipo(cfg_.tipo_capa).c_str());
+    // Prompt L (D-591): o fundo da lista com a cena do jogo escolhido, noutra thread igual à das capas.
+    if (cfg_.fundo_jogo != "console") {
+      capas::Opcoes o;
+      o.sub = "cenas";
+      o.tipos = capas::tipos_do_fundo(cfg_.fundo_jogo);
+      o.max_l = 640, o.max_a = 480;
+      o.fundo = true;
+      o.rotulo = "Baixando cenas: ";
+      cenas_ = std::make_unique<capas::Capas>(cfg_.raiz, o, cfg_.capas, [this] { return p_.criar_http(agente() + " capas"); });
+      RLOG("Fundo da lista: a %s do jogo escolhido (%s; sem ela, %s), desfocada e escurecida.", cfg_.fundo_jogo == "titulo" ? "tela de título" : "cena",
+           capas::pasta_tipo(o.tipos[0]).c_str(), capas::pasta_tipo(o.tipos[1]).c_str());
+    } else {
+      RLOG("Fundo da lista: o do console (fundo_jogo=console).");
+    }
     ajustes_gerais();
     if (cfg_.so_nuvem) comecar_so_nuvem();
     if (!cfg_.jogo_inicial.empty()) {
@@ -633,6 +647,8 @@ class App {
   std::unique_ptr<conquistas::Conquistas> ra_;
   // Capas (Prompt V, D-460): por último na ordem de destruição a sair é a primeira: a thread para antes do resto.
   std::unique_ptr<capas::Capas> capas_;
+  std::unique_ptr<capas::Capas> cenas_;   // Prompt L (D-591): o fundo da lista (nulo com fundo_jogo=console)
+  bool capa_de_fundo_ = false;            // a página "Escolher capa" escolhendo o fundo
   std::vector<std::string> capa_nomes_;   // a página "Escolher capa"
   std::string capa_erro_, capa_busca_;
   bool capa_pronta_ = false;
@@ -1255,6 +1271,7 @@ class App {
 
   void quadro_lista() {
     if (capas_) capas_->pausar(false);
+    if (cenas_) cenas_->pausar(false);
     if (!lista_lida_) {
       jogos_ = listar_jogos(cfg_.raiz);
       lista_lida_ = true;
@@ -1331,7 +1348,7 @@ class App {
     quadro_lista_n_++;
     const int n = static_cast<int>(vis_.size());
     const std::string sis_aba = abas_.empty() ? "" : abas_[aba_];
-    fundo_v_.desenhar(tela_, visual::tema(sis_aba), quadro_lista_n_, cfg_.fundo_animado);
+    desenhar_fundo(sis_aba, false);
     const float esq = Tela::kMargemX + 6, dir = Tela::kLogL - Tela::kMargemX - 6;
     // O topo: o nome do app à esquerda; a nuvem e o modo à direita.
     Tela::Letra le;
@@ -1460,6 +1477,7 @@ class App {
     if (!status_.empty()) aviso = status_, cor_aviso = cor::Erro;
     else if (!aviso_lista_.empty() && agora_s() < aviso_lista_ate_) aviso = aviso_lista_;
     else if (const std::string c = capas_ ? capas_->situacao() : ""; !c.empty()) aviso = c, cor_aviso = cor::Apagado;
+    else if (const std::string c2 = cenas_ ? cenas_->situacao() : ""; !c2.empty()) aviso = c2, cor_aviso = cor::Apagado;
     else if (fundo_) {
       const auto st = fundo_->situacao();
       if (st.ocupado) {
@@ -1473,6 +1491,65 @@ class App {
       le.largura_max = dir - esq;
       le.linhas_max = 1;
       tela_.escrever(esq, baixo + 1, aviso, cor_aviso, le);
+    }
+  }
+
+  // ---- Prompt L (D-591, D-592): o fundo da lista com a cena do jogo escolhido.
+  using JogoId = std::pair<std::string, std::string>;   // (sistema, caminho); vazio = o fundo do console
+  JogoId fundo_atual_, fundo_antes_;                     // o que está na tela e o que está saindo (no esmaecer)
+  double fundo_t0_ = 0;
+  std::vector<JogoId> perto_;                            // os que o cenas_ guarda na memória
+  int perto_l_ = 0, perto_a_ = 0;
+  static constexpr double kEsmaecer = 0.2;
+  // O fundo de um jogo, se estiver pronto na memória (perguntado a cada quadro: nenhum ponteiro fica guardado).
+  const Imagem* imagem_fundo(const JogoId& j) {
+    if (!cenas_ || j.first.empty()) return nullptr;
+    const Imagem* im = cenas_->fundo(j.first, j.second, static_cast<int>(tela_.largura()), static_cast<int>(tela_.altura()));
+    return im && im->l == static_cast<int>(tela_.largura()) && im->a == static_cast<int>(tela_.altura()) ? im : nullptr;
+  }
+  // Desenha o fundo: a cena do jogo escolhido quando ela está pronta; enquanto vem, fica a que estava (rolar rápido não pisca);
+  // sem cena (ou fundo_jogo=console), o do console, com as ondas. A troca faz um esmaecer de 200 ms (nenhum com
+  // fundo_animado=0). `parado` = por trás da barra lateral: sem esmaecer nem ondas andando, e sem pedir nada novo.
+  void desenhar_fundo(const std::string& sis_aba, bool parado) {
+    const visual::Tema tm = visual::tema(sis_aba);
+    const int W = static_cast<int>(tela_.largura()), H = static_cast<int>(tela_.altura());
+    const int n = static_cast<int>(vis_.size());
+    if (!parado) {
+      JogoId alvo;
+      if (cenas_ && n && tela_.modo_app()) {
+        const auto id = [&](int i) {
+          const ItemJogo& j = jogos_[static_cast<size_t>(vis_[static_cast<size_t>((i % n + n) % n)])];
+          return JogoId{j.sistema, j.caminho};
+        };
+        const JogoId sel = id(sel_);
+        // Na memória: o escolhido, os dois vizinhos e os que estão na tela; os outros saem (D-592).
+        std::vector<JogoId> v{sel};
+        for (const JogoId& x : {id(sel_ - 1), id(sel_ + 1), fundo_atual_, fundo_antes_})
+          if (!x.first.empty() && std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+        if (v != perto_ || W != perto_l_ || H != perto_a_) {
+          perto_ = v, perto_l_ = W, perto_a_ = H;
+          cenas_->perto(perto_, W, H);
+        }
+        capas::Capas::Situacao sit = capas::Capas::Situacao::Vindo;
+        const Imagem* im = cenas_->fundo(sel.first, sel.second, W, H, &sit);
+        alvo = sit == capas::Capas::Situacao::Pronto && im ? sel : sit == capas::Capas::Situacao::Nenhum ? JogoId{} : fundo_atual_;
+      }
+      if (alvo != fundo_atual_) fundo_antes_ = fundo_atual_, fundo_atual_ = alvo, fundo_t0_ = agora_s();
+    }
+    const double u = parado || !cfg_.fundo_animado ? 1.0 : std::clamp((agora_s() - fundo_t0_) / kEsmaecer, 0.0, 1.0);
+    if (u >= 1) fundo_antes_ = {};
+    const Imagem* atual = imagem_fundo(fundo_atual_);
+    const Imagem* antes = u < 1 ? imagem_fundo(fundo_antes_) : nullptr;
+    const unsigned a = static_cast<unsigned>(std::lround(u * 255));
+    const auto console = [&] { fundo_v_.desenhar(tela_, tm, parado ? 0 : quadro_lista_n_, cfg_.fundo_animado && !parado); };
+    if (atual) {   // chegando uma cena: por cima do que estava
+      if (antes) tela_.novo_quadro(), tela_.cobrir(antes->px.data(), 255);
+      else if (a < 255) console();
+      else tela_.novo_quadro();
+      tela_.cobrir(atual->px.data(), a);
+    } else {       // voltando ao fundo do console: a cena que sai some por cima dele
+      console();
+      if (antes) tela_.cobrir(antes->px.data(), 255 - a);
     }
   }
 
@@ -1503,11 +1580,30 @@ class App {
       v.push_back({"Continuar de onde parei", "", [this] { fechar_barra(); pedir_jogo(menu_jogo_, true); }, {}, "",
                    "Volta para onde o jogo estava quando você o fechou da última vez."});
     // Prompt V (D-462): a capa. A do dono (posta no cartão) não se troca por aqui.
-    if (!capas_) return v;
+    if (capas_) itens_capa_do_jogo(v);
+    // Prompt L (D-593): o fundo (a cena do jogo atrás da lista), com os mesmos nomes parecidos.
+    if (cenas_) {
+      const std::string sem = capas::repositorio(menu_jogo_.sistema).empty() ? "Este console ainda não tem cenas na Libretro." : "";
+      if (cenas_->do_dono(menu_jogo_.sistema, menu_jogo_.caminho)) {
+        v.push_back({"Escolher fundo", "", {}, {}, "O fundo é a imagem que você pôs em capas/" + menu_jogo_.sistema + "/cenas/: troque o arquivo no cartão.", ""});
+      } else {
+        v.push_back({"Escolher fundo", ">", [this] { abrir_capa("", true); }, {}, sem,
+                     "A imagem atrás da lista quando este jogo está escolhido: os 10 nomes mais parecidos da lista de cenas da Libretro. "
+                     "A escolha fica guardada para este jogo."});
+        v.push_back({"Apagar fundo", "", [this] {
+                       cenas_->apagar(menu_jogo_.sistema, menu_jogo_.caminho);
+                       perto_.clear();
+                       RLOG("Fundo apagado: %s.", menu_jogo_.nome.c_str());
+                     }, {}, "", "Tira a cena deste jogo (a lista fica com o fundo do console). Para ter de novo, Escolher fundo."});
+      }
+    }
+    return v;
+  }
+  void itens_capa_do_jogo(std::vector<ItemBarra>& v) {
     const std::string sem = capas::repositorio(menu_jogo_.sistema).empty() ? "Este console ainda não tem capas na Libretro." : "";
     if (capas_->do_dono(menu_jogo_.sistema, menu_jogo_.caminho)) {
       v.push_back({"Escolher capa", "", {}, {}, "A capa é a imagem que você pôs em capas/" + menu_jogo_.sistema + "/: troque o arquivo no cartão.", ""});
-      return v;
+      return;
     }
     ItemBarra esc{"Escolher capa", ">", [this] { abrir_capa(""); }, {}, sem,
                   "Os 10 nomes mais parecidos da lista de capas da Libretro (baixada uma vez, com internet). A escolha fica guardada para este jogo."};
@@ -1522,29 +1618,32 @@ class App {
                      capas_->apagar(menu_jogo_.sistema, menu_jogo_.caminho);
                      RLOG("Capa apagada: %s.", menu_jogo_.nome.c_str());
                    }, {}, "", "Tira a capa deste jogo (a lista mostra o quadro do console). Para ter de novo, Escolher capa."});
-    return v;
   }
-  void abrir_capa(const std::string& busca) {
+  void abrir_capa(const std::string& busca, bool de_fundo = false) {
+    capa_de_fundo_ = de_fundo;
     capa_busca_ = busca;
     capa_pronta_ = false;
     capa_nomes_.clear(), capa_erro_.clear();
-    capas_->pedir_parecidos(menu_jogo_.sistema, menu_jogo_.caminho, busca);
+    qual_capa().pedir_parecidos(menu_jogo_.sistema, menu_jogo_.caminho, busca);
     pagina_ = Pagina::Capa;
-    barra_l_.ao_topo("Escolher capa");
+    barra_l_.ao_topo(de_fundo ? "Escolher fundo" : "Escolher capa");
   }
+  capas::Capas& qual_capa() { return capa_de_fundo_ && cenas_ ? *cenas_ : *capas_; }
   std::vector<ItemBarra> itens_capa() {
     std::vector<ItemBarra> v;
-    if (!capa_pronta_) capa_pronta_ = capas_->parecidos_prontos(capa_nomes_, capa_erro_);
+    if (!capa_pronta_) capa_pronta_ = qual_capa().parecidos_prontos(capa_nomes_, capa_erro_);
     if (!capa_pronta_) {
-      v.push_back({"Procurando nomes parecidos…", "", {}, {}, "Baixando a lista de capas da Libretro (uma vez por console).", ""});
+      v.push_back({"Procurando nomes parecidos…", "", {}, {},
+                   capa_de_fundo_ ? "Baixando a lista de cenas da Libretro (uma vez por console)." : "Baixando a lista de capas da Libretro (uma vez por console).", ""});
       return v;
     }
     for (const auto& n : capa_nomes_)
       v.push_back({n, "", [this, n] {
-                     capas_->escolher(menu_jogo_.sistema, menu_jogo_.caminho, n);
-                     RLOG("Capa escolhida para %s: %s.", menu_jogo_.nome.c_str(), n.c_str());
+                     qual_capa().escolher(menu_jogo_.sistema, menu_jogo_.caminho, n);
+                     RLOG("%s escolhida para %s: %s.", capa_de_fundo_ ? "Cena do fundo" : "Capa", menu_jogo_.nome.c_str(), n.c_str());
+                     if (capa_de_fundo_) perto_.clear();
                      pagina_ = Pagina::Jogo;
-                   }, {}, "", "Baixa esta capa e guarda a escolha para este jogo."});
+                   }, {}, "", capa_de_fundo_ ? "Baixa esta cena e guarda a escolha para este jogo." : "Baixa esta capa e guarda a escolha para este jogo."});
     if (v.empty()) v.push_back({"Nenhum nome parecido", "", {}, {}, capa_erro_.empty() ? "A lista da Libretro não tem um nome parecido." : capa_erro_, ""});
     return v;
   }
@@ -1763,8 +1862,11 @@ class App {
     if (fundo_) fundo_->pausar_para_jogo(true);
     if (nuvem_) nuvem_->jogando(true);   // daqui até o jogo fechar, nada de internet
     if (capas_) capas_->pausar(true);    // nem de capas (o jogo tem o processador e a rede)
+    if (cenas_) cenas_->pausar(true), cenas_->soltar(), perto_.clear();   // e os fundos saem da memória (Prompt L)
+    fundo_atual_ = {}, fundo_antes_ = {};
     const bool ok = abrir_jogo_(caminho, erro);
     if (!ok && capas_) capas_->pausar(false);
+    if (!ok && cenas_) cenas_->pausar(false);
     if (!ok && fundo_) fundo_->pausar_para_jogo(false);
     if (!ok && nuvem_) nuvem_->jogando(false);
     return ok;
@@ -2669,6 +2771,7 @@ class App {
                      std::vector<std::pair<std::string, std::string>> js;
                      for (const auto& j : jogos_) js.push_back({j.sistema, j.caminho});
                      if (capas_) capas_->baixar_todos(js);
+                     if (cenas_) cenas_->baixar_todos(js);   // Prompt L: as cenas do fundo também
                      RLOG("Capas: baixar de todos (%lu jogo(s)).", static_cast<unsigned long>(js.size()));
                      fechar_barra();
                    }, {}, capas_ ? "" : "Sem capas nesta plataforma.",
@@ -3838,7 +3941,7 @@ class App {
   }
   void desenhar_barra(uint32_t sobre_jogo) {
     if (nucleo_) return barra_l_.desenhar(tela_, sobre_jogo);
-    fundo_v_.desenhar(tela_, visual::tema(abas_.empty() ? "" : abas_[aba_]), 0, false);
+    desenhar_fundo(abas_.empty() ? "" : abas_[aba_], true);   // Prompt L: a cena do jogo escolhido fica atrás da barra
     barra_l_.desenhar(tela_, 0, false);
   }
   void montar_pagina() {
@@ -3860,7 +3963,7 @@ class App {
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;
       case Pagina::Capa:
-        barra_l_.pagina("Escolher capa", itens_capa(), "",
+        barra_l_.pagina(capa_de_fundo_ ? "Escolher fundo" : "Escolher capa", itens_capa(), "",
                         capa_busca_.empty() ? "Parecidos com " + menu_jogo_.nome : "Parecidos com \"" + capa_busca_ + "\"");
         break;
       default: barra_l_.pagina(nucleo_ ? "RH-Emu" : "Ajustes", itens_principal(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
@@ -3965,7 +4068,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, "
-                    "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, tamanho_letra=normal, vibracao=normal, "
+                    "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, fundo_jogo=cena, tamanho_letra=normal, vibracao=normal, "
                     "joycon_lado=girar, trapacas=1, patches=1, modo_velocidade=console).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
@@ -4039,6 +4142,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.tipo_capa = valor == "título" ? "titulo" : valor;
     } else if (chave == "fundo_animado" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
       cfg.fundo_animado = valor == "1" || valor == "sim";
+    } else if (chave == "fundo_jogo" && (valor == "cena" || valor == "titulo" || valor == "título" || valor == "console")) {
+      cfg.fundo_jogo = valor == "título" ? "titulo" : valor;   // Prompt L (D-593)
     } else if (chave == "tamanho_letra" && (valor == "normal" || valor == "grande")) {
       cfg.tamanho_letra = valor;
     } else if (chave == "vibracao" && (valor == "desligada" || valor == "fraca" || valor == "normal" || valor == "forte")) {
@@ -4052,7 +4157,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     } else {
       log.push_back(onde + "\"" + linha +
                     "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video_thread=0|1, video=auto|deko3d|opengl, "
-                    "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela, capas=0|1, tipo_capa=caixa|titulo|jogo, fundo_animado=0|1, "
+                    "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela, capas=0|1, tipo_capa=caixa|titulo|jogo, fundo_animado=0|1, fundo_jogo=cena|titulo|console, "
                     "tamanho_letra=normal|grande, vibracao=desligada|fraca|normal|forte, joycon_lado=girar|como_vem, trapacas=0|1, patches=0|1, "
                     "modo_velocidade=console|exato|equilibrado|rapido, e as otimizações, com os valores que o comentário de cada uma diz).");
     }
@@ -4076,7 +4181,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
                 ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video_thread=" + (cfg.video_thread ? "1" : "0") + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ", capas=" + (cfg.capas ? "1" : "0") + ", tipo_capa=" + cfg.tipo_capa +
-                ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", tamanho_letra=" + cfg.tamanho_letra + ", vibracao=" + cfg.vibracao +
+                ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", fundo_jogo=" + cfg.fundo_jogo + ", tamanho_letra=" + cfg.tamanho_letra + ", vibracao=" + cfg.vibracao +
                 ", joycon_lado=" + cfg.joycon_lado + ", trapacas=" + (cfg.trapacas ? "1" : "0") + ", patches=" + (cfg.patches ? "1" : "0") + [&] {
 
                   std::string t = ", modo_velocidade=" + (cfg.otimiza.count(otimizacoes::kModo) ? cfg.otimiza[otimizacoes::kModo] : std::string("console"));

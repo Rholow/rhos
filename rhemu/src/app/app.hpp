@@ -186,7 +186,8 @@ struct ConfigApp {
   // Prompt V (D-461): capas dos jogos, o visual e a letra (rhemu.ini).
   bool capas = true;                 // baixar as capas sozinho (com internet)
   std::string tipo_capa = "caixa";   // caixa (Named_Boxarts), titulo (Named_Titles) ou jogo (Named_Snaps)
-  bool fundo_animado = true;         // a onda suave atrás da lista
+  bool fundo_animado = true;         // a onda suave atrás da lista (e, Prompt L, as passagens da lista e o esmaecer do fundo)
+  std::string fundo_jogo = "cena";   // Prompt L (D-593): o fundo da lista: cena (Named_Snaps), titulo (Named_Titles) ou console
   std::string tamanho_letra = "normal";   // normal ou grande
   bool fonte_lisa = true;            // só os testes desligam: a fonte 8x8 de reserva, como se a Inter não abrisse
   // Prompt 4 (D-511): a vibração de fábrica (o ajuste do jogo e do console vencem), o Joy-Con sozinho de lado, e as trapaças e os

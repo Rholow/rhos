@@ -138,7 +138,9 @@ class Capas {
   bool baixar_nome(const std::string& sis, const std::string& tipo, const std::string& nome, Imagem& img, bool& sem_internet);
   bool preparar_indice(const std::string& sis);
   bool preparar_lista(const std::string& sis, const std::string& tipo, std::vector<std::string>& lista, std::string& erro);
-  bool pronto(const std::string& sis, const std::string& arq, const Imagem& img, const std::vector<uint8_t>& bytes, int l, int a, Imagem& saida);
+  bool pronto(const std::string& sis, const std::string& arq, const Imagem& img, const std::vector<uint8_t>& bytes, int l, int a, Imagem& saida,
+              std::vector<uint8_t>& marca);
+  void gravar_pronto(const std::string& sis, const std::string& arq, int l, int a, const Imagem& pronta, const std::vector<uint8_t>& marca);
   std::string nome_pelo_hash(const std::string& sis, const std::string& caminho);
   std::map<std::string, std::string> ler_tabela(const std::string& arq);
   void gravar_tabela(const std::string& arq, const std::map<std::string, std::string>& t);

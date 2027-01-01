@@ -841,30 +841,48 @@ void Capas::fazer(const Tarefa& t) {
     }
   }
   if (t.so_baixar) return;
+  const auto ainda = [&] {   // a lista ainda quer este (rolando rápido, o escolhido mudou: não perde tempo com o velho)
+    std::lock_guard g(mu_);
+    auto e = capas_.find(chave);
+    return e != capas_.end() && e->second.estado == Estado::Pedida && e->second.ger == t.ger;
+  };
   Imagem pronta;
-  if (achou && op_.fundo) achou = this->pronto(t.sistema, arq, img, bytes, t.l, t.a, pronta);
-  std::lock_guard g(mu_);
-  auto e = capas_.find(chave);
-  if (e == capas_.end() || e->second.estado != Estado::Pedida || e->second.ger != t.ger) return;
-  e->second.estado = achou ? Estado::Pronta : Estado::Nenhuma;
-  if (achou) e->second.base = op_.fundo ? std::move(pronta) : std::move(img);
-  e->second.sem_rede = !achou && agora() < sem_internet_ate_;   // a lista pede de novo quando a internet voltar
+  std::vector<uint8_t> gravar;   // o pronto novo vai para o cartão depois de aparecer na tela
+  if (achou && op_.fundo) {
+    if (!ainda()) return;
+    achou = this->pronto(t.sistema, arq, img, bytes, t.l, t.a, pronta, gravar);
+  }
+  {
+    std::lock_guard g(mu_);
+    auto e = capas_.find(chave);
+    if (e == capas_.end() || e->second.estado != Estado::Pedida || e->second.ger != t.ger) {
+      if (gravar.empty()) return;
+    } else {
+      e->second.estado = achou ? Estado::Pronta : Estado::Nenhuma;
+      if (achou) e->second.base = op_.fundo ? pronta : std::move(img);
+      e->second.sem_rede = !achou && agora() < sem_internet_ate_;   // a lista pede de novo quando a internet voltar
+    }
+  }
+  if (!gravar.empty()) gravar_pronto(t.sistema, arq, t.l, t.a, pronta, gravar);
 }
 
-// Prompt L (D-591): o fundo pronto no tamanho da tela. Fica em cenas/prontas-<l>x<a>/<arquivo>.png, com a marca da imagem de
-// onde veio em prontas.txt; se a imagem mudou (o dono trocou, outra escolha), é feito de novo.
-bool Capas::pronto(const std::string& sis, const std::string& arq, const Imagem& img, const std::vector<uint8_t>& bytes, int l, int a, Imagem& saida) {
+// Prompt L (D-591, D-592): o fundo pronto no tamanho da tela. Fica em cenas/prontas-<l>x<a>/<arquivo>.png, com a marca da
+// imagem de onde veio em prontas.txt; se a imagem mudou (o dono trocou, outra escolha), é feito de novo. Ler o pronto do cartão
+// é mais rápido que fazer de novo (um PNG liso de 1080p tem uns 150 KB a 700 KB). `marca` volta preenchida quando é para gravar.
+bool Capas::pronto(const std::string& sis, const std::string& arq, const Imagem& img, const std::vector<uint8_t>& bytes, int l, int a, Imagem& saida,
+                   std::vector<uint8_t>& marca) {
+  marca.clear();
   if (l <= 0 || a <= 0) return false;
   const std::string dir = juntar(pasta_img(sis), "prontas-" + std::to_string(l) + "x" + std::to_string(a));
   const std::string tab = juntar(dir, "prontas.txt"), arq_p = juntar(dir, arq + ".png");
-  char marca[24];
-  std::snprintf(marca, sizeof marca, "%016llx", static_cast<unsigned long long>(xxh3(bytes.data(), bytes.size())));
+  char m[24];
+  std::snprintf(m, sizeof m, "%016llx", static_cast<unsigned long long>(xxh3(bytes.data(), bytes.size())));
   std::map<std::string, std::string> t;
   {
     std::lock_guard g(mu_);
     t = ler_tabela(tab);
   }
-  if (auto it = t.find(arq); it != t.end() && it->second == marca && existe(arq_p)) {
+  if (auto it = t.find(arq); it != t.end() && it->second == m && existe(arq_p)) {
     std::vector<uint8_t> d;
     std::string erro;
     if (ler_arquivo(arq_p, d, erro) && ler_imagem(d, saida) && saida.l == l && saida.a == a) return true;
@@ -872,18 +890,23 @@ bool Capas::pronto(const std::string& sis, const std::string& arq, const Imagem&
   // DS: a cena da Libretro tem as duas telas, uma em cima da outra; o fundo usa a de cima.
   saida = preparar_fundo(img, l, a, visual::tema(sis).onda & 0xFFFFFF, sis == "nds");
   if (saida.vazia()) return false;
-  const std::vector<uint8_t> p = png(saida);
+  marca.assign(m, m + 16);
+  return true;
+}
+
+void Capas::gravar_pronto(const std::string& sis, const std::string& arq, int l, int a, const Imagem& pronta, const std::vector<uint8_t>& marca) {
+  const std::string dir = juntar(pasta_img(sis), "prontas-" + std::to_string(l) + "x" + std::to_string(a));
+  const std::vector<uint8_t> p = png(pronta);
   criar_pastas(dir);
   std::string erro;
-  if (p.empty() || !gravar_atomico(arq_p, p, erro)) {
+  if (p.empty() || !gravar_atomico(juntar(dir, arq + ".png"), p, erro)) {
     anotar("capas: não gravou o fundo pronto de %s", arq.c_str());
-    return true;   // fica só na memória
+    return;   // fica só na memória
   }
   std::lock_guard g(mu_);
-  t = ler_tabela(tab);
-  t[arq] = marca;
-  gravar_tabela(tab, t);
-  return true;
+  auto t = ler_tabela(juntar(dir, "prontas.txt"));
+  t[arq] = std::string(marca.begin(), marca.end());
+  gravar_tabela(juntar(dir, "prontas.txt"), t);
 }
 
 void Capas::fazer_parecidos(const Tarefa& t) {

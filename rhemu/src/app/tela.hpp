@@ -77,6 +77,9 @@ class Tela {
   void gradiente(float y0, float y1, uint32_t c0, uint32_t c1);   // a largura toda, de cima (c0) para baixo (c1), sem misturar
   // Uma imagem já no tamanho de pixel certo (xp, yp em pixels). `alfa` = mistura pelo alfa de cada ponto.
   void imagem(int xp, int yp, const uint32_t* img, int l, int a, bool alfa, unsigned mult = 255);   // mult: um alfa a mais (0..255)
+  // Prompt L (D-592): uma imagem opaca do tamanho da tela inteira por cima do que há, com `alfa` de 0 a 255 (255 = copiar):
+  // o esmaecer de um fundo para o outro. Em NEON no Switch, com a mesma conta, byte a byte, do laço comum.
+  void cobrir(const uint32_t* img, unsigned alfa);
   // Uma linha de pixels, para quem desenha ponto a ponto (o fundo animado); marca a linha como mudada.
   uint32_t* linha_px(int yp, int x0p, int x1p);
   // Enche n pixels com a cor, 16 por volta (Prompt V, D-457: a tela de 1080p inteira, todo quadro).
