@@ -2,8 +2,9 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> **Prompt F3 (01/01/2027):** RH-Emu 0.4.3 (D-615), com os Prompts U e L, e o roteiro da v0.4.3 no topo do `teste-final.md`
-> (D-616). **Próximo passo:** publicar a v0.4.3 do RH Pack com ele.
+> **Prompt F3 (01/01/2027):** RH-Emu 0.4.3 (D-615), com os Prompts U e L, publicado no RH Pack
+> [v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3) (tag no `ed173a7`, D-617), e o roteiro da v0.4.3 no topo do `teste-final.md`
+> (D-616). **Próximo passo:** o dono faz o roteiro no console e manda os logs; depois, a v0.5.
 
 > **Prompt L (01/01/2027):** o jogo escolhido numa faixa clara de ponta a ponta e a cena do jogo de fundo (D-590 a D-594) estão no
 > main, para a próxima release (v0.4.3). **Próximo passo:** a parte 7.0l do `rhpack/docs/teste-final.md` no portátil e na TV.

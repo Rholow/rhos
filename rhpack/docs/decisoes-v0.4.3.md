@@ -179,3 +179,32 @@ Números D43-40 a D43-59. As do RH-Emu são a D-615 em diante (`rhemu/docs/decis
   continua nas partes 7.0b a 7.0j, com uma linha dizendo isso. A parte 0 (a release e o `RH-Boot-src-v0.4.3.zip`), a 1 (o rodapé
   "RH Pack v0.4.3"), a 7 (RH-Emu 0.4.3) e a 10 (o passo 8 do roteiro) seguiram a versão. O `rhemu/docs/teste-final.md` ganhou a mesma
   seção, com as linhas do log de cada passo (D-616).
+- **D43-44 — Publicação da v0.4.3.** A bateria do RH-Emu da 0.4.3 ficou verde no
+  [run 53182210600](https://github.com/Rholow/rhos/actions/runs/53182210600) (`512a548`: PC e Windows, ARM64 pelo qemu, ASan e
+  UBSan nas duas metades e o `rhemu.nro` do Switch). O `ed173a7` (item 2) só mexeu em `.md`, que não contam para o `TESTADO` do
+  `decidir.py`: o run dele foi cancelado e o build reaproveitou a bateria. Com a pré-release `rhpack-teste` do `ed173a7` pronta
+  (build 53196731613, verde), o `build.yml` rodou com `versao=v0.4.3` ([build 53197312571](https://github.com/Rholow/rhos/actions/runs/53197312571)):
+  o "O que fazer" deu `final=1`, `montar=1` e `rhemu_ok=1`; os apps, o RH Boot e os testes vieram do cache (mesmas chaves, mesmo
+  código); o "Montar e conferir o pack" montou de verdade (312 entradas, 201,4 MB, a lista "nunca no zip" sem nada) e a conferência deu
+  **24/24**. A release **v0.4.3** é a `latest`, sem pré-release nem rascunho, com a **tag no `ed173a7`**: `RH-Pack-v0.4.3-microSD.zip` e
+  `RH-Pack-v0.4.3.zip` (201.380.540 bytes e 312 entradas cada) e os sete do RH Updater (`RH-Boot.zip`, `RH-Launcher.nro`,
+  `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`). **O cliente do Google:** a chave do cache do
+  `rhemu.nro` foi `rhpack-rhemu-065dec5f-…-g837e650b96ed` (não `-g0`: os secrets estavam lá) nos dois runs, e o `rhemu.nro` da release
+  tem os dois pedaços embutidos (D43-45), conferidos sem ler nem imprimir os valores.
+- **D43-45 — Conferência por fora.** Os nove arquivos da release foram baixados pela API para uma pasta vazia do rascunho e conferidos
+  por um script à parte (`python3 -I`), contra o `RH-Boot.zip`, o `rhemu.nro`, o `rh-transfer.nro` e o `rhsetup.nro` da v0.4.2 baixados
+  antes: **72 conferências certas, 0 falhas**, nos dois zips. Versões: `version.json` 0.4.3, LEIA-ME "RH Pack v0.4.3" com o "Novo na
+  v0.4.3", `RH-Boot-src-v0.4.3.zip`, e nos NACP RH-Emu 0.4.3, RH Transfer 0.2.4, RH Setup 0.4.0 e RH Launcher 0.3.4, cada `.nro`
+  igual à cópia de `switch/MeusApps/` e ao avulso da release. RH Transfer sem os destinos BIOS e Nuvem; RH Setup sem a página antiga
+  (nem `data/nuvem.html`, nem `/api/nuvem`, `nuvem.ini` ou os textos do cliente do Google) e com a volta do RH-Emu (`--voltou-da-nuvem`);
+  nenhum `nuvem.html`, `nuvem.ini`, conta nem fila; `capas/` só com o LEIA-ME, nenhuma cena nem imagem em `switch/rhemu/`; `cheats/` e
+  `patches/` só com o LEIA-ME; o `payload.bin`, o `bootloader/update.bin` e o `atmosphere/reboot_payload.bin` byte a byte iguais aos
+  da v0.4.2 e com o `RHBT`, o `nyx.bin` e o `RH-Boot.zip` avulso iguais; 9 `.nsp`, todos do Atmosphère (`hbl.nsp` e os `exefs.nsp`),
+  nenhum para instalar; nenhum nome proibido, jogo nem BIOS; nenhum identificador nem segredo inteiro do Google em texto; o LEIA-ME sem
+  oferecer o que é proibido; os dois zips iguais por dentro. A primeira passada acusou o LEIA-ME por causa do BOM do começo, que é de
+  propósito (`build.py`, para abrir certo no Bloco de Notas): o erro era do script, que passou a ler com `utf-8-sig`.
+- **D43-46 — Limpeza.** O `limpeza.yml` com `manter=v0.4.3` ([run 53197950063](https://github.com/Rholow/rhos/actions/runs/53197950063),
+  verde) apagou a release e a tag `v0.4.2`. Ficaram só a release e a tag `v0.4.3`, com 0 artefatos; a `rhpack-teste` não existe. Os
+  branches antigos (`cloud/*`, `importa/rhos-2.5.0`, `pc/*`) estão iguais. Os commits de texto depois disso levam `[skip ci]`.
+
+As D43-47 a D43-59 (reservadas para o Prompt F3) ficaram sem uso.

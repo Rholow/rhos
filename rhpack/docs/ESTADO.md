@@ -2,19 +2,51 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt T", D43-20 a D43-26; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8, seção "Prompt T", D43-20 a D43-26, e seção "Prompt F3", D43-40 a D43-46; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt U: a nuvem com um login só; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8).
+`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F3: a v0.4.3 publicada; `decisoes-v0.4.3.md`, seção "Prompt F3", D43-40 a D43-46).
 
-## Prompt F3 (01/01/2027): a v0.4.3 (em andamento; D43-40 em diante)
+## v0.4.3 publicada (Prompt F3, 01/01/2027): o RH Transfer mais rápido, um login só e a lista nova (D43-40 a D43-46)
 
-- Entram os Prompts **T**, **U** e **L**, todos com o "[fim]" no `main` (D43-40). Pack **0.4.3** e RH-Emu **0.4.3** (D43-41, D-615).
-- LEIA-ME com o novo na v0.4.3, e o roteiro único da v0.4.3 no topo do `teste-final.md`: o RH Transfer, o PS2, o PSP, a lista nova e a
-  nuvem (D43-43). A publicação vem em seguida.
+- **Release:** [v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3), a `latest`, sem pré-release. A **tag `v0.4.3` está no
+  commit `ed173a7`** ([build 53197312571](https://github.com/Rholow/rhos/actions/runs/53197312571)).
+  - O build montou de verdade e a conferência deu 24/24 (D43-44).
+  - A bateria do RH-Emu ficou verde no [run 53182210600](https://github.com/Rholow/rhos/actions/runs/53182210600), com o mesmo código.
+  - Arquivos: **`RH-Pack-v0.4.3-microSD.zip`**, que é o que o Rholow baixa, e `RH-Pack-v0.4.3.zip`, com 201.380.540 bytes e 312 entradas
+    cada, mais os sete do RH Updater.
+  - Conferida baixando da release, com 72 conferências certas e 0 falhas (D43-45): as versões; o RH Transfer sem BIOS e sem nuvem; o
+    RH Setup sem a página antiga; nenhum `nuvem.ini`, conta, capa nem cena; `payload.bin` com `RHBT` e `nyx.bin` iguais aos da v0.4.2;
+    nenhum `.nsp` para instalar; nada proibido.
+  - O `limpeza.yml` apagou a v0.4.2 (D43-46): só a `v0.4.3` existe, com 0 artefatos.
+- **Cliente do Google:** a chave do cache do `rhemu.nro` continua `-g837e650b96ed` (não `-g0`), e o `rhemu.nro` da release tem o cliente
+  embutido, conferido sem ler os valores. O zip não leva `nuvem.ini`: a nuvem entra só pelo QR Code.
+- **Versões (D43-41):**
+  - mudaram: pack 0.4.3, RH-Emu **0.4.3** (D-615), RH Transfer **0.2.4**, RH Setup **0.4.0** e RH Launcher **0.3.4**;
+  - ficaram iguais: o RH Boot e o `rh-uv-ok`, com `payload.bin` e `nyx.bin` byte a byte iguais aos da v0.4.2;
+  - a v0.4.3 acima da v0.4.2 e abaixo da v0.5 testada no `logica-pc.sh`.
+- **O que entrou, por prompt** (todos com o "[fim]" no `main`, D43-40):
+  - **T:** o RH Transfer **0.2.4** mais rápido (recebe e grava ao mesmo tempo, buffers maiores, processador em FastLoad, MB/s e tempo
+    que falta na tela e na página) e sem os destinos BIOS e Nuvem. **No teste do PC: 13,7 MB/s antes, 19,7 MB/s depois.**
+  - **U:** um login só para a nuvem, o QR do RH-Emu; o RH Setup **0.4.0** e o RH Launcher **0.3.4** abrem o RH-Emu com `--nuvem` e ele
+    volta para quem chamou. Saiu a página antiga da nuvem do RH Setup.
+  - **L:** na lista do RH-Emu, o jogo escolhido numa faixa clara de ponta a ponta e uma cena do jogo, desfocada e escura, de fundo.
+- **Ficou de fora:** nenhum prompt pronto. Ficam para a v0.5: o **Nintendo 3DS**, os **jogos só de DSi** e o resto de
+  `rhemu/docs/pendencias.md`, além do RH Steam.
+- **Teste no console:** a seção **"Primeiro: o roteiro da v0.4.3"**, no topo do `teste-final.md`, leva umas 2 horas (D43-43):
+  1. pôr a v0.4.3 por cima;
+  2. a velocidade do RH Transfer: um jogo de 1 GB pelo navegador no Wi-Fi de 5 GHz, anotando os MB/s da tela e do "Concluído";
+  3. o Budokai 3 pela placa;
+  4. o Budokai 3 pelo processador;
+  5. o God of War: Ghost of Sparta;
+  6. a lista nova: o jogo marcado e a cena de fundo, no portátil e na TV;
+  7. a nuvem com um login só: pelo RH Launcher e pelo RH Setup, e um save enviado;
+  8. guardar os arquivos: o `rh-transfer-log.txt` e os MB/s anotados, os `rhemu-log.txt` de cada passo (`ps2-placa`,
+     `ps2-processador`, `psp-placa`, `psp-processador`, `lista` e `nuvem`), o `rhsetup-log.txt`, o `rhemu-medidas.txt` e, se algum jogo
+     fechou, o `.log` de `atmosphere/crash_reports`.
 
-## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, também no RH Setup e no RH Launcher (D43-1 a D43-8; D43-9 a D43-19 sem uso)
+## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, também no RH Setup e no RH Launcher — na release v0.4.3 (D43-1 a D43-8; D43-9 a D43-19 sem uso)
 
-Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada rodou num Switch**: o passo novo é a parte **7.0k** do
+Na release v0.4.3. **Nada rodou num Switch**: o passo novo é a parte **7.0k** do
 `teste-final.md` ("novo na v0.4.3"). As decisões do RH-Emu são a D-605 a D-608.
 
 - **O problema:** o Prompt N tirou o ID e a chave do Google só do RH-Emu. A tela "Nuvem do RH-Emu" do RH Setup (e o atalho RH Launcher →
@@ -41,9 +73,9 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
 - **Falta:** o roteiro da parte 7.0k no console (entrar pelo RH Launcher, ver a conta ligada no RH-Emu, sair da conta e ver o RH
   Setup mostrar "Não ligada", entrar pelo RH Setup).
 
-## Prompt T (01/01/2027): RH Transfer 0.2.4 mais rápido e sem BIOS e nuvem (D43-20 a D43-26; D43-27 a D43-39 sem uso)
+## Prompt T (01/01/2027): RH Transfer 0.2.4 mais rápido e sem BIOS e nuvem — na release v0.4.3 (D43-20 a D43-26; D43-27 a D43-39 sem uso)
 
-Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada rodou num Switch**: o passo novo é o da parte 2 do
+Na release v0.4.3. **Nada rodou num Switch**: o passo novo é o da parte 2 do
 `teste-final.md` ("novo na v0.4.3").
 
 - **O problema:** 0,9 MB/s no console (1,2 GB em uns 20 minutos). A causa mais provável estava no `servidor.c`: recebia e gravava na
@@ -66,7 +98,7 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
   `rh-transfer-log.txt` (as linhas `rede: configuração`, `processador`, `núcleo` e `medição`). Se a configuração "grande" for recusada
   ou a medição mostrar o cartão como limite, o próximo passo sai desses números.
 
-## v0.4.2 publicada (Prompt F2, 01/01/2027): o RH-Emu, parte 12 (D42-20 a D42-26)
+## v0.4.2 publicada (Prompt F2, 01/01/2027): o RH-Emu, parte 12 (apagada no Prompt F3, D43-46; D42-20 a D42-26)
 
 - **Release:** [v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), a `latest`, sem pré-release. A **tag `v0.4.2` está no
   commit `cb832db`** ([build 53151045499](https://github.com/Rholow/rhos/actions/runs/53151045499)).
@@ -255,7 +287,8 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
 
 ## Versão publicada
 
-- **v0.4.2**, publicada no Prompt F2 (D42-25), tag no `cb832db`: resumo na seção do topo.
+- **v0.4.3**, publicada no Prompt F3 (D43-44), tag no `ed173a7`: resumo na seção do topo.
+- **v0.4.2** (apagada no Prompt F3, D43-46), publicada no Prompt F2 (D42-25), tag no `cb832db`.
 - **v0.4.1** (apagada no Prompt F2, D42-26), publicada no Prompt F1 (D41-24), tag no `b82cc3b`.
 - **v0.4** (apagada no Prompt F1, D41-25), publicada no Prompt 7 (D4-44), tag no `3139ba5`. Abaixo, o que veio até a v0.3.
 - **v0.3** (apagada no Prompt 7, D4-45), publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
@@ -336,10 +369,10 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
 | RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar, trava de escrita na NAND original, cópia dos jogos, undervolt direto com proteção) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
 | Sysmodule `rh-uv-ok` (sinal "chegou ao menu" do undervolt, só na emuNAND, D3-62) | `rhpack/apps/rhuvok` (sai `atmosphere/contents/4200000000525548/exefs.nsp`) |
 | RH Launcher 0.3.4 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste e a Nuvem do RH-Emu pelo RH-Emu, cópias em `switch/MeusApps/`, D3-15, D3-19, D3-32 e D43-5) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
-| RH Transfer 0.2.1 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
+| RH Transfer 0.2.4 (enviar pelo navegador; Jogos e o resto do cartão, com a BIOS direto em `switch/rhemu/bios/`; MB/s ao vivo; Pegar do console, D3-12 a D3-14, D3-18 e D43-20 a D43-26) | `rhpack/apps/rhtransfer` |
 | RH Setup 0.4.0 (primeira configuração: tema com "Instalar todos os temas", perfil, app fixo e a nuvem dos saves pelo QR do RH-Emu, D3-84 e D43-1) | `rhpack/apps/rhsetup` |
 | Código comum dos apps (o `nuvem.ini`: ler e conferir; hoje só o relatório do RH Launcher usa) | `rhpack/apps/comum` |
-| RH-Emu 0.4.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
+| RH-Emu 0.4.3 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
 | Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
 | Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
 | Terceiros fixados por SHA-256 | `rhpack/terceiros.lock`: `itens` (21 releases do GitHub: Hekate, Atmosphère, Horizon OC, Ultrahand, nx-ovlloader, DBI PT-BR e config, MissionControl, NXThemes Installer, SimpleModDownloader, SimpleModManager, sys-ftpd-light, Homebrew App Store, PortNX, JKSV, sys-con, SysDVR, Status Monitor, OpenNOW, green-nx, Moonlight-Switch), `ferramentas` (nx-hbloader, hactool), `imagens` (devkita64, devkitarm), `temas` (5 do Themezer) |
@@ -405,11 +438,10 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
 
 ## Próximo passo
 
-A **v0.4.2 está publicada** (tag no `cb832db`; a v0.4.1 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.2-microSD.zip`** da
-[release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.2**, no topo do
-`teste-final.md`: o Teste de velocidade, o PS2, o PSP, a lista com capas, o som, os outros consoles, as Otimizações, dois jogadores e a nuvem pelo QR.
-Ele manda o `rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, o `rhemu-log.txt` de cada passo, o `rhemu-teste-som.txt` e `.wav` e os relatórios
-do `crash_reports`. Com eles, as pendências do RH-Emu (P-20, P-21, P-24 e as razões do Teste de velocidade) fecham ou voltam a ser trabalho. Na próxima
-release (v0.4.3) entram os Prompts T, U e L, com as partes "novo na v0.4.3" do roteiro (a 2, a 7.0k e a 7.0l: o jogo escolhido
-marcado e a cena de fundo do RH-Emu, D-590 a D-594). Em
-seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `rhemu/docs/pendencias.md`.
+A **v0.4.3 está publicada** (tag no `ed173a7`; a v0.4.2 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.3-microSD.zip`** da
+[release v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.3**, no topo do
+`teste-final.md` (umas 2 horas): a velocidade do RH Transfer, o Budokai 3 pela placa e pelo processador, o God of War: Ghost of Sparta, a lista nova
+(o jogo marcado e a cena de fundo) e a nuvem com um login só. Ele manda o `rh-transfer-log.txt` com os MB/s anotados, os `rhemu-log.txt` de cada passo,
+o `rhsetup-log.txt`, o `rhemu-medidas.txt` e os relatórios do `crash_reports`. Com eles, as pendências do RH Transfer (a velocidade no console, que era
+0,9 MB/s) e do RH-Emu (P-20, P-21 e a lista nova) fecham ou voltam a ser trabalho. Em seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de
+`rhemu/docs/pendencias.md`.

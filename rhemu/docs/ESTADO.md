@@ -1,16 +1,25 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt L: o jogo escolhido bem marcado na lista e uma cena do jogo de fundo).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F3: o RH-Emu 0.4.3 publicado no RH Pack v0.4.3).
 
-## Prompt F3 (01/01/2027): RH-Emu 0.4.3 (em andamento; D-615 em diante)
+## RH-Emu 0.4.3 publicado (Prompt F3, 01/01/2027), no RH Pack v0.4.3 (D-615 a D-617; D-618 a D-624 sem uso)
 
-- RH-Emu **0.4.3** com os Prompts U e L (D-615); o roteiro da v0.4.3 no topo do `teste-final.md` (D-616). A publicação vem em seguida.
+- **Release:** [v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3), tag `v0.4.3` no commit `ed173a7`
+  ([build 53197312571](https://github.com/Rholow/rhos/actions/runs/53197312571), conferência 24/24; por fora, 72 certas e 0 falhas).
+  - A bateria inteira ficou verde no [run 53182210600](https://github.com/Rholow/rhos/actions/runs/53182210600) (`512a548`, o mesmo
+    código): PC e Windows, ARM64 pelo qemu, ASan e UBSan e o `rhemu.nro`.
+  - A chave do cache do `rhemu.nro` terminou em `-g837e650b96ed` (não `-g0`), e o `.nro` da release tem o cliente do Google embutido,
+    com NACP 0.4.3 (D-617). A v0.4.2 foi apagada.
+- **Entraram:** o Prompt **U** (o `--nuvem --voltar`: o RH Setup e o RH Launcher abrem o QR do RH-Emu, e ele volta para quem chamou) e o
+  Prompt **L** (o jogo escolhido numa faixa clara e a cena do jogo de fundo) (D-615).
+- **Teste no console:** a seção "Primeiro: o roteiro da v0.4.3", no topo do `teste-final.md` (D-616): o Budokai 3 pela placa e pelo
+  processador, o God of War: Ghost of Sparta, a lista nova e a nuvem com um login só, com as linhas do log de cada passo.
 
 ## Prompt L (01/01/2027): o jogo escolhido bem marcado e uma cena do jogo de fundo (D-590 a D-594; D-595 a D-604 sem uso)
 
-Ainda não está numa release (entra na próxima, v0.4.3; a versão do app continua 0.4.2). **Nada rodou num Switch**: o roteiro está em
+Na release v0.4.3 (RH-Emu 0.4.3). **Nada rodou num Switch**: o roteiro está em
 `teste-final.md`, "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo" (parte 7.0l do pack).
 
 - **Destaque (D-590):** o escolhido fica parado numa **faixa clara de ponta a ponta**, com borda e uma marca na cor do console, o nome
@@ -37,7 +46,7 @@ Ainda não está numa release (entra na próxima, v0.4.3; a versão do app conti
 
 ## Prompt U (01/01/2027): a nuvem aberta pelo RH Setup e pelo RH Launcher, `--nuvem` (D-605 a D-608; D-609 a D-614 sem uso)
 
-Ainda não está numa release (entra na próxima). Um login só para o pack inteiro: o QR do Google do RH-Emu (D-584).
+Na release v0.4.3 (RH-Emu 0.4.3). Um login só para o pack inteiro: o QR do Google do RH-Emu (D-584).
 
 - **`--nuvem --voltar rhsetup|rhlauncher`** (D-605): o RH-Emu abre direto na tela do QR, sem a lista e sem jogo; com a conta já
   ligada, abre a barra na página Nuvem ("Sair da conta", "Arquivos na nuvem"). Os argumentos são lidos por `ler_argumentos`
@@ -50,7 +59,7 @@ Ainda não está numa release (entra na próxima). Um login só para o pack inte
   a conta e o "Sair da conta". `main.cpp` e `app.cpp` compilaram para o Switch sem aviso.
 - **Falta:** a parte 7.0k do `rhpack/docs/teste-final.md` no console (seção "Novo na v0.4.3" do `teste-final.md` do RH-Emu).
 
-## RH-Emu 0.4.2 publicado (Prompt F2, 01/01/2027), no RH Pack v0.4.2 (D-550 a D-553)
+## RH-Emu 0.4.2 publicado (Prompt F2, 01/01/2027), no RH Pack v0.4.2 (apagado no Prompt F3; D-550 a D-553)
 
 - **Release:** [v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), tag `v0.4.2` no commit `cb832db`
   ([build 53151045499](https://github.com/Rholow/rhos/actions/runs/53151045499), conferência 24/24).
@@ -333,8 +342,10 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 
 ## Versão publicada
 
-- **RH-Emu 0.4.2** (`CMakeLists.txt`), dentro do **RH Pack v0.4.2**, publicado no Prompt F2 em 01/01/2027:
-  [release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), tag `v0.4.2` no commit `cb832db`. Resumo na seção do topo (D-553).
+- **RH-Emu 0.4.3** (`CMakeLists.txt`), dentro do **RH Pack v0.4.3**, publicado no Prompt F3 em 01/01/2027:
+  [release v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3), tag `v0.4.3` no commit `ed173a7`. Resumo na seção do topo (D-617).
+- Antes: **RH-Emu 0.4.2**, dentro do **RH Pack v0.4.2** (apagado no Prompt F3), publicado no Prompt F2 em 01/01/2027, com a tag `v0.4.2` no
+  commit `cb832db` (D-553).
 - Antes: **RH-Emu 0.4.1**, dentro do **RH Pack v0.4.1** (apagado no Prompt F2), publicado no Prompt F1 em 30/12/2026, com a tag `v0.4.1` no
   commit `b82cc3b`. Só levou correções: o Prompt S (o som) e o PS2 Correção (a imagem).
 - Antes: **RH-Emu 0.4.0**, dentro do **RH Pack v0.4** (apagado no Prompt F1), publicado no Prompt 7 em 26/12/2026:
@@ -559,13 +570,13 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **RH-Emu 0.4.2 está publicado** no RH Pack v0.4.2, com a tag no `cb832db` e o cliente do Google embutido. O dono faz o **roteiro da v0.4.2**,
-no topo do `teste-final.md`: o Teste de velocidade no portátil e na TV, o Budokai 3 pela placa e pelo processador (P-20), o God of War: Ghost of
-Sparta, a lista nova com capas, o som (P-24), os outros consoles, as Otimizações, dois jogadores e a nuvem só pelo QR (P-21). Ele manda o
-`teste-velocidade.txt`, o `medidas.txt`, o `log.txt` de cada passo, o `teste-som.txt` e o `.wav` e os relatórios do `crash_reports`. Os primeiros
-para olhar:
-- o `teste-velocidade.txt`, com a razão real/estimativa de cada console (`desempenho.md`);
+O **RH-Emu 0.4.3 está publicado** no RH Pack v0.4.3, com a tag no `ed173a7` e o cliente do Google embutido. O dono faz o **roteiro da v0.4.3**,
+no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador (P-20), o God of War: Ghost of Sparta, a lista nova (o jogo marcado e a
+cena de fundo, no portátil e na TV) e a nuvem com um login só (P-21), pelo RH Launcher e pelo RH Setup. Ele manda o `rhemu-log.txt` de cada passo
+(`ps2-placa`, `ps2-processador`, `psp-placa`, `psp-processador`, `lista` e `nuvem`), o `rhemu-medidas.txt` e os relatórios do `crash_reports`. Os
+primeiros para olhar:
 - os dois logs do Budokai 3;
-- o log do God of War.
+- o log do God of War;
+- o log da lista (`Fundo da lista: ...`) e o da nuvem (`Nuvem (--nuvem): conta ligada.` e `Volta para ...`).
 
 Depois vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `pendencias.md`.
