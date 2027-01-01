@@ -410,15 +410,21 @@
     detalhe(item, 'Enviando…');
     x.open('PUT', '/api/enviar?d=' + d + '&n=' + encodeURIComponent(f.name) + '&sub=' + (substituir ? 1 : 0) +
       (item.console ? '&c=' + item.console : ''));
+    // Velocidade ao vivo: a dos últimos ~3 s (amostras do progresso), e não a média desde o começo.
+    var amostras = [{ t: inicio, b: 0 }];
     x.upload.onprogress = function (ev) {
       if (!ev.lengthComputable) return;
+      var agora = Date.now();
       var pct = ev.total ? ev.loaded / ev.total : 1;
       barra.style.width = (pct * 100).toFixed(1) + '%';
-      var seg = (Date.now() - inicio) / 1000;
+      amostras.push({ t: agora, b: ev.loaded });
+      while (amostras.length > 2 && agora - amostras[1].t >= 3000) amostras.shift();
+      var seg = (agora - inicio) / 1000;
       var txt = tamanho(ev.loaded) + ' de ' + tamanho(ev.total) + ' (' + Math.floor(pct * 100) + '%)';
       if (seg > 1 && ev.loaded > 0) {
-        var vel = ev.loaded / seg;
-        txt += ' · ' + mbs(vel) + ' · falta ' + duracao((ev.total - ev.loaded) / vel);
+        var a = amostras[0], dt = (agora - a.t) / 1000;
+        var vel = dt >= 1 ? (ev.loaded - a.b) / dt : ev.loaded / seg;
+        txt += ' · ' + mbs(vel) + ' · falta ' + (vel > 0 ? duracao((ev.total - ev.loaded) / vel) : '…');
       }
       detalhe(item, txt);
     };

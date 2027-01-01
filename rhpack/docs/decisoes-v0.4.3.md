@@ -52,3 +52,13 @@ Números D43-20 a D43-39.
   (o envio que falha também acaba) e ao sair do app. A recusa do sistema vai uma vez para o registro. O bloqueio do sono e da tela
   apagando que já existia (`appletSetMediaPlaybackState` + `appletSetAutoSleepDisabled`, etapa 3.6, 10 s de folga) passou a valer
   também no "Pegar do console" (`estado_baixando`). A libnx não tem outra chamada para isso além dessas duas.
+- **D43-24 — MB/s ao vivo e o tempo que falta, no console e na página.** Antes os dois mostravam a média desde o começo do arquivo,
+  que demora a mudar quando a rede melhora ou piora. Agora:
+  - no console, o `estado.c` guarda uma amostra a cada 0,5 s e a velocidade é a das últimas ~3 s (`Estado.vel`); o "falta" usa a
+    mesma. No primeiro segundo ainda vale a média. O número ficou em azul-claro, para achar na tela. O "Concluído" (no rodapé e na
+    lista dos últimos) ganhou a média do arquivo: "em /rhpack/instalar/ (19,7 MB/s)";
+  - na página, as amostras do `upload.onprogress` dos últimos ~3 s fazem a velocidade e o "falta"; o "✓ Concluído" continua com a
+    média do arquivo inteiro.
+
+  O `tela-pc.sh` desenha o "recebendo" com a velocidade ao vivo diferente da média (12,4 contra 8,3 MB/s) e o "Concluído" com os
+  MB/s.

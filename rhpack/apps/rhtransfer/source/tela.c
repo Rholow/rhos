@@ -304,6 +304,14 @@ static void formatar_tamanho(uint64_t b, char *s, size_t tam)
         *ponto = ',';
 }
 
+// Velocidade para mostrar: a ao vivo (últimos ~3 s, Prompt T, D43-24) e, no primeiro segundo, a média.
+static double velocidade(const Estado *e)
+{
+    if (e->vel > 0)
+        return e->vel;
+    return e->segundos > 0 ? (double)e->recebido / e->segundos : 0;
+}
+
 // "8,4 MB/s" (sempre em MB/s).
 static void formatar_velocidade(double bps, char *s, size_t tam)
 {
@@ -590,7 +598,7 @@ static void desenhar_sdl(const TelaInfo *t)
         snprintf(buf, sizeof buf, "%s de %s  (%d%%)", a, b, (int)(frac * 100));
         escrever(g_f24, buf, lx, ty + 132, BRANCO);
         if (e->segundos >= 1.0 && e->recebido > 0) {
-            double vel = (double)e->recebido / e->segundos;
+            double vel = velocidade(e);
             char v[32], f[48];
             formatar_velocidade(vel, v, sizeof v);
             formatar_falta((double)(e->total - e->recebido) / vel, f, sizeof f);
@@ -598,7 +606,7 @@ static void desenhar_sdl(const TelaInfo *t)
         } else {
             snprintf(buf, sizeof buf, "calculando a velocidade...");
         }
-        escrever_dir(g_f24, buf, lx + lw, ty + 132, CINZA);
+        escrever_dir(g_f24, buf, lx + lw, ty + 132, AZUL_CL);   // a velocidade em destaque (Prompt T)
     } else {
         escrever(g_f28, "Nenhum arquivo chegando agora.", lx, ty + 36, BRANCO);
         escrever(g_f24, "Escolha os arquivos na página e toque em Enviar.", lx, ty + 80, CINZA);
@@ -736,7 +744,7 @@ static void desenhar_console(const TelaInfo *t)
         formatar_tamanho(e->recebido, a, sizeof a);
         formatar_tamanho(e->total, b, sizeof b);
         if (e->segundos >= 1.0 && e->recebido > 0) {
-            double vel = (double)e->recebido / e->segundos;
+            double vel = velocidade(e);
             formatar_velocidade(vel, v, sizeof v);
             formatar_falta((double)(e->total - e->recebido) / vel, f, sizeof f);
         }

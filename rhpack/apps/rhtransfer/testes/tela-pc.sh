@@ -64,6 +64,7 @@ int main(int argc, char **argv)
     e.total = 500ull * 1024 * 1024;
     e.recebido = e.total * 3 / 10;
     e.segundos = 18;
+    e.vel = 12.4 * 1024 * 1024;   // ao vivo (últimos ~3 s), diferente da média de 8,3 MB/s (Prompt T)
     erros += quadro(&t, pasta, "3-recebendo");
 
     // Acabou: aviso "Concluído" no rodapé e linha verde nos últimos
@@ -72,7 +73,7 @@ int main(int argc, char **argv)
     linha(&e, "Concluído: Jogo de Teste com Nome Comprido [0... em /rhpack/instalar/");
     e.fim_n = 1; e.fim_ok = true; e.fim_em = 999;
     snprintf(e.fim_nome, sizeof e.fim_nome, "Jogo de Teste com Nome Comprido [0100000000010000][v0].nsp");
-    snprintf(e.fim_detalhe, sizeof e.fim_detalhe, "em /rhpack/instalar/ (2 partes)");
+    snprintf(e.fim_detalhe, sizeof e.fim_detalhe, "em /rhpack/instalar/ (2 partes, 12,4 MB/s)");
     erros += quadro(&t, pasta, "4-concluido");
 
     // Segundo arquivo já chegando enquanto o aviso do primeiro ainda aparece
@@ -80,7 +81,7 @@ int main(int argc, char **argv)
     snprintf(e.nome, sizeof e.nome, "app.nro");
     snprintf(e.rotulo, sizeof e.rotulo, "Homebrew");
     snprintf(e.pasta, sizeof e.pasta, "/switch/");
-    e.total = 3 * 1024 * 1024; e.recebido = 512 * 1024; e.segundos = 0.3;
+    e.total = 3 * 1024 * 1024; e.recebido = 512 * 1024; e.segundos = 0.3; e.vel = 0;
     erros += quadro(&t, pasta, "5-segundo-chegando");
 
     // Falha

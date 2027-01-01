@@ -1042,8 +1042,17 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     registro("envio: fim \"%s\" em %s: %s em %s%s%s%s", p.nome, p.pasta, tam_txt, seg_txt,
              vel_txt, p.existe == 1 ? ", substituiu o anterior" : "",
              partes ? ", arquivo dividido (pasta com as partes e o atributo de concatenação)" : "");
+    // Na tela, junto do "Concluído": a velocidade média do arquivo (Prompt T, D43-24).
+    char media[24] = "";
+    if (seg >= 0.1) {
+        char v[16];
+        num_txt((double)total / (1024.0 * 1024.0) / seg, v, sizeof v);
+        snprintf(media, sizeof media, ", %s MB/s", v);
+    }
     if (partes)
-        snprintf(resto, sizeof resto, " em %s (%u partes)", p.pasta, partes);
+        snprintf(resto, sizeof resto, " em %s (%u partes%s)", p.pasta, partes, media);
+    else if (media[0])
+        snprintf(resto, sizeof resto, " em %s (%s)", p.pasta, media + 2);
     else
         snprintf(resto, sizeof resto, " em %s", p.pasta);
     estado_fim(true, "Concluído:", p.nome, resto);
