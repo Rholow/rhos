@@ -10,6 +10,13 @@ static pthread_mutex_t g_trava = PTHREAD_MUTEX_INITIALIZER;
 static Estado g_estado;
 static double g_inicio;
 
+// Velocidade ao vivo (Prompt T, D43-24): amostras a cada 0,5 s, e a velocidade é a das últimas 6 (~3 s).
+#define AMOSTRAS 7
+static double   g_am_t[AMOSTRAS];
+static uint64_t g_am_b[AMOSTRAS];
+static int      g_am_n;
+
+
 double estado_relogio(void)
 {
     struct timespec t;
@@ -41,15 +48,40 @@ void estado_inicio(const char *nome, const char *rotulo, const char *pasta, uint
     g_estado.recebido = 0;
     g_estado.total = total;
     g_estado.segundos = 0;
+    g_estado.vel = 0;
     g_inicio = estado_relogio();
+    g_am_t[0] = g_inicio;
+    g_am_b[0] = 0;
+    g_am_n = 1;
     pthread_mutex_unlock(&g_trava);
 }
 
 void estado_progresso(uint64_t recebido)
 {
+    double agora = estado_relogio();
     pthread_mutex_lock(&g_trava);
     g_estado.recebido = recebido;
-    g_estado.segundos = estado_relogio() - g_inicio;
+    g_estado.segundos = agora - g_inicio;
+    if (g_am_n == 0 || agora - g_am_t[g_am_n - 1] >= 0.5) {
+        if (g_am_n == AMOSTRAS) {
+            memmove(g_am_t, g_am_t + 1, (AMOSTRAS - 1) * sizeof g_am_t[0]);
+            memmove(g_am_b, g_am_b + 1, (AMOSTRAS - 1) * sizeof g_am_b[0]);
+            g_am_n--;
+        }
+        g_am_t[g_am_n] = agora;
+        g_am_b[g_am_n] = recebido;
+        g_am_n++;
+        double dt = g_am_t[g_am_n - 1] - g_am_t[0];
+        if (dt >= 0.9)
+            g_estado.vel = (double)(g_am_b[g_am_n - 1] - g_am_b[0]) / dt;
+    }
+    pthread_mutex_unlock(&g_trava);
+}
+
+void estado_baixando(bool sim)
+{
+    pthread_mutex_lock(&g_trava);
+    g_estado.baixando = sim;
     pthread_mutex_unlock(&g_trava);
 }
 

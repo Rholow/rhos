@@ -800,6 +800,7 @@ static void rota_baixar(int s, const char *ip_txt, const char *req, const char *
         "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\nCache-Control: no-store\r\n"
         "X-Content-Type-Options: nosniff\r\n%sConnection: close\r\n\r\n",
         texto ? "text/plain; charset=utf-8" : "application/octet-stream", tam, extra);
+    estado_baixando(true);   // console sem dormir e processador rápido enquanto manda (D43-23)
     bool ok = enviar_tudo(s, cab, (size_t)k);
     long foi = 0;
     while (ok && foi < tam) {
@@ -810,6 +811,7 @@ static void rota_baixar(int s, const char *ip_txt, const char *req, const char *
         foi += (long)n;
     }
     fclose(f);
+    estado_baixando(false);
     char t[24];
     tamanho_texto((uint64_t)tam, t, sizeof t);
     registro("pegar: %s (%s) %s para %s", rel, t, ok && foi == tam ? "baixado" : "interrompido", ip_txt);

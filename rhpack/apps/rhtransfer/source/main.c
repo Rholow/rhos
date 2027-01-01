@@ -13,6 +13,26 @@
 #include "tela.h"
 
 #define SONO_FOLGA_S 10.0   // o sono só volta 10 s depois do último arquivo (a página manda um por vez)
+#define RAPIDO_FOLGA_S 2.0  // o processador volta ao normal 2 s depois (cobre a conferência entre dois arquivos)
+
+// Prompt T (D43-23): processador no modo FastLoad (1785 MHz) durante uma transferência; normal no fim, no erro e
+// ao sair. Só registra quando muda (e a recusa, uma vez).
+static void processador_rapido(bool sim)
+{
+    static bool rapido = false, recusou = false;
+    if (sim == rapido || !hosversionAtLeast(7, 0, 0))
+        return;
+    Result rc = appletSetCpuBoostMode(sim ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
+    if (R_FAILED(rc)) {
+        if (!recusou)
+            registro_erro("appletSetCpuBoostMode", rc);
+        recusou = true;
+        if (sim)
+            return;   // fica como está; tenta de novo na próxima transferência
+    }
+    rapido = sim;
+    registro("processador: %s", sim ? "rápido (FastLoad, durante a transferência)" : "normal");
+}
 
 // Bloqueia (ou libera) o sono automático e o escurecer da tela. Só registra quando muda.
 static void bloquear_sono(bool sim)
@@ -29,7 +49,7 @@ static void bloquear_sono(bool sim)
         if (R_FAILED(rc))
             registro_erro("appletSetAutoSleepDisabled", rc);
     }
-    registro("sono: %s", sim ? "bloqueado (envio em andamento)" : "liberado (fim do envio)");
+    registro("sono: %s", sim ? "bloqueado (transferência em andamento)" : "liberado (fim da transferência)");
 }
 
 int main(int argc, char *argv[])
@@ -61,7 +81,7 @@ int main(int argc, char *argv[])
     bool tem_ip = false;
     bool saiu_pelo_app = false;
     u64 aviso_sair = 0;   // tick do primeiro + durante um envio (0 = sem aviso)
-    double ultimo_envio = -1e9;   // estado_relogio() da última vez que havia arquivo chegando
+    double ultimo_envio = -1e9;   // estado_relogio() da última vez que havia arquivo chegando ou saindo
     Estado est;
 
     while (appletMainLoop()) {
@@ -96,11 +116,13 @@ int main(int argc, char *argv[])
             }
         }
 
-        // Console sem dormir durante o envio (etapa 3.6); libera um pouco depois do fim.
+        // Console sem dormir e tela acesa durante a transferência (etapa 3.6; no Prompt T também no "Pegar do
+        // console"); libera um pouco depois do fim. O processador rápido volta ao normal antes.
         double agora_s = estado_relogio();
-        if (est.recebendo)
+        if (est.recebendo || est.baixando)
             ultimo_envio = agora_s;
         bloquear_sono(agora_s - ultimo_envio < SONO_FOLGA_S);
+        processador_rapido(agora_s - ultimo_envio < RAPIDO_FOLGA_S);
 
         // O código pode mudar (5 erros seguidos); lê de novo a cada quadro.
         servidor_codigo(codigo);
@@ -130,6 +152,7 @@ int main(int argc, char *argv[])
     servidor_parar();   // antes do socketExit: cancela envio em andamento (apaga o incompleto),
                         // fecha a porta e espera a thread
     bloquear_sono(false);
+    processador_rapido(false);
     tela_fechar();
     rede_fechar();
     registro("fim");

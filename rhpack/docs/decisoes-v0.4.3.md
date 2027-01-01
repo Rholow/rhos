@@ -46,3 +46,9 @@ Números D43-20 a D43-39.
   do console) ganhou o mesmo aumento no tx. **Modo de desempenho do Wi-Fi:** a libnx tem o `appletSetWirelessPriorityMode`
   (`OptimizedForWlan`, 4.0.0+); o app pede ao abrir e volta ao `Default` ao sair. Se o sistema recusar (no modo applet pode), fica
   no registro e nada mais muda. Nada disso roda no PC (é só do console): o passo novo do `teste-final.md` confere no registro.
+- **D43-23 — Processador rápido e console acordado durante a transferência.** O `main.c` liga
+  `appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad)` (1785 MHz; 7.0.0+) quando um arquivo começa a chegar ou a sair e volta ao
+  `Normal` 2 s depois do último (a folga cobre a conferência entre dois arquivos da fila, sem ficar ligando e desligando), no erro
+  (o envio que falha também acaba) e ao sair do app. A recusa do sistema vai uma vez para o registro. O bloqueio do sono e da tela
+  apagando que já existia (`appletSetMediaPlaybackState` + `appletSetAutoSleepDisabled`, etapa 3.6, 10 s de folga) passou a valer
+  também no "Pegar do console" (`estado_baixando`). A libnx não tem outra chamada para isso além dessas duas.

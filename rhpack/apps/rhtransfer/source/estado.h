@@ -9,6 +9,8 @@
 
 typedef struct {
     bool     recebendo;                 // há um arquivo chegando agora
+    bool     baixando;                  // o "Pegar do console" está mandando um arquivo agora
+    double   vel;                       // MB/s ao vivo em bytes por segundo (média dos últimos ~3 s; 0 = ainda não)
     char     nome[ESTADO_LINHA_MAX];    // nome do arquivo atual (já encurtado para a tela)
     char     pasta[32];                 // pasta de destino do arquivo atual (ou do último)
     char     rotulo[48];                // nome do destino, ex.: "Jogos para instalar" ("" = nenhum ainda)
@@ -27,6 +29,8 @@ typedef struct {
 
 void estado_inicio(const char *nome, const char *rotulo, const char *pasta, uint64_t total);
 void estado_progresso(uint64_t recebido);
+// O "Pegar do console" começou (true) ou terminou (false) de mandar um arquivo.
+void estado_baixando(bool sim);
 // Fim do arquivo atual (ou recusa antes de começar): guarda para a tela a linha
 // "<prefixo> <nome encurtado><resto>", ex.: "OK:", "jogo.nsp", " em /rhpack/instalar/".
 void estado_fim(bool ok, const char *prefixo, const char *nome, const char *resto);
