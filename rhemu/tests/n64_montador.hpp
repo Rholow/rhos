@@ -136,4 +136,34 @@ inline std::string rdp_disputado(const std::string& arq, uint32_t semente = 1) {
     m.i(0x26520001), m.beq(0, laco);
     return gravar(arq, m, d);
 }
+
+// Pinta uma tela enquanto mostra a outra, um quadro novo a cada volta da TV, como fazem os jogos (Prompt O).
+inline std::string duas_telas(const std::string& arq) {
+    constexpr uint32_t kListas = 16, kPalavras = 32, kQuadro[2] = {0x300000, 0x340000};
+    std::vector<uint32_t> d(kListas * kPalavras);
+    for (uint32_t l = 0; l < kListas; l++) {
+        const uint32_t x = 16 * l, v[] = {0x3F000000 | 2 << 19 | 319, kQuadro[l & 1], 0x2D000000, (320 * 4) << 12 | 240 * 4, 0x2F000000 | 3 << 20, 0,
+                                         0x37000000, 0x00010001 * (l * 4 + 1), 0x36000000 | (319 * 4) << 12 | 239 * 4, 0, 0x27000000, 0,
+                                         0x37000000, 0x00010001 * (0xF801 - l * 64), 0x36000000 | ((x + 47) * 4) << 12 | 99 * 4, (x * 4) << 12 | 40 * 4, 0x29000000, 0};
+        std::copy(std::begin(v), std::end(v), d.begin() + l * kPalavras);
+    }
+    Montador m;
+    m.pi(0x400000, 0x10001000, (uint32_t)d.size() * 4, false);
+    const uint32_t vi[14] = {0x3002, kQuadro[0], 320, 2, 0, 0x03E52239, 525, 0x0C15, 0x0C150C15, 0x006C02EC, 0x002501FF, 0x000E0204, 0x200, 0x400};
+    for (uint32_t k = 0; k < 14; k++) m.por(0xA4400000 + 4 * k, vi[k]);
+    for (uint32_t k = 0; k < 2; k++) m.por(0xA0101700 + 4 * k, kQuadro[k]);
+    m.li(18, 0), m.li(19, 0xA0101700);
+    const size_t laco = m.aqui();
+    // A lista da volta: 0x400000 + (s2 & 15) * 128.
+    m.i(0x3249000F), m.i(9u << 16 | 9u << 11 | 7u << 6), m.li(10, 0x400000), m.i(9u << 21 | 10u << 16 | 9u << 11 | 0x21), m.li(8, 0xA4100000);
+    m.sw(9, 0, 8), m.i(0x25290000 | 18 * 4), m.sw(9, 4, 8), m.espera(0xA410000C, 0x160);
+    // Espera a volta da TV (a interrupção da VI) e mostra o que acabou de pintar.
+    m.li(8, 0xA4300000);
+    const size_t volta = m.aqui();
+    m.lw(9, 8, 8), m.i(0x31290008), m.beq(9, volta);
+    m.li(8, 0xA4400000), m.sw(0, 16, 8);
+    m.i(0x32490001), m.i(9u << 16 | 9u << 11 | 2u << 6), m.i(9u << 21 | 19u << 16 | 9u << 11 | 0x21), m.lw(9, 0, 9), m.sw(9, 4, 8);
+    m.i(0x26520001), m.beq(0, laco);
+    return gravar(arq, m, d);
+}
 }  // namespace n64_rom

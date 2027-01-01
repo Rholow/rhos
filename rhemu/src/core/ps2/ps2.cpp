@@ -300,7 +300,13 @@ void Ps2::esc_reg(uint32_t e, uint32_t v, uint32_t l) {
         return;
     }
     v = v << s & m;
-    if (a >= 0x12000000 && a < 0x12002000) { gs.esc_priv(a & 0x1FFF, v); return; }
+    if (a >= 0x12000000 && a < 0x12002000) {
+        const bool troca = gs.troca_a_tela(a & 0x1FFF, v);
+        if (troca) juntar();   // o que falta pintar ainda é da tela de antes
+        gs.esc_priv(a & 0x1FFF, v);
+        if (troca) gs.trocou_a_tela();
+        return;
+    }
     const auto por = [&](uint32_t& r) { r = (r & ~m) | v; };
     if (a >= 0x10004000 && a < 0x10007000) {   // FIFOs: 128 bits de cada vez
         fifo_[a >> 2 & 3] = v;

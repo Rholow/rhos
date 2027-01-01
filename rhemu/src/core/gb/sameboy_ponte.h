@@ -31,6 +31,7 @@ void rh_gb_carregar_rom(RhGb* g, const uint8_t* rom, size_t n);
 // Liga o console no estado de depois da ROM de boot (sem a BIOS).
 void rh_gb_ligar(RhGb* g, RhGbRegs* r);
 void rh_gb_tela(RhGb* g, uint32_t* pixels);           // 160x144 XRGB8888
+void rh_gb_sem_imagem(RhGb *g, bool sim);      // D-476: o que for pintado a partir daqui não sai (os tempos da PPU ficam)
 void rh_gb_cores(RhGb* g, bool corrigir, int paleta);  // paleta: 0 cinza, 1 DMG, 2 Pocket, 3 Light
 void rh_gb_teclas(RhGb* g, uint32_t mascara);  // bits: 0 direita 1 esquerda 2 cima 3 baixo 4 A 5 B 6 Select 7 Start
 

@@ -164,7 +164,12 @@ static void regioes(u32 listas, u32 ordem) {
 static const u32 kBase = 6u << 29, kCor = 1 << 29 | 2 << 22, kMix = 4u << 29 | 5 << 26 | 2 << 22 | 1 << 20;   // comparar "maior ou igual"; mistura 1, 0; sem névoa; mistura pelo alfa
 
 static void desenhar(u32 cena) {
+#ifdef DUAS_TELAS   // pinta uma enquanto mostra a outra, como os jogos (16 bits por ponto)
+    static u32 vez;
+    const u32 tela = (vez++ & 1) * 0x96000;
+#else
     const u32 tela = 0;
+#endif
     const u32 tipo = cena - (cena * 171 >> 11) * 12;
     semente = cena * 7919 + 17;
     u32 fb = 1, larg = 640, volumes = 0x180, tex_ctl = 3, escala = 0x400, cfg = 0x00800408;
@@ -390,6 +395,9 @@ void principal(void) {
     u32 cena = 0, tocando = 0, musica = 0;
     desenhar(0);
     NOTA[Pronto] = 1;
+#ifdef DUAS_TELAS
+    for (;;) desenhar((cena += 12) % 24);
+#endif
     for (;;) {
         const u32 q = NOTA[Quadros];
         while (NOTA[Quadros] == q) {}

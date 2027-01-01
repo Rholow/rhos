@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "nes/nes.hpp"
+#include "otimiza.hpp"
 #include "rhemu/remendos.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
@@ -67,12 +68,13 @@ class NucleoNes final : public Core {
     if (!carregado_) return;
     {
       Medidor::Trecho t(medidor_, parte_cpu_);
+      nes_.sem_imagem(ot_.pulo.proximo());
       nes_.quadro();
     }
     {
       Medidor::Trecho t(medidor_, parte_video_);
       Quadro q;
-      q.pixels = nes_.imagem();
+      q.pixels = ot_.pulo.pula() ? nullptr : nes_.imagem();
       q.largura = 256;
       q.altura = 240;
       q.passo = 256 * 4;
@@ -135,8 +137,12 @@ class NucleoNes final : public Core {
     } else if (k == "comparar") {
       const bool c = v == "1" || v == "sim" || v == "true";
       if (c != nes_.comparando()) nes_.configurar(nes_.modo(), c);
+    } else {
+      ot_.definir(k, v);
     }
   }
+
+  void quadro_atrasado(bool sim) override { ot_.pulo.atrasado(sim); }
 
   void ligar_medidor(Medidor* m) override {
     medidor_ = m;
@@ -153,6 +159,7 @@ class NucleoNes final : public Core {
 
  private:
   nes::Console nes_;
+  Otimiza ot_;
   std::string pasta_cache_;
   uint64_t limite_ = 1ull << 40;
   bool carregado_ = false;

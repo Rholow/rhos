@@ -97,12 +97,14 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             vdp_.quadro_pronto = false;
+            vdp_.sem_imagem = op_.ot.pulo.proximo();
             m_.t = agora(), base_ = z_.ctx.ciclos;
             while (!vdp_.quadro_pronto && !z_.exec->diferenca()) fatia();
             sincronizar_som(agora());
         }
         const int alt = vdp_.linhas();
-        if (gg_) entregar(sd, vdp_.tela() + (alt - 144) / 2 * sega::VdpMs::kLargura + 48, 160, 144, sega::VdpMs::kLargura * 4);
+        if (vdp_.sem_imagem) entregar(sd, nullptr, gg_ ? 160 : 256, gg_ ? 144 : (unsigned)alt, sega::VdpMs::kLargura * 4);
+        else if (gg_) entregar(sd, vdp_.tela() + (alt - 144) / 2 * sega::VdpMs::kLargura + 48, 160, 144, sega::VdpMs::kLargura * 4);
         else entregar(sd, vdp_.tela(), 256, (unsigned)alt, sega::VdpMs::kLargura * 4);
         entregar_som(sd);
     }

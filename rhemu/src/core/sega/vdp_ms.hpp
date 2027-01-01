@@ -29,7 +29,7 @@ public:
     uint8_t contador_h() const;
     void travar_h(uint64_t t);
 
-    bool quadro_pronto = false;
+    bool quadro_pronto = false, sem_imagem = false;   // sem_imagem: D-476
     int linhas() const;  // 192, 224 ou 240
     const uint32_t* tela() const { return tela_; }
 

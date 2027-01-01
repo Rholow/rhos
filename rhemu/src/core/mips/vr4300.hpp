@@ -54,6 +54,7 @@ struct Ganchos {
     // Memória fora de KSEG0/KSEG1: verdadeiro = falta na TLB (a exceção já entrou nos registradores; `vetor` é o destino).
     bool (*falta)(void* dono, jit::Contexto& c, uint32_t end, uint32_t pc, bool escreve, bool no_slot, uint32_t& vetor) = nullptr;
     uint32_t desl_conta = 1;                                  // o Count anda a cada 1 << desl_conta ciclos do Contexto
+    uint32_t conta_meios = 0;                                 // D-477: se não for 0, o Count anda tantos meios por ciclo do Contexto
 };
 void instalar_ajudas(jit::Contexto& c);
 void reiniciar(jit::Contexto& c, uint32_t pc);
@@ -61,6 +62,7 @@ uint32_t entrar_excecao(jit::Contexto& c, uint32_t codigo, uint32_t pc, bool bd,
 uint32_t endereco_errado(jit::Contexto& c, uint32_t end, uint32_t pc, bool escreve, bool no_slot);   // desalinhado -> vetor
 bool interromper_se_preciso(jit::Contexto& c);  // entre fatias
 uint32_t contador(jit::Contexto& c);            // acerta e devolve o Count
+uint32_t falta_contar(const jit::Contexto& c, uint32_t& ciclos);   // quanto o Count tem a andar, e de quantos ciclos isso sai
 void conta_fp(jit::Contexto& c, uint32_t i);    // qualquer conta da FPU (COP1 com formato), pela instrução
 inline uint32_t modo_pc(uint32_t status) { return status >> 25 & kPcFR; }
 inline uint32_t modo_fp(uint32_t fcr31) { return (fcr31 & 3) | (fcr31 >> 24 & 1) << 2; }

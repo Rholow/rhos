@@ -191,12 +191,21 @@ void Ppu::linha_visivel(int y) {
     uint32_t* saida = imagem_.data() + y * 256;
     const uint8_t cinza = (mask_ & 1) ? 0x30 : 0x3F;
     if (!render_ligado()) {
+        if (sem_imagem) return;
         const uint32_t c = cores_[paleta_[0] & cinza];
         std::fill(saida, saida + 256, c);
         return;
     }
     if (cart->e_mmc5) cart->mmc5_linha(ctrl_ & 0x20);
     // --- sprites --- (antes do fundo, como o console busca: a última leitura deles pode trocar a CHR do MMC2)
+    // Prompt O (D-476): no quadro pulado, o que o jogo pode ver fica (mais de 8 sprites, a batida do sprite 0 e as leituras que o
+    // cartucho acompanha); só a mistura das cores sai.
+    if (sem_imagem && !(cart->e_mmc5 || cart->e_96 || cart->tem_trava) && !pode_bater(y)) {
+        contar_sprites(y);
+        incrementar_y();
+        v_ = (uint16_t)((v_ & ~0x041F) | (t_ & 0x041F));
+        return;
+    }
     uint8_t spr[256];
     bool spr_frente[256];
     bool spr0[256];
@@ -283,11 +292,29 @@ void Ppu::linha_visivel(int y) {
         if (s && f && spr0[x] && x != 255) status_ |= 0x40;
         if (s && (!f || spr_frente[x])) idx = s;
         else idx = f;
-        saida[x] = cores_[(idx & 3 ? paleta_[idx] : paleta_[0]) & cinza];
+        if (!sem_imagem) saida[x] = cores_[(idx & 3 ? paleta_[idx] : paleta_[0]) & cinza];
     }
     // fim da linha: incrementa Y e copia o horizontal de t
     incrementar_y();
     v_ = (uint16_t)((v_ & ~0x041F) | (t_ & 0x041F));
+}
+
+// O sprite 0 ainda pode bater no fundo nesta linha?
+bool Ppu::pode_bater(int y) const {
+    const int lin = y - (oam_[0] + 1);
+    return !(status_ & 0x40) && (mask_ & 0x18) == 0x18 && lin >= 0 && lin < ((ctrl_ & 0x20) ? 16 : 8);
+}
+void Ppu::contar_sprites(int y) {
+    if (!(mask_ & 0x10) || (status_ & 0x20)) return;
+    const int alt = (ctrl_ & 0x20) ? 16 : 8;
+    int achados = 0;
+    for (int s = 0; s < 64; s++) {
+        const int lin = y - (oam_[s * 4] + 1);
+        if (lin >= 0 && lin < alt && ++achados > 8) {
+            status_ |= 0x20;
+            return;
+        }
+    }
 }
 
 void Ppu::linha_pre_render() {

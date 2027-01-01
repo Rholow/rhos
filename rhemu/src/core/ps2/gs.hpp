@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../arq.hpp"
+#include "../otimiza.hpp"
 
 namespace rhemu::ps2 {
 
@@ -95,6 +96,8 @@ public:
     virtual uint32_t paleta(const uint32_t* cores) = 0;                            // guarda 256 cores e devolve o índice
     // A memória do GS para o processador, com o que já foi desenhado naquele pedaço (em bytes; pode passar do fim e voltar).
     virtual uint8_t* para_cpu(bool vai_escrever, uint32_t ini, uint32_t n) = 0;
+    // D-480: a mesma memória sem esperar por desenho nenhum: o que houver lá, do quadro anterior.
+    virtual const uint8_t* sem_esperar(uint32_t ini, uint32_t n) { return para_cpu(false, ini, n); }
     virtual void imagem(ImagemGs& i, const uint8_t* d, uint32_t bytes, uint32_t ini, uint32_t n) { escrever_imagem(para_cpu(true, ini, n), i, d, bytes); }
     virtual void fim_do_quadro() {}
     virtual bool falhou() const { return false; }      // a placa parou de responder: quem usa troca de desenhista
@@ -140,6 +143,12 @@ public:
     std::string descrever() const;   // os registradores da tela, para o log: diz se o jogo já ligou a imagem
     uint8_t* vram(bool escrever = false) { return des_->para_cpu(escrever, 0, kVram); }
     Desenhista& desenhista() { return *des_; }
+    // Prompt O: as opções do dono. Só se mexe nelas com a thread da VU1 parada (juntar).
+    Otimiza* ot = nullptr;
+    bool troca_a_tela(uint32_t a, uint32_t v) const;   // esta escrita muda o lugar que a tela mostra?
+    void trocou_a_tela() { if (ot) ot->pulo.virou(), sujo_ = true, alvo_visto_ = ~0u; }
+    bool pulou_tela();      // uma vez por quadro: a imagem que a tela mostraria não foi pintada (D-476)
+    bool tela_igual();      // uma vez por quadro: nada mudou nela desde a última vez (D-483)
     void estado(Arq& a);
     uint64_t primitivas = 0, copias = 0;   // copias: imagens mandadas ou copiadas na memória do GS
 
@@ -177,5 +186,12 @@ private:
     // transferência
     uint32_t tx_ = 0, ty_ = 0, resto_bits_ = 0, resto_ = 0;
     int trans_ = 3;
+    // Prompt O
+    bool fica_de_fora(const EstadoGs& e);
+    bool toca_a_tela(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uint32_t larg) const;
+    void chegou_imagem(uint32_t bp, uint32_t l, uint32_t a);
+    uint32_t alvo_visto_ = ~0u;
+    bool de_fora_ = false, toca_ = false, mexeu_ = true;
+    uint64_t tela_antes_[10] = {};
 };
 }  // namespace rhemu::ps2

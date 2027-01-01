@@ -149,12 +149,13 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             vdp_->quadro_pronto = false;
+            vdp_->sem_imagem = !vdp_->entrelacado() && op_.ot.pulo.proximo();   // com entrelaçado, cada quadro é metade das linhas
             acertar_bases();
             while (!vdp_->quadro_pronto && !a_.exec->diferenca() && !z_.exec->diferenca()) fatia();
             sincronizar_som(vdp_->agora());
         }
         const int l = vdp_->largura(), h = vdp_->altura();
-        entregar(sd, vdp_->tela(), (unsigned)l, (unsigned)h, sega::VdpMd::kLargura * 4);
+        entregar(sd, vdp_->sem_imagem ? nullptr : vdp_->tela(), (unsigned)l, (unsigned)h, sega::VdpMd::kLargura * 4);
         entregar_som(sd);
     }
 

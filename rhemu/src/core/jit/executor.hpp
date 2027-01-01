@@ -220,6 +220,9 @@ public:
     void trancar(std::span<const Paginas> quais, void (*abrir)(void*), void* dono);
     void destrancar();
     uint32_t tranca_tocada() const { return tranca_end_; }   // o endereço do acesso que chamou `abrir`
+    bool tranca_escrita() const { return tranca_escrevendo_; }   // e se ele era uma escrita
+    // D-480: a CPU lê o que houver nas páginas trancadas; a escrita continua chamando `abrir`.
+    void soltar_leitura();
     // Para a CPU no próximo ponto de ligação (o bloco atual termina).
     void pedir_parada();
     // S4: termina o rodar() atual no fim do bloco (WAI/STP do 65816, HALT do SM83): o console decide o resto.
@@ -391,6 +394,7 @@ private:
     void (*tranca_abrir_)(void*) = nullptr;
     void* tranca_dono_ = nullptr;
     uint32_t tranca_end_ = 0;
+    bool tranca_escrevendo_ = false, tranca_so_escrita_ = false;
     bool trancada(uint32_t pagina) const {
         for (const Paginas& t : tranca_) if (pagina - t.ini < t.n) return true;
         return false;

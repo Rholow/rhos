@@ -78,6 +78,7 @@ public:
     } e{};
     Disco disco;
     char regiao_bios = 'A';
+    bool rapido = false;
 
     explicit Cdrom(Irq& i) : irq_(i) {}
     void reiniciar();
@@ -92,7 +93,12 @@ public:
     void fechar_tampa();           // com o que estiver em `disco`
 
 private:
-    int32_t periodo() const { return 451584 >> (e.modo >> 7); }
+    // D-479: com a leitura rápida, o setor de dados chega em um quarto do tempo, e só depois de o jogo ter visto o anterior. Música e
+    // vídeo (faixas de áudio e XA) ficam na velocidade do disco: é o som que marca o tempo deles.
+    int32_t periodo() const {
+        const int32_t p = 451584 >> (e.modo >> 7);
+        return rapido && !(e.modo & 0x41) && !e.tocando && !e.irq && !e.adiada[2].tipo ? p / 4 : p;
+    }
     uint32_t passo_max() const;
     void passo(uint32_t c);
     void relatorio();

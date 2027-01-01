@@ -22,6 +22,7 @@
 #include "../core/leitor/leitor.hpp"
 #include "../core/leitor/pacote.hpp"
 #include "../conquistas/conquistas.hpp"
+#include "../core/otimizacoes.hpp"
 #include "../core/sistemas.hpp"
 #include "../nuvem/nuvem.hpp"
 #include "../video/plano.hpp"
@@ -649,8 +650,13 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas, Patches };
+  enum class Pagina { Principal, Medir, Otimizar, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas, Patches };
   std::string arq_rel_, arq_confirmar_;   // Prompt N: o arquivo escolhido na página Arquivos e o "A de novo para apagar"
+  std::string codigo_;                                // do jogo aberto, para a lista de otimizações ("" = não se sabe)
+  otimizacoes::ListaPorJogo lista_cartao_;
+  std::map<std::string, std::string> otimiza_dada_;   // o que o núcleo aberto já recebeu
+  Atraso atraso_;
+  bool tv_vista_ = false;
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
   Barra barra_l_;
@@ -1768,13 +1774,18 @@ class App {
       n->definir_opcao("cache", juntar(cfg_.raiz, "cache"));
       n->definir_opcao("cache_mb", std::to_string(cfg_.cache ? kCacheSemLimiteMb : 0));
     }
+    std::string e4;
+    const std::string jogo = nome_sem_extensao(caminho);
+    aj_ = Ajustes();
+    aj_.carregar(cfg_.raiz, sistema, jogo, e4);
+    // Prompt O: as otimizações deste jogo valem desde o começo.
+    ler_lista_do_cartao();
+    codigo_ = otimizacoes::lista_de_fabrica().fala_de(sistema) || lista_cartao_.fala_de(sistema) ? leitor::codigo_do_jogo(caminho, sistema) : std::string();
+    otimiza_dada_.clear();
+    otimizar(*n, sistema);
     // D-372: a marca do último jogo na placa ainda está aqui? Então ele não fechou direito: este jogo passa para o processador.
     volta_da_placa_ = false;
     if (com_placa(sistema)) {
-      aj_ = Ajustes();
-      std::string e4;
-      const std::string jogo = nome_sem_extensao(caminho);
-      aj_.carregar(cfg_.raiz, sistema, jogo, e4);
       if (marca_de(caminho) && desenho_3d() == "auto") {
         if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, sistema, jogo, "video3d", "processador", e4)) RLOG("ERRO ao gravar o ajuste video3d: %s", e4.c_str());
         volta_da_placa_ = true;
@@ -1783,7 +1794,6 @@ class App {
       }
       video3d_ = desenho_3d();
       n->definir_opcao("video3d", video3d_);
-      n->definir_opcao("video_thread", cfg_.video_thread ? "1" : "0");
       n->definir_opcao("rede_imagem", "1");   // D-438 e D-568: só o PS2 e o PSP usam
       marcar_jogo(caminho);
       RLOG_JA("Abrindo %s (%s, 3D: %s)", caminho.c_str(), sx->nome, video3d_ == "auto" ? "placa de vídeo" : "processador");
@@ -1848,6 +1858,7 @@ class App {
     if (std::string e3; !aj_.carregar(cfg_.raiz, sistema, local_.jogo, e3)) RLOG("Aviso: ajustes não lidos: %s", e3.c_str());
     vale_ = 0;
     conseguida_ = 1, custo_ms_ = 0;
+    atraso_.recomecar();
     aplicar_ajustes();
     if (ra_) {
       const std::string a_mao = ajuste("ra_jogo", "");
@@ -2039,8 +2050,10 @@ class App {
     n = ritmo_.quadros(fps_jogo, n, saida_.quadro(dt, acelera ? dt * Ritmo::kTela : andou_, ritmo_.divida(fps_jogo), !acelera && ritmo_.pode()) && !acelera);
     andou_ = Ritmo::andou(fps_jogo, n);
     const uint64_t placa0 = espera_placa_ns();   // D-238
+    if (const bool tv = p_.modo() == "TV"; tv != tv_vista_) tv_vista_ = tv, otimizar(*nucleo_, sistema_);   // 2x só na TV (D-482)
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
+      nucleo_->quadro_atrasado(saida_.pular_video || atraso_.atrasado());   // D-476: só o pulo automático olha
       try {
         trap_.quadro();   // Prompt 4 (D-505): as escritas na RAM antes de cada quadro
         nucleo_->rodar_quadro(saida_);
@@ -2064,6 +2077,7 @@ class App {
       RLOG_JA("Desenho 3D deste jogo gravado: processador. Para voltar à placa: menu do jogo, item \"Desenho 3D\".");
     }
     double nucleo_ms = (agora_s() - t0) * 1000.0;
+    atraso_.quadro(dt * 1000, nucleo_ms);
     if (n) {   // um jogo de 50 quadros por segundo não roda em 1 de cada 6 quadros da tela
       if (nucleo_ms / n > QuadroMs) lentos_jogo_++;
       const double placa_ms = static_cast<double>(espera_placa_ns() - placa0) / 1e6 / n;
@@ -2384,6 +2398,7 @@ class App {
     o.nitidez = nit == "suave" ? 0 : nit == "alta" ? 2 : 1;
     o.intensidade = forca == "fraca" ? 0 : forca == "forte" ? 2 : 1;
     if (nucleo_) {
+      otimizar(*nucleo_, sistema_);
       if (sistema_ == "nds") nucleo_->definir_opcao("telas", ajuste("telas", "altas"));
       // Prompt 4 (D-504): o Rumble Pak do N64 é escolha de cada jogo; o Puru Puru do Dreamcast vai encaixado quando a vibração está ligada.
       if (sistema_ == "n64") nucleo_->definir_opcao("acessorio", ajuste("acessorio_n64", "controller_pak"));
@@ -2402,6 +2417,88 @@ class App {
     aplicar_controles();
     p_.definir_video(o);
     tela_suja_ = true;
+  }
+
+  // ---- otimizações (Prompt O, D-484 a D-487)
+  // <raiz>/otimizacoes-jogos.txt: a lista por jogo do dono, por cima da que vem dentro do RH-Emu.
+  void ler_lista_do_cartao() {
+    lista_cartao_ = {};
+    const std::string arq = juntar(cfg_.raiz, "otimizacoes-jogos.txt");
+    std::vector<uint8_t> d;
+    std::string e;
+    if (!existe(arq)) return;
+    if (!ler_arquivo(arq, d, e)) return RLOG("Aviso: otimizacoes-jogos.txt não lido: %s", e.c_str());
+    std::vector<std::string> erros;
+    lista_cartao_.ler(std::string(d.begin(), d.end()), &erros);
+    for (size_t k = 0; k < std::min<size_t>(erros.size(), 10); k++) RLOG("otimizacoes-jogos.txt, %s", erros[k].c_str());
+    RLOG("otimizacoes-jogos.txt: %lu jogos.", static_cast<unsigned long>(lista_cartao_.jogos()));
+  }
+  // O que o dono escolheu para a chave, da barra (jogo, console, todos) ou do rhemu.ini; "" = nada, segue o modo.
+  std::string otimiza_do_dono(const std::string& chave) const {
+    if (chave == "video_thread" && !cfg_.video_thread) return "0";
+    std::string v;
+    if (aj_.obter(chave, v)) return v == "modo" || v == "console" ? "" : v;
+    const auto i = cfg_.otimiza.find(chave);
+    return i == cfg_.otimiza.end() ? "" : i->second;
+  }
+  otimizacoes::Decisao otimiza_agora(const std::string& sistema, const std::string& codigo) {
+    return otimizacoes::decidir(sistema, codigo, p_.modo() == "TV", [this](const std::string& k) { return otimiza_do_dono(k); }, &lista_cartao_);
+  }
+  // Só o que mudou vai para o núcleo.
+  void otimizar(Core& n, const std::string& sistema) {
+    const auto d = otimiza_agora(sistema, codigo_);
+    bool mudou = false;
+    for (const auto& v : d.valores) {
+      auto& dada = otimiza_dada_[v.chave];
+      if (dada == v.valor) continue;
+      dada = v.valor, mudou = true;
+      n.definir_opcao(v.chave, v.valor);
+    }
+    if (mudou) RLOG("Otimizações%s: %s.", codigo_.empty() ? "" : (" (" + codigo_ + ")").c_str(), d.texto().c_str());
+  }
+  ItemBarra item_otimizacoes() {
+    const auto d = otimiza_agora(nucleo_ ? sistema_ : "", codigo_);
+    return {"Otimizações", nucleo_ || d.modo_do_dono ? std::string(otimizacoes::nome(d.modo)) + " >" : ">", [this] { pagina_ = Pagina::Otimizar; }, {}, "",
+            "Modo de velocidade, pulo de quadros e outros atalhos para os jogos pesados."};
+  }
+  std::vector<ItemBarra> itens_otimizar() {
+    std::vector<ItemBarra> v;
+    const std::string s = nucleo_ ? sistema_ : "";
+    const auto d = otimiza_agora(s, nucleo_ ? codigo_ : "");
+    if (nucleo_)
+      v.push_back({"Vale para", kNomesVale[vale_], {}, [this](int x) { vale_ = (vale_ + x + 3) % 3; }, "",
+                   "Escolha antes de mudar. O ajuste do jogo vence o do console, e o do console vence o de todos."});
+    const std::string fabrica = nucleo_ ? std::string("Do console (") + otimizacoes::nome(otimizacoes::modo_de_fabrica(s)) + ")" : "De cada console";
+    v.push_back(escolha("Modo de velocidade", otimizacoes::kModo, d.modo_do_dono ? d.modo == otimizacoes::Exato ? "exato" : d.modo == otimizacoes::Rapido ? "rapido" : "equilibrado" : "console",
+                        {{"console", fabrica}, {"exato", "Exato"}, {"equilibrado", "Equilibrado"}, {"rapido", "Rápido"}},
+                        d.modo_do_dono && d.modo == otimizacoes::Rapido ? "Tudo o que acelera. Alguns jogos podem ficar com defeitos na imagem, falhar ou travar: se isso acontecer, volte ao Equilibrado."
+                        : d.modo_do_dono && d.modo == otimizacoes::Exato ? "Nada é pulado: a imagem e o tempo mais fiéis. É o mais pesado."
+                        : d.modo_do_dono ? "Pula quadros só quando o Switch não dá conta, e o que quase não tem risco."
+                        : "De fábrica: Exato nos consoles 2D e Equilibrado nos 3D."));
+    for (const auto& i : otimizacoes::itens()) {
+      if (!otimizacoes::tem(i, s)) continue;
+      const otimizacoes::Valor* ja = nullptr;
+      for (const auto& x : d.valores) if (x.chave == i.chave) ja = &x;
+      const auto nome = [&](const std::string& valor) { for (const auto& o : i.opcoes) if (valor == o.valor) return std::string(o.nome); return valor; };
+      const std::string dono = otimiza_do_dono(i.chave);
+      std::vector<std::pair<std::string, std::string>> op = {
+          {"modo", !nucleo_ || !ja ? "Do modo" : ja->de == otimizacoes::De::DaLista ? "Deste jogo (" + nome(ja->valor) + ")"
+                   : ja->de == otimizacoes::De::DoModo ? "Do modo (" + nome(ja->valor) + ")" : "Do modo"}};
+      for (const auto& o : i.opcoes) if (otimizacoes::tem(i, s, o.valor)) op.push_back({o.valor, o.nome});
+      ItemBarra it = escolha(i.nome, i.chave, otimizacoes::tem(i, s, dono) ? dono : "modo", op, i.ajuda);
+      if (std::string(i.chave) == "video_thread" && !cfg_.video_thread) it.desligado = "O rhemu.ini está com video_thread=0, que vale para todos os jogos.";
+      if (std::string(i.chave) == "resolucao" && dono == "2" && p_.modo() != "TV") it.ajuda = "No portátil fica em 1x: o 2x só vale na TV, e pesa bem mais.";
+      v.push_back(it);
+    }
+    v.push_back({"Voltar ao padrão", "", [this] {
+                   std::string erro;
+                   const auto daqui = [](const std::string& k) { return k == otimizacoes::kModo || otimizacoes::item(k); };
+                   if (!aj_.apagar(camada_vale(), cfg_.raiz, nucleo_ ? local_.sistema : "", nucleo_ ? local_.jogo : "", daqui, erro))
+                     RLOG("ERRO ao voltar as otimizações ao padrão: %s", erro.c_str());
+                   RLOG("Otimizações: voltar ao padrão (%s).", nucleo_ ? kNomesVale[vale_] : "Todos");
+                   aplicar_ajustes();
+                 }, {}, "", std::string("Apaga só as escolhas desta página em \"") + (nucleo_ ? kNomesVale[vale_] : "Todos") + "\"."});
+    return v;
   }
 
   // Um item que anda numa lista de (valor gravado, nome na tela).
@@ -2519,6 +2616,7 @@ class App {
       itens_de_ajuste(v);
       for (auto& i : v)
         if (i.ajuda.empty()) i.ajuda = "Vale para todos os jogos que não têm um ajuste próprio.";
+      v.push_back(item_otimizacoes());
       v.push_back(item_controles());
       v.push_back(item_conquistas());
       v.push_back(item_nuvem());
@@ -2595,6 +2693,7 @@ class App {
     itens_de_ajuste(v);
     v.push_back({"Os ajustes valem para", kNomesVale[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
+    v.push_back(item_otimizacoes());
     v.push_back(item_controles());
     if (cfg_.trapacas) v.push_back(item_trapacas());
     if (cfg_.patches) v.push_back(item_patches());
@@ -3672,6 +3771,7 @@ class App {
   void montar_pagina() {
     switch (pagina_) {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
+      case Pagina::Otimizar: barra_l_.pagina("Otimizações", itens_otimizar(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
       case Pagina::Conquistas: barra_l_.pagina("Conquistas", itens_conquistas(), "", ra_->situacao().texto); break;
       case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
       case Pagina::Arquivos: barra_l_.pagina("Arquivos na nuvem", itens_arquivos(), "", nuvem_->situacao().texto); break;
@@ -3793,7 +3893,7 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, "
                     "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, tamanho_letra=normal, vibracao=normal, "
-                    "joycon_lado=girar, trapacas=1, patches=1).");
+                    "joycon_lado=girar, trapacas=1, patches=1, modo_velocidade=console).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -3852,6 +3952,10 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.video3d = valor;
     } else if (chave == "video_thread" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
       cfg.video_thread = valor == "1" || valor == "sim";
+    } else if (chave == otimizacoes::kModo && (valor == "console" || valor == "exato" || valor == "equilibrado" || valor == "rapido" || valor == "rápido")) {
+      if (valor != "console") cfg.otimiza[chave] = valor == "rápido" ? "rapido" : valor;   // Prompt O
+    } else if (otimizacoes::item(chave) && (valor == "modo" || otimizacoes::tem(*otimizacoes::item(chave), "", valor))) {
+      if (valor != "modo") cfg.otimiza[chave] = valor;
     } else if (chave == "video" && (valor == "auto" || valor == "deko3d" || valor == "opengl")) {
       cfg.video = valor;
     } else if (chave == "ritmo" && (valor == "som" || valor == "tela")) {
@@ -3876,7 +3980,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       log.push_back(onde + "\"" + linha +
                     "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video_thread=0|1, video=auto|deko3d|opengl, "
                     "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela, capas=0|1, tipo_capa=caixa|titulo|jogo, fundo_animado=0|1, "
-                    "tamanho_letra=normal|grande, vibracao=desligada|fraca|normal|forte, joycon_lado=girar|como_vem, trapacas=0|1, patches=0|1).");
+                    "tamanho_letra=normal|grande, vibracao=desligada|fraca|normal|forte, joycon_lado=girar|como_vem, trapacas=0|1, patches=0|1, "
+                    "modo_velocidade=console|exato|equilibrado|rapido, e as otimizações, com os valores que o comentário de cada uma diz).");
     }
   }
   // Item 5 (D-379): as chaves que o arquivo não tem entram no fim, com o comentário e o valor de fábrica. O cache_mb=0 da
@@ -3899,7 +4004,12 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
                 ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video_thread=" + (cfg.video_thread ? "1" : "0") + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ", capas=" + (cfg.capas ? "1" : "0") + ", tipo_capa=" + cfg.tipo_capa +
                 ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", tamanho_letra=" + cfg.tamanho_letra + ", vibracao=" + cfg.vibracao +
-                ", joycon_lado=" + cfg.joycon_lado + ", trapacas=" + (cfg.trapacas ? "1" : "0") + ", patches=" + (cfg.patches ? "1" : "0") + ".");
+                ", joycon_lado=" + cfg.joycon_lado + ", trapacas=" + (cfg.trapacas ? "1" : "0") + ", patches=" + (cfg.patches ? "1" : "0") + [&] {
+
+                  std::string t = ", modo_velocidade=" + (cfg.otimiza.count(otimizacoes::kModo) ? cfg.otimiza[otimizacoes::kModo] : std::string("console"));
+                  for (const auto& [k, v] : cfg.otimiza) if (k != otimizacoes::kModo) t += ", " + k + "=" + v;
+                  return t;
+                }() + ".");
   log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
                                : "rhemu.ini: overclock=0 (CPU no clock normal).");
   return log;

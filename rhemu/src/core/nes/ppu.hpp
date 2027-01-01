@@ -27,6 +27,7 @@ public:
     void terminar_vblank();  // linha 261, ponto 1
     bool render_ligado() const { return (mask_ & 0x18) != 0; }
     bool nmi = false;        // pedido de NMI (o console consome)
+    bool sem_imagem = false; // Prompt O: este quadro não vai para a tela (D-476)
 
     const uint32_t* imagem() const { return imagem_.data(); }  // 256×240 XRGB8888
     void estado(Serial& s);
@@ -38,6 +39,8 @@ private:
     void mudar_v(uint16_t novo);     // o endereço vai para o barramento: o A12 que sobe conta no MMC3
     bool vblank_ = false;            // da linha 241 à 261 (o bit do $2002 apaga ao ser lido)
     void incrementar_y();
+    bool pode_bater(int y) const;
+    void contar_sprites(int y);
 
     uint8_t ctrl_ = 0, mask_ = 0, status_ = 0, oam_addr_ = 0, buffer_ = 0, aberto_ = 0;
     uint16_t v_ = 0, t_ = 0;

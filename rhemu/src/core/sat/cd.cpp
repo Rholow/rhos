@@ -49,7 +49,7 @@ void BlocoCd::fechar_tampa(uint64_t t) {
 
 uint64_t BlocoCd::passo() const {   // um setor; o som sempre em velocidade normal
     const auto* f = disco.faixa_em((int32_t)e.fad - 150);
-    return hz / (e.velocidade == 1 || (f && f->audio) ? 75 : 150);
+    return hz / (e.velocidade == 1 || (f && f->audio) ? 75 : rapido ? 600 : 150);
 }
 uint16_t BlocoCd::topo(uint8_t extra) const { return (uint16_t)((e.situacao | extra | (e.tr_tipo != TNada ? 0x40 : 0)) << 8); }
 void BlocoCd::padrao(uint8_t extra) {
@@ -169,7 +169,7 @@ bool BlocoCd::guardar(uint32_t fad, const uint8_t* cru) {
 void BlocoCd::buscar(uint64_t t, uint32_t fad, uint8_t depois) {
     e.destino = fad, e.depois = depois, e.situacao = Procurando;
     const uint32_t d = fad > e.fad ? fad - e.fad : e.fad - fad;
-    e.t_busca = t + hz / 10 + (uint64_t)hz * 7 / 10 * std::min(d, 300000u) / 300000;   // 0,1 s para parar no lugar, mais 0,7 s de ponta a ponta
+    e.t_busca = t + (hz / 10 + (uint64_t)hz * 7 / 10 * std::min(d, 300000u) / 300000) / (rapido ? 4 : 1);   // 0,1 s para parar no lugar, mais 0,7 s de ponta a ponta
     e.cdda_n = e.cdda_pos = 0;
 }
 bool BlocoCd::dados(uint32_t fad, uint8_t* d) {

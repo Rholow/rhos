@@ -63,6 +63,7 @@ void rh_gb_destruir(RhGb *g)
 }
 void rh_gb_carregar_rom(RhGb *g, const uint8_t *rom, size_t n) { GB_load_rom_from_buffer(&g->gb, rom, n); }
 void rh_gb_tela(RhGb *g, uint32_t *p) { GB_set_pixels_output(&g->gb, p); }
+void rh_gb_sem_imagem(RhGb *g, bool sim) { GB_set_rendering_disabled(&g->gb, sim); }
 void rh_gb_cores(RhGb *g, bool corrigir, int paleta)
 {
     static const GB_palette_t *const t[4] = {&GB_PALETTE_GREY, &GB_PALETTE_DMG, &GB_PALETTE_MGB, &GB_PALETTE_GBL};

@@ -84,7 +84,7 @@ public:
         if (d.size() < 8000 && d.find(s) == std::string::npos) d += s + "\n";
     }
     // Perfil por jogo (perfis.hpp).
-    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false, video_thread = false, video_desenho = true, video_metade = false; } ajuste;
+    struct Ajustes { uint32_t ciclos_ee = 100; bool prender_vu = true, vu_thread = false, video_thread = false, video_desenho = true, video_metade = false, disco_rapido = false; } ajuste;
     uint8_t* ram() { return ram_; }
     const uint8_t* rapida() const { return spr_; }
     jit::Tradutor& tradutor_ee() { return trad_; }
@@ -92,6 +92,7 @@ public:
     void fechar();                                                      // guarda os caches e para a thread
     void trocar_desenhista(std::unique_ptr<Desenhista> d);
     void tela(TelaGs& t);
+    bool tela_repete();                                                 // Prompt O: a tela deste quadro é a de antes; uma vez por quadro, antes de tela()
     bool tela_do_desenho(TelaGs& t);
     std::string onde_gira() const;                                      // o laço em que o EE está: código e registradores (D-566)
     uint32_t deci2(uint32_t f, uint32_t q);

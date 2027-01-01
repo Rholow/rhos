@@ -16,7 +16,9 @@
 #include <string>
 #include <vector>
 
+#include "../core/leitor/leitor.hpp"
 #include "../core/leitor/pacote.hpp"
+#include "../core/otimizacoes.hpp"
 #include "rhemu/ajustes.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/estados.hpp"
@@ -97,6 +99,8 @@ Opções:
   --medidor               grava o tempo de cada parte por quadro (medidor.csv)
   --regras <arquivo>      regras "PARTE = padrão, padrão" do nome das threads (ver medidor.hpp)
   --opcao chave=valor     opção do núcleo (repetível); vence config/ e a fábrica
+  --modo <modo>           exato (padrão), equilibrado ou rapido: as otimizações desse modo neste console e neste jogo (--opcao vence)
+  --atrasado              diz ao núcleo que todo quadro passou do tempo (para medir o pulo automático)
   --estado <arquivo>      carrega um estado antes do primeiro quadro (do RH-Emu ou do RetroArch)
   --salvar-estado <arq>   salva um estado depois do último quadro
   --medir-estado          no fim, salva 20 estados e diz o tamanho e quanto leva (o custo do voltar no tempo)
@@ -116,10 +120,10 @@ Códigos de saída: 0 ok, 1 hash diferente do esperado, 2 erro.
 )";
 
 struct Args {
-  std::string nucleo, jogo, raiz = ".", sistema, regras, estado, salvar_estado, entrada, esperado, saida;
+  std::string nucleo, jogo, raiz = ".", sistema, modo, regras, estado, salvar_estado, entrada, esperado, saida;
   double segundos = 60;
   long long quadros = -1;
-  bool relogio = false, medidor = false, bmp = true, verboso = false, ajuda = false, medir_estado = false, pular_sem_jogo = false;
+  bool relogio = false, atrasado = false, medidor = false, bmp = true, verboso = false, ajuda = false, medir_estado = false, pular_sem_jogo = false;
   std::vector<std::pair<std::string, std::string>> opcoes;
 };
 
@@ -143,6 +147,8 @@ bool ler_args(const std::vector<std::string>& a, Args& r, std::string& erro) {
     else if (k == "--regras") { if (!valor(r.regras)) return false; }
     else if (k == "--estado") { if (!valor(r.estado)) return false; }
     else if (k == "--salvar-estado") { if (!valor(r.salvar_estado)) return false; }
+    else if (k == "--modo") { if (!valor(r.modo)) return false; }
+    else if (k == "--atrasado") r.atrasado = true;
     else if (k == "--medir-estado") r.medir_estado = true;
     else if (k == "--pular-sem-jogo") r.pular_sem_jogo = true;
     else if (k == "--entrada") { if (!valor(r.entrada)) return false; }
@@ -440,6 +446,16 @@ int rodar(const std::vector<std::string>& lista) {
     return 2;
   }
   for (auto& [k, v] : a.opcoes) ajustes.definir(Ajustes::Linha, k, v);
+  if (!a.modo.empty()) {   // Prompt O
+    otimizacoes::Modo m;
+    if (!otimizacoes::modo_de(a.modo, m)) {
+      std::fprintf(stderr, "erro: --modo é exato, equilibrado ou rapido\n");
+      return 2;
+    }
+    const auto d = otimizacoes::decidir(sistema, leitor::codigo_do_jogo(a.jogo, sistema), true, [&](const std::string& k) { return k == otimizacoes::kModo ? a.modo : std::string(); });
+    for (const auto& v : d.valores) ajustes.definir(Ajustes::Fabrica, v.chave, v.valor);
+    std::fprintf(stderr, "Otimizações: %s\n", d.texto().c_str());
+  }
   ajustes.aplicar(*core);  // antes de carregar o jogo: opções "(Restart)" valem já na carga
 
   Medidor medidor;
@@ -504,6 +520,7 @@ int rodar(const std::vector<std::string>& lista) {
     for (auto& t : roteiro)
       if (q >= t.quadro && q < t.quadro + t.duracao) e.jogador[0].botoes |= t.botoes;
     core->definir_entrada(e);
+    core->quadro_atrasado(a.atrasado);
     if (a.medidor) medidor.comecar_quadro();
     size_t antes = saida.por_quadro.size();
     core->rodar_quadro(saida);

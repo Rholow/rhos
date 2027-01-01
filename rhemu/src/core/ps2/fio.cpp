@@ -143,6 +143,11 @@ void Ps2::trocar_desenhista(std::unique_ptr<Desenhista> d) {
     if (!ajuste.video_desenho) gs.desenhista().soltar(true);
 }
 bool Ps2::tela_do_desenho(TelaGs& t) { return juntar(), gs.tela_do_desenho(t); }
+bool Ps2::tela_repete() {
+    juntar();
+    const bool pulou = gs.pulou_tela(), igual = gs.tela_igual();
+    return (pulou || igual) && !gs.desenhista().falhou();
+}
 void Ps2::tela(TelaGs& t) {
     juntar();
     gs.tela(t);

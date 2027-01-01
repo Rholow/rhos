@@ -83,10 +83,11 @@ void Ppu::fim_linha() {
 }
 
 void Ppu::preparar_sprites(int y) {
-    for (int x = 0; x < kLargura; x++) e.obj_cor[x] = kNada, e.obj_info[x] = 3;
     const uint16_t dc = e.reg[DISPCNT], mos = e.reg[MOSAICO];
     const int mx = (mos >> 8 & 15) + 1, my = (mos >> 12 & 15) + 1;
     if (++e.mosaico_y >= my || y == 0) e.mosaico_y = 0;
+    if (sem_imagem) return;
+    for (int x = 0; x < kLargura; x++) e.obj_cor[x] = kNada, e.obj_info[x] = 3;
     if (!(dc & 0x1000)) return;
     const int modo = dc & 7;
     const bool linear = dc & 0x40;
@@ -344,6 +345,7 @@ void Ppu::desenhar_ate(int x1) {
     x1 = std::min(x1, kLargura);
     const int x0 = e.x;
     e.x = (int16_t)x1;
+    if (sem_imagem) return;
     const uint16_t dc = e.reg[DISPCNT];
     if (dc & 0x80) {  // apagada à força: branco
         std::fill(tela_ + e.y * kLargura + x0, tela_ + e.y * kLargura + x1, 0xFFFFFFFFu);

@@ -49,6 +49,8 @@ public:
     void tocou(uint32_t e);
     void sem_travas() { travas_.clear(); }
 
+    bool sem_espera = false;   // D-480: quem só lê não espera o que ainda está sendo pintado: fica com a imagem de antes
+
 private:
     static constexpr uint32_t kArena = 1u << 20, kPartes = 8, kParte = kArena / kPartes;   // palavras
     static constexpr uint32_t kPorLeva = 32, kPendentes = 16, kPagina = 4096;

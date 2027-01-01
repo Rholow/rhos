@@ -27,7 +27,7 @@ using namespace n64;
 namespace vr = vr4300;
 
 constexpr uint64_t kNunca = ~0ull;
-constexpr uint32_t kFator = 2;               // ciclos por instrução
+constexpr uint32_t kFator = 2;               // ciclos por instrução (a velocidade normal; D-477) e por passo do Count
 constexpr double kHz = 93750000.0;
 enum Irq : uint32_t { IrqSp = 1, IrqSi = 2, IrqAi = 4, IrqVi = 8, IrqPi = 16, IrqDp = 32 };
 enum Evento : int { EvViLinha, EvQuadro, EvCampo, EvAi, EvPi, EvSiLer, EvSiEsc, EvDp, EvComparar, EvEeprom, kEventos };
@@ -64,7 +64,7 @@ public:
                    {0x8450000C, 0x84500010, kEsp}, {0x84600000, 0x84600034, kEsp}, {0x84800000, 0x84800020, kEsp}};
         m.vale = [](void* p, uint32_t e) -> uint32_t { return (e & 0x1FF00000) == 0x04400000 ? eu(p)->linha_vale() : eu(p)->rsp_.ocupado() ? 0 : jit::kValeAteOFim; };
         ganchos_.dono = this;
-        ganchos_.desl_conta = 0;
+        ganchos_.conta_meios = fator_;
         ganchos_.tlb = [](void* p, jit::Contexto& c, uint32_t f) { eu(p)->tlb(c, f); };
         ganchos_.falta = [](void* p, jit::Contexto& c, uint32_t e, uint32_t pc, bool w, bool slot, uint32_t& v) { return eu(p)->faltou(c, e, pc, w, slot, v); };
         ganchos_.mudou = [](void* p, uint32_t r) { eu(p)->cop0_mudou(r); };
@@ -86,6 +86,7 @@ public:
         rdp_.lig.dono = this;
         rdp_.lig.dmem = rsp_.e.dmem;
         rdp_.lig.pronto = [](void* p, uint32_t n) { eu(p)->marcar(EvDp, eu(p)->agora() + n * 3 / 2); };
+        rdp_.lig.pintar = [](void* p, const AlvoRdp& a) { return eu(p)->pintar(a); };
         rdp_.memoria({ram_, oculto_});
         desenho_.lig.dono = this;
         desenho_.lig.trancar = [](void* p) { eu(p)->trancar_video(); };
@@ -165,6 +166,7 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             acertar_base();
+            if (op_.ot.cpu.valer()) mudar_velocidade();
             quadro_pronto_ = false;
             const uint64_t limite = agora() + (uint64_t)(kHz / 25);   // com a VI desligada também sai um quadro
             while (!quadro_pronto_ && agora() < limite && !c_.exec->diferenca() && !rsp_.diferenca()) fatia();
@@ -174,9 +176,9 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_video_);
             if (desenho_.falhou()) quer_placa_ = false, escolher_video();
-            montar_tela();
+            pulou_ = !montar_tela();
         }
-        entregar(sd, tela_.data(), larg_, alt_, kLargMax * 4);
+        entregar(sd, pulou_ ? nullptr : tela_.data(), larg_, alt_, kLargMax * 4);
         entregar_som(sd);
     }
 
@@ -215,6 +217,7 @@ public:
         rsp_.estado_mudou();
         rdp_.estado_mudou();
         som_.clear();
+        op_.ot.pulo.esquecer();
         c_.exec->esquecer_tudo();
         if (!desenho_.travas().empty()) trancar_video();
         return true;
@@ -231,6 +234,7 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (refazer && aberto_) configurar();
+            desenho_.sem_espera = op_.ot.leituras;
         } else if (k == "acessorio") {   // Prompt 4 (D-504): controller_pak ou rumble_pak (de fábrica: controller_pak)
             pif_.rumble = v == "rumble_pak";
             if (!pif_.rumble) std::memset(pif_.motor, 0, sizeof pif_.motor);
@@ -400,7 +404,23 @@ private:
     }
 
     // ---- tempo
-    uint64_t agora() const { return m_.t + (uint64_t)(uint32_t)(c_.ctx.ciclos - base_) * kFator; }
+    uint64_t agora() const { return m_.t + (uint64_t)(uint32_t)(c_.ctx.ciclos - base_) * fator_; }
+    // D-477: quantos ciclos do aparelho cada instrução leva. O Count continua no tempo de verdade.
+    void mudar_velocidade() {
+        vr::contador(c_.ctx);
+        const uint32_t o = op_.ot.cpu.oitavos;
+        ganchos_.conta_meios = fator_ = o < 8 ? 1 : o > 12 ? 4 : o > 8 ? 3 : kFator;
+        comparar_mudou();
+    }
+    // D-476 e D-478: esta forma sai? Fora: o que vai para o buffer de um quadro pulado e, com "pular efeitos", o que vai para um
+    // alvo bem mais estreito que a tela (telões, reflexos, retratos).
+    bool pintar(const AlvoRdp& a) {
+        Otimiza& o = op_.ot;
+        if (!o.efeitos && !o.pulo.ligado()) return true;
+        const uint32_t folga = a.bytes(8 * a.larg), t = o.pulo.achar([&](uint32_t e) { return e - a.cor < folga; });
+        if (t != PuloTrocas::kFora) return o.pulo.pinta(t);
+        return !(o.efeitos && a.larg * 4 < std::min(m_.vi[2] & 0xFFF, (uint32_t)larg_) * 3);
+    }
     void acertar_base() { m_.t = agora(), base_ = c_.ctx.ciclos; }
     void parar() { if (c_.exec) c_.exec->sair(); }
     void marcar(Evento e, uint64_t t) { m_.quando[e] = t, parar(); }
@@ -415,8 +435,8 @@ private:
         const bool rsp = rsp_.ocupado();
         if (prox > t) {
             uint64_t max = std::min<uint64_t>(prox - t, rsp ? 1600 : 60000);
-            if (!rsp && laco_vazio()) c.ciclos += (uint32_t)((max + kFator - 1) / kFator);
-            else c_.exec->rodar(c.ciclos + (uint32_t)std::max<uint64_t>(max / kFator, 1) - 1);
+            if (!rsp && laco_vazio()) c.ciclos += (uint32_t)((max + fator_ - 1) / fator_);
+            else c_.exec->rodar(c.ciclos + (uint32_t)std::max<uint64_t>(max / fator_, 1) - 1);
             if (falta_) faltou_pagina();
         }
         const uint64_t a = agora();
@@ -457,7 +477,7 @@ private:
                 m_.si_estado = 0x1000, irq(IrqSi, true);
                 break;
             case EvSiEsc:
-                video(m_.si_ram, 64, false);
+                video(m_.si_ram, 64, true);
                 for (uint32_t o = 0; o < 64; o++) pif_.e.ram[o] = ram_[(m_.si_ram + o) & (kRam - 1)];
                 pif_.escreveu(true);
                 m_.si_estado = 0x1000, irq(IrqSi, true);
@@ -484,7 +504,8 @@ private:
     void comparar_mudou() {
         // Sem acertar o Count: no modo de comparação isto roda também na volta do interpretador.
         const auto& r = c_.ctx.regs;
-        const uint32_t falta = r[vr::C0 + vr::C0Compare] - (r[vr::C0 + vr::C0Count] + (c_.ctx.ciclos - r[vr::CONTA_BASE]));
+        uint32_t n;
+        const uint32_t falta = r[vr::C0 + vr::C0Compare] - (r[vr::C0 + vr::C0Count] + vr::falta_contar(c_.ctx, n));
         marcar(EvComparar, agora() + (falta ? (uint64_t)falta : 1ull << 32) * kFator);
     }
     void cop0_mudou(uint32_t r) {
@@ -763,7 +784,7 @@ private:
             case 1: m_.pi_cart = v & ~1u; return;
             case 2: {   // RDRAM → cartucho
                 const uint32_t n = ((v & 0xFFFFFF) | 1) + 1;
-                video(m_.pi_ram, n, false);
+                video(m_.pi_ram, n, true);
                 for (uint32_t o = 0; o < n; o += 2) {
                     const uint8_t* p = ram_ + ((m_.pi_ram + o) & (kRam - 1));
                     escrever_cart(m_.pi_cart + o, (uint16_t)(p[0] << 8 | p[1]));
@@ -874,7 +895,7 @@ private:
     uint32_t linha_vale() const {   // ciclos da CPU até VI_CURRENT andar
         const uint64_t t = agora(), a = t << 8, l = linha256(), n = a > m_.campo ? (a - m_.campo) / l : 0;
         const uint64_t troca = (m_.campo + (n + 1) * l + 255) >> 8;
-        return (uint32_t)std::min<uint64_t>((troca - t + kFator - 1) / kFator, 1u << 30);
+        return (uint32_t)std::min<uint64_t>((troca - t + fator_ - 1) / fator_, 1u << 30);
     }
     void agendar_vi() {
         const uint32_t alvo = (m_.vi[3] & 0x3FF) >> 1;
@@ -900,16 +921,20 @@ private:
         if (k == 3) agendar_vi();
     }
     // A imagem como a TV a mostra, sem os filtros da VI. A janela é a de 640 × 240 (288 no PAL) meias colunas; sai em 320
-    // colunas quando o jogo desenha em até 320 e em 640 quando desenha mais, e o mesmo com as linhas.
-    void montar_tela() {
+    // colunas quando o jogo desenha em até 320 e em 640 quando desenha mais, e o mesmo com as linhas. Falso = o buffer que a VI
+    // mostra é de um quadro pulado (D-476): a imagem é a de antes.
+    bool montar_tela() {
         const uint32_t* r = m_.vi;
         const uint32_t tipo = r[0] & 3, larg = r[2] & 0xFFF, ex = r[12] & 0xFFF, ey = r[13] & 0xFFF;
         const bool dupla = (r[0] >> 6 & 1) || ey > 0x400;
         const unsigned alt_base = pif_.info.pal ? 288 : 240;
-        larg_ = ex > 0x200 ? 640 : 320, alt_ = dupla ? alt_base * 2 : alt_base;
-        tela_.assign((size_t)kLargMax * kAltMax, 0);
-        if (tipo < 2 || !larg) return;
-        const int hx = pif_.info.pal ? 128 : 108, hy = pif_.info.pal ? 44 : 34, dv = 640 / (int)larg_;
+        const unsigned larg_nova = ex > 0x200 ? 640 : 320, alt_nova = dupla ? alt_base * 2 : alt_base;
+        if (tipo < 2 || !larg) {
+            larg_ = larg_nova, alt_ = alt_nova;
+            tela_.assign((size_t)kLargMax * kAltMax, 0);
+            return true;
+        }
+        const int hx = pif_.info.pal ? 128 : 108, hy = pif_.info.pal ? 44 : 34, dv = 640 / (int)larg_nova;
         const int x0 = (int)(r[9] >> 16 & 0x3FF) - hx, x1 = (int)(r[9] & 0x3FF) - hx, y0 = (int)(r[10] >> 16 & 0x3FF) - hy, y1 = (int)(r[10] & 0x3FF) - hy;
         // No entrelaçado cada campo começa numa linha; a imagem inteira começa na de cima.
         uint32_t orig = r[1] & 0xFFFFFF;
@@ -918,7 +943,14 @@ private:
             if (outra < orig && orig - outra <= passo) orig = outra;
         }
         const uint32_t bytes = tipo == 3 ? 4 : 2;
-        video(orig, larg * bytes * (alt_ + 2), false);
+        if (op_.ot.pulo.ligado() || op_.ot.efeitos) {
+            const uint32_t folga = 8 * larg * bytes, t = op_.ot.pulo.achar([&](uint32_t e) { return orig - e + folga < 2 * folga; });
+            if (t == PuloTrocas::kFora) op_.ot.pulo.mostra(orig);
+            if (!op_.ot.pulo.vale(t == PuloTrocas::kFora ? orig : t)) return false;
+        }
+        larg_ = larg_nova, alt_ = alt_nova;
+        tela_.assign((size_t)kLargMax * kAltMax, 0);
+        video(orig, larg * bytes * (alt_ + 2), true);
         const int dl = dupla ? 1 : 2;
         for (int y = std::max(0, y0 / dl); y < std::min((int)alt_, y1 / dl); y++) {
             const uint32_t sy = ((uint32_t)(y - y0 / dl) * ey / (dupla ? 2 : 1) + (r[13] >> 16 & 0xFFF)) >> 10;
@@ -933,6 +965,7 @@ private:
                 }
             }
         }
+        return true;
     }
 
     bool aberto_ = false, quer_placa_ = true, quadro_pronto_ = false, texto_liga_ = false, usado_[4] = {};
@@ -946,7 +979,8 @@ private:
     std::string texto_;
     std::vector<uint32_t> tela_ = std::vector<uint32_t>((size_t)kLargMax * kAltMax);
     unsigned larg_ = 320, alt_ = 240;
-
+    bool pulou_ = false;
+    uint32_t fator_ = kFator;
     std::string pasta_;   // do jogo, no cache
     int rsp_modo_ = 0;    // 0 auto, 1 interpretador, 2 tradutor
     CpuTraduzida c_;

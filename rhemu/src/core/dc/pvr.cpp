@@ -185,7 +185,7 @@ void Quadro::fundo(const uint32_t* reg, const Vram& v) {
     Ver p[3]{};
     for (Ver& x : p) {
         uint32_t o = a + 12;
-        x.x = limpo(fl(v.ler32(a))), x.y = limpo(fl(v.ler32(a + 4)));
+        x.x = limpo(fl(v.ler32(a))) * (float)meios / 2, x.y = limpo(fl(v.ler32(a + 4))) * (float)meios / 2;
         if (isp >> 25 & 1) {
             if (isp >> 22 & 1) x.u = uv16(v.ler32(o) >> 16), x.v = uv16(v.ler32(o) & 0xFFFF), o += 4;
             else x.u = fl(v.ler32(o)), x.v = fl(v.ler32(o + 4)), o += 8;
@@ -218,6 +218,20 @@ void Quadro::fundo(const uint32_t* reg, const Vram& v) {
     const Ver c[4] = {em(0, 0), em(W, 0), em(0, H), em(W, H)};
     const Corte tudo{0, 0, 255, 255, false};
     triangulo(c[0], c[1], c[2], 0, 0, tudo), triangulo(c[1], c[3], c[2], 0, 0, tudo);
+}
+
+void Quadro::por(Ver a, Ver b, Ver c, int lista, int cull, const Corte& k) {
+    if (meios == 2) return triangulo(a, b, c, lista, cull, k);
+    if (cull) {   // o descarte por tamanho é na conta do console
+        const float det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if (std::fabs(det) < cull_) return;
+    }
+    const float f = (float)meios / 2;
+    for (Ver* v : {&a, &b, &c}) v->x *= f, v->y *= f;
+    Corte e = k;   // em blocos de 32: no 2x é exato; no 0,5x, com a sobra de meio bloco
+    e.x0 = k.x0 * meios / 2, e.y0 = k.y0 * meios / 2, e.x1 = (k.x1 * 2 + 1) * meios / 4, e.y1 = (k.y1 * 2 + 1) * meios / 4;
+    const float guarda = cull_;
+    cull_ = 0, triangulo(a, b, c, lista, cull, e), cull_ = guarda;
 }
 
 void Quadro::passada(const uint32_t* d, const uint32_t* fim, const uint32_t* reg) {
@@ -275,7 +289,7 @@ void Quadro::passada(const uint32_t* d, const uint32_t* fim, const uint32_t* reg
                 if (tipo == 17) {
                     Ver a{}, b{}, c{};
                     a.x = fl(w[1]), a.y = fl(w[2]), a.z = fl(w[3]), b.x = fl(w[4]), b.y = fl(w[5]), b.z = fl(w[6]), c.x = fl(w[7]), c.y = fl(w[8]), c.z = fl(w[9]);
-                    triangulo(a, b, c, lista, (int)(isp >> 27 & 3), k);
+                    por(a, b, c, lista, (int)(isp >> 27 & 3), k);
                     // A instrução do último triângulo diz se a sombra é o lado de dentro ou o de fora.
                     if (const int m = (int)(isp >> 29 & 7); m == 1 || m == 2) fechar_volume(lista, m);
                     break;
@@ -293,7 +307,7 @@ void Quadro::passada(const uint32_t* d, const uint32_t* fim, const uint32_t* reg
                                 w2 = ((v[1].x - v[0].x) * (v[3].y - v[0].y) - (v[3].x - v[0].x) * (v[1].y - v[0].y)) / det;
                     const auto no = [&](float a, float b, float c) { return a + (b - a) * w1 + (c - a) * w2; };
                     v[3].z = no(v[0].z, v[1].z, v[2].z), v[3].u = no(v[0].u, v[1].u, v[2].u), v[3].v = no(v[0].v, v[1].v, v[2].v);
-                    triangulo(v[0], v[1], v[2], lista, cull, k), triangulo(v[0], v[2], v[3], lista, cull, k);
+                    por(v[0], v[1], v[2], lista, cull, k), por(v[0], v[2], v[3], lista, cull, k);
                     break;
                 }
                 Ver v{};
@@ -323,8 +337,8 @@ void Quadro::passada(const uint32_t* d, const uint32_t* fim, const uint32_t* reg
                 if (n < 2) f[n++] = v;
                 else {
                     f[2] = v;
-                    if (impar) triangulo(f[1], f[0], f[2], lista, cull, k);
-                    else triangulo(f[0], f[1], f[2], lista, cull, k);
+                    if (impar) por(f[1], f[0], f[2], lista, cull, k);
+                    else por(f[0], f[1], f[2], lista, cull, k);
                     f[0] = f[1], f[1] = f[2], impar = !impar;
                 }
                 if (p >> 28 & 1) n = 0, impar = false;
@@ -344,6 +358,8 @@ void Quadro::montar(const ListaTa& l, const uint32_t* reg, const Vram& v) {
     larg = ((int)(reg[RCorteX >> 2] >> 16 & 0x7FF) + 1) << (esc >> 16 & 1);
     alt = (int)(reg[RCorteY >> 2] >> 16 & 0x3FF) + 1;
     if (ev && ev != 0x400 && ev != 0x401 && !(esc >> 17 & 1)) alt = (int)((int64_t)alt * ev + 512) >> 10;
+    if (meios == 4 && (larg > 640 || alt > 512)) meios = 2;   // já é grande: o dobro não cabe
+    if (meios != 2) larg = (larg * meios + 1) / 2, alt = (alt * meios + 1) / 2;
     larg = std::clamp(larg, 1, 1280), alt = std::clamp(alt, 1, 1024);
     bx_ = (larg + 31) / 32, by_ = (alt + 31) / 32;
     cull_ = std::fabs(limpo(fl(reg[RCull >> 2])));

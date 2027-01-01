@@ -140,12 +140,28 @@ uint8_t* NaFila::para_cpu(bool escreve, uint32_t ini, uint32_t n) {
         }
     }
     uint8_t* m = placa_ ? m_[0].d->para_cpu(false, ini, n) : m_[0].d->para_cpu(false, 0, 0);
+    if (placa_ && lida_n_) {
+        const uint8_t* q = m_[0].d->para_cpu(false, lida_, lida_n_);
+        for (uint32_t k = 0; k < lida_n_; k += 8192) {
+            const uint32_t o = (lida_ + k) & (kVram - 1);
+            std::memcpy(&sombra_[o], q + o, std::min({8192u, lida_n_ - k, kVram - o}));
+        }
+    }
     if (np <= 4)
         for (uint32_t k = 0; k < np; k++) {
             const uint32_t q = (q0 + k) & 511;
             if (!vale_[q]) std::memcpy(&sombra_[(size_t)q << 13], m + ((size_t)q << 13), 8192), vale_[q] = true;
         }
     return m;
+}
+const uint8_t* NaFila::sem_esperar(uint32_t ini, uint32_t n) {
+    if (!placa_) return m_[0].d->para_cpu(false, 0, 0);
+    if (!lida_n_ || lida_ != ini || lida_n_ != n) {   // a primeira vez espera
+        const uint8_t* m = para_cpu(false, ini, n);
+        lida_ = ini, lida_n_ = n;
+        return m;
+    }
+    return sombra_.data();
 }
 void NaFila::fim_do_quadro() { reservar(Quadro, 0), publicar(); }
 

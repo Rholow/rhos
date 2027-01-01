@@ -46,6 +46,9 @@ inline int palavras_do_vertice(int tipo) { return tipo == 5 || tipo == 6 || tipo
 struct Quadro {
     std::vector<int32_t> q, tri, ver, pol, item, x;
     int larg = 640, alt = 480;
+    // D-482: a resolução interna, em metades (1 = 0,5x; 2 = a do console; 4 = 2x). larg e alt acima já saem nela.
+    int meios = 2;
+    int de_ca(int v) const { return v * meios / 2; }   // de uma coluna (ou linha) do console para a da imagem
     void montar(const ListaTa& l, const uint32_t* reg, const Vram& v);
 
 private:
@@ -53,6 +56,7 @@ private:
     struct Entrada { uint32_t bloco; int32_t tri, caixa; };
     struct Corte { int x0, y0, x1, y1; bool fora; };
     void passada(const uint32_t* d, const uint32_t* fim, const uint32_t* reg);
+    void por(Ver a, Ver b, Ver c, int lista, int cull, const Corte& k);   // triangulo() na resolução interna
     void triangulo(const Ver& a, const Ver& b, const Ver& c, int lista, int cull, const Corte& k, int nivel = 0);
     void recortar(const Ver& a, const Ver& b, const Ver& c, int lista, const Corte& k);
     int por_vertice(const Ver& v);

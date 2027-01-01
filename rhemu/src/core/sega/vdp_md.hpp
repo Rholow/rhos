@@ -38,6 +38,8 @@ public:
     // Quadro pronto (no começo do retraço): os pixels XRGB, com kLargura pixels por linha.
     static constexpr int kLargura = 320, kAltura = 480;
     bool quadro_pronto = false;
+    bool sem_imagem = false;   // D-476
+    bool entrelacado() const { return (e_.reg[12] & 6) == 6 || e_.entrelaca; }
     const uint32_t* tela() const { return tela_[1 - atual_]; }
     int largura() const { return larg_pronta_; }
     int altura() const { return alt_pronta_; }

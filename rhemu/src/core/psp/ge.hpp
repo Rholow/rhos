@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../otimiza.hpp"
 #include "ge_fila.hpp"
 #include "psp.hpp"
 
@@ -65,6 +66,8 @@ struct Ge {
     void vram_pronta();
     bool pinta_em(uint32_t o, uint32_t n) const;   // há desenho pendente nestes bytes da memória de vídeo?
     void fim_do_quadro();
+    // Prompt O: as opções do dono. O núcleo diz qual endereço da memória de vídeo está na tela (ot->pulo.mostra).
+    Otimiza* ot = nullptr;
     // Para o log e a rede de segurança da imagem (D-568): só contas, fora do estado salvo.
     uint64_t listas = 0, primitivas = 0;
     struct { uint32_t end = 0, passo = 0, formato = 0; } ultimo;   // onde foi o último desenho do tamanho da tela
@@ -92,6 +95,7 @@ private:
         uint32_t larg = 0, alt = 0, versao = 0, id = 0;
         uint64_t resumo = 0;
         uint32_t epoca = 0, uso = 0;
+        uint32_t conferida = 0, calma = 0;   // D-481: em que quadro foi conferida, e quantas vezes seguidas estava igual
     };
     Psp& p;
     bool sujo = true;
@@ -105,6 +109,11 @@ private:
     std::vector<VertRec> verts;
     float tex_escala[2] = {1, 1}, uv_ant[2] = {};
     uint64_t custo = 0;
+    uint32_t quadros = 0;
+    // D-476 e D-478: o desenho que fica de fora gasta o tempo que os outros gastaram, na média por vértice.
+    uint64_t vertices_pintados = 0, custo_pintado = 0;
+    bool fica_de_fora() const;
+    uint64_t custo_medio(uint64_t n) const;
     // O tempo do GE conta os pixels pintados, que a outra thread ainda está contando: cada trecho de lista guarda o que falta.
     struct Trecho { uint64_t t, fixo, tercos; };
     static constexpr uint32_t kTrechos = 256;

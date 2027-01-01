@@ -476,6 +476,7 @@ void VdpMd::preparar_linha() {
     saida_ = tela_[atual_] + y * kLargura;
     desenhado_ = 0;
     sprites();
+    if (sem_imagem) saida_ = nullptr, desenhado_ = 1000;   // os sprites acima ainda dizem a colisão e o estouro
 }
 
 void VdpMd::pre_mudanca() {

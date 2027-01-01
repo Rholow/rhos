@@ -89,6 +89,7 @@ public:
         void* dono = nullptr;
         void (*pronto)(void*, uint32_t ciclos) = nullptr;   // SyncFull: a interrupção sai daqui a tantos ciclos do RCP
         const uint8_t* dmem = nullptr;
+        bool (*pintar)(void*, const AlvoRdp&) = nullptr;    // Prompt O: falso = a forma não é pintada (o tempo dela conta igual)
     } lig;
 
     void reiniciar();

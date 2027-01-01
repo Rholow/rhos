@@ -69,7 +69,7 @@ public:
             m.fixas = {{0x00100000, 0x00100080, 0x07FFFFFF}, {0x05800008, 0x05800010, 0x07F0003F}, {0x05800018, 0x05800024, 0x07F0003F},
                        {0x05D00000, 0x05D00020, 0x07F0001F}, {0x05F80000, 0x05F80002, 0x07F801FF}, {0x05F80004, 0x05F8000C, 0x07F801FF},
                        {0x05FE007C, 0x05FE0080, 0x07FF00FF}, {0x05FE00A0, 0x05FE00A8, 0x07FF00FF}, {0xFFFFFE10, 0xFFFFFE12, 0xFFFFFFFF, true}};
-            m.vale = [](void* p, uint32_t) -> uint32_t { auto& l = *static_cast<Lado*>(p); return l.n->chip_[l.k].ftcsr_vale(l.n->agora()); };
+            m.vale = [](void* p, uint32_t) -> uint32_t { auto& l = *static_cast<Lado*>(p); return l.n->quanto_vale(l.n->chip_[l.k].ftcsr_vale(l.n->agora())); };
             for (uint32_t s : {0u, 0x20000000u}) {
                 for (uint32_t o = 0; o < 0x100000; o += kBios) m.ligar(s + o, kBios, rom_.data(), true, false);
                 for (uint32_t o = 0; o < 0x200000; o += kRamBaixa) m.ligar(s + 0x00200000 + o, kRamBaixa, baixa_.data(), true, true);
@@ -205,6 +205,7 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
+            op_.ot.cpu.valer();
             while (!m_.quadro_pronto && !parou()) fatia();
             for (CpuTraduzida* c : {&cpu_[0], &cpu_[1], &som68_}) c->contar_quadro();
         }
@@ -268,6 +269,7 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (refazer && aberto_) configurar();
+            cd_.rapido = op_.ot.disco, vdp1_.sem_espera = op_.ot.leituras;
         } else if (k == "bios") opcao_bios_ = v;
         else if (k == "controle") controle_ = v;
         else if (k == "cartucho") opcao_cartucho_ = v;
@@ -341,7 +343,7 @@ private:
         f(&scsp_.e, sizeof scsp_.e), f(&cd_.e, sizeof cd_.e), f(cd_.bloco.data(), sizeof cd_.bloco);
         for (std::vector<uint8_t>* v : {&alta_, &baixa_, &som_ram_, &vram2_, &vdp1_.vram, &vdp1_.quadro[0], &vdp1_.quadro[1], &save_, &cart_}) f(v->data(), v->size());
     }
-    void esquecer() { cpu_[0].exec->esquecer_tudo(), cpu_[1].exec->esquecer_tudo(), som68_.exec->esquecer_tudo(); }
+    void esquecer() { vdp1_vale_[0] = vdp1_vale_[1] = true, decidido_ = pula_tela_ = false; cpu_[0].exec->esquecer_tudo(), cpu_[1].exec->esquecer_tudo(), som68_.exec->esquecer_tudo(); }
 
     // ------------------------------------------------------------ começo
     bool disco_3d() const { for (int k = 0x50; k < 0x60; k++) if (ini_[k] == 'A') return true; return false; }
@@ -535,7 +537,8 @@ private:
     uint32_t parte_visivel() const { return m_.ciclos_linha == 1820 ? 1408 : 1280; }
 
     // ------------------------------------------------------------ tempo
-    uint64_t agora() const { return m_.t + cpu_[atual_].ctx.ciclos; }
+    uint64_t agora() const { return m_.t + op_.ot.cpu.tempo(cpu_[atual_].ctx.ciclos); }   // D-477: o tempo é o do console; os ciclos, os da CPU
+    uint32_t quanto_vale(uint32_t t) const { return t == 0xFFFFFFFFu ? t : (uint32_t)op_.ot.cpu.ciclos_ate(t); }
     void parar(int k) { if (cpu_[k].exec) cpu_[k].exec->sair(), cpu_[k].ctx.regs[jit::kRegCodigoEscrito] = 1; }
     bool parou() const { return cpu_[0].exec->diferenca() || cpu_[1].exec->diferenca() || som68_.exec->diferenca(); }
     bool tem_irq(int k) const {
@@ -566,7 +569,7 @@ private:
         uint64_t ev = std::min({m_.t + kFatia, m_.t_linha, m_.t_hb, m_.t_t1, smpc_.evento(), cd_.evento(), vdp1_.e.desenhando ? vdp1_.e.fim : kNunca});
         for (const DmaScu& d : m_.dma) ev = std::min(ev, d.fim);
         for (const Sh2Chip& c : chip_) ev = std::min(ev, c.evento(m_.t));
-        uint32_t alvo = (uint32_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, kFatia);
+        uint32_t alvo = (uint32_t)op_.ot.cpu.ciclos((uint64_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, kFatia));
         for (int k = 0; k < (smpc_.e.escravo ? 2 : 1); k++) {
             atual_ = k;
             jit::Contexto& c = cpu_[k].ctx;
@@ -579,6 +582,7 @@ private:
         atual_ = 0;
         cpu_[0].ctx.ciclos -= alvo;
         if (smpc_.e.escravo) cpu_[1].ctx.ciclos -= alvo;
+        alvo = std::max((uint32_t)op_.ot.cpu.tempo(alvo), 1u);
         m_.t += alvo;
         if (dsp_.e.ligado || dsp_.e.t0) { const uint32_t n = alvo + m_.dsp_resto; m_.dsp_resto = n & 1; dsp_.andar(n / 2); }
         eventos();
@@ -657,7 +661,12 @@ private:
         }
         pedir(ScuHbi);
         const uint32_t total = pal_ ? 313 : 263, alt = (uint32_t)vdp2_.alt(pal_);
-        if (m_.linha == total - 1) { if (vdp1_.sair_do_vblank()) desenhar_vdp1(); }
+        if (m_.linha == total - 1) {
+            const uint8_t q = vdp1_.e.qual;
+            const bool ja = vdp1_.sair_do_vblank();
+            if (vdp1_.e.qual != q) decidido_ = false;
+            if (ja) desenhar_vdp1();
+        }
         else if (m_.linha == alt) vdp1_.entrar_no_vblank((int)alt);
         escravo_irl();
     }
@@ -683,8 +692,8 @@ private:
         }
         if (m_.linha >= total) m_.linha = 0;
         vdp2_.contador((int)contagem());
-        if (m_.linha == 0) m_.apagado = !vdp2_.ligado(), vdp2_.comecar(q_), comecar_tela();
-        if (m_.linha < alt && (int)m_.linha == q_.alt) {
+        if (m_.linha == 0) m_.apagado = !vdp2_.ligado(), vdp2_.comecar(q_), decidir_tela(), comecar_tela();
+        if (m_.linha < alt && (int)m_.linha == q_.alt && !pula_tela_) {
             if (adianta_ && q_.x.capacity() - q_.x.size() < 4096) desistir();   // a tabela mudaria de lugar com a outra thread lendo
             vdp2_.linha(q_, (int)m_.linha, (int)m_.campo, vram2_.data(), vdp1_.e.tvmr & 3), apagadas_[m_.linha] = (uint8_t)m_.apagado;
             if (adianta_ && (m_.linha & 7) == 7) adiantar();
@@ -709,8 +718,23 @@ private:
         if (h >= (fim == 455 ? 390u : 347u)) h += 0x200 - fim;
         m_.hcnt = h << 1 & 0x3FF, m_.vcnt = contagem() & 0x3FF;
     }
+    // D-476: a unidade do pulo é o que o VDP1 pinta entre duas trocas de quadro dele; a tela que mostraria um quadro não pintado
+    // repete a de antes (nem o VDP2 a monta). Sem listas do VDP1, a unidade é a tela. Com o entrelaçado, cada tela é metade das
+    // linhas: nada é pulado.
+    void decidir_tela() {
+        pula_tela_ = false;
+        if (!op_.ot.pulo.ligado() || vdp2_.entrelaco() == 3) { vdp1_vale_[0] = vdp1_vale_[1] = true; return; }
+        if (++sem_vdp1_ > 4) vdp1_vale_[0] = vdp1_vale_[1] = true, pula_tela_ = op_.ot.pulo.proximo();
+        else pula_tela_ = !vdp1_vale_[vdp1_.e.qual ^ 1];
+    }
+    bool pinta_vdp1() {
+        sem_vdp1_ = 0;
+        if (!op_.ot.pulo.ligado() || vdp2_.entrelaco() == 3) return vdp1_vale_[vdp1_.e.qual] = true;
+        if (!decidido_) decidido_ = true, vdp1_vale_[vdp1_.e.qual] = !op_.ot.pulo.proximo();
+        return vdp1_vale_[vdp1_.e.qual];
+    }
     void desenhar_vdp1() {
-        const uint32_t c = vdp1_.desenhar();
+        const uint32_t c = vdp1_.desenhar(pinta_vdp1());
         vdp1_.e.fim = agora() + c;
         if (atual_ == 0) parar(0);
     }
@@ -739,6 +763,7 @@ private:
     // A tela começa a ser desenhada na outra thread já na linha 0, com uma cópia da memória, oito linhas por vez.
     void comecar_tela() {
         adianta_ = false;
+        if (pula_tela_) return;
         if (castigo_) { castigo_--; return; }
         if (!fila_.ligada() || fila_.solta() || !vdp2_d_ || !vdp2_d_->aos_poucos()) return;
         q_.linhas.reserve(184 * 512), q_.x.reserve(1u << 18), q_.cor.reserve(2048 * 65);   // não mudam de lugar enquanto ela lê
@@ -766,6 +791,7 @@ private:
         adianta_ = false;
     }
     void mostrar(Saida& sd) {
+        if (pula_tela_ && !desenhou_ && !tela_.empty()) return entregar(sd, nullptr, (unsigned)tl_, (unsigned)ta_, (size_t)tl_ * 4);
         if (desenhou_ && fila_.solta()) desenhou_ = false;
         if (desenhou_) {
             desenhou_ = false;
@@ -1077,6 +1103,7 @@ private:
                 return;
             case 0x05B: if (p < 0x05B01000) esc_scsp(p, v, larg), avisar_som(); return;
             case 0x05C:
+                if (p >= 0x05C80000) vdp1_vale_[vdp1_.e.qual] = true;   // o jogo pinta ele mesmo
                 if (p >= 0x05C80000) por_be(vdp1_.desenho() + vdp1_.onde(p & 0x3FFFF), v, larg);
                 return;
             case 0x05D:
@@ -1139,6 +1166,8 @@ private:
     std::vector<uint32_t> tela_;
     int tl_ = 0, ta_ = 0, campo_ = 0;
     bool desenhou_ = false, dobro_ = false;
+    bool vdp1_vale_[2] = {true, true}, decidido_ = false, pula_tela_ = false;   // D-476
+    int sem_vdp1_ = 0;
     g3d::FilaVideo fila_;          // por último: a thread para antes de o resto sumir
 };
 }  // namespace

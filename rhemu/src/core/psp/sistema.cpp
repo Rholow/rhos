@@ -571,11 +571,14 @@ void Psp::subinterrupcao(int n, int so) {
 // ------------------------------------------------------------------ execução
 void Psp::executar(uint64_t ate) {
     const uint32_t ini = c.ctx.ciclos;
-    const uint64_t n = ate > t ? std::max<uint64_t>(std::min<uint64_t>(ate - t, 1u << 22) * mhz / 222, 1) : 1;
+    const uint64_t n = ate > t ? std::max<uint64_t>(std::min<uint64_t>(ate - t, 1u << 22) * mhz * 8 / (222 * oitavos), 1) : 1;
     c.exec->rodar(ini + (uint32_t)n);
     // `t` anda sempre a 222 MHz; com o processador em outra velocidade os ciclos dele valem mais ou menos tempo.
     uint32_t foram = c.ctx.ciclos - ini;
-    if (mhz != 222) {
+    if (oitavos != 8) {
+        const uint64_t v = (uint64_t)foram * 222 * oitavos + resto_mhz;
+        foram = (uint32_t)(v / (mhz * 8)), resto_mhz = (uint32_t)(v % (mhz * 8));
+    } else if (mhz != 222) {
         const uint64_t v = (uint64_t)foram * 222 + resto_mhz;
         foram = (uint32_t)(v / mhz), resto_mhz = (uint32_t)(v % mhz);
     }

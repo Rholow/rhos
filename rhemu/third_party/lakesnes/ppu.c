@@ -322,6 +322,10 @@ void ppu_handleFrameStart(Ppu* ppu) {
   ppu->evenFrame = !ppu->evenFrame;
 }
 
+// RH-Emu (Prompt O, D-476): o quadro pulado roda as linhas sem desenhar.
+static bool sem_imagem;
+void ppu_setSkip(bool skip) { sem_imagem = skip; }
+
 void ppu_runLine(Ppu* ppu, int line) {
   PPU_ESPERA();
   // called for lines 1-224/239
@@ -329,6 +333,7 @@ void ppu_runLine(Ppu* ppu, int line) {
   memset(ppu->objPixelBuffer, 0, sizeof(ppu->objPixelBuffer));
   if(!ppu->forcedBlank) ppu_evaluateSprites(ppu, line - 1);
   // NOTE: if frameskipping, return here. (ppu_evaluateSprites() must run regardless)
+  if(sem_imagem) return;
   // actual line
   if(ppu->mode == 7) ppu_calculateMode7Starts(ppu, line);
   if(hook_linha) hook_linha(hook_dono, ppu, line);  // D-188: na outra thread

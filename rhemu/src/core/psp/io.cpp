@@ -71,9 +71,9 @@ void esc_stat(Psp& p, uint32_t e, bool pasta, bool umd, uint64_t tam, int64_t ho
 }
 // Tempo de uma leitura ou escrita: o Memory Stick e o UMD de verdade são bem mais lentos; aqui só o bastante para o
 // jogo ver as threads trocarem.
-uint64_t tempo_io(uint32_t n) { return (uint64_t)(100 + n / 32) * 222; }
+uint64_t tempo_io(const Psp& p, uint32_t n) { return (uint64_t)(100 + n / 32) * 222 / (p.disco_rapido ? 4 : 1); }
 void ocupar(Psp& p, uint32_t n) {
-    if (p.eu() && p.despacho && p.intr && !p.em_intr) p.esperar_ate(EspOcupada, 0, p.t + tempo_io(n), false);
+    if (p.eu() && p.despacho && p.intr && !p.em_intr) p.esperar_ate(EspOcupada, 0, p.t + tempo_io(p, n), false);
 }
 }  // namespace
 
@@ -337,7 +337,7 @@ void fechar(Psp& p, ArqAberto* a) {
 }
 void agendar(Psp& p, ArqAberto& a, uint8_t tipo, uint32_t n) {
     a.op = 1, a.tipo = tipo;
-    p.marcar(p.t + tempo_io(n), EvIo, a.fd);
+    p.marcar(p.t + tempo_io(p, n), EvIo, a.fd);
     p.ret(0);
 }
 void abrir_fd(Psp& p, bool async) {

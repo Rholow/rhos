@@ -294,6 +294,7 @@ void Rdp::forma(int32_t* f, const int32_t (&t)[9], const int32_t (&a)[4][8], uin
     const uint32_t tipo = e.modo[0] >> 20 & 3;
     custo_ += 20 + (tipo == 3 ? area >> (e.alvo.fb == FbRgba32 ? 1 : 2) : tipo == 2 ? area >> 2 : tipo == 1 ? 2 * area : area);
     if (gx1 < gx0) return;
+    if (lig.pintar && !lig.pintar(lig.dono, e.alvo)) return;
     formas++;
     PedidoRdp p{est_, f, linhas_.data(), e.tmem, versao_, versao_tmem_, e.alvo, y0, y1, gx0, gx1, false, false, cy0 >> 2, std::min((cy1 - 1) >> 2, 1023)};
     p.usa_z = !cheio && (e.modo[1] & 0x30), p.usa_tmem = copia || (!cheio && (est_[15] & 7));

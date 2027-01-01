@@ -50,4 +50,22 @@ class Ritmo {
   unsigned a_mais_ = 0;
 };
 
+// O pulo de quadros automático (Prompt O, D-476): o jogo está atrasado? A conta é em ms, pelo que cada quadro da tela demorou a mais,
+// menos a folga dos que couberam.
+class Atraso {
+ public:
+  static constexpr double kQuadro = 1000 / Ritmo::kTela, kPula = kQuadro / 2, kMax = kQuadro * 3;
+  // dt: quanto tempo passou desde o quadro da tela anterior; nucleo: quanto disso foi o console; as duas em ms.
+  void quadro(double dt, double nucleo) {
+    if (dt > 250) return recomecar();   // parou (barra, disco, tranco do sistema): não é o jogo que é pesado
+    ms_ = std::clamp(ms_ + std::max(dt - kQuadro, 0.0) - std::max(kQuadro - std::max(dt - kQuadro, 0.0) - nucleo, 0.0), 0.0, kMax);
+    if (nucleo > kQuadro) ms_ = std::max(ms_, kPula + 0.1);   // este já passou do tempo
+  }
+  bool atrasado() const { return ms_ > kPula; }
+  void recomecar() { ms_ = 0; }
+
+ private:
+  double ms_ = 0;
+};
+
 }  // namespace rhemu::app

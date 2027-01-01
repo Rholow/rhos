@@ -34,6 +34,11 @@ class Desenho {
 public:
     static constexpr int kLarg = 1024, kAlt = 512;
 
+    // D-476: a figura não sai, mas a paleta que ela deixaria guardada fica.
+    void so_paleta(const Comando& c) {
+        if (c.cmd >= 0x20 && (c.cmd & 4) && (c.cmd < 0x40 || c.cmd >= 0x60)) carregar_paleta(c);
+    }
+
     struct Estado {
         uint16_t vram[kLarg * kAlt];
         uint16_t clut[256];              // a GPU guarda a última paleta lida; escrever nela na VRAM não muda nada

@@ -192,6 +192,7 @@ add_library(rhemu-core STATIC
   src/core/util.cpp
   src/core/estados.cpp
   src/core/ajustes.cpp
+  src/core/otimizacoes.cpp
   src/core/trapacas.cpp
   src/core/remendos.cpp
   src/core/audio.cpp
@@ -379,6 +380,12 @@ add_library(rhemu-core STATIC
   src/app/capas.cpp
 )
 target_include_directories(rhemu-core PUBLIC include)
+# Prompt O (D-485): a lista de otimizações por jogo (config/otimizacoes-jogos.txt, a fonte só) dentro do RH-Emu.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/otimizacoes-jogos.txt)
+file(READ ${CMAKE_SOURCE_DIR}/config/otimizacoes-jogos.txt RHEMU_OTIMIZACOES)
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/gerado/otimizacoes_jogos.hpp @ONLY
+     CONTENT "#pragma once\nstatic const char kOtimizacoesJogos[] = R\"LISTA(@RHEMU_OTIMIZACOES@)LISTA\";\n")
+set_source_files_properties(src/core/otimizacoes.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR}/gerado)
 # Prompt V (D-455): a fonte lisa e as capas pelo stb (third_party/stb, domínio público ou MIT), compilado como está.
 set_source_files_properties(src/app/fonte.cpp src/app/stb_impl.c src/app/imagem.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/stb)
 if(NOT MSVC)
@@ -953,6 +960,17 @@ if(RHEMU_ALVO STREQUAL "pc")
     add_test(NAME video-thread-${c} COMMAND teste_video_thread ${CMAKE_BINARY_DIR}/tmp-video-thread-${c}
              ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --quadros ${vt_q} ${c})
     set_tests_properties(video-thread-${c} PROPERTIES TIMEOUT 900)
+  endforeach()
+
+  # Prompt O: cada otimização ligada e desligada, e o modo Exato sem mudar nada.
+  add_executable(teste_otimizacoes tests/teste_otimizacoes.cpp)
+  target_link_libraries(teste_otimizacoes rhemu-app chdr)
+  target_compile_definitions(teste_otimizacoes PRIVATE RHEMU_FONTE="${CMAKE_SOURCE_DIR}")
+  add_test(NAME otimizacoes-perfis COMMAND teste_otimizacoes ${CMAKE_BINARY_DIR}/tmp-otimizacoes-perfis ${CMAKE_SOURCE_DIR}/tests/externos perfis)
+  foreach(c nes snes gb gbc gba md sms ps1 ps2 psp n64 nds dc saturn)
+    add_test(NAME otimizacoes-${c} COMMAND teste_otimizacoes ${CMAKE_BINARY_DIR}/tmp-otimizacoes-${c} ${CMAKE_SOURCE_DIR}/tests/externos
+             --quadros ${vt_q} ${c})
+    set_tests_properties(otimizacoes-${c} PROPERTIES TIMEOUT 1500)
   endforeach()
 
   # O ubershader (o mesmo arquivo que o UAM compila para o Switch) num OpenGL por software, contra o desenhista por

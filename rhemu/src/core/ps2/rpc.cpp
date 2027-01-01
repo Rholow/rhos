@@ -455,7 +455,7 @@ bool Ps2::ler_setores(uint32_t lba, uint32_t n, uint8_t* m, uint32_t cabe) {
     for (uint32_t k = 0; k < n && 2048 * (k + 1) <= cabe; k++)
         if (!ok || !arq.disco->ler_setor(lba + k, m + 2048 * k)) std::memset(m + 2048 * k, 0, 2048), ok = false;
     const uint64_t t = std::max(agora(), cd_livre_);
-    cd_livre_ = t + (lba == cd_pos_ ? 0 : kBusca) + kSetor * n;
+    cd_livre_ = t + ((lba == cd_pos_ ? 0 : kBusca) + kSetor * n) / (ajuste.disco_rapido ? 4 : 1);   // D-479
     cd_pos_ = lba + n, cd_erro_ = ok ? 0 : 0x30;
     return ok;
 }
@@ -473,7 +473,7 @@ uint32_t Ps2::fluxo(uint32_t lba, uint32_t n, uint32_t cmd, uint8_t* m, uint32_t
         case 2: {
             if (!st_anda_ || agora() < st_livre_) return 0;
             ler_setores(st_pos_, n, m, cabe);
-            cd_livre_ = agora(), st_livre_ = agora() + kSetor * n / 2;
+            cd_livre_ = agora(), st_livre_ = agora() + kSetor * n / (ajuste.disco_rapido ? 8 : 2);
             st_pos_ += n;
             return n;
         }

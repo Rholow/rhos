@@ -559,6 +559,43 @@ bool ler_disco(Disco& d, InfoJogo& j, std::string& erro) {
     return true;
 }
 
+std::string codigo_do_jogo(const std::string& pedido, const std::string& sistema) {
+    std::string erro;
+    InfoJogo j;
+    const Sistema* x = sistema_por_id(sistema);
+    if (!x || !x->disco) {
+        if (!ler_jogo(pedido, j, erro)) return {};
+        const size_t t = j.serial.find('-');   // NUS-, NTR-, AGB-: sem a parte que é igual em todos
+        return t == 3 && (sistema == "n64" || sistema == "nds" || sistema == "gba") ? j.serial.substr(4) : j.serial;
+    }
+    const std::string caminho = pacote::jogo(pedido);
+    Disco d;
+    Disco::Arquivo a;
+    std::vector<uint8_t> v;
+    uint8_t s0[2048] = {};
+    if (!d.abrir(caminho, erro)) {   // .pbp do PSP: o PARAM.SFO vem logo depois do cabeçalho
+        const auto f = abrir_fonte(caminho, erro);
+        if (!f || f->ler(0, s0, 40) != 40 || std::memcmp(s0, "\0PBP", 4)) return {};
+        const uint32_t ini = le32(s0 + 8), fim = le32(s0 + 12);
+        if (fim <= ini || fim - ini > 1 << 20) return {};
+        v.resize(fim - ini);
+        if (f->ler(ini, v.data(), v.size()) == v.size()) ler_sfo(v, j);
+        return j.serial;
+    }
+    d.ler_setor(d.base_lba(), s0);
+    if (!std::memcmp(s0, "SEGA SEGASATURN ", 16)) return campo(s0 + 0x20, 10);
+    if (!std::memcmp(s0, "SEGA SEGAKATANA ", 16)) return campo(s0 + 0x40, 10);
+    if (!d.iso(erro)) return {};
+    if (d.achar("PSP_GAME/PARAM.SFO", a)) {
+        if (d.ler_arquivo(a, v, 1 << 20)) ler_sfo(v, j);
+        return j.serial;
+    }
+    std::string boot, vmode;
+    bool ps2 = false;
+    if (d.achar("SYSTEM.CNF", a) && d.ler_arquivo(a, v, 4096)) ler_cnf(v, boot, ps2, vmode);
+    return serial_de(boot);
+}
+
 std::string sistema_do_disco(const std::string& pedido) {
     const pacote::SoOlhar so_olhar;
     const std::string caminho = pacote::jogo(pedido);   // o primeiro disco de um .m3u, ou o jogo dentro de um pacote

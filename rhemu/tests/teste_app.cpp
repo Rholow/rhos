@@ -29,6 +29,7 @@
 #include "placa_cega.hpp"
 #include "disco_ps2.hpp"
 #include "../src/app/app.hpp"
+#include "../src/core/leitor/leitor.hpp"
 #include "../src/core/sistemas.hpp"
 #include "../src/app/registro.hpp"
 #include "../src/app/som.hpp"
@@ -199,6 +200,7 @@ int main(int argc, char** argv) {
 
   // 7. rhemu.ini
   {
+    const std::string otimiza = ", vibracao, joycon_lado, trapacas, patches, modo_velocidade, pular_quadros, cpu_console, pular_efeitos, pular_leituras, textura_preguicosa, pular_repetidos, disco_rapido, resolucao.";
     ConfigApp c;
     c.raiz = raiz;
     auto l = ler_ini(raiz, c);
@@ -218,7 +220,7 @@ int main(int argc, char** argv) {
     l = ler_ini(raiz, e);
     CONFERE(e.comparar && e.cpu == "ir" && e.segundos == 600 && e.cache && e.video3d == "processador" && e.so_dock_ou_carregando && !e.overclock);
     const auto tem = [&](const char* x) { return std::any_of(l.begin(), l.end(), [&](const std::string& y) { return y.find(x) != std::string::npos; }); };
-    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem("acrescentadas no fim: cache, video_thread, video, ritmo, capas, tipo_capa, fundo_animado, tamanho_letra, vibracao, joycon_lado, trapacas, patches."));
+    CONFERE(l[0].find("linha 5") != std::string::npos && tem("não limita mais nada") && tem(("acrescentadas no fim: cache, video_thread, video, ritmo, capas, tipo_capa, fundo_animado, tamanho_letra" + otimiza).c_str()));
     const auto ler = [&] { std::vector<uint8_t> b; CONFERE(ler_arquivo(raiz + "/rhemu.ini", b, erro)); return std::string(b.begin(), b.end()); };
     const std::string depois = ler();
     CONFERE(depois.rfind(t, 0) == 0 && depois.find("cache=1\n") != std::string::npos && depois.find("video=auto\n") != std::string::npos);
@@ -234,7 +236,7 @@ int main(int argc, char** argv) {
       CONFERE(gravar_atomico(raiz + "/rhemu.ini", std::vector<uint8_t>(x.begin(), x.end()), erro));
       ConfigApp g;
       l = ler_ini(raiz, g);
-      CONFERE(tem("acrescentadas no fim: cache, video3d, video_thread, video, ritmo, capas, tipo_capa, fundo_animado, tamanho_letra, vibracao, joycon_lado, trapacas, patches.") && g.comparar && g.cache == !sem_cache && g.overclock);
+      CONFERE(tem(("acrescentadas no fim: cache, video3d, video_thread, video, ritmo, capas, tipo_capa, fundo_animado, tamanho_letra" + otimiza).c_str()) && g.comparar && g.cache == !sem_cache && g.overclock);
       const std::string y = ler();
       CONFERE(y.rfind(x, 0) == 0 && y.find(sem_cache ? "\ncache=0\n" : "\ncache=1\n") != std::string::npos && y.find("; Quem desenha o 3D") != std::string::npos);
       ConfigApp h;
@@ -871,6 +873,58 @@ int main(int argc, char** argv) {
       CONFERE(!tem(ler(conf), "botao.") && !tem(ler(conf), "atalho.") && !tem(ler(sis), "botao.") && tem(ler(sis), "atalho.menu = zl+zr\n"));
     }
     fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
+  }
+
+  // 15b. Prompt O (D-484 a D-486): a página Otimizações. No SNES, o Exato de fábrica, um item só deste jogo, o Rápido para o console
+  // inteiro e a volta ao padrão; no PS2, o Equilibrado de fábrica e a lista por jogo do cartão, que a escolha do dono vence.
+  {
+    const std::string conf = raiz + "/config/snes/Teste Ação.conf", sis = raiz + "/config/snes/.sistema.conf", lista = raiz + "/otimizacoes-jogos.txt";
+    const auto tem = [](const std::string& a, const char* x) {
+      std::vector<uint8_t> d;
+      std::string e;
+      return ler_arquivo(a, d, e) && std::string(d.begin(), d.end()).find(x) != std::string::npos;
+    };
+    ConfigApp c;
+    c.raiz = raiz, c.jogo_inicial = raiz + "/jogos/snes/Teste Ação.sfc";
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(30).apertar(TMais | TMenos).escolher("Otimizações").ver([](Falsa& p) {
+        CONFERE(p.na_tela("< Este jogo >") && p.na_tela("< Do console (Exato) >") && p.na_tela("< Do modo (Desligado) >"));
+        CONFERE(!p.na_tela("Velocidade da CPU") && !p.na_tela("Leitura de disco"));   // o SNES não tem
+      });
+      r.ir("Pular quadros").apertar(TDireita).apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< 1 >")); });
+      r.ir("Vale para").apertar(TDireita).ir("Modo de velocidade").apertar(TDireita).apertar(TDireita).apertar(TDireita);
+      r.ver([](Falsa& p) { CONFERE(p.na_tela("< Rápido >") && p.na_tela("< 1 >")); });
+      r.apertar(TB).ver([](Falsa& p) { CONFERE(p.na_tela("Rápido >")); }).apertar(TB).esperar(20);
+      r.ver([&](Falsa&) { CONFERE(tem(conf, "pular_quadros = 1\n") && !tem(conf, "modo_velocidade") && tem(sis, "modo_velocidade = rapido\n")); });
+      r.apertar(TMais | TMenos).escolher("Otimizações").ir("Vale para").apertar(TEsquerda).escolher("Voltar ao padrão").ver([](Falsa& p) { CONFERE(p.na_tela("< Do modo (Automático) >")); });
+      r.ir("Vale para").apertar(TDireita).escolher("Voltar ao padrão").ver([](Falsa& p) { CONFERE(p.na_tela("< Do console (Exato) >")); });
+      r.apertar(TB).escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+      CONFERE(!tem(conf, "pular_quadros") && !tem(sis, "modo_velocidade"));
+    }
+    std::string e2;
+    const std::string t = "[ps2 pular_quadros=3]\n" + leitor::codigo_do_jogo(raiz + "/jogos/ps2/disco.iso", "ps2") + "\n";
+    CONFERE(t.size() > 28 && gravar_atomico(lista, std::vector<uint8_t>(t.begin(), t.end()), e2));
+    c.jogo_inicial = raiz + "/jogos/ps2/disco.iso";
+    c.otimiza["disco_rapido"] = "1";   // do rhemu.ini
+    {
+      Falsa f;
+      Robo r;
+      f.robo = &r;
+      r.esperar(5).apertar(TMais | TMenos).escolher("Otimizações").ver([](Falsa& p) {
+        CONFERE(p.na_tela("< Do console (Equilibrado) >") && p.na_tela("< Deste jogo (3) >") && p.na_tela("< Do modo (Normal) >"));
+      });
+      r.ir("Leitura de disco").ver([](Falsa& p) { CONFERE(p.na_tela("< Sim >")); });
+      r.ir("Pular quadros").apertar(TDireita).ver([](Falsa& p) { CONFERE(p.na_tela("< Desligado >")); });
+      r.apertar(TB).escolher("Sair do RH-Emu");
+      CONFERE(rodar_app(f, c) == 0);
+      CONFERE(r.falha.empty() && r.acabou());
+    }
+    fs::remove(u8(lista), ec), fs::remove(u8(raiz + "/config/ps2/disco.conf"), ec), fs::remove(u8(conf), ec), fs::remove(u8(sis), ec);
   }
 
   // 16. Prompt U1 (D-200 a D-203): os filtros. De fábrica o SNES (2D) é nítido; TV de tubo forte para todo o SNES; linhas de

@@ -65,6 +65,7 @@ public:
 
     uint8_t controle[2] = {};  // BotaoNes do quadro
     const uint32_t* imagem() const { return ppu_.imagem(); }
+    void sem_imagem(bool sim) { ppu_.sem_imagem = sim; }   // D-476: o próximo quadro() não é pintado
     std::vector<int16_t>& amostras() { return apu_.amostras; }
     std::vector<uint8_t>* sram() { return cart_.bateria ? &cart_.prg_ram : nullptr; }
     uint64_t quadros() const { return quadros_; }

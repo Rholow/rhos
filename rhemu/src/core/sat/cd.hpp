@@ -44,6 +44,7 @@ public:
     std::vector<Arquivo> dir;
     ps1::Disco disco;
     uint32_t hz = 28636360;
+    bool rapido = false;                             // D-479: leitura de disco rápida
     void* dono = nullptr;
     void (*mudou)(void*) = nullptr;                  // HIRQ e máscara: a linha de interrupção
 

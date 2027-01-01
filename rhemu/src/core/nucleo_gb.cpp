@@ -113,10 +113,11 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             quadro_ = false;
+            rh_gb_sem_imagem(g_, op_.ot.pulo.proximo());
             const uint32_t ini = c_.ctx.ciclos;
             while (!quadro_ && !c_.exec->diferenca() && c_.ctx.ciclos - ini < 4 * 70224 * 2) fatia();
         }
-        entregar(sd, tela_.data(), Largura, Altura, Largura * 4);
+        entregar(sd, op_.ot.pulo.pula() ? nullptr : tela_.data(), Largura, Altura, Largura * 4);
         entregar_som(sd);
     }
 

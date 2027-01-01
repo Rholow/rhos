@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 
+#include "../otimiza.hpp"
 #include "desenho.hpp"
 #include "irq.hpp"
 
@@ -51,6 +52,9 @@ public:
         bool entrelacada;
     } e{};
     Desenho desenho;
+
+    PuloTrocas* pulo = nullptr;                 // D-476; do núcleo
+    bool pulou_tela() const { return pulou_; }  // a imagem deste quadro é a do anterior
 
     Gpu(Irq& i, Tempos& t) : irq_(i), tempos_(t) {}
     void reiniciar();
@@ -119,7 +123,10 @@ private:
     void ocupar(uint32_t ciclos, uint64_t t);
     Comando base(uint8_t cmd) const;
     void pagina_da_textura(uint32_t v);
+    uint32_t da_tela(uint32_t x, uint32_t y) const;
+    void chegou_imagem(uint32_t x, uint32_t y, uint32_t l, uint32_t a);
 
+    bool pulou_ = false;
     uint64_t prox_ = 0;  // tempo da CPU do próximo começo de HBlank ou fim de linha
     Irq& irq_;
     Tempos& tempos_;

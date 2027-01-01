@@ -140,7 +140,7 @@ Barramento& Executor::barramento() { return *bus_real_; }
 
 uint32_t Executor::ler8(uint32_t end) {
     const uint32_t pm = mapa_.tamanho_pagina() - 1;
-    if (trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_abrir_(tranca_dono_);
+    if (!tranca_so_escrita_ && trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_escrevendo_ = false, tranca_abrir_(tranca_dono_);
     const uint8_t* p = mapa_.ler[end >> mapa_.bits_pagina];
     if (p) return p[end & pm];
     const uint32_t c0 = ctx_.ciclos, ver = versao_mapa_;
@@ -158,7 +158,7 @@ uint32_t Executor::ler8(uint32_t end) {
 void Executor::esc8(uint32_t end, uint32_t v) {
     v &= 0xFF;
     const uint32_t pm = mapa_.tamanho_pagina() - 1;
-    if (trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_abrir_(tranca_dono_);
+    if (trancada(end >> mapa_.bits_pagina)) tranca_end_ = end, tranca_escrevendo_ = true, tranca_abrir_(tranca_dono_);
     uint8_t* p = mapa_.esc[end >> mapa_.bits_pagina];
     if (p) {
         uint8_t* alvo = p + (end & pm);
@@ -805,7 +805,7 @@ void Executor::mapa_mudou(uint32_t pagina, uint32_t n) {
         if (mapa_.ler[i] != ler_conhecido_[i]) {
             if (gravando_) mudancas_.push_back(MudancaMapa{i, ler_conhecido_[i], mapa_.ler[i]});
             ler_conhecido_[i] = mapa_.ler[i];
-            if (!ler_rapida_.empty()) ler_rapida_[i] = trancada(i) ? nullptr : mapa_.ler[i];
+            if (!ler_rapida_.empty()) ler_rapida_[i] = !tranca_so_escrita_ && trancada(i) ? nullptr : mapa_.ler[i];
             paginas_mudadas_.push_back(i);
             mudou = true;
         }
@@ -825,10 +825,17 @@ void Executor::trancar(std::span<const Paginas> quais, void (*abrir)(void*), voi
 void Executor::destrancar() {
     std::vector<Paginas> antes;
     antes.swap(tranca_);
+    tranca_so_escrita_ = false;
     for (const Paginas& t : antes)
         for (uint32_t i = t.ini; i < t.ini + t.n; i++) ler_rapida_[i] = mapa_.ler[i], recalcular_escrita(i);
     antes.clear();
     tranca_.swap(antes);   // a mesma memória para a próxima
+}
+
+void Executor::soltar_leitura() {
+    tranca_so_escrita_ = true;
+    for (const Paginas& t : tranca_)
+        for (uint32_t i = t.ini; i < t.ini + t.n; i++) ler_rapida_[i] = mapa_.ler[i];
 }
 
 void Executor::pedir_parada() {

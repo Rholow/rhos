@@ -103,7 +103,14 @@ void Gpu::mostrar_linha() {
         e.larg = (uint16_t)larg;
         e.alt = alt;
         e.entrelacada = entrelaca();
+        pulou_ = false;
+        if (pulo && pulo->ligado() && !e.desligada) {
+            const uint32_t t = da_tela(e.inicio_x, e.inicio_y), eu = (uint32_t)e.inicio_y << 10 | e.inicio_x;
+            if (t == PuloTrocas::kFora) pulo->mostra(eu);
+            pulou_ = !pulo->vale(t == PuloTrocas::kFora ? eu : t);
+        }
     }
+    if (pulou_) return;
     const bool dupla = e.entrelacada;
     uint32_t* d = &tela_[(dupla ? s * 2 + (e.campo_tela ? 1 : 0) : s) * kLargMax];
     uint32_t linha[kLargMax] = {};
@@ -187,8 +194,29 @@ void Gpu::ocupar(uint32_t ciclos, uint64_t t) {
     e.ocupada = e.fila_ate + 4ull * ciclos;
 }
 
+// D-476: o buffer da tela em que está o ponto (x, y) da VRAM.
+uint32_t Gpu::da_tela(uint32_t x, uint32_t y) const {
+    const uint32_t div = divisor();
+    uint32_t l = div == 10 ? 256 : div == 8 ? 320 : div == 7 ? 368 : div == 5 ? 512 : 640;
+    if (e.modo_tela & 0x10) l = l * 3 / 2;
+    const uint32_t a = (e.y2 > e.y1 ? e.y2 - e.y1 : 240u) * (entrelaca() ? 2 : 1);
+    return pulo->achar([&](uint32_t t) {   // com folga em cima e à esquerda: há jogos que mostram a tela alguns pontos adiante
+        const uint32_t tx = t & 1023, ty = t >> 10;
+        return x + 8 >= tx && x < tx + l && y + 16 >= ty && y < ty + a;
+    });
+}
+void Gpu::chegou_imagem(uint32_t x, uint32_t y, uint32_t l, uint32_t a) {
+    if (!pulo || !pulo->ligado()) return;
+    const uint32_t t = da_tela(x, y);
+    if (t != PuloTrocas::kFora) pulo->escreveu(t, std::min(PuloTrocas::kInteira, l * a * 4 / 75u));   // 320x240 = 4096
+}
+
 void Gpu::desenhar(Comando& c, uint64_t t) {
     ocupar(Desenho::custo(c), t);
+    if (pulo && pulo->ligado()) {
+        const uint32_t d = c.cmd == 0x02 ? da_tela((uint32_t)c.v[0].x, (uint32_t)c.v[0].y) : da_tela((uint32_t)c.ax1, (uint32_t)c.ay1);
+        if (d != PuloTrocas::kFora && !pulo->pinta(d)) return desenho.so_paleta(c);
+    }
     desenho.executar(c);
 }
 
@@ -349,6 +377,7 @@ void Gpu::executar(uint32_t v, uint64_t t) {
         constexpr double k = 53693175.0 / 33868800.0;
         ocupar((uint32_t)((50.0 + 21.0 * a) * k + (double)l * a * (2.172 - 21.0 * k / 256.0)), t);
         copiar_vram();
+        chegou_imagem(f[2] & 1023, f[2] >> 16 & 511, l, a);
     } else {
         e.cx = f[1] & 1023, e.cy = f[1] >> 16 & 511;
         e.cl = f[2] & 1023, e.ca = f[2] >> 16 & 511;
@@ -357,6 +386,7 @@ void Gpu::executar(uint32_t v, uint64_t t) {
         e.px = e.py = 0;
         e.meia = false;
         e.modo = c < 0xC0 ? ParaVram : DaVram;
+        if (e.modo == ParaVram) chegou_imagem(e.cx, e.cy, e.cl, e.ca);
         e.esperando = 0;
     }
     e.na_fila = 0;

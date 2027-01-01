@@ -2,7 +2,7 @@
 // 3D comum. Não usa BIOS nem chave nenhuma: o EBOOT criptografado (~PSP) abre na memória (D-375).
 //
 // Opções (além das comuns de cpu_traduzida.hpp): video3d = auto | processador; teste = 0 | 1 (o dispositivo
-// "emulator:" dos programas de teste, com o texto no status); pular = 0 a 3 (quadros sem desenhar entre dois desenhados);
+// "emulator:" dos programas de teste, com o texto no status);
 // rede_imagem = 0 | 1 (as linhas "PSP 1 s" do log e a troca para o processador, D-568; o app liga).
 #include <chrono>
 #include <cstring>
@@ -46,6 +46,8 @@ public:
         descarregar_jogo();
         caminho_ = caminho;
         p_ = std::make_unique<psp::Psp>();
+        p_->ge->ot = &op_.ot;
+        op_.ot.pulo.esquecer(), igual_ = {};
         if (!iniciar(erro)) return p_.reset(), false;
         aberto_ = true;
         return true;
@@ -83,6 +85,8 @@ public:
         if (!aberto_) return;
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
+            if (op_.ot.cpu.valer()) p_->resto_mhz = 0;
+            p_->oitavos = op_.ot.cpu.oitavos, p_->disco_rapido = op_.ot.disco;
             if (p_->parou.empty() && !p_->saiu) p_->rodar_ate(p_->t + kQuadro - (p_->t - inicio_) % kQuadro);
             p_->c.contar_quadro();
             if (p_->saiu && !p_->trocar_por.empty()) trocar_programa();
@@ -121,6 +125,7 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (p_) {
+                p_->disco_rapido = op_.ot.disco;
                 if (refazer) p_->ge->vram_pronta(), p_->c.criar(op_, p_->trad, p_->ref, 32u << 20);
             }
         } else if (k == "video3d") {
@@ -357,11 +362,29 @@ private:
         if (rede_ligada_ && rede_.mostrar_desenho() && p_->ge->ultimo.end) t = {p_->ge->ultimo.end, p_->ge->ultimo.passo, p_->ge->ultimo.formato};
         const uint32_t passo = t.largura ? t.largura : 512, bpp = t.formato == 3 ? 4 : 2;
         const uint32_t n = (passo * (kA - 1) + kL) * bpp;
+        if (t.end && (t.end & 0x0F000000) == 0x04000000) op_.ot.pulo.mostra(t.end & 0x1FFFF0);
+        if (op_.ot.pulo.ligado() && !p_->util->aberto()) {   // D-476: o que o jogo mostra não foi pintado: a imagem de antes fica
+            const bool vram = (t.end & 0x0F000000) == 0x04000000;
+            if (!op_.ot.pulo.vale(vram ? t.end & 0x1FFFF0 : PuloTrocas::kFora)) {
+                p_->ge->fim_do_quadro();
+                if (rede_ligada_) vigiar(preta_);
+                return entregar(s, nullptr, kL, kA, kL * 4);
+            }
+        }
         const uint8_t* b = t.end ? p_->ptr_cru(t.end, n) : nullptr;
         if (t.end && !b && t.end != fora_) fora_ = t.end, anotar("PSP: o jogo mostrou %08x (passo %u, formato %u), que não cabe na memória: tela preta", t.end, t.largura, t.formato);
         // O quadro pendente que não está na tela fica para depois: com duas telas, a espera cai no quadro seguinte (D-400).
         if (b && (t.end & 0x0F000000) == 0x04000000 && p_->ge->pinta_em((uint32_t)(b - p_->vram.data()), n)) p_->ge->vram_pronta();
         p_->ge->fim_do_quadro();
+        if (op_.ot.repetidos) {   // D-483: a mesma tela, com os mesmos bytes: nada é convertido nem mandado de novo
+            const Igual novo{t.end, passo, t.formato, b && !p_->util->aberto() ? xxh3(b, n) : 0};
+            const bool mesma = novo.h && novo.h == igual_.h && novo.end == igual_.end && novo.passo == igual_.passo && novo.formato == igual_.formato;
+            igual_ = novo;
+            if (mesma) {
+                if (rede_ligada_) vigiar(preta_);
+                return entregar(s, nullptr, kL, kA, kL * 4);
+            }
+        } else igual_ = {};
         for (unsigned y = 0; y < kA; y++) {
             uint32_t* o = &px_[y * kL];
             if (!b) {
@@ -377,7 +400,7 @@ private:
                 o[x] = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
             }
         }
-        if (rede_ligada_) vigiar(!p_->util->aberto() && std::all_of(px_.begin(), px_.end(), [](uint32_t c) { return !(c & 0xFFFFFF); }));
+        if (rede_ligada_) vigiar(preta_ = !p_->util->aberto() && std::all_of(px_.begin(), px_.end(), [](uint32_t c) { return !(c & 0xFFFFFF); }));
         if (p_->util->aberto()) desenhar_dialogo();
         entregar(s, px_.data(), kL, kA, kL * 4);
     }
@@ -415,6 +438,8 @@ private:
     int log_n_ = 0, situacoes_ = 0;
     uint64_t listas_ = 0;
     uint32_t fora_ = 0;
+    struct Igual { uint32_t end = 0, passo = 0, formato = 0; uint64_t h = 0; } igual_;   // D-483: o último quadro entregue
+    bool preta_ = false;
     struct { uint32_t pretos = 0, quadros = 0; uint64_t listas = 0, prim = 0; } conta_;
 };
 

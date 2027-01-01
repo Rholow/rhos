@@ -120,7 +120,9 @@ public:
     }
     // O jogo ligou ou desligou a DMA: ela espera o leitor ter os dados.
     void pedir_dma(bool liga, uint64_t agora, uint64_t custo) { e.dma = liga, e.dma_t = liga && e.fase == Dma ? agora + custo : kNunca; }
-    static uint64_t custo(uint32_t n) { return 500 + (uint64_t)n * kSetor / 2048; }
+    static uint64_t custo(uint32_t n) { return 500 + (uint64_t)n * setor() / 2048; }
+    static uint32_t setor() { return rapido ? kSetor / 4 : kSetor; }
+    static inline bool rapido = false;   // D-479: leitura de disco rápida
 
     // ---- o que a BIOS livre também usa
     uint32_t subcodigo(uint32_t formato, uint32_t fad_lido, uint8_t s[100]) const {
@@ -155,7 +157,7 @@ private:
         const uint8_t* p = e.pacote;
         if (p[0] != 0x30 && p[0] != 0x31) return kResposta;
         const uint32_t n = p[0] == 0x30 ? (uint32_t)(p[8] << 16 | p[9] << 8 | p[10]) : (uint32_t)(p[6] << 8 | p[7]);
-        return kResposta * 3 + (e.opcoes & 1 ? 1 : std::min(n, 27u)) * kSetor;   // na DMA, o resto do tempo é da transferência
+        return kResposta * 3 + (e.opcoes & 1 ? 1 : std::min(n, 27u)) * setor();   // na DMA, o resto do tempo é da transferência
     }
     void parar() { e.fase = Livre, e.t = e.dma_t = kNunca, e.dma = 0, e.resta = e.n = e.pos = e.no_setor = 0; }
     void avisar() { e.irq = 1; }

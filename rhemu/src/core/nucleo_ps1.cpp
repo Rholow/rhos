@@ -67,6 +67,7 @@ public:
         c_.ctx.usuario = &ganchos_;
         c_.ctx.extra = reinterpret_cast<uint8_t*>(&gte_);
         c_.ctx.extra_bytes = sizeof gte_;
+        gpu_.pulo = &op_.ot.pulo;
         c_.ctx.espera[mips::EspCarga][0] = 4;  // ler a RAM leva 5 ciclos
     }
     ~NucleoPs1() override { descarregar_jogo(); }
@@ -155,12 +156,13 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.t = agora(), base_ = c_.ctx.ciclos;
+            op_.ot.cpu.valer();
             const uint32_t q = gpu_.e.quadros;
             while (gpu_.e.quadros == q && !c_.exec->diferenca()) fatia();
             andar_som(agora());
             c_.contar_quadro();
         }
-        entregar(sd, gpu_.tela(), gpu_.e.larg, gpu_.e.alt, ps1::Gpu::kLargMax * 4);
+        entregar(sd, gpu_.pulou_tela() ? nullptr : gpu_.tela(), gpu_.e.larg, gpu_.e.alt, ps1::Gpu::kLargMax * 4);
         som_.swap(spu_.som());
         entregar_som(sd);
     }
@@ -193,6 +195,7 @@ public:
         partes([&](void* p, size_t n) { std::memcpy(p, d.data() + o, n), o += n; });
         base_ = c_.ctx.ciclos;
         gpu_.estado_mudou();
+        op_.ot.pulo.esquecer();
         mdec_.estado_mudou();
         spu_.som().clear();
         isolar_ = c_.ctx.regs[mips::SR] >> 16 & 1;
@@ -219,6 +222,7 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (refazer && aberto_) configurar();
+            cd_.rapido = op_.ot.disco;
         } else if (k == "bios") {
             opcao_bios_ = v;
         } else if (k == "intro") {
@@ -418,7 +422,7 @@ private:
     }
 
     // ---- tempo
-    uint64_t agora() const { return m_.t + (uint32_t)(c_.ctx.ciclos - base_); }
+    uint64_t agora() const { return m_.t + op_.ot.cpu.tempo((uint32_t)(c_.ctx.ciclos - base_)); }   // D-477
     void parar() {
         if (c_.exec) c_.exec->sair();
     }
@@ -461,7 +465,7 @@ private:
             uint32_t max = 1u << 20;
             if (tty_ || (m_.arranque && palavra(ram_ + (kCasca & 0x1FFFFF)))) max = 1;
             else if (m_.arranque) max = 2000;
-            c_.exec->rodar(c.ciclos + (uint32_t)std::min<uint64_t>(proximo_evento(t) - t, max));
+            c_.exec->rodar(c.ciclos + (uint32_t)op_.ot.cpu.ciclos(std::min<uint64_t>(proximo_evento(t) - t, max)));
         }
         andar(agora());
         m_.ver_dma = 1;
@@ -574,7 +578,7 @@ private:
             CanalDma& d = m_.dma[k];
             const uint32_t sinc = d.ctl >> 9 & 3;
             if (sinc) d.ctl &= ~(1u << 28);
-            c_.ctx.ciclos += sinc == 2 ? no_da_lista(k, t) : bloco_dma(k, t, sinc);
+            c_.ctx.ciclos += (uint32_t)op_.ot.cpu.ciclos(sinc == 2 ? no_da_lista(k, t) : bloco_dma(k, t, sinc));
             if (sinc) folga[k] += 7;
             if (folga[k] >= 512) d.livre = agora() + folga[k], folga[k] = 0;
         }

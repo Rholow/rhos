@@ -3,6 +3,7 @@
 #include <cmath>
 #include <ctime>
 
+#include "ge.hpp"
 #include "psp.hpp"
 
 namespace rhemu::psp {
@@ -762,6 +763,7 @@ const Funcao kDisplay[] = {
         if (!l && e) return p.ret(ErrTamanhoG);
         // A troca na hora só muda o endereço: o formato e a largura têm de ser os do último pedido (D-565).
         if (s == 0 && (f != p.tela_prox.formato || l != p.tela_prox.largura)) return p.ret(ErrModoG);
+        if (p.ge->ot && ((e ^ p.tela_prox.end) & 0x1FFFF0)) p.ge->ot->pulo.virou();
         p.tela_prox = {e, l, f};
         if (s) p.tela_mudou = 1, p.tela.largura = l, p.tela.formato = f;
         else p.tela = p.tela_prox, p.tela_mudou = 0;

@@ -125,7 +125,7 @@ bool Vdp1::sair_do_vblank() {
     return ja;
 }
 
-uint32_t Vdp1::desenhar() {
+uint32_t Vdp1::desenhar(bool pinta) {
     const bool outra = fila && fila->ligada() && !fila->solta();
     // O desenho de antes acaba aqui: a lista e a cópia da memória são dele até o fim. Já faz um quadro, quase sempre está pronto.
     if (outra) fila->pedir([d1 = d.get()] { d1->esperar(); }), fila->esperar();
@@ -135,7 +135,8 @@ uint32_t Vdp1::desenhar() {
     e.edsr &= (uint16_t)~2;
     e.desenhando = 1;
     montar(lista_, ciclos);
-    if (d && !lista_.reta.empty() && outra) {
+    if (!pinta) {
+    } else if (d && !lista_.reta.empty() && outra) {
         lista_v_.reta.swap(lista_.reta), lista_v_.cmd.swap(lista_.cmd), lista_v_.tv = lista_.tv, lista_v_.entre = lista_.entre;
         const bool nova = vram_v_.empty();
         vram_v_.resize(kVram1);

@@ -67,7 +67,8 @@ public:
     uint16_t ler(uint32_t o) const;
     bool esc(uint32_t o, uint16_t v);        // verdadeiro = mandou desenhar já
     void esperar() { if (fila) fila->esperar(); if (d) d->esperar(); }   // os dois quadros prontos na memória
-    uint8_t* desenho() { esperar(); return quadro[e.qual].data(); }
+    uint8_t* desenho() { if (!sem_espera) esperar(); return quadro[e.qual].data(); }
+    bool sem_espera = false;                 // D-480: quem lê o quadro pega o que houver nele
     const uint8_t* mostrado() { return quadro[e.qual ^ 1].data(); }
     uint32_t onde(uint32_t o) const {        // endereço do quadro visto pelo processador
         o &= kFb - 1;
@@ -75,7 +76,7 @@ public:
     }
     bool sair_do_vblank();                   // troca os quadros; verdadeiro = é para desenhar agora
     void entrar_no_vblank(int altura);       // depois de o VDP2 ler o quadro mostrado
-    uint32_t desenhar();                     // roda a lista; quantos ciclos o chip levaria
+    uint32_t desenhar(bool pinta = true);    // roda a lista; quantos ciclos o chip levaria. Sem pintar, só isso (D-476)
 
 private:
     void montar(Lista1& l, uint32_t& ciclos);

@@ -22,6 +22,7 @@ public:
     uint32_t paleta(const uint32_t* cores) override;
     void imagem(ImagemGs& i, const uint8_t* d, uint32_t bytes, uint32_t ini, uint32_t n) override;
     uint8_t* para_cpu(bool vai_escrever, uint32_t ini, uint32_t n) override;
+    const uint8_t* sem_esperar(uint32_t ini, uint32_t n) override;
     void fim_do_quadro() override;
     bool falhou() const override { return falhou_.load(std::memory_order_acquire); }
     bool pela_placa() const override { return placa_; }
@@ -52,6 +53,7 @@ private:
     std::vector<uint8_t> sombra_ = std::vector<uint8_t>(kVram + 80);
     std::array<uint32_t, 512> pag_{};       // a senha da última leva que mexe em cada página
     std::array<bool, 512> vale_{};          // a sombra é igual ao que a memória vai ser?
+    uint32_t lida_ = 0, lida_n_ = 0;        // D-480: o que o jogo lê sem esperar: a sombra é acertada quando alguém esperar pela placa
     uint32_t parte_ = 0, onde_ = 0, ini_ = 0, na_leva_ = 0, senha_ = 0;
     uint32_t senha_parte_[kPartes] = {};
     uint64_t fp_ = 0;                       // o modo de ponto flutuante da leva: a VU1 desenha de dentro do programa dela

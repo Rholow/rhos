@@ -18,7 +18,11 @@ void Ge::prender_vram() {
     if (!p.vram_presa) {
         p.vram_presa = true, idade = 0, faixa_nova = true, pintando.clear();
         static constexpr jit::Executor::Paginas kPaginas[1] = {{0x04000000 >> 12, 0x800000 >> 12}};
-        if (p.c.exec) p.c.exec->trancar(kPaginas, [](void* g) { static_cast<Ge*>(g)->vram_pronta(); }, this);
+        if (p.c.exec) p.c.exec->trancar(kPaginas, [](void* q) {
+            Ge& g = *static_cast<Ge*>(q);
+            if (g.ot && g.ot->leituras && !g.p.c.exec->tranca_escrita()) g.p.c.exec->soltar_leitura();   // D-480
+            else g.vram_pronta();
+        }, this);
     }
     if (!faixa_nova) return;
     faixa_nova = false;
@@ -51,6 +55,7 @@ const uint8_t* Ge::ler_mem(uint32_t en, uint32_t n) {
 }
 // O desenho de um quadro não passa do fim do quadro seguinte.
 void Ge::fim_do_quadro() {
+    quadros++;
     if (p.vram_presa && ++idade >= 2) vram_pronta();
 }
 
@@ -99,6 +104,7 @@ void Ge::arq(Arq& a) {
     vram_pronta(), acertar_tempo();
     a.vs(l, cbs, fila, prox_id, traducao, t_ge, espera_evento, cmd, osso, mundo, camera, proj, mtex, n_osso, n_mundo, n_camera, n_proj, n_mtex);
     a.vs(vaddr, iaddr, fora_da_tela, prim_ant, clut, clut_resumo);
+    if (a.lendo && ot) ot->pulo.esquecer();
     if (a.lendo) epoca++, sujo = true, d.memoria_mudou(), d.fila.esperar(), cache.clear();
 }
 

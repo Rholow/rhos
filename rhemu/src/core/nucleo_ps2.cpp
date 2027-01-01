@@ -38,6 +38,8 @@ public:
         descarregar_jogo();
         caminho_ = primeiro_ = caminho;
         p_ = std::make_unique<ps2::Ps2>();
+        p_->gs.ot = &op_.ot;
+        op_.ot.pulo.esquecer();
         if (!iniciar(erro)) return p_.reset(), false;
         aberto_ = true;
         return true;
@@ -115,6 +117,8 @@ public:
         const ps2::Ps2::Tempos t0 = p_->tempos();
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
+            if (op_.ot.cpu.valer()) acertar_cpu();
+            p_->ajuste.disco_rapido = op_.ot.disco;
             if (!p_->acabou()) p_->quadro();
         }
         const ps2::Ps2::Tempos t1 = p_->tempos();
@@ -124,9 +128,11 @@ public:
             medidor_->somar(parte_vu_, vu), medidor_->somar(parte_espera_, esp);
             medidor_->somar(parte_cpu_, -(p_->com_thread() ? esp : vu));
         }
-        p_->tela(tela_);
+        const bool repete = p_->tela_repete() && !tela_.pixels.empty();
+        if (!repete) p_->tela(tela_);
         const ps2::TelaGs& t = rede_ligada_ ? vigiar() : tela_;
-        entregar(s, t.pixels.data(), t.largura, t.altura, (size_t)t.largura * 4);
+        entregar(s, repete && &t == &tela_ && dada_ ? nullptr : t.pixels.data(), t.largura, t.altura, (size_t)t.largura * 4);
+        dada_ = &t == &tela_;
         som_.swap(p_->spu.som());
         p_->spu.som().clear();
         entregar_som(s);
@@ -211,7 +217,7 @@ public:
         s += "\n";
         s += p_->gs.descrever() + "\n";
         if (tela_.pixels.empty() || tela_.preta()) s += "Tela preta. " + p_->situacao() + "\n" + p_->iop.situacao() + "\n";
-        if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(perfil_.ciclos_ee) + "%)\n";
+        if (!serial_.empty()) s += "Jogo " + serial_ + ", perfil: " + perfil_.de + " (EE a " + std::to_string(p_->ajuste.ciclos_ee) + "%)\n";
         if (!p_->diario().empty()) s += "O que o jogo pediu e falta:\n" + p_->diario();
         if (!p_->iop.diario().empty()) s += "No IOP:\n" + p_->iop.diario();
         return s;
@@ -305,9 +311,11 @@ private:
         const std::string de_onde = perfil_.de;
         ps2::aplicar_perfil(perfil_, linha_);
         perfil_.de = de_onde;
-        p_->ajuste.ciclos_ee = perfil_.ciclos_ee, p_->ajuste.prender_vu = perfil_.prender_vu, p_->ajuste.vu_thread = perfil_.vu_thread;
+        acertar_cpu(), p_->ajuste.prender_vu = perfil_.prender_vu, p_->ajuste.vu_thread = perfil_.vu_thread;
         p_->ajuste.video_thread = video_thread_ && !op_.comparar && !op_.so_mapa, p_->ajuste.video_desenho = video_desenho_, p_->ajuste.video_metade = video_metade_;
     }
+    // D-477: a velocidade do EE do perfil do jogo, vezes a que o dono escolheu.
+    void acertar_cpu() { p_->ajuste.ciclos_ee = std::max(perfil_.ciclos_ee * 8 / op_.ot.cpu.oitavos, 25u); }
     void escolher_video() { por_desenhista(video3d_ != "processador"); }
     void por_desenhista(bool placa) {
         std::unique_ptr<ps2::Desenhista> d;
@@ -417,7 +425,7 @@ private:
     bool video_thread_ = g3d::FilaVideo::de_fabrica, video_desenho_ = true, video_metade_ = false;
     ps2::TelaGs tela_, desenho_;
     RedeImagem rede_;
-    bool rede_ligada_ = false, gravar_ = false;
+    bool rede_ligada_ = false, gravar_ = false, dada_ = false;   // dada_: o último quadro entregue foi a tela do jogo
     std::chrono::steady_clock::time_point quando_{};
     uint64_t prim_ = 0, cop_ = 0;
     double log_s_ = 0;

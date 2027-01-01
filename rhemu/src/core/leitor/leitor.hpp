@@ -46,6 +46,8 @@ bool ler_cartucho(const std::string& ext, const std::vector<uint8_t>& rom, InfoJ
 class Disco;
 // Só o console de uma imagem de disco, sem ler os executáveis ("" = não deu para saber). Rápido: é para a lista.
 std::string sistema_do_disco(const std::string& caminho);
+// Só o código do jogo ("SLUS-20312", "ULUS10041", "ADME"...; "" = não tem), sem ler os executáveis: para a lista de otimizações por jogo.
+std::string codigo_do_jogo(const std::string& caminho, const std::string& sistema);
 // Disco já aberto (testes e ler_jogo).
 bool ler_disco(Disco& d, InfoJogo& info, std::string& erro);
 

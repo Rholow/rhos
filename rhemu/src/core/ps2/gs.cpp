@@ -339,7 +339,8 @@ void Gs::estado(Arq& a) {
     a.memoria(des_->para_cpu(a.lendo, 0, kVram), kVram);
     a.vs(via_, r_, priv_, clut_, siglblid_, csr_, imr_, linha_limpa_, modo_, entrelaca_, por_quadro_, rgbaq_, s_, t_, q_, fila_, nv_, cbp_);
     a.vs(tx_, ty_, resto_bits_, resto_, trans_);
-    if (a.lendo) sujo_ = paleta_suja_ = true, nv_ = std::clamp(nv_, 0, 2);
+    if (a.lendo) sujo_ = paleta_suja_ = true, nv_ = std::clamp(nv_, 0, 2), mexeu_ = true, alvo_visto_ = ~0u;
+    if (a.lendo && ot) ot->pulo.esquecer();
 }
 
 // ---------------------------------------------------------------- GIF
@@ -501,6 +502,10 @@ const EstadoGs& Gs::estado_atual() {
         }
     }
     sujo_ = false;
+    if (ot && ot->repetidos) {
+        const auto toca = [&](uint32_t psm, uint32_t bp) { return toca_a_tela(psm, bp, e.fbw, (uint32_t)std::max(e.sy0, 0), (uint32_t)std::clamp(e.sy1, 0, 2047), (uint32_t)std::max(e.sx1 + 1, 1)); };
+        toca_ = toca(e.fpsm, e.fbp) || (!e.zmsk && toca(e.zpsm, e.zbp));
+    } else toca_ = true;
     if (e.fbw && e.fbmsk != ~0u && !(e.fpsm & 0x30)) {
         Alvo* v = &alvos_[0];
         for (Alvo& k : alvos_) {
@@ -526,7 +531,8 @@ void Gs::vertice(uint32_t x, uint32_t y, uint32_t z, uint32_t fog, bool desenha)
     if (desenha) {
         primitivas++;
         const EstadoGs& e = estado_atual();
-        if (e.fbw) des_->primitiva(e, fila_, tipo == 2 ? 1 : tipo == 4 || tipo == 5 ? 3 : (int)tipo);
+        if (toca_) mexeu_ = true;
+        if (e.fbw && !(ot && fica_de_fora(e))) des_->primitiva(e, fila_, tipo == 2 ? 1 : tipo == 4 || tipo == 5 ? 3 : (int)tipo);
     }
     switch (tipo) {
         case 2: fila_[0] = fila_[1], nv_ = 1; break;
@@ -576,6 +582,8 @@ void Gs::imagem(const uint8_t* d, uint32_t bytes) {
     uint32_t ini, n;
     faixa_gs(psm, bp, bw, (y0 + ty_) & 2047, std::min((y0 + ty_ + bytes * 8 / bits / L + 1) & 4095, 2047u), x0 + L, ini, n);
     ImagemGs i{bp, bw, psm, x0, y0, L, A, tx_, ty_, resto_, resto_bits_};
+    if (ot && !(tx_ | ty_)) chegou_imagem(bp, L, A);
+    if (!mexeu_) mexeu_ = toca_a_tela(psm, bp, bw, (y0 + ty_) & 2047, std::min((y0 + ty_ + bytes * 8 / bits / L + 1) & 4095, 2047u), x0 + L);
     des_->imagem(i, d, bytes, ini, n);
     tx_ = i.tx, ty_ = i.ty, resto_ = i.resto, resto_bits_ = i.bits;
     if (ty_ >= A) trans_ = 3;
@@ -588,6 +596,8 @@ void Gs::copiar() {
     uint32_t ini, n, ini2, n2;
     faixa_gs(sf, sp, sw, sy, std::min(sy + A, 2047u), sx + L, ini, n);
     faixa_gs(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L, ini2, n2);
+    if (ot) chegou_imagem(dp, L, A);
+    if (!mexeu_) mexeu_ = toca_a_tela(df, dp, dw, dy, std::min(dy + A, 2047u), dx + L);
     if (des_->copia_desenhando() && sf == df && bits_gs(sf) >= 16 && !dir && sw && dw && sx + L <= 1024 && sy + A <= 1024 && dx + L <= 2048 && dy + A <= 2048 && (ini + n <= ini2 || ini2 + n2 <= ini)) {
         // Um retângulo com a própria memória de textura, texel por texel: a placa faz na ordem, sem ninguém esperar.
         EstadoGs e{};
@@ -614,7 +624,12 @@ void Gs::descarregar(uint8_t* d, uint32_t qwc) {
     const uint32_t bp = campo(b, 0, 14), bw = campo(b, 16, 6), psm = campo(b, 24, 6), x0 = campo(pos, 0, 11), y0 = campo(pos, 16, 11), L = campo(tam, 0, 12), A = campo(tam, 32, 12), bits = bits_gs(psm);
     std::memset(d, 0, (size_t)qwc * 16);
     if (trans_ != 1 || !L) return;
-    const uint8_t* m = des_->para_cpu(false, 0, kVram);
+    const uint8_t* m;
+    if (ot && ot->leituras) {
+        uint32_t ini, n;
+        faixa_gs(psm, bp, bw, y0 & 2047, std::min((y0 & 2047) + A, 2047u), x0 + L, ini, n);
+        m = des_->sem_esperar(ini, n);
+    } else m = des_->para_cpu(false, 0, kVram);
     const size_t total = (size_t)qwc * 128;
     for (size_t o = 0; o + bits <= total && ty_ < A; o += bits) {
         const uint32_t v = ler_px(m, psm, endereco_gs(psm, bp, bw, (x0 + tx_) & 2047, (y0 + ty_) & 2047));
@@ -655,6 +670,62 @@ void Gs::esc_priv(uint32_t a, uint32_t v) {
         case 0x1040: return;
         default: if (a < 0x100) por(priv_[a >> 4]);
     }
+}
+// ---------------------------------------------------------------- Prompt O: o pulo, os efeitos e a tela repetida
+bool Gs::troca_a_tela(uint32_t a, uint32_t v) const {
+    if (!ot || !(ot->pulo.ligado() || ot->repetidos) || ((a & 0x1FF8) != 0x70 && (a & 0x1FF8) != 0x90)) return false;
+    const uint64_t r = priv_[a >> 4 & 31];
+    return a & 4 ? (uint32_t)(r >> 32) != v : (uint32_t)r != v;
+}
+bool Gs::toca_a_tela(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t y0, uint32_t y1, uint32_t larg) const {
+    uint32_t ini, n;
+    faixa_gs(psm, bp, std::max(bw, 1u), y0, std::max(y0, y1), larg, ini, n);
+    for (int k = 0; k < 2; k++) {
+        const uint64_t fb = priv_[7 + 2 * k], d = priv_[8 + 2 * k];
+        if (!(priv_[0] >> k & 1) || !d) continue;
+        uint32_t i2, n2;
+        const uint32_t dby = campo(fb, 43, 11);
+        faixa_gs(campo(fb, 15, 5), campo(fb, 0, 9) << 5, std::max(campo(fb, 9, 6), 1u), dby, std::min(dby + campo(d, 44, 11) + 1, 2047u), campo(fb, 32, 11) + 1024, i2, n2);
+        // As faixas podem passar do fim da memória e voltar.
+        if (((i2 - ini) & (kVram - 1)) < n || ((ini - i2) & (kVram - 1)) < n2) return true;
+    }
+    return false;
+}
+void Gs::chegou_imagem(uint32_t bp, uint32_t l, uint32_t a) {
+    if (ot->pulo.ligado()) ot->pulo.escreveu(bp, std::min(l * a / 70u, PuloTrocas::kInteira));   // 640x448 = 4096
+}
+// D-476: o alvo é uma tela (ou a tela de trabalho) de um quadro que não vai ser pintado. D-478: é bem mais estreito que a tela e os
+// efeitos estão desligados.
+bool Gs::fica_de_fora(const EstadoGs& e) {
+    PuloTrocas& p = ot->pulo;
+    if (!p.ligado() && !ot->efeitos) return false;
+    const uint32_t alvo = e.fbp | e.fbw << 16;
+    if (alvo == alvo_visto_ && !p.na_virada()) return de_fora_;
+    alvo_visto_ = alvo;
+    const uint32_t larg = std::max(priv_[0] & 1 ? campo(priv_[7], 9, 6) : 0, priv_[0] & 2 ? campo(priv_[9], 9, 6) : 0);
+    if (p.achar([&](uint32_t t) { return t == e.fbp; }) != PuloTrocas::kFora) de_fora_ = !p.pinta(e.fbp);
+    else if (e.fbw * 4 >= larg * 3) de_fora_ = larg && !p.grande(e.fbp);
+    else de_fora_ = ot->efeitos;
+    return de_fora_;
+}
+bool Gs::pulou_tela() {
+    if (!ot || (!ot->pulo.ligado() && !ot->efeitos)) return false;
+    alvo_visto_ = ~0u;
+    bool vale = true;
+    for (int k = 0, n = 0; k < 2; k++) {
+        if (!(priv_[0] >> k & 1) || !priv_[8 + 2 * k]) continue;
+        const uint32_t bp = campo(priv_[7 + 2 * k], 0, 9) << 5;
+        ot->pulo.mostra(bp);
+        if (!n++) vale = ot->pulo.vale(bp);
+    }
+    return !vale;
+}
+bool Gs::tela_igual() {
+    const uint64_t v[10] = {priv_[0], priv_[2], priv_[7], priv_[8], priv_[9], priv_[10], priv_[14], modo_, 1, 0};   // o 1: o primeiro quadro nunca é igual
+    const bool igual = ot && ot->repetidos && !mexeu_ && !std::memcmp(v, tela_antes_, sizeof v);
+    std::memcpy(tela_antes_, v, sizeof v);
+    mexeu_ = false;
+    return igual;
 }
 void Gs::vsync(bool c) {
     csr_ = (csr_ & ~0x3000u) | 8 | (c ? 0x3000 : 0);

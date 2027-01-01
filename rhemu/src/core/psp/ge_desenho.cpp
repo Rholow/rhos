@@ -167,9 +167,15 @@ void Ge::preparar_textura() {
     e.textura = 1;
     const auto entrega = [&] { tex.px = g.px.data(), tex.larg = g.larg, tex.alt = g.alt, tex.id = g.id, tex.versao = g.versao; };
     if (!g.px.empty() && g.epoca == epoca && !na_vram) return entrega();
+    // D-481: com o cache preguiçoso, a que não mudou nas últimas conferências só é conferida de novo daqui a alguns quadros.
+    if (ot && ot->texturas && !g.px.empty() && !na_vram && g.calma >= 3 && quadros - g.conferida < Otimiza::kQuadrosTextura) return g.epoca = epoca, entrega();
     const uint64_t r = resumir(src, bytes);
     g.epoca = epoca;
-    if (!g.px.empty() && g.resumo == r) return entrega();
+    const bool igual = !g.px.empty() && g.resumo == r;
+    if (!igual) g.calma = 0;
+    else if (g.conferida != quadros) g.calma++;
+    g.conferida = quadros;
+    if (igual) return entrega();
     if (!g.id) g.id = prox_tex++;
     if (!g.px.empty()) d.fila.esperar();   // um desenho pendente pode estar lendo a versão de antes
     g.resumo = r, g.larg = L, g.alt = A, g.versao++;
@@ -543,6 +549,7 @@ void Ge::mandar(g3d::Prim q) {
     primitivas++;
     if (alvo.passo >= 480) ultimo = {0x04000000 | (cmd[0x9C] & 0x1FFFF0), alvo.passo, (uint32_t)alvo.formato};
     d.desenhar(e, tex, q, saida.data(), (uint32_t)saida.size());
+    custo_pintado += saida.size() * 4;
     custo += saida.size() * 4;   // e os pixels, que quem pinta conta
     saida.clear();
 }
@@ -588,6 +595,17 @@ void Ge::montar(uint32_t tipo, const FormatoVert& f) {
     }
     mandar(g3d::Prim::Triangulos);
 }
+// D-476: o alvo é uma das telas do jogo e este quadro não vai ser pintado; D-478: é mais estreito que a tela e os efeitos estão
+// desligados.
+bool Ge::fica_de_fora() const {
+    if (!ot || (!ot->pulo.ligado() && !ot->efeitos)) return false;
+    const uint32_t alvo_ = cmd[0x9C] & 0x1FFFF0, passo = cmd[0x9D] & 0x7FC;
+    const bool tela = ot->pulo.achar([&](uint32_t t) { return t == alvo_; }) != PuloTrocas::kFora;
+    if (!tela && passo >= 480) return !ot->pulo.grande(alvo_);
+    if (!tela && passo && ot->efeitos) return true;
+    return !ot->pulo.pinta(alvo_);
+}
+uint64_t Ge::custo_medio(uint64_t n) const { return vertices_pintados ? (custo_pintado + tercos_antes) * n / vertices_pintados : n * 40; }
 void Ge::primitiva(uint32_t tipo, uint32_t n) {
     static thread_local std::vector<VertLido> lidos;
     static const uint32_t ti[4] = {0, 1, 2, 4};
@@ -595,6 +613,13 @@ void Ge::primitiva(uint32_t tipo, uint32_t n) {
     else prim_ant = (uint8_t)tipo;
     if (!n) return;
     const FormatoVert f0 = formato();
+    if (fica_de_fora()) {
+        if (f0.idx) iaddr += n * ti[f0.idx];
+        else vaddr += n * f0.tam;
+        custo += n * 10 + custo_medio(n);
+        return;
+    }
+    vertices_pintados += n;
     preparar();
     FormatoVert f;
     if (e.tes_x0 <= e.tes_x1 && e.tes_y0 <= e.tes_y1 && ler_vertices(n, lidos, f)) {
@@ -614,8 +639,15 @@ void Ge::curva(bool spline) {
     const int nu = v & 255, nv = v >> 8 & 255, bu = v >> 16 & 3, bv = v >> 18 & 3;
     std::vector<VertLido> c;
     FormatoVert f;
-    preparar();
     const FormatoVert f0 = formato();
+    if (fica_de_fora()) {
+        const uint32_t n = (uint32_t)(nu * nv);
+        if (f0.idx) iaddr += n * ti[f0.idx];
+        else vaddr += n * f0.tam;
+        custo += n * 200 + custo_medio(n * 6);
+        return;
+    }
+    preparar();
     if (nu >= 4 && nv >= 4 && ler_vertices((uint32_t)(nu * nv), c, f)) {
         const int du = std::max<int>(cmd[0x36] & 127, 1), dv = std::max<int>(cmd[0x36] >> 8 & 127, 1);
         const int pu = spline ? nu - 3 : (nu - 1) / 3, pv = spline ? nv - 3 : (nv - 1) / 3;
@@ -658,6 +690,7 @@ void Ge::curva(bool spline) {
         const auto ku = nos(nu, bu), kv = nos(nv, bv);
         const int L = pu * du + 1, A = pv * dv + 1;
         verts.assign((size_t)(L * A), {});
+        vertices_pintados += (uint64_t)(L * A);
         for (int j = 0; j < A; j++) {
             const int sv = std::min(j / dv, pv - 1);
             float wv[4], ev[4];
@@ -733,9 +766,15 @@ void Ge::copiar_bloco() {
     const uint32_t ps = cmd[0xB3] & 0x7F8, pd = cmd[0xB5] & 0x7F8, bpp = cmd[0xEA] & 1 ? 4 : 2;
     const uint32_t sx = cmd[0xEB] & 1023, sy = cmd[0xEB] >> 10 & 1023, dx = cmd[0xEC] & 1023, dy = cmd[0xEC] >> 10 & 1023;
     const uint32_t L = (cmd[0xEE] & 1023) + 1, A = (cmd[0xEE] >> 10 & 1023) + 1;
-    vram_pronta();
+    // D-480: a cópia de um desenho pendente para a memória principal leva o que houver lá, sem esperar por ele.
+    const bool sem_espera = ot && ot->leituras && (src & 0x1F000000) == 0x04000000 && (dst & 0x1C000000) == 0x08000000;
+    if (!sem_espera) vram_pronta();
+    if (ot && (dst & 0x1F000000) == 0x04000000) {   // um quadro inteiro trazido por cópia também é imagem (D-476)
+        const uint32_t ini = dst & 0x1FFFF0;
+        ot->pulo.escreveu(ini, L * A / 32);   // 480x272 = 4096
+    }
     for (uint32_t y = 0; y < A; y++) {
-        const uint8_t* s = p.ptr(src + ((sy + y) * ps + sx) * bpp, L * bpp);
+        const uint8_t* s = sem_espera ? p.ptr_cru(src + ((sy + y) * ps + sx) * bpp, L * bpp) : p.ptr(src + ((sy + y) * ps + sx) * bpp, L * bpp);
         const uint32_t ed = dst + ((dy + y) * pd + dx) * bpp;
         uint8_t* o = p.ptr(ed, L * bpp);
         if (!s || !o) continue;

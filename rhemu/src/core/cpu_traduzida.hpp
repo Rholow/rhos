@@ -10,12 +10,14 @@
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
+#include "otimiza.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
 
 namespace rhemu {
 
 struct OpcoesCpu {
+    Otimiza ot;              // D-475: as otimizações que o dono liga
     jit::Motor motor = jit::motor_padrao();
     bool dos_chips = false;  // cpu=chips: a CPU do emulador de onde vieram os chips, quando ele tem uma (testes)
     bool comparar = false;
@@ -59,7 +61,7 @@ struct OpcoesCpu {
         } else if (k == "thread") {
             thread = !nao;
         } else {
-            return false;
+            return ot.definir(k, v);
         }
         return true;
     }
@@ -174,6 +176,8 @@ public:
         parte_video_ = m->indice("video");
         parte_audio_ = m->indice("audio");
     }
+
+    void quadro_atrasado(bool sim) override { op_.ot.pulo.atrasado(sim); }
 
 protected:
     void entregar(Saida& s, const void* pixels, unsigned l, unsigned a, size_t passo) {

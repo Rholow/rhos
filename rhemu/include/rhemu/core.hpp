@@ -155,6 +155,10 @@ class Core {
   // Valem a partir do próximo quadro. Chave desconhecida é ignorada.
   virtual void definir_opcao(const std::string& chave, const std::string& valor) {}
 
+  // D-476: o quadro anterior passou do tempo? O app diz antes de cada rodar_quadro; é por isto que o pulo de quadros automático se
+  // guia (o núcleo não olha o relógio: o mesmo aviso dá sempre o mesmo quadro).
+  virtual void quadro_atrasado(bool) {}
+
   // Trapaças: limpa e aplica um código.
   virtual void limpar_trapacas() {}
   virtual void definir_trapaca(unsigned indice, bool ligada, const std::string& codigo) {}

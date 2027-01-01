@@ -241,15 +241,20 @@ class NucleoSnes final : public Core {
     if (!carregado_) return;
     {
       Medidor::Trecho t(medidor_, parte_cpu_);
+      // D-476: com entrelaçado cada quadro é metade das linhas: ali não pula.
+      pulou_ = !(snes_->ppu->interlace || snes_->ppu->frameInterlace) && ot_.pulo.proximo();
+      ppu_setSkip(pulou_);
       if (!exec_->diferenca()) quadro_cpu();
     }
     {
       Medidor::Trecho t(medidor_, parte_video_);
       int w = Largura, h = Altura;
-      if (saida_fixa_) snes_setPixels(snes_, reinterpret_cast<uint8_t*>(tela_.data()));
+      if (pulou_) w = larg_, h = alt_;
+      else if (saida_fixa_) snes_setPixels(snes_, reinterpret_cast<uint8_t*>(tela_.data()));
       else ppu_putPixelsVar(snes_->ppu, reinterpret_cast<uint8_t*>(tela_.data()), &w, &h);
+      larg_ = w, alt_ = h;
       Quadro q;
-      q.pixels = tela_.data();
+      q.pixels = pulou_ ? nullptr : tela_.data();
       q.largura = static_cast<unsigned>(w);
       q.altura = static_cast<unsigned>(h);
       q.passo = static_cast<size_t>(w) * 4;
@@ -378,11 +383,14 @@ class NucleoSnes final : public Core {
       else if (carregado_ && !sem_desenho_) linha_ppu_.ligar();
     } else if (k == "som_nativo") {  // D-539: 1 = o som do DSP como ele é (32 kHz), sem o repetir de amostras do LakeSnes
       som_nativo_ = v == "1";
+    } else if (ot_.definir(k, v)) {
     } else if (k == "saida") {
       // Prompt 9B (D-177): "fixa" = 512x480 com as bordas, como antes da PPU por linha (para conferir os hashes).
       saida_fixa_ = v == "fixa";
     }
   }
+
+  void quadro_atrasado(bool sim) override { ot_.pulo.atrasado(sim); }
 
   void ligar_medidor(Medidor* m) override {
     medidor_ = m;
@@ -697,7 +705,9 @@ class NucleoSnes final : public Core {
   std::vector<uint32_t> tela_;
   bool saida_fixa_ = false;
   bool ppu_thread_ = true;  // D-188
-  bool sem_desenho_ = false;
+  bool sem_desenho_ = false, pulou_ = false;
+  int larg_ = Largura, alt_ = Altura;   // da última imagem entregue
+  Otimiza ot_;
   LinhaPpu linha_ppu_;
   int16_t som_[2 * MaxAmostras] = {};
   bool som_nativo_ = false;

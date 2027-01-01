@@ -356,6 +356,8 @@ struct Psp {
     uint32_t estado_umd() const { return umd_ativo ? 0x32 : 0x12; }   // 0x32 = presente, inicializado e pronto
     int cb_energia[16] = {}, cb_umd = 0;
     uint32_t mhz = 222, mhz_bus = 111, resto_mhz = 0;
+    uint32_t oitavos = 8;        // D-477: quanto tempo passa a cada ciclo, em oitavos (o jogo não vê)
+    bool disco_rapido = false;   // D-479
     uint64_t hora_base = 0;         // microssegundos desde 1970 no começo do jogo
     int ctrl_ocioso[2] = {-1, -1};
 

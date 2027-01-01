@@ -11,6 +11,7 @@
 // video_thread = 1 | 0 (D-404); video_desenho = 0 (só para medir: nada é desenhado).
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 
 #include "arm/interpretador.hpp"
@@ -160,6 +161,8 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
+            pula_ = op_.ot.pulo.proximo();
+            if (op_.ot.cpu.valer()) resto_cpu_ = 0;
             for (Cpu& c : cpu_) ver_teclas(c);
             while (!m_.quadro_pronto && !parou()) fatia();
             som7_.andar(m_.t, som_);
@@ -372,6 +375,7 @@ private:
     void placa_nova() {
         fila_.esperar();
         des_ = quer_placa_ ? raster_placa() : nullptr;
+        pela_placa_ = des_ != nullptr;
         if (!des_) des_ = raster_software();
         linha3d_ = nullptr, falta3d_ = false;
         fila_.ligar(video_thread_), copia_boa_ = false;
@@ -571,7 +575,7 @@ private:
 
     // ------------------------------------------------------------ tempo
     // Ciclos já andados por esta CPU na fatia, em tempo do ARM7.
-    uint64_t agora(const Cpu& c) const { return m_.t + (c.t.ctx.ciclos >> c.nove); }
+    uint64_t agora(const Cpu& c) const { return m_.t + (c.nove ? op_.ot.cpu.tempo(c.t.ctx.ciclos) >> 1 : c.t.ctx.ciclos); }
     static void parar(Cpu& c) { c.t.exec->sair(), c.t.ctx.regs[jit::kRegCodigoEscrito] = 1; }
     bool parou() const { return cpu_[0].t.exec->diferenca() || cpu_[1].t.exec->diferenca(); }
     static void pedir(Cpu& c, uint32_t i) { c.e.iflag |= i; }
@@ -600,10 +604,15 @@ private:
     void fatia() {
         const uint64_t ev = proximo_evento();
         const uint32_t n = (uint32_t)std::clamp<uint64_t>(ev > m_.t ? ev - m_.t : 1, 1, kFatia);
-        andar_cpu(0, 2 * n);
+        uint32_t n9 = 2 * n;
+        if (!op_.ot.cpu.normal()) {   // D-477: só o ARM9; o ARM7 cuida do som
+            const uint32_t k = n9 * 8 + resto_cpu_, o = op_.ot.cpu.oitavos;
+            n9 = k / o, resto_cpu_ = k % o;
+        }
+        andar_cpu(0, n9);
         andar_cpu(1, n);
         m_.t += n;
-        cpu_[0].t.ctx.ciclos -= 2 * n, cpu_[1].t.ctx.ciclos -= n;   // o que passou do alvo fica para a próxima
+        cpu_[0].t.ctx.ciclos -= n9, cpu_[1].t.ctx.ciclos -= n;   // o que passou do alvo fica para a próxima
         eventos();
     }
     uint64_t proximo_evento() const {
@@ -635,7 +644,11 @@ private:
         if (y == 0) {
             motor_[0].comecar_quadro(), motor_[1].comecar_quadro();
             m_.cap_ativa = m_.dispcap >> 31;
-            if (falta3d_) trazer3d();
+            if (pula_ && m_.cap_ativa) {   // D-476: a captura grava a imagem na VRAM, e o jogo pode usá-la depois: este quadro sai
+                pula_ = false;
+                if (quer3d()) pedir3d();
+            }
+            if (falta3d_ && !atrasa3d()) trazer3d();
         }
         if (y == 192) {
             m_.quadro_pronto = 1;
@@ -651,14 +664,9 @@ private:
             }
         }
         // O console desenha o 3D a partir da linha 214, com as texturas que estiverem na memória ali.
-        if (y == 214 && (novo3d_ || versao3d_ != vram_.versao_textura()) && (m_.powcnt1 & 4)) {
-            novo3d_ = false, versao3d_ = vram_.versao_textura();
-            falta3d_ = true;
-            copiar_mudancas();
-            senha_quadro3d_ = fila_.pedir([this, v = de_onde()] {
-                trechos_.montar(quadro3d_);
-                des_->desenhar(trechos_, *v);
-            });
+        if (y == 214) {
+            if (falta3d_) trazer3d(true);   // D-480: o que ficou do quadro anterior; a placa teve o quadro inteiro para acabar
+            if (!pula_ && quer3d()) pedir3d();
         }
         for (Cpu& c : cpu_) {
             const uint32_t alvo = c.e.dispstat >> 8 | (c.e.dispstat & 0x80) << 1;
@@ -667,13 +675,28 @@ private:
         if (y < 192) disparar(cpu_[0], 4);
         if (y >= 2 && y < 194) disparar(cpu_[0], 3);
     }
-    void trazer3d() {
+    bool quer3d() { return (novo3d_ || versao3d_ != vram_.versao_textura()) && (m_.powcnt1 & 4); }
+    // D-480: com "pular leituras da placa", a tela sai com o 3D do quadro anterior, e ninguém espera a placa.
+    bool atrasa3d() const { return op_.ot.leituras && pela_placa_; }
+    void pedir3d() {
+        novo3d_ = false, versao3d_ = vram_.versao_textura();
+        falta3d_ = true;
+        copiar_mudancas();
+        senha_quadro3d_ = fila_.pedir([this, v = de_onde()] {
+            trechos_.montar(quadro3d_);
+            des_->desenhar(trechos_, *v);
+        });
+    }
+    void trazer3d(bool guarda = false) {
         falta3d_ = false;
-        senha_quadro3d_ = fila_.pedir([this] {
+        senha_quadro3d_ = fila_.pedir([this, guarda] {
             linha3d_ = des_->pronto();
-            if (!des_->falhou()) return;   // D-400: este quadro ela já refez pelo processador, que fica com os próximos
+            if (!des_->falhou()) {   // D-400: este quadro ela já refez pelo processador, que fica com os próximos
+                if (guarda) imagem3d_.assign(linha3d_, linha3d_ + 256 * 192), linha3d_ = imagem3d_.data();
+                return;
+            }
             imagem3d_.assign(linha3d_, linha3d_ + 256 * 192), linha3d_ = imagem3d_.data();
-            des_ = raster_software();
+            des_ = raster_software(), pela_placa_ = false;
         });
     }
 
@@ -741,6 +764,12 @@ private:
     }
     void desenhar_linha(int y) {
         if (m_.bancos_mudaram) refazer_bancos();
+        if (pula_) {
+            if ((m_.powcnt1 >> 1 & 1) && (motor_[0].e.dispcnt >> 16 & 3) == 1) motor_[0].andar_janelas(y);
+            if ((m_.powcnt1 >> 9 & 1) && (motor_[1].e.dispcnt >> 16 & 1)) motor_[1].andar_janelas(y);
+            motor_[0].fim_linha(), motor_[1].fim_linha();
+            return;
+        }
         Linha& l = linhas_[y];   // o quadro inteiro cabe, e mostrar() espera por ele: esta vaga está livre
         l.y = (int16_t)y, l.modo = motor_[0].e.dispcnt >> 16 & 3;
         l.liga_a = m_.powcnt1 >> 1 & 1, l.liga_b = m_.powcnt1 >> 9 & 1, l.tem3d = (m_.powcnt1 & 0x0C) != 0;
@@ -787,8 +816,12 @@ private:
         for (uint32_t o : {0u, larg * 2 - 2}) sujar(vram_.pag(VisLcdc, (dst + ((od + o) & 0x1FFFF)) >> 14), (od + o) & 0x3FFF);
     }
     void mostrar(Saida& sd) {
-        fila_.esperar(senha_linhas_);
         const unsigned l = lado_ ? 512 : 256, a = lado_ ? 192 : 384;
+        if (pula_) {
+            if (m_.mostra_cursor > 0) m_.mostra_cursor--;
+            return entregar(sd, nullptr, l, a, l * 4);
+        }
+        fila_.esperar(senha_linhas_);
         if (m_.mostra_cursor > 0) {
             m_.mostra_cursor--;
             const int ox = (lado_ ? 256 : 0) + (m_.cur_x >> 8), oy = (lado_ ? 0 : 192) + (m_.cur_y >> 8);
@@ -1078,6 +1111,7 @@ private:
         const uint8_t* q = m_.cart_cmd;
         m_.cart_end = (uint32_t)q[1] << 24 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 8 | q[4];
         m_.t_cartao = agora(c) + (8 + (v & 0x1FFF) + (n > 0x200 ? (v >> 16 & 0x3F) * (n / 0x200) : v >> 16 & 0x3F) + n) * clk;
+        if (op_.ot.disco) m_.t_cartao = std::min(m_.t_cartao, agora(c) + 64);   // D-479: o cartão sem espera
         m_.romctrl |= 0x80000000;
         parar(c);
     }
@@ -1321,6 +1355,9 @@ private:
     const uint32_t* linha3d_ = nullptr;
     std::vector<uint8_t> rom_, bios7_;
     uint32_t tam_rom_ = 0, masc_rom_ = 0, chip_id_ = 0, tcm_ini_ = 0, tcm_fim_ = 0, versao3d_ = 0, idioma_ = 1;
+    std::atomic<bool> pela_placa_{false};
+    bool pula_ = false;
+    uint32_t resto_cpu_ = 0;
     bool aberto_ = false, bios_do_dono_ = false, lado_ = false, quer_placa_ = true, falta3d_ = false, novo3d_ = false;
     std::string pasta_bios_, texto_bios_, opcao_bios_ = "auto", opcao_save_ = "auto";
     mutable g3d::FilaVideo fila_;   // por último: a thread para antes de o resto sumir

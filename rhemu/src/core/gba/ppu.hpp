@@ -23,6 +23,8 @@ public:
         uint8_t obj_info[kLargura];     // prioridade | 4 = semitransparente | 8 = janela de sprites
     } e{};
 
+    bool sem_imagem = false;   // D-476
+
     void reiniciar();
     void escrever(uint32_t off, uint16_t v);  // registrador já desenhado até agora
     void comecar_linha(int y);

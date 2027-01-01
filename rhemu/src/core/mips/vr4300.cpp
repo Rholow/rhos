@@ -170,10 +170,20 @@ void conta_fp(Contexto& c, uint32_t i) {
     }
 }
 
-uint32_t contador(Contexto& c) {
+uint32_t falta_contar(const Contexto& c, uint32_t& ciclos) {
     const Ganchos* h = static_cast<const Ganchos*>(c.usuario);
-    const uint32_t k = h ? h->desl_conta : 1, d = (c.ciclos - c.regs[CONTA_BASE]) >> k;
-    c.regs[CONTA_BASE] += d << k;
+    const uint32_t q = c.ciclos - c.regs[CONTA_BASE];
+    if (h && h->conta_meios) {
+        ciclos = h->conta_meios & 1 ? q & ~1u : q;
+        return (uint32_t)((uint64_t)ciclos * h->conta_meios / 2);
+    }
+    const uint32_t k = h ? h->desl_conta : 1, d = q >> k;
+    ciclos = d << k;
+    return d;
+}
+uint32_t contador(Contexto& c) {
+    uint32_t n, d = falta_contar(c, n);
+    c.regs[CONTA_BASE] += n;
     return c.regs[C0 + C0Count] += d;
 }
 uint32_t entrar_excecao(Contexto& c, uint32_t codigo, uint32_t pc, bool bd, uint32_t cop) {

@@ -102,6 +102,7 @@ void RdpNaFila::antes(uint32_t ini, uint32_t n, bool escreve) {
         if (d_ && !fila_.solta()) d_->antes(ini, n, escreve);
         return;
     }
+    if (sem_espera && !escreve) return;
     for (size_t k = 0; k < pend_.size();) {
         if (!pend_[k].f.bate(ini, ini + n)) { k++; continue; }
         if (!pend_[k].fechado) return terminar();
@@ -111,7 +112,7 @@ void RdpNaFila::antes(uint32_t ini, uint32_t n, bool escreve) {
 }
 
 void RdpNaFila::tocou(uint32_t e) {
-    antes(e & ~3u, 4, true);
+    antes(e & ~3u, 4, !sem_espera);
     const auto vazia = [&](const Faixa& t) {
         return std::none_of(pend_.begin(), pend_.end(), [&](const Pendente& p) { return p.f.bate(t.ini, t.fim) && !(p.fechado && fila_.pronta(p.senha)); });
     };

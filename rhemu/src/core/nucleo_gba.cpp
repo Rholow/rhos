@@ -106,6 +106,7 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
+            ppu_.sem_imagem = op_.ot.pulo.proximo();
             m_.t = agora(), base_ = c_.ctx.ciclos;
             while (!m_.quadro_pronto && !c_.exec->diferenca()) fatia();
             apu_.andar(agora(), som_);
@@ -118,7 +119,7 @@ public:
             inval_seg_ = inv - inval_antes_, inval_antes_ = inv, quadros_inval_ = 0;
             if (inval_seg_ > inval_pico_) inval_pico_ = inval_seg_;
         }
-        entregar(sd, ppu_.tela(), gba::Ppu::kLargura, gba::Ppu::kAltura, gba::Ppu::kLargura * 4);
+        entregar(sd, ppu_.sem_imagem ? nullptr : ppu_.tela(), gba::Ppu::kLargura, gba::Ppu::kAltura, gba::Ppu::kLargura * 4);
         entregar_som(sd);
     }
 

@@ -245,6 +245,7 @@ void VdpMs::desenhar(int x0, int x1) {
     desenhado_ = x1;
     uint32_t* s = tela_ + (size_t)e_.v * kLargura;
     for (int x = x0; x < x1; x++) e_.colisao |= bate_[x];
+    if (sem_imagem) return;
     if (!(e_.reg[1] & 0x40)) {
         std::fill(s + x0, s + x1, cores_[16 | (e_.reg[7] & 15)]);
         return;

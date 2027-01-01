@@ -37,7 +37,7 @@ using namespace dc;
 
 constexpr uint64_t kNunca = ~0ull, kHz = 200'000'000;
 constexpr uint32_t kRam = 0x1000000, kSomRam = Aica::kRam, kPorta = 0x005F0000;
-constexpr uint32_t kSetor = 40000;          // ciclos por setor lido: uns 5 vezes o leitor do console
+
 constexpr uint32_t kArmPorAmostra = 160;    // a memória do som deixa o ARM7 perto de 7 milhões de ciclos por segundo
 
 // SB_ISTNRM
@@ -200,6 +200,7 @@ public:
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
+            op_.ot.cpu.valer();
             while (!m_.quadro_pronto && !parou()) fatia();
             sh_.contar_quadro(), arm_.contar_quadro();
         }
@@ -276,6 +277,7 @@ public:
         if (tampa) leitor_.fechar_tampa();
         cd_tem_ = ~0u;
         aica_.refazer(), vram_.sujar_tudo();
+        op_.ot.pulo.esquecer();
         som_.clear();
         if ((m_.mmucr & 1) != mmu_) trocar_mmu();
         else if (mmu_) remapear();
@@ -290,6 +292,7 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (refazer && aberto_) largar_desenho(), configurar();
+            LeitorGd::rapido = op_.ot.disco;
         } else if (k == "bios") opcao_bios_ = v;
         else if (k == "cabo") cabo_ = v;
         else if (k == "puru") maple_.com_puru = v == "1", maple_.puru[0] = maple_.puru[1] = {};   // Prompt 4 (D-504)
@@ -567,7 +570,7 @@ private:
     }
 
     // ------------------------------------------------------------ tempo e interrupções
-    uint64_t agora() const { return m_.t + sh_.ctx.ciclos; }
+    uint64_t agora() const { return m_.t + op_.ot.cpu.tempo(sh_.ctx.ciclos); }   // D-477
     void parar() { if (sh_.exec) sh_.exec->sair(), sh_.ctx.regs[jit::kRegCodigoEscrito] = 1; }
     bool parou() const { return sh_.exec->diferenca() || arm_.exec->diferenca(); }
     void pedir(uint32_t i) { m_.istnrm |= i; gatilhos(i); }
@@ -605,7 +608,7 @@ private:
         for (uint64_t t : m_.t_dma) ev = std::min(ev, t);
         for (int k = 0; k < 3; k++) ev = std::min(ev, estouro(k));
         if (falta_tempo_ && t_comeco_ + kDesenhoMin < ev) acertar_tempo(), ev = std::min(ev, m_.t_desenho);
-        const uint32_t alvo = (uint32_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, 100000);
+        const uint32_t alvo = (uint32_t)op_.ot.cpu.ciclos((uint64_t)std::clamp<int64_t>((int64_t)(ev - m_.t), 1, 100000));
         jit::Contexto& c = sh_.ctx;
         uint32_t n = 0;
         if (const uint32_t cod = c.regs[sh::ATRASO] ? 0 : irq_pendente(n)) {   // nunca entre um desvio e a instrução de atraso dele
@@ -618,7 +621,7 @@ private:
         if (parou()) return;
         if (falta_.tem) levantar();
         if (m_.reiniciar) return de_novo();
-        m_.t += c.ciclos, c.ciclos = 0;   // pode ter saído antes do alvo: um registrador marcou um evento mais cedo
+        m_.t = agora(), c.ciclos = 0;   // pode ter saído antes do alvo: um registrador marcou um evento mais cedo
         eventos();
     }
     void de_novo() {
@@ -687,7 +690,7 @@ private:
     // Por quantos ciclos o SPG_STATUS ainda é o mesmo: dentro da linha, só o bit do fim dela muda.
     uint32_t spg_vale() const {
         const uint64_t a = agora(), troca = m_.t_linha - m_.ciclos_linha / 8 + 1;
-        return a >= troca ? jit::kValeAteOFim : (uint32_t)(troca - a);
+        return a >= troca ? jit::kValeAteOFim : std::max((uint32_t)op_.ot.cpu.ciclos_ate(troca - a), 1u);
     }
     uint32_t spg_estado() const {
         const uint32_t y = m_.linha, v = reg(RSpgV), ini = v & 0x3FF, fim = v >> 16 & 0x3FF;
@@ -713,6 +716,16 @@ private:
             const auto [ini, fim] = na_ordem(base & ~3u, alt * passo + 8, false);
             if (pisa(ini, fim - ini) || ++idade_ >= 2) largar_desenho();
         }
+        if (op_.ot.pulo.ligado() || op_.ot.efeitos) {   // D-476
+            const uint32_t b = da_tela(base);
+            if (b == PuloTrocas::kFora) op_.ot.pulo.mostra(base & 0xFFFFFF);
+            if (!op_.ot.pulo.vale(b == PuloTrocas::kFora ? base & 0xFFFFFF : b)) return entregar(sd, nullptr, larg_dada_, alt_dada_, (size_t)larg_dada_ * 4);
+        }
+        if (const Alta* a = (ctl & 1) && !(reg(RVoCtrl) & 8) ? alta_de(base, larg, alt, passo) : nullptr) {
+            larg_dada_ = larg * 2, alt_dada_ = alt * 2;
+            return entregar(sd, a->p.data(), larg * 2, alt * 2, (size_t)larg * 8);
+        }
+        larg_dada_ = larg, alt_dada_ = alt;
         tela_.assign((size_t)larg * alt, 0xFF000000u);
         if ((ctl & 1) && !(reg(RVoCtrl) & 8)) {
             const uint32_t soma = ctl >> 4 & 7;
@@ -734,6 +747,57 @@ private:
     }
 
     // ------------------------------------------------------------ o desenho
+    uint32_t da_tela(uint32_t b) const {   // com folga de uma linha: os dois campos do entrelaçado são a mesma tela
+        b &= 0xFFFFFF;
+        return op_.ot.pulo.achar([&](uint32_t t) { return b - t + 2561 < 2 * 2561; });
+    }
+    // D-476 e D-478: este desenho fica de fora? O de um quadro pulado e, com "pular efeitos", o que vai para uma textura bem mais
+    // estreita que a tela. O console é avisado do fim na hora de sempre, com o número de triângulos do desenho anterior.
+    bool fica_de_fora() {
+        Otimiza& o = op_.ot;
+        if (!o.pulo.ligado() && !o.efeitos) return false;
+        if (saida_[2] >> 24 & 1) {
+            static constexpr uint32_t kBytes[4] = {2, 2, 3, 4};
+            const uint32_t tela = ((reg(RFbTam) & 0x3FF) + 1) * 4 / kBytes[reg(RFbLer) >> 2 & 3];
+            return o.efeitos && ((saida_[4] >> 16 & 0x7FF) + 1) * 4 < tela * 3;
+        }
+        const uint32_t b = da_tela(onde_grava());
+        return b != PuloTrocas::kFora && !o.pulo.pinta(b);
+    }
+    // A imagem em 2x de um quadro (D-482): a memória de vídeo fica com a média dela, e a tela mostra esta enquanto o que está na
+    // memória for o que foi gravado.
+    struct Alta {
+        std::vector<uint32_t> p;
+        std::vector<uint8_t> gravado;
+        uint32_t base = ~0u, larg = 0, alt = 0, passo = 0, linha = 0;
+    };
+    const Alta* alta_de(uint32_t base, uint32_t larg, uint32_t alt, uint32_t passo) const {
+        if (op_.ot.resolucao != 4) return nullptr;
+        for (const Alta& a : alta_) {
+            if (a.base != (base & 0xFFFFFF) || a.larg != larg || a.alt != alt || a.passo != passo || a.p.empty()) continue;
+            for (uint32_t y = 0; y < alt; y += 7)
+                for (uint32_t k = (y & 15) * 4; k + 4 <= a.linha; k += 64) {
+                    const uint32_t v = vram_.ler32(((base & 0xFFFFFF) + y * passo + k) & (kVram - 1));
+                    if (std::memcmp(&v, &a.gravado[(size_t)y * a.linha + k], 4)) return nullptr;
+                }
+            return &a;
+        }
+        return nullptr;
+    }
+    void guardar_alta(const uint32_t* p, uint32_t bpp) {
+        alta_[alta_vez_].base = ~0u;
+        for (size_t k = 0; k < 3; k++) if (alta_[k].base == onde_grava()) alta_[k].base = ~0u;
+        if (quadro_.meios != 4 || (saida_[2] >> 24 & 1) || (saida_[6] >> 16 & 3) || (saida_[4] & 0x7FF) || (saida_[5] & 0x3FF) || (quadro_.larg & 1)) return;
+        Alta& a = alta_[alta_vez_];
+        alta_vez_ = (alta_vez_ + 1) % 3;
+        a.larg = (uint32_t)quadro_.larg / 2, a.alt = pix_n_, a.passo = passo_grava(), a.linha = a.larg * bpp & ~3u;
+        if ((int)a.alt * 2 > quadro_.alt) return;
+        a.p.resize((size_t)a.larg * 2 * a.alt * 2);
+        for (size_t k = 0; k < a.p.size(); k++) a.p[k] = p[k] | 0xFF000000u;
+        a.gravado.resize((size_t)a.linha * a.alt);
+        for (uint32_t y = 0; y < a.alt; y++) std::memcpy(&a.gravado[(size_t)y * a.linha], &pix_[(size_t)y * pix_linha_], a.linha);
+        a.base = onde_grava();
+    }
     void comecar_desenho() {
         largar_desenho();
         const uint32_t base = reg(RParam) & 0xF00000;
@@ -743,6 +807,11 @@ private:
         static const ListaTa vazia{};
         if (!l) l = &vazia;
         saida_ = {reg(RFbEsc), reg(RFbPasso), reg(REscSof1), reg(REscSof2), reg(RCorteX), reg(RCorteY), reg(REscala)};
+        if (fica_de_fora()) {
+            m_.t_desenho = agora() + std::min<uint64_t>(kDesenhoMin + triangulos_ * 2, 1500000);
+            return;
+        }
+        quadro_.meios = op_.ot.resolucao;
         if (!des_) des_ = pvr_software();   // no Pré-converter não há desenhista
         desenhando_ = true;
         if (fila_.ligada()) {
@@ -772,7 +841,8 @@ private:
     static constexpr uint64_t kDesenhoMin = 400000;
     void acertar_tempo() {
         if (falta_tempo_) fila_.esperar(senha_montar_), falta_tempo_ = false;
-        m_.t_desenho = t_comeco_ + std::min<uint64_t>(kDesenhoMin + quadro_.tri.size() * 2, 1500000);
+        triangulos_ = quadro_.tri.size();
+        m_.t_desenho = t_comeco_ + std::min<uint64_t>(kDesenhoMin + triangulos_ * 2, 1500000);
     }
     // Traz o desenho para a memória de vídeo, onde o jogo (ou a tela) vai buscar.
     void largar_desenho() {
@@ -784,6 +854,8 @@ private:
         else if (fila_.ligada()) fila_.esperar();
         else trazer();
         gravar_quadro();
+        if (quadro_.meios == 4 && pontos_ && !fila_.solta()) guardar_alta(pontos_, kBytesFb[saida_[0] & 7]);
+        pontos_ = nullptr;
         if (!pendente_) return;
         pendente_ = false;
         if (sh_.exec) sh_.exec->destrancar();
@@ -799,7 +871,11 @@ private:
             uint32_t n = 0;
             for (uint32_t s : {0u, 0x80000000u, 0xA0000000u, 0xC0000000u})
                 for (uint32_t k : {0x04000000u, 0x04800000u, 0x06000000u, 0x06800000u}) p[n++] = {(s + k + ini) >> 12, ((fim + 4095) >> 12) - (ini >> 12)};
-            sh_.exec->trancar(p, [](void* c) { static_cast<NucleoDc*>(c)->largar_desenho(); }, this);
+            sh_.exec->trancar(p, [](void* c) {
+                auto& n = *static_cast<NucleoDc*>(c);
+                if (n.op_.ot.leituras && !n.sh_.exec->tranca_escrita()) n.sh_.exec->soltar_leitura();   // D-480: o jogo lê o que houver, sem esperar o desenho
+                else n.largar_desenho();
+            }, this);
         } else {
             largar_desenho();
         }
@@ -839,18 +915,26 @@ private:
         const uint32_t bpp = kBytesFb[modo];
         const bool encolhe = ev && ev != 0x400 && ev != 0x401 && !entre;
         medir_pix(), pix_n_ = 0;
+        const int meios = quadro_.meios, qalt = quadro_.alt * 2 / meios, qlarg = quadro_.larg * 2 / meios;   // no tamanho do console
+        const auto pega = [&](int ox, int oy) -> uint32_t {
+            if (meios == 2) return p[oy * quadro_.larg + ox];
+            if (meios == 1) return p[std::min(oy / 2, quadro_.alt - 1) * quadro_.larg + std::min(ox / 2, quadro_.larg - 1)];
+            const uint32_t* q = p + 2 * oy * quadro_.larg + 2 * ox;
+            const uint32_t a = q[0], b = q[1], c = q[quadro_.larg], d = q[quadro_.larg + 1], m = 0xFF00FF;
+            return (((a & m) + (b & m) + (c & m) + (d & m) + 0x20002) >> 2 & m) | ((((a >> 8) & m) + ((b >> 8) & m) + ((c >> 8) & m) + ((d >> 8) & m) + 0x20002) >> 2 & m) << 8;
+        };
         for (int y = y0; y <= y1; y++) {
             const int oy = encolhe ? (int)((int64_t)y * ev >> 10) : y;
-            if (oy >= quadro_.alt) break;
-            const int oy2 = encolhe ? std::clamp((int)(((int64_t)(y + 1) * ev >> 10) - 1), oy, quadro_.alt - 1) : oy;
+            if (oy >= qalt) break;
+            const int oy2 = encolhe ? std::clamp((int)(((int64_t)(y + 1) * ev >> 10) - 1), oy, qalt - 1) : oy;
             uint8_t* d = pix_.data() + (size_t)pix_n_++ * pix_linha_;
             for (int x = 0; x <= x1; x++) {
                 uint32_t c = 0;
                 const int ox = meia ? x * 2 : x;
-                if (ox < quadro_.larg) c = p[oy * quadro_.larg + ox];
+                if (ox < qlarg) c = pega(ox, oy);
                 const auto media = [&](uint32_t b) { c = (c & b) + (((c ^ b) & 0xFEFEFEFEu) >> 1); };
-                if (meia && ox + 1 < quadro_.larg) media(p[oy * quadro_.larg + ox + 1]);
-                if (oy2 != oy && ox < quadro_.larg) media(p[oy2 * quadro_.larg + ox]);
+                if (meia && ox + 1 < qlarg) media(pega(ox + 1, oy));
+                if (oy2 != oy && ox < qlarg) media(pega(ox, oy2));
                 uint32_t a = c >> 24, r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
                 if (pontilha && bpp == 2) {
                     const uint32_t n = kPonto[y & 3][x & 3];
@@ -872,6 +956,7 @@ private:
                 d += bpp;
             }
         }
+        pontos_ = velho ? nullptr : p;
     }
     // Na área das texturas (64 bits) ou na do vídeo (32 bits, os dois bancos alternados).
     void gravar_quadro() {
@@ -1692,7 +1777,7 @@ private:
     }
     uint64_t tempo_gd(const Comando& g) const {
         switch (g.cmd) {
-            case GdPio: case GdDma: return 60000 + (uint64_t)std::min(g.p[1], 8192u) * kSetor;
+            case GdPio: case GdDma: return (op_.ot.disco ? 15000 : 60000) + (uint64_t)std::min(g.p[1], 8192u) * LeitorGd::setor();
             case GdDmaAos: case GdPioAos: case GdDmaFluxo: case GdPioFluxo: return 100000;
             case GdInicio: return 200000;
             default: return 20000;
@@ -1827,6 +1912,10 @@ private:
     std::vector<uint32_t> reg_, tela_;
     int16_t cd_[588 * 2] = {};
     uint32_t cd_tem_ = ~0u, regiao_ = 1, idioma_ = 1, fim_elf_ = 0;
+    Alta alta_[3];
+    size_t alta_vez_ = 0, triangulos_ = 0;
+    const uint32_t* pontos_ = nullptr;   // a imagem do desenho que acabou de chegar
+    uint32_t larg_dada_ = 640, alt_dada_ = 480;
     bool aberto_ = false, elf_ = false, desenhando_ = false, quer_placa_ = true, guardar_serial_ = false;
     std::string pasta_bios_, pasta_, texto_bios_, opcao_bios_ = "auto", cabo_ = "auto", opcao_regiao_ = "auto", erro_, serial_;
     mutable g3d::FilaVideo fila_;   // por último: a thread para antes de o resto sumir
