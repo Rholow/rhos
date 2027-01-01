@@ -208,6 +208,8 @@ jobs:
         run: rhpack/apps/rhsetup/testes/nuvem-pc.sh
       - name: RH Transfer (servidor)
         run: rhpack/apps/rhtransfer/testes/servidor-pc.sh
+      - name: RH Transfer (velocidade, 300 MB com o cartão de mentira lento; antes e depois do Prompt T)
+        run: MODOS="antes:RHT_BLOCOS=1,RHT_BLOCO_MIB=1 depois:" MINIMO_GANHO=1.25 rhpack/apps/rhtransfer/testes/velocidade-pc.sh 300
       - name: Telas do RH Launcher, RH Setup e RH Transfer
         run: for a in rhlauncher rhsetup rhtransfer; do echo "== $a"; rhpack/apps/$a/testes/tela-pc.sh; done
       - name: Ferramentas do build (listas de terceiros, artifacts, decisão do que rodar)

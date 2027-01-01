@@ -126,6 +126,20 @@ confere "parado: apagado ao fechar o app" 0 "$(find "$SD/rhpack" -name 'parado*'
 confere "parado: motivo no log"    sim "$(grep -q 'erro "parado.nsp": o RH Transfer foi fechado' "$T/log.txt" && echo sim || echo não)"
 confere "porta liberada ao parar"  sim "$( (echo > /dev/tcp/127.0.0.1/8478) 2>/dev/null && echo não || echo sim)"
 echo "--- log ---"; cat "$T/log.txt"
+echo "--- o cartão falha no meio (RHT_FALHA_GRAVAR, Prompt T) ---"
+rm -f "$T/codigo"
+RHT_FALHA_GRAVAR=9000000 bash -c "cd '$T' && ./teste 60 2>log-falha.txt" &
+PID=$!
+pronto
+curl -s --noproxy '*' -c "$J" -o /dev/null -d "$(cod)" $U/api/codigo
+head -c $((20*1024*1024)) /dev/urandom > "$T/falha.nsp"
+confere "cartão falhou → 500"        500 "$(put "$T/falha.nsp" jogos falha.nsp)"
+confere "mensagem do erro ao gravar" sim "$(grep -q 'erro ao gravar no microSD' "$T/resp" && echo sim || echo não)"
+confere "falhou: nada ficou"         0 "$(find "$SD/rhpack" -name 'falha*' | wc -l)"
+confere "falhou: medição no log"     sim "$(grep -q 'medição "falha.nsp"' "$T/log-falha.txt" && echo sim || echo não)"
+touch "$T/parar"
+wait $PID
+confere "medição com 3 blocos de 4 MiB" sim "$(grep -q 'medição "Jogo A ação.nsp": 5,0 MB em .*; 3 blocos de 4 MiB' "$T/log.txt" && echo sim || echo não)"
 echo "--- sem espaço (RHT_LIVRE=1000) ---"
 rm -f "$T/codigo"
 RHT_LIVRE=1000 bash -c "cd '$T' && ./teste 60 2>log2.txt" &

@@ -20,3 +20,18 @@ Números D43-20 a D43-39.
   mesma thread, blocos de 1 MiB): **13,7 MB/s** (300 MB em 21,9 s; cartão 12,2 s e rede 9,5 s, um depois do outro), quando a rede dá
   20 e o cartão 25. De passagem: o texto do último erro do `gravar.c` passou de 48 para 96 bytes (a mensagem "capas, trapaças e
   patches do RH-Emu: não apaga" era cortada, e o gcc avisava).
+- **D43-21 — Receber e gravar ao mesmo tempo: uma thread de gravação e três blocos de 4 MiB.** O `rota_enviar` enche um bloco pela
+  rede e entrega à thread de gravação (`laco_gravar`), que grava os blocos na ordem, cada um no seu deslocamento; a rede já enche o
+  seguinte. A rede só para quando os três blocos esperam o cartão (o tempo parado sai na medição). Memória: 12 MiB fixos
+  (`g_blocos`), nunca o arquivo inteiro; o primeiro bloco serve de buffer para o resto (descartar um corpo recusado, o "Pegar do
+  console"). Três e não dois: um bloco a mais cobre uma gravação mais lenta que a média (o `fsFileWrite` do FAT32 às vezes demora
+  ao alocar os clusters) sem parar a rede; mais que três só gasta memória. Continua igual: a conferência do tamanho (o envio só
+  termina com todos os bytes do `Content-Length`), o `.rht-parcial` apagado se a conexão cair, o app fechar ou o cartão falhar (a
+  thread de gravação para no primeiro erro, marca, e a rede para no bloco seguinte), a divisão em partes do FAT32 (um bloco de 4 MiB
+  pode cair entre duas partes: o `gravar_escrever` já divide) e o "Pegar do console". A thread do servidor pede o núcleo 1 e a de
+  gravação o núcleo 2 (`svcSetThreadCoreMask`): a pthread da libnx nasce no núcleo do programa, o mesmo da tela a 60 quadros por
+  segundo; se o sistema recusar (no modo applet, por exemplo), ficam onde estão e o registro diz. No teste do PC, `RHT_BLOCOS=1`
+  e `RHT_BLOCO_MIB=1` refazem o jeito antigo para comparar; `RHT_FALHA_GRAVAR` faz o cartão falhar no meio (teste novo no
+  `servidor-pc.sh`: 500, "erro ao gravar no microSD", nada fica no cartão). **Resultado no PC (300 MB, rede de 20 MB/s, cartão de
+  25 MB/s): antes 13,7 MB/s, depois 19,7 MB/s** (a rede sem parar: 15,0 s em recv, 0,0 s esperando o cartão). O `build.yml` ganhou o
+  passo "RH Transfer (velocidade...)", que roda os dois modos e falha se o ganho ficar abaixo de 1,25 vez.

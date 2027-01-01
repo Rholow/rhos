@@ -31,6 +31,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifndef RHT_TESTE_PC
+#include <switch.h>
+#endif
+
 #include "config.h"
 #include "destinos.h"
 #include "estado.h"
@@ -47,7 +51,8 @@
 #define CORPO_MAX       256
 #define TENTATIVAS_MAX  5        // erros seguidos (de qualquer aparelho) antes de trocar o código
 #define ESPERA_ENVIO_MS 30000    // envio parado por 30 s → cancelado (notas 4.2)
-#define BUFFER_ENVIO    (1024 * 1024)               // grava no SD a cada 1 MiB
+#define BLOCO_ENVIO     (4 * 1024 * 1024)           // Prompt T (D43-21): blocos de 4 MiB
+#define N_BLOCOS        3                           // a rede enche um enquanto os outros são gravados
 #define FOLGA_ESPACO    (16ULL * 1024 * 1024)       // exige tamanho + 16 MiB livres
 #define PILHA_THREAD    (256 * 1024)
 #ifdef RHT_TESTE_PC
@@ -75,7 +80,11 @@ static char g_sessao[20] = "";       // 16 hex; vazio = ninguém entrou ainda
 static int g_erros = 0;
 static time_t g_bloqueado_ate = 0;
 
-static uint8_t g_buffer[BUFFER_ENVIO];   // só a thread do servidor usa
+// Os blocos do envio (12 MiB): a thread do servidor enche, a thread de gravação grava. Fora de um envio,
+// o primeiro serve de buffer para o resto (descartar um corpo recusado, o "Pegar do console").
+static uint8_t g_blocos[N_BLOCOS][BLOCO_ENVIO];
+#define g_buffer g_blocos[0]
+#define BUFFER_ENVIO BLOCO_ENVIO
 
 // Sistema de arquivos do microSD: escrito pela thread, lido pela tela (um int basta).
 static volatile int  g_fs = GRAVAR_FS_DESCONHECIDO;
@@ -528,6 +537,74 @@ static void registrar_medida(const char *nome, uint64_t bytes, double total, con
              nome, a, b, c, d, e, f, g, h, blocos, blocos == 1 ? "" : "s", (unsigned)(bloco >> 20));
 }
 
+// ---------------------------------------------------------------- receber e gravar ao mesmo tempo (D43-21)
+// A thread do servidor enche um bloco pela rede e passa para a thread de gravação, que grava os blocos na
+// ordem; enquanto isso a rede já enche o próximo. A rede só para quando todos os blocos esperam o cartão.
+// Com um bloco só, é o jeito antigo (recebe, grava, volta a receber): o teste do PC usa para comparar.
+typedef struct {
+    pthread_mutex_t m;
+    pthread_cond_t  cv;
+    Gravacao *g;
+    int       n;                      // blocos em uso (1 a N_BLOCOS)
+    size_t    tam;                    // tamanho de cada bloco
+    size_t    cheio[N_BLOCOS];
+    uint64_t  pos[N_BLOCOS];
+    int       ocupados;               // blocos entregues e ainda não gravados
+    int       prox_gravar;            // o próximo bloco a gravar
+    bool      fim;                    // a rede não manda mais blocos
+    bool      cancelar;               // não grava o que sobrou (envio falhou)
+    bool      erro;                   // uma gravação falhou: a rede para
+    double    t_gravar;               // segundos em gravar_escrever
+} Fila;
+
+static void nucleo(const char *quem, int n);
+
+static void *laco_gravar(void *arg)
+{
+    Fila *f = arg;
+    nucleo("gravação", 2);
+    pthread_mutex_lock(&f->m);
+    for (;;) {
+        while (f->ocupados == 0 && !f->fim)
+            pthread_cond_wait(&f->cv, &f->m);
+        if (f->ocupados == 0 || f->cancelar || f->erro)
+            break;
+        int b = f->prox_gravar;
+        pthread_mutex_unlock(&f->m);
+        double t = estado_relogio();
+        bool ok = gravar_escrever(f->g, f->pos[b], g_blocos[b], f->cheio[b]);
+        t = estado_relogio() - t;
+        pthread_mutex_lock(&f->m);
+        f->t_gravar += t;
+        if (!ok) {
+            f->erro = true;
+            registro("envio: erro ao gravar no deslocamento %llu (%s)", (unsigned long long)f->pos[b], gravar_erro());
+        }
+        f->prox_gravar = (b + 1) % f->n;
+        f->ocupados--;
+        pthread_cond_broadcast(&f->cv);
+        if (!ok)
+            break;
+    }
+    pthread_mutex_unlock(&f->m);
+    return NULL;
+}
+
+// Quantos blocos e de que tamanho (no PC, RHT_BLOCOS e RHT_BLOCO_MIB mudam, para o teste comparar).
+static void fila_tamanhos(int *n, size_t *tam)
+{
+    *n = N_BLOCOS;
+    *tam = BLOCO_ENVIO;
+#ifdef RHT_TESTE_PC
+    const char *v = getenv("RHT_BLOCOS");
+    if (v && atoi(v) >= 1 && atoi(v) <= N_BLOCOS)
+        *n = atoi(v);
+    v = getenv("RHT_BLOCO_MIB");
+    if (v && atoi(v) >= 1 && atoi(v) <= BLOCO_ENVIO / (1024 * 1024))
+        *tam = (size_t)atoi(v) * 1024 * 1024;
+#endif
+}
+
 // GET /api/verificar?d=..&n=..&t=<bytes>: a página pergunta antes de enviar cada arquivo.
 static void rota_verificar(int s, const char *ip_txt, const char *req, const char *query)
 {
@@ -823,47 +900,101 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     estado_inicio(p.nome, p.console ? p.console->nome : p.d->rotulo, p.pasta, total);
     double t0 = estado_relogio();
 
-    // Recebe em blocos: enche o buffer de 1 MiB e grava; o arquivo nunca fica inteiro na memória.
-    uint64_t recebido = ja_n < total ? ja_n : total;
-    size_t cheio = (size_t)recebido;
-    memcpy(g_buffer, ja, cheio);
+    // Recebe em blocos de 4 MiB e grava noutra thread, ao mesmo tempo; o arquivo nunca fica inteiro na memória.
+    Fila f;
+    memset(&f, 0, sizeof f);
+    pthread_mutex_init(&f.m, NULL);
+    pthread_cond_init(&f.cv, NULL);
+    f.g = g;
+    fila_tamanhos(&f.n, &f.tam);
     const char *falha = NULL;
     Medida med = { 0, 0, 0 };
-    for (;;) {
-        if (cheio == BUFFER_ENVIO || (recebido == total && cheio > 0)) {
-            double tg = estado_relogio();
-            bool ok = gravar_escrever(g, recebido - cheio, g_buffer, cheio);
-            med.gravar += estado_relogio() - tg;
-            if (!ok) {
-                registro("envio: erro ao gravar %s (%s)", p.parcial, gravar_erro());
-                falha = "erro ao gravar no microSD";
-                break;
-            }
-            cheio = 0;
+    pthread_t tg;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, PILHA_THREAD);
+    bool com_thread = pthread_create(&tg, &attr, laco_gravar, &f) == 0;
+    pthread_attr_destroy(&attr);
+    if (!com_thread) {
+        registro("envio: não criou a thread de gravação");
+        falha = "erro ao gravar no microSD";
+    }
+
+    uint64_t recebido = 0;
+    const char *ja_p = ja;
+    size_t ja_resto = ja_n < total ? ja_n : (size_t)total;
+    int b = 0;                          // o bloco que a rede enche agora
+    while (!falha && recebido < total) {
+        // Espera o bloco b ficar livre (a thread de gravação ainda pode estar com ele).
+        pthread_mutex_lock(&f.m);
+        if (f.ocupados == f.n && !f.erro) {
+            double te = estado_relogio();
+            while (f.ocupados == f.n && !f.erro)
+                pthread_cond_wait(&f.cv, &f.m);
+            med.espera += estado_relogio() - te;
         }
-        if (recebido == total)
-            break;
-        double tr = estado_relogio();
-        if (!esperar_leitura(s, ESPERA_ENVIO_MS)) {
-            falha = g_parar ? "o RH Transfer foi fechado" : "nada chegou em 30 s";
+        bool erro = f.erro;
+        pthread_mutex_unlock(&f.m);
+        if (erro) {
+            falha = "erro ao gravar no microSD";
             break;
         }
-        size_t quer = BUFFER_ENVIO - cheio;
+        size_t quer = f.tam;
         if ((uint64_t)quer > total - recebido)
             quer = (size_t)(total - recebido);
-        ssize_t r = recv(s, g_buffer + cheio, quer, 0);
-        med.rede += estado_relogio() - tr;
-        if (r < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
-            continue;
-        if (r <= 0) {
-            falha = "a conexão caiu ou o envio foi cancelado";
-            break;
+        size_t cheio = 0;
+        if (ja_resto) {                   // o começo do corpo, que veio junto com os cabeçalhos
+            size_t k = ja_resto < quer ? ja_resto : quer;
+            memcpy(g_blocos[b], ja_p, k);
+            ja_p += k;
+            ja_resto -= k;
+            cheio = k;
+            recebido += k;
         }
-        cheio += (size_t)r;
-        recebido += (uint64_t)r;
-        estado_progresso(recebido);
+        while (cheio < quer) {
+            double tr = estado_relogio();
+            if (!esperar_leitura(s, ESPERA_ENVIO_MS)) {
+                falha = g_parar ? "o RH Transfer foi fechado" : "nada chegou em 30 s";
+                break;
+            }
+            ssize_t r = recv(s, g_blocos[b] + cheio, quer - cheio, 0);
+            med.rede += estado_relogio() - tr;
+            if (r < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+                continue;
+            if (r <= 0) {
+                falha = "a conexão caiu ou o envio foi cancelado";
+                break;
+            }
+            cheio += (size_t)r;
+            recebido += (uint64_t)r;
+            estado_progresso(recebido);
+        }
+        if (falha)
+            break;
+        // Bloco cheio (ou o último): vai para a gravação.
+        pthread_mutex_lock(&f.m);
+        f.cheio[b] = cheio;
+        f.pos[b] = recebido - cheio;
+        f.ocupados++;
+        pthread_cond_broadcast(&f.cv);
+        pthread_mutex_unlock(&f.m);
+        b = (b + 1) % f.n;
     }
-    registrar_medida(p.mostrar, recebido, estado_relogio() - t0, &med, 1, BUFFER_ENVIO);
+    // Fim: a gravação termina o que falta (ou para, se o envio falhou) e a thread acaba.
+    pthread_mutex_lock(&f.m);
+    f.fim = true;
+    f.cancelar = falha != NULL;
+    pthread_cond_broadcast(&f.cv);
+    pthread_mutex_unlock(&f.m);
+    if (com_thread)
+        pthread_join(tg, NULL);
+    if (!falha && f.erro)
+        falha = "erro ao gravar no microSD";
+    med.gravar = f.t_gravar;
+    pthread_mutex_destroy(&f.m);
+    pthread_cond_destroy(&f.cv);
+    estado_progresso(recebido);
+    registrar_medida(p.mostrar, recebido, estado_relogio() - t0, &med, f.n, f.tam);
 
     bool gravou = gravar_fechar(g, falha == NULL);
     if (!falha && !gravou) {
@@ -1056,9 +1187,31 @@ static void atender(int s, const char *ip_txt)
 
 // ---------------------------------------------------------------- thread
 
+// Prompt T (D43-21): no console, a thread do servidor e a de gravação vão para núcleos próprios (a pthread
+// da libnx nasce no núcleo do programa, o mesmo da tela). Se o sistema recusar, fica onde está.
+static void nucleo(const char *quem, int n)
+{
+#ifdef RHT_TESTE_PC
+    (void)quem;
+    (void)n;
+#else
+    Result rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, n, 1u << n);
+    static bool dito[2];
+    bool *d = &dito[n == 2];
+    if (!*d) {
+        *d = true;
+        if (R_FAILED(rc))
+            registro("thread de %s: ficou no núcleo do app (rc 0x%X)", quem, rc);
+        else
+            registro("thread de %s: núcleo %d", quem, n);
+    }
+#endif
+}
+
 static void *laco(void *arg)
 {
     (void)arg;
+    nucleo("rede", 1);
     // Antes de aceitar conexões: FAT32 ou exFAT? (a tela mostra "conferindo" enquanto isso)
     descobrir_fs("");
     registro("servidor: ouvindo na porta %d", g_porta);

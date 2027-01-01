@@ -606,6 +606,11 @@ static bool escrever_fd(int fd, uint64_t pos, const char *p, size_t n)
 
 bool gravar_escrever(Gravacao *g, uint64_t pos, const void *dados, size_t n)
 {
+    const char *falha = getenv("RHT_FALHA_GRAVAR");   // o teste simula o cartão falhando a partir deste byte
+    if (falha && *falha && pos + n > strtoull(falha, NULL, 10)) {
+        errno = EIO;
+        return !falhou_errno();
+    }
     if (!g->dividida)
         return escrever_fd(g->fd, pos, dados, n);
     const char *d = dados;
