@@ -3,7 +3,7 @@
 #   switch : homebrew do Switch com devkitPro/libnx (toolchain /opt/devkitpro/cmake/Switch.cmake)
 # Jeito fácil: os presets de CMakePresets.json ("pc", "switch") ou tools/compilar.sh.
 cmake_minimum_required(VERSION 3.20)
-project(rhemu VERSION 0.4.1 LANGUAGES C CXX)
+project(rhemu VERSION 0.4.2 LANGUAGES C CXX)
 
 if(NINTENDO_SWITCH)
   set(RHEMU_ALVO switch)

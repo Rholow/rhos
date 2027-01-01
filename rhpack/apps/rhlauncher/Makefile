@@ -45,7 +45,7 @@ INCLUDES	:=	include ../comum
 
 APP_TITLE	:=	RH Launcher
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.3.2
+APP_VERSION	:=	0.3.3
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 
