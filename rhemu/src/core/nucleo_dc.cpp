@@ -155,6 +155,10 @@ public:
         return a;
     }
 
+    unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
+    void vibracao(unsigned j, float& forte, float& fraco) override {   // Prompt 4 (D-504): o Puru Puru tem um motor
+        forte = fraco = aberto_ && j < (unsigned)Maple::kPortas && maple_.com_puru ? maple_.puru[j].forca : 0.0f;
+    }
     // Os botões do controle nos mesmos lugares. Os gatilhos são ZL e ZR (ou L e R): no Switch eles não têm meio curso, então valem o fim dele.
     void definir_entrada(const Entrada& en) override {
         for (int p = 0; p < Maple::kPortas; p++) {
@@ -192,6 +196,7 @@ public:
     void rodar_quadro(Saida& sd) override {
         if (!aberto_) return;
         if (tampa_ && !--tampa_) fechar_tampa();
+        maple_.andar_puru(17);   // Prompt 4 (D-504): o Puru Puru para sozinho no tempo que o jogo pediu
         {
             Medidor::Trecho t(medidor_, parte_cpu_);
             m_.quadro_pronto = 0;
@@ -287,6 +292,7 @@ public:
             if (refazer && aberto_) largar_desenho(), configurar();
         } else if (k == "bios") opcao_bios_ = v;
         else if (k == "cabo") cabo_ = v;
+        else if (k == "puru") maple_.com_puru = v == "1", maple_.puru[0] = maple_.puru[1] = {};   // Prompt 4 (D-504)
         else if (k == "regiao") opcao_regiao_ = v;
         else if (k == "serial") guardar_serial_ = v == "1";
         else if (k == "idioma") idioma_ = (uint32_t)std::strtoul(v.c_str(), nullptr, 10) % 6;

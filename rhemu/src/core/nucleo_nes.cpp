@@ -44,6 +44,7 @@ class NucleoNes final : public Core {
     return a;
   }
 
+  unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
   void definir_entrada(const Entrada& e) override {
     for (int j = 0; j < 2; j++) {
       const uint32_t b = e.jogador[j].botoes;

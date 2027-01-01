@@ -43,6 +43,9 @@ public:
     bool com_analogico = false;  // liga já no modo analógico
     bool digital = false;        // controle sem analógicos (o primeiro modelo)
     uint8_t mem[kCartao];
+    // Prompt 4 (D-504): os dois motores do DualShock de cada controle, pelo último comando 0x42 (fora do estado salvo: o
+    // jogo manda de novo a cada quadro). [0] = o pequeno (liga e desliga), [1] = o grande (0 a 255).
+    uint8_t motor[2][2] = {};
 
     explicit Sio(Irq& i) : irq_(i) { formatar(); }
     void reiniciar();
@@ -58,6 +61,7 @@ private:
     void soltar();
     uint8_t pad(int n, uint8_t v, uint32_t& ack);
     uint8_t cartao(uint8_t v, uint32_t& ack);
+    uint8_t byte1_[2] = {};
     Irq& irq_;
 };
 

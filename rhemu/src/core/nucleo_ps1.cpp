@@ -119,6 +119,7 @@ public:
         return a;
     }
 
+    unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
     void definir_entrada(const Entrada& en) override {
         static const Botao k[16] = {BotaoSelect, BotaoL3, BotaoR3, BotaoStart, BotaoCima, BotaoDireita, BotaoBaixo, BotaoEsquerda,
                                     BotaoL2, BotaoR2, BotaoL, BotaoR, BotaoX, BotaoA, BotaoB, BotaoY};
@@ -206,6 +207,12 @@ public:
         return {{0, sizeof ram_, ram_}, {0x200000, 0x400, rapida_}};
     }
     std::span<uint8_t> memoria_save() override { return {sio_.mem, aberto_ ? sizeof sio_.mem : 0}; }
+    // Prompt 4 (D-504): os motores do DualShock.
+    void vibracao(unsigned j, float& forte, float& fraco) override {
+        forte = fraco = 0;
+        if (!aberto_ || j > 1) return;
+        forte = sio_.motor[j][1] / 255.0f, fraco = sio_.motor[j][0] ? 1.0f : 0.0f;
+    }
 
     void definir_opcao(const std::string& k, const std::string& v) override {
         const bool sim = v == "1" || v == "sim";

@@ -64,6 +64,13 @@ public:
         m->definir_partes({"EE", "VU1+GS", "espera", "video", "audio"});
         parte_cpu_ = m->indice("EE"), parte_vu_ = m->indice("VU1+GS"), parte_espera_ = m->indice("espera"), parte_video_ = m->indice("video"), parte_audio_ = m->indice("audio");
     }
+    unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
+    void vibracao(unsigned j, float& forte, float& fraco) override {   // Prompt 4 (D-504): o padman (HLE) ou o SIO2, o maior
+        forte = fraco = 0;
+        if (!aberto_ || !p_ || j > 1) return;
+        forte = std::max(p_->motor[j][1], p_->iop.sio2.motor[j][1]) / 255.0f;
+        fraco = (p_->motor[j][0] | p_->iop.sio2.motor[j][0]) ? 1.0f : 0.0f;
+    }
     void definir_entrada(const Entrada& en) override {
         if (!p_) return;
         static constexpr std::pair<int, int> kBotoes[] = {

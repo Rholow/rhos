@@ -83,6 +83,7 @@ public:
         return a;
     }
 
+    unsigned portas() const override { return gg_ ? 1u : 2u; }   // Prompt 4 (D-500)
     void definir_entrada(const Entrada& e) override {
         for (int k = 0; k < 2; k++) botoes_[k] = sem_opostas(e.jogador[k].botoes);
         const uint8_t s = (botoes_[0] | botoes_[1]) >> BotaoStart & 1;

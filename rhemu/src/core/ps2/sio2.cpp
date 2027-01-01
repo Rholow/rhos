@@ -87,7 +87,13 @@ uint8_t Sio2::pad(int porta, uint32_t k, uint8_t c, const Lido& l) {
     switch (p.cmd) {
         case 0x40: return k == 5 ? 2 : k == 8 ? 0x5A : 0;
         case 0x41: return p.modo == 0x41 ? 0 : k < 5 ? 0xFF : k == 5 ? 3 : k == 8 ? 0x5A : 0;
-        case 0x42: return k < 5 ? l.d[k - 3] : p.modo == 0x41 && !conf ? 0xFF : k < 21 ? l.d[k - 3] : 0;
+        case 0x42:
+            // Prompt 4 (D-504): os bytes 3 e 4 do pedido são os motores, pelo que o 0x4D escolheu (0 = o pequeno, 1 = o grande).
+            if (k == 3 || k == 4) {
+                if (p.motor[k - 3] == 0) motor[porta][0] = c & 1;
+                else if (p.motor[k - 3] == 1) motor[porta][1] = c;
+            }
+            return k < 5 ? l.d[k - 3] : p.modo == 0x41 && !conf ? 0xFF : k < 21 ? l.d[k - 3] : 0;
         case 0x43: {
             const uint8_t v = conf || k > 20 ? 0 : k < 5 || p.modo != 0x41 ? l.d[k - 3] : 0xFF;
             if (k == 3) p.config = c != 0;

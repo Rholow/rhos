@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -80,6 +81,21 @@ class Plataforma {
   virtual bool toque(float& x, float& y) { (void)x, (void)y; return false; }
   // Só o direcional de verdade (TCima, TBaixo, TEsquerda, TDireita), sem o analógico.
   virtual uint32_t cruz() { return teclas(); }
+  // Prompt 4 (D-500 e D-501): o segundo jogador. controles() = quantos estão ligados agora (1 ou 2; um terceiro nunca conta);
+  // o jogador 1 é sempre o de teclas(), analogicos() e cruz(). Estas três valem depois de teclas(), no mesmo quadro.
+  virtual unsigned controles() { return 1; }
+  virtual uint32_t teclas_de(unsigned jogador) { return jogador ? 0 : teclas(); }
+  virtual void analogicos_de(unsigned jogador, int16_t (&eixos)[2][2]) {
+    if (!jogador) return analogicos(eixos);
+    eixos[0][0] = eixos[0][1] = eixos[1][0] = eixos[1][1] = 0;
+  }
+  virtual uint32_t cruz_de(unsigned jogador) { return jogador ? teclas_de(jogador) : cruz(); }
+  // O applet de controles do sistema ("Trocar controles"), com no máximo 2 jogadores. false = este aparelho não tem.
+  virtual bool trocar_controles() { return false; }
+  // Um texto curto dos controles ligados, para a tela e o log ("Jogador 1: Pro Controller; Jogador 2: Joy-Con esquerdo").
+  virtual std::string nome_controles() { return "Jogador 1: este aparelho"; }
+  // Prompt 4 (D-503): a vibração do jogador agora, de 0 a 1 (motor grande e pequeno). 0 e 0 = parar.
+  virtual void vibrar(unsigned jogador, float forte, float fraco) { (void)jogador, (void)forte, (void)fraco; }
   // Imagem do jogo deste quadro ("q.pixels" só vale durante a chamada).
   virtual void video_jogo(const Quadro& q) = 0;
   // Prompt U1: os botões que o jogo recebe neste quadro (os testes conferem a troca de botões).
@@ -172,6 +188,14 @@ struct ConfigApp {
   bool fundo_animado = true;         // a onda suave atrás da lista
   std::string tamanho_letra = "normal";   // normal ou grande
   bool fonte_lisa = true;            // só os testes desligam: a fonte 8x8 de reserva, como se a Inter não abrisse
+  // Prompt 4 (D-511): a vibração de fábrica (o ajuste do jogo e do console vencem), o Joy-Con sozinho de lado, e as trapaças e os
+  // patches (0 = nunca aplica nenhum, mesmo os ligados).
+  std::string vibracao = "normal";   // desligada, fraca, normal ou forte
+  std::string joycon_lado = "girar"; // girar (os botões pela posição no Joy-Con deitado) ou como_vem (como o sistema manda)
+  bool trapacas = true;
+  bool patches = true;
+  // Só os testes: no lugar do núcleo do console, este (o sistema continua o do arquivo). Vazio = o de sempre.
+  std::function<std::unique_ptr<Core>(const std::string& sistema, std::string& erro)> nucleo_falso;
 };
 
 // Sistema do arquivo: pela extensão e pela pasta; disco solto, pelo conteúdo. Vazio = não é jogo.

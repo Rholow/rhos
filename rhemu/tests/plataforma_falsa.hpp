@@ -1,5 +1,6 @@
 // RH-Emu — a plataforma falsa dos testes do app, com um robô que usa os menus lendo a tela, como uma pessoa faria.
 #pragma once
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <deque>
@@ -85,7 +86,42 @@ class Falsa final : public Plataforma {
   uint32_t cruz() override { return ultimas_ & ~so_analogico; }   // sem gastar um passo do robô
   uint32_t so_analogico = 0;   // Prompt U1: estas direções vêm do analógico, não do direcional
   std::vector<uint32_t> botoes;   // os botões que o jogo recebeu, um por quadro
-  void entrada_jogo(const Entrada& e) override { botoes.push_back(e.jogador[0].botoes); }
+  std::vector<Entrada> entradas;  // Prompt 4: a entrada inteira de cada quadro (os dois jogadores)
+  void entrada_jogo(const Entrada& e) override {
+    botoes.push_back(e.jogador[0].botoes);
+    entradas.push_back(e);
+  }
+  // Prompt 4 (D-500 e D-501): mais controles. `outros[k]` dá as teclas do controle k + 2 por quadro; `n_controles` é o que o
+  // aparelho diz ter (um terceiro pode existir: o app não pode lê-lo).
+  unsigned n_controles = 1;
+  std::vector<std::function<uint32_t(long)>> outros;
+  unsigned maior_pedido = 0;   // o maior jogador que o app pediu
+  unsigned controles() override { return n_controles; }
+  uint32_t teclas_de(unsigned j) override {
+    maior_pedido = std::max(maior_pedido, j);
+    if (!j) return ultimas_;
+    return j - 1 < outros.size() && outros[j - 1] ? outros[j - 1](quadros) : 0;
+  }
+  uint32_t cruz_de(unsigned j) override { return j ? teclas_de(j) : cruz(); }
+  void analogicos_de(unsigned j, int16_t (&e)[2][2]) override {
+    maior_pedido = std::max(maior_pedido, j);
+    e[0][0] = e[0][1] = e[1][0] = e[1][1] = 0;
+    if (j) e[0][0] = (int16_t)(1000 * j);   // cada jogador com o seu analógico
+  }
+  int applet_aberto = 0;
+  bool trocar_controles() override {
+    applet_aberto++;
+    return true;
+  }
+  std::string nome_controles() override { return "Jogador 1: falso" + std::string(n_controles > 1 ? "; Jogador 2: falso" : ""); }
+  // Prompt 4 (D-503): cada vibração pedida (jogador, forte, fraco), e a de agora por jogador.
+  struct Vibrou { unsigned j; float forte, fraco; long quadro; };
+  std::vector<Vibrou> vibrou;
+  float vib_agora[4][2] = {};
+  void vibrar(unsigned j, float forte, float fraco) override {
+    vibrou.push_back({j, forte, fraco, quadros});
+    if (j < 4) vib_agora[j][0] = forte, vib_agora[j][1] = fraco;
+  }
   uint32_t ultimas_ = 0;
   Robo* robo = nullptr;
   void video_jogo(const Quadro& q) override {

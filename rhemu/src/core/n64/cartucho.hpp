@@ -45,6 +45,10 @@ public:
     InfoRom info;
     Saves* saves = nullptr;
     ControleN64 controle[4];
+    // Prompt 4 (D-504): Rumble Pak no lugar do Controller Pak (os dados do Controller Pak ficam guardados). motor: o último
+    // valor mandado ao Rumble Pak de cada controle (fora do estado salvo: o jogo manda de novo).
+    bool rumble = false;
+    uint8_t motor[4] = {};
 
     void reiniciar();
     void escreveu(bool dma);        // a RAM do PIF mudou

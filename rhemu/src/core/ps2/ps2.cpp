@@ -129,6 +129,8 @@ void Ps2::reiniciar() {
     iop_desde_ = 0, vif_volta_ = 0, gasto_vu_ = 0, est_dma_ = est_vu_ = 0;
     quadro_novo_ = acabou_ = sys_ = false;
     area_pad_[0] = area_pad_[1] = 0, quadro_pad_ = estado_pad_ = 0, mc_visto_ = false;
+    std::memset(motor, 0, sizeof motor), std::memset(iop.sio2.motor, 0, sizeof iop.sio2.motor);   // Prompt 4 (D-504)
+    for (auto& l : alinhar_) l[0] = 0, l[1] = 1, std::memset(l + 2, 0xFF, 4);
     iop_versao_ = 1000, fio_volta_[0] = fio_volta_[1] = 0, sif_quando_ = 0, sif_num_ = 0;
     cd_livre_ = st_livre_ = 0, cd_pos_ = cd_erro_ = cd_volta_ = st_pos_ = st_tam_ = 0, st_anda_ = false, tampa_ = false, tampa_mudou_ = 0;
     diario_.clear();

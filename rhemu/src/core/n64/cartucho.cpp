@@ -128,6 +128,7 @@ void Pif::reiniciar() {
     std::memset(static_cast<void*>(&e), 0, sizeof e);   // com o enchimento, que vai no estado salvo
     e.relogio_desvio = d;
     std::fill(e.skip, e.skip + 5, 1);
+    std::memset(motor, 0, sizeof motor);
 }
 // Um Controller Pak vazio, com a etiqueta e as tabelas que os jogos conferem.
 void Pif::formatar_pak(uint8_t* p) {
@@ -241,7 +242,8 @@ int Pif::conversa(int canal, int env, int rec, const uint8_t* in, uint8_t* out) 
             if (env < 3 || rec < 1) return 0;
             const uint32_t a = (uint32_t)(in[1] << 8 | in[2]) & ~31u;
             const bool ruim = crc_endereco(a) != (in[2] & 31);
-            if (!ruim && a < 0x8000) std::memcpy(out, pak + a, 32);
+            if (rumble) std::memset(out, !ruim && a >= 0x8000 && a < 0x9000 ? 0x80 : 0, 32);   // 0x80: "sou um Rumble Pak"
+            else if (!ruim && a < 0x8000) std::memcpy(out, pak + a, 32);
             if (rec >= 33) out[32] = (uint8_t)(crc_dados(out) ^ (ruim ? 0xFF : 0));
             return 1;
         }
@@ -250,7 +252,9 @@ int Pif::conversa(int canal, int env, int rec, const uint8_t* in, uint8_t* out) 
             const uint32_t a = (uint32_t)(in[1] << 8 | in[2]) & ~31u;
             const bool ruim = crc_endereco(a) != (in[2] & 31);
             const int n = std::min(env - 3, 32);
-            if (!ruim && a < 0x8000) std::memcpy(pak + a, in + 3, (size_t)n);
+            if (rumble) {   // 0xC000 em diante: o motor (1 liga, 0 desliga); 0x8000 é só o jogo procurando o Rumble Pak
+                if (!ruim && a >= 0xC000 && n > 0) motor[canal] = in[3] & 1;
+            } else if (!ruim && a < 0x8000) std::memcpy(pak + a, in + 3, (size_t)n);
             out[0] = (uint8_t)((n == 32 ? crc_dados(in + 3) : 0) ^ (ruim ? 0xFF : 0));
             return 1;
         }

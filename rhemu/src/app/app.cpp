@@ -419,6 +419,7 @@ class App {
       teclas_.atualizar(teclas_agora_);
       bruto_ = teclas_separadas(teclas_agora_, p_.cruz());   // Prompt U1: o analógico separado do direcional
       brutas_.atualizar(bruto_);
+      cuidar_controles();
       cuidar_fundo();
       cuidar_clocks();
       cuidar_nuvem();
@@ -479,6 +480,7 @@ class App {
         fora_ = true;
         RLOG("Sem o foco (HOME ou outro applet por cima)%s.", nucleo_ ? ": jogo parado, save gravado, clock devolvido" : "");
         if (nucleo_ && !pausa_ && parada_.empty()) saida_.parar();
+        parar_vibracao();
         gravar_save();
         cuidar_clocks();
         if (som_teste_ && !som_fim_) terminar_som(false);
@@ -610,12 +612,16 @@ class App {
   uint32_t bruto_ = 0;
   Teclas brutas_;
   std::vector<BotaoConsole> bc_;
-  std::vector<uint32_t> lig_;
+  std::vector<uint32_t> lig_[Core::kMaxPortas];   // Prompt 4 (D-501): as teclas de cada jogador (botao.* e botao2.*)
+  unsigned jog_ctrl_ = 0;                          // o jogador que a tela Controles mostra
+  uint32_t bruto2_ = 0;                            // as teclas do segundo controle, separadas como as do primeiro
+  unsigned n_controles_ = 1;
   uint32_t atalho_[TotalAtalhos] = {};
   bool rapido_ = false;
   struct Captura {
-    std::string chave, nome;   // botao.<x> ou atalho.<x>; o nome na tela
+    std::string chave, nome;   // botao.<x>, botao2.<x> ou atalho.<x>; o nome na tela
     bool atalho = false, soltou = false;
+    unsigned jogador = 0;      // de quem é o botão (Prompt 4): o segundo aperta no controle dele
     uint32_t junto = 0;
     int quadros = 0;           // desde que soltou o A (5 s = 300 quadros sem apertar: cancela)
   };
@@ -1701,7 +1707,7 @@ class App {
       }
     }
     armar_reserva();
-    auto n = abrir_nucleo(sistema, pastas, erro);
+    auto n = cfg_.nucleo_falso ? cfg_.nucleo_falso(sistema, erro) : abrir_nucleo(sistema, pastas, erro);
     if (!n) return false;
     if (sistema == "snes") n->definir_opcao("som_nativo", "1");   // D-539
     if (com_tradutor(sistema)) {
@@ -1842,6 +1848,7 @@ class App {
     if (teste_ativo_) RLOG("%s INTERROMPIDO aos %s s (o jogo foi fechado).", nome_teste(), num(teste_s_, 0).c_str());
     teste_ativo_ = teste_fim_ = false;
     if (!pausa_) saida_.parar();
+    parar_vibracao();
     gravar_save();
     guardar_onde_parou();
     if (ra_) ra_->fechou();   // antes do núcleo: elas olham a memória dele
@@ -1945,8 +1952,13 @@ class App {
     Entrada e;
     // Os botões do console pelo que a pessoa ligou (D-195); no console com analógico, o analógico esquerdo não vale também
     // como direcional (a tabela de fábrica já diz isso).
-    e.jogador[0].botoes = bc_.empty() ? teclas_para_botoes(teclas_agora_) : botoes_das_teclas(bc_, lig_, bruto_);
+    e.jogador[0].botoes = bc_.empty() ? teclas_para_botoes(teclas_agora_) : botoes_das_teclas(bc_, lig_[0], bruto_);
     p_.analogicos(e.jogador[0].analogico);
+    // Prompt 4 (D-500): o segundo controle só chega ao console que lê dois; um terceiro nunca é lido.
+    if (std::min(nucleo_->portas(), Core::kMaxPortas) > 1 && n_controles_ > 1) {
+      e.jogador[1].botoes = bc_.empty() ? teclas_para_botoes(p_.teclas_de(1)) : botoes_das_teclas(bc_, lig_[1], bruto2_);
+      p_.analogicos_de(1, e.jogador[1].analogico);
+    }
     if (float x = 0, y = 0; p_.toque(x, y)) {   // o dedo, na imagem do jogo
       const video::Retangulo r = video::encaixar(1280, 720, proporcao_);
       const float dx = (x * 1280 - (float)r.x) / (float)r.l, dy = (y * 720 - (float)r.y) / (float)r.a;
@@ -1982,6 +1994,7 @@ class App {
     }
     cuidar_memoria();
     if (!nucleo_) return;
+    cuidar_vibracao();
     if (nucleo_->ficou_no_processador()) {   // D-438
       video3d_ = "processador";
       std::string e3;
@@ -2345,6 +2358,7 @@ class App {
 
   // ------------------------------------------------------------------ barra lateral por cima do jogo (S7)
   void abrir_barra() {
+    parar_vibracao();  // Prompt 4 (D-503): na barra, nada vibra
     if (nucleo_) {
       saida_.parar();  // o som desce até zero em 10 ms: sem estalo
       gravar_save();
@@ -2539,11 +2553,13 @@ class App {
 
   void aplicar_controles() {
     bc_ = nucleo_ ? botoes_do_console(sistema_, tem_analogico(sistema_)) : std::vector<BotaoConsole>{};
-    lig_.clear();
-    for (const auto& b : bc_) {
-      const std::string v = ajuste(("botao." + b.chave).c_str(), "");
-      const uint32_t t = tecla_da_chave(v);
-      lig_.push_back(v == "nenhum" ? 0 : t ? t : b.padrao);   // tecla que não existe: a de fábrica
+    for (unsigned j = 0; j < Core::kMaxPortas; j++) {
+      lig_[j].clear();
+      for (const auto& b : bc_) {
+        const std::string v = ajuste((prefixo_botao(j) + b.chave).c_str(), "");
+        const uint32_t t = tecla_da_chave(v);
+        lig_[j].push_back(v == "nenhum" ? 0 : t ? t : b.padrao);   // tecla que não existe: a de fábrica
+      }
     }
     for (int k = 0; k < TotalAtalhos; k++) {
       uint32_t m = combinacao(ajuste(("atalho." + std::string(kAtalhos[k].chave)).c_str(), kAtalhos[k].padrao));
@@ -2593,6 +2609,47 @@ class App {
     return agora_s() < aviso_barra_ate_ ? aviso_barra_ : "";
   }
 
+  // Prompt 4 (D-501): o jogador 1 usa botao.<x> (as chaves de antes) e o 2, botao2.<x>.
+  static std::string prefixo_botao(unsigned j) { return j ? "botao" + std::to_string(j + 1) + "." : "botao."; }
+  // Quantos controles estão ligados (no máximo 2) e o que mudou desde o último quadro, no log.
+  void cuidar_controles() {
+    const unsigned n = std::clamp(p_.controles(), 1u, Core::kMaxPortas);
+    if (n != n_controles_) {
+      RLOG("Controles: %u ligado(s) (%s).", n, p_.nome_controles().c_str());
+      if (nucleo_ && n > 1 && nucleo_->portas() < 2) avisar("Este console tem só um controle: o segundo não vale aqui.", 4);
+      n_controles_ = n;
+      tela_suja_ = true;
+    }
+    bruto2_ = n > 1 ? teclas_separadas(p_.teclas_de(1), p_.cruz_de(1)) : 0;
+  }
+  bool dois_jogadores() const { return nucleo_ && nucleo_->portas() > 1; }
+
+  // ------------------------------------------------------------------ vibração (Prompt 4, D-503)
+  // A força que o núcleo pede, vezes a do ajuste; vai para a plataforma a cada quadro enquanto vibra, e um "parar" quando
+  // acaba. Na barra, sem o foco, ao fechar o jogo e ao sair: parar_vibracao.
+  float vib_[Core::kMaxPortas][2] = {};
+  static float fator_vibracao(const std::string& v) { return v == "desligada" ? 0.0f : v == "fraca" ? 0.4f : v == "forte" ? 1.0f : 0.7f; }
+  void cuidar_vibracao() {
+    const float f = fator_vibracao(ajuste("vibracao", cfg_.vibracao.c_str()));
+    for (unsigned j = 0; j < Core::kMaxPortas; j++) {
+      float a = 0, b = 0;
+      if (f > 0 && j < nucleo_->portas() && (j == 0 || n_controles_ > 1)) nucleo_->vibracao(j, a, b);
+      a = std::clamp(a * f, 0.0f, 1.0f), b = std::clamp(b * f, 0.0f, 1.0f);
+      if (a > 0 || b > 0 || vib_[j][0] > 0 || vib_[j][1] > 0) p_.vibrar(j, a, b);
+      vib_[j][0] = a, vib_[j][1] = b;
+    }
+  }
+  void parar_vibracao() {
+    for (unsigned j = 0; j < Core::kMaxPortas; j++)
+      if (vib_[j][0] > 0 || vib_[j][1] > 0) p_.vibrar(j, 0, 0), vib_[j][0] = vib_[j][1] = 0;
+  }
+  ItemBarra item_vibracao() {
+    return escolha("Vibração", "vibracao", ajuste("vibracao", cfg_.vibracao.c_str()),
+                   {{"desligada", "Desligada"}, {"fraca", "Fraca"}, {"normal", "Normal"}, {"forte", "Forte"}},
+                   "Nos jogos que vibram: PS1 e PS2 (DualShock), N64 (com o Rumble Pak), Dreamcast (Puru Puru) e os cartuchos de GBA com "
+                   "motor. Para na barra e ao sair.");
+  }
+
   ItemBarra item_controles() {
     return {"Controles", ">", [this] { pagina_ = Pagina::Controles; }, {}, "",
             nucleo_ ? "Troque os botões do console e os atalhos do RH-Emu." : "Atalhos do RH-Emu para todos os jogos. Os botões de cada console: dentro do jogo."};
@@ -2602,11 +2659,36 @@ class App {
     if (nucleo_)
       v.push_back({"Vale para", kNomesVale[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                    "Escolha antes de trocar. O ajuste do jogo vence o do console, e o do console vence o de todos."});
+    // Prompt 4 (D-501): o applet do sistema escolhe quem é o jogador 1 e o 2 (um Joy-Con de lado, o par ou o Pro Controller).
+    ItemBarra troca{"Trocar controles", std::to_string(n_controles_) + (n_controles_ > 1 ? " ligados" : " ligado"), [this] {
+                      if (nucleo_) saida_.silencio();
+                      parar_vibracao();
+                      if (p_.trocar_controles()) {
+                        cuidar_controles();
+                        aviso_na_barra(p_.nome_controles());
+                      } else {
+                        aviso_na_barra("Este aparelho não tem a tela de controles do sistema.");
+                      }
+                    }, {}, "",
+                    "Abre a tela do Switch para ligar até 2 controles: um Joy-Con de lado para cada um, o par ou o Pro Controller. "
+                    "O primeiro é o jogador 1."};
+    v.push_back(troca);
+    v.push_back(item_vibracao());
+    if (dois_jogadores()) {
+      jog_ctrl_ = std::min(jog_ctrl_, Core::kMaxPortas - 1);
+      v.push_back({"Botões do", "Jogador " + std::to_string(jog_ctrl_ + 1), {}, [this](int) { jog_ctrl_ ^= 1; }, "",
+                   "Esquerda e direita trocam entre o Jogador 1 e o Jogador 2. Cada um tem as suas teclas."});
+    } else {
+      jog_ctrl_ = 0;
+    }
+    const unsigned j = jog_ctrl_;
     for (size_t i = 0; i < bc_.size(); i++) {
       const BotaoConsole b = bc_[i];
-      ItemBarra it{b.nome, nome_teclas(lig_[i]), [this, b] { capturar("botao." + b.chave, b.nome, false); }, {}, "",
-                   "A e depois o botão do Switch que vai fazer o " + b.nome + " do console. Vale o analógico como direcional."};
-      it.limpar = [this, b] { trocar_controle("botao." + b.chave, "nenhum", b.nome); };
+      const std::string chave = prefixo_botao(j) + b.chave;
+      ItemBarra it{b.nome, nome_teclas(lig_[j][i]), [this, b, chave, j] { capturar(chave, b.nome, false, j); }, {}, "",
+                   "A e depois o botão do Switch que vai fazer o " + b.nome + " do console" +
+                       (j ? " no controle do Jogador 2." : ".") + " Vale o analógico como direcional."};
+      it.limpar = [this, b, chave] { trocar_controle(chave, "nenhum", b.nome); };
       v.push_back(it);
     }
     for (int k = 0; k < TotalAtalhos; k++) {
@@ -2621,23 +2703,25 @@ class App {
                  std::string("Apaga só as trocas de botões e atalhos de \"") + (nucleo_ ? kNomesVale[vale_] : "Todos") + "\"."});
     return v;
   }
-  void capturar(const std::string& chave, const std::string& nome, bool atalho) {
-    captura_ = Captura{chave, nome, atalho, false, 0, 0};
+  void capturar(const std::string& chave, const std::string& nome, bool atalho, unsigned jogador = 0) {
+    captura_ = Captura{chave, nome, atalho, false, jogador, 0, 0};
     aviso_barra_.clear();
   }
   void quadro_captura() {
     Captura& c = *captura_;
     bool fim = false;
+    // Prompt 4: o botão do Jogador 2 vem do controle dele; com um controle só, do que está ligado.
+    const uint32_t bruto = c.jogador && n_controles_ > 1 ? bruto2_ : bruto_;
     if (!c.soltou) {   // primeiro, soltar o A que escolheu
       if (!bruto_) c.soltou = true;
     } else if (!c.junto) {
-      if (bruto_) c.junto = c.atalho ? bruto_ : bruto_ & (~bruto_ + 1), fim = !c.atalho;
+      if (bruto) c.junto = c.atalho ? bruto : bruto & (~bruto + 1), fim = !c.atalho;
       else if (++c.quadros > 300) {
         captura_.reset();
         aviso_na_barra("Nada mudou: nenhum botão em 5 segundos.");
       }
-    } else if (bruto_) {
-      c.junto |= bruto_;
+    } else if (bruto) {
+      c.junto |= bruto;
     } else {
       fim = true;
     }
@@ -2655,11 +2739,12 @@ class App {
     if (chave == "atalho.menu" && (combinacao(valor) == 0 || combinacao(valor) == 0xFFFFFFFFu))
       return aviso_na_barra("Recusado: sem atalho não daria para abrir o menu. Escolha outro botão.");
     std::string conflito;
-    if (chave.rfind("botao.", 0) == 0) {
+    if (chave.rfind("botao", 0) == 0) {
       const uint32_t t = tecla_da_chave(valor);
+      const unsigned j = chave.rfind("botao.", 0) == 0 ? 0 : 1;
       std::string outros;
       for (size_t i = 0; t && i < bc_.size(); i++)
-        if ("botao." + bc_[i].chave != chave && (lig_[i] & t)) outros += (outros.empty() ? "" : ", ") + bc_[i].nome;
+        if (prefixo_botao(j) + bc_[i].chave != chave && (lig_[j][i] & t)) outros += (outros.empty() ? "" : ", ") + bc_[i].nome;
       if (!outros.empty())
         conflito = "O " + nome_tecla(t) + " do Switch já faz " + outros + " no console. Ligar também a " + nome + "? Ele vai fazer as duas coisas.";
     } else {
@@ -2669,7 +2754,7 @@ class App {
           conflito = nome_teclas(m, " e ") + " já é o atalho \"" + kAtalhos[k].nome + "\"" +
                      (k == AtalhoMenu ? ", que vem primeiro: este nunca vai acontecer." : ". Os dois vão acontecer juntos.");
       for (size_t i = 0; conflito.empty() && bits(m) == 1 && i < bc_.size(); i++)
-        if (lig_[i] & m)
+        if (lig_[0][i] & m)
           conflito = "O " + nome_tecla(m) + " do Switch também é o " + bc_[i].nome + " do console: no jogo, os dois vão acontecer juntos.";
     }
     if (!conflito.empty()) {
@@ -3345,7 +3430,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
     const std::string t = kIniDeFabrica;
     if (gravar_atomico(arq, std::vector<uint8_t>(t.begin(), t.end()), erro))
       log.push_back("rhemu.ini não existia: criado com os valores padrão (comparar=0, cpu=tradutor, segundos=0, cache=1, video3d=auto, video_thread=1, video=auto, "
-                    "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, tamanho_letra=normal).");
+                    "so_dock_ou_carregando=0, overclock=1, ritmo=som, capas=1, tipo_capa=caixa, fundo_animado=1, tamanho_letra=normal, vibracao=normal, "
+                    "joycon_lado=girar, trapacas=1, patches=1).");
     else
       log.push_back("ERRO: não consegui criar " + arq + ": " + erro + " (seguindo com os valores padrão).");
     return log;
@@ -3416,11 +3502,19 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
       cfg.fundo_animado = valor == "1" || valor == "sim";
     } else if (chave == "tamanho_letra" && (valor == "normal" || valor == "grande")) {
       cfg.tamanho_letra = valor;
+    } else if (chave == "vibracao" && (valor == "desligada" || valor == "fraca" || valor == "normal" || valor == "forte")) {
+      cfg.vibracao = valor;   // Prompt 4 (D-511)
+    } else if (chave == "joycon_lado" && (valor == "girar" || valor == "como_vem")) {
+      cfg.joycon_lado = valor;
+    } else if (chave == "trapacas" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.trapacas = valor == "1" || valor == "sim";
+    } else if (chave == "patches" && (valor == "0" || valor == "1" || valor == "sim" || valor == "não" || valor == "nao")) {
+      cfg.patches = valor == "1" || valor == "sim";
     } else {
       log.push_back(onde + "\"" + linha +
                     "\" ignorada (chaves: comparar=0|1, cpu=tradutor|ir|interpretador, segundos=N, cache=0|1, video3d=auto|processador, video_thread=0|1, video=auto|deko3d|opengl, "
                     "so_dock_ou_carregando=0|1, overclock=0|1, ritmo=som|tela, capas=0|1, tipo_capa=caixa|titulo|jogo, fundo_animado=0|1, "
-                    "tamanho_letra=normal|grande).");
+                    "tamanho_letra=normal|grande, vibracao=desligada|fraca|normal|forte, joycon_lado=girar|como_vem, trapacas=0|1, patches=0|1).");
     }
   }
   // Item 5 (D-379): as chaves que o arquivo não tem entram no fim, com o comentário e o valor de fábrica. O cache_mb=0 da
@@ -3442,7 +3536,8 @@ std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg) {
                 ", cpu=" + (cfg.cpu.empty() ? std::string("tradutor") : cfg.cpu) +
                 ", segundos=" + num(cfg.segundos, 0) + ", cache=" + (cfg.cache ? "1" : "0") + ", video3d=" + cfg.video3d + ", video_thread=" + (cfg.video_thread ? "1" : "0") + ", video=" + cfg.video +
                 ", so_dock_ou_carregando=" + (cfg.so_dock_ou_carregando ? "1" : "0") + ", capas=" + (cfg.capas ? "1" : "0") + ", tipo_capa=" + cfg.tipo_capa +
-                ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", tamanho_letra=" + cfg.tamanho_letra + ".");
+                ", fundo_animado=" + (cfg.fundo_animado ? "1" : "0") + ", tamanho_letra=" + cfg.tamanho_letra + ", vibracao=" + cfg.vibracao +
+                ", joycon_lado=" + cfg.joycon_lado + ", trapacas=" + (cfg.trapacas ? "1" : "0") + ", patches=" + (cfg.patches ? "1" : "0") + ".");
   log.push_back(cfg.overclock ? "rhemu.ini: overclock=1 (CPU a 1785 MHz no jogo, pelo Horizon OC ou pelo sys-clk; sem eles, o impulso do sistema nos 2D)."
                                : "rhemu.ini: overclock=0 (CPU no clock normal).");
   return log;

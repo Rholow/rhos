@@ -20,6 +20,7 @@ public:
     void receber(const uint8_t* p, uint32_t bloco, uint32_t n);      // DMA 11
     bool entregar(uint8_t* p, uint32_t n);          // DMA 12; falso = ainda não há resposta
     bool pronto() const { return feito_; }
+    uint8_t motor[2][2] = {};   // Prompt 4 (D-504): [porta][0 = o pequeno, 1 = o grande], fora do estado salvo
     void estado(Arq& a);
 
 private:

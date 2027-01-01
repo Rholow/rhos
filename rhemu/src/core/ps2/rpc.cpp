@@ -1,6 +1,7 @@
 // RH-Emu — serviços do IOP em HLE (S6): arquivos, módulos, memória, disco, controle e cartão de memória. Números e
 // estruturas dos pedidos: cabeçalhos e bibliotecas do ps2sdk (só consulta).
 #include <algorithm>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <utility>
@@ -201,6 +202,11 @@ void Ps2::servidores() {
         const bool velho = c >> 31;
         const uint32_t cmd = velho ? c & 0xF : c;
         r.dados.resize(128);
+        // Prompt 4 (D-504): SET_ACTALIGN diz que byte vai para que motor; SET_ACTDIR manda os bytes ({porta, slot, 6 bytes}).
+        uint8_t seis[6];
+        std::memcpy(seis, &r.dados[12], 6);
+        if ((velho && cmd == 7) || (!velho && cmd == 8)) std::memcpy(alinhar_[porta], seis, 6);
+        if ((velho && cmd == 6) || (!velho && cmd == 7)) motores(porta, seis);
         if (velho) switch (cmd) {
             case 0: area_pad_[porta] = (r.w(16) & kEe) | 1u << 31, pad_[porta] = {}, por(r, 3, 1); break;
             case 4: {   // INFO_MODE {porta, slot, o quê, índice}

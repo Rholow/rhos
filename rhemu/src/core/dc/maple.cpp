@@ -6,7 +6,7 @@
 
 namespace rhemu::dc {
 namespace {
-enum : uint32_t { FnControle = 0x01000000, FnMemoria = 0x02000000, FnTela = 0x04000000, FnRelogio = 0x08000000 };   // na ordem do fio
+enum : uint32_t { FnControle = 0x01000000, FnMemoria = 0x02000000, FnTela = 0x04000000, FnRelogio = 0x08000000, FnVibra = 0x00010000 };   // na ordem do fio
 enum : uint32_t { CmdInfo = 1, CmdInfoTudo, CmdReset, CmdDesligar, RespInfo, RespInfoTudo, RespOk, RespDados, CmdLer, CmdMidia, CmdLerBloco, CmdGravar, CmdFim, CmdPor };
 constexpr uint32_t kSemFuncao = 0xFE, kSemComando = 0xFD, kErroArquivo = 0xFB;
 
@@ -44,11 +44,39 @@ uint32_t Maple::atender(const uint32_t* p, uint32_t n, uint32_t* r) {
     const uint32_t cmd = p[0] & 255, para = p[0] >> 8 & 255, de = p[0] >> 16 & 255, porta = para >> 6, sub = para & 0x3F;
     if (porta >= (uint32_t)kPortas) return 0;
     const bool tem_vmu = com_vmu && porta == 0;
-    const bool no_vmu = sub == 1;
-    if (!(sub == 0x20 || sub == 0 || (no_vmu && tem_vmu))) return 0;
+    const bool no_vmu = sub == 1, no_puru = sub == 2;
+    if (!(sub == 0x20 || sub == 0 || (no_vmu && tem_vmu) || (no_puru && com_puru))) return 0;
     uint32_t resp = kSemComando, tam = 0;
     uint32_t* d = r + 1;
     const uint32_t fn = n > 1 ? p[1] : 0;
+    if (no_puru) {   // Prompt 4 (D-504): como o flycast (GPL 2, só consulta) e a documentação pública do Puru Puru
+        Puru& u = puru[porta];
+        switch (cmd) {
+            case CmdInfo: case CmdInfoTudo: info(d, FnVibra, 0x01010000, 0, 0, "Puru Puru Pack", 0x064000C8), resp = RespInfo, tam = 28; break;
+            case CmdReset: case CmdDesligar: u.forca = 0, u.ms = 0, resp = RespOk; break;
+            case CmdLer: case CmdMidia: if (fn == FnVibra) d[0] = fn, d[1] = 0, resp = RespDados, tam = 2; else resp = kSemFuncao; break;
+            case CmdLerBloco:
+                if (fn == FnVibra) d[0] = fn, d[1] = n > 2 ? p[2] : 0, d[2] = 2 | (u.ast_ms / 250 - 1) << 16, resp = RespDados, tam = 3;
+                else resp = kSemFuncao;
+                break;
+            case CmdGravar:   // o tempo para parar sozinho: (AST + 1) × 250 ms
+                if (fn == FnVibra && n > 3) u.ast_ms = ((p[3] >> 16 & 255) + 1) * 250, resp = RespOk;
+                else resp = kSemFuncao;
+                break;
+            case CmdPor:
+                if (fn == FnVibra && n > 2) {
+                    const uint32_t v = p[2];
+                    u.forca = std::min(((v >> 8 & 7) + (v >> 12 & 7)) / 7.0f, 1.0f);
+                    u.ms = u.forca > 0 && !(v & 1) ? u.ast_ms : 0;   // CNT (bit 0): fica até o jogo mandar parar
+                    resp = RespOk;
+                } else resp = kSemFuncao;
+                break;
+            case CmdFim: resp = RespOk; break;
+            default: break;
+        }
+        r[0] = resp | de << 8 | ((porta << 6) | 2u) << 16 | tam << 24;
+        return tam + 1;
+    }
     const auto alto = [](uint32_t v) { return __builtin_bswap32(v); };
     switch (cmd) {
         case CmdInfo: case CmdInfoTudo:
@@ -98,7 +126,7 @@ uint32_t Maple::atender(const uint32_t* p, uint32_t n, uint32_t* r) {
         default: break;
     }
     // Quem responde diz também o que está encaixado nele.
-    const uint32_t eu = (porta << 6) | (no_vmu ? 1u : 0x20u | (tem_vmu ? 1u : 0u));
+    const uint32_t eu = (porta << 6) | (no_vmu ? 1u : 0x20u | (tem_vmu ? 1u : 0u) | (com_puru ? 2u : 0u));
     r[0] = resp | de << 8 | eu << 16 | tam << 24;
     return tam + 1;
 }

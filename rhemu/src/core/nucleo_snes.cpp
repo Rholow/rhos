@@ -222,6 +222,7 @@ class NucleoSnes final : public Core {
     return a;
   }
 
+  unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
   void definir_entrada(const Entrada& e) override {
     // A ordem dos bits do LakeSnes é a mesma do enum Botao (B, Y, Select, Start, direções, A, X, L, R).
     for (int j = 0; j < 2; j++) {

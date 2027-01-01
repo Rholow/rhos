@@ -157,6 +157,7 @@ public:
         return a;
     }
 
+    unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
     // A, B e C do Saturn em Y, B e A... do Switch: a fileira de baixo do controle (A B C) é B, A e R; a de cima (X Y Z), Y, X e L.
     // Os gatilhos L e R são ZL e ZR.
     void definir_entrada(const Entrada& en) override {

@@ -134,9 +134,13 @@ public:
         return a;
     }
 
+    unsigned portas() const override { return 2; }   // Prompt 4 (D-500)
+    void vibracao(unsigned j, float& forte, float& fraco) override {   // Prompt 4 (D-504): o Rumble Pak só tem um motor
+        forte = fraco = aberto_ && j < kMaxPortas && pif_.rumble && pif_.motor[j] ? 1.0f : 0.0f;
+    }
     // A e B como no controle; Z nos dois gatilhos; os botões C no analógico da direita, em X (C↑) e em Y (C←).
     void definir_entrada(const Entrada& en) override {
-        for (int j = 0; j < 4; j++) {
+        for (int j = 0; j < (int)kMaxPortas; j++) {
             const EntradaJogador& p = en.jogador[j];
             const uint32_t b = sem_opostas(p.botoes);
             const auto t = [&](Botao q) { return b >> q & 1; };
@@ -226,6 +230,9 @@ public:
         bool refazer = false;
         if (op_.definir(k, v, refazer)) {
             if (refazer && aberto_) configurar();
+        } else if (k == "acessorio") {   // Prompt 4 (D-504): controller_pak ou rumble_pak (de fábrica: controller_pak)
+            pif_.rumble = v == "rumble_pak";
+            if (!pif_.rumble) std::memset(pif_.motor, 0, sizeof pif_.motor);
         } else if (k == "video3d") {
             const bool p = v != "processador";
             if (p != quer_placa_) quer_placa_ = p, aberto_ ? escolher_video() : void();

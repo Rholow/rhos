@@ -56,6 +56,7 @@ constexpr int kQuadrosMenuSeguro = 180;
 uint32_t botoes_das_teclas(const std::vector<BotaoConsole>& botoes, const std::vector<uint32_t>& ligado, uint32_t teclas);
 
 // Chave de controle (botao.* ou atalho.*): o "Voltar ao padrão" da tela Controles apaga só estas.
-inline bool chave_de_controle(const std::string& k) { return k.rfind("botao.", 0) == 0 || k.rfind("atalho.", 0) == 0; }
+// Prompt 4: botao2.* é o Jogador 2.
+inline bool chave_de_controle(const std::string& k) { return k.rfind("botao.", 0) == 0 || k.rfind("botao2.", 0) == 0 || k.rfind("atalho.", 0) == 0; }
 
 }  // namespace rhemu::app

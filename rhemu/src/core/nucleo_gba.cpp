@@ -170,6 +170,9 @@ public:
         return true;
     }
 
+    void vibracao(unsigned j, float& forte, float& fraco) override {   // Prompt 4 (D-504): o pino 3 do GPIO, quando é saída
+        forte = fraco = aberto_ && motor_ && !j && (m_.gpio_dado & m_.gpio_dir & 8) ? 1.0f : 0.0f;
+    }
     std::vector<TrechoMemoria> memoria_conquistas() override {
         if (!aberto_) return {};
         std::vector<TrechoMemoria> v{{0, sizeof iwram_, iwram_}, {0x8000, sizeof ewram_, ewram_}};
@@ -269,6 +272,11 @@ private:
         }
         for (const auto& x : kOp)
             if (opcao_save_ == x.nome) tipo_save_ = x.t;
+        // Prompt 4 (D-504): os cartuchos com motor (Drill Dozer e WarioWare: Twisted!) ligam o motor no pino 3 do GPIO.
+        motor_ = false;
+        if (tam_rom_ >= 0xB0)
+            for (const char* c : {"V49E", "V49J", "V49P", "RZWE", "RZWJ", "RZWP"})
+                if (!std::memcmp(rom_.data() + 0xAC, c, 4)) motor_ = true;
     }
 
     void abrir_bios() {
@@ -700,7 +708,7 @@ private:
             default:
                 if (e < 0x08000000) break;
                 if (na_eeprom(e)) esc_eeprom(v & 1);
-                else if (rtc_ && larg != 8 && (e & 0x1FFFFFF) >= 0xC4 && (e & 0x1FFFFFF) < 0xCA) {
+                else if ((rtc_ || motor_) && larg != 8 && (e & 0x1FFFFFF) >= 0xC4 && (e & 0x1FFFFFF) < 0xCA) {
                     esc_gpio(e & 0xFE, (uint16_t)v);
                     if (larg == 32) esc_gpio((e & 0xFE) + 2, (uint16_t)(v >> 16));
                 }
@@ -925,7 +933,7 @@ private:
 
     // ---- relógio do cartucho (S-3511 nos pinos de $080000C4)
     void gpio_na_rom() {  // a leitura vem da própria ROM em memória
-        if (!rtc_ || rom_.size() < 0xCA) return;
+        if (!(rtc_ || motor_) || rom_.size() < 0xCA) return;
         if (!gpio_original_) std::memcpy(gpio_rom_, rom_.data() + 0xC4, 6), gpio_original_ = true;
         const uint16_t v[3] = {(uint16_t)((m_.gpio_dado & m_.gpio_dir) | (m_.gpio_fora & ~m_.gpio_dir & 15)), m_.gpio_dir, m_.gpio_le};
         for (uint32_t k = 0; k < 6; k++) rom_[0xC4 + k] = m_.gpio_le ? (uint8_t)(v[k / 2] >> (8 * (k & 1))) : gpio_rom_[k];
@@ -933,10 +941,10 @@ private:
     void esc_gpio(uint32_t o, uint16_t v) {
         if (o == 0xC4) {
             m_.gpio_dado = v & 15;
-            relogio();
+            if (rtc_) relogio();
         } else if (o == 0xC6) {
             m_.gpio_dir = v & 15;
-            relogio();
+            if (rtc_) relogio();
         } else if (o == 0xC8) {
             m_.gpio_le = v & 1;
         }
@@ -1000,7 +1008,7 @@ private:
     uint32_t base_ = 0, tam_rom_ = 0, eeprom_bits_ = 0;
     uint64_t evento_dma_ = 0;
     TipoSave tipo_save_ = SemSave;
-    bool aberto_ = false, rtc_ = false, intro_ = false, gpio_original_ = false;
+    bool aberto_ = false, rtc_ = false, intro_ = false, gpio_original_ = false, motor_ = false;
     uint32_t inval_antes_ = 0, inval_seg_ = 0, inval_pico_ = 0;  // D-180
     int quadros_inval_ = 0;
     std::string pasta_bios_, texto_bios_, opcao_bios_ = "auto", opcao_save_ = "auto";

@@ -272,6 +272,18 @@ private:
     std::string diario_, nome_elf_;
     uint32_t area_pad_[2] = {}, quadro_pad_ = 0, estado_pad_ = 0;   // área: bit 31 = formato velho
     struct Pad { int quadros = 0; bool analogico = false, pressao = false; } pad_[2];
+public:
+    // Prompt 4 (D-504): os motores do DualShock 2 de cada porta ([0] o pequeno, 0 ou 1; [1] o grande, 0 a 255), pelo SET_ACTALIGN e
+    // o SET_ACTDIR do padman (HLE) ou pelo comando 0x42 do SIO2. Fora do estado salvo: o jogo manda de novo.
+    uint8_t motor[2][2] = {};
+private:
+    uint8_t alinhar_[2][6] = {{0, 1, 0xFF, 0xFF, 0xFF, 0xFF}, {0, 1, 0xFF, 0xFF, 0xFF, 0xFF}};
+    void motores(uint32_t porta, const uint8_t* d) {
+        for (int i = 0; i < 6; i++) {
+            if (alinhar_[porta][i] == 0) motor[porta][0] = d[i] & 1;
+            else if (alinhar_[porta][i] == 1) motor[porta][1] = d[i];
+        }
+    }
     std::string mc_pasta_;
     std::vector<std::array<uint8_t, 64>> mc_lista_;
     bool mc_visto_ = false;

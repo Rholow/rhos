@@ -2,7 +2,7 @@
 //
 //   vídeo   : deko3d (video_deko.cpp), 1280×720 ou 1920×1080 na TV, vsync; o OpenGL ES fica de reserva (video_gl.cpp)
 //   som     : audren (48 kHz, estéreo, fila de buffers de 512 amostras)
-//   controle: HID (pad padrão: modo portátil ou o primeiro controle)
+//   controle: HID, até 2 jogadores (Prompt 4, D-501): o 1 é o portátil ou o primeiro controle, o 2 é o segundo; vibração HD
 //   log     : nxlink (quando aberto pelo nxlink) e sdmc:/switch/rhemu/log.txt
 //   pastas  : sdmc:/switch/rhemu/{bios,cache} criadas vazias, além de jogos/snes, saves e estados
 // Aberto pelo Álbum (applet), avisa e pede para abrir por um título ou pelo forwarder.
@@ -71,13 +71,33 @@ class PlataformaSwitch final : public Plataforma {
   void esperar_foco() override { eventWait(appletGetMessageEvent(), 50'000'000ull); }
   bool acordou = false;   // AppletMessage_Resume (pelo gancho do applet)
 
-  uint32_t teclas() override {
-    padUpdate(&pad);
-    u64 k = padGetButtons(&pad);
+  // Prompt 4 (D-501 e D-502): o jogador 1 é o portátil ou o No1 (como antes); o 2 é o No2. Um Joy-Con sozinho, deitado, tem
+  // os botões girados pela posição (joycon_lado=girar): ver teclas_hid.
+  PadState pad2{};
+  bool girar_joycon = true;
+  enum Tipo { Inteiro, JoyEsq, JoyDir };
+  static Tipo tipo(u32 estilo) {
+    if (estilo & (HidNpadStyleTag_NpadFullKey | HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual)) return Inteiro;
+    return estilo & HidNpadStyleTag_NpadJoyLeft ? JoyEsq : estilo & HidNpadStyleTag_NpadJoyRight ? JoyDir : Inteiro;
+  }
+  uint32_t teclas_hid(u64 k, u32 estilo) const {
     uint32_t t = 0;
     auto m = [&](u64 hid, uint32_t tecla) {
       if (k & hid) t |= tecla;
     };
+    const Tipo ti = girar_joycon ? tipo(estilo) : Inteiro;
+    if (ti == JoyEsq) {   // deitado, o analógico à esquerda: ↓ é o A, ← o B, → o X e ↑ o Y; SL e SR, L e R; − é o Start, o analógico apertado, o Select
+      m(HidNpadButton_Down, TA), m(HidNpadButton_Left, TB), m(HidNpadButton_Right, TX), m(HidNpadButton_Up, TY);
+      m(HidNpadButton_LeftSL, TL), m(HidNpadButton_LeftSR, TR), m(HidNpadButton_Minus, TMais), m(HidNpadButton_StickL, TMenos);
+      m(HidNpadButton_StickLUp, TCima), m(HidNpadButton_StickLDown, TBaixo), m(HidNpadButton_StickLLeft, TEsquerda), m(HidNpadButton_StickLRight, TDireita);
+      return t;
+    }
+    if (ti == JoyDir) {   // deitado, o analógico à esquerda: X é o A, A o B, B o Y e Y o X; SL e SR, L e R; + é o Start, o analógico apertado, o Select
+      m(HidNpadButton_X, TA), m(HidNpadButton_A, TB), m(HidNpadButton_B, TY), m(HidNpadButton_Y, TX);
+      m(HidNpadButton_RightSL, TL), m(HidNpadButton_RightSR, TR), m(HidNpadButton_Plus, TMais), m(HidNpadButton_StickR, TMenos);
+      m(HidNpadButton_StickRUp, TCima), m(HidNpadButton_StickRDown, TBaixo), m(HidNpadButton_StickRLeft, TEsquerda), m(HidNpadButton_StickRRight, TDireita);
+      return t;
+    }
     m(HidNpadButton_A, TA);
     m(HidNpadButton_B, TB);
     m(HidNpadButton_X, TX);
@@ -97,25 +117,105 @@ class PlataformaSwitch final : public Plataforma {
     m(HidNpadButton_StickR, TR3);
     return t;
   }
-
-  void analogicos(int16_t (&e)[2][2]) override {
+  uint32_t cruz_hid(const PadState& pd) const {
+    const u64 k = padGetButtons(&pd);
+    // O Joy-Con deitado não tem direcional: o analógico dele vale também como o direcional (os quatro botões viraram A, B, X e Y).
+    if (girar_joycon && tipo(padGetStyleSet(&pd)) != Inteiro) return teclas_hid(k, padGetStyleSet(&pd)) & (TCima | TBaixo | TEsquerda | TDireita);
+    const auto t = [k](u64 b, uint32_t tecla) { return k & b ? tecla : 0u; };
+    return t(HidNpadButton_Up, TCima) | t(HidNpadButton_Down, TBaixo) | t(HidNpadButton_Left, TEsquerda) | t(HidNpadButton_Right, TDireita);
+  }
+  void eixos_hid(const PadState& pd, int16_t (&e)[2][2]) const {
     for (int k = 0; k < 2; k++) {
-      const HidAnalogStickState s = padGetStickPos(&pad, (unsigned)k);
+      const HidAnalogStickState s = padGetStickPos(&pd, (unsigned)k);
       e[k][0] = (int16_t)std::clamp<s32>(s.x, -32767, 32767);
       e[k][1] = (int16_t)std::clamp<s32>(-s.y, -32767, 32767);  // no libnx o y cresce para cima
     }
+    if (tipo(padGetStyleSet(&pd)) == JoyDir) std::swap(e[0], e[1]);   // o analógico do Joy-Con direito sozinho vale como o esquerdo
   }
+  bool tem2() const { return padIsConnected(&pad2); }
+
+  uint32_t teclas() override {
+    padUpdate(&pad);
+    padUpdate(&pad2);
+    return teclas_hid(padGetButtons(&pad), padGetStyleSet(&pad));
+  }
+  unsigned controles() override { return tem2() ? 2 : 1; }
+  uint32_t teclas_de(unsigned j) override { return j == 0 ? teclas_hid(padGetButtons(&pad), padGetStyleSet(&pad)) : j == 1 && tem2() ? teclas_hid(padGetButtons(&pad2), padGetStyleSet(&pad2)) : 0; }
+  uint32_t cruz_de(unsigned j) override { return j == 0 ? cruz() : j == 1 && tem2() ? cruz_hid(pad2) : 0; }
+  void analogicos_de(unsigned j, int16_t (&e)[2][2]) override {
+    if (j == 1 && tem2()) return eixos_hid(pad2, e);
+    if (j == 0) return analogicos(e);
+    e[0][0] = e[0][1] = e[1][0] = e[1][1] = 0;
+  }
+  static const char* nome_estilo(u32 e) {
+    if (e & HidNpadStyleTag_NpadHandheld) return "portátil";
+    if (e & HidNpadStyleTag_NpadFullKey) return "Pro Controller";
+    if (e & HidNpadStyleTag_NpadJoyDual) return "par de Joy-Con";
+    if (e & HidNpadStyleTag_NpadJoyLeft) return "Joy-Con esquerdo deitado";
+    if (e & HidNpadStyleTag_NpadJoyRight) return "Joy-Con direito deitado";
+    return "nenhum";
+  }
+  std::string nome_controles() override {
+    std::string t = std::string("Jogador 1: ") + nome_estilo(padGetStyleSet(&pad));
+    if (tem2()) t += std::string("; Jogador 2: ") + nome_estilo(padGetStyleSet(&pad2));
+    return t;
+  }
+  // O applet do sistema, com 1 a 2 jogadores: cada um pode pegar um Joy-Con deitado, o par ou o Pro Controller.
+  bool trocar_controles() override {
+    HidLaControllerSupportArg arg;
+    hidLaCreateControllerSupportArg(&arg);
+    arg.hdr.player_count_min = 1;
+    arg.hdr.player_count_max = 2;
+    arg.hdr.enable_take_over_connection = 1;
+    arg.hdr.enable_left_justify = 1;
+    arg.hdr.enable_permit_joy_dual = 1;
+    arg.hdr.enable_single_mode = 0;
+    HidLaControllerSupportResultInfo info{};
+    const Result r = hidLaShowControllerSupport(&info, &arg);
+    if (R_FAILED(r)) RLOG("Controles: o applet do sistema não abriu (0x%x).", r);
+    padUpdate(&pad), padUpdate(&pad2);
+    for (auto& v : vib_) v.estilo = 0;   // os aparelhos de vibração mudam com os controles
+    RLOG("Controles: applet fechado, %d jogador(es); %s.", (int)info.player_count, nome_controles().c_str());
+    return R_SUCCEEDED(r);
+  }
+  // Prompt 4 (D-503): vibração HD. O motor grande do console vai na faixa grave (160 Hz) e o pequeno na aguda (320 Hz), nos
+  // dois lados do controle (um só no Joy-Con deitado).
+  struct Vib {
+    HidVibrationDeviceHandle h[2]{};
+    int n = 0;
+    u32 estilo = 0;
+    HidNpadIdType id = HidNpadIdType_No1;
+  } vib_[2];
+  void vibrar(unsigned j, float forte, float fraco) override {
+    if (j > 1) return;
+    const HidNpadIdType id = j ? HidNpadIdType_No2 : padIsHandheld(&pad) ? HidNpadIdType_Handheld : HidNpadIdType_No1;
+    const u32 estilo = hidGetNpadStyleSet(id);
+    Vib& v = vib_[j];
+    if (estilo != v.estilo || id != v.id) {
+      v.estilo = estilo, v.id = id, v.n = 0;
+      const u32 tags[] = {HidNpadStyleTag_NpadFullKey, HidNpadStyleTag_NpadHandheld, HidNpadStyleTag_NpadJoyDual, HidNpadStyleTag_NpadJoyLeft,
+                          HidNpadStyleTag_NpadJoyRight};
+      for (const u32 t : tags) {
+        if (!(estilo & t)) continue;
+        const int n = t == HidNpadStyleTag_NpadJoyLeft || t == HidNpadStyleTag_NpadJoyRight ? 1 : 2;
+        if (R_SUCCEEDED(hidInitializeVibrationDevices(v.h, n, id, (HidNpadStyleTag)t))) v.n = n;
+        break;
+      }
+    }
+    if (!v.n) return;
+    HidVibrationValue val[2];
+    for (auto& x : val) x.amp_low = forte, x.freq_low = 160.0f, x.amp_high = fraco, x.freq_high = 320.0f;
+    hidSendVibrationValues(v.h, val, v.n);
+  }
+
+  void analogicos(int16_t (&e)[2][2]) override { eixos_hid(pad, e); }
   bool toque(float& x, float& y) override {
     HidTouchScreenState t{};
     if (!hidGetTouchScreenStates(&t, 1) || t.count < 1) return false;
     x = (float)t.touches[0].x / 1280.0f, y = (float)t.touches[0].y / 720.0f;
     return true;
   }
-  uint32_t cruz() override {
-    const u64 k = padGetButtons(&pad);
-    const auto t = [k](u64 b, uint32_t tecla) { return k & b ? tecla : 0u; };
-    return t(HidNpadButton_Up, TCima) | t(HidNpadButton_Down, TBaixo) | t(HidNpadButton_Left, TEsquerda) | t(HidNpadButton_Right, TDireita);
-  }
+  uint32_t cruz() override { return cruz_hid(pad); }
 
   void video_jogo(const Quadro& q) override { video->subir_jogo(q); }
   void definir_video(const OpcoesVideo& o) override { video->definir(opcoes_video_ = o); }
@@ -504,9 +604,13 @@ int main(int argc, char** argv) {
   // Energia (S3b): o Pré-converter e o Otimizar olham o dock e o carregador. Sem o psm, só o dock conta.
   p.psm_ok = R_SUCCEEDED(psmInitialize());
   if (!p.psm_ok) RLOG("Aviso: psm (bateria e carregador) não abriu; o Pré-converter só vê o dock");
-  padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+  // Prompt 4 (D-501): até 2 controles, nunca mais; o Joy-Con sozinho fica deitado.
+  padConfigureInput(2, HidNpadStyleSet_NpadStandard);
+  if (const Result r = hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal); R_FAILED(r)) RLOG("Aviso: hidSetNpadJoyHoldType (0x%x)", r);
   hidInitializeTouchScreen();   // a tela de baixo do Nintendo DS
   padInitializeDefault(&p.pad);
+  padInitialize(&p.pad2, HidNpadIdType_No2);
+  p.girar_joycon = cfg.joycon_lado != "como_vem";
   int rc = 1;
   if (p.abrir_video(cfg)) {
     p.som.iniciar();  // sem som o app segue (o log diz por quê)

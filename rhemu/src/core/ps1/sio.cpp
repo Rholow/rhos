@@ -14,6 +14,7 @@ void Sio::reiniciar() {
         std::memset(p.vibra, 0xFF, sizeof p.vibra);
     }
     e.cartao.marca = 0x08;
+    std::memset(motor, 0, sizeof motor);
 }
 
 // Cartão formatado e vazio: cabeçalho, 15 blocos livres e a lista de setores ruins.
@@ -199,6 +200,22 @@ uint8_t Sio::pad(int n, uint8_t v, uint32_t& ack) {
     }
     if (k == 2 && p.cmd == 0x44) p.preso = (v & 3) == 3;
     if (k >= 1 && p.cmd == 0x4D) p.vibra[k - 1] = v;
+    // Prompt 4 (D-504): os motores. Depois do 0x4D, cada byte vai para o motor que o jogo escolheu (0 = o pequeno, pelo bit 0;
+    // 1 = o grande, de 0 a 255), como no DuckStation. Sem o 0x4D (jogo antigo), o pequeno e o grande juntos quando o byte 1 é
+    // 0x4X e o 2 tem o bit 0.
+    if (k >= 1 && k <= 6 && p.cmd == 0x42) {
+        bool configurado = false;
+        for (const uint8_t x : p.vibra) configurado |= x != 0xFF;
+        if (configurado) {
+            if (p.vibra[k - 1] == 0) motor[n][0] = v & 1;
+            else if (p.vibra[k - 1] == 1) motor[n][1] = v;
+        } else if (k == 1) {
+            byte1_[n] = v;   // guarda o byte 1 até chegar o 2
+        } else if (k == 2) {
+            const bool liga = (byte1_[n] & 0xC0) == 0x40 && (v & 1);
+            motor[n][0] = liga, motor[n][1] = liga ? 255 : 0;
+        }
+    }
     p.passo++;
     if (k + 1 >= p.n) {
         p.ativo = false;

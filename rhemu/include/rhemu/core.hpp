@@ -107,6 +107,21 @@ class Core {
   // Entrada que vale para o próximo rodar_quadro.
   virtual void definir_entrada(const Entrada& e) = 0;
 
+  // Prompt 4 (D-500): quantos controles o console lê (1 ou 2; o RH-Emu não passa de 2). O app só preenche jogador[0..portas()-1].
+  static constexpr unsigned kMaxPortas = 2;
+  virtual unsigned portas() const { return 1; }
+
+  // Prompt 4 (D-503): a força da vibração de agora, de 0 a 1, por jogador: `forte` é o motor grande (grave), `fraco` o pequeno
+  // (agudo). Quem não vibra deixa os dois em 0.
+  virtual void vibracao(unsigned jogador, float& forte, float& fraco) { (void)jogador, forte = fraco = 0; }
+
+  // Prompt 4 (D-506): a ROM, para as trapaças que mudam o que o console lê dela (Game Genie). rom_do_endereco dá os lugares da
+  // ROM que aquele endereço do console pode ler (mais de um quando o cartucho troca de banco); vazio = este endereço não é ROM.
+  // Depois de mexer na ROM, o app chama rom_mudou: quem traduz o código joga fora o que já traduziu.
+  virtual std::span<uint8_t> memoria_rom() { return {}; }
+  virtual std::vector<uint32_t> rom_do_endereco(uint32_t endereco) { (void)endereco; return {}; }
+  virtual void rom_mudou() {}
+
   // Roda um quadro do console; o núcleo chama s.video uma vez e s.audio quantas vezes precisar.
   virtual void rodar_quadro(Saida& s) = 0;
 
