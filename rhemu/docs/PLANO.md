@@ -442,3 +442,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0h do `rhpack/docs/teste-final.md` e manda os logs. Com eles: se o Budokai 3 continuar
   parado, as linhas "código em volta de" e "registradores" dizem o laço; se o God of War continuar preto, olhar "funções:" nas linhas "PSP N s" e as
   linhas por thread dos 5 s; se fechar, o deslocamento no `rhemu.nro` do resumo do relatório.
+- **31/12/2026** — **Prompt N: a nuvem só com o QR Code, sem nuvem.ini (D-580 a D-585; D-586 a D-589 sem uso).** Cliente do Google embutido no
+  `rhemu.nro` pelos secrets do repositório (embaralhado), o `nuvem.ini` do cartão vale primeiro, o item Nuvem mostra o QR na hora, "Sair da conta",
+  mensagens de "Em produção" e a página Arquivos na nuvem (enviar, baixar, trocar e apagar). A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:**
+  o dono grava os dois secrets e publica o app do Google (P-21); depois, publicar a v0.4.2 e o dono faz a parte 7.0g do `rhpack/docs/teste-final.md`.

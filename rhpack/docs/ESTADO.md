@@ -2,9 +2,20 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3 e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, e seção "Prompt N", D42-55 a D42-58; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompt V no main, para a v0.4.2; a publicada continua a v0.4.1).
+`rhemu/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts V e N no main, para a v0.4.2; a publicada continua a v0.4.1).
+
+## Prompt N (31/12/2026): a nuvem do RH-Emu só com o QR Code — no main, sem release (D42-55 a D42-58)
+
+- **Os dois secrets do cliente do Google** (`RHEMU_GOOGLE_ID`, `RHEMU_GOOGLE_SEGREDO`) vão só ao passo que compila o `rhemu.nro`
+  e aos que calculam a chave do cache (`build.yml`, `rhemu.yml`, `limpeza.yml`); o GitHub os mascara (D42-55). O `rhemu.nro` leva o
+  cliente embaralhado, e a regra "cliente do Google nunca no zip" do `build.py` e do `conferir.py` continua igual (D42-56).
+- **Ainda não gravados:** a sessão não tem permissão de secrets. Os passos do dono (os dois secrets, copiados do `nuvem.ini` da pasta
+  RhOS do Drive, e "Publicar app" no Google Cloud) estão na P-21 de `rhemu/docs/pendencias.md` (D42-58).
+- **Textos (D42-57):** LEIA-ME partes 9 e 12 (é só escanear o QR; o `nuvem.ini` virou opcional), `teste-final.md` parte **7.0g**
+  (entrar pelo QR, enviar um save, apagar do cartão, baixar de volta, sair da conta). O RH Setup e o RH Transfer não mudaram.
+- A versão continua **0.4.1**; nenhuma release foi publicada.
 
 ## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — no main, sem release (D42-1 a D42-3)
 

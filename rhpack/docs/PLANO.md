@@ -301,6 +301,12 @@ que sobe a versão para 0.2 e publica.
   `.gitkeep`), os dois com os cinco em `rhpack/instalar/`; na release, só esses dois zips e os sete arquivos do RH Updater
   (C11-11), nenhum `.nsp` solto. Pré-release `rhpack-teste`, o artefato `forwarders-v0.1` e o cache do build apagados
 
+## Prompt N (31/12/2026): a nuvem do RH-Emu só com o QR Code — feito, sem release
+
+Os secrets do cliente do Google vão só ao build do `rhemu.nro`, embaralhados lá dentro; o `nuvem.ini` virou opcional nos textos; parte 7.0g do
+`teste-final.md` (D42-55 a D42-58). **Próximo passo:** o dono grava os dois secrets e publica o app do Google (P-21 de `rhemu/docs/pendencias.md`);
+depois, publicar a v0.4.2 e o dono fazer a parte 7.0g.
+
 ## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — feito, sem release
 
 `switch/rhemu/capas/` vai só com o LEIA-ME; nenhuma capa entra em zip; a licença da Inter (OFL) vai nos dois zips e no CREDITOS.txt; o RH Updater e o

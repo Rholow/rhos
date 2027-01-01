@@ -1,6 +1,6 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
@@ -24,6 +24,32 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
 - **Rede de segurança do PS2 também no PSP** (`src/core/rede_imagem.hpp`, D-568): "PSP 1 s" a "PSP 30 s", troca para o processador com 5 s de
   preto e, por thread, onde a CPU espera.
 - **Testes novos:** `fechamento`, `psp-imagem` e, no `ps2-disco`, a partida pelo disco com módulo e RPC (D-567).
+
+## Prompt N (31/12/2026): a nuvem só com o QR Code, sem nuvem.ini — no main, para a v0.4.2 (D-580 a D-585)
+
+**Nada rodou num Switch nem com o Google de verdade**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: a nuvem só com o QR" (parte
+7.0g do pack). **Falta o dono gravar os dois secrets e publicar o app do Google** (P-21 em `pendencias.md`): até lá a nuvem pede o
+`nuvem.ini`, como antes.
+
+- **Cliente embutido (D-580):** o build lê os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e põe os dois embaralhados no
+  `rhemu.nro` (`cmake/cliente_google.cmake`, `src/nuvem/embutido.cpp`), fora de qualquer `strings` e da regra do pack que procura
+  credenciais nos binários. Só os passos que compilam o `.nro` e os que calculam a chave do cache recebem os secrets; o GitHub os
+  mascara nos logs. A chave do cache do `rhemu.nro` muda quando os secrets mudam (`-g<resumo>`, `-g0` sem eles). Sem os secrets, o
+  build passa e nada muda.
+- **Ordem (D-581):** o `nuvem.ini` do cartão, se existir e estiver certo (troca o cliente); senão o embutido; sem os dois, "falta
+  configurar". O log diz qual foi usado, sem os valores.
+- **Entrar (D-584):** sem conta, o item **Nuvem** já mostra o QR e o código; a tela fecha sozinha depois do "Permitir" no celular; A
+  tenta de novo se o pedido falhar. O código ainda é digitado no celular (o Google não dá um endereço com ele dentro). **"Sair da
+  conta"** (era "Desligar esta conta") apaga o token. Mensagens de recusa dizem que o app do Google precisa estar **"Em produção"** e
+  onde (D-582).
+- **Arquivos na nuvem (D-583):** saves, estados e cartões de memória (PS2 e PSP), com "iguais", "diferentes", "só na nuvem" ou "só no
+  cartão": enviar, baixar, trocar e apagar (da nuvem vai para a lixeira do Drive; do cartão fica uma cópia para o Desfazer). Por regra
+  do Google (escopo `drive.file`, o único de arquivos do login pelo QR), só aparecem a pasta "RH-Emu" e o que o RH-Emu criou.
+- **Secrets (D-585):** a sessão não pôde gravar (o proxy recusa os secrets do Actions), então o `nuvem.ini` do Drive não foi lido.
+- **Testes:** `nuvem` (cliente embutido e a volta do embaralhamento, a ordem, as mensagens, a página Arquivos inteira) e `app-nuvem`
+  (o QR na hora, a página Arquivos pelo robô, Sair da conta). **Bateria inteira verde no main**, no `93e4da6`
+  ([run 53049795462](https://github.com/Rholow/rhos/actions/runs/53049795462)): PC e Windows, ARM64 pelo qemu, ASan e UBSan, e o
+  `rhemu.nro` do Switch (ainda sem os secrets: chave do cache com `-g0`).
 
 ## Prompt V (31/12/2026): visual novo, letra lisa e capas — no main, para a v0.4.2 (D-455 a D-463)
 
@@ -339,7 +365,8 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS e DSi na v0.5.
 - **P-20** — PS2: nenhum jogo comercial testado, só o Budokai 3 medido (v0.4, 17,6 FPS), multitap, vibração, 6 diferenças do ps2autotests; a tela
   preta do Budokai 3 (causa provável corrigida nas D-435 a D-437; falta o log da v0.4.1).
-- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7g e 7h).
+- **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7.0g, 7g e 7h). **Antes,
+  dois passos do dono no navegador:** gravar os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e publicar o app do Google (Prompt N).
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-24** — som sem ruído: falta ouvir num Switch.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
