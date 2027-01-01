@@ -25,6 +25,6 @@ if [ -n "${RHEMU_GOOGLE_ID:-}" ] && [ -n "${RHEMU_GOOGLE_SEGREDO:-}" ]; then
 else
   g=g0
 fi
-echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
+echo "rhemu=rhpack-rhemu-$a64-$(h rhemu/src rhemu/include rhemu/config rhemu/third_party rhemu/patches rhemu/cmake rhemu/pack \
   rhemu/tools rhemu/CMakeLists.txt rhemu/CMakePresets.json tools/compilar.sh)-$g"
 echo "testes=rhpack-testes-$(tudo rhpack tools rhemu/consoles.json .github/workflows/build.yml)"
