@@ -540,7 +540,7 @@ def gerar_fonte_rhboot(versao: str) -> Path:
         "    RH-BOOT-MUDANCAS-v0.2.txt  (v0.2: o Desligar)\n"
         "    RH-BOOT-MUDANCAS-v0.3.txt  (v0.3: a Correção emuNAND e a Correção sysNAND)\n"
         "e todos os ganchos nos arquivos do hekate têm o comentário \"RH Boot\".\n"
-        "Na v0.4, na v0.4.1 e na v0.4.2 o RH Boot não mudou: o código é o mesmo da v0.3.\n\n"
+        "Na v0.4, na v0.4.1, na v0.4.2 e na v0.4.3 o RH Boot não mudou: o código é o mesmo da v0.3.\n\n"
         "Compilar: devkitARM do devkitPro (variável DEVKITARM), make e gcc; depois\n"
         "    python3 build_rhboot.py <pasta_de_saida>\n"
         "Gera payload.bin, nyx.bin, libsys_lp0.bso e libsys_minerva.bso.\n")
@@ -880,7 +880,7 @@ def meus_arquivos_recusa(rel: str, dados: bytes) -> str:
         return "trapaças e patches de fã nunca entram no zip (ponha direto no cartão, ou pelo RH Transfer)"
     achou = credencial_google(dados, True)
     if achou:
-        return f"tem \"{achou}\": o cliente do Google nunca entra no zip (mande pelo RH Transfer)"
+        return f"tem \"{achou}\": o cliente do Google nunca entra no zip (o RH-Emu já traz o seu embutido; a conta entra pelo QR)"
     return ""
 
 

@@ -287,7 +287,7 @@ jobs:
                     -o -ipath '*/switch/rhemu/nuvem/*' -o -ipath '*/switch/rhemu/conquistas/*' \) -print
                   grep -rlaiF -e 'apps.googleusercontent.com' -e 'GOCSPX-' rhpack/meus-arquivos || true)
           if [ -n "$ruins" ]; then
-            echo "::error::nuvem.ini ou cliente do Google em rhpack/meus-arquivos (mande pelo RH Transfer):"
+            echo "::error::nuvem.ini ou cliente do Google em rhpack/meus-arquivos (nunca no zip: a nuvem entra pelo QR do RH-Emu):"
             echo "$ruins"
             exit 1
           fi

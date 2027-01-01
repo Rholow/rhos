@@ -1,8 +1,8 @@
 # RH Pack v0.4.3 — decisões
 
 Continuação de `decisoes-v0.4.2.md`. Numeração D43-1, D43-2...; cada prompt da v0.4.3 acrescenta a sua parte, na sua seção, nos
-números que recebeu. O que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack continua 0.4.2 até o prompt que publicar
-a v0.4.3.
+números que recebeu. O que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack ficou 0.4.2 até o Prompt F3,
+que publicou a v0.4.3.
 
 ## Prompt U: nuvem unificada — o RH Setup e o RH Launcher com o mesmo login pelo QR do RH-Emu (01/01/2027)
 
@@ -143,3 +143,26 @@ Números D43-20 a D43-39.
   rede, do processador, dos núcleos e da medição), e a parte 10 pede esses números de volta. O `rhtransfer-notas.md` ganhou a
   seção 6 (velocidade) e a 4.4 aponta para ela.
 - D43-27 a D43-39 ficaram sem uso.
+
+## Prompt F3: v0.4.3, textos e publicação (01/01/2027)
+
+Números D43-40 a D43-59. As do RH-Emu são a D-615 em diante (`rhemu/docs/decisoes.md`).
+
+- **D43-40 — O que entra na v0.4.3: os três prompts.** O `main` tem o "[fim do Prompt ...]" dos três que a v0.4.3 junta: T
+  (`115f307`, 01/01 17:48), U (`53177e2`, 01/01 18:01) e L (`dd1ff9c`, 01/01 18:34). Quando este prompt começou (18:38), o último
+  commit do `main` era o próprio "[fim do Prompt L]"; os commits da última meia hora (`679a758`, `c07e989`, `98347ed`, `dd1ff9c`) são
+  todos do Prompt L, que terminou. Não houve o que esperar nem código pela metade para desligar ou desfazer: nada fica de fora.
+- **D43-41 — Versões.** Pack **0.4.3** (`rhpack/packages.json` e `rhpack/version.json`; zips `RH-Pack-v0.4.3.zip` e
+  `RH-Pack-v0.4.3-microSD.zip`; o LEIA-ME pega do `@VERSAO@`; o `RH-Boot-src-v0.4.3.zip` com o LEIA-ME-FONTE dizendo que o RH Boot
+  não mudou na v0.4, na v0.4.1, na v0.4.2 nem na v0.4.3) e **RH-Emu 0.4.3** (D-615). Os apps do pack já vieram com a versão nova dos
+  seus prompts: RH Transfer **0.2.4** (T, D43-26), RH Setup **0.4.0** e RH Launcher **0.3.4** (U, D43-8). O RH Boot, o `rh-uv-ok` e
+  o `rhpack/apps/comum` não mudaram de código (`git diff v0.4.2 HEAD` vazio nas pastas deles): o `payload.bin` e o `nyx.bin` têm de
+  sair iguais aos da v0.4.2. **Três partes:** o `decidir.py`, o `build.py` e o `limpeza.yml` já aceitam `v0.4.3`, e o
+  `util_versao_cmp` do RH Updater compara número a número; nada precisou de correção. O `logica-pc.sh` do RH Launcher, seção
+  "Versões de três partes", ganhou 8 comparações com a v0.4.3 (acima da v0.4.2 e da v0.4.1, abaixo da v0.5 e da v0.4.10, igual à
+  0.4.3 e à v0.4.3.0), a v0.4.3 no `limpeza.yml`, no `decidir.py` e no `build.py`, "depois da v0.4.3 vem a v0.5" e a versão 0.4.3
+  nos dois JSON (rc 0, nenhuma falha nesta sessão).
+- **D43-42 — As mensagens antigas do "mande pelo RH Transfer".** O Prompt T (D43-25) deixou para quem mexesse no build as duas
+  mensagens que ainda mandavam o cliente do Google pelo RH Transfer, que não tem mais esse destino: a recusa do `meus-arquivos` no
+  `build.py` ("o RH-Emu já traz o seu embutido; a conta entra pelo QR") e o erro do passo do `meus-arquivos` no `build.yml` ("nunca
+  no zip: a nuvem entra pelo QR do RH-Emu"). A recusa em si não mudou.
