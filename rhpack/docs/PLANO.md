@@ -3,8 +3,20 @@
 > **Comece pelo `ESTADO.md`** (resumo de tudo: versão publicada, o que existe, pendências, regras e próximo passo).
 > Este PLANO guarda o histórico de cada prompt.
 
-Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md` e `decisoes-v0.4.2.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
+Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md`, `decisoes-v0.4.2.md` e `decisoes-v0.4.3.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
+
+## Prompt F3 (01/01/2027): v0.4.3, textos e publicação — em andamento
+Decisões em `decisoes-v0.4.3.md`, seção "Prompt F3" (D43-40 em diante). Do RH-Emu: D-615 em diante.
+- [x] 0. T, U e L com o "[fim]" no `main`; nada para esperar nem desligar (D43-40).
+- [x] 1. Pack 0.4.3 e RH-Emu 0.4.3; v0.4.3 acima da v0.4.2 no `logica-pc.sh` (D43-41, D-615); as mensagens do "mande pelo RH Transfer" (D43-42).
+- [x] 2. LEIA-ME com o novo na v0.4.3; os dois `teste-final.md` com o roteiro único da v0.4.3 (D43-43, D-616).
+- [ ] 3. A chave do cache do `rhemu.nro` sem `-g0` e o cliente embutido no `.nro` da release.
+- [ ] 4. Publicar a v0.4.3 e conferir os zips por fora.
+- [ ] 5. Limpeza com `manter=v0.4.3`.
+- [ ] 6. ESTADO dos dois e o resumo.
+
+**Próximo passo:** esperar a bateria do RH-Emu do `512a548` (a 0.4.3) e rodar o `build.yml` com `versao=v0.4.3`.
 
 ## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, no RH Setup e no RH Launcher — feito
 Decisões em `decisoes-v0.4.3.md`, seção "Prompt U" (D43-1 a D43-8; D43-9 a D43-19 sem uso). Do RH-Emu: D-605 a D-608 (D-609 a D-614 sem uso).

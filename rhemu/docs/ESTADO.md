@@ -4,6 +4,10 @@
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt L: o jogo escolhido bem marcado na lista e uma cena do jogo de fundo).
 
+## Prompt F3 (01/01/2027): RH-Emu 0.4.3 (em andamento; D-615 em diante)
+
+- RH-Emu **0.4.3** com os Prompts U e L (D-615); o roteiro da v0.4.3 no topo do `teste-final.md` (D-616). A publicação vem em seguida.
+
 ## Prompt L (01/01/2027): o jogo escolhido bem marcado e uma cena do jogo de fundo (D-590 a D-594; D-595 a D-604 sem uso)
 
 Ainda não está numa release (entra na próxima, v0.4.3; a versão do app continua 0.4.2). **Nada rodou num Switch**: o roteiro está em

@@ -7,9 +7,14 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
-Novo na v0.4.3 (o RH-Emu, parte 12):
-- O jogo escolhido na lista fica bem marcado, numa faixa clara de ponta a ponta,
-  e o fundo da tela vira uma cena do jogo escolhido, escura e desfocada.
+Novo na v0.4.3:
+- RH Transfer mais rápido (parte 11): recebe e grava ao mesmo tempo, e a tela e
+  a página mostram a velocidade agora e quanto tempo falta. A BIOS vai direto no
+  cartão, e a nuvem não precisa mais de arquivo nenhum.
+- Um login só para a nuvem dos saves (partes 9, 10 e 12): o QR do RH-Emu, que o
+  RH Setup e o RH Launcher também abrem.
+- No RH-Emu (parte 12), o jogo escolhido fica bem marcado, numa faixa clara de
+  ponta a ponta, e o fundo da tela vira uma cena do jogo, escura e desfocada.
 
 Novo na v0.4.2 (o RH-Emu, parte 12):
 - Lista nova, no estilo do menu do PSP, com a capa de cada jogo (baixada sozinha

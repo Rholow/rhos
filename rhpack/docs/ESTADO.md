@@ -6,6 +6,12 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt U: a nuvem com um login só; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8).
 
+## Prompt F3 (01/01/2027): a v0.4.3 (em andamento; D43-40 em diante)
+
+- Entram os Prompts **T**, **U** e **L**, todos com o "[fim]" no `main` (D43-40). Pack **0.4.3** e RH-Emu **0.4.3** (D43-41, D-615).
+- LEIA-ME com o novo na v0.4.3, e o roteiro único da v0.4.3 no topo do `teste-final.md`: o RH Transfer, o PS2, o PSP, a lista nova e a
+  nuvem (D43-43). A publicação vem em seguida.
+
 ## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, também no RH Setup e no RH Launcher (D43-1 a D43-8; D43-9 a D43-19 sem uso)
 
 Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada rodou num Switch**: o passo novo é a parte **7.0k** do

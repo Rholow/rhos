@@ -166,3 +166,16 @@ Números D43-40 a D43-59. As do RH-Emu são a D-615 em diante (`rhemu/docs/decis
   mensagens que ainda mandavam o cliente do Google pelo RH Transfer, que não tem mais esse destino: a recusa do `meus-arquivos` no
   `build.py` ("o RH-Emu já traz o seu embutido; a conta entra pelo QR") e o erro do passo do `meus-arquivos` no `build.yml` ("nunca
   no zip: a nuvem entra pelo QR do RH-Emu"). A recusa em si não mudou.
+- **D43-43 — Textos da v0.4.3.** LEIA-ME: o "Novo na v0.4.3" no topo passou a ter as três novidades, sem termos técnicos: o RH
+  Transfer mais rápido (parte 11: recebe e grava ao mesmo tempo, a velocidade e o tempo que falta; a BIOS direto no cartão, a nuvem sem
+  arquivo), um login só para a nuvem (partes 9, 10 e 12) e o jogo escolhido marcado com a cena de fundo (parte 12). `teste-final.md`
+  do pack: título e cabeçalho na v0.4.3 ("Precisa de" sem o `nuvem.ini` e com o Wi-Fi de 5 GHz e um jogo de 1 GB), e a seção do topo
+  virou **"Primeiro: o roteiro da v0.4.3"**, com 8 passos na ordem pedida: pôr a v0.4.3 por cima, **a velocidade do RH Transfer**
+  (parte 2), **o PS2** (Budokai 3 pela placa e pelo processador, 7.0e e 7.0h), **o PSP** (God of War: Ghost of Sparta, 7.0h), **a lista
+  nova** (o jogo marcado e a cena de fundo, 7.0l), **a nuvem** (um login só, 7.0k, com o envio de um save da 7.0g) e **o que guardar
+  para o Claude ler**: o `rh-transfer-log.txt` e os MB/s anotados, os `rhemu-log.txt` com nome (`ps2-placa`, `ps2-processador`,
+  `psp-placa`, `psp-processador`, `lista` e `nuvem`), o `rhsetup-log.txt`, o `rhemu-medidas.txt` e, se fechou, o `.log` de
+  `atmosphere/crash_reports`. Do roteiro da v0.4.2 só ficaram o PS2 e o PSP, os que ainda não foram testados (pedido do dono); o resto
+  continua nas partes 7.0b a 7.0j, com uma linha dizendo isso. A parte 0 (a release e o `RH-Boot-src-v0.4.3.zip`), a 1 (o rodapé
+  "RH Pack v0.4.3"), a 7 (RH-Emu 0.4.3) e a 10 (o passo 8 do roteiro) seguiram a versão. O `rhemu/docs/teste-final.md` ganhou a mesma
+  seção, com as linhas do log de cada passo (D-616).
