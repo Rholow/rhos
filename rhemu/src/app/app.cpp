@@ -9,6 +9,8 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <future>
+#include <map>
 #include <memory>
 #include <new>
 #include <optional>
@@ -33,6 +35,7 @@
 #include "rhemu/ajustes.hpp"
 #include "rhemu/audio.hpp"
 #include "rhemu/estados.hpp"
+#include "rhemu/trapacas.hpp"
 #include "rhemu/util.hpp"
 #include "rhemu_ini.hpp"   // montado pelo CMake de config/rhemu.ini
 #include "ritmo.hpp"
@@ -181,6 +184,52 @@ std::vector<ItemBiblioteca> listar_biblioteca(const std::string& raiz) {
 }
 
 // Corta o texto em `n` caracteres (não bytes: acentos inteiros), com "..." no fim.
+// Prompt 4 (D-507): baixa só o .cht deste jogo do libretro-database (CC BY-SA 4.0). Primeiro pelo nome do arquivo; sem ele,
+// pela lista da pasta do console (o mesmo nome sem as etiquetas, o mais parecido). "" = gravou em `destino`; senão, o motivo.
+std::string baixar_cht(rede::Http& h, const std::string& repo, const std::string& nome, const std::string& destino) {
+  const std::string base = "https://raw.githubusercontent.com/libretro/libretro-database/master/cht/" + rede::codificar_url(repo) + "/";
+  const auto pedir = [&](const std::string& url) {
+    rede::Pedido q;
+    q.url = url, q.limite_s = 30;
+    return h.pedir(q);
+  };
+  rede::Resposta r = pedir(base + rede::codificar_url(nome) + ".cht");
+  if (r.codigo == 0) return "Sem internet (" + r.erro + ").";
+  if (r.codigo == 404) {
+    rede::Pedido q;
+    q.url = "https://api.github.com/repos/libretro/libretro-database/git/trees/master:cht/" + rede::codificar_url(repo);
+    q.cabecalhos = {"Accept: application/vnd.github+json"}, q.limite_s = 30;
+    const rede::Resposta l = h.pedir(q);
+    if (!l.ok()) return "A Libretro não respondeu a lista de trapaças (" + std::to_string(l.codigo) + ").";
+    std::vector<std::string> nomes;
+    for (size_t i = 0; (i = l.corpo.find("\"path\"", i)) != std::string::npos;) {
+      const size_t a = l.corpo.find('"', l.corpo.find(':', i) + 1);
+      std::string n;
+      size_t k = a + 1;
+      for (; k < l.corpo.size() && l.corpo[k] != '"'; k++) {
+        if (l.corpo[k] == '\\' && k + 1 < l.corpo.size()) k++;
+        n += l.corpo[k];
+      }
+      i = k;
+      if (n.size() > 4 && n.compare(n.size() - 4, 4, ".cht") == 0) nomes.push_back(n.substr(0, n.size() - 4));
+    }
+    const std::string quer = capas::sem_etiquetas(nome);
+    std::vector<std::string> iguais;
+    for (const std::string& n : nomes)
+      if (capas::sem_etiquetas(n) == quer) iguais.push_back(n);
+    if (iguais.empty()) return "A Libretro não tem trapaças para \"" + nome + "\".";
+    const std::string achou = capas::parecidos(nome, iguais, 1).front();
+    r = pedir(base + rede::codificar_url(achou) + ".cht");
+  }
+  if (!r.ok()) return "A Libretro respondeu " + std::to_string(r.codigo) + ".";
+  std::vector<Trapaca> t;
+  std::string e;
+  if (!ler_cht(r.corpo, t, e)) return "O arquivo baixado não é um .cht: " + e;
+  criar_pastas(std::filesystem::path(destino).parent_path().string());
+  if (!gravar_atomico(destino, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(r.corpo.data()), r.corpo.size()), e)) return "Não gravou no cartão: " + e;
+  return "";
+}
+
 std::string cortar(const std::string& t, size_t n) {
   const auto u = utf8_para_u32(t);
   if (u.size() <= n) return t;
@@ -598,7 +647,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas };
   std::string arq_rel_, arq_confirmar_;   // Prompt N: o arquivo escolhido na página Arquivos e o "A de novo para apagar"
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
@@ -1799,6 +1848,7 @@ class App {
       const std::string a_mao = ajuste("ra_jogo", "");
       ra_->abriu(*nucleo_, sistema, nucleo_->caminho_do_disco(), a_mao.substr(0, a_mao.find(' ')));
     }
+    abrir_trapacas();
     volta_.abrir(sistema, cfg_.voltar_max_ms, [this] { return p_.memoria_livre(); });
     RLOG("Jogo: %s (núcleo %s %s, %ux%u, %s Hz, save %lu bytes)", caminho.c_str(), nucleo_->info().nome.c_str(),
          nucleo_->info().versao.c_str(), av.largura, av.altura, num(av.fps, 3).c_str(),
@@ -1852,6 +1902,7 @@ class App {
     gravar_save();
     guardar_onde_parou();
     if (ra_) ra_->fechou();   // antes do núcleo: elas olham a memória dele
+    fechar_trapacas();
     folha_ = Folha::Nenhuma;
     volta_.fechar();
     fps_.resumo();
@@ -1982,6 +2033,7 @@ class App {
     for (int i = 0; i < n && nucleo_->parada().empty(); i++) {
       saida_.pular_video = i + 1 < n;
       try {
+        trap_.quadro();   // Prompt 4 (D-505): as escritas na RAM antes de cada quadro
         nucleo_->rodar_quadro(saida_);
         if (ra_) ra_->quadro();
         volta_.quadro(*nucleo_);
@@ -2535,6 +2587,7 @@ class App {
     v.push_back({"Os ajustes valem para", kNomesVale[vale_], {}, [this](int d) { vale_ = (vale_ + d + 3) % 3; }, "",
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
     v.push_back(item_controles());
+    if (cfg_.trapacas) v.push_back(item_trapacas());
     v.push_back(item_conquistas());
     v.push_back(item_nuvem());
     v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
@@ -2548,6 +2601,150 @@ class App {
     v.push_back({"Voltar à biblioteca", "", [this] { fechar_jogo(); lista_lida_ = false; }, {}, "", "Guarda onde você parou e fecha o jogo."});
     v.push_back({"Sair do RH-Emu", "", [this] { sair_ = true; }, {}, "", ""});
     return v;
+  }
+
+  // ------------------------------------------------------------------ trapaças (Prompt 4, D-505 a D-507)
+  MotorTrapacas trap_;
+  std::vector<Trapaca> traps_;
+  std::map<unsigned, std::string> traps_recusa_;   // o código que não foi aceito e por quê
+  std::string traps_msg_;
+  bool trapaca_na_partida_ = false;                // uma trapaça foi ligada nesta partida: as conquistas não são enviadas
+  std::future<std::string> baixando_cht_;
+
+  std::string arquivo_trapacas() const { return juntar(cfg_.raiz, "cheats/" + local_.sistema + "/" + local_.jogo + ".cht"); }
+  void ler_trapacas() {
+    traps_.clear(), traps_recusa_.clear();
+    if (!existe(arquivo_trapacas())) return;
+    std::vector<uint8_t> d;
+    std::string e;
+    if (!ler_arquivo(arquivo_trapacas(), d, e) || !ler_cht(std::string(d.begin(), d.end()), traps_, e)) {
+      traps_.clear();
+      traps_msg_ = "O arquivo de trapaças não abriu: " + e;
+      RLOG("Trapaças: %s", traps_msg_.c_str());
+      return;
+    }
+    for (Trapaca& t : traps_) t.ligada = false;   // de fábrica tudo desligado: o "enable" do arquivo não vale
+    RLOG("Trapaças: %zu em %s.", traps_.size(), arquivo_trapacas().c_str());
+  }
+  std::vector<unsigned> trapacas_escolhidas() const {
+    std::vector<unsigned> v;
+    const std::string t = ajuste("trapacas_ligadas", "");
+    for (size_t i = 0; i < t.size();) {
+      const size_t f = std::min(t.find(',', i), t.size());
+      if (f > i) v.push_back(static_cast<unsigned>(std::strtoul(t.substr(i, f - i).c_str(), nullptr, 10)));
+      i = f + 1;
+    }
+    return v;
+  }
+  void guardar_trapacas() {
+    std::string v, e;
+    for (size_t i = 0; i < traps_.size(); i++)
+      if (traps_[i].ligada) v += (v.empty() ? "" : ",") + std::to_string(i);
+    if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, local_.sistema, local_.jogo, "trapacas_ligadas", v, e)) RLOG("ERRO ao gravar as trapaças ligadas: %s", e.c_str());
+  }
+  // Liga ou desliga; o código recusado fica marcado ("Não aceito") e o jogo segue.
+  bool ligar_trapaca(unsigned i, bool sim) {
+    if (i >= traps_.size()) return false;
+    if (!sim) {
+      trap_.desligar(i);
+      traps_[i].ligada = false;
+      RLOG("Trapaça desligada: %s", traps_[i].descricao.c_str());
+      return true;
+    }
+    std::string e;
+    if (!trap_.ligar(i, traps_[i].codigo, e)) {
+      traps_recusa_[i] = e, traps_[i].ligada = false;
+      RLOG("Trapaça não aceita (%s): %s", traps_[i].descricao.c_str(), e.c_str());
+      return false;
+    }
+    traps_recusa_.erase(i), traps_[i].ligada = true;
+    RLOG("Trapaça ligada: %s", traps_[i].descricao.c_str());
+    if (!trapaca_na_partida_) {
+      trapaca_na_partida_ = true;
+      if (ra_) ra_->sem_envio_nesta_partida();
+      RLOG("Trapaça ligada: as conquistas desta partida não são enviadas.");
+    }
+    return true;
+  }
+  void abrir_trapacas() {   // depois das conquistas: elas precisam saber do jogo para parar o envio
+    trap_.comecar(nucleo_.get(), local_.sistema);
+    trapaca_na_partida_ = false, traps_msg_.clear();
+    ler_trapacas();
+    if (!cfg_.trapacas) return;
+    size_t recusadas = 0;
+    for (const unsigned i : trapacas_escolhidas())
+      if (i < traps_.size() && !ligar_trapaca(i, true)) recusadas++;
+    if (trapaca_na_partida_) avisar("Trapaça ligada: as conquistas desta partida não são enviadas", 5);
+    else if (recusadas) avisar("Uma trapaça guardada não foi aceita: o jogo segue sem ela", 5);
+  }
+  void fechar_trapacas() {
+    if (baixando_cht_.valid()) baixando_cht_.wait(), baixando_cht_ = {};   // o arquivo é deste jogo: termina antes de fechar
+    trap_.esquecer();
+    trap_.comecar(nullptr, "");
+    traps_.clear(), traps_recusa_.clear();
+  }
+  void baixar_trapacas() {
+    if (baixando_cht_.valid()) return;
+    const std::string repo = capas::repositorio(local_.sistema);
+    std::shared_ptr<rede::Http> h = p_.criar_http(agente() + " trapacas");
+    if (repo.empty()) return void(traps_msg_ = "A Libretro não tem trapaças deste console.");
+    if (!h) return void(traps_msg_ = "Sem internet.");
+    traps_msg_ = "Baixando as trapaças deste jogo...";
+    RLOG("Trapaças: baixando %s / %s.", repo.c_str(), local_.jogo.c_str());
+    baixando_cht_ = std::async(std::launch::async, [h, repo, nome = local_.jogo, destino = arquivo_trapacas()] { return baixar_cht(*h, repo, nome, destino); });
+  }
+  void cuidar_baixando_cht() {
+    if (!baixando_cht_.valid() || baixando_cht_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    const std::string r = baixando_cht_.get();
+    if (!r.empty()) {
+      traps_msg_ = r;
+      RLOG("Trapaças: não baixou: %s", r.c_str());
+      return;
+    }
+    trap_.esquecer();
+    ler_trapacas();
+    for (const unsigned i : trapacas_escolhidas())
+      if (i < traps_.size()) ligar_trapaca(i, true);
+    traps_msg_ = "Baixou " + std::to_string(traps_.size()) + " trapaça(s). Todas desligadas de fábrica.";
+    RLOG("Trapaças: %s", traps_msg_.c_str());
+  }
+  ItemBarra item_trapacas() {
+    size_t n = 0;
+    for (const Trapaca& t : traps_) n += t.ligada;
+    return {"Trapaças", n ? std::to_string(n) + " ligada(s)" : ">", [this] { pagina_ = Pagina::Trapacas; }, {}, "",
+            "Códigos de trapaça deste jogo, do arquivo cheats/" + local_.sistema + "/" + cortar(local_.jogo, 30) + ".cht."};
+  }
+  std::vector<ItemBarra> itens_trapacas() {
+    cuidar_baixando_cht();
+    std::vector<ItemBarra> v;
+    ItemBarra b{"Baixar trapaças deste jogo", "", [this] { baixar_trapacas(); }, {}, "",
+                "Só o arquivo deste jogo, da base da Libretro no GitHub (libretro-database, licença CC BY-SA 4.0)."};
+    if (baixando_cht_.valid()) b.desligado = "Baixando...";
+    v.push_back(b);
+    if (traps_.empty())
+      v.push_back({"Nenhuma trapaça", "", {}, {}, "Baixe ou ponha o arquivo em cheats/" + local_.sistema + "/" + cortar(local_.jogo, 30) + ".cht.", ""});
+    for (unsigned i = 0; i < traps_.size(); i++) {
+      const Trapaca& t = traps_[i];
+      const auto r = traps_recusa_.find(i);
+      const auto trocar = [this, i] {
+        const bool sim = !traps_[i].ligada;
+        if (!ligar_trapaca(i, sim)) traps_msg_ = "Código não aceito: " + traps_recusa_[i];
+        else if (sim && trapaca_na_partida_) traps_msg_ = "Trapaça ligada: as conquistas desta partida não são enviadas.";
+        else traps_msg_.clear();
+        guardar_trapacas();
+      };
+      v.push_back({cortar(t.descricao.empty() ? "Trapaça " + std::to_string(i + 1) : t.descricao, 30),
+                   r != traps_recusa_.end() ? "Não aceito" : t.ligada ? "Ligada" : "Desligada", trocar, [trocar](int) { trocar(); }, "",
+                   r != traps_recusa_.end() ? "Não aceito: " + r->second : "Código: " + cortar(t.codigo, 60)});
+    }
+    return v;
+  }
+  std::string situacao_trapacas() const {
+    if (!traps_msg_.empty()) return traps_msg_;
+    size_t n = 0;
+    for (const Trapaca& t : traps_) n += t.ligada;
+    return std::to_string(traps_.size()) + " trapaça(s), " + std::to_string(n) + " ligada(s)" +
+           (trapaca_na_partida_ ? ". Conquistas desta partida: sem envio." : ".");
   }
 
   // ------------------------------------------------------------------ controles (Prompt U1, D-195 a D-199)
@@ -3330,6 +3527,7 @@ class App {
         break;
       }
       case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
+      case Pagina::Trapacas: barra_l_.pagina("Trapaças", itens_trapacas(), "", situacao_trapacas()); break;
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;
       case Pagina::Capa:

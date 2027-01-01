@@ -146,6 +146,23 @@ public:
 
     // A SRAM e o relógio do cartucho, no formato .srm/.sav comum. O app lê o arquivo para dentro deste buffer logo
     // depois de abrir o jogo; o SameBoy recebe no primeiro quadro.
+    // Prompt 4 (D-506): Game Genie. Primeiro o banco ligado agora; depois o mesmo lugar nos outros bancos de 16 KB.
+    std::span<uint8_t> memoria_rom() override {
+        uint32_t n = 0;
+        uint8_t* p = g_ ? rh_gb_rom(g_, &n) : nullptr;
+        return p ? std::span<uint8_t>(p, n) : std::span<uint8_t>();
+    }
+    std::vector<uint32_t> rom_do_endereco(uint32_t a) override {
+        uint32_t n = 0;
+        if (!g_ || a >= 0x8000 || !rh_gb_rom(g_, &n) || !n) return {};
+        const uint32_t agora = rh_gb_rom_onde(g_, a >= 0x4000) + (a & 0x3FFF);
+        std::vector<uint32_t> v{agora};
+        if (a >= 0x4000)
+            for (uint32_t p = 0x4000 + (a & 0x3FFF); p < n; p += 0x4000)
+                if (p != agora) v.push_back(p);
+        return v;
+    }
+
     std::vector<TrechoMemoria> memoria_conquistas() override {
         if (!g_) return {};
         std::vector<TrechoMemoria> v;

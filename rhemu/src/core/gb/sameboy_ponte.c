@@ -281,6 +281,18 @@ uint8_t *rh_gb_wram(RhGb *g, uint32_t *n)
     *n = g->gb.ram_size;
     return g->gb.ram;
 }
+// Prompt 4 (D-506): a ROM para o Game Genie e onde cada metade aponta agora.
+uint8_t *rh_gb_rom(RhGb *g, uint32_t *n)
+{
+    *n = g->gb.rom_size;
+    return g->gb.rom;
+}
+uint32_t rh_gb_rom_onde(const RhGb *g, int metade)
+{
+    const GB_gameboy_t *gb = &g->gb;
+    const uint32_t b = metade ? gb->mbc_rom_bank : gb->mbc_rom0_bank;
+    return (b * 0x4000u) & (gb->rom_size - 1);
+}
 uint32_t rh_gb_wram_banco(const RhGb *g) { return g->gb.cgb_ram_bank ? g->gb.cgb_ram_bank : 1; }
 // Prompt 9B (D-176): onde ficam os bancos do mapa, para o núcleo ver sem chamada se o mapa mudou.
 void rh_gb_bancos(const RhGb *g, const uint16_t **rom0, const uint16_t **rom1, const uint8_t **wram)

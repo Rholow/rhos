@@ -83,6 +83,8 @@ class Conquistas {
   void entrar(const std::string& usuario, std::string& senha);   // apaga `senha` da memória depois de usar
   void sair_da_conta();
   void sem_envio(bool s) { sem_envio_ = s; }                     // vale a partir do próximo jogo aberto
+  // Prompt 4 (D-507): uma trapaça ligada (ou um patch que o site não conhece): desta hora até fechar o jogo, nada é enviado.
+  void sem_envio_nesta_partida();
 
   // Um jogo abriu. `a_mao` = o hash escolhido pela pessoa ("" = reconhecer pelo arquivo).
   void abriu(Core& c, const std::string& sistema, const std::string& caminho, const std::string& a_mao);

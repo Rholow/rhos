@@ -77,6 +77,14 @@ public:
         return p ? p[end & (mapa_.tamanho_pagina() - 1)] : 0;
     }
     uint8_t espiar(uint32_t end);  // sem efeito colateral (testes)
+    // Prompt 4 (D-506): a PRG para o Game Genie. prg_de: onde na PRG o endereço está agora (-1 = não é PRG).
+    std::vector<uint8_t>& prg() { return cart_.prg; }
+    int64_t prg_de(uint32_t end) const {
+        const uint8_t* p = mapa_.ler[end >> mapa_.bits_pagina];
+        if (!p || cart_.prg.empty() || p < cart_.prg.data() || p >= cart_.prg.data() + cart_.prg.size()) return -1;
+        return (p - cart_.prg.data()) + (int64_t)(end & (mapa_.tamanho_pagina() - 1));
+    }
+    void codigo_mudou() { if (exec_) exec_->esquecer_tudo(); }
 
     bool salvar_estado(std::vector<uint8_t>& d);
     bool carregar_estado(const uint8_t* d, size_t n);

@@ -102,6 +102,74 @@ static void teste_trapacas() {
   CONFERE(ler_cht(escrever_cht(t), t2, erro));
   CONFERE(t2.size() == 2 && t2[1].codigo == "03");
   CONFERE(!ler_cht("cheat0_desc = x\n", t2, erro));
+
+  // Prompt 4 (D-505): os códigos de cada console, com exemplos das bases da Libretro e da documentação pública.
+  std::vector<OpTrapaca> o;
+  const auto um = [&](const char* s, const char* c) { return decodificar_trapaca(s, c, o, erro) && o.size() == 1; };
+  CONFERE(um("nes", "GOSSIP") && o[0].tipo == OpTrapaca::Rom && o[0].endereco == 0xD1DD && o[0].valor == 0x14 && o[0].comparar < 0);
+  CONFERE(um("nes", "0347:01") && o[0].tipo == OpTrapaca::Gravar && o[0].endereco == 0x347 && o[0].valor == 1 && o[0].largura == 1);
+  CONFERE(um("gb", "00A-17B-C49") && o[0].tipo == OpTrapaca::Rom && o[0].endereco == 0x4A17 && o[0].valor == 0 && o[0].comparar == 0xC8);
+  CONFERE(um("gb", "010238CD") && o[0].tipo == OpTrapaca::Gravar && o[0].endereco == 0xCD38 && o[0].valor == 2);
+  CONFERE(um("snes", "7E1E6B14") && o[0].tipo == OpTrapaca::Gravar && o[0].endereco == 0x7E1E6B && o[0].valor == 0x14);
+  CONFERE(um("md", "HADT-BEW6") && o[0].tipo == OpTrapaca::Rom && o[0].largura == 2 && o[0].grande);
+  CONFERE(um("md", "FF0010:1234") && o[0].tipo == OpTrapaca::Gravar && o[0].largura == 2 && o[0].grande);
+  CONFERE(um("ps1", "800B647C+0064") && o[0].endereco == 0x800B647C && o[0].valor == 0x64 && o[0].largura == 2 && !o[0].grande);
+  CONFERE(decodificar_trapaca("n64", "D00556A9 0020;8026B14B 0003", o, erro) && o.size() == 2 && o[0].tipo == OpTrapaca::SeIgual &&
+          o[1].tipo == OpTrapaca::Gravar && o[1].endereco == 0x8026B14B && o[1].valor == 3 && o[1].largura == 1 && o[1].grande);
+  CONFERE(um("nds", "0216463C+0216A4C6") && o[0].endereco == 0x0216463C && o[0].valor == 0x0216A4C6 && o[0].largura == 4);
+  CONFERE(um("psp", "_L 0x2014DAB4 0x00000000") && o[0].endereco == 0x0894DAB4 && o[0].largura == 4);
+  CONFERE(decodificar_trapaca("saturn", "F6000924+C305+102B800A+0009", o, erro) && o.size() == 2 && o[0].tipo == OpTrapaca::Nada &&
+          o[1].endereco == 0x02B800A && o[1].valor == 9 && o[1].largura == 2);
+  CONFERE(um("ps2", "patch=1,EE,2032A9F0,extended,0000270F") && o[0].endereco == 0x032A9F0 && o[0].valor == 0x270F && o[0].largura == 4);
+  CONFERE(!decodificar_trapaca("nds", "520A98E8+EE070F90", o, erro) && !erro.empty());   // tipo 5: "não aceito", com o motivo
+  CONFERE(!decodificar_trapaca("ps1", "80000000", o, erro));
+  // GBA: um código cifrado aqui (TEA com as sementes de fábrica) volta ao que era.
+  {
+    static const uint32_t k[4] = {0x09F4FBBD, 0x9681884A, 0x352027E9, 0xF3DEE5A7};
+    uint32_t a = 0x12000100, b = 0x00000063, soma = 0;   // 16 bits: 0x63 em 0x02000100
+    for (int i = 0; i < 32; i++) {
+      soma += 0x9E3779B9;
+      a += ((b << 4) + k[0]) ^ (b + soma) ^ ((b >> 5) + k[1]);
+      b += ((a << 4) + k[2]) ^ (a + soma) ^ ((a >> 5) + k[3]);
+    }
+    char c[32];
+    std::snprintf(c, sizeof c, "%08X+%08X", a, b);
+    CONFERE(um("gba", c) && o[0].endereco == 0x02000100 && o[0].valor == 0x63 && o[0].largura == 2);
+  }
+  // O formato avançado da RetroArch (Dreamcast): vira "@" com o endereço das conquistas.
+  CONFERE(ler_cht("cheat0_address = \"3049260\"\ncheat0_cheat_type = \"1\"\ncheat0_code = \"\"\ncheat0_desc = \"Tudo\"\ncheat0_handler = \"1\"\n"
+                  "cheat0_memory_search_size = \"4\"\ncheat0_value = \"1\"\ncheat0_repeat_count = \"2\"\ncheat0_repeat_add_to_address = \"1\"\ncheats = \"1\"\n",
+                  t, erro));
+  CONFERE(t.size() == 1 && t[0].codigo == "@002E872C:0001+@002E872E:0001");
+  CONFERE(decodificar_trapaca("dc", t[0].codigo, o, erro) && o.size() == 2 && o[0].ra && o[0].endereco == 0x2E872C && o[0].largura == 2);
+
+  // O motor: o Mega Drive guarda a RAM na ordem do console e o site conta os bytes trocados (troca = 1).
+  struct Md final : Core {
+    uint8_t ram[0x10000] = {};
+    InfoNucleo info() const override { return {}; }
+    bool carregar_jogo(const std::string&, std::string&) override { return true; }
+    void descarregar_jogo() override {}
+    InfoAV av() const override { return {}; }
+    void definir_entrada(const Entrada&) override {}
+    void rodar_quadro(Saida&) override {}
+    void reiniciar() override {}
+    bool salvar_estado(std::vector<uint8_t>&) override { return false; }
+    bool carregar_estado(std::span<const uint8_t>) override { return false; }
+    std::vector<TrechoMemoria> memoria_conquistas() override { return {{0, sizeof ram, ram, 1}}; }
+  };
+  auto md = std::make_unique<Md>();
+  MotorTrapacas m;
+  m.comecar(md.get(), "md");
+  CONFERE(m.ligar(0, "FF0010:1234", erro));
+  CONFERE(!m.ligar(1, "HADT-BEW6", erro));   // sem ROM no núcleo: recusa, com o motivo
+  m.quadro();
+  CONFERE(md->ram[0x10] == 0x12 && md->ram[0x11] == 0x34);
+  md->ram[0x20] = 7;
+  CONFERE(m.ligar(2, "FF0020:07+FF0030:99", erro));   // sem condição: escreve sempre
+  md->ram[0x10] = 0;
+  m.desligar(0);
+  m.quadro();
+  CONFERE(md->ram[0x10] == 0 && md->ram[0x30] == 0x99);
 }
 
 // Escreve o arquivo como está (para simular um .tmp que ficou pela metade).

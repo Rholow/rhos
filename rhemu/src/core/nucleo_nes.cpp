@@ -90,6 +90,20 @@ class NucleoNes final : public Core {
   bool salvar_estado(std::vector<uint8_t>& d) override { return nes_.salvar_estado(d); }
   bool carregar_estado(std::span<const uint8_t> d) override { return nes_.carregar_estado(d.data(), d.size()); }
 
+  // Prompt 4 (D-506): Game Genie. Primeiro onde o endereço aponta agora; depois o mesmo lugar nos outros bancos de 8 KB.
+  std::span<uint8_t> memoria_rom() override { return carregado_ ? std::span<uint8_t>(nes_.prg()) : std::span<uint8_t>(); }
+  std::vector<uint32_t> rom_do_endereco(uint32_t a) override {
+    std::vector<uint32_t> v;
+    if (!carregado_ || a < 0x8000 || a > 0xFFFF) return v;
+    const int64_t agora = nes_.prg_de(a);
+    if (agora < 0) return v;
+    v.push_back(static_cast<uint32_t>(agora));
+    for (uint32_t o = a & 0x1FFF; o < nes_.prg().size(); o += 0x2000)
+      if (o != static_cast<uint32_t>(agora)) v.push_back(o);
+    return v;
+  }
+  void rom_mudou() override { nes_.codigo_mudou(); }
+
   std::vector<TrechoMemoria> memoria_conquistas() override {
     if (!carregado_) return {};
     std::vector<TrechoMemoria> v;

@@ -53,6 +53,8 @@ uint32_t rh_gb_passo(RhGb* g, RhGbRegs* r);
 
 // ---- memória para o mapa do executor
 const uint8_t* rh_gb_rom_banco(const RhGb* g, int metade);  // metade 0 = $0000, 1 = $4000
+uint8_t* rh_gb_rom(RhGb* g, uint32_t* n);                   // Prompt 4: a ROM inteira (Game Genie)
+uint32_t rh_gb_rom_onde(const RhGb* g, int metade);         // onde a metade começa na ROM agora
 uint8_t* rh_gb_wram(RhGb* g, uint32_t* tamanho);
 uint32_t rh_gb_wram_banco(const RhGb* g);
 // Prompt 9B (D-176): onde ficam os bancos da ROM e da WRAM, para o núcleo ver sem chamada se o mapa mudou.

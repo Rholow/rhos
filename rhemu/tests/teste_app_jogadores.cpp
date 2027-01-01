@@ -4,6 +4,9 @@
 //      de um controle só (GB) o segundo não chega. As teclas do Jogador 2 trocadas na tela Controles (botao2.*), e "Trocar
 //      controles" abre o applet.
 //   3. Vibração: a força do núcleo chega ao aparelho vezes o ajuste (Forte, Fraca, Desligada) e para na barra e ao sair.
+//   4. Trapaças: a página lê o .cht, tudo desligado de fábrica; ligar muda a RAM (a cada quadro) e a ROM (uma vez), desligar
+//      devolve; o código ruim diz "Não aceito" e o jogo segue; a escolha fica no jogo e volta ao abrir de novo; "Baixar
+//      trapaças deste jogo" pega só o arquivo do jogo (pelo nome, ou pela lista da pasta) e grava em cheats/.
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -13,6 +16,7 @@
 #include "../src/app/app.hpp"
 #include "../src/app/registro.hpp"
 #include "plataforma_falsa.hpp"
+#include "../src/rede/http.hpp"
 #include "rhemu/util.hpp"
 
 using namespace rhemu;
@@ -40,6 +44,7 @@ struct Visto {
   std::vector<uint8_t> ram_final;
   std::vector<uint8_t> rom_final;
   int rom_mudou = 0;
+  uint8_t ram10 = 0, ram20 = 0, ram30 = 0;   // depois de cada quadro
 };
 class Falso final : public Core {
  public:
@@ -63,6 +68,7 @@ class Falso final : public Core {
     // O "jogo" lê a RAM e a ROM todo quadro: ram[0x10] recebe a ROM do endereço 0x8000 (o que uma trapaça de ROM muda).
     ram_[0x10] = rom_.empty() ? 0 : rom_[0];
     ram_[0x20]++;   // um contador que uma trapaça de memória segura
+    v_->ram10 = ram_[0x10], v_->ram20 = ram_[0x20], v_->ram30 = ram_[0x30];
     uint32_t px[16 * 16];
     for (uint32_t k = 0; k < 256; k++) px[k] = k * 0x010101u ^ ram_[0x20];
     Quadro q;
@@ -104,6 +110,23 @@ std::string ler(const std::string& a) {
   return ler_arquivo(a, d, e) ? std::string(d.begin(), d.end()) : std::string();
 }
 bool tem(const std::string& t, const char* x) { return t.find(x) != std::string::npos; }
+// A Libretro de mentira: o .cht pelo nome exato não existe (404); a lista da pasta tem "Baixa (USA)".
+struct HttpCht final : rede::Http {
+  std::vector<std::string>* urls;
+  explicit HttpCht(std::vector<std::string>* u) : urls(u) {}
+  rede::Resposta pedir(const rede::Pedido& p) override {
+    urls->push_back(p.url);
+    rede::Resposta r;
+    r.codigo = 404;
+    if (p.url.find("api.github.com/repos/libretro/libretro-database/git/trees/master:cht/") != std::string::npos)
+      r.codigo = 200, r.corpo = "{\"tree\":[{\"path\":\"Outro (USA).cht\"},{\"path\":\"Baixa (USA).cht\"},{\"path\":\"Baixa (Japan).cht\"}]}";
+    else if (p.url.find("raw.githubusercontent.com/libretro/libretro-database/master/cht/") != std::string::npos && p.url.find("Baixa") != std::string::npos &&
+             p.url.find("USA") != std::string::npos)
+      r.codigo = 200, r.corpo = "cheats = 1\n\ncheat0_desc = \"Baixada\"\ncheat0_code = \"0030:07\"\ncheat0_enable = true\n";
+    return r;
+  }
+};
+
 void gravar(const std::string& a, const std::vector<uint8_t>& d) {
   std::string e;
   criar_pastas(fs::path(a).parent_path().string());
@@ -237,6 +260,68 @@ int main(int argc, char** argv) {
     CONFERE(r.falha.empty());
     CONFERE(!f.vibrou.empty() && f.vibrou.back().forte == 0 && f.vibrou.back().fraco == 0);
     CONFERE(tem(ler(raiz + "/config/nes/Jogo.conf"), "vibracao = normal\n"));
+  }
+
+  // 4. Trapaças.
+  {
+    const std::string cht = "cheats = 3\n\ncheat0_desc = \"Vidas\"\ncheat0_code = \"0020:05\"\ncheat0_enable = true\n\n"
+                            "cheat1_desc = \"ROM\"\ncheat1_code = \"8000?03:42\"\ncheat1_enable = false\n\n"
+                            "cheat2_desc = \"Ruim\"\ncheat2_code = \"ZZZZ-ZZ\"\ncheat2_enable = false\n";
+    gravar(raiz + "/cheats/nes/Jogo.cht", std::vector<uint8_t>(cht.begin(), cht.end()));
+    visto = Visto();
+    Falsa f;
+    Robo r;
+    f.robo = &r;
+    r.esperar(10).ver([&visto](Falsa&) { CONFERE(visto.ram20 > 6); });   // o "enable = true" do arquivo não vale
+    r.apertar(TMais | TMenos).escolher("Trapaças").ver([](Falsa& p) { CONFERE(p.na_tela("Vidas") && p.na_tela("Desligada") && !p.na_tela("Ligada")); });
+    r.ir("Vidas").apertar(TA).ver([](Falsa& p) { CONFERE(p.na_tela("Ligada") && p.na_tela("conquistas desta partida")); });
+    r.ir("ROM").apertar(TA).ir("Ruim").apertar(TA).ver([](Falsa& p) { CONFERE(p.na_tela("Não aceito")); });
+    r.apertar(TMais | TMenos).esperar(5).ver([&visto](Falsa&) {
+      CONFERE(visto.ram20 == 6);      // 5 gravado antes do quadro, +1 do jogo
+      CONFERE(visto.ram10 == 0x42);   // o byte da ROM trocado (o 3 estava lá)
+      CONFERE(visto.rom_mudou == 1);
+    });
+    r.apertar(TMais | TMenos).escolher("Trapaças").ir("ROM").apertar(TA).ir("Vidas").apertar(TA);
+    r.apertar(TMais | TMenos).esperar(5).ver([&visto](Falsa&) {
+      CONFERE(visto.ram10 == 3 && visto.ram20 > 6);   // desligadas: a ROM voltou e o contador anda
+      CONFERE(visto.rom_mudou == 2);
+    });
+    r.apertar(TMais | TMenos).escolher("Trapaças").ir("Vidas").apertar(TA).apertar(TB);
+    r.escolher("Sair do RH-Emu");
+    c.jogo_inicial = nes, c.quadros = 0;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(tem(ler(raiz + "/config/nes/Jogo.conf"), "trapacas_ligadas = 0\n"));
+    const std::string log = ler(raiz + "/log.txt");
+    CONFERE(tem(log, "Trapaça não aceita (Ruim)") && tem(log, "as conquistas desta partida não são enviadas"));
+  }
+  {   // Abrir de novo: a "Vidas" volta ligada sozinha.
+    visto = Visto();
+    Falsa f;
+    c.jogo_inicial = nes, c.quadros = 30;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(visto.ram20 == 6 && visto.ram10 == 3);
+  }
+  {   // Baixar: pelo nome exato não há; pela lista, "Baixa (USA)" (o mais parecido com o mesmo nome sem etiquetas).
+    const std::string baixa = raiz + "/jogos/nes/Baixa.nes";
+    gravar(baixa, rom);
+    visto = Visto();
+    Falsa f;
+    std::vector<std::string> urls;
+    f.internet_trapacas = [&urls] { return std::make_unique<HttpCht>(&urls); };
+    Robo r;
+    f.robo = &r;
+    r.esperar(5).apertar(TMais | TMenos).escolher("Trapaças").ver([](Falsa& p) { CONFERE(p.na_tela("Nenhuma trapaça")); });
+    r.escolher("Baixar trapaças deste jogo").esperar(30).ver([](Falsa& p) {
+      CONFERE(p.na_tela("Baixou 1 trapaça(s)") && p.na_tela("Baixada") && p.na_tela("Desligada"));
+    });
+    r.ir("Baixada").apertar(TA).apertar(TMais | TMenos).esperar(3).ver([&visto](Falsa&) { CONFERE(visto.ram30 == 7); });
+    r.apertar(TMais | TMenos).escolher("Sair do RH-Emu");
+    c.jogo_inicial = baixa, c.quadros = 0;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(urls.size() == 3 && tem(urls[0], "Baixa.cht") && tem(urls[1], "git/trees") && tem(urls[2], "Baixa"));
+    CONFERE(tem(ler(raiz + "/cheats/nes/Baixa.cht"), "Baixada"));
   }
 
   if (falhas) {

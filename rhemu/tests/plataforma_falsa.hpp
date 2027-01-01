@@ -211,10 +211,13 @@ class Falsa final : public Plataforma {
   // Prompt V (D-463): as capas pedem a internet da thread delas (o agente termina em " capas"); nos testes, só quem põe
   // `internet_capas` (o site falso da Libretro) responde. Sem ele, as capas ficam sem internet.
   std::function<std::unique_ptr<rede::Http>()> internet_capas;
+  std::function<std::unique_ptr<rede::Http>()> internet_trapacas;
   std::mutex mu_http;
   std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
     std::lock_guard g(mu_http);
     if (agente.size() > 6 && agente.compare(agente.size() - 6, 6, " capas") == 0) return internet_capas ? internet_capas() : nullptr;
+    // Prompt 4: as trapaças baixam pela internet delas (o agente termina em " trapacas").
+    if (agente.size() > 9 && agente.compare(agente.size() - 9, 9, " trapacas") == 0) return internet_trapacas ? internet_trapacas() : nullptr;
     agentes.push_back(agente);
     return internet ? internet() : nullptr;
   }

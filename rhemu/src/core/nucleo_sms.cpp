@@ -162,6 +162,21 @@ public:
     }
 
     // A RAM do cartucho só vira save quando o jogo já ligou ela (o console não diz quais cartuchos têm bateria).
+    // Prompt 4 (D-506): Game Genie na ROM. Primeiro o banco ligado agora naquela janela; depois o mesmo lugar nos outros.
+    std::span<uint8_t> memoria_rom() override { return aberto_ ? std::span<uint8_t>(rom_) : std::span<uint8_t>(); }
+    std::vector<uint32_t> rom_do_endereco(uint32_t a) override {
+        a &= 0xFFFF;
+        if (!aberto_ || a >= 0xC000 || rom_.empty()) return {};
+        if (mapeador_ == Sega && a < 0x400) return {a};
+        const uint32_t k = a >> 14, o = a & 0x3FFF;
+        const uint32_t agora = (uint32_t)(banco(mapeador_ == Codemasters ? m_.banco[k] & 0x7F : m_.banco[k]) - rom_.data()) + o;
+        std::vector<uint32_t> v{agora};
+        for (uint32_t p = o; p < rom_.size(); p += 0x4000)
+            if (p != agora) v.push_back(p);
+        return v;
+    }
+    void rom_mudou() override { z_.exec->esquecer_tudo(); }
+
     std::vector<TrechoMemoria> memoria_conquistas() override {
         if (!aberto_) return {};
         return {{0, sizeof ram_, ram_}, {0x2000, sizeof sram_, sram_}};

@@ -216,6 +216,15 @@ public:
         return true;
     }
 
+    // Prompt 4 (D-506): Game Genie e Pro Action Replay na ROM (o 68000 lê a ROM direto, na ordem do console).
+    std::span<uint8_t> memoria_rom() override { return aberto_ ? std::span<uint8_t>(rom_) : std::span<uint8_t>(); }
+    std::vector<uint32_t> rom_do_endereco(uint32_t a) override {
+        a &= 0xFFFFFF;
+        if (!aberto_ || a >= rom_.size() || a >= 0x400000) return {};
+        return {a};
+    }
+    void rom_mudou() override { a_.exec->esquecer_tudo(), z_.exec->esquecer_tudo(); }
+
     std::vector<TrechoMemoria> memoria_conquistas() override {
         if (!aberto_) return {};
         std::vector<TrechoMemoria> v{{0, sizeof ram_, ram_, 1}};

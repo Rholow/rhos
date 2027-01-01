@@ -309,6 +309,24 @@ class NucleoSnes final : public Core {
     return true;
   }
 
+  // Prompt 4 (D-506): Game Genie e Pro Action Replay na ROM, pelo mapa do cartucho (LoROM, HiROM, ExHiROM), como o LakeSnes lê.
+  std::span<uint8_t> memoria_rom() override {
+    return carregado_ && snes_->cart->rom ? std::span<uint8_t>(snes_->cart->rom, snes_->cart->romSize) : std::span<uint8_t>();
+  }
+  std::vector<uint32_t> rom_do_endereco(uint32_t a) override {
+    if (!carregado_ || !snes_->cart->rom || !snes_->cart->romSize) return {};
+    const Cart* c = snes_->cart;
+    const uint32_t banco = a >> 16 & 0xFF, b = banco & 0x7F, o = a & 0xFFFF, m = c->romSize - 1;
+    if (o < 0x8000 && b < 0x40) return {};
+    if (c->type == 2) return {(((b & 0x3F) << 16) | o) & m};
+    if (c->type == 3) return {(((b & 0x3F) << 16) | (banco < 0x80 ? 0x400000u : 0u) | o) & m};
+    if ((b >= 0x70 && b < 0x7E) && c->ramSize) return {};
+    return {((b << 15) | (o & 0x7FFF)) & m};
+  }
+  void rom_mudou() override {
+    if (exec_) exec_->esquecer_tudo();
+  }
+
   std::vector<TrechoMemoria> memoria_conquistas() override {
     if (!carregado_) return {};
     std::vector<TrechoMemoria> v{{0, 0x20000, snes_->ram}};

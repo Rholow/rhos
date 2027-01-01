@@ -758,4 +758,10 @@ void Conquistas::pedir_jogos() {
   }, n);
 }
 
+void Conquistas::sem_envio_nesta_partida() {
+  if (sem_envio_agora_ || !core_) return;
+  sem_envio_agora_ = true;
+  if (rc_) rc_client_set_spectator_mode_enabled(rc_, true);
+}
+
 }  // namespace rhemu::conquistas
