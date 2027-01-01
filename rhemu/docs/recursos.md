@@ -40,7 +40,7 @@ Programas do RhOS que aparecem na tabela: `rhos-emu` (o emulador, Rust, pasta `e
 | 10 | Buffer de som sem xrun falso | Começa pela metade; `recomecar` (drop + prepare) depois de menu, estado ou reinício | `emu/src/reamostrar.rs`; `lib/alsa` (`ocupacao`, `recomecar`) | 12.2 | Parcial: ALSA (Linux) |
 | 11 | Vídeo 2D e 3D | 2D: imagem pela CPU; 3D: GL/GLES (nvc0) ou Vulkan (NVK), entregue ao compositor **sem cópia** (dmabuf) ou com cópia; ampliação pela GPU (viewporter) | `emu/src/gpu.rs`, `gpu_vk.rs` | 12.1, 13.3, RESUMO | **Sim** (Wayland, dmabuf, Mesa do RhOS) |
 | 12 | Entrada | Controles "RhOS Controle" e "RhOS Sistema" (evdev); vibração repassada aos Joy-Cons | não citado | RESUMO, v25 | **Sim** (controle virtual do RhOS) |
-| 13 | Vigia de jogo pesado ("Automático") | Mede o núcleo e sobe o nível de otimização (`emu_otimizacao=nível 3 (subiu com o jogo a 24%)`) | `emu/src/pesado.rs` | 13.3, medida do GoW II | Parcial: o nível mexe no perfil de energia do RhOS |
+| 13 | Vigia de jogo pesado ("Automático") | Mede o núcleo e sobe o nível de otimização (`emu_otimizacao=nível 3 (subiu com o jogo a 24%)`) | `emu/src/pesado.rs` | 13.3, medida do GoW II | Parcial: o nível mexe no perfil de energia do RhOS. **Aqui:** o pulo de quadros automático e os modos de velocidade (Prompt O, D-476 e D-484) |
 
 ## 3. Menu do HOME e barra lateral
 
