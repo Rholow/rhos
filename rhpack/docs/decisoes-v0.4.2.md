@@ -95,3 +95,24 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack ficou 0
   número, então `v0.4.1 < v0.4.2 < v0.5` e `v0.4.2 = v0.4.2.0`. Nada precisou de correção. O `logica-pc.sh`, seção "Versões de três
   partes", ganhou 8 comparações com a v0.4.2, a v0.4.2 no `limpeza.yml`, no `decidir.py` e no `build.py`, "depois da v0.4.2 vem a
   v0.5" e a versão 0.4.2 nos dois JSON (98 ok, 0 falhas nesta sessão).
+- **D42-22 — A v0.4.2 sai sem o cliente do Google embutido, e os textos dizem isso.** A chave do cache do `rhemu.nro` no `main`
+  ainda é `rhpack-rhemu-…-g0` (o "O que fazer" do build `0f57a36`, run 53124858719): os secrets `RHEMU_GOOGLE_ID` e
+  `RHEMU_GOOGLE_SEGREDO` não foram gravados (P-21; esta sessão também não grava secrets, D42-58). Não dá para esperar por eles, e
+  publicar a v0.4.2 sem o Prompt N seria pior: o resto dele (a página Arquivos na nuvem, a entrada direta pelo QR, "Sair da
+  conta", as mensagens do "Em produção") funciona com o `nuvem.ini` do dono, que vale primeiro (D-581). Então nada foi desligado,
+  e os textos deixaram de prometer "sem `nuvem.ini`": LEIA-ME (topo, parte 9 tela 4 e parte 12: "nesta v0.4.2 ainda com o
+  nuvem.ini no cartão"), `teste-final.md` do pack (passo 11 do roteiro, 7.0g com o `nuvem.ini` no cartão e a linha do log "o do
+  nuvem.ini do cartão", a nota da 7g) e o do RH-Emu (seção "a nuvem só com o QR"). Quando os secrets forem gravados, a versão
+  seguinte sai com o cliente dentro (a chave do cache muda sozinha) e o `nuvem.ini` vira opcional.
+- **D42-23 — Textos da v0.4.2.** LEIA-ME: "Novo na v0.4.2" no topo, antes do "Novo na v0.4.1", com seis linhas sem termos técnicos
+  (a lista com capas, mais rápido por console, os três modos, dois jogadores e o resto do Prompt 4, a nuvem pelo QR, PS2 e PSP
+  que fechavam). `teste-final.md` do pack: título e cabeçalho na v0.4.2, e a seção do topo virou **"Primeiro: o roteiro da
+  v0.4.2"**, com 12 passos na ordem do teste: pôr a v0.4.2 por cima, **Teste de velocidade** (portátil e TV), **PS2** (Budokai 3
+  pela placa e pelo processador, juntando as partes 7.0 da v0.4.1, 7.0e e 7.0h), PSP (God of War: Ghost of Sparta), **a lista
+  nova com capas**, o som (o 7.0b da v0.4.1, que não foi testado), os outros consoles mais rápidos (7.0c e 7.0d), as otimizações
+  (7.0j), o Prompt 4 (7.0i), a nuvem (7.0g) e **o que guardar para o Claude ler**: `rhemu-teste-velocidade.txt`,
+  `rhemu-medidas.txt`, os `rhemu-log.txt` com nome (`ps2-placa`, `ps2-processador`, `psp-placa`, `psp-processador`...),
+  `rhemu-teste-som.txt`, `rhemu-teste-som.wav` e, se fechou, o `.log` de `atmosphere/crash_reports`. As partes 7.0 a 7.0j ficam como
+  o detalhe, com "pule se já fez o roteiro do topo"; a parte 10 ganhou a linha do roteiro. RH Transfer 0.2.3, RH Launcher 0.3.3,
+  RH-Emu 0.4.2 e os nomes da release v0.4.2. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as linhas do log de cada
+  passo. Nenhum prompt ficou de fora (D42-20), então nada saiu do roteiro.

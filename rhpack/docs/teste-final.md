@@ -1,16 +1,18 @@
-# RH Pack v0.4.1 — Teste final no console (o roteiro único)
+# RH Pack v0.4.2 — Teste final no console (o roteiro único)
 
 Este é o **único roteiro** do teste no Switch: o pack, o RH Boot, os apps do RH (RH Transfer, RH Setup, RH Launcher com
 o RH Updater e os Ajustes), o RH-Emu com os 15 consoles, a nuvem, o RetroAchievements, o GeForce NOW, o Xbox Cloud
 Gaming e o Moonlight, **numa ordem só**. Faça de cima para baixo: cada parte depende das anteriores. É feito **uma
-vez**, com a release **v0.4.1** (a v0.4 foi apagada quando a v0.4.1 saiu). **Comece pelo roteiro curto logo abaixo**
-(o que a v0.4.1 conserta: a tela preta do PS2 e o ruído do som); depois, se der tempo, o roteiro inteiro da parte 0 em
-diante. Quase nada da v0.3 e da v0.4 foi testado no console (só o PS2 da v0.4, que deu a tela preta), então o roteiro
+vez**, com a release **v0.4.2** (a v0.4.1 foi apagada quando a v0.4.2 saiu). **Comece pelo roteiro da v0.4.2 logo abaixo**
+(o que a v0.4.1 consertou e ainda não foi testado, mais as novidades da v0.4.2: Teste de velocidade, PS2, a lista nova com
+capas, o som e o resto); depois, se der tempo, o roteiro inteiro da parte 0 em diante. Quase nada da v0.3 e da v0.4 foi testado
+no console (só o PS2 da v0.4, que deu a tela preta), então o roteiro
 inteiro vale todo, também o que veio antes.
 
 - Marque `[x]` o que passou e anote embaixo o que deu diferente. Foto da tela ajuda: no RH Boot, o botão Capture grava
   em `bootloader/screenshots/`; no sistema, vai para o Álbum.
-- **O que é da v0.4.1** está no **roteiro curto do topo** (e repetido nas partes 7.0 e 7.0b, marcado com **(novo na v0.4.1)**).
+- **O que é da v0.4.2 e da v0.4.1** está no **roteiro do topo** (e repetido nas partes 7.0 a 7.0j, marcado com **(novo na v0.4.2)**
+  e **(novo na v0.4.1)**).
   **O que é da v0.4** está na **parte 7.0**, logo no começo do RH-Emu, e marcado com **(novo na v0.4)**. **O que veio
   na v0.3** está marcado com **(novo na v0.3)**; o que foi consertado depois de você achar no
   console está marcado com **(corrigido na v0.3)**. O resto é o mesmo da v0.2 e só precisa continuar igual.
@@ -28,47 +30,80 @@ Precisa de: o Switch (OLED ou Lite com modchip), um microSD com espaço para a e
 1 GB, o leitor, Wi-Fi, os seus jogos (cópias dos seus cartuchos e discos), a BIOS do seu PlayStation, o seu `nuvem.ini`
 (na pasta **RhOS** do seu Google Drive) e uma conta do `retroachievements.org`.
 
-## Primeiro: o roteiro curto da v0.4.1 (uns 40 minutos)
+## Primeiro: o roteiro da v0.4.2 (umas 3 horas; pode parar entre um passo e outro)
 
-A v0.4.1 só tem correções do RH-Emu: a **tela preta do PS2** e o **ruído do som**. Faça isto primeiro, nesta ordem. Se um
-jogo não abrir ou parar, isso também é resultado: anote o jogo, o ponto e o texto da tela, e siga.
+A v0.4.2 junta o que a v0.4.1 consertou e ainda não foi testado (a **tela preta do PS2** e o **ruído do som**) com as
+novidades da v0.4.2 (RH-Emu mais rápido, a **lista nova com capas**, otimizações, dois jogadores, vibração, trapaças,
+patches, a nuvem pelo QR e as correções do PS2 e do PSP). Faça nesta ordem. **Se um jogo não abrir, travar ou fechar, isso
+também é resultado:** anote o jogo, o ponto e o texto da tela, guarde o log e siga para o próximo passo. O detalhe de cada
+passo está nas partes 7.0 a 7.0j (marcadas **(novo na v0.4.1)** e **(novo na v0.4.2)**); quem já fez o roteiro pula essas
+partes. **O log é reescrito a cada vez que o RH-Emu abre:** baixe o `rhemu-log.txt` quando o passo pedir, antes de abrir
+outro jogo.
 
-1. **Pôr a v0.4.1 no microSD.** Baixe o **`RH-Pack-v0.4.1-microSD.zip`** da [release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1),
+1. **Pôr a v0.4.2 no microSD.** Baixe o **`RH-Pack-v0.4.2-microSD.zip`** da [release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2),
    extraia e copie tudo **por cima** na raiz do microSD, aceitando substituir (não formate e **nunca apague a pasta
-   `emuMMC`**). Se o microSD ainda não tem o pack, faça antes a parte 0 e a parte 1. Ligue na emuNAND e abra o RH-Emu
-   pelo app fixo (ou segurando R num jogo) → RH Launcher → **RH-Emu**. Na barra (**−** e **+** juntos), ligue **Mostrar FPS**.
-2. **PS2 pela placa de vídeo.** Abra o **Dragon Ball Z - Budokai 3**. Na barra, confira que **Desenho 3D** está em **Placa
-   de vídeo** (se estiver em Processador, troque, feche o jogo e abra de novo). Espere **1 minuto** sem mexer e anote: aparece
-   imagem? Até onde vai? Qual o FPS? Se a tela ficar preta, **não feche**: em 5 a 15 segundos aparece um aviso embaixo e o
-   RH-Emu tenta sozinho outro jeito; **tire uma foto** com o aviso e outra depois de 1 minuto.
-3. **Guarde o log já.** Feche o jogo pela barra (**Voltar à biblioteca**) e, antes de abrir qualquer outro jogo, baixe pelo
-   **RH Transfer** (**4. Pegar do console** → **Ver arquivos**) o **`rhemu-log.txt`**; guarde como "budokai-placa". O log é
-   reescrito a cada vez que o RH-Emu abre.
-4. **PS2 pelo processador.** Abra o Budokai 3 de novo, barra → **Desenho 3D** → **Processador**, feche o jogo e abra outra vez.
-   Espere 1 minuto, anote o mesmo do passo 2 e guarde o `rhemu-log.txt` como "budokai-processador". Depois volte o
-   **Desenho 3D** para **Placa de vídeo**. Se tiver outro jogo de PS2, repita os passos 2 a 4 com ele.
-5. **Teste de som.** Na lista do RH-Emu, **−** → **Teste de som** (uns 10 segundos; **B** cancela). O apito tem de sair liso,
-   sem chiado nem estalo; depois toca uma musiquinha de NES. Anote o que ouviu.
-6. **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** (alto-falante e, se tiver, fone) e **na TV**.
-   Anote em cada um: "limpo", "chiado" (o tempo todo) ou "estalo" (de vez em quando).
-7. **Guardar para o Claude ler** (RH Transfer → **4. Pegar do console** → **Ver arquivos**): o **`rhemu-log.txt`** (o do último
-   jogo do passo 6), o **`rhemu-teste-som.txt`** e o **`rhemu-teste-som.wav`**, mais os dois logs do Budokai 3 dos passos 3 e
-   4, as fotos e as anotações. Mande tudo.
+   `emuMMC`**). Se o microSD ainda não tem o pack, faça antes as partes 0 e 1. Ligue na emuNAND e abra o RH-Emu pelo app
+   fixo (ou segurando R num jogo) → RH Launcher → **RH-Emu**. Na barra (**−** e **+** juntos), ligue **Mostrar FPS**.
+2. **Teste de velocidade** (uns 5 minutos): lista do RH-Emu → **−** → **Teste de velocidade**, uma vez **no portátil** e uma
+   **na TV** (**B** cancela). As duas rodadas ficam no mesmo arquivo. Pelo **RH Transfer** (**4. Pegar do console** → **Ver
+   arquivos**), baixe o **`rhemu-teste-velocidade.txt`**.
+3. **PS2: Budokai 3 pela placa** (parte 7.0h e 7.0e). Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de
+   vídeo** (o de fábrica) e vá até uma luta. Anote se há imagem, até onde vai, o **FPS**, o **"núcleo N ms"** e o **"placa Y
+   ms"** (na v0.4 foram 17,6 FPS e 56,4 ms). Com a tela preta, **não feche**: espere **35 segundos** (o RH-Emu tenta outro
+   jeito sozinho e o log escreve onde o jogo parou) e tire uma foto. Feche pela barra (**Voltar à biblioteca**) e baixe o
+   **`rhemu-log.txt`**, guardado como **`ps2-placa`**.
+4. **PS2: Budokai 3 pelo processador.** Barra → **Desenho 3D** → **Processador**, feche o jogo e abra de novo, até a mesma
+   luta. Anote o mesmo e guarde o `rhemu-log.txt` como **`ps2-processador`**. Volte o **Desenho 3D** para **Placa de vídeo**.
+   Se tiver outro jogo de PS2, repita os passos 3 e 4 com ele.
+5. **PSP: God of War: Ghost of Sparta** (parte 7.0h), pela placa, 2 minutos: aparecem os logotipos e o menu? Guarde o log
+   como **`psp-placa`**. Depois pelo processador, guardado como **`psp-processador`**. **Se o RH-Emu fechar** ("O software foi
+   fechado"): abra o RH-Emu mais uma vez, guarde o `rhemu-log.txt` e também o arquivo **`.log` mais novo** da pasta
+   **`atmosphere/crash_reports`** do cartão.
+6. **A lista nova com capas** (parte 7.0f), com pelo menos 5 jogos de 3 consoles: **no portátil e na TV**, os consoles numa
+   linha em cima, os jogos numa coluna, letra lisa e a barra de baixo inteira, nada cortado nem por cima. Com internet, as
+   capas chegam uma por vez sem travar a lista. Num jogo sem capa: **Y** → **Escolher capa**, **Buscar pelo nome** e **Apagar
+   capa**. Anote quantas capas vieram e quantas não, e foto do que ficou cortado.
+7. **Som** (parte 7.0b): **−** → **Teste de som** (o apito de 5 s sai liso, sem chiado nem estalo); depois **um jogo de NES, um
+   de SNES e um de GBA**, 3 minutos cada, no portátil e na TV: anote "limpo", "chiado" ou "estalo". Baixe o
+   **`rhemu-teste-som.txt`** e o **`rhemu-teste-som.wav`**.
+8. **Os outros consoles mais rápidos** (partes 7.0c e 7.0d): um jogo seu de **Saturn**, **Dreamcast**, **DS**, **PSP**, **N64**,
+   **Game Boy Color** e um de **SNES com chip** (Super Mario RPG, Kirby Super Star, Star Fox ou Yoshi's Island), 3 minutos cada
+   no meio do jogo. Anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Baixe o `rhemu-log.txt` depois de cada um, com o
+   nome do console.
+9. **Otimizações** (parte 7.0j): num jogo seu que fica lento, no mesmo ponto, barra → **Otimizações** → **Modo de velocidade**:
+   **Exato**, **Equilibrado** e **Rápido**, 1 minuto cada. Anote FPS e "núcleo N ms" em cada um e o que saiu errado no Rápido.
+   **Voltar ao padrão**.
+10. **Dois jogadores, vibração, trapaças e patches** (parte 7.0i): dois Joy-Con de lado num jogo de dois (**Controles** →
+    **Trocar controles**); a vibração num jogo de PS1 ou N64 (no N64, **Acessório do controle: Rumble Pak**); uma trapaça
+    (**Trapaças** → **Baixar trapaças deste jogo**, ligar e desligar); uma tradução de fã em
+    `switch/rhemu/patches/<console>/<nome do jogo>/` (**Patches** → ligar, fechar e abrir o jogo).
+11. **Nuvem pelo QR** (parte 7.0g), com o seu `nuvem.ini` no cartão (nesta versão o RH-Emu ainda não traz o cliente do Google
+    dentro): **−** → **Nuvem**: o QR e o código aparecem na hora; entre pelo celular, envie um save em **Arquivos na nuvem**,
+    apague do cartão, baixe de volta e **Sair da conta**.
+12. **Guardar para o Claude ler** (RH Transfer → **4. Pegar do console** → **Ver arquivos**):
+    - **`rhemu-teste-velocidade.txt`** (passo 2);
+    - **`rhemu-medidas.txt`** (uma linha por jogo fechado, com o FPS de cada partida);
+    - os **`rhemu-log.txt`** guardados com nome (`ps2-placa`, `ps2-processador`, `psp-placa`, `psp-processador` e os dos passos 8
+      a 11), e o **`rhemu-log.txt`** do fim;
+    - **`rhemu-teste-som.txt`** e **`rhemu-teste-som.wav`** (passo 7);
+    - se o RH-Emu fechou alguma vez, o `.log` mais novo de `atmosphere/crash_reports`;
+    - as fotos e as anotações (FPS, "núcleo N ms" e "placa Y ms" de cada jogo). Mande tudo.
 
-Detalhes e as linhas que o log mostra: `rhemu/docs/teste-final.md`, seção "Primeiro: o roteiro curto da v0.4.1". **Não é
-defeito:** um estado salvo de PS2 feito na v0.4 não abre na v0.4.1 (o save de dentro do jogo continua valendo).
+Depois, se der tempo, o roteiro inteiro da parte 0 em diante (quase nada da v0.3 e da v0.4 foi testado no console). Detalhes e as
+linhas que o log mostra: `rhemu/docs/teste-final.md`, seção "Primeiro: o roteiro da v0.4.2". **Não é defeito:** um estado salvo de
+PS2 feito na v0.4 não abre (o save de dentro do jogo continua valendo); os estados de DS e PSP da v0.4.1 abrem.
 
 ## 0. Preparar o microSD
 
-- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.4.1**, e baixe **`RH-Pack-v0.4.1-microSD.zip`** (o
-      `RH-Pack-v0.4.1.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
+- [ ] Abra `github.com/Rholow/rhos/releases`, release **v0.4.2**, e baixe **`RH-Pack-v0.4.2-microSD.zip`** (o
+      `RH-Pack-v0.4.2.zip` é o mesmo pack sem a pasta `meus-arquivos` por cima).
 - [ ] Backup do microSD inteiro numa pasta fora dele. Se já houver `emuMMC/` (a emuNAND da v0.2), **guarde e não
       apague**: a parte 1 sabe usar ela.
 - [ ] Copie **tudo** o que está dentro do zip para a **raiz** do microSD, por cima (`LEIA-ME.txt`, parte 1). Num
       microSD novo, formate em FAT32 antes.
 - [ ] No leitor, confira que existem: `payload.bin`, `bootloader/update.bin`, `bootloader/payloads/hekate_oficial.bin`,
       `hbmenu.nro`, `switch/rh-launcher/fonte-rh.ini`, `switch/rh-launcher/updater.ini`, `switch/rhemu/rhemu.nro`,
-      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.4.1.zip`,
+      `switch/rhemu/bios/`, `switch/rhemu/cache/`, `rhpack/licencas/CREDITOS.txt`, `rhpack/fonte/RH-Boot-src-v0.4.2.zip`,
       **(novo na v0.3)** `rhpack/licencas/FFmpeg-LGPL-2.1.txt` (a licença do som do PSP, com a linha de onde está o
       código) e **(novo na v0.4)** `rhpack/licencas/RH-Emu-GPL-3.0.txt` (a licença do RH-Emu).
 - [ ] **(novo na v0.3)** O zip **não** traz `switch/rhemu/nuvem.ini` nem a pasta `switch/rhemu/conquistas/`: os dois são
@@ -117,7 +152,7 @@ nuvem do projeto ou o zip.
 ## 1. RH Boot (detalhes em `testes.md`, partes 1 a 7)
 
 - [ ] Ligar: aparece a tela do RH Boot (logo "RH", hora, bateria) com **NAND original** e o cartão da emuNAND, sem
-      contagem. Rodapé **"RH Pack v0.4.1"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
+      contagem. Rodapé **"RH Pack v0.4.2"**. Acentos certos. Embaixo, à direita, **Avançado** e **Desligar**.
 - [ ] **Desligar**: com o direcional para a direita ou para baixo, **Desligar** fica com a borda azul; A desliga na hora.
       Ligue de novo: o RH Boot volta igual. Repita sem Joy-Con (**VOL-** até ele e **POWER**) e pelo toque.
 - [ ] Controles: toque; Joy-Con (direcional escolhe, A inicia, X marca a caixa, + abre **Avançado**, B volta); sem
@@ -185,7 +220,7 @@ nuvem do projeto ou o zip.
 - [ ] (Só OLED/Lite) **Testar estabilidade** (Y na lista) no Nível 1, jogar 10–15 min, responder "O nível 1 ficou
       estável?" (detalhes em `testes.md`, parte 7).
 
-## 2. RH Transfer 0.2.2 (antes do RH Setup, para mandar um tema e os jogos)
+## 2. RH Transfer 0.2.3 (antes do RH Setup, para mandar um tema e os jogos)
 
 - [ ] Na emuNAND, abra o **Álbum**: abre o **RH Setup** sozinho (é a primeira vez). Aperte **+** > **Sair** só para
       chegar ao RH Launcher agora; o RH Setup é testado na parte 3. Abra **RH Transfer** (fixo no topo da lista).
@@ -256,7 +291,7 @@ o caminho de dentro do NXThemes, na emuNAND.
 - [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
       Anote qual tema deu problema. Na NAND original nada muda.
 
-## 4. RH Launcher 0.3.2 (detalhes em `testes.md`, parte 9)
+## 4. RH Launcher 0.3.3 (detalhes em `testes.md`, parte 9)
 
 - [ ] Pelo Álbum: título "RH Launcher", pílula amarela **"Modo Álbum: memória limitada"** no topo.
 - [ ] Os dois primeiros são **NXThemes Installer** e **RH Transfer**, com o alfinete e "Fixo". `hbmenu.nro` não aparece.
@@ -320,7 +355,7 @@ o caminho de dentro do NXThemes, na emuNAND.
       (aplicar) → o jogo abre com o mod (anote o que mudou); volte, **desligue** o mod → o jogo abre como antes. Anote
       o jogo, o mod e se algum dos dois apps fechou sozinho. Na NAND original o jogo continua sem mod.
 
-## 7. RH-Emu 0.4.1 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
+## 7. RH-Emu 0.4.2 (detalhes e linhas do log em `rhemu/docs/teste-final.md`)
 
 O RH-Emu é sempre aberto com a memória cheia: na tela inicial, abra o app fixo **sem segurar R** (ou qualquer jogo
 **segurando R**) → RH Launcher → **RH-Emu**. **(novo na v0.3)** O menu de pausa virou a **barra lateral** (os mesmos **−** e **+** juntos): "Teste de 10
@@ -329,7 +364,7 @@ minutos" e "Medir 3 minutos" ficam em **Medir**, e "Voltar à lista de jogos" ag
 **7.0. Primeiro: o que é novo na v0.4** (uns 90 minutos; detalhes, mensagens e linhas do log em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4"). Nesta ordem. **Se um jogo não abrir ou parar, isso também é resultado:** anote o jogo, o ponto e o
 texto da tela e siga.
-- [ ] **(novo na v0.4.1; pule se já fez o roteiro curto do topo) PS2: Budokai 3 e mais um jogo de PS2**, com **Mostrar FPS** ligado: cada um 1 minuto com **Desenho 3D** →
+- [ ] **(novo na v0.4.1; pule se já fez o roteiro do topo) PS2: Budokai 3 e mais um jogo de PS2**, com **Mostrar FPS** ligado: cada um 1 minuto com **Desenho 3D** →
       **Placa de vídeo** e depois 1 minuto com **Processador**. Se a tela ficar preta, **foto** (com o aviso que aparece embaixo). O
       `log.txt` é reescrito a cada abertura: **logo depois de fechar cada jogo**, baixe o **`rhemu-log.txt`** pelo RH Transfer e
       guarde com o nome do jogo e "placa" ou "processador". Passo a passo em `rhemu/docs/teste-final.md`, "Novo na v0.4.1".
@@ -360,14 +395,14 @@ texto da tela e siga.
       `switch/rhemu/medidas.txt` e `switch/rhemu/log.txt`).
 
 **7.0b. (novo na v0.4.1) Som sem ruído** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.1"). Só vale com
-a v0.4.1 ou mais nova: a v0.4 tinha o ruído. **Se já fez o roteiro curto do topo, pule para a 7a.**
+a v0.4.1 ou mais nova: a v0.4 tinha o ruído. **Se já fez o roteiro do topo, pule esta parte.**
 - [ ] **Teste de som**, uma vez: lista do RH-Emu → **−** → **Teste de som**. O apito de 5 s sai liso, sem chiado nem estalo.
 - [ ] **Um jogo de NES, um de SNES e um de GBA**, 3 minutos cada, **no portátil** e **na TV**: o ruído sumiu? Anote "limpo", "chiado" ou
       "estalo" em cada um.
 - [ ] Um jogo pesado, abaixo de 60 FPS: o som fica mais grave, mas não picota.
 - [ ] Pelo **RH Transfer**, baixe e guarde para o Claude ler: **`rhemu-log.txt`**, **`rhemu-teste-som.txt`** e **`rhemu-teste-som.wav`**.
 
-**7.0c. (novo na v0.4.2) Consoles 3D em mais um núcleo do Switch** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+**7.0c. (novo na v0.4.2) Consoles 3D em mais um núcleo do Switch** (pule se já fez o roteiro do topo; uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
 v0.4.2"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**.
 - [ ] **Um jogo seu de Saturn, um de Dreamcast, um de DS e um de PSP**, 3 minutos cada, no meio do jogo. Anote o **FPS**, o **"núcleo N
       ms"** e a espera da placa (**"placa Y ms"**). A imagem é a mesma de antes, sem piscar nem pedaço faltando.
@@ -375,7 +410,7 @@ v0.4.2"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**.
 - [ ] Num deles: **voltar no tempo**, **salvar e carregar estado**, **HOME** e sono. O jogo segue do ponto certo.
 - [ ] Pelo **RH Transfer**, baixe e guarde para o Claude ler o **`rhemu-log.txt`** depois de cada jogo, com o nome do console.
 
-**7.0d. (novo na v0.4.2) N64, Game Boy Color e chips do SNES** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: N64,
+**7.0d. (novo na v0.4.2) N64, Game Boy Color e chips do SNES** (pule se já fez o roteiro do topo; uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: N64,
 Game Boy Color e chips do SNES mais rápidos"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**, no portátil.
 - [ ] **Um jogo seu de N64**, 5 minutos: anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Imagem e som certos. Depois, o mesmo lugar com
       **`video_thread=0`** no `rhemu.ini`; anote e volte para `1`.
@@ -383,7 +418,7 @@ Game Boy Color e chips do SNES mais rápidos"). Só vale com a v0.4.2 ou mais no
 - [ ] **Um jogo seu de SNES com SA-1** (Super Mario RPG, Kirby Super Star) **ou SuperFX** (Star Fox, Yoshi's Island), 5 minutos: FPS e "núcleo N ms".
 - [ ] **Teste de velocidade** (agora com 13 programas) e, pelo **RH Transfer**, baixe o **`rhemu-teste-velocidade.txt`** e o **`rhemu-log.txt`**.
 
-**7.0e. (novo na v0.4.2) PlayStation 2 mais rápido: o Budokai 3 de novo** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+**7.0e. (novo na v0.4.2) PlayStation 2 mais rápido: o Budokai 3 de novo** (pule se já fez o roteiro do topo; uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
 v0.4.2: PlayStation 2 mais rápido"). Só vale com a v0.4.2 ou mais nova. Ligue **Mostrar FPS**, no portátil.
 - [ ] **Budokai 3 pela placa** (o de fábrica), até uma luta: a imagem aparece? Anote o **FPS**, o **"núcleo N ms"** e o **"placa Y ms"**. Na v0.4 foram 17,6 FPS
       e 56,4 ms.
@@ -392,7 +427,7 @@ v0.4.2: PlayStation 2 mais rápido"). Só vale com a v0.4.2 ou mais nova. Ligue 
       **`processador`**. Volte para **Placa**.
 - [ ] Imagem sem faixas nem pedaço faltando, dos dois jeitos. **Salvar e carregar estado** e **HOME** no meio da luta: segue do ponto certo.
 
-**7.0f. (novo na v0.4.2) A lista nova do RH-Emu e as capas** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
+**7.0f. (novo na v0.4.2) A lista nova do RH-Emu e as capas** (pule se já fez o roteiro do topo; uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na
 v0.4.2: a lista nova, a letra lisa e as capas"). Só vale com a v0.4.2 ou mais nova. Pelo menos 5 jogos de 3 consoles no cartão.
 - [ ] **No portátil e na TV:** os consoles numa linha em cima, os jogos numa coluna, letra lisa, e **a barra de baixo inteira** (A, Y, ←→,
       L R, X, − e +), nada cortado nem por cima de outro texto. Esquerda e direita trocam o console, cima e baixo o jogo, L e R a letra.
@@ -402,9 +437,10 @@ v0.4.2: a lista nova, a letra lisa e as capas"). Só vale com a v0.4.2 ou mais n
       abrir o RH-Emu. Teste também **Buscar pelo nome** e **Apagar capa**.
 - [ ] Depois de um **RH Updater** (parte 5), as capas continuam em `switch/rhemu/capas/`.
 
-**7.0g. (novo na v0.4.2) Nuvem só com o QR Code** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: a
-nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova, depois de gravar os dois secrets do GitHub e de publicar o app no Google Cloud
-(os dois passos estão na P-21 de `rhemu/docs/pendencias.md`). Não precisa de `nuvem.ini`: tire o seu do cartão para este teste.
+**7.0g. (novo na v0.4.2) Nuvem pelo QR Code** (pule se já fez o roteiro do topo; uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: a
+nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova. **Na v0.4.2 o RH-Emu ainda não traz o cliente do Google dentro** (os dois secrets do GitHub não
+estavam gravados quando ela foi montada, D42-22): deixe o seu `nuvem.ini` no cartão (parte 7g), e o login é pelo QR do mesmo jeito.
+Se o Google disser que o app não está **"Em produção"**, falta publicar o app no Google Cloud (P-21 de `rhemu/docs/pendencias.md`).
 - [ ] **Entrar pelo QR:** no RH-Emu, na lista, **−** → **Nuvem**: o QR e o código aparecem na hora. Câmera do celular no QR, digite o
       código, escolha a sua conta e **Permitir**. A tela do console fecha sozinha.
 - [ ] **Enviar um save:** jogue um jogo, salve dentro dele e **Voltar à biblioteca**. **−** → **Nuvem** → **Arquivos na nuvem** → o save
@@ -413,9 +449,9 @@ nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova, depois de gravar os do
 - [ ] **Baixar de volta:** **Baixar para o cartão**: "iguais" de novo, e o jogo abre com o save.
 - [ ] **Sair da conta:** **B** → **Sair da conta**. **−** → **Nuvem** volta a mostrar o QR.
 - [ ] Anote qualquer mensagem com **"Em produção"** (faltou publicar o app do Google) e mande o `rhemu-log.txt` (a linha "cliente do
-      Google: o embutido no RH-Emu").
+      Google: o do nuvem.ini do cartão").
 
-**7.0h. (novo na v0.4.2) Budokai 3 e God of War: Ghost of Sparta com imagem** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`,
+**7.0h. (novo na v0.4.2) Budokai 3 e God of War: Ghost of Sparta com imagem** (pule se já fez o roteiro do topo; uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4.2: PS2 e PSP abrindo e com imagem"). Só vale com a v0.4.2 ou mais nova, com o `rhemu.ini` como veio.
 - [ ] **Budokai 3 (PS2) pela placa**, 1 minuto: aparece a abertura e o RH-Emu não fecha. Pelo **RH Transfer**, guarde o **`rhemu-log.txt`** como
       **`ps2-placa`**.
@@ -426,7 +462,7 @@ seção "Novo na v0.4.2: PS2 e PSP abrindo e com imagem"). Só vale com a v0.4.2
 - [ ] **Se fechar com "O software foi fechado":** abra o RH-Emu mais uma vez, guarde o `rhemu-log.txt` e também o arquivo **`.log` mais novo**
       da pasta **`atmosphere/crash_reports`** do cartão.
 
-**7.0i. (novo na v0.4.2) Dois jogadores, vibração, trapaças e patches** (uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`,
+**7.0i. (novo na v0.4.2) Dois jogadores, vibração, trapaças e patches** (pule se já fez o roteiro do topo; uns 25 minutos; detalhes em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches").
 - [ ] **Dois controles num jogo de dois:** menu do jogo → **Controles** → **Trocar controles**, um Joy-Con de lado para cada pessoa:
       cada um mexe o seu personagem.
@@ -437,7 +473,7 @@ seção "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches").
 - [ ] **Uma tradução de fã num jogo seu:** o patch em `switch/rhemu/patches/<console>/<nome do jogo>/`, menu → **Patches** → ligar,
       fechar e abrir o jogo: vem traduzido, e o save é outro.
 
-**7.0j. (novo na v0.4.2) Um jogo pesado em Exato, Equilibrado e Rápido** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção
+**7.0j. (novo na v0.4.2) Um jogo pesado em Exato, Equilibrado e Rápido** (pule se já fez o roteiro do topo; uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção
 "Novo na v0.4.2: otimizações de velocidade"). Um jogo seu que fica lento, sempre no mesmo ponto, com **Mostrar FPS** ligado.
 - [ ] Barra lateral → **Otimizações** → **Modo de velocidade**: **Exato**, 1 minuto. Anote FPS e "núcleo N ms" (e "placa Y ms", se aparecer).
 - [ ] O mesmo em **Equilibrado**: o som continua sem falha.
@@ -595,8 +631,9 @@ RhOS** do seu Google Drive. Não precisa criar nada no Google Cloud.
       cliente novo do Google**, no fim deste roteiro.
 
 O `nuvem.ini` é só seu: não mande para ninguém nem para o repositório. O login fica em `switch/rhemu/nuvem/conta.txt`,
-sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta** (na v0.4.2, **Sair da conta**). Da v0.4.2 em diante o
-`nuvem.ini` é opcional: o RH-Emu já traz o cliente e o login é só pelo QR (parte 7.0g).
+sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta** (na v0.4.2, **Sair da conta**). Na v0.4.2 o
+`nuvem.ini` ainda é preciso (o RH-Emu dela não traz o cliente dentro, D42-22); o login é pelo QR (parte 7.0g). Ele vira opcional
+na versão que sair depois de os dois secrets serem gravados no GitHub (P-21).
 
 **7h. RetroAchievements e conquistas sem internet (novo na v0.3)** (seções "S7 parte 2", RetroAchievements, e
 "Conquistas sem internet" do `rhemu/docs/teste-final.md`; uns 30 minutos, com a sua conta do `retroachievements.org` e
@@ -687,6 +724,9 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 ## 10. O que mandar de volta
 
 - [ ] Esta lista marcada, com o que deu diferente e as fotos.
+- [ ] **(novo na v0.4.2) Primeiro, os do roteiro do topo** (passo 12): `rhemu-teste-velocidade.txt`, `rhemu-medidas.txt`, os
+      `rhemu-log.txt` com nome (`ps2-placa`, `ps2-processador`, `psp-placa`, `psp-processador` e os outros), `rhemu-teste-som.txt`,
+      `rhemu-teste-som.wav` e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`. As linhas abaixo são os mesmos, por parte.
 - [ ] A tabela da parte 7j (jogo e FPS de cada console).
 - [ ] **(novo na v0.4)** Os da parte 7.0: o `rhemu-teste-velocidade.txt` (portátil e TV), o `rhemu-medidas.txt`, o
       `rhemu-log.txt` e os dois logs do Budokai 3.
@@ -695,7 +735,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0d: FPS e "núcleo N ms" do N64 (com `video_thread` 1 e 0), do Game Boy Color e do SNES com chip.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
-- [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou só pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0j: o nome do jogo, FPS e "núcleo N ms" nos três modos, e o que saiu errado no Rápido.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0h: os quatro logs (PS2 e PSP, pela placa e pelo processador) e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`.

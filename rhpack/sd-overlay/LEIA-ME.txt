@@ -7,6 +7,18 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
+Novo na v0.4.2 (o RH-Emu, parte 12):
+- Lista nova, no estilo do menu do PSP, com a capa de cada jogo (baixada sozinha
+  com internet) e letra lisa, na TV e no portátil.
+- Mais rápido: PlayStation 2, PSP, Nintendo 64, Nintendo DS, Saturn, Game Boy
+  Color e os jogos de SNES com chip extra (Star Fox, Super Mario RPG...).
+- Otimizações: modos Exato, Equilibrado e Rápido para o jogo que fica lento.
+- Dois jogadores, vibração, trapaças e traduções feitas por fãs.
+- Saves no Google Drive: entrar é escanear um QR Code com o celular (nesta
+  versão ainda com o nuvem.ini no cartão, como antes; parte 12).
+- PS2 e PSP: correções para jogos que fechavam ou ficavam com a tela preta
+  (Budokai 3, God of War: Ghost of Sparta). Se fechar, o log diz onde.
+
 Novo na v0.4.1 (só correções no RH-Emu, parte 12):
 - Som limpo: o chiado e os estalos que apareciam em todos os consoles sumiram.
   Um jogo pesado deixa o som um pouco mais grave em vez de picotar, e os jogos
@@ -255,9 +267,10 @@ São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
   Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;
   abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o
   Álbum de verdade.
-- Tela 4, Nuvem do RH-Emu (opcional; pode pular com X): o RH-Emu já vem pronto
-  para o Google Drive e basta entrar pelo QR Code nele (parte 12). Esta tela só
-  serve para usar um cliente do Google seu, no lugar do que vem. Leia o QR Code
+- Tela 4, Nuvem do RH-Emu (opcional; pode pular com X): grava o cliente do Google
+  (o nuvem.ini) que o RH-Emu usa para o Google Drive; depois é só entrar pelo QR Code
+  nele (parte 12). Na v0.4.2 o RH-Emu ainda não traz um cliente dentro, então, para
+  ter os saves na nuvem, faça esta tela (ou mande o nuvem.ini pelo RH Transfer). Leia o QR Code
   com o celular (ou abra o endereço e digite o código de 4 números), cole o ID do
   cliente e a chave secreta (ou o .json do Google) e toque em "Gravar no console". O console confere e grava o switch/rhemu/nuvem.ini.
   Se já houver um, ele pergunta antes de trocar. X pula: dá para fazer depois em
@@ -462,7 +475,8 @@ console", ou no leitor).
   ponha a do seu próprio console em switch/rhemu/bios/ (a do PlayStation tem 512 KB)
   e ela passa a ser usada. A do Game Boy Advance (gba_bios.bin) também é opcional.
   Nenhuma BIOS da Nintendo, da Sony ou da Sega vem no pack.
-- Saves no Google Drive (opcional): é só escanear o QR Code. No RH-Emu, na lista
+- Saves no Google Drive (opcional): é só escanear o QR Code (com o nuvem.ini no
+  cartão, veja abaixo). No RH-Emu, na lista
   dos jogos: botão - > Nuvem. O QR e um código aparecem na hora: aponte a câmera do
   celular, digite o código, escolha a sua conta do Google e toque em Permitir. A
   tela fecha sozinha e pronto: o save sobe quando o jogo fecha e desce antes de ele
@@ -470,11 +484,12 @@ console", ou no leitor).
   (saves, estados e cartões de memória) e pode enviar, baixar, trocar e apagar.
   O RH-Emu só enxerga a pasta "RH-Emu" que ele mesmo cria no seu Drive: arquivos
   postos lá por fora não aparecem (regra do Google). Nuvem > Sair da conta desliga.
-  O switch/rhemu/nuvem.ini virou opcional: só serve para usar outro cliente do
-  Google no lugar do que já vem no RH-Emu (mande pelo RH Transfer, destino "Nuvem do
-  RH-Emu", ou cole pelo celular no RH Setup). Se existir, ele vale primeiro. O pack
-  nunca traz um, o RH Updater nunca mexe nele e ele nunca sai pelo "Pegar do
-  console". Não mande para ninguém.
+  Nesta v0.4.2 o RH-Emu ainda não vem com o cliente do Google dentro: o QR só
+  aparece com o seu switch/rhemu/nuvem.ini no cartão (o mesmo de antes; mande pelo
+  RH Transfer, destino "Nuvem do RH-Emu", ou cole pelo celular no RH Setup). Quando
+  uma versão nova trouxer o cliente dentro, o nuvem.ini vira opcional (só para usar
+  outro cliente; se existir, ele vale primeiro). O pack nunca traz um, o RH Updater
+  nunca mexe nele e ele nunca sai pelo "Pegar do console". Não mande para ninguém.
 - RetroAchievements (opcional): entre com a sua conta no menu do RH-Emu. As
   conquistas ganhas sem internet ficam em switch/rhemu/conquistas/ e sobem quando a
   internet volta. Essa pasta tem a sua conta: o pack nunca traz uma, o RH Updater
