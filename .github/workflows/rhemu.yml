@@ -57,7 +57,7 @@ jobs:
           - {nome: PC e Windows, alvo: pc-windows}
           - {nome: ARM64 (qemu), alvo: arm64}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150   # cabe uma 2ª tentativa por limite de tempo
+    timeout-minutes: 200   # o ARM64 leva de 85 a 140 min conforme a máquina do Actions (D-490)
     steps:
       - uses: actions/checkout@v4
       - name: Ferramentas
@@ -76,8 +76,12 @@ jobs:
   # Só aponta: uma falha aqui não derruba o run, e o limite fica abaixo do tempo do job "ARM64 (qemu)"
   # (57 a 90 min), para o build do pack (que espera o run inteiro) não esperar por ele.
   asan:
-    name: PC com ASan e UBSan
+    name: PC com ASan e UBSan (${{ matrix.parte }})
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1/2, 2/2]   # metade dos testes em cada um: numa máquina só, a bateria deixou de caber nos 52 min (D-490)
     runs-on: ubuntu-24.04
     timeout-minutes: 75   # perto do tempo do job "ARM64 (qemu)": este não atrasa o run
     steps:
@@ -90,6 +94,7 @@ jobs:
       - name: Compilar e testar
         working-directory: rhemu
         env:
+          RHEMU_ASAN_PARTE: ${{ matrix.parte }}
           RHEMU_ASAN_MIN: 52   # nenhum teste começa depois de 52 min de testes (a compilação leva de 9 a 16); o que não
                                # coube sai listado e não conta como falha
         run: tools/compilar.sh asan

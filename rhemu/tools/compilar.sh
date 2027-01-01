@@ -60,8 +60,11 @@ asan() {
   # Fora: só os dois que medem tempo.
   # Com RHEMU_ASAN_MIN, o ctest para de começar testes nessa hora e corta os que estão rodando, contando-os como
   # "Timeout": esses não são achado. Só falha um teste que falhou de verdade (ou um Timeout antes da hora de parar).
+  # RHEMU_ASAN_PARTE=1/2 roda só os testes 1, 3, 5...; 2/2, os 2, 4, 6...: os dois jobs do rhemu.yml, para a bateria inteira caber (D-490).
+  local parte=()
+  [ -n "${RHEMU_ASAN_PARTE:-}" ] && parte=(-I "${RHEMU_ASAN_PARTE%/*},,${RHEMU_ASAN_PARTE#*/}")
   local log=build-asan/ctest.log rc=0
-  ctest --test-dir build-asan --output-on-failure -j"$(nproc)" --timeout 1800 "${ate[@]}" \
+  ctest --test-dir build-asan --output-on-failure -j"$(nproc)" --timeout 1800 "${ate[@]}" "${parte[@]}" \
     -E '^(cache|preconverter)$' 2>&1 | tee "$log" || rc=$?
   [ "$rc" = 0 ] && return 0
   local ruins
@@ -72,7 +75,7 @@ asan() {
   if grep -q "The stop time has been passed" "$log" && [ -z "$ruins" ]; then
     local feitos todos
     feitos=$(grep -cE 'Test +#[0-9]+: .* Passed' "$log")
-    todos=$(ctest --test-dir build-asan -N -E '^(cache|preconverter)$' | sed -n 's/^Total Tests: //p')
+    todos=$(ctest --test-dir build-asan -N "${parte[@]}" -E '^(cache|preconverter)$' | sed -n 's/^Total Tests: //p')
     echo "ASan e UBSan: $feitos de $todos passaram sem achado; o resto não coube nos ${RHEMU_ASAN_MIN} min (não é falha):"
     grep -E '\*\*\*Timeout' "$log" | sed 's/^ */  cortado: /'
     return 0

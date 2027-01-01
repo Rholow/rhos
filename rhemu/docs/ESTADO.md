@@ -1,9 +1,51 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N, O e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
+
+## Prompt O (01/01/2027): otimizações de velocidade em todos os consoles — no main, para a v0.4.2 (D-475 a D-490)
+
+**Nada rodou num Switch nem com um jogo comercial**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: otimizações de velocidade" (parte
+7.0j do pack). O que cada opção faz, de onde veio, os riscos e o que o 3DS vai precisar: `otimizacoes.md`.
+
+| Opção | Onde existe |
+|---|---|
+| Pular quadros (Desligado, 1, 2, 3, Automático) | todos os consoles |
+| Velocidade da CPU do console | PS1, PS2, PSP, N64, DS, Dreamcast, Saturn ("Mais rápida" só PS2, PSP e N64) |
+| Pular efeitos de buffer | PSP, PS2, N64, Dreamcast |
+| Pular leituras da placa | PSP, PS2, N64, DS, Dreamcast, Saturn |
+| Leitura de disco rápida | PS1, PS2, PSP, Saturn, Dreamcast e o cartão do DS |
+| Pular quadros repetidos | PSP, PS2 |
+| Cache de texturas preguiçoso | PSP |
+| Resolução interna (0,5x, 1x, 2x só na TV) | Dreamcast |
+
+- **Modos (D-484):** Exato (fábrica nos 2D), Equilibrado (fábrica nos 3D: pulo automático e o que não muda a imagem) e Rápido (tudo; pode quebrar
+  jogos). Cada item pode ser mudado à parte, por jogo, console ou todos. No Exato, os hashes de imagem e de som são os de antes.
+- **Página Otimizações** na barra lateral (D-486) e nove chaves novas no `config/rhemu.ini`.
+- **Lista por jogo (D-485):** `config/otimizacoes-jogos.txt`, com 1.300 códigos de PSP e PS2 tirados do PPSSPP e do PCSX2, e uma do dono no cartão. Nenhum
+  desses jogos foi testado aqui.
+- **Código:** `src/core/otimiza.hpp` (núcleos), `src/core/otimizacoes.*` (modos e lista), `Atraso` em `src/app/ritmo.hpp`.
+- **Testes novos:** `otimizacoes-perfis` e `otimizacoes-<console>` (cada opção ligada e desligada, som idêntico com o pulo, o Exato igual), e a
+  página e as camadas no `app`.
+- **Medida (ms por quadro no Switch a 1785 MHz, estimativa; pulo no máximo, 3 de cada 4; tabela inteira e como ler em `desempenho.md`):**
+
+  | Console (programa mais pesado) | Exato | Equilibrado | Rápido |
+  |---|---|---|---|
+  | NES / Game Boy / GBC / GBA | 3,4 / 1,7 / 2,6 / 2,4 | 2,4 / 1,4 / 2,2 / 0,8 | 2,4 / 1,4 / 2,2 / 0,8 |
+  | Mega Drive / Master System / SNES | 3,2 / 1,6 / 9,3 | 2,7 / 0,7 / 9,2 | 2,7 / 0,7 / 9,2 |
+  | PlayStation | 9,0 | 9,0 | 6,0 |
+  | PSP | 11,4 | 3,0 | 3,0 |
+  | PlayStation 2 | 39,0 | 10,4 | 10,4 |
+  | Nintendo 64 | 51,2 | 51,2 | 39,1 |
+  | Nintendo DS | 7,8 | 7,6 | 5,4 |
+  | Dreamcast | 3,3 | 3,3 | 3,3 |
+  | Saturn | 45,7 | 11,7 | 11,9 |
+
+  Os programas de PS1, N64 e Dreamcast têm um buffer só: neles o pulo não age, e o ganho dele nesses consoles não foi medido.
+- **Bateria:** em andamento no GitHub; o resultado entra no fim do prompt.
+- **Falta:** o dono fazer a parte 7.0j e dizer que jogos quebram no Rápido e com qual opção: isso entra nas seções nossas da lista.
 
 ## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-570)
 
@@ -375,7 +417,9 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-22** — fechada (D-389): era o GCC 13 com o UBSan.
 - **P-24** — som sem ruído: falta ouvir num Switch.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
-- **v0.5** — Prompt O (otimizações: Exato, Equilibrado e Rápido); Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
+- **Otimizações no Switch** — nenhum jogo comercial testado: falta a parte 7.0j e saber que jogos o Rápido quebra (Prompt O). O pulo não age no
+  programa que pinta direto na tela visível (D-476), e a resolução interna só existe no Dreamcast (D-482).
+- **v0.5** — Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
   vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompt 3; Wi-Fi e microfone no DS;
   Nintendo 3DS e DSi; layout novo, fonte e capas. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.

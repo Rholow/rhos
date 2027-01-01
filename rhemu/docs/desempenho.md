@@ -15,6 +15,60 @@ comercial.
 
 "Antes" é o commit `7d1b396` (antes do Prompt 9B); "depois", o `adfb49d`.
 
+## Prompt O: Exato, Equilibrado e Rápido (01/01/2027, novo na v0.4.2)
+
+Milissegundos por quadro estimados no Switch a 1785 MHz (instruções ARM64 no qemu ÷ 1,9 bilhão por segundo), 600 quadros por programa, com o desenho
+pelo processador. Entre parênteses, CPU + vídeo em paralelo; o número da frente é a parte maior. Medido no
+[run 53091614550](https://github.com/Rholow/rhos/actions/runs/53091614550) com `tools/medir-desempenho.sh --modo`. Um quadro a 60 FPS tem 16,7 ms.
+
+**Como ler:** nos modos Equilibrado e Rápido o headless diz ao núcleo que todo quadro está atrasado (`--atrasado`), e o pulo automático trabalha no
+máximo: 3 de cada 4 quadros sem desenhar. A tabela mostra quanto o modo *pode* aliviar num jogo lento, com a imagem mudando menos vezes. Um jogo que
+cabe no tempo não pula nada e fica como no Exato. Nos consoles 2D a fábrica é o Exato.
+
+| Console | Programa | Exato | Equilibrado | Rápido |
+|---|---|---|---|---|
+| NES | 240pee.nes | 3,4 | 2,4 | 2,4 |
+| Game Boy | gb240p.gb | 1,7 | 1,4 | 1,4 |
+| Game Boy Color | ucity.gbc | 2,6 | 2,2 | 2,2 |
+| GBA | ucity-advance.gba | 2,2 | 1,0 | 1,0 |
+| GBA | 240pee_mb.gba | 2,4 | 0,8 | 0,8 |
+| Mega Drive | estrelas.md | 3,0 | 2,1 | 2,1 |
+| Mega Drive | cubo.md | 3,2 | 2,7 | 2,7 |
+| Master System | SMSTestSuite.sms | 1,6 | 0,7 | 0,7 |
+| SNES | MonsterFarmJump.sfc | 8,4 (6,6 + 8,4) | 8,0 (6,6 + 8,0) | 8,0 (6,6 + 8,0) |
+| SNES | Perspective.sfc | 6,5 (6,5 + 2,4) | 6,4 (6,4 + 0,6) | 6,4 (6,4 + 0,6) |
+| SNES | Axel-F.sfc | 5,0 | 4,9 | 4,9 |
+| SNES | GSU8BPP256x192FillPoly.sfc | 7,1 (7,1 + 2,6) | 7,0 (7,0 + 0,6) | 7,0 (7,0 + 0,6) |
+| SNES | GSU8BPP256x192PlotLine.sfc | 7,1 (7,1 + 2,5) | 7,0 (7,0 + 0,6) | 7,0 (7,0 + 0,6) |
+| SNES | sa1-carga.sfc | 7,2 (7,2 + 1,6) | 7,1 (7,1 + 0,4) | 7,1 (7,1 + 0,4) |
+| SNES | gsu-carga.sfc | 9,3 (9,3 + 1,6) | 9,2 (9,2 + 0,4) | 9,2 (9,2 + 0,4) |
+| PlayStation | 240pTestSuitePS1-EMU.cue | 4,7 | 4,7 | 4,3 |
+| PSP | cube.pbp | 4,4 (0,5 + 4,4) | 1,3 (0,2 + 1,3) | 1,3 (0,2 + 1,3) |
+| PSP | celshading.pbp | 11,4 (9,3 + 11,4) | 3,0 (2,5 + 3,0) | 3,0 (2,5 + 3,0) |
+| PSP | blend.pbp | 9,6 (0,7 + 9,6) | 2,7 (0,3 + 2,7) | 2,7 (0,3 + 2,7) |
+| PlayStation 2 | label.elf | 2,2 | 1,8 | 1,8 |
+| PlayStation 2 | signal.elf | 2,2 | 1,8 | 1,8 |
+| Nintendo 64 | Mandelbrot32BPP320X240.N64 | 1,6 | 1,6 | 1,6 |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 22,0 (3,5 + 22,0) | 22,0 (3,5 + 22,0) | 21,9 (3,5 + 21,9) |
+| Nintendo 64 | rsp.z64 | 51,2 | 51,2 | 39,1 |
+| Nintendo DS | teste.nds | 7,8 (7,8 + 4,6) | 7,6 (7,6 + 1,2) | 5,4 (5,4 + 1,2) |
+| Dreamcast | teste.elf | 3,3 (3,3 + 0,2) | 3,3 (3,3 + 0,2) | 3,3 (3,3 + 0,2) |
+| Saturn | teste.cue | 45,7 (4,2 + 45,7) | 11,7 (3,8 + 11,7) | 11,9 (3,6 + 11,9) |
+| PlayStation | teste.cue | 9,0 | 9,0 | 6,0 |
+| PlayStation 2 | ps2.iso | 6,0 (6,0 + 2,2) | 6,0 (6,0 + 2,2) | 6,0 (6,0 + 2,2) |
+| PlayStation 2 | ps2-jogo.iso | 39,0 (12,6 + 39,0) | 10,4 (9,1 + 10,4) | 10,4 (9,1 + 10,4) |
+| GBA | cartucho.gba | 0,3 | 0,2 | 0,2 |
+
+- **Onde mais ajuda:** PSP, PS2 e Saturn com vídeo pesado (3 a 4 vezes menos), pelo pulo de quadros. Já vem no Equilibrado.
+- **Equilibrado e Rápido iguais no PSP e no PS2:** estes programas fazem um trabalho fixo por quadro e esperam a tela, e não têm buffer de efeito
+  nem leitura da placa. O que o Rápido tem a mais só aparece em jogo que faz isso.
+- **"Mais leve" na CPU** (só no Rápido): PS1 de 9,0 para 6,0, N64 de 51,2 para 39,1 e DS de 7,6 para 5,4. É nesses programas, que não descansam.
+- **Sem ganho do pulo:** os dois programas de PS1, o cubo do N64 e o do Dreamcast pintam direto na tela visível ou têm um buffer só, e aí o pulo não
+  entra (D-476). O pulo nesses consoles é conferido nos testes `otimizacoes-*`, com programas de dois buffers, mas **não foi medido aqui**. Na parte
+  do vídeo do Dreamcast, o programa de teste quase não desenha: não diz nada sobre um jogo.
+- **Fora da conta:** a placa de vídeo (o qemu não tem), e com ela os atalhos de efeitos e de leituras; e a memória e o cache do Switch. Quem decide é
+  o teste com jogo de verdade (`teste-final.md`, "Novo na v0.4.2: otimizações de velocidade").
+
 ## Prompt 6 (31/12/2026, novo na v0.4.2)
 
 Mesma conta (instruções ARM64 no qemu ÷ 1,9 bilhão por segundo, a 1785 MHz), medida com o plugin `tools/partes-qemu.c`, que
