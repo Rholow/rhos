@@ -6,6 +6,21 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md` e `decisoes-v0.4.2.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt T (01/01/2027): RH Transfer mais rápido e sem as opções de BIOS e de nuvem — feito
+Decisões em `decisoes-v0.4.3.md`, seção "Prompt T" (D43-20 a D43-26; D43-27 a D43-39 sem uso).
+- [x] 1. Medição de rede e cartão no registro e `testes/velocidade-pc.sh` (antes: 13,7 MB/s) (D43-20).
+- [x] 2. Thread de gravação com 3 blocos de 4 MiB (depois: 19,7 MB/s no mesmo teste) (D43-21).
+- [x] 3. Buffers de TCP maiores, em escada, e Wi-Fi com prioridade (D43-22).
+- [x] 4. Processador em FastLoad e console acordado durante a transferência (D43-23).
+- [x] 5. MB/s ao vivo e tempo que falta na tela e na página (D43-24).
+- [x] 6. Saem "BIOS do RH-Emu" e "Nuvem do RH-Emu" (D43-25).
+- [x] 7. LEIA-ME, `teste-final.md` (novo na v0.4.3), `rhtransfer-notas.md`; RH Transfer 0.2.4 (D43-26).
+- [x] 8. ESTADO e o resumo.
+
+**Próximo passo:** na próxima release, o Rholow faz a parte 2 do `teste-final.md` ("novo na v0.4.3"): um jogo de 1 GB no Wi-Fi de 5 GHz,
+os MB/s da tela e do "Concluído" e o `rh-transfer-log.txt`. Com a linha `envio: medição` dá para ver se o limite ficou no Wi-Fi ou no
+cartão, e qual configuração de rede o Switch aceitou.
+
 ## Prompt F2 (01/01/2027): v0.4.2, textos e publicação — feito
 Decisões em `decisoes-v0.4.2.md`, seção "Prompt F2" (D42-20 a D42-26; a D42-22 foi substituída pela D42-24; D42-27 a D42-39 sem uso). Do RH-Emu:
 D-550 a D-553 (D-554 a D-559 sem uso).

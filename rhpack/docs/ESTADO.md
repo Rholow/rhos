@@ -2,9 +2,34 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt T", D43-20 a D43-26; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
 `rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F2: v0.4.2 publicada).
+
+## Prompt T (01/01/2027): RH Transfer 0.2.4 mais rápido e sem BIOS e nuvem (D43-20 a D43-26; D43-27 a D43-39 sem uso)
+
+Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada rodou num Switch**: o passo novo é o da parte 2 do
+`teste-final.md` ("novo na v0.4.3").
+
+- **O problema:** 0,9 MB/s no console (1,2 GB em uns 20 minutos). A causa mais provável estava no `servidor.c`: recebia e gravava na
+  mesma thread, em blocos de 1 MiB, e a rede parava enquanto o cartão gravava.
+- **Teste no PC (`testes/velocidade-pc.sh`):** 300 MB por localhost, cartão de mentira de 25 MB/s, rede limitada a 20 MB/s com o
+  buffer de 256 KiB do Switch. **Antes: 13,7 MB/s. Depois: 19,7 MB/s** (a rede não para mais: 0,0 s esperando o cartão). O `build.yml`
+  roda os dois modos e falha se o ganho for menor que 1,25 vez.
+- **O que mudou:**
+  - a linha `envio: medição` no `log.txt`: MB, segundos, MB/s da rede e do cartão e o tempo parado (D43-20);
+  - uma thread de gravação com 3 blocos de 4 MiB que se revezam (12 MiB, nunca o arquivo inteiro); o servidor no núcleo 1 e a
+    gravação no 2. Continuam: a conferência do tamanho, o parcial apagado, as partes do FAT32 e o "Pegar do console" (D43-21);
+  - buffers de TCP numa escada (até 4 MiB na recepção e no envio, `sb_efficiency` 12), pulando o que não cabe na memória e recuando se
+    o Switch recusar; o Wi-Fi com prioridade (`OptimizedForWlan`) (D43-22);
+  - o processador em FastLoad durante a transferência, e o console sem dormir nem apagar a tela, também no "Pegar do console" (D43-23);
+  - MB/s ao vivo (últimos ~3 s) e o "falta" na tela e na página, e a média no "Concluído" (D43-24);
+  - saíram os destinos "BIOS do RH-Emu" e "Nuvem do RH-Emu": a BIOS vai direto no cartão em `switch/rhemu/bios/`, e o RH-Emu traz o
+    cliente do Google embutido. O "Pegar do console" continua sem mandar `bios/` nem `nuvem/` (D43-25);
+  - LEIA-ME, `teste-final.md` e `rhtransfer-notas.md` (seção 6); RH Transfer **0.2.4** (D43-26).
+- **Falta:** o Rholow manda um jogo de 1 GB pelo navegador no Wi-Fi de 5 GHz e anota os MB/s da tela e do "Concluído", e guarda o
+  `rh-transfer-log.txt` (as linhas `rede: configuração`, `processador`, `núcleo` e `medição`). Se a configuração "grande" for recusada
+  ou a medição mostrar o cartão como limite, o próximo passo sai desses números.
 
 ## v0.4.2 publicada (Prompt F2, 01/01/2027): o RH-Emu, parte 12 (D42-20 a D42-26)
 

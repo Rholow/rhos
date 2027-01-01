@@ -83,3 +83,4 @@ Números D43-20 a D43-39.
   navegador no Wi-Fi de 5 GHz, anotar os MB/s da tela no meio e no "Concluído", e guardar o `rh-transfer-log.txt` com as linhas da
   rede, do processador, dos núcleos e da medição), e a parte 10 pede esses números de volta. O `rhtransfer-notas.md` ganhou a
   seção 6 (velocidade) e a 4.4 aponta para ela.
+- D43-27 a D43-39 ficaram sem uso.
