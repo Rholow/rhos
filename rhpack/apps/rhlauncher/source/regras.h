@@ -20,7 +20,8 @@ const char *regras_item_proibido(const char *texto);
 bool regras_protegido_rh(const char *rel);
 // Arquivos do dono que o RH Updater nunca apaga, troca nem cria (D3-16): o switch/rhemu/nuvem.ini (o cliente do
 // Google), as contas do RH-Emu (switch/rhemu/nuvem/, switch/rhemu/conquistas/) e as capas dos jogos
-// (switch/rhemu/capas/, Prompt V). Vale até para as partes do RH.
+// (switch/rhemu/capas/, Prompt V), as trapaças e os patches de fã (switch/rhemu/cheats/ e patches/, Prompt 4).
+// Vale até para as partes do RH.
 bool regras_do_dono(const char *rel);
 
 // payload.bin, bootloader/update.bin e atmosphere/reboot_payload.bin: precisam da marca RHBT.

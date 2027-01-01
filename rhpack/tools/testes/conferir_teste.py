@@ -127,6 +127,14 @@ with tempfile.TemporaryDirectory() as t:
     confere(falha(conferir.limpo, zip_com("k9.zip", {"switch/rhemu/capas/LEIA-ME.txt": "x"})) == "", "o capas/LEIA-ME.txt passa")
     confere(r("switch/rhemu/capas/snes/Jogo.png", b"x") != "" and r("switch/rhemu/capas/LEIA-ME.txt", b"x") == "",
             "meus-arquivos recusa capas e aceita o LEIA-ME delas")
+    # Prompt 4 (D42-10): nenhuma trapaça nem patch de fã; só o LEIA-ME.txt de cheats/ e de patches/.
+    for i, nome in enumerate(("switch/rhemu/cheats/snes/Jogo.cht", "switch/rhemu/patches/snes/Jogo/traducao.bps",
+                              "switch/rhemu/patches/ps1/Jogo/x.xdelta", "outra/cheats/y.cht")):
+        confere("trapaças e patches" in falha(conferir.limpo, zip_com(f"t{i}.zip", {nome: "x"})), f"{nome} no zip: falha")
+    for i, nome in enumerate(("switch/rhemu/cheats/LEIA-ME.txt", "switch/rhemu/patches/LEIA-ME.txt")):
+        confere(falha(conferir.limpo, zip_com(f"u{i}.zip", {nome: "x"})) == "", f"o {nome} passa")
+    confere(r("switch/rhemu/cheats/snes/Jogo.cht", b"x") != "" and r("switch/rhemu/patches/snes/J/a.ips", b"x") != ""
+            and r("switch/rhemu/patches/LEIA-ME.txt", b"x") == "", "meus-arquivos recusa trapaças e patches e aceita o LEIA-ME")
 
 # Código-fonte do RH Boot: os três arquivos de mudanças (v0.1, v0.2 e v0.3) e o LEIA-ME-FONTE citando os três.
 with tempfile.TemporaryDirectory() as t:

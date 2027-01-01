@@ -1,0 +1,13 @@
+Trapaças do RH-Emu
+==================
+
+Um arquivo .cht (o formato da RetroArch/Libretro) por jogo, numa pasta por console, com o
+mesmo nome do arquivo do jogo. Exemplo, para jogos/snes/Super Mario World (USA).sfc:
+
+    switch/rhemu/cheats/snes/Super Mario World (USA).cht
+
+Com o jogo aberto: menu (+ e -), "Trapaças". Cada uma liga e desliga na hora; de fábrica
+vem tudo desligado. "Baixar trapaças deste jogo" pega só o arquivo do jogo aberto, da base
+da Libretro no GitHub. Com uma trapaça ligada, as conquistas daquela partida não são
+enviadas. Nada daqui vai em nenhum zip do RH Pack, nem para a nuvem, e o RH Updater e o
+RH Transfer não apagam esta pasta. Para esconder a página: trapacas=0 no rhemu.ini.

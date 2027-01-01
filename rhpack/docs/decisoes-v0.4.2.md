@@ -48,3 +48,23 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack continu
   Actions), então o `nuvem.ini` do Drive não foi lido. Os passos estão na P-21 de `rhemu/docs/pendencias.md`, com o outro
   passo único do dono: publicar o app do Google ("Em produção"). Até lá, o pack sai como hoje (a nuvem pede o `nuvem.ini`).
 - D42-59 a D42-64 ficaram sem uso.
+
+## Prompt 4: 2 jogadores, vibração, trapaças e patches de tradução no RH-Emu (01/01/2027)
+
+- **D42-10 — `cheats/` e `patches/` vão nos dois zips só com o LEIA-ME.txt.** `rhpack/sd-overlay/switch/rhemu/cheats/LEIA-ME.txt`
+  e `.../patches/LEIA-ME.txt` dizem o que pôr lá (o `.cht` com o nome do arquivo do jogo; os patches numa pasta com o nome
+  do jogo), onde ligar (menu do jogo, "Trapaças" e "Patches") e que nada dali vai em zip nem na nuvem. Na lista "nunca no
+  zip" do `build.py` entrou "trapaças e patches de fã" (`switch/rhemu/cheats/*/*`, `switch/rhemu/patches/*/*`,
+  `*/cheats/*.cht`), e o `meus-arquivos` recusa as duas pastas (menos o LEIA-ME). O `conferir.py` ganhou o item
+  "Trapaças e patches do RH-Emu (dois zips)": as duas pastas só com o LEIA-ME, nenhum `.cht`, `.bps`, `.ups`, `.xdelta`,
+  `.vcdiff`, `.ppf` em lugar nenhum (nem `.ips` fora de `atmosphere/`, onde o Atmosphère usa o formato) e o `rhemu.ini` com
+  `vibracao=`, `joycon_lado=`, `trapacas=` e `patches=`. Testes: `conferir_teste.py`.
+- **D42-11 — O RH Updater e o RH Transfer não apagam `cheats/` nem `patches/`.** No RH Updater, `switch/rhemu/cheats/*` e
+  `switch/rhemu/patches/*` entraram nos arquivos do dono (`regras_do_dono`, como as capas): nenhum componente apaga, troca
+  nem cria nada lá (`updater-pc.py`, passo 13: a trapaça e o patch do dono ficam iguais e um patch de fora não entra). No
+  RH Transfer, `gravar_apagar` recusa apagar nas duas pastas ("capas, trapaças e patches do RH-Emu: não apaga"); gravar
+  continua valendo (é o jeito de mandar o `.cht` e o patch pelo navegador).
+- **D42-12 — As chaves novas do `rhemu.ini`.** Na fonte única `rhemu/config/rhemu.ini` (de onde sai o
+  `switch/rhemu/rhemu.ini` do pack, e o app leva o mesmo texto): `vibracao=normal` (desligada, fraca, normal, forte; a tela
+  Controles muda por jogo, console ou todos), `joycon_lado=girar` (o Joy-Con sozinho de lado), `trapacas=1` e `patches=1`
+  (0 esconde a página e não aplica nada). Nenhuma chave de 3 ou 4 jogadores: no máximo 2, pedido do dono.

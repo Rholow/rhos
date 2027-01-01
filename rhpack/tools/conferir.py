@@ -192,7 +192,8 @@ def rhemu(p):
     exigir(consoles.texto_prontos(lista) in leia and consoles.texto_em_breve(lista, json.loads(p.texto("rhpack/version.json"))["versao"]) in leia, "LEIA-ME com outra lista de consoles")
     sobra = [n for n in p.nomes if n.startswith("switch/rhemu/") and not n.endswith("/")
              and n not in ("switch/rhemu/rhemu.nro", "switch/rhemu/rhemu.ini",
-                           "switch/rhemu/capas/LEIA-ME.txt")]   # Prompt V (D42-1): o resto de capas/ no item das capas
+                           "switch/rhemu/capas/LEIA-ME.txt",    # Prompt V (D42-1): o resto de capas/ no item das capas
+                           "switch/rhemu/cheats/LEIA-ME.txt", "switch/rhemu/patches/LEIA-ME.txt")]   # Prompt 4 (D42-10)
     exigir(not sobra, "arquivos a mais em switch/rhemu: " + ", ".join(sobra))
     # Licença do FFmpeg (LGPL 2.1, D3-20): o texto do rhemu/third_party, sem mudança, e a linha de onde está o código.
     lgpl = p.texto(f"{montador.LICENCAS_NO_SD}/{montador.FFMPEG_LGPL_NO_SD}")
@@ -646,6 +647,25 @@ def capas_dois(p, m):
     return "switch/rhemu/capas/ só com o LEIA-ME.txt, nenhuma capa e a licença da Inter (OFL) nos dois zips"
 
 
+def trapacas_patches_dois(p, m):
+    """Prompt 4 (D42-10): as pastas switch/rhemu/cheats/ e switch/rhemu/patches/ vão nos dois zips só com o LEIA-ME.txt;
+    nenhum .cht nem patch de fã entra, e o rhemu.ini traz as chaves novas (vibração, trapaças e patches)."""
+    for z in (p, m):
+        nome_zip = Path(z.z.filename).name
+        for pasta, exemplo in (("cheats", "cheats/snes/"), ("patches", "patches/snes/")):
+            dentro = sorted(n for n in z.nomes if n.lower().startswith(f"switch/rhemu/{pasta}/") and not n.endswith("/"))
+            exigir(dentro == [f"switch/rhemu/{pasta}/LEIA-ME.txt"], f"{nome_zip}: switch/rhemu/{pasta}/ com {dentro[:10]}")
+            leia = z.texto(f"switch/rhemu/{pasta}/LEIA-ME.txt")
+            exigir(exemplo in leia and "RH Transfer não apagam" in leia, f"{nome_zip}: o {pasta}/LEIA-ME.txt não explica o que pôr lá")
+        de_fa = [n for n in z.nomes if re.search(r"\.(cht|bps|ups|xdelta|vcdiff|ppf)$", n, re.I)
+                 or (n.lower().endswith(".ips") and not n.lower().startswith("atmosphere/"))]
+        exigir(not de_fa, f"{nome_zip}: trapaça ou patch de fã no zip: {de_fa[:10]}")
+        ini = z.texto("switch/rhemu/rhemu.ini")
+        exigir(all(k in ini for k in ("vibracao=", "joycon_lado=", "trapacas=", "patches=")),
+               f"{nome_zip}: o rhemu.ini sem as chaves do Prompt 4")
+    return "switch/rhemu/cheats/ e patches/ só com o LEIA-ME.txt, nenhum .cht nem patch de fã, e o rhemu.ini com as chaves novas nos dois zips"
+
+
 class SemRedirecionar(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None
@@ -810,6 +830,7 @@ def main():
     item("Topo do RH Launcher", topo, p)
     item("Nenhum .nsp para instalar (dois zips)", sem_nsp, p, m)
     item("Capas do RH-Emu e a licença da fonte (dois zips)", capas_dois, p, m)
+    item("Trapaças e patches do RH-Emu (dois zips)", trapacas_patches_dois, p, m)
     item("Chaves e .nsp no git", segredos_git, p)
     item("rhpack/meus-arquivos sem nuvem.ini", meus_arquivos, p)
     item(puro[0].name, limpo, p)

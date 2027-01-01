@@ -1,0 +1,15 @@
+Patches de fã do RH-Emu (traduções, correções e hacks)
+======================================================
+
+Os arquivos .ips, .bps, .ups, .xdelta ou .ppf de um jogo, numa pasta com o nome do arquivo
+do jogo, dentro da pasta do console. Exemplo, para jogos/snes/Super Mario World (USA).sfc:
+
+    switch/rhemu/patches/snes/Super Mario World (USA)/traducao.bps
+
+Com o jogo aberto: menu (+ e -), "Patches". Cada um liga e desliga, na ordem escolhida
+(setas), e vale a partir da próxima vez que o jogo abrir. O patch entra só na memória: o
+arquivo do jogo nunca muda. Nos discos (PS1, PS2, PSP, Dreamcast, Saturn) valem xdelta e
+PPF. Um patch feito para outra versão do jogo avisa e o jogo abre sem ele. O save do jogo
+com patch fica separado do save sem patch. Nada daqui vai em nenhum zip do RH Pack, nem
+para a nuvem, e o RH Updater e o RH Transfer não apagam esta pasta. Para esconder a
+página: patches=0 no rhemu.ini.

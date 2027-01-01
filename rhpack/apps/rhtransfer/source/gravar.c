@@ -35,11 +35,13 @@ static uint64_t tamanho_da_parte(uint64_t total, unsigned i)
 }
 
 // Prompt V (D42-3): as capas do RH-Emu (switch/rhemu/capas/) são do dono: o RH Transfer nunca apaga nada lá.
+// Prompt 4 (D42-11): nem as trapaças (switch/rhemu/cheats/) e os patches de fã (switch/rhemu/patches/).
 static bool capa_do_dono(const char *c)
 {
     while (*c == '/')
         c++;
-    return strncmp(c, "switch/rhemu/capas/", 19) == 0;
+    return strncmp(c, "switch/rhemu/capas/", 19) == 0 || strncmp(c, "switch/rhemu/cheats/", 20) == 0 ||
+           strncmp(c, "switch/rhemu/patches/", 21) == 0;
 }
 
 #ifndef RHT_TESTE_PC
@@ -307,7 +309,7 @@ bool gravar_fechar(Gravacao *g, bool confirmar)
 bool gravar_apagar(const char *c)
 {
     if (capa_do_dono(c)) {
-        snprintf(g_erro, sizeof g_erro, "capas do RH-Emu: não apaga");
+        snprintf(g_erro, sizeof g_erro, "capas, trapaças e patches do RH-Emu: não apaga");
         return false;
     }
     char p[FS_MAX_PATH];
@@ -637,7 +639,7 @@ bool gravar_fechar(Gravacao *g, bool confirmar)
 bool gravar_apagar(const char *c)
 {
     if (capa_do_dono(c)) {
-        snprintf(g_erro, sizeof g_erro, "capas do RH-Emu: não apaga");
+        snprintf(g_erro, sizeof g_erro, "capas, trapaças e patches do RH-Emu: não apaga");
         return false;
     }
     char r[CAM];

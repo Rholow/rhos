@@ -115,7 +115,8 @@ bool regras_do_dono(const char *rel)
 {
     static const char *dono[] = { "switch/rhemu/nuvem.ini", "switch/rhemu/nuvem.ini.*", "switch/rhemu/nuvem/*",
                                   "switch/rhemu/conquistas/*", "*/nuvem.ini", "nuvem.ini",
-                                  "switch/rhemu/capas/*", NULL };   // Prompt V (D42-3): as capas do dono
+                                  "switch/rhemu/capas/*",           // Prompt V (D42-3): as capas do dono
+                                  "switch/rhemu/cheats/*", "switch/rhemu/patches/*", NULL };   // Prompt 4 (D42-11)
     while (*rel == '/')
         rel++;
     for (int i = 0; dono[i]; i++)

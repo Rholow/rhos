@@ -182,6 +182,8 @@ NUNCA = [
                          "*/conquistas/?*", "fila.json", "fila-estragada-*.json"]),
     # Prompt V (D42-1): as capas só são baixadas no console do dono; no zip, capas/ vai só com o LEIA-ME.txt.
     ("capas de jogos", ["switch/rhemu/capas/*/*", "*/capas/*.png", "*/capas/*.jpg", "*/capas/*.jpeg"]),
+    # Prompt 4 (D42-10): as trapaças e os patches de fã são do dono; no zip, cheats/ e patches/ vão só com o LEIA-ME.txt.
+    ("trapaças e patches de fã", ["switch/rhemu/cheats/*/*", "switch/rhemu/patches/*/*", "*/cheats/*.cht"]),
 ]
 # Textos do cliente do Google (D3-16). Em meus-arquivos e nos arquivos de texto dos zips, qualquer um dos dois já
 # recusa. Num binário (.nro, .bin) basta o texto: o RH-Emu e o RH Setup conferem o formato e têm os dois sozinhos;
@@ -874,6 +876,8 @@ def meus_arquivos_recusa(rel: str, dados: bytes) -> str:
         return "o nuvem.ini e as contas do RH-Emu nunca entram no zip (mande pelo RH Transfer)"
     if baixo.startswith("switch/rhemu/capas/") and nome != "leia-me.txt":   # Prompt V (D42-1)
         return "capas de jogos nunca entram no zip (o RH-Emu baixa no console, ou ponha a imagem direto no cartão)"
+    if baixo.startswith(("switch/rhemu/cheats/", "switch/rhemu/patches/")) and nome != "leia-me.txt":   # Prompt 4 (D42-10)
+        return "trapaças e patches de fã nunca entram no zip (ponha direto no cartão, ou pelo RH Transfer)"
     achou = credencial_google(dados, True)
     if achou:
         return f"tem \"{achou}\": o cliente do Google nunca entra no zip (mande pelo RH Transfer)"
