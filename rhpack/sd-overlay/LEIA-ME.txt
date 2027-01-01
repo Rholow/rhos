@@ -380,6 +380,29 @@ console", ou no leitor).
   nos consoles 2D usa o modo rápido do próprio sistema. Para conferir, ligue
   "Mostrar FPS" no menu (botão -): aparecem o FPS, o tempo do emulador por quadro
   (nos jogos 3D, também o tempo esperando a placa de vídeo) e o clock da CPU.
+- Otimizações (menu lateral > Otimizações): para o jogo que não chega na velocidade
+  certa. "Vale para" escolhe este jogo, este console ou todos. O "Modo de velocidade":
+    Exato: nada é pulado (padrão nos consoles 2D). É o mais fiel e o mais pesado.
+    Equilibrado: pula quadros só quando o Switch não dá conta (padrão nos 3D).
+    Rápido: liga tudo o que acelera. PODE QUEBRAR ALGUM JOGO (imagem com defeito,
+    jogo que falha ou trava): se acontecer, volte ao Equilibrado.
+  Cada item também pode ser mudado sozinho (só aparecem os que o console tem):
+    Pular quadros: o jogo e o som andam certo, e a imagem é desenhada menos vezes. No
+    Automático, só quando precisa, até 3 quadros seguidos.
+    Velocidade da CPU do console: "Mais leve" dá menos trabalho ao Switch; "Mais
+    rápida" (PSP, PS2 e N64) tira a lentidão do próprio jogo. Pode quebrar jogos.
+    Pular efeitos de buffer: reflexos, sombras e telões somem ou ficam errados.
+    Pular leituras da placa: não espera a placa quando o jogo lê a própria imagem.
+    Cache de texturas preguiçoso (PSP): confere menos as texturas que não mudam.
+    Pular quadros repetidos (PSP e PS2): não monta de novo uma tela igual.
+    Leitura de disco rápida: carregamentos mais curtos.
+    Resolução interna (Dreamcast): 0,5x é mais leve; 2x é mais nítido, pesa bem
+    mais e só vale na TV.
+    Vídeo em outro núcleo: a imagem é a mesma; deixe em Sim.
+  "Voltar ao padrão" desfaz as escolhas. Alguns jogos de PSP e PS2 já vêm com o
+  ajuste certo ("Deste jogo"). As mesmas opções, para todos os jogos, estão no
+  switch/rhemu/rhemu.ini. Quem quiser pode fazer a sua lista por jogo em
+  switch/rhemu/otimizacoes-jogos.txt (o pack não traz esse arquivo).
 - Teste de velocidade (menu lateral da lista): roda os programas de teste do
   RH-Emu (DS, Dreamcast, Saturn, PS1, PS2 e GBA; nenhum jogo) por uns 2 minutos e
   grava o tempo de cada um em switch/rhemu/teste-velocidade.txt. B cancela. A cada

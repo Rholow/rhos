@@ -11,6 +11,8 @@
 #     --so <console,...>           só estes consoles (ex.: snes,gb)
 #     --saida <arquivo.tsv>        tabela (padrão: medicao.tsv)
 #     --md <arquivo.md>            também a tabela em markdown
+#     --modo <modo>                exato (padrão), equilibrado ou rapido: as otimizações do Prompt O, com todo quadro contado como
+#                                  atrasado (o pulo automático no máximo: 3 de cada 4). No Switch, o jogo que cabe no tempo não pula.
 #     --temp <pasta>               pasta temporária (padrão: mktemp)
 #     --sem-pc                     não mede no PC (só conta as instruções do ARM64)
 #     --juntar <a.tsv> <b.tsv>...  junta tabelas (a 1ª com o PC, as outras com o ARM64) em --saida/--md e sai
@@ -37,6 +39,7 @@ saida=medicao.tsv
 md=""
 tmp=""
 sem_pc=0
+modo=()
 juntar=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -48,6 +51,7 @@ while [ $# -gt 0 ]; do
     --plugin) plugin=$2; shift ;;
     --quadros) quadros=$2; shift ;;
     --so) so=$2; shift ;;
+    --modo) [ "$2" = exato ] || modo=(--modo "$2" --atrasado); shift ;;
     --saida) saida=$2; shift ;;
     --md) md=$2; shift ;;
     --temp) tmp=$2; shift ;;
@@ -138,7 +142,7 @@ instrucoes() {  # headless núcleo arquivo quadros opções raiz -> número de i
   nova_raiz "$r"
   mapfile -t extra < <(opcoes_args "$op")
   "$qemu" -L /usr/aarch64-linux-gnu -plugin "$plugin" -d plugin -D "$log" \
-    "$h" --nucleo "$n" --jogo "$j" --quadros "$q" --sem-bmp --raiz "$r" --saida "$r/saida" "${extra[@]}" \
+    "$h" --nucleo "$n" --jogo "$j" --quadros "$q" "${modo[@]}" --sem-bmp --raiz "$r" --saida "$r/saida" "${extra[@]}" \
     > "$r.out" 2>&1 || true
   grep -oE 'total insns: *[0-9]+' "$log" 2>/dev/null | grep -oE '[0-9]+' | tail -1
 }
@@ -161,7 +165,7 @@ while IFS='|' read -r con nuc arq op; do
     r=$tmp/pc-$con-$nome
     nova_raiz "$r"
     mapfile -t extra < <(opcoes_args "$op")
-    "$pc" --nucleo "$nuc" --jogo "$jogo" --quadros "$quadros" --medidor --sem-bmp --raiz "$r" --saida "$r/saida" \
+    "$pc" --nucleo "$nuc" --jogo "$jogo" --quadros "$quadros" "${modo[@]}" --medidor --sem-bmp --raiz "$r" --saida "$r/saida" \
       "${extra[@]}" $medir_estado > "$r.out" 2>&1
     media=$(awk '$1=="quadro" && NF>=5 {print $2; exit}' "$r/saida/resumo.txt" 2>/dev/null)
     p99=$(awk '$1=="quadro" && NF>=5 {print $4; exit}' "$r/saida/resumo.txt" 2>/dev/null)

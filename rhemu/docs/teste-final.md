@@ -685,6 +685,25 @@ PS1 com vibração (ou de N64 com Rumble Pak) e, para os patches, uma tradução
       Um patch de outra versão do jogo mostra "Patch não entrou" e o jogo abre normal.
 - [ ] No `log.txt`: `Controles: 2 ligado(s)`, `Patch ... aplicado na memória` e, se algum não entrou, o motivo.
 
+### Novo na v0.4.2: otimizações de velocidade (Prompt O, D-475 a D-488)
+
+Quanto cada modo ajuda num jogo de verdade **nunca foi medido no Switch**. Escolha **um jogo seu pesado** (de preferência de PS2; se não, de
+Saturn, N64 ou PSP), um ponto sempre igual (um estado salvo ajuda) e ligue **Mostrar FPS**. Uns 20 minutos, no portátil.
+
+- [ ] **−** e **+** → **Otimizações**. Com **Vale para** em **Este jogo**, ponha **Modo de velocidade** em **Exato**. No mesmo ponto, 1 minuto:
+      anote FPS, "núcleo N ms" e, se aparecer, "placa Y ms".
+- [ ] O mesmo em **Equilibrado**. O som tem de ficar tão bom quanto antes ou melhor. A imagem pode ficar menos lisa quando o jogo pesa.
+- [ ] O mesmo em **Rápido**. Anote também o que saiu errado na imagem (reflexo, sombra, tela preta), se algo sair.
+- [ ] Ainda no Rápido, se algo saiu errado: ponha em **Não**, um por vez, **Pular efeitos de buffer** e **Pular leituras da placa**, e a
+      **Velocidade da CPU** em **Normal**. Anote qual consertou: é o que entra na lista por jogo.
+- [ ] **Voltar ao padrão** (na mesma página): volta a dizer "Do console (Equilibrado)".
+- [ ] Um jogo **leve** de um console 3D no Equilibrado: continua a 60 (ou 30) lisos, sem pular nada.
+- [ ] Um jogo de SNES: a página mostra "Do console (Exato)" e só o **Pular quadros**.
+- [ ] **Leitura de disco rápida** em **Sim** num jogo de PS1 ou PS2 com carregamento demorado: conte os segundos com Não e com Sim. Se um
+      vídeo ou uma música falhar, anote o jogo.
+- [ ] Se tiver Dreamcast: na **TV**, **Resolução interna** em **2x** (mais nítido; anote "placa Y ms"); tire da base: continua jogando, em 1x.
+- [ ] Mande o `log.txt`: cada jogo escreve o modo e as opções que valeram, e quantos quadros pulou.
+
 ### Velocidade e som (Prompt 9B)
 
 Rode **SNES**, **Game Boy** (ou GBC) e **Game Boy Advance** (o Rayman, se tiver), 3 minutos cada, no portátil, aberto

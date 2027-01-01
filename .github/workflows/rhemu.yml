@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       medir:
-        description: 'Medição de desempenho (600 quadros por programa de teste, PC e ARM64 pelo qemu; ~2 h)'
+        description: 'Medição de desempenho (600 quadros por programa de teste, nos três modos de velocidade, PC e ARM64 pelo qemu; ~2 h)'
         type: boolean
         default: false
 
@@ -99,9 +99,13 @@ jobs:
   # e a 1785 MHz. A tabela sai no resumo do run (nenhum artefato). Só no Run workflow com "medir" (leva horas e o
   # build do pack espera o run inteiro do RH-Emu), e uma falha aqui não derruba o run.
   medir:
-    name: Medição de desempenho
+    name: Medição de desempenho (${{ matrix.modo }})
     if: github.event_name == 'workflow_dispatch' && inputs.medir
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [exato, equilibrado, rapido]   # Prompt O: a mesma medição em cada modo de velocidade
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -149,18 +153,19 @@ jobs:
         run: |
           Q=~/qemu-plugins
           # 1º o PC sozinho (sem disputa de CPU); depois o qemu em quatro grupos ao mesmo tempo.
-          tools/medir-desempenho.sh --saida /tmp/pc.tsv --temp /tmp/med-pc
+          tools/medir-desempenho.sh --modo ${{ matrix.modo }} --saida /tmp/pc.tsv --temp /tmp/med-pc
           i=0
           for g in nes,gb,gbc,gba,md,sms,snes ps1,n64 psp,ps2,nds dc,saturn; do
             i=$((i + 1))
-            tools/medir-desempenho.sh --sem-pc --so "$g" --arm64 build-arm64/rhemu-headless --qemu $Q/qemu-aarch64 \
+            tools/medir-desempenho.sh --modo ${{ matrix.modo }} --sem-pc --so "$g" --arm64 build-arm64/rhemu-headless --qemu $Q/qemu-aarch64 \
               --plugin $Q/libinsn.so --saida /tmp/arm$i.tsv --temp /tmp/med-arm$i > /tmp/arm$i.log 2>&1 &
           done
           wait
           cat /tmp/arm*.log
           tools/medir-desempenho.sh --juntar /tmp/pc.tsv /tmp/arm1.tsv /tmp/arm2.tsv /tmp/arm3.tsv /tmp/arm4.tsv \
             --saida /tmp/medicao.tsv --md /tmp/medicao.md
-          { echo "## RH-Emu: desempenho (600 quadros por programa)"; echo; cat /tmp/medicao.md; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "## RH-Emu: desempenho no modo ${{ matrix.modo }} (600 quadros por programa)"; echo; cat /tmp/medicao.md; } >> "$GITHUB_STEP_SUMMARY"
+          [ "${{ matrix.modo }}" = exato ] || exit 0
           # O N64 por parte: VR4300, RSP e RDP (D-415)
           gcc -shared -fPIC -O2 $(pkg-config --cflags glib-2.0) -I$Q tools/partes-qemu.c -o /tmp/partes.so
           { echo; echo "## N64 por parte (60 quadros)"; } >> "$GITHUB_STEP_SUMMARY"

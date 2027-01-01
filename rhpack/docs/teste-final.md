@@ -437,6 +437,13 @@ seção "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches").
 - [ ] **Uma tradução de fã num jogo seu:** o patch em `switch/rhemu/patches/<console>/<nome do jogo>/`, menu → **Patches** → ligar,
       fechar e abrir o jogo: vem traduzido, e o save é outro.
 
+**7.0j. (novo na v0.4.2) Um jogo pesado em Exato, Equilibrado e Rápido** (uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`, seção
+"Novo na v0.4.2: otimizações de velocidade"). Um jogo seu que fica lento, sempre no mesmo ponto, com **Mostrar FPS** ligado.
+- [ ] Barra lateral → **Otimizações** → **Modo de velocidade**: **Exato**, 1 minuto. Anote FPS e "núcleo N ms" (e "placa Y ms", se aparecer).
+- [ ] O mesmo em **Equilibrado**: o som continua sem falha.
+- [ ] O mesmo em **Rápido**: anote se a imagem ficou com defeito ou se o jogo falhou (pode acontecer).
+- [ ] **Voltar ao padrão**.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -689,6 +696,7 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0e: FPS, "núcleo N ms" e "placa Y ms" do Budokai 3, pela placa e pelo processador, e os dois logs.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou só pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.2)** Os da parte 7.0j: o nome do jogo, FPS e "núcleo N ms" nos três modos, e o que saiu errado no Rápido.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0h: os quatro logs (PS2 e PSP, pela placa e pelo processador) e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →

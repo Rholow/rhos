@@ -239,6 +239,11 @@ biblioteca com "(em breve)" (P-19).
 | `hrydgard/ppsspp` (`ab9a034`) | GPL-2.0 ou mais nova | o comportamento de `sceGe.cpp`/`GPUCommon.cpp` (sinais e fila), `sceDisplay.cpp`, `scePower.cpp` (0x469989AD) e os ajustes por jogo do `compat.ini` | só consulta; nenhum trecho copiado (D-563 a D-568) |
 | `hrydgard/pspautotests` | sem licença escrita | programas de teste e a saída do PSP, que guiou `sceMp3`, `sceAtrac`, `sceMpeg`, `scePsmf` e `scePsmfPlayer` | baixado pelos testes, nunca redistribuído |
 
+| `hrydgard/ppsspp` (`ab9a034`), `assets/compat.ini` | GPL-2.0 ou mais nova | **dados:** os códigos dos jogos que precisam de leitura da placa, efeitos de buffer, CPU ou disco no ritmo normal | em `config/otimizacoes-jogos.txt`, pelo `tools/gerar-otimizacoes-jogos.py` (D-485) |
+| `PCSX2/pcsx2` (`2e19051`), `bin/resources/GameIndex.yaml` | GPL-3.0 | **dados:** os códigos dos jogos com `EECycleRate`, leitura da placa ou efeitos no `GameIndex` | idem |
+| `ARMSX2/ARMSX2` (`241f9aa`), `melonDS-emu/melonDS` (`068ef39`), `flyinghead/flycast` (`fca27f0`), `mupen64plus/mupen64plus-core` (`eb40331`), `gonetz/GLideN64` (`a04081a`), `mgba-emu/mgba` (`1bc75c1`) | GPL-3.0; GPL-3.0; GPL-2.0; GPL-2.0; GPL-2.0; MPL-2.0 | como cada um pula quadros, leituras, efeitos e a espera do disco | só consulta; nenhum trecho copiado (`otimizacoes.md`) |
+| `snes9xgit/snes9x` (`e466fef`) | própria, não comercial (incompatível com a GPL) | a ideia do pulo de quadros | só consulta; nada copiado |
+
 ## O que ainda não foi trazido (e por quê)
 
 | Recurso (`recursos.md`) | Para quando | Motivo |

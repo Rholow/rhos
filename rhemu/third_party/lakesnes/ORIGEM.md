@@ -14,5 +14,7 @@
 - D-393: em `cart.c` e `cart.h`, os ganchos dos chips especiais (`rhChip`, `rhLer`, `rhEsc`, `rhReset`, `rhEstado`): o
   cartucho pergunta ao chip antes do mapa dele. Em `snes_other.c`, o tamanho da ROM e da RAM do cabeçalho tem limite (um
   byte estragado dava um deslocamento sem sentido). Tudo marcado "RH-Emu".
+- D-476: em `ppu.c` e `ppu.h`, `ppu_setSkip` (um campo e um desvio na linha pintada): com o pulo de quadros, a linha não é
+  pintada, e o resto do PPU (sprites demais na linha, contadores, interrupções) anda igual. Marcado "RH-Emu".
 - Limite que fica: a tabela de tempos de acesso (`access_time`) é global no LakeSnes, então só pode haver
   **um núcleo de SNES aberto por vez** (o app nunca abre dois; o teste também não).
