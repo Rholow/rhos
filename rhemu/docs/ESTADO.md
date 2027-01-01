@@ -2,7 +2,7 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
 
 ## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-570)
@@ -24,6 +24,11 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
 - **Rede de segurança do PS2 também no PSP** (`src/core/rede_imagem.hpp`, D-568): "PSP 1 s" a "PSP 30 s", troca para o processador com 5 s de
   preto e, por thread, onde a CPU espera.
 - **Testes novos:** `fechamento`, `psp-imagem` e, no `ps2-disco`, a partida pelo disco com módulo e RPC (D-567).
+- **Bateria:** `rhemu.yml` verde no main no `0cbe8de`: PC, Windows, ASan e UBSan (163 de 163) e ARM64 (130 de 130), no
+  [run 53072139252](https://github.com/Rholow/rhos/actions/runs/53072139252); o `rhemu.nro` do mesmo código saiu no
+  [run 53055052518](https://github.com/Rholow/rhos/actions/runs/53055052518). Hashes dos outros consoles iguais (D-569). O teste `conquistas` deixou
+  de depender da velocidade da máquina (D-570).
+- **Falta:** o dono fazer a parte 7.0h do `rhpack/docs/teste-final.md` com a v0.4.2 e mandar os logs. D-571 a D-579 ficaram sem uso.
 
 ## Prompt N (31/12/2026): a nuvem só com o QR Code, sem nuvem.ini — no main, para a v0.4.2 (D-580 a D-585)
 
