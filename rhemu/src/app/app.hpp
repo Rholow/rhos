@@ -195,6 +195,10 @@ struct ConfigApp {
   std::string joycon_lado = "girar"; // girar (os botões pela posição no Joy-Con deitado) ou como_vem (como o sistema manda)
   bool trapacas = true;
   bool patches = true;
+  // Prompt U (D-605): --nuvem abre direto na tela da nuvem (o QR do Google, ou a página Nuvem com a conta já ligada) e, ao
+  // entrar ou apertar B, o app fecha; "voltar" diz para quem (--voltar rhsetup | rhlauncher; vazio = o RH Launcher).
+  bool so_nuvem = false;
+  std::string voltar;
   // Só os testes: no lugar do núcleo do console, este (o sistema continua o do arquivo). Vazio = o de sempre.
   std::function<std::unique_ptr<Core>(const std::string& sistema, std::string& erro)> nucleo_falso;
 };
@@ -212,6 +216,18 @@ const char* ini_de_fabrica();
 // com os valores padrão e comentários. Devolve as linhas para o log (o que leu, criou ou ignorou).
 // Os argumentos da linha de comando vêm depois e ganham do .ini.
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);
+
+// Os argumentos do .nro (argv[1] em diante), depois do rhemu.ini: [jogo] [--segundos N] [--comparar] [--cpu ...] e, do Prompt U
+// (D-605), [--nuvem] [--voltar rhsetup|rhlauncher]. Devolve as linhas para o log.
+std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, ConfigApp& cfg);
+
+// Prompt U (D-606): para onde o hbloader vai quando o RH-Emu aberto com --nuvem fecha. `sd` é a raiz do cartão ("sdmc:" no
+// Switch). rhsetup = o RH Setup no passo da nuvem (com --voltou-da-nuvem), se o .nro dele estiver no cartão; senão, e para
+// rhlauncher ou vazio, o RH Launcher (sdmc:/hbmenu.nro, o que o hbloader abriria sozinho).
+struct Volta {
+  std::string nro, argv;
+};
+Volta volta_da_nuvem(const std::string& voltar, const std::string& sd);
 
 // Roda o app até sair. Devolve 0 (normal) ou 1 (erro ao abrir o jogo inicial).
 int rodar_app(Plataforma& p, const ConfigApp& cfg);

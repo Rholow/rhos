@@ -60,6 +60,55 @@ int main(int argc, char** argv) {
   fs::create_directories(raiz + "/conquistas/cache");
   por(raiz + "/conquistas/fila.json", "{\"versao\":1,\"fila\":[\n]}\n");
   por(raiz + "/conquistas/cache/jogo-00000000000000000000000000000001.json", "{}");
+  {  // Prompt U (D-605 e D-606): os argumentos do RH Setup e do RH Launcher, e para onde o hbloader volta.
+    ConfigApp a;
+    const auto l = ler_argumentos({"--nuvem", "--voltar", "rhsetup"}, a);
+    CONFERE(a.so_nuvem && a.voltar == "rhsetup" && a.jogo_inicial.empty() && !l.empty());
+    ConfigApp b;
+    ler_argumentos({"jogo.sfc", "--nuvem", "--voltar", "outro"}, b);
+    CONFERE(b.so_nuvem && b.voltar == "rhlauncher" && b.jogo_inicial.empty());   // com --nuvem nada de jogo; nome estranho = RH Launcher
+    ConfigApp d;
+    ler_argumentos({"jogo.sfc", "--segundos", "3"}, d);
+    CONFERE(!d.so_nuvem && d.jogo_inicial == "jogo.sfc" && d.segundos == 3);
+    const std::string sd = raiz + "/sd";
+    Volta v = volta_da_nuvem("rhsetup", sd);   // sem o rhsetup.nro no cartão: o RH Launcher
+    CONFERE(v.nro == sd + "/hbmenu.nro" && v.argv == v.nro);
+    por(sd + "/switch/rhsetup/rhsetup.nro", "nro");
+    v = volta_da_nuvem("rhsetup", sd);
+    CONFERE(v.nro == sd + "/switch/rhsetup/rhsetup.nro" && v.argv == v.nro + " --voltou-da-nuvem");
+    v = volta_da_nuvem("rhlauncher", sd);
+    CONFERE(v.nro == sd + "/hbmenu.nro");
+    fs::remove_all(sd);
+  }
+  {  // Prompt U: aberto pelo RH Setup com --nuvem e sem conta, o QR aparece na hora; B volta (o app fecha sozinho).
+    c.so_nuvem = true, c.voltar = "rhsetup";
+    Robo r;
+    r.ate([](Falsa& f) { return f.na_tela("GQVQ-JKEC"); }, "o QR direto");
+    r.ver([](Falsa& f) { CONFERE(f.na_tela("voltar para o RH Setup") && !f.viu_lista); }).apertar(TB);
+    rodar(r, "--nuvem e B");
+    CONFERE(!existe(raiz + "/nuvem/conta.txt"));
+  }
+  {  // Prompt U: pelo RH Launcher, entra pelo QR e volta sozinho, sem tocar em mais nada.
+    c.so_nuvem = true, c.voltar = "rhlauncher";
+    Robo r;
+    r.ate([](Falsa& f) { return f.na_tela("GQVQ-JKEC"); }, "o QR direto");
+    r.ate([](Falsa& f) { return f.na_tela("Conta do Google ligada."); }, "o login terminar");
+    r.ver([](Falsa& f) { CONFERE(f.na_tela("Voltando para o RH Launcher")); });
+    rodar(r, "--nuvem e entrar");
+    CONFERE(existe(raiz + "/nuvem/conta.txt"));
+  }
+  {  // Prompt U: com a conta ligada, --nuvem mostra a página Nuvem; "Sair da conta" fica nela, e B volta.
+    c.so_nuvem = true, c.voltar = "rhsetup";
+    Robo r;
+    r.ate([](Falsa& f) { return f.na_tela("Sair da conta"); }, "a página Nuvem com a conta");
+    r.ver([](Falsa& f) { CONFERE(f.na_tela("Arquivos na nuvem") && !f.viu_lista); }).escolher("Sair da conta");
+    r.ate([&](Falsa&) { return !existe(raiz + "/nuvem/conta.txt"); }, "sair da conta");
+    r.ate([](Falsa& f) { return f.na_tela("Entrar com o Google"); }, "a página sem conta").apertar(TB);
+    rodar(r, "--nuvem com conta e sair");
+    CONFERE(!existe(raiz + "/nuvem/conta.txt"));
+  }
+  c.so_nuvem = false, c.voltar.clear();
+  g.pedidos.clear();
   {  // Login pelo QR, jogar, fechar: o save sobe sozinho.
     Robo r;
     // Prompt N (D-584): "Nuvem" sem conta já mostra o QR e o código, sem outro botão.

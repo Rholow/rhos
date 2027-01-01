@@ -434,7 +434,8 @@ class App {
   int rodar() {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
-    if (p_.modo_applet() && !aviso_applet()) return 0;
+    // Prompt U (D-607): a tela da nuvem cabe na memória do applet; o aviso do Álbum não aparece com --nuvem.
+    if (p_.modo_applet() && !cfg_.so_nuvem && !aviso_applet()) return 0;
     armar_reserva();
     leitor::pacote::pasta_dos_abertos(juntar(cfg_.raiz, "cache/abertos"));
     if (cfg_.cache) {
@@ -451,6 +452,7 @@ class App {
     capas_ = std::make_unique<capas::Capas>(cfg_.raiz, cfg_.tipo_capa, cfg_.capas, [this] { return p_.criar_http(agente() + " capas"); });
     RLOG("Capas: %s, %s.", cfg_.capas ? "baixa sozinho (capas=1)" : "só as do cartão e as pedidas (capas=0)", capas::pasta_tipo(cfg_.tipo_capa).c_str());
     ajustes_gerais();
+    if (cfg_.so_nuvem) comecar_so_nuvem();
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
       if (!abrir_jogo(cfg_.jogo_inicial, erro)) {
@@ -476,6 +478,11 @@ class App {
       cuidar_clocks();
       cuidar_nuvem();
       cuidar_conquistas();
+      // Prompt U (D-605): com --nuvem, fora da tela do QR e da página Nuvem o app fecha (volta para quem chamou).
+      if (so_nuvem_ && !nucleo_ && !entrando_ && !pausa_) {
+        RLOG("Nuvem (--nuvem): voltando para %s.", cfg_.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher");
+        break;
+      }
       if (!nucleo_ && abrindo_)
         quadro_abrindo();
       else if (!nucleo_ && entrando_)
@@ -619,6 +626,8 @@ class App {
   struct Abrindo { ItemJogo jogo; bool continuar = false; double desde = 0; };
   std::optional<Abrindo> abrindo_;   // esperando a nuvem para abrir este jogo
   bool entrando_ = false;            // a tela do QR
+  bool so_nuvem_ = false;            // Prompt U (D-605): aberto com --nuvem
+  int volta_quadros_ = -1;           // com --nuvem, depois de entrar: quadros do "Conta ligada" antes de voltar
 
   // Conquistas (S7)
   std::unique_ptr<conquistas::Conquistas> ra_;
@@ -3602,7 +3611,7 @@ class App {
     };
     v.push_back(sim_nao("Estados dos slots 1 a 4", "nuvem_estados", "0", "O \"continuar de onde parei\" sempre sobe. Estado maior que 8 MB não sobe."));
     v.push_back(sim_nao("Ajustes na nuvem", "nuvem_ajustes", "1", "Filtro, velocidade e os outros. Se mudaram nos dois lugares, vale o deste console."));
-    v.push_back({"Sair da conta", "", [this] { nuvem_->sair_da_conta(); pagina_ = Pagina::Principal; }, {}, com_jogo,
+    v.push_back({"Sair da conta", "", [this] { nuvem_->sair_da_conta(); pagina_ = so_nuvem_ ? Pagina::Nuvem : Pagina::Principal; }, {}, com_jogo,
                  "Apaga daqui a entrada na sua conta. Os saves continuam no console e no seu Drive; para voltar, é só o QR de novo."});
     return v;
   }
@@ -3680,8 +3689,44 @@ class App {
     return v;
   }
 
+  // Prompt U (D-605): com --nuvem, a nuvem é a única tela. Sem conta, o QR na hora; com conta, a página Nuvem (ela mostra a
+  // conta ligada). Sem o cliente do Google, a tela do QR diz o que falta e B volta.
+  void comecar_so_nuvem() {
+    so_nuvem_ = true;
+    if (!nuvem_) {
+      RLOG("Nuvem (--nuvem): este RH-Emu foi feito sem internet.");
+      return;
+    }
+    const nuvem::Situacao s = nuvem_->situacao();
+    if (s.ligada()) {
+      abrir_barra();
+      pagina_ = Pagina::Nuvem;
+      RLOG("Nuvem (--nuvem): a conta já está ligada; mostrando a página Nuvem.");
+    } else {
+      entrando_ = true;
+      nuvem_->entrar();
+      RLOG("Nuvem (--nuvem): sem conta; mostrando o QR.");
+    }
+  }
+  std::string quem_chamou() const { return cfg_.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher"; }
+
   void quadro_entrada() {
     const nuvem::Situacao s = nuvem_->situacao();
+    if (so_nuvem_ && s.ligada()) {   // entrou: mostra um instante e volta para quem chamou
+      if (volta_quadros_ < 0) volta_quadros_ = 90, RLOG("Nuvem (--nuvem): conta ligada.");
+      tela_cheia();
+      tela_.texto(24, 18, "Entrar com o Google", cor::Texto, 2);
+      tela_.texto(24, 60, "Conta do Google ligada.", cor::Destaque, 2);
+      tela_.texto(24, 96, "Voltando para " + quem_chamou() + "...", cor::Texto);
+      mostrar(false, tela_, true);
+      if (--volta_quadros_ <= 0) entrando_ = false;
+      return;
+    }
+    if (so_nuvem_ && teclas_.apertou(TB)) {
+      nuvem_->desistir_de_entrar();
+      entrando_ = false;
+      return;
+    }
     if (teclas_.apertou(TB) || s.ligada()) {
       nuvem_->desistir_de_entrar();
       entrando_ = false;
@@ -3712,7 +3757,8 @@ class App {
     // Prompt N: se o pedido do código não deu certo (sem internet, cliente recusado), A pede de novo.
     const bool parou = s.fase == nuvem::Fase::Desligada;
     if (parou && teclas_.apertou(TA)) nuvem_->entrar();
-    rodape(parou ? "A: tentar de novo  B: voltar" : "B: voltar");
+    const std::string b = so_nuvem_ ? "B: voltar para " + quem_chamou() : "B: voltar";
+    rodape(parou ? "A: tentar de novo  " + b : b);
     mostrar(false, tela_, true);
   }
 
@@ -3720,6 +3766,11 @@ class App {
     if (nucleo_) saida_.silencio();
     if (captura_) return quadro_captura();
     const bool as_duas = teclas_.segurando(TMais) && teclas_.segurando(TMenos) && (teclas_.apertou(TMais) || teclas_.apertou(TMenos));
+    // Prompt U (D-605): com --nuvem, B (ou −) na página Nuvem volta para quem chamou.
+    if (so_nuvem_ && (as_duas || ((teclas_.apertou(TB) || teclas_.apertou(TMenos)) && (pagina_ == Pagina::Nuvem || pagina_ == Pagina::Principal)))) {
+      pausa_ = false;
+      return;
+    }
     if (as_duas || teclas_.apertou(TB) || (!nucleo_ && teclas_.apertou(TMenos))) {
       if (pagina_ == Pagina::Principal || pagina_ == Pagina::Jogo || as_duas) {
         fechar_barra();
@@ -4019,6 +4070,47 @@ uint64_t Plataforma::espaco_livre(const std::string& pasta) {
   std::error_code ec;
   const auto e = std::filesystem::space(caminho_u8(pasta), ec);
   return ec ? 0 : e.available;
+}
+
+std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, ConfigApp& cfg) {
+  std::vector<std::string> log;
+  for (size_t i = 0; i < args.size(); i++) {
+    const std::string& a = args[i];
+    if (a == "--segundos" && i + 1 < args.size())
+      cfg.segundos = std::atof(args[++i].c_str());
+    else if (a == "--comparar")
+      cfg.comparar = true;
+    else if (a == "--cpu" && i + 1 < args.size())
+      cfg.cpu = args[++i];
+    else if (a == "--nuvem")
+      cfg.so_nuvem = true;
+    else if (a == "--voltar" && i + 1 < args.size())
+      cfg.voltar = args[++i];
+    else if (!a.empty() && a[0] != '-')
+      cfg.jogo_inicial = a;
+    else
+      log.push_back("Argumento ignorado: " + a);
+  }
+  // Prompt U (D-605): só os dois que o RH Setup e o RH Launcher mandam; outro nome vira o RH Launcher.
+  if (!cfg.voltar.empty() && cfg.voltar != "rhsetup" && cfg.voltar != "rhlauncher") {
+    log.push_back("--voltar " + cfg.voltar + " não existe: a volta é para o RH Launcher");
+    cfg.voltar = "rhlauncher";
+  }
+  if (cfg.so_nuvem) {
+    log.push_back(std::string("Aberto só para a nuvem (--nuvem); ao entrar ou apertar B, volta para ") +
+                  (cfg.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher") + ".");
+    if (!cfg.jogo_inicial.empty()) log.push_back("Com --nuvem, o jogo " + cfg.jogo_inicial + " não abre.");
+    cfg.jogo_inicial.clear();
+  }
+  return log;
+}
+
+Volta volta_da_nuvem(const std::string& voltar, const std::string& sd) {
+  if (voltar == "rhsetup") {
+    const std::string nro = sd + "/switch/rhsetup/rhsetup.nro";
+    if (existe(nro)) return {nro, nro + " --voltou-da-nuvem"};
+  }
+  return {sd + "/hbmenu.nro", sd + "/hbmenu.nro"};
 }
 
 int rodar_app(Plataforma& p, const ConfigApp& cfg) {

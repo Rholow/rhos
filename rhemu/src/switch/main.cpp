@@ -570,16 +570,11 @@ int main(int argc, char** argv) {
   // Primeiro o sdmc:/switch/rhemu/rhemu.ini (criado com os padrões se não existir); depois, só como extra,
   // os argumentos (pelo nxlink): [jogo] [--segundos N] [--comparar] [--cpu tradutor|ir|interpretador].
   for (const auto& l : ler_ini(Raiz, cfg)) RLOG("%s", l.c_str());
-  for (int i = 1; i < argc; i++) {
-    std::string a = argv[i];
-    if (a == "--segundos" && i + 1 < argc)
-      cfg.segundos = std::atof(argv[++i]);
-    else if (a == "--comparar")
-      cfg.comparar = true;
-    else if (a == "--cpu" && i + 1 < argc)
-      cfg.cpu = argv[++i];
-    else if (!a.empty() && a[0] != '-')
-      cfg.jogo_inicial = a;
+  // Prompt U (D-605): --nuvem [--voltar rhsetup|rhlauncher], do RH Setup e do RH Launcher.
+  {
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; i++) args.emplace_back(argv[i] ? argv[i] : "");
+    for (const auto& l : ler_argumentos(args, cfg)) RLOG("%s", l.c_str());
   }
   if (!cfg.jogo_inicial.empty() && cfg.jogo_inicial.find(':') == std::string::npos) {
     // Só o nome do arquivo: procura em jogos/<sistema> (pela extensão).
@@ -624,6 +619,13 @@ int main(int argc, char** argv) {
   p.fechar_video();
   if (p.psm_ok) psmExit();
   appletUnhook(&g_gancho);
+  // Prompt U (D-606): aberto com --nuvem, o hbloader volta para quem chamou (o RH Setup no passo da nuvem, ou o RH Launcher).
+  if (cfg.so_nuvem) {
+    const Volta v = volta_da_nuvem(cfg.voltar, "sdmc:");
+    if (!envHasNextLoad()) RLOG("Aviso: sem o hbloader para voltar (envHasNextLoad); o sistema decide o que abre.");
+    else if (const Result r = envSetNextLoad(v.nro.c_str(), v.argv.c_str()); R_FAILED(r)) RLOG("Aviso: envSetNextLoad (0x%x) para %s", r, v.nro.c_str());
+    else RLOG("Volta para %s.", v.argv.c_str());
+  }
   RLOG("Saindo (rc %d).", rc);
   registro().fechar();
   p.fechar_rede();
