@@ -44,7 +44,8 @@ para a v0.4.2; a versão publicada é a 0.4.1).
   | Saturn | 45,7 | 11,7 | 11,9 |
 
   Os programas de PS1, N64 e Dreamcast têm um buffer só: neles o pulo não age, e o ganho dele nesses consoles não foi medido.
-- **Bateria:** em andamento no GitHub; o resultado entra no fim do prompt.
+- **Bateria:** inteira verde no `1290ee5` ([run 53111517145](https://github.com/Rholow/rhos/actions/runs/53111517145)): PC e Windows 187 de 187 mais 2; ARM64 148 de 148 mais 2;
+  ASan e UBSan 95 + 93, sem achado e sem corte. O `http` é pulado onde não há rede. O `rhemu.nro` compilou no `f322306` (o código é o mesmo).
 - **Falta:** o dono fazer a parte 7.0j e dizer que jogos quebram no Rápido e com qual opção: isso entra nas seções nossas da lista.
 
 ## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-570)

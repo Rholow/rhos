@@ -447,3 +447,10 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   `rhemu.nro` pelos secrets do repositório (embaralhado), o `nuvem.ini` do cartão vale primeiro, o item Nuvem mostra o QR na hora, "Sair da conta",
   mensagens de "Em produção" e a página Arquivos na nuvem (enviar, baixar, trocar e apagar). A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:**
   o dono grava os dois secrets e publica o app do Google (P-21); depois, publicar a v0.4.2 e o dono faz a parte 7.0g do `rhpack/docs/teste-final.md`.
+- **01/01/2027** — **Prompt O: otimizações de velocidade em todos os consoles (D-475 a D-490; D-491 a D-499 sem uso).** Modos Exato, Equilibrado e Rápido,
+  página Otimizações, pulo de quadros em todos, velocidade da CPU, atalhos de vídeo, disco rápido e a lista por jogo (`config/otimizacoes-jogos.txt`).
+  Medido nos três modos (`desempenho.md`); estudo em `otimizacoes.md`. Nada rodou num Switch nem com jogos comerciais. A versão continua 0.4.1; vai na
+  v0.4.2. Bateria inteira verde no `1290ee5` ([run 53111517145](https://github.com/Rholow/rhos/actions/runs/53111517145)). Prompt terminado.
+  **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0j do `rhpack/docs/teste-final.md` (um jogo pesado em Exato, Equilibrado e Rápido, com o
+  Mostrar FPS), manda o log e diz que jogos quebram no Rápido e com qual opção: isso entra nas seções nossas da lista por jogo. Para medir o pulo no
+  PS1, N64 e Dreamcast falta um programa de teste com dois buffers.
