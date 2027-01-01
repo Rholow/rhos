@@ -13,3 +13,14 @@ do arquivo do jogo. Exemplo, para jogos/snes/Super Mario World (USA).sfc:
 A sua imagem sempre vale mais que a baixada. Para escolher outra capa baixada, aperte Y
 no jogo, na lista, e use "Escolher capa" ou "Buscar pelo nome". Para não baixar nada
 sozinho: capas=0 no switch/rhemu/rhemu.ini.
+
+Fundo da lista (a cena do jogo escolhido)
+-----------------------------------------
+Do mesmo jeito, o RH-Emu baixa uma cena de cada jogo (ou, sem ela, a tela de título) e
+guarda em <console>/cenas/, já escurecida e desfocada no tamanho da tela (prontas-*).
+Para pôr um fundo seu, grave a imagem em cenas/, com o nome do arquivo do jogo:
+
+    switch/rhemu/capas/snes/cenas/Super Mario World (USA).png
+
+A sua imagem sempre vale mais que a baixada e nunca é apagada. Para escolher outra: Y no
+jogo > "Escolher fundo". Sem fundo do jogo: fundo_jogo=console no switch/rhemu/rhemu.ini.

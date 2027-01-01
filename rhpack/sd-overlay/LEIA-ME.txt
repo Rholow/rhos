@@ -7,6 +7,10 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
+Novo na v0.4.3 (o RH-Emu, parte 12):
+- O jogo escolhido na lista fica bem marcado, numa faixa clara de ponta a ponta,
+  e o fundo da tela vira uma cena do jogo escolhido, escura e desfocada.
+
 Novo na v0.4.2 (o RH-Emu, parte 12):
 - Lista nova, no estilo do menu do PSP, com a capa de cada jogo (baixada sozinha
   com internet) e letra lisa, na TV e no portátil.
@@ -361,6 +365,19 @@ console", ou no leitor).
   vale mais que a baixada. Nenhuma capa vem no pack, e o RH Updater e o RH Transfer
   não apagam essa pasta. capas=0 no rhemu.ini: só baixa quando você pede;
   tipo_capa=titulo ou jogo troca a caixa pela tela de título ou por uma do jogo.
+- O jogo escolhido (o que o A abre) fica numa faixa clara de ponta a ponta, com
+  borda, o nome em letra forte e maior e a capa maior; os outros ficam mais
+  apagados. De um jogo para o outro, a lista anda numa passagem curta.
+- Fundo do jogo: atrás da lista aparece uma cena do jogo escolhido (da Libretro,
+  como as capas; sem cena, a tela de título), escura e desfocada para o texto
+  continuar legível. Ao trocar de jogo, o fundo esmaece para o do outro. Vem sozinha
+  com internet (capas=1) e fica guardada em switch/rhemu/capas/<console>/cenas/,
+  já pronta no tamanho da tela (rolar a lista não pesa). Sem cena nem título, ou
+  sem internet, fica o fundo do console. Cena errada: Y no jogo > "Escolher fundo"
+  (os nomes mais parecidos) ou "Apagar fundo". Uma imagem sua (PNG ou JPG) em
+  switch/rhemu/capas/<console>/cenas/ com o nome do arquivo do jogo vale mais que a
+  baixada e nunca é apagada. No rhemu.ini: fundo_jogo=titulo (a tela de título
+  primeiro) ou console (o fundo de antes); fundo_animado=0 troca tudo sem passagem.
 - Abra pelo app fixo ou segurando R ao abrir um jogo (parte 14), nunca pelo Álbum: pelo Álbum
   (modo applet) sobra menos memória e CPU e o jogo fica lento. O jogo abre assim mesmo;
   se a memória parecer pouca para aquele console, um aviso antes pergunta: "Abrir assim

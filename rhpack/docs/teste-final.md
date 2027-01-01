@@ -516,6 +516,27 @@ abrem a mesma tela do QR do RH-Emu e voltam sozinhos. Sem `nuvem.ini` no cartão
 - [ ] Mande o `rhsetup-log.txt` (linhas "abrindo o RH-Emu na tela da nuvem" e "voltou do RH-Emu: conta ligada"/"não ligada") e o
       `rhemu-log.txt` (linhas "Aberto só para a nuvem (--nuvem)" e "Volta para ...").
 
+**7.0l. (novo na v0.4.3) O jogo escolhido bem marcado e a cena do jogo de fundo** (uns 15 minutos; detalhes em
+`rhemu/docs/teste-final.md`, seção "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo"). Com internet, `capas=1` e
+`fundo_jogo=cena` (os de fábrica no `rhemu.ini`), pelo menos 10 jogos de 3 consoles.
+- [ ] **No portátil:** abra o RH-Emu. O jogo escolhido fica numa **faixa clara de ponta a ponta**, com borda, o nome em letra
+      forte e maior e a capa maior; os outros ficam menores e mais apagados. Dá para ver de relance qual jogo o **A** abre.
+- [ ] **Rolar devagar** (cima e baixo): a troca de um jogo para outro é uma passagem curta, sem tranco. Em poucos segundos o
+      **fundo da tela inteira vira uma cena do jogo escolhido** (ou a tela de título, se não houver cena), escura e desfocada,
+      com o texto legível por cima; ao trocar de jogo, o fundo esmaece para a cena do outro. Um jogo sem cena nem título fica
+      com o fundo do console (as ondas).
+- [ ] **Rolar rápido** (segure para baixo uns 3 segundos e depois **L** e **R**): a lista não trava nem fica pesada; o fundo
+      não pisca, e quando você para, a cena do jogo parado aparece.
+- [ ] **Na TV (dock):** o mesmo, olhando de longe: a faixa e o jogo escolhido ficam óbvios, e a cena aparece no fundo.
+- [ ] **Y** num jogo → **Escolher fundo**: aparecem nomes parecidos; escolha outro e veja o fundo trocar. **Apagar fundo**: volta o
+      fundo do console.
+- [ ] **Sua imagem:** ponha um PNG ou JPG em `switch/rhemu/capas/<console>/cenas/<nome do arquivo do jogo>.png`; abra o RH-Emu:
+      o fundo daquele jogo é a sua imagem (escurecida e desfocada). **Apagar fundo** não apaga o arquivo.
+- [ ] **Sem internet** (modo avião): a lista abre igual; os jogos que já tinham cena continuam com ela; os outros ficam com o fundo
+      do console.
+- [ ] **`fundo_animado=0`** no `rhemu.ini`: a lista troca de jogo sem passagem e o fundo troca sem esmaecer. **`fundo_jogo=console`**:
+      volta o fundo de antes (as ondas). Volte os dois ao de fábrica.
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -768,6 +789,9 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0j: o nome do jogo, FPS e "núcleo N ms" nos três modos, e o que saiu errado no Rápido.
 - [ ] **(novo na v0.4.3)** Os da parte 7.0k: por onde entrou (RH Launcher e RH Setup), se voltou sozinho para o app certo, o
       `rhsetup-log.txt` e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.3)** Os da parte 7.0l: se o jogo escolhido ficou óbvio no portátil e na TV, se rolar rápido pesou, quantos
+      jogos ficaram com cena, com tela de título e com o fundo do console, uma foto da lista na TV e o `rhemu-log.txt` (linha
+      "Fundo da lista: ...").
 - [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.3)** Os da parte 2 (velocidade do RH Transfer): os MB/s da tela no meio do envio e os do "Concluído",
       o tamanho do jogo, se era Wi-Fi de 5 GHz ou 2,4 GHz, e o `rh-transfer-log.txt`.

@@ -686,6 +686,33 @@ Parte 7.0k do `rhpack/docs/teste-final.md`.
 - [ ] **B no QR:** com a conta desligada, tela 4 → **A** → **B** no QR: volta ao RH Setup, tela 4, **"Não ligada"**; nada no Drive
       mudou.
 
+### Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo (Prompt L, D-590 a D-594)
+
+O jogo escolhido na lista fica numa faixa clara de ponta a ponta, e o fundo da tela inteira vira uma cena do jogo escolhido
+(Named_Snaps da Libretro; sem ela, a tela de título), escura e desfocada. Uns 15 minutos, com o Wi-Fi, `capas=1`,
+`fundo_jogo=cena` e `fundo_animado=1` (os de fábrica) e pelo menos 10 jogos de 3 consoles. Parte 7.0l do `rhpack/docs/teste-final.md`.
+
+- [ ] **O destaque, no portátil:** a faixa vai da borda da esquerda à da direita, com borda clara e uma marquinha na cor do console à
+      esquerda; o nome do escolhido é branco, forte e maior, e a capa dele é a maior; os outros jogos têm letra menor e cinza, e a
+      capa mais apagada. Aperte **A**: abre o jogo da faixa.
+- [ ] **Rolar devagar:** de um jogo para o outro, a lista anda por baixo da faixa numa passagem curta (uns 120 ms). A cena do jogo
+      escolhido aparece no fundo em poucos segundos (a primeira vez baixa; depois vem do cartão) e, ao trocar de jogo, o fundo
+      esmaece para a do outro (uns 200 ms). No `log.txt`: `Fundo da lista: a cena do jogo escolhido (Named_Snaps; sem ela, Named_Titles)`.
+- [ ] **Rolar rápido:** segure **baixo** uns 3 segundos, depois **L** e **R** algumas vezes: a lista não trava nem perde fluidez, o
+      fundo não pisca para o do console; parado, a cena do jogo da faixa aparece em 1 ou 2 segundos.
+- [ ] **Na TV:** o mesmo no dock, olhando do sofá: a faixa deixa óbvio qual jogo o **A** abre, e o texto continua legível em cima da cena.
+- [ ] **A tela de título de reserva e o sem nada:** um jogo sem cena na Libretro fica com a tela de título; um sem as duas (um
+      homebrew, por exemplo) fica com o fundo do console, com as ondas. No cartão: `switch/rhemu/capas/<console>/cenas/baixadas-jogo/`,
+      `baixadas-titulo/` e `prontas-1280x720/` (e `prontas-1920x1080/` depois da TV).
+- [ ] **Escolher fundo:** **Y** num jogo → **Escolher fundo**: os nomes parecidos; escolha um e veja o fundo trocar. **Apagar fundo**:
+      volta o do console.
+- [ ] **A imagem do dono:** um PNG ou JPG seu em `capas/<console>/cenas/<nome do arquivo do jogo>.png` vence a da Libretro (o menu
+      diz para trocar o arquivo); **Apagar fundo** não apaga o arquivo.
+- [ ] **Sem internet** (modo avião): a lista abre igual; os jogos que já tinham cena continuam com ela (do cartão), os outros ficam com
+      o fundo do console, e nada trava.
+- [ ] **`fundo_animado=0`:** a lista troca de jogo e o fundo troca sem passagem nem esmaecer. **`fundo_jogo=titulo`:** as telas de
+      título primeiro. **`fundo_jogo=console`:** o fundo de antes, sem cenas (no `log.txt`: `Fundo da lista: o do console`). Volte ao de fábrica.
+
 ### Novo na v0.4.2: a nuvem só com o QR (Prompt N, D-580 a D-585)
 
 O RH-Emu passa a trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório): **sem `nuvem.ini`**.
