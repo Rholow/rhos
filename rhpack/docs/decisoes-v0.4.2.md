@@ -68,3 +68,10 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack continu
   `switch/rhemu/rhemu.ini` do pack, e o app leva o mesmo texto): `vibracao=normal` (desligada, fraca, normal, forte; a tela
   Controles muda por jogo, console ou todos), `joycon_lado=girar` (o Joy-Con sozinho de lado), `trapacas=1` e `patches=1`
   (0 esconde a página e não aplica nada). Nenhuma chave de 3 ou 4 jogadores: no máximo 2, pedido do dono.
+- **D42-13 — DBI (PT-BR) trocado na origem de novo: aceito (como na D41-22).** O "Montar e conferir o pack" do `1290ee5`
+  ([run 53124292014](https://github.com/Rholow/rhos/actions/runs/53124292014)) parou no `terceiros.py`: o `translation_ptbr.bin`
+  da release `921` do `rashevskyv/DBIPatcher` mudou em 01/01/2027. O `consulta.yml`
+  ([run 53124744272](https://github.com/Rholow/rhos/actions/runs/53124744272)) mostrou que quem trocou foi o autor da release, e a
+  nota dela diz "Release updated on 2027-01-01 (v0.0.127). Please redownload both DBI.nro and translation_<lang>.bin". O `DBI.nro`
+  continua o mesmo (c69e4fde…, 16.637.485 bytes); o `terceiros.py fixar "DBI (PT-BR)"` do mesmo run deu o `translation_ptbr.bin`
+  novo (653923fa…, 883.100 bytes), copiado igual no `terceiros.lock`. A versão no `packages.json` continua `921`.
