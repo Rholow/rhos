@@ -2,8 +2,44 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N, O e Correção PS2 e PSP no main,
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N, O, 4 e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
+
+## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches de fã — no main, para a v0.4.2 (D-500 a D-511)
+
+**Nada rodou num Switch, com dois controles de verdade nem com um patch de fã de verdade**: o roteiro está em `teste-final.md`,
+"Novo na v0.4.2: dois jogadores, vibração, trapaças e patches" (parte 7.0i do pack). No máximo 2 jogadores, pedido do dono: nada de
+multitap nem de 3 ou 4 controles.
+
+- **Dois jogadores (D-500 a D-502):** `Core::portas()` (no máximo `kMaxPortas` = 2): NES, SNES, Mega Drive, Master System, PS1, PS2, N64,
+  Dreamcast e Saturn com 2; os portáteis e o Game Gear com 1. O app lê até 2 controles (o terceiro nunca), com "Jogador 1" e
+  "Jogador 2" na tela Controles (`botao.*` e `botao2.*`, nas camadas de sempre) e "Trocar controles" (o applet do Switch, até 2). No
+  Switch: Joy-Con sozinho de lado (os quatro botões redondos são A/B/X/Y, SL/SR são L/R, + ou − é Start, o clique do analógico é
+  Select; `joycon_lado=girar`), o par ou o Pro Controller.
+- **Vibração (D-503, D-504):** `Core::vibracao(jogador)`; PS1 e PS2 (DualShock e DualShock 2, também pela padman), N64 (Rumble Pak no
+  lugar do Controller Pak: Controles → "Acessório do controle"), Dreamcast (Puru Puru no encaixe 2) e GBA (Drill Dozer e WarioWare:
+  Twisted!). `vibracao` Desligada/Fraca/Normal/Forte; para na pausa, na barra e ao sair; HD Rumble no Switch.
+- **Trapaças (D-505 a D-507):** página "Trapaças" com o `cheats/<console>/<jogo>.cht` (formato da Libretro, também o avançado), tudo
+  desligado de fábrica, a escolha guardada no jogo, "Baixar trapaças deste jogo" (só o arquivo do jogo, da libretro-database, CC BY-SA
+  4.0). Memória direta em todos; Game Genie (NES, SNES, MD, GB, SMS/GG), Pro Action Replay (SNES, Saturn), GameShark (GB, GBA, N64,
+  PS1), Action Replay e CodeBreaker (GBA, DS), CWCheat (PSP), `.pnach` (PS2). "Não aceito" na tela; trapaça ligada corta o envio das
+  conquistas da partida, com aviso.
+- **Patches de fã (D-508 a D-510):** página "Patches" com `patches/<console>/<jogo>/`: IPS, BPS, UPS, xdelta e PPF nos cartuchos, xdelta
+  e PPF nos discos (também .chd, .pbp, .cdi, CSO e ZSO), na ordem escolhida, valendo na próxima abertura, só na memória. CRC de origem
+  conferido (BPS, UPS), Adler-32 do xdelta e bloco do PPF: o que não bate avisa e o jogo abre sem ele. Save e estados separados
+  ("<jogo> + <patch>"); capa igual; conquistas pelo hash com patch, desligadas com aviso se o site não conhece.
+- **Nuvem (D-511):** os ajustes novos sobem nos `.conf` de sempre; `.cht` e patches nunca.
+- **Testes novos:** `app-jogadores` (1, 2 e 3 controles, GB com 1, vibração que chega e para, trapaças na RAM e na ROM, download pela
+  lista da pasta, patches IPS e BPS feitos aqui conferidos pelo CRC, ordem errada avisando, estado separado, hash das conquistas),
+  `vibracao` (PS1, PS2, N64, DC e GBA pelos programas), `remendos` (os cinco formatos, discos aos pedaços e, onde há xdelta3, patches
+  dele), `core` (decodificação de cada tipo de código) e `nuvem` ("ajustes do Prompt 4"). Hashes de imagem e som dos testes antigos
+  iguais (com um jogador, tudo igual).
+- **Bateria:** `tools/testar-ci.sh tudo` na sessão: PC 187/187 e ARM64 (qemu) 148/148, Windows e Switch sem aviso. No GitHub,
+  o `rhemu.yml` do `1290ee5` ficou verde ([run 53111517145](https://github.com/Rholow/rhos/actions/runs/53111517145): PC e Windows,
+  ASan e UBSan nas duas metades, ARM64 em 2 h 02 min com a folga da D-490; o Switch veio do que já estava compilado). No meio, o
+  `app-jogadores` falhou uma vez no CI (o download das trapaças numa máquina carregada passava dos 30 quadros): agora espera o
+  download acabar (`1290ee5`). Os hashes de imagem e som dos testes antigos continuam iguais.
+- **Falta:** o dono fazer a parte 7.0i do `rhpack/docs/teste-final.md`. D-512 a D-514 ficaram sem uso.
 
 ## Prompt O (01/01/2027): otimizações de velocidade em todos os consoles — no main, para a v0.4.2 (D-475 a D-490)
 
@@ -411,7 +447,7 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-17** — fechada (D-375): o `EBOOT.BIN` criptografado do PSP abre.
 - **P-18** — PSP: eco do SAS, fontes, rede; velocidade no Switch não medida.
 - **P-19** — Chips de vídeo e som: N64, DS, Dreamcast e Saturn feitos (falta medir no Switch); 3DS e DSi na v0.5.
-- **P-20** — PS2: nenhum jogo comercial testado, só o Budokai 3 medido (v0.4, 17,6 FPS), multitap, vibração, 6 diferenças do ps2autotests; a tela
+- **P-20** — PS2: nenhum jogo comercial testado, só o Budokai 3 medido (v0.4, 17,6 FPS), 6 diferenças do ps2autotests; a tela
   preta do Budokai 3 (causa provável corrigida nas D-435 a D-437; falta o log da v0.4.1).
 - **P-21** — Nuvem e conquistas nunca usadas com conta de verdade: no teste final (`rhpack/docs/teste-final.md`, 7.0g, 7g e 7h). **Antes,
   dois passos do dono no navegador:** gravar os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e publicar o app do Google (Prompt N).
@@ -420,8 +456,8 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
 - **Otimizações no Switch** — nenhum jogo comercial testado: falta a parte 7.0j e saber que jogos o Rápido quebra (Prompt O). O pulo não age no
   programa que pinta direto na tela visível (D-476), e a resolução interna só existe no Dreamcast (D-482).
-- **v0.5** — Prompt 4 (até 4 jogadores, vibração, trapaças e patches: multitap e
-  vibração no PS2, segundo controle no Saturn e no Dreamcast, Rumble Pak e Transfer Pak no N64); Prompt 3; Wi-Fi e microfone no DS;
+- **v0.5** — Transfer Pak no N64 (o Prompt 4 fez 2 jogadores, vibração, trapaças e patches; multitap, não: o dono não quer);
+  Prompt 3; Wi-Fi e microfone no DS;
   Nintendo 3DS e DSi; layout novo, fonte e capas. (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 

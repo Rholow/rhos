@@ -2,6 +2,10 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
+> **Onde parou (01/01/2027):** o Prompt 4 (2 jogadores, vibração, trapaças e patches de fã, D-500 a D-511 e D42-10 a D42-13) está no
+> main, para a v0.4.2 (a publicada é a 0.4.1). **Próximo passo:** o Prompt O (otimizações dos núcleos e barra lateral), se ainda não
+> entrou, e depois publicar a v0.4.2; o dono faz as partes 7.0c a 7.0i do `rhpack/docs/teste-final.md` com ela.
+
 > Mantido a cada fase. Última atualização: **26/12/2026 (Prompt 7: RH-Emu 0.4.0 publicado no RH Pack v0.4; ver o fim da "Situação")**. **A v0.1 está fechada** (Fases 0 e 1, S2,
 > S3, S3b, S4, S4b e S5) e a **S6 (PS2) está feita no código**: onze consoles prontos nos testes da nuvem (NES, Super
 > Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, Mega Drive, PlayStation, PlayStation 2 e

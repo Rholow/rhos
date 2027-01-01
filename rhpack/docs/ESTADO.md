@@ -2,9 +2,23 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, e seção "Prompt N", D42-55 a D42-58; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, e seção "Prompt N", D42-55 a D42-58; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts V e N no main, para a v0.4.2; a publicada continua a v0.4.1).
+`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts V, N e 4 no main, para a v0.4.2; a publicada continua a v0.4.1).
+
+## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches no RH-Emu — no main, sem release (D42-10 a D42-13)
+
+- **`switch/rhemu/cheats/` e `switch/rhemu/patches/`** vão nos dois zips só com um `LEIA-ME.txt` (o que pôr lá e onde ligar); nenhum
+  `.cht` nem patch de fã entra: o "nunca no zip" ganhou "trapaças e patches de fã", e o `meus-arquivos` recusa as duas pastas (D42-10).
+- **O RH Updater e o RH Transfer não apagam `cheats/` nem `patches/`** (D42-11), como as capas.
+- **`rhemu.ini`:** `vibracao=normal`, `joycon_lado=girar`, `trapacas=1`, `patches=1`, da fonte única `rhemu/config/rhemu.ini` (D42-12).
+- O `conferir.py` confere tudo isso nos dois zips (item "Trapaças e patches do RH-Emu"). LEIA-ME parte 12 e `teste-final.md` parte
+  **7.0i** (dois controles, vibração num jogo de PS1 ou N64, uma trapaça, uma tradução de fã).
+- **DBI (PT-BR) trocado na origem pelo autor** (v0.0.127): aceito pelo `consulta.yml`, só o `translation_ptbr.bin` mudou (D42-13).
+- **Pack:** o "Montar e conferir o pack" do `0f57a36` rodou de verdade e passou, 24/24 itens, com o item novo "Trapaças e patches
+  do RH-Emu (dois zips)" ([run 53124858719](https://github.com/Rholow/rhos/actions/runs/53124858719)); o push só atualizou a
+  pré-release `rhpack-teste`.
+- A versão continua **0.4.1**; nenhuma release foi publicada. D42-14 a D42-19 ficaram sem uso.
 
 ## Prompt N (31/12/2026): a nuvem do RH-Emu só com o QR Code — no main, sem release (D42-55 a D42-58)
 
