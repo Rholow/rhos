@@ -267,13 +267,13 @@ São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
   Segure R ao abrir qualquer jogo para abrir o RH Launcher com a memória cheia;
   abrir o Álbum abre o RH Launcher em modo applet; segurando R no Álbum, abre o
   Álbum de verdade.
-- Tela 4, Nuvem do RH-Emu (opcional; pode pular com X): o RH-Emu já vem pronto
-  para o Google Drive e basta entrar pelo QR Code nele (parte 12). Esta tela só
-  serve para usar um cliente do Google seu, no lugar do que vem. Leia o QR Code
-  com o celular (ou abra o endereço e digite o código de 4 números), cole o ID do
-  cliente e a chave secreta (ou o .json do Google) e toque em "Gravar no console". O console confere e grava o switch/rhemu/nuvem.ini.
-  Se já houver um, ele pergunta antes de trocar. X pula: dá para fazer depois em
-  RH Launcher > Ajustes > Nuvem do RH-Emu.
+- Tela 4, Nuvem do RH-Emu (opcional; pode pular com X): a nuvem dos saves tem um
+  login só, o do QR Code do RH-Emu. A abre o RH-Emu direto na tela do QR: aponte a
+  câmera do celular, digite o código e escolha a sua conta do Google. Pronto: ele
+  volta sozinho para o RH Setup, que mostra "Conta ligada" (ou "Não ligada", se
+  você apertou B; A tenta de novo). Nada de ID, chave ou arquivo para colar.
+  X pula: dá para entrar depois no RH-Emu (botão - > Nuvem) ou em
+  RH Launcher > Ajustes > Nuvem do RH-Emu (parte 12).
 - Fim: resumo do que foi escolhido.
 Se algo der errado, mande switch/rhsetup/log.txt (pelo RH Transfer, "Pegar do
 console", ou no leitor).
@@ -293,7 +293,9 @@ console", ou no leitor).
       o firmware, o Atmosphère, emuNAND ou NAND, o fim dos logs e os relatórios de
       erro. Nada de número de série, chave, conta, Wi-Fi ou senha. Baixe pelo
       RH Transfer ("Pegar do console") e mande junto com o que deu errado.
-    Nuvem do RH-Emu: abre o RH Setup direto na tela da nuvem (parte 9, tela 4).
+    Nuvem do RH-Emu: abre o RH-Emu direto na tela da nuvem: sem conta, o QR do
+      Google; com a conta, a página Nuvem (Arquivos na nuvem, Sair da conta). Ao
+      entrar ou apertar B, volta para o RH Launcher (parte 12).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
   avisa que a memória é limitada: abra segurando R num jogo, ou pelo app fixo.
 - switch/MeusApps/: uma cópia de cada .nro do pack, num lugar só, com o nome do app
@@ -480,8 +482,10 @@ console", ou no leitor).
   ponha a do seu próprio console em switch/rhemu/bios/ (a do PlayStation tem 512 KB)
   e ela passa a ser usada. A do Game Boy Advance (gba_bios.bin) também é opcional.
   Nenhuma BIOS da Nintendo, da Sony ou da Sega vem no pack.
-- Saves no Google Drive (opcional): é só escanear o QR Code. No RH-Emu, na lista
-  dos jogos: botão - > Nuvem. O QR e um código aparecem na hora: aponte a câmera do
+- Saves no Google Drive (opcional): é só escanear o QR Code. Um login só, o mesmo
+  em três lugares: no RH-Emu, na lista dos jogos, botão - > Nuvem; no RH Setup,
+  tela 4 (parte 9); ou no RH Launcher > Ajustes > Nuvem do RH-Emu (parte 10). Os
+  dois últimos abrem a mesma tela do RH-Emu e voltam sozinhos. O QR e um código aparecem na hora: aponte a câmera do
   celular, digite o código, escolha a sua conta do Google e toque em Permitir. A
   tela fecha sozinha e pronto: o save sobe quando o jogo fecha e desce antes de ele
   abrir. Em Nuvem > Arquivos na nuvem você vê o que está na nuvem e no cartão
@@ -489,8 +493,8 @@ console", ou no leitor).
   O RH-Emu só enxerga a pasta "RH-Emu" que ele mesmo cria no seu Drive: arquivos
   postos lá por fora não aparecem (regra do Google). Nuvem > Sair da conta desliga.
   O switch/rhemu/nuvem.ini virou opcional: só serve para usar outro cliente do
-  Google no lugar do que já vem no RH-Emu (cole pelo celular no RH Setup, ou copie
-  direto no cartão). Se existir, ele vale primeiro. O pack
+  Google no lugar do que já vem no RH-Emu (copie direto no cartão). Se existir,
+  ele vale primeiro. O pack
   nunca traz um, o RH Updater nunca mexe nele e ele nunca sai pelo "Pegar do
   console". Não mande para ninguém.
 - RetroAchievements (opcional): entre com a sua conta no menu do RH-Emu. As

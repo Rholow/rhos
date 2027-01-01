@@ -53,6 +53,14 @@ Números D43-1 a D43-19. As do RH-Emu são a D-605 a D-608 (`rhemu/docs/decisoes
   `rhemu.nro` (aviso, A não abre, X pula); o `--nuvem` antigo com e sem o RH-Emu. `testes/tela-pc.sh`: as imagens do passo 4, da
   volta com e sem conta e sem o RH-Emu. RH Launcher (`testes/logica-pc.sh`): o argv do RH-Emu e o caso sem o `rhemu.nro`. RH-Emu:
   `teste_app_nuvem` (D-608).
+- **D43-8 — Textos e versões: RH Setup 0.4.0 e RH Launcher 0.3.4.** `Makefile` e `config.h` dos dois (o RH Setup passa de 0.3.0 a
+  0.4.0 porque o passo 4 mudou de funcionamento; o RH Launcher, de 0.3.3 a 0.3.4); o pack continua 0.4.2 (nenhuma release). O LEIA-ME
+  diz que a nuvem tem **um login só, pelo QR, no RH-Emu, no RH Setup ou no RH Launcher** (partes 9, 10 e 12) e tirou o "cole pelo
+  celular no RH Setup". O `rhpack/docs/teste-final.md` ganhou a parte **7.0k (novo na v0.4.3)**: entrar pelo RH Launcher → Ajustes →
+  Nuvem do RH-Emu, ver que o RH-Emu já mostra a conta ligada, pelo Álbum, o RH Setup com "Conta ligada", sair da conta no RH-Emu e ver
+  o RH Setup mostrar "Não ligada", entrar pelo RH Setup e o B no QR; as partes 3 e 4 (a tela 4 e os Ajustes) e a 10 (o que mandar)
+  foram atualizadas, e a 7g e a reserva do cliente do Google não mandam mais o `nuvem.ini` pelo RH Setup nem pelo RH Transfer (só
+  direto no cartão). O `rhemu/docs/teste-final.md` ganhou a seção "Novo na v0.4.3: a nuvem com um login só".
 
 ## Prompt T: RH Transfer mais rápido e sem as opções de BIOS e de nuvem (01/01/2027)
 

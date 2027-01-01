@@ -665,6 +665,27 @@ jogos**: este teste é o que diz se acabou. `rhemu.ini` como veio (`video3d=auto
       rápido (a espera pela tela contava quadros a mais).
 - [ ] Um **estado salvo de PSP** feito na v0.4.1 ainda abre.
 
+### Novo na v0.4.3: a nuvem com um login só, também pelo RH Launcher e pelo RH Setup (Prompt U, D-605 a D-608)
+
+O RH Setup e o RH Launcher não pedem mais ID nem chave do Google: os dois abrem **esta mesma tela do QR** do RH-Emu (com o
+argumento `--nuvem`) e o RH-Emu volta sozinho para quem chamou. Uns 15 minutos, com o Wi-Fi e o celular; sem `nuvem.ini` no cartão.
+Parte 7.0k do `rhpack/docs/teste-final.md`.
+
+- [ ] **Pelo RH Launcher, sem conta:** **RH Launcher** → **Ajustes** → **Nuvem do RH-Emu** → **A**. O RH-Emu abre **direto no QR**
+      (a lista de jogos não aparece), com o rodapé "**B** voltar para o RH Launcher". Entre pelo celular: a tela diz "Conta do Google
+      ligada. Voltando para o RH Launcher..." e, em 1 a 2 segundos, o RH Launcher volta sozinho. No `log.txt`: `Aberto só para a
+      nuvem (--nuvem)`, `Nuvem (--nuvem): conta ligada.` e `Volta para sdmc:/hbmenu.nro`.
+- [ ] **O RH-Emu já mostra a conta ligada:** **Ajustes** → **Nuvem do RH-Emu** → **A** de novo: abre a **página Nuvem** (Arquivos na
+      nuvem, Subir agora, Sair da conta), sem QR. **B** (ou **−**) volta ao RH Launcher.
+- [ ] **Pelo Álbum:** o mesmo atalho com o RH Launcher aberto pelo Álbum: **sem** o aviso "Aberto pelo Álbum (modo applet)".
+- [ ] **Sair da conta e o RH Setup mostrar "Não ligada":** RH Setup (pela lista) → **X** até a tela 4 ("Conta ligada") → **A**: a página
+      Nuvem do RH-Emu. **Sair da conta**: a página fica, com **Entrar com o Google**. **B**: volta ao **RH Setup**, tela 4, com **"Não
+      ligada"**. No `log.txt`: `Volta para sdmc:/switch/rhsetup/rhsetup.nro --voltou-da-nuvem`.
+- [ ] **Pelo RH Setup, com o QR:** na tela 4, **A** → o QR; entre pelo celular: o RH-Emu volta sozinho para o **RH Setup**, no **Fim**,
+      com **"Conta ligada"**.
+- [ ] **B no QR:** com a conta desligada, tela 4 → **A** → **B** no QR: volta ao RH Setup, tela 4, **"Não ligada"**; nada no Drive
+      mudou.
+
 ### Novo na v0.4.2: a nuvem só com o QR (Prompt N, D-580 a D-585)
 
 O RH-Emu passa a trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório): **sem `nuvem.ini`**.
@@ -994,6 +1015,7 @@ comentários em português:
 - o nome dos dois jogos e a marcação da seção 6 (o que passou e o que não passou);
 - o `teste-velocidade.txt`, o `medidas.txt` e os logs do Budokai 3 (seção "Novo na v0.4");
 - o `teste-som.txt` e o `teste-som.wav` (seção "Novo na v0.4.1").
+- o `log.txt` da seção "Novo na v0.4.3: a nuvem com um login só" (as linhas do `--nuvem` e da volta).
 
 ## Controles
 

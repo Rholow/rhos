@@ -256,7 +256,7 @@ nuvem do projeto ou o zip.
 
 > Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
 
-## 3. RH Setup 0.3.0 (detalhes em `testes.md`, parte 12)
+## 3. RH Setup 0.4.0 (detalhes em `testes.md`, parte 12)
 
 - [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
       (Switch OLED ou Switch Lite). **(novo na v0.3)** São **4 telas** e o fim: 1 Tema · 2 Perfil · 3 App fixo · **4
@@ -277,9 +277,10 @@ nuvem do projeto ou o zip.
       com B e escolher **Original** volta ao de fábrica.
 - [ ] **App fixo:** a lista mostra jogos e apps com nome e ID, demos primeiro com a etiqueta **"Demo"**. Escolha a
       demo (ou um jogo que você não use).
-- [ ] **(novo na v0.3)** **Nuvem do RH-Emu:** QR Code, endereço e código de 4 números, e "Ainda não configurado". Aperte
-      **X** para pular (a nuvem é feita na parte 7g): o fim mostra "Pulado (depois: RH Launcher → Ajustes → Nuvem do
-      RH-Emu)". Com o Wi-Fi desligado, a tela explica e lembra do RH Transfer; ligando, o endereço aparece sozinho.
+- [ ] **(novo na v0.4.3)** **Nuvem do RH-Emu:** "Nuvem dos saves: entre com a sua conta do Google pelo QR", um item
+      **Entrar com a conta do Google** com **"Não ligada"**, e nada de ID, chave, `.json` ou QR do próprio RH Setup. Aperte
+      **X** para pular (a nuvem é feita na parte 7.0k): o fim mostra "Nuvem dos saves: Não ligada (depois: RH-Emu, − →
+      Nuvem, ou RH Launcher → Ajustes)".
 - [ ] A tela **Fim** pede para reiniciar; reinicie.
 - [ ] Abrir o app fixo **sem segurar R**: abre o RH Launcher **sem** a pílula "Modo Álbum: memória limitada".
       Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
@@ -302,7 +303,7 @@ o caminho de dentro do NXThemes, na emuNAND.
 - [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
       Anote qual tema deu problema. Na NAND original nada muda.
 
-## 4. RH Launcher 0.3.3 (detalhes em `testes.md`, parte 9)
+## 4. RH Launcher 0.3.4 (detalhes em `testes.md`, parte 9)
 
 - [ ] Pelo Álbum: título "RH Launcher", pílula amarela **"Modo Álbum: memória limitada"** no topo.
 - [ ] Os dois primeiros são **NXThemes Installer** e **RH Transfer**, com o alfinete e "Fixo". `hbmenu.nro` não aparece.
@@ -313,8 +314,8 @@ o caminho de dentro do NXThemes, na emuNAND.
       **Voltar** marcado. Pelo app fixo, abrem direto.
 - [ ] **(novo na v0.3)** Aba **Ajustes** (L/R, depois do RH Updater), com **Relatório do teste** e **Nuvem do RH-Emu**.
       **Relatório do teste** → A: o rodapé diz "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.". **Nuvem
-      do RH-Emu** → A: abre o RH Setup direto na tela da nuvem (só **A Concluir** e **+ Sair**); sair volta ao RH
-      Launcher. (O relatório é baixado e conferido nas partes 7h e 10.)
+      do RH-Emu** → A: **(novo na v0.4.3)** abre o **RH-Emu** direto na tela da nuvem (não mais o RH Setup); B volta ao RH
+      Launcher (o resto na parte 7.0k). (O relatório é baixado e conferido nas partes 7h e 10.)
 - [ ] **(novo na v0.3)** **Cópias em `switch/MeusApps/`.** Abra a pasta pelo **DBI** (Browse SD Card → `switch` →
       `MeusApps`; o RH Transfer não navega em pastas, ele só manda e pega arquivos): estão as 17 cópias
       `RH-Launcher.nro`, `RH-Emu.nro`, `RH-Transfer.nro`, `RH-Setup.nro`, `GeForce-NOW.nro`, `Xbox-Cloud-Gaming.nro`,
@@ -490,6 +491,31 @@ seção "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches").
 - [ ] O mesmo em **Rápido**: anote se a imagem ficou com defeito ou se o jogo falhou (pode acontecer).
 - [ ] **Voltar ao padrão**.
 
+**7.0k. (novo na v0.4.3) A nuvem com um login só: o QR do RH-Emu também pelo RH Launcher e pelo RH Setup** (uns 15 minutos;
+detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.3"). O RH Setup e o RH Launcher não pedem mais ID nem chave: os dois
+abrem a mesma tela do QR do RH-Emu e voltam sozinhos. Sem `nuvem.ini` no cartão.
+- [ ] **Entrar pelo RH Launcher:** sem conta ligada (se tiver, RH-Emu → **−** → **Nuvem** → **Sair da conta** antes), **RH
+      Launcher** → **Ajustes** → **Nuvem do RH-Emu** → **A**: o RH-Emu abre **direto na tela do QR** (sem a lista de jogos). O
+      rodapé diz "**B** voltar para o RH Launcher". Câmera do celular no QR, digite o código, escolha a conta e **Permitir**: o
+      console diz "Conta do Google ligada. Voltando para o RH Launcher..." e o RH Launcher aparece sozinho.
+- [ ] **Ver que o RH-Emu já mostra a conta ligada:** **Ajustes** → **Nuvem do RH-Emu** → **A** de novo: agora abre a **página
+      Nuvem** do RH-Emu (com **Arquivos na nuvem** e **Sair da conta**, sem QR). **B** volta ao RH Launcher. Abra o RH-Emu
+      pela lista: no alto, "Nuvem em dia" (ou "trabalhando").
+- [ ] **Pelo Álbum:** abra o RH Launcher pelo **Álbum** e faça **Ajustes** → **Nuvem do RH-Emu**: abre a página Nuvem **sem** o
+      aviso "Aberto pelo Álbum". **B** volta.
+- [ ] **O RH Setup mostra "Conta ligada":** abra o **RH Setup** pela lista do RH Launcher, **X** até a tela 4: o item diz
+      **"Ver a conta no RH-Emu"** com **"Conta ligada"**, e o botão é **A Ver no RH-Emu**.
+- [ ] **Sair da conta no RH-Emu e ver o RH Setup mostrar "Não ligada":** na tela 4 do RH Setup, **A**: abre a página Nuvem do
+      RH-Emu; **Sair da conta**: a página fica, agora com **Entrar com o Google**. **B**: volta ao **RH Setup**, na tela 4, com
+      "Voltou do RH-Emu: a conta não foi ligada" e o item com **"Não ligada"**.
+- [ ] **Entrar pelo RH Setup:** na mesma tela 4, **A**: o QR aparece; entre pelo celular. O RH-Emu volta sozinho para o **RH
+      Setup**, que já está no **Fim**, com "Voltou do RH-Emu: conta do Google ligada" e **"Nuvem dos saves: Conta ligada"**.
+      **A** conclui.
+- [ ] **B no QR:** abra a tela 4 de novo (RH Setup pela lista), saia da conta (como acima) e, no QR, aperte **B** sem entrar:
+      volta ao RH Setup, tela 4, com **"Não ligada"**. **X** pula.
+- [ ] Mande o `rhsetup-log.txt` (linhas "abrindo o RH-Emu na tela da nuvem" e "voltou do RH-Emu: conta ligada"/"não ligada") e o
+      `rhemu-log.txt` (linhas "Aberto só para a nuvem (--nuvem)" e "Volta para ...").
+
 **7a. O aviso do Álbum** (`rhemu/docs/teste-final.md`, seção 3)
 - [ ] **Álbum** → **RH-Emu** (se o RH Launcher mostrar a caixa "Pesado", escolha **Abrir mesmo assim**): aparece
       **"Aberto pelo Álbum (modo applet)"**. **+** sai.
@@ -616,15 +642,9 @@ RhOS** do seu Google Drive. Não precisa criar nada no Google Cloud.
       funciona.
 - [ ] No celular, abra o app do Google Drive, pasta **RhOS**, e baixe o `nuvem.ini` (Fazer download). Mande para o
       console de **um** dos dois jeitos:
-  - **RH Transfer:** abra o RH Transfer no console, escolha o destino **Nuvem do RH-Emu** e mande o `nuvem.ini`. A
-    página confere o formato antes de gravar (texto errado não grava nada e diz o motivo) e, se já houver um válido,
-    pergunta antes de trocar. Ele vai para `switch/rhemu/nuvem.ini`.
-  - **RH Setup:** no console, **RH Launcher → Ajustes → Nuvem do RH-Emu** (ou a tela 4 do RH Setup). Leia o QR Code com
-    o celular (ou abra o endereço e digite o código de 4 números). Abra o `nuvem.ini` num editor de texto do celular,
-    copie o valor depois de `identificador=` para **ID do cliente** e o depois de `segredo=` para **Chave secreta**, e
-    toque em **Gravar no console**. A tela do console diz "Nuvem do RH-Emu configurada: ID terminando em ......" (só os
-    6 últimos caracteres). Se já havia um cliente, o console pergunta **Trocar a nuvem do RH-Emu?** (**Manter o atual**
-    vem marcado).
+  - **(mudou na v0.4.3)** O RH Transfer e o RH Setup não recebem mais o `nuvem.ini` (desde a v0.4.2 ele é opcional: o
+    RH-Emu já traz o cliente do Google). Se quiser testar um cliente seu, copie o `nuvem.ini` direto no cartão, em
+    `switch/rhemu/nuvem.ini`, com o microSD no PC.
 - [ ] **Entrar com o Google:** no RH-Emu, na biblioteca: **−** → **Nuvem** → **Entrar com o Google**. Aparece o QR e um
       código; o celular lê o QR, digite o código e permita. O console mostra a conta ligada sozinho. Se o Google avisar
       que não verificou o app, é o seu próprio: **Avançado** e continue. Anote os nomes de botão que estavam diferentes.
@@ -746,6 +766,8 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0f: o que ficou cortado ou por cima (com foto, se houver), quantas capas vieram e quantas não, e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0j: o nome do jogo, FPS e "núcleo N ms" nos três modos, e o que saiu errado no Rápido.
+- [ ] **(novo na v0.4.3)** Os da parte 7.0k: por onde entrou (RH Launcher e RH Setup), se voltou sozinho para o app certo, o
+      `rhsetup-log.txt` e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.3)** Os da parte 2 (velocidade do RH Transfer): os MB/s da tela no meio do envio e os do "Concluído",
       o tamanho do jogo, se era Wi-Fi de 5 GHz ou 2,4 GHz, e o `rh-transfer-log.txt`.
@@ -778,8 +800,8 @@ cartão). Os marcados com ¹ não puderam ser conferidos em português.
    and Limited Input devices), nome `RH-Emu`, **Criar**.
 6. **Copiar os dois textos, na hora.** O **ID do cliente** (termina em `.apps.googleusercontent.com`) e a **Chave
    secreta do cliente**¹, que aparece uma vez só. Copie para uma nota do celular.
-7. **Mandar para o console:** pela tela **Nuvem do RH-Emu** do RH Setup (cole os dois, ou o `.json` que o Google oferece
-   para baixar), ou num arquivo `nuvem.ini` com as duas linhas abaixo, pelo RH Transfer (destino **Nuvem do RH-Emu**):
+7. **Mandar para o console:** num arquivo `nuvem.ini` com as duas linhas abaixo, copiado direto no cartão em
+   `switch/rhemu/nuvem.ini` (com o microSD no PC; desde a v0.4.3 o RH Setup e o RH Transfer não recebem mais o arquivo):
 
    ```
    identificador=COLE AQUI O ID DO CLIENTE
