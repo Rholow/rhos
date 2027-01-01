@@ -1082,6 +1082,14 @@ if(RHEMU_ALVO STREQUAL "pc")
                ${CMAKE_SOURCE_DIR}/tests/externos/pspautotests --placa ${CMAKE_SOURCE_DIR}/src/core --quadros 48 ${c})
       set_tests_properties(video-thread-placa-${c} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
     endforeach()
+    target_compile_definitions(teste_otimizacoes PRIVATE RHEMU_COM_EGL)   # Prompt O
+    target_include_directories(teste_otimizacoes PRIVATE ${RHEMU_EGL_INC})
+    target_link_libraries(teste_otimizacoes ${RHEMU_LIB_EGL_PC})
+    foreach(c nds dc saturn psp n64 ps2)
+      add_test(NAME otimizacoes-placa-${c} COMMAND teste_otimizacoes ${CMAKE_BINARY_DIR}/tmp-otimizacoes-placa-${c}
+               ${CMAKE_SOURCE_DIR}/tests/externos --placa ${CMAKE_SOURCE_DIR}/src/core --quadros 36 ${c})
+      set_tests_properties(otimizacoes-placa-${c} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+    endforeach()
   endif()
 
   # S4b: núcleos dos consoles 2D e do PS1 com ROMs livres (no ARM64 pelo qemu, a versão curta).

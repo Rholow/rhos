@@ -174,7 +174,8 @@ public:
         if (e) std::printf("enviar: erro %x (%u páginas, %u grupos)\n", e, copias, grupos);
         return e == GL_NO_ERROR;
     }
-    bool esperar(int) override { return true; }
+    bool esperar(int) override { return !(falhar && !--falhar); }
+    static inline int falhar = 0;   // Prompt O: como no Gl e no GlComputo
     bool trazer(uint8_t* para, uint32_t ini, uint32_t n) override {
         aqui();
         gl::glBindBuffer(GL_SHADER_STORAGE_BUFFER, b_[0]);

@@ -904,6 +904,7 @@ void Executor::entrar(BlocoX* b) { reinterpret_cast<FnEntrar>(trampolim_)(&ctx_,
 void Executor::rodar_normal(uint32_t ate) {
     const FpDoConsole fp(t_.usa_fp(), ctx_.fp_modo);
     sair_pedido_ = false;
+    const uint32_t ini = ctx_.ciclos;
     do {
         if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
         ctx_.limite = ate;
@@ -919,7 +920,9 @@ void Executor::rodar_normal(uint32_t ate) {
         b->usos++;
         if (b->codigo) entrar(b);
         else ctx_.pc = interpretar(b->ir, ctx_, rascunho_valores_);
-    } while (!passou(ctx_.ciclos, ate) && relatorio_.empty() && !sair_pedido_);
+        // D-489: o bloco parou antes da primeira instrução e a deixou para o interpretador. Com o limite já alcançado, sair aqui seria não
+        // andar nada, e a chamada seguinte faria o mesmo para sempre.
+    } while ((!passou(ctx_.ciclos, ate) || (ctx_.ciclos == ini && ref_.ocupado(ctx_))) && relatorio_.empty() && !sair_pedido_);
     ref_.arrumar(ctx_);
     if (parar_pedido_ || !sujas_.empty() || !paginas_mudadas_.empty()) processar_pendencias();
 }

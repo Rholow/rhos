@@ -685,7 +685,7 @@ PS1 com vibração (ou de N64 com Rumble Pak) e, para os patches, uma tradução
       Um patch de outra versão do jogo mostra "Patch não entrou" e o jogo abre normal.
 - [ ] No `log.txt`: `Controles: 2 ligado(s)`, `Patch ... aplicado na memória` e, se algum não entrou, o motivo.
 
-### Novo na v0.4.2: otimizações de velocidade (Prompt O, D-475 a D-488)
+### Novo na v0.4.2: otimizações de velocidade (Prompt O, D-475 a D-489)
 
 Quanto cada modo ajuda num jogo de verdade **nunca foi medido no Switch**. Escolha **um jogo seu pesado** (de preferência de PS2; se não, de
 Saturn, N64 ou PSP), um ponto sempre igual (um estado salvo ajuda) e ligue **Mostrar FPS**. Uns 20 minutos, no portátil.

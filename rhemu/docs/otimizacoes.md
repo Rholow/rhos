@@ -6,7 +6,8 @@ diante; os tempos, em `desempenho.md`. O código comum fica em `src/core/otimiza
 
 **Regra que vale para todas:** nenhuma opção impede um jogo de abrir, nenhuma pula a CPU nem o som, e a conferência da placa, a volta sozinha
 para o processador e a guarda da placa continuam ligadas com qualquer uma delas. Com tudo no **Exato**, a imagem e o som são os de antes,
-byte por byte.
+byte por byte. Os testes `otimizacoes-placa-<console>` ligam cada atalho com a placa (num OpenGL por software) e a fazem falhar no meio: o jogo volta
+para o processador e segue.
 
 ## A tabela do estudo
 

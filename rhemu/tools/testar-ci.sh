@@ -68,7 +68,8 @@ fi
 if [ "$alvo" != switch ] && [ "$alvo" != arm64 ]; then
   # E o ubershader (D-99) tem de rodar de verdade no PC: sem OpenGL ele seria pulado.
   for t in g3d psp-placa gs-placa gs-casos rdp-placa n64-placa-0 n64-placa-1 nds-raster-placa nds-placa dc-pvr-placa dc-placa sat-placa sat-cenas-placa-0 sat-cenas-placa-1 video \
-    nds-placa-t0 dc-placa-t0 sat-placa-t0 psp-placa-t0 video-thread-placa-nds video-thread-placa-dc video-thread-placa-saturn video-thread-placa-psp n64-placa-t0 video-thread-placa-n64; do
+    nds-placa-t0 dc-placa-t0 sat-placa-t0 psp-placa-t0 video-thread-placa-nds video-thread-placa-dc video-thread-placa-saturn video-thread-placa-psp n64-placa-t0 video-thread-placa-n64 \
+    otimizacoes-placa-nds otimizacoes-placa-dc otimizacoes-placa-saturn otimizacoes-placa-psp otimizacoes-placa-n64 otimizacoes-placa-ps2; do
     if ! grep -qE "Test +#[0-9]+: $t \.+ +Passed" "$log"; then
       echo "ERRO: o teste \"$t\" não passou (pacotes: libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri)"; exit 1
     fi

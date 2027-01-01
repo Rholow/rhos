@@ -226,6 +226,8 @@ CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak",
                   "switch/rhemu/medidas.txt", "switch/rhemu/teste-velocidade.txt",
                   # Prompt S: o Teste de som do RH-Emu (D-541)
                   "switch/rhemu/teste-som.txt", "switch/rhemu/teste-som.wav",
+                  # Prompt O: a lista de otimizações por jogo do dono, que só existe se ele fizer uma (D-485)
+                  "switch/rhemu/otimizacoes-jogos.txt",
                   # Correção sysNAND: o log do RH Boot e o hekate_ipl.ini de antes de regravar a [NAND original] (D3-36)
                   "rhpack/logs/rhboot-emunand.txt", "bootloader/hekate_ipl-anterior.ini"}
 

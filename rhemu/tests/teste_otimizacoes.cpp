@@ -9,6 +9,9 @@
 
 #include <map>
 
+#ifdef RHEMU_COM_EGL
+#include "placa_gl.hpp"
+#endif
 #include "../src/app/velocidade.hpp"
 #include "../src/core/otimizacoes.hpp"
 #include "consoles.hpp"
@@ -170,6 +173,52 @@ void conferir(const Programa& p, int q) {
         com_som(r, "tudo", "ligado");
     }
 }
+#ifdef RHEMU_COM_EGL
+// Com a placa de vídeo: cada atalho não tira o jogo da placa, e a placa que falha no meio (D-371, D-400) volta para o processador e
+// segue, com ele ligado.
+void na_placa(const Programa& p, int q) {
+    const std::string nome = p.console + " " + curto(p.arquivo) + " na placa";
+    const char* c = nome.c_str();
+    int& falhar = p.console == "psp" ? placa_gl::Gl::falhar : p.console == "ps2" ? placa_gl::GlGs::falhar : placa_gl::GlComputo::falhar;
+    const auto status = [](Rodada& r) { r.n->definir_opcao("teste", "0"); return r.n->status(); };   // espera a outra thread
+    Rodada exato;
+    if (!exato.abrir(p, {}) || !exato.andar(q)) return;
+    if (const std::string s = status(exato); s.find("OpenGL") == std::string::npos) { CONFERE(false, "%s: não está na placa:\n%s", c, s.c_str()); return; }
+    std::vector<Opcoes> casos = {{{"pular_quadros", "2"}}, {{"pular_quadros", "auto"}}, {{"cpu_console", "leve"}}, {{"pular_efeitos", "1"}}, {{"pular_leituras", "1"}}};
+    if (p.console == "psp" || p.console == "ps2") casos.push_back({{"textura_preguicosa", "1"}, {"pular_repetidos", "1"}});
+    if (p.console == "dc") casos.push_back({{"resolucao", "0.5"}}), casos.push_back({{"resolucao", "2"}});
+    Opcoes tudo = {{"pular_quadros", "auto"}, {"cpu_console", "leve"}, {"pular_efeitos", "1"}, {"pular_leituras", "1"}, {"textura_preguicosa", "1"}, {"pular_repetidos", "1"}, {"disco_rapido", "1"}};
+    casos.push_back(tudo);
+    for (const Opcoes& o : casos) {
+        std::string qual;
+        for (const auto& [k, v] : o) qual += (qual.empty() ? "" : " ") + k + "=" + v;
+        Rodada r;
+        if (!r.abrir(p, o) || !r.andar(q)) return;
+        const std::string s = status(r);
+        CONFERE(s.find("OpenGL") != std::string::npos, "%s: %s tirou o jogo da placa:\n%s", c, qual.c_str(), s.c_str());
+        CONFERE(!r.s.c.tela.empty(), "%s: %s: nenhuma imagem", c, qual.c_str());
+        if (o.size() == 1 && o[0].first == "pular_quadros") {
+            const int f = fora(exato.s.h, r.s.h, 3);
+            CONFERE(!f || p.solto, "%s: %s: %d quadros pintados que não existem no Exato", c, qual.c_str(), f);
+            CONFERE(r.s.c.hash_som == exato.s.c.hash_som, "%s: %s mudou o som", c, qual.c_str());
+        }
+        if (o[0].first == "textura_preguicosa") CONFERE(!fora(exato.s.h, r.s.h, 0), "%s: %s mudou a imagem", c, qual.c_str());
+        falhar = 2;
+        for (int k = 0; k < 20 && falhar; k++) if (!r.andar(4)) return;
+        const bool falhou = !falhar;
+        falhar = 0;
+        if (!falhou && p.console == "n64" && !p.solto) continue;   // só retângulos cheios: o RDP não manda nada para a placa
+        CONFERE(falhou, "%s: %s: a placa não chegou a falhar", c, qual.c_str());
+        if (!r.andar(24)) return;   // um jogo a 15 ou 20 por segundo, com 3 pulados, fica até 16 quadros com a mesma imagem
+        const std::string d = status(r);
+        CONFERE(d.find("OpenGL") == std::string::npos || d.find("processador") != std::string::npos, "%s: %s: com a falha, não voltou para o processador:\n%s", c, qual.c_str(), d.c_str());
+        // Uma imagem parada pode ser repetida para sempre com pular_repetidos: está certo.
+        const bool parada = std::all_of(exato.s.h.end() - std::min(q / 2, 12), exato.s.h.end(), [&](uint64_t h) { return h == exato.s.h.back(); });
+        CONFERE((parada && o.size() > 1) || std::any_of(r.s.h.end() - 24, r.s.h.end(), [](uint64_t h) { return h != 0; }), "%s: %s: depois da falha, nenhum quadro saiu", c, qual.c_str());
+        std::printf("%s: %s: certo (%d repetidos)\n", c, qual.c_str(), r.s.pulados);
+    }
+}
+#endif
 // Os modos, as camadas e a lista por jogo (otimizacoes.hpp).
 void perfis() {
     namespace o = rhemu::otimizacoes;
@@ -233,9 +282,11 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string tmp = argv[1], ext = argv[2];
     std::vector<std::string> so;
+    std::string placa;
     int q = 120;
     for (int k = 3; k < argc; k++) {
         if (std::string(argv[k]) == "--quadros" && k + 1 < argc) q = std::atoi(argv[++k]);
+        else if (std::string(argv[k]) == "--placa" && k + 1 < argc) placa = argv[++k];
         else so.push_back(argv[k]);
     }
     if (so == std::vector<std::string>{"perfis"}) return perfis(), fim("teste_otimizacoes");
@@ -258,6 +309,36 @@ int main(int argc, char** argv) {
              {"nes", "240pee.nes"}, {"gb", "gb/gb240p.gb"}, {"gbc", "gb/ucity.gbc"}, {"gba", "gba/ucity-advance.gba"}, {"md", "sega/estrelas.md"}, {"md", "sega/cubo.md"}, {"sms", "sega/SMSTestSuite.sms"},
              {"snes", "snes/PPU/Mode7/Perspective/Perspective.sfc"}, {"ps1", "ps1/240p/240pTestSuitePS1-EMU.cue"}, {"n64", "n64/RDP/16BPP/Triangle/Cube/FillTriangle320x240/CubeFillTriangle16BPP320X240.N64"}})
         ps.push_back({c, ext + "/" + a, {}, c != "ps1" && c != "n64"});
+    if (!placa.empty()) {
+#ifdef RHEMU_COM_EGL
+        namespace gl = placa_gl;
+        if (!gl::contexto()) return std::printf("sem OpenGL 4.5 nesta máquina: pulado\n"), 77;
+        gl::pasta_dos_sombreadores = placa;
+        rhemu::g3d::fabrica_computo_de_teste = gl::computo_gl;
+        static const std::string fonte = gl::ler_fonte((placa + "/g3d/ubershader.comp").c_str()), fonte_gs = gl::ler_fonte((placa + "/ps2/gs.comp").c_str());
+        rhemu::g3d::fabrica_de_teste = []() -> std::unique_ptr<rhemu::g3d::Desenhista> {
+            auto a = std::make_unique<gl::Gl>();
+            if (!a->abrir(fonte)) std::exit(1);
+            return rhemu::g3d::criar_por_lote(std::move(a));
+        };
+        rhemu::ps2::fabrica_gs_de_teste = []() -> std::unique_ptr<rhemu::ps2::Desenhista> {
+            auto g = std::make_unique<gl::GlGs>();
+            return g->abrir(fonte_gs) ? rhemu::ps2::desenhista_por_lote(std::move(g)) : nullptr;
+        };
+        const std::string raster = ext + "/n64/RDP";
+        int n = 0;
+        for (Programa& p : ps) {
+            if (std::find(so.begin(), so.end(), p.console) == so.end() || p.console == "ps1") continue;
+            if (p.arquivo.rfind(raster, 0) == 0 || p.arquivo.find("blend.pbp") != std::string::npos || p.arquivo.find("disputado-2") != std::string::npos) continue;   // um de cada tipo chega
+            for (auto& [k, v] : p.op) if (k == "video3d") v = "placa";
+            na_placa(p, q), n++;
+        }
+        CONFERE(n, "nenhum programa para conferir na placa");
+        return fim("teste_otimizacoes");
+#else
+        return 77;
+#endif
+    }
     int n = 0;
     for (const Programa& p : ps) {
         if (!so.empty() && std::find(so.begin(), so.end(), p.console) == so.end()) continue;
