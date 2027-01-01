@@ -35,3 +35,14 @@ Números D43-20 a D43-39.
   `servidor-pc.sh`: 500, "erro ao gravar no microSD", nada fica no cartão). **Resultado no PC (300 MB, rede de 20 MB/s, cartão de
   25 MB/s): antes 13,7 MB/s, depois 19,7 MB/s** (a rede sem parar: 15,0 s em recv, 0,0 s esperando o cartão). O `build.yml` ganhou o
   passo "RH Transfer (velocidade...)", que roda os dois modos e falha se o ganho ficar abaixo de 1,25 vez.
+- **D43-22 — Rede: buffers de TCP maiores, do maior para o menor, e o Wi-Fi com prioridade.** O `rede.c` tenta, na ordem: "grande"
+  (recepção de 1 MiB podendo crescer até 4 MiB, envio igual, `sb_efficiency` 12: ~97 MiB de memória de transferência), "média"
+  (recepção 1→4 MiB, envio 512 KiB→2 MiB, sb 8: ~48 MiB), "pequena" (512 KiB→2 MiB e 256 KiB→1 MiB, sb 8: ~24 MiB) e a da v0.2.3
+  (256 KiB→1 MiB e 32→256 KiB, sb 8); se o `socketInitialize` recusar todas, a padrão da libnx. O máximo que o Switch aceita não está
+  escrito em lugar nenhum: por isso a escada, e o registro diz qual ficou ("rede: configuração ..."), para o teste no console. Cada
+  uma só é tentada se sobrar memória para ela mais 128 MiB para o resto do app (a memória de transferência sai do heap do app: um
+  `malloc` de teste do tamanho certo); no modo applet (aberto pelo Álbum, pouca memória) as acima de 32 MiB são puladas. A conta da
+  memória é a mesma do `bsd.c` da libnx (soma dos máximos e do UDP, arredondada à página, vezes o `sb_efficiency`). O envio (Pegar
+  do console) ganhou o mesmo aumento no tx. **Modo de desempenho do Wi-Fi:** a libnx tem o `appletSetWirelessPriorityMode`
+  (`OptimizedForWlan`, 4.0.0+); o app pede ao abrir e volta ao `Default` ao sair. Se o sistema recusar (no modo applet pode), fica
+  no registro e nada mais muda. Nada disso roda no PC (é só do console): o passo novo do `teste-final.md` confere no registro.
