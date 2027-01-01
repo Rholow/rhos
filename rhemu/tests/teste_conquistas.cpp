@@ -98,12 +98,17 @@ static void fluxo(const std::string& tmp) {
   // Ganhar: aparece na hora e vai para o site em modo normal.
   for (int i = 0; i < 3; i++) c->quadro();
   CONFERE(c->pegar_avisos().empty());
+  const auto ganhou = std::chrono::system_clock::now();
   n.ram[0] = 5;
   c->quadro();
   const auto av = c->pegar_avisos();
   CONFERE(av.size() == 1 && av[0].texto == "Conquista: Primeira · 5 pontos", "%s", av.empty() ? "" : av[0].texto.c_str());
   CONFERE(c->guardadas() == 1 && esperar(*c, [&] { return c->guardadas() == 0; }) && s.ganhas.count(1) && s.pedidos.back()["m"] == s.hash);
-  CONFERE(!s.pedidos.back().count("o"), "na hora, sem atraso");
+  // Na hora: "o" (os segundos desde que ganhou) nem vai, ou não passa do tempo que esta máquina levou de verdade. No ARM64
+  // emulado e cheio, mandar leva mais de 1 s (D-570).
+  const auto levou = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now() - ganhou).count();
+  const std::string atraso = s.pedidos.back().count("o") ? s.pedidos.back()["o"] : "0";
+  CONFERE(std::atoll(atraso.c_str()) <= levou + 1, "na hora, sem atraso: o=%s em %lld s", atraso.c_str(), (long long)levou);
   CONFERE(c->situacao().ganhas == 1);
 
   // O andamento vai no estado salvo: 3 de 5 quadros, salva, zera, carrega, mais 2.

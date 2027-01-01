@@ -436,7 +436,7 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   A versão continua 0.4.1; vai na v0.4.2. **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0f do `rhpack/docs/teste-final.md` (a lista no
   portátil e na TV, a barra de baixo inteira, as capas com internet, "Escolher capa"). Se o desenho da lista passar de 4 ms no console, a lista parada
   pode redesenhar só a faixa das ondas (D-457).
-- **31/12/2026** — **Prompt Correção PS2 e PSP: jogos abrindo e com imagem (D-560 a D-569; D-570 a D-579 sem uso).** Pelos logs da v0.4.1: a leitura errada da
+- **31/12/2026** — **Prompt Correção PS2 e PSP: jogos abrindo e com imagem (D-560 a D-570; D-571 a D-579 sem uso).** Pelos logs da v0.4.1: a leitura errada da
   placa no PS2 (provada, D-561), a partida do Budokai 3 presa no `scePrintf` (provável, D-566), as esperas do PSP que não acabavam (prováveis, D-563 e
   D-564), log gravado na hora com o relatório do Atmosphère (D-560) e a rede de segurança da imagem no PSP (D-568). A versão continua 0.4.1; vai na v0.4.2.
   **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0h do `rhpack/docs/teste-final.md` e manda os logs. Com eles: se o Budokai 3 continuar

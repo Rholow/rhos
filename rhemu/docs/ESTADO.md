@@ -5,7 +5,7 @@
 sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 31/12/2026 (Prompts 5, 6, PS2, V, N e Correção PS2 e PSP no main,
 para a v0.4.2; a versão publicada é a 0.4.1).
 
-## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-569)
+## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-570)
 
 Partiu dos logs do dono (v0.4.1): Budokai 3 (PS2) fechando o RH-Emu e God of War: Ghost of Sparta (PSP) com a tela preta. **Nada rodou num
 Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem" (parte 7.0h do pack).
