@@ -2,6 +2,9 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
+> **Prompt L (01/01/2027):** o jogo escolhido numa faixa clara de ponta a ponta e a cena do jogo de fundo (D-590 a D-594) estão no
+> main, para a próxima release (v0.4.3). **Próximo passo:** a parte 7.0l do `rhpack/docs/teste-final.md` no portátil e na TV.
+
 > **Prompt U (01/01/2027):** o `--nuvem` (D-605 a D-608) está no main, para a próxima release: o RH Setup e o RH Launcher abrem a
 > tela da nuvem do RH-Emu e ele volta para quem chamou. **Próximo passo:** a parte 7.0k do `rhpack/docs/teste-final.md` no console.
 

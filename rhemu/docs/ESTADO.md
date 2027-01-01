@@ -1,8 +1,35 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt U: o `--nuvem`, a tela da nuvem aberta pelo RH Setup e pelo RH Launcher).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt L: o jogo escolhido bem marcado na lista e uma cena do jogo de fundo).
+
+## Prompt L (01/01/2027): o jogo escolhido bem marcado e uma cena do jogo de fundo (D-590 a D-594; D-595 a D-604 sem uso)
+
+Ainda não está numa release (entra na próxima, v0.4.3; a versão do app continua 0.4.2). **Nada rodou num Switch**: o roteiro está em
+`teste-final.md`, "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo" (parte 7.0l do pack).
+
+- **Destaque (D-590):** o escolhido fica parado numa **faixa clara de ponta a ponta**, com borda e uma marca na cor do console, o nome
+  em letra forte de 17 pontos e a capa de 50; os outros em cinza e com a capa a 65%. A lista anda por baixo da faixa em **120 ms**
+  pelo relógio (`Passagem`), emendando quando se rola rápido.
+- **Fundo do jogo (D-591):** uma segunda instância de `capas::Capas` (`Opcoes`: `cenas/`, tipos `jogo` e `titulo`, `fundo`), com a mesma
+  fonte e a mesma busca de nome das capas: **Named_Snaps**; sem ela, **Named_Titles**; sem as duas, o fundo do console de antes. A
+  imagem do dono em `capas/<console>/cenas/<nome>.png` vem primeiro e nunca é apagada. Desfocada e escurecida (`preparar_fundo`, só
+  inteiros), com **esmaecer de 200 ms** (`Tela::cobrir`, NEON no Switch). Baixa sozinha com `capas=1`; sem internet, tenta depois.
+- **Desempenho (D-592):** o fundo pronto fica no cartão no tamanho da tela (`cenas/prontas-1280x720/`, `prontas-1920x1080/`, com a
+  marca da imagem de origem; ler leva 24 ms no PC, fazer mais gravar 190 ms); na memória só o escolhido, os dois vizinhos e o que está
+  na tela (`perto`); tudo sai ao abrir um jogo. Na TV, a lista com 300 jogos trocando de jogo a cada 8 quadros (sempre esmaecendo) foi de
+  1,9 para 3,9 a 4,2 ms por quadro no PC; parado, é uma cópia da tela, como as ondas. Com `fundo_animado=0`, sem passagem nem esmaecer.
+  A medida no ARM64 pelo plugin do qemu não foi feita (o qemu desta sessão não tem o plugin): conta por cima, o esmaecer de 1080p em
+  NEON dá uns 6 milhões de instruções por quadro (uns 6 ms a 1020 MHz) só durante os 200 ms da troca.
+- **`rhemu.ini` e menu (D-593):** `fundo_jogo=cena|titulo|console` (fábrica `cena`); no menu do jogo (Y), **Escolher fundo** (os nomes
+  parecidos da lista de cenas) e **Apagar fundo**; "Baixar capas de todos" baixa também as cenas.
+- **Testes (D-594):** `capas` ganhou as cenas (a do dono, a cena, o título de reserva, nada, sem internet, rolar com no máximo 3 na
+  memória, o pronto do cartão sem refazer, outro tamanho, o dono trocando a imagem, Escolher fundo, `fundo_jogo=titulo`, `capas=0`) e o
+  desenho da lista com o escolhido destacado (a faixa nas duas pontas, a borda, o nome forte e maior e os outros apagados, no portátil e
+  na TV). Hashes novos da lista, iguais no PC e no ARM64 (qemu, nesta sessão).
+- **Bateria nesta sessão:** o PC inteiro 187 de 187 (menos o `cache` e o `preconverter`, que não foram mexidos), sem aviso de compilação; o `capas` também no ARM64 pelo qemu, com os mesmos hashes; no GitHub, o `rhemu.nro` do Switch do `c07e989` compilou verde ([run 53179322458](https://github.com/Rholow/rhos/actions/runs/53179322458)); o resto daquele run (PC e Windows, ARM64, ASan e UBSan) ainda rodava no fim da sessão.
+- **Falta:** o dono fazer a parte 7.0l do `rhpack/docs/teste-final.md` no portátil e na TV.
 
 ## Prompt U (01/01/2027): a nuvem aberta pelo RH Setup e pelo RH Launcher, `--nuvem` (D-605 a D-608; D-609 a D-614 sem uso)
 

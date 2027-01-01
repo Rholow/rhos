@@ -404,5 +404,6 @@ A **v0.4.2 está publicada** (tag no `cb832db`; a v0.4.1 foi apagada). O Rholow 
 `teste-final.md`: o Teste de velocidade, o PS2, o PSP, a lista com capas, o som, os outros consoles, as Otimizações, dois jogadores e a nuvem pelo QR.
 Ele manda o `rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, o `rhemu-log.txt` de cada passo, o `rhemu-teste-som.txt` e `.wav` e os relatórios
 do `crash_reports`. Com eles, as pendências do RH-Emu (P-20, P-21, P-24 e as razões do Teste de velocidade) fecham ou voltam a ser trabalho. Na próxima
-release (v0.4.3) entram os Prompts T e U, com as partes "novo na v0.4.3" do roteiro (a 2 e a 7.0k). Em
+release (v0.4.3) entram os Prompts T, U e L, com as partes "novo na v0.4.3" do roteiro (a 2, a 7.0k e a 7.0l: o jogo escolhido
+marcado e a cena de fundo do RH-Emu, D-590 a D-594). Em
 seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `rhemu/docs/pendencias.md`.
