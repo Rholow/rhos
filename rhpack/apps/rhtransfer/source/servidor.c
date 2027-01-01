@@ -493,6 +493,41 @@ static int conferir_fat32(const Pedido *p, uint64_t total, bool *dividir, char *
     return 0;   // não identificado: tenta o arquivo comum
 }
 
+// Prompt T (D43-20): quanto tempo do envio foi gasto esperando a rede (poll + recv) e gravando no
+// cartão (gravar_escrever), para achar o que segura a velocidade. Uma linha no registro por arquivo.
+typedef struct {
+    double rede;      // segundos em poll() + recv()
+    double gravar;    // segundos em gravar_escrever()
+    double espera;    // segundos que a rede ficou parada esperando um bloco livre (o cartão atrasado)
+} Medida;
+
+// "12,3" (vírgula, como no resto do registro)
+static void num_txt(double v, char *s, size_t tam)
+{
+    snprintf(s, tam, "%.1f", v);
+    char *p = strchr(s, '.');
+    if (p)
+        *p = ',';
+}
+
+static void registrar_medida(const char *nome, uint64_t bytes, double total, const Medida *m,
+                             int blocos, size_t bloco)
+{
+    double mb = (double)bytes / (1024.0 * 1024.0);
+    char a[16], b[16], c[16], d[16], e[16], f[16], g[16], h[16];
+    num_txt(mb, a, sizeof a);
+    num_txt(total, b, sizeof b);
+    num_txt(total > 0 ? mb / total : 0, c, sizeof c);
+    num_txt(m->rede, d, sizeof d);
+    num_txt(m->rede > 0 ? mb / m->rede : 0, e, sizeof e);
+    num_txt(m->gravar, f, sizeof f);
+    num_txt(m->gravar > 0 ? mb / m->gravar : 0, g, sizeof g);
+    num_txt(m->espera, h, sizeof h);
+    registro("envio: medição \"%s\": %s MB em %s s (%s MB/s); rede %s s (%s MB/s); cartão %s s (%s MB/s); "
+             "rede parada esperando o cartão %s s; %d bloco%s de %u MiB",
+             nome, a, b, c, d, e, f, g, h, blocos, blocos == 1 ? "" : "s", (unsigned)(bloco >> 20));
+}
+
 // GET /api/verificar?d=..&n=..&t=<bytes>: a página pergunta antes de enviar cada arquivo.
 static void rota_verificar(int s, const char *ip_txt, const char *req, const char *query)
 {
@@ -793,9 +828,13 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
     size_t cheio = (size_t)recebido;
     memcpy(g_buffer, ja, cheio);
     const char *falha = NULL;
+    Medida med = { 0, 0, 0 };
     for (;;) {
         if (cheio == BUFFER_ENVIO || (recebido == total && cheio > 0)) {
-            if (!gravar_escrever(g, recebido - cheio, g_buffer, cheio)) {
+            double tg = estado_relogio();
+            bool ok = gravar_escrever(g, recebido - cheio, g_buffer, cheio);
+            med.gravar += estado_relogio() - tg;
+            if (!ok) {
                 registro("envio: erro ao gravar %s (%s)", p.parcial, gravar_erro());
                 falha = "erro ao gravar no microSD";
                 break;
@@ -804,6 +843,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         }
         if (recebido == total)
             break;
+        double tr = estado_relogio();
         if (!esperar_leitura(s, ESPERA_ENVIO_MS)) {
             falha = g_parar ? "o RH Transfer foi fechado" : "nada chegou em 30 s";
             break;
@@ -812,6 +852,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         if ((uint64_t)quer > total - recebido)
             quer = (size_t)(total - recebido);
         ssize_t r = recv(s, g_buffer + cheio, quer, 0);
+        med.rede += estado_relogio() - tr;
         if (r < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
             continue;
         if (r <= 0) {
@@ -822,6 +863,7 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         recebido += (uint64_t)r;
         estado_progresso(recebido);
     }
+    registrar_medida(p.mostrar, recebido, estado_relogio() - t0, &med, 1, BUFFER_ENVIO);
 
     bool gravou = gravar_fechar(g, falha == NULL);
     if (!falha && !gravou) {
@@ -1048,6 +1090,14 @@ static void *laco(void *arg)
             close(s);
             continue;
         }
+#ifdef RHT_TESTE_PC
+        // Teste de velocidade no PC: o buffer de recepção do tamanho do Switch (o Linux aumenta sozinho e
+        // esconderia a rede parada enquanto o cartão grava).
+        if (getenv("RHT_RCVBUF")) {
+            int rb = atoi(getenv("RHT_RCVBUF"));
+            setsockopt(s, SOL_SOCKET, SO_RCVBUF, &rb, sizeof rb);
+        }
+#endif
         atender(s, ip_txt);
         shutdown(s, SHUT_RDWR);
         close(s);

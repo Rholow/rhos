@@ -6,7 +6,7 @@
 
 #include "gravar.h"
 
-static char g_erro[48] = "";
+static char g_erro[96] = "";
 
 const char *gravar_erro(void)
 {
@@ -578,8 +578,21 @@ static bool abrir_parte(Gravacao *g, int i)
     return true;
 }
 
+// Cartão de mentira lento (teste de velocidade, Prompt T): RHT_CARTAO_MBS = MB/s de gravação simulados.
+static void atraso_cartao(size_t n)
+{
+    static double mbs = -1;
+    if (mbs < 0) {
+        const char *v = getenv("RHT_CARTAO_MBS");
+        mbs = v && *v ? atof(v) : 0;
+    }
+    if (mbs > 0)
+        usleep((useconds_t)((double)n / (mbs * 1024 * 1024) * 1e6));
+}
+
 static bool escrever_fd(int fd, uint64_t pos, const char *p, size_t n)
 {
+    atraso_cartao(n);
     while (n > 0) {
         ssize_t w = pwrite(fd, p, n, (off_t)pos);
         if (w <= 0)
