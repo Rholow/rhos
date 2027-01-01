@@ -62,3 +62,14 @@ Números D43-20 a D43-39.
 
   O `tela-pc.sh` desenha o "recebendo" com a velocidade ao vivo diferente da média (12,4 contra 8,3 MB/s) e o "Concluído" com os
   MB/s.
+- **D43-25 — Saem os destinos "BIOS do RH-Emu" e "Nuvem do RH-Emu" (pedido do dono).** Saíram do `destinos.c/h` (as duas linhas e os
+  tipos `DESTINO_BIOS` e `DESTINO_NUVEM`), da página (os dois botões e as extensões), do servidor (a `rota_nuvem`, o caso da nuvem no
+  `preparar` e no `verificar`, o nome escondido do `.json` do Google) e dos testes (os passos de BIOS e de nuvem do `servidor-pc.sh`
+  e a linha do nuvem.ini na imagem 11 do `tela-pc.sh`, que virou `11-rhemu-pegar`). Uma página antiga aberta no navegador que ainda
+  mande `d=bios` ou `d=nuvem` recebe 400 "Destino desconhecido." e nada é gravado (testes novos, junto com "a página não tem mais BIOS
+  nem Nuvem"). O RH Transfer não usa mais o `rhpack/apps/comum/nuvem_ini.c`: saiu do `Makefile` e do `montar-servidor-pc.sh` (o RH
+  Setup continua usando). A BIOS continua indo direto no cartão, em `switch/rhemu/bios/` (o LEIA-ME diz). O nuvem.ini não é mais
+  necessário: o RH-Emu traz o cliente do Google embutido desde a v0.4.2 (D-551, D-580). O "Pegar do console" não mudou: continua
+  nunca mandando `bios/`, `nuvem/` nem o `nuvem.ini` (o teste agora põe um `nuvem.ini` e uma BIOS à mão no cartão para conferir). Ficou
+  de fora, por ser de outros apps: o `rhpack/build.py` ainda diz "mande pelo RH Transfer" nas mensagens de recusa do nuvem.ini e do
+  cliente do Google; a troca fica para quem mexer no build.

@@ -108,14 +108,6 @@
         <input type="radio" name="destino" value="rhemu">
         <span>Jogos do RH-Emu<small>/switch/rhemu/jogos/&lt;console&gt;/ (pela extensão; .cue com as faixas)</small></span>
       </label>
-      <label class="destino">
-        <input type="radio" name="destino" value="bios">
-        <span>BIOS do RH-Emu<small>/switch/rhemu/bios/ (a BIOS do seu console)</small></span>
-      </label>
-      <label class="destino">
-        <input type="radio" name="destino" value="nuvem">
-        <span>Nuvem do RH-Emu<small>o nuvem.ini (ou o .json do Google) vira /switch/rhemu/nuvem.ini</small></span>
-      </label>
     </section>
 
     <section>
@@ -225,8 +217,7 @@
   var escolher = document.getElementById('escolher');
   var resumo = document.getElementById('resumo');
   var radios = document.querySelectorAll('input[name=destino]');
-  var ACEITA = { jogos: '.nsp,.nsz,.xci,.xcz', homebrew: '.nro', temas: '.nxtheme', rhemu: '',
-                 bios: '.bin,.rom,.bios', nuvem: '.ini,.json' };
+  var ACEITA = { jogos: '.nsp,.nsz,.xci,.xcz', homebrew: '.nro', temas: '.nxtheme', rhemu: '' };
   var CONSOLES = [];      // GET /api/consoles: { id, nome, pasta, ext: ['.cue', ...], pronto }
   var fila = [];          // { arquivo, li, det, barra }
   var enviando = false;
@@ -377,8 +368,7 @@
 
   // Pergunta dentro do item: "Já existe ... Substituir?" [Sim] [Não]
   function perguntar(item, r, pronto) {
-    detalhe(item, (destino() === 'nuvem' ? 'A nuvem do RH-Emu já está configurada (há um nuvem.ini válido). Trocar pelo novo?'
-                                           : 'Já existe ' + r.nome + ' em ' + r.pasta + '. Substituir?'), 'erro');
+    detalhe(item, 'Já existe ' + r.nome + ' em ' + r.pasta + '. Substituir?', 'erro');
     var caixa = document.createElement('div');
     caixa.className = 'pergunta';
     var sim = document.createElement('button');
@@ -496,8 +486,7 @@
         item.barra.firstChild.style.width = '100%';
         item.barra.classList.add('feita');
         var seg = Math.max((Date.now() - item.inicio) / 1000, 0.001);
-        detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome + (r.final ? ' (ID terminando em ' + r.final + ')' : '') +
-          (r.substituiu ? ' (substituiu o anterior)' : '') +
+        detalhe(item, '✓ Concluído: gravado em ' + r.pasta + r.nome + (r.substituiu ? ' (substituiu o anterior)' : '') +
           (r.partes ? ' em ' + r.partes + ' partes (microSD em FAT32)' : '') + ' · ' + tamanho(item.arquivo.size) +
           ' em ' + duracao(seg) + ' (' + mbs(item.arquivo.size / seg) + ')', 'ok');
       } else if (st === -1) {

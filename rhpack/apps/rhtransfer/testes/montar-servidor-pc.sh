@@ -44,8 +44,8 @@ int main(int c, char **v)
 }
 C
 for f in servidor destinos gravar estado pegar; do cp "$APP/source/$f.c" "$APP/source/$f.h" "$T/"; done
-cp "$APP/source/config.h" "$APP/../comum/nuvem_ini.c" "$APP/../comum/nuvem_ini.h" "$T/"
+cp "$APP/source/config.h" "$T/"
 # A lista dos consoles do RH-Emu, do rhemu/consoles.json de verdade (D3-12).
 python3 -I "$APP/gerar-consoles.py" "$APP/../../../rhemu/consoles.json" "$T/consoles_rhemu.h"
 gcc -Wall -Wextra -O2 -DRHT_TESTE_PC -I"$T" -o "$T/teste" \
-    "$T/servidor.c" "$T/destinos.c" "$T/gravar.c" "$T/estado.c" "$T/pegar.c" "$T/nuvem_ini.c" "$T/teste.c" -lpthread
+    "$T/servidor.c" "$T/destinos.c" "$T/gravar.c" "$T/estado.c" "$T/pegar.c" "$T/teste.c" -lpthread

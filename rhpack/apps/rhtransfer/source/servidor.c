@@ -9,10 +9,10 @@
 // "Jogos para instalar" vão divididos em partes (arquivo de concatenação); os outros arquivos
 // acima de 4 GB são recusados.
 //
-// Prompt 2 da v0.3 (D3-12 a D3-14): destinos "Jogos do RH-Emu" (pasta do console pela extensão, c=<id>
-// quando a extensão serve a mais de um), "BIOS do RH-Emu" e "Nuvem do RH-Emu" (o nuvem.ini, conferido;
-// o conteúdo e o nome do arquivo enviado nunca vão para o log nem para a tela), e "Pegar do console"
-// (GET /api/arquivos e /api/baixar, só da lista fixa do pegar.c).
+// Prompt 2 da v0.3 (D3-12 a D3-14): destino "Jogos do RH-Emu" (pasta do console pela extensão, c=<id>
+// quando a extensão serve a mais de um) e "Pegar do console" (GET /api/arquivos e /api/baixar, só da lista
+// fixa do pegar.c). Os destinos "BIOS do RH-Emu" e "Nuvem do RH-Emu" saíram no Prompt T (D43-25).
+// Prompt T (D43-20 a D43-24): recebe e grava ao mesmo tempo (thread de gravação, blocos de 4 MiB) e mede.
 //
 // Uma conexão por vez, sempre "Connection: close". A thread espera com poll()
 // em fatias curtas para enxergar o pedido de parada logo.
@@ -39,7 +39,6 @@
 #include "destinos.h"
 #include "estado.h"
 #include "gravar.h"
-#include "nuvem_ini.h"
 #include "pagina_html.h"
 #include "pegar.h"
 #include "registro.h"
@@ -380,19 +379,16 @@ typedef struct {
     const Destino *d;
     const ConsoleRhemu *console;   // só em "Jogos do RH-Emu"
     char nome[DESTINO_NOME_MAX + 1];
-    char mostrar[DESTINO_NOME_MAX + 1];   // o nome no log e na tela ("nuvem.ini" no destino da nuvem)
+    char mostrar[DESTINO_NOME_MAX + 1];   // o nome no log e na tela ("?" antes de ler o nome)
     char pasta[64];                       // pasta de verdade ("/switch/rhemu/jogos/ps1/")
     char final[DESTINO_NOME_MAX + 96];
     char parcial[DESTINO_NOME_MAX + 112];
-    int  existe;   // gravar_tipo(final): 1 arquivo, 0 não existe (na nuvem: 1 = já há um nuvem.ini válido)
+    int  existe;   // gravar_tipo(final): 1 arquivo, 0 não existe
 } Pedido;
 
-// O nome do arquivo do Google ("client_secret_<ID>.json") tem o ID inteiro: no destino da nuvem ele nunca
-// vai para o log nem para a tela.
 static void nome_para_mostrar(Pedido *p)
 {
-    snprintf(p->mostrar, sizeof p->mostrar, "%s",
-             p->d && p->d->tipo == DESTINO_NUVEM ? "nuvem.ini" : p->nome[0] ? p->nome : "?");
+    snprintf(p->mostrar, sizeof p->mostrar, "%s", p->nome[0] ? p->nome : "?");
 }
 
 // Confere sessão, destino e nome. 0 = aceito; senão o status HTTP, com o motivo em `motivo`.
@@ -430,14 +426,6 @@ static int preparar(const char *req, const char *query, Pedido *p, char *motivo,
         if (e)
             return e;
         snprintf(p->pasta, sizeof p->pasta, "%s%s/", p->d->pasta, p->console->pasta);
-    }
-    if (p->d->tipo == DESTINO_NUVEM) {
-        char real[700];
-        snprintf(p->final, sizeof p->final, "/%s", NUVEM_CAMINHO_REL);
-        gravar_stdio(p->final, real, sizeof real);
-        p->existe = nuvem_estado(real, NULL) == NUVEM_VALIDO ? 1 : 0;
-        p->parcial[0] = '\0';
-        return 0;
     }
     snprintf(p->final, sizeof p->final, "%s%s", p->pasta, p->nome);
     snprintf(p->parcial, sizeof p->parcial, "%s%s", p->final, GRAVAR_PARCIAL);
@@ -615,12 +603,7 @@ static void rota_verificar(int s, const char *ip_txt, const char *req, const cha
     int e = preparar(req, query, &p, motivo, sizeof motivo);
     if (!e && parametro(query, "t", t, sizeof t)) {
         total = strtoull(t, NULL, 10);
-        if (p.d->tipo == DESTINO_NUVEM && total > NUVEM_TEXTO_MAX) {
-            snprintf(motivo, sizeof motivo, "Grande demais para um nuvem.ini: mande o nuvem.ini ou o .json do Google.");
-            e = 413;
-        }
-        if (!e)
-            e = conferir_espaco(total, motivo, sizeof motivo);
+        e = conferir_espaco(total, motivo, sizeof motivo);
         if (!e)
             e = conferir_fat32(&p, total, &dividir, motivo, sizeof motivo);
     }
@@ -630,7 +613,7 @@ static void rota_verificar(int s, const char *ip_txt, const char *req, const cha
         return;
     }
     char nome[600], json[1200], extra[400] = "";
-    json_texto(nome, sizeof nome, p.d->tipo == DESTINO_NUVEM ? "nuvem.ini" : p.nome);
+    json_texto(nome, sizeof nome, p.nome);
     if (p.console && !p.console->pronto) {
         char a[300];
         snprintf(a, sizeof a, "%s ainda não abre no RH-Emu (em breve): o arquivo fica guardado em %s.",
@@ -658,85 +641,6 @@ static void descartar(int s, uint64_t resta)
 
 // PUT /api/enviar?d=..&n=..&sub=0|1, corpo = o arquivo. `ja` = bytes do corpo que vieram
 // junto com os cabeçalhos.
-// PUT /api/enviar?d=nuvem: o corpo (o nuvem.ini ou o .json do Google, até 16 KB) fica só na memória, é conferido
-// e vira o switch/rhemu/nuvem.ini (nuvem_ini.c). Já há um nuvem.ini válido → 409, a não ser com sub=1 (a página
-// pergunta). No log e na tela: só "nuvem.ini" e os 6 últimos caracteres do ID.
-static void rota_nuvem(int s, const char *ip_txt, const char *req, const char *query, Pedido *p,
-                       bool tem_tamanho, uint64_t total, const char *ja, size_t ja_n)
-{
-    char motivo[300], valor[16];
-    int e = 0;
-    bool substituir = parametro(query, "sub", valor, sizeof valor) && strcmp(valor, "1") == 0;
-    (void)req;
-    if (!tem_tamanho) {
-        snprintf(motivo, sizeof motivo, "O navegador não mandou o tamanho do arquivo.");
-        e = 411;
-    } else if (total > NUVEM_TEXTO_MAX) {
-        snprintf(motivo, sizeof motivo, "Grande demais para um nuvem.ini: mande o nuvem.ini ou o .json do Google.");
-        e = 413;
-    } else if (p->existe == 1 && !substituir) {
-        snprintf(motivo, sizeof motivo, "A nuvem do RH-Emu já está configurada. Para trocar, confirme a troca.");
-        e = 409;
-    }
-    static char texto[NUVEM_TEXTO_MAX + 1];
-    size_t tem = ja_n < total ? ja_n : (size_t)total;
-    if (!e) {
-        memcpy(texto, ja, tem);
-        while (tem < total) {
-            if (!esperar_leitura(s, ESPERA_MAX_MS))
-                break;
-            ssize_t r = recv(s, texto + tem, (size_t)total - tem, 0);
-            if (r <= 0)
-                break;
-            tem += (size_t)r;
-        }
-        if (tem < total) {
-            snprintf(motivo, sizeof motivo, "O envio parou no meio.");
-            e = 400;
-        }
-    }
-    NuvemCliente c;
-    memset(&c, 0, sizeof c);
-    if (!e && !nuvem_ler(texto, tem, &c, motivo, sizeof motivo))
-        e = 422;
-    memset(texto, 0, sizeof texto);
-    char real[700], fim6[8] = "";
-    if (!e) {
-        gravar_stdio("/switch/rhemu", real, sizeof real);
-        if (!gravar_criar_pasta("/switch/rhemu/")) {
-            snprintf(motivo, sizeof motivo, "Não deu para criar a pasta switch/rhemu no microSD.");
-            e = 500;
-        } else {
-            gravar_stdio(p->final, real, sizeof real);
-            nuvem_final6(&c, fim6);
-            if (!nuvem_gravar(real, &c)) {
-                snprintf(motivo, sizeof motivo, "Não deu para gravar o nuvem.ini no microSD (o anterior ficou).");
-                e = 500;
-            }
-        }
-    }
-    nuvem_limpar(&c);
-    if (e) {
-        registro("nuvem: nuvem.ini recusado para %s (%d: %s)", ip_txt, e, motivo);
-        char resto[340];
-        snprintf(resto, sizeof resto, " (%s)", motivo);
-        estado_fim(false, "Recusado:", "nuvem.ini", resto);
-        responder_erro(s, e, motivo);
-        if (tem_tamanho && e != 400 && e != 422)
-            descartar(s, total > ja_n ? total - ja_n : 0);
-        return;
-    }
-    registro("nuvem: nuvem.ini gravado em %s (ID terminando em %s)%s, de %s", p->final, fim6,
-             p->existe == 1 ? ", trocou o anterior" : "", ip_txt);
-    char resto[120];
-    snprintf(resto, sizeof resto, " em /switch/rhemu/ (ID terminando em %s)", fim6);
-    estado_fim(true, "Concluído:", "nuvem.ini", resto);
-    char json[300];
-    snprintf(json, sizeof json, "{\"ok\":true,\"nome\":\"nuvem.ini\",\"pasta\":\"/switch/rhemu/\",\"substituiu\":%s,"
-             "\"partes\":0,\"final\":\"%s\"}", p->existe == 1 ? "true" : "false", fim6);
-    responder_json(s, 200, json);
-}
-
 // ---------------------------------------------------------------- pegar do console
 
 // GET /api/arquivos: a lista fixa (pegar.c) com o que existe agora no microSD.
@@ -831,10 +735,6 @@ static void rota_enviar(int s, const char *ip_txt, const char *req, const char *
         total = strtoull(valor, NULL, 10);
 
     int e = preparar(req, query, &p, motivo, sizeof motivo);
-    if (!e && p.d->tipo == DESTINO_NUVEM) {
-        rota_nuvem(s, ip_txt, req, query, &p, tem_tamanho, total, ja, ja_n);
-        return;
-    }
     if (!e && (!tem_tamanho || cabecalho(req, "Transfer-Encoding", valor, sizeof valor))) {
         snprintf(motivo, sizeof motivo, "O navegador não mandou o tamanho do arquivo.");
         e = 411;

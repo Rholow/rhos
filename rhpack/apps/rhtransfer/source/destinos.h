@@ -2,8 +2,8 @@
 // Só C padrão, para ser testado também no PC.
 //
 // Prompt 2 da v0.3 (D3-12 a D3-14): "Jogos do RH-Emu" (a pasta do console sai do rhemu/consoles.json pela
-// extensão, switch/rhemu/jogos/<pasta>/), "BIOS do RH-Emu" (switch/rhemu/bios/) e "Nuvem do RH-Emu" (o
-// switch/rhemu/nuvem.ini, conferido e gravado sem o conteúdo ir para o log nem para a tela).
+// extensão, switch/rhemu/jogos/<pasta>/). "BIOS do RH-Emu" e "Nuvem do RH-Emu" saíram no Prompt T (D43-25):
+// a BIOS vai direto no cartão, em switch/rhemu/bios/, e o RH-Emu traz o cliente do Google embutido.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,12 +13,10 @@
 typedef enum {
     DESTINO_COMUM = 0,   // pasta fixa
     DESTINO_RHEMU,       // switch/rhemu/jogos/<pasta do console>/
-    DESTINO_BIOS,        // switch/rhemu/bios/ (o conteúdo não é conferido)
-    DESTINO_NUVEM,       // switch/rhemu/nuvem.ini (o arquivo vira o nuvem.ini, depois de conferido)
 } DestinoTipo;
 
 typedef struct {
-    const char *chave;    // "jogos", "homebrew", "temas", "rhemu", "bios", "nuvem" (o que a página manda)
+    const char *chave;    // "jogos", "homebrew", "temas", "rhemu" (o que a página manda)
     const char *rotulo;   // "Jogos para instalar"
     const char *pasta;    // "/rhpack/instalar/" (com a barra no fim)
     const char *aceita;   // ".nsp .nsz .xci .xcz" (para a mensagem de erro)

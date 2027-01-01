@@ -15,8 +15,6 @@ static const Destino g_destinos[] = {
     { "homebrew", "Homebrew",            "/switch/",              ".nro",                DESTINO_COMUM },
     { "temas",    "Temas",               "/themes/",              ".nxtheme",            DESTINO_COMUM },
     { "rhemu",    "Jogos do RH-Emu",     "/switch/rhemu/jogos/",  g_aceita_rhemu,        DESTINO_RHEMU },
-    { "bios",     "BIOS do RH-Emu",      "/switch/rhemu/bios/",   ".bin .rom .bios",     DESTINO_BIOS },
-    { "nuvem",    "Nuvem do RH-Emu",     "/switch/rhemu/",        ".ini .json",          DESTINO_NUVEM },
 };
 
 static void montar_aceita(void)
