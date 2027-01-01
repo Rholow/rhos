@@ -269,9 +269,12 @@ dono, que nunca entram aqui.
 
 O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servidores de mentira.
 
-**Dois passos do dono, uma vez só, pelo navegador (Prompt N, D-580 a D-585).** Sem eles o RH-Emu continua pedindo o `nuvem.ini`.
+**Dois passos do dono, uma vez só, pelo navegador (Prompt N, D-580 a D-585) — os dois FEITOS em 01/01/2027** (Prompt F2, D-551 e D42-24
+do pack): os secrets chegaram ao Actions (a chave do cache do `rhemu.nro` passou de `-g0` para `-g837e…` no
+[run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848)) e o app do Google está "Em produção", segundo o dono. O
+`rhemu.nro` da v0.4.2 é o primeiro com o cliente embutido. O texto abaixo fica como registro (e para trocar os secrets um dia).
 
-1. **Gravar os dois secrets do GitHub** (esta sessão não pôde: o proxy recusa os secrets do Actions; D-585). Os valores estão no
+1. **[feito] Gravar os dois secrets do GitHub** (esta sessão não pôde: o proxy recusa os secrets do Actions; D-585). Os valores estão no
    `nuvem.ini` da raiz da pasta **RhOS** do seu Google Drive (abra pelo app do Drive, ou baixe e abra num editor de texto). No
    navegador: **GitHub → Rholow/rhos → Settings → Secrets and variables → Actions → New repository secret**, duas vezes:
    - **Name** `RHEMU_GOOGLE_ID`; **Secret**: o texto depois de `identificador=` (termina em `.apps.googleusercontent.com`);
@@ -280,7 +283,7 @@ O Google Drive (D-115) e o RetroAchievements (D-116) só foram usados com servid
    Copie só o valor, sem espaço nem o `identificador=`/`segredo=`. Os valores nunca vão para o repositório nem para um log (o
    GitHub mostra `***`). O próximo build do `rhemu.nro` (qualquer push no `rhemu/` ou o Run workflow do RH-Emu) já sai com o
    cliente dentro: a chave do cache muda sozinha quando os secrets mudam.
-2. **Publicar o app do Google** (senão o login cai a cada 7 dias e a conta pode ser recusada): no navegador do celular, em
+2. **[feito] Publicar o app do Google** (senão o login cai a cada 7 dias e a conta pode ser recusada): no navegador do celular, em
    **Versão para computador**, `console.cloud.google.com` → projeto **RhOS** → **APIs e serviços → Tela de consentimento OAuth**
    (ou **Google Auth Platform → Público-alvo**) → **Publicar app**: o status passa de **Em teste** para **Em produção**. Não
    precisa mandar para verificação: o escopo `drive.file` não pede.

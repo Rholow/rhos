@@ -77,9 +77,9 @@ outro jogo.
     **Trocar controles**); a vibração num jogo de PS1 ou N64 (no N64, **Acessório do controle: Rumble Pak**); uma trapaça
     (**Trapaças** → **Baixar trapaças deste jogo**, ligar e desligar); uma tradução de fã em
     `switch/rhemu/patches/<console>/<nome do jogo>/` (**Patches** → ligar, fechar e abrir o jogo).
-11. **Nuvem pelo QR** (parte 7.0g), com o seu `nuvem.ini` no cartão (nesta versão o RH-Emu ainda não traz o cliente do Google
-    dentro): **−** → **Nuvem**: o QR e o código aparecem na hora; entre pelo celular, envie um save em **Arquivos na nuvem**,
-    apague do cartão, baixe de volta e **Sair da conta**.
+11. **Nuvem só com o QR** (parte 7.0g), **sem `nuvem.ini`** no cartão (tire o seu, se tiver): **−** → **Nuvem**: o QR e o
+    código aparecem na hora; entre pelo celular, envie um save em **Arquivos na nuvem**, apague do cartão, baixe de volta e
+    **Sair da conta**.
 12. **Guardar para o Claude ler** (RH Transfer → **4. Pegar do console** → **Ver arquivos**):
     - **`rhemu-teste-velocidade.txt`** (passo 2);
     - **`rhemu-medidas.txt`** (uma linha por jogo fechado, com o FPS de cada partida);
@@ -437,10 +437,9 @@ v0.4.2: a lista nova, a letra lisa e as capas"). Só vale com a v0.4.2 ou mais n
       abrir o RH-Emu. Teste também **Buscar pelo nome** e **Apagar capa**.
 - [ ] Depois de um **RH Updater** (parte 5), as capas continuam em `switch/rhemu/capas/`.
 
-**7.0g. (novo na v0.4.2) Nuvem pelo QR Code** (pule se já fez o roteiro do topo; uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: a
-nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova. **Na v0.4.2 o RH-Emu ainda não traz o cliente do Google dentro** (os dois secrets do GitHub não
-estavam gravados quando ela foi montada, D42-22): deixe o seu `nuvem.ini` no cartão (parte 7g), e o login é pelo QR do mesmo jeito.
-Se o Google disser que o app não está **"Em produção"**, falta publicar o app no Google Cloud (P-21 de `rhemu/docs/pendencias.md`).
+**7.0g. (novo na v0.4.2) Nuvem só com o QR Code** (pule se já fez o roteiro do topo; uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, seção "Novo na v0.4.2: a
+nuvem só com o QR"). Só vale com a v0.4.2 ou mais nova: o RH-Emu dela já traz o cliente do Google dentro (os dois secrets foram gravados e o app do
+Google está "Em produção", D42-24). Não precisa de `nuvem.ini`: tire o seu do cartão para este teste.
 - [ ] **Entrar pelo QR:** no RH-Emu, na lista, **−** → **Nuvem**: o QR e o código aparecem na hora. Câmera do celular no QR, digite o
       código, escolha a sua conta e **Permitir**. A tela do console fecha sozinha.
 - [ ] **Enviar um save:** jogue um jogo, salve dentro dele e **Voltar à biblioteca**. **−** → **Nuvem** → **Arquivos na nuvem** → o save
@@ -448,8 +447,8 @@ Se o Google disser que o app não está **"Em produção"**, falta publicar o ap
 - [ ] **Apagar do cartão:** no mesmo save, **Apagar do cartão** e A de novo: a lista diz "só na nuvem".
 - [ ] **Baixar de volta:** **Baixar para o cartão**: "iguais" de novo, e o jogo abre com o save.
 - [ ] **Sair da conta:** **B** → **Sair da conta**. **−** → **Nuvem** volta a mostrar o QR.
-- [ ] Anote qualquer mensagem com **"Em produção"** (faltou publicar o app do Google) e mande o `rhemu-log.txt` (a linha "cliente do
-      Google: o do nuvem.ini do cartão").
+- [ ] Anote qualquer mensagem com **"Em produção"** (não devia aparecer: o app do Google já foi publicado) e mande o `rhemu-log.txt` (a linha "cliente do
+      Google: o embutido no RH-Emu").
 
 **7.0h. (novo na v0.4.2) Budokai 3 e God of War: Ghost of Sparta com imagem** (pule se já fez o roteiro do topo; uns 20 minutos; detalhes em `rhemu/docs/teste-final.md`,
 seção "Novo na v0.4.2: PS2 e PSP abrindo e com imagem"). Só vale com a v0.4.2 ou mais nova, com o `rhemu.ini` como veio.
@@ -631,9 +630,8 @@ RhOS** do seu Google Drive. Não precisa criar nada no Google Cloud.
       cliente novo do Google**, no fim deste roteiro.
 
 O `nuvem.ini` é só seu: não mande para ninguém nem para o repositório. O login fica em `switch/rhemu/nuvem/conta.txt`,
-sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta** (na v0.4.2, **Sair da conta**). Na v0.4.2 o
-`nuvem.ini` ainda é preciso (o RH-Emu dela não traz o cliente dentro, D42-22); o login é pelo QR (parte 7.0g). Ele vira opcional
-na versão que sair depois de os dois secrets serem gravados no GitHub (P-21).
+sem a sua senha; para desligar, **Nuvem** → **Desligar esta conta** (na v0.4.2, **Sair da conta**). Da v0.4.2 em diante o
+`nuvem.ini` é opcional: o RH-Emu já traz o cliente e o login é só pelo QR (parte 7.0g).
 
 **7h. RetroAchievements e conquistas sem internet (novo na v0.3)** (seções "S7 parte 2", RetroAchievements, e
 "Conquistas sem internet" do `rhemu/docs/teste-final.md`; uns 30 minutos, com a sua conta do `retroachievements.org` e

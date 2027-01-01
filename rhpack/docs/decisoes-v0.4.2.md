@@ -95,7 +95,7 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack ficou 0
   número, então `v0.4.1 < v0.4.2 < v0.5` e `v0.4.2 = v0.4.2.0`. Nada precisou de correção. O `logica-pc.sh`, seção "Versões de três
   partes", ganhou 8 comparações com a v0.4.2, a v0.4.2 no `limpeza.yml`, no `decidir.py` e no `build.py`, "depois da v0.4.2 vem a
   v0.5" e a versão 0.4.2 nos dois JSON (98 ok, 0 falhas nesta sessão).
-- **D42-22 — A v0.4.2 sai sem o cliente do Google embutido, e os textos dizem isso.** A chave do cache do `rhemu.nro` no `main`
+- **D42-22 — (substituída pela D42-24) A v0.4.2 sairia sem o cliente do Google embutido, e os textos diriam isso.** A chave do cache do `rhemu.nro` no `main`
   ainda é `rhpack-rhemu-…-g0` (o "O que fazer" do build `0f57a36`, run 53124858719): os secrets `RHEMU_GOOGLE_ID` e
   `RHEMU_GOOGLE_SEGREDO` não foram gravados (P-21; esta sessão também não grava secrets, D42-58). Não dá para esperar por eles, e
   publicar a v0.4.2 sem o Prompt N seria pior: o resto dele (a página Arquivos na nuvem, a entrada direta pelo QR, "Sair da
@@ -116,3 +116,18 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack ficou 0
   o detalhe, com "pule se já fez o roteiro do topo"; a parte 10 ganhou a linha do roteiro. RH Transfer 0.2.3, RH Launcher 0.3.3,
   RH-Emu 0.4.2 e os nomes da release v0.4.2. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as linhas do log de cada
   passo. Nenhum prompt ficou de fora (D42-20), então nada saiu do roteiro.
+- **D42-24 — Os secrets chegaram: a v0.4.2 sai com o cliente do Google embutido (substitui a D42-22).** Às 11:33 chegou, por outra
+  sessão, o pedido do dono: os secrets `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` estão gravados no `Rholow/rhos`, o app do Google
+  do projeto RhOS está "Em produção", e o cliente tem de entrar na v0.4.2. Conferido sem ler nem mostrar os valores: os três
+  workflows usam exatamente esses dois nomes, e só nos passos certos (`rhemu.yml`: o "O que já está compilado", para a chave, e o
+  "Compilar" do job Switch; `build.yml`: o "O que fazer", para a chave, e o passo "RH-Emu" do job Apps; `limpeza.yml`: a chave do
+  cache). As duas runs do RH-Emu das 10:29 eram de antes dos secrets (chave `-g0`). A do push (53125787634) foi cancelada, porque
+  o `rhemu.nro` dela sairia sem o cliente e a bateria dela é a mesma da run de medição (53125806525, mesmo código). No lugar, um
+  Run workflow do `rhemu.yml` ([run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848), no `7c46bcc`) calculou
+  a chave `rhpack-rhemu-065dec5f-290cb657…-g837e…`: os secrets chegaram. O job Switch dela compila o `rhemu.nro` com o cliente, e
+  o build da release pega esse do cache. Os textos voltaram ao que o Prompt N escreveu ("é só escanear o QR", `nuvem.ini`
+  opcional): LEIA-ME, os dois `teste-final.md` (passo 11 e 7.0g sem `nuvem.ini`, linha do log "o embutido no RH-Emu") e a P-21, com
+  os dois passos do dono marcados como feitos. O `nuvem.ini` continua fora dos zips (o `conferir.py` e a conferência por fora
+  olham). **Como saber que o cliente entrou, sem os valores:** no `rhemu.nro` baixado da release, procura-se o embaralhamento da
+  D-580 (que é fixo e público, no `cmake/cliente_google.cmake`) do começo conhecido do segredo (`GOCSPX-`, posição 0) e do fim
+  conhecido do identificador (`.apps.googleusercontent.com`); sem os secrets, nenhum dos dois aparece.

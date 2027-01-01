@@ -40,8 +40,7 @@ v0.4.1" (seção 6). Ligue **Mostrar FPS** na barra antes de começar. O `log.tx
 7. **Saturn, Dreamcast, DS, PSP, N64, GBC e SNES com chip**, 3 minutos cada: FPS, "núcleo N ms" e "placa Y ms".
 8. **Otimizações** num jogo lento: Exato, Equilibrado e Rápido, 1 minuto cada, e **Voltar ao padrão**.
 9. **Dois jogadores, vibração, uma trapaça e um patch de fã.**
-10. **Nuvem pelo QR**, com o `nuvem.ini` do dono no cartão (o `rhemu.nro` da v0.4.2 saiu sem o cliente embutido: os secrets não
-    estavam gravados, D42-22 do pack).
+10. **Nuvem só com o QR**, sem `nuvem.ini` no cartão (o `rhemu.nro` da v0.4.2 leva o cliente embutido, D42-24 do pack).
 11. **Guardar para o Claude ler:** `teste-velocidade.txt`, `medidas.txt`, os `log.txt` com nome, `teste-som.txt`, `teste-som.wav` e,
     se fechou, o relatório do Atmosphère (pelo RH Transfer saem como `rhemu-teste-velocidade.txt`, `rhemu-medidas.txt`,
     `rhemu-log.txt`, `rhemu-teste-som.txt` e `rhemu-teste-som.wav`).
@@ -58,7 +57,7 @@ O que procurar no log:
   faltas 0, emendas 0, ...`.
 - **Capas:** as linhas `Capas: …` e `capas: …`. **Vídeo noutro núcleo:** `rhemu.ini lido: ... video_thread=1 ...` e, no `Status`,
   `vídeo em outra thread (núcleo 1 no Switch)`. **Dois jogadores e patches:** `Controles: 2 ligado(s)` e `Patch ... aplicado na
-  memória`. **Nuvem:** `Nuvem: cliente do Google: o do nuvem.ini do cartão` (nunca os valores).
+  memória`. **Nuvem:** `Nuvem: cliente do Google: o embutido no RH-Emu` (nunca os valores).
 
 **Não é defeito:** um estado salvo de PS2 da v0.4 não carrega (o save de dentro do jogo continua valendo); os de DS e PSP da v0.4.1
 abrem.
@@ -668,11 +667,9 @@ jogos**: este teste é o que diz se acabou. `rhemu.ini` como veio (`video3d=auto
 
 ### Novo na v0.4.2: a nuvem só com o QR (Prompt N, D-580 a D-585)
 
-O RH-Emu pode trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório), sem `nuvem.ini`. **O da
-v0.4.2 saiu sem ele:** os dois secrets não estavam gravados quando ela foi montada (chave do cache com `-g0`; D42-22 do pack). Então,
-com a v0.4.2, faça esta seção **com o `nuvem.ini` do dono no cartão**: o login é o mesmo, pelo QR, e o log diz `Nuvem: cliente do
-Google: o do nuvem.ini do cartão`. O caso "sem `nuvem.ini`" do primeiro item só vale numa versão montada depois de o dono gravar os
-dois secrets (`pendencias.md`, P-21). Nos dois casos o Google Cloud precisa estar **"Em produção"**. Uns 15 minutos,
+O RH-Emu passa a trazer o cliente do Google dentro dele (posto pelo GitHub Actions, dos secrets do repositório): **sem `nuvem.ini`**.
+Os dois passos do dono estão feitos (os secrets gravados e o app do Google **"Em produção"**, P-21): o `rhemu.nro` da v0.4.2 é o
+primeiro com o cliente (D42-24 do pack). Uns 15 minutos,
 com o Wi-Fi, o celular e um jogo que grave save (SNES ou GBA servem).
 
 - [ ] **Sem o `nuvem.ini`** no cartão (apague o seu, se tiver, ou renomeie): **−** na lista → **Nuvem**. O QR e o código aparecem na
