@@ -160,14 +160,19 @@ int main(void)
     CONFERIR(override_atual() == 0x0100ABCD00000000ULL, "override_atual");
     CONFERIR(assist_tela() == 4, "app leva à nuvem do RH-Emu");
     assist_vista(&v);
-    CONFERIR(v.passo == 4 && v.qr && strstr(v.qr, "/?c=") && v.codigo && strlen(v.codigo) == 4 &&
-             v.estado && strstr(v.estado, "Ainda não"), "tela da nuvem: QR, código e estado");
-    CONFERIR(v.botao_a && !strcmp(v.botao_a, "Continuar") && v.pular && v.voltar, "nuvem: A Continuar, X e B");
-    tecla('A');
-    CONFERIR(assist_tela() == 5, "Continuar leva ao fim");
+    // Prompt U (D43-1): o passo não tem QR nem servidor; um item que abre o RH-Emu, com o estado da conta.
+    CONFERIR(v.passo == 4 && v.n == 1 && !strcmp(v.itens[0].texto, "Entrar com a conta do Google") &&
+             !strcmp(v.itens[0].etiqueta, "Não ligada"), "nuvem: o item de entrar, Não ligada (%d)", v.n);
+    CONFERIR(v.botao_a && !strcmp(v.botao_a, "Entrar pelo QR") && v.pular && v.voltar, "nuvem: A Entrar pelo QR, X e B");
+    CONFERIR(!strcmp(v.titulo, "Nuvem dos saves") && strstr(v.texto, "conta do Google pelo QR") &&
+             strstr(v.texto, "RH Launcher → Ajustes") && !strstr(v.texto, "nuvem.ini") && !strstr(v.texto, "chave") &&
+             !strstr(v.texto, "ID do cliente"), "nuvem: texto do QR, sem ID, chave nem nuvem.ini");
+    tecla('X');
+    CONFERIR(assist_tela() == 5, "X pula para o fim");
     assist_vista(&v);
     CONFERIR(v.sel == -1 && v.n == 4 && strstr(v.itens[2].sub, "Demo Grátis") && strstr(v.texto, "Reinicie"), "resumo do fim");
-    CONFERIR(!strcmp(v.itens[3].texto, "Nuvem do RH-Emu") && strstr(v.itens[3].sub, "Ajustes"), "fim: nuvem pulada");
+    CONFERIR(!strcmp(v.itens[3].texto, "Nuvem dos saves") && strstr(v.itens[3].sub, "Não ligada") &&
+             strstr(v.itens[3].sub, "Ajustes"), "fim: nuvem não ligada");
     CONFERIR(strstr(v.itens[0].sub, "Meu Tema") != NULL, "fim mostra o tema");
     free(ov);
     override_gravar(0);
@@ -347,6 +352,71 @@ int main(void)
     assist_iniciar();
     tecla('X');
     CONFERIR(assist_tela() == 2, "todos: X pula");
+
+    // 11. Prompt U (D43-1 a D43-4): o passo da nuvem abre o RH-Emu e volta.
+    char conta_c[600], rhemu_c[600];
+    arq_sd(conta_c, sizeof conta_c, RHS_RHEMU_CONTA);
+    arq_sd(rhemu_c, sizeof rhemu_c, RHS_RHEMU_NRO);
+    zerar_estado();
+    assist_iniciar();
+    assist_ir(4);
+    remove(getenv("RHS_ABRIR"));
+    CONFERIR(tecla('A') == AS_ABRIR, "nuvem: A abre o RH-Emu");
+    abr = arq_ler(getenv("RHS_ABRIR"), NULL);
+    CONFERIR(abr && strstr(abr, "/switch/rhemu/rhemu.nro\n") && strstr(abr, "/switch/rhemu/rhemu.nro --nuvem --voltar rhsetup\n"),
+             "nuvem: argv do RH-Emu: %s", abr ? abr : "(nada)");
+    free(abr);
+    estado_ler(&e);
+    CONFERIR(e.tela == 4 && !e.concluido, "nuvem: estado no passo 4, concluido=0 (o RH Launcher volta aqui se o RH-Emu travar)");
+    // voltou sem conta: fica no passo, com o aviso; A tenta de novo
+    assist_voltou_da_nuvem();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 4 && v.aviso && v.aviso_erro && strstr(v.aviso, "não foi ligada") &&
+             v.n == 1 && !strcmp(v.itens[0].etiqueta, "Não ligada"), "voltou sem conta: passo 4, Não ligada");
+    CONFERIR(tecla('A') == AS_ABRIR, "voltou sem conta: A tenta de novo");
+    // voltou com conta: vai para o fim, que mostra Conta ligada; B volta ao passo, que também mostra
+    gravar(RHS_RHEMU_CONTA, "renovar=de-mentira\n");
+    assist_voltou_da_nuvem();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 5 && v.aviso && !v.aviso_erro && strstr(v.aviso, "conta do Google ligada"),
+             "voltou com conta: o fim, com o aviso");
+    CONFERIR(v.n == 4 && !strcmp(v.itens[3].texto, "Nuvem dos saves") && !strcmp(v.itens[3].etiqueta, "Conta ligada"),
+             "fim: Conta ligada");
+    tecla('B');
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 4 && v.n == 1 && !strcmp(v.itens[0].etiqueta, "Conta ligada") &&
+             !strcmp(v.itens[0].texto, "Ver a conta no RH-Emu") && !strcmp(v.botao_a, "Ver no RH-Emu"),
+             "passo 4 com a conta: Conta ligada");
+    // saiu da conta no RH-Emu: o RH Setup mostra Não ligada (só a existência do conta.txt conta)
+    remove(conta_c);
+    assist_ir(4);
+    assist_vista(&v);
+    CONFERIR(v.n == 1 && !strcmp(v.itens[0].etiqueta, "Não ligada"), "saiu da conta: Não ligada");
+    // sem o RH-Emu no cartão: o passo diz e deixa pular
+    remove(rhemu_c);
+    zerar_estado();
+    assist_iniciar();
+    assist_ir(4);
+    assist_vista(&v);
+    CONFERIR(v.n == 0 && v.vazio && strstr(v.vazio, "RH-Emu não está no cartão") && !v.botao_a && v.pular,
+             "sem o RH-Emu: o aviso e o X");
+    CONFERIR(tecla('A') == AS_CONTINUA, "sem o RH-Emu: A não abre nada");
+    tecla('X');
+    CONFERIR(assist_tela() == 5, "sem o RH-Emu: X pula");
+    // --nuvem de um RH Launcher antigo: sem o RH-Emu, o assistente no passo da nuvem; com ele, direto ao RH-Emu
+    zerar_estado();
+    CONFERIR(assist_so_nuvem() == AS_CONTINUA && assist_tela() == 4, "--nuvem sem o RH-Emu: passo 4");
+    gravar(RHS_RHEMU_NRO, "nro");
+    gravar(RHS_ABRINDO, "");
+    remove(getenv("RHS_ABRIR"));
+    CONFERIR(assist_so_nuvem() == AS_ABRIR, "--nuvem com o RH-Emu: abre direto");
+    abr = arq_ler(getenv("RHS_ABRIR"), NULL);
+    CONFERIR(abr && strstr(abr, "--nuvem --voltar rhlauncher"), "--nuvem: volta para o RH Launcher: %s", abr ? abr : "(nada)");
+    free(abr);
+    assist_fim();
+    arq_sd(c, sizeof c, RHS_ABRINDO);
+    CONFERIR(arq_existe(c), "--nuvem não apaga o abrindo");
+    remove(c);
 
     printf("%d conferências, %d falhas\n", g_ok + g_falhas, g_falhas);
     return g_falhas ? 1 : 0;

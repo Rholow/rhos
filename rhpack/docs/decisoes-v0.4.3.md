@@ -4,6 +4,56 @@ Continuação de `decisoes-v0.4.2.md`. Numeração D43-1, D43-2...; cada prompt 
 números que recebeu. O que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack continua 0.4.2 até o prompt que publicar
 a v0.4.3.
 
+## Prompt U: nuvem unificada — o RH Setup e o RH Launcher com o mesmo login pelo QR do RH-Emu (01/01/2027)
+
+Números D43-1 a D43-19. As do RH-Emu são a D-605 a D-608 (`rhemu/docs/decisoes.md`).
+
+- **D43-1 — RH Setup 0.4.0: o passo 4 abre o RH-Emu.** O passo "Nuvem do RH-Emu" do assistente (título do cartão: "Nuvem dos
+  saves") não tem mais login próprio: um item, "Entrar com a conta do Google" (ou "Ver a conta no RH-Emu", com a conta ligada),
+  com a pílula "Não ligada" ou "Conta ligada". A abre o `sdmc:/switch/rhemu/rhemu.nro` com `--nuvem --voltar rhsetup`
+  (`envSetNextLoad`, como o NXThemes; D-605), que mostra o QR do Google da D-584; X pula ("depois: RH-Emu, − → Nuvem, ou RH
+  Launcher → Ajustes → Nuvem do RH-Emu"). Antes de sair, o `estado.ini` fica com `tela=4` e `concluido=0`: se o RH-Emu fechar
+  por outro caminho, o RH Launcher abre o RH Setup de novo neste passo. Se o `envSetNextLoad` falhar, o `concluido` volta ao que
+  era e o aviso diz onde entrar depois. **Sem o `rhemu.nro` no cartão**, o passo não tem item: o texto diz que o RH-Emu não está
+  no cartão e que a nuvem é dele, A não faz nada e X pula.
+- **D43-2 — A volta do RH-Emu: `--voltou-da-nuvem`.** O RH-Emu abre o RH Setup com esse argumento (D-606). O RH Setup lê o
+  `estado.ini` e continua no passo 4 mesmo se o estado disser `concluido=1`. **Com a conta ligada**, vai para o passo seguinte (o
+  fim), com o aviso "Voltou do RH-Emu: conta do Google ligada" e o item "Nuvem dos saves: Conta ligada" no resumo. **Sem a conta**
+  (B no QR, ou o login não terminou), fica no passo 4 com "Não ligada" e o aviso "a conta não foi ligada. A tenta de novo; X
+  pula". "Ligada" é só **se o `switch/rhemu/nuvem/conta.txt` existe**: o RH Setup nunca abre o arquivo (o RH-Emu apaga o arquivo
+  ao sair da conta ou quando o Google encerra o acesso, então a existência basta). O fim mostra o mesmo estado, lido na hora.
+- **D43-3 — Saiu do RH Setup tudo o que era da página antiga.** `data/nuvem.html`, `source/nuvem_srv.c/.h` (o servidor que
+  gravava o `nuvem.ini`), a rede (socket e nifm: `sistema_rede_iniciar`, `sistema_ip`, `sistema_aleatorio`), o QR Code
+  (`qrcodegen` saiu do `Makefile` e do `TERCEIROS.md`), o código comum do `nuvem.ini` (`rhpack/apps/comum` saiu do `Makefile`
+  do RH Setup; continua no RH Launcher, para o relatório), a caixa "Trocar a nuvem do RH-Emu?", os campos de ID, chave e .json
+  e as mensagens do `nuvem.ini`. Saíram também o teste `testes/nuvem-pc.sh` (com o `teste-nuvem.c`) e o passo dele no
+  `build.yml`. O `rhsetup.nro` não leva mais nenhum dos textos do cliente do Google (`apps.googleusercontent.com`, `GOCSPX-`)
+  nem "nuvem.ini".
+- **D43-4 — `--nuvem` no RH Setup, para um RH Launcher antigo.** O RH Launcher até a 0.3.3 abre o RH Setup com `--nuvem`.
+  Se o RH Updater trocar só o RH Setup, esse atalho continua funcionando: com `--nuvem` o RH Setup vai direto ao RH-Emu com
+  `--nuvem --voltar rhlauncher` e sai, sem desenhar nada; sem o `rhemu.nro`, abre o assistente no passo 4, que diz o que falta.
+  Nos dois casos o arquivo `switch/rhsetup/abrindo` (da primeira vez) fica como está.
+- **D43-5 — RH Launcher 0.3.4: Ajustes → Nuvem do RH-Emu abre o RH-Emu.** `abrir_rhemu_nuvem` (no lugar do
+  `abrir_rhsetup_nuvem`) chama o `envSetNextLoad` com o `rhemu.nro` e `--nuvem --voltar rhlauncher` (`util_nuvem_rhemu`, em
+  `util.c`, testado no PC). Sem o `rhemu.nro`, o rodapé diz "O RH-Emu não está no microSD: instale pelo RH Updater". Sem conta, o
+  RH-Emu mostra o QR; com a conta, a página Nuvem (a conta, "Arquivos na nuvem", "Sair da conta"); ao entrar ou apertar B ele volta
+  para o RH Launcher. Pelo Álbum (applet) também: com `--nuvem` o RH-Emu não mostra o aviso de memória (D-607). O texto do item
+  nos Ajustes diz isso.
+- **D43-6 — Build e conferência.** O `conferir.py` (item "Apps do RH") troca as exigências da página antiga pelas novas: o
+  `rhsetup.nro` tem `--nuvem --voltar`, `--voltou-da-nuvem` e `nuvem/conta.txt`, e **não** tem `/api/nuvem`, `nuvem.ini`, "ID do
+  cliente" nem os textos do cliente do Google; o `hbmenu.nro` tem `--nuvem --voltar rhlauncher`; o `rhemu.nro` tem
+  `--voltou-da-nuvem`; **nenhum arquivo `nuvem.html`** em zip nenhum. A recusa do `nuvem.ini`, das contas do RH-Emu e do cliente do
+  Google nos zips, no `meus-arquivos` e nos logs (`build.py`, `conferir.py`) fica igual; só mudaram a explicação e a mensagem (a
+  nuvem entra pelo QR do RH-Emu, não mais pelo RH Transfer nem pelo RH Setup). Conferido no `rhsetup.nro` e no `hbmenu.nro`
+  compilados aqui com o devkitPro: nenhum `/api/nuvem`, nenhum texto do Google no RH Setup.
+- **D43-7 — Testes.** RH Setup (`testes/logica-pc.sh`, 94 conferências): o passo 4 com o item e "Não ligada", sem ID, chave nem
+  `nuvem.ini` no texto; X pula para o fim, que mostra "Não ligada"; A abre o RH-Emu com `--nuvem --voltar rhsetup` e deixa
+  `tela=4`, `concluido=0`; a volta sem conta (passo 4, aviso, A tenta de novo); a volta com conta (o fim com "Conta ligada"; B
+  volta ao passo, com "Conta ligada" e "Ver no RH-Emu"); apagar o `conta.txt` (sair da conta no RH-Emu) mostra "Não ligada"; sem o
+  `rhemu.nro` (aviso, A não abre, X pula); o `--nuvem` antigo com e sem o RH-Emu. `testes/tela-pc.sh`: as imagens do passo 4, da
+  volta com e sem conta e sem o RH-Emu. RH Launcher (`testes/logica-pc.sh`): o argv do RH-Emu e o caso sem o `rhemu.nro`. RH-Emu:
+  `teste_app_nuvem` (D-608).
+
 ## Prompt T: RH Transfer mais rápido e sem as opções de BIOS e de nuvem (01/01/2027)
 
 Números D43-20 a D43-39.

@@ -1,8 +1,8 @@
-// RH Setup — assistente da primeira vez do RH Pack (tema, perfil do Horizon OC e app fixo).
+// RH Setup — assistente da primeira vez do RH Pack (tema, perfil do Horizon OC, app fixo e a nuvem dos saves).
 //
 // Aberto pelo RH Launcher na primeira vez (e depois pela lista dele). Funciona como qualquer app
 // do hbmenu: ao sair, o hbloader abre o RH Launcher de novo; para aplicar um tema, o RH Setup chama
-// envSetNextLoad com o NXThemes Installer e sai.
+// envSetNextLoad com o NXThemes Installer e sai; para a nuvem, com o RH-Emu (--nuvem), que volta para cá.
 //
 // Controles: A escolhe, X pula a tela, B volta, + sai. Cima/baixo andam (segurando repete);
 // esquerda/direita pulam uma página.
@@ -20,19 +20,32 @@
 
 int main(int argc, char *argv[])
 {
-    // --nuvem: aberto pelo RH Launcher → Ajustes → Nuvem do RH-Emu (D3-17): só a tela da nuvem.
-    bool so_nuvem = false;
-    for (int i = 1; i < argc; i++)
-        if (argv[i] && !strcmp(argv[i], "--nuvem"))
+    // --voltou-da-nuvem: o RH-Emu voltou do passo da nuvem (D43-2). --nuvem: o atalho de um RH Launcher antigo, que vai
+    // direto ao RH-Emu (D43-4).
+    bool so_nuvem = false, voltou = false;
+    for (int i = 1; i < argc; i++) {
+        if (argv[i] && !strcmp(argv[i], RHS_ARG_NUVEM))
             so_nuvem = true;
+        if (argv[i] && !strcmp(argv[i], RHS_ARG_VOLTOU))
+            voltou = true;
+    }
 
     registro_iniciar();
     registro("início: %s v%s, applet tipo %d", RHS_NOME, APP_VERSION, (int)appletGetAppletType());
     sistema_iniciar();
+    AsResultado r = AS_CONTINUA;
     if (so_nuvem)
-        assist_iniciar_nuvem();
+        r = assist_so_nuvem();
+    else if (voltou)
+        assist_voltou_da_nuvem();
     else
         assist_iniciar();
+    if (r == AS_ABRIR) {
+        sistema_fechar();
+        assist_fim();
+        registro("saindo para o RH-Emu");
+        return 0;
+    }
 
     tela_iniciar();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -40,7 +53,6 @@ int main(int argc, char *argv[])
     padInitializeDefault(&pad);
 
     u64 segurando = 0, ultimo = 0;
-    AsResultado r = AS_CONTINUA;
     while (appletMainLoop()) {
         padUpdate(&pad);
         u64 baixo = padGetButtonsDown(&pad);
@@ -82,6 +94,6 @@ int main(int argc, char *argv[])
     tela_fechar();
     sistema_fechar();
     assist_fim();
-    registro(r == AS_ABRIR ? "saindo para o NXThemes" : "fim");
+    registro(r == AS_ABRIR ? "saindo para outro app (NXThemes ou RH-Emu)" : "fim");
     return 0;
 }
