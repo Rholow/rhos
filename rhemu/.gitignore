@@ -78,6 +78,8 @@ tests/externos/
 /dados/
 /config/*
 !/config/rhemu.ini
+# A lista de otimizações por jogo (só códigos de jogos; Prompt O, D-485)
+!/config/otimizacoes-jogos.txt
 /cheats/
 /nucleos/
 /jogos/
