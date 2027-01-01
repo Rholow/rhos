@@ -45,7 +45,7 @@ INCLUDES	:=	include third_party/qrcodegen
 
 APP_TITLE	:=	RH Transfer
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.2.3
+APP_VERSION	:=	0.2.4
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 

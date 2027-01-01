@@ -319,14 +319,20 @@ console", ou no leitor).
     Jogos do RH-Emu     -> switch/rhemu/jogos/<console>/ (a pasta vem pela extensão;
                            se a extensão serve a mais de um console, a página pergunta;
                            o .cue vai junto com os .bin dele)
-    BIOS do RH-Emu      -> switch/rhemu/bios/ (só recebe; a BIOS é a do seu console)
-    Nuvem do RH-Emu     -> switch/rhemu/nuvem.ini (conferido antes de gravar; se já
-                           houver um, a página pergunta antes de trocar)
+- A BIOS do seu console não vai pelo RH Transfer: copie direto no cartão, em
+  switch/rhemu/bios/ (com o microSD no PC ou por FTP; parte 12). A nuvem do RH-Emu
+  não precisa de arquivo nenhum: o RH-Emu já traz o que precisa (só o QR Code).
+- Mais rápido no RH Transfer 0.2.4: o console recebe e grava no microSD ao mesmo
+  tempo, com o processador no máximo durante o envio. A tela do console e a página
+  mostram os MB/s na hora e quanto falta. Para ir mais rápido: Wi-Fi de 5 GHz e o
+  console perto do roteador.
 - "Pegar do console": baixa pelo navegador os logs do RH-Emu e do RH Boot, o
   medidas.txt, o teste-velocidade.txt, o teste-som.txt e o teste-som.wav do RH-Emu
   (parte 12), os relatórios de erro do Atmosphère e o Relatório do teste (parte 10). É uma lista
   fixa: não dá para navegar no microSD, e o nuvem.ini e as contas nunca saem.
-- Deixe a tela aberta até terminar. B sai; Y gera um código novo.
+- Deixe a tela aberta até terminar: o console não dorme nem apaga a tela durante
+  o envio. + sai (durante um envio, aperte + duas vezes: cancela e apaga o arquivo
+  incompleto).
 
 
 12. RH-Emu (emulador)
@@ -483,8 +489,8 @@ console", ou no leitor).
   O RH-Emu só enxerga a pasta "RH-Emu" que ele mesmo cria no seu Drive: arquivos
   postos lá por fora não aparecem (regra do Google). Nuvem > Sair da conta desliga.
   O switch/rhemu/nuvem.ini virou opcional: só serve para usar outro cliente do
-  Google no lugar do que já vem no RH-Emu (mande pelo RH Transfer, destino "Nuvem do
-  RH-Emu", ou cole pelo celular no RH Setup). Se existir, ele vale primeiro. O pack
+  Google no lugar do que já vem no RH-Emu (cole pelo celular no RH Setup, ou copie
+  direto no cartão). Se existir, ele vale primeiro. O pack
   nunca traz um, o RH Updater nunca mexe nele e ele nunca sai pelo "Pegar do
   console". Não mande para ninguém.
 - RetroAchievements (opcional): entre com a sua conta no menu do RH-Emu. As

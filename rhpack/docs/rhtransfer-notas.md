@@ -147,9 +147,10 @@ espaço e criar o arquivo grande do jeito certo), não há fronteira para procur
 console grava direto do socket para o microSD. A barra de progresso na página vem do próprio navegador
 (`XMLHttpRequest.upload.onprogress`). Precisa de JavaScript, que todo celular e PC atual tem.
 
-Recebimento: `recv` num buffer de **1 MiB**, grava quando enche (`fsFileWrite` no deslocamento certo).
-Sockets com buffers maiores que o padrão (`SocketInitConfig`: `tcp_rx_buf_size` 256 KiB,
-`tcp_rx_buf_max_size` 1 MiB, `sb_efficiency` 8), ajustados depois pelo teste de velocidade no console.
+Recebimento (mudou no Prompt T, RH Transfer 0.2.4; seção 6): a rede enche blocos de **4 MiB** e uma thread de
+gravação grava (`fsFileWrite` no deslocamento certo) enquanto a rede já enche o próximo; são **3 blocos** que se
+revezam. Até a 0.2.3 era um buffer de 1 MiB na mesma thread: a rede parava enquanto o cartão gravava.
+Sockets com buffers bem maiores que o padrão, numa escada que recua se o Switch recusar (seção 6).
 
 Erros devolvidos à página (e mostrados na tela como ✗):
 
@@ -285,3 +286,61 @@ do nx-ovlloader, OFL e avisos do Horizon OC) e linha no `CREDITOS.txt`.
    OpenCV, página aberta num navegador.
 3. **Teste no console** (Rholow): lista em `docs/testes.md` quando houver `.nro`.
 4. **Tela gráfica**: feita na etapa 3.5 (E3.5), com QR Code e aviso "Concluído".
+
+
+---
+
+## 6. Velocidade (Prompt T, RH Transfer 0.2.4, 01/01/2027)
+
+O dono mediu **0,9 MB/s** na v0.4.2 (um jogo de 1,2 GB, uns 20 minutos). Não havia limite de propósito no código. Decisões
+D43-20 a D43-26 em `decisoes-v0.4.3.md`.
+
+**Medição (D43-20).** Cada envio deixa no `switch/rh-transfer/log.txt` uma linha
+`envio: medição "<nome>": X MB em Y s (Z MB/s); rede A s (B MB/s); cartão C s (D MB/s); rede parada esperando o cartão E s; 3 blocos de 4 MiB`.
+"Rede" = tempo em `poll()` + `recv()`; "cartão" = tempo no `gravar_escrever`; "parada" = a rede sem poder ler porque todos os blocos
+esperam o cartão. Se "parada" for grande, o cartão é o limite; se "rede" for quase todo o tempo, é o Wi-Fi.
+
+**Receber e gravar ao mesmo tempo (D43-21).**
+
+```
+ thread do servidor (núcleo 1)                 thread de gravação (núcleo 2)
+ recv → bloco 0 cheio ──entrega──►             grava o bloco 0
+ recv → bloco 1 cheio ──entrega──►             grava o bloco 1
+ recv → bloco 2 cheio ──entrega──►             grava o bloco 2
+ recv → bloco 0 (espera só se os 3 estão na fila do cartão)
+```
+
+- 3 blocos de 4 MiB (12 MiB fixos, `g_blocos`); nunca o arquivo inteiro na memória.
+- A gravação para no primeiro erro; a rede vê no bloco seguinte e o envio falha com "erro ao gravar no microSD". Conexão caída,
+  app fechado, cartão com erro: o `.rht-parcial` é apagado, como antes.
+- O tamanho continua conferido (o envio só termina com os bytes do `Content-Length`); a divisão em partes do FAT32 continua no
+  `gravar_escrever` (um bloco pode cair entre duas partes).
+- As pthreads da libnx nascem no núcleo do programa, o mesmo da tela: o servidor pede o núcleo 1 e a gravação o 2
+  (`svcSetThreadCoreMask`); se o sistema recusar, ficam onde estão.
+
+**Rede (D43-22).** `socketInitialize` numa escada, da maior para a menor, pulando as que não cabem na memória:
+
+| Configuração | rx (inicial → máximo) | tx (inicial → máximo) | sb_efficiency | Memória |
+|---|---|---|---|---|
+| grande | 1 MiB → 4 MiB | 1 MiB → 4 MiB | 12 | ~97 MiB |
+| média | 1 MiB → 4 MiB | 512 KiB → 2 MiB | 8 | ~48 MiB |
+| pequena | 512 KiB → 2 MiB | 256 KiB → 1 MiB | 8 | ~24 MiB |
+| a da 0.2.3 | 256 KiB → 1 MiB | 32 KiB → 256 KiB | 8 | ~10 MiB |
+| padrão da libnx | — | — | — | — |
+
+No modo applet (Álbum) as acima de 32 MiB são puladas. O Wi-Fi pede prioridade
+(`appletSetWirelessPriorityMode(OptimizedForWlan)`) e volta ao padrão ao sair. O registro diz qual configuração ficou.
+
+**Processador e sono (D43-23).** `appletSetCpuBoostMode(FastLoad)` durante a transferência (volta ao normal 2 s depois do
+último arquivo, no erro e ao sair); o console não dorme e a tela não apaga (o que já havia, agora também no "Pegar do
+console").
+
+**Na tela e na página (D43-24).** MB/s dos últimos ~3 s e o tempo que falta; o "Concluído" traz a média do arquivo.
+
+**Teste no PC (`testes/velocidade-pc.sh`).** 300 MB por localhost, cartão de mentira de 25 MB/s, rede limitada a 20 MB/s com os
+buffers pequenos do Switch. **Antes (um bloco de 1 MiB, como a 0.2.3): 13,7 MB/s. Depois: 19,7 MB/s** (a rede sem parar). O
+`build.yml` roda os dois e falha se o ganho for menor que 1,25 vez. O que o Switch dá de verdade só o teste no console diz
+(`teste-final.md`, parte 2, "novo na v0.4.3").
+
+**Destinos (D43-25).** Saíram "BIOS do RH-Emu" e "Nuvem do RH-Emu". Ficam quatro: Jogos para instalar, Homebrew, Temas e Jogos
+do RH-Emu. A BIOS vai direto no cartão em `switch/rhemu/bios/`; o RH-Emu traz o cliente do Google embutido desde a v0.4.2.

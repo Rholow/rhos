@@ -220,7 +220,7 @@ nuvem do projeto ou o zip.
 - [ ] (Só OLED/Lite) **Testar estabilidade** (Y na lista) no Nível 1, jogar 10–15 min, responder "O nível 1 ficou
       estável?" (detalhes em `testes.md`, parte 7).
 
-## 2. RH Transfer 0.2.3 (antes do RH Setup, para mandar um tema e os jogos)
+## 2. RH Transfer 0.2.4 (antes do RH Setup, para mandar um tema e os jogos)
 
 - [ ] Na emuNAND, abra o **Álbum**: abre o **RH Setup** sozinho (é a primeira vez). Aperte **+** > **Sair** só para
       chegar ao RH Launcher agora; o RH Setup é testado na parte 3. Abra **RH Transfer** (fixo no topo da lista).
@@ -235,12 +235,23 @@ nuvem do projeto ou o zip.
       dois em `jogos/ps1/`; um `.iso` → a página pergunta **"Qual console?"** (PlayStation, PlayStation 2, PSP, Dreamcast
       ou Saturn) e grava na pasta escolhida; um `.z64` vai sozinho para `jogos/n64/` e um `.nds` para `jogos/nds/`. Um
       `.3ds` aparece com o aviso de que o RH-Emu ainda não roda esse console. Mande assim os jogos que faltam da parte 0.
-- [ ] **(novo na v0.3)** Destino **BIOS do RH-Emu**: a BIOS do seu PlayStation chega em `switch/rhemu/bios/`.
+- [ ] **(novo na v0.4.3)** A página tem só **quatro destinos**: Jogos para instalar, Homebrew, Temas e Jogos do RH-Emu.
+      **BIOS do RH-Emu** e **Nuvem do RH-Emu** saíram: a BIOS (se quiser usar a do seu console) vai direto no cartão, em
+      `switch/rhemu/bios/`, com o microSD no PC; a nuvem do RH-Emu não precisa de arquivo (só o QR Code, parte 7.0g).
+- [ ] **(novo na v0.4.3) Velocidade:** ponha o console e o celular (ou o PC) no **Wi-Fi de 5 GHz** do roteador, perto dele.
+      Mande **um jogo de uns 1 GB** pelo navegador (destino **Jogos para instalar**). Durante o envio, a tela do console
+      mostra, embaixo da barra, os **MB/s** (em azul, a velocidade dos últimos segundos) e **"falta ..."**; a página mostra
+      os mesmos números. **Anote os MB/s** da tela no meio do envio e o que aparece no **"Concluído"** (a média do arquivo,
+      ex.: "em /rhpack/instalar/ (9,8 MB/s)"). Na v0.4.2 eram uns 0,9 MB/s. A tela não apaga e o console não dorme
+      enquanto o arquivo chega. Depois, **Pegar do console** → `rh-transfer-log.txt` e guarde para o Claude ler: as
+      linhas `rede: configuração ...` (qual buffer o Switch aceitou), `rede: Wi-Fi com prioridade`, `processador: rápido`,
+      `thread de rede: núcleo 1`, `thread de gravação: núcleo 2` e a `envio: medição "<jogo>": ...` (quanto foi rede,
+      quanto foi cartão e quanto a rede ficou parada esperando o cartão). Se der, repita no Wi-Fi de 2,4 GHz e anote também.
 - [ ] **(novo na v0.3)** **4. Pegar do console** → **Ver arquivos**: aparecem os logs do RH-Emu, do RH Boot
       (`rhboot-emunand.txt`, baixe agora) e dos apps do RH, o Relatório do teste (depois de gerado) e os relatórios de
       erro do Atmosphère. Baixar um abre ou salva o arquivo no celular. O `nuvem.ini`, `nuvem/conta.txt`,
       `conquistas/` (a fila e a conta do RetroAchievements), BIOS e jogos **nunca** aparecem.
-- [ ] **Y** gera um código novo (o antigo deixa de valer); **B** sai e volta ao RH Launcher.
+- [ ] **+** sai e volta ao RH Launcher (durante um envio, o primeiro **+** só avisa; o segundo cancela e apaga o incompleto).
 - [ ] Se algo der errado: na próxima abertura, Pegar do console → `rh-transfer-log.txt`, e a foto da tela.
 
 > Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
@@ -736,6 +747,8 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
 - [ ] **(novo na v0.4.2)** Os da parte 7.0g: se entrou pelo QR, o que apareceu em Arquivos na nuvem e o `rhemu-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0j: o nome do jogo, FPS e "núcleo N ms" nos três modos, e o que saiu errado no Rápido.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0i: o que vibrou e o que não, qual trapaça e qual patch (nome do arquivo) e o `rhemu-log.txt`.
+- [ ] **(novo na v0.4.3)** Os da parte 2 (velocidade do RH Transfer): os MB/s da tela no meio do envio e os do "Concluído",
+      o tamanho do jogo, se era Wi-Fi de 5 GHz ou 2,4 GHz, e o `rh-transfer-log.txt`.
 - [ ] **(novo na v0.4.2)** Os da parte 7.0h: os quatro logs (PS2 e PSP, pela placa e pelo processador) e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`.
 - [ ] **Último passo:** gere o **Relatório do teste** do fim (**RH Launcher** → **Ajustes** → **Relatório do teste** →
       **A**) e baixe pelo **RH Transfer** (**4. Pegar do console** → **Ver arquivos**): todos os `relatorio-<data>.txt`

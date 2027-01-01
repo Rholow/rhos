@@ -73,3 +73,13 @@ Números D43-20 a D43-39.
   nunca mandando `bios/`, `nuvem/` nem o `nuvem.ini` (o teste agora põe um `nuvem.ini` e uma BIOS à mão no cartão para conferir). Ficou
   de fora, por ser de outros apps: o `rhpack/build.py` ainda diz "mande pelo RH Transfer" nas mensagens de recusa do nuvem.ini e do
   cliente do Google; a troca fica para quem mexer no build.
+- **D43-26 — Textos e versão: RH Transfer 0.2.4.** `Makefile` e `config.h` em 0.2.4; o pack continua 0.4.2. O LEIA-ME (parte 11)
+  perdeu as linhas de BIOS e Nuvem e ganhou: a BIOS vai direto no cartão em `switch/rhemu/bios/`, a nuvem do RH-Emu não precisa de
+  arquivo, o que ficou mais rápido (recebe e grava ao mesmo tempo, processador no máximo, MB/s e "falta" na tela e na página) e a
+  dica do Wi-Fi de 5 GHz perto do roteador. Na parte 12, o `nuvem.ini` opcional deixou de citar o destino do RH Transfer (fica
+  "cole pelo celular no RH Setup, ou copie direto no cartão"). De passagem, o LEIA-ME e o `teste-final.md` diziam "B sai; Y gera um
+  código novo", mas o app sai com **+** (o primeiro + num envio só avisa) e não tem Y: corrigido nos dois. O `teste-final.md`, parte
+  2 (agora "RH Transfer 0.2.4"), trocou o passo da BIOS pelos dois "novo na v0.4.3" (os quatro destinos; mandar um jogo de 1 GB pelo
+  navegador no Wi-Fi de 5 GHz, anotar os MB/s da tela no meio e no "Concluído", e guardar o `rh-transfer-log.txt` com as linhas da
+  rede, do processador, dos núcleos e da medição), e a parte 10 pede esses números de volta. O `rhtransfer-notas.md` ganhou a
+  seção 6 (velocidade) e a 4.4 aponta para ela.
