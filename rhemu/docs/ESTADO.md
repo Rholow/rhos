@@ -1,11 +1,56 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts 5, 6, PS2, V, N, O, 4 e Correção PS2 e PSP no main,
-para a v0.4.2; a versão publicada é a 0.4.1).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F2: RH-Emu 0.4.2 publicado no RH Pack v0.4.2).
 
-## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches de fã — no main, para a v0.4.2 (D-500 a D-511)
+## RH-Emu 0.4.2 publicado (Prompt F2, 01/01/2027), no RH Pack v0.4.2 (D-550 a D-553)
+
+- **Release:** [v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), tag `v0.4.2` no commit `cb832db`
+  ([build 53151045499](https://github.com/Rholow/rhos/actions/runs/53151045499), conferência 24/24).
+  - A bateria inteira ficou verde no [run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848) (`7c46bcc`, o mesmo
+    código): PC e Windows, ARM64 pelo qemu, ASan e UBSan e o `rhemu.nro`.
+  - O `rhemu.nro` dos dois zips, a cópia em `switch/MeusApps/RH-Emu.nro` e o solto da release são iguais e têm o NACP 0.4.2.
+  - O `rhemu.ini` é igual ao `config/rhemu.ini`, com as 19 chaves novas. A GPL 3.0 e a licença da Inter vão junto (D42-25 do pack).
+- **Os secrets do Google chegaram (D-551).** A chave do cache do `rhemu.nro` passou de `-g0` a `-g837e650b96ed`.
+  - O `.nro` da release traz o cliente embutido, conferido sem ler os valores.
+  - O zip não leva `nuvem.ini`.
+  - Os dois passos do dono da P-21 estão feitos.
+- **Entraram todos os prompts depois da v0.4.1:** 5, 6, PS2, V, Correção PS2 e PSP, N, O e 4 (D-550). As seções de cada um estão logo abaixo.
+  Nenhum prompt pronto ficou de fora.
+- **Para a v0.5:** Nintendo 3DS, jogos só de DSi e o resto de `pendencias.md` (Transfer Pak, Wi-Fi e microfone do DS, o Prompt 3, o pulo medido
+  no PS1, no N64 e no Dreamcast, e a lista do que o Rápido quebra).
+- **Velocidade (D-552):** a tabela v0.4.1 → v0.4.2 por console, em Exato, Equilibrado e Rápido, está em `desempenho.md`
+  ([run 53125806525](https://github.com/Rholow/rhos/actions/runs/53125806525)). Os números são ms por quadro a 1785 MHz, pelo processador.
+
+  | Console | Exato | Equilibrado | Rápido | Na v0.4.1 |
+  |---|---|---|---|---|
+  | Game Boy Color | 2,6 | 2,2 | 2,2 | 12,4 |
+  | SNES com SuperFX | 9,3 | 9,2 | 9,2 | 16,1 |
+  | PlayStation | 9,0 | 9,0 | 6,0 | 8,9 |
+  | PS2, o do Teste de velocidade | 6,0 | 6,0 | 6,0 | 30,6 |
+  | PS2, carga de jogo | 39,0 | 10,4 | 10,4 | 277,8 |
+  | PSP | 11,4 | 3,0 | 3,0 | 20,5 |
+  | N64 | 22,0 | 22,0 | 21,9 | 29,5 |
+  | DS | 7,8 | 7,6 | 5,4 | 11,9 |
+  | Dreamcast | 3,3 | 3,3 | 3,3 | 3,5 |
+  | Saturn | 45,7 | 11,7 | 11,9 | 49,8 |
+
+  Os 2D ficam de 0,7 a 8,4 ms.
+- **Teste:** a seção "Primeiro: o roteiro da v0.4.2" do `teste-final.md` (e a do pack), nesta ordem:
+  1. o Teste de velocidade;
+  2. o Budokai 3, pela placa e pelo processador;
+  3. o God of War: Ghost of Sparta;
+  4. a lista nova com capas;
+  5. o som;
+  6. os outros consoles;
+  7. as Otimizações;
+  8. dois jogadores, vibração, trapaças e patches;
+  9. a nuvem pelo QR.
+
+  Guardar o `log.txt`, o `medidas.txt` e o `teste-velocidade.txt`, mais o `teste-som.txt` e o `.wav` e os relatórios do `crash_reports`.
+
+## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches de fã — na release v0.4.2 (D-500 a D-511)
 
 **Nada rodou num Switch, com dois controles de verdade nem com um patch de fã de verdade**: o roteiro está em `teste-final.md`,
 "Novo na v0.4.2: dois jogadores, vibração, trapaças e patches" (parte 7.0i do pack). No máximo 2 jogadores, pedido do dono: nada de
@@ -41,7 +86,7 @@ multitap nem de 3 ou 4 controles.
   download acabar (`1290ee5`). Os hashes de imagem e som dos testes antigos continuam iguais.
 - **Falta:** o dono fazer a parte 7.0i do `rhpack/docs/teste-final.md`. D-512 a D-514 ficaram sem uso.
 
-## Prompt O (01/01/2027): otimizações de velocidade em todos os consoles — no main, para a v0.4.2 (D-475 a D-490)
+## Prompt O (01/01/2027): otimizações de velocidade em todos os consoles — na release v0.4.2 (D-475 a D-490)
 
 **Nada rodou num Switch nem com um jogo comercial**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: otimizações de velocidade" (parte
 7.0j do pack). O que cada opção faz, de onde veio, os riscos e o que o 3DS vai precisar: `otimizacoes.md`.
@@ -84,7 +129,7 @@ multitap nem de 3 ou 4 controles.
   ASan e UBSan 95 + 93, sem achado e sem corte. O `http` é pulado (compilado sem a libcurl). O `rhemu.nro` compilou no `f322306` (o código é o mesmo).
 - **Falta:** o dono fazer a parte 7.0j e dizer que jogos quebram no Rápido e com qual opção: isso entra nas seções nossas da lista.
 
-## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — no main, para a v0.4.2 (D-560 a D-570)
+## Prompt Correção PS2 e PSP (31/12/2026): jogos abrindo e com imagem — na release v0.4.2 (D-560 a D-570)
 
 Partiu dos logs do dono (v0.4.1): Budokai 3 (PS2) fechando o RH-Emu e God of War: Ghost of Sparta (PSP) com a tela preta. **Nada rodou num
 Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem" (parte 7.0h do pack).
@@ -109,7 +154,7 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
   de depender da velocidade da máquina (D-570).
 - **Falta:** o dono fazer a parte 7.0h do `rhpack/docs/teste-final.md` com a v0.4.2 e mandar os logs. D-571 a D-579 ficaram sem uso.
 
-## Prompt N (31/12/2026): a nuvem só com o QR Code, sem nuvem.ini — no main, para a v0.4.2 (D-580 a D-585)
+## Prompt N (31/12/2026): a nuvem só com o QR Code, sem nuvem.ini — na release v0.4.2 (D-580 a D-585)
 
 **Nada rodou num Switch nem com o Google de verdade**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: a nuvem só com o QR" (parte
 7.0g do pack). **Os dois passos do dono foram feitos em 01/01/2027** (P-21 em `pendencias.md`, D-551): os secrets estão gravados, o app do
@@ -136,7 +181,7 @@ Google está "Em produção", e o `rhemu.nro` da v0.4.2 é o primeiro com o clie
   ([run 53049795462](https://github.com/Rholow/rhos/actions/runs/53049795462)): PC e Windows, ARM64 pelo qemu, ASan e UBSan, e o
   `rhemu.nro` do Switch (ainda sem os secrets: chave do cache com `-g0`).
 
-## Prompt V (31/12/2026): visual novo, letra lisa e capas — no main, para a v0.4.2 (D-455 a D-463)
+## Prompt V (31/12/2026): visual novo, letra lisa e capas — na release v0.4.2 (D-455 a D-463)
 
 **Nada rodou num Switch**: o roteiro está em `teste-final.md`, "Novo na v0.4.2: a lista nova, a letra lisa e as capas" (parte 7.0f do pack).
 
@@ -167,7 +212,7 @@ Google está "Em produção", e o `rhemu.nro` da v0.4.2 é o primeiro com o clie
 - **Falta:** o dono conferir no console (a lista no portátil e na TV, a barra de baixo inteira, as capas com internet, "Escolher
   capa"). O 3DS fica sem capa (não há repositório na lista).
 
-## Prompt PS2 (31/12/2026): PlayStation 2 mais rápido — no main, para a v0.4.2 (D-441 a D-448)
+## Prompt PS2 (31/12/2026): PlayStation 2 mais rápido — na release v0.4.2 (D-441 a D-448)
 
 Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabelas em `desempenho.md`. **Nada rodou num Switch.**
 
@@ -187,7 +232,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabelas em `dese
 - **Falta:** o dono medir o Budokai 3 pela placa e pelo processador (`teste-final.md`, "Novo na v0.4.2: PlayStation 2 mais rápido"; parte 7.0e do pack). Pelo
   processador, uma cena cheia de transparência ainda passa de 33 ms.
 
-## Prompt 6 (31/12/2026): N64 com o RSP traduzido, Game Boy Color mais leve e chips do SNES — no main, ainda não publicado (vai na v0.4.2)
+## Prompt 6 (31/12/2026): N64 com o RSP traduzido, Game Boy Color mais leve e chips do SNES — na release v0.4.2
 
 Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desempenho.md`. **Nada rodou num Switch.**
 
@@ -226,7 +271,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
   rodou num Switch (P-24; `teste-final.md`, "Novo na v0.4.1"). Bateria inteira verde no `ca513e0` ([run 52792328099](https://github.com/Rholow/rhos/actions/runs/52792328099)); o build do
   Switch passou no `fb25e2b`, com o mesmo código.
 
-## Prompt 5 (31/12/2026): vídeo dos consoles 3D noutra thread — no main, para a v0.4.2 (D-400 a D-407; D-408 a D-414 sem uso)
+## Prompt 5 (31/12/2026): vídeo dos consoles 3D noutra thread — na release v0.4.2 (D-400 a D-407; D-408 a D-414 sem uso)
 
 - **Estimativa a 1785 MHz, desenho pelo processador:** Saturn 49,8 → 45,7 ms (CPU 4,1, vídeo 45,7), Dreamcast 3,5 → 3,3 ms (CPU 3,3, vídeo 0,2), DS 11,9 → 7,8 ms (CPU 7,8, vídeo 4,6) e PSP celshading 20,5 → 11,4 ms (CPU 9,4, vídeo 11,4) ([run 52944870790](https://github.com/Rholow/rhos/actions/runs/52944870790); `desempenho.md`).
 - **Segunda thread de vídeo** (`src/core/g3d/fila_video.*`), no núcleo 1 do Switch: VDP1 e VDP2 do Saturn, PowerVR2 do Dreamcast, 3D e 2D do DS e
@@ -242,16 +287,10 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 
 ## Versão publicada
 
-- **RH-Emu 0.4.1** (`CMakeLists.txt`), dentro do **RH Pack v0.4.1**, publicado no Prompt F1 em 30/12/2026:
-  [release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), tag `v0.4.1` no commit `b82cc3b`.
-  - Bateria inteira verde no [run 52831716414](https://github.com/Rholow/rhos/actions/runs/52831716414), do 094ee0c, com o mesmo
-    código: PC com ASan e UBSan, PC, ARM64 e Windows (2 h 14 min) e Switch.
-  - O `rhemu.nro` dos dois zips e o solto têm o NACP 0.4.1; o `rhemu.ini` é igual ao `config/rhemu.ini`, com `ritmo=som`; a GPL vai
-    junto (D-515; conferência na D41-24 do pack).
-  - **Só correções:** o Prompt S (o som) e o PS2 Correção (a imagem). As duas seções estão no topo.
-  - **Fora:** os Prompts 5, 6, PS2 de velocidade, V, O e 4, para a 0.5.0.
-  - **Teste:** a seção "Primeiro: o roteiro curto da v0.4.1" do `teste-final.md`. Primeiro o PS2 (o Budokai 3 pela placa e pelo
-    processador), depois o som (NES, SNES, GBA e o Teste de som). Guardar o `log.txt`, o `teste-som.txt` e o `teste-som.wav`.
+- **RH-Emu 0.4.2** (`CMakeLists.txt`), dentro do **RH Pack v0.4.2**, publicado no Prompt F2 em 01/01/2027:
+  [release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), tag `v0.4.2` no commit `cb832db`. Resumo na seção do topo (D-553).
+- Antes: **RH-Emu 0.4.1**, dentro do **RH Pack v0.4.1** (apagado no Prompt F2), publicado no Prompt F1 em 30/12/2026, com a tag `v0.4.1` no
+  commit `b82cc3b`. Só levou correções: o Prompt S (o som) e o PS2 Correção (a imagem).
 - Antes: **RH-Emu 0.4.0**, dentro do **RH Pack v0.4** (apagado no Prompt F1), publicado no Prompt 7 em 26/12/2026:
   [release v0.4](https://github.com/Rholow/rhos/releases/tag/v0.4), tag `v0.4` no commit `3139ba5`
   ([build 51955216329](https://github.com/Rholow/rhos/actions/runs/51955216329), que também rodou a bateria do RH-Emu, verde). O
@@ -262,8 +301,7 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
   Prompt 2 (laços de espera e gerador ARM64) e a Correção (sem travas, PS2, PSP, PS1 sem BIOS, formatos, discos, voltar no tempo em
   todos, chips do SNES, mappers do NES...). As seções de cada um estão abaixo. **Medição v0.3 → v0.4** em `desempenho.md`: Dreamcast
   16,1 → 3,5 ms, N64 54,7 → 29,5, PS2 pelo processador 129,6 → 30,6, DS 13,2 → 11,9, Saturn 52,1 → 49,8; 2D e PSP iguais.
-- **Para a 0.5.0:** os Prompts O (otimizações: Exato, Equilibrado e Rápido) e 4 (até 4 jogadores, vibração, trapaças e patches),
-  e os 3, 5 e 6; layout novo, capas, 3DS e DSi.
+- **Depois da v0.4:** os Prompts 5, 6, O, 4 e V (layout novo e capas) entraram na 0.4.2; o 3, o 3DS e o DSi ficam para a v0.5.
 - Não há mais forwarder no pack (D3-64 do pack): o RH-Emu abre pelo app fixo ou segurando R.
 
 ## O que a v0.3 trouxe (tudo conferido só na nuvem: PC e ARM64 pelo qemu; Windows e Switch compilam)
@@ -458,9 +496,8 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 - **P-23** — SNES: DSP-3, ST-0011 e ST-0018 (três jogos); SuperFX e SA-1 traduzidos (Prompt 6), velocidade no Switch não medida.
 - **Otimizações no Switch** — nenhum jogo comercial testado: falta a parte 7.0j e saber que jogos o Rápido quebra (Prompt O). O pulo não age no
   programa que pinta direto na tela visível (D-476), e a resolução interna só existe no Dreamcast (D-482).
-- **v0.5** — Transfer Pak no N64 (o Prompt 4 fez 2 jogadores, vibração, trapaças e patches; multitap, não: o dono não quer);
-  Prompt 3; Wi-Fi e microfone no DS;
-  Nintendo 3DS e DSi; layout novo, fonte e capas. (RH Steam: pasta `rhsteam`.)
+- **v0.5** — Nintendo 3DS e jogos só de DSi; Transfer Pak no N64 (multitap, não: o dono não quer); Prompt 3; Wi-Fi e microfone no DS.
+  (RH Steam: pasta `rhsteam`.)
 - Fechadas em 23/12/2026: P-2, P-3, P-4 e P-14.
 
 ## Regras que valem sempre
@@ -476,10 +513,13 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **RH-Emu 0.4.1 está publicado** no RH Pack v0.4.1, com a tag no `b82cc3b`. O dono faz primeiro o **roteiro curto da v0.4.1**,
-no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador (P-20), depois o Teste de som e um jogo de NES, um de SNES e um
-de GBA (P-24). Ele manda os dois logs do Budokai 3, o `log.txt`, o `teste-som.txt` e o `teste-som.wav`. Depois, o resto do teste no console: `rhpack/docs/teste-final.md`,
-**parte 7.0** primeiro (detalhe e linhas do log em `teste-final.md`, seção "Novo na v0.4"). Os primeiros arquivos para olhar quando o
-dono mandar: os dois logs do Budokai 3 (o erro da placa e os registradores da tela, P-20), o `teste-velocidade.txt` (a razão
-real/estimativa de cada console, `desempenho.md`) e o `medidas.txt`. **Os Prompts 5, 6 e PS2 estão prontos no main:** o Prompt F2 publica a v0.4.2
-e o dono faz as partes 7.0c, 7.0d e 7.0e do `rhpack/docs/teste-final.md`. Depois, a **v0.5**: Prompts O, 4 e 3, layout, capas, 3DS e DSi.
+O **RH-Emu 0.4.2 está publicado** no RH Pack v0.4.2, com a tag no `cb832db` e o cliente do Google embutido. O dono faz o **roteiro da v0.4.2**,
+no topo do `teste-final.md`: o Teste de velocidade no portátil e na TV, o Budokai 3 pela placa e pelo processador (P-20), o God of War: Ghost of
+Sparta, a lista nova com capas, o som (P-24), os outros consoles, as Otimizações, dois jogadores e a nuvem só pelo QR (P-21). Ele manda o
+`teste-velocidade.txt`, o `medidas.txt`, o `log.txt` de cada passo, o `teste-som.txt` e o `.wav` e os relatórios do `crash_reports`. Os primeiros
+para olhar:
+- o `teste-velocidade.txt`, com a razão real/estimativa de cada console (`desempenho.md`);
+- os dois logs do Budokai 3;
+- o log do God of War.
+
+Depois vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `pendencias.md`.

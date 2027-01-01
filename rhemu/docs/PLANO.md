@@ -458,3 +458,15 @@ vez; cada fase S/P traz só a parte específica da plataforma.
   **Próximo passo:** publicar a v0.4.2; o dono faz a parte 7.0j do `rhpack/docs/teste-final.md` (um jogo pesado em Exato, Equilibrado e Rápido, com o
   Mostrar FPS), manda o log e diz que jogos quebram no Rápido e com qual opção: isso entra nas seções nossas da lista por jogo. Para medir o pulo no
   PS1, N64 e Dreamcast falta um programa de teste com dois buffers.
+- **01/01/2027** — **Prompt F2: RH-Emu 0.4.2 publicado no RH Pack v0.4.2 (D-550 a D-553; D-554 a D-559 sem uso).**
+  - Entram os Prompts 5, 6, PS2, V, Correção PS2 e PSP, N, O e 4; o `CMakeLists.txt` está em `0.4.2`.
+  - Os secrets do Google chegaram: a chave do cache é `-g837e650b96ed`, e o `rhemu.nro` da release traz o cliente embutido, sem `nuvem.ini` no zip.
+  - A tabela v0.4.1 → v0.4.2 está no `desempenho.md`.
+  - A bateria ficou verde no [run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848), e a tag `v0.4.2` está no `cb832db`.
+  - O roteiro único da v0.4.2 está no topo do `teste-final.md`.
+
+  **Próximo passo:** o dono faz o roteiro e manda o `teste-velocidade.txt`, o `medidas.txt` e os `log.txt`. Com eles:
+  - as razões real/estimativa viram a conta do Switch;
+  - a P-20 (Budokai 3), a P-21 (nuvem) e a P-24 (som) fecham ou voltam a ser trabalho.
+
+  Depois vem a v0.5: Nintendo 3DS, jogos só de DSi e o resto de `pendencias.md`.

@@ -2,11 +2,79 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, e seção "Prompt N", D42-55 a D42-58; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompts V, N e 4 no main, para a v0.4.2; a publicada continua a v0.4.1).
+`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F2: v0.4.2 publicada).
 
-## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches no RH-Emu — no main, sem release (D42-10 a D42-13)
+## v0.4.2 publicada (Prompt F2, 01/01/2027): o RH-Emu, parte 12 (D42-20 a D42-26)
+
+- **Release:** [v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), a `latest`, sem pré-release. A **tag `v0.4.2` está no
+  commit `cb832db`** ([build 53151045499](https://github.com/Rholow/rhos/actions/runs/53151045499)).
+  - O build montou de verdade e a conferência deu 24/24.
+  - A bateria do RH-Emu ficou verde no [run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848), com o mesmo código.
+  - Arquivos: **`RH-Pack-v0.4.2-microSD.zip`**, que é o que o Rholow baixa, e `RH-Pack-v0.4.2.zip`, com 201.405.323 bytes e 312 entradas
+    cada, mais os sete do RH Updater.
+  - Conferida baixando da release, com 0 falhas (D42-25).
+  - O `limpeza.yml` apagou a v0.4.1 (D42-26): só a `v0.4.2` existe, com 0 artefatos.
+- **Cliente do Google: os secrets chegaram.** O dono gravou `RHEMU_GOOGLE_ID` e `RHEMU_GOOGLE_SEGREDO` e pôs o app em "Em produção"
+  (P-21, os dois passos feitos).
+  - A chave do cache do `rhemu.nro` deixou de ser `-g0` e passou a `-g837e650b96ed`.
+  - O `rhemu.nro` da release é o desse build, com o cliente embutido, conferido sem ler os valores (D42-24).
+  - O zip não leva `nuvem.ini`. A nuvem entra só pelo QR Code.
+- **Versões (D42-21):**
+  - mudaram: pack 0.4.2, RH-Emu **0.4.2**, RH Launcher **0.3.3** (não apaga capas, trapaças e patches) e RH Transfer **0.2.3** (recusa
+    apagar capa);
+  - ficaram iguais: RH Setup 0.3.0; o RH Boot e o `rh-uv-ok`, com `payload.bin` e `nyx.bin` byte a byte iguais aos da v0.4.1;
+  - versões de três partes (0.4.1 < 0.4.2 < 0.5) testadas no `logica-pc.sh`.
+- **O que entrou, por prompt** (todos com o "[fim]" no `main`, D42-20):
+  - **5:** o vídeo do Saturn, do Dreamcast, do DS e do PSP noutra thread.
+  - **6:** o N64 (RSP traduzido, RDP noutra thread), o Game Boy e o Game Boy Color mais rápidos, e o SA-1 e o SuperFX traduzidos.
+  - **PS2:** o PS2 mais rápido, com o GS refeito e noutra thread e as esperas puladas.
+  - **V:** a lista nova com capas e a letra Inter; `capas/` só com o LEIA-ME e a licença OFL.
+  - **Correção PS2 e PSP:** a leitura da placa no PS2, a partida do Budokai 3, as esperas do PSP e o log gravado na hora.
+  - **N:** a nuvem só com o QR Code, a página Arquivos na nuvem e "Sair da conta".
+  - **O:** os modos Exato, Equilibrado e Rápido, a página Otimizações e a lista por jogo.
+  - **4:** dois jogadores, vibração, trapaças e patches de fã; `cheats/` e `patches/` só com o LEIA-ME.
+- **Ficou de fora:** nenhum prompt pronto. Ficam para a v0.5: o **Nintendo 3DS**, os **jogos só de DSi** e o resto de
+  `rhemu/docs/pendencias.md` (Transfer Pak, Wi-Fi e microfone do DS, o Prompt 3, a medida do pulo no PS1, no N64 e no Dreamcast e a lista
+  do que o Rápido quebra), além do RH Steam.
+- **Velocidade estimada no Switch** (ms por quadro a 1785 MHz, pelo processador, Exato / Equilibrado; `rhemu/docs/desempenho.md`, "v0.4.1
+  → v0.4.2"). Um quadro a 60 FPS tem 16,7 ms.
+
+  | Console | Exato | Equilibrado | Na v0.4.1 |
+  |---|---|---|---|
+  | NES | 3,4 | 2,4 | 3,4 |
+  | Game Boy | 1,7 | 1,4 | 5,5 |
+  | Game Boy Color | 2,6 | 2,2 | 12,4 |
+  | GBA | 2,4 | 0,8 | 2,4 |
+  | Master System | 1,6 | 0,7 | 1,6 |
+  | Mega Drive | 3,2 | 2,7 | 3,2 |
+  | SNES | 8,4 | 8,0 | 8,4 |
+  | SNES com SuperFX | 9,3 | 9,2 | 16,1 |
+  | PlayStation | 9,0 | 9,0 (6,0 no Rápido) | 8,9 |
+  | PS2 (Teste de velocidade) | 6,0 | 6,0 | 30,6 |
+  | PS2 (carga de jogo) | 39,0 | 10,4 | 277,8 |
+  | PSP | 11,4 | 3,0 | 20,5 |
+  | Nintendo 64 | 22,0 | 22,0 (pela placa no Switch) | 29,5 |
+  | Nintendo DS | 7,8 | 7,6 (5,4 no Rápido) | 11,9 |
+  | Dreamcast | 3,3 | 3,3 | 3,5 |
+  | Saturn | 45,7 | 11,7 | 49,8 |
+- **Teste no console:** a seção **"Primeiro: o roteiro da v0.4.2"**, no topo do `teste-final.md`, leva umas 3 horas:
+  1. pôr a v0.4.2 por cima;
+  2. o Teste de velocidade, no portátil e na TV;
+  3. o Budokai 3 pela placa;
+  4. o Budokai 3 pelo processador;
+  5. o God of War: Ghost of Sparta;
+  6. a lista nova com capas;
+  7. o som;
+  8. os outros consoles mais rápidos;
+  9. as Otimizações;
+  10. dois jogadores, vibração, trapaças e patches;
+  11. a nuvem só com o QR;
+  12. guardar os arquivos: `rhemu-teste-velocidade.txt`, `rhemu-medidas.txt`, o `rhemu-log.txt` de cada passo, `rhemu-teste-som.txt` e
+      `.wav`, e os `.log` do `crash_reports`.
+
+## Prompt 4 (01/01/2027): 2 jogadores, vibração, trapaças e patches no RH-Emu — na release v0.4.2 (D42-10 a D42-13)
 
 - **`switch/rhemu/cheats/` e `switch/rhemu/patches/`** vão nos dois zips só com um `LEIA-ME.txt` (o que pôr lá e onde ligar); nenhum
   `.cht` nem patch de fã entra: o "nunca no zip" ganhou "trapaças e patches de fã", e o `meus-arquivos` recusa as duas pastas (D42-10).
@@ -20,7 +88,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   pré-release `rhpack-teste`.
 - A versão continua **0.4.1**; nenhuma release foi publicada. D42-14 a D42-19 ficaram sem uso.
 
-## Prompt N (31/12/2026): a nuvem do RH-Emu só com o QR Code — no main, sem release (D42-55 a D42-58)
+## Prompt N (31/12/2026): a nuvem do RH-Emu só com o QR Code — na release v0.4.2 (D42-55 a D42-58)
 
 - **Os dois secrets do cliente do Google** (`RHEMU_GOOGLE_ID`, `RHEMU_GOOGLE_SEGREDO`) vão só ao passo que compila o `rhemu.nro`
   e aos que calculam a chave do cache (`build.yml`, `rhemu.yml`, `limpeza.yml`); o GitHub os mascara (D42-55). O `rhemu.nro` leva o
@@ -32,7 +100,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   (entrar pelo QR, enviar um save, apagar do cartão, baixar de volta, sair da conta). O RH Setup e o RH Transfer não mudaram.
 - A versão continua **0.4.1**; nenhuma release foi publicada.
 
-## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — no main, sem release (D42-1 a D42-3)
+## Prompt V (31/12/2026): o visual novo do RH-Emu no pack — na release v0.4.2 (D42-1 a D42-3)
 
 - **`switch/rhemu/capas/`** vai nos dois zips só com um `LEIA-ME.txt` (como pôr a sua imagem). Nenhuma capa entra em zip
   nenhum: o "nunca no zip" ganhou "capas de jogos", e o `meus-arquivos` as recusa (D42-1).
@@ -46,7 +114,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
   310 entradas em cada zip. O primeiro (run 53041603330) parou porque o item "RH-Emu" ainda não aceitava o `capas/LEIA-ME.txt`.
 - A versão continua **0.4.1**; nenhuma release foi publicada (só a pré-release `rhpack-teste`, que todo push no main atualiza).
 
-## v0.4.1 publicada (Prompt F1, 30/12/2026): só as correções
+## v0.4.1 publicada (Prompt F1, 30/12/2026): só as correções (apagada no Prompt F2, D42-26)
 
 - **Release:** [v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), a `latest`, sem pré-release. A **tag `v0.4.1` está no
   commit `b82cc3b`** ([build 52854323223](https://github.com/Rholow/rhos/actions/runs/52854323223)): montagem de verdade,
@@ -127,7 +195,8 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Versão publicada
 
-- **v0.4.1**, publicada no Prompt F1 (D41-24), tag no `b82cc3b`: resumo na seção do topo.
+- **v0.4.2**, publicada no Prompt F2 (D42-25), tag no `cb832db`: resumo na seção do topo.
+- **v0.4.1** (apagada no Prompt F2, D42-26), publicada no Prompt F1 (D41-24), tag no `b82cc3b`.
 - **v0.4** (apagada no Prompt F1, D41-25), publicada no Prompt 7 (D4-44), tag no `3139ba5`. Abaixo, o que veio até a v0.3.
 - **v0.3** (apagada no Prompt 7, D4-45), publicada em 25/12/2026 e republicada no Prompt U3 (D3-86): [release](https://github.com/Rholow/rhos/releases/tag/v0.3),
   tag `v0.3` no commit `f938e48` ([run 51834120046](https://github.com/Rholow/rhos/actions/runs/51834120046), conferência 22/22).
@@ -217,7 +286,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 | Créditos e licenças | `rhpack/licencas/` (a do FFmpeg do RH-Emu sai do `rhemu/third_party/ffmpeg-atrac`, D3-20) |
 | Ferramentas do build | `rhpack/tools/`: `terceiros.py`, `conferir.py` (conferência do pack), `decidir.py` (o que o build faz), `consoles.py`, `patch_hoc_kip.py`; testes em `rhpack/tools/testes/*_teste.py` |
 | Scripts da raiz | `tools/compilar.sh`, `tools/chaves-cache.sh` (chaves do cache), `tools/preparar-nuvem.sh`, `tools/preparar-testes.sh`, `tools/testar-rhemu.sh` |
-| Teste no console (único, v0.4.1) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
+| Teste no console (único, v0.4.2) | `rhpack/docs/teste-final.md` (detalhe em `testes.md` e `rhemu/docs/teste-final.md`) |
 | Caminho tudo no GitHub | `rhpack/docs/tudo-no-github.md` |
 
 ### Workflows (`.github/workflows`)
@@ -242,7 +311,7 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Pendências abertas
 
-- **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` (v0.4) e manda a lista, a
+- **T-1** — Nada foi testado num console: o Rholow faz o teste único com `teste-final.md` (v0.4.2, o roteiro do topo primeiro) e manda a lista, a
   tabela de FPS, os relatórios e os logs (parte 10).
 - **R-1** — Cobrança do Actions (auditoria-v0.1.md): só o Rholow resolve, se voltar a faltar minuto.
 - **R-2** — Repositório público: o dono decide se fica privado no fim (o RH Updater continua funcionando, C11-10).
@@ -256,9 +325,8 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
 - **N-1** — O `nuvem.ini`, a tela do RH Setup e o RetroAchievements só foram testados no PC: falta o console
   (`teste-final.md`, partes 2, 3, 7g e 7h).
-- **v0.5** — os Prompts O (otimizações: Exato, Equilibrado e Rápido), 4 (até 4 jogadores, vibração, trapaças e patches), 3, 5
-  e 6 (D4-40); RH Steam; PS2: vibração e multitap; Saturn e Dreamcast: segundo controle; DS: Wi-Fi e microfone; N64: Rumble Pak e
-  Transfer Pak; Nintendo 3DS e DSi; layout novo, fonte e capas.
+- **v0.5** — Nintendo 3DS e os jogos só de DSi; o resto de `rhemu/docs/pendencias.md` (Transfer Pak do N64, Wi-Fi e microfone do DS, o
+  Prompt 3, o pulo de quadros medido no PS1, N64 e Dreamcast, a lista do que o Rápido quebra); RH Steam.
 
 ## Regras que valem sempre
 
@@ -277,8 +345,9 @@ seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Pr
 
 ## Próximo passo
 
-A **v0.4.1 está publicada** (tag no `b82cc3b`; a v0.4 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.1-microSD.zip`** da
-[release v0.4.1](https://github.com/Rholow/rhos/releases/tag/v0.4.1), copia por cima na raiz do microSD e faz primeiro o **roteiro curto
-da v0.4.1**, no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador, depois o Teste de som e um jogo de NES, um de SNES e
-um de GBA. Ele manda os dois logs do Budokai 3, o `rhemu-log.txt`, o `rhemu-teste-som.txt` e o `rhemu-teste-som.wav`, e depois o resto
-do `teste-final.md`. Em seguida vem a **v0.5**: os Prompts 5, 6, PS2 de velocidade, V, O e 4, mais o 3, layout novo, capas, 3DS e DSi.
+A **v0.4.2 está publicada** (tag no `cb832db`; a v0.4.1 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.2-microSD.zip`** da
+[release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.2**, no topo do
+`teste-final.md`: o Teste de velocidade, o PS2, o PSP, a lista com capas, o som, os outros consoles, as Otimizações, dois jogadores e a nuvem pelo QR.
+Ele manda o `rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, o `rhemu-log.txt` de cada passo, o `rhemu-teste-som.txt` e `.wav` e os relatórios
+do `crash_reports`. Com eles, as pendências do RH-Emu (P-20, P-21, P-24 e as razões do Teste de velocidade) fecham ou voltam a ser trabalho. Em
+seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `rhemu/docs/pendencias.md`.

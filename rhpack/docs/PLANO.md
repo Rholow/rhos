@@ -3,8 +3,28 @@
 > **Comece pelo `ESTADO.md`** (resumo de tudo: versão publicada, o que existe, pendências, regras e próximo passo).
 > Este PLANO guarda o histórico de cada prompt.
 
-Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md` e `decisoes-v0.4.1.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
+Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md` e `decisoes-v0.4.2.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
+
+## Prompt F2 (01/01/2027): v0.4.2, textos e publicação — feito
+Decisões em `decisoes-v0.4.2.md`, seção "Prompt F2" (D42-20 a D42-26; a D42-22 foi substituída pela D42-24; D42-27 a D42-39 sem uso). Do RH-Emu:
+D-550 a D-553 (D-554 a D-559 sem uso).
+- [x] 0. Os oito prompts têm o "[fim]" no `main` (5, 6, PS2, V, Correção PS2 e PSP, N, O e 4), e todos entram (D42-20).
+- [x] 1. Versões: pack 0.4.2, RH-Emu 0.4.2, RH Launcher 0.3.3 e RH Transfer 0.2.3; RH Setup e RH Boot iguais. As três partes foram
+  testadas no `logica-pc.sh` (D42-21, D-550).
+- [x] 2. Tabela v0.4.1 → v0.4.2 por console, nos três modos, no `rhemu/docs/desempenho.md` (run 53125806525, D-552).
+- [x] 3. LEIA-ME com o novo na v0.4.2, e os dois `teste-final.md` com o roteiro único da v0.4.2 (D42-23).
+- [x] Secrets do Google: chegaram. A chave do cache é `-g837e650b96ed`, e o cliente está embutido no `rhemu.nro`; os textos dizem "só o QR", e a
+  P-21 está com os dois passos feitos (D42-24, D-551).
+- [x] 4. v0.4.2 publicada, como a `latest`, com a tag no `cb832db` e a conferência 24/24. Os zips foram conferidos por fora, com 0 falhas
+  (D42-25, D-553).
+- [x] 5. Limpeza com `manter=v0.4.2`: ficam só a release e a tag v0.4.2, com 0 artefatos (D42-26).
+- [x] 6. ESTADO dos dois projetos e o resumo.
+
+**Próximo passo:** o Rholow baixa o `RH-Pack-v0.4.2-microSD.zip` e faz o roteiro do topo do `teste-final.md` (Teste de velocidade, PS2,
+PSP, lista com capas, som, outros consoles, Otimizações, dois jogadores, nuvem pelo QR). Depois manda o `rhemu-teste-velocidade.txt`, o
+`rhemu-medidas.txt`, os `rhemu-log.txt` e os arquivos do Teste de som. Com eles, fechar as pendências do RH-Emu ou seguir de onde pararam.
+Depois vem a v0.5 (3DS, jogos só de DSi e o resto do `pendencias.md`).
 
 ## Prompt F1 (30/12/2026): v0.4.1 só com as correções, textos e publicação — feito
 Decisões em `decisoes-v0.4.1.md`, seção "Prompt F1" (D41-20 a D41-25; D41-26 a D41-39 sem uso); do RH-Emu, D-515 (D-516 a D-524 sem uso).

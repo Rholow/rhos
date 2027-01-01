@@ -131,3 +131,36 @@ que é só do RH-Emu fica em `rhemu/docs/decisoes.md`. A versão do pack ficou 0
   olham). **Como saber que o cliente entrou, sem os valores:** no `rhemu.nro` baixado da release, procura-se o embaralhamento da
   D-580 (que é fixo e público, no `cmake/cliente_google.cmake`) do começo conhecido do segredo (`GOCSPX-`, posição 0) e do fim
   conhecido do identificador (`.apps.googleusercontent.com`); sem os secrets, nenhum dos dois aparece.
+
+- **D42-25 — v0.4.2 publicada.** Antes do build, a bateria do RH-Emu inteira ficou verde no
+  [run 53132778848](https://github.com/Rholow/rhos/actions/runs/53132778848) (`7c46bcc`; o ARM64 terminou às 14:18). Esse run também compilou o
+  `rhemu.nro` com os secrets. O run do push do `81b19a3` (só a tabela de desempenho, um `.md`) repetia a mesma bateria, com o mesmo
+  código (o `decidir.py` ignora `*.md`), e foi cancelado.
+  - **Build:** `build.yml` com `versao=v0.4.2` ([run 53151045499](https://github.com/Rholow/rhos/actions/runs/53151045499)).
+    - "O que fazer": `final=1`, `montar=1`, `rhemu_ok=1`, "RH-Emu testado no run 53132778848", e a chave do `rhemu.nro` com
+      `-g837e650b96ed` (não `-g0`).
+    - "Montar e conferir o pack" rodou de verdade: **24/24 itens certos**.
+    - "Publicar" pôs a **tag `v0.4.2` no `cb832db`**.
+    - Os apps vieram do cache (o mesmo código já montado no `main`).
+  - **Release:** [v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2), a `latest`, sem pré-release.
+    - Os dois zips têm 201.405.323 bytes e 312 entradas cada.
+    - Vão também os sete do RH Updater.
+  - **Conferida por fora**, baixando da release (0 falhas, com o script da sessão):
+    - o `rhemu.nro` é a 0.4.2 e é igual ao `switch/MeusApps/RH-Emu.nro` e ao `rhemu.nro` avulso da release;
+    - o cliente do Google está embutido (os dois embaralhamentos da D-580 achados) e não aparece em texto;
+    - o `rhemu.ini` é igual ao `rhemu/config/rhemu.ini`, com as 19 chaves novas;
+    - os apps estão nas versões certas: RH Transfer 0.2.3 (nos dois lugares), RH Launcher 0.3.3 e RH Setup 0.3.0;
+    - o `version.json` diz 0.4.2, o `RH-Boot-src-v0.4.2.zip` está lá, e o LEIA-ME traz o novo na v0.4.2;
+    - as 13 licenças estão lá (a GPL 3.0 e a OFL da Inter conferidas pelo texto);
+    - `cheats/`, `patches/` e `capas/` têm só o LEIA-ME, e não há nenhuma imagem de capa;
+    - `payload.bin`, `update.bin` e `reboot_payload.bin` são iguais aos da v0.4.1 e têm a marca RHBT; o `nyx.bin` também é igual ao da v0.4.1;
+    - o `override_config.ini` está lá, com os 5 temas;
+    - não há `.nsp` para instalar, nem `nuvem.ini`, nem nada proibido;
+    - os dois zips são iguais por dentro.
+- **D42-26 — Limpeza.** `limpeza.yml` com `manter=v0.4.2`
+  ([run 53151611352](https://github.com/Rholow/rhos/actions/runs/53151611352)):
+  - apagou a release e a tag v0.4.1;
+  - ficam só a release e a tag `v0.4.2`, a `latest`, com 0 artefatos e sem `rhpack-teste`;
+  - os 16 branches antigos (`cloud/*`, `importa/rhos-2.5.0`, `pc/*`) não foram tocados.
+
+  Daqui em diante, os commits de texto levam `[skip ci]`. D42-27 a D42-39 ficaram sem uso.
