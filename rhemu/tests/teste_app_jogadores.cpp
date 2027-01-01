@@ -320,7 +320,9 @@ int main(int argc, char** argv) {
     Robo r;
     f.robo = &r;
     r.esperar(5).apertar(TMais | TMenos).escolher("Trapaças").ver([](Falsa& p) { CONFERE(p.na_tela("Nenhuma trapaça")); });
-    r.escolher("Baixar trapaças deste jogo").esperar(30).ver([](Falsa& p) {
+    r.escolher("Baixar trapaças deste jogo").ver([](Falsa& p) { p.dorme_ms = 1; });   // o download é noutra thread: espera por ele, não por quadros
+    r.ate([](Falsa& p) { return p.na_tela("Baixou 1 trapaça(s)"); }, "o download", 20000).esperar(2).ver([](Falsa& p) {
+      p.dorme_ms = 0;
       CONFERE(p.na_tela("Baixou 1 trapaça(s)") && p.na_tela("Baixada") && p.na_tela("Desligada"));
     });
     r.ir("Baixada").apertar(TA).apertar(TMais | TMenos).esperar(3).ver([&visto](Falsa&) { CONFERE(visto.ram30 == 7); });
