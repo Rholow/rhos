@@ -7,6 +7,9 @@
 // Caminho completo no microSD: rhl_sd() + rel ("/switch/..." ou "switch/...").
 void util_sd(char *out, size_t tam, const char *rel);
 
+// Ajustes → Nuvem do RH-Emu (D43-5): o caminho do rhemu.nro e o argv com --nuvem. false = o RH-Emu não está no cartão.
+bool util_nuvem_rhemu(char *nro, size_t tam_nro, char *argv, size_t tam_argv);
+
 // Cria as pastas do caminho de um arquivo (não a última parte).
 bool util_criar_pastas_de(const char *arquivo);
 bool util_criar_pasta(const char *pasta);       // e as de cima

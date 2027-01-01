@@ -3,7 +3,7 @@
 
 #define RHL_NOME "RH Launcher"
 #ifndef APP_VERSION
-#define APP_VERSION "0.3.3"
+#define APP_VERSION "0.3.4"
 #endif
 
 // Raiz do microSD: "sdmc:" no console; no teste do PC vem de $RHL_SD (uma pasta qualquer).
@@ -37,6 +37,11 @@ const char *rhl_sd(void);
 #define RHL_RHSETUP_NRO     "/switch/rhsetup/rhsetup.nro"
 #define RHL_RHSETUP_ESTADO  "/switch/rhsetup/estado.ini"     // concluido=1: não abre mais sozinho
 #define RHL_RHSETUP_ABRINDO "/switch/rhsetup/abrindo"        // apagado pelo RH Setup ao sair
+
+// Ajustes → Nuvem do RH-Emu (Prompt U, D43-5): abre o próprio RH-Emu na tela da nuvem (o QR do Google), que volta para
+// o RH Launcher. Um login só, o do RH-Emu.
+#define RHL_RHEMU_NRO       "/switch/rhemu/rhemu.nro"
+#define RHL_RHEMU_NUVEM     "--nuvem --voltar rhlauncher"
 
 // O próprio launcher, na raiz do microSD, nunca entra na lista.
 #define RHL_PROPRIO     "hbmenu.nro"

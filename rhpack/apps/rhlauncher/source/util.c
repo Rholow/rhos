@@ -16,6 +16,13 @@ void util_sd(char *out, size_t tam, const char *rel)
     snprintf(out, tam, "%s%s%s", rhl_sd(), rel[0] == '/' ? "" : "/", rel);
 }
 
+bool util_nuvem_rhemu(char *nro, size_t tam_nro, char *argv, size_t tam_argv)
+{
+    util_sd(nro, tam_nro, RHL_RHEMU_NRO);
+    snprintf(argv, tam_argv, strchr(nro, ' ') ? "\"%s\" %s" : "%s %s", nro, RHL_RHEMU_NUVEM);
+    return util_existe(nro);
+}
+
 bool util_criar_pasta(const char *pasta)
 {
     char p[768];

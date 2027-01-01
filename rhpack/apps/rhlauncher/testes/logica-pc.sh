@@ -387,4 +387,28 @@ c "depois da v0.4.2 vem a v0.5 (o \"em breve\" do LEIA-ME)" \
   '[ "$(cd "$RAIZ/rhpack/tools" && python3 -I -c "import sys; sys.path.insert(0, \".\"); import consoles; print(consoles.proxima(\"0.4.2\"), consoles.quando_em_breve(\"0.4.2\"))")" = "v0.5 v0.5" ]'
 c "a versão do pack (version.json e packages.json) é a 0.4.2" \
   '[ "$(cd "$RAIZ/rhpack" && python3 -I -c "import json; print(json.load(open(\"version.json\"))[\"versao\"], json.load(open(\"packages.json\"))[\"pack\"][\"versao\"])")" = "0.4.2 0.4.2" ]'
+# Prompt U (D43-5): Ajustes → Nuvem do RH-Emu abre o RH-Emu com --nuvem --voltar rhlauncher (não mais o RH Setup).
+cat > "$T/nuvem.c" <<'C'
+#include <stdio.h>
+#include "util.h"
+int main(void)
+{
+    char nro[512], argv[600];
+    bool tem = util_nuvem_rhemu(nro, sizeof nro, argv, sizeof argv);
+    printf("%d\n%s\n%s\n", tem, nro, argv);
+    return 0;
+}
+C
+gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -o "$T/nuvem" "$T/nuvem.c" "$APP/source/util.c" \
+    "$APP/source/apps.c" "$APP/source/registro.c"
+N="$T/sd-nuvem"
+mkdir -p "$N/switch/rhemu"
+SEM="$(RHL_SD="$N" "$T/nuvem")"
+touch "$N/switch/rhemu/rhemu.nro"
+COM="$(RHL_SD="$N" "$T/nuvem")"
+c "Nuvem do RH-Emu: sem o rhemu.nro, não abre" '[ "$(printf "%s\n" "$SEM" | head -1)" = 0 ]'
+c "Nuvem do RH-Emu: abre o rhemu.nro com --nuvem --voltar rhlauncher" \
+  '[ "$COM" = "$(printf "1\n%s\n%s" "$N/switch/rhemu/rhemu.nro" "$N/switch/rhemu/rhemu.nro --nuvem --voltar rhlauncher")" ]'
+c "Nuvem do RH-Emu: o main.c usa o RH-Emu, não o RH Setup --nuvem" \
+  'grep -q "abrir_rhemu_nuvem()" "$APP/source/main.c" && ! grep -q "rhsetup.*--nuvem\|RHL_RHSETUP_NRO.*nuvem" "$APP/source/main.c"'
 [ $falhas = 0 ] || exit 1

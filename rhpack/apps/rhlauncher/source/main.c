@@ -6,7 +6,7 @@
 //
 // Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes / RH Updater / Ajustes), + sai.
 // Na aba RH Updater: A atualiza, X procura (updater.c). Na aba Ajustes (D3-15): "Relatório do teste" (grava
-// rhpack/relatorio/relatorio-<data>.txt) e "Nuvem do RH-Emu" (abre o RH Setup na tela da nuvem, D3-17).
+// rhpack/relatorio/relatorio-<data>.txt) e "Nuvem do RH-Emu" (abre o RH-Emu na tela do QR do Google, D43-5).
 // Cima/baixo andam na lista (segurando repete); esquerda/direita pulam uma página.
 #include <stdarg.h>
 #include <stdio.h>
@@ -125,27 +125,26 @@ static bool abrir_rhsetup(void)
     return true;
 }
 
-// Ajustes → Nuvem do RH-Emu: o RH Setup abre direto na tela da nuvem (argumento --nuvem).
-static bool abrir_rhsetup_nuvem(void)
+// Ajustes → Nuvem do RH-Emu (Prompt U, D43-5): o próprio RH-Emu abre direto na tela da nuvem (--nuvem --voltar
+// rhlauncher): o QR do Google sem conta, a página Nuvem com ela. Ao entrar ou apertar B, ele volta para cá.
+static bool abrir_rhemu_nuvem(void)
 {
     char nro[512], argv[600];
-    snprintf(nro, sizeof nro, "%s%s", rhl_sd(), RHL_RHSETUP_NRO);
-    if (!util_existe(nro)) {
-        avisar(true, "O RH Setup não está no microSD (%s)", RHL_RHSETUP_NRO);
+    if (!util_nuvem_rhemu(nro, sizeof nro, argv, sizeof argv)) {
+        avisar(true, "O RH-Emu não está no microSD (%s): instale pelo RH Updater", RHL_RHEMU_NRO);
         return false;
     }
     if (!envHasNextLoad()) {
         avisar(true, "Não dá para abrir: o launcher não foi aberto pelo hbloader");
         return false;
     }
-    snprintf(argv, sizeof argv, "%s --nuvem", nro);
     Result rc = envSetNextLoad(nro, argv);
     if (R_FAILED(rc)) {
-        registro_erro("envSetNextLoad (RH Setup, nuvem)", rc);
-        avisar(true, "Não deu para abrir o RH Setup (erro 0x%X)", rc);
+        registro_erro("envSetNextLoad (RH-Emu, nuvem)", rc);
+        avisar(true, "Não deu para abrir o RH-Emu (erro 0x%X)", rc);
         return false;
     }
-    registro("abrindo o RH Setup na tela da nuvem");
+    registro("abrindo o RH-Emu na tela da nuvem (%s)", argv);
     return true;
 }
 
@@ -248,7 +247,7 @@ int main(int argc, char *argv[])
                     avisar(false, "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.");
                 else
                     avisar(true, "%s", erro);
-            } else if ((baixo & HidNpadButton_A) && ajuste_sel == 1 && abrir_rhsetup_nuvem()) {
+            } else if ((baixo & HidNpadButton_A) && ajuste_sel == 1 && abrir_rhemu_nuvem()) {
                 vai_abrir = true;
                 break;
             }

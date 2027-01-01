@@ -975,7 +975,8 @@ static const char *AJ_TITULO[TELA_AJUSTES] = { "Relatório do teste", "Nuvem do 
 static const char *AJ_TEXTO[TELA_AJUSTES] = {
     "Junta num arquivo as versões, o firmware, o Atmosphère, o fim dos logs do RH-Emu e do RH Boot e os erros. "
     "Depois baixe pelo RH Transfer, em \"Pegar do console\".",
-    "Colar o ID do cliente e a chave secreta do Google pelo celular (abre o RH Setup na tela da nuvem).",
+    "Entrar com a sua conta do Google pelo QR, para os saves irem ao seu Drive (abre o RH-Emu na tela da nuvem; "
+    "com a conta já ligada, mostra a conta e o Sair da conta).",
 };
 
 static void desenhar_ajustes(const TelaInfo *t)
