@@ -1,4 +1,4 @@
-# Desempenho do RH-Emu (Prompt 9B, 25/12/2026; v0.4 no Prompt 7, 26/12/2026)
+# Desempenho do RH-Emu (Prompt 9B, 25/12/2026; v0.4 no Prompt 7, 26/12/2026; v0.4.2 no Prompt F2, 01/01/2027)
 
 Medido na nuvem com `tools/medir-desempenho.sh` (no Actions: `rhemu.yml` com `medir=true`, job "Medição de
 desempenho"), só com ROMs e demos de teste livres (`tests/baixar-externos.sh`), 600 quadros cada. Nada de jogo
@@ -14,6 +14,56 @@ comercial.
   thread (`ppu_thread=0`) e só a CPU (`ppu_desenho=0`); o tempo no Switch é o da parte maior (o caminho mais longo).
 
 "Antes" é o commit `7d1b396` (antes do Prompt 9B); "depois", o `adfb49d`.
+
+## v0.4.1 → v0.4.2 por console (Prompt F2, 01/01/2027)
+
+O job "Medição de desempenho" (`rhemu.yml` com `medir=true`, 600 quadros por programa de teste livre, nenhum jogo comercial) rodou no
+`0368cac` ([run 53125806525](https://github.com/Rholow/rhos/actions/runs/53125806525)), que tem o código do RH-Emu 0.4.2, nos três modos.
+A conta é a estimativa no Switch a 1785 MHz (instruções ARM64 no qemu ÷ 1,9 bilhão por segundo), com o desenho pelo processador. Nos consoles
+com vídeo noutra thread, vale a parte maior (CPU ou vídeo).
+
+A v0.4.1 tinha um modo só, que dá o mesmo resultado do **Exato**, e o código de velocidade da v0.4. A coluna dela vem do
+[run 51934143976](https://github.com/Rholow/rhos/actions/runs/51934143976). Nos programas novos, vem das colunas "antes" dos Prompts 5, 6 e
+PS2, medidas no código da v0.4.1. Os três modos deram os mesmos números do Prompt O (run 53091614550): com o mesmo código, a conta do qemu
+não muda de uma rodada para outra.
+
+| Console | Programa | v0.4.1 (ms) | v0.4.2 Exato | Mudou | v0.4.2 Equilibrado | v0.4.2 Rápido | 60 FPS (16,7 ms)? |
+|---|---|---|---|---|---|---|---|
+| NES | 240pee.nes | 3,4 | 3,4 | 0 | 2,4 | 2,4 | sim, com folga |
+| Game Boy | gb240p.gb | 5,5 | 1,7 | −69% | 1,4 | 1,4 | sim, com folga |
+| Game Boy Color | ucity.gbc | 12,4 | 2,6 | −79% | 2,2 | 2,2 | sim, com folga |
+| Game Boy Advance | 240pee_mb.gba | 2,4 | 2,4 | 0 | 0,8 | 0,8 | sim, com folga |
+| Master System | SMSTestSuite.sms | 1,6 | 1,6 | 0 | 0,7 | 0,7 | sim, com folga |
+| Mega Drive | cubo.md | 3,2 | 3,2 | 0 | 2,7 | 2,7 | sim, com folga |
+| SNES | MonsterFarmJump.sfc | 8,4 | 8,4 | 0 | 8,0 | 8,0 | sim, com folga |
+| SNES, SA-1 | sa1-carga.sfc | 12,9 | 7,2 | −44% | 7,1 | 7,1 | sim, com folga |
+| SNES, SuperFX | gsu-carga.sfc | 16,1 | 9,3 | −42% | 9,2 | 9,2 | sim |
+| PlayStation | teste.cue (o do Teste de velocidade) | 8,9 | 9,0 | 0 | 9,0 | 6,0 | sim, com folga |
+| PlayStation 2 | ps2.iso (o do Teste de velocidade) | 30,6 | 6,0 | −80% | 6,0 | 6,0 | sim, com folga |
+| PlayStation 2 | ps2-jogo.iso (carga de jogo, nossa) | 277,8 | 39,0 | −86% | 10,4 | 10,4 | no Equilibrado e no Rápido; pela placa, nos três |
+| PSP | celshading.pbp | 20,5 | 11,4 | −44% | 3,0 | 3,0 | sim |
+| PSP | blend.pbp | 10,4 | 9,6 | −8% | 2,7 | 2,7 | sim |
+| Nintendo 64 | CubeFillTriangle16BPP320X240.N64 | 29,5 | 22,0 | −25% | 22,0 | 21,9 | só com a placa (padrão no Switch) |
+| Nintendo 64 | rsp.z64 (nosso, RSP sem descanso) | 106,4 | 51,2 | −52% | 51,2 | 39,2 | não: é o pior caso, montado para isso |
+| Nintendo DS | teste.nds | 11,9 | 7,8 | −34% | 7,6 | 5,4 | sim, com folga |
+| Dreamcast | teste.elf | 3,5 | 3,3 | −6% | 3,3 | 3,3 | sim, com folga |
+| Saturn | teste.cue | 49,8 | 45,7 | −8% | 11,7 | 11,9 | no Equilibrado e no Rápido; pela placa, nos três |
+
+- **De onde vem cada ganho no Exato:**
+  - GB e GBC: os passos quietos juntos (D-418);
+  - SA-1 e SuperFX: os chips traduzidos (D-419, D-421);
+  - PS2: os laços de espera na RAM e o desenho do Prompt PS2 (D-442 a D-448);
+  - PSP, DS, Dreamcast e Saturn: o vídeo noutra thread (Prompt 5);
+  - N64: o RDP noutra thread e o RSP traduzido (D-416, D-423, D-424);
+  - NES, GBA, SMS, Mega Drive, SNES sem chip e PS1 não tiveram trabalho de velocidade no Exato.
+- **Equilibrado e Rápido:** os números mostram o quanto o pulo de quadros *pode* aliviar num jogo lento, porque o headless marca todo quadro como
+  atrasado. Num jogo que cabe no tempo, nada é pulado, e o resultado fica como no Exato. A explicação está na seção do Prompt O, logo abaixo.
+- **Fora da conta:** a placa de vídeo, a memória e o cache do Switch. O número real vem do Teste de velocidade no console, no roteiro do
+  `teste-final.md`.
+- **Linhas que não se comparam direto:**
+  - o `ps2-jogo.iso` da v0.4.1 (277,8) é numa thread, com o desenho pelo processador de antes do Prompt PS2; os 39,0 de hoje são a parte
+    maior (CPU 12,6 + metade do GS 39,0);
+  - as duas linhas de chip do SNES na v0.4.1 são numa thread (a PPU desses programas pesa de 0,4 a 1,6 ms).
 
 ## Prompt O: Exato, Equilibrado e Rápido (01/01/2027, novo na v0.4.2)
 
