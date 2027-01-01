@@ -2,6 +2,9 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
+> **Prompt U (01/01/2027):** o `--nuvem` (D-605 a D-608) está no main, para a próxima release: o RH Setup e o RH Launcher abrem a
+> tela da nuvem do RH-Emu e ele volta para quem chamou. **Próximo passo:** a parte 7.0k do `rhpack/docs/teste-final.md` no console.
+
 > **Onde parou (01/01/2027):** o Prompt 4 (2 jogadores, vibração, trapaças e patches de fã, D-500 a D-511 e D42-10 a D42-13) está no
 > main, para a v0.4.2 (a publicada é a 0.4.1). **Próximo passo:** o Prompt O (otimizações dos núcleos e barra lateral), se ainda não
 > entrou, e depois publicar a v0.4.2; o dono faz as partes 7.0c a 7.0i do `rhpack/docs/teste-final.md` com ela.

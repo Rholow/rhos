@@ -61,6 +61,7 @@ Números D43-1 a D43-19. As do RH-Emu são a D-605 a D-608 (`rhemu/docs/decisoes
   o RH Setup mostrar "Não ligada", entrar pelo RH Setup e o B no QR; as partes 3 e 4 (a tela 4 e os Ajustes) e a 10 (o que mandar)
   foram atualizadas, e a 7g e a reserva do cliente do Google não mandam mais o `nuvem.ini` pelo RH Setup nem pelo RH Transfer (só
   direto no cartão). O `rhemu/docs/teste-final.md` ganhou a seção "Novo na v0.4.3: a nuvem com um login só".
+- D43-9 a D43-19 ficaram sem uso.
 
 ## Prompt T: RH Transfer mais rápido e sem as opções de BIOS e de nuvem (01/01/2027)
 

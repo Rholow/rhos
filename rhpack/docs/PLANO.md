@@ -6,6 +6,19 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md` e `decisoes-v0.4.2.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
+## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, no RH Setup e no RH Launcher — feito
+Decisões em `decisoes-v0.4.3.md`, seção "Prompt U" (D43-1 a D43-8; D43-9 a D43-19 sem uso). Do RH-Emu: D-605 a D-608 (D-609 a D-614 sem uso).
+- [x] 1. RH-Emu com `--nuvem --voltar rhsetup|rhlauncher`: abre no QR e volta para quem chamou (D-605 a D-607).
+- [x] 2. RH Setup 0.4.0: o passo 4 abre o RH-Emu; saíram a página, o servidor, a rede e os campos do cliente (D43-1 a D43-4).
+- [x] 3. RH Launcher 0.3.4: Ajustes → Nuvem do RH-Emu abre o RH-Emu (D43-5).
+- [x] 4. `build.py`, `conferir.py` e `build.yml` sem o que era da página antiga; `nuvem.html` recusado nos zips (D43-6).
+- [x] 5. Testes do RH-Emu, do RH Setup e do RH Launcher (D43-7, D-608).
+- [x] 6. LEIA-ME e os dois `teste-final.md` (parte 7.0k, "novo na v0.4.3") (D43-8).
+- [x] 7. ESTADO e o resumo.
+
+**Próximo passo:** na próxima release (v0.4.3), o Rholow faz a parte 7.0k do `teste-final.md`: entrar pelo RH Launcher → Ajustes → Nuvem
+do RH-Emu, ver a conta ligada no RH-Emu, sair da conta no RH-Emu e ver o RH Setup mostrar "Não ligada".
+
 ## Prompt T (01/01/2027): RH Transfer mais rápido e sem as opções de BIOS e de nuvem — feito
 Decisões em `decisoes-v0.4.3.md`, seção "Prompt T" (D43-20 a D43-26; D43-27 a D43-39 sem uso).
 - [x] 1. Medição de rede e cartão no registro e `testes/velocidade-pc.sh` (antes: 13,7 MB/s) (D43-20).

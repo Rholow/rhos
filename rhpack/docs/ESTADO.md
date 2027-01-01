@@ -4,7 +4,36 @@
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
 seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt T", D43-20 a D43-26; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F2: v0.4.2 publicada).
+`rhemu/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt U: a nuvem com um login só; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8).
+
+## Prompt U (01/01/2027): a nuvem com um login só, o QR do RH-Emu, também no RH Setup e no RH Launcher (D43-1 a D43-8; D43-9 a D43-19 sem uso)
+
+Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada rodou num Switch**: o passo novo é a parte **7.0k** do
+`teste-final.md` ("novo na v0.4.3"). As decisões do RH-Emu são a D-605 a D-608.
+
+- **O problema:** o Prompt N tirou o ID e a chave do Google só do RH-Emu. A tela "Nuvem do RH-Emu" do RH Setup (e o atalho RH Launcher →
+  Ajustes) ainda mostrava um QR para o IP do console, "Cliente do Google: Ainda não configurado" e pedia o ID, a chave ou o `.json`.
+- **Agora, um login só:** o do QR do Google do RH-Emu (D-584). O RH-Emu entende **`--nuvem --voltar rhsetup|rhlauncher`**: abre direto na
+  tela do QR (ou na página Nuvem, com a conta já ligada), sem a lista, e ao entrar ou apertar B volta para quem chamou pelo
+  `envSetNextLoad` (D-605, D-606); pelo Álbum, sem o aviso de memória (D-607).
+- **RH Setup 0.4.0** (D43-1 a D43-4): o passo 4 ("Nuvem dos saves: entre com a sua conta do Google pelo QR") abre o RH-Emu com
+  `--nuvem --voltar rhsetup`; X pula ("depois: RH-Emu, − → Nuvem, ou RH Launcher → Ajustes"). Na volta (`--voltou-da-nuvem`): com a
+  conta, segue para o fim ("Conta ligada"); sem, fica no passo ("Não ligada", A tenta de novo). "Ligada" é só **se o
+  `switch/rhemu/nuvem/conta.txt` existe**, nunca o conteúdo. Sem o `rhemu.nro` no cartão, o passo diz isso e deixa pular. **Saíram** a
+  `data/nuvem.html`, o `nuvem_srv.c`, a rede, o QR próprio, o código comum do `nuvem.ini`, os campos de ID, chave e `.json`, o
+  `testes/nuvem-pc.sh` e o passo dele no `build.yml`. Um `--nuvem` de um RH Launcher antigo vai direto ao RH-Emu.
+- **RH Launcher 0.3.4** (D43-5): Ajustes → Nuvem do RH-Emu abre o RH-Emu com `--nuvem --voltar rhlauncher` (não mais o RH Setup).
+- **Build e conferência** (D43-6): o `conferir.py` exige o `--nuvem`/`--voltou-da-nuvem` no RH Setup, no RH Launcher e no RH-Emu, e recusa
+  no `rhsetup.nro` o `/api/nuvem`, o "nuvem.ini", o "ID do cliente" e os textos do Google, e qualquer `nuvem.html` nos zips. A recusa
+  do `nuvem.ini`, das contas e do cliente do Google nos zips, no `meus-arquivos` e nos logs ficou igual.
+- **Testes** (D43-7, D-608): RH Setup `logica-pc.sh` 94 conferências (pular, A abre o RH-Emu, voltar com e sem conta, sair da conta,
+  sem o RH-Emu, `--nuvem` antigo) e `tela-pc.sh` com as telas novas; RH Launcher `logica-pc.sh` (o argv do RH-Emu); RH-Emu
+  `app-nuvem` (os argumentos, a volta, o QR direto e o B, entrar e voltar sozinho, a página Nuvem com a conta e "Sair da conta").
+  Os dois `.nro` do pack e o `main.cpp`/`app.cpp` do RH-Emu compilaram aqui com o devkitPro, sem aviso novo.
+- **Textos** (D43-8): LEIA-ME partes 9, 10 e 12; `teste-final.md` parte 7.0k e as partes 3, 4, 7g, 10 e a reserva; o do RH-Emu, seção
+  "Novo na v0.4.3: a nuvem com um login só".
+- **Falta:** o roteiro da parte 7.0k no console (entrar pelo RH Launcher, ver a conta ligada no RH-Emu, sair da conta e ver o RH
+  Setup mostrar "Não ligada", entrar pelo RH Setup).
 
 ## Prompt T (01/01/2027): RH Transfer 0.2.4 mais rápido e sem BIOS e nuvem (D43-20 a D43-26; D43-27 a D43-39 sem uso)
 
@@ -300,10 +329,10 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
 |---|---|
 | RH Boot (hekate 6.5.6 com menu próprio, emuNAND, Desligar, trava de escrita na NAND original, cópia dos jogos, undervolt direto com proteção) | `rhpack/apps/rhboot` (sai `payload.bin` e `nyx.bin`) |
 | Sysmodule `rh-uv-ok` (sinal "chegou ao menu" do undervolt, só na emuNAND, D3-62) | `rhpack/apps/rhuvok` (sai `atmosphere/contents/4200000000525548/exefs.nsp`) |
-| RH Launcher 0.3.2 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste, cópias em `switch/MeusApps/`, D3-15, D3-19 e D3-32) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
+| RH Launcher 0.3.4 (menu de apps, RH Updater, aba Ajustes com o Relatório do teste e a Nuvem do RH-Emu pelo RH-Emu, cópias em `switch/MeusApps/`, D3-15, D3-19, D3-32 e D43-5) | `rhpack/apps/rhlauncher` (sai `hbmenu.nro`) |
 | RH Transfer 0.2.1 (enviar pelo navegador; Jogos, BIOS e Nuvem do RH-Emu; Pegar do console, D3-12 a D3-14 e D3-18) | `rhpack/apps/rhtransfer` |
-| RH Setup 0.3.0 (primeira configuração: tema com "Instalar todos os temas", perfil, app fixo e Nuvem do RH-Emu pelo celular, D3-17 e D3-84) | `rhpack/apps/rhsetup` |
-| Código comum dos apps (o `nuvem.ini`: ler, conferir e gravar) | `rhpack/apps/comum` |
+| RH Setup 0.4.0 (primeira configuração: tema com "Instalar todos os temas", perfil, app fixo e a nuvem dos saves pelo QR do RH-Emu, D3-84 e D43-1) | `rhpack/apps/rhsetup` |
+| Código comum dos apps (o `nuvem.ini`: ler e conferir; hoje só o relatório do RH Launcher usa) | `rhpack/apps/comum` |
 | RH-Emu 0.4.0 | `rhemu/` (ver `rhemu/docs/ESTADO.md`) |
 | Montagem do zip | `rhpack/build.py`; lista de componentes em `rhpack/packages.json` |
 | Arquivos fixos por cima do pack | `rhpack/sd-overlay/`; os do dono em `rhpack/meus-arquivos/` (só no `-microSD.zip`) |
@@ -348,7 +377,7 @@ Ainda não está numa release: entra na próxima (o pack continua 0.4.2). **Nada
   (`HOS_MARIKO_STOCK_SECMON`) só liga se um teste no console provar que inicia.
 - **E2.4-5** — um `nyx.bin` do hekate oficial da mesma versão ainda é carregado (anotado, sem mudança).
 - **E4-5** — confirmar o nome do `.nro` do OlympusPort no `pesados.txt` quando existir.
-- **N-1** — O `nuvem.ini`, a tela do RH Setup e o RetroAchievements só foram testados no PC: falta o console
+- **N-1** — O `nuvem.ini`, a nuvem pelo RH Setup e pelo RH Launcher (parte 7.0k) e o RetroAchievements só foram testados no PC: falta o console
   (`teste-final.md`, partes 2, 3, 7g e 7h).
 - **v0.5** — Nintendo 3DS e os jogos só de DSi; o resto de `rhemu/docs/pendencias.md` (Transfer Pak do N64, Wi-Fi e microfone do DS, o
   Prompt 3, o pulo de quadros medido no PS1, N64 e Dreamcast, a lista do que o Rápido quebra); RH Steam.
@@ -374,5 +403,6 @@ A **v0.4.2 está publicada** (tag no `cb832db`; a v0.4.1 foi apagada). O Rholow 
 [release v0.4.2](https://github.com/Rholow/rhos/releases/tag/v0.4.2) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.2**, no topo do
 `teste-final.md`: o Teste de velocidade, o PS2, o PSP, a lista com capas, o som, os outros consoles, as Otimizações, dois jogadores e a nuvem pelo QR.
 Ele manda o `rhemu-teste-velocidade.txt`, o `rhemu-medidas.txt`, o `rhemu-log.txt` de cada passo, o `rhemu-teste-som.txt` e `.wav` e os relatórios
-do `crash_reports`. Com eles, as pendências do RH-Emu (P-20, P-21, P-24 e as razões do Teste de velocidade) fecham ou voltam a ser trabalho. Em
+do `crash_reports`. Com eles, as pendências do RH-Emu (P-20, P-21, P-24 e as razões do Teste de velocidade) fecham ou voltam a ser trabalho. Na próxima
+release (v0.4.3) entram os Prompts T e U, com as partes "novo na v0.4.3" do roteiro (a 2 e a 7.0k). Em
 seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `rhemu/docs/pendencias.md`.

@@ -1,8 +1,23 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F2: RH-Emu 0.4.2 publicado no RH Pack v0.4.2).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt U: o `--nuvem`, a tela da nuvem aberta pelo RH Setup e pelo RH Launcher).
+
+## Prompt U (01/01/2027): a nuvem aberta pelo RH Setup e pelo RH Launcher, `--nuvem` (D-605 a D-608; D-609 a D-614 sem uso)
+
+Ainda não está numa release (entra na próxima). Um login só para o pack inteiro: o QR do Google do RH-Emu (D-584).
+
+- **`--nuvem --voltar rhsetup|rhlauncher`** (D-605): o RH-Emu abre direto na tela do QR, sem a lista e sem jogo; com a conta já
+  ligada, abre a barra na página Nuvem ("Sair da conta", "Arquivos na nuvem"). Os argumentos são lidos por `ler_argumentos`
+  (`app.cpp`), o mesmo no PC e no Switch; um `--voltar` desconhecido vira `rhlauncher`.
+- **A volta** (D-606): ao entrar ("Conta do Google ligada. Voltando para o RH Setup..."), ao apertar B no QR ou ao fechar a barra,
+  o RH-Emu sai e o `main.cpp` faz `envSetNextLoad` para `switch/rhsetup/rhsetup.nro --voltou-da-nuvem` (ou `hbmenu.nro`, o RH
+  Launcher, com o mesmo argumento; sem o RH Setup no cartão, vai para o RH Launcher). `volta_da_nuvem` escolhe o caminho.
+- **Sem o aviso do Álbum** com `--nuvem` (D-607): a tela da nuvem não precisa da memória de um jogo.
+- **Testes** (D-608): `app-nuvem` ganhou os argumentos, a volta, o QR direto e o B, o login que volta sozinho e a página Nuvem com
+  a conta e o "Sair da conta". `main.cpp` e `app.cpp` compilaram para o Switch sem aviso.
+- **Falta:** a parte 7.0k do `rhpack/docs/teste-final.md` no console (seção "Novo na v0.4.3" do `teste-final.md` do RH-Emu).
 
 ## RH-Emu 0.4.2 publicado (Prompt F2, 01/01/2027), no RH Pack v0.4.2 (D-550 a D-553)
 
