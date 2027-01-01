@@ -2733,7 +2733,7 @@ class App {
       return;
     }
     for (Trapaca& t : traps_) t.ligada = false;   // de fábrica tudo desligado: o "enable" do arquivo não vale
-    RLOG("Trapaças: %zu em %s.", traps_.size(), arquivo_trapacas().c_str());
+    RLOG("Trapaças: %lu em %s.", static_cast<unsigned long>(traps_.size()), arquivo_trapacas().c_str());
   }
   std::vector<unsigned> trapacas_escolhidas() const {
     std::vector<unsigned> v;
@@ -2907,7 +2907,7 @@ class App {
     std::vector<std::string> arqs;
     for (const std::string& n : patches_ligados(valor, existem)) arqs.push_back(juntar(pasta_patches(sistema, jogo), n));
     if (arqs.empty()) return;
-    RLOG("Patches: %zu ligado(s) para %s.", arqs.size(), alvo.c_str());
+    RLOG("Patches: %lu ligado(s) para %s.", static_cast<unsigned long>(arqs.size()), alvo.c_str());
     remendos::preparar(alvo, arqs);
     if (ra_) remendos::ao_ler_rom([this, sistema, alvo](const std::vector<uint8_t>& d) { hash_patch_ = conquistas::hash_dos_dados(sistema, alvo, d); });
   }
@@ -2932,7 +2932,7 @@ class App {
         s = b;
       }
       local_save_.jogo += s;
-      RLOG("Patches nesta partida: %zu; o save e os estados ficam em \"%s\".", patches_aplicados_.size(), local_save_.jogo.c_str());
+      RLOG("Patches nesta partida: %lu; o save e os estados ficam em \"%s\".", static_cast<unsigned long>(patches_aplicados_.size()), local_save_.jogo.c_str());
     }
     std::string av;
     for (const std::string& a : remendos::avisos()) {
