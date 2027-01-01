@@ -56,7 +56,7 @@ if [ "$alvo" != switch ]; then
     fi
   done
   # S7: o app inteiro, a nuvem e as conquistas, com os servidores falsos.
-  for t in espera-cpu espera-gba espera-nds espera-n64 espera-dc espera-saturn espera-ps1 espera-psp snes-chips snes-programas psp psp-cifra psp-midia n64 n64-comparar nds nds-cenas nds-comparar dc dc-disco dc-cenas dc-comparar sat sat-disco sat-espera sat-cenas-0 sat-cenas-1 sat-comparar app app-telas capas nuvem app-nuvem conquistas app-conquistas clocks fila-som som som-caminho headless-psp-cubo \
+  for t in espera-cpu espera-gba espera-nds espera-n64 espera-dc espera-saturn espera-ps1 espera-psp snes-chips snes-programas psp psp-cifra psp-midia n64 n64-comparar nds nds-cenas nds-comparar dc dc-disco dc-cenas dc-comparar sat sat-disco sat-espera sat-cenas-0 sat-cenas-1 sat-comparar app app-telas capas nuvem app-nuvem conquistas app-conquistas app-jogadores vibracao clocks fila-som som som-caminho headless-psp-cubo \
     nds-t0 nds-cenas-t0 dc-t0 dc-cenas-t0 sat-t0 sat-cenas-t0-0 sat-cenas-t0-1 psp-t0 video-thread-nds video-thread-dc video-thread-saturn video-thread-psp n64-t0 n64-programas-t0 video-thread-n64; do
     if [ "$(grep -cE "Test +#[0-9]+: $t \.+ +Passed" "$log" || true)" -lt $vezes ]; then
       echo "ERRO: o teste \"$t\" não passou $onde"; exit 1

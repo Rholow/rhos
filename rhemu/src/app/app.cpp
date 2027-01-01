@@ -2324,6 +2324,9 @@ class App {
     o.intensidade = forca == "fraca" ? 0 : forca == "forte" ? 2 : 1;
     if (nucleo_) {
       if (sistema_ == "nds") nucleo_->definir_opcao("telas", ajuste("telas", "altas"));
+      // Prompt 4 (D-504): o Rumble Pak do N64 é escolha de cada jogo; o Puru Puru do Dreamcast vai encaixado quando a vibração está ligada.
+      if (sistema_ == "n64") nucleo_->definir_opcao("acessorio", ajuste("acessorio_n64", "controller_pak"));
+      if (sistema_ == "dc") nucleo_->definir_opcao("puru", fator_vibracao(ajuste("vibracao", cfg_.vibracao.c_str())) > 0 ? "1" : "0");
       if (com_placa(sistema_) && desenho_3d() != video3d_) {
         video3d_ = desenho_3d();
         marcar_jogo(caminho_jogo_);
@@ -2674,6 +2677,11 @@ class App {
                     "O primeiro é o jogador 1."};
     v.push_back(troca);
     v.push_back(item_vibracao());
+    if (nucleo_ && sistema_ == "n64")
+      v.push_back(escolha("Acessório do controle", "acessorio_n64", ajuste("acessorio_n64", "controller_pak"),
+                          {{"controller_pak", "Controller Pak"}, {"rumble_pak", "Rumble Pak"}},
+                          "Controller Pak guarda o jogo no cartão; Rumble Pak vibra. Os dados do Controller Pak ficam guardados. "
+                          "O jogo procura o acessório de novo na tela de opções ou ao pausar."));
     if (dois_jogadores()) {
       jog_ctrl_ = std::min(jog_ctrl_, Core::kMaxPortas - 1);
       v.push_back({"Botões do", "Jogador " + std::to_string(jog_ctrl_ + 1), {}, [this](int) { jog_ctrl_ ^= 1; }, "",
