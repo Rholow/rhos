@@ -16,6 +16,7 @@
 #include "cpu_traduzida.hpp"
 #include "m68k/interpretador.hpp"
 #include "m68k/tradutor.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/util.hpp"
 #include "sega/fm.hpp"
 #include "sega/psg.hpp"
@@ -100,7 +101,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> rom;
-        if (!ler_arquivo(caminho, rom, erro)) return false;
+        if (!remendos::ler_rom(caminho, rom, erro)) return false;
         const bool smd = caminho.size() > 4 && caminho.compare(caminho.size() - 4, 4, ".smd") == 0;
         if (rom.size() > 0x208 && (rom.size() - 512) % 16384 == 0 && (smd || (rom[8] == 0xAA && rom[9] == 0xBB))) desintercalar(rom);
         if (rom.size() < 0x200 || rom.size() > 0x1000000) {

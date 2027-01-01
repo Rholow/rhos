@@ -69,6 +69,8 @@ struct Situacao {
 uint32_t console_do_site(const std::string& sistema);
 // O resumo que identifica o jogo no site ("" = não deu). Pode demorar num disco: não chame da thread do jogo.
 std::string hash_do_jogo(const std::string& sistema, const std::string& caminho);
+// Prompt 4 (D-510): o hash da ROM que o núcleo recebeu (com os patches de fã), como o site calcula.
+std::string hash_dos_dados(const std::string& sistema, const std::string& caminho, const std::vector<uint8_t>& dados);
 // "rcheevos/12.5": entra no User-Agent, como o site pede.
 std::string agente_rcheevos();
 
@@ -87,7 +89,10 @@ class Conquistas {
   void sem_envio_nesta_partida();
 
   // Um jogo abriu. `a_mao` = o hash escolhido pela pessoa ("" = reconhecer pelo arquivo).
-  void abriu(Core& c, const std::string& sistema, const std::string& caminho, const std::string& a_mao);
+  // `hash_pronto`: o hash já calculado (o jogo com patch); vazio = pelo arquivo. `com_patch`: o jogo abriu com patch de fã;
+  // se o site não conhece este hash, as conquistas ficam desligadas nesta partida, com aviso (D-510).
+  void abriu(Core& c, const std::string& sistema, const std::string& caminho, const std::string& a_mao, const std::string& hash_pronto = "",
+             bool com_patch = false);
   void fechou();
   void quadro();        // depois de cada quadro do jogo
   void parado();        // a cada quadro da tela, com ou sem jogo: recebe respostas e tenta de novo o que falhou
@@ -147,6 +152,7 @@ class Conquistas {
   Core* core_ = nullptr;
   std::vector<TrechoMemoria> memoria_;
   std::string sistema_, caminho_, a_mao_, hash_;
+  bool com_patch_ = false;
   uint64_t partida_ = 0;         // muda a cada jogo: uma resposta atrasada não mexe no jogo novo
   Jogos jogos_s_ = Jogos::Nada;
   std::vector<JogoDoSite> jogos_;

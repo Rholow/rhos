@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "nes/nes.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
 #include "rhemu/util.hpp"
@@ -26,7 +27,7 @@ class NucleoNes final : public Core {
 
   bool carregar_jogo(const std::string& caminho, std::string& erro) override {
     std::vector<uint8_t> rom;
-    if (!ler_arquivo(caminho, rom, erro)) return false;
+    if (!remendos::ler_rom(caminho, rom, erro)) return false;
     if (!nes_.carregar(rom, erro)) return false;
     carregado_ = true;
     acumulado_ = 0;

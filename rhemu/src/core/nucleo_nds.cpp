@@ -23,6 +23,7 @@
 #include "nds/serie.hpp"
 #include "nds/som.hpp"
 #include "nds/video.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/util.hpp"
 
 namespace rhemu {
@@ -76,7 +77,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> rom;
-        if (!ler_arquivo(caminho, rom, erro)) return false;
+        if (!remendos::ler_rom(caminho, rom, erro)) return false;
         const auto p32 = [&](uint32_t o) { uint32_t v; std::memcpy(&v, &rom[o], 4); return v; };
         if (rom.size() < 0x200 || rom.size() > 0x20000000 || p32(0x20) > rom.size() || p32(0x30) > rom.size() || p32(0x2C) > kRam || p32(0x3C) > kRam) {
             erro = "o arquivo não parece um jogo de Nintendo DS (" + std::to_string(rom.size()) + " bytes)";

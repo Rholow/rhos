@@ -28,6 +28,7 @@
 #include "jit/cache_disco.hpp"
 #include "jit/descoberta.hpp"
 #include "jit/executor.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/core.hpp"
 #include "rhemu/medidor.hpp"
 #include "rhemu/util.hpp"
@@ -163,7 +164,7 @@ class NucleoSnes final : public Core {
 
   bool carregar_jogo(const std::string& caminho, std::string& erro) override {
     std::vector<uint8_t> rom;
-    if (!ler_arquivo(caminho, rom, erro)) return false;
+    if (!remendos::ler_rom(caminho, rom, erro)) return false;
     if (rom.size() < 0x8000 || rom.size() > 0x800000) {
       erro = "o arquivo não parece um jogo de SNES (" + std::to_string(rom.size()) + " bytes)";
       return false;

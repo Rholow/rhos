@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "cpu_traduzida.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/util.hpp"
 #include "sega/fm.hpp"
 #include "sega/psg.hpp"
@@ -43,7 +44,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> rom;
-        if (!ler_arquivo(caminho, rom, erro)) return false;
+        if (!remendos::ler_rom(caminho, rom, erro)) return false;
         if (rom.size() % 0x4000 == 512) rom.erase(rom.begin(), rom.begin() + 512);  // cabeçalho de copiador
         if (rom.size() < 0x400 || rom.size() > 0x400000) {
             erro = "o arquivo não parece um jogo de " + std::string(gg_ ? "Game Gear" : "Master System") + " (" +

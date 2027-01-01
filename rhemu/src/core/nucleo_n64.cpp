@@ -18,6 +18,7 @@
 #include "n64/rdp.hpp"
 #include "n64/rdp_fila.hpp"
 #include "n64/rsp.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/util.hpp"
 
 namespace rhemu {
@@ -98,7 +99,7 @@ public:
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         descarregar_jogo();
         std::vector<uint8_t> r;
-        if (!ler_arquivo(caminho, r, erro)) return false;
+        if (!remendos::ler_rom(caminho, r, erro)) return false;
         if (r.size() > (64u << 20) || !preparar_rom(r, pif_.info)) {
             erro = "o arquivo não é uma ROM de Nintendo 64 (.z64, .n64 ou .v64)";
             return false;

@@ -136,6 +136,17 @@ std::string hash_do_jogo(const std::string& sistema, const std::string& caminho)
   return ok ? h : "";
 }
 
+std::string hash_dos_dados(const std::string& sistema, const std::string& caminho, const std::vector<uint8_t>& dados) {
+  const uint32_t c = console_do_site(sistema);
+  if (!c || dados.empty()) return {};
+  rc_hash_iterator_t it;
+  rc_hash_initialize_iterator(&it, caminho.c_str(), dados.data(), dados.size());
+  char h[33] = {};
+  const bool ok = rc_hash_generate(h, c, &it) != 0;
+  rc_hash_destroy_iterator(&it);
+  return ok ? h : "";
+}
+
 std::string agente_rcheevos() {
   char b[64] = {};
   rc_client_t* c = rc_client_create([](uint32_t, uint8_t*, uint32_t, rc_client_t*) -> uint32_t { return 0; },
@@ -542,9 +553,11 @@ void Conquistas::sair_da_conta() {
 }
 
 // ---------------------------------------------------------------------------------------------- jogo
-void Conquistas::abriu(Core& c, const std::string& sistema, const std::string& caminho, const std::string& a_mao) {
+void Conquistas::abriu(Core& c, const std::string& sistema, const std::string& caminho, const std::string& a_mao, const std::string& hash_pronto,
+                       bool com_patch) {
   fechou();
   core_ = &c;
+  hash_ = hash_pronto, com_patch_ = com_patch;
   sistema_ = sistema, caminho_ = caminho, a_mao_ = a_mao;
   memoria_ = c.memoria_conquistas();
   if (!rc_client_get_user_info(rc_)) {
@@ -585,7 +598,9 @@ void Conquistas::carregou(int r, const char* erro) {
   if (fechando_ || r == RC_ABORTED || !core_) return;
   if (r == RC_NO_GAME_LOADED) {
     fase_ = Fase::NaoReconhecido;
-    texto_ = "O RetroAchievements não reconheceu este arquivo.";
+    texto_ = com_patch_ ? "Com patch: o RetroAchievements não conhece este jogo assim. Conquistas desligadas nesta partida."
+                        : "O RetroAchievements não reconheceu este arquivo.";
+    if (com_patch_) avisos_.push_back({"Com patch: conquistas desligadas nesta partida (o site não conhece este jogo assim)", 6});
     anotar(texto_);
     return;
   }

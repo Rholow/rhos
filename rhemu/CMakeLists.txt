@@ -193,6 +193,7 @@ add_library(rhemu-core STATIC
   src/core/estados.cpp
   src/core/ajustes.cpp
   src/core/trapacas.cpp
+  src/core/remendos.cpp
   src/core/audio.cpp
   src/core/medidor.cpp
   src/core/threads_cpu.cpp
@@ -1185,6 +1186,9 @@ set_tests_properties(snes-programas PROPERTIES TIMEOUT 3600)
   add_executable(teste_vibracao tests/teste_vibracao.cpp)
   target_link_libraries(teste_vibracao rhemu-core)
   add_test(NAME vibracao COMMAND teste_vibracao ${CMAKE_BINARY_DIR}/tmp-vibracao)
+  add_executable(teste_remendos tests/teste_remendos.cpp)
+  target_link_libraries(teste_remendos rhemu-core)
+  add_test(NAME remendos COMMAND teste_remendos ${CMAKE_BINARY_DIR}/tmp-remendos)
   add_executable(teste_app_jogadores tests/teste_app_jogadores.cpp)
   target_link_libraries(teste_app_jogadores rhemu-app)
   add_test(NAME app-jogadores COMMAND teste_app_jogadores ${CMAKE_BINARY_DIR}/tmp-app-jogadores)

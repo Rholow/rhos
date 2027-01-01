@@ -16,6 +16,7 @@
 
 #include "cpu_traduzida.hpp"
 #include "gb/sameboy_ponte.h"
+#include "rhemu/remendos.hpp"
 #include "rhemu/util.hpp"
 #include "sm83/interpretador.hpp"
 #include "sm83/tradutor.hpp"
@@ -47,7 +48,7 @@ public:
 
     bool carregar_jogo(const std::string& caminho, std::string& erro) override {
         std::vector<uint8_t> rom;
-        if (!ler_arquivo(caminho, rom, erro)) return false;
+        if (!remendos::ler_rom(caminho, rom, erro)) return false;
         if (rom.size() < 0x8000 || rom.size() > 0x2000000) {
             erro = "o arquivo não parece um jogo de Game Boy (" + std::to_string(rom.size()) + " bytes)";
             return false;

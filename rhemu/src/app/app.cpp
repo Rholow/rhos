@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <deque>
 #include <filesystem>
@@ -35,6 +36,7 @@
 #include "rhemu/ajustes.hpp"
 #include "rhemu/audio.hpp"
 #include "rhemu/estados.hpp"
+#include "rhemu/remendos.hpp"
 #include "rhemu/trapacas.hpp"
 #include "rhemu/util.hpp"
 #include "rhemu_ini.hpp"   // montado pelo CMake de config/rhemu.ini
@@ -647,7 +649,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas };
+  enum class Pagina { Principal, Medir, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas, Patches };
   std::string arq_rel_, arq_confirmar_;   // Prompt N: o arquivo escolhido na página Arquivos e o "A de novo para apagar"
   bool pausa_ = false;
   Pagina pagina_ = Pagina::Principal;
@@ -1796,6 +1798,7 @@ class App {
       if (!discos.empty() && discos[qual] != caminho) RLOG("O jogo aberto: %s", discos[qual].c_str());
       if (discos.size() > 1) RLOG("Jogo de %lu discos; no leitor, o disco %lu.", static_cast<unsigned long>(discos.size()), static_cast<unsigned long>(qual + 1));
       n->definir_discos(discos, qual);
+      if (!discos.empty()) preparar_patches(sistema, caminho, discos[qual]);
       abriu = !discos.empty() && n->carregar_jogo(discos[qual], erro);
     } catch (const std::bad_alloc&) {
       erro = kSemMemoria;
@@ -1803,6 +1806,7 @@ class App {
     leitor::pacote::andamento({});
     if (!abriu) {
       n.reset();
+      remendos::esquecer();
       memoria_acabou().exchange(false);
       return apagar_marca(), false;
     }
@@ -1810,6 +1814,7 @@ class App {
     sistema_ = sistema;
     local_ = {cfg_.raiz, sistema, nome_sem_extensao(caminho)};
     caminho_jogo_ = caminho;
+    depois_dos_patches();
     parada_.clear();
     if (com_tradutor(sistema) && cfg_.cache) limpar_cache();
     if (com_tradutor(sistema)) {
@@ -1831,7 +1836,7 @@ class App {
     std::string e2;
     if (com_placa(sistema)) RLOG_JA("Jogo aberto; começando o primeiro quadro.");
     save_ = SaveCartucho();
-    if (!save_.carregar(*nucleo_, local_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
+    if (!save_.carregar(*nucleo_, local_save_, e2)) RLOG("Aviso: save não lido: %s", e2.c_str());
     InfoAV av = nucleo_->av();
     saida_.configurar(av.taxa_audio, Ritmo::base(av.fps));
     ritmo_.pelo_som(cfg_.ritmo != "tela"), ritmo_.recomecar();
@@ -1846,7 +1851,9 @@ class App {
     aplicar_ajustes();
     if (ra_) {
       const std::string a_mao = ajuste("ra_jogo", "");
-      ra_->abriu(*nucleo_, sistema, nucleo_->caminho_do_disco(), a_mao.substr(0, a_mao.find(' ')));
+      // Com patch: o hash é o do jogo com patch (D-510) e a escolha à mão (que é do jogo sem patch) não vale.
+      const bool pat = !patches_aplicados_.empty();
+      ra_->abriu(*nucleo_, sistema, nucleo_->caminho_do_disco(), pat ? "" : a_mao.substr(0, a_mao.find(' ')), pat ? hash_patch_ : "", pat);
     }
     abrir_trapacas();
     volta_.abrir(sistema, cfg_.voltar_max_ms, [this] { return p_.memoria_livre(); });
@@ -1890,7 +1897,7 @@ class App {
   void gravar_save() {
     if (!nucleo_) return;
     std::string erro;
-    if (!save_.gravar_se_mudou(*nucleo_, local_, erro)) RLOG("ERRO ao gravar o save: %s", erro.c_str());
+    if (!save_.gravar_se_mudou(*nucleo_, local_save_, erro)) RLOG("ERRO ao gravar o save: %s", erro.c_str());
   }
 
   void fechar_jogo() {
@@ -1918,11 +1925,13 @@ class App {
          applet_ ? "COMO APPLET (Álbum): menos memória e CPU, o jogo pode ficar lento" : "como aplicativo (forwarder ou título)");
     gravar_medidas();
     nucleo_.reset();
+    remendos::esquecer();
     if (com_placa(sistema_)) apagar_marca();   // só depois de a placa largar tudo
     if (fundo_) fundo_->pausar_para_jogo(false);
     if (nuvem_) {
       nuvem_->jogando(false);
-      nuvem_->depois_de_fechar(local_);
+      nuvem_->depois_de_fechar(local_);   // os ajustes (e o save sem patch)
+      if (local_save_.jogo != local_.jogo) nuvem_->depois_de_fechar(local_save_);   // o save e os estados com patch
     }
     pausa_ = false;
     auto_de_.clear();
@@ -1961,7 +1970,7 @@ class App {
   void guardar_onde_parou() {
     if (quadros_jogo_ < 600 || !parada_.empty() || !nucleo_->parada().empty()) return;
     std::string erro;
-    if (salvar_estado(*nucleo_, local_, SlotAuto, erro, anexo())) RLOG("Onde parou: guardado.");
+    if (salvar_estado(*nucleo_, local_save_, SlotAuto, erro, anexo())) RLOG("Onde parou: guardado.");
     else RLOG("Onde parou: não guardado (%s).", erro.c_str());
   }
 
@@ -1970,7 +1979,7 @@ class App {
     const std::string nome = slot == SlotAuto ? "onde você parou" : "slot " + std::to_string(slot);
     std::vector<uint8_t> andamento;
     const size_t disco = nucleo_->disco_atual();
-    const bool foi = carregar_estado(*nucleo_, local_, slot, erro, &andamento);
+    const bool foi = carregar_estado(*nucleo_, local_save_, slot, erro, &andamento);
     if (ra_ && nucleo_->disco_atual() != disco) ra_->trocou_disco(nucleo_->caminho_do_disco());   // o estado era de outro disco
     if (foi) {
       if (ra_) ra_->progresso(andamento);
@@ -2547,12 +2556,12 @@ class App {
     v.push_back({"Continuar", "", [this] { fechar_barra(); }, {}, "", ""});
     v.push_back({"Salvar estado", slot, [this] {
                    std::string erro;
-                   if (salvar_estado(*nucleo_, local_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
+                   if (salvar_estado(*nucleo_, local_save_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
                    else avisar("Não salvou o estado: " + erro);
                    fechar_barra();
                  }, mudar_slot, "", "Esquerda e direita escolhem o slot."});
     ItemBarra car{"Carregar estado", slot, [this] { carregar(slot_); fechar_barra(); }, mudar_slot, "", "Esquerda e direita escolhem o slot."};
-    if (!existe(caminho_estado(local_, slot_))) {   // vazio, ainda dá para trocar de slot: só o A fica sem efeito
+    if (!existe(caminho_estado(local_save_, slot_))) {   // vazio, ainda dá para trocar de slot: só o A fica sem efeito
       const std::string vazio = "O slot " + std::to_string(slot_) + " está vazio.";
       car.acao = [this, vazio] { avisar(vazio); }, car.ajuda = vazio;
     }
@@ -2566,7 +2575,7 @@ class App {
                    "No leitor está o disco " + std::to_string(ja + 1) + ". Esquerda e direita escolhem; A " +
                        (mesmo ? "abre e fecha a tampa com o mesmo disco." : "abre a tampa, põe o disco e fecha, como no console.")});
     }
-    if (existe(caminho_estado(local_, SlotAuto)))
+    if (existe(caminho_estado(local_save_, SlotAuto)))
       v.push_back({"Continuar de onde parei", "", [this] { carregar(SlotAuto); fechar_barra(); }, {}, "", "Volta para onde o jogo estava quando você o fechou da última vez."});
     const double pode = volta_.segundos();
     ItemBarra tempo{"Voltar no tempo", num(kVoltas[volta_sel_], 0) + " s", [this] {
@@ -2588,6 +2597,7 @@ class App {
                  "Escolha antes de mudar velocidade, filtro e os outros ajustes acima."});
     v.push_back(item_controles());
     if (cfg_.trapacas) v.push_back(item_trapacas());
+    if (cfg_.patches) v.push_back(item_patches());
     v.push_back(item_conquistas());
     v.push_back(item_nuvem());
     v.push_back({"Medir", ">", [this] { pagina_ = Pagina::Medir; }, {}, "", "FPS e som por 3 minutos, ou o teste de 10 minutos."});
@@ -2747,6 +2757,151 @@ class App {
            (trapaca_na_partida_ ? ". Conquistas desta partida: sem envio." : ".");
   }
 
+  // ------------------------------------------------------------------ patches de fã (Prompt 4, D-508 a D-510)
+  // Os arquivos de patches/<console>/<jogo>/; os ligados, na ordem, no ajuste do jogo "patches_ligados" (nomes com |).
+  // Valem na próxima abertura: o patch entra na memória ao carregar, o arquivo do jogo não muda.
+  LocalJogo local_save_;                       // saves e estados: com patch, num nome só deles
+  std::vector<std::string> patches_aplicados_;   // os que entraram nesta partida
+  std::string hash_patch_;                     // o hash das conquistas da ROM com patch (cartuchos)
+  std::string patches_msg_;
+
+  static bool eh_patch(const std::string& n) {
+    const size_t p = n.rfind('.');
+    if (p == std::string::npos) return false;
+    std::string e = n.substr(p + 1);
+    for (char& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return e == "ips" || e == "bps" || e == "ups" || e == "xdelta" || e == "vcdiff" || e == "ppf";
+  }
+  std::string pasta_patches(const std::string& sis, const std::string& jogo) const { return juntar(cfg_.raiz, "patches/" + sis + "/" + jogo); }
+  std::vector<std::string> arquivos_patches(const std::string& sis, const std::string& jogo) const {
+    std::vector<std::string> v;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator i(pasta_patches(sis, jogo), ec), f; !ec && i != f; i.increment(ec)) {
+      const std::string n = i->path().filename().string();
+      if (eh_patch(n) && !i->is_directory(ec)) v.push_back(n);
+    }
+    std::sort(v.begin(), v.end());
+    return v;
+  }
+  // Os ligados, na ordem escolhida (só os que ainda estão na pasta).
+  static std::vector<std::string> patches_ligados(const std::string& valor, const std::vector<std::string>& existem) {
+    std::vector<std::string> v;
+    for (size_t i = 0; i <= valor.size();) {
+      const size_t f = std::min(valor.find('|', i), valor.size());
+      const std::string n = valor.substr(i, f - i);
+      if (!n.empty() && std::find(existem.begin(), existem.end(), n) != existem.end() && std::find(v.begin(), v.end(), n) == v.end()) v.push_back(n);
+      i = f + 1;
+    }
+    return v;
+  }
+  void preparar_patches(const std::string& sistema, const std::string& caminho, const std::string& alvo) {
+    hash_patch_.clear();
+    remendos::esquecer();
+    if (!cfg_.patches) return;
+    const std::string jogo = nome_sem_extensao(caminho);
+    const std::vector<std::string> existem = arquivos_patches(sistema, jogo);
+    if (existem.empty()) return;
+    Ajustes a;
+    std::string e, valor;
+    a.carregar(cfg_.raiz, sistema, jogo, e);
+    a.obter("patches_ligados", valor);
+    std::vector<std::string> arqs;
+    for (const std::string& n : patches_ligados(valor, existem)) arqs.push_back(juntar(pasta_patches(sistema, jogo), n));
+    if (arqs.empty()) return;
+    RLOG("Patches: %zu ligado(s) para %s.", arqs.size(), alvo.c_str());
+    remendos::preparar(alvo, arqs);
+    if (ra_) remendos::ao_ler_rom([this, sistema, alvo](const std::vector<uint8_t>& d) { hash_patch_ = conquistas::hash_dos_dados(sistema, alvo, d); });
+  }
+  void depois_dos_patches() {
+    patches_aplicados_ = remendos::aplicados();
+    remendos::ao_ler_rom(nullptr);
+    patches_msg_.clear();
+    local_save_ = local_;
+    if (!patches_aplicados_.empty()) {
+      std::string s;
+      for (std::string n : patches_aplicados_) {
+        n = nome_sem_extensao(n);
+        for (char& c : n)
+          if (std::strchr("/\\:*?\"<>|", c)) c = '_';
+        s += " + " + n;
+      }
+      if (s.size() > 120) {   // nome comprido demais para o cartão: um resumo
+        uint32_t h = 2166136261u;
+        for (const char c : s) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+        char b[24];
+        std::snprintf(b, sizeof b, " + patch %08X", h);
+        s = b;
+      }
+      local_save_.jogo += s;
+      RLOG("Patches nesta partida: %zu; o save e os estados ficam em \"%s\".", patches_aplicados_.size(), local_save_.jogo.c_str());
+    }
+    std::string av;
+    for (const std::string& a : remendos::avisos()) {
+      RLOG("Patch não entrou: %s", a.c_str());
+      av += (av.empty() ? "" : "; ") + a;
+    }
+    if (!av.empty()) {
+      patches_msg_ = "Não entrou: " + av;
+      avisar("Patch não entrou (o jogo abriu sem ele): " + cortar(av, 90), 8);
+    } else if (!patches_aplicados_.empty()) {
+      avisar("Com patch: " + cortar(patches_aplicados_.front(), 40) + (patches_aplicados_.size() > 1 ? " e mais " + std::to_string(patches_aplicados_.size() - 1) : ""), 4);
+    }
+  }
+  std::vector<std::string> ordem_patches_agora() const { return patches_ligados(ajuste("patches_ligados", ""), arquivos_patches(local_.sistema, local_.jogo)); }
+  void guardar_patches(const std::vector<std::string>& v) {
+    std::string t, e;
+    for (const std::string& n : v) t += (t.empty() ? "" : "|") + n;
+    if (!aj_.gravar(Ajustes::Jogo, cfg_.raiz, local_.sistema, local_.jogo, "patches_ligados", t, e)) RLOG("ERRO ao gravar os patches ligados: %s", e.c_str());
+    patches_msg_ = "Vale a partir da próxima abertura do jogo.";
+  }
+  ItemBarra item_patches() {
+    const size_t n = patches_aplicados_.size();
+    return {"Patches", n ? std::to_string(n) + " em uso" : ">", [this] { pagina_ = Pagina::Patches; }, {}, "",
+            "Traduções, correções e hacks de fã, da pasta patches/" + local_.sistema + "/" + cortar(local_.jogo, 30) + "/."};
+  }
+  std::vector<ItemBarra> itens_patches() {
+    std::vector<ItemBarra> v;
+    const std::vector<std::string> existem = arquivos_patches(local_.sistema, local_.jogo);
+    const std::vector<std::string> lig = patches_ligados(ajuste("patches_ligados", ""), existem);
+    if (existem.empty()) {
+      v.push_back({"Nenhum patch", "", {}, {}, "Ponha .ips, .bps, .ups, .xdelta ou .ppf em patches/" + local_.sistema + "/" + cortar(local_.jogo, 24) + "/.", ""});
+      return v;
+    }
+    std::vector<std::string> ordem = lig;   // os ligados na ordem, depois os desligados
+    for (const std::string& n : existem)
+      if (std::find(ordem.begin(), ordem.end(), n) == ordem.end()) ordem.push_back(n);
+    for (const std::string& n : ordem) {
+      const auto it = std::find(lig.begin(), lig.end(), n);
+      const bool on = it != lig.end();
+      const size_t pos = static_cast<size_t>(it - lig.begin());
+      const bool usado = std::find(patches_aplicados_.begin(), patches_aplicados_.end(), n) != patches_aplicados_.end();
+      const auto trocar = [this, n] {
+        std::vector<std::string> l = ordem_patches_agora();
+        const auto i = std::find(l.begin(), l.end(), n);
+        if (i != l.end()) l.erase(i);
+        else l.push_back(n);
+        guardar_patches(l);
+      };
+      const auto mover = [this, n, trocar](int d) {
+        std::vector<std::string> l = ordem_patches_agora();
+        const auto i = std::find(l.begin(), l.end(), n);
+        if (i == l.end()) return d > 0 ? trocar() : void();
+        const long k = (i - l.begin()) + d;
+        if (k < 0 || k >= static_cast<long>(l.size())) return;
+        std::swap(*i, l[static_cast<size_t>(k)]);
+        guardar_patches(l);
+      };
+      v.push_back({cortar(n, 30), on ? "Ligado, " + std::to_string(pos + 1) + "º" : "Desligado", trocar, mover, "",
+                   std::string(usado ? "Em uso nesta partida. " : "") + "A liga e desliga; ←→ muda a ordem (o 1º entra primeiro). Vale na próxima abertura do jogo."});
+    }
+    return v;
+  }
+  std::string situacao_patches() const {
+    if (!patches_msg_.empty()) return patches_msg_;
+    if (patches_aplicados_.empty()) return "Nesta partida, nenhum patch. O save do jogo com patch fica separado.";
+    return "Nesta partida, " + std::to_string(patches_aplicados_.size()) + " patch(es) em uso; save e estados separados do jogo sem patch.";
+  }
+
   // ------------------------------------------------------------------ controles (Prompt U1, D-195 a D-199)
   static constexpr const char* kNomesVale[] = {"Este jogo", "Este console", "Todos"};
   Ajustes::Camada camada_vale() const { return !nucleo_ || vale_ == 2 ? Ajustes::Geral : vale_ == 1 ? Ajustes::Sistema : Ajustes::Jogo; }
@@ -2773,11 +2928,11 @@ class App {
   void usar_atalhos() {
     if (disparou(atalho_[AtalhoSalvar])) {
       std::string erro;
-      if (salvar_estado(*nucleo_, local_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
+      if (salvar_estado(*nucleo_, local_save_, slot_, erro, anexo())) avisar("Estado salvo no slot " + std::to_string(slot_));
       else avisar("Não salvou o estado: " + erro);
     }
     if (disparou(atalho_[AtalhoCarregar])) {
-      if (existe(caminho_estado(local_, slot_))) carregar(slot_);
+      if (existe(caminho_estado(local_save_, slot_))) carregar(slot_);
       else avisar("O slot " + std::to_string(slot_) + " está vazio.");
     }
     if (disparou(atalho_[AtalhoRapido])) {
@@ -3331,7 +3486,7 @@ class App {
     }
     v.push_back({"Arquivos na nuvem", ">", [this] { nuvem_->pedir(nuvem::Nuvem::Acao::Listar); pagina_ = Pagina::Arquivos; }, {}, com_jogo,
                  "Saves, estados e cartões de memória: o que está na nuvem e no cartão. Enviar, baixar, trocar e apagar."});
-    const LocalJogo l = nucleo_ ? local_ : jogos_.empty() ? LocalJogo{} : LocalJogo{cfg_.raiz, jogos_[sel_].sistema, jogos_[sel_].nome};
+    const LocalJogo l = nucleo_ ? local_save_ : jogos_.empty() ? LocalJogo{} : LocalJogo{cfg_.raiz, jogos_[sel_].sistema, jogos_[sel_].nome};
     std::string sem_jogo = com_jogo.empty() && l.jogo.empty() ? "Escolha um jogo na lista." : com_jogo;
     v.push_back({"Subir agora", l.jogo.empty() ? "" : cortar(l.jogo, 18), [this, l] { nuvem_->depois_de_fechar(l); }, {}, sem_jogo,
                  "O save e os estados do jogo escolhido na lista. Ao fechar um jogo isso já acontece sozinho."});
@@ -3528,6 +3683,7 @@ class App {
       }
       case Pagina::Controles: barra_l_.pagina("Controles", itens_controles(), "", situacao_controles()); break;
       case Pagina::Trapacas: barra_l_.pagina("Trapaças", itens_trapacas(), "", situacao_trapacas()); break;
+      case Pagina::Patches: barra_l_.pagina("Patches", itens_patches(), "", situacao_patches()); break;
       case Pagina::Confirmar: barra_l_.pagina("Confirmar a troca", itens_confirmar()); break;
       case Pagina::Jogo: barra_l_.pagina(menu_jogo_.nome, itens_jogo(), linha_do_jogo(menu_jogo_)); break;
       case Pagina::Capa:

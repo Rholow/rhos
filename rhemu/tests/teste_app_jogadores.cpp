@@ -7,8 +7,12 @@
 //   4. Trapaças: a página lê o .cht, tudo desligado de fábrica; ligar muda a RAM (a cada quadro) e a ROM (uma vez), desligar
 //      devolve; o código ruim diz "Não aceito" e o jogo segue; a escolha fica no jogo e volta ao abrir de novo; "Baixar
 //      trapaças deste jogo" pega só o arquivo do jogo (pelo nome, ou pela lista da pasta) e grava em cheats/.
+//   5. Patches: a página lista patches/nes/Jogo/, liga na ordem escolhida e vale na próxima abertura; o núcleo recebe a ROM
+//      com o IPS e o BPS (conferida pelo CRC), o arquivo do jogo não muda, os estados ficam num nome só do jogo com patch;
+//      na ordem errada o BPS não bate, avisa, e o jogo abre só com o IPS.
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -16,6 +20,10 @@
 #include "../src/app/app.hpp"
 #include "../src/app/registro.hpp"
 #include "plataforma_falsa.hpp"
+#include "remendos_teste.hpp"
+#include "../src/conquistas/conquistas.hpp"
+#include "rhemu/ajustes.hpp"
+#include "rhemu/remendos.hpp"
 #include "../src/rede/http.hpp"
 #include "rhemu/util.hpp"
 
@@ -51,7 +59,7 @@ class Falso final : public Core {
   Falso(unsigned portas, Visto* v) : portas_(portas), v_(v) {}
   InfoNucleo info() const override { return {"falso", "1", "*"}; }
   bool carregar_jogo(const std::string& caminho, std::string& erro) override {
-    if (!ler_arquivo(caminho, rom_, erro)) return false;
+    if (!remendos::ler_rom(caminho, rom_, erro)) return false;
     v_->jogo = rom_;
     return true;
   }
@@ -322,6 +330,82 @@ int main(int argc, char** argv) {
     CONFERE(r.falha.empty() && r.acabou());
     CONFERE(urls.size() == 3 && tem(urls[0], "Baixa.cht") && tem(urls[1], "git/trees") && tem(urls[2], "Baixa"));
     CONFERE(tem(ler(raiz + "/cheats/nes/Baixa.cht"), "Baixada"));
+  }
+
+  // 5. Patches.
+  {
+    std::vector<uint8_t> meio = rom, fim;
+    meio[0] = 0x99, meio[100] = 'T';   // a "tradução"
+    fim = meio;
+    fim[1] = 0x77;
+    fim.resize(300, 0xEE);             // a "correção" feita sobre a tradução (e maior)
+    const std::string pasta = raiz + "/patches/nes/Jogo/";
+    gravar(pasta + "traducao.ips", remendo_teste::ips(rom, meio));
+    gravar(pasta + "correcao.bps", remendo_teste::bps(meio, fim));
+    gravar(pasta + "leia.txt", {'o', 'i'});   // não é patch: fica fora da lista
+    visto = Visto();
+    Falsa f;
+    Robo r;
+    f.robo = &r;
+    r.esperar(5).apertar(TMais | TMenos).escolher("Patches").ver([](Falsa& p) {
+      CONFERE(p.na_tela("traducao.ips") && p.na_tela("correcao.bps") && !p.na_tela("leia.txt") && p.na_tela("Desligado"));
+    });
+    r.ir("traducao.ips").apertar(TA).ir("correcao.bps").apertar(TA).ver([](Falsa& p) {
+      CONFERE(p.na_tela("Ligado, 1º") && p.na_tela("Ligado, 2º") && p.na_tela("próxima abertura"));
+    });
+    r.apertar(TB).escolher("Sair do RH-Emu");
+    c.jogo_inicial = nes, c.quadros = 0;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(r.falha.empty() && r.acabou());
+    CONFERE(visto.jogo == rom);   // vale na próxima abertura
+    CONFERE(tem(ler(raiz + "/config/nes/Jogo.conf"), "patches_ligados = traducao.ips|correcao.bps\n"));
+  }
+  {   // Abrir de novo: a ROM com os dois, por hash; o arquivo igual; o estado "onde parou" num nome só dele.
+    visto = Visto();
+    Falsa f;
+    c.jogo_inicial = nes, c.quadros = 620;   // mais de 10 s: guarda "onde parou"
+    CONFERE(rodar_app(f, c) == 0);
+    std::vector<uint8_t> fim = rom;
+    fim[0] = 0x99, fim[100] = 'T', fim[1] = 0x77;
+    fim.resize(300, 0xEE);
+    CONFERE(remendo_teste::crc32(visto.jogo) == remendo_teste::crc32(fim) && visto.jogo.size() == 300);
+    CONFERE(visto.ram10 == 0x99);
+    std::vector<uint8_t> d;
+    std::string e;
+    CONFERE(ler_arquivo(nes, d, e) && d == rom);
+    bool separado = false;
+    for (const auto& x : fs::directory_iterator(raiz + "/estados/nes", ec)) separado |= x.path().filename().string().rfind("Jogo + traducao + correcao", 0) == 0;
+    CONFERE(separado);
+    CONFERE(tem(ler(raiz + "/log.txt"), "aplicado na memória (BPS)"));
+  }
+  {   // Na ordem errada: o BPS é para o jogo já traduzido, não bate; aviso e o jogo abre só com o IPS.
+    std::string e;
+    Ajustes a;
+    a.carregar(raiz, "nes", "Jogo", e);
+    CONFERE(a.gravar(Ajustes::Jogo, raiz, "nes", "Jogo", "patches_ligados", "correcao.bps|traducao.ips", e));
+    visto = Visto();
+    Falsa f;
+    c.jogo_inicial = nes, c.quadros = 20;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(visto.jogo.size() == rom.size() && visto.jogo[0] == 0x99 && visto.jogo[1] == rom[1]);
+    CONFERE(tem(ler(raiz + "/log.txt"), "Patch não entrou: correcao.bps: o BPS é para outra versão do jogo"));
+  }
+  {   // O hash das conquistas da ROM com patch é o mesmo do arquivo já com patch (como o site calcula).
+    std::vector<uint8_t> g(0x8000 + 0x10, 0);
+    const char cab[] = "NES\x1a\x02\x00";
+    std::memcpy(g.data(), cab, 6);
+    for (size_t k = 16; k < g.size(); k++) g[k] = static_cast<uint8_t>(k * 31);
+    gravar(raiz + "/h/com.nes", g);
+    CONFERE(!conquistas::hash_dos_dados("nes", "x.nes", g).empty());
+    CONFERE(conquistas::hash_dos_dados("nes", "x.nes", g) == conquistas::hash_do_jogo("nes", raiz + "/h/com.nes"));
+  }
+  {   // patches=0 no rhemu.ini: nenhum entra, e a página some.
+    visto = Visto();
+    Falsa f;
+    ConfigApp c2 = c;
+    c2.patches = false, c2.quadros = 10;
+    CONFERE(rodar_app(f, c2) == 0);
+    CONFERE(visto.jogo == rom);
   }
 
   if (falhas) {

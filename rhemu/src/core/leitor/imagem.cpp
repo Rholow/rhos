@@ -1,4 +1,5 @@
 #include "imagem.hpp"
+#include "rhemu/remendos.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -329,7 +330,7 @@ int Imagem::discos(const std::string& caminho) {
     return a && Pbp::discos(*a, d) ? (int)d.size() : 1;
 }
 
-std::unique_ptr<Imagem> Imagem::abrir(const std::string& pedido, std::string& erro) {
+static std::unique_ptr<Imagem> abrir_sem_patch(const std::string& pedido, std::string& erro) {
     // "jogo.pbp|2" é o segundo disco do .pbp ('|' não existe em nome de arquivo no cartão).
     const size_t barra = pedido.rfind('|');
     const std::string caminho = pedido.substr(0, barra);
@@ -414,6 +415,11 @@ struct Onda final : Imagem {
         return n;
     }
 };
+
+// Prompt 4 (D-509): os patches de fã (xdelta e PPF) do jogo que está abrindo vão por cima da imagem já aberta.
+std::unique_ptr<Imagem> Imagem::abrir(const std::string& pedido, std::string& erro) {
+    return remendos::sobre_imagem(pedido, abrir_sem_patch(pedido, erro));
+}
 
 std::unique_ptr<Imagem> Imagem::abrir_faixa(const std::string& caminho, const std::string& tipo, std::string& erro) {
     std::string t = tipo;
