@@ -186,7 +186,7 @@ NUNCA = [
     ("trapaças e patches de fã", ["switch/rhemu/cheats/*/*", "switch/rhemu/patches/*/*", "*/cheats/*.cht"]),
 ]
 # Textos do cliente do Google (D3-16). Em meus-arquivos e nos arquivos de texto dos zips, qualquer um dos dois já
-# recusa. Num binário (.nro, .bin) basta o texto: o RH-Emu e o RH Setup conferem o formato e têm os dois sozinhos;
+# recusa. Num binário (.nro, .bin) basta o texto: quem confere o formato (o RH-Emu, o relatório do RH Launcher) tem os dois sozinho;
 # o que recusa é uma credencial de verdade (números e letras antes do fim do ID, ou a chave inteira depois do começo).
 GOOGLE_TEXTOS = (b"apps.googleusercontent.com", b"GOCSPX-")
 GOOGLE_CREDENCIAL = re.compile(rb"[0-9]{4,}-[0-9a-z]{12,}\.apps\.googleusercontent\.com|GOCSPX-[0-9A-Za-z_-]{12,}")
@@ -868,12 +868,12 @@ def gerar_zip(nome_zip: str, base: Path, pastas_vazias) -> Path:
 
 def meus_arquivos_recusa(rel: str, dados: bytes) -> str:
     """Por que um arquivo de meus-arquivos não entra ("" = entra). O nuvem.ini e o cliente do Google nunca (D3-16):
-    o nuvem.ini vai pelo RH Transfer ou pela tela Nuvem do RH-Emu do RH Setup."""
+    a nuvem entra pelo QR do RH-Emu (D43-6)."""
     baixo = rel.lower()
     nome = PurePosixPath(baixo).name
     if nome == "nuvem.ini" or nome.startswith("nuvem.ini.") or baixo.startswith(("switch/rhemu/nuvem/",
                                                                                    "switch/rhemu/conquistas/")):
-        return "o nuvem.ini e as contas do RH-Emu nunca entram no zip (mande pelo RH Transfer)"
+        return "o nuvem.ini e as contas do RH-Emu nunca entram no zip (a nuvem entra pelo QR do RH-Emu)"
     if baixo.startswith("switch/rhemu/capas/") and nome != "leia-me.txt":   # Prompt V (D42-1)
         return "capas de jogos nunca entram no zip (o RH-Emu baixa no console, ou ponha a imagem direto no cartão)"
     if baixo.startswith(("switch/rhemu/cheats/", "switch/rhemu/patches/")) and nome != "leia-me.txt":   # Prompt 4 (D42-10)

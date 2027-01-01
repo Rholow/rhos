@@ -162,15 +162,24 @@ def apps_rh(p):
     exigir("RH Launcher".encode() in d and b"RH Updater" in d, "hbmenu.nro não é o RH Launcher com o RH Updater")
     p.nro("switch/rh-transfer/rh-transfer.nro")
     s = p.nro("switch/rhsetup/rhsetup.nro")
-    exigir(b"/api/nuvem" in s and "Nuvem do RH-Emu".encode() in s, "rhsetup.nro sem a tela Nuvem do RH-Emu (D3-17)")
-    exigir(b"--nuvem" in d, "o RH Launcher não abre o RH Setup com --nuvem (Ajustes, D3-15)")
+    # Prompt U (D43-6): um login só, o do QR do RH-Emu. O RH Setup abre o RH-Emu com --nuvem e volta com --voltou-da-nuvem;
+    # a página antiga (nuvem.html, o servidor que gravava o nuvem.ini, os campos do ID e da chave) não existe mais.
+    exigir(b"--nuvem --voltar" in s and b"--voltou-da-nuvem" in s and b"nuvem/conta.txt" in s,
+           "rhsetup.nro sem o passo da nuvem pelo RH-Emu (--nuvem, --voltou-da-nuvem, conta.txt; D43-1)")
+    velho = [t.decode() for t in (b"/api/nuvem", b"nuvem.ini", b"ID do cliente", *montador.GOOGLE_TEXTOS) if t in s]
+    exigir(not velho, "rhsetup.nro ainda com a página antiga da nuvem: " + ", ".join(velho) + " (D43-6)")
+    exigir(b"--nuvem --voltar rhlauncher" in d, "o RH Launcher não abre o RH-Emu com --nuvem (Ajustes, D43-5)")
+    exigir(b"--voltou-da-nuvem" in p.nro("switch/rhemu/rhemu.nro"), "rhemu.nro sem a volta do --nuvem (D-606)")
+    html = [n for n in p.nomes if n.lower().endswith("nuvem.html")]
+    exigir(not html, "a página antiga da nuvem no zip: " + ", ".join(html) + " (D43-6)")
     p.existe("switch/rh-launcher/updater.ini", "switch/rh-launcher/versoes.ini", "switch/rh-launcher/pesados.txt")
     # O endereço das partes do RH fica só no fonte-rh.ini, e o RH Launcher leva os dois arquivos dentro dele.
     for n in ("updater.ini", "fonte-rh.ini"):
         exigir(p.ler("switch/rh-launcher/" + n) in d, f"o RH Launcher não leva o {n} do pack")
     fonte = p.ini("switch/rh-launcher/fonte-rh.ini")["fonte"]["repositorio"].strip()
     exigir(re.fullmatch(r"[\w-]+/[\w.-]+", fonte), "fonte-rh.ini sem repositorio=dono/nome")
-    return f"RH Launcher (hbmenu.nro, com o RH Updater e os Ajustes), RH Transfer e RH Setup (com a Nuvem do RH-Emu); atualizações do RH em {fonte}"
+    return (f"RH Launcher (hbmenu.nro, com o RH Updater e os Ajustes), RH Transfer e RH Setup (a nuvem pelo QR do RH-Emu, sem a "
+            f"página antiga); atualizações do RH em {fonte}")
 
 
 def rhemu(p):
