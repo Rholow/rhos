@@ -475,12 +475,13 @@ static AsResultado abrir_nxthemes(const char *argv)
 
 // Passo 4 (D43-1): o RH-Emu abre direto na tela da nuvem e, ao sair, abre o RH Setup de novo (--voltou-da-nuvem). Fica
 // concluido=0 enquanto isso: se o RH-Emu fechar de outro jeito, o RH Launcher abre o RH Setup de novo neste passo.
-// `o_que`: "--nuvem" (passo 4) ou "--conquistas" (passo 5, D44-1).
-static bool abrir_rhemu(const char *o_que, const char *voltar)
+// `args`: RHS_RHEMU_ARGS_NUVEM (passo 4), RHS_RHEMU_ARGS_RA (passo 5, D44-1) ou RHS_RHEMU_ARGS_NUVEM_RHL. Inteiros no .nro,
+// como o conferir.py do pack procura (D44-5).
+static bool abrir_rhemu(const char *args)
 {
     char nro[600], argv[800];
     arq_sd(nro, sizeof nro, RHS_RHEMU_NRO);
-    snprintf(argv, sizeof argv, strchr(nro, ' ') ? "\"%s\" %s --voltar %s" : "%s %s --voltar %s", nro, o_que, voltar);
+    snprintf(argv, sizeof argv, strchr(nro, ' ') ? "\"%s\" %s" : "%s %s", nro, args);
     return sistema_abrir_nro(nro, argv);
 }
 
@@ -490,7 +491,7 @@ static AsResultado abrir_no_rhemu(int tela, const char *o_que, const char *ajust
     g_est.concluido = false;
     g_tela = tela;
     salvar_estado();
-    if (!abrir_rhemu(o_que, "rhsetup")) {
+    if (!abrir_rhemu(o_que)) {
         g_est.concluido = antes;
         salvar_estado();
         avisar(true, "Não deu para abrir o RH-Emu: entre depois pelo RH Launcher → Ajustes → %s", ajuste);
@@ -506,7 +507,7 @@ AsResultado assist_so_nuvem(void)
 {
     nuvem_olhar();
     registro("início: --nuvem (atalho antigo dos Ajustes): RH-Emu %s", g_rhemu ? "no cartão" : "não está no cartão");
-    if (g_rhemu && abrir_rhemu("--nuvem", "rhlauncher")) {
+    if (g_rhemu && abrir_rhemu(RHS_RHEMU_ARGS_NUVEM_RHL)) {
         g_pelo_atalho = true;
         return AS_ABRIR;
     }
@@ -694,13 +695,13 @@ AsResultado assist_entrada(const Teclas *k)
             avisar(true, "O RH-Emu não está no cartão: X pula este passo");
             break;
         }
-        return abrir_no_rhemu(TELA_NUVEM, "--nuvem", "Nuvem do RH-Emu");
+        return abrir_no_rhemu(TELA_NUVEM, RHS_RHEMU_ARGS_NUVEM, "Nuvem do RH-Emu");
     case TELA_CONQUISTAS:
         if (!g_rhemu) {
             avisar(true, "O RH-Emu não está no cartão: X pula este passo");
             break;
         }
-        return abrir_no_rhemu(TELA_CONQUISTAS, "--conquistas", "Conquistas do RH-Emu");
+        return abrir_no_rhemu(TELA_CONQUISTAS, RHS_RHEMU_ARGS_RA, "Conquistas do RH-Emu");
     default:
         return concluir();
     }

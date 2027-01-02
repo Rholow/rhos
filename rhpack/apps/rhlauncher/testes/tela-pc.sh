@@ -235,5 +235,5 @@ for f in sorted(os.listdir(pasta)):
         os.remove(os.path.join(pasta, f))
         n += 1
 print(n, 'imagens em', pasta)
-sys.exit(0 if n == 23 else 1)
+sys.exit(0 if n == 24 else 1)
 PY

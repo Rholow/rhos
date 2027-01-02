@@ -169,7 +169,13 @@ def apps_rh(p):
     velho = [t.decode() for t in (b"/api/nuvem", b"nuvem.ini", b"ID do cliente", *montador.GOOGLE_TEXTOS) if t in s]
     exigir(not velho, "rhsetup.nro ainda com a página antiga da nuvem: " + ", ".join(velho) + " (D43-6)")
     exigir(b"--nuvem --voltar rhlauncher" in d, "o RH Launcher não abre o RH-Emu com --nuvem (Ajustes, D43-5)")
-    exigir(b"--voltou-da-nuvem" in p.nro("switch/rhemu/rhemu.nro"), "rhemu.nro sem a volta do --nuvem (D-606)")
+    # Prompt R (D44-5): a conta do RetroAchievements também é uma só, a do RH-Emu (--conquistas).
+    exigir(b"--conquistas --voltar rhsetup" in s and b"--voltou-das-conquistas" in s and b"conquistas/conta.txt" in s,
+           "rhsetup.nro sem o passo das conquistas pelo RH-Emu (--conquistas, --voltou-das-conquistas, conta.txt; D44-1)")
+    exigir(b"--conquistas --voltar rhlauncher" in d, "o RH Launcher não abre o RH-Emu com --conquistas (Ajustes, D44-2)")
+    e = p.nro("switch/rhemu/rhemu.nro")
+    exigir(b"--voltou-da-nuvem" in e, "rhemu.nro sem a volta do --nuvem (D-606)")
+    exigir(b"--voltou-das-conquistas" in e, "rhemu.nro sem a volta do --conquistas (D-653)")
     html = [n for n in p.nomes if n.lower().endswith("nuvem.html")]
     exigir(not html, "a página antiga da nuvem no zip: " + ", ".join(html) + " (D43-6)")
     p.existe("switch/rh-launcher/updater.ini", "switch/rh-launcher/versoes.ini", "switch/rh-launcher/pesados.txt")
@@ -179,7 +185,7 @@ def apps_rh(p):
     fonte = p.ini("switch/rh-launcher/fonte-rh.ini")["fonte"]["repositorio"].strip()
     exigir(re.fullmatch(r"[\w-]+/[\w.-]+", fonte), "fonte-rh.ini sem repositorio=dono/nome")
     return (f"RH Launcher (hbmenu.nro, com o RH Updater e os Ajustes), RH Transfer e RH Setup (a nuvem pelo QR do RH-Emu, sem a "
-            f"página antiga); atualizações do RH em {fonte}")
+            f"página antiga, e as conquistas pelo RH-Emu); atualizações do RH em {fonte}")
 
 
 def rhemu(p):

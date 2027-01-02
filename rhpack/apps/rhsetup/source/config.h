@@ -49,11 +49,14 @@ const char *rhs_sd(void);
 #define RHS_RHEMU_CONTA  "/switch/rhemu/nuvem/conta.txt"
 #define RHS_ARG_NUVEM    "--nuvem"              // de um RH Launcher antigo (0.3.3 ou antes, D43-4)
 #define RHS_ARG_VOLTOU   "--voltou-da-nuvem"
+#define RHS_RHEMU_ARGS_NUVEM     "--nuvem --voltar rhsetup"
+#define RHS_RHEMU_ARGS_NUVEM_RHL "--nuvem --voltar rhlauncher"   // o atalho --nuvem de um RH Launcher antigo
 
 // Tela 5: as conquistas (Prompt R, D44-1). A conta do RetroAchievements também é uma só, a do RH-Emu: o RH Setup abre o
 // RH-Emu com "--conquistas --voltar rhsetup", e ele volta com RHS_ARG_VOLTOU_RA. Do conta.txt só se olha se existe.
 #define RHS_RHEMU_RA_CONTA "/switch/rhemu/conquistas/conta.txt"
 #define RHS_ARG_VOLTOU_RA  "--voltou-das-conquistas"
+#define RHS_RHEMU_ARGS_RA  "--conquistas --voltar rhsetup"
 
 // Tela 3: app fixo
 #define RHS_OVERRIDE     "/atmosphere/config/override_config.ini"

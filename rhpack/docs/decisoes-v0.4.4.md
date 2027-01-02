@@ -28,4 +28,12 @@ Números D44-1 a D44-19. As do RH-Emu são a D-645 a D-654 (`rhemu/docs/decisoes
   (`testes/logica-pc.sh`): o argv com `--conquistas --voltar rhlauncher` (com espaço no caminho), sem o `rhemu.nro`, o item 2 de
   Ajustes e nenhum teclado nem senha no `main.c`; a tela `24-ajustes-conquistas` no `tela-pc.sh`.
 
-As D44-5 a D44-19 (reservadas para o Prompt R) ficaram sem uso.
+- **D44-5 — O `conferir.py` confere as conquistas, e o RH Setup leva os argumentos inteiros.** O primeiro `build` depois do RH-Emu
+  verde (run 53266467012) falhou em dois pontos: o `rhsetup.nro` não tinha mais o texto "--nuvem --voltar" que o `conferir.py`
+  procura (a D44-1 passou a montar o argv por partes), e o `tela-pc.sh` do RH Launcher ainda esperava 23 imagens. Agora os
+  argumentos ficam inteiros no `config.h` do RH Setup (`RHS_RHEMU_ARGS_NUVEM`, `RHS_RHEMU_ARGS_NUVEM_RHL`, `RHS_RHEMU_ARGS_RA`), o
+  `tela-pc.sh` espera 24, e o `conferir.py` também exige no zip o passo das conquistas: "--conquistas --voltar rhsetup",
+  "--voltou-das-conquistas" e "conquistas/conta.txt" no `rhsetup.nro`, "--conquistas --voltar rhlauncher" no `hbmenu.nro` e
+  "--voltou-das-conquistas" no `rhemu.nro`.
+
+As D44-6 a D44-19 (reservadas para o Prompt R) ficaram sem uso.
