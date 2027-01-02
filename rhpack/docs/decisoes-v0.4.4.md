@@ -37,3 +37,22 @@ Números D44-1 a D44-19. As do RH-Emu são a D-645 a D-654 (`rhemu/docs/decisoes
   "--voltou-das-conquistas" no `rhemu.nro`.
 
 As D44-6 a D44-19 (reservadas para o Prompt R) ficaram sem uso.
+
+## Prompt F4: v0.4.4, textos e publicação (02/01/2027)
+
+Números D44-40 a D44-59. As do RH-Emu são a D-665 a D-674 (`rhemu/docs/decisoes.md`).
+
+- **D44-40 — O que entra na v0.4.4: os dois prompts.** O `main` tem o "[fim do Prompt ...]" dos dois que a v0.4.4 junta: P1
+  (`f789baa`, 02/01 04:34) e R (`ae6ce70`, 02/01 07:41). Quando este prompt começou (08:48), o último commit do `main` era o
+  próprio "[fim do Prompt R]", de mais de uma hora antes; nenhum commit na última meia hora. Não houve o que esperar nem código pela
+  metade para desligar ou desfazer: nada fica de fora.
+- **D44-41 — Versões.** Pack **0.4.4** (`rhpack/packages.json` e `rhpack/version.json`; zips `RH-Pack-v0.4.4.zip` e
+  `RH-Pack-v0.4.4-microSD.zip`, que o `build.py` tira do `version.json`; o LEIA-ME pega do `@VERSAO@`; o `RH-Boot-src-v0.4.4.zip`
+  com o LEIA-ME-FONTE dizendo que o RH Boot não mudou da v0.4 à v0.4.4) e **RH-Emu 0.4.4** (D-665). Os apps do pack ficam com a
+  versão que o Prompt R deixou: RH Setup **0.4.1** e RH Launcher **0.3.5** (D44-1, D44-2); o RH Transfer continua **0.2.4**. O RH
+  Boot, o `rh-uv-ok`, o RH Transfer e o `rhpack/apps/comum` não mudaram (`git diff v0.4.3 HEAD` vazio nas pastas deles): o
+  `payload.bin` e o `nyx.bin` têm de sair iguais aos da v0.4.3. **Três partes:** o `decidir.py`, o `build.py`, o `limpeza.yml` e o
+  `util_versao_cmp` do RH Updater já aceitavam a `v0.4.4`; nada precisou de correção. O `logica-pc.sh` do RH Launcher, seção
+  "Versões de três partes", ganhou 8 comparações com a v0.4.4 (acima da v0.4.3 e da v0.4.2, abaixo da v0.5 e da v0.4.10, igual à
+  0.4.4 e à v0.4.4.0), a v0.4.4 no `limpeza.yml`, no `decidir.py` e no `build.py`, "depois da v0.4.4 vem a v0.5" e a versão 0.4.4
+  nos dois JSON (rc 0, nenhuma falha nesta sessão).
