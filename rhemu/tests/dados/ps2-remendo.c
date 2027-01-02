@@ -15,7 +15,9 @@
 #define NI __attribute__((noinline))
 #include "ps2-tela.h"
 __asm__(".set noreorder\nchama ResetEE,1\nchama Rfu0,0\nchama Sair,4\nchama AddIntcHandler,16\nchama EnableIntc,20\nchama iDisableIntc,-27\nchama SetSyscall,116\nchama Copia,0x5A\n"
-        "chama Endereco,0x5B\nchama SetAlarm,252\nchama Nova,0x50\nchama iNova,-0x50\nchama GetThreadId,47\nchama PutTLB,0x55\nchama SetTLB,0x56\nchama GetTLB,0x57\nchama ProbeTLB,0x58\n.set reorder\n");
+        "chama Endereco,0x5B\nchama SetAlarm,252\nchama Nova,0x50\nchama iNova,-0x50\nchama GetThreadId,47\nchama PutTLB,0x55\nchama ProbeTLB,0x58\n"
+        // O quinto argumento vai em t0, como no ps2sdk; este compilador o põe na pilha.
+        ".globl SetTLB, GetTLB\nSetTLB:\n  lw $8,16($29)\n  li $3,0x56\n  syscall\n  jr $31\n  nop\nGetTLB:\n  lw $8,16($29)\n  li $3,0x57\n  syscall\n  jr $31\n  nop\n.set reorder\n");
 int ResetEE(int);
 int Rfu0(int);
 void Sair(int);
@@ -127,6 +129,11 @@ void principal(void) {
     SetAlarm(100, (void*)alarme_nova, (void*)7);
     while (!tocou) {}
     texto(certo ? "no alarme certa\n" : "no alarme ERRADA\n");
+    // A lista fechada: trocadas pelo programa, SetSyscall e SetAlarm continuam com o kernel do RH-Emu.
+    SetSyscall(0x74, (void*)de_baixo), SetSyscall(0xFC, (void*)de_baixo), SetSyscall(0x51, (void*)de_baixo);
+    SetAlarm(100, (void*)alarme_nova, (void*)7);
+    while (tocou < 2) {}
+    texto(meio51(5) == 1015 ? "lista fechada certa\n" : "lista fechada ERRADA\n");
     // Uma que o kernel do RH-Emu atende: a do programa vem antes, e a original continua chamável pela tabela.
     const int antes = GetThreadId();
     int (*original)(void) = (int (*)(void))R32(0x80011F80 + 4 * 0x2F);

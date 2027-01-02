@@ -12,13 +12,16 @@ constexpr uint32_t kFimThread = 0x1008, kFimTrat = 0x1010, kPilhaKernel = 0x7F00
 constexpr uint32_t kErro = ~0u;
 constexpr uint32_t kDeci2 = 0x2000, kNumDeci2 = 32;   // os canais do DECI2 na memória do kernel: em uso, protocolo e o pacote do jogo
 constexpr uint32_t kTabela = 0x11F80, kTrechos = 0x13000;   // as chamadas do sistema: um endereço por número, e o trecho de 16 bytes de cada um
+constexpr uint32_t kTlb = 0x14000, kNumTlb = 48;         // a TLB que o jogo pensa que escreve: máscara, EntryHi e os dois EntryLo de cada entrada
 constexpr uint32_t trecho(uint32_t n) { return 0x80000000u | (kTrechos + 16 * n); }
 }
 
 // A memória do kernel que as bibliotecas dos jogos leem (D-626): a tabela das 256 chamadas do sistema, onde SetSyscall escreve, e o par
 // lui/ori que dá o endereço dela em 0x800002F0. Cada entrada aponta para um trecho nosso, que só faz a chamada daquele número com o código
 // 4 (kSysOriginal): a do kernel, mesmo que o jogo tenha posto outra no lugar. Nada aqui vem do kernel da Sony além dos dois endereços.
+void Ps2::armadilha_da_volta() { w32(kVoltaJogo, 0x0Cu | kSysVolta << 6); }
 void Ps2::memoria_do_kernel() {
+    armadilha_da_volta();
     w32(0x2F0, 0x3C1A0000u | (0x80000000u | kTabela) >> 16), w32(0x2F4, 0), w32(0x2F8, 0x375A0000u | (kTabela & 0xFFFF)), w32(0x2FC, 0);
     for (uint32_t n = 0; n < 256; n++) {
         const uint32_t t = kTrechos + 16 * n;
@@ -27,11 +30,52 @@ void Ps2::memoria_do_kernel() {
         w32(kTabela + 4 * n, j != sys_jogo_.end() && j->second ? j->second : trecho(n));
     }
 }
-// A função que o jogo pôs no lugar da chamada n; 0 = nenhuma.
-uint32_t Ps2::do_jogo(uint32_t n) {
-    if (n > 255 || sys_cod_ == kSysOriginal) return 0;
+// A função que o jogo pôs no lugar da chamada n e que vai atendê-la; 0 = nenhuma: o HLE atende. Toda chamada trocada vai para o jogo (D-675),
+// menos as desta lista, em que a do jogo mexeria no que o HLE não tem como seguir:
+//   55 a 59  a TLB: o EE traduzido não tem tlbwr, tlbwi, tlbr nem tlbp, e o mapa é fixo (D-676);
+//   5A       a Copy do jogo só copia, como a nossa, que ainda guarda a página reservada da saída de segurança (D-677);
+//   74       SetSyscall: quem escreve a tabela é o HLE (D-677);
+//   FC a FF  os alarmes do jogo contam com o tratador do relógio 3 do kernel, que aqui não existe (D-677).
+uint32_t Ps2::vai_ao_jogo(uint32_t n) {
+    if (n > 255 || (n >= 0x55 && n <= 0x5A) || n == 0x74 || n >= 0xFC || sys_cod_ == kSysOriginal || sys_cod_ == 1 || sys_cod_ == kSysVolta) return 0;
     const uint32_t f = r32(kTabela + 4 * n);
     return f == trecho(n) || (f & 3) ? 0 : f;
+}
+// Como o kernel do console (D-678): a função roda com os registradores do jogo e, quando volta, o jogo segue da instrução depois da syscall com
+// tudo como estava, menos v0 e v1. O ra dela aponta para um trecho nosso, que só faz a syscall com o código 6 (voltar_ao_jogo). O que se
+// guarda fica fora da memória do console: na RAM do kernel, a busca do próprio jogo acharia ali os argumentos dela.
+void Ps2::levar_ao_jogo(uint32_t n, uint32_t f) {
+    const uint32_t pc = ee.ctx.pc, ra = R()[4 * 31];
+    Volta v;
+    v.dono = dono(), v.n = n, v.f = f, v.pc = pc, v.sp = R()[4 * 29];
+    std::memcpy(v.regs, R(), sizeof v.regs);
+    if (voltas_.size() >= 256) voltas_.erase(voltas_.begin());   // as que o jogo abandonou
+    voltas_.push_back(v);
+    R()[4 * 31] = kVoltaJogo, R()[4 * 31 + 1] = 0;
+    ee.ctx.pc = f;
+    if (!calado && levadas_.size() < 24 && levadas_.insert({n, f, pc, ra}).second)
+        anotar("PS2: a chamada %x vai para a função do jogo em %08x, de %08x, volta para %08x", n, f, pc - 4, ra);
+}
+bool Ps2::voltar_ao_jogo() {
+    const int d = dono();
+    for (size_t k = voltas_.size(); k--;) {
+        if (voltas_[k].dono != d) continue;
+        const Volta v = voltas_[k];
+        voltas_.erase(voltas_.begin() + (long)k);
+        devolver(v);
+        if (v.n == 0x5B) anotar_entrada(v.regs[16], R()[8]);
+        return true;
+    }
+    falta("EE: a volta de uma função do jogo que nenhuma chamada abriu");
+    return false;
+}
+void Ps2::devolver(const Volta& v) {
+    std::memcpy(R(), v.regs, 4 * 8), std::memcpy(R() + 16, v.regs + 16, 4 * (ee::C0 - 16));   // v0 e v1 são da função; o COP0 é um só
+    std::memcpy(R() + ee::FPR, v.regs + ee::FPR, 4 * (ee::ATRASO - ee::FPR));
+    ee.ctx.pc = v.pc;
+}
+void Ps2::anotar_entrada(uint32_t n, uint32_t f) {
+    if (!calado && entradas_++ < 24) anotar("PS2: GetEntryAddress (5B) de %x: %08x", n, f);
 }
 void Ps2::trocar_chamada(uint32_t n, uint32_t f) {
     const uint32_t onde = (kTabela + 4 * n) & 0x7FFFFFFF;   // o kernel não confere o número: as bibliotecas escrevem fora da tabela de propósito
@@ -42,7 +86,7 @@ void Ps2::trocar_chamada(uint32_t n, uint32_t f) {
         if (!f || f == trecho(n)) sys_jogo_.erase(n), f = trecho(n);
         else sys_jogo_[n] = f;
         w32(onde, f);
-    } else if (onde < 0x80000 && !(onde >= 0x1000 && onde < 0x1020) && !(onde >= kDeci2 && onde < kDeci2 + 12 * kNumDeci2) && !(onde >= kTrechos && onde < kTrechos + 0x1000)) {
+    } else if (onde < 0x80000 && !(onde >= 0x1000 && onde < 0x1028) && !(onde >= kDeci2 && onde < kDeci2 + 12 * kNumDeci2) && !(onde >= kTrechos && onde < kTlb + 16 * kNumTlb)) {
         w32(onde, f);
     }
     if (!calado && trocas_++ < 24) {
@@ -138,7 +182,7 @@ void Ps2::escolher() {
     ee.ctx.pc = m->pc;
 }
 void Ps2::comecar_programa(uint32_t entrada, uint32_t gp, const std::vector<std::string>& args) {
-    ths_.clear(), semas_.clear(), alarmes_.clear();
+    ths_.clear(), semas_.clear(), alarmes_.clear(), voltas_.clear();
     for (uint32_t k = 0; k < 12 * kNumDeci2; k += 4) w32(kDeci2 + k, 0);   // o programa novo recebe os canais livres
     for (auto& t : trat_intc_) t.clear();
     for (auto& t : trat_dma_) t.clear();
@@ -285,6 +329,65 @@ uint32_t Ps2::deci2(uint32_t f, uint32_t q) {
     }
 }
 
+// ---------------------------------------------------------------- a TLB (D-676)
+// O mapa do EE é fixo: aqui só se guarda o que o jogo escreve, para as respostas serem as do console (um índice de 0 a 47, ou -1).
+uint32_t Ps2::tlb(uint32_t n, const uint32_t* a) {
+    const auto e = [](uint32_t i) { return kTlb + 16 * i; };
+    const auto por = [&](uint32_t i, uint32_t m, uint32_t h, uint32_t l0, uint32_t l1) { return w32(e(i), m), w32(e(i) + 4, h), w32(e(i) + 8, l0), w32(e(i) + 12, l1), i; };
+    const auto achar = [&](uint32_t h) {
+        for (uint32_t i = 0; i < kNumTlb; i++)
+            if (const uint32_t fora = r32(e(i)) | 0x1FFF; (r32(e(i) + 8) | r32(e(i) + 12)) && !((r32(e(i) + 4) ^ h) & ~fora)) return i;
+        return kErro;
+    };
+    const auto livre = [&] {
+        for (uint32_t i = kNumTlb; i--;) if (!(r32(e(i) + 8) | r32(e(i) + 12))) return i;
+        return kNumTlb - 1;
+    };
+    const auto dar = [&](uint32_t onde, uint32_t v) { if (onde) w32(onde, v); };
+    switch (n) {
+        case 0x55: {   // PutTLBEntry(máscara, EntryHi, EntryLo0, EntryLo1)
+            if (const uint32_t t = a[1] >> 24; t != 0x40 && t != 0x30 && t != 0x20 && t) return kErro;
+            const uint32_t i = achar(a[1]);
+            return por(i == kErro ? livre() : i, a[0], a[1], a[2], a[3]);
+        }
+        case 0x56: return a[0] < kNumTlb ? por(a[0], a[1], a[2], a[3], a[4]) : kErro;
+        case 0x57:
+            if (a[0] >= kNumTlb) return kErro;
+            for (uint32_t k = 0; k < 4; k++) dar(a[1 + k], r32(e(a[0]) + 4 * k));
+            return a[0];
+        case 0x58: {
+            const uint32_t i = achar(a[0]);
+            if (i != kErro) dar(a[1], r32(e(i))), dar(a[2], r32(e(i) + 8)), dar(a[3], r32(e(i) + 12));
+            return i;
+        }
+        default: {     // ExpandScratchPad(página)
+            if ((a[0] & 0xFFF) || (a[0] && a[0] < 0x100000)) return kErro;
+            if (!a[0]) return 0;
+            const uint32_t i = achar(0x70004000);
+            return por(i == kErro ? livre() : i, 0, 0x70004000, (a[0] + 0x1000) >> 6 | 0x1F, a[0] >> 6 | 0x1F);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- ResetEE (D-682)
+// Os bits são os do ps2tek; o INTC reinicia sempre. Os três canais do SIF ficam: são do IOP, e a DMA das bibliotecas também os poupa.
+void Ps2::reset_ee(uint32_t bits) {
+    juntar();
+    if (bits & 1) {
+        for (const int k : {0, 1, 2, 3, 4, 8, 9}) can_[k] = {};
+        d_ctrl_ = 1, d_pcr_ = d_sqwc_ = d_rbsr_ = d_rbor_ = d_stadr_ = 0, d_stat_ &= 0x00E000E0;
+        gasto_vu_ = 0;
+    }
+    vu0_macro(28u << 11, (bits & 2 ? 0x200 : 0) | (bits & 16 ? 2 : 0));   // como pelo FBRST
+    for (int k = 0; k < 2; k++) if (bits & (k ? 4u : 32u)) vif_[k] = {}, vif_[k].n = k, vif_volta_ &= ~(1u << k), olho_certo_ = false;
+    if (bits & 8) {
+        for (int k = 1; k < 4; k++) gs.soltar(k);
+        gif_ctrl_ = gif_mode_ = m3p_ = 0;
+    }
+    if (bits & 64) ipu_.reiniciar();
+    i_stat_ = i_mask_ = 0;
+}
+
 // ---------------------------------------------------------------- chamadas do sistema
 void Ps2::syscall() {
     if (sys_cod_ == 5 && isca_) { sys_ = false, isca_chamada(); return; }
@@ -294,7 +397,7 @@ void Ps2::syscall() {
     for (int k = 0; k < 4; k++) s.a[k] = R()[4 * (4 + k)];
     const int de = atual_ ? atual_->id : 0;
     atender_syscall();
-    if (const uint32_t f = do_jogo((uint32_t)std::abs(s.n)); f && ee.ctx.pc == f) s.do_jogo = true, s.ret = f;
+    if (const uint32_t f = vai_ao_jogo((uint32_t)std::abs(s.n)); f && ee.ctx.pc == f) s.do_jogo = true, s.ret = f;
     else if (!atual_ || atual_->id == de) s.ret = R()[8];
     else if (const Th* t = th((uint32_t)de)) s.ret = t->regs[8];
     anotar_syscall(s);
@@ -304,14 +407,29 @@ void Ps2::atender_syscall() {
     if (sys_cod_ == 2) { sys_ret_ = true; return; }
     int32_t n = (int32_t)R()[4 * 3];
     if (sys_cod_ == 1) n = 35;
+    if (sys_cod_ == kSysVolta && (ee.ctx.pc & 0x1FFFFFFF) == kVoltaJogo + 4) {
+        if (voltar_ao_jogo()) return;
+        if (em_irq_) { sys_ret_ = true; return; }
+        n = 35;
+    }
     const bool i_ = n < 0;
     if (i_) n = -n;
     const auto A = [&](int k) { return R()[4 * (4 + k)]; };
     ee.ctx.ciclos += 60;
     if (n != 48 && n != 49 && n != 55) se_suspendeu_ = false;
-    if (n > 130 && n < 252)   // as de número menor continuam com o HLE, que já se comporta como o kernel remendado (fora as que ele não tem)
-        if (const uint32_t f = do_jogo((uint32_t)n)) { ee.ctx.pc = f; return; }
+    if (const uint32_t f = vai_ao_jogo((uint32_t)n)) return levar_ao_jogo((uint32_t)n, f);
+    const uint32_t de = ee.ctx.pc - 4, ra = R()[4 * 31];
     switch (n) {
+        case 0: case 1:
+            if (!calado && resets_++ < 24) {
+                const uint32_t t = de & 0x1FFFFFFF;
+                std::string onde;
+                if (t >= kTrechos && t < kTrechos + 0x1000) onde = "; o jogo chamou o nosso trecho da chamada " + std::to_string((t - kTrechos) / 16) + ", que pegou na tabela";
+                anotar("PS2: chamada %d (%sa0 %x) de %08x, volta para %08x%s", n, n ? "ResetEE " : "", A(0), de, ra, onde.c_str());
+            }
+            if (n) reset_ee(A(0));
+            ret(0);
+            break;
         case 2: gs.crt(A(0), A(1) & 255, A(2)); break;
         case 4: case 5: acabou_ = true, saida_ = (int)A(0), parar(); break;
         case 6: case 7: {   // LoadExecPS2, ExecPS2
@@ -537,8 +655,10 @@ void Ps2::atender_syscall() {
         case 76: for (int k = 0; k < 3; k++) if (A(k)) w32(A(k), 0); break;
         case 77: ret(0); break;
         case 78: case 79: break;
-        case 85: case 86: case 87: case 88: case 89: case 130: ret(0); break;   // TLB: o mapa é fixo
+        case 85: case 86: case 87: case 88: case 89: { const uint32_t a[5] = {A(0), A(1), A(2), A(3), A(4)}; ret(tlb((uint32_t)n, a)); break; }
+        case 130: ret(0); break;   // _InitTLB: o mapa é fixo
         case 90:
+            if (!calado && copias_++ < 24) anotar("PS2: Copy (5A) para %08x, de %08x, %x bytes", A(0), A(1), A(2));
             if (isca_ && (A(0) & 0x1FFFFFFF) < 0x79000 && (A(0) & 0x1FFFFFFF) + A(2) > 0x78000) {   // a página reservada não se escreve (D-632)
                 for (uint32_t k = 0; k + 4 <= A(2) && k < 0x10000; k += 4)
                     if (const uint32_t e = (A(0) + k) & 0x1FFFFFFF; e >= 0x78000 && e < 0x79000) isca_escrita(e, r32(A(1) + k), 32); else w32(A(0) + k, r32(A(1) + k));
@@ -547,7 +667,7 @@ void Ps2::atender_syscall() {
             for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k);
             mudou(A(0), A(2));
             break;
-        case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() || A(0) < 132 || A(0) > 251 ? 0 : j->second); break; }
+        case 91: { const auto j = sys_jogo_.find(A(0)); const uint32_t q = A(0); ret(j == sys_jogo_.end() || q < 132 || q > 251 ? 0 : j->second), anotar_entrada(q, R()[8]); break; }
         case 96: case 97: case 98: case 100: case 101: case 102: case 104: case 105: ret(0); break;   // cache
         case 99: case 103: ret((A(0) & 31) == ee::C0Count ? ee::contador(ee.ctx) : R()[ee::C0 + (A(0) & 31)]); break;   // GetCop0
         case 107: ret(0); break;   // SifStopDma: os pacotes do IOP já chegaram inteiros
@@ -579,9 +699,15 @@ void Ps2::atender_syscall() {
         case 126: ret(0); break;
         case 127: ret(kRam); break;
         case 131: ret(achar_palavra(A(0), A(1), A(2))); break;
-        default:
-            if (const uint32_t f = do_jogo((uint32_t)n)) { ee.ctx.pc = f; return; }
-            falta("EE: syscall " + std::to_string(i_ ? -n : n)), ret(0);
+        default: {   // de onde veio, até quatro lugares por número
+            const std::string s = "EE: syscall " + std::to_string(i_ ? -n : n) + " (";
+            size_t vezes = 0;
+            for (size_t k = diario_.find(s); k != std::string::npos; k = diario_.find(s, k + 1)) vezes++;
+            char b[48];
+            std::snprintf(b, sizeof b, "PC %08x, ra %08x)", de, ra);
+            if (vezes < 4) falta(s + b);
+            ret(0);
+        }
     }
     escolher();
 }

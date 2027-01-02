@@ -117,7 +117,7 @@ void Ps2::reiniciar() {
     for (int k = 0; k < 2; k++) vif_[k] = {}, vif_[k].n = k;
     for (Relogio& r : rel_) r = {};
     rel_[3].modo = 0x100;   // o kernel usa este para os alarmes; as bibliotecas perguntam por este bit antes de remendá-lo
-    ths_.clear(), semas_.clear(), alarmes_.clear(), sys_jogo_.clear(), comandos_.clear(), outros_.clear(), adiados_.clear(), mc_lista_.clear(), mc_pasta_.clear();
+    ths_.clear(), semas_.clear(), alarmes_.clear(), sys_jogo_.clear(), comandos_.clear(), outros_.clear(), adiados_.clear(), mc_lista_.clear(), mc_pasta_.clear(), voltas_.clear();
     for (auto& t : trat_intc_) t.clear();
     for (auto& t : trat_dma_) t.clear();
     atual_ = nullptr, ids_ = sids_ = hids_ = aids_ = 1, ordem_ = frente_ = 1ull << 62, sem_troca_ = false, em_irq_ = 0;
@@ -137,9 +137,9 @@ void Ps2::reiniciar() {
     arq.fechar_todos();
     gs.reiniciar(), ipu_.reiniciar(), iop.reiniciar(), spu.reiniciar();
     sif_reg_[1] = kIopCmd, sif_reg_[3] = 0x70000;   // SUBADDR e SMFLAG: o IOP já está de pé
-    // Armadilhas do kernel: fim de thread e fim de tratador.
+    // Armadilhas do kernel: fim de thread e fim de tratador. A da volta de uma função do jogo vem com a tabela.
     for (uint32_t k = 1; k < 4; k++) w32(0x1000 + 8 * k, 0x0C | k << 6);
-    memoria_do_kernel(), trocas_ = 0;
+    memoria_do_kernel(), trocas_ = entradas_ = copias_ = resets_ = 0, levadas_.clear();
     proteger_isca(false), isca_nova_ = false, isca_escritas_.clear(), isca_chamadas_.clear(), fila_sys_n_ = quadros_ = saidas_ = 0;
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }

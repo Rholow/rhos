@@ -134,7 +134,7 @@ const char* Ps2::passo_visto(jit::Barramento& barr) {
     if (sys_) {
         int32_t n = (int32_t)R()[4 * 3];
         n = n < 0 ? -n : n;
-        const bool puro = (sys_cod_ == 0 || sys_cod_ == kSysOriginal) && (n == 47 || n == 62 || n == 91 || (n >= 96 && n <= 105) || n == 112 || n == 127 || n == 131 || do_jogo((uint32_t)n));
+        const bool puro = sys_cod_ == kSysVolta || ((sys_cod_ == 0 || sys_cod_ == kSysOriginal) && (n == 47 || n == 62 || n == 91 || (n >= 96 && n <= 105) || n == 112 || n == 127 || n == 131 || vai_ao_jogo((uint32_t)n)));
         syscall();
         if (!puro) return "chama o sistema";
     }
@@ -184,15 +184,20 @@ Laco Ps2::procurar_laco(uint32_t limite) {
         c.pc &= 0x7FFFFFFF;
         const uint32_t pc = c.pc, i = r32(pc);
         const bool atraso = R()[ATRASO], sys = op_de(i) == 0 && fn_de(i) == 0x0C;
-        if (anotar_ && pilha.empty()) {
+        if (anotar_ && pilha.empty() && (pc & 0x1FFFFFFF) != kVoltaJogo) {
             if (l.corpo.size() < 8192) l.corpo.insert(pc);
             if (eh_igualdade(i)) {
                 const uint32_t *s = R() + 4 * rs_de(i), *t = R() + 4 * rt_de(i);
                 lados[pc] |= (s[0] == t[0] && s[1] == t[1]) != (op_de(i) & 1) ? 1 : 2;
             }
         }
+        const size_t abertas = voltas_.size();
         static_cast<void>(passo_visto(b));
-        if (sys && anotar_ && (c.pc & 0x7FFFFFFF) != pc + 4 && l.funcoes.size() < 12) l.funcoes.insert(c.pc & 0x7FFFFFFF);   // a função do jogo que atende
+        if (sys && voltas_.size() > abertas) {   // a função do jogo que atende: o jr ra dela fecha
+            const uint32_t alvo = c.pc & 0x7FFFFFFF;
+            if (anotar_ && l.funcoes.size() < 12) l.funcoes.insert(alvo);
+            pilha.push_back({pc, alvo, {R()[16], R()[20], R()[24], R()[28]}, pc + 4}), nivel++;
+        }
         if (!atraso) return;
         const uint32_t d = r32(pc - 4);   // o desvio de que esta é a instrução de atraso
         if (eh_chamada(d)) {

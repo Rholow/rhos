@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
         {"o remendo da TLB (Budokai 3)", P(0), "endereços certos\no que não tem certo\nTLB certa\ntela ligada\n",
          {"PS2: Copy (5A) para 80075000, de ", "PS2: GetEntryAddress (5B) de 55: 80075140", "PS2: GetEntryAddress (5B) de 3: 80075190", "PS2: GetEntryAddress (5B) de 40: 00000000"}, {}},
         {"uma syscall no meio de uma função", P(1),
-         "empacotada certa\nno meio certa\numa dentro da outra certa\nno alarme certa\noriginal certa\nantes do kernel certa\ndevolvida certa\ntela ligada\n",
+         "empacotada certa\nno meio certa\numa dentro da outra certa\nno alarme certa\nlista fechada certa\noriginal certa\nantes do kernel certa\ndevolvida certa\ntela ligada\n",
          {"PS2: a chamada 50 vai para a função do jogo em ", "PS2: a chamada 2f vai para a função do jogo em "}, {}},
         {"o tratador que espera a DMA e o relógio", P(2), "espera certa\ntela ligada\n", {}, {}},
         {"o tratador que nunca volta", P(3), "tratador tirado\ntela ligada\n",
@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
          {"PS2: chamada 1 (ResetEE a0 4) de ", "PS2: chamada 1 (ResetEE a0 7f) de ", "PS2: chamada 0 (a0 5) de ", "o jogo chamou o nosso trecho da chamada 1, que pegou na tabela"}, {}},
         {"Exit(3)", P(5), "vai sair\n", {}, {"o jogo pediu para sair (código 3)"}, "o jogo pediu para sair (código 3)"},
         {"a função do jogo que nunca volta", P(6), "voltou com zero\nvoltou com zero\nvoltou com zero\ntrês vezes\ntirada\ntela ligada\n",
-         {"PS2: a função do jogo para a chamada 50 em ", "foi interrompida (vez 3 de 3)", "falta: EE: syscall 50 (PC "}, {"A função do jogo para a chamada 50"}},
+         {"PS2: a função do jogo para a chamada 50 em ", "foi interrompida (vez 3 de 3)", "falta: EE: syscall 80 (PC "}, {"A função do jogo para a chamada 50"}},
         {"o alarme que nunca volta e o tratador preso num chip", P(7), "passou do alarme\ntratador tirado\ntela ligada\n",
          {"PS2: o tratador de alarme ", "lendo 1000f230", "foi interrompido (vez 3 de 3)"}, {"O tratador de INTC 11, relógio 2", "1000f230"}},
     };

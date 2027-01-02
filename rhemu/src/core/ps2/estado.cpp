@@ -120,6 +120,8 @@ void Ps2::estado(Arq& a) {
     a.vs(area_pad_, quadro_pad_, estado_pad_, pad_, controle2, mc_pasta_, mc_lista_, mc_visto_, iop_versao_, fio_volta_, sif_quando_, sif_num_);
     a.vs(adiados_, cd_livre_, st_livre_, cd_pos_, cd_erro_, cd_volta_, st_pos_, st_tam_, st_anda_);
     ipu_.estado(a), gs.estado(a), iop.estado(a), spu.estado(a), arq.estado(a);
+    if (a.lendo) voltas_.clear();
+    if (a.lendo ? a.p != a.fim : !voltas_.empty()) a.v(voltas_);   // D-678: no fim e só se houver; os estados de antes não têm
     if (!a.lendo) return;
     atual_ = agora_id ? th((uint32_t)agora_id) : nullptr;
     if (agora_id && !atual_) a.ok = false;
@@ -127,6 +129,7 @@ void Ps2::estado(Arq& a) {
     ref_vu_[0].esquecer(), ref_vu_[1].esquecer();
     micro_mudou_[0] = micro_mudou_[1] = true;
     if (!r32(0x2F0)) memoria_do_kernel();   // um estado de antes da D-626
+    armadilha_da_volta();                   // um de antes da D-678
     proteger_isca(r32(0x78000) == 0x14C);   // a página reservada da saída de segurança (D-632)
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }

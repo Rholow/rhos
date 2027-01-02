@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <set>
 #include <thread>
 
 #include "../leitor/disco.hpp"
@@ -153,7 +154,25 @@ private:
     std::vector<Isca> isca_escritas_, isca_chamadas_;
     static constexpr uint32_t kSysOriginal = 4;      // código da instrução syscall dos trechos da tabela (kernel.cpp)
     void memoria_do_kernel();
-    uint32_t do_jogo(uint32_t n);
+    void armadilha_da_volta();
+    static constexpr uint32_t kSysVolta = 6, kVoltaJogo = 0x1020;   // o da volta de uma função do jogo, e onde ele está
+    uint32_t vai_ao_jogo(uint32_t n);
+    // As chamadas que a função do jogo está atendendo (D-678): de quem (a thread, ou menos o nível do tratador), a função, para onde e com que
+    // registradores o jogo volta. `gasto`: ciclos seguidos dentro dela (D-681).
+    struct Volta { uint64_t gasto = 0; int dono = 0; uint32_t n = 0, f = 0, pc = 0, sp = 0, regs[ee::ATRASO] = {}; };
+    static_assert(std::has_unique_object_representations_v<Volta>, "vai inteira para o estado salvo");
+    std::vector<Volta> voltas_;
+    int dono() const { return em_irq_ ? -em_irq_ : atual_ ? atual_->id : 0; }
+    void esquecer_voltas(int dono) { std::erase_if(voltas_, [&](const Volta& v) { return v.dono == dono; }); }
+    void levar_ao_jogo(uint32_t n, uint32_t f);
+    bool voltar_ao_jogo();
+    void devolver(const Volta& v);
+    uint32_t tlb(uint32_t n, const uint32_t* a);
+    void reset_ee(uint32_t bits);
+    // Linhas do log, até 24 de cada por partida.
+    void anotar_entrada(uint32_t n, uint32_t f);
+    uint32_t entradas_ = 0, copias_ = 0, resets_ = 0;
+    std::set<std::array<uint32_t, 4>> levadas_;
     void trocar_chamada(uint32_t n, uint32_t f);
     uint32_t achar_palavra(uint32_t de, uint32_t ate, uint32_t valor);
     uint32_t trocas_ = 0;                            // linhas do log
@@ -163,7 +182,7 @@ private:
     void pronta(Th& t) { t.estado = Pronta, t.ordem = ordem_++; }
     void acordar(Th& t, uint32_t ret);
     void comecar(Th& t, uint32_t arg);
-    void zerar(Th& t) { t.estado = Parada, t.esp = t.esp_id = 0, t.acordadas = 0, t.prio = t.prio_ini; }
+    void zerar(Th& t) { esquecer_voltas(t.id), t.estado = Parada, t.esp = t.esp_id = 0, t.acordadas = 0, t.prio = t.prio_ini; }
     void ret(uint32_t v) { R()[8] = v, R()[9] = (uint32_t)((int32_t)v >> 31); }
     void intc(int causa) { i_stat_ |= 1u << causa; }
     void atender_irq();
