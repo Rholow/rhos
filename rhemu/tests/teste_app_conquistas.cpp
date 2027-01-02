@@ -204,7 +204,16 @@ int main(int argc, char** argv) {
       const std::string cod = codigo_na_tela(f), errado = cod == "000000" ? "111111" : "000000";
       cliente = std::async(std::launch::async, [porta, cod, errado, &s] {
         std::vector<std::string> v;
+        // Uma conexão de reserva do navegador, que não manda nada: não pode segurar o pedido de verdade até o prazo de 10 s.
+        const int parada = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in e{};
+        e.sin_family = AF_INET, e.sin_port = htons(static_cast<uint16_t>(porta)), e.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        connect(parada, reinterpret_cast<sockaddr*>(&e), sizeof e);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const auto t0 = std::chrono::steady_clock::now();
         v.push_back(pedir(porta, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
+        v.push_back(std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count()));
+        close(parada);
         v.push_back(post(porta, "usuario=Fulano&senha=" + s.senha + "&codigo=" + errado));
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         v.push_back(post(porta, "usuario=Fulano&senha=segredo%261&codigo=" + cod));   // o "&" da senha vai como %26, como o navegador manda
@@ -216,8 +225,9 @@ int main(int argc, char** argv) {
       const auto v = cliente.get();
       CONFERE(v[0].rfind("HTTP/1.1 200", 0) == 0 && v[0].find("Usuário") != std::string::npos && v[0].find("Senha") != std::string::npos &&
               v[0].find("Código") != std::string::npos && v[0].find("mesma rede Wi-Fi") != std::string::npos && v[0].find("name=\"senha\"") != std::string::npos);
-      CONFERE(v[1].find("Código errado") != std::string::npos && v[1].find("1 de 3") != std::string::npos);
-      CONFERE(v[2].find("Recebido") != std::string::npos);
+      CONFERE(std::stoi(v[1]) < 5000);   // a conexão parada saiu depois de 1 s, e não no prazo de 10 s
+      CONFERE(v[2].find("Código errado") != std::string::npos && v[2].find("1 de 3") != std::string::npos);
+      CONFERE(v[3].find("Recebido") != std::string::npos);
     });
     r.apertar(TB).esperar(2).apertar(TB).esperar(3).apertar(TMais);
     rodar(r, "celular", {}, "127.0.0.1");

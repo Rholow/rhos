@@ -54,7 +54,7 @@ class Servidor {
   bool aceitar_127_ = false;
   std::string codigo_, pedido_;
   int erros_ = 0;
-  std::chrono::steady_clock::time_point prazo_{};
+  std::chrono::steady_clock::time_point prazo_{}, aceito_{};   // aceito_: quando o cliente de agora entrou
 };
 
 }  // namespace rhemu::app::celular

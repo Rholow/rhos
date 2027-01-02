@@ -190,6 +190,12 @@ void Servidor::responder(int codigo, const std::string& html) {
 
 Servidor::Evento Servidor::passo(Recebido& r) {
   if (escuta_ < 0) return Evento::Nada;
+  // O navegador do celular costuma abrir uma conexão de reserva que não manda nada (D-650). Com um pedido por vez, ela
+  // seguraria o pedido de verdade até o prazo: se a de agora está parada há mais de 1 s e outra espera, a parada sai.
+  if (cliente_ >= 0 && pedido_.empty() && std::chrono::steady_clock::now() - aceito_ > std::chrono::seconds(1)) {
+    pollfd p{escuta_, POLLIN, 0};
+    if (poll(&p, 1, 0) > 0) largar_cliente();
+  }
   if (cliente_ < 0) {   // um pedido por vez: só aceita outro depois de responder este
     pollfd p{escuta_, POLLIN, 0};
     if (poll(&p, 1, 0) <= 0) return Evento::Nada;
@@ -202,7 +208,8 @@ Servidor::Evento Servidor::passo(Recebido& r) {
       return Evento::Recusado;
     }
     cliente_ = s;
-    prazo_ = std::chrono::steady_clock::now() + kPrazo;
+    aceito_ = std::chrono::steady_clock::now();
+    prazo_ = aceito_ + kPrazo;
   }
   // Lê o que já chegou, sem esperar.
   for (;;) {
