@@ -40,7 +40,11 @@ No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch nem
 - **Não feito:** a busca estática no ELF e a isca com oráculo (D-633), porque partiam de uma leitura do log que não se confirmou.
 - **Testes:** `ps2-busca` (D-636), oito programas com e sem a thread da VU1; passa no PC e no ARM64 (qemu).
   Nos dois, `ps2.iso` e `ps2-jogo.iso` dão os hashes de antes; o `ps2-jogo.iso` custa +0,0007% de instruções. No PC, os 190 testes passam (o `http` é pulado).
-  ARM64 inteiro, Windows e ASan/UBSan: no Actions, [execução 53233873455](https://github.com/Rholow/rhos/actions/runs/53233873455), ainda rodando quando isto foi escrito.
+  No Actions: PC e Windows inteiros na [execução 53233873455](https://github.com/Rholow/rhos/actions/runs/53233873455) (`202230c`); ARM64
+  inteiro (151 testes) e ASan/UBSan (95 de 95 na parte do PS2) na [53235988896](https://github.com/Rholow/rhos/actions/runs/53235988896)
+  (`f4e6770`, o mesmo código do PS2 com o Prompt R por cima). Na primeira, 4 testes do ASan foram cortados pelo tempo e 24 não rodaram.
+- **Aberto, fora do P1:** a partir do `f4e6770` o Windows não compila no Actions: `teste_app_conquistas.cpp` (Prompt R) inclui
+  `arpa/inet.h`, que o Windows não tem. O P1 não podia mexer nas conquistas.
 - **Falta:** o dono fazer "Novo na v0.4.4: PS2 saindo da tela preta" (`teste-final.md`; parte 7.0m do pack).
 
 ## RH-Emu 0.4.3 publicado (Prompt F3, 01/01/2027), no RH Pack v0.4.3 (D-615 a D-617; D-618 a D-624 sem uso)
