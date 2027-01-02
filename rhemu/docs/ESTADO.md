@@ -39,7 +39,8 @@ No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch nem
   sem imagem o arquivo sai mesmo sem laço.
 - **Não feito:** a busca estática no ELF e a isca com oráculo (D-633), porque partiam de uma leitura do log que não se confirmou.
 - **Testes:** `ps2-busca` (D-636), oito programas com e sem a thread da VU1; passa no PC e no ARM64 (qemu).
-  Nos dois, `ps2.iso` e `ps2-jogo.iso` dão os hashes de antes; o `ps2-jogo.iso` custa +0,0007% de instruções. BATERIA
+  Nos dois, `ps2.iso` e `ps2-jogo.iso` dão os hashes de antes; o `ps2-jogo.iso` custa +0,0007% de instruções. No PC, os 190 testes passam (o `http` é pulado).
+  ARM64 inteiro, Windows e ASan/UBSan: no Actions, [execução 53233873455](https://github.com/Rholow/rhos/actions/runs/53233873455), ainda rodando quando isto foi escrito.
 - **Falta:** o dono fazer "Novo na v0.4.4: PS2 saindo da tela preta" (`teste-final.md`; parte 7.0m do pack).
 
 ## RH-Emu 0.4.3 publicado (Prompt F3, 01/01/2027), no RH Pack v0.4.3 (D-615 a D-617; D-618 a D-624 sem uso)
