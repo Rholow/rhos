@@ -56,3 +56,20 @@ Números D44-40 a D44-59. As do RH-Emu são a D-665 a D-674 (`rhemu/docs/decisoe
   "Versões de três partes", ganhou 8 comparações com a v0.4.4 (acima da v0.4.3 e da v0.4.2, abaixo da v0.5 e da v0.4.10, igual à
   0.4.4 e à v0.4.4.0), a v0.4.4 no `limpeza.yml`, no `decidir.py` e no `build.py`, "depois da v0.4.4 vem a v0.5" e a versão 0.4.4
   nos dois JSON (rc 0, nenhuma falha nesta sessão).
+- **D44-42 — Textos da v0.4.4.** LEIA-ME: o "Novo na v0.4.4" no topo, com as duas novidades, sem termos técnicos: o login das
+  conquistas (partes 9, 10 e 12: usuário e senha separados, mensagens em português que ficam, o celular pelo QR, a mesma conta no
+  RH-Emu, no RH Setup e no RH Launcher) e o PS2 passando da tela preta (parte 12: o Budokai 3; se parar, um arquivo diz onde). Na
+  parte 12, o "Se algo der errado" também manda o `switch/rhemu/ps2-preso.txt`, se existir (no "Pegar do console",
+  `comparacao-ps2-preso.txt`, D-628). `teste-final.md` do pack: título e cabeçalho na v0.4.4 ("Precisa de" com o celular na mesma
+  rede, o Budokai 3, o God of War e o nome de usuário do RetroAchievements), e a seção do topo virou **"Primeiro: o roteiro da
+  v0.4.4"**, com 9 passos na ordem pedida: pôr a v0.4.4 por cima; **o login das conquistas** (sair da conta, entrar pelo teclado,
+  errar a senha de propósito e corrigir só ela, entrar pelo celular com o QR e o código, entrar pelo RH Launcher → Ajustes →
+  Conquistas do RH-Emu, e o RH Setup, tela 5, se der tempo), da parte 7.0n; **o PS2** (Budokai 3 pela placa, 30 s, anotando o que
+  aparece na tela), da 7.0m; **o PSP** (God of War: Ghost of Sparta pela placa e pelo processador), da 7.0h, que ainda falta testar; e
+  **o que guardar e mandar pelo RH Transfer**: o `sdmc:/switch/rhemu/log.txt` (que chega como `rhemu-log.txt`) com nome
+  (`conquistas`, `ps2-placa`, `psp-placa`, `psp-processador`), o `sdmc:/switch/rhemu/ps2-preso.txt` se existir (na lista do RH
+  Transfer `comparacao-ps2-preso.txt`, baixado como `rhemu-comparacao-ps2-preso.txt`, conferido no `pegar.c`), o `rhsetup-log.txt` e,
+  se fechou, o `.log` de `atmosphere/crash_reports`. O que já foi testado da v0.4.3 (o RH Transfer, a lista com a cena e a nuvem com
+  um login só) saiu do topo e fica na parte 2 e nas partes 7.0k e 7.0l, "novo na v0.4.3", com uma linha dizendo isso. A parte 0 (a
+  release e o `RH-Boot-src-v0.4.4.zip`), a 1 (o rodapé "RH Pack v0.4.4"), a 7 (RH-Emu 0.4.4) e a 10 (o passo 9 do roteiro e as partes
+  7.0m e 7.0n) seguiram a versão. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as linhas do log de cada passo (D-666).

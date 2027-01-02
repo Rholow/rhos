@@ -1,64 +1,75 @@
-# Teste final do RH-Emu no Switch (uma vez só, com a release v0.4.3 do RH Pack)
+# Teste final do RH-Emu no Switch (uma vez só, com a release v0.4.4 do RH Pack)
 
 > **O roteiro a seguir é o único: `rhpack/docs/teste-final.md`.** Ele junta o pack, o RH Boot, os apps, o RH-Emu e o
 > streaming numa ordem só (o RH-Emu é a parte 7 dele). Este arquivo fica como o detalhe do RH-Emu: os passos de cada
 > tela, as linhas exatas do log (seção 6), o `rhemu.ini` e o que fazer se algo der errado.
 
 Este é o **único** teste do RH-Emu no console. Ele é feito **uma vez**, com o sistema todo junto,
-com a **release v0.4.3 do RH Pack** (RH-Emu 0.4.3: a S7 da v0.3, com barra lateral, velocidade, FSR, voltar no tempo, nuvem e
-conquistas, a Parte 1 da v0.4, na seção "Novo na v0.4", as correções da v0.4.1, as novidades da v0.4.2 e as da v0.4.3; o que ainda
-falta testar está no **roteiro logo abaixo, que é o primeiro a fazer**). Entre as fases ninguém testa nada no Switch: cada fase
-roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
+com a **release v0.4.4 do RH Pack** (RH-Emu 0.4.4: a S7 da v0.3, com barra lateral, velocidade, FSR, voltar no tempo, nuvem e
+conquistas, a Parte 1 da v0.4, na seção "Novo na v0.4", as correções da v0.4.1, as novidades da v0.4.2, da v0.4.3 e da v0.4.4; o
+que ainda falta testar está no **roteiro logo abaixo, que é o primeiro a fazer**). Entre as fases ninguém testa nada no Switch: cada
+fase roda os testes dela na nuvem (PC e ARM64 pelo qemu) e **acrescenta aqui** o que só o Switch pode
 mostrar (seção 6).
 
 Não precisa de PC, de nxlink nem de devkitPro. Precisa só de:
 
-- o Switch com essa release v0.4.3 do RH Pack instalada;
+- o Switch com essa release v0.4.4 do RH Pack instalada;
 - os seus jogos (cópias dos seus cartuchos e discos); a BIOS do seu PlayStation é opcional;
 - um jeito de copiar arquivos de e para o microSD: um celular com adaptador de microSD (USB-C/OTG) ou
   qualquer computador com leitor. Ele serve só para copiar arquivos; nada é instalado nele.
 
 O RH-Emu vem no zip do RH Pack em `sdmc:/switch/rhemu/rhemu.nro`.
 
-## Primeiro: o roteiro da v0.4.3 (umas 2 horas)
+## Primeiro: o roteiro da v0.4.4 (uns 40 minutos)
 
-É o mesmo da seção "Primeiro: o roteiro da v0.4.3" do `rhpack/docs/teste-final.md`, com as linhas do log. Junta o que a v0.4.2
-trouxe e ainda não foi testado (o PS2 e o PSP: D-441 a D-448 e D-560 a D-569) com o novo da v0.4.3 (Prompts T, do RH Transfer, U e L;
-D-615). Os passos de cada parte, com mais casos, estão nas seções "Novo na v0.4.3" e "Novo na v0.4.2" (seção 6). Ligue **Mostrar
-FPS** na barra antes de começar. O `log.txt` é reescrito a cada abertura: baixe quando o passo pedir.
+É o mesmo da seção "Primeiro: o roteiro da v0.4.4" do `rhpack/docs/teste-final.md`, com as linhas do log. Junta o novo da v0.4.4
+(Prompts R, o login das conquistas, D-645 a D-654, e P1, o PS2 saindo da tela preta, D-625 a D-636; D-665) com o PSP da v0.4.2, que
+ainda falta testar (D-560 a D-569). Os passos de cada parte, com mais casos, estão nas seções "Novo na v0.4.4" e "Novo na v0.4.2: PS2
+e PSP abrindo e com imagem" (seção 6). O `log.txt` (`sdmc:/switch/rhemu/log.txt`) é reescrito a cada abertura: baixe quando o
+passo pedir (pelo RH Transfer → 4. Pegar do console, ele chega como `rhemu-log.txt`). No alto da lista, "RH-Emu 0.4.4".
 
-1. **O RH Transfer mais rápido** (é do pack, parte 2 do `rhpack/docs/teste-final.md`): um jogo de 1 GB pelo navegador no Wi-Fi de
-   5 GHz; anote os MB/s da tela e do "Concluído" e guarde o `rh-transfer-log.txt` (linhas `rede: configuração`, `processador`,
-   `núcleo` e `envio: medição`).
-2. **PS2 pela placa:** Budokai 3 com **Desenho 3D** em **Placa de vídeo**, até uma luta: imagem, FPS, "núcleo N ms" e "placa Y ms" (a
-   bater: 17,6 FPS e 56,4 ms da v0.4). Com a tela preta, espere 35 s. Guarde o `log.txt` como `ps2-placa`.
-3. **PS2 pelo processador:** o mesmo, guardado como `ps2-processador`. Volte para **Placa**.
-4. **PSP:** God of War: Ghost of Sparta pela placa e pelo processador, 2 minutos cada (`psp-placa` e `psp-processador`). Se o app fechar,
-   abra de novo antes de guardar o log e guarde o `.log` mais novo de `atmosphere/crash_reports`.
-5. **A lista nova** (seção "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo"), no portátil e na TV: a faixa do jogo
-   escolhido, a cena de fundo, rolar devagar e rápido, **Escolher fundo** e **Apagar fundo**. Guarde o `log.txt` como `lista`.
-6. **A nuvem com um login só** (seção "Novo na v0.4.3: a nuvem com um login só"), sem `nuvem.ini` e sem conta: entrar pelo RH
-   Launcher → Ajustes → Nuvem do RH-Emu, a página Nuvem com a conta, um save em **Arquivos na nuvem**, sair da conta e entrar de novo
-   pelo RH Setup. Guarde o `log.txt` como `nuvem` (e o `rhsetup-log.txt`).
-7. **Guardar para o Claude ler:** o `rh-transfer-log.txt` e os MB/s, os `log.txt` com nome (`ps2-placa`, `ps2-processador`,
-   `psp-placa`, `psp-processador`, `lista` e `nuvem`), o `rhsetup-log.txt`, o `medidas.txt` e, se fechou, o relatório do Atmosphère
-   (pelo RH Transfer saem como `rhemu-log.txt` e `rhemu-medidas.txt`).
+1. **Conquistas: sair da conta.** **−** → **Conquistas**: "Conectado como <você>." → **Sair da conta**.
+2. **Conquistas: entrar pelo teclado.** **Conquistas** → **Entrar**: a página "Entrar no RetroAchievements" (Usuário, Senha, Entrar
+   e Digitar pelo celular). O teclado do usuário com "Passo 1 de 2: o nome da conta, não o e-mail" e o da senha com "Passo 2 de 2".
+   Entrar: "Entrando como <você>..." e "Conectado como <você>.".
+3. **Conquistas: errar a senha.** Sair, entrar com a senha errada: "O site não aceitou o usuário ou a senha. Confira o nome de
+   usuário (não o e-mail) e a senha.", em amarelo, que fica na página. Corrigir só a senha e entrar.
+4. **Conquistas: entrar pelo celular.** Sair → Entrar → **Digitar pelo celular**: QR, `http://<ip do console>:8490/` e um código de 6
+   números. Um código errado ("Código errado (1 de 3)") e depois o certo: o celular diz "Recebido" e o console entra.
+5. **Conquistas: entrar pelo RH Launcher → Ajustes → Conquistas do RH-Emu**, sem conta: o RH-Emu abre direto na página de entrar;
+   ao entrar, "Conectado como <você>. Voltando para o RH Launcher..." e volta sozinho. Com a conta, abre a página Conquistas; B volta.
+   Se der tempo, o RH Setup, tela 5 Conquistas: "Conta ligada". Guarde o `log.txt` como `conquistas`.
+6. **PS2: Budokai 3 pela placa, 30 segundos.** **Desenho 3D** em **Placa de vídeo**, **Mostrar FPS** ligado, 30 s sem fechar: anote
+   o que aparece (nada, logotipo, vídeo, menu, luta) e o FPS. Guarde o `log.txt` como `ps2-placa` e, se existir, o
+   `sdmc:/switch/rhemu/ps2-preso.txt` (no RH Transfer, `comparacao-ps2-preso.txt`, que chega como `rhemu-comparacao-ps2-preso.txt`).
+7. **PSP: God of War: Ghost of Sparta**, ainda não testado, pela placa e pelo processador, 2 minutos cada (`psp-placa` e
+   `psp-processador`). Se o app fechar, abra de novo antes de guardar o log e guarde o `.log` mais novo de `atmosphere/crash_reports`.
+8. **Guardar para o Claude ler:** os `log.txt` com nome (`conquistas`, `ps2-placa`, `psp-placa` e `psp-processador`), o
+   `ps2-preso.txt` se existir, o `rhsetup-log.txt` se abriu o RH Setup e, se fechou, o relatório do Atmosphère.
 
-O que procurar no log:
-- **PS2:** `PS2 12 s: placa | mostrou a tela do jogo, 640x448, ...` uma vez por segundo até 30 s; `o desenho passou para o
-  processador` e `este jogo fica nele` quando ele troca sozinho; com a tela preta, `PS2: EE: ...`, `PS2: RPC: ... sem servidor: ...` e o
-  texto que o jogo mandou ao console de depuração (D-566).
+O que procurar no log (todas as linhas conferidas no código da 0.4.4):
+- **Versão:** `RH-Emu 0.4.4 para Switch (libnx), nxlink ...` na primeira linha.
+- **Conquistas:** `Conquistas: o site recusou o login (Invalid user/password ...)` na senha errada; `celular: código errado.` e
+  `celular: recebido.`; pelo RH Launcher, `Conquistas (--conquistas): sem conta; mostrando a página de entrar.`, `Conquistas
+  (--conquistas): conta ligada.` e `Volta para sdmc:/hbmenu.nro.` (com a conta: `... a conta já está ligada; mostrando a página
+  Conquistas.` e, no B, `Conquistas (--conquistas): voltando para o RH Launcher.`). Pelo RH Setup, `Volta para
+  sdmc:/switch/rhsetup/rhsetup.nro --voltou-das-conquistas.`, e no `rhsetup-log.txt`, `abrindo o RH-Emu (--conquistas --voltar
+  rhsetup)` e `voltou do RH-Emu (conquistas): conta ligada`. O usuário aparece como `<usuário>`: nunca o seu usuário, a senha nem o
+  token.
+- **PS2:** `PS2: o jogo trocou a chamada do sistema 83 por ...` e `... 5a por ...` no começo; depois `PS2 N s: placa | mostrou ...`
+  uma vez por segundo até 30 s. Se ele ficar preso: `PS2: laço sem saída em ...; detalhes em ps2-preso.txt` ou `PS2: 20 s sem
+  imagem, e não é um laço sem saída: ...; detalhes em ps2-preso.txt`, e o `ps2-preso.txt` é o que diz o próximo conserto. Com 5 s de
+  preto pela placa, `PS2: 5 s de tela preta pela placa, com o jogo desenhando: o desenho passou para o processador.` e, se só assim
+  aparecer, `PS2: a imagem só aparece pelo processador: este jogo fica nele.`.
 - **PSP:** `PSP 1 s` a `PSP 30 s` (caminho, framebuffer, listas do GE e as funções do sistema mais chamadas) e, com a tela preta aos 5,
   15 e 30 s, uma linha por thread com o que ela espera (D-568).
 - **Fechamento:** depois de "O software foi fechado", ao abrir de novo, o motivo, o PC, o LR e 10 linhas da pilha como
   `rhemu.nro + 0x…` (D-560).
-- **Lista:** `Fundo da lista: a cena do jogo escolhido (Named_Snaps; sem ela, Named_Titles)` (ou `o do console`) e as linhas `Capas: …`.
-- **Nuvem:** `Aberto só para a nuvem (--nuvem)`, `Nuvem (--nuvem): conta ligada.`, `Volta para sdmc:/hbmenu.nro` ou `Volta para
-  sdmc:/switch/rhsetup/rhsetup.nro --voltou-da-nuvem`, e `Nuvem: cliente do Google: o embutido no RH-Emu` (nunca os valores).
 
-O que a v0.4.2 trouxe e o dono já testou (o Teste de velocidade, as capas, o som, os outros consoles, as Otimizações, dois jogadores e
-a nuvem pelo QR) continua nas seções "Novo na v0.4.2", se quiser repetir. **Não é defeito:** um estado salvo de PS2 da v0.4 não carrega
-(o save de dentro do jogo continua valendo); os de DS e PSP da v0.4.1 abrem.
+O que a v0.4.3 e a v0.4.2 trouxeram e o dono já testou (a lista com a cena de fundo, a nuvem com um login só, o Teste de velocidade,
+as capas, o som, os outros consoles, as Otimizações e dois jogadores) continua nas seções "Novo na v0.4.3" e "Novo na v0.4.2", se
+quiser repetir. **Não é defeito:** um estado salvo de PS2 da v0.4 não carrega (o save de dentro do jogo continua valendo); os de DS e
+PSP da v0.4.1 abrem.
 
 ## 1. Pôr os jogos no microSD
 

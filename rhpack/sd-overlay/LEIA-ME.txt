@@ -7,6 +7,15 @@ para a raiz do microSD.
 
 O pack NÃO traz chaves, firmware, BIOS, jogos, sigpatches nem sys-patch.
 
+Novo na v0.4.4:
+- Conquistas (partes 9, 10 e 12): entrar no RetroAchievements ficou mais
+  claro. Uma tela com o usuário e a senha separados, mensagens em português
+  que ficam na tela, e dá para digitar tudo pelo celular lendo um QR Code.
+  É a mesma conta no RH-Emu, no RH Setup (tela 5) e no RH Launcher (Ajustes).
+- PlayStation 2 (parte 12): jogos que ficavam com a tela preta logo no começo,
+  como o Budokai 3, devem passar dela. Se o jogo ainda ficar parado, o RH-Emu
+  grava um arquivo que diz onde.
+
 Novo na v0.4.3:
 - RH Transfer mais rápido (parte 11): recebe e grava ao mesmo tempo, e a tela e
   a página mostram a velocidade agora e quanto tempo falta. A BIOS vai direto no
@@ -542,6 +551,9 @@ console", ou no leitor).
   internet volta. Essa pasta tem a sua conta: o pack nunca traz uma, o RH Updater
   não mexe nela e ela não sai pelo "Pegar do console".
 - Se algo der errado, mande switch/rhemu/log.txt (RH Transfer, "Pegar do console").
+  Num jogo de PS2 que fica parado com a tela preta, mande também o
+  switch/rhemu/ps2-preso.txt, se existir (no "Pegar do console" ele aparece como
+  comparacao-ps2-preso.txt).
 
 
 13. GeForce NOW, Xbox Cloud Gaming e Moonlight
