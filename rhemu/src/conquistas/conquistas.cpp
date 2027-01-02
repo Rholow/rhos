@@ -472,20 +472,49 @@ void Conquistas::resposta_fila(const Desbloqueio& d, int codigo, const std::stri
 // ---------------------------------------------------------------------------------------------- conta
 void Conquistas::anotar(const std::string& t) {
   if (!token_.empty() && t.find(token_) != std::string::npos) return;
-  log_.push_back("Conquistas: " + t);
+  // Prompt R (D-647): o nome da conta só aparece na tela; no log, no lugar dele, "<usuário>".
+  std::string l = t;
+  for (const std::string* u : {&usuario_, &tentando_})
+    for (size_t i; !u->empty() && (i = l.find(*u)) != std::string::npos;) l.replace(i, u->size(), "<usuário>");
+  log_.push_back("Conquistas: " + l);
 }
 
-void Conquistas::falhou(const std::string& texto) {
+void Conquistas::falhou(const std::string& texto, const std::string& log) {
   fase_ = Fase::Erro;
   texto_ = texto;
   tentar_em_ = agora() + kTentarDeNovo;
-  anotar(texto);
+  anotar(log.empty() ? texto : log);
 }
 
-void Conquistas::entrar(const std::string& usuario, std::string& senha) {
+// Prompt R (D-646): as mensagens do login, em português; o texto do site (em inglês) vai só para o log.
+const char* const kMsgSenhaErrada = "O site não aceitou o usuário ou a senha. Confira o nome de usuário (não o e-mail) e a senha.";
+const char* const kMsgSemSite = "Sem conversa com o RetroAchievements. Confira a internet e tente de novo.";
+const char* const kMsgRecusada = "O site recusou esta conta. Confira o e-mail de confirmação do retroachievements.org.";
+const char* const kMsgEmail = "Isso é um e-mail. Use o nome de usuário da conta (o do seu perfil no retroachievements.org), não o e-mail.";
+
+static std::string aparar(const std::string& t) {
+  const size_t a = t.find_first_not_of(" \t\r\n"), b = t.find_last_not_of(" \t\r\n");
+  return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+}
+
+void Conquistas::entrar(const std::string& usuario_digitado, std::string& senha) {
+  const std::string usuario = aparar(usuario_digitado);
+  erro_.clear();
+  // Prompt R (D-646): o que dá para saber sem o site. O nome de usuário do site tem só letras e números (de 4 a 20): com "@" é
+  // um e-mail, e a senha nem sai do console.
+  if (usuario.empty() || senha.empty() || usuario.find('@') != std::string::npos) {
+    erro_ = usuario.empty() ? "Falta o usuário." : senha.empty() ? "Falta a senha." : kMsgEmail;
+    if (fase_ == Fase::Entrando || fase_ == Fase::Erro) fase_ = Fase::Desligada;
+    texto_ = erro_;
+    anotar(usuario.find('@') != std::string::npos ? "login não tentado: o usuário digitado é um e-mail." : "login não tentado: falta o usuário ou a senha.");
+    apagar(senha);
+    return;
+  }
   fase_ = Fase::Entrando;
-  texto_ = "Entrando no RetroAchievements...";
+  tentando_ = usuario;
+  texto_ = "Entrando como " + usuario + "...";
   usuario_.clear();
+  anotar("entrando com usuário e senha.");
   rc_client_begin_login_with_password(rc_, usuario.c_str(), senha.c_str(),
       [](int r, const char* e, rc_client_t* c, void*) { eu(c).entrou(r, e); }, nullptr);
   apagar(senha);
@@ -493,7 +522,7 @@ void Conquistas::entrar(const std::string& usuario, std::string& senha) {
 
 void Conquistas::entrar_com_token() {
   fase_ = Fase::Entrando;
-  texto_ = "Entrando no RetroAchievements...";
+  texto_ = "Entrando como " + usuario_ + "...";
   rc_client_begin_login_with_token(rc_, usuario_.c_str(), token_.c_str(),
       [](int r, const char* e, rc_client_t* c, void*) { eu(c).entrou(r, e); }, nullptr);
 }
@@ -501,18 +530,20 @@ void Conquistas::entrar_com_token() {
 void Conquistas::entrou(int r, const char* erro) {
   if (fechando_ || r == RC_ABORTED) return;
   const std::string arq = juntar(raiz_, "conquistas/conta.txt");
+  const std::string site = erro && *erro ? erro : "sem resposta";
   if (r == RC_OK) {
     const rc_client_user_t* u = rc_client_get_user_info(rc_);
     usuario_ = u->username;
     token_ = u->token;
     fase_ = Fase::Pronta;
-    texto_.clear();
+    texto_.clear(), erro_.clear();
     std::error_code ec;
     std::filesystem::create_directories(juntar(raiz_, "conquistas"), ec);
     const std::string t = usuario_ + "\n" + token_ + "\n";
     std::string e;
     if (ler_texto(arq) != t && !gravar_atomico(arq, std::span(reinterpret_cast<const uint8_t*>(t.data()), t.size()), e)) anotar("login não gravado: " + e);
     anotar(sem_internet_ ? "conta ligada (sem internet: pelo cartão)." : "conta ligada.");
+    tentando_.clear();
     // A fila desta conta sobe agora; a de outra conta fica guardada até ela entrar (D-172).
     login_recusado_ = false, falhas_ = 0, fila_em_ = 0;
     if (const size_t n = cartao_.outros(usuario_)) anotar(plural(n, "conquista guardada é", "conquistas guardadas são") + " de outra conta e ficam esperando ela entrar.");
@@ -520,22 +551,26 @@ void Conquistas::entrou(int r, const char* erro) {
     if (core_) procurar();
     return;
   }
+  const bool com_senha = token_.empty();
   if (r == RC_INVALID_CREDENTIALS || r == RC_EXPIRED_TOKEN || r == RC_ACCESS_DENIED) {
     std::error_code ec;
-    if (!token_.empty()) std::filesystem::remove(arq, ec);
-    texto_ = r == RC_INVALID_CREDENTIALS && token_.empty() ? "Usuário ou senha errados." : "O login venceu: entre de novo.";
-    if (r == RC_ACCESS_DENIED) texto_ = "O site recusou esta conta.";
+    if (!com_senha) std::filesystem::remove(arq, ec);
+    // RC_ACCESS_DENIED no login2 é o "access_denied" do site: a conta ainda sem o e-mail confirmado (RAWeb, LoginAction).
+    texto_ = r == RC_ACCESS_DENIED ? kMsgRecusada : com_senha ? kMsgSenhaErrada : "O login venceu: entre de novo.";
+    erro_ = texto_;
     token_.clear(), usuario_.clear();
     fase_ = Fase::Desligada;
-    anotar(texto_);
+    anotar(std::string(com_senha ? "o site recusou o login" : "o site recusou a autorização guardada") + " (" + site + ").");
+    tentando_.clear();
     return;
   }
-  if (token_.empty()) {   // era com senha: só a pessoa tenta de novo
+  if (com_senha) {   // era com senha: só a pessoa tenta de novo
     fase_ = Fase::Desligada;
-    texto_ = "Não entrou: " + std::string(erro ? erro : "sem internet") + ".";
-    anotar(texto_);
+    texto_ = erro_ = kMsgSemSite;
+    anotar("login sem resposta do site (" + site + ").");
+    tentando_.clear();
   } else {
-    falhou("Sem conversa com o RetroAchievements (" + std::string(erro ? erro : "sem internet") + ").");
+    falhou(kMsgSemSite, "sem conversa com o site ao entrar com a autorização guardada (" + site + ").");
   }
 }
 
@@ -545,7 +580,7 @@ void Conquistas::sair_da_conta() {
   std::error_code ec;
   std::filesystem::remove(juntar(raiz_, "conquistas/conta.txt"), ec);
   apagar(token_);
-  usuario_.clear(), texto_.clear();
+  usuario_.clear(), texto_.clear(), erro_.clear();
   login_recusado_ = false, forcar_ = false, fila_em_ = 0, falhas_ = 0, enviadas_ = 0;   // a fila fica: sobe quando a conta entrar de novo
   fase_ = Fase::Desligada;
   tentar_em_ = 0;
@@ -727,7 +762,8 @@ Situacao Conquistas::situacao() const {
   s.guardadas = usuario_.empty() ? 0 : cartao_.de(usuario_);
   s.de_outros = cartao_.itens().size() - s.guardadas;
   if (fase_ == Fase::Desligada && s.texto.empty()) s.texto = "Sem conta do RetroAchievements.";
-  if (fase_ == Fase::Pronta) s.texto = "Conta de " + usuario_ + (sem_internet_ ? ". Sem internet." : ".");
+  if (fase_ == Fase::Pronta) s.texto = "Conectado como " + usuario_ + (sem_internet_ ? ". Sem internet." : ".");
+  s.erro = erro_;
   if (fase_ == Fase::Jogando) {
     rc_client_user_game_summary_t r;
     rc_client_get_user_game_summary(rc_, &r);

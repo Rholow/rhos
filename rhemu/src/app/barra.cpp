@@ -6,9 +6,10 @@
 
 namespace rhemu::app {
 
-void Barra::pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape, const std::string& situacao) {
+void Barra::pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape, const std::string& situacao, bool aviso) {
   titulo_ = titulo;
   situacao_ = situacao;
+  aviso_ = aviso;
   rodape_ = rodape;
   itens_ = std::move(itens);
   int& s = sel_[titulo_];
@@ -57,7 +58,7 @@ void Barra::desenhar(Tela& t, uint32_t fundo, bool limpar) const {
     le.largura_max = larg;
     le.linhas_max = 3;
     le.encolher = 1;
-    y0 += t.escrever(m, y0, situacao_, cor::Apagado, le) + 4;
+    y0 += t.escrever(m, y0, situacao_, aviso_ ? cor::Aviso : cor::Apagado, le) + 4;
   }
   y0 += 4;
   // O rodapé cresce com o texto (até 8 linhas), e a lista fica com o resto.

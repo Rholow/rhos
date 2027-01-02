@@ -22,6 +22,7 @@
 #include "../core/leitor/leitor.hpp"
 #include "../core/leitor/pacote.hpp"
 #include "../conquistas/conquistas.hpp"
+#include "celular.hpp"
 #include "../core/otimizacoes.hpp"
 #include "../core/sistemas.hpp"
 #include "../nuvem/nuvem.hpp"
@@ -435,7 +436,8 @@ class App {
     RLOG("RH-Emu %s — modo %s, memória %s%s", cfg_.versao.c_str(), p_.modo().c_str(), p_.memoria().c_str(),
          p_.modo_applet() ? ", ABERTO COMO APPLET (Álbum)" : "");
     // Prompt U (D-607): a tela da nuvem cabe na memória do applet; o aviso do Álbum não aparece com --nuvem.
-    if (p_.modo_applet() && !cfg_.so_nuvem && !aviso_applet()) return 0;
+    // Prompt R (D-653): nem com --conquistas.
+    if (p_.modo_applet() && !cfg_.so_nuvem && !cfg_.so_conquistas && !aviso_applet()) return 0;
     armar_reserva();
     leitor::pacote::pasta_dos_abertos(juntar(cfg_.raiz, "cache/abertos"));
     if (cfg_.cache) {
@@ -467,6 +469,7 @@ class App {
     }
     ajustes_gerais();
     if (cfg_.so_nuvem) comecar_so_nuvem();
+    if (cfg_.so_conquistas) comecar_so_conquistas();
     if (!cfg_.jogo_inicial.empty()) {
       std::string erro;
       if (!abrir_jogo(cfg_.jogo_inicial, erro)) {
@@ -497,12 +500,19 @@ class App {
         RLOG("Nuvem (--nuvem): voltando para %s.", cfg_.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher");
         break;
       }
+      // Prompt R (D-653): com --conquistas, o mesmo fora da barra (e da tela do celular).
+      if (so_conquistas_ && !nucleo_ && !pausa_ && !celular_) {
+        RLOG("Conquistas (--conquistas): voltando para %s.", quem_chamou().c_str());
+        break;
+      }
       if (!nucleo_ && abrindo_)
         quadro_abrindo();
       else if (!nucleo_ && entrando_)
         quadro_entrada();
       else if (folha_ != Folha::Nenhuma)
         quadro_folha();
+      else if (celular_)
+        quadro_celular();
       else if (!nucleo_ && som_teste_)
         quadro_som();
       else if (!nucleo_ && vel_teste_)
@@ -529,6 +539,8 @@ class App {
     }
     if (vel_teste_ && !vel_fim_) vel_teste_->cancelar(), terminar_velocidade();
     if (som_teste_ && !som_fim_) terminar_som(false);
+    if (celular_) fechar_celular("");
+    esquecer_entrar();
     fechar_jogo();
     cuidar_clocks();
     esperar_nuvem();
@@ -645,6 +657,19 @@ class App {
 
   // Conquistas (S7)
   std::unique_ptr<conquistas::Conquistas> ra_;
+  // Prompt R (D-646 a D-653): a página "Entrar no RetroAchievements". Os dois campos só ficam na memória (nada no cartão antes
+  // de o site aceitar); a senha é apagada depois do pedido, ao sair da página e ao fechar.
+  std::string ra_usuario_, ra_senha_;
+  std::string ra_aviso_;             // campo vazio, ou o que aconteceu na tela do celular ("" = nada)
+  bool so_conquistas_ = false;       // aberto com --conquistas
+  int volta_conq_ = -1;              // com --conquistas, depois de entrar: quadros do "Conectado" antes de voltar
+  // "Digitar pelo celular" (D-650): o servidor, o endereço, até quando fica aberto e o que aconteceu.
+  bool celular_ = false;
+  celular::Servidor cel_;
+  std::string cel_url_, cel_msg_;
+  double cel_ate_ = 0;
+  std::string ip_cache_;
+  double ip_em_ = -100;
   // Capas (Prompt V, D-460): por último na ordem de destruição a sair é a primeira: a thread para antes do resto.
   std::unique_ptr<capas::Capas> capas_;
   std::unique_ptr<capas::Capas> cenas_;   // Prompt L (D-591): o fundo da lista (nulo com fundo_jogo=console)
@@ -675,7 +700,7 @@ class App {
   std::string texto_fps_;
 
   // Barra lateral (S7): por cima do jogo, com ele parado; na lista de jogos, só os ajustes gerais.
-  enum class Pagina { Principal, Medir, Otimizar, Nuvem, Conquistas, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas, Patches };
+  enum class Pagina { Principal, Medir, Otimizar, Nuvem, Conquistas, Entrar, Controles, Confirmar, Jogo, Capa, Arquivos, Arquivo, Trapacas, Patches };
   std::string arq_rel_, arq_confirmar_;   // Prompt N: o arquivo escolhido na página Arquivos e o "A de novo para apagar"
   std::string codigo_;                                // do jogo aberto, para a lista de otimizações ("" = não se sabe)
   otimizacoes::ListaPorJogo lista_cartao_;
@@ -2687,6 +2712,7 @@ class App {
     avisar("Disco " + std::to_string(n + 1) + " no leitor");
   }
   void fechar_barra() {
+    esquecer_entrar();   // Prompt R (D-648): o erro do login e os campos ficam até a barra fechar
     pausa_ = false;
     tela_suja_ = true;
     fps_.comecar(p_.modo());  // o tempo parado na barra não conta no FPS
@@ -3558,8 +3584,10 @@ class App {
   ItemBarra item_conquistas() {
     if (!ra_) return {"Conquistas", "", {}, {}, "Este RH-Emu foi feito sem internet.", ""};
     const auto s = ra_->situacao();
+    // Prompt R (D-648): o erro do último login fica aqui também, até a pessoa tentar de novo ou sair da página de entrar.
+    const std::string m = msg_entrar();
     return {"Conquistas", s.fase == conquistas::Fase::Jogando ? std::to_string(s.ganhas) + "/" + std::to_string(s.total) : ">",
-            [this] { pagina_ = Pagina::Conquistas; }, {}, "", s.conta() || s.fase != conquistas::Fase::Desligada ? s.texto : "RetroAchievements: ganhe conquistas nos jogos antigos. Precisa de uma conta em retroachievements.org."};
+            [this] { pagina_ = Pagina::Conquistas; }, {}, "", !m.empty() ? m : s.conta() || s.fase != conquistas::Fase::Desligada ? s.texto : "RetroAchievements: ganhe conquistas nos jogos antigos. Precisa de uma conta em retroachievements.org."};
   }
 
   std::vector<ItemBarra> itens_conquistas() {
@@ -3567,12 +3595,9 @@ class App {
     std::vector<ItemBarra> v;
     const auto s = ra_->situacao();
     if (!s.conta()) {
-      v.push_back({"Entrar", "", [this] {
-                     std::string u, s2;
-                     if (!p_.teclado("Usuário do RetroAchievements", false, u) || u.empty()) return;
-                     if (!p_.teclado("Senha do RetroAchievements", true, s2) || s2.empty()) return;
-                     ra_->entrar(u, s2);
-                   }, {}, s.fase == Fase::Entrando ? s.texto : "", "A senha só serve para entrar: o RH-Emu guarda a autorização do site, nunca a senha."});
+      // Prompt R (D-649): uma página só para entrar, com os dois campos à vista.
+      v.push_back({"Entrar", ">", [this] { abrir_entrar(); }, {}, s.fase == Fase::Entrando ? s.texto : "",
+                   "Abre a página para digitar o usuário e a senha (ou pelo celular). O RH-Emu guarda a autorização do site, nunca a senha."});
     } else {
       v.push_back({"Ver as conquistas", s.total ? std::to_string(s.ganhas) + "/" + std::to_string(s.total) : "",
                    [this] { abrir_folha(Folha::Lista); }, {}, s.fase == Fase::Jogando ? "" : nucleo_ ? s.texto : "Abra um jogo primeiro.",
@@ -3598,8 +3623,177 @@ class App {
       v.push_back({"Enviar agora", n, [this] { ra_->enviar_agora(true); }, {},
                    !s.conta() ? "Entre na conta que ganhou." : !s.guardadas ? "As guardadas são de outra conta." : ra_->mandando() ? "Enviando..." : "", ajuda});
     }
-    if (s.conta()) v.push_back({"Desligar esta conta", "", [this] { ra_->sair_da_conta(); }, {}, "", "Apaga a autorização deste console."});
+    if (s.conta()) v.push_back({"Sair da conta", "", [this] { ra_->sair_da_conta(); volta_conq_ = -1; }, {}, "",
+                                "Apaga a autorização deste console. As conquistas guardadas ficam e sobem quando esta conta entrar de novo."});
     return v;
+  }
+
+  // ------------------------------------------------------------------ entrar no RetroAchievements (Prompt R, D-646 a D-653)
+  static constexpr const char* kTituloEntrar = "Entrar no RetroAchievements";
+  static constexpr uint16_t kPortaCelular = 8490;   // o RH Transfer usa a 8478 a 8481
+  static std::string aparar(const std::string& t) {
+    const size_t a = t.find_first_not_of(" \t\r\n"), b = t.find_last_not_of(" \t\r\n");
+    return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+  }
+  // A linha do que está acontecendo: entrando, um campo vazio ou o erro do site ("" = nada).
+  std::string msg_entrar() const {
+    if (!ra_) return {};
+    const auto s = ra_->situacao();
+    if (s.fase == conquistas::Fase::Entrando && !s.conta()) return s.texto;
+    if (!ra_aviso_.empty()) return ra_aviso_;
+    return s.erro;
+  }
+  void abrir_entrar() {
+    pagina_ = Pagina::Entrar;
+    barra_l_.selecionar(kTituloEntrar, ra_usuario_.empty() ? 0 : ra_senha_.empty() ? 1 : 2);
+  }
+  // B na página de entrar: a senha sai da memória; o usuário digitado e o erro ficam (na página Conquistas e no item Conquistas
+  // da barra) até a pessoa tentar de novo ou fechar a barra (D-648).
+  void sair_de_entrar() { celular::apagar_texto(ra_senha_); }
+  void esquecer_entrar() {
+    celular::apagar_texto(ra_senha_);
+    ra_usuario_.clear(), ra_aviso_.clear();
+    if (ra_) ra_->limpar_erro();
+  }
+  void digitar_usuario() {
+    std::string u = ra_usuario_;
+    if (p_.teclado("Usuário do RetroAchievements", false, u, "Passo 1 de 2: o nome da conta, não o e-mail", "Seu usuário", 20)) ra_usuario_ = aparar(u);
+    ra_aviso_ = ra_usuario_.empty() ? "Falta o usuário." : "";
+    if (!ra_usuario_.empty()) barra_l_.selecionar(kTituloEntrar, ra_senha_.empty() ? 1 : 2);
+  }
+  void digitar_senha() {
+    // A senha do site vai até 128 letras: o teclado fica no modo caixa (D-645), onde só a guia aparece.
+    std::string t;
+    if (p_.teclado("Senha do RetroAchievements", true, t, "Passo 2 de 2", "Passo 2 de 2: sua senha", 128)) {
+      celular::apagar_texto(ra_senha_);
+      ra_senha_ = std::move(t);
+    }
+    celular::apagar_texto(t);
+    ra_aviso_ = ra_senha_.empty() ? "Falta a senha." : ra_usuario_.empty() ? "Falta o usuário." : "";
+    if (!ra_senha_.empty()) barra_l_.selecionar(kTituloEntrar, ra_usuario_.empty() ? 0 : 2);
+  }
+  void entrar_ra() {
+    ra_aviso_.clear();
+    ra_->entrar(ra_usuario_, ra_senha_);   // apaga a senha
+    celular::apagar_texto(ra_senha_);
+  }
+  std::vector<ItemBarra> itens_entrar() {
+    std::vector<ItemBarra> v;
+    const auto s = ra_->situacao();
+    const std::string ocupado = s.fase == conquistas::Fase::Entrando ? s.texto : "";
+    v.push_back({"Usuário", ra_usuario_.empty() ? "toque para digitar" : cortar(ra_usuario_, 20), [this] { digitar_usuario(); }, {}, ocupado,
+                 "O nome de usuário da conta (o do seu perfil no site), não o e-mail. O RH-Emu guarda só a autorização do site, nunca a senha."});
+    v.push_back({"Senha", ra_senha_.empty() ? "toque para digitar" : "••••••", [this] { digitar_senha(); }, {}, ocupado,
+                 "A senha da conta do retroachievements.org. Ela só vai ao site para entrar e depois é apagada da memória."});
+    const std::string falta = ra_usuario_.empty() ? "Falta o usuário." : ra_senha_.empty() ? "Falta a senha." : "";
+    v.push_back({"Entrar", "", [this] { entrar_ra(); }, {}, !ocupado.empty() ? ocupado : falta, "Manda o usuário e a senha ao retroachievements.org."});
+    v.push_back({"Digitar pelo celular", ">", [this] { abrir_celular(); }, {}, !ocupado.empty() ? ocupado : ip_agora().empty() ? "Sem rede: use o teclado do console." : "",
+                 "Mostra um QR e um código: no celular, na mesma rede Wi-Fi, digite o usuário, a senha e o código."});
+    return v;
+  }
+  std::string situacao_entrar() const {
+    const std::string m = msg_entrar();
+    return !m.empty() ? m : "Use o nome de usuário e a senha da sua conta do retroachievements.org. O RH-Emu guarda só a autorização do site, nunca a senha.";
+  }
+  // Com --conquistas, a página das conquistas é a única: sem conta, a de entrar; com conta, a Conquistas ("Conectado como X").
+  void comecar_so_conquistas() {
+    so_conquistas_ = true;
+    if (!ra_) {
+      RLOG("Conquistas (--conquistas): este RH-Emu foi feito sem internet.");
+      return;
+    }
+    abrir_barra();
+    if (ra_->situacao().conta()) {
+      pagina_ = Pagina::Conquistas;
+      RLOG("Conquistas (--conquistas): a conta já está ligada; mostrando a página Conquistas.");
+    } else {
+      abrir_entrar();
+      RLOG("Conquistas (--conquistas): sem conta; mostrando a página de entrar.");
+    }
+  }
+  // Na barra, a cada quadro: a conta entrou pela página de entrar.
+  void cuidar_entrar() {
+    if (pagina_ != Pagina::Entrar || !ra_ || !ra_->situacao().conta() || ra_->situacao().fase == conquistas::Fase::Entrando) return;
+    esquecer_entrar();
+    pagina_ = Pagina::Conquistas;
+    if (so_conquistas_) volta_conq_ = 90, RLOG("Conquistas (--conquistas): conta ligada.");
+  }
+
+  // ------------------------------------------------------------------ "Digitar pelo celular" (D-650)
+  std::string ip_agora() {
+    if (agora_s() - ip_em_ > 1) ip_cache_ = p_.ip_local(), ip_em_ = agora_s();
+    return ip_cache_;
+  }
+  void abrir_celular() {
+    const std::string ip = ip_agora();
+    if (ip.empty()) return;
+    std::string erro;
+    if (!cel_.abrir(kPortaCelular, 3, cfg_.celular_127, erro)) {
+      ra_aviso_ = "O celular não deu desta vez: use o teclado do console.";
+      RLOG("celular: o servidor não abriu (%s).", erro.c_str());
+      return;
+    }
+    cel_.codigo(celular::sortear_codigo());
+    cel_url_ = "http://" + ip + ":" + std::to_string(cel_.porta()) + "/";
+    cel_ate_ = agora_s() + cfg_.celular_segundos;
+    cel_msg_.clear(), ra_aviso_.clear();
+    celular_ = true;
+    RLOG("celular: esperando na porta %u por até %s s.", static_cast<unsigned>(cel_.porta()), num(cfg_.celular_segundos, 0).c_str());
+  }
+  void fechar_celular(const std::string& aviso) {
+    cel_.fechar();
+    celular_ = false;
+    cel_msg_.clear();
+    ra_aviso_ = aviso;
+    tela_suja_ = true;
+  }
+  void quadro_celular() {
+    if (nucleo_) saida_.silencio();
+    celular::Recebido r;
+    switch (cel_.passo(r)) {
+      case celular::Servidor::Evento::Recebido:
+        RLOG("celular: recebido.");
+        fechar_celular("");
+        celular::apagar_texto(ra_senha_);
+        ra_usuario_ = aparar(r.usuario), ra_senha_ = std::move(r.senha);
+        celular::apagar_texto(r.senha);
+        pagina_ = Pagina::Entrar;
+        entrar_ra();
+        return;
+      case celular::Servidor::Evento::CodigoErrado:
+        RLOG("celular: código errado.");
+        if (cel_.erros() >= 3) return fechar_celular("Código errado 3 vezes: a tela do celular fechou. Abra de novo para ver outro código.");
+        cel_msg_ = "Código errado (" + std::to_string(cel_.erros()) + " de 3). Confira os 6 números.";
+        break;
+      case celular::Servidor::Evento::Recusado: RLOG("celular: um endereço de fora da rede local foi recusado."); break;
+      case celular::Servidor::Evento::Pagina: cel_msg_ = "O celular abriu a página."; break;
+      case celular::Servidor::Evento::Nada: break;
+    }
+    if (teclas_.apertou(TB)) return fechar_celular("");
+    const double falta = cel_ate_ - agora_s();
+    if (falta <= 0) {
+      RLOG("celular: a tela fechou sozinha pelo tempo.");
+      return fechar_celular("A tela do celular fechou sozinha depois de " + num(cfg_.celular_segundos / 60, 0) + " minutos.");
+    }
+    tela_cheia();
+    tela_.texto(24, 18, "Digitar pelo celular", cor::Texto, 2);
+    const int lado = desenhar_qr(tela_, 24, 52, cel_url_, 232), x = 24 + lado + 24;
+    int y = 58;
+    const auto linhas = [&](const std::string& t, uint32_t c) {
+      for (const auto& l : tela_.quebrar_l(t, LarguraTela - 16 - x)) tela_.texto(x, y, l, c), y += 12;
+      y += 8;
+    };
+    linhas("1. No celular, na mesma rede Wi-Fi do console, aponte a câmera para o QR ou abra:", cor::Texto);
+    linhas(cel_url_, cor::Destaque);
+    linhas("2. Digite o usuário, a senha e este código:", cor::Texto);
+    tela_.texto(x, y, cel_.codigo(), 0xFFFFFFFF, tela_.medir_t(cel_.codigo(), 3) + x + 16 <= static_cast<int>(LarguraTela) ? 3 : 2);
+    y += 36;
+    linhas("3. Toque em Entrar. Esta tela fecha sozinha e o RH-Emu entra.", cor::Texto);
+    if (!cel_msg_.empty()) linhas(cel_msg_, cor::Aviso);
+    const int seg = static_cast<int>(falta);
+    linhas("Só funciona na mesma rede Wi-Fi. Fecha em " + std::to_string(seg / 60) + ":" + (seg % 60 < 10 ? "0" : "") + std::to_string(seg % 60) + ".", cor::Apagado);
+    rodape("B: voltar");
+    mostrar(false, tela_, true);
   }
 
   // "" = esquece a escolha. Vale só para este jogo.
@@ -3896,13 +4090,24 @@ class App {
       pausa_ = false;
       return;
     }
+    // Prompt R (D-653): com --conquistas, B (ou −) na página de entrar ou na Conquistas volta; depois de entrar, volta sozinho.
+    cuidar_entrar();
+    if (so_conquistas_ && (as_duas || (volta_conq_ >= 0 && --volta_conq_ <= 0) ||
+                           ((teclas_.apertou(TB) || teclas_.apertou(TMenos)) &&
+                            (pagina_ == Pagina::Entrar || pagina_ == Pagina::Conquistas || pagina_ == Pagina::Principal)))) {
+      if (pagina_ == Pagina::Entrar) sair_de_entrar();
+      pausa_ = false;
+      return;
+    }
     if (as_duas || teclas_.apertou(TB) || (!nucleo_ && teclas_.apertou(TMenos))) {
       if (pagina_ == Pagina::Principal || pagina_ == Pagina::Jogo || as_duas) {
         fechar_barra();
         return;
       }
+      if (pagina_ == Pagina::Entrar) sair_de_entrar();
       pagina_ = pagina_ == Pagina::Confirmar ? Pagina::Controles : pagina_ == Pagina::Capa ? Pagina::Jogo
-              : pagina_ == Pagina::Arquivo ? Pagina::Arquivos : pagina_ == Pagina::Arquivos ? Pagina::Nuvem : Pagina::Principal;
+              : pagina_ == Pagina::Arquivo ? Pagina::Arquivos : pagina_ == Pagina::Arquivos ? Pagina::Nuvem
+              : pagina_ == Pagina::Entrar ? Pagina::Conquistas : Pagina::Principal;
       arq_confirmar_.clear();
       pendente_.reset();
     }
@@ -3948,7 +4153,17 @@ class App {
     switch (pagina_) {
       case Pagina::Medir: barra_l_.pagina("Medir", itens_medir()); break;
       case Pagina::Otimizar: barra_l_.pagina("Otimizações", itens_otimizar(), nucleo_ ? cortar(local_.jogo, 66) : ""); break;
-      case Pagina::Conquistas: barra_l_.pagina("Conquistas", itens_conquistas(), "", ra_->situacao().texto); break;
+      case Pagina::Conquistas:
+        barra_l_.pagina("Conquistas", itens_conquistas(), "",
+                        ra_->situacao().texto + (so_conquistas_ && volta_conq_ >= 0 ? " Voltando para " + quem_chamou() + "..." : ""),
+                        !ra_->situacao().erro.empty());
+        break;
+      case Pagina::Entrar: {
+        // O erro (e o campo que falta) na cor de aviso; "Entrando como X..." e a explicação, como sempre.
+        const bool erro = ra_ && (!ra_aviso_.empty() || !ra_->situacao().erro.empty()) && ra_->situacao().fase != conquistas::Fase::Entrando;
+        barra_l_.pagina(kTituloEntrar, itens_entrar(), "", situacao_entrar(), erro);
+        break;
+      }
       case Pagina::Nuvem: barra_l_.pagina("Nuvem", itens_nuvem(), "", nuvem_->situacao().texto); break;
       case Pagina::Arquivos: barra_l_.pagina("Arquivos na nuvem", itens_arquivos(), "", nuvem_->situacao().texto); break;
       case Pagina::Arquivo: {
@@ -4211,6 +4426,8 @@ std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, Co
       cfg.cpu = args[++i];
     else if (a == "--nuvem")
       cfg.so_nuvem = true;
+    else if (a == "--conquistas")
+      cfg.so_conquistas = true;
     else if (a == "--voltar" && i + 1 < args.size())
       cfg.voltar = args[++i];
     else if (!a.empty() && a[0] != '-')
@@ -4223,6 +4440,16 @@ std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, Co
     log.push_back("--voltar " + cfg.voltar + " não existe: a volta é para o RH Launcher");
     cfg.voltar = "rhlauncher";
   }
+  if (cfg.so_nuvem && cfg.so_conquistas) {
+    log.push_back("--nuvem e --conquistas juntos: vale só o --nuvem");
+    cfg.so_conquistas = false;
+  }
+  if (cfg.so_conquistas) {
+    log.push_back(std::string("Aberto só para as conquistas (--conquistas); ao entrar ou apertar B, volta para ") +
+                  (cfg.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher") + ".");
+    if (!cfg.jogo_inicial.empty()) log.push_back("Com --conquistas, o jogo " + cfg.jogo_inicial + " não abre.");
+    cfg.jogo_inicial.clear();
+  }
   if (cfg.so_nuvem) {
     log.push_back(std::string("Aberto só para a nuvem (--nuvem); ao entrar ou apertar B, volta para ") +
                   (cfg.voltar == "rhsetup" ? "o RH Setup" : "o RH Launcher") + ".");
@@ -4232,13 +4459,15 @@ std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, Co
   return log;
 }
 
-Volta volta_da_nuvem(const std::string& voltar, const std::string& sd) {
+static Volta volta_para(const std::string& voltar, const std::string& sd, const std::string& argumento) {
   if (voltar == "rhsetup") {
     const std::string nro = sd + "/switch/rhsetup/rhsetup.nro";
-    if (existe(nro)) return {nro, nro + " --voltou-da-nuvem"};
+    if (existe(nro)) return {nro, nro + " " + argumento};
   }
   return {sd + "/hbmenu.nro", sd + "/hbmenu.nro"};
 }
+Volta volta_da_nuvem(const std::string& voltar, const std::string& sd) { return volta_para(voltar, sd, "--voltou-da-nuvem"); }
+Volta volta_das_conquistas(const std::string& voltar, const std::string& sd) { return volta_para(voltar, sd, "--voltou-das-conquistas"); }
 
 int rodar_app(Plataforma& p, const ConfigApp& cfg) {
   App app(p, cfg);

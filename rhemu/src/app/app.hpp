@@ -155,8 +155,16 @@ class Plataforma {
   virtual std::string sistema() { return "PC"; }   // para o agente: "Nintendo Switch 19.0.1"
   // v0.4 (D-236): data e hora locais, "AAAA-MM-DD HH:MM", para o medidas.txt e o teste-velocidade.txt.
   virtual std::string data_hora();
-  // S7: teclado na tela. false = a pessoa desistiu ou não há teclado. `senha` esconde o que é digitado.
-  virtual bool teclado(const std::string& titulo, bool senha, std::string& texto) { (void)titulo, (void)senha, (void)texto; return false; }
+  // S7: teclado na tela. false = a pessoa desistiu ou não há teclado. `senha` esconde o que é digitado; `texto` entra como o
+  // começo. Prompt R (D-645): `subtexto` vai embaixo do título, `guia` aparece com a caixa vazia e `maximo` é o tamanho máximo
+  // (0 = o do sistema). No Switch, título e subtexto só aparecem com o máximo de 1 a 32 (o teclado de uma linha); a guia, sempre.
+  virtual bool teclado(const std::string& titulo, bool senha, std::string& texto, const std::string& subtexto = "", const std::string& guia = "",
+                       int maximo = 0) {
+    (void)titulo, (void)senha, (void)texto, (void)subtexto, (void)guia, (void)maximo;
+    return false;
+  }
+  // Prompt R (D-651): o endereço IPv4 deste aparelho na rede local ("192.168.0.10"); "" = sem rede (sem Wi-Fi).
+  virtual std::string ip_local() { return {}; }
 };
 
 struct ConfigApp {
@@ -200,6 +208,13 @@ struct ConfigApp {
   // entrar ou apertar B, o app fecha; "voltar" diz para quem (--voltar rhsetup | rhlauncher; vazio = o RH Launcher).
   bool so_nuvem = false;
   std::string voltar;
+  // Prompt R (D-653): --conquistas abre direto na página "Entrar no RetroAchievements" (ou na página Conquistas, com a conta já
+  // ligada) e, ao entrar ou apertar B, fecha e volta para quem chamou (o mesmo --voltar do --nuvem).
+  bool so_conquistas = false;
+  // Prompt R (D-650): "Digitar pelo celular": quanto tempo o servidor fica aberto e, só nos testes, aceitar o 127.0.0.1 (o
+  // cliente de teste é da própria máquina; no console só a rede local: 10.x, 172.16-31.x e 192.168.x).
+  double celular_segundos = 300;
+  bool celular_127 = false;
   // Só os testes: no lugar do núcleo do console, este (o sistema continua o do arquivo). Vazio = o de sempre.
   std::function<std::unique_ptr<Core>(const std::string& sistema, std::string& erro)> nucleo_falso;
 };
@@ -219,7 +234,7 @@ const char* ini_de_fabrica();
 std::vector<std::string> ler_ini(const std::string& raiz, ConfigApp& cfg);
 
 // Os argumentos do .nro (argv[1] em diante), depois do rhemu.ini: [jogo] [--segundos N] [--comparar] [--cpu ...] e, do Prompt U
-// (D-605), [--nuvem] [--voltar rhsetup|rhlauncher]. Devolve as linhas para o log.
+// (D-605), [--nuvem] [--voltar rhsetup|rhlauncher] e, do Prompt R (D-653), [--conquistas]. Devolve as linhas para o log.
 std::vector<std::string> ler_argumentos(const std::vector<std::string>& args, ConfigApp& cfg);
 
 // Prompt U (D-606): para onde o hbloader vai quando o RH-Emu aberto com --nuvem fecha. `sd` é a raiz do cartão ("sdmc:" no
@@ -229,6 +244,8 @@ struct Volta {
   std::string nro, argv;
 };
 Volta volta_da_nuvem(const std::string& voltar, const std::string& sd);
+// Prompt R (D-653): o mesmo para o --conquistas; o RH Setup volta com --voltou-das-conquistas.
+Volta volta_das_conquistas(const std::string& voltar, const std::string& sd);
 
 // Roda o app até sair. Devolve 0 (normal) ou 1 (erro ao abrir o jogo inicial).
 int rodar_app(Plataforma& p, const ConfigApp& cfg);

@@ -20,6 +20,7 @@ struct Site {
   std::string conquistas;                 // o JSON da lista "Achievements"
   bool fora = false, vencido = false;     // sem internet; token que não vale mais
   bool ocupado = false;                   // 503 sem corpo, como o site em manutenção
+  bool nao_confirmada = false;            // Prompt R: a conta sem o e-mail confirmado (o login2 responde 403 access_denied)
   std::string usuario2 = "Beltrano", senha2 = "outra", token2 = "TOKEN-DA-OUTRA";   // uma segunda conta
   std::set<int> ganhas;                   // as da primeira conta
   std::set<int> ganhas2;                  // as da segunda
@@ -67,6 +68,9 @@ struct Site {
                          (dois && (c.count("p") ? c["p"] == senha2 : c["t"] == token2));
       if (!certo) return ok(401, c.count("p") ? "{\"Success\":false,\"Status\":401,\"Code\":\"invalid_credentials\",\"Error\":\"Invalid user/password combination. Please try again.\"}"
                                               : "{\"Success\":false,\"Status\":401,\"Code\":\"expired_token\",\"Error\":\"The access token has expired. Please log in again.\"}");
+      // Como o RAWeb (LoginAction): a senha certa de uma conta que ainda não confirmou o e-mail.
+      if (nao_confirmada)
+        return ok(403, "{\"Success\":false,\"Status\":403,\"Code\":\"access_denied\",\"Error\":\"Access denied. Please verify your email address.\"}");
       return ok(200, "{\"Success\":true,\"User\":\"" + c["u"] + "\",\"Token\":\"" + tk + "\",\"Score\":0,\"SoftcoreScore\":10,\"Messages\":0,\"Permissions\":1,\"AccountType\":\"Registered\"}");
     }
     if (r == "systemgames")

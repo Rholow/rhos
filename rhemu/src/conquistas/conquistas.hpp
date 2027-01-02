@@ -62,6 +62,8 @@ struct Situacao {
   bool sem_internet = false;               // a última conversa com o site falhou (a conta e o jogo vêm do cartão)
   size_t guardadas = 0, de_outros = 0;     // na fila do cartão: desta conta e de outras
   uint32_t ganhas = 0, total = 0, pontos = 0, pontos_total = 0;
+  // Prompt R (D-646): o que deu errado na última tentativa de entrar ("" = nada). Fica até a próxima tentativa ou limpar_erro().
+  std::string erro;
   bool conta() const { return !usuario.empty(); }
 };
 
@@ -82,7 +84,10 @@ class Conquistas {
   Conquistas& operator=(const Conquistas&) = delete;
 
   Situacao situacao() const;
-  void entrar(const std::string& usuario, std::string& senha);   // apaga `senha` da memória depois de usar
+  // Apaga `senha` da memória depois de usar. Prompt R (D-646): usuário vazio, senha vazia ou um e-mail no lugar do usuário não
+  // vão ao site; o erro fica em situacao().erro.
+  void entrar(const std::string& usuario, std::string& senha);
+  void limpar_erro() { erro_.clear(); if (fase_ == Fase::Desligada) texto_.clear(); }
   void sair_da_conta();
   void sem_envio(bool s) { sem_envio_ = s; }                     // vale a partir do próximo jogo aberto
   // Prompt 4 (D-507): uma trapaça ligada (ou um patch que o site não conhece): desta hora até fechar o jogo, nada é enviado.
@@ -133,7 +138,7 @@ class Conquistas {
   void entrar_com_token();
   void procurar();
   void carregar(const std::string& hash);
-  void falhou(const std::string& texto);
+  void falhou(const std::string& texto, const std::string& log = "");
   void laco();
   void tentar_fila();
   void resposta_fila(const Desbloqueio& d, int codigo, const std::string& corpo);
@@ -145,6 +150,7 @@ class Conquistas {
   std::unique_ptr<rede::Http> http_;
   rc_client_t* rc_ = nullptr;
   std::string usuario_, token_, texto_;
+  std::string erro_, tentando_;   // Prompt R: o erro do último login e o usuário que está tentando (só para tirar do log)
   Fase fase_ = Fase::Desligada;
   bool sem_envio_ = false, sem_envio_agora_ = false, fechando_ = false;
   double tentar_em_ = 0;         // 0 = nada para tentar de novo

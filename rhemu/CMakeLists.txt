@@ -491,6 +491,7 @@ add_library(rhemu-app STATIC
   ${RHEMU_FONTES_APP}
   src/app/app.cpp
   src/app/barra.cpp
+  src/app/celular.cpp
   src/app/controles.cpp
   src/app/clocks.cpp
   src/app/fundo.cpp

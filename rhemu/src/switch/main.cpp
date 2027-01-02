@@ -339,14 +339,16 @@ class PlataformaSwitch final : public Plataforma {
     overclock.fechar();
   }
   // S7: a rede do sistema abre uma vez só, quando a nuvem ou as conquistas pedem.
-  std::unique_ptr<rede::Http> criar_http(const std::string& agente) override {
-    if (!rede_ok_) {
+  std::unique_ptr<rede::Http> criar_http(const std::string& agente) override { return abrir_rede() ? rede::criar_http(agente) : nullptr; }
+  bool abrir_rede() {
+    if (!rede_ok_ && !rede_tentada_) {   // uma vez só: o IP do celular pergunta a cada segundo
+      rede_tentada_ = true;
       const Result rc = socketInitializeDefault();
       rede_ok_ = R_SUCCEEDED(rc) || rc == MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
       rede_nossa_ = R_SUCCEEDED(rc);
       if (!rede_ok_) RLOG("Aviso: a rede do sistema não abriu (0x%x)", rc);
     }
-    return rede_ok_ ? rede::criar_http(agente) : nullptr;
+    return rede_ok_;
   }
   void fechar_rede() { if (rede_nossa_) socketExit(); }
   std::string sistema() override {
@@ -355,24 +357,45 @@ class PlataformaSwitch final : public Plataforma {
     std::snprintf(b, sizeof b, "Nintendo Switch %u.%u.%u", HOSVER_MAJOR(v), HOSVER_MINOR(v), HOSVER_MICRO(v));
     return b;
   }
-  bool teclado(const std::string& titulo, bool senha, std::string& texto) override {
+  // Prompt R (D-645): no swkbd o título (header) e o subtexto só aparecem no teclado de uma linha (SwkbdTextDrawType_Line),
+  // que só vale com o máximo de 1 a 32 letras (swkbd.h da libnx); a guia aparece com a caixa vazia em qualquer modo. Com o
+  // máximo acima de 32 (a senha do site vai até 128), fica o modo caixa, sem cortar, e a guia diz o que digitar.
+  bool teclado(const std::string& titulo, bool senha, std::string& texto, const std::string& subtexto, const std::string& guia, int maximo) override {
     SwkbdConfig k;
     if (R_FAILED(swkbdCreate(&k, 0))) return false;
     if (senha) swkbdConfigMakePresetPassword(&k);
     else swkbdConfigMakePresetDefault(&k);
+    if (maximo > 0) swkbdConfigSetStringLenMax(&k, static_cast<u32>(maximo));
+    if (maximo > 0 && maximo <= 32) swkbdConfigSetTextDrawType(&k, SwkbdTextDrawType_Line);
     swkbdConfigSetHeaderText(&k, titulo.c_str());
+    if (!subtexto.empty()) swkbdConfigSetSubText(&k, subtexto.c_str());
+    if (!guia.empty()) swkbdConfigSetGuideText(&k, guia.c_str());
     if (!texto.empty()) swkbdConfigSetInitialText(&k, texto.c_str());
-    char b[256] = {};
+    char b[512] = {};
     const bool ok = R_SUCCEEDED(swkbdShow(&k, b, sizeof b));
     swkbdClose(&k);
     if (ok) texto = b;
     std::memset(b, 0, sizeof b);
     return ok;
   }
+  // Prompt R (D-651): o endereço do console na rede local, pelo nifm (aberto na primeira vez). "" = sem Wi-Fi.
+  std::string ip_local() override {
+    if (!nifm_tentado_) nifm_tentado_ = true, nifm_ok_ = R_SUCCEEDED(nifmInitialize(NifmServiceType_User));
+    if (!nifm_ok_) return {};
+    NifmInternetConnectionType tipo;
+    NifmInternetConnectionStatus estado;
+    u32 sinal = 0, ip = 0;
+    if (R_FAILED(nifmGetInternetConnectionStatus(&tipo, &sinal, &estado)) || R_FAILED(nifmGetCurrentIpAddress(&ip)) || !ip) return {};
+    if (!abrir_rede()) return {};   // o servidor do celular usa os sockets da rede do sistema
+    char b[20];
+    std::snprintf(b, sizeof b, "%u.%u.%u.%u", ip & 0xFF, (ip >> 8) & 0xFF, (ip >> 16) & 0xFF, (ip >> 24) & 0xFF);   // vem na ordem da rede
+    return b;
+  }
+  void fechar_nifm() { if (nifm_ok_) nifmExit(); nifm_ok_ = false; }
 
  private:
   static constexpr int kQuadrosDeProva = 30;
-  bool rede_ok_ = false, rede_nossa_ = false;
+  bool rede_ok_ = false, rede_nossa_ = false, nifm_tentado_ = false, nifm_ok_ = false, rede_tentada_ = false;
   bool impulso_ = false, clkrst_tentado_ = false, clkrst_ok_ = false;
   ClkrstSession sessao_cpu_{};
   std::string prova_;
@@ -620,14 +643,16 @@ int main(int argc, char** argv) {
   if (p.psm_ok) psmExit();
   appletUnhook(&g_gancho);
   // Prompt U (D-606): aberto com --nuvem, o hbloader volta para quem chamou (o RH Setup no passo da nuvem, ou o RH Launcher).
-  if (cfg.so_nuvem) {
-    const Volta v = volta_da_nuvem(cfg.voltar, "sdmc:");
+  // Prompt R (D-653): o mesmo com --conquistas (o RH Setup volta com --voltou-das-conquistas).
+  if (cfg.so_nuvem || cfg.so_conquistas) {
+    const Volta v = cfg.so_nuvem ? volta_da_nuvem(cfg.voltar, "sdmc:") : volta_das_conquistas(cfg.voltar, "sdmc:");
     if (!envHasNextLoad()) RLOG("Aviso: sem o hbloader para voltar (envHasNextLoad); o sistema decide o que abre.");
     else if (const Result r = envSetNextLoad(v.nro.c_str(), v.argv.c_str()); R_FAILED(r)) RLOG("Aviso: envSetNextLoad (0x%x) para %s", r, v.nro.c_str());
     else RLOG("Volta para %s.", v.argv.c_str());
   }
   RLOG("Saindo (rc %d).", rc);
   registro().fechar();
+  p.fechar_nifm();
   p.fechar_rede();
   if (nxlink) socketExit();
   appletUnlockExit();   // D-230: só depois de tudo gravado

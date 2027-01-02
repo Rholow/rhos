@@ -86,7 +86,43 @@ static void fluxo(const std::string& tmp) {
   std::string senha = "errada";
   c->entrar("Fulano", senha);
   CONFERE(senha.empty());
-  CONFERE(esperar(*c, fase(*c, Fase::Desligada)) && c->situacao().texto == "Usuário ou senha errados.");
+  // Prompt R (D-646): a mensagem em português, também em situacao().erro, e o texto do site (em inglês) só no log.
+  CONFERE(esperar(*c, fase(*c, Fase::Desligada)) &&
+          c->situacao().texto == "O site não aceitou o usuário ou a senha. Confira o nome de usuário (não o e-mail) e a senha." &&
+          c->situacao().erro == c->situacao().texto);
+  CONFERE(!fs::exists(raiz + "/conquistas/conta.txt"));
+  CONFERE(log_todo.find("Invalid user/password") != std::string::npos && log_todo.find("Fulano") == std::string::npos,
+          "o erro do site no log, sem o nome da conta: %s", log_todo.c_str());
+  c->limpar_erro();
+  CONFERE(c->situacao().erro.empty());
+  // Sem o site: campo vazio e e-mail no lugar do usuário não mandam nada.
+  {
+    const size_t antes = s.pedidos.size();
+    std::string vazia;
+    c->entrar("Fulano", vazia);
+    CONFERE(c->situacao().erro == "Falta a senha.");
+    senha = "x";
+    c->entrar("  ", senha);
+    CONFERE(c->situacao().erro == "Falta o usuário." && senha.empty());
+    senha = s.senha;
+    c->entrar("fulano@email.com", senha);
+    CONFERE(senha.empty() && c->situacao().erro.find("Isso é um e-mail") != std::string::npos && c->situacao().fase == Fase::Desligada);
+    CONFERE(s.pedidos.size() == antes, "nada foi ao site");
+  }
+  // A conta que não confirmou o e-mail (403 access_denied do RAWeb).
+  s.nao_confirmada = true;
+  senha = s.senha;
+  c->entrar("Fulano", senha);
+  CONFERE(esperar(*c, fase(*c, Fase::Desligada)) &&
+          c->situacao().erro == "O site recusou esta conta. Confira o e-mail de confirmação do retroachievements.org.", "%s", c->situacao().erro.c_str());
+  s.nao_confirmada = false;
+  // Sem internet: a mensagem de sem conversa, sem o texto do rcheevos.
+  s.fora = true;
+  senha = s.senha;
+  c->entrar("Fulano", senha);
+  CONFERE(esperar(*c, fase(*c, Fase::Desligada)) &&
+          c->situacao().erro == "Sem conversa com o RetroAchievements. Confira a internet e tente de novo.", "%s", c->situacao().erro.c_str());
+  s.fora = false;
   CONFERE(!fs::exists(raiz + "/conquistas/conta.txt"));
   senha = s.senha;
   c->entrar("Fulano", senha);

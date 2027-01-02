@@ -30,17 +30,20 @@ class Barra {
   static constexpr int kLargura = 288;
 
   // Põe a página: o título e os itens deste quadro. A seleção fica no mesmo lugar enquanto o título for o mesmo.
-  void pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape = "", const std::string& situacao = "");
+  // Prompt R: `aviso` = a situação na cor de aviso (um erro que a pessoa precisa ver).
+  void pagina(const std::string& titulo, std::vector<ItemBarra> itens, const std::string& rodape = "", const std::string& situacao = "", bool aviso = false);
   // Anda e aciona. O que a pessoa escolheu corre aqui dentro.
   void usar(const Teclas& t);
   // `fundo` = cor do resto da tela (o jogo escurecido atrás); sem `limpar`, a barra vai por cima do que já está na tela.
   void desenhar(Tela& t, uint32_t fundo, bool limpar = true) const;
   void ao_topo(const std::string& titulo) { sel_[titulo] = 0; }
+  void selecionar(const std::string& titulo, int i) { sel_[titulo] = i; }   // Prompt R: o próximo campo a preencher
   // O texto do item selecionado agora ("" = nenhum).
   std::string selecionado() const;
 
  private:
   std::string titulo_, rodape_, situacao_;   // situação: logo abaixo do título (a conta, o que a nuvem está fazendo)
+  bool aviso_ = false;
   std::vector<ItemBarra> itens_;
   std::map<std::string, int> sel_;    // por página
 };

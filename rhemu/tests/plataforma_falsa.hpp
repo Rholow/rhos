@@ -222,12 +222,23 @@ class Falsa final : public Plataforma {
     return internet ? internet() : nullptr;
   }
   std::vector<std::string> agentes, digitar;
-  bool teclado(const std::string&, bool, std::string& t) override {
+  // Prompt R (D-645): cada teclado aberto, com o que o app mandou (título, subtexto, guia, máximo, senha e o texto de começo).
+  // Em `digitar`, kDesistir faz a pessoa fechar o teclado sem confirmar.
+  struct Teclado { std::string titulo, subtexto, guia, comeco; bool senha; int maximo; };
+  std::vector<Teclado> teclados;
+  static inline const std::string kDesistir = "\x1b(desistiu)";
+  bool teclado(const std::string& titulo, bool senha, std::string& t, const std::string& subtexto, const std::string& guia, int maximo) override {
+    teclados.push_back({titulo, subtexto, guia, t, senha, maximo});
     if (digitar.empty()) return false;
-    t = digitar.front();
+    const std::string d = digitar.front();
     digitar.erase(digitar.begin());
+    if (d == kDesistir) return false;
+    t = d;
     return true;
   }
+  // Prompt R (D-651): o endereço na rede local ("" = sem Wi-Fi).
+  std::string ip;
+  std::string ip_local() override { return ip; }
   std::string modo() override { return "PC"; }
   bool modo_applet() override { return applet; }
   std::string memoria() override { return "teste"; }
