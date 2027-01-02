@@ -255,11 +255,11 @@ nuvem do projeto ou o zip.
 
 > Como o RH Setup saiu com **Sair**, ele não abre mais sozinho: abra-o pela lista do RH Launcher na parte 3.
 
-## 3. RH Setup 0.4.0 (detalhes em `testes.md`, parte 12)
+## 3. RH Setup 0.4.1 (detalhes em `testes.md`, parte 12)
 
 - [ ] Abra **RH Setup** pela lista do RH Launcher: começa no passo **"1 Tema"**; o canto de cima mostra o modelo certo
       (Switch OLED ou Switch Lite). **(novo na v0.3)** São **4 telas** e o fim: 1 Tema · 2 Perfil · 3 App fixo · **4
-      Nuvem do RH-Emu**.
+      Nuvem do RH-Emu**. **(novo na v0.4.4)** Agora são **5 telas**: a 5 é **Conquistas**.
 - [ ] **(novo na v0.3) Instalar todos os temas (primeiro boot):** na tela 1, a primeira opção é **"Instalar todos os
       temas (TOTK Pattern)"**, já marcada ("Atual"), com "5 temas de uma vez". A > **Abrir o NXThemes**: o NXThemes abre
       com os 5 na lista ("Install theme(s) from external source"); aperte **+**. Se ele perguntar dos patches do menu,
@@ -280,6 +280,10 @@ nuvem do projeto ou o zip.
       **Entrar com a conta do Google** com **"Não ligada"**, e nada de ID, chave, `.json` ou QR do próprio RH Setup. Aperte
       **X** para pular (a nuvem é feita na parte 7.0k): o fim mostra "Nuvem dos saves: Não ligada (depois: RH-Emu, − →
       Nuvem, ou RH Launcher → Ajustes)".
+- [ ] **(novo na v0.4.4)** **Conquistas:** "Conquistas: entre com a sua conta do RetroAchievements", um item **Entrar no
+      RetroAchievements** com **"Não ligada"**, sem teclado nem senha no RH Setup. Aperte **X** para pular (o login é feito na
+      parte 7.0n): o fim mostra **Conquistas** com "Não ligada (depois: RH-Emu, − → Conquistas, ou RH
+      Launcher → Ajustes)".
 - [ ] A tela **Fim** pede para reiniciar; reinicie.
 - [ ] Abrir o app fixo **sem segurar R**: abre o RH Launcher **sem** a pílula "Modo Álbum: memória limitada".
       Segurando **R**: abre a demo/jogo normal. O Álbum abre o RH Launcher com "Modo Álbum"; segurando R, o Álbum de
@@ -302,7 +306,7 @@ o caminho de dentro do NXThemes, na emuNAND.
 - [ ] Se uma tela ficar estranha ou o console travar no boot: no NXThemes, **Uninstall theme** volta ao tema de fábrica.
       Anote qual tema deu problema. Na NAND original nada muda.
 
-## 4. RH Launcher 0.3.4 (detalhes em `testes.md`, parte 9)
+## 4. RH Launcher 0.3.5 (detalhes em `testes.md`, parte 9)
 
 - [ ] Pelo Álbum: título "RH Launcher", pílula amarela **"Modo Álbum: memória limitada"** no topo.
 - [ ] Os dois primeiros são **NXThemes Installer** e **RH Transfer**, com o alfinete e "Fixo". `hbmenu.nro` não aparece.
@@ -314,7 +318,8 @@ o caminho de dentro do NXThemes, na emuNAND.
 - [ ] **(novo na v0.3)** Aba **Ajustes** (L/R, depois do RH Updater), com **Relatório do teste** e **Nuvem do RH-Emu**.
       **Relatório do teste** → A: o rodapé diz "Relatório gravado. Baixe pelo RH Transfer: Pegar do console.". **Nuvem
       do RH-Emu** → A: **(novo na v0.4.3)** abre o **RH-Emu** direto na tela da nuvem (não mais o RH Setup); B volta ao RH
-      Launcher (o resto na parte 7.0k). (O relatório é baixado e conferido nas partes 7h e 10.)
+      Launcher (o resto na parte 7.0k). **(novo na v0.4.4)** O terceiro item, **Conquistas do RH-Emu**, abre o RH-Emu na página
+      de entrar no RetroAchievements; B volta (o resto na parte 7.0n). (O relatório é baixado e conferido nas partes 7h e 10.)
 - [ ] **(novo na v0.3)** **Cópias em `switch/MeusApps/`.** Abra a pasta pelo **DBI** (Browse SD Card → `switch` →
       `MeusApps`; o RH Transfer não navega em pastas, ele só manda e pega arquivos): estão as 17 cópias
       `RH-Launcher.nro`, `RH-Emu.nro`, `RH-Transfer.nro`, `RH-Setup.nro`, `GeForce-NOW.nro`, `Xbox-Cloud-Gaming.nro`,
@@ -521,6 +526,32 @@ abrem a mesma tela do QR do RH-Emu e voltam sozinhos. Sem `nuvem.ini` no cartão
 - [ ] Feche pela barra (**Voltar à biblioteca**) e, no **RH Transfer → 4. Pegar do console**, baixe o log do RH-Emu (`sdmc:/switch/rhemu/log.txt`)
       e, **se existir**, o `sdmc:/switch/rhemu/ps2-preso.txt`, que na lista aparece como `comparacao-ps2-preso.txt`. Mande os dois.
 
+**7.0n. (novo na v0.4.4) Login das conquistas** (uns 15 minutos; detalhes em `rhemu/docs/teste-final.md`, "Novo na v0.4.4:
+login das conquistas"). Precisa do Wi-Fi e da conta do `retroachievements.org` (o **nome de usuário**, não o e-mail, e a senha).
+O RH Setup e o RH Launcher não têm login próprio: os dois abrem a mesma página do RH-Emu e voltam sozinhos.
+- [ ] **Sair da conta:** se já estiver ligada, RH-Emu → **−** → **Conquistas**: diz "**Conectado como** <você>." e tem **Sair da
+      conta** (não mais "Desligar esta conta"). **Sair da conta**.
+- [ ] **O teclado:** **Conquistas** → **Entrar**: abre a página "**Entrar no RetroAchievements**", com a frase "Use o nome de
+      usuário e a senha... nunca a senha." e as linhas **Usuário**, **Senha**, **Entrar** (apagada) e **Digitar pelo celular**.
+      **Usuário** → A: o teclado do Switch tem o título "Usuário do RetroAchievements" e, embaixo, "**Passo 1 de 2**: o nome da
+      conta, não o e-mail". **Senha** → A: "Senha do RetroAchievements" com "**Passo 2 de 2**" (se o subtexto não aparecer, o
+      campo diz "Passo 2 de 2: sua senha"). Anote se algum dos dois não aparecer.
+- [ ] **Senha errada de propósito:** digite o usuário certo e uma senha errada, **Entrar**: a mensagem em amarelo "**O site não
+      aceitou o usuário ou a senha. Confira o nome de usuário (não o e-mail) e a senha.**", nada em inglês. Corrija **só a
+      Senha** (o usuário continua lá) e **Entrar**: "Entrando como <você>..." e depois "**Conectado como** <você>.".
+- [ ] **Pelo celular com o QR:** **Sair da conta** de novo → **Entrar** → **Digitar pelo celular**: a tela mostra um QR, o
+      endereço `http://...:8490/` e um código de 6 números. Câmera do celular (na **mesma rede Wi-Fi**) no QR: a página em
+      português, com Usuário, Senha e Código. Digite um código errado uma vez: o console diz "Código errado (1 de 3)". Depois o
+      certo e **Entrar**: o celular diz "Recebido", a tela do console fecha sozinha e aparece "Conectado como <você>.".
+- [ ] **RH Launcher → Ajustes → Conquistas do RH-Emu** → **A**: o RH-Emu abre direto na página **Conquistas** ("Conectado
+      como <você>.", sem a lista de jogos). **B** volta ao RH Launcher. (Sem conta, abriria na página de entrar e, ao entrar,
+      voltaria sozinho.)
+- [ ] **RH Setup:** abra pela lista, **X** até a tela **5 Conquistas**: o item diz "**Ver a conta no RH-Emu**" com "**Conta
+      ligada**". **A** abre a página do RH-Emu; **B** volta ao RH Setup, no passo 5, com "Conta ligada".
+- [ ] **Mande o `log.txt`:** pelo **RH Transfer → 4. Pegar do console**, baixe o `rhemu-log.txt` (as linhas "o site recusou o
+      login (Invalid user/password)", "celular: código errado" e "celular: recebido", **sem** o seu usuário nem a senha: no
+      lugar do usuário está `<usuário>`) e o `rhsetup-log.txt` ("voltou do RH-Emu (conquistas): conta ligada").
+
 **7.0l. (novo na v0.4.3) O jogo escolhido bem marcado e a cena do jogo de fundo** (uns 15 minutos; detalhes em
 `rhemu/docs/teste-final.md`, seção "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo"). Com internet, `capas=1` e
 `fundo_jogo=cena` (os de fábrica no `rhemu.ini`), pelo menos 10 jogos de 3 consoles.
@@ -697,8 +728,8 @@ um jogo que tenha conquistas fáceis lá)
 *Conta e modo normal (com Wi-Fi):*
 - [ ] **Relatório antes:** feche o RH-Emu, **RH Launcher → Ajustes → Relatório do teste** → A. (É o relatório "antes";
       ele baixa na parte 10 junto com os outros.)
-- [ ] No RH-Emu: **−** → **Conquistas** → **Entrar**: o teclado do Switch pede o usuário e a senha. Aparece "Conta de
-      <você>".
+- [ ] No RH-Emu: **−** → **Conquistas** → **Entrar** → **Usuário** e **Senha** (o nome de usuário, não o e-mail) → **Entrar**.
+      Aparece "Conectado como <você>." (**(novo na v0.4.4)**; a parte 7.0n testa o login com calma).
 - [ ] Abra o jogo: um aviso diz o nome dele e quantas conquistas tem. Ganhe uma fácil: o aviso aparece, e ela está no
       seu perfil no site em modo **casual** (softcore).
 - [ ] Barra → **Conquistas** → **Ver as conquistas**: a lista, com as ganhas em verde.

@@ -253,7 +253,7 @@ O firmware nunca é baixado: ele sai da NAND original do seu próprio console.
 ---------------------------------------------------
 Na primeira vez que o RH Launcher abre (pelo Álbum), ele abre o RH Setup sozinho.
 Depois, o RH Setup fica na lista do RH Launcher para abrir de novo quando quiser.
-São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
+São 5 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
 - Tela 1, Tema: o pack já traz 5 temas (pacote "TOTK Pattern" de Nui, do
   Themezer), um para cada tela: totk-home, totk-all-apps, totk-lockscreen,
   totk-player-select e totk-settings. A primeira opção, já marcada, é "Instalar
@@ -283,6 +283,12 @@ São 4 telas e o fim. Em cada uma: A escolhe, X pula, B volta, + sai.
   você apertou B; A tenta de novo). Nada de ID, chave ou arquivo para colar.
   X pula: dá para entrar depois no RH-Emu (botão - > Nuvem) ou em
   RH Launcher > Ajustes > Nuvem do RH-Emu (parte 12).
+- Tela 5, Conquistas (opcional; pode pular com X): a conta do RetroAchievements
+  também é uma só, a do RH-Emu. A abre a página "Entrar no RetroAchievements" do
+  RH-Emu (o nome de usuário, não o e-mail, e a senha, pelo teclado ou pelo
+  celular). Ao entrar, ele volta sozinho e o RH Setup mostra "Conta ligada" (ou
+  "Não ligada", se você apertou B). X pula: dá para entrar depois no RH-Emu
+  (botão - > Conquistas) ou em RH Launcher > Ajustes > Conquistas do RH-Emu.
 - Fim: resumo do que foi escolhido.
 Se algo der errado, mande switch/rhsetup/log.txt (pelo RH Transfer, "Pegar do
 console", ou no leitor).
@@ -305,6 +311,9 @@ console", ou no leitor).
     Nuvem do RH-Emu: abre o RH-Emu direto na tela da nuvem: sem conta, o QR do
       Google; com a conta, a página Nuvem (Arquivos na nuvem, Sair da conta). Ao
       entrar ou apertar B, volta para o RH Launcher (parte 12).
+    Conquistas do RH-Emu: abre o RH-Emu na página de entrar no RetroAchievements
+      (com a conta, "Conectado como..." e Sair da conta). Ao entrar ou apertar B,
+      volta para o RH Launcher (parte 12).
 - Se você abrir um app pesado pelo Álbum (RH-Emu, GeForce NOW, Xbox, Moonlight), ele
   avisa que a memória é limitada: abra segurando R num jogo, ou pelo app fixo.
 - switch/MeusApps/: uma cópia de cada .nro do pack, num lugar só, com o nome do app
@@ -519,7 +528,16 @@ console", ou no leitor).
   ele vale primeiro. O pack
   nunca traz um, o RH Updater nunca mexe nele e ele nunca sai pelo "Pegar do
   console". Não mande para ninguém.
-- RetroAchievements (opcional): entre com a sua conta no menu do RH-Emu. As
+- RetroAchievements (opcional): no RH-Emu, botão - > Conquistas > Entrar. Use o
+  NOME DE USUÁRIO da conta do retroachievements.org (o do seu perfil), não o
+  e-mail, e a senha. Cada um tem a sua linha, Usuário (passo 1 de 2) e Senha
+  (passo 2 de 2), e dá para corrigir só um. Em "Digitar pelo celular", aponte a
+  câmera para o QR e digite tudo no celular, na mesma rede Wi-Fi do console, com
+  o código de 6 números da tela. A mesma página abre pelo RH Setup (passo 5,
+  Conquistas) e pelo RH Launcher (Ajustes > Conquistas do RH-Emu): a conta é uma
+  só. O RH-Emu guarda só a autorização do site, nunca a senha. Se o site não
+  aceitar, a tela diz o que conferir (usuário, senha, internet ou o e-mail de
+  confirmação do site). Para trocar de conta: Conquistas > Sair da conta. As
   conquistas ganhas sem internet ficam em switch/rhemu/conquistas/ e sobem quando a
   internet volta. Essa pasta tem a sua conta: o pack nunca traz uma, o RH Updater
   não mexe nela e ela não sai pelo "Pegar do console".

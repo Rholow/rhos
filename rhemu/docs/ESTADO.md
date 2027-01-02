@@ -1,8 +1,28 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); D-645 a D-654, do Prompt R (o login das conquistas; D-655 a D-664 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt P1: a causa da tela preta do Budokai 3, D-625 a D-636).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt R: o login das conquistas, D-645 a D-654; antes, o Prompt P1: a causa da tela preta do Budokai 3, D-625 a D-636).
+
+## Prompt R (02/01/2027): login do RetroAchievements mais claro e uma conta só (D-645 a D-654; D-655 a D-664 sem uso)
+
+No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch.**
+
+- **Causa:** o login usava o mesmo teclado, sem título, para o usuário e para a senha; não dizia "o nome de usuário, não o e-mail"; a
+  recusa do site aparecia em inglês e sumia no quadro seguinte. O site (RAWeb, lido no GitHub) só acha a conta pelo nome de usuário,
+  nunca pelo e-mail, e o `access_denied` é de e-mail não confirmado (D-652).
+- **O que mudou:**
+  - o teclado do Switch com título, subtexto ("Passo 1 de 2"/"Passo 2 de 2"), guia e máximo, numa linha quando cabe (D-645);
+  - a página "Entrar no RetroAchievements": Usuário, Senha, Entrar e "Digitar pelo celular", um campo corrigível sem o outro, B apaga a
+    senha, e nada vai ao cartão antes de o site aceitar (D-649);
+  - as mensagens em português, que ficam até tentar de novo ou fechar a barra (D-646, D-648); "Conectado como X" e "Sair da conta";
+  - o usuário fora do log, como `<usuário>` (D-647);
+  - "Digitar pelo celular": QR, `http://IP:8490/` e um código de 6 números; servidor só com a tela aberta, só da rede local, 3 códigos
+    errados fecham, 5 minutos no máximo (`src/app/celular.cpp`, D-650, D-651);
+  - `--conquistas --voltar rhsetup|rhlauncher`: abre direto na página e volta para quem chamou (D-653). O RH Setup 0.4.1 (passo 5) e o
+    RH Launcher 0.3.5 (Ajustes → Conquistas do RH-Emu) usam isso, sem login próprio (D44-1 a D44-4).
+- **Testes:** `app-conquistas` e `conquistas` (D-654), com um cliente HTTP de verdade para o celular. O `rhemu.nro` só compila no Actions.
+- **Falta:** o dono fazer "Novo na v0.4.4: login das conquistas" (`teste-final.md`; parte 7.0n do pack).
 
 ## Prompt P1 (02/01/2027): PS2 sem imagem, a causa da tela preta do Budokai 3 (D-625 a D-636; D-637 a D-644 sem uso)
 

@@ -698,6 +698,39 @@ minutos:
 No log, o esperado: `PS2: o jogo trocou a chamada do sistema 83 por ...` e `... 5a por ...`, e depois a partida normal. Se aparecer
 `PS2: laço sem saída em ...` ou `PS2: 20 s sem imagem ...`, o `ps2-preso.txt` foi gravado, e é ele que diz o próximo conserto.
 
+### Novo na v0.4.4: login das conquistas (Prompt R, D-645 a D-654)
+
+O login do RetroAchievements confundia: o mesmo teclado para o usuário e a senha, a mensagem do site em inglês e o erro sumindo
+logo. Agora há uma página de entrar, com os dois campos separados, mensagens em português que ficam na tela e a opção de digitar
+pelo celular. O RH Setup (passo 5) e o RH Launcher (Ajustes → Conquistas do RH-Emu) abrem essa mesma página. O roteiro curto está
+na parte 7.0n do `rhpack/docs/teste-final.md`; aqui, o que olhar em cada tela. Uns 15 minutos, com Wi-Fi.
+
+- [ ] **Sair da conta:** **−** → **Conquistas**: "Conectado como <você>." e **Sair da conta** (era "Desligar esta conta"). Saia.
+- [ ] **A página de entrar:** **Conquistas** → **Entrar**. No topo: "Use o nome de usuário e a senha da sua conta do
+      retroachievements.org. O RH-Emu guarda só a autorização do site, nunca a senha." **Entrar** fica apagada e diz o que falta
+      ("Falta o usuário." e "Falta a senha.").
+- [ ] **O teclado:** **Usuário**: título "Usuário do RetroAchievements", subtexto "**Passo 1 de 2**: o nome da conta, não o e-mail",
+      o campo numa linha só, com "Seu usuário" apagado dentro; no máximo 20 letras. **Senha**: "Senha do RetroAchievements",
+      "**Passo 2 de 2**" (ou, no campo, "Passo 2 de 2: sua senha"), as letras escondidas. Depois, a linha Senha mostra "••••••".
+      **B** no teclado não muda nada.
+- [ ] **Um e-mail no usuário** (com `@`): **Entrar** diz "Isso é um e-mail. Use o nome de usuário da conta..." sem ir ao site.
+- [ ] **Senha errada de propósito:** "O site não aceitou o usuário ou a senha. Confira o nome de usuário (não o e-mail) e a senha.",
+      em amarelo, e **fica** na página. Feche a barra e abra de novo: o aviso sumiu, o usuário também. Na tentativa certa, corrija
+      **só a senha**: "Entrando como <você>..." e "Conectado como <você>.".
+- [ ] **Sem internet** (modo avião), tente entrar: "Sem conversa com o RetroAchievements. Confira a internet e tente de novo.", na
+      página e no item **Conquistas** da barra.
+- [ ] **Pelo celular:** **Digitar pelo celular**: o QR, `http://<ip do console>:8490/`, o código de 6 números e "Só funciona na
+      mesma rede Wi-Fi. Fecha em 4:59." contando. No celular, a página em português (Usuário, Senha, Código, Entrar, e o aviso da
+      mesma rede Wi-Fi). Código errado: o console diz "Código errado (1 de 3). Confira os 6 números."; 3 vezes fecha a tela
+      ("...a tela do celular fechou. Abra de novo para ver outro código."). Com o certo, o celular diz "Recebido" e o console entra.
+      Sem Wi-Fi, a linha fica apagada com "Sem rede: use o teclado do console.". **B** fecha a tela; sozinha, fecha em 5 minutos.
+- [ ] **Pelo RH Launcher e pelo RH Setup:** **Ajustes → Conquistas do RH-Emu** e o passo **5 Conquistas** do RH Setup abrem o RH-Emu
+      direto nesta página (sem a lista). Ao entrar: "Conectado como <você>. Voltando para o RH Launcher..." e volta sozinho; **B** ou
+      **−** também voltam.
+- [ ] No `log.txt`: `Conquistas: o site recusou o login (Invalid user/password ...)`, `celular: código errado.`, `celular: recebido.`
+      e `Conquistas (--conquistas): voltando para ...`. O usuário aparece como `<usuário>`; **nem** o seu usuário, **nem** a senha,
+      **nem** o token.
+
 ### Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo (Prompt L, D-590 a D-594)
 
 O jogo escolhido na lista fica numa faixa clara de ponta a ponta, e o fundo da tela inteira vira uma cena do jogo escolhido
@@ -865,7 +898,8 @@ conversaram com servidores de mentira. Uns 20 minutos.
 
 **RetroAchievements.** Precisa de uma conta grátis em `retroachievements.org` e de um jogo que tenha conquistas lá.
 
-- [ ] **−** → **Conquistas** → **Entrar**: o teclado do Switch pede o usuário e a senha. Aparece "Conta de <você>".
+- [ ] **−** → **Conquistas** → **Entrar** → **Usuário** e **Senha** (o nome de usuário, não o e-mail) → **Entrar**. Aparece
+      "Conectado como <você>." (novo na v0.4.4; a seção "Novo na v0.4.4: login das conquistas" testa com calma).
 - [ ] Abra o jogo: um aviso diz o nome dele e quantas conquistas tem. Ganhe uma fácil: o aviso aparece, e ela está no seu perfil
       no site, em modo **casual** (softcore).
 - [ ] Barra → **Conquistas** → **Ver as conquistas**: a lista, com as ganhas em verde.

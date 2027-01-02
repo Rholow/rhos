@@ -2,6 +2,11 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
+> **Prompt R (02/01/2027):** o login das conquistas mais claro (D-645 a D-654) está no main, para a v0.4.4: o teclado com "Passo 1 de
+> 2"/"Passo 2 de 2", a página "Entrar no RetroAchievements", as mensagens em português, "Digitar pelo celular" com QR e código, e o
+> `--conquistas --voltar`, que o RH Setup 0.4.1 e o RH Launcher 0.3.5 usam. **Próximo passo:** o `rhemu.nro` no Actions e, com a v0.4.4,
+> o dono faz "Novo na v0.4.4: login das conquistas" do `teste-final.md` (parte 7.0n do pack).
+
 > **Prompt F3 (01/01/2027):** RH-Emu 0.4.3 (D-615), com os Prompts U e L, publicado no RH Pack
 > [v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3) (tag no `ed173a7`, D-617), e o roteiro da v0.4.3 no topo do `teste-final.md`
 > (D-616). **Próximo passo:** o dono faz o roteiro no console e manda os logs; depois, a v0.5.
