@@ -16,11 +16,12 @@ typedef enum {
 } AsResultado;
 
 void assist_iniciar(void);
-void assist_voltou_da_nuvem(void);     // --voltou-da-nuvem (o RH-Emu voltou, D43-2): o passo da nuvem ou o fim
+void assist_voltou_da_nuvem(void);     // --voltou-da-nuvem (o RH-Emu voltou, D43-2): o passo da nuvem ou o das conquistas
+void assist_voltou_das_conquistas(void);   // --voltou-das-conquistas (D44-1): o passo das conquistas ou o fim
 AsResultado assist_so_nuvem(void);     // --nuvem (RH Launcher antigo, D43-4): AS_ABRIR = foi direto para o RH-Emu
 void assist_fim(void);                // ao sair sem travar (apaga switch/rhsetup/abrindo)
 AsResultado assist_entrada(const Teclas *k);
 // Monta a vista da tela atual. `aviso` é o texto do rodapé (NULL = nenhum).
 void assist_vista(Vista *v);
-int assist_tela(void);                 // 1..5 (4 = Nuvem do RH-Emu, 5 = Fim)
+int assist_tela(void);                 // 1..6 (4 = Nuvem do RH-Emu, 5 = Conquistas, 6 = Fim)
 void assist_ir(int tela);              // para os testes: vai direto para uma tela

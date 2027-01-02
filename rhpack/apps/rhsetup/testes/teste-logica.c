@@ -168,11 +168,23 @@ int main(void)
              strstr(v.texto, "RH Launcher → Ajustes") && !strstr(v.texto, "nuvem.ini") && !strstr(v.texto, "chave") &&
              !strstr(v.texto, "ID do cliente"), "nuvem: texto do QR, sem ID, chave nem nuvem.ini");
     tecla('X');
-    CONFERIR(assist_tela() == 5, "X pula para o fim");
+    CONFERIR(assist_tela() == 5, "X pula para as conquistas");
+    // Prompt R (D44-1): o passo das conquistas, sem login próprio: um item que abre o RH-Emu, com o estado da conta.
     assist_vista(&v);
-    CONFERIR(v.sel == -1 && v.n == 4 && strstr(v.itens[2].sub, "Demo Grátis") && strstr(v.texto, "Reinicie"), "resumo do fim");
+    CONFERIR(v.passo == 5 && v.n == 1 && !strcmp(v.itens[0].texto, "Entrar no RetroAchievements") &&
+             !strcmp(v.itens[0].etiqueta, "Não ligada") && !strcmp(v.titulo, "Conquistas"), "conquistas: o item de entrar, Não ligada");
+    CONFERIR(v.botao_a && !strcmp(v.botao_a, "Entrar") && v.pular && v.voltar, "conquistas: A Entrar, X e B");
+    CONFERIR(strstr(v.texto, "conta do RetroAchievements") && strstr(v.texto, "não o e-mail") && strstr(v.texto, "celular") &&
+             strstr(v.texto, "nunca a senha") && strstr(v.texto, "RH-Emu, − → Conquistas, ou RH Launcher → Ajustes") &&
+             !strstr(v.texto, "token"), "conquistas: o texto");
+    tecla('X');
+    CONFERIR(assist_tela() == 6, "X pula para o fim");
+    assist_vista(&v);
+    CONFERIR(v.sel == -1 && v.n == 5 && strstr(v.itens[2].sub, "Demo Grátis") && strstr(v.texto, "Reinicie"), "resumo do fim");
     CONFERIR(!strcmp(v.itens[3].texto, "Nuvem dos saves") && strstr(v.itens[3].sub, "Não ligada") &&
              strstr(v.itens[3].sub, "Ajustes"), "fim: nuvem não ligada");
+    CONFERIR(v.n == 5 && !strcmp(v.itens[4].texto, "Conquistas") && !strcmp(v.itens[4].etiqueta, "Não ligada") &&
+             strstr(v.itens[4].sub, "− → Conquistas"), "fim: conquistas não ligadas");
     CONFERIR(strstr(v.itens[0].sub, "Meu Tema") != NULL, "fim mostra o tema");
     free(ov);
     override_gravar(0);
@@ -236,6 +248,8 @@ int main(void)
 
     // 8. B volta, X pula
     tecla('B');
+    CONFERIR(assist_tela() == 5, "B volta para as conquistas");
+    tecla('B');
     CONFERIR(assist_tela() == 4, "B volta para a nuvem");
     tecla('B');
     CONFERIR(assist_tela() == 3, "B volta");
@@ -243,6 +257,8 @@ int main(void)
     CONFERIR(assist_tela() == 4, "X pula para a nuvem");
     tecla('X');
     CONFERIR(assist_tela() == 5, "X pula a nuvem");
+    tecla('X');
+    CONFERIR(assist_tela() == 6, "X pula as conquistas");
 
     // 9. Concluir: concluido=1; abrir de novo começa na tela 1, sem voltar sozinho
     CONFERIR(tecla('A') == AS_SAIR, "A no fim sai");
@@ -313,9 +329,9 @@ int main(void)
     assist_iniciar();   // aberto de novo: não conta outra vez
     assist_vista(&v);
     CONFERIR(assist_tela() == 2 && !(v.aviso && strstr(v.aviso, "de 5")), "todos: não conta duas vezes");
-    tecla('X'); tecla('X'); tecla('X');
+    tecla('X'); tecla('X'); tecla('X'); tecla('X');
     assist_vista(&v);
-    CONFERIR(assist_tela() == 5 && !strcmp(v.itens[0].texto, "Temas") && strstr(v.itens[0].sub, "4 de 5") &&
+    CONFERIR(assist_tela() == 6 && !strcmp(v.itens[0].texto, "Temas") && strstr(v.itens[0].sub, "4 de 5") &&
              strstr(v.itens[0].sub, "Tela de bloqueio"), "todos: resumo do fim: %s", v.itens[0].sub);
     // os 5 entram
     zerar_estado();
@@ -374,14 +390,17 @@ int main(void)
     CONFERIR(assist_tela() == 4 && v.aviso && v.aviso_erro && strstr(v.aviso, "não foi ligada") &&
              v.n == 1 && !strcmp(v.itens[0].etiqueta, "Não ligada"), "voltou sem conta: passo 4, Não ligada");
     CONFERIR(tecla('A') == AS_ABRIR, "voltou sem conta: A tenta de novo");
-    // voltou com conta: vai para o fim, que mostra Conta ligada; B volta ao passo, que também mostra
+    // voltou com conta: vai para o passo das conquistas (D44-1); o fim mostra Conta ligada; B volta ao passo, que também mostra
     gravar(RHS_RHEMU_CONTA, "renovar=de-mentira\n");
     assist_voltou_da_nuvem();
     assist_vista(&v);
-    CONFERIR(assist_tela() == 5 && v.aviso && !v.aviso_erro && strstr(v.aviso, "conta do Google ligada"),
-             "voltou com conta: o fim, com o aviso");
-    CONFERIR(v.n == 4 && !strcmp(v.itens[3].texto, "Nuvem dos saves") && !strcmp(v.itens[3].etiqueta, "Conta ligada"),
+    CONFERIR(assist_tela() == 5 && v.aviso && !v.aviso_erro && strstr(v.aviso, "conta do Google ligada") && strstr(v.aviso, "conquistas"),
+             "voltou com conta: o passo das conquistas, com o aviso");
+    tecla('X');
+    assist_vista(&v);
+    CONFERIR(v.n == 5 && !strcmp(v.itens[3].texto, "Nuvem dos saves") && !strcmp(v.itens[3].etiqueta, "Conta ligada"),
              "fim: Conta ligada");
+    tecla('B');
     tecla('B');
     assist_vista(&v);
     CONFERIR(assist_tela() == 4 && v.n == 1 && !strcmp(v.itens[0].etiqueta, "Conta ligada") &&
@@ -403,6 +422,13 @@ int main(void)
     CONFERIR(tecla('A') == AS_CONTINUA, "sem o RH-Emu: A não abre nada");
     tecla('X');
     CONFERIR(assist_tela() == 5, "sem o RH-Emu: X pula");
+    // Prompt R (D44-1): o passo das conquistas sem o RH-Emu também diz e deixa pular.
+    assist_vista(&v);
+    CONFERIR(v.n == 0 && v.vazio && strstr(v.vazio, "RH-Emu não está no cartão") && strstr(v.vazio, "Conquistas do RH-Emu") && !v.botao_a && v.pular,
+             "conquistas sem o RH-Emu: o aviso e o X");
+    CONFERIR(tecla('A') == AS_CONTINUA, "conquistas sem o RH-Emu: A não abre nada");
+    tecla('X');
+    CONFERIR(assist_tela() == 6, "conquistas sem o RH-Emu: X pula");
     // --nuvem de um RH Launcher antigo: sem o RH-Emu, o assistente no passo da nuvem; com ele, direto ao RH-Emu
     zerar_estado();
     CONFERIR(assist_so_nuvem() == AS_CONTINUA && assist_tela() == 4, "--nuvem sem o RH-Emu: passo 4");
@@ -417,6 +443,43 @@ int main(void)
     arq_sd(c, sizeof c, RHS_ABRINDO);
     CONFERIR(arq_existe(c), "--nuvem não apaga o abrindo");
     remove(c);
+
+    // 12. Prompt R (D44-1): o passo das conquistas abre o RH-Emu com --conquistas e volta com --voltou-das-conquistas.
+    char ra_c[600];
+    arq_sd(ra_c, sizeof ra_c, RHS_RHEMU_RA_CONTA);
+    gravar(RHS_RHEMU_NRO, "nro");
+    zerar_estado();
+    assist_iniciar();
+    assist_ir(5);
+    remove(getenv("RHS_ABRIR"));
+    CONFERIR(tecla('A') == AS_ABRIR, "conquistas: A abre o RH-Emu");
+    abr = arq_ler(getenv("RHS_ABRIR"), NULL);
+    CONFERIR(abr && strstr(abr, "/switch/rhemu/rhemu.nro --conquistas --voltar rhsetup\n") && !strstr(abr, "--nuvem"),
+             "conquistas: argv do RH-Emu: %s", abr ? abr : "(nada)");
+    free(abr);
+    estado_ler(&e);
+    CONFERIR(e.tela == 5 && !e.concluido, "conquistas: estado no passo 5, concluido=0");
+    // voltou sem conta: fica no passo, com o aviso; A tenta de novo
+    assist_voltou_das_conquistas();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 5 && v.aviso && v.aviso_erro && strstr(v.aviso, "RetroAchievements não foi ligada") && v.n == 1 &&
+             !strcmp(v.itens[0].etiqueta, "Não ligada"), "conquistas: voltou sem conta");
+    CONFERIR(tecla('A') == AS_ABRIR, "conquistas: voltou sem conta, A tenta de novo");
+    // voltou com conta: o fim, com Conta ligada (só a existência do conta.txt conta; o conteúdo nunca é lido)
+    gravar(RHS_RHEMU_RA_CONTA, "nao-e-lido\n");
+    assist_voltou_das_conquistas();
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 6 && v.aviso && !v.aviso_erro && strstr(v.aviso, "conta do RetroAchievements ligada"),
+             "conquistas: voltou com conta, o fim");
+    CONFERIR(v.n == 5 && !strcmp(v.itens[4].texto, "Conquistas") && !strcmp(v.itens[4].etiqueta, "Conta ligada"), "fim: conquistas, Conta ligada");
+    tecla('B');
+    assist_vista(&v);
+    CONFERIR(assist_tela() == 5 && v.n == 1 && !strcmp(v.itens[0].texto, "Ver a conta no RH-Emu") && !strcmp(v.itens[0].etiqueta, "Conta ligada") &&
+             !strcmp(v.botao_a, "Ver no RH-Emu"), "passo 5 com a conta");
+    remove(ra_c);
+    assist_ir(5);
+    assist_vista(&v);
+    CONFERIR(v.n == 1 && !strcmp(v.itens[0].etiqueta, "Não ligada"), "saiu da conta no RH-Emu: Não ligada");
 
     printf("%d conferências, %d falhas\n", g_ok + g_falhas, g_falhas);
     return g_falhas ? 1 : 0;

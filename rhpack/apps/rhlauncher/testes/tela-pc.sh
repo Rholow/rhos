@@ -205,7 +205,7 @@ int main(int argc, char **argv)
              "atualiza por aqui.");
     erros += quadro(&t, pasta, "20-updater-explica-zip");
 
-    // Aba Ajustes (D3-15): Relatório do teste e Nuvem do RH-Emu
+    // Aba Ajustes (D3-15): Relatório do teste, Nuvem do RH-Emu e Conquistas do RH-Emu (D44-2)
     t.upd = NULL; vista(&t, ABA_AJUSTES); t.ajuste_sel = 0; t.relatorio = "";
     erros += quadro(&t, pasta, "21-ajustes");
     t.relatorio = "rhpack/relatorio/relatorio-2026-12-24-103000.txt";
@@ -214,6 +214,8 @@ int main(int argc, char **argv)
     erros += quadro(&t, pasta, "22-ajustes-relatorio-gravado");
     t.aviso = NULL; t.ajuste_sel = 1;
     erros += quadro(&t, pasta, "23-ajustes-nuvem");
+    t.ajuste_sel = 2;
+    erros += quadro(&t, pasta, "24-ajustes-conquistas");
     tela_fechar();
     return erros;
 }

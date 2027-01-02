@@ -1,9 +1,13 @@
 // RH Setup — as telas do assistente.
 //
-// 1 Tema · 2 Perfil do Horizon OC · 3 App fixo · 4 Nuvem do RH-Emu · 5 Fim. Cada tela pode ser pulada (X); B volta.
+// 1 Tema · 2 Perfil do Horizon OC · 3 App fixo · 4 Nuvem do RH-Emu · 5 Conquistas · 6 Fim. Cada tela pode ser pulada (X);
+// B volta.
 // A tela 4 (Prompt U, D43-1) não tem login próprio: A abre o RH-Emu com --nuvem --voltar rhsetup, que mostra o QR do
 // Google e, ao entrar ou apertar B, abre o RH Setup de novo com --voltou-da-nuvem. Na volta o passo diz "Conta ligada"
 // ou "Não ligada" olhando só se o switch/rhemu/nuvem/conta.txt existe (nunca o conteúdo).
+// A tela 5 (Prompt R, D44-1) é o mesmo para o RetroAchievements: A abre o RH-Emu com --conquistas --voltar rhsetup (a página
+// "Entrar no RetroAchievements" dele, pelo teclado do console ou pelo celular), que volta com --voltou-das-conquistas; "Conta
+// ligada" é só se o switch/rhemu/conquistas/conta.txt existe. Sem login próprio aqui.
 // O estado (tela e escolhas) fica em switch/rhsetup/estado.ini: ao abrir o NXThemes o RH Setup
 // sai, e o RH Launcher abre o RH Setup de novo na tela 2 quando o NXThemes fecha (concluido=0).
 // Tela 1, primeira opção (D3-84): "Instalar todos os temas" manda os 5 do pack de uma vez ao NXThemes
@@ -23,8 +27,9 @@
 
 #define AVISO_QUADROS 180   // ~3 s a 60 quadros por segundo
 #define AVISO_LONGO   600   // ~10 s: o resultado do "Instalar todos os temas"
-#define TELA_NUVEM 4
-#define TELA_FIM   5
+#define TELA_NUVEM       4
+#define TELA_CONQUISTAS  5
+#define TELA_FIM         6
 
 static Estado g_est;
 static Modelo g_modelo;
@@ -58,6 +63,7 @@ static enum { DLG_TEMA, DLG_TODOS, DLG_SAIR } g_dlg_tipo;
 // Tela da nuvem (D43-1)
 static bool   g_rhemu;                 // switch/rhemu/rhemu.nro no cartão
 static bool   g_conta;                 // switch/rhemu/nuvem/conta.txt existe (a conta do Google ligada no RH-Emu)
+static bool   g_conta_ra;              // switch/rhemu/conquistas/conta.txt existe (a do RetroAchievements, D44-1)
 static bool   g_pelo_atalho;           // --nuvem de um RH Launcher antigo (D43-4): não mexe no "abrindo"
 static char   g_dlg_texto[600];
 
@@ -113,6 +119,8 @@ static void nuvem_olhar(void)
     g_rhemu = arq_existe(c);
     arq_sd(c, sizeof c, RHS_RHEMU_CONTA);
     g_conta = arq_existe(c);
+    arq_sd(c, sizeof c, RHS_RHEMU_RA_CONTA);
+    g_conta_ra = arq_existe(c);
 }
 
 static void montar(void)
@@ -158,6 +166,14 @@ static void montar(void)
                          : "A abre o RH-Emu direto na tela do QR",
                  g_conta ? "Conta ligada" : "Não ligada", g_conta ? ET_VERDE : ET_NENHUMA, false);
         break;   // sem o RH-Emu: sem item (o texto de `vazio` diz o que fazer)
+    case TELA_CONQUISTAS:
+        nuvem_olhar();
+        if (g_rhemu)
+            item(g_conta_ra ? "Ver a conta no RH-Emu" : "Entrar no RetroAchievements",
+                 g_conta_ra ? "A abre a página Conquistas do RH-Emu (Conectado como..., Sair da conta)"
+                            : "A abre o RH-Emu direto na página de entrar",
+                 g_conta_ra ? "Conta ligada" : "Não ligada", g_conta_ra ? ET_VERDE : ET_NENHUMA, false);
+        break;
     default: {
         // Fim: resumo (sem seleção)
         if (g_est.todos_n && !g_est.todos_antes[0]) {
@@ -197,6 +213,11 @@ static void montar(void)
             item("Nuvem dos saves", "Conta do Google ligada no RH-Emu", "Conta ligada", ET_VERDE, false);
         else
             item("Nuvem dos saves", "Não ligada (depois: RH-Emu, − → Nuvem, ou RH Launcher → Ajustes)", "Não ligada",
+                 ET_NENHUMA, false);
+        if (g_conta_ra)
+            item("Conquistas", "Conta do RetroAchievements ligada no RH-Emu", "Conta ligada", ET_VERDE, false);
+        else
+            item("Conquistas", "Não ligada (depois: RH-Emu, − → Conquistas, ou RH Launcher → Ajustes)", "Não ligada",
                  ET_NENHUMA, false);
         break;
     }
@@ -303,10 +324,13 @@ static void contar_todos(void)
     g_aviso_quadros = AVISO_LONGO;
 }
 
-static void iniciar(bool voltou)
+// voltou: 0 = abriu normal; TELA_NUVEM = voltou do RH-Emu com --voltou-da-nuvem; TELA_CONQUISTAS = com --voltou-das-conquistas.
+static void iniciar(int voltou)
 {
     estado_ler(&g_est);
-    int tela = voltou ? TELA_NUVEM : g_est.tela;
+    int tela = voltou ? voltou : g_est.tela;
+    if (tela < 1 || tela > TELA_FIM)
+        tela = 1;
     if (g_est.concluido && !voltou) {
         // Aberto de novo pela lista do RH Launcher: começa do zero.
         Estado novo;
@@ -328,15 +352,27 @@ static void iniciar(bool voltou)
         contar_todos();
     else if (tela == 2 && g_est.tema[0])
         avisar(false, "Voltou do NXThemes. Passo 2: perfil do Horizon OC");
-    if (voltou) {
-        // Voltou do RH-Emu (D43-2): com a conta ligada, segue para o fim; sem, fica no passo (A tenta de novo, X pula).
+    if (voltou == TELA_NUVEM) {
+        // Voltou do RH-Emu (D43-2): com a conta ligada, segue para o passo das conquistas (D44-1); sem, fica no passo (A tenta
+        // de novo, X pula).
         nuvem_olhar();
         registro("voltou do RH-Emu: conta %s", g_conta ? "ligada" : "não ligada");
         if (g_conta) {
-            avisar(false, "Voltou do RH-Emu: conta do Google ligada");
-            tela = TELA_FIM;
+            avisar(false, "Voltou do RH-Emu: conta do Google ligada. Passo 5: conquistas");
+            tela = TELA_CONQUISTAS;
         } else {
             avisar(true, "Voltou do RH-Emu: a conta não foi ligada. A tenta de novo; X pula");
+        }
+        g_aviso_quadros = AVISO_LONGO;
+    } else if (voltou == TELA_CONQUISTAS) {
+        // Voltou do RH-Emu (D44-1): com a conta do RetroAchievements, o fim; sem, fica no passo.
+        nuvem_olhar();
+        registro("voltou do RH-Emu (conquistas): conta %s", g_conta_ra ? "ligada" : "não ligada");
+        if (g_conta_ra) {
+            avisar(false, "Voltou do RH-Emu: conta do RetroAchievements ligada");
+            tela = TELA_FIM;
+        } else {
+            avisar(true, "Voltou do RH-Emu: a conta do RetroAchievements não foi ligada. A tenta de novo; X pula");
         }
         g_aviso_quadros = AVISO_LONGO;
     }
@@ -346,13 +382,19 @@ static void iniciar(bool voltou)
 void assist_iniciar(void)
 {
     g_pelo_atalho = false;
-    iniciar(false);
+    iniciar(0);
 }
 
 void assist_voltou_da_nuvem(void)
 {
     g_pelo_atalho = false;
-    iniciar(true);
+    iniciar(TELA_NUVEM);
+}
+
+void assist_voltou_das_conquistas(void)
+{
+    g_pelo_atalho = false;
+    iniciar(TELA_CONQUISTAS);
 }
 
 // ---------------------------------------------------------------- ações
@@ -433,27 +475,28 @@ static AsResultado abrir_nxthemes(const char *argv)
 
 // Passo 4 (D43-1): o RH-Emu abre direto na tela da nuvem e, ao sair, abre o RH Setup de novo (--voltou-da-nuvem). Fica
 // concluido=0 enquanto isso: se o RH-Emu fechar de outro jeito, o RH Launcher abre o RH Setup de novo neste passo.
-static bool abrir_rhemu(const char *voltar)
+// `o_que`: "--nuvem" (passo 4) ou "--conquistas" (passo 5, D44-1).
+static bool abrir_rhemu(const char *o_que, const char *voltar)
 {
     char nro[600], argv[800];
     arq_sd(nro, sizeof nro, RHS_RHEMU_NRO);
-    snprintf(argv, sizeof argv, strchr(nro, ' ') ? "\"%s\" --nuvem --voltar %s" : "%s --nuvem --voltar %s", nro, voltar);
+    snprintf(argv, sizeof argv, strchr(nro, ' ') ? "\"%s\" %s --voltar %s" : "%s %s --voltar %s", nro, o_que, voltar);
     return sistema_abrir_nro(nro, argv);
 }
 
-static AsResultado abrir_nuvem(void)
+static AsResultado abrir_no_rhemu(int tela, const char *o_que, const char *ajuste)
 {
     bool antes = g_est.concluido;
     g_est.concluido = false;
-    g_tela = TELA_NUVEM;
+    g_tela = tela;
     salvar_estado();
-    if (!abrir_rhemu("rhsetup")) {
+    if (!abrir_rhemu(o_que, "rhsetup")) {
         g_est.concluido = antes;
         salvar_estado();
-        avisar(true, "Não deu para abrir o RH-Emu: entre depois pelo RH Launcher → Ajustes → Nuvem do RH-Emu");
+        avisar(true, "Não deu para abrir o RH-Emu: entre depois pelo RH Launcher → Ajustes → %s", ajuste);
         return AS_CONTINUA;
     }
-    registro("abrindo o RH-Emu na tela da nuvem");
+    registro("abrindo o RH-Emu (%s)", o_que);
     return AS_ABRIR;
 }
 
@@ -463,11 +506,11 @@ AsResultado assist_so_nuvem(void)
 {
     nuvem_olhar();
     registro("início: --nuvem (atalho antigo dos Ajustes): RH-Emu %s", g_rhemu ? "no cartão" : "não está no cartão");
-    if (g_rhemu && abrir_rhemu("rhlauncher")) {
+    if (g_rhemu && abrir_rhemu("--nuvem", "rhlauncher")) {
         g_pelo_atalho = true;
         return AS_ABRIR;
     }
-    iniciar(false);
+    iniciar(0);
     g_pelo_atalho = true;
     assist_ir(TELA_NUVEM);
     return AS_CONTINUA;
@@ -651,7 +694,13 @@ AsResultado assist_entrada(const Teclas *k)
             avisar(true, "O RH-Emu não está no cartão: X pula este passo");
             break;
         }
-        return abrir_nuvem();
+        return abrir_no_rhemu(TELA_NUVEM, "--nuvem", "Nuvem do RH-Emu");
+    case TELA_CONQUISTAS:
+        if (!g_rhemu) {
+            avisar(true, "O RH-Emu não está no cartão: X pula este passo");
+            break;
+        }
+        return abrir_no_rhemu(TELA_CONQUISTAS, "--conquistas", "Conquistas do RH-Emu");
     default:
         return concluir();
     }
@@ -723,6 +772,12 @@ static const char *texto_tela(void)
                "conta. Depois ele volta para cá sozinho.\n\n"
                "Os saves, os estados e os ajustes do RH-Emu vão para o seu Google Drive.\n\n"
                "X pula. Depois: RH-Emu, − → Nuvem, ou RH Launcher → Ajustes → Nuvem do RH-Emu.";
+    case TELA_CONQUISTAS:
+        return "Conquistas: entre com a sua conta do RetroAchievements.\n\n"
+               "A abre o RH-Emu na página de entrar: o nome de usuário (não o e-mail) e a senha, pelo console ou "
+               "pelo celular. Depois ele volta para cá.\n\n"
+               "O RH-Emu guarda só a autorização do site, nunca a senha.\n\n"
+               "X pula. Depois: RH-Emu, − → Conquistas, ou RH Launcher → Ajustes.";
     default:
         snprintf(g_texto, sizeof g_texto,
                  "Pronto!\n\n%s"
@@ -735,8 +790,8 @@ static const char *texto_tela(void)
 
 void assist_vista(Vista *v)
 {
-    static const char *const TITULO[5] = { "Tema", "Perfil do Horizon OC", "App fixo", "Nuvem dos saves",
-                                           "Tudo pronto" };
+    static const char *const TITULO[TELA_FIM] = { "Tema", "Perfil do Horizon OC", "App fixo", "Nuvem dos saves",
+                                                  "Conquistas", "Tudo pronto" };
     memset(v, 0, sizeof *v);
     v->passo = g_tela;
     v->titulo = TITULO[g_tela - 1];
@@ -752,6 +807,10 @@ void assist_vista(Vista *v)
         v->vazio = "O RH-Emu não está no cartão (switch/rhemu/rhemu.nro), e a nuvem dos saves é dele.\n\n"
                    "X pula este passo. Com o RH-Emu no cartão (RH Launcher → RH Updater), entre depois pelo "
                    "RH Launcher → Ajustes → Nuvem do RH-Emu.";
+    if (g_tela == TELA_CONQUISTAS && !g_rhemu)
+        v->vazio = "O RH-Emu não está no cartão (switch/rhemu/rhemu.nro), e as conquistas são dele.\n\n"
+                   "X pula este passo. Com o RH-Emu no cartão (RH Launcher → RH Updater), entre depois pelo "
+                   "RH Launcher → Ajustes → Conquistas do RH-Emu.";
     if (g_aviso_quadros > 0) {
         v->aviso = g_aviso;
         v->aviso_erro = g_aviso_erro;
@@ -762,6 +821,7 @@ void assist_vista(Vista *v)
     case 2: v->botao_a = "Escolher"; break;
     case 3: v->botao_a = "Escolher"; break;
     case TELA_NUVEM: v->botao_a = !g_rhemu ? NULL : g_conta ? "Ver no RH-Emu" : "Entrar pelo QR"; break;
+    case TELA_CONQUISTAS: v->botao_a = !g_rhemu ? NULL : g_conta_ra ? "Ver no RH-Emu" : "Entrar"; break;
     default: v->botao_a = "Concluir"; break;
     }
     v->pular = g_tela < TELA_FIM;

@@ -15,7 +15,7 @@ typedef struct {
 } Item;
 
 typedef struct {
-    int         passo;          // 1..4 = telas, 5 = fim
+    int         passo;          // 1..5 = telas, 6 = fim
     const char *titulo;         // título do cartão da direita
     const char *texto;          // explicação (com \n), no cartão da direita
     const Item *itens;          // lista à esquerda

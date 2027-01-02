@@ -6,7 +6,8 @@
 //
 // Controles: A abre, Y favorito, L/R trocam a aba (Todos / Favoritos / Recentes / RH Updater / Ajustes), + sai.
 // Na aba RH Updater: A atualiza, X procura (updater.c). Na aba Ajustes (D3-15): "Relatório do teste" (grava
-// rhpack/relatorio/relatorio-<data>.txt) e "Nuvem do RH-Emu" (abre o RH-Emu na tela do QR do Google, D43-5).
+// rhpack/relatorio/relatorio-<data>.txt), "Nuvem do RH-Emu" (abre o RH-Emu na tela do QR do Google, D43-5) e "Conquistas do
+// RH-Emu" (abre a página de entrar no RetroAchievements do RH-Emu, D44-2).
 // Cima/baixo andam na lista (segurando repete); esquerda/direita pulam uma página.
 #include <stdarg.h>
 #include <stdio.h>
@@ -127,10 +128,12 @@ static bool abrir_rhsetup(void)
 
 // Ajustes → Nuvem do RH-Emu (Prompt U, D43-5): o próprio RH-Emu abre direto na tela da nuvem (--nuvem --voltar
 // rhlauncher): o QR do Google sem conta, a página Nuvem com ela. Ao entrar ou apertar B, ele volta para cá.
-static bool abrir_rhemu_nuvem(void)
+// Ajustes → Conquistas do RH-Emu (Prompt R, D44-2): o mesmo com --conquistas --voltar rhlauncher (a página de entrar no
+// RetroAchievements sem conta; a página Conquistas, "Conectado como...", com ela). Um login só, o do RH-Emu.
+static bool abrir_rhemu_com(bool conquistas)
 {
     char nro[512], argv[600];
-    if (!util_nuvem_rhemu(nro, sizeof nro, argv, sizeof argv)) {
+    if (!(conquistas ? util_conquistas_rhemu : util_nuvem_rhemu)(nro, sizeof nro, argv, sizeof argv)) {
         avisar(true, "O RH-Emu não está no microSD (%s): instale pelo RH Updater", RHL_RHEMU_NRO);
         return false;
     }
@@ -140,13 +143,15 @@ static bool abrir_rhemu_nuvem(void)
     }
     Result rc = envSetNextLoad(nro, argv);
     if (R_FAILED(rc)) {
-        registro_erro("envSetNextLoad (RH-Emu, nuvem)", rc);
+        registro_erro(conquistas ? "envSetNextLoad (RH-Emu, conquistas)" : "envSetNextLoad (RH-Emu, nuvem)", rc);
         avisar(true, "Não deu para abrir o RH-Emu (erro 0x%X)", rc);
         return false;
     }
-    registro("abrindo o RH-Emu na tela da nuvem (%s)", argv);
+    registro("abrindo o RH-Emu %s (%s)", conquistas ? "nas conquistas" : "na tela da nuvem", argv);
     return true;
 }
+static bool abrir_rhemu_nuvem(void) { return abrir_rhemu_com(false); }
+static bool abrir_rhemu_conquistas(void) { return abrir_rhemu_com(true); }
 
 int main(int argc, char *argv[])
 {
@@ -248,6 +253,9 @@ int main(int argc, char *argv[])
                 else
                     avisar(true, "%s", erro);
             } else if ((baixo & HidNpadButton_A) && ajuste_sel == 1 && abrir_rhemu_nuvem()) {
+                vai_abrir = true;
+                break;
+            } else if ((baixo & HidNpadButton_A) && ajuste_sel == 2 && abrir_rhemu_conquistas()) {
                 vai_abrir = true;
                 break;
             }

@@ -971,12 +971,14 @@ static void desenhar_upd_rodape(const TelaInfo *t)
 
 // ------------------------------------------------------------------ aba Ajustes (D3-15)
 
-static const char *AJ_TITULO[TELA_AJUSTES] = { "Relatório do teste", "Nuvem do RH-Emu" };
+static const char *AJ_TITULO[TELA_AJUSTES] = { "Relatório do teste", "Nuvem do RH-Emu", "Conquistas do RH-Emu" };
 static const char *AJ_TEXTO[TELA_AJUSTES] = {
     "Junta num arquivo as versões, o firmware, o Atmosphère, o fim dos logs do RH-Emu e do RH Boot e os erros. "
     "Depois baixe pelo RH Transfer, em \"Pegar do console\".",
     "Entrar com a sua conta do Google pelo QR, para os saves irem ao seu Drive (abre o RH-Emu na tela da nuvem; "
     "com a conta já ligada, mostra a conta e o Sair da conta).",
+    "Entrar no RetroAchievements com o nome de usuário (não o e-mail) e a senha, pelo teclado ou pelo celular (abre o "
+    "RH-Emu na página de entrar; com a conta já ligada, mostra a conta e o Sair da conta).",
 };
 
 static void desenhar_ajustes(const TelaInfo *t)

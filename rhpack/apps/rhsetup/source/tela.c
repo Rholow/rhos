@@ -411,8 +411,9 @@ static int pilula(int xdir, int y, const char *txt, SDL_Color fundo, SDL_Color c
 
 // ------------------------------------------------------------------ assistente
 
-static const char *const PASSOS[5] = { "Tema", "Perfil do Horizon OC", "App fixo", "Nuvem do RH-Emu", "Fim" };
-#define N_PASSOS 5
+// Prompt R (D44-1): seis abas; os nomes curtos para caberem numa linha de 1280 pontos.
+static const char *const PASSOS[6] = { "Tema", "Horizon OC", "App fixo", "Nuvem", "Conquistas", "Fim" };
+#define N_PASSOS 6
 
 static void desenhar_cabecalho(const Vista *v)
 {
@@ -622,7 +623,7 @@ static void desenhar_console(const Vista *v)
 {
     consoleClear();
     linha_console(" RH Setup (tela simples: a fonte do sistema não carregou)  %s", v->canto ? v->canto : "");
-    linha_console(" Passo %d de 4: %s", v->passo > 4 ? 4 : v->passo, PASSOS[v->passo - 1]);
+    linha_console(" Passo %d de 5: %s", v->passo > 5 ? 5 : v->passo, PASSOS[v->passo - 1]);
     printf("\n");
     if (v->dialogo) {
         linha_console(" %s", v->dlg_titulo);

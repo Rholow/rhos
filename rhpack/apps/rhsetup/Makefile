@@ -45,7 +45,7 @@ INCLUDES	:=	include
 
 APP_TITLE	:=	RH Setup
 APP_AUTHOR	:=	RH Pack
-APP_VERSION	:=	0.4.0
+APP_VERSION	:=	0.4.1
 ICON		:=	icon.jpg
 #ROMFS	:=	romfs
 

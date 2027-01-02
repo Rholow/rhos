@@ -1,4 +1,4 @@
-// RH Setup — assistente da primeira vez do RH Pack (tema, perfil do Horizon OC, app fixo e a nuvem dos saves).
+// RH Setup — assistente da primeira vez do RH Pack (tema, perfil do Horizon OC, app fixo, a nuvem dos saves e as conquistas).
 //
 // Aberto pelo RH Launcher na primeira vez (e depois pela lista dele). Funciona como qualquer app
 // do hbmenu: ao sair, o hbloader abre o RH Launcher de novo; para aplicar um tema, o RH Setup chama
@@ -22,12 +22,14 @@ int main(int argc, char *argv[])
 {
     // --voltou-da-nuvem: o RH-Emu voltou do passo da nuvem (D43-2). --nuvem: o atalho de um RH Launcher antigo, que vai
     // direto ao RH-Emu (D43-4).
-    bool so_nuvem = false, voltou = false;
+    bool so_nuvem = false, voltou = false, voltou_ra = false;
     for (int i = 1; i < argc; i++) {
         if (argv[i] && !strcmp(argv[i], RHS_ARG_NUVEM))
             so_nuvem = true;
         if (argv[i] && !strcmp(argv[i], RHS_ARG_VOLTOU))
             voltou = true;
+        if (argv[i] && !strcmp(argv[i], RHS_ARG_VOLTOU_RA))   // o RH-Emu voltou do passo das conquistas (D44-1)
+            voltou_ra = true;
     }
 
     registro_iniciar();
@@ -38,6 +40,8 @@ int main(int argc, char *argv[])
         r = assist_so_nuvem();
     else if (voltou)
         assist_voltou_da_nuvem();
+    else if (voltou_ra)
+        assist_voltou_das_conquistas();
     else
         assist_iniciar();
     if (r == AS_ABRIR) {

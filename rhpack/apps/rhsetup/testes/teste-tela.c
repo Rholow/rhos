@@ -48,6 +48,8 @@ int main(int argc, char **argv)
         tecla('v'); tecla('A');
         r |= quadro(pasta, "4-nuvem");
         tecla('X');
+        r |= quadro(pasta, "4a-conquistas");   // Prompt R (D44-1)
+        tecla('X');
         r |= quadro(pasta, "4b-fim");
         tecla('+');
         r |= quadro(pasta, "5-sair-caixa");
@@ -73,9 +75,16 @@ int main(int argc, char **argv)
     } else if (!strcmp(cena, "nuvem-nao-ligada")) {
         assist_voltou_da_nuvem();
         r |= quadro(pasta, "13-nuvem-voltou-sem-conta");
+    } else if (!strcmp(cena, "conquistas-ligada")) {   // Prompt R: voltou do RH-Emu com a conta do RetroAchievements
+        assist_voltou_das_conquistas();
+        r |= quadro(pasta, "15-conquistas-voltou-ligada");
+        assist_ir(5);
+        r |= quadro(pasta, "16-conquistas-conta-ligada");
     } else if (!strcmp(cena, "sem-rhemu")) {
         assist_ir(4);
         r |= quadro(pasta, "14-nuvem-sem-rhemu");
+        assist_ir(5);
+        r |= quadro(pasta, "17-conquistas-sem-rhemu");
     }
     assist_fim();
     tela_fechar();

@@ -42,6 +42,9 @@ roda() {  # roda <cena> <modelo> <temas> <nxthemes> <apps>
     if [ "$1" = nuvem-ligada ]; then   # a conta do Google ligada no RH-Emu (só a existência conta)
         mkdir -p "$s/switch/rhemu/nuvem" && echo "renovar=de-mentira" > "$s/switch/rhemu/nuvem/conta.txt"
     fi
+    if [ "$1" = conquistas-ligada ]; then   # Prompt R: a conta do RetroAchievements ligada no RH-Emu (só a existência conta)
+        mkdir -p "$s/switch/rhemu/conquistas" && echo "de-mentira" > "$s/switch/rhemu/conquistas/conta.txt"
+    fi
     SDL_VIDEODRIVER=dummy RHS_SD="$s" RHS_MODELO="$2" RHS_APPS="$5" "$T/tela" "$T" "$1"
 }
 roda completo oled 1 1 "$T/apps.txt"
@@ -52,6 +55,7 @@ roda erista erista 1 1 "$T/apps.txt"
 roda muitos-apps oled 1 1 "$T/muitos.txt"
 roda nuvem-ligada oled 1 1 "$T/apps.txt"
 roda nuvem-nao-ligada oled 1 1 "$T/apps.txt"
+roda conquistas-ligada oled 1 1 "$T/apps.txt"
 roda sem-rhemu oled 1 1 "$T/apps.txt"
 python3 - "$T" "$SAIDA" <<'PY'
 import sys, pathlib

@@ -425,4 +425,30 @@ c "Nuvem do RH-Emu: abre o rhemu.nro com --nuvem --voltar rhlauncher" \
   '[ "$COM" = "$(printf "1\n%s\n%s" "$N/switch/rhemu/rhemu.nro" "$N/switch/rhemu/rhemu.nro --nuvem --voltar rhlauncher")" ]'
 c "Nuvem do RH-Emu: o main.c usa o RH-Emu, não o RH Setup --nuvem" \
   'grep -q "abrir_rhemu_nuvem()" "$APP/source/main.c" && ! grep -q "rhsetup.*--nuvem\|RHL_RHSETUP_NRO.*nuvem" "$APP/source/main.c"'
+# Prompt R (D44-2): Ajustes → Conquistas do RH-Emu abre o RH-Emu com --conquistas --voltar rhlauncher (o login é um só, o do RH-Emu).
+cat > "$T/conq.c" <<'C'
+#include <stdio.h>
+#include "util.h"
+int main(void)
+{
+    char nro[512], argv[600];
+    bool tem = util_conquistas_rhemu(nro, sizeof nro, argv, sizeof argv);
+    printf("%d\n%s\n%s\n", tem, nro, argv);
+    return 0;
+}
+C
+gcc -Wall -Wextra -Wno-format-truncation -O2 -DRHL_TESTE_PC -I"$APP/source" -o "$T/conq" "$T/conq.c" "$APP/source/util.c" \
+    "$APP/source/apps.c" "$APP/source/registro.c"
+Q="$T/sd conq"
+mkdir -p "$Q/switch/rhemu"
+SEMQ="$(RHL_SD="$Q" "$T/conq")"
+touch "$Q/switch/rhemu/rhemu.nro"
+COMQ="$(RHL_SD="$Q" "$T/conq")"
+c "Conquistas do RH-Emu: sem o rhemu.nro, não abre" '[ "$(printf "%s\n" "$SEMQ" | head -1)" = 0 ]'
+c "Conquistas do RH-Emu: abre o rhemu.nro com --conquistas --voltar rhlauncher (caminho com espaço entre aspas)" \
+  '[ "$COMQ" = "$(printf "1\n%s\n\"%s\" %s" "$Q/switch/rhemu/rhemu.nro" "$Q/switch/rhemu/rhemu.nro" "--conquistas --voltar rhlauncher")" ]'
+c "Conquistas do RH-Emu: o main.c abre no item 2 de Ajustes e não tem login próprio" \
+  'grep -q "ajuste_sel == 2 && abrir_rhemu_conquistas()" "$APP/source/main.c" && ! grep -qiE "swkbd|\<senha\>" "$APP/source/main.c"'
+c "Ajustes tem 3 itens, o último é Conquistas do RH-Emu" \
+  'grep -q "#define TELA_AJUSTES 3" "$APP/source/tela.h" && grep -q "\"Conquistas do RH-Emu\" }" "$APP/source/tela.c"'
 [ $falhas = 0 ] || exit 1

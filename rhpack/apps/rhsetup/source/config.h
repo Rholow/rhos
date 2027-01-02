@@ -3,7 +3,7 @@
 
 #define RHS_NOME "RH Setup"
 #ifndef APP_VERSION
-#define APP_VERSION "0.4.0"
+#define APP_VERSION "0.4.1"
 #endif
 
 // Raiz do microSD: "sdmc:" no console; no teste do PC vem de $RHS_SD (uma pasta qualquer).
@@ -49,6 +49,11 @@ const char *rhs_sd(void);
 #define RHS_RHEMU_CONTA  "/switch/rhemu/nuvem/conta.txt"
 #define RHS_ARG_NUVEM    "--nuvem"              // de um RH Launcher antigo (0.3.3 ou antes, D43-4)
 #define RHS_ARG_VOLTOU   "--voltou-da-nuvem"
+
+// Tela 5: as conquistas (Prompt R, D44-1). A conta do RetroAchievements também é uma só, a do RH-Emu: o RH Setup abre o
+// RH-Emu com "--conquistas --voltar rhsetup", e ele volta com RHS_ARG_VOLTOU_RA. Do conta.txt só se olha se existe.
+#define RHS_RHEMU_RA_CONTA "/switch/rhemu/conquistas/conta.txt"
+#define RHS_ARG_VOLTOU_RA  "--voltou-das-conquistas"
 
 // Tela 3: app fixo
 #define RHS_OVERRIDE     "/atmosphere/config/override_config.ini"

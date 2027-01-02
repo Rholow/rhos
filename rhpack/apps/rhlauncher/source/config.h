@@ -3,7 +3,7 @@
 
 #define RHL_NOME "RH Launcher"
 #ifndef APP_VERSION
-#define APP_VERSION "0.3.4"
+#define APP_VERSION "0.3.5"
 #endif
 
 // Raiz do microSD: "sdmc:" no console; no teste do PC vem de $RHL_SD (uma pasta qualquer).
@@ -42,6 +42,8 @@ const char *rhl_sd(void);
 // o RH Launcher. Um login só, o do RH-Emu.
 #define RHL_RHEMU_NRO       "/switch/rhemu/rhemu.nro"
 #define RHL_RHEMU_NUVEM     "--nuvem --voltar rhlauncher"
+// Ajustes → Conquistas do RH-Emu (Prompt R, D44-2): o mesmo para o RetroAchievements, a página de entrar do RH-Emu.
+#define RHL_RHEMU_CONQUISTAS "--conquistas --voltar rhlauncher"
 
 // O próprio launcher, na raiz do microSD, nunca entra na lista.
 #define RHL_PROPRIO     "hbmenu.nro"
