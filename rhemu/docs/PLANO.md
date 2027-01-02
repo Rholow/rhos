@@ -2,7 +2,12 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> **Onde parou (02/01/2027):** o Prompt P1 (PS2 sem imagem, D-625 a D-636) está no main, para a v0.4.4; a versão continua 0.4.3. A tela
+> **Onde parou (02/01/2027, Prompt F4):** RH-Emu 0.4.4 (D-665), com os Prompts P1 e R, publicado no RH Pack
+> [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4) (tag no `18a5541`, D-667), e o roteiro da v0.4.4 no topo do `teste-final.md`
+> (D-666: o login das conquistas, o Budokai 3 pela placa por 30 s e o God of War). A v0.4.3 foi apagada. **Próximo passo:** com o `log.txt` e,
+> se existir, o `ps2-preso.txt` que o dono mandar, ver até onde o Budokai 3 foi e o que o God of War faz; depois, a v0.5.
+
+> **Prompt P1 (02/01/2027):** o Prompt P1 (PS2 sem imagem, D-625 a D-636) está no main, para a v0.4.4; a versão continua 0.4.3. A tela
 > preta do Budokai 3 era a troca da chamada do sistema 0x83, que o nosso kernel recusava: reproduzida e corrigida num programa nosso, não
 > provada com o jogo. **Próximo passo:** publicar a v0.4.4 (a compilação do Windows, que o Prompt R
 > tinha quebrado, foi consertada no `fab8dcc`) (o roteiro é a parte 7.0m do `rhpack/docs/teste-final.md`); com o `log.txt` e o

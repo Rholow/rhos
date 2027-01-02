@@ -6,17 +6,19 @@
 Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md` `decisoes-v0.4.md`, `decisoes-v0.4.1.md`, `decisoes-v0.4.2.md`, `decisoes-v0.4.3.md` e `decisoes-v0.4.4.md`; **roteiro único do teste no console em `teste-final.md`** (o detalhe de cada
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
-## Prompt F4 (02/01/2027): v0.4.4, textos e publicação — em andamento
-Decisões em `decisoes-v0.4.4.md`, seção "Prompt F4" (D44-40 em diante). Do RH-Emu: D-665 em diante.
+## Prompt F4 (02/01/2027): v0.4.4, textos e publicação — feito
+Decisões em `decisoes-v0.4.4.md`, seção "Prompt F4" (D44-40 a D44-47; D44-48 a D44-59 sem uso). Do RH-Emu: D-665 a D-667 (D-668 a D-674 sem uso).
 - [x] 0. P1 e R com o "[fim]" no `main`; nada para esperar nem desligar (D44-40).
 - [x] 1. Pack 0.4.4 e RH-Emu 0.4.4; v0.4.4 acima da v0.4.3 no `logica-pc.sh` (D44-41, D-665).
 - [x] 2. LEIA-ME com o novo na v0.4.4; os dois `teste-final.md` com o roteiro único da v0.4.4 (D44-42, D-666).
 - [x] 3. A chave do cache do `rhemu.nro` sem `-g0` (`-g837e650b96ed`) e o cliente embutido no `.nro` da release (D44-44, D-667).
 - [x] 4. [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4) publicada, tag no `18a5541`, conferência 24/24; por fora, 107 certas e 0 falhas (D44-43 a D44-45).
-- [ ] 5. Limpeza com `manter=v0.4.4`.
-- [ ] 6. ESTADO dos dois e o resumo.
+- [x] 5. Limpeza com `manter=v0.4.4`: só a v0.4.4 ficou (D44-46).
+- [x] 6. ESTADO dos dois e o resumo; nada ficou de fora (D44-47).
 
-**Próximo passo:** o `limpeza.yml` com `manter=v0.4.4`.
+**Próximo passo:** o Rholow baixa o `RH-Pack-v0.4.4-microSD.zip`, copia por cima na raiz do microSD e faz o roteiro da v0.4.4, no topo do
+`teste-final.md` (o login das conquistas, o Budokai 3 pela placa por 30 s e o God of War: Ghost of Sparta), e manda os arquivos do passo 9 (o
+`sdmc:/switch/rhemu/log.txt` de cada passo e, se existir, o `sdmc:/switch/rhemu/ps2-preso.txt`). Depois, a v0.5.
 
 ## Prompt R (02/01/2027): login do RetroAchievements mais claro e uma conta só — feito
 Decisões em `decisoes-v0.4.4.md`, seção "Prompt R" (D44-1 a D44-5; D44-6 a D44-19 sem uso). Do RH-Emu: D-645 a D-654 (D-655 a D-664 sem uso).
@@ -29,7 +31,7 @@ Decisões em `decisoes-v0.4.4.md`, seção "Prompt R" (D44-1 a D44-5; D44-6 a D4
   [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798) (`fab8dcc`) e o build no [53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580) (`bafbc11`, 24/24), depois de corrigir o Windows (D-654) e o build (D44-5).
 - [x] 7. LEIA-ME (partes 9, 10 e 12), os dois `teste-final.md` (7.0n, "novo na v0.4.4: login das conquistas"), ESTADO e PLANO.
 
-**Próximo passo:** na próxima release (v0.4.4), o Rholow faz a parte 7.0n do `teste-final.md` (sair da conta, o teclado, a senha errada de
+**Próximo passo (feito no Prompt F4: a v0.4.4 saiu):** o Rholow faz a parte 7.0n do `teste-final.md` (sair da conta, o teclado, a senha errada de
 propósito, o celular com o QR, RH Launcher → Ajustes → Conquistas do RH-Emu) e manda o `log.txt` pelo RH Transfer.
 
 ## Prompt F3 (01/01/2027): v0.4.3, textos e publicação — feito

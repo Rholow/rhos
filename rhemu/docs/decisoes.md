@@ -375,3 +375,5 @@ As D-618 a D-624 (reservadas para o Prompt F3) ficaram sem uso.
 As D-637 a D-644 (reservadas para o Prompt P1) ficaram sem uso.
 
 As D-655 a D-664 (reservadas para o Prompt R) ficaram sem uso.
+
+As D-668 a D-674 (reservadas para o Prompt F4) ficaram sem uso.

@@ -110,3 +110,12 @@ Números D44-40 a D44-59. As do RH-Emu são a D-665 a D-674 (`rhemu/docs/decisoe
   `atmosphere/reboot_payload.bin` iguais a ele, o `bootloader/sys/nyx.bin` e o conteúdo do `RH-Boot.zip` avulso iguais aos da v0.4.3.
   9 `.nsp`, todos do Atmosphère (`hbl.nsp` e os `exefs.nsp`), nenhum para instalar, sem `rhpack/instalar/`. Nada da lista "nunca no
   zip" (pela `proibidos` do próprio `build.py`), nenhuma chave, BIOS, jogo, sigpatch nem sys-patch. Os dois zips iguais por dentro.
+- **D44-46 — Limpeza.** O `limpeza.yml` com `manter=v0.4.4` ([run 53295326239](https://github.com/Rholow/rhos/actions/runs/53295326239),
+  verde) apagou a release e a tag `v0.4.3` e a pré-release `rhpack-teste`. Ficaram só a release e a tag `v0.4.4`, com 0 artefatos.
+  Os branches antigos (`cloud/*`, `importa/rhos-2.5.0`, `pc/*`) estão iguais. Os commits de texto depois disso levam `[skip ci]`.
+- **D44-47 — O que ficou de fora da v0.4.4.** Nenhum prompt pronto: P1 e R entraram inteiros (D44-40). Ficam para a v0.5, como já
+  estava: o **Nintendo 3DS**, os **jogos só de DSi** e o resto de `rhemu/docs/pendencias.md`, além do RH Steam. A troca do
+  `comparacao-ps2-preso.txt` por um `ps2-preso.txt` na lista do "Pegar do console" (PLANO do RH-Emu, D-628) não entrou: é uma
+  mudança de código do RH Transfer que nenhum prompt pediu, e a cópia já faz o arquivo chegar.
+
+As D44-48 a D44-59 (reservadas para o Prompt F4) ficaram sem uso.

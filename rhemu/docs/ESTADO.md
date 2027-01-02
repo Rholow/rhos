@@ -1,12 +1,27 @@
 # RH-Emu — estado atual (resumo)
 
-**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); D-625 a D-636, do Prompt P1 (PS2 sem imagem; D-637 a D-644 sem uso); D-645 a D-654, do Prompt R (o login das conquistas; D-655 a D-664 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
+**Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); D-625 a D-636, do Prompt P1 (PS2 sem imagem; D-637 a D-644 sem uso); D-645 a D-654, do Prompt R (o login das conquistas; D-655 a D-664 sem uso); D-665 a D-667, do Prompt F4 (RH-Emu 0.4.4; D-668 a D-674 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt R: o login das conquistas, D-645 a D-654; antes, o Prompt P1: a causa da tela preta do Budokai 3, D-625 a D-636).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt F4: o RH-Emu 0.4.4 publicado no RH Pack v0.4.4, D-665 a D-667; antes, o Prompt R: o login das conquistas, D-645 a D-654).
+
+## RH-Emu 0.4.4 publicado (Prompt F4, 02/01/2027), no RH Pack v0.4.4 (D-665 a D-667; D-668 a D-674 sem uso)
+
+- **Release:** [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4), tag `v0.4.4` no commit `18a5541`
+  ([build 53294719908](https://github.com/Rholow/rhos/actions/runs/53294719908), conferência 24/24; por fora, 107 certas e 0 falhas).
+  - A bateria inteira ficou verde no [run 53274498576](https://github.com/Rholow/rhos/actions/runs/53274498576) (`959a831`, o mesmo
+    código): PC e Windows, ARM64 pelo qemu, ASan e UBSan e o `rhemu.nro`.
+  - A chave do cache do `rhemu.nro` terminou em `-g837e650b96ed` (não `-g0`), e o `.nro` da release tem o cliente do Google embutido,
+    com NACP 0.4.4, igual nos dois zips, em `switch/MeusApps/` e solto na release (D-667). A v0.4.3 foi apagada.
+- **Entraram:** o Prompt **P1** (o PS2 saindo da tela preta: a tabela de chamadas do kernel, o detector de laço e o `ps2-preso.txt`) e
+  o Prompt **R** (o login das conquistas mais claro e o `--conquistas --voltar`, que o RH Setup e o RH Launcher usam) (D-665). Nada ficou
+  de fora; para a v0.5 ficam o Nintendo 3DS, os jogos só de DSi e o resto de `pendencias.md`.
+- **Teste no console:** a seção "Primeiro: o roteiro da v0.4.4", no topo do `teste-final.md` (D-666): o login das conquistas (sair, o
+  teclado, a senha errada, o celular e o RH Launcher → Ajustes), o Budokai 3 pela placa por 30 s e o God of War: Ghost of Sparta, com as
+  linhas do log de cada passo. Mandar o `sdmc:/switch/rhemu/log.txt` de cada passo e, se existir, o `sdmc:/switch/rhemu/ps2-preso.txt`.
 
 ## Prompt R (02/01/2027): login do RetroAchievements mais claro e uma conta só (D-645 a D-654; D-655 a D-664 sem uso)
 
-No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch.**
+Na release v0.4.4 (RH-Emu 0.4.4). **Nada rodou num Switch.**
 
 - **Causa:** o login usava o mesmo teclado, sem título, para o usuário e para a senha; não dizia "o nome de usuário, não o e-mail"; a
   recusa do site aparecia em inglês e sumia no quadro seguinte. O site (RAWeb, lido no GitHub) só acha a conta pelo nome de usuário,
@@ -27,7 +42,7 @@ No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch.**
 
 ## Prompt P1 (02/01/2027): PS2 sem imagem, a causa da tela preta do Budokai 3 (D-625 a D-636; D-637 a D-644 sem uso)
 
-No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch nem com o jogo.**
+Na release v0.4.4 (RH-Emu 0.4.4). **Nada rodou num Switch nem com o jogo.**
 
 - **Causa (D-625):** o jogo troca duas chamadas do sistema (`SetSyscall` 0x83 e 0x5A) e procura os endereços das funções dele na memória do
   kernel para achar a tabela de chamadas. O nosso kernel recusava a 0x83 e não tinha tabela nenhuma: o laço não acabava.
@@ -386,8 +401,10 @@ Estimativa a 1785 MHz (instruções ARM64 no qemu), por quadro; tabela em `desem
 
 ## Versão publicada
 
-- **RH-Emu 0.4.3** (`CMakeLists.txt`), dentro do **RH Pack v0.4.3**, publicado no Prompt F3 em 01/01/2027:
-  [release v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3), tag `v0.4.3` no commit `ed173a7`. Resumo na seção do topo (D-617).
+- **RH-Emu 0.4.4** (`CMakeLists.txt`), dentro do **RH Pack v0.4.4**, publicado no Prompt F4 em 02/01/2027:
+  [release v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4), tag `v0.4.4` no commit `18a5541`. Resumo na seção do topo (D-667).
+- Antes: **RH-Emu 0.4.3**, dentro do **RH Pack v0.4.3** (apagado no Prompt F4), publicado no Prompt F3 em 01/01/2027, com a tag `v0.4.3` no
+  commit `ed173a7` (D-617).
 - Antes: **RH-Emu 0.4.2**, dentro do **RH Pack v0.4.2** (apagado no Prompt F3), publicado no Prompt F2 em 01/01/2027, com a tag `v0.4.2` no
   commit `cb832db` (D-553).
 - Antes: **RH-Emu 0.4.1**, dentro do **RH Pack v0.4.1** (apagado no Prompt F2), publicado no Prompt F1 em 30/12/2026, com a tag `v0.4.1` no
@@ -614,13 +631,14 @@ Todos abrem também o jogo dentro de um `.zip` ou `.7z`.
 
 ## Próximo passo
 
-O **RH-Emu 0.4.3 está publicado** no RH Pack v0.4.3, com a tag no `ed173a7` e o cliente do Google embutido. O dono faz o **roteiro da v0.4.3**,
-no topo do `teste-final.md`: o Budokai 3 pela placa e pelo processador (P-20), o God of War: Ghost of Sparta, a lista nova (o jogo marcado e a
-cena de fundo, no portátil e na TV) e a nuvem com um login só (P-21), pelo RH Launcher e pelo RH Setup. Ele manda o `rhemu-log.txt` de cada passo
-(`ps2-placa`, `ps2-processador`, `psp-placa`, `psp-processador`, `lista` e `nuvem`), o `rhemu-medidas.txt` e os relatórios do `crash_reports`. Os
-primeiros para olhar:
-- os dois logs do Budokai 3;
+O **RH-Emu 0.4.4 está publicado** no RH Pack v0.4.4, com a tag no `18a5541` e o cliente do Google embutido. O dono faz o **roteiro da v0.4.4**,
+no topo do `teste-final.md`: o login das conquistas (sair da conta, o teclado, a senha errada, o celular e o RH Launcher → Ajustes), o Budokai 3
+pela placa por 30 segundos e o God of War: Ghost of Sparta, pela placa e pelo processador. Ele manda pelo RH Transfer o `sdmc:/switch/rhemu/log.txt`
+de cada passo (`conquistas`, `ps2-placa`, `psp-placa` e `psp-processador`), o `sdmc:/switch/rhemu/ps2-preso.txt` se existir (chega como
+`rhemu-comparacao-ps2-preso.txt`) e os relatórios do `crash_reports`. Os primeiros para olhar:
+- o log do Budokai 3 (`PS2: o jogo trocou a chamada do sistema 83 por ...`, as linhas `PS2 N s` e, se parou, o `ps2-preso.txt`, que diz o
+  próximo conserto);
 - o log do God of War;
-- o log da lista (`Fundo da lista: ...`) e o da nuvem (`Nuvem (--nuvem): conta ligada.` e `Volta para ...`).
+- o log das conquistas (`o site recusou o login`, `celular: ...` e `Conquistas (--conquistas): ...`, sem o usuário).
 
 Depois vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `pendencias.md`.

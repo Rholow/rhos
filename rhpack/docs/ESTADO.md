@@ -2,13 +2,53 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8, seção "Prompt T", D43-20 a D43-26, e seção "Prompt F3", D43-40 a D43-46; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-5; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8, seção "Prompt T", D43-20 a D43-26, e seção "Prompt F3", D43-40 a D43-46; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-5, e seção "Prompt F4", D44-40 a D44-47; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt R: uma conta só das conquistas; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-5; antes, o Prompt F3: a v0.4.3 publicada, D43-40 a D43-46).
+`rhemu/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt F4: a v0.4.4 publicada; `decisoes-v0.4.4.md`, seção "Prompt F4", D44-40 a D44-47; antes, o Prompt R: uma conta só das conquistas, D44-1 a D44-5).
+
+## v0.4.4 publicada (Prompt F4, 02/01/2027): o login das conquistas e o PS2 saindo da tela preta (D44-40 a D44-47)
+
+- **Release:** [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4), a `latest`, sem pré-release. A **tag `v0.4.4` está no
+  commit `18a5541`** ([build 53294719908](https://github.com/Rholow/rhos/actions/runs/53294719908)).
+  - O build montou de verdade e a conferência deu 24/24 (D44-44).
+  - A bateria do RH-Emu ficou verde no [run 53274498576](https://github.com/Rholow/rhos/actions/runs/53274498576), com o mesmo código:
+    PC e Windows, ARM64 pelo qemu, ASan e UBSan e o `rhemu.nro` do Switch.
+  - Arquivos: **`RH-Pack-v0.4.4-microSD.zip`**, que é o que o Rholow baixa, e `RH-Pack-v0.4.4.zip`, com 201.461.931 bytes e 312 entradas
+    cada, mais os sete do RH Updater.
+  - Conferida baixando da release, com 107 conferências certas e 0 falhas (D44-45): as versões; o RH Setup com o passo das conquistas;
+    nenhum `nuvem.ini`, `conta.txt`, `fila.json`, capa nem cena; `payload.bin` com `RHBT` e `nyx.bin` iguais aos da v0.4.3; nenhum
+    `.nsp` para instalar (só o `hbl.nsp` e os `exefs.nsp` do Atmosphère); nada da lista "nunca no zip".
+  - Uma falha minha no caminho, corrigida: o LEIA-ME novo citava o `switch/rhemu/ps2-preso.txt`, que o `conferir.py` não conhecia
+    (23/24 no build 53293914575); ele entrou na lista dos arquivos que o console cria depois (D44-43).
+  - O `limpeza.yml` apagou a v0.4.3 e a `rhpack-teste` (D44-46): só a `v0.4.4` existe, com 0 artefatos.
+- **Cliente do Google:** a chave do cache do `rhemu.nro` continua `-g837e650b96ed` (não `-g0`), e o `rhemu.nro` da release tem o cliente
+  embutido, conferido sem ler os valores. O zip não leva `nuvem.ini`: a nuvem entra só pelo QR Code.
+- **Versões (D44-41):**
+  - mudaram: pack 0.4.4 e RH-Emu **0.4.4** (D-665); o RH Setup **0.4.1** e o RH Launcher **0.3.5** vieram do Prompt R;
+  - ficaram iguais: o RH Transfer 0.2.4, o RH Boot e o `rh-uv-ok`, com `payload.bin` e `nyx.bin` byte a byte iguais aos da v0.4.3;
+  - a v0.4.4 acima da v0.4.3 e abaixo da v0.5 testada no `logica-pc.sh`.
+- **O que entrou, por prompt** (os dois com o "[fim]" no `main`, D44-40):
+  - **P1:** o PS2 saindo da tela preta: o Budokai 3 procurava uma tabela do sistema que o RH-Emu não tinha; agora ela existe, e se um
+    jogo ficar parado o RH-Emu grava o `ps2-preso.txt` dizendo onde. Provado num programa nosso; **só o jogo diz** se chega à imagem.
+  - **R:** o login das conquistas mais claro (o teclado com "Passo 1 de 2"/"Passo 2 de 2", a página "Entrar no RetroAchievements", as
+    mensagens em português que ficam, "Digitar pelo celular" com QR e código) e uma conta só: o RH Setup 0.4.1 (passo 5) e o RH
+    Launcher 0.3.5 (Ajustes → Conquistas do RH-Emu) abrem a página do RH-Emu e ele volta sozinho.
+- **Ficou de fora:** nenhum prompt pronto (D44-47). Ficam para a v0.5: o **Nintendo 3DS**, os **jogos só de DSi** e o resto de
+  `rhemu/docs/pendencias.md`, além do RH Steam.
+- **Teste no console:** a seção **"Primeiro: o roteiro da v0.4.4"**, no topo do `teste-final.md`, leva uns 40 minutos (D44-42):
+  1. pôr a v0.4.4 por cima;
+  2. a 6. **o login das conquistas**: sair da conta, entrar pelo teclado, errar a senha de propósito, entrar pelo celular e entrar pelo
+     RH Launcher → Ajustes → Conquistas do RH-Emu (e o RH Setup, tela 5, se der tempo);
+  7. **o PS2**: o Budokai 3 pela placa, 30 segundos, anotando o que aparece na tela;
+  8. **o PSP**: o God of War: Ghost of Sparta pela placa e pelo processador (ainda não testado);
+  9. mandar pelo RH Transfer → 4. Pegar do console: o `sdmc:/switch/rhemu/log.txt` (chega como `rhemu-log.txt`) de cada passo
+     (`conquistas`, `ps2-placa`, `psp-placa`, `psp-processador`) e, se existir, o `sdmc:/switch/rhemu/ps2-preso.txt` (na lista,
+     `comparacao-ps2-preso.txt`; chega como `rhemu-comparacao-ps2-preso.txt`), mais o `rhsetup-log.txt` e, se o RH-Emu fechou, o
+     `.log` de `atmosphere/crash_reports`.
 
 ## Prompt R (02/01/2027): uma conta só do RetroAchievements no RH-Emu, no RH Setup e no RH Launcher (D44-1 a D44-5)
 
-No `main`, para a v0.4.4 (o pack continua 0.4.3; nenhuma release). **Nada rodou num Switch.** As do RH-Emu: D-645 a D-654.
+Na release v0.4.4. **Nada rodou num Switch.** As do RH-Emu: D-645 a D-654.
 
 - **Causa:** o login das conquistas só existia dentro do RH-Emu, confuso (um teclado para tudo, mensagem em inglês, sem dizer que é o
   nome de usuário e não o e-mail), e o RH Setup e o RH Launcher não levavam a ele.
@@ -20,9 +60,9 @@ No `main`, para a v0.4.4 (o pack continua 0.4.3; nenhuma release). **Nada rodou 
   - o `LEIA-ME.txt` do cartão (partes 9, 10 e 12) e a parte 7.0n do `teste-final.md`.
 - **Testes:** `logica-pc.sh` e `tela-pc.sh` dos dois apps (D44-4); o ctest do RH-Emu; o `conferir.py` exige o passo das conquistas (D44-5).
 - **Actions:** bateria do RH-Emu verde no [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798) (`fab8dcc`: PC e Windows, ARM64, ASan/UBSan; o `rhemu.nro` do mesmo código compilou no [53237963328](https://github.com/Rholow/rhos/actions/runs/53237963328)); o `build` do pack verde no [53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580) (`bafbc11`, conferência 24/24, a pré-release `rhpack-teste` atualizada). Antes, duas falhas minhas, corrigidas: o `teste_app_conquistas.cpp` não compilava no Windows (D-654) e o `build` não achava "--nuvem --voltar" no `rhsetup.nro` e esperava 23 telas do RH Launcher (D44-5).
-- **Falta:** o dono fazer a parte 7.0n do `teste-final.md` com a v0.4.4.
+- **Falta:** o dono fazer o roteiro da v0.4.4 (passos 2 a 6; parte 7.0n do `teste-final.md`).
 
-## v0.4.3 publicada (Prompt F3, 01/01/2027): o RH Transfer mais rápido, um login só e a lista nova (D43-40 a D43-46)
+## v0.4.3 publicada (Prompt F3, 01/01/2027): o RH Transfer mais rápido, um login só e a lista nova (apagada no Prompt F4, D44-46; D43-40 a D43-46)
 
 - **Release:** [v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3), a `latest`, sem pré-release. A **tag `v0.4.3` está no
   commit `ed173a7`** ([build 53197312571](https://github.com/Rholow/rhos/actions/runs/53197312571)).
@@ -303,7 +343,8 @@ Na release v0.4.3. **Nada rodou num Switch**: o passo novo é o da parte 2 do
 
 ## Versão publicada
 
-- **v0.4.3**, publicada no Prompt F3 (D43-44), tag no `ed173a7`: resumo na seção do topo.
+- **v0.4.4**, publicada no Prompt F4 (D44-44), tag no `18a5541`: resumo na seção do topo.
+- **v0.4.3** (apagada no Prompt F4, D44-46), publicada no Prompt F3 (D43-44), tag no `ed173a7`.
 - **v0.4.2** (apagada no Prompt F3, D43-46), publicada no Prompt F2 (D42-25), tag no `cb832db`.
 - **v0.4.1** (apagada no Prompt F2, D42-26), publicada no Prompt F1 (D41-24), tag no `b82cc3b`.
 - **v0.4** (apagada no Prompt F1, D41-25), publicada no Prompt 7 (D4-44), tag no `3139ba5`. Abaixo, o que veio até a v0.3.
@@ -454,10 +495,10 @@ Na release v0.4.3. **Nada rodou num Switch**: o passo novo é o da parte 2 do
 
 ## Próximo passo
 
-A **v0.4.3 está publicada** (tag no `ed173a7`; a v0.4.2 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.3-microSD.zip`** da
-[release v0.4.3](https://github.com/Rholow/rhos/releases/tag/v0.4.3) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.3**, no topo do
-`teste-final.md` (umas 2 horas): a velocidade do RH Transfer, o Budokai 3 pela placa e pelo processador, o God of War: Ghost of Sparta, a lista nova
-(o jogo marcado e a cena de fundo) e a nuvem com um login só. Ele manda o `rh-transfer-log.txt` com os MB/s anotados, os `rhemu-log.txt` de cada passo,
-o `rhsetup-log.txt`, o `rhemu-medidas.txt` e os relatórios do `crash_reports`. Com eles, as pendências do RH Transfer (a velocidade no console, que era
-0,9 MB/s) e do RH-Emu (P-20, P-21 e a lista nova) fecham ou voltam a ser trabalho. Em seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de
-`rhemu/docs/pendencias.md`.
+A **v0.4.4 está publicada** (tag no `18a5541`; a v0.4.3 foi apagada). O Rholow baixa o **`RH-Pack-v0.4.4-microSD.zip`** da
+[release v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4) e copia por cima na raiz do microSD. Depois faz o **roteiro da v0.4.4**, no topo do
+`teste-final.md` (uns 40 minutos): o login das conquistas (sair da conta, o teclado, a senha errada, o celular e o RH Launcher → Ajustes), o Budokai 3
+pela placa por 30 segundos e o God of War: Ghost of Sparta. Ele manda pelo RH Transfer o `sdmc:/switch/rhemu/log.txt` de cada passo (`rhemu-log.txt`)
+e, se existir, o `sdmc:/switch/rhemu/ps2-preso.txt` (`rhemu-comparacao-ps2-preso.txt`), mais o `rhsetup-log.txt` e os relatórios do `crash_reports`.
+Com eles, o PS2 (até onde o Budokai 3 vai; se parou, o `ps2-preso.txt` diz o próximo conserto), o PSP e o login fecham ou voltam a ser trabalho. Em
+seguida vem a **v0.5**: Nintendo 3DS, jogos só de DSi e o resto de `rhemu/docs/pendencias.md`.
