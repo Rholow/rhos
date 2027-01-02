@@ -747,7 +747,7 @@ class App {
   // NES (S2): modo de comparação e o relatório da primeira diferença
   std::string sistema_;
   bool comparar_ = false;
-  std::string parada_;
+  std::string parada_, titulo_parada_;
   std::vector<std::string> linhas_parada_;
   int topo_parada_ = 0;
 
@@ -2257,7 +2257,8 @@ class App {
     }
     if (std::string r = nucleo_->parada(); !r.empty()) {
       if (teste_ativo_) {
-        RLOG("%s PAROU aos %s s: o modo de comparação achou uma diferença.", nome_teste(), num(teste_s_, 0).c_str());
+        RLOG("%s PAROU aos %s s: %s.", nome_teste(), num(teste_s_, 0).c_str(),
+             nucleo_->tipo_parada() == Core::TipoParada::Diferenca ? "o modo de comparação achou uma diferença" : nucleo_->titulo_parada(quadros_jogo_).c_str());
         teste_ativo_ = false;
       }
       registrar_parada(r);
@@ -2358,19 +2359,22 @@ class App {
     }
   }
 
-  // ------------------------------------------------------------------ diferença no modo de comparação
-  // O núcleo parou: grava no log.txt e em comparacao-<jogo>.txt, mostra o relatório e espera a pessoa.
+  // ------------------------------------------------------------------ o núcleo parou (diferença no modo de comparação, ou o jogo saiu: D-683)
+  // Grava no log.txt e em comparacao-<jogo>.txt, mostra o relatório e espera a pessoa.
   void registrar_parada(const std::string& r) {
     parada_ = r;
     saida_.parar();
     const std::string arq = juntar(cfg_.raiz, "comparacao-" + local_.jogo + ".txt");
     std::string erro;
-    std::string texto = "RH-Emu " + cfg_.versao + " — " + local_.jogo + ", quadro " + std::to_string(quadros_jogo_) +
+    const std::string titulo = nucleo_->titulo_parada(quadros_jogo_);
+    const bool diferenca = nucleo_->tipo_parada() == Core::TipoParada::Diferenca;
+    titulo_parada_ = diferenca ? "Diferença entre o tradutor e o interpretador" : nucleo_->titulo_parada(quadros_jogo_, true);
+    std::string texto = titulo + "\nRH-Emu " + cfg_.versao + " — " + local_.jogo + ", quadro " + std::to_string(quadros_jogo_) +
                         " (" + num(agora_s() - t_inicio_jogo_, 1) + " s de jogo)\n\n" + r;
     if (std::string st = nucleo_->status(); !st.empty()) texto += "\n" + st;
     const std::vector<uint8_t> bytes(texto.begin(), texto.end());
     const bool gravou = gravar_atomico(arq, bytes, erro);
-    RLOG("COMPARAÇÃO: DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR no quadro %ld. Relatório%s %s", quadros_jogo_,
+    RLOG("%s%s. Relatório%s %s", diferenca ? "COMPARAÇÃO: " : "", titulo.c_str(),
          gravou ? " gravado em" : " NÃO gravado em", arq.c_str());
     for (auto& l : Tela::quebrar(r, 200)) RLOG("  %s", l.c_str());
     registro().descarregar();  // D-182: o jogo parou; o relatório vai para o cartão já
@@ -2406,7 +2410,7 @@ class App {
       return;
     }
     tela_.limpar(0xE0101418);
-    tela_.texto(16, 10, "Diferença entre o tradutor e o interpretador", cor::Erro, 2);
+    tela_.texto(16, 10, titulo_parada_, cor::Erro, 2);
     tela_.texto(16, 34, "Relatório em sdmc:/switch/rhemu/comparacao-" + local_.jogo + ".txt e no log.txt",
                 cor::Apagado);
     for (int i = 0; i < linhas && topo_parada_ + i < n; i++)

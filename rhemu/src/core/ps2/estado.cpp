@@ -125,6 +125,7 @@ void Ps2::estado(Arq& a) {
     if (!a.lendo) return;
     atual_ = agora_id ? th((uint32_t)agora_id) : nullptr;
     if (agora_id && !atual_) a.ok = false;
+    if (!acabou_) fim_ = Fim::Anda, motivo_.clear();
     em_irq_ = 0, quadro_novo_ = false, ocioso_ = false, esp_vezes_ = 0, olho_certo_ = false;
     ref_vu_[0].esquecer(), ref_vu_[1].esquecer();
     micro_mudou_[0] = micro_mudou_[1] = true;

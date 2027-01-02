@@ -10,6 +10,7 @@
 //   5  Exit(3).
 //   6  a função do programa no lugar de uma chamada do sistema nunca volta.
 //   7  um alarme que nunca volta e um tratador que lê um chip para sempre.
+//   8  uma instrução que para o console (break).
 // Montado por ps2-disco.sh, que grava ps2-remendo.hpp.
 #include "ps2-sif.h"
 #define NI __attribute__((noinline))
@@ -95,8 +96,10 @@ static int espera(int causa, void* arg) {
     if (++vezes == 3) iDisableIntc(11);
     return 0;
 }
-static int preso(int causa, void* arg) { (void)causa, (void)arg, vezes++; for (;;) __asm__ volatile("nop"); return 0; }
-static int preso_no_chip(int causa, void* arg) { (void)causa, (void)arg, vezes++; while (R32(0x1000F230) != 0x12345678) {} return 0; }
+// Os dois apagam os sinalizadores antes de prender: sem isso o relógio não chama de novo.
+#define DE_NOVO (T2_MODE = 0x80 | 0x100 | 0x200 | 0xC00)
+static int preso(int causa, void* arg) { (void)causa, (void)arg, DE_NOVO, vezes++; for (;;) __asm__ volatile("nop"); return 0; }
+static int preso_no_chip(int causa, void* arg) { (void)causa, (void)arg, DE_NOVO, vezes++; while (R32(0x1000F230) != 0x12345678) {} return 0; }
 NI static int funcao_presa(int x) { vezes++; for (;;) __asm__ volatile("nop"); return x; }
 
 void principal(void) {
@@ -168,6 +171,9 @@ void principal(void) {
 #elif VARIANTE == 5
     texto("vai sair\n");
     Sair(3);
+#elif VARIANTE == 8
+    texto("vai parar\n");
+    __asm__ volatile("break");
 #elif VARIANTE == 6
     SetSyscall(0x50, (void*)funcao_presa);
     for (int k = 0; k < 3; k++) texto(Nova(1) == 0 ? "voltou com zero\n" : "voltou ERRADA\n");

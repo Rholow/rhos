@@ -76,6 +76,9 @@ public:
     uint64_t agora() const { return t_ + (uint64_t)(uint32_t)(ee.ctx.ciclos - base_) * 100 / ajuste.ciclos_ee; }
     bool acabou() const { return acabou_; }
     bool diferenca() const;
+    enum class Fim { Anda, Saiu, Parou };                               // D-683: o jogo pediu para sair, ou o console não tem como seguir
+    Fim fim() const { return fim_; }
+    const std::string& motivo() const { return motivo_; }
     std::string relatorio() const;
     void abrir_tampa();    // o disco já saiu de `arq`
     void fechar_tampa();   // com o disco novo em `arq`
@@ -99,9 +102,11 @@ public:
     std::string onde_gira() const;                                      // o laço em que o EE está: código e registradores (D-566)
     uint32_t deci2(uint32_t f, uint32_t q);
     // O diagnóstico de um jogo preso (preso.cpp, D-627 a D-632).
-    Laco procurar_laco(uint32_t limite);                                // anda até `limite` instruções do jogo; só entre quadros
+    Laco procurar_laco(uint32_t limite, Giro* g = nullptr);             // anda até `limite` instruções do jogo; só entre quadros (ou num que não volta: g)
     bool soltar(const Laco& l);                                         // a saída de segurança
-    std::string texto_preso(const std::string& cabeca, const Laco& l);
+    std::string texto_preso(const std::string& cabeca, const Laco& l, size_t cabe = kMaxTexto);
+    bool preso_mudou() { return std::exchange(preso_novo_, false); }    // um tratador (ou função do jogo) foi interrompido
+    std::string texto_interrompidos() const;                            // e o que se viu dele, para o topo do ps2-preso.txt (D-684)
     bool isca_mudou() { return std::exchange(isca_nova_, false); }      // o jogo mexeu na página reservada
     struct Isca { uint32_t e, v, pc, ra, larg; };
     std::string texto_isca() const;                                     // o que ele fez ali, uma linha por vez
@@ -143,7 +148,7 @@ private:
     void syscall();
     void atender_syscall();
     bool quieto() const;
-    const char* passo_visto(jit::Barramento& b);
+    const char* passo_visto(jit::Barramento& b, bool tudo = false);
     void proteger_isca(bool sim);
     void isca_escrita(uint32_t e, uint32_t v, uint32_t larg);
     void isca_chamada();
@@ -176,7 +181,28 @@ private:
     void trocar_chamada(uint32_t n, uint32_t f);
     uint32_t achar_palavra(uint32_t de, uint32_t ate, uint32_t valor);
     uint32_t trocas_ = 0;                            // linhas do log
-    uint32_t chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp);
+    // Os tratadores, os alarmes e as funções do jogo que não voltam (D-679 a D-681). tipo: 0 INTC, 1 DMAC, 2 alarme, 3 função do jogo.
+    static constexpr uint64_t kFolga = 2000000, kLimiteTrat = 300000000, kLimiteCalado = 20000000;
+    struct Preso {
+        int tipo; uint32_t n, f, arg, gp;
+        std::array<uint32_t, 3> chave() const { return {(uint32_t)tipo, tipo == 2 ? 0 : n, f}; }
+    };
+    uint32_t chamar(int tipo, uint32_t n, uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp);
+    bool interromper(const Preso& q, uint64_t ciclos);
+    void ler_passo_a_passo();
+    std::string nome_de(const Preso& q) const;
+    std::string linhas(uint32_t de, uint32_t ate, uint32_t pc, const Laco& l);
+    void tirar(const Preso& q);
+    void vigiar_volta(int de, uint64_t ciclos);
+    void acabar(Fim f, const std::string& motivo) { if (!acabou_) fim_ = f, motivo_ = motivo; acabou_ = true, parar(); }
+    Fim fim_ = Fim::Anda;
+    std::string motivo_;
+    std::map<std::array<uint32_t, 3>, uint32_t> contas_;
+    std::set<uint32_t> alarmes_mudos_;
+    std::vector<Lido> lidas_;                        // as 64 primeiras leituras de chip do tratador de agora
+    std::vector<std::pair<std::array<uint32_t, 3>, std::string>> interrompidos_;
+    uint64_t maior_trat_ = 0;
+    bool solto_ = false, cortou_ = false, avisou_solto_ = false, lidas_certas_ = false, preso_novo_ = false;
     void guardar();
     void escolher();
     void pronta(Th& t) { t.estado = Pronta, t.ordem = ordem_++; }
@@ -213,6 +239,8 @@ private:
     void escrever_micro(int n, uint32_t a, const void* d, uint32_t b);
     void kick(uint32_t qw);
     void correr(uint64_t n);
+    void acontecer();                                // o que vence fora do EE, antes de cada fatia dele
+    void fatia(uint64_t ate);
     void gif3(uint32_t v);
     uint32_t ler_canal(int k, uint32_t r);
     void esc_canal(int k, uint32_t r, uint32_t v);

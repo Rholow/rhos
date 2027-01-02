@@ -30,7 +30,8 @@ struct Caso {
     const char* texto;                  // o que o programa escreve
     std::vector<const char*> log;       // o que o log.txt tem de dizer
     std::vector<const char*> preso;     // o que o ps2-preso.txt tem de dizer (vazio = não pode existir)
-    const char* parada = "";            // a parada que se espera
+    const char* parada = "";            // a parada que se espera, e o começo do título dela
+    const char* titulo = "";
 };
 std::string raiz, anotado;
 
@@ -59,7 +60,8 @@ void rodar(const Caso& c, const Opcoes& op, bool no_meio, bool ver) {
     }
     const std::string parada = n->parada();
     if (*c.parada) {
-        CONFERE(parada == c.parada, "%s: a parada: %s", c.nome, parada.c_str());
+        CONFERE(parada.rfind(c.parada, 0) == 0, "%s: a parada: %s", c.nome, parada.c_str());
+        CONFERE(n->titulo_parada(q).rfind(c.titulo, 0) == 0, "%s: o título: %s", c.nome, n->titulo_parada(q).c_str());
     } else {
         CONFERE(parada.empty() && ligou >= 0, "%s: a tela não ligou (%s)\n%s", c.nome, parada.c_str(), anotado.c_str());
         CONFERE(n->salvar_estado(d) && n->carregar_estado(d), "%s: o estado do fim não voltou", c.nome);
@@ -102,12 +104,18 @@ int main(int argc, char** argv) {
          {"O tratador de INTC 11, relógio 2", "A função, desde o começo"}},
         {"as chamadas 1 e 0", P(4), "uma parte certa\ntudo certo\na zero certa\ntela ligada\n",
          {"PS2: chamada 1 (ResetEE a0 4) de ", "PS2: chamada 1 (ResetEE a0 7f) de ", "PS2: chamada 0 (a0 5) de ", "o jogo chamou o nosso trecho da chamada 1, que pegou na tabela"}, {}},
-        {"Exit(3)", P(5), "vai sair\n", {}, {"o jogo pediu para sair (código 3)"}, "o jogo pediu para sair (código 3)"},
+        {"Exit(3)", P(5), "vai sair\n", {}, {"o jogo pediu para sair (código 3)"}, "o jogo pediu para sair (código 3)", "O jogo pediu para sair (código 3) no quadro 1"},
         {"a função do jogo que nunca volta", P(6), "voltou com zero\nvoltou com zero\nvoltou com zero\ntrês vezes\ntirada\ntela ligada\n",
          {"PS2: a função do jogo para a chamada 50 em ", "foi interrompida (vez 3 de 3)", "falta: EE: syscall 80 (PC "}, {"A função do jogo para a chamada 50"}},
         {"o alarme que nunca volta e o tratador preso num chip", P(7), "passou do alarme\ntratador tirado\ntela ligada\n",
          {"PS2: o tratador de alarme ", "lendo 1000f230", "foi interrompido (vez 3 de 3)"}, {"O tratador de INTC 11, relógio 2", "1000f230"}},
+        {"uma instrução que para o console", P(8), "vai parar\n", {}, {"== O jogo parou no quadro 1\nEE: parou em "}, "EE: parou em ", "O núcleo parou no quadro 1: EE: parou em "},
     };
+    {   // os outros consoles, no modo de comparação, continuam com o título de sempre
+        std::string erro;
+        auto nes = rhemu::abrir_nucleo("nes", {}, erro);
+        CONFERE(nes && nes->titulo_parada(7) == "DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR no quadro 7", "o título da comparação");
+    }
     for (const Caso& c : casos)
         if (so < 0 || &c == casos + so) {
             const bool preso = &c == casos + 3 || &c == casos + 6;

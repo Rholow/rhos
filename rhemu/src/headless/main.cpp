@@ -537,8 +537,8 @@ int rodar(const std::vector<std::string>& lista) {
     }
     if (std::string pr = core->parada(); !pr.empty()) {
       // Modo de comparação (S2): o tradutor e o interpretador divergiram.
-      registrar(3, "o núcleo parou no quadro " + std::to_string(q) + " (comparação): ver comparacao.txt");
-      parada = pr;
+      registrar(3, core->titulo_parada(static_cast<long>(q)) + ": ver comparacao.txt");
+      parada = core->titulo_parada(static_cast<long>(q)) + "\n" + pr;
       q++;
       break;
     }

@@ -37,7 +37,7 @@ Ps2::Ps2() {
     ganchos_.parada = [](void* o, uint32_t i, uint32_t pc) {
         char t[80];
         std::snprintf(t, sizeof t, "EE: parou em %08x (instrução %08x)", pc, i);
-        eu(o)->falta(t), eu(o)->acabou_ = true, eu(o)->parar();
+        eu(o)->falta(t), eu(o)->acabar(Fim::Parou, t);
     };
     ganchos_.status = [](void* o) { eu(o)->parar(); };
     ganchos_.vu0 = [](void* o, uint32_t i, uint32_t v) {
@@ -140,6 +140,9 @@ void Ps2::reiniciar() {
     // Armadilhas do kernel: fim de thread e fim de tratador. A da volta de uma função do jogo vem com a tabela.
     for (uint32_t k = 1; k < 4; k++) w32(0x1000 + 8 * k, 0x0C | k << 6);
     memoria_do_kernel(), trocas_ = entradas_ = copias_ = resets_ = 0, levadas_.clear();
+    fim_ = Fim::Anda, motivo_.clear();
+    contas_.clear(), alarmes_mudos_.clear(), lidas_.clear(), interrompidos_.clear(), maior_trat_ = 0;
+    solto_ = cortou_ = avisou_solto_ = preso_novo_ = false;
     proteger_isca(false), isca_nova_ = false, isca_escritas_.clear(), isca_chamadas_.clear(), fila_sys_n_ = quadros_ = saidas_ = 0;
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }
@@ -205,6 +208,10 @@ void Ps2::mudou(uint32_t a, uint32_t n) {
 // ---------------------------------------------------------------- registradores
 uint32_t Ps2::ler_reg(uint32_t e, uint32_t l) {
     const uint32_t v = valor_reg(e, l);
+    if (em_irq_ && lidas_.size() < 64) {   // as primeiras diferentes: uma espera é uma linha só
+        if (!lidas_.empty() && lidas_.back().pc == ee.ctx.pc && lidas_.back().e == e && lidas_.back().v == v) lidas_.back().vezes++;
+        else lidas_.push_back({ee.ctx.pc, e, v});
+    }
     const uint64_t t = agora();
     if (e == esp_end_ && v == esp_valor_ && t - esp_t_ < 64) {
         // O resto da fatia seria só isto: pula até o próximo acontecimento (rodar()).
@@ -439,7 +446,7 @@ uint64_t Ps2::proximo(uint64_t ate) const {
     uint64_t t = std::min({ate, proximo_vbl_, fim_vbl_});
     if (iop_volta_) t = std::min(t, iop_volta_);
     for (int k = 0; k < 4; k++) t = std::min(t, proximo_relogio(k));
-    for (const Alarme& a : alarmes_) t = std::min(t, a.t);
+    if (!em_irq_) for (const Alarme& a : alarmes_) t = std::min(t, a.t);   // dentro de um tratador eles esperam
     for (const Adiado& a : adiados_) t = std::min(t, a.t);
     for (const Canal& c : can_) if (c.ativo && !c.pendente && c.fim) t = std::min(t, c.fim);
     return t;
@@ -472,30 +479,40 @@ void Ps2::vencer() {
         if (alarmes_[k].t > t) { k++; continue; }
         const Alarme a = alarmes_[k];
         alarmes_.erase(alarmes_.begin() + (long)k);
-        chamar(a.f, (uint32_t)a.id, a.tempo, a.arg, a.gp);
+        if (alarmes_mudos_.count(a.f)) continue;
+        chamar(2, (uint32_t)a.id, a.f, (uint32_t)a.id, a.tempo, a.arg, a.gp);
+        if (cortou_) break;   // o programa anda antes do próximo
         k = 0;
     }
+}
+void Ps2::acontecer() {
+    if (vif_volta_) juntar();
+    for (int k = 0; k < 2; k++) if (vif_volta_ >> k & 1) vif_volta_ &= ~(1u << k), continuar_vif(k);
+    ligar_dma();
+    vencer();
+    entregar_comandos();
+}
+void Ps2::fatia(uint64_t ate) {
+    const uint64_t t = agora(), prox = std::min(proximo(ate), t + kFatia);
+    if (atual_ || em_irq_) {
+        const int quem = atual_ ? atual_->id : 0;
+        ocioso_ = false;
+        correr(prox > t ? prox - t : 1);
+        if (const uint64_t d = agora(); ocioso_ && d < prox) ee.ctx.ciclos += (uint32_t)((prox - d) * ajuste.ciclos_ee / 100);
+        if (!voltas_.empty()) vigiar_volta(quem, agora() - t);
+    }
+    else ee.ctx.ciclos += (uint32_t)std::max<uint64_t>(1, (prox > t ? prox - t : 1) * ajuste.ciclos_ee / 100);
+    t_ = agora(), base_ = ee.ctx.ciclos;
+    const uint64_t alvo = t_ / 8;
+    if (alvo > iop_desde_ + iop.agora()) iop.rodar(alvo - iop_desde_);
 }
 void Ps2::rodar(uint64_t ate) {
     if (acabou_) return;
     do {
-        if (vif_volta_) juntar();
-        for (int k = 0; k < 2; k++) if (vif_volta_ >> k & 1) vif_volta_ &= ~(1u << k), continuar_vif(k);
-        ligar_dma();
-        vencer();
-        entregar_comandos();
+        acontecer();
         atender_irq();
         escolher();
-        const uint64_t t = agora(), prox = std::min(proximo(ate), t + kFatia);
-        if (atual_) {
-            ocioso_ = false;
-            correr(prox > t ? prox - t : 1);
-            if (const uint64_t d = agora(); ocioso_ && d < prox) ee.ctx.ciclos += (uint32_t)((prox - d) * ajuste.ciclos_ee / 100);
-        }
-        else ee.ctx.ciclos += (uint32_t)std::max<uint64_t>(1, (prox > t ? prox - t : 1) * ajuste.ciclos_ee / 100);
-        t_ = agora(), base_ = ee.ctx.ciclos;
-        const uint64_t alvo = t_ / 8;
-        if (alvo > iop_desde_ + iop.agora()) iop.rodar(alvo - iop_desde_);
+        fatia(ate);
     } while (agora() < ate && !acabou_);
 }
 void Ps2::quadro() {

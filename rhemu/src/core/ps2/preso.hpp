@@ -31,6 +31,19 @@ struct Laco {
     }
 };
 
+struct Lido { uint32_t pc, e, v, vezes = 1; };
+// O que se vê de um tratador (ou função do jogo) que não volta (D-684).
+struct Giro {
+    bool voltou = false;               // acabou enquanto se olhava
+    std::map<uint32_t, uint32_t> vezes;
+    std::vector<Lido> lidos;           // as últimas leituras diferentes; num laço fechado, só as dele
+    uint32_t onde() const {            // o PC por onde mais passou
+        uint32_t pc = 0, n = 0;
+        for (const auto& [p, v] : vezes) if (v > n) pc = p, n = v;
+        return pc;
+    }
+};
+
 // As primeiras leituras que o programa faz fora da RAM dele. Uma varredura é uma linha só.
 struct Leituras {
     struct Faixa { uint32_t pc, de, ate, valor, vezes; };
@@ -57,5 +70,6 @@ private:
 };
 
 constexpr size_t kMaxPreso = 64u << 10, kMaxLeituras = 15u << 10;   // o arquivo inteiro; a parte das leituras
+constexpr size_t kMaxTexto = kMaxPreso - kMaxLeituras - 6000;       // o resto é das leituras e da página reservada
 std::string descrever_elf(const std::vector<uint8_t>& d);   // ponto de entrada, segmentos e seções
 }  // namespace rhemu::ps2

@@ -121,7 +121,7 @@ public:
             Medidor::Trecho t(medidor_, parte_cpu_);
             if (op_.ot.cpu.valer()) acertar_cpu();
             p_->ajuste.disco_rapido = op_.ot.disco;
-            if (!p_->acabou()) p_->quadro();
+            if (!p_->acabou()) p_->quadro(), quadros_++;
         }
         const ps2::Ps2::Tempos t1 = p_->tempos();
         if (medidor_) {
@@ -228,10 +228,15 @@ public:
         if (!p_) return {};
         if (p_->diferenca()) return p_->relatorio();
         if (!erro_.empty()) return erro_;
-        return p_->acabou() && !teste_ ? "o jogo pediu para sair" : std::string();
+        return p_->acabou() && !teste_ ? motivo() : std::string();
+    }
+    TipoParada tipo_parada() const override {
+        if (!p_ || p_->diferenca()) return TipoParada::Diferenca;
+        return erro_.empty() && p_->fim() == ps2::Ps2::Fim::Saiu ? TipoParada::Saiu : TipoParada::Parou;
     }
 
 private:
+    std::string motivo() const { return p_->motivo().empty() ? "o console do PS2 parou" : p_->motivo(); }
     std::string identidade() const { return serial_1_.empty() ? para(de(primeiro_).stem()) : serial_1_; }   // a do disco com que o jogo abriu
     bool ler_estado(std::span<const uint8_t> d) {
         Arq a;
@@ -252,7 +257,7 @@ private:
         std::string nome;
         const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
         serial_.clear();
-        refeita_.reset(), preso_ = {};
+        refeita_.reset(), preso_ = {}, quadros_ = 0;
         p.fechar();
         p.arq.disco = nullptr;
         if (ext == ".ELF") {
@@ -391,12 +396,25 @@ private:
     static constexpr const char* kPreso[] = {"ps2-preso.txt", "comparacao-ps2-preso.txt"};
     void gravar_preso() {
         std::string t = preso_.texto;
+        std::string topo = preso_.parada + p_->texto_interrompidos();   // D-684: o que parou e os que não voltaram vêm primeiro
+        if (!topo.empty()) topo += '\n';
+        if (t.size() + topo.size() > ps2::kMaxTexto) t.resize(ps2::kMaxTexto - std::min(topo.size(), ps2::kMaxTexto)), t += "\n";
+        t.insert(std::min(t.find('\n'), t.size() - 1) + 1, topo);
         if (const std::string i = p_->texto_isca(); !i.empty()) t += "\n== O que o jogo fez na página reservada depois da saída de segurança\n" + i;
-        t += preso_.leituras.empty() ? std::string("\n(as primeiras leituras desde a partida ainda estavam sendo refeitas)\n") : preso_.leituras;
+        t += preso_.leituras.empty() && refeita_ ? std::string("\n(as primeiras leituras desde a partida ainda estavam sendo refeitas)\n") : preso_.leituras;
         if (t.size() > ps2::kMaxPreso) t.resize(ps2::kMaxPreso);
         std::string erro;
         for (const char* n : kPreso)
             if (!gravar_atomico(para(de(pastas_.dados).parent_path()) + "/" + n, std::vector<uint8_t>(t.begin(), t.end()), erro)) anotar("PS2: não gravei o ps2-preso.txt: %s", erro.c_str());
+    }
+    std::string cabeca_preso(const std::string& linha) const {
+        std::string c = "RH-Emu, PS2: " + linha + "\nJogo " + (serial_.empty() ? "sem serial" : serial_) + "; " + ps2::descrever_elf(elf_);
+        return preso_.antes.empty() ? c : c + "Antes, nesta partida:\n" + preso_.antes;
+    }
+    void situacao_preso(const std::string& linha, const char* motivo) {   // o resto do arquivo, sem um laço do programa para mostrar
+        ps2::Laco l;
+        l.motivo = motivo;
+        preso_.texto = p_->texto_preso(cabeca_preso(linha), l);
     }
     void olhar_preso(bool preta, double s) {
         // O que o jogo pediu e o sistema não tem só aparecia no status.
@@ -405,6 +423,16 @@ private:
                 const size_t f = std::min(d->find('\n', *n), d->size());
                 anotar("PS2: %s: %s", nome, d->substr(*n, f - *n).c_str()), *n = f + 1;
             }
+        if (p_->preso_mudou()) {   // um tratador ou uma função do jogo não voltou e foi interrompido (D-680)
+            if (!preso_.do_laco) situacao_preso("o que não voltou foi interrompido; detalhes abaixo", "interrompido");
+            gravar_preso();
+        }
+        if ((p_->acabou() || p_->diferenca()) && preso_.parada.empty()) {   // toda parada também deixa o arquivo
+            const std::string t = p_->diferenca() ? "diferença entre o tradutor e o interpretador" : motivo();
+            preso_.parada = "\n== O jogo parou no quadro " + std::to_string(quadros_) + "\n" + t + "\n";
+            situacao_preso(t, "o jogo parou"), gravar_preso();
+            anotar("PS2: %s; detalhes em ps2-preso.txt", t.c_str());
+        }
         preso_.preto = preta ? preso_.preto + s : 0, preso_.viu |= !preta;
         if (!preta) preso_.vez = 0;
         if (refeita_) refazer_partida();
@@ -427,10 +455,9 @@ private:
         if (!c && !l.chamadas.empty()) c = &l.chamadas[0];
         if (c) linha += "; chama " + hex(c->f) + " com a1 " + hex(c->a[1]) + " e recebe " + hex(c->v0);
         anotar("PS2: %s; detalhes em ps2-preso.txt", linha.c_str());
-        std::string cabeca = std::string("RH-Emu, PS2: ") + linha + "\nJogo " + (serial_.empty() ? "sem serial" : serial_) + "; " + ps2::descrever_elf(elf_);
-        if (!preso_.antes.empty()) cabeca += "Antes, nesta partida:\n" + preso_.antes;
+        const std::string cabeca = cabeca_preso(linha);
         preso_.antes += "  " + linha + "\n", preso_.pc = l.fechado ? l.ini : 0;
-        preso_.texto = p_->texto_preso(cabeca, l);
+        preso_.texto = p_->texto_preso(cabeca, l), preso_.do_laco = true;
         if (l.fechado && p_->soltar(l)) {
             anotar("PS2: o laço procura no kernel do console algo que não há aqui: saída de segurança, com a página reservada 80078000");
             preso_.texto.insert(preso_.texto.find('\n') + 1, "Saída de segurança usada: a busca do jogo recebeu a página reservada 80078000.\n"), preso_.vez = 0, preso_.preto = 0;
@@ -511,7 +538,8 @@ private:
     std::chrono::steady_clock::time_point quando_{};
     std::vector<uint8_t> elf_;                      // o programa do disco e o nome dele
     std::string nome_elf_;
-    struct { double preto = 0; bool viu = false; uint32_t vez = 0, tentativas = 0, pc = 0; size_t diario = 0, diario_iop = 0, isca = 0; std::string texto, leituras, antes; } preso_;
+    struct { double preto = 0; bool viu = false; uint32_t vez = 0, tentativas = 0, pc = 0; size_t diario = 0, diario_iop = 0, isca = 0; std::string texto, leituras, antes, parada; bool do_laco = false; } preso_;
+    uint64_t quadros_ = 0;
     std::unique_ptr<Refeita> refeita_;
     uint64_t prim_ = 0, cop_ = 0;
     double log_s_ = 0;

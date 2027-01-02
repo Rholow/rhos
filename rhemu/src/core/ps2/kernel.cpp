@@ -201,27 +201,89 @@ bool Ps2::irq_aberta() {
     const uint32_t s = R()[ee::C0 + ee::C0Status];
     return (s & (ee::kStIE | ee::kStEIE)) == (ee::kStIE | ee::kStEIE) && !(s & (ee::kStEXL | ee::kStERL)) && !R()[ee::ATRASO];
 }
-uint32_t Ps2::chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp) {
-    static thread_local uint32_t guarda[8][ee::ATRASO + 1];
+// Um tratador de interrupção ou um alarme, do começo ao fim, com o resto do console parado, que é como sempre foi (a D-679 mede: o maior de todos
+// os testes leva 332 ciclos). Passando de kFolga, o resto do console anda com ele: o que ele espera (o fim de uma DMA, o sinalizador de um
+// relógio, o IOP) acontece, mas nenhum outro tratador nem alarme entra. Se nem assim voltar, é interrompido e o programa segue (D-680).
+uint32_t Ps2::chamar(int tipo, uint32_t n, uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp) {
+    static thread_local uint32_t guarda[8][ee::ATRASO_ALVO + 1];
+    cortou_ = false;
     if (em_irq_ >= 8) return 0;
     uint32_t* g = guarda[em_irq_];
-    std::memcpy(g, R(), 4 * ee::ATRASO);
+    std::memcpy(g, R(), sizeof guarda[0]);
     const uint32_t pc = ee.ctx.pc;
     const bool visto = sys_ret_;
     sys_ret_ = false;
+    R()[ee::ATRASO] = R()[ee::ATRASO_ALVO] = 0;   // o alarme pode chegar entre um desvio e a instrução de atraso dele
     R()[4 * 4] = a0, R()[4 * 4 + 1] = (uint32_t)((int32_t)a0 >> 31), R()[4 * 5] = a1, R()[4 * 5 + 1] = 0, R()[4 * 6] = a2, R()[4 * 6 + 1] = 0;
     R()[4 * 28] = gp, R()[4 * 29] = kPilhaKernel - 0x2000 * (uint32_t)em_irq_, R()[4 * 29 + 1] = 0, R()[4 * 31] = kFimTrat, R()[4 * 31 + 1] = 0;
     ee.ctx.pc = f;
     em_irq_++;
-    for (int n = 0; !sys_ret_ && n < 100000 && !acabou_ && !diferenca(); n++) correr(1000);
-    if (!sys_ret_ && !acabou_ && !diferenca()) falta("EE: tratador sem fim"), acabou_ = true;
+    lidas_.clear(), lidas_certas_ = false;
+    const Preso q{tipo, n, f, tipo == 2 ? a2 : a1, gp};
+    const uint64_t t0 = agora(), limite = calado ? kLimiteCalado : kLimiteTrat;
+    const auto anda = [&] { return !sys_ret_ && !acabou_ && !diferenca(); };
+    if (!contas_.empty() && contas_.count(q.chave())) ler_passo_a_passo();
+    while (anda() && agora() - t0 < kFolga) correr(1000);
+    solto_ = true;
+    while (anda() && agora() - t0 < limite) {
+        if (!calado && !avisou_solto_) avisou_solto_ = true, anotar("PS2: %s em %08x já roda há %llu ciclos; o resto do console continua andando", nome_de(q).c_str(), f, (unsigned long long)(agora() - t0));
+        acontecer();
+        fatia(agora() + kFolga);
+    }
+    solto_ = false;
+    if (anda()) {
+        if (calado) acabar(Fim::Parou, "EE: tratador sem fim");   // a partida refeita só quer as leituras
+        else cortou_ = interromper(q, agora() - t0);
+    }
+    if (!cortou_) maior_trat_ = std::max(maior_trat_, agora() - t0);
+    esquecer_voltas(-em_irq_);
     em_irq_--;
-    const uint32_t v = R()[8];
+    const uint32_t v = cortou_ ? 0 : R()[8];
     const uint32_t conta = R()[ee::C0 + ee::C0Count];
-    std::memcpy(R(), g, 4 * ee::ATRASO);
+    std::memcpy(R(), g, sizeof guarda[0]);
     R()[ee::C0 + ee::C0Count] = conta;
     ee.ctx.pc = pc, sys_ret_ = visto;
     return v;
+}
+std::string Ps2::nome_de(const Preso& q) const {
+    static const char* const intc[16] = {"GS", "SBUS", "começo do apagamento vertical", "fim do apagamento vertical", "VIF0", "VIF1", "VU0", "VU1", "IPU", "relógio 0", "relógio 1", "relógio 2", "relógio 3", "SFIFO", "VU0, tempo esgotado", "15"};
+    static const char* const dmac[16] = {"VIF0", "VIF1", "GIF", "IPU, saída", "IPU, entrada", "SIF0", "SIF1", "SIF2", "SPR, saída", "SPR, entrada", "10", "11", "12", "MEIS", "MFIFO", "BEIS"};
+    char b[96];
+    if (q.tipo == 2) std::snprintf(b, sizeof b, "o tratador de alarme %u", q.n);
+    else if (q.tipo == 3) std::snprintf(b, sizeof b, "a função do jogo para a chamada %x", q.n);
+    else std::snprintf(b, sizeof b, "o tratador de %s %u, %s", q.tipo ? "DMAC" : "INTC", q.n, (q.tipo ? dmac : intc)[q.n & 15]);
+    return b;
+}
+// Na terceira vez que o mesmo não volta, ele sai da lista; sem mais ninguém nela, a causa é desligada, como o jogo faria.
+void Ps2::tirar(const Preso& q) {
+    const auto dele = [&](const auto& t) { return t.f == q.f; };
+    bool desligou = false;
+    if (q.tipo == 0) {
+        if (std::erase_if(trat_intc_[q.n & 15], dele), trat_intc_[q.n & 15].empty()) i_mask_ &= ~(1u << (q.n & 15)), desligou = true;
+    } else if (q.tipo == 1) {
+        if (std::erase_if(trat_dma_[q.n & 15], dele), trat_dma_[q.n & 15].empty()) d_stat_ &= ~(0x10000u << (q.n & 15)), desligou = true;
+    } else if (q.tipo == 2) {
+        std::erase_if(alarmes_, dele), alarmes_mudos_.insert(q.f);
+    } else {
+        sys_jogo_.erase(q.n), w32(kTabela + 4 * q.n, trecho(q.n));
+    }
+    anotar("PS2: %s em %08x %s", nome_de(q).c_str(), q.f, q.tipo == 2 ? "não toca mais" : q.tipo == 3 ? "foi tirada: a chamada voltou ao kernel do RH-Emu" : desligou ? "saiu da lista, e a causa foi desligada" : "saiu da lista");
+}
+// O mesmo para a função que o jogo pôs numa chamada do sistema (D-681). Ela roda com o console andando, então só se conta o tempo seguido que a
+// thread passa dentro dela sem chamar o sistema; com a pilha acima da de quando foi chamada, o jogo já saiu dela sem voltar.
+void Ps2::vigiar_volta(int de, uint64_t ciclos) {
+    if (em_irq_ || !atual_ || atual_->id != de) return;
+    const auto topo = [&] { for (size_t k = voltas_.size(); k--;) if (voltas_[k].dono == de) return (long)k; return -1L; };
+    const long k = topo();
+    if (k < 0 || (R()[4 * 29] & 0x1FFFFFFF) > (voltas_[(size_t)k].sp & 0x1FFFFFFF)) return;
+    Volta& v = voltas_[(size_t)k];
+    if ((v.gasto += ciclos) < kLimiteTrat) return;
+    const Preso q{3, v.n, v.f, v.regs[16], v.regs[4 * 28]};
+    const uint64_t gasto = std::exchange(v.gasto, 0);
+    if (!interromper(q, gasto)) return;
+    const Volta volta = voltas_[(size_t)k];
+    voltas_.erase(voltas_.begin() + k);
+    devolver(volta), R()[ee::ATRASO] = R()[ee::ATRASO_ALVO] = 0, ret(0);
 }
 void Ps2::atender_irq() {
     for (int volta = 0; volta < 16 && irq_aberta() && !acabou_; volta++) {
@@ -238,7 +300,10 @@ void Ps2::atender_irq() {
             d_stat_ &= ~(1u << causa);
             l = trat_dma_[causa];
         }
-        for (const Trat& t : l) if ((int32_t)chamar(t.f, causa, t.arg, 0, t.gp) < 0) break;   // negativo: os próximos não rodam
+        for (const Trat& t : l) {
+            if ((int32_t)chamar(i ? 0 : 1, causa, t.f, causa, t.arg, 0, t.gp) < 0) break;   // negativo: os próximos não rodam
+            if (cortou_) return;   // o programa anda antes do próximo
+        }
     }
 }
 int Ps2::por_tratador(std::vector<Trat>& l, uint32_t f, int antes, uint32_t arg, bool dois) {
@@ -275,9 +340,9 @@ void Ps2::sif_dma(uint32_t lista, uint32_t n) {
 }
 void Ps2::entregar_comandos() {
     // Um pacote de cada vez: o próximo só vai quando o EE já leu o anterior (o tamanho volta a zero).
-    if (comandos_.empty() || !iop.ee_comandos || (d_stat_ >> 5 & 1) || em_irq_ || !irq_aberta()) return;
+    if (comandos_.empty() || !iop.ee_comandos || (d_stat_ >> 5 & 1) || (em_irq_ ? !solto_ : !irq_aberta())) return;
     const uint32_t b = iop.ee_comandos & 0x1FFFFFFF;
-    if (r32(b) & 0xFF) { if (++sif_espera_ < 4000) return; }
+    if (r32(b) & 0xFF) { if (em_irq_ || ++sif_espera_ < 4000) return; }
     sif_espera_ = 0;
     Pacote& c = comandos_.front();
     if (const uint32_t n = std::min((uint32_t)c.dados.size(), kRam - (c.para & (kRam - 1)))) std::memcpy(p(c.para), c.dados.data(), n), mudou(c.para, n);
@@ -417,6 +482,7 @@ void Ps2::atender_syscall() {
     const auto A = [&](int k) { return R()[4 * (4 + k)]; };
     ee.ctx.ciclos += 60;
     if (n != 48 && n != 49 && n != 55) se_suspendeu_ = false;
+    if (!voltas_.empty()) for (size_t k = voltas_.size(); k--;) if (voltas_[k].dono == dono()) { voltas_[k].gasto = 0; break; }
     if (const uint32_t f = vai_ao_jogo((uint32_t)n)) return levar_ao_jogo((uint32_t)n, f);
     const uint32_t de = ee.ctx.pc - 4, ra = R()[4 * 31];
     switch (n) {
@@ -431,14 +497,14 @@ void Ps2::atender_syscall() {
             ret(0);
             break;
         case 2: gs.crt(A(0), A(1) & 255, A(2)); break;
-        case 4: case 5: acabou_ = true, saida_ = (int)A(0), parar(); break;
+        case 4: case 5: saida_ = (int)A(0), acabar(Fim::Saiu, "o jogo pediu para sair (código " + std::to_string(saida_) + ")"); break;
         case 6: case 7: {   // LoadExecPS2, ExecPS2
             std::vector<std::string> a;
             const uint32_t nome = A(0), gp = A(1), argc = n == 6 ? A(1) : A(2), argv = n == 6 ? A(2) : A(3);
             for (uint32_t k = 0; k < std::min(argc, 16u); k++) a.push_back(str(r32(argv + 4 * k)));
             if (n == 7) { comecar_programa(nome, gp, a); return; }
             const std::string s = str(nome);
-            if (!executar(s, a)) acabou_ = true;
+            if (!executar(s, a)) acabar(Fim::Parou, "LoadExecPS2: o programa " + s + " não abriu");
             return;
         }
         case 16: case 18: {
@@ -694,7 +760,7 @@ void Ps2::atender_syscall() {
             ret(r >> 31 ? sif_soft_[r & 31] : r == 1 ? sif_reg_[0] : r == 2 ? sif_reg_[1] : r == 3 ? sif_reg_[2] : r == 4 ? sif_reg_[3] : 0);
             break;
         }
-        case 123: acabou_ = true, parar(); break;
+        case 123: acabar(Fim::Saiu, "o jogo pediu para sair (ExecOSD)"); break;
         case 124: ret(deci2(A(0), A(1))); break;
         case 126: ret(0); break;
         case 127: ret(kRam); break;

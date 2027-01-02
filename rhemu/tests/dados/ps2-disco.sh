@@ -19,6 +19,8 @@ $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vector
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/partida.elf ps2-partida.c
 for v in 0 1 2 3 4 5 6 7; do
   $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wno-unused -DVARIANTE=$v -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/kernel$v.elf ps2-kernel.c
+done
+for v in 0 1 2 3 4 5 6 7 8; do
   $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wno-unused -DVARIANTE=$v -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/remendo$v.elf ps2-remendo.c
 done
 $C -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -Wl,-N -o $t/servidor.elf ps2-servidor.s
@@ -44,7 +46,7 @@ for saida, de, lista in (('ps2-disco.hpp', 'ps2-disco.c (EE) e ps2-som.c (IOP)',
                           ('ps2-jogo.hpp', 'ps2-jogo.c', (('kPs2Jogo', 'jogo', False),)),
                           ('ps2-partida.hpp', 'ps2-partida.c (EE) e ps2-servidor.s (IOP)', (('kPs2Partida', 'partida', False), ('kPs2Servidor', 'servidor', True))),
                           ('ps2-kernel.hpp', 'ps2-kernel.c', tuple((f'kPs2Kernel{v}', f'kernel{v}', False) for v in range(8))),
-                          ('ps2-remendo.hpp', 'ps2-remendo.c', tuple((f'kPs2Remendo{v}', f'remendo{v}', False) for v in range(8)))):
+                          ('ps2-remendo.hpp', 'ps2-remendo.c', tuple((f'kPs2Remendo{v}', f'remendo{v}', False) for v in range(9)))):
     with open(saida, 'w') as f:
         f.write(f'// Montado por ps2-disco.sh de {de}: não edite à mão.\n#pragma once\n#include <cstdint>\n')
         for nome, arq, irx in lista:

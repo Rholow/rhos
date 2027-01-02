@@ -15,8 +15,8 @@ namespace rhemu::ps2 {
 namespace {
 using namespace ee;
 constexpr uint32_t kIsca = 0x78000;                       // a página reservada da saída de segurança
+constexpr size_t kMaxInterrompido = 9000;                 // cada um dos dois que cabem no topo do arquivo
 constexpr uint32_t kCheia = 0x0C | 5u << 6;               // ela toda: syscall 5 = volta a quem chamou, com zero
-constexpr size_t kMaxTexto = kMaxPreso - kMaxLeituras - 6000;   // o resto é das leituras e da página reservada
 
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
 std::string fmt(const char* f, ...) {
@@ -31,9 +31,17 @@ public:
     Vigia(jit::Barramento& b, uint8_t* ram) : b_(b), ram_(ram) {}
     bool chip = false, fora = false, busca = false;
     std::map<uint32_t, uint32_t> antes;                   // o que havia em cada palavra escrita
+    std::vector<Lido>* lidos = nullptr;                   // as últimas leituras diferentes
     static bool na_ram(uint32_t e) { return !(e & 0x1E000000); }
     uint32_t ler(uint32_t e, uint32_t larg) override {
-        if (busca) return busca = false, b_.ler(e, larg);
+        if (busca) return busca = false, pc_ = e, b_.ler(e, larg);
+        if (lidos) {
+            const uint32_t v = b_.ler(e, larg);
+            const auto i = std::find_if(lidos->begin(), lidos->end(), [&](const Lido& l) { return l.pc == pc_ && l.e == e; });
+            if (i != lidos->end()) i->v = v;
+            else if (lidos->push_back({pc_, e, v}); lidos->size() > 32) lidos->erase(lidos->begin());
+            return v;
+        }
         if (!na_ram(e)) chip |= (e & 0x70000000) != 0x70000000;
         else if (const uint32_t a = e & (kRam - 1) & ~3u; a >= 0x80000 && !fora && !antes.count(a)) fora = true;
         return b_.ler(e, larg);
@@ -50,6 +58,7 @@ public:
 private:
     jit::Barramento& b_;
     uint8_t* ram_;
+    uint32_t pc_ = 0;
 };
 // O registrador que a instrução escreve (0 = nenhum que interesse aqui).
 uint32_t destino(uint32_t i) {
@@ -121,13 +130,13 @@ bool Ps2::quieto() const {
     return true;
 }
 // Uma instrução do EE pelo interpretador, no console de verdade, com o que ela pedir já atendido. Devolve por que não dá para dizer que a
-// volta seguinte será igual, ou nulo.
-const char* Ps2::passo_visto(jit::Barramento& barr) {
+// volta seguinte será igual, ou nulo. Com `tudo` (um tratador que não volta) chips, chamadas e o contador valem.
+const char* Ps2::passo_visto(jit::Barramento& barr, bool tudo) {
     Vigia& b = static_cast<Vigia&>(barr);
     jit::Contexto& c = ee.ctx;
     c.pc &= 0x7FFFFFFF;
     const uint32_t i = Vigia::na_ram(c.pc) ? r32(c.pc) : 0, op = op_de(i);
-    if (op == 0x10 && rs_de(i) == 0 && (rd_de(i) == C0Count || rd_de(i) == C0Perf)) return "lê o contador de ciclos";
+    if (!tudo && op == 0x10 && rs_de(i) == 0 && (rd_de(i) == C0Count || rd_de(i) == C0Perf)) return "lê o contador de ciclos";
     if (op == 0x12 || op == 0x36 || op == 0x3E) return "usa a VU0";
     b.busca = true;
     ref_.passo(c, b);
@@ -136,23 +145,33 @@ const char* Ps2::passo_visto(jit::Barramento& barr) {
         n = n < 0 ? -n : n;
         const bool puro = sys_cod_ == kSysVolta || ((sys_cod_ == 0 || sys_cod_ == kSysOriginal) && (n == 47 || n == 62 || n == 91 || (n >= 96 && n <= 105) || n == 112 || n == 127 || n == 131 || vai_ao_jogo((uint32_t)n)));
         syscall();
-        if (!puro) return "chama o sistema";
+        if (!puro && !tudo) return "chama o sistema";
     }
-    if (acabou_ || !atual_) return "parou";
-    if (b.chip) return "usa um chip";
+    if (acabou_ || (!atual_ && !em_irq_)) return "parou";
+    if (b.chip && !tudo) return "usa um chip";
     if (b.antes.size() > 4096) return "escreve muito na RAM";
     return nullptr;
 }
-Laco Ps2::procurar_laco(uint32_t limite) {
+Laco Ps2::procurar_laco(uint32_t limite, Giro* g) {
     Laco l;
     jit::Contexto& c = ee.ctx;
     const auto nao = [&](const char* m) { l.motivo = m; return l; };
     if (acabou_ || !ee.exec || ee.exec->comparando() || diferenca()) return nao("o console parou");
-    if (!atual_) return nao("nenhuma thread está rodando");
-    if (em_irq_ || sys_ || !vu_pedidos_.empty()) return nao("o sistema está no meio de um pedido");
+    if (!atual_ && !em_irq_) return nao("nenhuma thread está rodando");
+    if ((em_irq_ && !g) || sys_ || !vu_pedidos_.empty()) return nao("o sistema está no meio de um pedido");
     const jit::FpDoConsole fp(true, c.fp_modo);
     Vigia b(ee.exec->barramento(), ram_);
-    while (R()[ATRASO]) if (const char* m = passo_visto(b)) return nao(m);
+    const int quem = dono();
+    const size_t abertas = voltas_.size();
+    const auto passo = [&]() -> const char* {
+        const char* m = passo_visto(b, g != nullptr);
+        if (!g) return m;
+        g->vezes[c.pc & 0x7FFFFFFF]++;
+        g->voltou = sys_ret_ || dono() != quem || (!em_irq_ && voltas_.size() < abertas);
+        return g->voltou ? "voltou" : m;
+    };
+    if (g) b.lidos = &g->lidos;
+    while (R()[ATRASO]) if (const char* m = passo()) return nao(m);
 
     // Brent: o ponto de comparação anda nas potências de dois, então os primeiros passos podem não ser do laço.
     std::vector<uint32_t> regs;
@@ -165,13 +184,13 @@ Laco Ps2::procurar_laco(uint32_t limite) {
     foto();
     uint32_t n = 0, de = 0, prox = 4096;
     for (;;) {
-        if (const char* m = passo_visto(b)) return nao(m);
+        if (const char* m = passo()) return nao(m);
         if (volta()) break;
         if (++n >= limite) return nao("não se repete");
         if (n == prox) foto(), de = n, prox *= 2;
     }
     l.passos = n - de + 1;
-    if (b.fora && !quieto()) return nao("espera a RAM mudar");
+    if (!g && b.fora && !quieto()) return nao("espera a RAM mudar");
     l.fechado = true;
 
     // Mais duas voltas: uma para achar a função de mais baixo nível, outra, a partir dela, para anotar o corpo.
@@ -191,9 +210,9 @@ Laco Ps2::procurar_laco(uint32_t limite) {
                 lados[pc] |= (s[0] == t[0] && s[1] == t[1]) != (op_de(i) & 1) ? 1 : 2;
             }
         }
-        const size_t abertas = voltas_.size();
-        static_cast<void>(passo_visto(b));
-        if (sys && voltas_.size() > abertas) {   // a função do jogo que atende: o jr ra dela fecha
+        const size_t tinha = voltas_.size();
+        if (const char* m = passo(); m && g && g->voltou) return;
+        if (sys && voltas_.size() > tinha) {   // a função do jogo que atende: o jr ra dela fecha
             const uint32_t alvo = c.pc & 0x7FFFFFFF;
             if (anotar_ && l.funcoes.size() < 12) l.funcoes.insert(alvo);
             pilha.push_back({pc, alvo, {R()[16], R()[20], R()[24], R()[28]}, pc + 4}), nivel++;
@@ -219,6 +238,7 @@ Laco Ps2::procurar_laco(uint32_t limite) {
     nivel = 0, pilha.clear();
     for (uint32_t k = 0; k < l.passos && nivel > base; k++) andar();
     pilha.clear(), anotar_ = true;
+    if (g) g->lidos.clear();
     for (uint32_t k = 0; k < l.passos; k++) andar();
     if (!l.corpo.empty()) l.ini = *l.corpo.begin(), l.fim = *l.corpo.rbegin();
     for (const auto& [pc, lado] : lados) {
@@ -317,15 +337,76 @@ std::string Ps2::texto_isca() const {
     for (const Isca& e : isca_chamadas_) s += fmt("  chamou %08x com a0 %x, de %08x\n", e.e, e.v, e.ra);
     return s;
 }
-std::string Ps2::texto_preso(const std::string& cabeca, const Laco& l) {
+// ---------------------------------------------------------------- o que não volta (D-680, D-684)
+// As primeiras leituras de chip pelo interpretador, com o PC certo: só na vez seguinte à de uma interrupção.
+void Ps2::ler_passo_a_passo() {
+    if (calado || !ee.exec || ee.exec->comparando()) return;
+    const jit::FpDoConsole fp(true, ee.ctx.fp_modo);
+    Vigia b(ee.exec->barramento(), ram_);
+    lidas_certas_ = true;
+    for (uint32_t n = 0; n < 200000 && lidas_.size() < 64 && !sys_ret_; n++) if (passo_visto(b, true)) break;
+}
+std::string Ps2::linhas(uint32_t de, uint32_t ate, uint32_t pc, const Laco& l) {
+    std::string t;
+    for (uint32_t a = de & ~3u; a <= ate && a < kRam; a += 4) t += fmt("%s%08x %08x  ", a == pc ? ">" : l.corpo.count(a) ? "*" : " ", a, r32(a)) + ee::desmontar(a, r32(a)) + "\n";
+    return t;
+}
+// Anota onde ele gira e o que lê, conta a vez e, na terceira, o tira. Falso = ele voltou enquanto se olhava.
+bool Ps2::interromper(const Preso& q, uint64_t ciclos) {
+    Giro g;
+    const uint32_t antes = ee.ctx.pc & 0x7FFFFFFF;
+    const Laco l = procurar_laco(200000, &g);
+    if (g.voltou || acabou_) return false;
+    const uint32_t pc = ee.ctx.pc & 0x7FFFFFFF, sp = R()[4 * 29] & 0x1FFFFFFF, onde = l.fechado ? l.ini : g.vezes.empty() ? antes : g.onde();
+    uint32_t& conta = contas_[q.chave()];
+    const uint32_t vez = ++conta;
+    const auto chip = [](const Lido& x) { return !Vigia::na_ram(x.e) && (x.e & 0x70000000) != 0x70000000; };
+    const auto fora = [&](const Lido& x) { return chip(x) || (x.e & 0x1FFFFFFF) + 4096 < sp || (x.e & 0x1FFFFFFF) > sp + 4096; };   // não é da pilha dele
+    auto r = std::find_if(g.lidos.begin(), g.lidos.end(), chip);
+    if (r == g.lidos.end()) r = std::find_if(g.lidos.begin(), g.lidos.end(), fora);
+    const std::string nome = nome_de(q), le = r == g.lidos.end() ? "sem ler nada" : fmt("lendo %08x = %08x", r->e, r->v);
+    anotar("PS2: %s em %08x não voltou em %llu ciclos; gira em %08x %s; foi interrompid%s (vez %u de 3)", nome.c_str(), q.f, (unsigned long long)ciclos, onde, le.c_str(), q.tipo == 3 ? "a" : "o", vez);
+
+    std::string s = "\n== " + std::string(1, (char)(nome[0] - 32)) + nome.substr(1) + fmt(" em %08x não voltou (vez %u de 3)\n", q.f, vez);
+    s += fmt("Argumento %x, gp %08x, %llu ciclos do EE, no quadro %u. O maior tratador que voltou nesta partida levou %llu ciclos.\n", q.arg, q.gp, (unsigned long long)ciclos, quadros_, (unsigned long long)maior_trat_);
+    if (l.fechado) s += fmt("Gira sem saída em %08x a %08x, a cada %u instruções.\n", l.ini, l.fim, l.passos);
+    else s += fmt("Passa mais por %08x; não é um laço fechado: ", onde) + l.motivo + ".\n";
+    s += g.lidos.empty() ? "Ali não lê nada.\n" : "O que lê ali (PC, endereço, valor):\n";
+    for (const Lido& x : g.lidos) s += fmt("  %08x %08x = %08x\n", x.pc, x.e, x.v);
+    s += "registradores:";
+    for (int k = 1; k < 32; k++) s += fmt(" %s %x", ee::kNomesRegs[k], R()[4 * k]);
+    s += "\n";
+    if (q.tipo != 3) {
+        s += lidas_.empty() ? "Não leu nenhum chip.\n" : fmt("As primeiras leituras de chip dentro dele (PC%s, endereço, valor, vezes seguidas):\n", lidas_certas_ ? "" : " por volta de");
+        for (const Lido& x : lidas_) s += fmt("  %08x %08x = %08x x%u\n", x.pc & 0x7FFFFFFF, x.e, x.v, x.vezes);
+    }
+    const uint32_t f = q.f & 0x1FFFFFFC;
+    uint32_t fim = f, longe = f;
+    for (; fim < f + 4 * 128 && fim + 8 < kRam; fim += 4) {
+        const uint32_t i = r32(fim), op = op_de(i);
+        if ((op >= 4 && op <= 7) || (op >= 0x14 && op <= 0x17) || op == 1 || ((op == 0x11 || op == 0x12 || op == 0x10) && rs_de(i) == 8))
+            if (const int32_t d = (int16_t)i; d > 0) longe = std::max(longe, fim + 4 + 4 * (uint32_t)d);
+        if (i == 0x03E00008 && fim >= longe) break;
+    }
+    s += "A função, desde o começo (* = no laço, > = o PC de agora):\n" + linhas(f, fim + 4, pc, l);
+    if (s.size() > kMaxInterrompido) s.resize(kMaxInterrompido), s += "\n";
+    std::erase_if(interrompidos_, [&](const auto& x) { return x.first == q.chave(); });
+    interrompidos_.insert(interrompidos_.begin(), {q.chave(), std::move(s)});
+    if (interrompidos_.size() > 2) interrompidos_.pop_back();
+    preso_novo_ = true;
+    if (vez >= 3) contas_.erase(q.chave()), tirar(q);
+    return true;
+}
+std::string Ps2::texto_interrompidos() const {
+    std::string s;
+    for (const auto& x : interrompidos_) s += x.second;
+    return s;
+}
+std::string Ps2::texto_preso(const std::string& cabeca, const Laco& l, size_t cabe_) {
     std::string s = cabeca, f;
     const uint32_t* r = R();
     const uint32_t pc = ee.ctx.pc & 0x7FFFFFFF, meio = l.fechado ? l.ini : pc;
     const auto valido = [](uint32_t a) { return !(a & 0x1E000000) && (a & 0x7FFFFFFF) < 0x70000000; };
-    const auto linha = [&](uint32_t a) {
-        const uint32_t i = r32(a);
-        return fmt("%s%08x %08x  ", a == pc ? ">" : l.corpo.count(a) ? "*" : " ", a, i) + ee::desmontar(a, i) + "\n";
-    };
     if (l.fechado) {
         s += fmt("\n== O laço\nFecha em %08x a cada %u instruções; o corpo vai de %08x a %08x; sai se os registradores de %08x ficarem iguais (0 = não achei).\n", l.pc, l.passos, l.ini, l.fim, l.desvio);
         for (const Laco::Chamada& c : l.chamadas) s += fmt("  %08x chama %08x(%x, %x, %x, %x) %u vez(es), recebe %x%s\n", c.de, c.f, c.a[0], c.a[1], c.a[2], c.a[3], c.vezes, c.v0, c.varia ? " (varia)" : "");
@@ -336,11 +417,14 @@ std::string Ps2::texto_preso(const std::string& cabeca, const Laco& l) {
     if (!diario_.empty()) s += "O que o jogo pediu e falta:\n" + diario_.substr(0, 2000);
 
     s += "\n== Últimas chamadas do sistema (número, a0 a a3 = retorno, PC, quem chamou, quadro)\n";
-    for (uint32_t k = fila_sys_n_ > kFilaSys ? fila_sys_n_ - kFilaSys : 0; k < fila_sys_n_ && s.size() < 22000; k++) {
-        const ChamadaSys& c = fila_sys_[k % kFilaSys];
-        s += fmt("%d(%x %x %x %x)%s%x %x %x q%u", c.n, c.a[0], c.a[1], c.a[2], c.a[3], c.do_jogo ? " -> função do jogo " : " = ", c.ret, c.pc, c.ra, c.quadro);
-        s += c.vezes > 1 ? fmt(" x%u até q%u\n", c.vezes, c.ultimo) : "\n";
+    std::vector<std::string> ultimas;   // se não couberem todas, ficam as mais novas
+    for (uint32_t k = fila_sys_n_, usa = 0; k > (fila_sys_n_ > kFilaSys ? fila_sys_n_ - kFilaSys : 0) && s.size() + usa < cabe_ / 2;) {
+        const ChamadaSys& c = fila_sys_[--k % kFilaSys];
+        std::string x = fmt("%d(%x %x %x %x)%s%x %x %x q%u", c.n, c.a[0], c.a[1], c.a[2], c.a[3], c.do_jogo ? " -> função do jogo " : " = ", c.ret, c.pc, c.ra, c.quadro);
+        x += c.vezes > 1 ? fmt(" x%u até q%u\n", c.vezes, c.ultimo) : "\n";
+        usa += (uint32_t)x.size(), ultimas.push_back(std::move(x));
     }
+    for (size_t k = ultimas.size(); k--;) s += ultimas[k];
     for (int k = 4; k < 8; k++) {
         const uint32_t a = r[4 * k] & ~15u;
         if (!valido(a) || (a & (kRam - 1)) < 0x1000) continue;
@@ -358,9 +442,9 @@ std::string Ps2::texto_preso(const std::string& cabeca, const Laco& l) {
             s += "\n";
         }
     }
-    const auto listar = [&](uint32_t de, uint32_t ate) { std::string t; for (uint32_t a = de & ~3u; a <= ate && valido(a) && a < kRam; a += 4) t += linha(a); return t; };
+    const auto listar = [&](uint32_t de, uint32_t ate) { return linhas(de, ate, pc, l); };
     for (const uint32_t a : l.funcoes) {
-        if (!valido(a) || s.size() > 32000) break;
+        if (!valido(a) || s.size() > cabe_ * 3 / 4) break;
         uint32_t fim = a;
         while (fim < a + 1024 && fim + 8 < kRam && r32(fim) != 0x03E00008) fim += 4;
         s += fmt("\n== Função %08x\n", a) + listar(a, fim + 4);
@@ -371,10 +455,10 @@ std::string Ps2::texto_preso(const std::string& cabeca, const Laco& l) {
     if ((r32(ini) & 0xFFFF8000) != 0x27BD8000) ini = meio - 512;
     const uint32_t ate = std::max({l.fechado ? l.fim + 128 : pc + 512, pc + (l.fechado && (pc < l.ini || pc > l.fim) ? 0u : 512u)});
     if (l.fechado && (pc < ini || pc > ate)) s += fmt("\n== Código em volta de %08x\n", pc) + listar(pc - 128, pc + 128);
-    const size_t cabe = s.size() + 200 < kMaxTexto ? (kMaxTexto - s.size() - 200) / 48 : 0;
+    const size_t cabe = s.size() + 200 < cabe_ ? (cabe_ - s.size() - 200) / 48 : 0;
     if ((ate - ini) / 4 > cabe) ini = std::max<uint32_t>(ini, meio > 2 * (uint32_t)cabe ? meio - 2 * (uint32_t)cabe : 0);
     s += fmt("\n== A função do laço, a partir de %08x (* = no laço, > = o PC de agora)\n", ini) + listar(ini, ate);
-    if (s.size() > kMaxTexto) s.resize(kMaxTexto);
+    if (s.size() > cabe_) s.resize(cabe_);
     return s;
 }
 }  // namespace rhemu::ps2

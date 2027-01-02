@@ -35,6 +35,7 @@
 #include "../src/app/som.hpp"
 #include "../src/app/voltar.hpp"
 #include "dados/ps1-disco.hpp"
+#include "dados/ps2-remendo.hpp"
 #include "dados/psp-disco.hpp"
 #include "plataforma_falsa.hpp"
 #include "ps1_disco.hpp"
@@ -166,6 +167,29 @@ int main(int argc, char** argv) {
       if (d.path().filename().string().rfind("nes-", 0) == 0 && fs::exists(d.path() / "2a03.rhc")) achou_cache = true;
     CONFERE(achou_cache);
     testou_nes = true;
+  }
+  // 6c. PS2 (D-683): o jogo pede para sair. O título diz isso, no log.txt e na primeira linha do relatório, e não "diferença".
+  {
+    std::string erro;
+    std::vector<uint8_t> d;
+    const std::string iso = raiz + "/jogos/ps2/sai.iso";
+    fs::create_directories(u8(raiz + "/jogos/ps2"), ec);
+    CONFERE(gravar_atomico(iso, disco_ps2::montar_iso(kPs2Remendo5, std::size(kPs2Remendo5)), erro));
+    Falsa f;
+    f.roteiro = [](long q) { return q >= 20 ? TMais : 0u; };
+    ConfigApp c;
+    c.raiz = raiz;
+    c.jogo_inicial = iso;
+    CONFERE(rodar_app(f, c) == 0);
+    CONFERE(ler_arquivo(raiz + "/comparacao-sai.txt", d, erro));
+    const std::string t(d.begin(), d.end());
+    CONFERE(t.rfind("O jogo pediu para sair (código 3) no quadro ", 0) == 0 && t.find("DIFERENÇA") == std::string::npos);
+    CONFERE(fs::exists(u8(raiz + "/ps2-preso.txt")) && fs::exists(u8(raiz + "/comparacao-ps2-preso.txt")));
+    registro().descarregar();
+    CONFERE(ler_arquivo(raiz + "/log.txt", d, erro));
+    const std::string l(d.begin(), d.end());
+    CONFERE(l.find("O jogo pediu para sair (código 3) no quadro ") != std::string::npos && l.find("ENTRE TRADUTOR E INTERPRETADOR") == std::string::npos);
+    fs::remove(u8(iso), ec);
   }
   CONFERE(fs::is_directory(u8(raiz + "/jogos/nes")));
   // S5: os consoles 3D têm pasta e lugar na biblioteca; os que ainda não têm vídeo e som dizem o que falta.

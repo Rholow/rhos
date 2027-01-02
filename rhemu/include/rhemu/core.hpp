@@ -178,6 +178,19 @@ class Core {
   virtual std::string status() const { return {}; }
   // Se o núcleo parou sozinho (ex.: o modo de comparação achou uma diferença), o relatório; senão, vazio.
   virtual std::string parada() const { return {}; }
+  // D-683: por que ele parou. Saiu = o jogo pediu; Parou = o console não tem como seguir; Diferenca = a do modo de comparação.
+  enum class TipoParada { Diferenca, Saiu, Parou };
+  virtual TipoParada tipo_parada() const { return TipoParada::Diferenca; }
+  // A primeira linha do relatório. `so_o_tipo`: sem o motivo do núcleo, para caber no alto da tela.
+  std::string titulo_parada(long quadro, bool so_o_tipo = false) const {
+    const std::string q = " no quadro " + std::to_string(quadro);
+    if (tipo_parada() == TipoParada::Diferenca) return "DIFERENÇA ENTRE TRADUTOR E INTERPRETADOR" + q;
+    std::string m = parada();
+    m = m.substr(0, m.find('\n'));
+    if (tipo_parada() == TipoParada::Parou || m.empty()) return "O núcleo parou" + q + (so_o_tipo ? "" : ": " + m);
+    m[0] = static_cast<char>(m[0] >= 'a' && m[0] <= 'z' ? m[0] - 32 : m[0]);   // "o jogo pediu para sair (código 3)"
+    return m + q;
+  }
 
   // D-438: o núcleo desistiu da placa neste jogo, porque só o processador dá imagem. true uma vez só: o app grava no ajuste do jogo.
   virtual bool ficou_no_processador() { return false; }
