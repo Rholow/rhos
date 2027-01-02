@@ -79,3 +79,34 @@ Números D44-40 a D44-59. As do RH-Emu são a D-665 a D-674 (`rhemu/docs/decisoe
   no console só quando um jogo de PS2 fica preso (D-628), como o `medidas.txt` e o `teste-som.txt`: entrou na lista
   `CRIADOS_DEPOIS` do `conferir.py` ("caminhos citados no LEIA-ME que não vêm no zip"). A lista "nunca no zip" não mudou. Erro meu:
   o texto foi escrito sem rodar a conferência do LEIA-ME.
+- **D44-44 — Publicação da v0.4.4.** A bateria do RH-Emu da 0.4.4 ficou verde no
+  [run 53274498576](https://github.com/Rholow/rhos/actions/runs/53274498576) (`959a831`: PC e Windows, ARM64 pelo qemu, ASan e
+  UBSan nas duas metades e o `rhemu.nro` do Switch; o ARM64 levou 3 h 06 min, dentro dos 200 do limite). O `e056b28` e o `18a5541`
+  só mexeram em `.md`, no LEIA-ME e no `conferir.py`, que não contam para o `TESTADO` do `decidir.py`: o run do RH-Emu do `e056b28`
+  foi cancelado (o mesmo código) e o build reaproveitou a bateria. Com a pré-release `rhpack-teste` do `18a5541` pronta
+  ([build 53294259656](https://github.com/Rholow/rhos/actions/runs/53294259656), verde, 24/24), o `build.yml` rodou com
+  `versao=v0.4.4` ([build 53294719908](https://github.com/Rholow/rhos/actions/runs/53294719908)): o "O que fazer" deu `final=1`,
+  `montar=1` e `rhemu_ok=1`; os apps, o RH Boot, o `rhemu.nro` e os terceiros vieram do cache (mesmas chaves, mesmo código); o
+  "Montar e conferir o pack" montou de verdade (312 entradas, 201,5 MB em cada zip, a lista "nunca no zip" sem nada) e a conferência
+  deu **24/24**. A release **v0.4.4** é a `latest`, sem pré-release nem rascunho, com a **tag no `18a5541`**:
+  `RH-Pack-v0.4.4-microSD.zip` e `RH-Pack-v0.4.4.zip` (201.461.931 bytes e 312 entradas cada) e os sete do RH Updater
+  (`RH-Boot.zip`, `RH-Launcher.nro`, `rh-transfer.nro`, `rhsetup.nro`, `rhemu.nro`, `hoc.kip`, `rh-aprovados.ini`). **O cliente do
+  Google:** a chave do cache do `rhemu.nro` foi `rhpack-rhemu-065dec5f-a44cb702…-g837e650b96ed` (não `-g0`: os secrets estavam lá) no
+  build do `main` e no da release, e o `rhemu.nro` da release tem os dois pedaços embutidos (D44-45), conferidos sem ler nem imprimir
+  os valores. Nada precisou de correção.
+- **D44-45 — Conferência por fora.** Os nove arquivos da release foram baixados pela API para uma pasta vazia do rascunho (cada um
+  com o tamanho que a API diz) e conferidos por um script à parte (`python3 -I`), contra o `RH-Boot.zip` e o `rhemu.nro` da v0.4.3
+  baixados antes da limpeza: **107 conferências certas, 0 falhas**, nos dois zips. O script foi ensaiado antes com a pré-release da
+  0.4.3 (105 certas e só as 2 falhas esperadas, a frase da v0.4.4). Versões: `version.json` 0.4.4, LEIA-ME "RH Pack v0.4.4" com o
+  "Novo na v0.4.4", `RH-Boot-src-v0.4.4.zip` com o LEIA-ME-FONTE até a v0.4.4, e nos NACP RH-Emu 0.4.4, RH Setup 0.4.1, RH Launcher
+  0.3.5 e RH Transfer 0.2.4, cada `.nro` igual ao avulso da release e o `rhemu.nro` também à cópia de `switch/MeusApps/` (e
+  diferente do da v0.4.3). RH Setup com o passo novo das conquistas (`--conquistas --voltar rhsetup`, `--voltou-das-conquistas`,
+  `conquistas/conta.txt`); RH Launcher com `--conquistas --voltar rhlauncher`; RH-Emu com a página "Entrar no RetroAchievements", o
+  "Digitar pelo celular" e o `comparacao-ps2-preso.txt`. **O cliente do Google embutido:** o começo público do segredo ("GOCSPX-") e o
+  fim público do identificador (".apps.googleusercontent.com") foram embaralhados como o `cliente_google.cmake` faz e achados no
+  `.nro`; nenhum dos dois em texto, e nenhuma credencial inteira em arquivo nenhum dos zips. Nenhum `nuvem.ini`, `conta.txt` nem
+  `fila.json`, nada em `switch/rhemu/nuvem/` nem `conquistas/`; `capas/`, `cheats/` e `patches/` só com o LEIA-ME, nenhuma imagem
+  nem pasta de cenas em `switch/rhemu/`. O `payload.bin` com o `RHBT` e igual ao da v0.4.3, o `bootloader/update.bin` e o
+  `atmosphere/reboot_payload.bin` iguais a ele, o `bootloader/sys/nyx.bin` e o conteúdo do `RH-Boot.zip` avulso iguais aos da v0.4.3.
+  9 `.nsp`, todos do Atmosphère (`hbl.nsp` e os `exefs.nsp`), nenhum para instalar, sem `rhpack/instalar/`. Nada da lista "nunca no
+  zip" (pela `proibidos` do próprio `build.py`), nenhuma chave, BIOS, jogo, sigpatch nem sys-patch. Os dois zips iguais por dentro.

@@ -11,12 +11,12 @@ Decisões em `decisoes-v0.4.4.md`, seção "Prompt F4" (D44-40 em diante). Do RH
 - [x] 0. P1 e R com o "[fim]" no `main`; nada para esperar nem desligar (D44-40).
 - [x] 1. Pack 0.4.4 e RH-Emu 0.4.4; v0.4.4 acima da v0.4.3 no `logica-pc.sh` (D44-41, D-665).
 - [x] 2. LEIA-ME com o novo na v0.4.4; os dois `teste-final.md` com o roteiro único da v0.4.4 (D44-42, D-666).
-- [ ] 3. A chave do cache do `rhemu.nro` sem `-g0` e o cliente embutido no `.nro` da release.
-- [ ] 4. Publicar a v0.4.4 e conferir por fora.
+- [x] 3. A chave do cache do `rhemu.nro` sem `-g0` (`-g837e650b96ed`) e o cliente embutido no `.nro` da release (D44-44, D-667).
+- [x] 4. [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4) publicada, tag no `18a5541`, conferência 24/24; por fora, 107 certas e 0 falhas (D44-43 a D44-45).
 - [ ] 5. Limpeza com `manter=v0.4.4`.
 - [ ] 6. ESTADO dos dois e o resumo.
 
-**Próximo passo:** esperar a bateria do RH-Emu e o build do `main` e rodar o `build.yml` com `versao=v0.4.4`.
+**Próximo passo:** o `limpeza.yml` com `manter=v0.4.4`.
 
 ## Prompt R (02/01/2027): login do RetroAchievements mais claro e uma conta só — feito
 Decisões em `decisoes-v0.4.4.md`, seção "Prompt R" (D44-1 a D44-5; D44-6 a D44-19 sem uso). Do RH-Emu: D-645 a D-654 (D-655 a D-664 sem uso).
