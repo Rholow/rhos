@@ -73,3 +73,9 @@ Números D44-40 a D44-59. As do RH-Emu são a D-665 a D-674 (`rhemu/docs/decisoe
   um login só) saiu do topo e fica na parte 2 e nas partes 7.0k e 7.0l, "novo na v0.4.3", com uma linha dizendo isso. A parte 0 (a
   release e o `RH-Boot-src-v0.4.4.zip`), a 1 (o rodapé "RH Pack v0.4.4"), a 7 (RH-Emu 0.4.4) e a 10 (o passo 9 do roteiro e as partes
   7.0m e 7.0n) seguiram a versão. O `rhemu/docs/teste-final.md` ganhou a mesma seção, com as linhas do log de cada passo (D-666).
+- **D44-43 — O `ps2-preso.txt` citado no LEIA-ME.** O primeiro `build` depois da bateria do RH-Emu verde
+  ([53293914575](https://github.com/Rholow/rhos/actions/runs/53293914575), no `e056b28`) deu 23/24: o item "LEIA-ME.txt" recusou a
+  linha nova da parte 12 (D44-42), porque ela cita `switch/rhemu/ps2-preso.txt`, que não vem no zip. É um arquivo que o RH-Emu grava
+  no console só quando um jogo de PS2 fica preso (D-628), como o `medidas.txt` e o `teste-som.txt`: entrou na lista
+  `CRIADOS_DEPOIS` do `conferir.py` ("caminhos citados no LEIA-ME que não vêm no zip"). A lista "nunca no zip" não mudou. Erro meu:
+  o texto foi escrito sem rodar a conferência do LEIA-ME.

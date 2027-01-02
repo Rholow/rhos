@@ -243,6 +243,8 @@ CRIADOS_DEPOIS = {"backup/", "rhpack/instalar/", "rhpack/undervolt/hoc.kip.bak",
                   "switch/rhemu/teste-som.txt", "switch/rhemu/teste-som.wav",
                   # Prompt O: a lista de otimizações por jogo do dono, que só existe se ele fizer uma (D-485)
                   "switch/rhemu/otimizacoes-jogos.txt",
+                  # Prompt P1: o retrato de um jogo de PS2 parado, que o RH-Emu grava só se ele ficar preso (D-628; LEIA-ME, D44-43)
+                  "switch/rhemu/ps2-preso.txt",
                   # Correção sysNAND: o log do RH Boot e o hekate_ipl.ini de antes de regravar a [NAND original] (D3-36)
                   "rhpack/logs/rhboot-emunand.txt", "bootloader/hekate_ipl-anterior.ini"}
 
