@@ -2,7 +2,25 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); D-625 a D-636, do Prompt P1 (PS2 sem imagem; D-637 a D-644 sem uso); D-645 a D-654, do Prompt R (o login das conquistas; D-655 a D-664 sem uso); D-665 a D-667, do Prompt F4 (RH-Emu 0.4.4; D-668 a D-674 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt F4: o RH-Emu 0.4.4 publicado no RH Pack v0.4.4, D-665 a D-667; antes, o Prompt R: o login das conquistas, D-645 a D-654).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt P2: o PS2 parando no quadro 1, D-675 a D-685; antes, o Prompt F4: o RH-Emu 0.4.4 publicado no RH Pack v0.4.4, D-665 a D-667; antes, o Prompt R: o login das conquistas, D-645 a D-654).
+
+## Prompt P2 (02/01/2027): PS2 parando no quadro 1 (D-675 a D-685; D-686 a D-694 sem uso)
+
+No `main`, para a v0.4.5; a versão continua 0.4.4. **Nada rodou num Switch nem com o jogo.**
+
+- **O que o log da v0.4.4 mostrou:** o Budokai 3 passa da busca no kernel (P1) e para no quadro 1, com o título errado de "diferença".
+- **Provado, com programas nossos que falham no código de antes:**
+  - o nosso kernel respondia 0 no lugar da função que o jogo pôs na chamada 0x5B, e o remendo da TLB guardava endereços errados. Agora
+    toda chamada trocada vai para a função do jogo, menos uma lista fechada (D-675 a D-677);
+  - a função do jogo voltava para o lugar errado e pulava o resto do código. Agora volta para EPC + 4, com os registradores de antes (D-678);
+  - um tratador que esperava uma DMA ou um relógio fechava o jogo. Agora o resto do console anda com ele, e um que não volta nunca é
+    interrompido, sem fechar (D-679 a D-681);
+  - as chamadas 1 (`ResetEE`) e 0 não existiam (D-682).
+- **Só o jogo diz:** quem chama a 1 e a 0, qual tratador não voltava e o que ele espera, e se há imagem depois disso.
+- **O próximo log explica:** o título certo de cada parada (D-683) e o `ps2-preso.txt` em toda parada e em todo tratador interrompido (D-684).
+  As linhas novas estão em `diagnostico.md`.
+- **Testes:** `ps2-remendo`, nove programas, com e sem a thread da VU1 (D-685). Hashes de antes iguais; custo de +0,0024%. A bateria inteira está rodando no Actions ([53319168153](https://github.com/Rholow/rhos/actions/runs/53319168153), `5cf0365`).
+- **Falta:** publicar a v0.4.5 e o dono fazer "Novo na v0.4.5: PS2 passando do quadro 1" (`teste-final.md`; parte 7.0o do pack).
 
 ## RH-Emu 0.4.4 publicado (Prompt F4, 02/01/2027), no RH Pack v0.4.4 (D-665 a D-667; D-668 a D-674 sem uso)
 

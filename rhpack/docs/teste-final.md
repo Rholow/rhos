@@ -520,6 +520,14 @@ abrem a mesma tela do QR do RH-Emu e voltam sozinhos. Sem `nuvem.ini` no cartão
 - [ ] Mande o `rhsetup-log.txt` (linhas "abrindo o RH-Emu na tela da nuvem" e "voltou do RH-Emu: conta ligada"/"não ligada") e o
       `rhemu-log.txt` (linhas "Aberto só para a nuvem (--nuvem)" e "Volta para ...").
 
+**7.0o. (novo na v0.4.5) PS2 passando do quadro 1** (uns 5 minutos; só com a v0.4.5 instalada; detalhes e as linhas do log em
+`rhemu/docs/teste-final.md`, "Novo na v0.4.5: PS2 passando do quadro 1"). Não depende de nenhuma outra parte e substitui a 7.0m.
+- [ ] Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de vídeo**, espere **60 segundos** e anote **o que aparece na
+      tela** (nada, logotipo, vídeo, menu ou uma mensagem de parada, com o título dela).
+- [ ] Feche e, antes de abrir o RH-Emu de novo, no **RH Transfer → 4. Pegar do console**, baixe e mande o log do RH-Emu
+      (`sdmc:/switch/rhemu/log.txt`), o `comparacao-<jogo>.txt` (só existe se o jogo parou) e, **se existir**, o
+      `comparacao-ps2-preso.txt`.
+
 **7.0m. (novo na v0.4.4) PS2 saindo da tela preta** (uns 5 minutos; só com a v0.4.4 instalada; detalhes em `rhemu/docs/teste-final.md`,
 "Novo na v0.4.4: PS2 saindo da tela preta"). Não depende de nenhuma outra parte.
 - [ ] Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de vídeo**, espere **30 segundos** e anote **o que aparece**.
@@ -815,6 +823,8 @@ Abra sempre pelo **app fixo** (RH Launcher pelo app fixo → o app), nunca pelo 
       `psp-placa` e `psp-processador`), o `rhemu-comparacao-ps2-preso.txt` se existir (o `sdmc:/switch/rhemu/ps2-preso.txt`), o
       `rhsetup-log.txt` se abriu o RH Setup e, se fechou, o `.log` mais novo de `atmosphere/crash_reports`. As linhas abaixo são
       os mesmos, por parte.
+- [ ] **(novo na v0.4.5)** Os da parte 7.0o: o que apareceu no Budokai 3 aos 60 segundos, o `rhemu-log.txt`, o `comparacao-<jogo>.txt` e, se
+      existir, o `comparacao-ps2-preso.txt`.
 - [ ] **(novo na v0.4.4)** Os da parte 7.0m: o que apareceu no Budokai 3 aos 30 segundos, o `rhemu-log.txt` e, se existir, o
       `rhemu-comparacao-ps2-preso.txt`.
 - [ ] **(novo na v0.4.4)** Os da parte 7.0n: o que deu diferente em cada tela do login e o `rhemu-log.txt` e o `rhsetup-log.txt`.

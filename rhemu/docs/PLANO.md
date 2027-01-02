@@ -2,7 +2,13 @@
 
 > **Comece pelo `ESTADO.md`** (resumo: versão, onde fica cada parte, consoles, pendências, regras e próximo passo).
 
-> **Onde parou (02/01/2027, Prompt F4):** RH-Emu 0.4.4 (D-665), com os Prompts P1 e R, publicado no RH Pack
+> **Onde parou (02/01/2027, Prompt P2):** o PS2 parando no quadro 1 (D-675 a D-685) está no main, para a v0.4.5; a versão continua 0.4.4.
+> As chamadas trocadas vão para a função do jogo e voltam para EPC + 4, e um tratador que não volta não fecha mais o jogo. Reproduzido e
+> corrigido com programas nossos, não provado com o jogo. **Próximo passo:** publicar a v0.4.5; com o `log.txt`, o `comparacao-<jogo>.txt` e
+> o `comparacao-ps2-preso.txt` do dono, ler as linhas da tabela "PS2: as linhas do log desde o Prompt P2" (`diagnostico.md`) e o topo do
+> `ps2-preso.txt`, que dizem qual tratador não volta e o que ele espera.
+
+> **Prompt F4 (02/01/2027):** RH-Emu 0.4.4 (D-665), com os Prompts P1 e R, publicado no RH Pack
 > [v0.4.4](https://github.com/Rholow/rhos/releases/tag/v0.4.4) (tag no `18a5541`, D-667), e o roteiro da v0.4.4 no topo do `teste-final.md`
 > (D-666: o login das conquistas, o Budokai 3 pela placa por 30 s e o God of War). A v0.4.3 foi apagada. **Próximo passo:** com o `log.txt` e,
 > se existir, o `ps2-preso.txt` que o dono mandar, ver até onde o Budokai 3 foi e o que o God of War faz; depois, a v0.5.

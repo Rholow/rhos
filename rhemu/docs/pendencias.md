@@ -185,6 +185,9 @@ preferência. Provado com um programa nosso; um jogo comercial só no teste fina
 
 ## P-18. PSP: o que falta no núcleo (D-90, D-99) — aberta
 
+- v0.4.4 (02/01): no God of War Ghost of Sparta o dono vê o aviso 'O jogo está rodando, mas nenhuma imagem chegou à tela ainda' (o mesmo do PS2 antes do P1); falta o log.txt dessa partida.
+- Quando um jogo de PSP pede para sair, o título da parada ainda é o de "diferença entre tradutor e interpretador": falta o
+  `tipo_parada` do PSP (D-683).
 - **Som comprimido e vídeo:** feitos na v0.3 (D-121): MP3, ATRAC3, ATRAC3+ e os vídeos PMF. Conferidos com os programas livres
   do pspautotests, nenhum jogo. O som AAC, os vídeos MP4 (`sceMp4`) e o `sceVideocodec` vieram em 26/12 (D-390). Falta medir a
   velocidade do vídeo no Switch.
@@ -251,8 +254,12 @@ dono, que nunca entram aqui.
   compilador de sombreadores, corrigida na D-561) e o jogo para antes de carregar módulos, com a tela desligada (**causa provável**: o
   `scePrintf` da Sony girando à espera do console de depuração, corrigido na D-566 e reproduzido num programa nosso). **Não era essa** (Prompt P1, D-625): com o log seguinte, a causa é a troca da
   chamada do sistema 0x83, que o nosso kernel recusava, e a procura da tabela de chamadas, que não existia. Reproduzida com o mesmo retrato
-  num programa nosso e corrigida (D-626); **o que o jogo faz depois disso só ele diz**. Fecha com o `log.txt` e, se existir, o
-  `ps2-preso.txt` da v0.4.4 (`teste-final.md`, "Novo na v0.4.4: PS2 saindo da tela preta"). **O fechamento do
+  num programa nosso e corrigida (D-626); **o que o jogo faz depois disso só ele diz**. **O log da v0.4.4 chegou em 02/01** (Prompt P2): o jogo passa da busca
+  e para no quadro 1. Causa nova, reproduzida com programas nossos e corrigida (D-675 a D-682): o nosso kernel respondia no lugar da função
+  que o jogo pôs na chamada 0x5B; a função do jogo voltava para o lugar errado e pulava o resto do código; e um tratador que demorava
+  fechava o jogo, com o título errado de "diferença". **Só o jogo diz:** quem chama as chamadas 1 e 0, qual tratador não voltava e o que
+  ele espera. O próximo log responde (D-684). Fecha com o `log.txt`, o `comparacao-<jogo>.txt` e, se existir, o
+  `comparacao-ps2-preso.txt` da v0.4.5 (`teste-final.md`, "Novo na v0.4.5: PS2 passando do quadro 1"). **O fechamento do
   RH-Emu não tem causa provada:** os caminhos suspeitos foram fechados (D-562), o log é gravado na hora e o relatório do Atmosphère entra nele
   (D-560). Fecha com os logs da v0.4.2 (`teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem").
 - **PSP, God of War: Ghost of Sparta (D-563 a D-569):** tela preta na v0.4.1, com a CPU rodando. A causa provável é uma espera que nunca acabava

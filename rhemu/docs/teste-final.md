@@ -695,6 +695,24 @@ Parte 7.0k do `rhpack/docs/teste-final.md`.
 - [ ] **B no QR:** com a conta desligada, tela 4 → **A** → **B** no QR: volta ao RH Setup, tela 4, **"Não ligada"**; nada no Drive
       mudou.
 
+### Novo na v0.4.5: PS2 passando do quadro 1 (Prompt P2, D-675 a D-685)
+
+O Budokai 3 parava no quadro 1, com o título errado de "diferença entre tradutor e interpretador". O que se reproduziu sem o jogo está
+corrigido; o resto sai escrito no log. Uns 5 minutos:
+
+- [ ] Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de vídeo** e espere **60 segundos** sem fechar.
+- [ ] Diga **o que aparece na tela**: nada, um logotipo, um vídeo, o menu, ou uma mensagem de parada (copie o título dela).
+- [ ] Feche e, antes de abrir o RH-Emu de novo, mande pelo **RH Transfer → 4. Pegar do console**: o `sdmc:/switch/rhemu/log.txt`, o
+      `comparacao-<jogo>.txt` (só existe se o jogo parou) e, **se existir**, o `comparacao-ps2-preso.txt`.
+
+O que procurar no log:
+- `PS2: a chamada 5b vai para a função do jogo em 80075000, ...` e `PS2: GetEntryAddress (5B) de ...`: a correção principal em ação.
+- `PS2: chamada 1 (ResetEE a0 ...) de ..., volta para ...`: quem chamava a 1 e a 0, que a v0.4.4 não dizia.
+- `PS2: o tratador de ... já roda há ... ciclos; o resto do console continua andando`: sozinha, não é defeito.
+- `PS2: o tratador de ... não voltou em ... ciclos; gira em ... foi interrompido (vez 1 de 3)`: o `ps2-preso.txt` foi gravado.
+- Se parar: `O jogo pediu para sair (código ...) no quadro ...` ou `O núcleo parou no quadro ...: ...`. "DIFERENÇA ENTRE TRADUTOR E
+  INTERPRETADOR" só pode aparecer com `comparar=1`; fora disso, é defeito nosso.
+
 ### Novo na v0.4.4: PS2 saindo da tela preta (Prompt P1, D-625 a D-636)
 
 O Budokai 3 ficava com a tela preta porque procurava, na memória do kernel, uma tabela que o RH-Emu não tinha. Agora ela existe. Uns 5

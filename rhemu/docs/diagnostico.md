@@ -234,4 +234,23 @@ valor do console, está escrito.
 | `Copy` (5Ah) | copia | só a função que o jogo puser | posta pelas bibliotecas | igual no efeito |
 | `GetCop0`, `iGetCop0` | **devolviam 0**; agora o registrador | o registrador | o registrador | **corrigido** (D-634) |
 | Cache (`FlushCache` e outras) | sem efeito: não há cache a esvaziar | sem efeito | esvazia | igual no efeito |
-| TLB (55h a 59h) | devolve 0, mapa fixo | mapa fixo, com tratador se o jogo puser um | TLB de verdade | anotado |
+| `GetEntryAddress` (5Bh) | **devolvia 0, mesmo com a função do jogo no lugar**; agora roda a do jogo | só a função que o jogo puser | posta pelas bibliotecas | **corrigido** (D-675) |
+| `ResetEE` (1) e chamada 0 | **não existiam**; agora reinicia o que os bits pedem, e a 0 não faz nada | não conferido | reinicia o que os bits pedem | **corrigido** (D-682) |
+| TLB (55h a 59h) | **devolvia 0**; agora guarda as 48 entradas e devolve o índice, com mapa fixo | mapa fixo, com tratador se o jogo puser um | TLB de verdade | anotado |
+
+## PS2: as linhas do log desde o Prompt P2
+
+Até 24 de cada uma por partida (D-678 a D-684). Tudo em hexadecimal, menos o N de "syscall N".
+
+| Linha no `log.txt` | O que quer dizer |
+|---|---|
+| `PS2: a chamada 5b vai para a função do jogo em F, de P, volta para R` | o jogo trocou essa chamada e a função dele vai rodar |
+| `PS2: GetEntryAddress (5B) de N: E` | o endereço que o jogo recebeu para a chamada N |
+| `PS2: Copy (5A) para D, de O, T bytes` | o que o jogo copiou para a memória do kernel |
+| `PS2: chamada 1 (ResetEE a0 7f) de P, volta para R` | o jogo reiniciou partes do EE; se P for um trecho nosso, a linha diz |
+| `PS2: falta: EE: syscall N (PC P, ra R)` | uma chamada que o nosso kernel não tem, e quem a fez |
+| `PS2: o tratador de INTC 11, relógio 2 em F já roda há X ciclos; o resto do console continua andando` | um tratador demorado; sozinha, não é defeito |
+| `PS2: o tratador de ... em F não voltou em X ciclos; gira em P lendo R = V; foi interrompido (vez N de 3)` | o que ele espera é o registrador R; o resto está no `ps2-preso.txt` |
+| `PS2: ... saiu da lista, e a causa foi desligada` | foi a terceira vez |
+| `PS2: <motivo>; detalhes em ps2-preso.txt` | o jogo parou, e por quê |
+
