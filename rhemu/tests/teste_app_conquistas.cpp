@@ -2,10 +2,12 @@
 // Prompt R (D-654): a página "Entrar no RetroAchievements", as mensagens, o "Digitar pelo celular" (com um cliente HTTP de
 // teste) e o --conquistas.
 // Uso: teste_app_conquistas <cartucho.sfc> <pasta temporária>
+#if !defined(_WIN32)   // o servidor do celular é só um stub no Windows (D-650): lá o teste só compila, sem as partes do celular
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 #include <cctype>
 #include <filesystem>
@@ -31,6 +33,7 @@ static std::string ler(const std::string& c) {
 }
 constexpr uint32_t Menu = TMais | TMenos;
 
+#if !defined(_WIN32)
 // Um cliente HTTP de teste: manda o pedido inteiro para 127.0.0.1:porta e lê até o servidor fechar ("" = fechado sem resposta;
 // "(sem conexão)" = ninguém escutando).
 static std::string pedir(int porta, const std::string& pedido) {
@@ -65,6 +68,7 @@ static std::string codigo_na_tela(const Falsa& f) {
     if (e.texto.size() == 6 && std::all_of(e.texto.begin(), e.texto.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })) return e.texto;
   return "";
 }
+#endif
 
 int main(int argc, char** argv) {
   if (argc < 3) return 2;
@@ -191,6 +195,7 @@ int main(int argc, char** argv) {
     rodar(r, "mensagens", {s.senha, "Fulano", s.senha});
     CONFERE(s.quantos("login2") == 1 && !existe(raiz + "/conquistas/conta.txt"));   // sem internet não chega ao site
   }
+#if !defined(_WIN32)
   {  // Prompt R: "Digitar pelo celular". A página do celular, um código errado e o certo: entra.
     s.pedidos.clear();
     std::future<std::vector<std::string>> cliente;
@@ -278,6 +283,7 @@ int main(int argc, char** argv) {
     r.apertar(TB).esperar(2).apertar(TB).esperar(2).apertar(TB).esperar(3).apertar(TMais);
     rodar(r, "celular: endereço de fora e tempo", {}, "127.0.0.1", &c2);
   }
+#endif
   {  // As regras do servidor, sem o app: a rede local, o formulário e o código.
     using celular::endereco_local;
     const auto ip = [](unsigned a, unsigned b, unsigned c3, unsigned d) { return a << 24 | b << 16 | c3 << 8 | d; };
