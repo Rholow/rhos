@@ -96,6 +96,7 @@ public:
     bool tela_do_desenho(TelaGs& t);
     std::string onde_gira() const;                                      // o laço em que o EE está: código e registradores (D-566)
     uint32_t deci2(uint32_t f, uint32_t q);
+    bool calado = false;                                                // não escreve no log (a partida refeita do diagnóstico, D-630)
     std::string situacao() const;                                       // onde cada thread do EE está, para o log
     bool com_thread() const { return fio_.joinable(); }
     struct Tempos { double vu_ms = 0, espera_ms = 0; };
@@ -129,6 +130,12 @@ private:
     struct Alarme { int id; uint64_t t; uint32_t f, arg, tempo, gp; };
     Th* th(uint32_t id) { auto i = ths_.find((int)id); return i == ths_.end() ? nullptr : &i->second; }
     void syscall();
+    static constexpr uint32_t kSysOriginal = 4;      // código da instrução syscall dos trechos da tabela (kernel.cpp)
+    void memoria_do_kernel();
+    uint32_t do_jogo(uint32_t n);
+    void trocar_chamada(uint32_t n, uint32_t f);
+    uint32_t achar_palavra(uint32_t de, uint32_t ate, uint32_t valor);
+    uint32_t trocas_ = 0;                            // linhas do log
     uint32_t chamar(uint32_t f, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t gp);
     void guardar();
     void escolher();

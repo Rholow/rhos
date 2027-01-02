@@ -126,6 +126,7 @@ void Ps2::estado(Arq& a) {
     em_irq_ = 0, quadro_novo_ = false, ocioso_ = false, esp_vezes_ = 0, olho_certo_ = false;
     ref_vu_[0].esquecer(), ref_vu_[1].esquecer();
     micro_mudou_[0] = micro_mudou_[1] = true;
+    if (!r32(0x2F0)) memoria_do_kernel();   // um estado de antes da D-626
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }
 }  // namespace rhemu::ps2

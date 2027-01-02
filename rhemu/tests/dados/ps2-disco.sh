@@ -2,6 +2,7 @@
 # Monta ps2-disco.hpp a partir de ps2-disco.c (EE) e ps2-som.c (IOP), ps2-video.hpp a partir de ps2-video.c e ipu-video.hpp,
 # ps2-camadas.hpp a partir de ps2-camadas.c, ps2-jogo.hpp a partir de ps2-jogo.c e ps2-carga.hpp a partir de ps2-carga.c (EE) e ps2-sio2.c (IOP).
 # E ps2-partida.hpp a partir de ps2-partida.c (EE) e ps2-servidor.s (IOP).
+# E ps2-kernel.hpp a partir de ps2-kernel.c (EE), uma variante por programa.
 # Só para quem mudar um deles: os .hpp vão no git.
 # Precisa do pacote gcc-mipsel-linux-gnu.
 set -e
@@ -15,6 +16,9 @@ $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vector
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/carga.elf ps2-carga.c
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -fno-strict-aliasing -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/jogo.elf ps2-jogo.c
 $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/partida.elf ps2-partida.c
+for v in 0 1 2 3 4 5 6; do
+  $C -O2 -march=r5900 -mabi=32 -mfp32 -msingle-float -mhard-float -fno-tree-vectorize -Wno-unused -DVARIANTE=$v -Wl,-Ttext=0x100000 -Wl,-e_start -o $t/kernel$v.elf ps2-kernel.c
+done
 $C -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -Wl,-N -o $t/servidor.elf ps2-servidor.s
 $C -Os -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -o $t/iop.elf ps2-som.c
 $C -Os -march=r3000 -mfp32 -msoft-float -Wl,-Ttext=0 -Wl,-e_start -o $t/sio2.elf ps2-sio2.c
@@ -36,7 +40,8 @@ def elf(nome, irx):
     return s + bytes(-len(s) % 4)
 for saida, de, lista in (('ps2-disco.hpp', 'ps2-disco.c (EE) e ps2-som.c (IOP)', (('kPs2Disco', 'ee', False), ('kPs2Som', 'iop', True))), ('ps2-video.hpp', 'ps2-video.c e ipu-video.hpp', (('kPs2Video', 'video', False),)), ('ps2-camadas.hpp', 'ps2-camadas.c', (('kPs2Camadas', 'camadas', False),)), ('ps2-carga.hpp', 'ps2-carga.c (EE) e ps2-sio2.c (IOP)', (('kPs2Carga', 'carga', False), ('kPs2Sio2', 'sio2', True))),
                           ('ps2-jogo.hpp', 'ps2-jogo.c', (('kPs2Jogo', 'jogo', False),)),
-                          ('ps2-partida.hpp', 'ps2-partida.c (EE) e ps2-servidor.s (IOP)', (('kPs2Partida', 'partida', False), ('kPs2Servidor', 'servidor', True)))):
+                          ('ps2-partida.hpp', 'ps2-partida.c (EE) e ps2-servidor.s (IOP)', (('kPs2Partida', 'partida', False), ('kPs2Servidor', 'servidor', True))),
+                          ('ps2-kernel.hpp', 'ps2-kernel.c', tuple((f'kPs2Kernel{v}', f'kernel{v}', False) for v in range(7)))):
     with open(saida, 'w') as f:
         f.write(f'// Montado por ps2-disco.sh de {de}: não edite à mão.\n#pragma once\n#include <cstdint>\n')
         for nome, arq, irx in lista:

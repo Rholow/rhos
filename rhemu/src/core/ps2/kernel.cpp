@@ -4,11 +4,59 @@
 
 #include "ps2.hpp"
 
+#include "rhemu/util.hpp"
+
 namespace rhemu::ps2 {
 namespace {
 constexpr uint32_t kFimThread = 0x1008, kFimTrat = 0x1010, kPilhaKernel = 0x7F000;
 constexpr uint32_t kErro = ~0u;
 constexpr uint32_t kDeci2 = 0x2000, kNumDeci2 = 32;   // os canais do DECI2 na memória do kernel: em uso, protocolo e o pacote do jogo
+constexpr uint32_t kTabela = 0x11F80, kTrechos = 0x13000;   // as chamadas do sistema: um endereço por número, e o trecho de 16 bytes de cada um
+constexpr uint32_t trecho(uint32_t n) { return 0x80000000u | (kTrechos + 16 * n); }
+}
+
+// A memória do kernel que as bibliotecas dos jogos leem (D-626): a tabela das 256 chamadas do sistema, onde SetSyscall escreve, e o par
+// lui/ori que dá o endereço dela em 0x800002F0. Cada entrada aponta para um trecho nosso, que só faz a chamada daquele número com o código
+// 4 (kSysOriginal): a do kernel, mesmo que o jogo tenha posto outra no lugar. Nada aqui vem do kernel da Sony além dos dois endereços.
+void Ps2::memoria_do_kernel() {
+    w32(0x2F0, 0x3C1A0000u | (0x80000000u | kTabela) >> 16), w32(0x2F4, 0), w32(0x2F8, 0x375A0000u | (kTabela & 0xFFFF)), w32(0x2FC, 0);
+    for (uint32_t n = 0; n < 256; n++) {
+        const uint32_t t = kTrechos + 16 * n;
+        w32(t, 0x24030000u | n), w32(t + 4, 0x0Cu | kSysOriginal << 6), w32(t + 8, 0x03E00008), w32(t + 12, 0);
+        const auto j = sys_jogo_.find(n);
+        w32(kTabela + 4 * n, j != sys_jogo_.end() && j->second ? j->second : trecho(n));
+    }
+}
+// A função que o jogo pôs no lugar da chamada n; 0 = nenhuma.
+uint32_t Ps2::do_jogo(uint32_t n) {
+    if (n > 255 || sys_cod_ == kSysOriginal) return 0;
+    const uint32_t f = r32(kTabela + 4 * n);
+    return f == trecho(n) || (f & 3) ? 0 : f;
+}
+void Ps2::trocar_chamada(uint32_t n, uint32_t f) {
+    const uint32_t onde = (kTabela + 4 * n) & 0x7FFFFFFF;   // o kernel não confere o número: as bibliotecas escrevem fora da tabela de propósito
+    const bool dentro = n < 256;
+    if (n == 0x12C) {   // um libcdvd põe assim o tratador do relógio 3
+        por_tratador(trat_intc_[12], f, 0, 0, false), i_mask_ |= 1u << 12;
+    } else if (dentro) {
+        if (!f || f == trecho(n)) sys_jogo_.erase(n), f = trecho(n);
+        else sys_jogo_[n] = f;
+        w32(onde, f);
+    } else if (onde < 0x80000 && !(onde >= 0x1000 && onde < 0x1020) && !(onde >= kDeci2 && onde < kDeci2 + 12 * kNumDeci2) && !(onde >= kTrechos && onde < kTrechos + 0x1000)) {
+        w32(onde, f);
+    }
+    if (!calado && trocas_++ < 24) {
+        if (dentro) anotar("PS2: o jogo trocou a chamada do sistema %x por %08x", n, f);
+        else anotar("PS2: o jogo escreveu %08x na memória do kernel, em %08x (SetSyscall %x)", f, 0x80000000u | onde, n);
+    }
+}
+// FindAddress: a primeira palavra igual a `valor` de `de` até `ate` (comparados com sinal, sem incluir o fim); 0 = não há.
+uint32_t Ps2::achar_palavra(uint32_t de, uint32_t ate, uint32_t valor) {
+    uint32_t n = 0, a = de & ~3u;
+    for (; (int32_t)a < (int32_t)ate && n < kRam / 4; a += 4, n++)
+        if (r32(a) == valor) break;
+    ee.ctx.ciclos += 4 * std::min(n, 0x80000u);
+    return (int32_t)a < (int32_t)ate && n < kRam / 4 ? a : 0;
 }
 
 // ---------------------------------------------------------------- threads
@@ -248,7 +296,8 @@ void Ps2::syscall() {
     const auto A = [&](int k) { return R()[4 * (4 + k)]; };
     ee.ctx.ciclos += 60;
     if (n != 48 && n != 49 && n != 55) se_suspendeu_ = false;
-    if (const auto j = sys_jogo_.find((uint32_t)n); j != sys_jogo_.end() && j->second) { ee.ctx.pc = j->second; return; }
+    if (n > 130 && n < 252)   // as de número menor continuam com o HLE, que já se comporta como o kernel remendado (fora as que ele não tem)
+        if (const uint32_t f = do_jogo((uint32_t)n)) { ee.ctx.pc = f; return; }
     switch (n) {
         case 2: gs.crt(A(0), A(1) & 255, A(2)); break;
         case 4: case 5: acabou_ = true, saida_ = (int)A(0), parar(); break;
@@ -477,19 +526,14 @@ void Ps2::syscall() {
         case 78: case 79: break;
         case 85: case 86: case 87: case 88: case 89: case 130: ret(0); break;   // TLB: o mapa é fixo
         case 90: for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k); mudou(A(0), A(2)); break;
-        case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() ? 0 : j->second); break; }
+        case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() || A(0) < 132 || A(0) > 251 ? 0 : j->second); break; }
         case 96: case 97: case 98: case 99: case 100: case 101: case 102: case 103: case 104: case 105: ret(0); break;   // cache
         case 107: ret(0); break;   // SifStopDma: os pacotes do IOP já chegaram inteiros
         case 112: juntar(), ret(gs.ler_priv(0x1010)); break;
         case 113: juntar(), ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;
         case 114: ret(0); break;
         case 115: vsync_flag_[0] = A(0), vsync_flag_[1] = A(1); break;
-        case 116:
-            // Remendos de biblioteca que trocam serviços daqui são ignorados: o HLE já se comporta como o kernel remendado.
-            if (A(0) > 131 && A(0) < 252) sys_jogo_[A(0)] = A(1);
-            else if (A(0) == 0x12C) por_tratador(trat_intc_[12], A(1), 0, 0, false), i_mask_ |= 1u << 12;   // um libcdvd põe assim o tratador do relógio 3
-            ret(0);
-            break;
+        case 116: trocar_chamada(A(0), A(1)), ret(0); break;
         case 117: if (texto) texto(str(A(0))); ret(0); break;
         case 118: ret(A(0) == sif_num_ && agora() - sif_quando_ < 1000 ? 1 : kErro); break;   // SifDmaStat: na fila só por um instante
         case 119: sif_dma(A(0), std::max(1u, A(1))), sif_quando_ = agora(), ret(++sif_num_ ? sif_num_ : ++sif_num_), ee.ctx.ciclos += 300; break;
@@ -512,7 +556,10 @@ void Ps2::syscall() {
         case 124: ret(deci2(A(0), A(1))); break;
         case 126: ret(0); break;
         case 127: ret(kRam); break;
-        default: falta("EE: syscall " + std::to_string(i_ ? -n : n)), ret(0);
+        case 131: ret(achar_palavra(A(0), A(1), A(2))); break;
+        default:
+            if (const uint32_t f = do_jogo((uint32_t)n)) { ee.ctx.pc = f; return; }
+            falta("EE: syscall " + std::to_string(i_ ? -n : n)), ret(0);
     }
     escolher();
 }

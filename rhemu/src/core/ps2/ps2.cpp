@@ -139,6 +139,7 @@ void Ps2::reiniciar() {
     sif_reg_[1] = kIopCmd, sif_reg_[3] = 0x70000;   // SUBADDR e SMFLAG: o IOP já está de pé
     // Armadilhas do kernel: fim de thread e fim de tratador.
     for (uint32_t k = 1; k < 4; k++) w32(0x1000 + 8 * k, 0x0C | k << 6);
+    memoria_do_kernel(), trocas_ = 0;
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }
 void Ps2::reiniciar_iop(const std::string& args) {
