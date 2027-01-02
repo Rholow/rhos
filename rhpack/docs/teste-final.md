@@ -515,6 +515,12 @@ abrem a mesma tela do QR do RH-Emu e voltam sozinhos. Sem `nuvem.ini` no cartão
 - [ ] Mande o `rhsetup-log.txt` (linhas "abrindo o RH-Emu na tela da nuvem" e "voltou do RH-Emu: conta ligada"/"não ligada") e o
       `rhemu-log.txt` (linhas "Aberto só para a nuvem (--nuvem)" e "Volta para ...").
 
+**7.0m. (novo na v0.4.4) PS2 saindo da tela preta** (uns 5 minutos; só com a v0.4.4 instalada; detalhes em `rhemu/docs/teste-final.md`,
+"Novo na v0.4.4: PS2 saindo da tela preta"). Não depende de nenhuma outra parte.
+- [ ] Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de vídeo**, espere **30 segundos** e anote **o que aparece**.
+- [ ] Feche pela barra (**Voltar à biblioteca**) e, no **RH Transfer → 4. Pegar do console**, baixe o log do RH-Emu (`sdmc:/switch/rhemu/log.txt`)
+      e, **se existir**, o `sdmc:/switch/rhemu/ps2-preso.txt`, que na lista aparece como `comparacao-ps2-preso.txt`. Mande os dois.
+
 **7.0l. (novo na v0.4.3) O jogo escolhido bem marcado e a cena do jogo de fundo** (uns 15 minutos; detalhes em
 `rhemu/docs/teste-final.md`, seção "Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo"). Com internet, `capas=1` e
 `fundo_jogo=cena` (os de fábrica no `rhemu.ini`), pelo menos 10 jogos de 3 consoles.

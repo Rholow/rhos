@@ -127,6 +127,7 @@ void Ps2::estado(Arq& a) {
     ref_vu_[0].esquecer(), ref_vu_[1].esquecer();
     micro_mudou_[0] = micro_mudou_[1] = true;
     if (!r32(0x2F0)) memoria_do_kernel();   // um estado de antes da D-626
+    proteger_isca(r32(0x78000) == 0x14C);   // a página reservada da saída de segurança (D-632)
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }
 }  // namespace rhemu::ps2

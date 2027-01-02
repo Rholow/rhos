@@ -684,6 +684,20 @@ Parte 7.0k do `rhpack/docs/teste-final.md`.
 - [ ] **B no QR:** com a conta desligada, tela 4 → **A** → **B** no QR: volta ao RH Setup, tela 4, **"Não ligada"**; nada no Drive
       mudou.
 
+### Novo na v0.4.4: PS2 saindo da tela preta (Prompt P1, D-625 a D-636)
+
+O Budokai 3 ficava com a tela preta porque procurava, na memória do kernel, uma tabela que o RH-Emu não tinha. Agora ela existe. Uns 5
+minutos:
+
+- [ ] Abra o **Dragon Ball Z - Budokai 3** com **Desenho 3D** em **Placa de vídeo** e espere **30 segundos** sem fechar.
+- [ ] Diga **o que aparece**: nada, um logotipo, um vídeo, o menu. Se aparecer imagem, siga até onde der e anote o FPS.
+- [ ] Feche pela barra (**Voltar à biblioteca**) e, pelo **RH Transfer → 4. Pegar do console**, mande o `sdmc:/switch/rhemu/log.txt` e, **se
+      existir**, o `sdmc:/switch/rhemu/ps2-preso.txt`. Na lista do RH Transfer ele aparece com o nome `comparacao-ps2-preso.txt` (é o
+      mesmo texto). Se ele não estiver na lista, não foi criado: só o log basta.
+
+No log, o esperado: `PS2: o jogo trocou a chamada do sistema 83 por ...` e `... 5a por ...`, e depois a partida normal. Se aparecer
+`PS2: laço sem saída em ...` ou `PS2: 20 s sem imagem ...`, o `ps2-preso.txt` foi gravado, e é ele que diz o próximo conserto.
+
 ### Novo na v0.4.3: o jogo escolhido marcado e a cena de fundo (Prompt L, D-590 a D-594)
 
 O jogo escolhido na lista fica numa faixa clara de ponta a ponta, e o fundo da tela inteira vira uma cena do jogo escolhido

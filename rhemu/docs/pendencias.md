@@ -249,7 +249,10 @@ dono, que nunca entram aqui.
   o IOP em que ele giraria para sempre antes de ligar a tela, todos corrigidos e testados com um programa nosso. **Não está provado com o
   jogo.** O `log.txt` da v0.4.1 chegou em 31/12 (Prompt Correção PS2 e PSP): a placa leu 0x17b0000 (**causa provada**, uma espera errada do
   compilador de sombreadores, corrigida na D-561) e o jogo para antes de carregar módulos, com a tela desligada (**causa provável**: o
-  `scePrintf` da Sony girando à espera do console de depuração, corrigido na D-566 e reproduzido num programa nosso). **O fechamento do
+  `scePrintf` da Sony girando à espera do console de depuração, corrigido na D-566 e reproduzido num programa nosso). **Não era essa** (Prompt P1, D-625): com o log seguinte, a causa é a troca da
+  chamada do sistema 0x83, que o nosso kernel recusava, e a procura da tabela de chamadas, que não existia. Reproduzida com o mesmo retrato
+  num programa nosso e corrigida (D-626); **o que o jogo faz depois disso só ele diz**. Fecha com o `log.txt` e, se existir, o
+  `ps2-preso.txt` da v0.4.4 (`teste-final.md`, "Novo na v0.4.4: PS2 saindo da tela preta"). **O fechamento do
   RH-Emu não tem causa provada:** os caminhos suspeitos foram fechados (D-562), o log é gravado na hora e o relatório do Atmosphère entra nele
   (D-560). Fecha com os logs da v0.4.2 (`teste-final.md`, "Novo na v0.4.2: PS2 e PSP abrindo e com imagem").
 - **PSP, God of War: Ghost of Sparta (D-563 a D-569):** tela preta na v0.4.1, com a CPU rodando. A causa provável é uma espera que nunca acabava

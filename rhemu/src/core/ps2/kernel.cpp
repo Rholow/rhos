@@ -287,6 +287,19 @@ uint32_t Ps2::deci2(uint32_t f, uint32_t q) {
 
 // ---------------------------------------------------------------- chamadas do sistema
 void Ps2::syscall() {
+    if (sys_cod_ == 5 && isca_) { sys_ = false, isca_chamada(); return; }
+    if (sys_cod_ && sys_cod_ != kSysOriginal) return atender_syscall();
+    ChamadaSys s;
+    s.n = (int32_t)R()[4 * 3], s.pc = ee.ctx.pc - 4, s.ra = R()[4 * 31], s.quadro = quadros_;
+    for (int k = 0; k < 4; k++) s.a[k] = R()[4 * (4 + k)];
+    const int de = atual_ ? atual_->id : 0;
+    atender_syscall();
+    if (const uint32_t f = do_jogo((uint32_t)std::abs(s.n)); f && ee.ctx.pc == f) s.do_jogo = true, s.ret = f;
+    else if (!atual_ || atual_->id == de) s.ret = R()[8];
+    else if (const Th* t = th((uint32_t)de)) s.ret = t->regs[8];
+    anotar_syscall(s);
+}
+void Ps2::atender_syscall() {
     sys_ = false;
     if (sys_cod_ == 2) { sys_ret_ = true; return; }
     int32_t n = (int32_t)R()[4 * 3];
@@ -525,9 +538,18 @@ void Ps2::syscall() {
         case 77: ret(0); break;
         case 78: case 79: break;
         case 85: case 86: case 87: case 88: case 89: case 130: ret(0); break;   // TLB: o mapa é fixo
-        case 90: for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k); mudou(A(0), A(2)); break;
+        case 90:
+            if (isca_ && (A(0) & 0x1FFFFFFF) < 0x79000 && (A(0) & 0x1FFFFFFF) + A(2) > 0x78000) {   // a página reservada não se escreve (D-632)
+                for (uint32_t k = 0; k + 4 <= A(2) && k < 0x10000; k += 4)
+                    if (const uint32_t e = (A(0) + k) & 0x1FFFFFFF; e >= 0x78000 && e < 0x79000) isca_escrita(e, r32(A(1) + k), 32); else w32(A(0) + k, r32(A(1) + k));
+                break;
+            }
+            for (uint32_t k = 0; k < A(2) && k < 0x10000; k++) *p(A(0) + k) = *p(A(1) + k);
+            mudou(A(0), A(2));
+            break;
         case 91: { const auto j = sys_jogo_.find(A(0)); ret(j == sys_jogo_.end() || A(0) < 132 || A(0) > 251 ? 0 : j->second); break; }
-        case 96: case 97: case 98: case 99: case 100: case 101: case 102: case 103: case 104: case 105: ret(0); break;   // cache
+        case 96: case 97: case 98: case 100: case 101: case 102: case 104: case 105: ret(0); break;   // cache
+        case 99: case 103: ret((A(0) & 31) == ee::C0Count ? ee::contador(ee.ctx) : R()[ee::C0 + (A(0) & 31)]); break;   // GetCop0
         case 107: ret(0); break;   // SifStopDma: os pacotes do IOP já chegaram inteiros
         case 112: juntar(), ret(gs.ler_priv(0x1010)); break;
         case 113: juntar(), ret(gs.ler_priv(0x1010)), gs.esc_priv(0x1010, A(0)); break;

@@ -92,7 +92,7 @@ Ps2::~Ps2() { parar_fio(); }
 void Ps2::configurar(const OpcoesCpu& op) {
     parar_fio();
     trad_vu_[0].prender = trad_vu_[1].prender = ajuste.prender_vu;
-    ee.criar(op, trad_, ref_, 48u << 20);
+    ee.criar(op, trad_, interpretador ? *interpretador : ref_, 48u << 20);
     vu0.criar(op, trad_vu_[0], ref_vu_[0], 4u << 20);
     vu1.criar(op, trad_vu_[1], ref_vu_[1], 16u << 20);
     iop.configurar(op);
@@ -140,6 +140,7 @@ void Ps2::reiniciar() {
     // Armadilhas do kernel: fim de thread e fim de tratador.
     for (uint32_t k = 1; k < 4; k++) w32(0x1000 + 8 * k, 0x0C | k << 6);
     memoria_do_kernel(), trocas_ = 0;
+    proteger_isca(false), isca_nova_ = false, isca_escritas_.clear(), isca_chamadas_.clear(), fila_sys_n_ = quadros_ = saidas_ = 0;
     if (ee.exec) ee.exec->esquecer_tudo(), vu0.exec->esquecer_tudo(), vu1.exec->esquecer_tudo();
 }
 void Ps2::reiniciar_iop(const std::string& args) {
@@ -225,7 +226,7 @@ uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
         const int k = (int)(e >> 11 & 3);
         switch (e >> 4 & 0x7F) {
             case 0: v = contagem(k); break;
-            case 1: v = rel_[k].modo; break;
+            case 1: v = rel_[k].modo | (do_kernel(k) ? 0x80 : 0); break;
             case 2: v = rel_[k].comp; break;
             case 3: v = rel_[k].hold; break;
             default: break;
@@ -260,6 +261,10 @@ uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
     } else if (e >= 0x10008000 && e < 0x1000E000) {
         static const uint32_t base[10] = {0x8000, 0x9000, 0xA000, 0xB000, 0xB400, 0xC000, 0xC400, 0xC800, 0xD000, 0xD400};
         for (int k = 9; k >= 0; k--) if ((a & 0xFFFF) >= base[k]) { v = a & 12 ? 0 : ler_canal(k, (a & 0xFFFF) - base[k]); break; }
+    } else if (e >= 0x1FC00000) {   // a ROM: a BIOS do dono, se houver; sem ela, zero (D-634)
+        if (arq.bios.size() == 4u << 20) std::memcpy(&v, arq.bios.data() + (a & 0x3FFFFC), 4);
+    } else if (e >= 0x10010000) {
+        if (const auto i = outros_.find(a & 0x1FFFFFFF); i != outros_.end()) v = i->second;
     } else {
         switch (a & 0xFFFF) {
             case 0xE000: v = d_ctrl_; break;
@@ -292,6 +297,7 @@ uint32_t Ps2::valor_reg(uint32_t e, uint32_t l) {
 }
 void Ps2::esc_reg(uint32_t e, uint32_t v, uint32_t l) {
     esp_vezes_ = 0;
+    if (isca_ && (e & 0x0FFFF000) == 0x78000 && e >> 28 != 1) return isca_escrita(e, v, l);
     const uint32_t s = 8 * (e & 3), m = (l == 8 ? 0xFFu : l == 16 ? 0xFFFFu : ~0u) << s, a = e & 0x1FFFFFFC;
     if ((a >= 0x12000000 && a < 0x12002000) || (a >= 0x10003000 && a < 0x10004000) || (a >= 0x11008000 && a < 0x11010000)) juntar();
     if (a >= 0x1100C000 && a < 0x11010000) { std::memcpy(dados_[1] + (a & 0x3FFC) + (e & 3), &v, l / 8); return; }   // só com a thread
@@ -370,6 +376,10 @@ void Ps2::esc_reg(uint32_t e, uint32_t v, uint32_t l) {
         }
         return;
     }
+    if (a >= 0x10010000) {   // não é registrador do EE (D-634)
+        if (a < 0x1FC00000) por(outros_[a]);
+        return;
+    }
     switch (a & 0xFFFF) {
         case 0xE000: por(d_ctrl_), parar(); return;
         case 0xE010: d_stat_ = (d_stat_ & ~(v & 0xE3FF)) ^ (v & 0x63FF0000), parar(); return;   // CIS: 1 apaga; CIM: 1 inverte
@@ -418,7 +428,7 @@ void Ps2::vblank(bool inicio) {
         gs.vsync(campo_);
         intc(2);
         for (int k = 0; k < 2; k++) if (vsync_flag_[k]) w32(vsync_flag_[k], k ? gs.ler_priv(0x1000) : 1), vsync_flag_[k] = 0;
-        quadro_novo_ = true;
+        quadro_novo_ = true, quadros_++;
         atualizar_controles();
     } else {
         intc(3);

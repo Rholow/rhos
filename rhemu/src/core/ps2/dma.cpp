@@ -446,6 +446,7 @@ uint64_t Ps2::passo_relogio(int k) const {
 }
 uint32_t Ps2::contagem(int k) {
     const Relogio& r = rel_[k];
+    if (do_kernel(k)) return (uint32_t)(agora() / (k == 2 ? 2 : kLinha)) & 0xFFFF;
     if (!(r.modo & 0x80)) return r.base;
     uint64_t v = r.base + (agora() - r.desde) / passo_relogio(k);
     if ((r.modo & 0x40) && r.comp && r.base < r.comp) v = v >= r.comp ? (v - r.comp) % r.comp : v;

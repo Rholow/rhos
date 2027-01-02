@@ -19,6 +19,7 @@
 #include "gs.hpp"
 #include "iop.hpp"
 #include "ipu.hpp"
+#include "preso.hpp"
 #include "spu2.hpp"
 #include "vu.hpp"
 
@@ -96,6 +97,15 @@ public:
     bool tela_do_desenho(TelaGs& t);
     std::string onde_gira() const;                                      // o laço em que o EE está: código e registradores (D-566)
     uint32_t deci2(uint32_t f, uint32_t q);
+    // O diagnóstico de um jogo preso (preso.cpp, D-627 a D-632).
+    Laco procurar_laco(uint32_t limite);                                // anda até `limite` instruções do jogo; só entre quadros
+    bool soltar(const Laco& l);                                         // a saída de segurança
+    std::string texto_preso(const std::string& cabeca, const Laco& l);
+    bool isca_mudou() { return std::exchange(isca_nova_, false); }      // o jogo mexeu na página reservada
+    struct Isca { uint32_t e, v, pc, ra, larg; };
+    std::string texto_isca() const;                                     // o que ele fez ali, uma linha por vez
+    uint32_t saidas() const { return saidas_; }
+    jit::Referencia* interpretador = nullptr;                           // no lugar do de sempre; antes de configurar()
     bool calado = false;                                                // não escreve no log (a partida refeita do diagnóstico, D-630)
     std::string situacao() const;                                       // onde cada thread do EE está, para o log
     bool com_thread() const { return fio_.joinable(); }
@@ -130,6 +140,17 @@ private:
     struct Alarme { int id; uint64_t t; uint32_t f, arg, tempo, gp; };
     Th* th(uint32_t id) { auto i = ths_.find((int)id); return i == ths_.end() ? nullptr : &i->second; }
     void syscall();
+    void atender_syscall();
+    bool quieto() const;
+    const char* passo_visto(jit::Barramento& b);
+    void proteger_isca(bool sim);
+    void isca_escrita(uint32_t e, uint32_t v, uint32_t larg);
+    void isca_chamada();
+    void anotar_syscall(ChamadaSys& s);
+    ChamadaSys fila_sys_[kFilaSys];
+    uint32_t fila_sys_n_ = 0, quadros_ = 0, saidas_ = 0;
+    bool isca_ = false, isca_nova_ = false;
+    std::vector<Isca> isca_escritas_, isca_chamadas_;
     static constexpr uint32_t kSysOriginal = 4;      // código da instrução syscall dos trechos da tabela (kernel.cpp)
     void memoria_do_kernel();
     uint32_t do_jogo(uint32_t n);
@@ -193,6 +214,9 @@ private:
     void preparar_vu(int n);
     uint64_t passo_relogio(int k) const;
     uint32_t contagem(int k);
+    // O kernel deixa os relógios 2 e 3 contando antes do jogo, sem interrupção, e há jogo que conta com isso (D-634). Vale até o jogo mexer
+    // num deles; como nada interrompe, não há acontecimento a marcar.
+    bool do_kernel(int k) const { const Relogio& r = rel_[k]; return k >= 2 && !r.desde && !r.base && r.comp == 0xFFFF && r.modo == (k == 3 ? 0x100u : 0u); }
     uint64_t proximo_relogio(int k) const;
     void vencer_relogio(int k);
     uint64_t proximo(uint64_t ate) const;

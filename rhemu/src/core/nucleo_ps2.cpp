@@ -46,6 +46,7 @@ public:
     }
     void descarregar_jogo() override {
         aberto_ = false;
+        refeita_.reset();
         if (p_) p_->fechar();
         p_.reset();
         disco_.reset(), novo_.reset(), tampa_ = 0;
@@ -106,6 +107,7 @@ public:
     }
     void fechar_tampa() {
         tampa_ = 0;
+        refeita_.reset();   // ela lê o disco de antes
         if (novo_) disco_ = std::move(novo_);
         p_->arq.disco = disco_.get();
         p_->fechar_tampa();
@@ -250,6 +252,7 @@ private:
         std::string nome;
         const std::string ext = leitor::maiusculas(para(de(caminho_).extension()));
         serial_.clear();
+        refeita_.reset(), preso_ = {};
         p.fechar();
         p.arq.disco = nullptr;
         if (ext == ".ELF") {
@@ -288,6 +291,8 @@ private:
         escolher_video();
         rede_.recomecar(), log_s_ = 0, log_n_ = 0, gravar_ = false, tela_ = {}, conta_ = {};
         if (!p.carregar_elf(elf, nome, {}, erro)) return false;
+        nome_elf_ = nome;
+        elf_ = elf;
         faixas_.clear(), entradas_.clear();
         if (op_.so_mapa) {
             const auto w = [&](size_t o) { uint32_t x = 0; if (o + 4 <= elf.size()) std::memcpy(&x, &elf[o], 4); return x; };
@@ -357,6 +362,7 @@ private:
                 avisar_dono("O jogo está rodando, mas nenhuma imagem chegou à tela ainda");
                 break;
         }
+        olhar_preso(preta, s);
         bool desenho = false;
         if (preta && rede_.mostrar_desenho()) desenho = p_->tela_do_desenho(desenho_);
         if (log_n_ < 30) {
@@ -379,6 +385,82 @@ private:
             }
         }
         return desenho ? desenho_ : tela_;
+    }
+    // ---- o jogo preso antes da imagem (D-627 a D-632)
+    // O mesmo texto com dois nomes: o segundo é o que o "Pegar do console" do RH Transfer já lista (comparacao-*.txt), sem mudar o pack.
+    static constexpr const char* kPreso[] = {"ps2-preso.txt", "comparacao-ps2-preso.txt"};
+    void gravar_preso() {
+        std::string t = preso_.texto;
+        if (const std::string i = p_->texto_isca(); !i.empty()) t += "\n== O que o jogo fez na página reservada depois da saída de segurança\n" + i;
+        t += preso_.leituras.empty() ? std::string("\n(as primeiras leituras desde a partida ainda estavam sendo refeitas)\n") : preso_.leituras;
+        if (t.size() > ps2::kMaxPreso) t.resize(ps2::kMaxPreso);
+        std::string erro;
+        for (const char* n : kPreso)
+            if (!gravar_atomico(para(de(pastas_.dados).parent_path()) + "/" + n, std::vector<uint8_t>(t.begin(), t.end()), erro)) anotar("PS2: não gravei o ps2-preso.txt: %s", erro.c_str());
+    }
+    void olhar_preso(bool preta, double s) {
+        // O que o jogo pediu e o sistema não tem só aparecia no status.
+        for (auto [d, n, nome] : {std::tuple<const std::string*, size_t*, const char*>{&p_->diario(), &preso_.diario, "falta"}, {&p_->iop.diario(), &preso_.diario_iop, "falta no IOP"}})
+            for (*n = std::min(*n, d->size()); *n < d->size();) {
+                const size_t f = std::min(d->find('\n', *n), d->size());
+                anotar("PS2: %s: %s", nome, d->substr(*n, f - *n).c_str()), *n = f + 1;
+            }
+        preso_.preto = preta ? preso_.preto + s : 0, preso_.viu |= !preta;
+        if (!preta) preso_.vez = 0;
+        if (refeita_) refazer_partida();
+        if (p_->isca_mudou()) {
+            const std::string t = p_->texto_isca();
+            size_t k = 0;
+            for (size_t a = 0, b; a < t.size(); a = b + 1, k++)
+                if (b = t.find('\n', a), k >= preso_.isca) anotar("PS2: página reservada:%s", t.substr(a + 1, b - a - 1).c_str());
+            preso_.isca = k, gravar_preso();
+        }
+        static constexpr double kQuando[] = {3, 5, 8, 12, 20, 30, 60};
+        if (preso_.vez >= std::size(kQuando) || preso_.preto < kQuando[preso_.vez] || preso_.tentativas >= 14 || p_->acabou() || p_->diferenca() || p_->saidas() >= 4) return;
+        preso_.vez++;
+        const ps2::Laco l = p_->procurar_laco(preso_.tentativas++ ? 8000000 : 3000000);
+        const bool parado = !l.fechado && !preso_.viu && preso_.vez == 5 && preso_.texto.empty();
+        if (!l.fechado && !parado) return;
+        if (l.fechado && preso_.pc == l.ini) return;   // o mesmo de antes, sem saída por aqui
+        std::string linha = l.fechado ? "laço sem saída em " + hex(l.ini) : "20 s sem imagem, e não é um laço sem saída: " + l.motivo;
+        const ps2::Laco::Chamada* c = l.busca();
+        if (!c && !l.chamadas.empty()) c = &l.chamadas[0];
+        if (c) linha += "; chama " + hex(c->f) + " com a1 " + hex(c->a[1]) + " e recebe " + hex(c->v0);
+        anotar("PS2: %s; detalhes em ps2-preso.txt", linha.c_str());
+        std::string cabeca = std::string("RH-Emu, PS2: ") + linha + "\nJogo " + (serial_.empty() ? "sem serial" : serial_) + "; " + ps2::descrever_elf(elf_);
+        if (!preso_.antes.empty()) cabeca += "Antes, nesta partida:\n" + preso_.antes;
+        preso_.antes += "  " + linha + "\n", preso_.pc = l.fechado ? l.ini : 0;
+        preso_.texto = p_->texto_preso(cabeca, l);
+        if (l.fechado && p_->soltar(l)) {
+            anotar("PS2: o laço procura no kernel do console algo que não há aqui: saída de segurança, com a página reservada 80078000");
+            preso_.texto.insert(preso_.texto.find('\n') + 1, "Saída de segurança usada: a busca do jogo recebeu a página reservada 80078000.\n"), preso_.vez = 0, preso_.preto = 0;
+        }
+        gravar_preso();
+        if (!refeita_ && preso_.leituras.empty()) comecar_refeita(l.fechado ? l.ini : ~0u);
+    }
+    static std::string hex(uint32_t v) { char b[12]; return std::snprintf(b, sizeof b, "%08x", v), b; }
+    // A partida do jogo outra vez, num console à parte e sem tela, só com o interpretador, para saber o que ele leu do kernel, da ROM, dos
+    // chips e do COP0 antes de se prender: no jogo de verdade observar isso não custa nada (D-630). Um pedaço por quadro.
+    struct Refeita { OpcoesCpu op; ps2::Olheiro olho; ps2::Ps2 p; };
+    void comecar_refeita(uint32_t alvo) {
+        auto r = std::make_unique<Refeita>();
+        r->op.motor = jit::Motor::Referencia;
+        r->olho.alvo = alvo;
+        r->p.calado = true, r->p.interpretador = &r->olho, r->p.gs.ot = &r->op.ot;
+        r->p.ajuste = p_->ajuste, r->p.ajuste.vu_thread = r->p.ajuste.video_thread = r->p.ajuste.video_desenho = false;
+        r->p.arq.disco = disco_.get(), r->p.arq.bios = p_->arq.bios;
+        r->p.configurar(r->op), r->p.reiniciar(), r->p.trocar_desenhista(ps2::desenhista_software());
+        std::string erro;
+        if (r->p.carregar_elf(elf_, nome_elf_, {}, erro)) refeita_ = std::move(r);
+    }
+    void refazer_partida() {
+        Refeita& r = *refeita_;
+        const uint64_t de = r.olho.passos;
+        for (int k = 0; k < 64 && r.olho.passos - de < 400000 && !r.olho.chegou && !r.p.acabou(); k++) r.p.rodar(r.p.agora() + 100000);
+        if (!r.olho.chegou && !r.p.acabou() && r.olho.passos < 40000000 && r.p.agora() < 20 * ps2::kEeHz) return;
+        preso_.leituras = r.olho.lidas.texto();
+        refeita_.reset();
+        gravar_preso();
     }
     // BIOS do dono: qualquer arquivo de 4 MB com a tabela de módulos ("RESET"). Só leitura e só na memória.
     void abrir_bios(std::vector<uint8_t>& b) {
@@ -427,6 +509,10 @@ private:
     RedeImagem rede_;
     bool rede_ligada_ = false, gravar_ = false, dada_ = false;   // dada_: o último quadro entregue foi a tela do jogo
     std::chrono::steady_clock::time_point quando_{};
+    std::vector<uint8_t> elf_;                      // o programa do disco e o nome dele
+    std::string nome_elf_;
+    struct { double preto = 0; bool viu = false; uint32_t vez = 0, tentativas = 0, pc = 0; size_t diario = 0, diario_iop = 0, isca = 0; std::string texto, leituras, antes; } preso_;
+    std::unique_ptr<Refeita> refeita_;
     uint64_t prim_ = 0, cop_ = 0;
     double log_s_ = 0;
     int log_n_ = 0;

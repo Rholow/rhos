@@ -324,6 +324,7 @@ add_library(rhemu-core STATIC
   src/core/mips/vr4300_tradutor.cpp
   src/core/mips/ee.cpp
   src/core/mips/ee_interp.cpp
+  src/core/mips/ee_desmonta.cpp
   src/core/mips/ee_tradutor.cpp
   src/core/ps2/vu.cpp
   src/core/ps2/vu_interp.cpp
@@ -331,6 +332,7 @@ add_library(rhemu-core STATIC
   src/core/ps2/iop.cpp
   src/core/ps2/ipu.cpp
   src/core/ps2/estado.cpp
+  src/core/ps2/preso.cpp
   src/core/ps2/iop_libs.cpp
   src/core/ps2/sio2.cpp
   src/core/ps2/spu2.cpp

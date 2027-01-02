@@ -204,3 +204,34 @@ voltar no tempo (diferenças XOR); reamostragem; RetroAchievements (rcheevos é 
   `medir-fps.md`.
 - Quase todos os recursos são portáveis. O que depende do RhOS é a "cola" entre programas: compositor,
   interface, systemd e `/run/rhos`. No RH-Emu tudo isso fica dentro de um app só.
+
+## PS2: o que o jogo lê antes do SIF
+
+Prompt P1 (D-634). O que um programa vê entre a partida e a ligação com o IOP, no RH-Emu, no Play! (`jpd002/Play-`, BSD, lido no código) e
+no console (ps2tek e ps2sdk). "Igual" quer dizer que não há o que mudar. Nenhum valor desta tabela saiu de uma BIOS. Onde a fonte não diz o
+valor do console, está escrito.
+
+| O quê | RH-Emu | Play! | Console | Situação |
+|---|---|---|---|---|
+| `a0` na entrada | 0 | o ponto de entrada | não documentado; o crt0 não usa | diferente do Play!, sem mudança |
+| COP0 Status | `70010C01` (IE, EIE, COP0 a 2) | IE e EIE ligados | IE e EIE ligados num programa | igual no que importa |
+| COP0 PRId | `2E20` | não põe | `2Exx` no EE | sem mudança |
+| COP0 Config | `440` | não põe | não conferido | anotado |
+| RAM 0 a `7FFFF`: tabela de chamadas | **não existia**; agora em `80011F80`, com o par em `800002F0` | tabela própria em `80010000`, que `SetSyscall` enche | existe, e as bibliotecas procuram por ela | **corrigido** (D-626) |
+| RAM 0 a `7FFFF`: o resto | zero, fora as armadilhas (`1008`), o DECI2 (`2000`) e a pilha | zero, fora as áreas dele | código do kernel | anotado: uma busca por código do kernel cai na saída de segurança (D-631) |
+| Relógios 2 e 3 | **parados**; agora contando (o 2 pelo barramento, o 3 por linha), sem interrupção, até o jogo mexer | os dois contando | o kernel deixa os dois contando (pelo Play!, que cita SoulCalibur 3 e Ape Escape 2) | **corrigido** (D-634) |
+| ROM `1FC00000` | **devolvia registradores de chip**; agora a BIOS do dono ou zero | a memória da BIOS, zerada | a BIOS | **corrigido** (D-634) |
+| `SetupThread`, pilha -1 | fim da RAM menos 4 KB | igual | igual | igual |
+| `SetupHeap`, `EndOfHeap` | começo da pilha ou base + tamanho | igual | igual | igual |
+| `GetMemorySize` | 32 MB | 32 MB | 32 MB | igual |
+| `MachineType` | 0 | `100` | 0 no console vendido | o nosso está certo |
+| `GetOsdConfigParam` | inglês, 4:3, versão 1 | idioma do ajuste, versão estendida | o que o dono configurou | diferente do Play!, sem mudança |
+| `SetGsCrt`, `GsGetIMR` | do GS | igual | igual | igual |
+| `GsPutIMR` | devolve o valor de antes | não devolve nada | não conferido | anotado |
+| `Deci2Call` | os quatro pedidos (D-566) | igual | igual | igual |
+| `SetSyscall` | **só 132 a 251, sem escrever na RAM**; agora todos, na tabela e fora dela | menores que 100h | qualquer número, sem conferir | **corrigido** (D-626) |
+| `FindAddress` (83h) | **não existia, devolvia 0**; agora procura | só a função que o jogo puser | procura palavra por palavra | **corrigido** (D-625) |
+| `Copy` (5Ah) | copia | só a função que o jogo puser | posta pelas bibliotecas | igual no efeito |
+| `GetCop0`, `iGetCop0` | **devolviam 0**; agora o registrador | o registrador | o registrador | **corrigido** (D-634) |
+| Cache (`FlushCache` e outras) | sem efeito: não há cache a esvaziar | sem efeito | esvazia | igual no efeito |
+| TLB (55h a 59h) | devolve 0, mapa fixo | mapa fixo, com tratador se o jogo puser um | TLB de verdade | anotado |

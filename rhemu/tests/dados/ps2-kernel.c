@@ -9,15 +9,17 @@
 //   4  idem, com pares de valor e máscara.
 //   5  idem, com o padrão embaralhado: um formato que ninguém de fora adivinha.
 //   6  uma espera comum: a variável muda quando o alarme toca, 8 s depois. Não é laço sem saída.
+//   7  procura pela FindAddress do kernel dois valores que ninguém pôs na tabela: o laço só tem chamadas do sistema.
 // Montado por ps2-disco.sh, que grava ps2-kernel.hpp.
 #include "ps2-sif.h"
 #define NI __attribute__((noinline))
-__asm__(".set noreorder\nchama SetSyscall,116\nchama Copia,0x5A\nchama Procura,0x83\nchama SetAlarm,252\nchama Nova,0x50\n.set reorder\n");
+__asm__(".set noreorder\nchama SetSyscall,116\nchama Copia,0x5A\nchama Procura,0x83\nchama SetAlarm,252\nchama Nova,0x50\nchama GetCop0,99\n.set reorder\n");
 void SetSyscall(int, void*);
 int Copia(void*, const void*, int);
 u32 Procura(u32, u32, u32);
 int SetAlarm(int, void*, void*);
 int Nova(int);
+int GetCop0(int);
 
 // As bibliotecas comparam com sinal: de 0x80000000 a 0x80080000, sim; de 4 a 0x80080000, não entra.
 NI static u32 minha_procura(s32 de, s32 ate, u32 valor) {
@@ -88,8 +90,17 @@ void principal(void) {
     static u32 de[4] = {1, 2, 3, 4};
     Copia((void*)0x80076000, de, 16);
     texto(R32(0x80076008) == 3 ? "copia certa\n" : "copia ERRADA\n");
-#elif VARIANTE >= 3 && VARIANTE <= 5
+    // O que não é registrador não pode parecer um: a ROM (sem a BIOS, zero) no endereço que termina como o D_CTRL.
+    texto(R32(0x1000E000) && !R32(0x1FC0E000) && GetCop0(15) == 0x2E20 ? "leituras certas\n" : "leituras ERRADAS\n");
+    const u32 agora2 = R32(0x10001000), agora3 = R32(0x10001800);   // os relógios 2 e 3, que o kernel deixa contando
+    while (R32(0x10001000) == agora2 || R32(0x10001800) == agora3) {}
+    texto("relógios certos\n");
+#elif (VARIANTE >= 3 && VARIANTE <= 5) || VARIANTE == 7
+#if VARIANTE == 7
+    const u32 f = VOLTA(Procura, 0x114440, 0x20C, 0x114408, 0x168);
+#else
     const u32 f = VOLTA(achar_codigo, p1, 0x20C, p2, 0x168);
+#endif
     texto("passou da busca\n");
     // O remendo que um jogo poria ali, e a função remendada.
     for (int k = 0; k < 40; k++) ((volatile u32*)f)[k] = 0x0000000D;   // break: se rodar, o console para

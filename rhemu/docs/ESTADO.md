@@ -2,7 +2,24 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam em `decisoes.md` (até a D-138, mais D-170 a D-174, do Prompt 5B, D-175 a D-190, do Prompt 9B, e D-195 a D-204, do Prompt U1, D-230 a D-241, da v0.4 (Prompt 1), e D-245 a D-258, da v0.4 (Prompt 2), e D-370 a D-395, do Prompt Correção, e D-330 a D-332, do Prompt 7 (a publicação), e D-535 a D-542, do Prompt S (o som; D-543 a D-549 sem uso); D-400 a D-407, do Prompt 5 (vídeo dos consoles 3D noutra thread); D-415 a D-425, do Prompt 6 (N64, GBC e chips do SNES; D-426 a D-434 sem uso); D-435 a D-440, do Prompt PS2 Correção; D-441 a D-448, do Prompt PS2 (velocidade; D-449 a D-454 sem uso); D-455 a D-463, do Prompt V (o visual novo e as capas; D-464 a D-474 sem uso); D-475 a D-490, do Prompt O (otimizações de velocidade; D-491 a D-499 sem uso); D-580 a D-585, do Prompt N (a nuvem só com o QR; D-586 a D-589 sem uso); D-590 a D-594, do Prompt L (o jogo escolhido marcado e a cena de fundo; D-595 a D-604 sem uso); D-515, do Prompt F1 (RH-Emu 0.4.1; D-516 a D-524 sem uso); D-550 a D-553, do Prompt F2 (RH-Emu 0.4.2; D-554 a D-559 sem uso); D-605 a D-608, do Prompt U (o `--nuvem`; D-609 a D-614 sem uso); D-615 a D-617, do Prompt F3 (RH-Emu 0.4.3; D-618 a D-624 sem uso); as D-191 a D-194 e D-205 a D-224 ficaram sem uso, e a D-259 também), `PLANO.md`
 (visão, fases, versões) e `pendencias.md`. Decisões antigas: procure com `grep` (ex.: `grep -n "D-79" rhemu/docs/decisoes.md`),
-sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 01/01/2027 (Prompt F3: o RH-Emu 0.4.3 publicado no RH Pack v0.4.3).
+sem ler o arquivo inteiro. O RH Pack tem o seu em `rhpack/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt P1: a causa da tela preta do Budokai 3, D-625 a D-636).
+
+## Prompt P1 (02/01/2027): PS2 sem imagem, a causa da tela preta do Budokai 3 (D-625 a D-636; D-637 a D-644 sem uso)
+
+No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch nem com o jogo.**
+
+- **Causa (D-625):** o jogo troca duas chamadas do sistema (`SetSyscall` 0x83 e 0x5A) e procura os endereços das funções dele na memória do
+  kernel para achar a tabela de chamadas. O nosso kernel recusava a 0x83 e não tinha tabela nenhuma: o laço não acabava.
+  **Provado** num programa nosso, que para no código antigo com o mesmo retrato do log e liga a tela no novo. **Só o jogo diz** se ele
+  segue até a imagem depois disso. O `Deci2Call` (D-566) não era a causa.
+- **Correção (D-626):** tabela de 256 chamadas em `0x80011F80`, trechos nossos, `SetSyscall` que escreve nela e `FindAddress`. Estados
+  salvos antigos abrem. Junto, quatro erros do que o jogo lê na partida (ROM, endereço de chip, `GetCop0` e os relógios 2 e 3 parados, D-634).
+- **Se ele parar de novo (D-627 a D-632):** um detector prova o laço instrução por instrução e grava `ps2-preso.txt` (também como
+  `comparacao-ps2-preso.txt`, que o RH Transfer baixa); uma busca no kernel que nunca acha nada sai por uma página reservada; aos 20 s
+  sem imagem o arquivo sai mesmo sem laço.
+- **Não feito:** a busca estática no ELF e a isca com oráculo (D-633), porque partiam de uma leitura do log que não se confirmou.
+- **Testes:** `ps2-busca` (D-636), oito programas com e sem a thread da VU1. NUMEROS
+- **Falta:** o dono fazer "Novo na v0.4.4: PS2 saindo da tela preta" (`teste-final.md`; parte 7.0m do pack).
 
 ## RH-Emu 0.4.3 publicado (Prompt F3, 01/01/2027), no RH Pack v0.4.3 (D-615 a D-617; D-618 a D-624 sem uso)
 
@@ -192,7 +209,7 @@ Switch nem com os jogos**; os passos estão em `teste-final.md`, "Novo na v0.4.2
 | O que o log mostrou | Causa | Situação |
 |---|---|---|
 | PS2: a placa leu o endereço 0x17b0000 | O compilador de sombreadores (UAM) libera a troca de um registrador um ciclo cedo demais, e a placa lê com meio endereço | **Provada** e corrigida (D-561) |
-| PS2: nenhum módulo do IOP, nenhum RPC, tela desligada | O `scePrintf` da Sony gira até o console de depuração (`Deci2Call`) devolver o pacote, e o nosso kernel nunca devolvia | **Provável**: o mesmo retrato num programa nosso; corrigida (D-566) |
+| PS2: nenhum módulo do IOP, nenhum RPC, tela desligada | O `scePrintf` da Sony gira até o console de depuração (`Deci2Call`) devolver o pacote, e o nosso kernel nunca devolvia | **Não era** a do Budokai 3 (D-625): o laço é o da chamada 0x83. O conserto do `Deci2Call` (D-566) continua valendo |
 | PS2: o RH-Emu fecha | O log acaba antes. Fechados os caminhos suspeitos: lote ruim, troca com a placa trabalhando (D-562) | **Não provada**: o próximo log traz o lugar (D-560) |
 | PSP: tela preta com a CPU rodando | Uma espera que nunca acabava: fila e sinais do GE (D-563) ou leitura de arquivo interrompida por callback (D-564) | **Provável**: defeitos provados contra a saída de um PSP de verdade |
 

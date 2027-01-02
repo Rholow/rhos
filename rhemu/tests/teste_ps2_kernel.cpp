@@ -31,7 +31,7 @@ Volta rodar(const uint32_t* prog, size_t n, const Opcoes& op, int limite) {
     Volta v;
     std::string erro;
     const std::string iso = raiz + "/jogos/disco.iso", preso = raiz + "/ps2-preso.txt";
-    fs::remove(preso);
+    fs::remove(preso), fs::remove(raiz + "/comparacao-ps2-preso.txt");
     CONFERE(rhemu::gravar_atomico(iso, disco_ps2::montar_iso(prog, n), erro), "%s", erro.c_str());
     rhemu::Pastas p;
     p.bios = raiz + "/bios", p.saves = raiz + "/saves", p.dados = raiz + "/dados";
@@ -47,11 +47,30 @@ Volta rodar(const uint32_t* prog, size_t n, const Opcoes& op, int limite) {
         if (f.ligada() && v.quadro < 0) v.quadro = q;
         if (v.quadro >= 0) mais--;   // mais um segundo, para as linhas que saem de segundo em segundo
     }
+    // Um estado de antes da D-626, com a memória do kernel vazia, ganha a tabela; e o de um jogo que passou pela saída de segurança volta com
+    // a página reservada ainda protegida.
+    if (v.quadro >= 0) {
+        uint8_t* ram = const_cast<uint8_t*>(c->memoria_conquistas()[0].p);
+        uint32_t par, isca;
+        std::memcpy(&isca, ram + 0x78000, 4);
+        std::vector<uint8_t> antigo(ram + 0x2F0, ram + 0x300), d;
+        std::memset(ram + 0x2F0, 0, 16), std::memset(ram + 0x11F80, 0, 0x400);
+        CONFERE(c->salvar_estado(d) && c->carregar_estado(d), "o estado não voltou");
+        std::memcpy(&par, ram + 0x2F0, 4);
+        CONFERE(par && !std::memcmp(antigo.data(), ram + 0x2F0, 16), "a tabela das chamadas não voltou: %08x", par);
+        std::memcpy(&par, ram + 0x11F80 + 4 * 0x7F, 4);
+        CONFERE(par == 0x800137F0, "a entrada da chamada 7F: %08x", par);
+        for (int q = 0; q < 3; q++) c->rodar_quadro(f);
+        CONFERE(c->parada().empty() && f.ligada(), "o console parou depois do estado: %s", c->parada().c_str());
+        CONFERE((isca == 0x14C) == (anotado.find("saída de segurança") != std::string::npos), "página reservada: %08x", isca);
+    }
     rhemu::ao_anotar(nullptr);
     v.ligada = f.ligada(), v.parada = c->parada(), v.log = anotado;
     c->definir_opcao("teste", "1"), v.texto = c->status();
     std::vector<uint8_t> d;
     if (fs::exists(preso) && rhemu::ler_arquivo(preso, d, erro)) v.preso.assign(d.begin(), d.end());
+    CONFERE(fs::exists(preso) == fs::exists(raiz + "/comparacao-ps2-preso.txt"), "a cópia para o RH Transfer");
+    CONFERE(v.preso.size() <= 64u << 10, "ps2-preso.txt com %zu bytes", v.preso.size());
     return v;
 }
 }  // namespace
@@ -67,11 +86,12 @@ int main(int argc, char** argv) {
     const Caso casos[] = {
         {"controle, sem busca", kPs2Kernel0, std::size(kPs2Kernel0), "tela ligada\n", false},
         {"a tabela pelas funções do jogo (Budokai 3)", kPs2Kernel1, std::size(kPs2Kernel1), "tabela certa\nremendo certo\ntela ligada\n", false},
-        {"a tabela pela FindAddress do kernel", kPs2Kernel2, std::size(kPs2Kernel2), "tabela certa\nchamadas certas\noriginal certa\nnova certa\ncopia certa\ntela ligada\n", false},
+        {"a tabela pela FindAddress do kernel", kPs2Kernel2, std::size(kPs2Kernel2), "tabela certa\nchamadas certas\noriginal certa\nnova certa\ncopia certa\nleituras certas\nrelógios certos\ntela ligada\n", false},
         {"código do kernel, palavras exatas", kPs2Kernel3, std::size(kPs2Kernel3), "passou da busca\nchamada certa\ntela ligada\n", true},
         {"código do kernel, valor e máscara", kPs2Kernel4, std::size(kPs2Kernel4), "passou da busca\nchamada certa\ntela ligada\n", true},
         {"código do kernel, padrão embaralhado", kPs2Kernel5, std::size(kPs2Kernel5), "passou da busca\nchamada certa\ntela ligada\n", true},
         {"uma espera comum de 8 s", kPs2Kernel6, std::size(kPs2Kernel6), "o alarme tocou\ntela ligada\n", false},
+        {"a FindAddress do kernel com valores que não estão lá", kPs2Kernel7, std::size(kPs2Kernel7), "passou da busca\nchamada certa\ntela ligada\n", true},
     };
     for (const Caso& c : casos)
         if (so < 0 || &c == casos + so) for (const Opcoes& op : {Opcoes{{"video3d", "processador"}, {"vu_thread", "0"}}, Opcoes{{"video3d", "processador"}, {"vu_thread", "1"}, {"cache", raiz + "/cache"}, {"thread", "1"}}}) {
