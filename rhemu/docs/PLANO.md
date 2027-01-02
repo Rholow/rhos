@@ -4,15 +4,16 @@
 
 > **Onde parou (02/01/2027):** o Prompt P1 (PS2 sem imagem, D-625 a D-636) está no main, para a v0.4.4; a versão continua 0.4.3. A tela
 > preta do Budokai 3 era a troca da chamada do sistema 0x83, que o nosso kernel recusava: reproduzida e corrigida num programa nosso, não
-> provada com o jogo. **Próximo passo:** consertar a compilação do `teste_app_conquistas.cpp` no Windows
-> (`arpa/inet.h`, do Prompt R) e publicar a v0.4.4 (o roteiro é a parte 7.0m do `rhpack/docs/teste-final.md`); com o `log.txt` e o
+> provada com o jogo. **Próximo passo:** publicar a v0.4.4 (a compilação do Windows, que o Prompt R
+> tinha quebrado, foi consertada no `fab8dcc`) (o roteiro é a parte 7.0m do `rhpack/docs/teste-final.md`); com o `log.txt` e o
 > `ps2-preso.txt` do dono, ver até onde o jogo foi. Se ele parar de novo, o arquivo traz o laço desmontado, as últimas chamadas do sistema
 > e o que foi lido do kernel. No pack, pôr `ps2-preso.txt` na lista do "Pegar do console" (`rhpack/apps/rhtransfer/source/pegar.c`)
 > dispensa a cópia `comparacao-ps2-preso.txt` (D-628).
 
 > **Prompt R (02/01/2027):** o login das conquistas mais claro (D-645 a D-654) está no main, para a v0.4.4: o teclado com "Passo 1 de
 > 2"/"Passo 2 de 2", a página "Entrar no RetroAchievements", as mensagens em português, "Digitar pelo celular" com QR e código, e o
-> `--conquistas --voltar`, que o RH Setup 0.4.1 e o RH Launcher 0.3.5 usam. **Próximo passo:** o `rhemu.nro` no Actions e, com a v0.4.4,
+> `--conquistas --voltar`, que o RH Setup 0.4.1 e o RH Launcher 0.3.5 usam. A bateria do Actions ficou verde no `fab8dcc`
+> ([53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798)) e o build do pack no `bafbc11` ([53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580)). **Próximo passo:** com a v0.4.4,
 > o dono faz "Novo na v0.4.4: login das conquistas" do `teste-final.md` (parte 7.0n do pack).
 
 > **Prompt F3 (01/01/2027):** RH-Emu 0.4.3 (D-615), com os Prompts U e L, publicado no RH Pack

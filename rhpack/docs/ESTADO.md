@@ -2,11 +2,11 @@
 
 **Este arquivo é o resumo.** Os detalhes ficam nos arquivos de decisões (`decisoes-v0.1.md` até C11-11,
 `decisoes-v0.2.md` até D2-11, `decisoes-v0.3.md` de D3-1 em diante, a seção "Correção emuNAND", CE-1 em diante, e a
-seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8, seção "Prompt T", D43-20 a D43-26, e seção "Prompt F3", D43-40 a D43-46; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-4; e no `PLANO.md`. Decisões antigas: procure com
+seção "Correção sysNAND", D3-35 a D3-44, a "Prompt 9B", D3-50 a D3-52, a "Prompt U2", D3-60 a D3-66, e a "Prompt U3", D3-80 a D3-86; `decisoes-v0.4.md` de D4-1 em diante; `decisoes-v0.4.1.md`, seção "Prompt F1", D41-20 a D41-25); `decisoes-v0.4.2.md`, seção "Prompt V", D42-1 a D42-3, seção "Prompt 4", D42-10 a D42-13, seção "Prompt N", D42-55 a D42-58, e seção "Prompt F2", D42-20 a D42-26; `decisoes-v0.4.3.md`, seção "Prompt U", D43-1 a D43-8, seção "Prompt T", D43-20 a D43-26, e seção "Prompt F3", D43-40 a D43-46; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-5; e no `PLANO.md`. Decisões antigas: procure com
 `grep` (ex.: `grep -n "C9-11" rhpack/docs/decisoes-v0.1.md`), sem ler os arquivos inteiros. O RH-Emu tem o seu em
-`rhemu/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt R: uma conta só das conquistas; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-4; antes, o Prompt F3: a v0.4.3 publicada, D43-40 a D43-46).
+`rhemu/docs/ESTADO.md`. Última atualização: 02/01/2027 (Prompt R: uma conta só das conquistas; `decisoes-v0.4.4.md`, seção "Prompt R", D44-1 a D44-5; antes, o Prompt F3: a v0.4.3 publicada, D43-40 a D43-46).
 
-## Prompt R (02/01/2027): uma conta só do RetroAchievements no RH-Emu, no RH Setup e no RH Launcher (D44-1 a D44-4)
+## Prompt R (02/01/2027): uma conta só do RetroAchievements no RH-Emu, no RH Setup e no RH Launcher (D44-1 a D44-5)
 
 No `main`, para a v0.4.4 (o pack continua 0.4.3; nenhuma release). **Nada rodou num Switch.** As do RH-Emu: D-645 a D-654.
 
@@ -18,7 +18,8 @@ No `main`, para a v0.4.4 (o pack continua 0.4.3; nenhuma release). **Nada rodou 
   - **RH Launcher 0.3.5** (D44-2): Ajustes → "Conquistas do RH-Emu", com `--conquistas --voltar rhlauncher`;
   - no RH-Emu, a página de entrar, as mensagens em português, "Digitar pelo celular" e o `--conquistas` (`rhemu/docs/ESTADO.md`);
   - o `LEIA-ME.txt` do cartão (partes 9, 10 e 12) e a parte 7.0n do `teste-final.md`.
-- **Testes:** `logica-pc.sh` e `tela-pc.sh` dos dois apps (D44-4); o ctest do RH-Emu.
+- **Testes:** `logica-pc.sh` e `tela-pc.sh` dos dois apps (D44-4); o ctest do RH-Emu; o `conferir.py` exige o passo das conquistas (D44-5).
+- **Actions:** bateria do RH-Emu verde no [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798) (`fab8dcc`: PC e Windows, ARM64, ASan/UBSan; o `rhemu.nro` do mesmo código compilou no [53237963328](https://github.com/Rholow/rhos/actions/runs/53237963328)); o `build` do pack verde no [53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580) (`bafbc11`, conferência 24/24, a pré-release `rhpack-teste` atualizada). Antes, duas falhas minhas, corrigidas: o `teste_app_conquistas.cpp` não compilava no Windows (D-654) e o `build` não achava "--nuvem --voltar" no `rhsetup.nro` e esperava 23 telas do RH Launcher (D44-5).
 - **Falta:** o dono fazer a parte 7.0n do `teste-final.md` com a v0.4.4.
 
 ## v0.4.3 publicada (Prompt F3, 01/01/2027): o RH Transfer mais rápido, um login só e a lista nova (D43-40 a D43-46)

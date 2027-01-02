@@ -7,13 +7,14 @@ Decisões completas em `decisoes-v0.1.md`, `decisoes-v0.2.md`, `decisoes-v0.3.md
 parte do pack fica em `testes.md`; o do RH-Emu em `rhemu/docs/teste-final.md`); auditoria em `auditoria-v0.1.md`.
 
 ## Prompt R (02/01/2027): login do RetroAchievements mais claro e uma conta só — feito
-Decisões em `decisoes-v0.4.4.md`, seção "Prompt R" (D44-1 a D44-4; D44-5 a D44-19 sem uso). Do RH-Emu: D-645 a D-654 (D-655 a D-664 sem uso).
+Decisões em `decisoes-v0.4.4.md`, seção "Prompt R" (D44-1 a D44-5; D44-6 a D44-19 sem uso). Do RH-Emu: D-645 a D-654 (D-655 a D-664 sem uso).
 - [x] 1. O teclado do Switch com título, subtexto, guia e máximo (D-645).
 - [x] 2. A página "Entrar no RetroAchievements" (D-649).
 - [x] 3. As mensagens em português, que ficam na tela; o usuário fora do log (D-646 a D-648, D-652).
 - [x] 4. "Digitar pelo celular": servidor local com QR e código (D-650, D-651).
 - [x] 5. `--conquistas` no RH-Emu (D-653); RH Setup 0.4.1, passo 5 (D44-1, D44-3); RH Launcher 0.3.5, Ajustes → Conquistas do RH-Emu (D44-2).
-- [x] 6. Testes: ctest do RH-Emu, `logica-pc.sh` e `tela-pc.sh` dos dois apps (D-654, D44-4); o build no Actions.
+- [x] 6. Testes: ctest do RH-Emu, `logica-pc.sh` e `tela-pc.sh` dos dois apps (D-654, D44-4); no Actions, a bateria do RH-Emu verde no
+  [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798) (`fab8dcc`) e o build no [53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580) (`bafbc11`, 24/24), depois de corrigir o Windows (D-654) e o build (D44-5).
 - [x] 7. LEIA-ME (partes 9, 10 e 12), os dois `teste-final.md` (7.0n, "novo na v0.4.4: login das conquistas"), ESTADO e PLANO.
 
 **Próximo passo:** na próxima release (v0.4.4), o Rholow faz a parte 7.0n do `teste-final.md` (sair da conta, o teclado, a senha errada de

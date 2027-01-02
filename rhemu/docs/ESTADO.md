@@ -22,6 +22,7 @@ No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch.**
   - `--conquistas --voltar rhsetup|rhlauncher`: abre direto na página e volta para quem chamou (D-653). O RH Setup 0.4.1 (passo 5) e o
     RH Launcher 0.3.5 (Ajustes → Conquistas do RH-Emu) usam isso, sem login próprio (D44-1 a D44-4).
 - **Testes:** `app-conquistas` e `conquistas` (D-654), com um cliente HTTP de verdade para o celular. O `rhemu.nro` só compila no Actions.
+- **Actions:** bateria do RH-Emu verde no [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798) (`fab8dcc`: PC e Windows, ARM64, ASan/UBSan; o `rhemu.nro` do mesmo código compilou no [53237963328](https://github.com/Rholow/rhos/actions/runs/53237963328)); o `build` do pack verde no [53267104580](https://github.com/Rholow/rhos/actions/runs/53267104580) (`bafbc11`, conferência 24/24, a pré-release `rhpack-teste` atualizada). Antes, duas falhas minhas, corrigidas: o `teste_app_conquistas.cpp` não compilava no Windows (D-654) e o `build` não achava "--nuvem --voltar" no `rhsetup.nro` e esperava 23 telas do RH Launcher (D44-5).
 - **Falta:** o dono fazer "Novo na v0.4.4: login das conquistas" (`teste-final.md`; parte 7.0n do pack).
 
 ## Prompt P1 (02/01/2027): PS2 sem imagem, a causa da tela preta do Budokai 3 (D-625 a D-636; D-637 a D-644 sem uso)
@@ -43,8 +44,8 @@ No `main`, para a v0.4.4 (a versão continua 0.4.3). **Nada rodou num Switch nem
   No Actions: PC e Windows inteiros na [execução 53233873455](https://github.com/Rholow/rhos/actions/runs/53233873455) (`202230c`); ARM64
   inteiro (151 testes) e ASan/UBSan (95 de 95 na parte do PS2) na [53235988896](https://github.com/Rholow/rhos/actions/runs/53235988896)
   (`f4e6770`, o mesmo código do PS2 com o Prompt R por cima). Na primeira, 4 testes do ASan foram cortados pelo tempo e 24 não rodaram.
-- **Aberto, fora do P1:** a partir do `f4e6770` o Windows não compila no Actions: `teste_app_conquistas.cpp` (Prompt R) inclui
-  `arpa/inet.h`, que o Windows não tem. O P1 não podia mexer nas conquistas.
+- **Resolvido pelo Prompt R:** a partir do `f4e6770` o Windows não compilava no Actions (`teste_app_conquistas.cpp` incluía
+  `arpa/inet.h`); corrigido no `fab8dcc` (D-654), com a bateria verde no [53250307798](https://github.com/Rholow/rhos/actions/runs/53250307798).
 - **Falta:** o dono fazer "Novo na v0.4.4: PS2 saindo da tela preta" (`teste-final.md`; parte 7.0m do pack).
 
 ## RH-Emu 0.4.3 publicado (Prompt F3, 01/01/2027), no RH Pack v0.4.3 (D-615 a D-617; D-618 a D-624 sem uso)
